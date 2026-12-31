@@ -662,7 +662,7 @@ function endsOf(plug: ReturnType<typeof usePlug>, i: If, move: number): string {
     of = (e: string): string[] =>
       [...i.ends, ...i.opened].filter((q) => q.ends === e || q.met?.some((x) => x.what === e)).map((q) => base(q.market));
   const met = (what: 'stop' | 'sell' | 'buy'): string[] => i.own.flatMap((c) => c.met.flatMap((x) => (x.what === what ? [c.asset] : [])));
-  const stops = [...of('stop'), ...met('stop')],
+  const stops = [...of('stop'), ...met('stop'), ...i.stopped.map((x) => x.coin)],
     targets = [...of('target'), ...met('sell')],
     buys = met('buy'),
     opens = i.opened.filter((q) => q.met.length > 0),

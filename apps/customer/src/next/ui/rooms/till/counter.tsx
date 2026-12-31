@@ -3,11 +3,12 @@ import { cmp, plain } from '../../../base/dec.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { cash } from '../../columns/kit.tsx';
 import { useOne } from '../family.tsx';
+import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller } from './sale.tsx';
 import './till.css';
 
-export function Counter({ engine, at, to, door }: ScreenProps<TillPart>): JSX.Element {
+export function Counter({ engine, at, to, door, plug }: ScreenProps<TillPart>): JSX.Element {
   const { owner, sales } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
   const path = /^(sale|pay)\/([A-Za-z0-9_-]{12,40})$/.exec(at),
@@ -26,7 +27,7 @@ export function Counter({ engine, at, to, door }: ScreenProps<TillPart>): JSX.El
       ) : !code ? (
         <p>This isn’t a shop link.</p>
       ) : path?.[1] === 'pay' ? (
-        <Buyer sales={sales} code={code} />
+        <Buyer sales={sales} code={code} plug={plug} />
       ) : (
         <Seller sales={sales} code={code} to={to} />
       )}
@@ -63,6 +64,16 @@ function Start({ sales, to }: StartProps): JSX.Element {
           });
         }}
       >
+        <SellAgain
+          sales={sales}
+          off={!!busy}
+          on={{ what: title, amount: typed }}
+          pick={(one) => {
+            hush();
+            type(one.amount);
+            say(one.what);
+          }}
+        />
         <label>
           Amount
           <span className="till-amount">

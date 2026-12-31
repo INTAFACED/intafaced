@@ -29,7 +29,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_COIN: blankable(z.string().default('USDC')),
     /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
     GET_PAID_EXPLORER: url,
-    /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there. Blank: nothing goes out. */
+    /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out. */
     GET_PAID_KEY_FILE: blankable(z.string().optional()),
     /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
     GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
@@ -40,12 +40,19 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_TELEGRAM_API: url,
     GET_PAID_TELEGRAM_LINK: url,
     GET_PAID_DISCORD_API: url,
+    GET_PAID_DISCORD_LINK: url,
+    /** Our own address, as people see it. Discord sends them back there. */
+    GET_PAID_DISCORD_BACK: url,
     /** Practice only: the program that plays the chats and the made-up people. */
     GET_PAID_TOWN_URL: url,
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
     IDENTITY_URL: url,
     PROTOCOL_URL: url,
-    /** What svc-identity and svc-bank know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
+    /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT get_paid.money_unset: blank asks nobody. */
+    GET_PAID_MONEY_URL: url,
+    /** Who reads what somebody made on the exchange: svc-trader-record. NO DEFAULT get_paid.trading_unset: blank shows nobody's trading. */
+    GET_PAID_RECORD_URL: url,
+    /** What svc-identity, svc-bank and svc-money know us by. The one says whether somebody has frozen everything of theirs, the other which sale a card pays. NO DEFAULT get_paid.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     S2S_AUTH_MODE: blankable(z.string().optional()),
@@ -62,10 +69,11 @@ interface Keys {
   readonly relayer: `0x${string}` | null;
   readonly telegram: string | null;
   readonly discord: string | null;
+  readonly discordSecret: string | null;
 }
 /** Errors name the setting and never what is in the file. */
 function keysFrom(path: string | undefined): Keys {
-  if (path === undefined) return { relayer: null, telegram: null, discord: null };
+  if (path === undefined) return { relayer: null, telegram: null, discord: null, discordSecret: null };
   let file: unknown;
   try {
     file = JSON.parse(readFileSync(path, 'utf8'));
@@ -78,7 +86,12 @@ function keysFrom(path: string | undefined): Keys {
   };
   const relayer = text('relayer');
   if (relayer !== null && !/^0x[0-9a-f]{64}$/.test(relayer)) throw new Error('get_paid.key_file_field: "relayer" in that file is no key');
-  return { relayer: relayer === null ? null : hexOf(relayer), telegram: text('telegram'), discord: text('discord') };
+  return {
+    relayer: relayer === null ? null : hexOf(relayer),
+    telegram: text('telegram'),
+    discord: text('discord'),
+    discordSecret: text('discord_secret'),
+  };
 }
 const isHere = (at: string): boolean => ['127.0.0.1', 'localhost'].includes(new URL(at).hostname);
 
@@ -110,6 +123,8 @@ export function readSettings() {
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.GET_PAID_EXPLORER ?? null },
     keys: keysFrom(env.GET_PAID_KEY_FILE),
     secret: env.INTERNAL_SERVICE_SECRET,
+    recordUrl: env.GET_PAID_RECORD_URL ?? null,
+    moneyUrl: env.GET_PAID_MONEY_URL ?? null,
     identityUrl: env.IDENTITY_URL,
     protocolUrl: env.PROTOCOL_URL,
   };

@@ -1,5 +1,6 @@
 /** What waits for this person: an order that needs them now, and the first steps of somebody new. */
 import { dec, ZERO } from '../../../data/decimal';
+import { isReady } from '../../base/wait-lines';
 import type { Account, Fill, Hold, Holding, Known, Live, Past, Position, Who } from '../../plug';
 import type { Alerts, Todo } from '../../plug/markets';
 import type { Wait } from '../../plug/waits';
@@ -73,15 +74,13 @@ export function createTodo(reads: TodoReads): Live<readonly Todo[]> {
           words: one.words,
           state: 'open',
         })),
-        ...(has(waits) ? waits.value : [])
-          .filter((one) => one.state === 'ready' && one.draft)
-          .map((one): Todo => ({
-            id: `wait:${one.id}`,
-            kind: 'now',
-            title: 'Your order is ready',
-            words: `${one.words}: ${one.act}`,
-            state: 'open',
-          })),
+        ...(has(waits) ? waits.value : []).filter(isReady).map((one): Todo => ({
+          id: `wait:${one.id}`,
+          kind: 'now',
+          title: 'Your order is ready',
+          words: `${one.words}: ${one.act}`,
+          state: 'open',
+        })),
       ];
       // what is urgent doesn't wait for the rest
       const loading = steps.some(({ is }) => !has(is) && is.missing === 'loading');

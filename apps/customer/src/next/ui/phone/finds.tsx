@@ -24,7 +24,7 @@ import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
-import { Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
+import { draftMarket, Face, HouseIs, Moved, Price, Sign, plain } from '../columns/kit.tsx';
 import { nowhere } from '../columns/later.tsx';
 import { baseOf, coinOf, idOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { question, usePriceCommand } from '../first/scenario.tsx';
@@ -259,6 +259,7 @@ export function Finds({
               plug,
             ).slice(0, 8),
     /** Only lines stand there: with an answer above them it is no list to choose from. */ lists = !one && rows.length > 0,
+    says = typed.groups.find((g) => g.says)?.title,
     /** One of the lines has its price beside it. */ priced = rows.map((r) => r.thing).find((t) => t.is === 'market')?.market.id,
     active = lists && on ? `${LIST}-${rows.indexOf(on)}` : null;
   const press = (e: KeyboardEvent): void => {
@@ -367,8 +368,8 @@ export function Finds({
       ) : page && on ? (
         <Answer
           face={
-            page.k === 'sure' && 'market' in page.draft && page.draft.market ? (
-              <Face of={baseOf(plug, page.draft.market)} />
+            page.k === 'sure' && draftMarket(plug, page.draft) ? (
+              <Face of={baseOf(plug, draftMarket(plug, page.draft)!)} />
             ) : page.k === 'suresell' ? (
               <Face of={page.ask.asset} />
             ) : (
@@ -419,6 +420,8 @@ export function Finds({
           <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
         </>
       )}
+      {/* The list grows upwards, so this stands over it: what is missing here, or where it is. */}
+      {!one && rows.length && says ? <p className="words">{says}:</p> : null}
       {/* A press that didn't count says why, also where rows stand. */}
       {rows.length && typed.hint ? (
         <p className="words" role="status">

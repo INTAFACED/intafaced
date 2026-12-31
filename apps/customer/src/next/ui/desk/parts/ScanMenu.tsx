@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { useBench } from '../boxes/Boxes';
 import { settingsHere } from './scan-charts';
 import { Pop } from '../boxes/Pop';
-import { Icon, useShell } from '../core';
+import { Icon, usePlug, useShell } from '../core';
+import { useWatchedScans, watchOf } from './scan-watch';
 import {
   alike,
   amountOf,
@@ -168,7 +169,14 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
     [name, call] = useState(from?.name ?? ''),
     [gone, went] = useState<{ one: Scan; at: number } | null>(null),
     [loose, warn] = useState(false),
-    [notice, tell] = useState('');
+    [notice, tell] = useState(''),
+    { scanAlerts } = usePlug(),
+    watched = useWatchedScans(usePlug());
+  const bell = async (one: Scan, on: boolean): Promise<void> => {
+    const now = watched?.find((x) => x.scanId === one.id),
+      answer = await (on ? scanAlerts!.start({ id: one.id, name: one.name, ask: one.set }) : now && scanAlerts!.remove(now.id));
+    if (answer) tell('words' in answer ? answer.words : `Stopped watching ${one.name}.`);
+  };
   // While this is open it also shows what another tab saves.
   useEffect(refresh);
   const wish = nameOf(name),
@@ -194,6 +202,8 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
         ...(keep ? { charts: keep } : {}),
       },
       keeps = edit((all) => withScan(all, one));
+    // Whoever watches it hears of what it asks now.
+    if (watched?.some((x) => x.scanId === one.id && !x.paused) && set.when.length) void bell(one, true);
     take(opened(one));
     if (keeps) close();
     else warn(true);
@@ -220,6 +230,20 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
                 {one.set.unsupported && <small>Unsupported</small>}
                 {one.id === scan && <Icon name="check" size={12} />}
               </button>
+              {scanAlerts && watched && !one.set.unsupported && one.set.when.length > 0 && (
+                <button
+                  type="button"
+                  className="tool"
+                  aria-pressed={!!watchOf(watched, one)}
+                  aria-label={`Tell me when a market newly matches ${one.name}`}
+                  title={watchOf(watched, one) ? 'Stop telling me of new matches' : 'Tell me of new matches, also with the app closed'}
+                  onClick={() => {
+                    if (current(one)) void bell(one, !watchOf(watched, one));
+                  }}
+                >
+                  <Icon name="bell" size={12} />
+                </button>
+              )}
               {!one.set.unsupported && (
                 <button
                   type="button"
@@ -245,6 +269,7 @@ function Choices({ set, scan, tally, take, close }: Props & { close: () => void 
                   if (!current(one)) return;
                   went({ one, at: scans.indexOf(one) });
                   edit((all) => all.filter((x) => x.id !== one.id));
+                  if (watched?.some((x) => x.scanId === one.id)) void bell(one, false);
                 }}
               >
                 <Icon name="close" size={10} />

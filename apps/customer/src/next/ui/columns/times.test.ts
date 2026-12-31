@@ -3,7 +3,7 @@ import { expect, it } from 'vitest';
 import { ifMoved, withWaits } from '../../base/if-moved.ts';
 import { toPixel } from '../../base/dec.ts';
 import type { Holding } from '../../plug.ts';
-import { coinsThere, leftFor, sampleShare } from './times.tsx';
+import { coinsThere, comesTo, leftFor, sampleShare } from './times.tsx';
 
 const btc = (where: Holding['where'], price = '100') => ({ asset: 'BTC', amount: '1', price, value: price, where });
 const noTrades = (): never => {
@@ -69,4 +69,10 @@ it('gives the dollars in trading of then as what is left of the total, unless th
   // A coin that nobody listed would hide in the dollars.
   expect(leftFor(8920.67, 125, 8000)).toBe(8000);
   expect(leftFor(100, 125, null)).toBeNull();
+});
+
+// Catches: the total of a move with what an idea loses in it, over a row "With your ideas" that stands still (31 Dec 2026).
+it('puts what the ideas lose with the ideas, and what the trades lose into trading', () => {
+  const move = { trades: -30, byIdeas: -4.93, own: [] };
+  expect(['trading', 'ideas', 'wallet', 'savings'].map((where) => comesTo(where, move))).toEqual([-30, -4.93, 0, 0]);
 });

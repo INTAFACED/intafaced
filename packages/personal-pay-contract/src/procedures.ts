@@ -66,6 +66,8 @@ const SEND = {
   'personal_pay.wallet_off': 'CONFLICT',
   'personal_pay.over_day': 'CONFLICT',
 } as const;
+/** It was due while they had frozen their account, and goes only with a new yes. */
+const HELD = { 'personal_pay.held_back': 'CONFLICT' } as const;
 const STOP = { ...NETWORK, 'personal_pay.nothing_to_stop': 'CONFLICT' } as const;
 const LINKS_OFF = { 'personal_pay.links_unset': 'SERVICE_UNAVAILABLE' } as const;
 const LEAVES = { ...NETWORK, 'personal_pay.link_not_open': 'CONFLICT' } as const;
@@ -117,7 +119,17 @@ export const SENDS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/sends',
   access,
-  refusals: { ...CALL, ...MAKE, ...PEOPLE, ...CHANGED, ...NETWORK, ...FREEZE, 'personal_pay.not_enough': 'CONFLICT' },
+  /** `over`: made under this id before, and its time is up. */
+  refusals: {
+    ...CALL,
+    ...MAKE,
+    ...PEOPLE,
+    ...CHANGED,
+    ...NETWORK,
+    ...FREEZE,
+    'personal_pay.not_enough': 'CONFLICT',
+    'personal_pay.over': 'CONFLICT',
+  },
   input: z.object({ id: idSchema, to: handleSchema, amount: amountSchema, note: noteSchema, sawChange, savingsFirst }).strict(),
   output: paymentToSignSchema,
   samples: [
@@ -242,8 +254,9 @@ export const PAYMENT_SIGN = defineProcedure({
   path: '/v1/payments/:id/sign',
   params: byId,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...CHANGED },
-  input: z.object({ signatures }).strict(),
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...HELD, ...CHANGED },
+  /** `payNow`: the person saw that it was kept back in a freeze, and wants it now. A first signature that comes late doesn't say so. */
+  input: z.object({ signatures, payNow: z.literal(true).optional() }).strict(),
   output: paymentSchema,
   samples: signaturesSamples,
 });
@@ -426,7 +439,7 @@ export const LINK_SIGN = defineProcedure({
   path: '/v1/links/:code/sign',
   params: byCode,
   access,
-  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND },
+  refusals: { ...CALL, ...NOT_FOUND, ...NO_WALLET, ...SEND, ...HELD },
   input: z.object({ signatures }).strict(),
   output: linkSchema,
   samples: signaturesSamples,
@@ -517,6 +530,21 @@ export const REVIEW_LEAVE = defineProcedure({
   access,
   refusals: CALL,
   output: outcomeSchema,
+});
+
+/**
+ * They pressed, and their wallet is asked for its signature next. Until this is noted nobody asks it, so whatever was made and has no such note can't come in
+ * any more by itself, and stands in no overview. The answer is the overview after the note, so that whoever pays sees what another device of theirs is at.
+ */
+export const REVIEW_PRESSED = defineProcedure({
+  ...base,
+  name: 'personal_pay.reviews.pressed',
+  method: 'POST',
+  path: '/v1/reviews/:id/pressed',
+  params: byId,
+  access,
+  refusals: CALL,
+  output: overviewSchema,
 });
 
 export const OVERVIEW_READ = defineProcedure({

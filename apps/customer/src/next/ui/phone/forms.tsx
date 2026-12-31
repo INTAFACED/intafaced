@@ -5,12 +5,12 @@ import { SpreadField, spreadBudget } from '../columns/spread';
  * engine exactly what the desktop's forms ask, and nothing goes out without the review.
  */
 import { Condition, KINDS } from '../alerts/later.ts';
-import type { Alert } from '../../plug/markets.ts';
 import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { standingAims } from '../../base/targets.ts';
 import { standingFields, useTargets } from '../../base/use-targets.ts';
+import { BecauseOf } from '../columns/because.tsx';
 import { MoreTargets, TargetList } from '../columns/target-list.tsx';
 import { LossLine } from '../columns/LossLine.tsx';
 import { OrderNote } from '../columns/note.tsx';
@@ -22,6 +22,7 @@ import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
@@ -1916,7 +1917,8 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const [text, set] = useState<string | null>(null),
     [note, write] = useState(''),
     [kind, choose] = useState('price'),
-    [follows, told] = useState<Alert | null>(null),
+    /** What stands now: an alert, or an order that waits for the same. */
+    [stood, told] = useState<{ title: string; words: string } | null>(null),
     [stands, stand] = useState<{ /** Null: it is still being saved. */ id: string | null; price: Dec; way: 'up' | 'down' } | null>(null),
     [no, refuse] = useState<string | null>(null),
     // Why an alert could not be taken away. It says nothing against the price in the form, so it never holds "Set it" back.
@@ -1991,13 +1993,13 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
   const top = (title: string): JSX.Element => (
     <Top face={<Face of={a?.symbol ?? id} share={a?.group === 'stock'} />} name={title} sub={name} market={market} />
   );
-  if (follows)
+  if (stood)
     return (
       <>
         <div className="sh-body">
-          {top('Your alert is set')}
+          {top(stood.title)}
           <p className="lead" role="status">
-            We tell you: {name}, {follows.on?.says ?? `at ${priced(m, follows.price)}`}.
+            {stood.words}
           </p>
           <div className="sh-end" />
         </div>
@@ -2011,7 +2013,12 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
       <div className="sh-body">
         {top('Tell me when')}
         <Chips of={KINDS} on={kind} set={choose} />
-        <Condition plug={plug} market={m} done={told} />
+        <Condition
+          plug={plug}
+          market={m}
+          done={(x) => told({ title: 'Your alert is set', words: `We tell you: ${name}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.` })}
+          waits={(words) => told({ title: 'Your order waits', words })}
+        />
         <div className="sh-end" />
       </div>
     );
@@ -2291,7 +2298,9 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    frozen = useFrozen(plug),
     ways = useKnown(money.ways) ?? [],
+    places = useKnown(money.places),
     [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
     ends = placesOf(plug),
     way = ways.find((w) => w.from === from && w.to === to),
@@ -2308,6 +2317,11 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
   useKnown(safeOn ? plug.safeMoney?.status : undefined);
   const safeDip = safeOn && draft && ready ? plug.safeMoney!.checkMove(draft) : null;
   const isDip = safeDip?.is === 'dip' && safeDip.line !== null;
+  // The sheet lies over the money page, so why less can leave stands here too. What a refusal says already isn't said twice.
+  const kept =
+    from === 'trading'
+      ? places?.find((p) => p.where === 'trading' && !p.aside)?.because?.filter((x) => !bad?.words.includes(x.words))
+      : undefined;
   /** The place that is taken already changes sides with the other one, and an amount counts only for the place it was typed for. */
   const lead = (x: Where, y: Where): void => {
     if (x !== from) {
@@ -2359,6 +2373,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           means={v?.amount ? cash(v.amount) : null}
           wrong={bad?.weight === 'stops' ? plain(bad.words) : null}
         />
+        <BecauseOf of={kept} few={2} />
         <MoneyFacts v={v} usd asset="USDC" from={from} to={to} />
         <Say of={bad ?? (way?.off ? { words: way.off.words, weight: 'stops' } : undefined)} />
         {isDip ? (
@@ -2393,7 +2408,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           off={!ready}
           step={step}
           press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-          note={way?.most ? <>{`${gets(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
+          note={way?.most ? <>{`${gets(way.most)} USDC ${frozen ? 'frozen' : 'available'} in ${PLACE[from]}`}</> : undefined}
           answer={
             bad?.weight === 'stops' ? (
               plain(bad.words)
@@ -2428,6 +2443,7 @@ export function SendForm({
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    frozen = useFrozen(plug),
     name = nameAt(useKnown(money.people), to, was),
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
@@ -2524,7 +2540,7 @@ export function SendForm({
         note={
           way?.most ? (
             <>
-              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} available in {PLACE[from]}
+              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
             </>
           ) : undefined
         }

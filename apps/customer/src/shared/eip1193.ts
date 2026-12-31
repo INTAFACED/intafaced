@@ -50,3 +50,14 @@ export function firstAddress(accounts: unknown): string | null {
   const first = Array.isArray(accounts) ? accounts[0] : undefined;
   return typeof first === 'string' && ADDRESS.test(first) ? first : null;
 }
+
+/** What a wallet that we made says no with. Its words are ours, so they can stand on a page: those of any other wallet can't. */
+export class ProviderRpcError extends Error {
+  constructor(
+    readonly code: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'ProviderRpcError';
+  }
+}

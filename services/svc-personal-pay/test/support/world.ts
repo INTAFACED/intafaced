@@ -67,6 +67,8 @@ export class World {
   readonly frozen = new Set<string>();
   /** What it knows our services by. A copy that was started before svc-money stood beside it still has the first one. */
   private readonly secrets: string[] = [];
+  /** When they last came back. */
+  readonly thawed = new Map<string, Date>();
   /** It doesn't say whether an account is frozen. */
   freezeSilent = false;
   /** Runs once it has made up its mind and before anybody hears it. */
@@ -156,7 +158,7 @@ export class World {
     this.people.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
-      const [, about] = /^\/internal\/self-freeze\/([^/]+)$/.exec(req.url ?? '') ?? [];
+      const [, asks, about] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (about !== undefined) {
         const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
         const [service] = this.secrets.flatMap((one) => verifyServiceHeaders(req.headers, one, signed).service ?? []);
@@ -164,7 +166,9 @@ export class World {
         if (this.freezeSilent) return void res.destroy();
         const frozen = this.frozen.has(about);
         if (service === 'svc-personal-pay') this.freezeAsked?.(about);
-        return void say(200, { userId: about, frozen, since: frozen ? '2026-12-31T00:00:00.000Z' : null });
+        const since = frozen ? '2026-12-31T00:00:00.000Z' : null;
+        if (asks === 'self-freeze') return void say(200, { userId: about, frozen, since });
+        return void say(200, { userId: about, now: frozen, changedAt: since ?? this.thawed.get(about)?.toISOString() ?? null });
       }
       const me = read({ headers: req.headers }).principal?.userId;
       const card = [...this.names.values()].find((c) => c.human.id === me);

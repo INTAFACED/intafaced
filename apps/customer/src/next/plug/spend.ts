@@ -10,6 +10,8 @@ export interface SpendNow {
   readonly now: Dec;
   /** What of it a card can take. Null: nobody can tell. */
   readonly atShop: Dec | null;
+  /** What of `now` the limit for 24 hours lets go at this moment. Left out: all of it, or nobody can tell. */
+  readonly today?: Dec;
   /** Dollars on their way into one of them. They are no part of `now` until they have arrived. */
   readonly stillComing: Dec;
   /** What of the wallet is signed away in links and payments that haven't left it yet: it is no part of `now`. Left out: nothing is, or nobody can tell. */

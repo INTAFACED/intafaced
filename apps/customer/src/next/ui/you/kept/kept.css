@@ -988,6 +988,11 @@
     color: var(--down);
   }
 }
+/* On the phone a press has a height of its own. This one is as tall as its words. */
+.you.phone .k-door.press.quiet {
+  --bh: auto;
+  padding-block: 11px 12px;
+}
 .k-what {
   display: grid;
   grid-template-columns: auto 1fr;

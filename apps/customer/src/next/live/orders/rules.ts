@@ -42,7 +42,7 @@ import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
-import { aimsOf, allOf, inParts, partsOf, sharesWrong, tooSmallFor, type Aimed } from './targets';
+import { aimsOf, allOf, inParts, partsOf, sharesWrong, standingShares, tooSmallFor, type Aimed } from './targets';
 import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
@@ -947,6 +947,30 @@ export interface CloseOrder {
   readonly frees: Frees;
   /** Where the stop and the target of what stays open go, once this part has closed. */
   readonly moves: readonly ExitChange[];
+  /** Its targets for a part keep their shares of what stays open. Null: it has none, or they stay as they are. */
+  readonly shares: KeptShares | null;
+}
+/** `parts`: how much each then closes. `old`: the orders whose place they take. */
+export interface KeptShares {
+  readonly aims: readonly Aimed[];
+  readonly parts: readonly string[];
+  readonly old: readonly VenueOrder[];
+  /** What is open then. */
+  readonly of: string;
+}
+/**
+ * Two targets for a half each would still close those sizes after half of the trade has closed: the first then ends all of it, and the second is never
+ * reached. So each goes on closing the same share. Where that can't be, they stay: a close never waits for its targets.
+ */
+function sharesAfter(position: VenuePosition, left: string, f: Facts): KeptShares | null {
+  const old = exitsOn(position, f.orders, 'take_profit');
+  if (f.status.severalTargets !== true || old.some((one) => one.type === 'limit' || !(one.venueClientOrderId ?? one.venueOrderId)))
+    return null;
+  const aims = standingShares(position.size, old, position.side);
+  if (!aims || sharesWrong(aims, true)) return null;
+  const parts = partsOf(aims, left, f.market.lotSize);
+  const small = tooSmallFor(aims, parts, { least: f.market.minOrderNotional ?? null, coin: coinOf(f.market.symbol) });
+  return small ? null : { aims, parts, old, of: left };
 }
 
 /** The price of a limit order that closes: on its step, not far past the price of now, and inside what the exchange takes. */
@@ -1076,11 +1100,17 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
     }
   }
 
+  const shares = rest && !rests && draft.targetTo === undefined ? sharesAfter(position, rest.size, f) : null;
+
   // Nothing has closed while it rests, so every figure below stays that of the whole position.
   const stays = rests ? position : rest;
   const makes = (role: ExitLeg[0]): Scaled | null => {
     const moved = to[role];
     if (!stays) return null;
+    if (shares && role === 'take_profit')
+      return bps === null || !allOf(shares.parts, stays.size)
+        ? null
+        : sumOf(shares.aims.map((one, i) => leaves(stays, shares.parts[i]!, one.at, bps)));
     return moved === undefined ? guardedAt(stays, f, role) : bps === null ? null : leaves(stays, stays.size, moved, bps);
   };
   const [atStop, atTarget] = [makes('stop_loss'), makes('take_profit')];
@@ -1109,6 +1139,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
           brings: decOrNull(brings),
           frees,
           moves,
+          shares,
         },
     preview: {
       ...preview,
@@ -1127,6 +1158,9 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
       },
       ...(then === 'none' ? { noLiquidationAfter: true } : {}),
       exits: stands && { stop: to.stop_loss ?? stands.stop, target: to.take_profit ?? stands.target },
+      ...(stays && shares
+        ? { targets: shares.aims.map(({ at }, i) => ({ at, size: shares.parts[i]!, ...partMakes(stays, bps, at, shares.parts[i]!) })) }
+        : {}),
       ifStop: wholeTrade(atStop),
       ifTarget: wholeTrade(atTarget),
       ...(earns ? { earns } : {}),
@@ -1569,6 +1603,13 @@ function afterwards(position: VenuePosition, f: Facts, role: ExitLeg[0], changes
   return metFirst(position, [...stay, ...come], role === 'stop_loss' ? 'stop' : 'target', role === 'stop_loss' ? endOf(position) : null);
 }
 
+/** What one part makes, from the same price as the figure for all of them: from now, or from the entry where the price of now isn't known. */
+function partMakes(position: VenuePosition, bps: Scaled | null, at: string, size: string): { makes: string | null; ahead?: true } {
+  const made = bps === null ? null : leaves(position, size, at, bps);
+  const now = fromNow({ ...position, size }, made);
+  return now === null ? { makes: made === null ? null : str(made) } : { makes: now, ahead: true };
+}
+
 /** From the price of now to there, of what makes this much from its entry. It needs nothing of how the trade began, so a copied one has it too. */
 function fromNow(position: Pick<VenuePosition, 'side' | 'size' | 'entryPrice' | 'markPrice'> | null, makes: Scaled | null): string | null {
   const [here, entry] = [dec(position?.markPrice), dec(position?.entryPrice)];
@@ -1677,12 +1718,6 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const reach = draft.stop === 'keep' || !stop.at || stop.makes === null ? null : reachOf(closingSide(position.side), stop.at, f);
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
   const ahead = (makes: Scaled | null) => fromNow(position, makes);
-  /** What one part makes, from the same price as the figure for all of them: from now, or from the entry where the price of now isn't known. */
-  const partThere = (at: string, size: string): { makes: string | null; ahead?: true } => {
-    const made = bps === null ? null : leaves(position, size, at, bps);
-    const now = fromNow({ ...position, size }, made);
-    return now === null ? { makes: made === null ? null : str(made) } : { makes: now, ahead: true };
-  };
   /** Counted from now like the stop itself. */
   const makesThere = ahead(atReach);
   /** The one exit that is asked for, by itself. */
@@ -1699,7 +1734,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
-      ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partThere(at, size) })) } : {}),
+      ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partMakes(position, bps, at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),

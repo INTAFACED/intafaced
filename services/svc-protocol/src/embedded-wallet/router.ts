@@ -14,6 +14,7 @@ import {
   PROTOCOL_EMBEDDED_WALLET_READ,
   PROTOCOL_EMBEDDED_WALLET_SPEND,
   PROTOCOL_EMBEDDED_WALLET_STATUS,
+  PROTOCOL_EMBEDDED_WALLET_TICKET,
 } from '@intafaced/contracts/protocol-wallet-procedures';
 import { mountProtocolRecord } from '../record-mount.js';
 import {
@@ -25,7 +26,7 @@ import {
   createEmbeddedWallet,
   embeddedWalletStatus,
   recordProviderOutcome,
-  signerTicketOf,
+  ticketOf,
   type EmbeddedProviderOutcomeLine,
   type EmbeddedWalletDeps,
   type EmbeddedWalletRow,
@@ -81,7 +82,7 @@ export function embeddedWalletTrpcError(err: unknown): TRPCError {
   return new TRPCError({ code: 'INTERNAL_SERVER_ERROR', message: 'Protocol request failed', cause: err });
 }
 
-const embeddedWalletOut = (row: EmbeddedWalletRow, signerTicket?: string | null) => ({
+const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   address: row.address,
   providerWalletId: row.providerWalletId,
   provider: row.provider,
@@ -89,7 +90,6 @@ const embeddedWalletOut = (row: EmbeddedWalletRow, signerTicket?: string | null)
   createdAt: row.createdAt.toISOString(),
   test: row.test,
   holdsKey: false as const,
-  ...(signerTicket ? { signerTicket } : {}),
 });
 
 export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
@@ -110,10 +110,10 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   return router({
     status: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_STATUS, ({ ctx }) =>
       guarded(async () => {
-        const { provider, wallet, signerTicket, second, first } = await embeddedWalletStatus(deps, ctx.principal.userId);
+        const { provider, wallet, second, first } = await embeddedWalletStatus(deps, ctx.principal.userId);
         return {
           provider,
-          wallet: wallet ? embeddedWalletOut(wallet, signerTicket) : null,
+          wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
           ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
           ...(second ? { second } : {}),
@@ -126,6 +126,9 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
         backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.backedUpAt?.toISOString() ?? null,
       })),
     ),
+    ticket: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_TICKET, ({ ctx, input }) =>
+      guarded(async () => ({ ticket: await ticketOf(deps, { userId: ctx.principal.userId, sessionId: ctx.principal.sid }, input) })),
+    ),
     read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
     create: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_CREATE, ({ ctx, input }) =>
       guarded(async () => {
@@ -134,7 +137,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           { userId: ctx.principal.userId, passkey: input.passkey, second: input.second, forwarded: forwardedPrincipalHeaders(ctx) },
           now(),
         );
-        return { wallet: embeddedWalletOut(row, await signerTicketOf(deps, row)), created };
+        return { wallet: embeddedWalletOut(row), created };
       }),
     ),
     spend: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_SPEND, ({ input }) =>

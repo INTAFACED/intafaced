@@ -27,6 +27,8 @@ export interface BankPlan extends BankPrice,Repeat {
  id:string;
  source:'new'|'bill';
  firstMs:string;
+ /** The day printed on the invoice, independent of when the payment goes. */
+ invoiceDueDay?:string;
  reference?:string;
  previousPayment?:string;
  previousInvoice?:string;
@@ -36,6 +38,7 @@ export interface BankOrder extends BankPrice,Repeat {
  id:string;
  plan:string;
  dueMs:string;
+ invoiceDueDay?:string|undefined;
  repeatedFrom?:string|undefined;
  billLabel?:string|undefined;
  leftMs?:string|undefined;

@@ -1,9 +1,14 @@
+/* The counter and its day stand as one thing: both as tall as the taller one, and no taller than what is in them. */
 .glass main.rm[data-room='till'] {
   display: grid;
-  place-items: center;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 440px);
+  grid-template-rows: fit-content(100%);
+  place-content: center;
+  gap: 12px;
 }
 .glass .till-box {
-  width: min(440px, 100%);
+  min-width: 0;
   max-height: 100%;
   overflow: hidden auto;
 }
@@ -105,17 +110,137 @@
     color: var(--w2);
   }
   & summary {
+    width: fit-content;
+    margin-inline: auto;
     cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &:hover {
+      color: var(--w1);
+    }
   }
   & details p {
     margin-top: 6px;
     user-select: text;
   }
-  & .till-return .hold {
-    background: none;
-    border-color: transparent;
-    box-shadow: none;
+  /* Giving it back stands behind taking the next one. */
+  & .till-return .hold.hold {
+    --main-rim: linear-gradient(rgba(var(--t3), 0.2), rgba(var(--t3), 0.2));
+    font-weight: 500;
+    font-size: var(--rk-small);
+    text-shadow: none;
+  }
+}
+.till-today {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 12px 10px;
+  font-size: var(--rk-read);
+  & header {
+    padding: 0 8px;
+  }
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & header p {
+    margin-top: 2px;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & ul {
+    display: grid;
+    list-style: none;
+  }
+  & li + li {
+    border-top: 1px solid rgba(var(--t3), 0.08);
+  }
+  & li button {
+    display: flex;
+    align-items: baseline;
+    gap: 12px;
+    width: 100%;
+    min-height: 44px;
+    padding: 7px 8px;
+    border-radius: 8px;
+    text-align: left;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  & time,
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & time {
+    flex: none;
+    width: 38px;
+    font-variant-numeric: tabular-nums;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b,
+  & strong {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & strong {
+    font-variant-numeric: tabular-nums;
+  }
+  & strong.dim {
+    color: var(--w3);
+    text-decoration: line-through;
+  }
+}
+/* What was sold lately, one press each: quieter than the price it fills in. */
+.till-again {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  text-align: left;
+  & > span {
+    flex: 1 0 100%;
+    color: var(--w2);
+  }
+  & button {
+    max-width: 100%;
+    min-height: 32px;
+    padding: 0 10px;
+    overflow: hidden;
+    border-radius: 7px;
+    box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.2);
     color: var(--w2);
     font-size: var(--rk-small);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    & b {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+    &[aria-pressed='true'] {
+      background: rgba(var(--t3), 0.12);
+      box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.4);
+    }
+    @media (pointer: coarse) {
+      min-height: 40px;
+    }
   }
 }

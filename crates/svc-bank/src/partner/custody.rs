@@ -2,7 +2,7 @@ use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;
 
-use super::door::{Allowance, Way, fits_a_day, way};
+use super::door::{Allowance, OVER_THE_DAY, Way, fits_a_day, way};
 use super::{
     AccountRef, Balance, CardStep, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment,
     PaymentRequest, TestPartner, refuse,
@@ -274,6 +274,7 @@ impl Held<'_> {
         &self,
         tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
+        reserve: Option<&MoveRequest>,
         now: Instant,
         allowance: Allowance,
     ) -> Result<Move, Refusal> {
@@ -287,7 +288,35 @@ impl Held<'_> {
             .map_err(|e| StoreError::from(&e));
         stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(req, allowance, now)
+        let Some(first) = reserve else {
+            return self.leave(req, allowance, now);
+        };
+        let user = &req.from.user_id;
+        if first.from != AccountRef::main(user, &req.from.asset_id)
+            || first.to != req.from
+            || first.amount != req.amount
+        {
+            return Err(super::partner_down());
+        }
+        for leg in [first, req] {
+            self.partner.ask_the_owner(
+                self.custody.lock,
+                &leg.key,
+                way(&leg.from, &leg.to),
+                user,
+            )?;
+        }
+        self.partner.within_the_shared_day(
+            user,
+            now,
+            |bank| bank.dated_takes(first, req, allowance, now),
+            |bank| {
+                // Another payment could have taken room while asking the shared day.
+                bank.dated_takes(first, req, allowance, now)?;
+                bank.move_out(first, Allowance::Daily, now)?;
+                bank.move_out(req, allowance, now)
+            },
+        )
     }
 
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
@@ -343,6 +372,11 @@ impl Held<'_> {
         }
     }
 
+    /// Whether what leaves the wallet counts for that day too.
+    pub(crate) fn shares_its_day(&self) -> bool {
+        self.partner.shares_its_day()
+    }
+
     /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
     pub(crate) fn fits_now(
         &self,
@@ -353,7 +387,8 @@ impl Held<'_> {
         let main = AccountRef::main(user, "USDC");
         self.partner
             .lock()
-            .within_today(&main, Way::Away, amount, now)
+            .within_today(&main, Way::Away, amount, now)?;
+        self.partner.fits_the_shared_day(user, amount)
     }
 
     /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
@@ -364,12 +399,21 @@ impl Held<'_> {
         amount: service_kit::money::Amount,
         now: Instant,
     ) -> bool {
-        let mut bank = self.partner.lock();
-        bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            && bank
-                .within_today(from, way(from, pot), amount, now)
-                .is_err()
-            && fits_a_day(&from.asset_id, amount).is_ok()
+        let way = way(from, pot);
+        let own = {
+            let mut bank = self.partner.lock();
+            if fits_a_day(&from.asset_id, amount).is_err()
+                || !bank.free_now(from, now).is_ok_and(|free| free >= amount)
+            {
+                return false;
+            }
+            bank.within_today(from, way, amount, now)
+        };
+        let shared = || match way {
+            Way::Away => self.partner.fits_the_shared_day(&from.user_id, amount),
+            _ => Ok(()),
+        };
+        matches!(own.and_then(|()| shared()), Err(Refusal::Bank(b)) if b.row.code == OVER_THE_DAY)
     }
 
     /// What a card may take this moment, or `None` when nobody knows.

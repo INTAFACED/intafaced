@@ -36,6 +36,24 @@ it('says what svc-identity says about this person, and signs as the service that
   expect(await reader().frozen(me)).toBe(false);
 });
 
+// Catches: an account that we stopped, or that is locked, taken for an open one because its person didn’t freeze it.
+it('says whether anything at all pauses the account, and since when, and guesses nothing', async () => {
+  const at = '2026-12-31T00:00:00.000Z';
+  answer({ userId: me, now: true, changedAt: at });
+  expect(await reader().paused(me)).toEqual({ now: true, changedAt: new Date(at) });
+  expect(asked.path).toBe(`/internal/account-pause/${me}`);
+  answer({ userId: me, now: false, changedAt: null });
+  expect(await reader().paused(me)).toEqual({ now: false, changedAt: null });
+  for (const other of [
+    { userId: me, frozen: false, since: null },
+    { userId: me, now: false },
+    { userId: randomUUID(), now: false, changedAt: null },
+  ]) {
+    answer(other);
+    await expect(reader().paused(me)).rejects.toBeInstanceOf(FreezeUnanswered);
+  }
+});
+
 it.each<[string, () => void]>([
   ['somebody else', () => answer({ userId: randomUUID(), frozen: false, since: null })],
   ['something else', () => answer({ ok: true })],

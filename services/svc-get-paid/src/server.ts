@@ -1,11 +1,13 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { overSafeLine } from '@intafaced/db';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
-import { freezeReader } from '@intafaced/feature-kit';
+import { freezeReader, walletOwnersReader } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
+import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
 import { sees } from './app.js';
+import { Discord } from './chat/discord.js';
 import { Telegram } from './chat/telegram.js';
 import type { ChatAdapter } from './chat/types.js';
 import { openDatabase } from './db.js';
@@ -15,7 +17,9 @@ import { Example } from './example.js';
 import { Network } from './network.js';
 import { Directory, People, whoReader } from './people.js';
 import { Practice } from './practice.js';
+import { Promises } from './promises.js';
 import { registerRoutes } from './routes.js';
+import { Trading } from './trading.js';
 import { Watch, type StopPoint } from './watch.js';
 
 export interface Running {
@@ -33,6 +37,9 @@ function chatsOf({ env, keys, practice }: Settings): Map<Chat, ChatAdapter> {
   const telegram = keys.telegram ?? (practice ? '1:practice' : null);
   if (env.GET_PAID_TELEGRAM_API && env.GET_PAID_TELEGRAM_LINK && telegram !== null)
     chats.set('telegram', new Telegram({ api: env.GET_PAID_TELEGRAM_API, link: env.GET_PAID_TELEGRAM_LINK, token: telegram }));
+  const { GET_PAID_DISCORD_API: api, GET_PAID_DISCORD_LINK: link, GET_PAID_DISCORD_BACK: back } = env;
+  const [token, secret] = [keys.discord ?? (practice ? 'practice' : null), keys.discordSecret ?? (practice ? 'practice' : null)];
+  if (api && link && back && token !== null && secret !== null) chats.set('discord', new Discord({ api, link, back, token, secret }));
   return chats;
 }
 
@@ -61,12 +68,25 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     if (relayer !== null) await network.practise(relayer.address);
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
+  const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));
+  const { moneyUrl: url, secret, recordUrl } = settings;
   const parts = {
-    sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
+    sql,
+    promises:
+      url === null
+        ? null
+        : new Promises({
+            sql,
+            door: moneyDoor({ url, secret, service: 'svc-get-paid', ...asService(env) }),
+            settings: env,
+            log: server.log,
+          }),
+    trading: recordUrl === null ? null : new Trading({ sql, log: server.log, settings: env }, recordUrl),
     network,
     directory: new Directory(settings),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     freeze: freezeReader({ url: settings.identityUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
+    wallets: walletOwnersReader({ url: settings.protocolUrl, service: 'svc-get-paid', secret: settings.secret, ...asService(env) }),
     settings: env,
     log: server.log,
     chats: chatsOf(settings),
@@ -77,18 +97,19 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   };
   const app: App = Object.assign(parts, { people: new People(parts) });
   const example = new Example(app);
-  registerRoutes(server, app, example);
+  const doorman = new Doorman(app);
+  registerRoutes(server, app, { example, arrive: (...one) => doorman.arrive(...one) });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // The front door asks this one, and offers this part only while it says yes.
   server.get('/ready', async (_req, reply) => {
     await app.sql`SELECT 1 FROM people LIMIT 1`;
-    if (!sees(app)) return reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+    const waits = !sees(app) ? 'the network can’t be seen' : app.promises?.begun === false ? 'svc-money hasn’t been asked yet' : null;
+    if (waits !== null) return reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: waits });
     const cardCheckout = ['hold', 'settle', 'back'].every((step) => server.hasRoute({ method: 'POST', url: `/s2s/v1/sales/${step}` }));
     return { ...alive, cardCheckout };
   });
   const watch = new Watch(app, relayer, { stopAt });
-  const doorman = new Doorman(app);
   return {
     app,
     server,
@@ -98,9 +119,11 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
       watch.start();
       doorman.start();
       example.start();
+      app.trading?.start();
     },
     close: async () => {
-      await Promise.all([watch.stop(), doorman.stop(), example.stop()]);
+      await Promise.all([watch.stop(), doorman.stop(), example.stop(), app.trading?.stop()]);
+      await app.promises?.stop();
       await server.close();
       await app.sql.end({ timeout: 5 });
     },

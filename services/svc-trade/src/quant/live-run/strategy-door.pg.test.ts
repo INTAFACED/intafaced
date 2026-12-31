@@ -6,7 +6,7 @@ import type { Principal } from '@intafaced/auth';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, mul, parseAmount as a, sub } from '@intafaced/ledger-client/money';
-import { hasSubAccountReads, subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
+import { hasSubAccountReads, subAccountTransferAssetOf, type PreparedVenueAction, type VenueIntent } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { AccountInUse, assertMayTouch } from '../../venue/account-use.js';
 import { UserVenueDoorError } from '../../venue/user-venue-door.js';
@@ -363,14 +363,18 @@ describe('the door to strategies that trade by themselves', () => {
     let step = await next.start(start);
     while (step.sign && step.sign.step !== 'let_it_trade') step = await next.start({ ...start, signed: await signed(w, step.sign) });
     if (!step.sign) throw new Error('expected the last signature request');
+    // The room reads worth from the run list, including after a reload before the last signature.
+    const funded = { runId: id, state: 'waiting', worth: '2000', open: [] };
+    expect(step.run).toMatchObject(funded);
+    expect((await next.list({})).runs).toMatchObject([funded]);
     const pressed = { ...start, signed: await signed(w, step.sign) };
     expect(formatAmount((await w.look(null)).equity)).toBe('8000');
     active = false;
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'BAD_REQUEST' });
-    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'waiting' }]);
+    expect((await next.list({})).runs).toMatchObject([funded]);
     active = 'over';
     await expect(next.start(pressed)).rejects.toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/^this job is over/) });
-    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false }]);
+    expect((await next.list({})).runs).toMatchObject([{ runId: id, state: 'over', trades: false, worth: '2000' }]);
     const home = await next.bringBack({ runId: id, signed: null, closes: false });
     if (!home.sign) throw new Error('expected its money to come home');
     await next.bringBack({ runId: id, signed: await signed(w, home.sign), closes: false });
@@ -899,15 +903,15 @@ describe('the door to strategies that trade by themselves', () => {
   });
 
   /** Money that its person moves by hand between their main account and this one. */
-  const byHandTo = async (w: SignalWorld, account: string, amount: string) =>
-    w.press({
-      kind: 'sub_account_transfer',
-      subAccount: account,
-      direction: amount.startsWith('-') ? 'out_of_sub_account' : 'into_sub_account',
-      asset: subAccountTransferAssetOf({}, 'USDC'),
-      amount: a(amount.replace('-', '')),
-      moveKey: `own:move:${randomUUID()}`,
-    });
+  const movedTo = (account: string, amount: string): VenueIntent => ({
+    kind: 'sub_account_transfer',
+    subAccount: account,
+    direction: amount.startsWith('-') ? 'out_of_sub_account' : 'into_sub_account',
+    asset: subAccountTransferAssetOf({}, 'USDC'),
+    amount: a(amount.replace('-', '')),
+    moveKey: `own:move:${randomUUID()}`,
+  });
+  const byHandTo = async (w: SignalWorld, account: string, amount: string) => w.press(movedTo(account, amount));
   const accountOf = async (w: SignalWorld, start: Asked) =>
     (await w.first.live.find(w.userId, start.runId))?.subAccount ?? fail('no account');
   /** All of it comes home, by the same button as ever, and the next start gets just what was said. */
@@ -1358,19 +1362,11 @@ describe('the door to strategies that trade by themselves', () => {
     const start = asked(w, { stopPercent: '1', limits: { ...asked(w).limits, dailyLoss: '900', totalLoss: '900' } });
     const { run } = await begin(w, caller, start);
     // Its person sets by hand that only a twentieth of it stands behind the trade, and then takes its stop away.
-    await w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }, run.account);
+    await w.atTheExchange({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }, run.account);
     await w.signal({ userId: w.userId, runId: run.runId }, one.to);
     await w.first.runs.tick();
     const [opened] = await w.first.store.ordersOf({ userId: w.userId, runId: run.runId });
-    const { prepared, actionKey } = await w.first.door.prepare(w.person, {
-      owner: w.owner,
-      subAccount: run.account,
-      signer: { role: 'owner', address: w.owner },
-      actionKey: `test:cancel:${run.runId}`,
-      intent: { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: `${opened!.actionKey}:stop_loss` },
-      removesStop: true,
-    });
-    await w.first.door.submit(w.person, actionKey, await w.sign(prepared));
+    await w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: `${opened!.actionKey}:stop_loss` }, run.account);
     w.wait(1_000);
     w.price(one.px);
     expect((await w.look(run.account)).positions).toEqual([]);
@@ -2325,8 +2321,9 @@ describe('the door to strategies that trade by themselves', () => {
     const { value } = await w.venue.accountSummary!({ ...w.main, subAccount: run.subAccount });
     const leaves = value.withdrawable ?? fail('it does not say');
     expect(leaves < value.equity).toBe(true);
-    await expect(byHandTo(w, run.subAccount, `-${formatAmount(add(leaves, a('0.000001')))}`)).rejects.toThrow('did not take');
-    await byHandTo(w, run.subAccount, `-${formatAmount(leaves)}`);
+    const takes = (amount: string) => w.atTheExchange(movedTo(run.subAccount, `-${amount}`), null);
+    await expect(takes(formatAmount(add(leaves, a('0.000001'))))).rejects.toThrow('did not take');
+    await takes(formatAmount(leaves));
     expect((await w.venue.accountSummary!(w.main)).value.withdrawable).toBeUndefined();
   });
 

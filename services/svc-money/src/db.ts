@@ -43,6 +43,7 @@ export interface PromiseRow {
   readonly seen_block_hash: Hex | null;
   readonly seen_at: bigint | null;
   readonly ended: Kept['end'];
+  readonly let_go_at: Date | null;
 }
 
 export const paymentOf = (row: PromiseRow): Payment => ({
@@ -73,6 +74,7 @@ export function keptOf(row: PromiseRow, chainId: number): Kept {
     },
     signed: row.signed.map(BigInt),
     end: row.ended,
+    letGo: row.let_go_at !== null,
     fact:
       seen === 'moved' && tx !== null && log !== null && block !== null && at !== null && units !== null
         ? { id: `${chainId}:${tx}:${log}`, at, block, units: BigInt(units) }

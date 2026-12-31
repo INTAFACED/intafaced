@@ -63,6 +63,7 @@ import {
   type Risk,
 } from './account.js';
 import { AccountChange, orderKey } from './change.js';
+import { countInterest, isDue, sellBehind, type LoanRate } from './loans.js';
 import { bookCoin, coinOf, COIN_UNIT, heldOf, isOwnable, tradedAs } from './coins.js';
 import { dayOf, feeOn, tierAt, VOLUME_DAYS, volumeOf } from './fees.js';
 import { BPS_PER_X, practiceMarket, PRICE_SIGNIFICANT_FIGURES, symbolOf, type ListedCoin, type PracticeMarket } from './market.js';
@@ -160,6 +161,8 @@ export interface PracticeOptions {
   readonly start: Amount;
   /** Addresses of our own that never get it. */
   readonly noStart?: readonly string[];
+  /** Whether dollars are lent on coins here. What was lent before still costs its interest and can be paid back. */
+  readonly lends?: boolean;
   readonly warn?: (message: string) => void;
   /** Told each time which markets need their live book from now on, by their real names. Without it the books of all of them are expected. */
   readonly followBooks?: (coins: readonly string[]) => void;
@@ -266,9 +269,13 @@ export function isolatedMarginLimits(p: PositionRisk): { minimumMargin: Amount; 
   return { minimumMargin, removable: toMoney(atLeastZero(min(margin, excess))) };
 }
 
-/** The markets an account holds a position or has an order in, one that waits for its price included. */
-export const marketsIn = ({ positions, orders }: AccountState): ReadonlySet<string> =>
-  new Set([...positions.keys(), ...[...orders.values()].map((o) => tradedAs(o.order.symbol))]);
+/** The markets an account holds a position or has an order in, one that waits for its price included, and those of the coins behind its loan. */
+export const marketsIn = ({ positions, orders, loan }: AccountState): ReadonlySet<string> =>
+  new Set([
+    ...positions.keys(),
+    ...[...orders.values()].map((o) => tradedAs(o.order.symbol)),
+    ...[...(loan?.pledged.keys() ?? [])].map(symbolOf),
+  ]);
 
 const levelsOf = (side: readonly RealLevel[]): Level[] => side.map((l) => ({ price: parseAmount(l.px), size: parseAmount(l.sz) }));
 const topPrice = (parsed: readonly Level[] | undefined, raw: readonly RealLevel[]): Amount | null => {
@@ -324,6 +331,7 @@ export class PracticeEngine {
   private closing = false;
   /** The midnight (UTC) with which this day began. */
   private day: number;
+  protected loanRate: LoanRate | null;
   protected readonly store: PracticeStore;
   protected readonly clock: () => Date;
 
@@ -332,6 +340,7 @@ export class PracticeEngine {
     this.clock = options.clock;
     this.startedAt = this.clock().getTime();
     this.day = midnightOf(this.startedAt);
+    this.loanRate = this.store.loanRate();
     this.noStart = new Set((options.noStart ?? []).map((a) => a.toLowerCase()));
     this.list(options.markets);
     for (const state of this.store.load()) this.keep(state);
@@ -600,7 +609,7 @@ export class PracticeEngine {
   protected change<T>(no: number, work: (tx: AccountChange) => T): T {
     this.turnDay();
     const tx = new AccountChange(this.loaded(no), this.clock());
-    this.countFunding(tx);
+    this.countHours(tx);
     const out = work(tx);
     if (!tx.changed) return out;
     this.store.commit(this.writtenNow(tx));
@@ -613,8 +622,8 @@ export class PracticeEngine {
     this.turnDay();
     const now = this.clock();
     const [first, second] = [new AccountChange(this.loaded(nos[0]), now), new AccountChange(this.loaded(nos[1]), now)];
-    this.countFunding(first);
-    this.countFunding(second);
+    this.countHours(first);
+    this.countHours(second);
     const out = work(first, second);
     const ready = [first, second].filter((tx) => tx.changed);
     this.store.commitAll(ready.map((tx) => this.writtenNow(tx)));
@@ -641,7 +650,7 @@ export class PracticeEngine {
     for (const no of nos) {
       try {
         const tx = new AccountChange(this.loaded(no), this.clock());
-        this.countFunding(tx);
+        this.countHours(tx);
         work(tx);
         if (tx.changed) ready.push(tx);
       } catch (error) {
@@ -815,6 +824,7 @@ export class PracticeEngine {
   private markAll(m: Market): void {
     this.eachOn(m.symbol, 'a stop', (state) => this.meetStops(m, state));
     this.eachOn(m.symbol, 'the margin check', (state) => this.checkMargin(state));
+    this.eachOn(m.symbol, 'the check of a loan', (state) => this.checkLoan(state));
   }
 
   onPrices(p: RealPrices): void {
@@ -1984,6 +1994,22 @@ export class PracticeEngine {
     });
   }
 
+  /** The price a loan on this coin is counted at. Null while it isn't live: nothing is lent, freed or sold on an old one. */
+  protected readonly loanPrice = (coin: string): Amount | null => {
+    const m = this.traded.get(symbolOf(coin));
+    return m?.away === null && m.prices ? m.prices.oracle : null;
+  };
+
+  private checkLoan({ no, loan }: AccountState): void {
+    if (loan && loan.owed > ZERO && isDue(loan, this.loanPrice)) this.change(no, (tx) => sellBehind(tx, this.loanPrice));
+  }
+
+  /** What the real exchange asks for a loan a year, each time it is read. */
+  onLoanRate(yearly: string): void {
+    this.loanRate = { yearly: parseAmount(yearly), atMs: this.clock().getTime() };
+    this.store.keepLoanRate(this.loanRate);
+  }
+
   private aloneDue(p: PositionRisk): boolean {
     return add(p.position.margin, p.unrealised) < p.maintenance;
   }
@@ -2143,6 +2169,11 @@ export class PracticeEngine {
   // Funding
 
   /** Each full hour a position is held is written down as owed before anything else touches the position. */
+  private countHours(tx: AccountChange): void {
+    this.countFunding(tx);
+    countInterest(tx, this.loanRate);
+  }
+
   private countFunding(tx: AccountChange): void {
     const now = tx.now.getTime();
     const hour = hourOf(now);
@@ -2347,7 +2378,9 @@ export class PracticeEngine {
     if (points) this.pointsAt = now;
     const duePoints: PointRow[] = [];
     let newestOwed = 0;
-    const late = [...this.accounts.values()].filter((s) => [...s.positions.values()].some((p) => p.fundedThrough < hour));
+    const late = [...this.accounts.values()].filter(
+      (s) => (s.loan && s.loan.owed > ZERO && s.loan.through < hour) || [...s.positions.values()].some((p) => p.fundedThrough < hour),
+    );
     if (late.length > 0)
       this.changeEach(
         late.map((s) => s.no),

@@ -4,10 +4,10 @@
   justify-content: space-between;
   gap: 8px;
   flex: none;
-  padding: 12px 16px;
+  width: 100%;
+  padding: 11px 18px;
   border: 0;
-  border-radius: 14px;
-  background: var(--wash);
+  background: none;
   color: var(--w1);
   font: inherit;
   cursor: pointer;
@@ -21,4 +21,11 @@
 }
 .pd-start:hover span {
   color: var(--w1);
+}
+.pd-pane {
+  flex: none;
+}
+.ph .pd-start {
+  min-height: 52px;
+  padding: 8px 16px;
 }

@@ -4,14 +4,14 @@ import type { Link, Signed, ToSign } from '@intafaced/personal-pay-contract';
 import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import type { Db } from './db.js';
-import { awake, FROZEN, linkAwake } from './freeze.js';
+import { awake, FROZEN, heldBack, linkAwake } from './freeze.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { madeBefore, positive, room, wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
 import { seenNow, withMoney } from './purse.js';
-import { isStill, linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
-import { goesBack, linkOf, stayed } from './views.js';
+import { isHeld, isStill, linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
+import { goesBack, linkOf } from './views.js';
 
 const PUT_IN_SECONDS = 3_600n;
 const notOpen = (why: string) => new Refusal('personal_pay.link_not_open', why);
@@ -63,7 +63,7 @@ export async function createLink(
   const { sql } = app;
   const [row] = await linksWhere(sql, sql`l.given = ${input.id} AND l.owner = ${who.id}`);
   if (!row) throw new Error('a link that was made is gone');
-  const toSign = !row.is_signed && row.outcome === null ? [{ id: row.given, typedData: putInWords(app, row) }] : [];
+  const toSign = !row.is_signed && row.outcome === null && !isHeld(row) ? [{ id: row.given, typedData: putInWords(app, row) }] : [];
   return { link: linkOf(app, row, who.id), toSign };
 }
 
@@ -98,6 +98,8 @@ async function writeDown(
   who: Who,
   { row, signatures }: { row: LinkView; signatures: readonly Signed[] },
 ): Promise<bigint | null> {
+  // It has an hour to go in. Another link is as good, and that one is made with a yes of its own.
+  if (isHeld(row)) throw heldBack();
   if (row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
   const signature = await theOne(row.from_wallet, { id: row.given, typedData: putInWords(app, row) }, signatures);
   await awake(app, who.id);
@@ -107,6 +109,7 @@ async function writeDown(
     if (!isStill(now, row, (l) => [linkTermsOf(l), l.put_in_before])) throw tooLate();
     // The same words, a moment faster.
     if (now.is_signed) return waitsAs(now);
+    if (isHeld(now)) throw heldBack();
     await enough(BigInt(row.units));
     const ours = promises === null ? null : await promises.next(tx);
     const [done] = await tx`
@@ -141,7 +144,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
     // Until it is collected it is its sender's, and theirs is what they froze.
     await linkAwake(app, row.owner);
     const [first] = await app.sql`
-      UPDATE links SET collect_to = ${me.wallet}, collect_signature = ${given}, sent_at = NULL, sent_tx = NULL
+      UPDATE links SET collect_to = ${me.wallet}, collect_signature = ${given}, collect_at = now(), sent_at = NULL, sent_tx = NULL
       WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND seen = 'open' AND outcome IS NULL RETURNING id`;
     // Their own first press, in another service of ours, is nobody else.
     if (!first && (await byCode(app, code)).collect_to !== me.wallet) throw notOpen('Somebody else was first with this link.');
@@ -149,14 +152,9 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
   return linkOf(app, await byCode(app, code), who.id);
 }
 
-/** Also while it is on its way in: whether it got there or not, it comes back and stays. And while a freeze keeps it from whoever signed for it. */
+/** Also while it is on its way in: whether it got there or not, it comes back and stays. */
 const canGoBack = (row: LinkRow): void => {
-  if (
-    row.outcome !== null ||
-    (row.seen !== 'open' && row.seen !== null) ||
-    !row.is_signed ||
-    (row.collect_signature !== null && !stayed(row))
-  )
+  if (row.outcome !== null || (row.seen !== 'open' && row.seen !== null) || !row.is_signed || row.collect_signature !== null)
     throw notOpen('This money can’t be taken back: it is on its way already.');
 };
 /**
@@ -178,9 +176,8 @@ export async function takeBack(app: App, who: Who, { code, signatures }: { code:
     canGoBack(row);
     const [back, cancel] = await Promise.all(wordsBack(app, row).map((words) => theOne(row.from_wallet, words, signatures)));
     const [done] = await app.sql`
-      UPDATE links SET back_signature = ${back ?? null}, cancel_signature = ${cancel ?? null}, sent_at = NULL, problem = nullif(problem, ${FROZEN}),
-        collect_to = NULL, collect_signature = NULL
-      WHERE id = ${row.id} AND (collect_signature IS NULL OR (problem = ${FROZEN} AND sent_tx IS NULL)) AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
+      UPDATE links SET back_signature = ${back ?? null}, cancel_signature = ${cancel ?? null}, sent_at = NULL, problem = nullif(problem, ${FROZEN})
+      WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
     if (!done && (await byCode(app, code)).back_signature === null) throw notOpen('Somebody collected it at this very moment.');
   }
   return linkOf(app, await byCode(app, code), who.id);

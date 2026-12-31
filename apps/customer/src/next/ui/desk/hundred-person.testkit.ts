@@ -54,7 +54,17 @@ const positions = live([
   }),
 ]);
 const orders = live([
-  partial<Order>({ id: 'order-one', market: 'BTC-PERP', side: 'buy', kind: 'limit', size: '1', filled: '0', price: '90', trigger: null }),
+  partial<Order>({
+    id: 'order-one',
+    market: 'BTC-PERP',
+    side: 'buy',
+    kind: 'limit',
+    size: '1',
+    filled: '0',
+    price: '90',
+    trigger: null,
+    role: 'entry',
+  }),
 ]);
 const account = live(partial<Account>({ equity: '10000', free: '8000', everything: '12000', openProfit: '20', marginUsed: '200' }));
 /** Two won and one lost: 60 and 20 against 40. */
@@ -98,7 +108,12 @@ const CHANGE = live(
 );
 export const plug = partial<Plug>({
   mode: 'test',
+  // Questions about the account are read as on the beta. Without it a request passes here that meets another answer there.
+  lines: { on: true, now: live(null), ignore: () => {}, dismiss: () => {} } as never,
+  // The check of the whole account, as it finds one trade with its stop.
+  walkAway: live({ walk: { is: 'go', words: 'You can go', line: '', fix: null } }) as never,
   trails: live(true),
+  manyTargets: live(true),
   who: person,
   markets,
   quotes,
@@ -146,13 +161,14 @@ export const plug = partial<Plug>({
   } as never,
   replay: (() => null) as never,
   since: (() => live('12')) as never,
+  real: { read: () => {} } as never,
   notes: { read: live(partial({ of: new Map(), planned: new Map(), setups: [] })) } as never,
   money: partial<Money>({
     trades,
     gaps: live([]),
     days: () =>
       live([partial({ at: Date.now() - 3_600_000, closed: '40', funding: '0', fees: '0', booked: '40', won: 2, lost: 1 })]) as never,
-    activity: () => live(partial({})) as never,
+    activity: () => live(partial({ lines: [], sums: null, gaps: [], more: false })) as never,
     moves: live([]),
     places: live([
       partial({
@@ -175,6 +191,12 @@ export const plug = partial<Plug>({
     results: () => live(partial({ fees: '-3', funding: '1' })) as never,
   }),
   daily: partial<MarketsPart>({
+    board: live(
+      partial({
+        rows: { ETH: partial({ day: '0.02', counts: true }) as never },
+        groups: [{ group: 'crypto', count: 3, rose: 2, fell: 1, middle: '0.02', volume: '1' }],
+      }),
+    ) as never,
     assets: live([]),
     asset: () => live(null) as never,
     find: () => [],

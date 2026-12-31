@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { Morning, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
+import type { Came, Morning, Page, Purchase, ToSign } from '@intafaced/get-paid-contract';
 import type { SignRequest, SignResult } from '../../../../features/protocol/plain';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Reading } from '../../services';
@@ -14,7 +14,7 @@ const ME = `0x${'1'.repeat(40)}`,
   IDS = ['6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11', '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a12'] as const,
   DAY = 86_400_000;
 const network = { name: 'Base Sepolia', chainId: 84532, token: TOKEN, coin: 'USDC' };
-const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, record: null };
+const leader = { handle: 'maya', since: '2026-12-01T00:00:00.000Z', wallet: LEADER, trading: null };
 const iso = (ms: number): string => new Date(ms).toISOString();
 const seconds = (ms: number): number => Math.floor(ms / 1000);
 
@@ -23,8 +23,8 @@ async function numberOf(id: string): Promise<string> {
   return `0x${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`;
 }
 /** A membership of $50 a month whose first two months are ready to be signed. */
-async function sale(change: { to?: string; value?: string } = {}) {
-  const now = seconds(Date.now()) * 1000,
+async function sale(change: { to?: string; value?: string; inDays?: number } = {}) {
+  const now = seconds(Date.now()) * 1000 + (change.inDays ?? 0) * DAY,
     starts = [now, now + 30 * DAY],
     page: Page = {
       code: CODE,
@@ -58,6 +58,7 @@ async function sale(change: { to?: string; value?: string } = {}) {
     asks: null,
     off: '0',
     seat: null,
+    address: null,
     can: ['sign'],
     createdAt: iso(now),
     payments: starts.map((at, i) => ({
@@ -110,10 +111,15 @@ async function sale(change: { to?: string; value?: string } = {}) {
 
 const store = <T>(value: T): Store<T> => ({ read: () => value, watch: () => () => undefined });
 type Answers = (path: string, body: unknown) => ApiResult<unknown>;
-function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null } = {}) {
+const MAY = { offSince: null as string | null, left: null as string | null, frees: [] };
+function room(
+  answers: Answers,
+  { signs = { status: 'signed', signature: '0x11' } as SignResult, morning = null as Morning | null, ward = MAY } = {},
+) {
   const asked: { path: string; body: unknown }[] = [],
     signed: SignRequest[] = [];
-  const rest = async (_module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+  const rest = async (module: string, path: string, _schema: unknown, opts?: { body?: unknown }) => {
+    if (module === 'money') return ok({ ward, open: [] });
     asked.push({ path, body: opts?.body });
     return answers(path, opts?.body);
   };
@@ -137,6 +143,17 @@ function room(answers: Answers, { signs = { status: 'signed', signature: '0x11' 
 const ok = (data: unknown): ApiResult<unknown> => ({ ok: true, data });
 const LOST: ApiResult<unknown> = { ok: false, reason: 'uncertain', message: 'gone' };
 
+// Catches: somebody who stopped payments, or is at their limit, and is asked for a signature that can't help them.
+it('whoever stopped payments, or is at their limit, hears it before they sign', async () => {
+  const { page, purchase, toSign } = await sale(),
+    answers: Answers = () => ok({ purchase, toSign });
+  const off = room(answers, { ward: { ...MAY, offSince: '2026-12-31T00:00:00.000Z' } });
+  expect(await off.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ words: expect.stringContaining('You stopped payments') });
+  const full = room(answers, { ward: { ...MAY, left: '49.99' } });
+  expect(await full.part.buy(page, { months: 1, opened: 7 })).toMatchObject({ words: 'Your limit lets $49.99 go now.' });
+  for (const { signed, asked } of [off, full])
+    expect([signed.length, asked.some(({ path }) => path.endsWith('/sign'))]).toEqual([0, false]);
+});
 it('buys as many months as were chosen, and no more are ever signed', async () => {
   const { page, purchase, toSign } = await sale();
   const { part, asked, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'going' } : { purchase, toSign }));
@@ -224,12 +241,65 @@ it('stops at the service first, so a wallet that says no changes nothing about i
       message: { authorizer: ME, nonce: await numberOf(IDS[1]) },
     },
   };
-  const { part, asked } = room((path) => ok(path.includes('/pages/') ? page : { toSign: [words] }), {
-    signs: { status: 'rejected' } as SignResult,
-  });
+  // The seller's page can't be read any more, and it stops all the same.
+  const answers: Answers = (path) => (path.endsWith('/stop') ? ok({ toSign: [words] }) : path.endsWith('/signed') ? ok(purchase) : LOST);
+  const morning = { network, buys: [] as Purchase[] } as Morning;
+  const { part, asked } = room(answers, { signs: { status: 'rejected' } as SignResult, morning });
   const said = await part.stop(purchase);
-  expect(asked[0]?.path).toBe('/v1/buys/a/stop');
+  expect(asked.map((a) => a.path)).toEqual(['/v1/buys/a/stop']);
   expect(said).toMatchObject({ words: expect.stringContaining('we send nothing more of it') });
+  const signs = room(answers, { morning });
+  await signs.part.stop(purchase);
+  expect(signs.signed).toHaveLength(1);
+  expect(signs.asked.map((a) => a.path)).not.toContain(`/v1/pages/${page.code}`);
+});
+
+// Catches: a day that nobody read, signed for whoever comes by the link that was meant for them.
+it('a place that is kept for somebody is signed with the day that stood on their screen, and with no other', async () => {
+  const { page, purchase, toSign } = await sale({ inDays: 400 });
+  const { part, asked, signed } = room((path) => ok(path.endsWith('/sign') ? { ...purchase, state: 'on' } : { purchase, toSign }));
+  const how = { opened: 7, invite: 'abc' };
+  expect(await part.place(page, how)).toMatchObject({ done: { state: 'to_sign' } });
+  expect(signed).toHaveLength(0);
+  const begins = Date.parse(purchase.payments[0]?.startsAt ?? '');
+  expect(await part.buy(page, { ...how, months: 1, begins: begins - DAY })).toMatchObject({ refused: 'next.differs' });
+  expect(signed).toHaveLength(0);
+  expect(await part.buy(page, { ...how, months: 1, begins })).toMatchObject({ done: { state: 'on' } });
+  expect(signed).toHaveLength(1);
+  const made = asked.filter((a) => a.path.endsWith('/buys')).map((a) => a.body as { id: string; invite: string });
+  expect(new Set(made.map((m) => `${m.id} ${m.invite}`)).size).toBe(1);
+  const used = room(
+    () => ({ ok: false, reason: 'error', code: 'get_paid.not_found', message: 'There is nothing here.' }) as ApiResult<unknown>,
+  );
+  expect(await used.part.place(page, how)).toMatchObject({ words: expect.stringContaining('Ask them for it') });
+});
+
+// Catches: the same money given back twice, because it was decided on two devices.
+it('the same part of what was left goes back once, on however many devices, and one that ran out can be done again', async () => {
+  const { toSign } = await sale({ to: OTHER });
+  const day = seconds(Date.now()) + 86_400;
+  const words = toSign.slice(0, 1).map((one) => {
+    const message = { ...one.typedData.message, validAfter: '0', validBefore: String(day) };
+    return { ...one, typedData: { ...one.typedData, message } };
+  });
+  const payment = { id: IDS[0], wallet: OTHER, left: '50', backComing: '0', code: CODE } as Came;
+  const morning = { network } as Morning;
+  const tries = async (left: string, answers: Answers = () => ok({ back: { id: 'b', state: 'to_sign' }, toSign: words })) => {
+    const { part, asked } = room(answers, { morning });
+    expect(await part.giveBack({ ...payment, left }, '50')).toMatchObject({ done: {} });
+    return asked.flatMap(({ path, body }) => (path.endsWith('/back') ? [body as { id: string; left: string }] : []));
+  };
+  const [laptop, phone, later] = [await tries('50'), await tries('50'), await tries('80')];
+  expect(laptop).toEqual(phone);
+  expect([laptop[0]?.left, laptop[0]?.id === later[0]?.id]).toEqual(['50', false]);
+  let ranOut = true;
+  const again = await tries('50', (path) => {
+    if (!path.endsWith('/back')) return ok({ id: 'b' });
+    const is = ranOut ? { back: { id: 'b', state: 'missed' }, toSign: [] } : { back: { id: 'b', state: 'to_sign' }, toSign: words };
+    ranOut = false;
+    return ok(is);
+  });
+  expect(again.map((a) => a.id === laptop[0]?.id)).toEqual([true, false]);
 });
 
 it('gives back to the wallet that paid and to no other', async () => {
@@ -237,7 +307,7 @@ it('gives back to the wallet that paid and to no other', async () => {
   const { toSign } = await sale({ to: LEADER });
   const back = { id: 'b' };
   const { part, signed } = room(() => ok({ back, toSign: toSign.slice(0, 1) }), { morning: { network } as Morning });
-  expect(await part.giveBack(payment as never, '50', 7)).toMatchObject({ refused: 'next.differs' });
+  expect(await part.giveBack(payment as never, '50')).toMatchObject({ refused: 'next.differs' });
   expect(signed).toHaveLength(0);
 });
 
@@ -252,4 +322,45 @@ it('one link for each form, and the link says whom a leader brought', async () =
   expect(asked[0]?.body).not.toHaveProperty('opened');
   expect(part.urlOf(CODE)).toBe(`https://here.test/pay/${CODE}`);
   expect(part.urlOf(CODE, 'abc')).toBe(`https://here.test/pay/${CODE}?for=abc`);
+});
+
+// Catches: a leader's yes told to the door that anybody may knock at, or a member sent to the one that asks who the leader is.
+it.each([
+  ['a leader who lets the bot in', 'bot%20identify', '/v1/arrive'],
+  ['a member who comes in', 'identify%20guilds.join', '/v1/open/arrive'],
+])('%s is brought back to our own page, and the chat is looked at again', async (_, scope, page) => {
+  const back = { chat: 'discord', code: 'once', state: 'word' },
+    chat = {
+      chat: 'discord',
+      title: 'The floor',
+      people: [],
+      said: [],
+      faults: { slow: false, wait: false, lost: false, noRights: false },
+    };
+  const { part, asked } = room((path, body) => {
+    if (!path.endsWith('/chat')) return ok({ says: 'You are in.', link: null, code: CODE, group: null });
+    return ok({ ...chat, back: (body as { do: string }).do === 'open' ? back : null });
+  });
+  const said = await part.practice.chat(`https://discord.test/oauth2/authorize?scope=${scope}`, 'open');
+  expect(said).toMatchObject({ done: { title: 'The floor', says: 'You are in.' } });
+  expect(asked.map((a) => a.path)).toEqual(['/v1/open/practice/chat', page, '/v1/open/practice/chat']);
+  expect(asked[1]?.body).toEqual(back);
+});
+
+// Catches: a trading wallet that signs a word for somebody else's page, or one that says less than it does.
+it('a trading wallet signs its own address and its leader’s name, and only then stands on their page', async () => {
+  const mine = { state: 'none', leader: 'maya', address: null, says: null, minutesLeft: null, shown: null } as const,
+    fields: Partial<Morning> = { network, trading: mine },
+    morning = fields as Morning;
+  const { part, asked, signed } = room(() => ok({ ...mine, state: 'reading', address: ME }), { morning });
+  expect(await part.showTrading()).toMatchObject({ done: { state: 'reading' } });
+  const [is] = signed;
+  expect(is?.kind === 'typedData' ? is.typedData : null).toMatchObject({
+    primaryType: 'ShowTrading',
+    message: { wallet: ME, leader: '@maya', what: expect.stringContaining('This moves no money.') },
+  });
+  expect(asked).toEqual([{ path: '/v1/trading', body: { wallet: ME, at: expect.any(Number), signature: '0x11' } }]);
+  const no = room(() => ok(mine), { morning, signs: { status: 'rejected' } as SignResult });
+  expect(await no.part.showTrading()).toMatchObject({ refused: 'next.wallet_rejected' });
+  expect(no.asked).toEqual([]);
 });

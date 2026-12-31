@@ -85,6 +85,7 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     walletsOf: async () => [],
     publish: async () => undefined,
     onError: () => undefined,
+    own: null,
   }),
   use: protectedAccountUse({
     places: async () => [],
@@ -93,7 +94,8 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     },
     since: async () => null,
     vouches: { add: async () => false, of: async () => [], asking: async () => [] },
-    whileFrozen: { heldFor: async () => 'unanswered' },
+    whileFrozen: { heldFor: async () => 'unanswered', isHeld: async () => true, protects: async () => false },
+    paysNobody: async () => true,
     whichWallet: { against: async () => 'unread' },
     sends: { note: async () => 'twin', from: async () => [], forget: async () => undefined, tooLow: async () => undefined },
   }),

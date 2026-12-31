@@ -13,7 +13,8 @@ afterAll(() => w.stop());
 const morning = (who: Human) => w.ok(who, call.MORNING_READ);
 const back = async (leader: Human, payment: string, amount: string) => {
   const id = randomUUID();
-  const { toSign } = await w.ok(leader, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount } });
+  const left = (await morning(leader)).came.find((c) => c.id === payment)?.left ?? amount;
+  const { toSign } = await w.ok(leader, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount, left } });
   return w.ok(leader, call.BACK_SIGN, { params: { id }, body: await w.signed(leader.wallet, toSign) });
 };
 
@@ -73,7 +74,7 @@ describe('one link, once', () => {
       [call.OFFER_CHANGE, offer.id, { amount: '1' }],
       [call.MEMBERS_READ, offer.id, undefined],
       [call.MEMBERS_BRING, offer.id, { people: [{ name: 'x', paidUntil: '2030-01-01T00:00:00.000Z' }] }],
-      [call.BACKS_CREATE, payment, { id: randomUUID(), amount: '1' }],
+      [call.BACKS_CREATE, payment, { id: randomUUID(), amount: '1', left: '50' }],
       [call.BACK_SIGN, randomUUID(), signatures],
       [call.GROUP_READ, randomUUID(), undefined],
     ] as const)
@@ -95,9 +96,9 @@ describe('one link, once', () => {
     // Two that are open side by side and together too much: one of them is refused.
     const both = await Promise.allSettled([back(maya, payment, '30'), back(maya, payment, '30')]);
     expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
-    expect(await w.no(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id: randomUUID(), amount: '0.000001' } })).toBe(
-      '409 get_paid.more_than_came',
-    );
+    expect(
+      await w.no(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id: randomUUID(), amount: '0.000001', left: '0.000001' } }),
+    ).toBe('409 get_paid.more_than_came');
     expect(await w.balance(sam)).toBe(0n);
     await w.finish();
     await until('it to be back', () => w.balance(sam), { good: (has) => has === usd(50) });
@@ -133,8 +134,11 @@ describe('one link, once', () => {
     );
     const all = await Promise.allSettled(words.map(({ who, id, toSign }) => w.sign(who, id, toSign)));
     expect(all.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
-    await until('it to be paid', () => w.balance(maya), { good: (has) => has === 30_030_000n });
-    expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBe('paid');
+    // Until it is there somebody is paying it, and nobody says that it is paid.
+    const page = () => w.ok(null, call.PAGE_READ, { params: { code: offer.code } });
+    expect(['busy', 'paid']).toContain((await page()).shut);
+    await until('it to be paid', page, { good: (p) => p.shut === 'paid' });
+    expect(await w.balance(maya)).toBe(30_030_000n);
   });
 
   it('a sale at a till is paid once, within its minutes, and its seller finds it for good', async () => {

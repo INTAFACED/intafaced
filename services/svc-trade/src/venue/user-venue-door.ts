@@ -3159,7 +3159,9 @@ export class UserVenueDoor {
       intent.kind === 'spot_perps_transfer' ||
       intent.kind === 'vault_transfer' ||
       intent.kind === 'staking_transfer' ||
-      intent.kind === 'staking_delegate'
+      intent.kind === 'staking_delegate' ||
+      intent.kind === 'borrow' ||
+      intent.kind === 'repay'
     )
       key = intent.moveKey;
     else key = actionKey;
@@ -4585,6 +4587,12 @@ export class UserVenueDoor {
             if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return false;
             throw err;
           }
+        }
+        case 'borrow':
+        case 'repay': {
+          if (!venue.ownMoves) return false;
+          const { value: moves } = await venue.ownMoves(account);
+          return moves.some((move) => move.with === 'loan' && move.moveId.endsWith(`:${nonce}`));
         }
         default:
           return false;

@@ -27,6 +27,7 @@ export default {
     'services/svc-notify/src/alerts/waits.ts',
     'apps/customer/src/next/ui/desk/waits/index.tsx',
     'apps/customer/src/next/ui/desk/waits/cards.tsx',
+    'apps/customer/src/next/ui/columns/ready-here.tsx',
   ],
   marks: ['waitPlanSchema', 'waitDraftSchema'],
   proof: [

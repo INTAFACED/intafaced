@@ -8,7 +8,7 @@ import { isWithout } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { ifClosed } from '../../base/at-price.ts';
 import { useBlank } from '../../base/blank.ts';
-import { add, sign, toPixel } from '../../base/dec.ts';
+import { add, sign, sub, toPixel } from '../../base/dec.ts';
 import { exactGain, shareOf } from '../../base/made.ts';
 import { usePart } from '../../base/use-live.ts';
 import { totalOf } from '../../base/total.ts';
@@ -432,8 +432,13 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
           <span className="line-word line-if" style={{ left: x0 }}>
             {only ? `If only ${only.symbol} moves` : 'If every price moves'}
           </span>
-          <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
-          <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+          {/* A typed question without an answer has no point on the line: at "no change" it would say that it costs nothing. */}
+          {scenario && !scenario.result ? null : (
+            <>
+              <i className={`line-rule${hot || m.is !== 'now' ? ' on' : ''}`} style={{ transform: `translateX(${x}px)`, height: bottom }} />
+              <i className="line-dot" style={{ transform: `translate(${x}px,${dotY}px)` }} />
+            </>
+          )}
           {m.is === 'now' || scenario ? null : (
             <Told
               span={span}
@@ -555,6 +560,12 @@ function Told({
             ? [line(`${c.asset} you own, ${c.ends === 'stop' ? 'auto-sell' : c.ends} ${priced(m, last.price)}`, c.change)]
             : c.met.slice(0, 2).map((x) => `${c.asset} coin, ${x.what === 'stop' ? 'auto-sell' : x.what} ${priced(m, x.price)} fills~~~`);
         }),
+        ...i.stopped.map((x) =>
+          line(
+            `Your idea’s ${x.coin} ${stopNoun(x.side)} ${priced(marketsBy(plug).get(`${x.coin}-PERP`) ?? null, x.at)}`,
+            sub('0', x.loss),
+          ),
+        ),
         ...(hit.length > 5 ? [[`${hit.length - 5} more end`, '', '', 'dim'].join('~')] : []),
         ...(i.unsure ? [['A forced close can’t be ruled out', '', '', ''].join('~')] : []),
         ...(i.worst != null ? [['At worst', dollars(i.worst, 0, true), '', tone(String(i.worst))].join('~')] : []),

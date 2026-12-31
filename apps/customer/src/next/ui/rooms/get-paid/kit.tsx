@@ -103,7 +103,15 @@ export function CameRow({ came: c, press }: { came: Came; press?: () => void }):
       <Letter of={c.from} dim={gone} />
       <span>
         <b>{c.from}</b>
-        <small>{gone ? `${c.for} · given back` : c.for}</small>
+        <small>
+          {gone
+            ? `${c.for} · given back`
+            : c.back !== '0'
+              ? `${c.for} · ${sum(c.back)} given back`
+              : c.stray
+                ? `${c.for} · sent without buying`
+                : c.for}
+        </small>
       </span>
       <span className="much">
         <b className={gone ? 'none' : 'in'}>+{sum(c.amount)}</b>

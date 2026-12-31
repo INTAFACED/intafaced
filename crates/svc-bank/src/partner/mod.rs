@@ -742,6 +742,10 @@ impl State {
         }
     }
 
+    pub(crate) fn holds_money_for(&self, user_id: &str) -> bool {
+        self.board.read(user_id, |s| s.custody == "off")
+    }
+
     pub(crate) fn down(&self, user_id: &str) -> bool {
         self.book.behind || self.board.read(user_id, |s| s.down)
     }
@@ -1354,7 +1358,7 @@ impl TestPartner {
 }
 
 pub fn money_held_by(partner: Option<&TestPartner>, user_id: &str) -> &'static str {
-    if partner.is_some_and(|p| p.lock().board.read(user_id, |s| s.custody == "off")) {
+    if partner.is_some_and(|p| p.lock().holds_money_for(user_id)) {
         "partner"
     } else {
         "none"

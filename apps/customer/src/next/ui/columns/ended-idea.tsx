@@ -3,7 +3,7 @@
  * page. It stands there until the money is back or they put it away. The computer and the phone draw it in their own card.
  */
 import { useContext, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
-import { ALONE_LOST, backWords, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also.ts';
+import { ALONE_LOST, backWords, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also-said.ts';
 import { aloneAsked } from '../../base/alone-of.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';

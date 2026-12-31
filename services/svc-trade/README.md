@@ -19,7 +19,7 @@ Amounts are decimal strings.
 - Charts owner values (C-ops-04, LD-14): blank is `null`; `staleAgeSeconds` is the owner's (row d115).
 - Fee versions (`admin.fees.set`) take two people.
 
-- `notes.*` keeps why a person took a trade and the name of its setup, one row for each trade (`src/venue/trade-notes.ts`). It is a record beside the trades and no setting. A write says which note it saw, and one that was changed elsewhere meanwhile is refused, never replaced.
+- `notes.*` keeps why a person took a trade and the name of its setup, one row for each trade (`src/venue/trade-notes.ts`). One written before its trade (`next:`) waits from the moment it is saved, by this service's clock. It is a record beside the trades and no setting. A write says which note it saw, and one that was changed elsewhere meanwhile is refused, never replaced.
 - `venueFreeze.left` says what a freeze leaves standing (`src/venue/freeze-left.ts`): trades and coins whose stop it ended, as long as they are held and have no other one, and orders at the exchange that could still open something. An account nobody could read is named in `unread`, so an empty list is never a guess.
 
 ### User-venue door (B1)

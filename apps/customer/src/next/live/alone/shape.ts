@@ -99,6 +99,7 @@ export const UNREAD = {
   assistant: 'Assistants',
   armed_entry: 'Coin buys that wait for a price',
   payment: 'Payments that repeat',
+  signed: 'Payments signed for later',
 } as const;
 /** The service's own names, where they aren't ours. */
 const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNREAD.wallets };
@@ -146,7 +147,8 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
   const acts: AloneActs[] = [],
     pays: AlonePays[] = [],
     unread = new Set<string>(),
-    stays = new Set<string>();
+    stays = new Set<string>(),
+    priced: string[] = [];
   /** What the wallets do as our own service heard it. It counts while nobody told the app itself. */
   const heard: ActingView['wallets'] = [];
   if (!ours) unread.add(UNREAD.ours);
@@ -174,6 +176,15 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
     for (const kind of ours.unread) unread.add(CALLED[kind] ?? UNREAD.ours);
     for (const one of ours.stillActs)
       if (one.kind === 'payment') pays.push({ id: one.id, to: one.to, amount: one.amount, every: one.every, stopping: one.isStopping });
+      else if (one.kind === 'signed')
+        pays.push({
+          id: one.id,
+          to: one.to,
+          amount: one.amount,
+          every: null,
+          stopping: false,
+          later: { what: one.title, from: at(one.from), more: one.more },
+        });
       else
         heard.push({
           wallet: one.wallet,
@@ -192,11 +203,12 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
     if (!w.known) unread.add(`Your wallet ${short(w.wallet)}`);
     for (const r of w.runs) acts.push({ id: r.id, kind: 'wallet', name: null, state: 'on', wallet: w.wallet });
     for (const id of w.elsewhere) acts.push({ id, kind: 'elsewhere', name: null, state: 'on', wallet: w.wallet });
+    priced.push(...w.stays.flatMap((s) => (s.why === 'waits' ? [s.id] : [])));
     for (const s of w.stays)
-      stays.add(s.why === 'protects' ? 'Stops that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
+      stays.add(s.why === 'protects' ? 'Auto-sells that protect a coin in your wallet' : 'Orders you signed for one price in your wallet');
   }
   const tradesNothing =
-    [...unread].every((one) => one === UNREAD.payment) &&
+    [...unread].every((one) => one === UNREAD.payment || one === UNREAD.signed) &&
     ours?.tradesNothing === true &&
     (wallets === 'none' || (wallets !== null && wallets.isOff)) &&
     acts.every((one) => one.state === 'off' || one.state === 'needs');
@@ -214,5 +226,6 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
         : [];
     }),
     stays: [...stays],
+    ...(priced.length && { priced }),
   };
 }

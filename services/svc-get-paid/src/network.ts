@@ -157,6 +157,11 @@ export class Network {
       this.client.getBlock({ blockTag: 'latest' }),
       this.client.getBlock({ blockTag: 'finalized' }),
     ]);
+    // Read the named block again, independently of the moving 'latest' tag.
+    const same = await this.client.getBlock({ blockHash: newest.hash });
+    if (same.number !== newest.number || same.hash !== newest.hash || same.timestamp !== newest.timestamp)
+      throw new Error('the network gave two answers for the same block');
+    if (final.number > newest.number || final.timestamp > newest.timestamp) throw new Error('the final block is ahead of the latest');
     const { number, hash, parentHash, timestamp } = final;
     return { block: newest.number, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
   }
@@ -171,6 +176,18 @@ export class Network {
   balance(of: Address, block?: bigint): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
     return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
+  }
+
+  private readonly known = new Map<Address, { readonly block: bigint; readonly has: Promise<bigint> }>();
+  /** What a wallet has in the newest block that we have seen. Asked once for each block, however many look at it. */
+  balanceAt(of: Address, block: bigint): Promise<bigint> {
+    const known = this.known.get(of);
+    if (known?.block === block) return known.has;
+    if (this.known.size > 5_000) this.known.clear();
+    const has = this.balance(of, block);
+    this.known.set(of, { block, has });
+    has.catch(() => this.known.delete(of));
+    return has;
   }
 
   /** Whether nobody had used it up to this very block. A node that doesn't know the block refuses. */

@@ -1,5 +1,7 @@
 /** The room of their assistant, once for the laptop and the phone: which job stands in it, how its run does, what it may do and what came before. */
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { sign } from '../../../base/dec.ts';
+import { short } from '../../pay/words.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
@@ -100,9 +102,67 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
     </div>
   );
 }
+/** The trading account outlives the connection and the page of recent jobs. */
+export function Accounts({ room }: { room: Room }): JSX.Element | null {
+  const rows = known(room.alone.runs);
+  if (!rows)
+    return room.alone.runs.is === 'unknown' ? (
+      <p role="status" className="rk-warn">
+        Can’t read the trading accounts. Check again before starting.
+      </p>
+    ) : null;
+  return (
+    <>
+      {rows
+        .filter(
+          (run) =>
+            run.id[14] === '8' &&
+            run.id !== room.entry?.id &&
+            (run.state !== 'over' ||
+              run.closing ||
+              run.leaving ||
+              !run.holds ||
+              run.holds.length ||
+              run.unread ||
+              (run.worth && sign(run.worth) > 0)),
+        )
+        .map((run) => (
+          <div className="ai-answer" key={run.id}>
+            <strong>{run.name}</strong>
+            <p>
+              {run.state === 'waiting' ? 'It waits for your wallet.' : run.state === 'running' ? 'It trades by itself.' : 'It stopped.'}
+              {run.state !== 'waiting'
+                ? run.worth === null
+                  ? ' Its balance can’t be read.'
+                  : ' ' + short(run.worth) + ' in its account.'
+                : null}
+            </p>
+            {isOld(room.alone.runs, room.now) ? (
+              <p className="rk-warn">The latest balance can’t be read. These figures are from the last check.</p>
+            ) : null}
+            <Stops alone={room.alone} entry={run} />
+            <RunSaid alone={room.alone} run={run} />
+          </div>
+        ))}
+    </>
+  );
+}
 export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }): JSX.Element | null {
+  if (entry?.state === 'waiting' && entry.holds?.length === 0 && entry.worth !== null && sign(entry.worth) > 0) {
+    return (
+      <div className="ai-presses">
+        <strong>{short(entry.worth)} in its account</strong>
+        <button type="button" className="press" disabled={alone.busy !== null} onClick={() => alone.returnWaiting(entry.id)}>
+          {alone.busy === `back:${entry.id}` ? 'Waiting for your wallet' : 'Take it back'}
+        </button>
+      </div>
+    );
+  }
   return entry ? (
     <div className="ai-presses">
+      {entry.state === 'waiting' ? (
+        <p>{entry.worth === null ? 'Its balance can’t be read.' : short(entry.worth) + ' in its account'}</p>
+      ) : null}
       <StopIt alone={alone} run={entry} />
     </div>
   ) : null;
@@ -155,12 +215,17 @@ export function May({ inbox, job, room }: { inbox: AssistantInbox; job: Assistan
     </div>
   );
 }
-/** Once disconnected, nothing of an idea is kept. One that traded stays all the same, because it says how that ended. */
+/** Once disconnected, nothing of an idea is kept. One that was started stays all the same, because it says how that ended. */
 export const othersOf = (room: Pick<Room, 'jobs' | 'job' | 'now' | 'runOf'>): readonly AssistantJob[] =>
   room.jobs.filter(
     (one) =>
       one.id !== room.job?.id &&
-      (one.proposals.length || one.stopped || one.ownerSawStart || isOn(one, room.now) || mayTrade(room.runOf(one))),
+      (one.proposals.length ||
+        one.stopped ||
+        one.ownerSawStart ||
+        isOn(one, room.now) ||
+        mayTrade(room.runOf(one)) ||
+        room.runOf(one) === 'never'),
   );
 /** The jobs before this one, each a press. */
 export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.Element | null {
@@ -170,13 +235,13 @@ export function Others({ room, to }: { room: Room; to(at: string): void }): JSX.
     <div className="ai-others">
       {others.slice(0, 12).map((job) => {
         const idea = ideaOf(job),
-          called = known(room.alone.runs)?.find((one) => one.id === job.id)?.name;
+          entry = known(room.alone.runs)?.find((one) => one.id === job.id);
         return (
           <button key={job.id} type="button" className="py-hit" onClick={() => to(job.id)}>
             <Letter of={idea?.market ?? 'A'} dim={!isOn(job, room.now)} />
             <span>
-              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (called ?? 'Without an idea')}</b>
-              <small>{lineOf(job, room.runOf(job), room.now)}</small>
+              <b>{idea ? `${idea.market}, ${idea.fast} and ${idea.slow}` : (entry?.name ?? 'Without an idea')}</b>
+              <small>{lineOf(job, room.runOf(job), room.now, entry?.worth ?? null)}</small>
             </span>
             <Sign of="go" />
           </button>

@@ -50,7 +50,7 @@ export function Real({ real }: { real: RealTrades }): JSX.Element {
         <input
           type="text"
           aria-label="Public address"
-          placeholder="The public address you trade with"
+          placeholder="Address you trade with"
           autoComplete="off"
           autoCapitalize="none"
           autoCorrect="off"

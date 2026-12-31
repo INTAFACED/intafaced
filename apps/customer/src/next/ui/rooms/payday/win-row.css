@@ -1,0 +1,8 @@
+/* "Pay myself" under what it covers: a little air above it, and on a phone the same edges as the words. */
+.pay-my {
+  display: grid;
+  padding-top: 9px;
+}
+.ph .pay-my {
+  padding: 4px var(--pad) 8px;
+}

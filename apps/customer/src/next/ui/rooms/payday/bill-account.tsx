@@ -1,4 +1,4 @@
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useImperativeHandle, useState, type JSX, type Ref } from 'react';
 import { shownZone, dayDate, dayIn, clockTime } from '../../../../shared/time.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
@@ -6,8 +6,9 @@ import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Hold } from '../../glass/hold.tsx';
 import { useAsked, useOne } from '../family.tsx';
-import { readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
-import { billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillSeed } from './named-bill.ts';
+import { datesOf, readInvoice, receiptLine, recentPayment } from '../pay/received-invoice.ts';
+import { againOf, billStillFits, fromPast, namedReview, pastAccounts, prepareBill, type BillAgain, type BillSeed } from './named-bill.ts';
+import { PaidBefore } from './paid-before.tsx';
 
 export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
 type Desk = { bank: BankPart; home: BankHome };
@@ -25,8 +26,21 @@ export function useBankDesk() {
   );
 }
 type Review = Awaited<ReturnType<typeof prepareBill>>;
-export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Desk; refresh: () => Promise<void> }) {
-  const recipient = desk.home.payees.find((p) => p.id === order.payee);
+export function BankLine({
+  order,
+  desk,
+  refresh,
+  again,
+}: {
+  order: BankOrder;
+  desk: Desk;
+  refresh: () => Promise<void>;
+  /** Fills the form below with the same bill. It sets nothing aside. */
+  again?: { label: string; fill(bill: BillAgain): void } | undefined;
+}) {
+  const recipient = desk.home.payees.find((p) => p.id === order.payee),
+    dates = datesOf(order),
+    next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
   return (
@@ -38,8 +52,7 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
         {receiptLine(order)}
         {order.leavesMs ? ' New recipient. Leaves ' + billTime(Number(order.leavesMs)) + '.' : ''}
       </p>
-      {order.leftMs ? <p>Left {billTime(Number(order.leftMs))}</p> : null}
-      {order.arrivedMs ? <p>Arrived {billTime(Number(order.arrivedMs))}</p> : null}
+      {dates ? <p>{dates}</p> : null}
       <details>
         <summary>Details</summary>Transfer {order.id}
       </details>
@@ -47,35 +60,48 @@ export function BankLine({ order, desk, refresh }: { order: BankOrder; desk: Des
         ask ? (
           <div className="pd-check">
             <p>Cancel this bill to {recipient?.name}?</p>
-            <button type="button" disabled={!!act.busy} onClick={() => review(false)}>
-              Keep bill
-            </button>
-            <button
-              type="button"
-              disabled={!!act.busy}
-              onClick={() =>
-                void act.run('cancel', async () => {
-                  try {
-                    await desk.bank.cancel(order.plan);
-                    review(false);
-                  } finally {
-                    await refresh();
-                  }
-                })
-              }
-            >
-              Confirm cancellation
-            </button>
+            <div className="pd-do">
+              <button type="button" className="press quiet" disabled={!!act.busy} onClick={() => review(false)}>
+                Keep bill
+              </button>
+              <button
+                type="button"
+                className="press"
+                disabled={!!act.busy}
+                onClick={() =>
+                  void act.run('cancel', async () => {
+                    try {
+                      await desk.bank.cancel(order.plan);
+                      review(false);
+                    } finally {
+                      await refresh();
+                    }
+                  })
+                }
+              >
+                Confirm cancellation
+              </button>
+            </div>
           </div>
         ) : (
-          <button type="button" onClick={() => review(true)}>
+          <button type="button" className="press quiet" onClick={() => review(true)}>
             Cancel bill
           </button>
         )
       ) : null}
+      {next ? (
+        <button type="button" className="press quiet" onClick={() => again.fill(next)}>
+          Same again for {dayDate(next.day + 'T12:00:00Z', 'UTC')}
+        </button>
+      ) : null}
       {act.bad ? <p role="alert">{act.bad}</p> : null}
     </div>
   );
+}
+/** What the list above may do with the form: ask whether it still waits for the bank about a bill, and fill it in. */
+export interface BillForm {
+  held(): boolean;
+  fill(bill: BillAgain): void;
 }
 export function BillAccount({
   desk,
@@ -83,7 +109,9 @@ export function BillAccount({
   listed,
   blocked,
   refresh,
+  form,
 }: {
+  form?: Ref<BillForm> | undefined;
   desk: Desk;
   seed: BillSeed;
   listed: readonly { id: string }[];
@@ -114,6 +142,34 @@ export function BillAccount({
   const needsRepeat = !!similar && repeat !== repeatKey;
   const past = pastAccounts(home);
   const current = pending ? (home.orders.find((o) => o.id === pending.plan.id) ?? receipt) : null;
+  // A bill the bank hasn't answered for keeps its own number. Whoever empties the form then could set it aside a second time.
+  const held = !!act.busy || (!!pending && !current);
+  useImperativeHandle(form, () => ({
+    held: () => held,
+    fill(bill) {
+      if (held) return;
+      const old = past.find((p) => p.id === bill.payee),
+        to = old && fromPast(home, old);
+      keep(null);
+      show(null);
+      review(null);
+      consent(false);
+      allowRepeat('');
+      paste('');
+      name(bill.label);
+      pick(to ? old.id : null);
+      edit({
+        ...readInvoice(''),
+        name: to?.name ?? old?.name ?? '',
+        account: to?.account ?? '',
+        bank: to?.bank ?? '',
+        amount: bill.amount,
+        due: bill.day,
+      });
+      clock(bill.time);
+      act.hush();
+    },
+  }));
   const send = (job: Review) =>
     void act.run('schedule', async () => {
       if (disabled || (!pending && needsRepeat) || (job.changed && !confirmed)) return;
@@ -148,16 +204,19 @@ export function BillAccount({
   if (current)
     return (
       <div className="pd-check">
-        <strong>
-          {current.billLabel} · ${pending?.debit}
-        </strong>
         {listed.some((b) => b.id === current.id) ? (
-          <p role="status">See Bills in Spending for the latest receipt.</p>
+          <p role="status">Done. It stands with your bills above.</p>
         ) : (
-          <BankLine order={current} desk={desk} refresh={refresh} />
+          <>
+            <strong>
+              {current.billLabel} · ${pending?.debit}
+            </strong>
+            <BankLine order={current} desk={desk} refresh={refresh} />
+          </>
         )}
         <button
           type="button"
+          className="press quiet"
           onClick={() => {
             keep(null);
             show(null);
@@ -180,7 +239,7 @@ export function BillAccount({
       <div className="pd-check">
         <p role="status">Checking the original bill. No second payment will be made.</p>
         {act.bad ? <p role="alert">{act.bad}</p> : null}
-        <button type="button" disabled={disabled} onClick={() => send(pending)}>
+        <button type="button" className="press quiet" disabled={disabled} onClick={() => send(pending)}>
           Check the same bill again
         </button>
       </div>
@@ -217,6 +276,7 @@ export function BillAccount({
         ) : null}
         <button
           type="button"
+          className="press quiet"
           disabled={disabled}
           onClick={() => {
             review(null);
@@ -240,13 +300,27 @@ export function BillAccount({
     );
   return (
     <div className="pd-grid">
+      <PaidBefore
+        of={past.map((p) => ({ id: p.id, name: p.name, tail: p.tail, sure: !!fromPast(home, p) }))}
+        on={saved}
+        off={disabled || !!source.trim()}
+        pick={(id) => {
+          const old = past.find((p) => p.id === id),
+            to = old && fromPast(home, old);
+          pick(to ? old!.id : null);
+          edit({ ...fields, name: to?.name ?? '', account: to?.account ?? '', bank: to?.bank ?? '' });
+          act.hush();
+        }}
+      />
       <label>
         Bill name
         <input value={label} maxLength={60} disabled={disabled} onChange={(e) => name(e.target.value)} />
       </label>
       <label>
-        Invoice text, if you have one
+        Invoice text
         <textarea
+          rows={1}
+          placeholder="Paste it here"
           value={source}
           maxLength={131072}
           spellCheck={false}
@@ -259,28 +333,6 @@ export function BillAccount({
           }}
         />
       </label>
-      {past.length ? (
-        <label>
-          Paid before
-          <select
-            value={saved ?? ''}
-            disabled={disabled || !!source.trim()}
-            onChange={(e) => {
-              const old = past.find((p) => p.id === e.target.value);
-              const to = old && fromPast(home, old);
-              pick(to ? old!.id : null);
-              edit({ ...fields, name: to?.name ?? '', account: to?.account ?? '', bank: to?.bank ?? '' });
-            }}
-          >
-            <option value="">Enter an account</option>
-            {past.map((p) => (
-              <option key={p.id} value={p.id} disabled={!fromPast(home, p)}>
-                {p.name} · •••• {p.tail}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
       {(
         [
           ['name', 'Recipient name'],
@@ -312,10 +364,15 @@ export function BillAccount({
         Due time ({shownZone() === 'device' ? 'local' : shownZone()})
         <input type="time" disabled={disabled} value={time} onChange={(e) => clock(e.target.value)} />
       </label>
-      {reading.problem ? <p>{reading.problem}</p> : null}
-      {act.bad ? <p role="alert">{act.bad}</p> : null}
+      {reading.problem ? <p className="wide">{reading.problem}</p> : null}
+      {act.bad ? (
+        <p className="wide" role="alert">
+          {act.bad}
+        </p>
+      ) : null}
       <button
         type="button"
+        className="press"
         disabled={disabled || !!reading.problem}
         onClick={() =>
           void act.run('check', async () => {
