@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { billsForReview } from './payday-bills.ts';
+import { billsForReview, payable, matchesPayday } from './payday-bills.ts';
 import type { DueBill, PaydayPlan } from '../plug/payday.ts';
 import type { Bill, Known } from '../plug.ts';
 const dueAt = '2027-01-08T00:00:00.000Z';
@@ -16,4 +16,22 @@ it('names a dated bill once in order review and leaves it out only for a current
   expect(review('reserved')).toMatchObject({ value: [{ name: 'Rent', locked: true }] });
   expect(review('reserved', 'old')).toMatchObject({ value: [{ name: 'Rent', locked: false }] });
   expect(review('cancelled')).toEqual(base);
+});
+
+it('allows one smaller payday for this owner only and never treats a stale limit as spendable', () => {
+  const room = { is: 'known' as const, value: { to: 'spending' as const, most: '23.05' }, at };
+  const plan: PaydayPlan = {
+    weekly: true,
+    rule: { earnings: 'share', weekday: 'friday', cap: '25', nextRunAt: dueAt },
+    moves: [{ moveKey: 'week', amount: '51', status: 'prepared', source: 'rule', owner: 'Alice', venueNonce: null }],
+  };
+  expect(payable('51', room)).toBe('23.05');
+  expect(payable('10', room)).toBe('10');
+  expect(payable('51', { ...room, is: 'old' })).toBeNull();
+  expect(payable('51', { ...room, value: { ...room.value, to: 'wallet' } })).toBeNull();
+  expect(payable('51', { ...room, value: { ...room.value, most: null } })).toBeNull();
+  expect(matchesPayday(plan, 'week', 'alice', '23.05')).toBe(true);
+  expect(matchesPayday(plan, 'week', 'alice', '51.01')).toBe(false);
+  expect(matchesPayday(plan, 'week', 'bob', '23.05')).toBe(false);
+  expect(matchesPayday(plan, 'week', 'alice', '0')).toBe(false);
 });

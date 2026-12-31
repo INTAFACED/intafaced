@@ -1,6 +1,6 @@
 import type { Bill, Dec, Known } from '../plug.ts';
 import type { PaydayPlan } from '../plug/payday.ts';
-import { cmp } from './dec.ts';
+import { cmp, min } from './dec.ts';
 
 /** A stale reserve can't certify coverage. A known reservation has already left free Spending. */
 export function billsForReview(existing: Known<readonly Bill[]>, plan: Known<PaydayPlan>, now: number): Known<readonly Bill[]> {
@@ -50,7 +50,15 @@ export function matchesPayday(plan: PaydayPlan, key: string, owner: string, amou
         m.source === 'rule' &&
         m.moveKey === key &&
         m.owner?.toLowerCase() === owner.toLowerCase() &&
-        cmp(amount, m.amount) === 0,
+        cmp(amount, '0') > 0 &&
+        cmp(amount, m.amount) <= 0,
     )
   );
+}
+
+type Limit = Known<{ most: Dec | null; to: 'spending' | 'wallet' | null } | null>;
+export function payable(proposed: Dec, trading: Limit): Dec | null {
+  if (trading.is !== 'known' || trading.value?.to !== 'spending' || trading.value.most === null) return null;
+  const gross = min(proposed, trading.value.most);
+  return cmp(gross, '0') > 0 ? gross : null;
 }

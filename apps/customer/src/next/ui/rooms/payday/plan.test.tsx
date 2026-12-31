@@ -50,3 +50,51 @@ it('requires a separate yes and keeps the same request after an unknown reply', 
     el.remove();
   }
 });
+it('reviews only what can leave now and never grows a signed amount as the limit moves', async () => {
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const plan: PaydayPlan = {
+    weekly: true,
+    rule: { cap: '25', earnings: 'share', weekday: 'friday', nextRunAt: rent.dueAt },
+    moves: [{ moveKey: 'week1', owner: 'a', source: 'rule', amount: '51', status: 'prepared', venueNonce: null }],
+  };
+  const signed = { preview: { amount: '23.05', fee: '1' }, words: 'Move the reviewed amount', must: [] };
+  const review = vi.fn(async () => signed);
+  const send = vi.fn(async () => ({ result: 'accepted', move: 'one' }));
+  const draw = async (most: string) => {
+    const plug = {
+      mode: 'practice',
+      money: { review, send },
+      payPlan: still({ is: 'known', value: plan, at: Date.now() }),
+      editPayday: vi.fn(),
+      spend: {
+        trading: still({ is: 'known', value: { most, to: 'spending', words: null }, at: Date.now() }),
+        mayLeave: (amount: string) => amount === '23.05',
+      },
+    };
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={{ plug } as unknown as House}>
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+  };
+  const press = async (words: string) => act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === words)!.click());
+  try {
+    await draw('23.05');
+    await press('Review payday');
+    expect(review).toHaveBeenCalledWith({ do: 'move', from: 'trading', to: 'spending', amount: '23.05', asset: 'USDC', payday: 'week1' });
+    expect(send).not.toHaveBeenCalled();
+    expect(el.textContent).toContain('Fee included');
+    await draw('18');
+    expect(el.textContent).not.toContain('Move to Spending');
+    await draw('51');
+    await press('Move to Spending');
+    expect(send).toHaveBeenCalledWith(signed);
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});
