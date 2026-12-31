@@ -18,6 +18,8 @@ export function commandOf(program: Program, file: string): string {
   return add ? add + ' ' + file.replace(/\.mjs$/, '') + ' -- ' + run + ' && ' + ask + ' "Show my INTAFACED connection words"' : run;
 }
 const HOUR = 3_600_000,
+  /** So long the service keeps an invitation open. */
+  LASTS = 300_000,
   /** A day is the most there is, by the service's clock. A minute less leaves room for a clock here that runs ahead. */
   MOST = 24 * HOUR - 60_000;
 
@@ -154,14 +156,16 @@ export function Connect({ inbox, invite, now }: { inbox: AssistantInbox; invite:
       </>
     );
   }
+  // An invitation that went before its time was used, here or on another device.
+  const ranOut = mine !== null && now - made >= LASTS;
   return (
     <>
       {open ? (
-        <p className="y-say">You started a connection on another device. Its words appear here too.</p>
-      ) : mine ? (
+        <p className="y-say">A connection is waiting for your assistant. The six words appear here once it starts.</p>
+      ) : ranOut ? (
         <p className="y-say">That file has run out. Get a new one.</p>
       ) : null}
-      {open || mine ? (
+      {open || ranOut ? (
         again
       ) : (
         <Press quiet off={busy} press={() => void start()}>

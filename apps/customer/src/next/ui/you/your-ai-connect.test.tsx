@@ -60,7 +60,7 @@ it('saves a file, gives one line to paste, and connects only what shows the six 
 it('compares on another device too, and connects nothing when the words differ', async () => {
   const { inbox, decide } = inboxOf();
   await draw(inbox, open());
-  expect(box.textContent).toContain('another device');
+  expect(box.textContent).toContain('waiting for your assistant');
   await draw(inbox, open(code));
   expect(box.querySelectorAll('li')).toHaveLength(6);
   await press('They don’t match');
@@ -76,6 +76,14 @@ it('offers a new file once the five minutes are over', async () => {
   await draw(inbox, open(code), NOW + 300_001);
   expect(box.textContent).toContain('That file has run out');
   expect(box.textContent).not.toContain('They match');
+});
+it('says nothing about an old file once the phone has connected the assistant', async () => {
+  const { inbox } = inboxOf();
+  await draw(inbox);
+  await press('Connect an assistant');
+  await draw(inbox, open(code));
+  await draw(inbox, undefined, NOW + 60_000);
+  expect(box.textContent).toBe('Connect an assistant');
 });
 it('writes one line for each program, with the file and nothing secret', () => {
   expect(commandOf('claude', 'intafaced-7a1c8a52.mjs')).toBe(
