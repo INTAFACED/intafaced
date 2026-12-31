@@ -1,5 +1,27 @@
-print(page.url());
-const call = async (path) => page.evaluate(async (p) => { const r = await fetch(p); return r.status + ' ' + (await r.text()).slice(0, 700); }, path);
-const seen = []; page.on('response', async (r) => { if (/scans\./.test(r.url())) seen.push(r.status() + ' ' + r.url().slice(0, 120) + ' ' + (await r.text().catch(() => '')).slice(0, 700)); });
-await page.reload(); await page.waitForTimeout(9000); print(seen.join('\n')); await t.snap('reload');
-print((await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 500));
+await page.context().grantPermissions(['notifications']).catch(() => {});
+await page.addInitScript(() => {
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-phone-of-a-walk', options: {}, expirationTime: null,
+    toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } }; },
+    getKey(n) { return new Uint8Array(n === 'auth' ? 16 : 65).buffer; }, async unsubscribe() { sessionStorage.removeItem('walk-push'); return true; } };
+  if (typeof PushManager !== 'undefined') {
+    PushManager.prototype.subscribe = async function (o) { sub.options = o ?? {}; sessionStorage.setItem('walk-push', '1'); return sub; };
+    PushManager.prototype.getSubscription = async function () { return sessionStorage.getItem('walk-push') ? sub : null; }; }
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
+  Notification.requestPermission = async () => 'granted';
+  const q = navigator.permissions.query.bind(navigator.permissions);
+  navigator.permissions.query = async (d) => (d.name === 'notifications' || d.name === 'push' ? { state: 'granted', addEventListener() {}, removeEventListener() {} } : q(d));
+});
+await page.reload(); await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^(Your account|Account)$/ }).first().click(); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /What we tell you/ }).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Alerts on this device/ }).first().click({ timeout: 6000 }); await page.waitForTimeout(6000);
+const code = /\d{6}/.exec(kit.phone().at(-1)?.body ?? '')?.[0]; print('code came: ' + !!code);
+await page.getByLabel(/code/i).first().fill(code, { timeout: 5000 }).catch(() => page.locator('input[inputmode=numeric], input[autocomplete=one-time-code]').first().fill(code, { timeout: 5000 }));
+await page.getByRole('button', { name: /Confirm/ }).first().click({ timeout: 5000 }).catch(() => {}); await page.waitForTimeout(3000);
+print('on: ' + JSON.stringify(kit.phone()).slice(-300).replace(/\d{6}/g, '······'));
+await page.goto('about:blank');
+const from = kit.phone().length;
+for (const [m, p] of [['ETH', 6000], ['XRP', 5], ['ADA', 2], ['LINK', 60], ['LTC', 300]]) await kit.price(m, p);
+print('planted ' + new Date().toISOString());
+for (let i = 0; i < 22; i++) { await page.waitForTimeout(10000); const p = kit.phone().slice(from); if (p.length) { print(new Date().toISOString() + ' ' + JSON.stringify(p)); break; } }
+await page.waitForTimeout(70000); print('all ' + JSON.stringify(kit.phone().slice(from)));
