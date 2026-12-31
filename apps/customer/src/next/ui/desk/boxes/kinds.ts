@@ -29,11 +29,12 @@ export const KINDS = {
   pulse: kind('Technicals', true, 355, 180, 540, 315),
   turnover: kind('Hourly volume', true, 320, 168, 570, 260),
   relative: kind('Performance', false, 360, 168, 735, 260),
+  alerts: kind('Alerts', false, 250, 120, 380, 380),
   strip: kind('Market bar', true, 300, 46, 900, 46),
 };
 export type Kind = keyof typeof KINDS;
 
-const LISTS: ReadonlySet<string> = new Set<Kind>(['watchlist', 'scanner', 'relative', 'exposure', 'orders']);
+const LISTS: ReadonlySet<string> = new Set<Kind>(['watchlist', 'scanner', 'relative', 'exposure', 'orders', 'alerts']);
 /** A press on a name in it sends that market to its group. History and Funding always send theirs to the order, and Positions turns the whole desk. */
 export const sends = (kind: string): boolean => LISTS.has(kind);
 export const ofMarket = (kind: string): boolean => (KINDS as Record<string, { market: boolean } | undefined>)[kind]?.market === true;

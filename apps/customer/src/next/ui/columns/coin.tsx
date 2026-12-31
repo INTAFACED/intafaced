@@ -397,17 +397,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`tell:${x.id}`}
               to={{ k: 'alert', id: a.id, market: x.market }}
               face={<Sign of="bell" />}
-              name={
-                x.on
-                  ? x.on.what === 'move'
-                    ? `At a ${pct(x.on.level, 0, false)} day`
-                    : x.on.what === 'funding'
-                      ? 'When holding gets dear'
-                      : 'Near liquidation'
-                  : x.note
-                    ? `“${x.note}”`
-                    : 'At this price'
-              }
+              name={x.on ? x.on.says : x.note ? `“${x.note}”` : 'At this price'}
               {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
               {...(x.on ? {} : { a: priced(m ?? own, x.price) })}
               b=""

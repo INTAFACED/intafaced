@@ -107,6 +107,17 @@ export function readings(watch: Watch, candles: readonly Candle[]): readonly See
   return candles.map((one, i) => ({ t: one.t, what: what[i] ?? Number.NaN, than: than[i] ?? Number.NaN, price: one.c }));
 }
 
+/** Every finished candle that turned the condition round, against the one before it: when it would have rung. */
+export function ringsIn(watch: Watch, candles: readonly Candle[]): readonly Seen[] {
+  let was: Where | null = null;
+  return readings(watch, candles).filter((seen) => {
+    const where = whereOf(seen.what, seen.than),
+      rang = rings(watch.way, was, where);
+    was = where;
+    return rang;
+  });
+}
+
 export type Verdict =
   | { readonly is: 'rings'; readonly seen: Seen; readonly where: Where }
   | { readonly is: 'quiet'; readonly where: Where; readonly seen: Seen }

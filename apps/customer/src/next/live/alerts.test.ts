@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AlertList } from '../../features/notifications/screen/notify-api';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import type { Known, Market, Quote } from '../plug';
 import { earlierAlerts } from './alert-refresh';
 import { createAlerts, type AlertsDeps } from './alerts';
@@ -328,5 +329,50 @@ describe('an earlier server read for price alerts', () => {
     vi.advanceTimersByTime(5000);
     expect(refresh).not.toHaveBeenCalled();
     if (why !== 'leave') leave();
+  });
+});
+
+describe('an alert that follows a condition', () => {
+  const RSI: Watch = {
+    what: { is: 'study', id: 'rsi', set: [14], line: 0 },
+    way: 'below',
+    than: { is: 'level', value: '30' },
+    frame: '1h',
+    on: 'close',
+  };
+  const on = { watch: RSI, says: 'RSI 14 below 30' };
+
+  // Catches: a condition sent as a price alert, one shown as watching before the answer, or two for two presses.
+  it('is asked for once with its condition, and shown with its words', async () => {
+    const { alerts, asked } = world([]);
+    const [one, two] = [alerts.make({ market: 'BTC-PERP', price: '1', on }), alerts.make({ market: 'BTC-PERP', price: '1', on })];
+    const listed = () => {
+      const now = alerts.read();
+      return 'value' in now ? now.value.list.map((a) => [a.on?.says, a.state, a.way]) : [];
+    };
+    expect(listed()).toEqual([['RSI 14 below 30', 'saving', 'down']]);
+    expect(asked.map(({ path, input }) => [path, input.symbol, input.watch])).toEqual([['createWatch', 'BTC-PERP', RSI]]);
+    await asked[0]!.answer({
+      ok: true,
+      data: { alert: row({ kind: 'watch', watch: RSI, says: 'RSI 14 below 30', targetPrice: '90000' }) },
+    });
+    expect(await one).toEqual(await two);
+    expect(listed()).toEqual([['RSI 14 below 30', 'watching', 'down']]);
+    expect(alerts.look({ market: 'BTC-PERP', price: '1', on }).problem).toBe('You have this alert already.');
+  });
+
+  // Catches: a condition overwritten by a price, or one that rang and can't be turned on again.
+  it('changes its condition and nothing else, also after it rang', async () => {
+    const { alerts, asked } = world([
+      row({ kind: 'watch', watch: RSI, says: 'RSI 14 below 30', targetPrice: '90000', status: 'fired', firedAt: T0 }),
+    ]);
+    expect(await alerts.change(ID, { price: '95000' })).toMatchObject({ refused: 'next.alert_not_possible' });
+    const again = alerts.change(ID, { on });
+    expect(asked.map(({ input }) => input)).toEqual([{ id: ID, watch: RSI }]);
+    await asked[0]!.answer({
+      ok: true,
+      data: { alert: row({ kind: 'watch', watch: RSI, says: 'RSI 14 below 30', targetPrice: '90000' }) },
+    });
+    expect(await again).toMatchObject({ state: 'watching' });
   });
 });

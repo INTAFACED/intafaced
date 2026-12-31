@@ -159,7 +159,7 @@ export function waitingFor(plug: Plug, timed = false) {
   if (plug.fromWallet && known(plug.fromWallet.here.read())) of.push(plug.fromWallet.items);
   const positions = known(plug.positions.read()),
     fired = positions?.find((p) => p.fired),
-    blind = known(plug.daily?.alerts.read())?.list.find((a) => !a.on && a.state === 'blind'),
+    blind = known(plug.daily?.alerts.read())?.list.find((a) => a.state === 'blind'),
     unread = guardsUnread(plug);
   const none = fired?.fired
     ? stillGoes({ side: fired.side, fired: fired.fired }, baseOf(plug, fired.market), many)

@@ -1,0 +1,320 @@
+/**
+ * Where an alert on an indicator, a drawn line or the market's own figures is chosen, on the desk, on the Mac and on the phone. It says what the condition
+ * is worth now and how often it would have rung, worked out as the service works it out.
+ */
+import { useEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react';
+import { studyOf } from '@intafaced/conditions';
+import { useLive, useNow } from '../../base/use-live.ts';
+import { still } from '../../base/known.ts';
+import type { Candle, Known, Market, Plug } from '../../plug.ts';
+import type { Alert } from '../../plug/markets.ts';
+import {
+  against,
+  askOf,
+  begin,
+  compareWith,
+  follow,
+  FOLLOWS,
+  keyOf,
+  linesOf,
+  onlyReached,
+  saysOf,
+  unitOf,
+  WATCH_FRAMES,
+  watchOf,
+  whenOf,
+  worth,
+  would,
+  type Draft,
+  type WatchSide,
+} from './draft.ts';
+import './condition.css';
+
+const NONE: readonly Candle[] = [];
+const NO_CANDLES = still<readonly Candle[]>({ is: 'known', value: [], at: 0 });
+const told = <T,>(one: Known<T>): T | null => (one.is === 'known' || one.is === 'old' ? one.value : null);
+
+function Select({
+  label,
+  value,
+  change,
+  children,
+}: {
+  label: string;
+  value: string;
+  change: (v: string) => void;
+  children: ReactNode;
+}): JSX.Element {
+  return (
+    <span className="cond-select">
+      <select aria-label={label} value={value} onChange={(e) => change(e.target.value)}>
+        {children}
+      </select>
+      <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden>
+        <path d="m5 9 7 7 7-7" />
+      </svg>
+    </span>
+  );
+}
+function Either<T extends string>({
+  label,
+  value,
+  of,
+  change,
+}: {
+  label: string;
+  value: T;
+  of: readonly (readonly [T, string])[];
+  change: (v: T) => void;
+}): JSX.Element {
+  return (
+    <div className="cond-either" role="group" aria-label={label}>
+      {of.map(([key, name]) => (
+        <button type="button" key={key} aria-pressed={key === value} onClick={() => change(key)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+/** A number that is taken as soon as it is one the study can work with, and goes back to that one when somebody leaves it half typed. */
+function Num({
+  label,
+  value,
+  fits,
+  change,
+}: {
+  label: string;
+  value: number;
+  fits: (v: number) => boolean;
+  change: (v: number) => void;
+}): JSX.Element {
+  const [text, type] = useState<string | null>(null);
+  return (
+    <input
+      className="cond-num"
+      aria-label={label}
+      title={label}
+      inputMode="decimal"
+      autoComplete="off"
+      value={text ?? String(value)}
+      onChange={(e) => {
+        type(e.target.value);
+        const v = Number(e.target.value.replace(',', '.'));
+        if (e.target.value.trim() && fits(v)) change(v);
+      }}
+      onBlur={() => type(null)}
+    />
+  );
+}
+/** The numbers of a study, and which of its lines. */
+function Study({ side, change }: { side: WatchSide; change: (next: WatchSide) => void }): JSX.Element | null {
+  const one = side.is === 'study' ? studyOf(side.id) : undefined;
+  if (side.is !== 'study' || !one) return null;
+  const lines = linesOf(side);
+  return (
+    <>
+      {one.inputs.map((input, i) => (
+        <Num
+          key={input.name}
+          label={`${one.name}, ${input.name.toLowerCase()}`}
+          value={side.set[i] ?? input.first}
+          fits={(v) => v >= input.min && v <= input.max && (!!input.step || Number.isInteger(v))}
+          change={(v) => change({ ...side, set: one.inputs.map((x, k) => (k === i ? v : (side.set[k] ?? x.first))) })}
+        />
+      ))}
+      {lines.length > 1 ? (
+        <Select label={`Which line of ${one.name}`} value={String(side.line)} change={(v) => change({ ...side, line: Number(v) })}>
+          {lines.map((x) => (
+            <option key={x.line} value={x.line}>
+              {x.name}
+            </option>
+          ))}
+        </Select>
+      ) : null}
+    </>
+  );
+}
+
+export interface ConditionProps {
+  readonly plug: Plug;
+  readonly market: Market;
+  /** What it begins with. Another one begins anew. */
+  readonly first?: Draft;
+  /** The alert that is changed. Without it a new one is set. */
+  readonly edits?: Alert;
+  readonly done: (alert: Alert) => void;
+  readonly close?: () => void;
+}
+export function Condition({ plug, market, first, edits, done, close }: ConditionProps): JSX.Element {
+  const [d, set] = useState<Draft>(() => first ?? begin({ is: 'study', id: 'rsi', set: [14], line: 0 })),
+    [said, say] = useState<string | null>(null),
+    [saves, save] = useState(false),
+    gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => void (gone.current = true);
+  }, []);
+  const put = (next: Partial<Draft> | Draft): void => {
+    set((was) => ({ ...was, ...next }));
+    say(null);
+  };
+  const fact = d.what.is === 'fact',
+    feed = useMemo(() => (fact ? NO_CANDLES : plug.candles(market.id, d.frame)), [plug, market.id, d.frame, fact]),
+    candles = told(useLive<readonly Candle[]>(feed)) ?? NONE,
+    quote = told(useLive(useMemo(() => plug.quote(market.id), [plug, market.id]))),
+    now = useNow(60_000),
+    watch = watchOf(d),
+    ask = askOf(d, market.id, quote?.mark ?? null),
+    reached = onlyReached(d),
+    problem = ask && !edits ? (plug.daily?.alerts.look(ask).problem ?? null) : null,
+    is = worth(d.what, candles, quote),
+    other = d.than.is === 'level' ? null : worth(d.than, candles, quote),
+    past = useMemo(() => {
+      const asks = watchOf(d);
+      return asks && would(asks, candles, now);
+    }, [d, candles, now]);
+  const go = async (): Promise<void> => {
+    if (!ask || problem || saves || !plug.daily) return;
+    save(true);
+    say(null);
+    const { market: _market, price: _price, ...change } = ask;
+    const { alerts } = plug.daily;
+    // One that followed a price and now follows a condition is another alert: the new one stands before the old one goes.
+    const other = edits && !!edits.on !== !!ask.on;
+    const answer = await (
+      edits && !other ? alerts.change(edits.id, ask.on ? change : { ...change, price: ask.price }) : alerts.make(ask)
+    ).finally(() => save(false));
+    if (other && !('refused' in answer)) void alerts.remove(edits.id);
+    if (gone.current) return;
+    if ('refused' in answer) say(answer.words);
+    else done(answer);
+  };
+  const days = past ? Math.max(1, Math.round(past.days)) : 0;
+  return (
+    <form
+      className="cond"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void go();
+      }}
+    >
+      <div className="cond-row">
+        <Select label="What it follows" value={keyOf(d.what)} change={(key) => put(follow(d, key))}>
+          {FOLLOWS.map((group) => (
+            <optgroup key={group.name} label={group.name}>
+              {group.of.map(([key, name]) => (
+                <option key={key} value={key}>
+                  {name}
+                </option>
+              ))}
+            </optgroup>
+          ))}
+        </Select>
+        <Study side={d.what} change={(what) => put({ what })} />
+      </div>
+      <Either
+        label="Which way"
+        value={d.way}
+        of={[
+          ['above', 'Goes above'],
+          ['below', 'Goes below'],
+          ['through', 'Crosses'],
+        ]}
+        change={(way) => put({ way })}
+      />
+      <div className="cond-row">
+        {against(d).length > 1 ? (
+          <Select label="What it is held against" value={keyOf(d.than)} change={(key) => put(compareWith(d, key))}>
+            {against(d).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </Select>
+        ) : null}
+        {d.than.is === 'level' ? (
+          <label className="cond-level">
+            <input
+              aria-label="The number"
+              data-start
+              inputMode="decimal"
+              autoComplete="off"
+              placeholder={is ?? ''}
+              aria-invalid={(!!d.value.trim() && !watch) || undefined}
+              value={d.value}
+              onChange={(e) => put({ value: e.target.value })}
+            />
+            {unitOf(d.what)}
+          </label>
+        ) : (
+          <Study side={d.than} change={(than) => put({ than })} />
+        )}
+      </div>
+      {fact ? null : (
+        <>
+          {reached ? null : (
+            <Either label="Timeframe" value={d.frame} of={WATCH_FRAMES.map((x) => [x, x] as const)} change={(frame) => put({ frame })} />
+          )}
+          <Either
+            label="When it counts"
+            value={d.on}
+            of={[
+              ['close', 'When the candle closes'],
+              ['touch', 'As soon as it happens'],
+            ]}
+            change={(on) => put({ on })}
+          />
+        </>
+      )}
+      <Either
+        label="How often"
+        value={d.again ? 'again' : 'once'}
+        of={[
+          ['once', 'Once'],
+          ['again', 'Every time'],
+        ]}
+        change={(x) => put({ again: x === 'again' })}
+      />
+      <input
+        className="cond-note"
+        aria-label="Your own words"
+        placeholder="Your own words"
+        autoComplete="off"
+        maxLength={200}
+        value={d.note}
+        onChange={(e) => put({ note: e.target.value })}
+      />
+      <p className="cond-says">
+        {watch ? (
+          <b>
+            {market.base} {saysOf(watch)} {reached ? '' : whenOf(watch)}
+          </b>
+        ) : (
+          <b>Enter a number</b>
+        )}
+        <span>
+          {is === null ? 'What it is now can’t be read yet.' : `Now ${is}${other === null ? '' : ` against ${other}`}.`}
+          {past && !reached
+            ? ` ${past.times === 0 ? 'Not once' : past.times === 1 ? 'Once' : `${past.times} times`} on the closes of the last ${days === 1 ? 'day' : `${days} days`}.`
+            : ''}
+        </span>
+      </p>
+      {said || problem ? (
+        <p className="cond-no" role="alert">
+          {said ?? problem}
+        </p>
+      ) : null}
+      <div className="cond-go">
+        {close ? (
+          <button type="button" onClick={close}>
+            Cancel
+          </button>
+        ) : null}
+        <button type="submit" className="go" disabled={!ask || !!problem || saves}>
+          {saves ? 'Being saved…' : edits ? (edits.state === 'watching' ? 'Save' : 'Turn it on again') : 'Set the alert'}
+        </button>
+      </div>
+    </form>
+  );
+}

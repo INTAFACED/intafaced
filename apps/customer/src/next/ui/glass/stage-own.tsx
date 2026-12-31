@@ -502,15 +502,7 @@ function Waits({ a }: { a: Asset }): JSX.Element | null {
           key={x.id}
           to={{ k: 'alert', id: a.id, market: x.market }}
           face={<Sign of="bell" />}
-          name={
-            x.on
-              ? x.on.what === 'move'
-                ? `At a ${pct(x.on.level, 0, false)} day`
-                : x.on.what === 'funding'
-                  ? 'When holding gets dear'
-                  : 'Near liquidation'
-              : (x.note ?? 'Tells you')
-          }
+          name={x.on ? x.on.says : (x.note ?? 'Tells you')}
           {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
           a={x.on ? '' : priced(m, x.price)}
           b={x.on ? '' : <Away id={x.market} to={x.price} />}

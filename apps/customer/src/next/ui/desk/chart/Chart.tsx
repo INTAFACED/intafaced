@@ -48,7 +48,6 @@ import {
   units,
 } from '../core';
 import { entryOf, madeAt, FrameContext, useFrame, useHands, type BoxProps, type Part } from '../parts';
-import { later } from '../../columns/later';
 import { More, Named } from '../look';
 import { plotInk } from '../look/chart';
 import './chart.css';
@@ -64,6 +63,9 @@ import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Inter
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
 import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
+import { begin, linesOf, study, WATCH_FRAMES, type Draft, type WatchFrame } from '../../alerts/draft';
+import { later } from '../../columns/later';
+import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
 import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
@@ -252,6 +254,13 @@ function View({
   const [tool, hold] = useState<Shape | null>(null);
   const [writing, write] = useState<Drawing | null>(null);
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
+  const [asked, askAlert] = useState<AskedAlert | null>(null);
+  const asksAlert: Asks | undefined = plug.daily?.alerts
+    ? (el, first) => {
+        const r = boxOf(el);
+        askAlert({ x: r.x, y: r.bottom + 4, first });
+      }
+    : undefined;
   const { drawings, latest, keep } = useDrawings(m.id);
   const [played, play] = useState<Trade | null>(null);
   const iv = played ? fitting(played) : chosen.step;
@@ -482,11 +491,23 @@ function View({
           <>
             <Said stage={stage} />
             <Reading stage={stage} m={m} w={w} />
-            <Legends stage={stage} chosen={chosen} set={set} m={m} />
+            <Legends stage={stage} chosen={chosen} set={set} m={m} asks={asksAlert} />
             <Keys stage={stage} plug={plug} market={m.id} />
             <ToNow stage={stage} />
             {!menu && <Beside stage={stage} m={m} />}
-            <Picked stage={stage} drawings={drawings} write={write} />
+            <Picked
+              stage={stage}
+              drawings={drawings}
+              write={write}
+              asks={
+                asksAlert &&
+                ((el, d) => {
+                  const first = onLine(d, chosen.step, setup.scale);
+                  if (first) asksAlert(el, first);
+                })
+              }
+            />
+            {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
             {writing && <Note key={writing.id} stage={stage} d={writing} done={() => write(null)} />}
             {menu && <AtPrice {...menu} m={m} stage={stage} close={() => open(null)} />}
@@ -844,14 +865,51 @@ function Today({ m }: { m: Market }) {
     </span>
   ) : null;
 }
-function Legends({ stage, chosen, set, m }: { stage: Stage; chosen: ChartChoice; set: (p: Partial<ChartChoice>) => void; m: Market }) {
+const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
+/** The timeframe of this chart, when an alert can follow it. */
+const frameOf = (iv: string): WatchFrame => WATCH_FRAMES.find((x) => x === iv) ?? '1h';
+/** An alert on this study: on its own height, or where the price meets it when it lies over the price. Null: nothing of it can be followed. */
+function onStudy(u: Used, iv: string): Draft | null {
+  const line = linesOf(study(u.id, u.p))[0]?.line;
+  if (line === undefined) return null;
+  const side = study(u.id, u.p, line),
+    frame = frameOf(iv);
+  return studyOf(u.id)?.on === 'price' ? begin({ is: 'price' }, { frame, way: 'through', than: side }) : begin(side, { frame });
+}
+/** An alert where the price meets a line that was drawn. It goes on past both ends, straight as it stood on this chart. */
+function onLine(d: Drawing, iv: string, scale: string): Draft | null {
+  const [from, to] = d.at;
+  if (!from || !to || from.t === to.t || !['line', 'ray', 'channel'].includes(d.shape)) return null;
+  const line = {
+    is: 'line',
+    from: { t: from.t, p: from.p },
+    to: { t: to.t, p: to.p },
+    ...(scale === 'log' ? { log: true as const } : {}),
+  } as const;
+  return begin({ is: 'price' }, { frame: frameOf(iv), way: 'through', than: line });
+}
+type Asks = (el: Element, first: Draft) => void;
+function Legends({
+  stage,
+  chosen,
+  set,
+  m,
+  asks,
+}: {
+  stage: Stage;
+  chosen: ChartChoice;
+  set: (p: Partial<ChartChoice>) => void;
+  m: Market;
+  asks?: Asks | undefined;
+}) {
   const r = useSlot(stage.reading),
     lanes = useSlot(stage.lanes);
   const change = (u: Used, p: Partial<Used>) => set({ studies: chosen.studies.map((x) => (x === u ? { ...x, ...p } : x)) });
   const row = (u: Used) => {
     const s = studyOf(u.id);
     if (!s) return null;
-    const values = u.hidden ? [] : stage.values(u, r.place);
+    const values = u.hidden ? [] : stage.values(u, r.place),
+      alert = asks && onStudy(u, chosen.step);
     return (
       <>
         <Drop
@@ -898,6 +956,17 @@ function Legends({ stage, chosen, set, m }: { stage: Stage; chosen: ChartChoice;
                 </span>
               </div>
               <hr />
+              {alert && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    asks(e.currentTarget, alert);
+                    close();
+                  }}
+                >
+                  Alert me…
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -1643,7 +1712,17 @@ function AtPrice({
     </div>
   );
 }
-function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly Drawing[]; write: (d: Drawing) => void }) {
+function Picked({
+  stage,
+  drawings,
+  write,
+  asks,
+}: {
+  stage: Stage;
+  drawings: readonly Drawing[];
+  write: (d: Drawing) => void;
+  asks?: ((el: Element, d: Drawing) => void) | undefined;
+}) {
   const id = useSlot(stage.picked),
     d = drawings.find((x) => x.id === id);
   if (!d) return null;
@@ -1670,6 +1749,17 @@ function Picked({ stage, drawings, write }: { stage: Stage; drawings: readonly D
         ))}
       </span>
       {(d.shape === 'text' || d.shape === 'level') && <Tool name="edit" size={12} label="Words" click={() => write(d)} />}
+      {asks && ['line', 'ray', 'channel'].includes(d.shape) && (
+        <button
+          type="button"
+          className="tool"
+          aria-label="Alert me when the price meets it"
+          title="Alert me when the price meets it"
+          onClick={(e) => asks(e.currentTarget, d)}
+        >
+          <Icon name="clock" size={12} />
+        </button>
+      )}
       <Tool name="plus" size={12} label="Copy" click={() => stage.copy(d.id)} />
       <Tool
         name="shield"
