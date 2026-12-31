@@ -56,7 +56,8 @@ export async function nodesBefore(node: string): Promise<Nodes> {
     const key = keyOf(call);
     if (key !== null && at.stuck && known.has(key)) return { jsonrpc: '2.0', id: call.id, result: known.get(key) };
     const answer = await ask(call);
-    const { result } = z.object({ result: z.unknown() }).parse(answer);
+    // One that says no has no result.
+    const { result } = z.object({ result: z.unknown().optional() }).parse(answer);
     if (key !== null && !at.stuck && result !== undefined) known.set(key, result);
     const head = call.method === 'eth_getBlockByNumber' && ['latest', 'finalized'].includes(String(call.params[0]));
     if (head) at.heads++;

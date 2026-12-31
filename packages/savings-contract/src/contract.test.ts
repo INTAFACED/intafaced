@@ -1,6 +1,7 @@
 import { procedureSchemaFiles } from '@intafaced/contracts/procedure';
 import { expect, it } from 'vitest';
 import * as examples from './examples.js';
+import { payWithSavings } from './payment.js';
 import { SAVINGS_PROCEDURES } from './procedure-registry.js';
 import * as procedures from './procedures.js';
 import { fillSchema, moveSchema, overviewSchema, partSchema, savingsStateSchema, toSignSchema, type Overview } from './schemas.js';
@@ -38,4 +39,27 @@ it('the examples add up, and none says that more can leave than there is without
     expect(units(savings.worth) + units(savings.takenOut) - units(savings.putIn)).toBe(units(savings.earned ?? '0'));
     expect(units(savings.canLeaveNow) < units(savings.worth)).toBe(savings.why !== null);
   }
+});
+
+// Catches: a review that says another end than the one that comes, a dollar lost or made up in between, and more taken out than the pool pays.
+it('a payment takes out what the wallet lacks and what stays ready there, and nothing gets lost', () => {
+  const say = (need: bigint, wallet: bigint, keep: bigint, can: bigint, worth = can) => payWithSavings({ need, wallet, keep, can, worth });
+  expect(say(50_000n, 10_000n, 10_000n, 90_145n)).toEqual({ out: 50_000n, wallet: 10_000n, earning: 40_145n });
+  // The pool has less than all of that: the payment comes first, and what is ready is what is left of it.
+  expect(say(50_000n, 10_000n, 10_000n, 45_000n, 90_145n)).toEqual({ out: 45_000n, wallet: 5_000n, earning: 45_145n });
+  expect(say(50_000n, 10_000n, 10_000n, 39_999n, 90_145n)).toBeNull();
+  expect(say(50_000n, 50_000n, 10_000n, 90_145n)).toEqual({ out: 0n, wallet: 0n, earning: 90_145n });
+  for (const need of [1n, 7n, 100n])
+    for (const wallet of [0n, 6n, 100n, 101n])
+      for (const keep of [0n, 3n, 500n])
+        for (const can of [0n, 1n, 94n, 95n, 97n, 700n])
+          for (const worth of [can, can + 11n]) {
+            const after = say(need, wallet, keep, can, worth);
+            if (after === null) expect(wallet + can).toBeLessThan(need);
+            else {
+              expect(after.wallet + after.earning).toBe(wallet + worth - need);
+              expect(after.out <= can && after.wallet >= 0n && after.earning >= 0n).toBe(true);
+              if (after.out > 0n) expect(after.wallet).toBe(after.out === can ? wallet + can - need : keep);
+            }
+          }
 });

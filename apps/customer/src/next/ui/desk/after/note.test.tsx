@@ -2,12 +2,15 @@
 import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, expect, test } from 'vitest';
-import type { Known, Plug } from '../../../plug';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import type { Known, Market, Plug } from '../../../plug';
 import { CHANGED, type Noted, type Notes, type TradeNote } from '../../../plug/notes';
 import { Engine } from '../core';
+import { HouseIs } from '../../columns/kit.tsx';
+import { OrderNote as Written } from '../../columns/note.tsx';
 import { pressRow } from '../look/walk';
 import { NotePanel } from './NotePanel';
+import { OrderNote } from './OrderNote';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const TRADE = { market: 'BTC-PERP', openedAt: 1_000 };
@@ -133,4 +136,61 @@ test('a press inside the window leaves the row it was opened from alone', async 
   expect(rows).toBe(0);
   await act(async () => document.querySelector<HTMLElement>('td.plain')!.click());
   expect(rows).toBe(1);
+});
+
+// Catches: "Save" or Enter in the note of an order sends the ticket it was opened from, whose form it stands in.
+test('a note written at the order goes with the next trade there, and the ticket hears nothing of it', async () => {
+  const { notes, sent } = service(null);
+  let ticket = 0;
+  const none = { is: 'known', value: [], at: 0 };
+  const heard = () => void (ticket += 1);
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={{ notes, positions: { read: () => none, watch: () => () => {} } } as never}>
+        <div className="summit">
+          <form onSubmit={heard} onKeyDown={heard} onChange={heard}>
+            <OrderNote m={{ id: 'BTC-PERP', base: 'BTC' } as Market} />
+          </form>
+        </div>
+      </Engine.Provider>,
+    ),
+  );
+  await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === '+ Note')!.click());
+  await vi.waitFor(() => act(async () => expect(document.querySelector('textarea')).not.toBeNull()));
+  await type('second test of the low');
+  await act(async () =>
+    document
+      .querySelector('textarea')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', metaKey: true, bubbles: true, cancelable: true })),
+  );
+  expect(sent.map((one) => one.words)).toEqual(['second test of the low']);
+  expect(ticket).toBe(0);
+  expect(document.querySelector('form form')).toBeNull();
+});
+
+// Catches: what somebody typed beside an order is gone because they went on to the review without a press on "Save", or is kept although they cancelled.
+test('a note beside an order is kept by whoever goes on, and not by whoever cancels', async () => {
+  const { notes, sent } = service(null);
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={{ plug: { notes } } as never}>
+        <Written market="BTC-PERP" held={null} />
+        <button>Review</button>
+      </HouseIs.Provider>,
+    ),
+  );
+  const leave = (to: string | null) =>
+    act(async () => {
+      const next = to === null ? null : [...document.querySelectorAll('button')].find((one) => one.textContent === to)!;
+      document.querySelector('textarea')!.dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: next }));
+    });
+  await press('Write why you take this trade');
+  await type('a thought');
+  await leave('Cancel');
+  await press('Cancel');
+  expect(sent).toEqual([]);
+  await press('Write why you take this trade');
+  await type('a better one');
+  await leave('Review');
+  expect(sent.map((one) => one.words)).toEqual(['a better one']);
 });

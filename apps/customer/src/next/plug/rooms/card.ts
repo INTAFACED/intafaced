@@ -57,6 +57,7 @@ export interface CardReport {
   notices:CardNotice[];
 }
 export type SampleAction='read'|'order'|'send'|'receive'|'activate';
+export type Collection={state:'none'|'making'|'sent'|'delivered'|'active'|'locked';left:number};
 export type SampleState='none'|'ordered'|'sent'|'delivered'|'activated';
 export type TestTill='cafe'|'market';
 type TapState='idle'|'pending'|'paid'|'refused';
@@ -76,6 +77,8 @@ export interface TestPhoneBill {
   left:string;
 }
 export interface CardPart {
+  readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
+  collection?(cardId:string,action:'metalRead'|'metalOrder'|'metalActivate',proof?:string):Promise<Collection>;
   sample(cardId:string,action:SampleAction):Promise<SampleState>;
   /** Isolated exercises with 20 test dollars each. No NFC and no access to Spending. */
   offline():{
@@ -92,7 +95,7 @@ export interface CardPart {
   };
   tillReady(): Promise<boolean>;
   trial(): {shop:string;minor:string};
-  tryOut(cardId:string): Promise<void>;
+  tryOut(cardId:string,medium?:'metal'): Promise<void>;
   first(): Promise<string>;
   settings(card:PocketCard,next:CardSettings):Promise<void>;
   report(cardId:string):Promise<CardReport>;

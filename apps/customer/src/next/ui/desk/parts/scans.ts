@@ -28,8 +28,8 @@ export const FLOOR_WORDS = ['Any volume', '$1M+', '$10M+', '$100M+'] as const;
 export type Which = 'all' | 'list' | 'held' | Market['group'];
 const WHICH: readonly Which[] = ['all', 'list', 'held', ...(Object.keys(GROUPS) as Market['group'][])];
 
-/** Only what the scanner reads for every market. The change of open interest isn't here yet: an exchange that nobody notes it for tells it only while this desk is open. */
-export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'btc4h', 'volumeChange', 'rsi'] as const;
+/** Only what the scanner reads for every market. */
+export const METRICS = ['strength', 'turnover', 'range', 'day', 'funding', 'open', 'interest', 'btc4h', 'volumeChange', 'rsi'] as const;
 export type Metric = (typeof METRICS)[number];
 export interface Condition {
   of: Metric;
@@ -233,6 +233,15 @@ export const HOW: Record<Metric, How> = {
     show: (row) => compact(row.open),
     missing: 'its open interest isn’t known',
   },
+  interest: {
+    name: (span) => `OI ${span}h`,
+    unit: '%',
+    first: 5,
+    // A change over two hours answers nothing about 24, either way.
+    read: (row) => (row.interestWhole ? share(row.interest, 2) : null),
+    show: (row) => pct(row.interest),
+    missing: 'its open interest wasn’t noted for that long yet',
+  },
 };
 export const amountOf = ({ of, than }: Pick<Condition, 'of' | 'than'>): string => {
   const { unit } = HOW[of],
@@ -257,6 +266,7 @@ function meets(value: number | null, { way, than }: Condition) {
   }
 }
 export function sourceHours(row: Row, of: Metric): string {
+  if (of === 'interest') return row.interestFrom === null ? '' : `since ${clock(row.interestFrom)}`;
   const end = row.closedAt;
   if (end === null) return '';
   const start = of === 'btc4h' ? end - 4 * HOUR : of === 'volumeChange' ? end - 2 * HOUR : of === 'rsi' ? row.rsiFrom : null;

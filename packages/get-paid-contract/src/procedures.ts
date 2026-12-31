@@ -19,6 +19,7 @@ import {
   pageSchema,
   purchaseSchema,
   purchaseToSignSchema,
+  saleSchema,
   signaturesSchema,
   signatureSchema,
   titleSchema,
@@ -67,6 +68,8 @@ const SIGN = {
   /** The same wallet signed another one of these a moment ago. */
   'get_paid.have_it': 'CONFLICT',
 } as const;
+/** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
+const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
 const CHAT = { 'get_paid.chat_unset': 'SERVICE_UNAVAILABLE', 'get_paid.chat_unseen': 'SERVICE_UNAVAILABLE' } as const;
 
@@ -102,7 +105,7 @@ const offerInput = z
     id: idSchema,
     title: titleSchema,
     amount: amountSchema,
-    kind: z.enum(['once', 'invoice', 'member']),
+    kind: z.enum(['once', 'invoice', 'member', 'sale']),
     every: everySchema.optional(),
     freeDays: z.number().int().min(0).max(90).default(0),
     group: idSchema.optional(),
@@ -110,6 +113,8 @@ const offerInput = z
     to: titleSchema.optional(),
     lines: z.array(lineSchema).min(1).max(MOST_LINES).optional(),
     dueAt: instantSchema.optional(),
+    /** For a sale: the name over the door. How long it can be paid, the service says. */
+    shop: titleSchema.optional(),
   })
   .strict()
   .refine((o) => (o.kind === 'member') === (o.every !== undefined), 'a membership says how often it is paid, and nothing else does')
@@ -117,7 +122,8 @@ const offerInput = z
   .refine(
     (o) => (o.kind === 'invoice') === (o.to !== undefined && o.lines !== undefined && o.dueAt !== undefined),
     'an invoice says whom, for what and until when',
-  );
+  )
+  .refine((o) => o.kind === 'sale' || o.shop === undefined, 'only a sale has a shop');
 /** Something to sell, and its link. The same call again gives the same one. */
 export const OFFERS_CREATE = defineProcedure({
   ...base,
@@ -132,12 +138,13 @@ export const OFFERS_CREATE = defineProcedure({
     ...MAKE,
     ...NOT_FOUND,
     'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
+    'get_paid.whole_cents': 'BAD_REQUEST',
     'get_paid.practice_only': 'BAD_REQUEST',
   },
   checks: {
     fits_its_kind: {
       at: 'input',
-      says: 'a membership says how often it is paid and may have a group and free days, an invoice says whom, for what and until when, and one payment has none of these',
+      says: 'a membership says how often it is paid and may have a group and free days, an invoice says whom, for what and until when, a sale may say in which shop, and one payment has none of these',
     },
   },
   input: offerInput,
@@ -145,8 +152,10 @@ export const OFFERS_CREATE = defineProcedure({
   samples: [
     { verdict: 'accept', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member', every: 'month' } },
     { verdict: 'accept', input: { id: ID, title: 'One hour', amount: '120', kind: 'once' } },
+    { verdict: 'accept', input: { id: ID, title: 'Flat white', amount: '4.50', kind: 'sale', shop: 'Corner Café' } },
     { verdict: 'refuse', input: { id: ID, title: 'Alpha group', amount: 50, kind: 'member', every: 'month' } },
     { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'Alpha group', amount: '50', kind: 'member' } },
+    { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'One hour', amount: '120', kind: 'once', shop: 'Corner Café' } },
     { verdict: 'refuse', by: 'fits_its_kind', input: { id: ID, title: 'A bill', amount: '50', kind: 'invoice' } },
   ],
 });
@@ -170,6 +179,17 @@ export const OFFER_CHANGE = defineProcedure({
     { verdict: 'accept', input: { state: 'closed' } },
     { verdict: 'refuse', input: { amount: '40', state: 'closed' } },
   ],
+});
+/** One thing they sell, by the code of its link, with every payment of it. */
+export const SALE_READ = defineProcedure({
+  ...base,
+  name: 'get_paid.sales.read',
+  method: 'GET',
+  path: '/v1/sales/:code',
+  params: byCode,
+  access: signedIn,
+  refusals: { ...WHO, ...NOT_FOUND },
+  output: saleSchema,
 });
 export const MEMBERS_READ = defineProcedure({
   ...base,
@@ -238,7 +258,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN, 'get_paid.more_than_came': 'CONFLICT' },
+  refusals: { ...WHO, ...SIGN, ...FREEZE, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,
@@ -371,8 +391,8 @@ export const OPEN_BUY_READ = defineProcedure(readTheirs);
 const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
-  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN } },
-  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN } },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE } },
 );
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);

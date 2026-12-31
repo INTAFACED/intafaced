@@ -3139,7 +3139,12 @@ describe('dollars in savings', () => {
     said.set({ is: 'unknown', why: 'away' });
     expect(money.drawnAccount.read()).toMatchObject({ value: { everything: '2000' } });
   });
-  it('says nothing about savings to somebody who has none', async () => {
+  it('shows the way in to somebody who has none yet, once they answer', async () => {
+    const { all, money } = await opens(says('0'), '1000');
+    expect(all()).toBe('2000');
+    expect(value<Row[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'savings', value: '0' }));
+  });
+  it('says nothing about savings that can’t be read to somebody who has none', async () => {
     const { all, money } = await opens({ is: 'unknown', why: 'away' }, '1000');
     expect(all()).toBe('2000');
     expect(value(money.gaps)).toEqual([]);

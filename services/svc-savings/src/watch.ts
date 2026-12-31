@@ -3,7 +3,7 @@ import { allowCall, bringAllCall, bringBackCall, putInCall, stopCall } from '@in
 import type { App } from './app.js';
 import { count, countedTo } from './book.js';
 import { movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { carry, letGo, level, promise } from './moves.js';
+import { carry, level, promise } from './moves.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -108,10 +108,10 @@ export class Watch {
         if (!refused && newest.time < move.before + SLACK) return;
         // Taken, and our books will show it: a node that leaves something out says nothing about what happened.
         if (!never && (await network.taken(move, newest))) return;
-        const [over] = await sql`
+        // What was promised for it is free again by itself: once the network can't take its number any more.
+        await sql`
           UPDATE moves SET over = ${refused && move.way === 'out' ? 'pool_short' : 'ran_out'}
-          WHERE id = ${move.id} AND over IS NULL AND (sent_tx IS NULL) = ${never} RETURNING id`;
-        if (over !== undefined && never) await letGo(this.app, move);
+          WHERE id = ${move.id} AND over IS NULL AND (sent_tx IS NULL) = ${never}`;
       } catch (err) {
         log.warn({ err: messageOf(err), move: move.id }, 'a move could not be read');
       }

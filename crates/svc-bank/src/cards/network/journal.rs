@@ -214,6 +214,34 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Re
         }
         held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
     }
+    // A reservation is not the approval. Only a completed ask can be read
+    // back as a yes. Once that answer is saved, later settlement is unchanged.
+    if row.get::<_, i64>(1) > 0 {
+        let reason = crate::transfers::ports::assert_security_lock_open(
+            d.t.custody.lock,
+            &card.user_id,
+            "approving this card purchase",
+        )
+        .err()
+        .map(|err| match err {
+            Refusal::Bank(b) => b.row.code,
+            _ => "bank.security_lock_unavailable",
+        });
+        if let Some(reason) = reason {
+            // Save the decision before returning the money. If interrupted,
+            // the same release is retried, even if the account is open again.
+            with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.card_notices SET reason=$2,release=hold,hold=0,held=0,closed=true
+                  WHERE event_id=$1 AND NOT done AND hold>0",
+                    &[&id, &reason],
+                )
+                .map(|_| ())
+                .map_err(|e| pg(&e))
+            })?;
+            return finish(d, card, partner, issuing);
+        }
+    }
     with(d.store(), |c| {
         c.execute(
             "UPDATE bank.card_notices SET done=true WHERE event_id=$1",

@@ -220,4 +220,12 @@
   & tr:is(:hover, :focus-within) .noteIcon {
     opacity: 1;
   }
+  & .orderNoteWindow {
+    display: contents;
+  }
+  & .orderNote {
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }

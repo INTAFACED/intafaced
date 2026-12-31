@@ -266,6 +266,8 @@ const EVERY_ROOM = [
       MONEY_TOKEN: '0x000000000000000000000000000000000000d011',
       // Whoever is named here has to tell it at its own start what it promised before. Until then nobody gets a yes.
       MONEY_ROOMS: 'people-pay,save',
+      // Whether somebody has frozen everything of theirs.
+      IDENTITY_URL: here(stack.identity),
       // TEST values: the most that may leave one person in 24 hours, over everything, and for bills by themselves.
       MONEY_DAY_MOST: '1000',
       MONEY_BILLS_MOST: '5000',
@@ -293,6 +295,7 @@ const EVERY_ROOM = [
       SAVINGS_TOKEN: '0x000000000000000000000000000000000000d011',
       SAVINGS_COIN: 'USDC',
       SAVINGS_MONEY_URL: here(4062),
+      IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
     // Without it nobody could say whether a dollar is promised already, so it doesn't start.
@@ -316,6 +319,8 @@ const EVERY_ROOM = [
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
+    // svc-identity says for this word whether somebody has frozen everything of theirs.
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.
     practice: {
       setting: 'GET_PAID_PRACTICE',
@@ -356,7 +361,10 @@ const EVERY_ROOM = [
       ONCHAIN_DESK_MAX_OFF_MARKET_BPS: '500',
       // Blank: on the public test network it isn't read from anywhere yet.
       ONCHAIN_DESK_START_BLOCK: '',
+      // Whether somebody froze their account, asked right before anything of theirs goes out.
+      IDENTITY_URL: here(stack.identity),
     },
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // Anvil with the real code of CoW, WETH and Circle's USDC, and beside it an order book and a solver that pay what the live book of the
     // practice exchange gives.
     practice: {

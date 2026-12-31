@@ -101,10 +101,14 @@ async function historyRows(page, who, base, fills, ledger) {
   const pnl = fills.reduce((sum, f) => sum + toUnits(f.realisedPnl ?? '0') - toUnits(f.venueFee) - toUnits(f.builderFee), 0n);
   const volume = issued.reduce((sum, f) => sum + toUnits(f.amount), 0n);
   await expect(record).toHaveCount(1, wait);
-  const cells = record.getByRole('cell');
-  await expect.poll(async () => toUnits(await cells.nth(2).innerText()), wait).toBe(volume);
-  await expect(cells.nth(6)).toHaveText(cash(pnl, true), wait);
-  await expect(cells.nth(8)).toHaveText('by hand', wait);
+  const heads = await page.getByRole('table').filter({ has: record }).getByRole('columnheader').allInnerTexts();
+  const under = (head) => {
+    expect(heads).toContain(head);
+    return record.getByRole('cell').nth(heads.indexOf(head));
+  };
+  await expect.poll(async () => toUnits(await under('Size').innerText()), wait).toBe(volume);
+  await expect(under('Result')).toHaveText(cash(pnl, true), wait);
+  await expect(under('Closed by')).toHaveText('by hand', wait);
   const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };
   const fees = fills.map((f) => [toUnits(f.builderFee)]);

@@ -108,7 +108,7 @@ export async function receipts(app: App, userId: string, before: string | undefi
   if (before !== undefined && !/^\d{1,18}$/.test(before)) throw new Refusal('money.input_invalid', 'There is no such page.');
   const { sql } = app;
   const rows = await sql<PromiseRow[]>`
-    SELECT * FROM promises WHERE user_id = ${userId} AND ended IS DISTINCT FROM 'never_signed' ${before === undefined ? sql`` : sql`AND id < ${before}`}
+    SELECT * FROM promises WHERE user_id = ${userId} ${before === undefined ? sql`` : sql`AND id < ${before}`}
     ORDER BY id DESC LIMIT ${PAGE + 1}`;
   const page = rows.slice(0, PAGE);
   return { receipts: await receiptsOf(sql, app, page), next: rows.length > PAGE ? String(page.at(-1)?.id) : null };

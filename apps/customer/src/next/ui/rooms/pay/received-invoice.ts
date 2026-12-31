@@ -60,7 +60,7 @@ export function dueDay(day: string) {
   return date.getTime();
 }
 
-export function inspect(fields: InvoiceFields, home: BankHome) {
+export function inspect(fields: InvoiceFields, home: BankHome, withoutReference = false) {
   const name = nameOf(fields.name),
     account = clean(fields.account),
     bank = clean(fields.bank);
@@ -71,9 +71,9 @@ export function inspect(fields: InvoiceFields, home: BankHome) {
   const destination = matches.length === 1 ? matches[0] : undefined;
   const previous = home.invoices?.find((i) => home.payees.some((p) => p.id === i.payee && nameOf(p.name) === name));
   const prior = home.payees.find((p) => p.id === previous?.payee);
-  const reference = fields.reference.trim().toUpperCase();
+  const reference = withoutReference ? '' : fields.reference.trim().toUpperCase();
   const existing = home.orders.find(
-    (o) => o.reference === reference && home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
+    (o) => o.stage !== 'cancelled' && o.reference === reference && home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
   );
   const due = dueDay(fields.due);
   const problem = !home.invoices
@@ -86,7 +86,7 @@ export function inspect(fields: InvoiceFields, home: BankHome) {
           ? 'Check the total and currency. This account takes ' + destination.currency + '.'
           : !due
             ? 'Use a due date like 2027-01-15.'
-            : !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
+            : !withoutReference && !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
               ? 'Check the invoice reference. Use up to 48 letters, digits, dots, slashes, underscores or dashes.'
               : null;
   return { destination, price, previous, prior, existing, reference, due, problem };
@@ -108,10 +108,16 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
     source: 'new',
     cadence: 'once',
     times: '1',
-    reference,
-    previousInvoice: previous?.plan ?? 'first',
+    ...(reference ? { reference, previousInvoice: previous?.plan ?? 'first' } : {}),
   };
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
+}
+
+const DAY_MS = 86_400_000;
+/** The room for it, as the bank counts: what goes within a day shares it with all else that leaves, a later one counts with the bills. */
+export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
+  const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
+  return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
 }
 
 export const receiptLine = (o: BankOrder) =>

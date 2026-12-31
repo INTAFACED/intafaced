@@ -38,6 +38,7 @@ export interface OfferRow {
   readonly bill_to: string | null;
   readonly lines: NonNullable<Offer['invoice']>['lines'] | null;
   readonly due_at: Date | null;
+  readonly shop: string | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
   readonly created_at: Date;
@@ -116,6 +117,8 @@ export const termsOf = (p: PaymentRow): Terms => ({
   validBefore: p.valid_before,
   nonce: p.nonce,
 });
+/** Paid by one, and then by nobody else. */
+export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** What really came, where it came, and otherwise what was asked for. */
 export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
 export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
@@ -139,6 +142,7 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     stopAsked: p.stop_asked_at !== null,
     dead: p.dead_at !== null,
     shortSince: p.short_since,
+    paused: p.problem === 'paused',
     seen: p.seen,
     outcome: p.outcome,
   };
@@ -175,6 +179,16 @@ export const isUnsigned = ({ payments }: Pick<Whole, 'payments'>): boolean =>
   payments.every((p) => p.signature === null && p.seen === null && p.outcome !== 'paid');
 /** Nothing has become of it yet, and nobody has stopped it. */
 const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
+/**
+ * What they read isn't there to be signed any more. Nobody signed anything of it, and its first payment can't be made now: whoever signs the later ones
+ * would begin with one that is weeks away. Or it ran out before they signed the next months, and those would never let them in again. Either way they open
+ * the link again and begin today.
+ */
+export const isTooLate = (whole: Whole, now: bigint): boolean => {
+  if (!isUnsigned(whole)) return judge(caseOf(whole, now)).state === 'over';
+  const [first] = whole.payments;
+  return first !== undefined && (!isIdle(first) || first.valid_before <= now);
+};
 /** Signed for more than it costs now. Also when it was tried already: it has one number, so whichever of the two the network takes, it takes no other. */
 const isDearer = (p: PaymentRow, offer: OfferRow): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > BigInt(offer.units);
 /** The last signed month is the next one, or has come. */

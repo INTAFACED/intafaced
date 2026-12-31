@@ -239,6 +239,7 @@ export const overview: Overview = {
   held: '60',
   // 100 in the wallet.
   free: '40',
+  day: { limited: true, left: '940', frees: [{ from: '2026-12-31T09:30:00.000Z', amount: '60' }] },
 };
 export const emptyOverview: Overview = {
   ...overview,
@@ -251,4 +252,5 @@ export const emptyOverview: Overview = {
   links: [],
   held: '0',
   free: '100',
+  day: { limited: true, left: '1000', frees: [] },
 };

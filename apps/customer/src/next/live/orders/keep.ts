@@ -10,7 +10,10 @@ import { positionIn, type Facts } from './facts';
 import { exitsOf, kindOf, type OwedExit } from './guards';
 import type { Step } from './plan';
 import { endBefore, exitsOn, pastEnd, standing } from './rules';
+import { trailOf } from './trail';
 import { coinOf, shown } from './words';
+import { trailShown } from '../../base/trail';
+import type { Trail } from '../../plug';
 
 export type KeepStep = Extract<Step, { do: 'keep' }>;
 type Role = ExitLeg[0];
@@ -42,6 +45,8 @@ const owedAt = (f: Facts, role: Role, at: string): OwedExit[] =>
 interface Kept {
   readonly role: Role;
   readonly at: string;
+  /** It follows the price, and goes on doing so where it is put back. */
+  readonly trail?: Trail;
   readonly back: Scaled;
   readonly by: string | null;
   /** The exchange would close the position here by force, before this stop is met. */
@@ -65,13 +70,15 @@ export function restsOf(f: Facts, orders: readonly VenueOrder[]): readonly Rest[
     if (!position || open <= ZERO) return [{ order, open: ZERO, exits: [] }];
     const waits = exitsOf(f, id);
     const exits = ROLES.flatMap((role): Kept[] => {
-      const at = waits.find((one) => kindOf(one.trigger!.role) === nameOf(role))?.trigger?.price;
-      if (at === undefined) return [];
+      const came = waits.find((one) => kindOf(one.trigger!.role) === nameOf(role));
+      const at = came?.trigger?.price;
+      if (!came || at === undefined) return [];
+      const trail = trailOf(came);
       const bare = sub(standing(position, f.orders, role).bare, used.get(role) ?? ZERO);
       const back = bare <= ZERO ? ZERO : bareOfIt(f, { role, at, bare, open, position });
       used.set(role, add(used.get(role) ?? ZERO, back));
       const by = coveredBy(f, position, role, at, open);
-      return [{ role, at, back, by, end: endFor(f, position, role, back > ZERO ? at : by) }];
+      return [{ role, at, ...(trail ? { trail } : {}), back, by, end: endFor(f, position, role, back > ZERO ? at : by) }];
     });
     return [{ order, open, exits }];
   });
@@ -114,12 +121,17 @@ function endFor(f: Facts, position: VenuePosition, role: Role, at: string | null
 }
 
 const isAre = (amount: Scaled) => (compare(amount, dec('1')!) <= 0 ? 'is' : 'are');
-const named = (role: Role, at: string | null) => (at === null ? `${nameOf(role)}s` : `${nameOf(role)} at ${shown(at)}`);
+const named = (role: Role, at: string | null, trail?: Trail) =>
+  trail
+    ? `${nameOf(role)} that follows by ${trailShown(trail, shown)}`
+    : at === null
+      ? `${nameOf(role)}s`
+      : `${nameOf(role)} at ${shown(at)}`;
 function exitWords(exits: readonly Kept[], whose: 'Your' | 'its', open: Scaled): string[] {
   const stays = exits.filter((one) => one.back <= ZERO);
   const back = exits.filter((one) => one.back > ZERO);
   const what = `on the ${shown(str(open))}`;
-  const [stay, put] = [stays.map((one) => named(one.role, one.by)), back.map((one) => named(one.role, one.at))];
+  const [stay, put] = [stays.map((one) => named(one.role, one.by)), back.map((one) => named(one.role, one.at, one.trail))];
   const several = stays.length > 1 || stays.some((one) => one.by === null);
   return [
     ...(stay.length > 0 ? [`${whose} ${stay.join(' and ')} ${several ? 'stay' : 'stays'} ${what}`] : []),
@@ -161,8 +173,8 @@ export function keepSteps(f: Facts, rests: readonly Rest[]): KeepStep[] {
     rests.flatMap(({ order, open, exits }) =>
       exits
         .filter((one) => one.role === role)
-        .map(({ at }): KeepStep => {
-          const what = `The ${nameOf(role)} at ${shown(at)}`;
+        .map(({ at, trail }): KeepStep => {
+          const what = `The ${named(role, at, trail)}`;
           return {
             do: 'keep',
             words: `${what} covers the ${shown(str(open))} ${coinOf(order.symbol)} you keep.`,
@@ -172,6 +184,7 @@ export function keepSteps(f: Facts, rests: readonly Rest[]): KeepStep[] {
             entryAt: order.price,
             role,
             at,
+            ...(trail ? { trail } : {}),
             engine: owedAt(f, role, at).length > 0,
           };
         }),
@@ -222,7 +235,7 @@ export const setOn = (f: Facts, { role, at }: Pick<KeepStep, 'role' | 'at'>, ope
 
 /** What became of one exit, each time from what the exchange shows. */
 export function keepLine(
-  { role, at, entryAt }: Pick<KeepStep, 'role' | 'at' | 'entryAt'>,
+  { role, at, trail, entryAt }: Pick<KeepStep, 'role' | 'at' | 'trail' | 'entryAt'>,
   what:
     | Extract<Seen, { is: 'covered' }>
     | { readonly is: 'closed' }
@@ -230,21 +243,21 @@ export function keepLine(
     | { readonly is: 'refused'; readonly open: string; readonly why: string }
     | { readonly is: 'unseen'; readonly open: string | null },
 ): string {
-  const [name, price] = [nameOf(role), shown(at)];
+  const its = named(role, at, trail);
   switch (what.is) {
     case 'covered':
       if (what.end !== null)
         return `The ${named(role, what.by)} ${what.by === null ? 'stand' : 'stands'} on the ${shown(what.open)} you keep, but the exchange would close this trade near ${shown(what.end)}, before ${what.by === null ? 'they are all' : 'it is'} reached.`;
       return `The ${named(role, what.by)} ${what.by === null ? 'cover' : 'covers'} the ${shown(what.open)} you keep.`;
     case 'closed':
-      return `What filled is no longer open, so its ${name} at ${price} isn't needed.`;
+      return `What filled is no longer open, so its ${its} isn't needed.`;
     case 'resting':
-      return `We can't see yet that the order at ${shown(entryAt)} is gone, so its ${name} at ${price} wasn't set on what filled.`;
+      return `We can't see yet that the order at ${shown(entryAt)} is gone, so its ${its} wasn't set on what filled.`;
     case 'refused':
-      return `You hold ${shown(what.open)} without its ${name} at ${price}: ${what.why}`;
+      return `You hold ${shown(what.open)} without its ${its}: ${what.why}`;
     case 'unseen':
       return what.open === null
-        ? `Your account can't be read right now, so we can't see whether the ${name} at ${price} covers what filled.`
-        : `We can't see the ${name} at ${price} on all of the ${shown(what.open)} you keep yet.`;
+        ? `Your account can't be read right now, so we can't see whether the ${its} covers what filled.`
+        : `We can't see the ${its} on all of the ${shown(what.open)} you keep yet.`;
   }
 }

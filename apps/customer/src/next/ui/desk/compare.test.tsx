@@ -37,7 +37,7 @@ vi.mock('./boxes/Boxes', () => ({
 }));
 vi.mock('./boxes/desks', () => ({ charts: () => [], COUNTS: [] }));
 vi.mock('./boxes/DeskBar', () => ({ DeskBar: () => null, useCharts: () => () => {} }));
-vi.mock('./boxes/words', () => ({ useBeside: () => null, useDeskWords: () => null }));
+vi.mock('./boxes/words', () => ({ useBeside: () => null, useDeskWords: () => () => null }));
 vi.mock('./boxes/Rooms', () => ({ Rooms: () => null }));
 vi.mock('./after', () => ({ Pulse: () => null }));
 vi.mock('./Moved', () => ({ LeftToday: () => null }));
