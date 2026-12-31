@@ -1,4 +1,4 @@
 const out=await (async()=>{
-return Object.keys(kit).join(' ') + ' | t: ' + Object.keys(t).join(' ') + ' | home: ' + home.toString().slice(0,600)
+return [kit.another, kit.signUp, kit.getFunded, kit.freshTester, kit.openTester].map(f=>String(f).slice(0,500)).join('\n----\n')
 
 })(); throw new Error("SAY "+String(out))
