@@ -3,13 +3,13 @@ await h.page.getByRole('button', { name: /Desk|Open the desk/ }).first().click()
 await h.page.waitForTimeout(5000);
 if (await h.page.getByRole('button', { name: 'New alert' }).count()) await h.page.getByRole('button', { name: 'New alert' }).click();
 await h.page.getByRole('button', { name: 'Get an order ready' }).click();
-await h.page.getByRole('textbox', { name: 'The order' }).fill('buy $500 stop 2%');
+await h.page.getByRole('textbox', { name: 'The order' }).fill('buy $600 stop 2%');
 await h.page.waitForTimeout(3000);
-await h.snap('l-desk-order');
-const before = (await h.page.locator('form').last().innerText()).split('Get an order ready').pop().slice(0,500);
 await h.page.getByRole('button', { name: 'Let it wait' }).click();
-await h.page.waitForTimeout(4000);
-await h.snap('l-desk-kept');
+const seen = [];
+for (let i = 0; i < 16; i++) { await h.page.waitForTimeout(250); const b = await h.page.locator('body').innerText(); const l = b.split('\n').filter(x=>/order waits|asked first|It waits|waits\./i.test(x)); if (l.length) seen.push(l.slice(0,3)); }
+await h.page.getByText(/^Open orders/).first().click();
+await h.page.waitForTimeout(2500);
+await h.snap('l-desk-openorders');
 const b = await h.page.locator('body').innerText();
-const i = b.indexOf('Alerts');
-return { before, said: b.split('\n').filter(x=>/Your order waits|asked first|Waits|It waits|Take away|RSI 14 below/i.test(x)).slice(0,10) };
+return { seen: seen.slice(0,3), orders: b.split('\n').filter(x=>/Waits|Take away|500 USDC|600 USDC|close half|Asks|RSI/i.test(x)).slice(0,30) };
