@@ -26,7 +26,7 @@ export interface WalletDeps {
 
 const address = z.string().transform((value) => getAddress(value));
 const start = z.object({ daily: address });
-const accountSaid = z.object({ next: address, byGuardians: z.boolean(), heir: address });
+const accountSaid = z.object({ next: address, byGuardians: z.boolean(), frozenUntil: z.coerce.bigint(), heir: address });
 const has = (all: readonly string[], one: Address): boolean => all.some((x) => x.toLowerCase() === one.toLowerCase());
 
 interface Called {
@@ -68,11 +68,19 @@ export function whichWallet({ open = OPEN_NOW, made, all }: WalletDeps) {
     if (what === 'inherit') return true;
     if (what === 'make' || what === 'accept') return has(await all(who.by), who.from);
     if (what !== 'take') return false;
-    const said = accountSaid.parse(
-      await client.readContract({ address: keeper, abi, functionName: 'accountOf', args: [address.parse(args[0])] }),
-    );
-    // Whoever the friends named takes it with a new main key, also where the same address is the heir.
-    return said.heir === who.from && !(said.byGuardians && said.next === who.from);
+    const [now, said] = await Promise.all([
+      client.getBlock(),
+      client
+        .readContract({ address: keeper, abi, functionName: 'accountOf', args: [address.parse(args[0])] })
+        .then((one) => accountSaid.parse(one)),
+    ]);
+    // Whoever the friends named takes it with a new main key, also where the same address is the heir. Only while that claim stands: the contract keeps
+    // the name of one that ran out, and from then on it lets the heir in as the heir.
+    const named = said.byGuardians && now.timestamp < said.frozenUntil && said.next === who.from;
+    if (!named) return said.heir === who.from;
+    // Friends can name a wallet too, and then it is one. While nobody can say that, the way back isn't held up.
+    const known = await all(who.by).catch(() => null);
+    return known !== null && has(known, who.from);
   }
   return {
     async against(at: Keeper, call: { readonly by: string; readonly from: Address; readonly data: Hex }): Promise<NotWith | null> {

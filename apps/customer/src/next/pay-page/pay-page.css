@@ -71,6 +71,10 @@
     color: var(--w3);
     font-size: 12px;
     line-height: 17px;
+    & b {
+      font-weight: 520;
+      color: var(--w1);
+    }
   }
 }
 .gp-page .gp-who {
@@ -113,6 +117,15 @@
     letter-spacing: -0.02em;
     color: var(--w1);
   }
+}
+.gp-page .gp-trades {
+  margin: 0 0 14px;
+}
+.gp-page .gp-first {
+  padding: 11px 13px;
+  border-radius: 9px;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.05);
 }
 .gp-page .gp-money {
   width: fit-content;
@@ -285,25 +298,87 @@
     --bf: 12.5px;
   }
 }
-.gp-page .gp-address {
-  display: grid;
-  grid-template-columns: 132px minmax(0, 1fr);
-  gap: 14px;
-  align-items: center;
-  & svg {
-    width: 132px;
-    height: 132px;
-    border-radius: 8px;
+/* What came of what it takes. Money that has arrived is green. */
+.gp-page .gp-came {
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: rgba(var(--t3), 0.14);
+  & i {
+    display: block;
+    height: 100%;
+    border-radius: 2px;
+    background: var(--up);
+    transform-origin: 0 50%;
+    transition: scale 0.3s;
   }
+}
+/* One pane with all that an exchange asks for. */
+.gp-page .gp-address {
+  border-radius: 10px;
+  background: rgba(var(--t3), 0.05);
+  box-shadow: inset 0 0 0 0.5px rgba(var(--t3), 0.16);
   & > div {
-    display: grid;
-    gap: 10px;
+    display: flex;
+    align-items: stretch;
+    gap: 14px;
+    padding: 12px;
+    & > div {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+    }
+  }
+  /* Dark on light whatever the page looks like: a camera reads nothing else for certain. */
+  & svg {
+    flex: none;
+    width: 112px;
+    height: 112px;
+    border-radius: 7px;
+    background: #dfe5e2;
+    fill: #0b0f0d;
   }
   & code {
     user-select: all;
-    overflow-wrap: anywhere;
-    font-size: 12px;
-    line-height: 18px;
+    font:
+      500 12px/21px ui-monospace,
+      monospace;
+    color: var(--w2);
+    & span {
+      padding-right: 0.4em;
+    }
+    /* Where somebody looks first when they compare: how it begins and how it ends. */
+    & span:first-child,
+    & span:nth-last-child(1 of span) {
+      font-weight: 700;
+      color: var(--w1);
+    }
+  }
+  & .press {
+    --bh: 34px;
+    --bf: 12.5px;
+    width: 100%;
+  }
+  & dl > div {
+    min-height: 34px;
+    padding: 0 12px;
+  }
+  & dd {
+    display: flex;
+    align-items: center;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.gp-page .gp-copy {
+  align-self: stretch;
+  min-height: 34px;
+  margin-right: -12px;
+  padding: 0 12px;
+  color: var(--w3);
+  &:hover {
     color: var(--w1);
   }
 }
@@ -311,17 +386,18 @@
 .gp-page .gp-left {
   display: grid;
   gap: 10px;
-  padding-top: 12px;
+  padding-top: 14px;
   border-top: 0.5px solid var(--hair);
   /* Nothing was bought, so their money comes before the next way to pay. */
   &[data-first] {
-    padding: 0 0 14px;
+    padding: 0 0 16px;
     border-top: 0;
     border-bottom: 0.5px solid var(--hair);
+    margin-bottom: 4px;
   }
   & form {
     display: grid;
-    gap: 8px;
+    gap: 10px;
   }
   & b {
     font-weight: 560;
@@ -334,6 +410,25 @@
     box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
     color: var(--w1);
     user-select: text;
+    cursor: text;
+    text-overflow: ellipsis;
+  }
+  & input::placeholder {
+    color: var(--w4);
+  }
+  /* An address in it is seen whole. */
+  & input:not(:placeholder-shown) {
+    font:
+      500 12px/18px ui-monospace,
+      monospace;
+  }
+  & input:focus {
+    outline: 0;
+    box-shadow: 0 0 0 1px rgba(var(--t1), 0.4);
+  }
+  & form .press {
+    --bh: 36px;
+    --bf: 12.5px;
   }
 }
 .gp-page .gp-pays {
@@ -460,6 +555,34 @@
     & .gp-field .m-mini button {
       --bh: 34px;
       --bf: 13px;
+    }
+    & .gp-address {
+      & svg {
+        width: 100px;
+        height: 100px;
+      }
+      & .press {
+        --bh: 44px;
+        --bf: 14px;
+      }
+      & dl > div,
+      & .gp-copy {
+        min-height: 44px;
+      }
+    }
+    /* Under 16 pixels a phone zooms into what is typed. */
+    & .gp-left input:not(:placeholder-shown):focus {
+      font-size: 16px;
+    }
+    & .gp-left form .press {
+      --bh: 44px;
+      --bf: 14px;
+    }
+    & .gp-top.calm {
+      & .press {
+        --bh: 44px;
+        --bf: 14px;
+      }
     }
     & .gp-sure .press,
     & .gp-ask .press,

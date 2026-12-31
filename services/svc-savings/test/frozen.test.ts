@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
-import { beginOf, Line } from './support/line.js';
+import { beginOf, Line, only } from './support/line.js';
 import { units, until, usd, World, type Human } from './support/world.js';
 
 /** Somebody froze their account: nothing of theirs moves by itself, and what they ask for themselves still brings their money back to them. */
@@ -80,7 +80,7 @@ it.each([
 // Catches: a move that hangs over a freeze and goes out by itself once the account is open again.
 it('what the network had and forgot before a freeze isn’t sent again after it', async () => {
   const eli = await w.saver(1_000);
-  const stop = line.stopAt('eth_sendRawTransaction', beginOf('putIn'));
+  const stop = line.stopAt('eth_sendRawTransaction', beginOf('putIn'), ...only(eli, usd(400)));
   await w.chain.mint(eli.wallet.address, usd(400));
   await stop.here;
   await w.chain.automine(false);

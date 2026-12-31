@@ -157,3 +157,28 @@ it('it isn’t ready before it has seen the network', async () => {
     good: (status) => status === 200,
   });
 });
+
+// Catches: no payment out of any wallet for more than a minute at each restart, because the line of somebody who was just being answered stays open.
+it('ends as soon as the last one has their answer', async () => {
+  const s = await world();
+  const { sql } = s.running.app;
+  const locked = await sql.reserve();
+  await locked`BEGIN`;
+  await locked`LOCK TABLE promises IN ACCESS EXCLUSIVE MODE`;
+  const asked = fetch(`${s.url}/ready`);
+  const waits = async () => (await sql`SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%promises%'`).length;
+  await until('somebody waits for an answer', waits, { good: (many) => many > 0 });
+  const ended = s.again();
+  const away = () =>
+    fetch(`${s.url}/health`, { headers: { connection: 'close' } }).then(
+      (one) => !one.ok,
+      () => true,
+    );
+  await until('it takes nobody new', away, { good: (is) => is });
+  await locked`COMMIT`;
+  locked.release();
+  expect((await asked).status).toBeLessThan(600);
+  const from = Date.now();
+  await ended;
+  expect(Date.now() - from).toBeLessThan(20_000);
+});

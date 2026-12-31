@@ -148,7 +148,11 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       };
     case 'protectedAccount.followed':
     case 'protectedAccount.follow':
-      if (path.endsWith('follow')) {
+    case 'protectedAccount.unfollow':
+      if (path.endsWith('unfollow')) {
+        if (!watches) throw new Error('our service is away');
+        delete more[String(input?.account)];
+      } else if (path.endsWith('follow')) {
         if (!watches) throw new Error('our service is away');
         if (stranger && !input?.shown) return new Refusal('protocol.protected_account_not_in_it');
         follows.push({ ...input, by: user });
@@ -1524,6 +1528,22 @@ describe('whose key and whose claim it is', () => {
     expect(await press({ do: 'alive', account: SAFE })).toMatchObject({ result: 'done' });
     expect(follows.at(-1)).toMatchObject({ account: SAFE, shown: { key: key.address } });
     await vi.waitFor(async () => expect((await known(plug.accounts))[0]).not.toHaveProperty('unwarned'));
+  });
+  // Catches: somebody else's account that stays on a person's list although they took it off, or that goes from the page and not from our service.
+  it('takes an account that isn’t theirs off their list, and says so when that didn’t work', async () => {
+    const other = '0x00000000000000000000000000000000000000dd';
+    more = { [other]: { state: stateOf(SHOP, null, []) } };
+    keys = { [other]: [SHOP] };
+    engine.again();
+    await vi.waitFor(async () => expect((await known(plug.accounts)).map((one) => one.address)).toEqual([other]));
+    watches = false;
+    expect(await plug.drop(other)).toHaveProperty('refused');
+    expect(Object.keys(more)).toEqual([other]);
+    watches = true;
+    expect(await plug.drop(other)).toBe(true);
+    expect(more).toEqual({});
+    await vi.waitFor(async () => expect(await known(plug.accounts)).toEqual([]));
+    expect(await plug.drop(other)).toMatchObject({ refused: 'protected.none' });
   });
   // Catches: "nobody watches it" that is never said again once a new account was watched for a moment, and a try to switch it on that fails unheard.
   it('says it again when the warnings are off, and one press switches them on or says why not', async () => {

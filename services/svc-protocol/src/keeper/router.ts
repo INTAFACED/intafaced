@@ -85,6 +85,7 @@ export const NO_PROTECTED_ACCOUNTS: ProtectedAccounts = {
     walletsOf: async () => [],
     publish: async () => undefined,
     onError: () => undefined,
+    own: null,
   }),
   use: protectedAccountUse({
     places: async () => [],

@@ -27,7 +27,7 @@ import {
   type Signed,
   type ToSign,
 } from '@intafaced/personal-pay-contract';
-import { payWithSavings } from '@intafaced/savings-contract';
+import { payWithSavings, type Overview as SavingsOverview } from '@intafaced/savings-contract';
 import type { infer as ZodInfer, ZodType } from 'zod';
 import { compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import { keccak256Text } from '../../../features/protocol/wallet/address';
@@ -438,27 +438,40 @@ export function createPay(deps: PayDeps): Pay {
       goesNow = ({ at, state }: { at: number; state: PayState }): boolean =>
         state === 'on its way' || state === 'unsure' || (state === 'arrived' && Date.now() - at < JUST_NOW_MS),
       theirs = both.filter((x) => same(x) && x.way === (x.kind === 'ask' ? 'in' : 'out')),
-      running = theirs.filter((x) => x.kind === 'repeat' && x.state === 'runs' && equal(x)),
-      going = running.filter((x) => x.each?.some(goesNow));
-    return {
-      open: theirs.filter((x) => ['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x) || going.includes(x)),
-      runs: running.filter((x) => !going.includes(x)),
-    };
+      isOpen = (x: PayItem): boolean => ['on its way', 'unsure', 'not there'].includes(x.state) || justNow(x),
+      // A time that a freeze kept back and that was paid late stands in the list by itself too. Named there, it isn't named again as its repeat.
+      named = new Set(theirs.filter(isOpen).map((x) => x.id)),
+      going = new Map<string, PayItem>(),
+      runs: PayItem[] = [];
+    for (const x of theirs) {
+      if (x.kind !== 'repeat' || isOpen(x) || !equal(x)) continue;
+      const each = x.each?.filter((e) => !named.has(e.id));
+      // Also of one that was stopped since, or is over: what went by it a moment ago went.
+      if (each?.some(goesNow)) going.set(x.id, { ...x, each });
+      else if (x.state === 'runs') runs.push(x);
+    }
+    return { open: theirs.flatMap((x) => going.get(x.id) ?? (isOpen(x) ? [x] : [])), runs };
   };
   const people = live(whose, (get): Answer<readonly Payee[]> => map(overview(get), (o) => peopleOf(itemsOf(o, () => null))));
 
   // ---- what there is to pay with
   /**
    * What is there and isn't signed away yet, as the service says it of one block: two answers of two moments would take a payment off twice, or not at all.
-   * What was confirmed here and stands in no answer yet may be on its way, so it is taken off as well.
+   * What was confirmed here and stands in no answer yet may be on its way, so it is taken off as well. What a later answer of the savings says has come in
+   * since is there: it has left them already.
    */
   const free = (get: Get): Dec | null => {
     const o = overview(get);
-    return has(o) && get(deps.address) !== null ? freeOf(o.value, get) : null;
+    return has(o) && get(deps.address) !== null ? freeOf(o.value, get, savedNow(get)) : null;
   };
-  const freeOf = (o: Overview, get: Get): Dec | null => {
-    const there = dec(o.free ?? null);
-    if (there === null) return null;
+  const savedNow = (get: Get): SavingsOverview | null => {
+    const user = get(userId);
+    return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
+  };
+  const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
+    const said = dec(o.free ?? null);
+    if (said === null) return null;
+    const there = sumOf([said, dec(savings.cameSince(saved, o))!]);
     const signed = new Set(itemsOf(o, () => null).flatMap((x) => (x.setAside || signedIn(x) ? [x.id] : []))),
       out = waiting(get).filter((w) => !signed.has(w.id) && !['not there', 'never left'].includes(itemOfWaiting(get, w).state)),
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
@@ -491,7 +504,11 @@ export function createPay(deps: PayDeps): Pay {
       const [said, mine] = [get(savings.reading(user)), free(get)];
       // Before the first answer nothing of them is counted, and nobody is told yet that they can't be read.
       if ((!said.data && !said.failure) || mine === null) return '0';
-      return savings.canCome(said, mine) ?? (inSavings(get) === null ? '0' : null);
+      const o = overview(get);
+      return (
+        savings.canCome(said, mine, said.data && has(o) ? savings.spare(said.data, o.value) : undefined) ??
+        (inSavings(get) === null ? '0' : null)
+      );
     };
   /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
   const comesFirst = (amount: Dec | null): Dec | null => {
@@ -512,11 +529,17 @@ export function createPay(deps: PayDeps): Pay {
     list: Promise<ApiResult<Overview>>,
   ): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
-      free = wallet.ok ? freeOf(wallet.data, (one) => one.read()) : null;
+      free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
-    const { savings: s, plan, moves } = there.data,
-      can = savings.canCome({ data: there.data, failure: null }, free);
-    if (can === null) return null;
+    const { savings: s, plan } = there.data,
+      leaving = savings.comingOut(there.data),
+      notHere = savings.notHere(there.data);
+    if (notHere === null || !wallet.ok) return null;
+    // What the wallet has more than the savings know of came from what was on its way first.
+    const joined = savings.canCome({ data: there.data, failure: null }, free, notHere),
+      came = sub(dec(wallet.data.free ?? null) ?? ZERO, dec(there.data.free) ?? ZERO);
+    if (joined === null) return null;
+    const can = compare(dec(joined)!, dec(s.canLeaveNow)!) > 0 ? s.canLeaveNow : joined;
     const [need, mine, more, all, worth, keep, spoken, own] = [
         amount,
         free,
@@ -527,10 +550,8 @@ export function createPay(deps: PayDeps): Pay {
         there.data.spokenFor,
         savings.needOf(payment),
       ].map((x) => dec(x)!) as [Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled, Scaled],
-      // What already comes out for something else. Once the pool doesn't count it any more, it lies in the wallet.
-      leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : []))),
-      coming = leaving <= sub(worth, all) ? leaving : ZERO,
-      over = (a: Scaled, b: Scaled): Scaled => (a > b ? sub(a, b) : ZERO);
+      over = (a: Scaled, b: Scaled): Scaled => (a > b ? sub(a, b) : ZERO),
+      coming = over(notHere, over(came, ZERO));
     /** `others`: what other payments still need. It is taken from what is coming, and from the wallet only where that isn't enough. */
     const split = (others: Scaled) => {
       const spare = over(coming, others),
@@ -540,7 +561,7 @@ export function createPay(deps: PayDeps): Pay {
           wallet: has,
           keep,
           can: more,
-          worth: sub(sub(worth, sub(all, more)), sub(coming, spare)),
+          worth: sub(sub(worth, sub(all, more)), sub(leaving, spare)),
           coming: spare,
         });
       // What stands as "in your wallet" is the wallet's own, unless savings pay a part.

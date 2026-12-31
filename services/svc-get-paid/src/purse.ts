@@ -8,6 +8,8 @@ import { toAmount } from './money.js';
 import type { Head } from './network.js';
 
 const LONGEST_MS = 8_000;
+/** Two services of ours can be so many seconds apart. What another one has just let somebody sign for now counts here too. */
+const APART = 15n;
 const STILL_SECONDS = 3;
 /** On the practice network time stands still while nothing happens, and whoever buys now begins now. So it is brought to the clock first. */
 export async function keepUp(app: App): Promise<void> {
@@ -29,35 +31,45 @@ export function seenNow(app: App): Head {
 /** One thing at a time for one of these, so that two calls at once can't both pass a limit. */
 export const oneAtATime = (tx: Db, what: string) => tx`SELECT pg_advisory_xact_lock(hashtextextended(${`get-paid:${what}`}, 0))`;
 
+/** We may send it, or it is out in the world already: whoever has seen it there can hand it in until its time is over, whatever we think of it by now. */
+const canGo = (db: Db, now: bigint) => db`(dead_at IS NULL OR (was_sent AND valid_before > ${now}))`;
 /**
  * Signed away from this wallet, due, and not gone, each at the most that was ever signed under its number: an earlier signature is still good at the token.
- * A payment for a later month counts from its first day. `after`: also what left it after this
- * block.
+ * A payment for a later month counts from its first day, and `ahead` so many seconds before it. `after`: also what left it after this block.
  */
-export async function heldBy(db: Db, wallet: Address, { before, after }: { before: bigint; after: bigint }): Promise<bigint> {
+export async function heldBy(
+  db: Db,
+  wallet: Address,
+  { now, after, ahead = 0n }: { now: bigint; after: bigint; ahead?: bigint },
+): Promise<bigint> {
   const [row] = await db<{ units: string }[]>`
-    SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL AND NOT waits
-      AND valid_after < ${before} AND ((outcome IS NULL AND seen IS NULL) OR (seen = 'paid' AND seen_block > ${after}))`;
+    SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND NOT waits
+      AND ${canGo(db, now)} AND valid_after < ${now + ahead} AND ((outcome IS NULL AND seen IS NULL) OR (seen = 'paid' AND seen_block > ${after}))`;
   return BigInt(row?.units ?? '0');
 }
 /**
  * What lies at an address that a page made and is for nothing that is signed. Here a later month counts too, because that is what it was sent for, and what
  * waits for the rest of its money counts as well: whoever wants that back stops it first. What somebody stopped and we never sent can't go any more.
  */
-export async function freeAt(db: Db, wallet: Address, { has, block }: { has: bigint; block: bigint }): Promise<bigint> {
+export async function freeAt(db: Db, wallet: Address, { has, block, time }: At): Promise<bigint> {
   const [row] = await db<{ units: string }[]>`
     SELECT coalesce(sum(greatest(units, (SELECT max(was) FROM unnest(was_units) was))), 0)::text AS units FROM payments
-    WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND dead_at IS NULL
+    WHERE from_wallet = ${wallet} AND signature IS NOT NULL AND ${canGo(db, time)}
       AND ((outcome IS NULL AND seen IS NULL AND (stop_asked_at IS NULL OR was_sent)) OR (seen = 'paid' AND seen_block > ${block}))`;
   const left = has - BigInt(row?.units ?? '0');
   return left > 0n ? left : 0n;
 }
+export interface At {
+  readonly has: bigint;
+  readonly block: bigint;
+  readonly time: bigint;
+}
 /** What a wallet has in the newest block that we know, or null when nobody says. */
-export async function lies(app: App, wallet: Address): Promise<{ readonly has: bigint; readonly block: bigint } | null> {
+export async function lies(app: App, wallet: Address): Promise<At | null> {
   if (app.head === null) return null;
-  const { block } = app.head;
+  const { block, time } = app.head;
   return app.network.balanceAt(wallet, block).then(
-    (has) => ({ has, block }),
+    (has) => ({ has, block, time }),
     () => null,
   );
 }
@@ -86,7 +98,8 @@ export async function withMoney<T>(
     transact(app.sql, async (tx) => {
       await oneAtATime(tx, `wallet:${wallet}`);
       return work(tx, async (units) => {
-        if (units > 0n && has - (await heldBy(tx, wallet, { before: seenNow(app).time, after: block })) < units) throw new TooLittle(units);
+        if (units > 0n && has - (await heldBy(tx, wallet, { now: seenNow(app).time, ahead: APART, after: block })) < units)
+          throw new TooLittle(units);
       });
     });
   try {

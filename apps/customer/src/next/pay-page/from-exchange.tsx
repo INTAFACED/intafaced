@@ -1,7 +1,8 @@
 /** For whoever pays from an exchange: the address to send to, what has come, and what is left there. */
 import type { OwnAddress, Page as Sold, Purchase } from '@intafaced/get-paid-contract';
 import { compare, formatAmount, parseAmount, sub } from '@intafaced/money-math';
-import { useMemo, useState, type JSX } from 'react';
+import { Fragment, useMemo, useState, type JSX } from 'react';
+import { toPixel } from '../base/dec';
 import { paymentSays, sum, total, when } from '../get-paid/words';
 import { squareCode } from '../ui/you/qr';
 import type { PayPage } from './use-page';
@@ -13,34 +14,66 @@ export const isEnough = ({ rest }: OwnAddress, { amount }: Pick<Sold, 'amount'>)
 const less = (a: string, b: string): string => formatAmount(sub(parseAmount(a), parseAmount(b)));
 const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
 
-/** The address as a code for the phone where the exchange is, and as text for the same device. */
-function Address({ wallet }: { wallet: string }): JSX.Element {
+/** What was copied says so for a moment. */
+function Copy({ of, words, className }: { of: string; words: string; className: string }): JSX.Element {
+  const [said, say] = useState<string | null>(null);
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() =>
+        void navigator.clipboard.writeText(of).then(
+          () => {
+            say('Copied');
+            setTimeout(() => say(null), 1_800);
+          },
+          () => say('Copy it by hand'),
+        )
+      }
+    >
+      {said ?? words}
+    </button>
+  );
+}
+/** What an exchange asks for, in one place: the address as a code for another device and as text for this one, how much, which coin, and where. */
+function Address({ wallet, amount, page }: { wallet: string; amount: string; page: Sold }): JSX.Element {
   const rows = useMemo(() => squareCode(wallet), [wallet]),
     size = (rows?.length ?? 0) + 4,
-    [copied, set] = useState(false);
+    // In fours, as somebody compares it with what stands in their exchange. Copied by hand it is still one word.
+    fours = [wallet.slice(0, 6), ...(wallet.slice(6).match(/.{1,4}/g) ?? [])];
   return (
     <div className="gp-address">
-      {rows ? (
-        <svg role="img" aria-label="The address, to scan with a phone" shapeRendering="crispEdges" viewBox={`-2 -2 ${size} ${size}`}>
-          <rect x="-2" y="-2" width={size} height={size} fill="white" />
-          <path fill="black" d={rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('')} />
-        </svg>
-      ) : null}
       <div>
-        <code>{wallet}</code>
-        <button
-          type="button"
-          className="press"
-          onClick={() =>
-            void navigator.clipboard.writeText(wallet).then(
-              () => set(true),
-              () => set(false),
-            )
-          }
-        >
-          {copied ? 'Copied' : 'Copy the address'}
-        </button>
+        {rows ? (
+          <svg role="img" aria-label="The address, to scan with a phone" shapeRendering="crispEdges" viewBox={`-2 -2 ${size} ${size}`}>
+            <path d={rows.map((row, y) => row.map((on, x) => (on ? `M${x} ${y}h1v1h-1z` : '')).join('')).join('')} />
+          </svg>
+        ) : null}
+        <div>
+          <code>
+            {fours.map((four, i) => (
+              <Fragment key={i}>
+                <span>{four}</span>
+                <wbr />
+              </Fragment>
+            ))}
+          </code>
+          <Copy of={wallet} words="Copy the address" className="press" />
+        </div>
       </div>
+      <dl>
+        <div>
+          <dt>Amount</dt>
+          <dd>
+            {sum(amount).slice(1)} {page.network.coin}
+            <Copy of={amount} words="Copy" className="gp-copy" />
+          </dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd>{page.network.name}</dd>
+        </div>
+      </dl>
     </div>
   );
 }
@@ -84,12 +117,19 @@ export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bou
           <p>
             {came
               ? `${sum(has)} has arrived, and it takes ${sum(first)}. Send the rest to the same address.`
-              : `${page.network.coin} on ${page.network.name}, from any exchange or wallet, to this address.`}
+              : 'From any exchange or wallet, to an address made for you.'}
           </p>
-          <Address wallet={address.wallet} />
+          {came ? (
+            <div className="gp-came" aria-hidden>
+              <i style={{ scale: `${Math.min(1, toPixel(has) / toPixel(first))} 1` }} />
+            </div>
+          ) : null}
+          <Address wallet={address.wallet} amount={came ? address.misses : all} page={page} />
           <p className="note">
-            Only {page.network.coin}, and only on {page.network.name}. Anything else is lost. If your exchange takes its fee out of what you
-            send, add the fee.
+            <b>
+              Only {page.network.coin}, and only on {page.network.name}. Anything else is lost.
+            </b>{' '}
+            If your exchange takes its fee out of what you send, add the fee.
           </p>
           {more ? (
             <p className="note">
@@ -129,7 +169,7 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
     calm = next !== null && !next.soon && bought.payments.some((x) => ['arrived', 'paid'].includes(x.state)) && !shows;
   if (calm)
     return (
-      <div className="gp-top">
+      <div className="gp-top calm">
         <p>
           For the next payment, <b>{sum(address.misses)}</b> has to be at your address by {when(next.at, bought.every)}.
         </p>
@@ -144,10 +184,11 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
     <div className="gp-top">
       <p>
         <b>{next === null ? `${sum(address.misses)} is missing.` : `Send ${sum(address.misses)} by ${when(next.at, bought.every)}.`}</b>{' '}
-        {page.network.coin} on {page.network.name},{' '}
-        {isHere ? 'to this address. Anything else is lost.' : 'from the browser where you began.'}
+        {isHere
+          ? `Only ${page.network.coin}, and only on ${page.network.name}. Anything else is lost.`
+          : `${page.network.coin} on ${page.network.name}, from the browser where you began.`}
       </p>
-      {isHere ? <Address wallet={address.wallet} /> : null}
+      {isHere ? <Address wallet={address.wallet} amount={address.misses} page={page} /> : null}
       {page.practice && isHere ? <Pretend p={p} amount={address.misses} /> : null}
     </div>
   );
@@ -157,21 +198,29 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
 export function Left({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element | null {
   const [to, type] = useState(''),
     { doing, signer } = p.now,
-    can = signer?.made !== undefined;
+    can = signer?.made !== undefined,
+    over = bought.state === 'over',
+    where = to.trim();
   if (!isSome(address.rest) && address.sent.length === 0) return null;
   return (
-    <div className="gp-left" data-first={bought.state === 'over' || undefined}>
+    <div className="gp-left" data-first={over || undefined}>
       {isSome(address.rest) ? (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void p.sendOn({ to: to.trim(), amount: address.rest });
+            void p.sendOn({ to: where, amount: address.rest });
           }}
         >
+          {over ? <h2>{sum(address.rest)} is yours</h2> : null}
           <p>
-            <b>{sum(address.rest)} is yours</b>
-            {bought.state === 'over' ? ', and nothing was bought with it.' : ' and for nothing that you signed.'}
-            {can ? null : ' The browser that made the address can send it on.'}
+            {over ? (
+              'Nothing was bought with it.'
+            ) : (
+              <>
+                <b>{sum(address.rest)} is yours</b> and for nothing that you signed.
+              </>
+            )}{' '}
+            {can ? 'Send it wherever you like.' : 'The browser that made the address can send it on.'}
           </p>
           {can ? (
             <>
@@ -183,7 +232,12 @@ export function Left({ p, page, bought, address }: { p: PayPage; page: Sold; bou
                 autoComplete="off"
                 onChange={(e) => type(e.target.value)}
               />
-              <button type="submit" className="press" disabled={doing !== null || to.trim() === ''}>
+              {/^0x[\da-f]{40}$/i.test(where) ? (
+                <p className="note">
+                  It goes to <b>{short(where)}</b>, and nobody can bring it back from there.
+                </p>
+              ) : null}
+              <button type="submit" className={where === '' ? 'press quiet' : 'press'} disabled={doing !== null || where === ''}>
                 {doing ?? `Send me ${sum(address.rest)}`}
               </button>
             </>
