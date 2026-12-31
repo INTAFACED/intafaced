@@ -140,7 +140,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
       const [is, said] =
         n % 2
           ? await Promise.all([store.handIn(mine, mine.id, one), store.close(mine)])
-          : ((await Promise.all([store.close(mine), store.handIn(mine, mine.id, one)])).reverse() as ['closed', { isOut: boolean }]);
+          : await Promise.all([store.close(mine), store.handIn(mine, mine.id, one)]).then(([closed, handed]) => [handed, closed] as const);
       expect(said).toEqual({ isOut: is === 'handed in' });
       wins.add(is);
     }

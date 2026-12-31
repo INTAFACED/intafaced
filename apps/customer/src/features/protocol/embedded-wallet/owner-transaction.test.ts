@@ -1067,6 +1067,48 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       }
       expect(p.passkey.asked()).toBe(0);
     });
+    // Catches: "nothing was sent" that is read while the next press of the very same one is on its way out, here or in another tab.
+    it.each(['page', 'tab'] as const)('nor of one that is pressed again on this %s before that answer was read', async (where) => {
+      const p = person();
+      const page = await p.page();
+      const again = where === 'page' ? page : await p.page();
+      const held = new Set<string>();
+      vi.stubGlobal('navigator', {
+        locks: {
+          request: async (name: string, _how: object, work: (lock: object | null) => Promise<unknown>) => {
+            if (held.has(name)) return work(null);
+            held.add(name);
+            return work({}).finally(() => held.delete(name));
+          },
+        },
+      });
+      try {
+        let [goOn, read] = [() => {}, () => {}];
+        const first = new Promise<undefined>((done) => (goOn = () => done(undefined)));
+        const answer = new Promise<undefined>((done) => (read = () => done(undefined)));
+        const { close } = p.door;
+        let isClosed = false;
+        p.faults.passkey = () => first;
+        p.door.close = async (...one) => {
+          const said = await close(...one);
+          isClosed = true;
+          await answer;
+          return said;
+        };
+        const other = page.send({ value: '0x8' });
+        const one = page.send({ value: '0x9' });
+        await vi.waitFor(() => expect(isClosed).toBe(true));
+        p.faults.passkey = undefined;
+        goOn();
+        expect(await other).toMatchObject({ ok: true });
+        expect(await again.send({ value: '0x9' })).toEqual(LOST);
+        read();
+        expect(await one).toEqual({ ok: false, failure: 'in_doubt', nothingSent: true });
+        expect(p.handed).toHaveLength(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
   });
 
   it('pays no more than twice the going price, and what the wallet has is enough for what it promises', async () => {

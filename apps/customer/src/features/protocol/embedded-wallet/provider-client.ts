@@ -3,7 +3,7 @@ import type {
   EmbeddedWalletPasskey,
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
-import { madeWalletSendsOn } from '@intafaced/contracts/protocol-embedded-wallet-send';
+import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import { LOST, NOT_THERE } from './nothing-sent';
