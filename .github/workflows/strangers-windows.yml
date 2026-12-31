@@ -23,14 +23,15 @@ permissions:
   contents: read
 
 concurrency:
-  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-endurance-30' && github.sha || 'latest' }}
+  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-frames-31' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
-  # Both frontends are production TEST builds. Only the probes come from this branch.
-  PARENT_PRODUCT: 81570e02cf08839e8ab5525c79d8c33ed06b108f
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-endurance-30' && '145587764f7e46de2617e79a8bd4cadd83006296' || github.sha }}
+  # Run the same pinned probes against both production TEST builds.
+  PROBE: 101e39de757b0495d63cbe532fdca5d24d7b7165
+  PARENT_PRODUCT: ea272f799962e8c29f38bf43a3deaf0fa23b5845
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-frames-31' && '01768810931527278e6b08425c2d7cdf41140ebd' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -48,7 +49,7 @@ jobs:
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
           lanes=$(seq -s, 1 "$WANTED")
-          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-endurance-30 ]]; then
+          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-frames-31 ]]; then
             test "$VISIBILITY" = true
             lanes='"visibility"'
           fi
@@ -91,10 +92,14 @@ jobs:
           git diff --exit-code HEAD^ HEAD -- packages services crates pnpm-lock.yaml
           echo "Building product $PRODUCT, FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
           git diff --name-status HEAD^ HEAD
-          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts apps/customer/src/next/ui/desk/chart/stage.ts"
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts)" = fec81feb9b7fb32de6a74abcd54fccbce0197ec7
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = 383dbd4730346302f73d143833acfb95ca815123
-          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview,chart/Chart}.tsx apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts apps/customer/src/next/ui/desk/chart/stage.ts
+          test "$(git diff --name-only HEAD^ HEAD | paste -sd ' ' -)" = "apps/customer/src/next/ui/desk/parts/FlowTools.tsx apps/customer/src/next/ui/desk/parts/flow-tools.css"
+          test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
+          test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = dd2500bc4cb8256f5b98f829f87955e19d082fb5
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = 7431d948e81f8c6e05986e805da7546e4e271946
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = b79d7685a8fc55acfacf8544337e666e0aaebeb8
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/FlowTools.tsx)" = 542ee28a807a20fa946a71292a2d9a355d1b72c1
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/flow-tools.css)" = aecabf9b1165203e0bd618f1c5aaad3271ab46e8
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/FlowTools.tsx apps/customer/src/next/ui/desk/parts/flow-tools.css
           pnpm --filter @intafaced/customer... \
                --filter @intafaced/svc-identity... \
                --filter @intafaced/svc-protocol... \
@@ -118,9 +123,13 @@ jobs:
           git switch --detach "$PARENT_PRODUCT"
           git diff --exit-code HEAD -- apps packages services crates
           echo "Building parent $(git rev-parse HEAD), FAST_FRONT=$LOCAL_STACK_FAST_FRONT"
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts)" = 2b8a4f54a9f07cf0f03d60f582d473a8b3dbf80a
-          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = b166d86834bd291faed1abc8a478bd604abfc456
-          git ls-tree HEAD apps/customer/src/next/ui/desk/{Commands,ChartPreview,chart/Chart}.tsx apps/customer/src/next/ui/desk/chart/stage-lifecycle.test.ts apps/customer/src/next/ui/desk/chart/stage.ts
+          test "$(git hash-object apps/customer/src/next/ui/desk/ChartPreview.tsx)" = 8a61058a8efe21e619183ce28b705dfac327d96e
+          test "$(git hash-object apps/customer/src/next/ui/desk/Commands.tsx)" = dd2500bc4cb8256f5b98f829f87955e19d082fb5
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/Chart.tsx)" = 7431d948e81f8c6e05986e805da7546e4e271946
+          test "$(git hash-object apps/customer/src/next/ui/desk/chart/stage.ts)" = b79d7685a8fc55acfacf8544337e666e0aaebeb8
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/FlowTools.tsx)" = 52d10aa96da53d1d70adaff2abe5990a4bbdcdd5
+          test "$(git hash-object apps/customer/src/next/ui/desk/parts/flow-tools.css)" = 8ed0b0170179243a4f271fca28c20fa0b8965a7f
+          git ls-tree HEAD apps/customer/src/next/ui/desk/ChartPreview.tsx apps/customer/src/next/ui/desk/Commands.tsx apps/customer/src/next/ui/desk/chart/Chart.tsx apps/customer/src/next/ui/desk/chart/stage.ts apps/customer/src/next/ui/desk/parts/FlowTools.tsx apps/customer/src/next/ui/desk/parts/flow-tools.css
           pnpm --filter @intafaced/customer build
           mv apps/customer/dist "$RUNNER_TEMP/search-parent"
           git switch --detach "$PRODUCT"
@@ -162,20 +171,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: env.PRODUCT != github.sha
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ env.PROBE }}
           persist-credentials: false
           path: .windows-tests
           sparse-checkout-cone-mode: false
           sparse-checkout: /tooling/strangers/*.mjs
-      - name: Use only the Windows probes from this branch
+      - name: Use the pinned paired Windows probes
         if: env.PRODUCT != github.sha
         shell: bash
         run: |
           test "$(git rev-parse HEAD)" = "$PRODUCT"
-          test "$(git -C .windows-tests rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .windows-tests rev-parse HEAD)" = "$PROBE"
           cp .windows-tests/tooling/strangers/{brave-visibility,brave-current,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
           git diff --exit-code -- apps packages crates services
-          echo "Product $PRODUCT, probes $GITHUB_SHA"
+          echo "Product $PRODUCT, probes $PROBE, workflow $GITHUB_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
