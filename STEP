@@ -1,0 +1,5 @@
+await page.goto(new URL('/uc/account?kept=protect', page.url()).href);
+await page.waitForTimeout(8000);
+console.log((await page.locator('main, body').first().innerText()).slice(0,2500));
+console.log(await kit.pressable(page));
+await t.snap('protect-laptop');
