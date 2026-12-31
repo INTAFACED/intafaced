@@ -1,7 +1,7 @@
-await page.getByRole('button',{name:/Back/}).first().click(); await page.waitForTimeout(1500);
-await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Your account'}).first().click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Keys and your AI'}).click(); await page.waitForTimeout(2000);
+
+
+
+await page.getByRole('button',{name:/^Who may act for you/}).click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:/^Your AI/}).click(); await page.waitForTimeout(4000);
 await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000);
 await page.getByRole('button',{name:'Look at the group'}).scrollIntoViewIfNeeded(); await t.snap('phone-review-changed');
