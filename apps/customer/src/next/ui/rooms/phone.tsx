@@ -17,6 +17,7 @@ const SCREENS: Screens = {
   card: screen(() => import('./card/phone.tsx').then((m) => m.CardPhone)),
   'get-paid': screen(() => import('./get-paid/phone.tsx').then((m) => m.GetPaidPhone)),
   ai: screen(() => import('./your-ai/phone.tsx').then((m) => m.YourAIPhone)),
+  borrow: screen(() => import('./borrow/phone.tsx').then((m) => m.BorrowPhone)),
   limits: screen(() => import('./limits/phone.tsx').then((m) => m.LimitsPhone)),
 };
 

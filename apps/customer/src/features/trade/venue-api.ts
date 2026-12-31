@@ -173,6 +173,8 @@ export type VenueIntent =
   | { kind: 'move_position'; subAccount: string; direction: 'into_sub_account' | 'out_of_sub_account'; symbol: string; moveKey: string }
   | { kind: 'vault_transfer'; vault: string; direction: 'deposit' | 'withdraw'; asset: string; amount: string; moveKey: string }
   | { kind: 'staking_transfer'; direction: 'to_staking' | 'to_spot'; asset: string; amount: string; moveKey: string }
+  | { kind: 'borrow'; asset: string; amount: string; behind: { asset: string; most: string }; moveKey: string }
+  | { kind: 'repay'; asset: string; amount: string; moveKey: string }
   | { kind: 'staking_delegate'; validator: string; direction: 'delegate' | 'undelegate'; asset: string; amount: string; moveKey: string };
 
 const part = (value: string) => value.toLowerCase().replace(/[^a-z0-9.-]/g, '-');

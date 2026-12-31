@@ -6,7 +6,9 @@ import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
+import type { Dec } from '../../plug';
 import type { Connector } from '../../plug/rooms/ai';
+import type { BorrowPart } from '../../plug/rooms/borrow';
 import type { CardPart } from '../../plug/rooms/card';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
@@ -16,6 +18,7 @@ import type { LimitsPart } from '../../plug/rooms/limits';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
+import type { Acting } from '../../../features/trade/plain';
 import { has, lazyLive, live, LOADING, map, perKey, reached, type Answer, type Get, type Store } from '../store';
 import type { sign } from '../wallet';
 
@@ -39,10 +42,18 @@ export interface RoomDeps {
   readonly again: (...keys: string[]) => void;
   /** Money of theirs came or went, so what shows the wallet reads it now. */
   readonly moved: () => void;
+  /** Who signs at the exchange, for what only the owner may do there. */
+  readonly acting: () => Acting;
+  /** Dollars that lie free in the trading account. Null: not known. */
+  readonly ready: Store<Dec | null>;
+  /** The exchange lends on coins here, or this person still owes something. */
+  readonly lends: Store<boolean>;
 }
 export interface RoomOf<E = unknown> extends MoreRoom {
   /** The services it can't be without, as the front door names them. */
   readonly needs: readonly string[];
+  /** What else has to be so. Read with every open Search, so it is one that is known there already. */
+  when?(deps: RoomDeps): Store<boolean>;
   /** Its engine: `(deps) => import('./card').then((m) => m.createCard(deps))`. */
   engine(deps: RoomDeps): Promise<E>;
   /** What goes on there now, for Home: "$42.10 left today." Null: nothing. A room that says it brings its engine to every signed-in Home, so keep that file small. */
@@ -122,6 +133,18 @@ export const ROOMS: readonly RoomOf[] = [
     needs: ['savings'],
     engine: (deps) => import('./savings').then((m) => m.createSavings(deps)),
   }),
+  roomOf<BorrowPart>({
+    name: 'borrow',
+    title: 'Borrow',
+    called: ['borrow', 'loan', 'my loan', 'pay back'],
+    also: 'borrow dollars on bitcoin coins credit interest owe repay keep',
+    tells: 'Dollars on the BTC or HYPE you keep, without selling any.',
+    sign: 'dollar',
+    under: 'keep',
+    needs: [],
+    when: (deps) => deps.lends,
+    engine: (deps) => import('./borrow').then((m) => m.createBorrow(deps)),
+  }),
   roomOf<LimitsPart>({
     name: 'limits',
     title: 'What can leave',
@@ -145,7 +168,9 @@ export function createRooms(deps: RoomDeps, list: readonly RoomOf[] = ROOMS): Mo
       const now = get(deps.running);
       if (now.is === 'loading') return LOADING;
       if (now.is === 'unknown') return { missing: 'unread', why: now.why };
-      const value = list.filter((room) => room.needs.every((name) => now.value.some((one) => one.name === name)));
+      const value = list.filter(
+        (room) => room.needs.every((name) => now.value.some((one) => one.name === name)) && (!room.when || get(room.when(deps))),
+      );
       return { value, at: now.at, late: now.is === 'old' };
     },
     says = perKey((name) =>

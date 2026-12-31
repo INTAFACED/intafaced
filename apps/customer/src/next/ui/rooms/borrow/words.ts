@@ -1,0 +1,78 @@
+/** What the Borrow room says, worked out from what the exchange said. Nothing here is a promise: right before it is signed all of it is asked again. */
+import { add, cmp, div, max, min, mul, round, sign, sub } from '../../../base/dec.ts';
+import type { Dec } from '../../../plug.ts';
+import type { BorrowCoin, BorrowNow } from '../../../plug/rooms/borrow.ts';
+import { cash } from '../../columns/kit.tsx';
+
+/** A coin is told to eight places, as the exchange counts it, without the zeros behind it. */
+export const many = (amount: Dec, coin: string): string =>
+  `${round(amount, 8, 'ceil')
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '')} ${coin}`;
+const share = (part: Dec, places = 0): string => `${round(mul(part, '100', 'half-up'), places, 'half-up').replace(/\.0+$/, '')}%`;
+
+/** Of the coin, how much more has to stand behind so many dollars more. Null: its price isn't known. */
+export function takes(now: BorrowNow, coin: BorrowCoin, amount: Dec): Dec | null {
+  let stands: Dec = '0';
+  for (const one of now.coins) {
+    if (sign(one.behind) === 0) continue;
+    if (one.price === null) return null;
+    stands = add(stands, mul(one.behind, one.price, 'floor'));
+  }
+  if (coin.price === null) return null;
+  const lacks = sub(div(add(now.owed, amount), now.most, 'ceil'), stands);
+  return sign(lacks) <= 0 ? '0' : round(div(lacks, coin.price, 'ceil'), 8, 'ceil');
+}
+/** What is agreed to: a little more than it takes now, for a price that moves until it is signed. */
+export const agreed = (needs: Dec, free: Dec): Dec => min(free, round(mul(needs, '1.02', 'ceil'), 8, 'ceil'));
+
+/** Those they own, or that stand behind it already. */
+export const theirs = ({ coins }: BorrowNow): readonly BorrowCoin[] => coins.filter((one) => sign(one.free) > 0 || sign(one.behind) > 0);
+
+export function rateSays({ yearly, owed }: BorrowNow): string {
+  if (yearly === null) return 'What it costs isn’t known right now, so nothing new is lent.';
+  const day = div(mul(max(owed, '100'), yearly, 'ceil'), '365', 'ceil');
+  const about =
+    sign(owed) > 0 && cmp(owed, '100') >= 0 ? `about ${cents(day)} a day for what you owe` : `about ${cents(day)} a day for each $100`;
+  return `${share(yearly, 2)} a year, ${about}. It is counted every hour, and the rate can change.`;
+}
+const cents = (value: Dec): string => (cmp(value, '0.01') < 0 ? 'less than $0.01' : cash(round(value, 2, 'ceil')));
+
+export function sellsSays(now: BorrowNow): string | null {
+  const { sells } = now;
+  if (!sells) return null;
+  const only = now.coins.filter((one) => sign(one.behind) > 0);
+  const [first] = only;
+  if (sells.fall === null) return 'We don’t know the price right now, so we can’t say how far it is from being sold.';
+  if (sign(sells.fall) <= 0) return 'The exchange is selling of it now to pay back what you owe.';
+  if (only.length === 1 && first && sells.price)
+    return `If ${first.coin} falls below ${cash(round(sells.price, cmp(sells.price, '100') < 0 ? 2 : 0, 'ceil')).replace(/\.00$/, '')}, ${share(sells.fall)} from here, the exchange sells of it to pay you out of the loan.`;
+  return `If they fall ${share(sells.fall)} together, the exchange sells of them to pay you out of the loan.`;
+}
+
+/** What stops this amount, in words. Null: nothing does. */
+export function stops(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
+  if (now.yearly === null) return rateSays(now);
+  if (coin.price === null || coin.room === null) return `The price of ${coin.coin} isn’t known right now. Try again in a moment.`;
+  if (cmp(coin.room, now.least) < 0)
+    return `Your free ${coin.coin} isn’t enough for ${cash(now.least).replace(/\.00$/, '')}, the least there is.`;
+  if (cmp(amount, now.least) < 0) return `At least ${cash(now.least).replace(/\.00$/, '')}.`;
+  if (cmp(amount, coin.room) > 0) return `You can borrow up to ${cash(round(coin.room, 2, 'floor'))} on your ${coin.coin}.`;
+  return null;
+}
+/** What it takes, before anybody signs. */
+export function takesSays(now: BorrowNow, coin: BorrowCoin, amount: Dec): string | null {
+  const needs = takes(now, coin, amount);
+  if (needs === null) return null;
+  return sign(needs) === 0
+    ? `What stands behind your loan is enough for this too.`
+    : `${many(needs, coin.coin)} stands behind it. It stays yours, and you can’t sell it until you have paid back.`;
+}
+/** Whether so much can go back now. */
+export function backStops(now: BorrowNow, amount: Dec): string | null {
+  if (sign(amount) <= 0) return 'Say how much.';
+  const pays = min(amount, now.owed);
+  if (now.ready !== null && cmp(pays, now.ready) > 0)
+    return `Only ${cash(round(max(now.ready, '0'), 2, 'floor'))} is free in your trading account. Move dollars there first, or pay back less.`;
+  return null;
+}

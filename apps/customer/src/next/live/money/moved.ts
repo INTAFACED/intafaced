@@ -147,6 +147,8 @@ export interface Apart {
   readonly place: string;
   readonly movedAt: string;
   readonly accountFee?: string | undefined;
+  /** What it added to the debt that is taken off what lies in trading, or took off it, below zero. */
+  readonly debt?: string | undefined;
 }
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
@@ -745,6 +747,28 @@ export function movedOf(all: Lists): Moved[] {
         fee: null,
         // External: Hyperliquid counts it for nothing at that moment too, and all that it is worth later as what it made
         ...(one.with === 'airdrop' && !isDollar(asset) ? { each: { asset, price: ZERO } } : {}),
+      });
+      continue;
+    }
+    if (one.with === 'interest' || (one.with === 'loan' && one.debt !== undefined)) {
+      const owes = -of(one.debt);
+      const isCost = one.with === 'interest';
+      const isDollars = isDollar(asset);
+      out.push({
+        ...line,
+        // Borrowed dollars are owed in the same moment, so the total stays. A coin that was sold for the debt is a coin less and a debt less.
+        kind: 'apart',
+        what: isCost ? 'fee' : 'transfer',
+        words: isCost
+          ? 'Interest on what you borrowed'
+          : isDollars
+            ? besideWords('loan', back, asset)
+            : `${asset} sold to pay back your loan`,
+        more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far',
+        legs: isDollars
+          ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })
+          : legs({ where: 'trading', asset, amount: did }, { where: 'trading', asset: 'USDC', amount: owes }),
+        fee: null,
       });
       continue;
     }
