@@ -1,11 +1,12 @@
 const tk = async () => [await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue()].join(' ');
-print('ticket', await tk());
-let b = page.locator('button[aria-label$="in its own window"]');
-if (!(await b.count())) { await page.getByRole('button',{name:'Desks'}).click(); await page.waitForTimeout(1200); }
-print(await b.evaluateAll(es=>es.map(e=>e.getAttribute('aria-label')).join(' | ')));
-const out = page.context().waitForEvent('page',{timeout:20000});
-await page.getByRole('button',{name:'Trading in its own window'}).click(); const win = await out; await win.waitForTimeout(6000);
-globalThis.desk = win;
-await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-desk.png'});
-print((await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
-print('boxes', await win.evaluate(()=>[...document.querySelectorAll('[data-panel]')].map(e=>e.dataset.panel).join(',')), '| main', await page.evaluate(()=>[...document.querySelectorAll('[data-panel]')].map(e=>e.dataset.panel).join(',')));
+const win = globalThis.desk;
+const q = async (w) => { const d=w.getByRole('dialog').filter({hasText:'Change the order market'}); return (await d.count()) && await d.first().isVisible() ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,200) : 'no question'; };
+await win.getByRole('button',{name:/^ETH /}).first().click(); await win.waitForTimeout(1500);
+print('second desk list ETH:', await q(win), '| main', await q(page), '| ticket', await tk(), '| focus', await win.evaluate(()=>document.activeElement?.textContent?.slice(0,30)));
+await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-desk-q.png'});
+await win.getByRole('button',{name:/^Keep /}).click(); await win.waitForTimeout(700); print('kept', await tk());
+print(await win.locator('.boxMark').evaluateAll(es=>es.map(e=>e.textContent.replace(/\s+/g,' ').trim()).join(' | ')));
+await win.locator('.boxMark').filter({hasText:'BTC'}).first().click(); await win.waitForTimeout(900); await win.keyboard.type('SOL'); await win.waitForTimeout(1000); await win.keyboard.press('Enter'); await win.waitForTimeout(1500);
+print('second desk head picker SOL:', await q(win), '| ticket', await tk());
+await win.getByRole('button',{name:/^Keep /}).click().catch(()=>{}); await win.waitForTimeout(700); print('kept', await tk());
+await win.close(); await page.waitForTimeout(1000);
