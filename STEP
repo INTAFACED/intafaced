@@ -1,4 +1,7 @@
-const L = globalThis.laptop;
-await L.getByRole('button',{name:'Check it before it trades'}).click(); await L.waitForTimeout(6000);
-await t.snap('ai-check-laptop');
-return { body: (await L.locator('body').innerText()).slice(600,2800), p: await kit.pressable(L) };
+const L = globalThis.laptop, P = globalThis.phonePage;
+const b = L.getByRole('button',{name:'Hold to let it trade anyway'}); await b.scrollIntoViewIfNeeded(); await b.hover(); await L.mouse.down(); await L.waitForTimeout(3000); await L.mouse.up();
+for (let i=0;i<12;i++){ await L.waitForTimeout(5000); const x = await L.locator('body').innerText(); if (/What it may lose|couldn’t|could not/i.test(x)) break; }
+await L.waitForTimeout(8000);
+await t.snap('ai-run-laptop');
+await P.reload(); await P.waitForTimeout(8000); await globalThis.phone.snap('ai-run-phone');
+return { lap: (await L.locator('body').innerText()).slice(90,1700), phone: (await P.locator('body').innerText()).slice(0,1700), p: await kit.pressable(L) };
