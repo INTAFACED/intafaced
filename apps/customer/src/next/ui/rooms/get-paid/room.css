@@ -87,8 +87,15 @@
 }
 /* A tall screen holds what is short in its middle, as it does Pay and the card. */
 @media (min-height: 1100px) {
-  .glass .gr:is(.fresh, .calm) {
+  .glass .gr.calm {
     align-content: center;
+  }
+}
+/* Here somebody types, and the panes grow and shrink by it: a distance from the top that is always the same leaves the field where it is. */
+@media (min-height: 720px) and (min-width: 1181px) {
+  .glass .gr.fresh {
+    box-sizing: border-box;
+    padding-top: max(0px, 38vh - 265px);
   }
 }
 .gr-share {

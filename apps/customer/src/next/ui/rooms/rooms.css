@@ -58,6 +58,18 @@
     }
   }
 }
+/* On a wide screen the three stay beside each other in its middle, so nobody reads across half a meter of glass. */
+@media (min-width: 2000px) {
+  .glass main.rm-all {
+    grid-template-columns: repeat(3, minmax(0, 560px));
+    justify-content: center;
+  }
+}
+@media (min-width: 2000px) and (min-height: 1100px) {
+  .glass main.rm-all {
+    align-content: center;
+  }
+}
 @media (max-width: 900px) {
   .glass main.rm-all {
     overflow: hidden auto;
