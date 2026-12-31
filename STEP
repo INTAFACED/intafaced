@@ -1,3 +1,2 @@
-print('MACHINE TIME',new Date().toISOString()); const before=await sums();
-await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(2500);
-print('FORM',await kit.squash(page.getByRole('dialog').last()).catch(()=>'')); print((await body()).slice(0,3500)); await t.snap('c1-freeze-form'); print(await kit.pressable(page)); print(before===await sums()?'sums same':'SUMS CHANGED '+await sums());
+await page.keyboard.press('Escape'); await page.goto('/uc/account'); await t.settle();
+await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await kit.wait(2500); print((await body()).slice(-900)); print(await kit.pressable(page)); await t.snap('c2-passkey');
