@@ -150,7 +150,7 @@ export function sellBehind(tx: AccountChange, priceOf: PriceOf): boolean {
     const part = compare(loan.owed, last) > 0 ? loan.owed : min(loan.owed, upTo(loan.owed / AT_A_TIME, MONEY_UNIT));
     const all = part === loan.owed;
     const ref = `sold:${tx.next()}`;
-    for (const [coin, amount] of [...loan.pledged]) {
+    for (const [coin, amount] of loan.pledged) {
       const price = priceOf(coin) ?? ZERO;
       // Each coin gives as much of the part as it is of what stands behind the loan.
       const share = worth === ZERO ? ZERO : div(mul(part, mul(amount, price, 'floor'), 'ceil'), worth, 'ceil');

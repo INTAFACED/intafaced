@@ -249,7 +249,14 @@ export class AccountChange {
   }
 
   get changed(): boolean {
-    return this.dirty || this.action !== null || this.entries.length > 0 || this.touched.size > 0 || this.ended.size > 0;
+    return (
+      this.dirty ||
+      this.action !== null ||
+      this.entries.length > 0 ||
+      this.loanEntries.length > 0 ||
+      this.touched.size > 0 ||
+      this.ended.size > 0
+    );
   }
 
   written(point: Change['point']): Change {

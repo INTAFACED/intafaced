@@ -3063,7 +3063,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const outcome = this.store.action(main.no, nonce)?.outcome;
     const ref = outcome?.definite && outcome.accepted ? outcome.venueRef : nonce;
     const move = this.store.ownMove(main.no, `${OWN_MOVE}${ref}`);
-    if (!move) return this.about(main, null);
+    if (move?.with !== 'sub_account') return this.about(main, null);
     const { asset, amount, place, movedAt } = move;
     const direction = move.direction === 'out' ? 'into_sub_account' : 'out_of_sub_account';
     return this.about(main, { nonce: ref ?? nonce, subAccount: place, direction, asset, amount, status: 'done', settledAt: movedAt });

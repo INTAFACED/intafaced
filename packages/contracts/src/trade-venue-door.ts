@@ -404,6 +404,8 @@ const unsignedBalance = z.object({
   free: decimalSchema,
   locked: decimalSchema,
   total: decimalSchema,
+  /** What of `total` is borrowed and has to go back. Not there: this venue doesn't say whether anything is. */
+  owed: decimalSchema.optional(),
   lockedBy: z
     .object({
       inOrders: decimalSchema,
@@ -433,6 +435,27 @@ const bookedDebt = unsignedBalance
     marginFor: z.never().optional(),
   })
   .refine(({ total, locked, lockedBy }) => locked === total && lockedBy.margin === total);
+
+/** What a person borrowed on coins they keep, and what more they could. */
+export const venueLoanSchema = z.object({
+  asset: z.string(),
+  owed: decimalSchema,
+  charged: decimalSchema,
+  yearly: decimalSchema.nullable(),
+  most: decimalSchema,
+  least: decimalSchema,
+  coins: z.array(
+    z.object({
+      asset: z.string(),
+      free: decimalSchema,
+      pledged: decimalSchema,
+      price: decimalSchema.nullable(),
+      room: decimalSchema.nullable(),
+    }),
+  ),
+  sells: z.object({ fall: decimalSchema.nullable(), price: decimalSchema.nullable() }).nullable(),
+});
+export type VenueLoan = z.infer<typeof venueLoanSchema>;
 
 export const venueBalanceSchema = unsignedBalance.or(bookedDebt);
 export type VenueBalance = z.infer<typeof venueBalanceSchema>;

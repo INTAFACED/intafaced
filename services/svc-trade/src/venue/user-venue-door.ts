@@ -4588,6 +4588,12 @@ export class UserVenueDoor {
             throw err;
           }
         }
+        case 'borrow':
+        case 'repay': {
+          if (!venue.ownMoves) return false;
+          const { value: moves } = await venue.ownMoves(account);
+          return moves.some((move) => move.with === 'loan' && move.moveId.endsWith(`:${nonce}`));
+        }
         default:
           return false;
       }

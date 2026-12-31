@@ -767,6 +767,11 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
         });
       return venue.ownMoves(a, true);
     },
+    '/api/v1/venue/loan': async (d, _q, { account: a }) => {
+      const venue = await d.venue();
+      if (!venue.loan) throw new VenueRefusalError({ venueId: venue.venue.id, code: 'not_offered', detail: 'nothing is lent here' });
+      return venue.loan(a);
+    },
     '/api/v1/venue/withdrawal-terms': async (d, q, { account: a }) => {
       if (!q.asset || !/^[A-Z0-9]{2,12}(?:-[A-Z0-9]{2,12})?$/.test(q.asset)) throw new VenueWireError('asset is required');
       const venue = await d.venue();
@@ -981,6 +986,7 @@ export function attachUserVenueRoutes(app: FastifyInstance, router: UserVenueRou
     '/api/v1/venue/arrivals',
     '/api/v1/venue/departures',
     '/api/v1/venue/own-moves',
+    '/api/v1/venue/loan',
     '/api/v1/venue/withdrawal-terms',
     '/api/v1/venue/deposit-routes',
     '/api/v1/venue/leverage',
