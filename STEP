@@ -1,8 +1,5 @@
-const main = async()=> (await page.locator('.ai-main').allInnerTexts()).join('\n').replace(/\n+/g,' / ').slice(-600);
-await page.getByRole('button', {name: 'Show it these figures'}).click();
-await page.waitForTimeout(4000);
-const until = new Date(Date.now()+50*60000).toISOString().replace(/\.\d+Z/,'Z');
-const r = await globalThis.mcp('tools/call', {name:'prepare_run', arguments:{maxOpen:'150', maxLeverage:'2', dailyLoss:'50', totalLoss:'100', ordersPerMinute:5, until}});
-await page.waitForTimeout(6000);
-await t.snap('ai-run-ask');
-return {r: r.content?.[0]?.text?.slice(0,200), main: await main(), side: (await page.locator('main, body').first().innerText()).replace(/\n+/g,' / ').slice(-1500)};
+const txt = async()=> (await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(-1500);
+await page.getByRole('button', {name: 'Check it before it trades'}).click();
+await page.waitForTimeout(5000);
+await t.snap('ai-run-check');
+return {s: await txt(), buttons: (await page.getByRole('button').allInnerTexts()).filter(Boolean)};
