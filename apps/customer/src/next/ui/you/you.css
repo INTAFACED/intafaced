@@ -1316,6 +1316,11 @@
     white-space: normal;
     text-wrap: pretty;
   }
+  /* under the line it belongs to, and no wider than its words */
+  & .k-order {
+    padding: 2px 0 12px 26px;
+    align-items: flex-start;
+  }
 }
 .you.phone .y-left-over {
   overflow: visible;

@@ -83,7 +83,7 @@ export function AccountSheet({ act, at }: { act: Act | undefined; at: number }):
       <Safe go={go}>
         <State go={go} />
       </Safe>
-      <WhatIsLeft frozen={frozen} />
+      <WhatIsLeft frozen={frozen} phone />
       {broken ? trouble : null}
       <Stranger />
       <section>

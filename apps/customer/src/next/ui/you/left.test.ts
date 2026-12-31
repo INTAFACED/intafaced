@@ -3,6 +3,7 @@ import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
+import type { Account } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import { leftOf, listed, type Left, type LeftFrom } from './left.ts';
 
@@ -242,6 +243,39 @@ describe('what a freeze leaves', () => {
       [`paid weekly ${day - 7 * 86_400_000}`, 'It left before you froze your account.'],
     ]);
     expect(left.waits.map((x) => x.id)).toEqual(['paid open link', 'paid weekly']);
+  });
+  // Catches: a freeze that seems to hold protected money too, which somebody with a stolen everyday wallet still takes out through the network.
+  it('says that a freeze doesn’t reach protected money, and offers to switch the everyday wallet off', () => {
+    const partial = <T>(f: Partial<T>): T => f as T,
+      one = (more: Partial<Account> = {}): Account =>
+        partial<Account>({
+          address: '0xacc',
+          name: null,
+          key: 'main',
+          everyday: '0xday',
+          inside: '1599.99',
+          canTake: '99.99',
+          byMainKey: { today: '99.99', aDay: '500' },
+          restsUntil: null,
+          next: null,
+          heir: null,
+          waiting: [],
+          ...more,
+        }),
+      of = (more?: Partial<Account>, frozen = true) => leftOf({ kept: known([one(more)]) }, frozen);
+    const [line] = of().decide;
+    expect(line).toMatchObject({ off: '0xacc', at: { room: 'account', part: 'kept:kept money:0xacc' } });
+    expect(line!.more).toContain('take up to $99.99 today');
+    // Without the key on this device it leads to the page, before the press it only says so.
+    expect(of({ key: null }).decide[0]!.off).toBeUndefined();
+    expect(of({}, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
+    expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
+    expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
+    // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
+    expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
+    expect(of({ restsUntil: 5 })).toMatchObject({ decide: [], runs: [] });
+    expect(of({ waiting: [partial({ id: '1' })] }).decide.map((x) => x.id)).toEqual(['kept asks 0xacc', 'kept 0xacc']);
+    expect(leftOf({ kept: { is: 'unknown', why: '' } }, true).unread).toEqual(['your protected money']);
   });
   // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
   it('says of a payment they stopped that it can still go out until that is certain', () => {

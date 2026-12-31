@@ -8,8 +8,10 @@ import type { PayAct, PayItem } from '../../plug/pay.ts';
 import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { LeftStanding } from '../../plug/person.ts';
+import type { Account } from '../../plug/protected.ts';
 import type { Room } from '../../base/house.ts';
 import { kindsOf, namedOf } from '../lab/alone/words.ts';
+import { alarmed, isEmpty } from './kept/which.tsx';
 import { EVERY, fullDay, short, sum, withOf } from '../pay/words.ts';
 import { div, plain, round } from '../../base/dec.ts';
 
@@ -31,6 +33,7 @@ export interface LeftLine {
   readonly face: 'out' | 'clock' | 'alarm' | 'lock';
   /** Not there: it can't be stopped from here. */ readonly stop?: Stop;
   /** Only once the account is open. */ readonly missed?: Missed;
+  /** The protected account whose everyday wallet is switched off right here: this device has the key for it. */ readonly off?: string;
   /** Where somebody sees it or acts on it. */ readonly at: { readonly room: Room; readonly part?: string };
 }
 export interface Left {
@@ -51,6 +54,7 @@ export interface LeftFrom {
   readonly standing?: Known<LeftStanding> | undefined;
   readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
+  readonly kept?: Known<readonly Account[]> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
@@ -61,6 +65,7 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   standing: 'your stops and orders at the exchange',
   trades: 'your open trades',
   alone: 'what trades by itself',
+  kept: 'your protected money',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
 const [CARD, PAY, MONEY, HOME, LAB, ACTIVITY] = [
@@ -122,6 +127,57 @@ function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolea
     default:
       return null;
   }
+}
+
+/**
+ * Protected money lies on the network, which knows nothing of a freeze: only our own app stops. So somebody with a key of theirs is held by the limit and
+ * the waits alone, and what a key asked for before goes on.
+ */
+function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: LeftLine; readonly asks: boolean }[] {
+  const at = { room: 'account', part: `kept:kept money:${one.address}` } as const,
+    called = `Your protected money${many ? `, ${one.name ?? `${one.address.slice(0, 6)}…${one.address.slice(-4)}`}` : ''}`,
+    ours = frozen ? 'Our app takes nothing out of it now.' : 'Our app takes nothing out of it then.',
+    out: { line: LeftLine; asks: boolean }[] = [];
+  if (alarmed(one))
+    out.push({
+      asks: true,
+      line: {
+        id: `kept asks ${one.address}`,
+        face: 'alarm',
+        name: 'Something waits for your protected money',
+        more: 'A freeze doesn’t stop it, because it waits on the network. Look at what it is, and stop it there if it wasn’t you.',
+        at,
+      },
+    });
+  // From a claim until it is settled nothing leaves by any key.
+  if (one.restsUntil !== null || isEmpty(one)) return out;
+  const most = one.everyday === null ? one.byMainKey.today : one.canTake,
+    today = most === null ? 'up to your limit a day' : `up to ${sum(most)} today`;
+  out.push(
+    one.everyday === null
+      ? {
+          asks: false,
+          line: {
+            id: `kept ${one.address}`,
+            face: 'lock',
+            name: called,
+            more: `${ours} Whoever has your main key can go to the network without us: only your limit a day and the waits hold them.`,
+            at,
+          },
+        }
+      : {
+          asks: true,
+          line: {
+            id: `kept ${one.address}`,
+            face: 'alarm',
+            name: called,
+            more: `${ours} But whoever has your everyday wallet can go to the network without us, and take ${today}. If somebody may have it, switch it off as well.`,
+            at,
+            ...(frozen && (one.key === 'main' || one.key === 'wallet') && { off: one.address }),
+          },
+        },
+  );
+  return out;
 }
 
 export function leftOf(from: LeftFrom, frozen: boolean): Left {
@@ -347,6 +403,9 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       });
     for (const one of now.unread) unread.add(`${one[0]!.toLowerCase()}${one.slice(1)}`);
   }
+  const own = from.kept ? of(from.kept) : null;
+  for (const one of own ?? [])
+    for (const { line, asks } of keptOf(one, frozen, own!.length > 1)) (asks && frozen ? decide : runs).push(line);
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
   for (const key of all)
     if (from[key]?.is === 'unknown' || from[key]?.is === 'old' || (key === 'standing' && at?.unread)) unread.add(NAMES[key]);

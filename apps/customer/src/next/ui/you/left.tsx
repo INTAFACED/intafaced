@@ -1,5 +1,5 @@
 /** What a freeze leaves, once for the laptop and the phone: before the press what no freeze can stop, and afterwards the whole answer. */
-import { useCallback, useContext, useEffect, useState, type JSX } from 'react';
+import { Fragment, useCallback, useContext, useEffect, useState, type JSX } from 'react';
 import type { Known, Plug } from '../../plug.ts';
 import { still, NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -8,6 +8,7 @@ import type { PayPart } from '../../plug/rooms/pay.ts';
 import { HouseIs, usePlug } from '../columns/kit.tsx';
 import { useAsked, useOne } from '../rooms/family.tsx';
 import { Mark } from './bits.tsx';
+import { Order } from './kept/order.tsx';
 import { Row } from './parts.tsx';
 import { short } from '../pay/words.ts';
 import { leftOf, listed, type Left, type LeftLine, type Missed, type Stop } from './left.ts';
@@ -60,6 +61,8 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     moves = useLive((all && plug.money?.moves) || NOT_YET),
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
+    here = useLive((all && plug.protected?.here) || NOT_YET),
+    kept = useLive((all && plug.protected?.accounts) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
     ask = when === 'before' ? undefined : plug.person?.leftStanding,
     at = useAsked(
@@ -88,6 +91,8 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       standing: ask ? readOf(at) : undefined,
       trades: all ? trades : undefined,
       alone: frozen && plug.alone ? alone : undefined,
+      // Only where it is offered: nobody hears of protected money who can't have any.
+      kept: all && 'value' in here && here.value ? kept : undefined,
     },
     frozen,
   );
@@ -195,11 +200,13 @@ const Lines = ({
   of,
   under,
   again,
+  phone = false,
 }: {
   title: string;
   of: readonly LeftLine[];
   under?: string;
   again?: () => void;
+  phone?: boolean;
 }): JSX.Element | null => {
   const { leave } = useContext(HouseIs);
   return of.length ? (
@@ -208,17 +215,28 @@ const Lines = ({
       {under ? <p className="y-say">{under}</p> : null}
       <div className="y-rows">
         {of.map((one) => (
-          <Row
-            key={one.id}
-            face={one.face}
-            name={one.name}
-            more={one.more}
-            {...(one.stop && again
-              ? { end: <StopOne how={one.stop} again={again} /> }
-              : one.missed && again
-                ? { end: <PayOrNot of={one.missed} again={again} /> }
-                : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
-          />
+          <Fragment key={one.id}>
+            <Row
+              face={one.face}
+              name={one.name}
+              more={one.more}
+              {...(one.stop && again
+                ? { end: <StopOne how={one.stop} again={again} /> }
+                : one.missed && again
+                  ? { end: <PayOrNot of={one.missed} again={again} /> }
+                  : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
+            />
+            {one.off ? (
+              <Order
+                order={{ do: 'everyday', account: one.off, wallet: null }}
+                look="Switch my everyday wallet off"
+                hold="Hold to switch it off"
+                phone={phone}
+                red
+                quiet
+              />
+            ) : null}
+          </Fragment>
         ))}
       </div>
     </section>
@@ -246,7 +264,7 @@ export function CantStop(): JSX.Element | null {
   ) : null;
 }
 /** The answer to a freeze. It stands there as long as the account is frozen, and afterwards only for what they still have to decide. */
-export function WhatIsLeft({ frozen }: { frozen: boolean }): JSX.Element | null {
+export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?: boolean }): JSX.Element | null {
   const left = useLeft(frozen ? 'frozen' : 'after'),
     asks = left.decide.length;
   if (!frozen)
@@ -266,7 +284,7 @@ export function WhatIsLeft({ frozen }: { frozen: boolean }): JSX.Element | null 
         </p>
       </section>
       <Lines title="Still going on" of={left.runs} />
-      <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} />
+      <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} phone={phone} />
       <Waits of={left} />
       <Unread of={left.unread} />
       {left.loading ? (
