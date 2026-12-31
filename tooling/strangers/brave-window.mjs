@@ -23,8 +23,14 @@ const MACHINE = Number(process.argv[2] ?? 0);
 const OPENS = 2;
 const shots = path.join(process.env.RUNNER_TEMP, 'window-shots');
 fs.mkdirSync(shots, { recursive: true });
-const profile = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-profile-'));
-const FLAGS = [
+const signedIn = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-profile-'));
+/** Every start gets its own copy of the signed-in profile: no tab, layout or cache of the way before it. */
+const fresh = () => {
+  const dir = fs.mkdtempSync(path.join(process.env.RUNNER_TEMP, 'window-copy-'));
+  fs.cpSync(signedIn, dir, { recursive: true });
+  return dir;
+};
+const flags = (profile) => [
   '--user-data-dir=' + profile,
   '--no-first-run',
   '--no-default-browser-check',
@@ -161,20 +167,32 @@ const note = (way, record) => {
 const serve = (arm) => fs.writeFileSync(choice, JSON.stringify({ path: builds[arm].dir }));
 
 // ---------------------------------------------------------------- the ways
-const start = (args = []) =>
+const start = (profile = fresh()) =>
   chromium.launchPersistentContext(profile, {
     executablePath: process.env.WINDOWS_BRAVE,
     headless: false,
     ignoreDefaultArgs: true,
     viewport: null,
     timeout: 30000,
-    args: ['--remote-debugging-pipe', ...FLAGS, ...args, 'about:blank'],
+    args: ['--remote-debugging-pipe', ...flags(profile), 'about:blank'],
   });
 async function desk(page, arm) {
   serve(arm);
   const res = await page.goto(DESK, { waitUntil: 'domcontentloaded' });
   assert.equal(digest(await res.body()), builds[arm].hash, 'the wrong build was served');
-  await page.waitForFunction(ready, null, { timeout: 45000 });
+  await page.waitForFunction(ready, null, { timeout: 30000 }).catch(async (e) => {
+    report('NOT READY', {
+      url: page.url().replace(customerUrl, ''),
+      ...(await page.evaluate(() => ({
+        account: !!document.querySelector('.topbar [data-goes=account]'),
+        frame: !!document.querySelector('#desk-frame'),
+        menu: !!document.querySelector('[data-menu="watchlist1"]'),
+        chart: document.querySelector('[data-box=chart1] .ohlc')?.textContent ?? null,
+        state: document.visibilityState,
+      }))),
+    });
+    throw e;
+  });
   await wait(1500);
   await page.evaluate(watchWindows);
 }
@@ -183,7 +201,7 @@ const picture = (page, name, mask = true) =>
 const ORDER = /\/venue\/(session\/start|prepare|submit)(\?|$)/;
 
 /** With Playwright, as the Search proof was. `arms` is the order of builds in one Brave. */
-async function played(way, { arms = ['candidate', 'candidate'], guard = 'page', main = false, own = false, late = false }) {
+async function played(way, { arms = ['candidate', 'candidate'], guard = 'page', main = false, own = false, late = false, search = false }) {
   const context = await start();
   try {
     const page = context.pages()[0] ?? (await context.newPage());
@@ -192,7 +210,16 @@ async function played(way, { arms = ['candidate', 'candidate'], guard = 'page', 
     if (guard === 'context') await context.route(ORDER, (r) => r.abort());
     for (const [i, arm] of arms.entries()) {
       await desk(page, arm);
+      if (search) {
+        // The proof took its pictures of the desk while Search stood open.
+        await page.keyboard.press('Control+k');
+        await page.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({ timeout: 8000 });
+        await page.keyboard.type('alert 1800', { delay: 45 });
+        await wait(700);
+      }
       if (main) await picture(page, `${way}-${i}-desk`, main === 'mask');
+      for (let k = 0; search && k < 4 && (await page.locator('dialog[open]').count()); k++, await wait(150))
+        await page.keyboard.press('Escape');
       await page.locator('[data-menu="watchlist1"]:visible').first().click();
       const opened = page.waitForEvent('popup', { timeout: 10000 });
       await page
@@ -226,7 +253,7 @@ async function played(way, { arms = ['candidate', 'candidate'], guard = 'page', 
 async function line(way, { shot = false, noCache = false }) {
   serve('candidate');
   const port = 9333;
-  const brave = spawn(process.env.WINDOWS_BRAVE, [...FLAGS, '--remote-debugging-port=' + port, DESK], { stdio: 'ignore' });
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(fresh()), '--remote-debugging-port=' + port, DESK], { stdio: 'ignore' });
   let ws;
   try {
     let target;
@@ -289,7 +316,7 @@ async function line(way, { shot = false, noCache = false }) {
 /** Nothing attached at all: Brave as a trader starts it, a Windows mouse, and a picture Windows takes of the front window. */
 async function trader(way, spots) {
   serve('candidate');
-  const brave = spawn(process.env.WINDOWS_BRAVE, [...FLAGS, DESK], { stdio: 'ignore' });
+  const brave = spawn(process.env.WINDOWS_BRAVE, [...flags(fresh()), DESK], { stdio: 'ignore' });
   try {
     await wait(14000);
     const file = path.join(shots, way + '.png');
@@ -309,6 +336,9 @@ async function trader(way, spots) {
           [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
           [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, System.IntPtr e);'
         function Press($x,$y) { [void][T.W]::SetCursorPos($x,$y); Start-Sleep -Milliseconds 250; [T.W]::mouse_event(2,0,0,0,[IntPtr]::Zero); Start-Sleep -Milliseconds 60; [T.W]::mouse_event(4,0,0,0,[IntPtr]::Zero) }
+        # Brave's first notice stands as a white bar over the page. A person closes it.
+        $p=New-Object System.Drawing.Bitmap 1,1; $q=[System.Drawing.Graphics]::FromImage($p); $q.CopyFromScreen(300,109,0,0,$p.Size)
+        if ($p.GetPixel(0,0).R -gt 200) { Press 1157 109; Start-Sleep -Milliseconds 1200 }
         Press ${spots.menu[0]} ${spots.menu[1]}
         Start-Sleep -Milliseconds 900
         Press ${spots.own[0]} ${spots.own[1]}
@@ -374,6 +404,8 @@ const WAYS = {
   'old build, picture of the desk': (w) => played(w, { arms: ['base', 'base'], main: 'mask' }),
   'old build then new, no picture': (w) => played(w, { arms: ['base', 'candidate'] }),
   'new build then old, picture of the desk': (w) => played(w, { arms: ['candidate', 'base'], main: 'mask' }),
+  'Search open, no picture': (w) => played(w, { search: true }),
+  'Search open, both pictures': (w) => played(w, { search: true, main: 'mask', own: 'later' }),
   'guard on every window': (w) => played(w, { guard: 'context', late: true }),
   'no guard': (w) => played(w, { guard: 'none' }),
   'no guard, picture of the desk': (w) => played(w, { guard: 'none', main: 'mask' }),
@@ -394,7 +426,7 @@ const attempt = async (way, fn) => {
 };
 serve('candidate');
 {
-  const context = await start();
+  const context = await start(signedIn);
   try {
     await enroll(context.pages()[0] ?? (await context.newPage()));
   } finally {
@@ -404,14 +436,15 @@ serve('candidate');
 report('signed in');
 const spots = await attempt('measure', measure);
 if (spots) await attempt('trader', () => trader('trader-' + MACHINE + '-first', spots));
-// Each machine starts elsewhere in the list, and every other one goes backwards: order can't pass for a cause.
+// Each machine takes every second way, starts elsewhere, and half of them go backwards: order can't pass for a cause.
 const names = Object.keys(WAYS),
-  turned = names.map((_, i) => names[(i + MACHINE * 4) % names.length]);
-for (const way of MACHINE % 2 ? turned.reverse() : turned) await attempt(way, () => WAYS[way](way));
+  mine = names.filter((_, i) => i % 2 === MACHINE % 2),
+  turned = mine.map((_, i) => mine[(i + MACHINE) % mine.length]);
+for (const way of MACHINE % 4 > 1 ? turned.reverse() : turned) await attempt(way, () => WAYS[way](way));
 if (spots) await attempt('trader', () => trader('trader-' + MACHINE + '-last', spots));
 
 const lines = ['| Way | Dressed | Links loaded |', '|---|---|---|'];
-for (const way of names) {
+for (const way of mine) {
   const of = results.filter((r) => r.way === way);
   lines.push(`| ${way} | ${of.filter((r) => r.dressed).length}/${of.length} | ${of.map((r) => r.loaded + '/' + r.links).join(' ')} |`);
 }
