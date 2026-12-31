@@ -7,22 +7,26 @@ const openPay = async () => { await t.go('/money'); await p.getByRole('button', 
 const pick = async (amount, every) => {
   await openPay();
   await p.getByRole('textbox', { name: 'They get $' }).fill(amount);
-  if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
-    await p.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
-    await p.getByRole('button', { name: /@trader_d5a895b22f0e/ }).last().click();
-  }
+  if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) await p.getByRole('button', { name: 'trader_d5a895b22f0e', exact: true }).click();
   await p.getByRole('button', { name: every, exact: true }).click();
   await p.waitForTimeout(1500);
   await p.getByRole('button', { name: /^Review/ }).click();
   await p.waitForTimeout(6000);
   const r = (await body()); return r.slice(r.lastIndexOf('Save it as a file'));
 };
+const out = {};
+const sign = async (amount, every, snap) => {
+  const r = await pick(amount, every);
+  await t.snap(snap);
+  await p.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 3000 });
+  await p.waitForTimeout(12000);
+  await t.snap(snap + '-done');
+  const b = await body();
+  return { r: r.replace(/\n+/g, ' '), after: b.slice(b.lastIndexOf('Save it as a file')).replace(/\n+/g, ' ').slice(0, 600) };
+};
+out.monthly = await sign('5', 'Every month', 'sign-monthly');
+out.weekly = await sign('3', 'Every week', 'sign-weekly');
 await t.go('/money'); await p.waitForTimeout(6000);
-await t.snap('laptop-list-before-confirm');
-const b0 = await body();
-const before = b0.slice(b0.indexOf('Between you and others'), b0.indexOf('Pay yourself'));
-await openPay(); await t.snap('laptop-pay-open');
-const monthly = await pick('5', 'Every month');
-await t.snap('review-monthly');
-const agreeButtons = (await kit.pressable(p)).split('button "Save it as a file",')[1];
-return { before, monthly, agreeButtons };
+const b = await body();
+out.list = b.slice(b.indexOf('Between you and others'), b.indexOf('Pay yourself'));
+return out;
