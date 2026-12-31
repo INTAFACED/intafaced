@@ -45,8 +45,8 @@ export interface AloneAsk {
 }
 
 export type AloneStep = 'open_account' | 'app_fee' | 'move_money' | 'let_it_trade';
-/** `moves`: with `move_money`, the amount in the very message that the wallet signs. It is less than their money where some lies in the account already. */
-export type AloneTell = (now: AloneStep, moves?: Dec) => void;
+/** `goesIn`: with `move_money`, the amount in the very message that the wallet signs. It is less than their money where some lies in the account already. */
+export type AloneTell = (now: AloneStep, goesIn?: Dec) => void;
 export type AloneStarted =
   | { readonly is: 'trades'; readonly id: string }
   /** `begun`: something of it stands already, and the same press goes on from there. */

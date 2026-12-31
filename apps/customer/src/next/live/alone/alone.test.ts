@@ -817,7 +817,7 @@ it('says how much the wallet is really asked to move, with that very question', 
   const told: unknown[] = [],
     steps = STEPS.map((one) => (one.step === 'move_money' ? toSign('move_money', '', { ...MOVE, amount: '1.6' }) : one)),
     { alone } = tradesOf(steps);
-  expect(await alone.start(ASK, (now, moves) => told.push([now, moves]))).toEqual({ is: 'trades', id: RUN });
+  expect(await alone.start(ASK, (now, goesIn) => void told.push([now, goesIn]))).toEqual({ is: 'trades', id: RUN });
   expect(told).toEqual([
     ['open_account', undefined],
     ['app_fee', undefined],

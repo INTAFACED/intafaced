@@ -3545,9 +3545,9 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     let ends!: (end: unknown) => void;
     const told: unknown[][] = [];
     const part = countsIdeas({
-      start: (_: unknown, step: (now: string, moves?: string) => void) => (step('move_money', '1.6'), new Promise((end) => (ends = end))),
+      start: (_: unknown, step: (now: string, goesIn?: string) => void) => (step('move_money', '1.6'), new Promise((end) => (ends = end))),
     } as never);
-    const going = part.start({ id: 'r2', money: '500' } as never, (...one) => told.push(one));
+    const going = part.start({ id: 'r2', money: '500' } as never, (...one) => void told.push(one));
     expect(told).toEqual([['move_money', '1.6']]);
     account('0xann', 'ann', '998.4');
     expect(all()).toBe('1498.4');

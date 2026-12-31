@@ -76,7 +76,7 @@ export function useAlone(plug: Plug) {
     [another, setAnother] = useState<Readonly<Record<string, string>>>({}),
     [step, setStep] = useState<AloneStep | null>(null),
     /** What the wallet was asked to move for a start, by its number: from then on nobody has to work it out. */
-    [moves, setMoves] = useState<Readonly<Record<string, Dec>>>({}),
+    [goesIn, setGoesIn] = useState<Readonly<Record<string, Dec>>>({}),
     [busy, setBusy] = useState<string | null>(null),
     /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
     /** What came of the last press, where it was pressed. Only the next one takes it away: their list also changes because of this one. */
@@ -142,7 +142,7 @@ export function useAlone(plug: Plug) {
   }, [onForm, begunHere, tradesNow, busy]);
   /** How much of its money lies in its account already. Null: nobody can say. */
   const goes = (ask: Pick<AloneAsk, 'id' | 'money'>): Goes | null => {
-    const asked = moves[ask.id],
+    const asked = goesIn[ask.id],
       stands = list?.find((one) => one.id === ask.id);
     return asked !== undefined
       ? goesOf(ask.money, sub(ask.money, asked))
@@ -248,7 +248,7 @@ export function useAlone(plug: Plug) {
             () =>
               part.start(ask, (now, much) => {
                 setStep(now);
-                if (much !== undefined) setMoves((all) => ({ ...all, [ask.id]: much }));
+                if (much !== undefined) setGoesIn((all) => ({ ...all, [ask.id]: much }));
               }),
             (a) => {
               if (a.is === 'trades') {

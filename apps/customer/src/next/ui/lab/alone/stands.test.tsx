@@ -502,7 +502,7 @@ it('says what lies in the account it takes over, before the start, while it is s
   const line = (): string => box.querySelectorAll('.alone-signs li')[2]!.textContent!,
     left: AloneRun = { ...RUN, id: 'old', worth: '498.4', made: null };
   let set!: (what: 'money' | 'each' | 'day' | 'total', value: string) => void,
-    tell!: (now: 'move_money', moves: string) => void,
+    tell!: (now: 'move_money', goesIn: string) => void,
     list: Known<readonly AloneRun[]> = known([left]),
     begun: AloneAsk | null = null;
   const heard = new Set<() => void>(),
