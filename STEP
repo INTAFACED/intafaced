@@ -1,7 +1,10 @@
 const box = page.getByPlaceholder('Name, address or link').first();
-await box.fill('0x000000000000000000000000000000000000dEaD 200');
+await box.fill('maya 40');
 await box.press('Enter');
 await page.waitForTimeout(8000);
-await t.snap('form-unread');
-const m = await page.locator('body').innerText();
-return m.slice(m.indexOf('Activity\n')+9, m.indexOf('Activity\n')+800).replace(/\n+/g,' | ');
+await t.snap('form-unread-40');
+const read = async () => { const m = await page.locator('body').innerText(); return m.slice(m.indexOf('Activity\n')+9, m.indexOf('Also between')).replace(/\n+/g,' | '); };
+const a = await read();
+await box.fill('maya 200'); await box.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('form-unread-200');
+return a + '\n\n' + await read();
