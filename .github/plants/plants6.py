@@ -40,10 +40,13 @@ def run(p):
   if 'control' not in name and s.count(old)!=1: return f'NOT FOUND {s.count(old)} {name}'
   try:
     if 'control' not in name: open(R+f,'w').write(s.replace(old,new))
+    if f==B: subprocess.run(['pnpm','turbo','run','build','--filter=@intafaced/contracts','--output-logs=errors-only'],cwd=R,check=True)
     q=subprocess.run(['npx','vitest','run']+[os.path.relpath(t,cwd) for t in tests],cwd=R+cwd,capture_output=True,text=True,timeout=600)
     o=q.stdout+q.stderr; l=[x.strip()[:150] for x in o.splitlines() if x.strip().startswith('×') or 'AssertionError' in x]
     return ('caught ' if q.returncode and ' failed' in o else 'PASSES ')+name+'  | '+(l[0] if l else o[-160:].replace('\n',' '))
-  finally: open(R+f,'w').write(s)
+  finally:
+    open(R+f,'w').write(s)
+    if f==B: subprocess.run(['pnpm','turbo','run','build','--filter=@intafaced/contracts','--output-logs=errors-only'],cwd=R,check=True)
 M=int(os.environ['MACHINE']); bad=0
 for i,p in enumerate(P):
   if p[0]!='control' and i%8!=M: continue

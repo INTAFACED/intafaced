@@ -148,6 +148,13 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.mine(one);
     expect(await asks()).toEqual({ is: 'done', hash: one.hash, block: 6 });
   });
+  // Catches: "the network knows of no such payment" while something with its number waits there, which can be this very one with a higher fee.
+  it('waits while anything has its number, also under a hash that nobody told us', async () => {
+    const net = network();
+    const one = sent(0);
+    net.queues(sent(0, one));
+    for (const hash of [one.hash, null]) expect(await fateOf(brought(net), callOf(one), { nonce: 0, hash })).toMatchObject({ is: 'waits' });
+  });
   // Catches: "it never took effect" about one that went in with a higher fee, which their wallet had given it by itself.
   it('finds the one that their wallet sent anew by itself, however long ago that was', async () => {
     for (const since of [0, 1, 5, 40, 700]) {
