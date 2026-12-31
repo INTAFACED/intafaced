@@ -1,2 +1,7 @@
-const sig = (f) => String(f).split('\n')[0].slice(0,200);
-return { signUp: sig(kit.signUp), signIn: sig(kit.signIn), freshTester: sig(kit.freshTester), comeIn: sig(kit.comeIn), openTester: sig(kit.openTester) };
+const who = globalThis.who = kit.freshTester();
+const u = globalThis.u = await kit.openTester();
+await kit.signUp(u, who);
+await u.page.waitForTimeout(8000);
+await u.page.goto('https://app.local-test.invalid/my/pay'); await u.page.waitForTimeout(10000);
+const c = (await u.page.locator('body').innerText());
+return { keys: Object.keys(who), pay: c.slice(c.indexOf('You can'), c.indexOf('You can')+300) };
