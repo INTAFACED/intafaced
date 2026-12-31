@@ -51,8 +51,11 @@ type Row = {
   test_progress: string | null;
   owner_saw_start: boolean;
 };
-function view(row: Row, version: string | null, now: number): AssistantJob {
+function view(row: Row, version: string | null, now: number, audience: 'connector' | 'owner' = 'connector'): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
+  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
+  const showStop =
+    state === 'open' || (audience === 'owner' && version === row.control_version && (state === 'ended' || state === 'expired'));
   const job = assistantJob.parse({
     id: row.id,
     pairing: row.pairing,
@@ -63,7 +66,7 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.owner_saw_start ? { ownerSawStart: true } : {}),
     ...(state === 'open' && row.shared_receipt ? { receipt: row.shared_receipt } : {}),
     ...(state === 'open' && row.lab_results ? { results: row.lab_results } : {}),
-    ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
+    ...(showStop && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
   const seen = job.stopped?.exposure;
@@ -71,7 +74,7 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
   return { ...job, proposals: job.proposals.map(normalized) };
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
-  const job = view(row, version, now);
+  const job = view(row, version, now, 'owner');
   return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 /** The account's version while it may act, or null. */
@@ -149,8 +152,10 @@ export class AssistantJobs {
   }: PayloadOf<'strategyRunEnded'> | PayloadOf<'assistantRunObserved'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
+    // Trading can report the final position after the owner disconnected and
+    // erased the review. Only a run event for this exact owner and job counts.
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND reviewed_test IS NOT NULL AND ended_at IS NULL AND ends_at>clock_timestamp()
+      AND (reviewed_test IS NOT NULL OR ended_at IS NOT NULL)
       AND (run_stopped IS NULL OR (
         run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
         AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'
