@@ -1,0 +1,6 @@
+await t.go('/trade/futures');
+await page.waitForTimeout(5000);
+print(page.url());
+print(await page.evaluate(()=>[...document.querySelectorAll('.summit [data-menu]')].map(e=>e.getAttribute('data-menu')+' | '+(e.closest('section,[data-box]')?.getAttribute('aria-label')||''))));
+print(await page.evaluate(()=>document.activeElement?.tagName+' '+(document.activeElement?.className||'')));
+await t.snap('desk-first');
