@@ -305,7 +305,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     assert!((due + 86_399_000..due + 86_460_000).contains(&leaves(&moved)));
     let told = k.bus.sent();
     assert_eq!(told.len(), 1);
-    assert_eq!(told[0].0, "intafaced.bank.bill.new_payee");
+    assert_eq!(told[0].0, "intafaced.bank.new_payee_bill.created");
     // Two halves to them: the first goes, the second waits its day.
     let first = large("new", &uuid(), k.door.now().0, "64000");
     assert_eq!(text(&first, "stage"), "accepted");

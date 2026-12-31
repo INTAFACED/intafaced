@@ -1199,8 +1199,8 @@ export const personalTransferPosted = defineEvent(
 
 export const billToNewPayee = defineEvent(
   'bank',
-  'bill',
-  'new_payee',
+  'new_payee_bill',
+  'created',
   1,
   z.object({
     billId: z.string().guid(),

@@ -93,7 +93,7 @@ impl Notices<'_> {
             && js_date(&n.set_up_at).is_some();
         self.publish(
             "billToNewPayee",
-            "intafaced.bank.bill.new_payee",
+            "intafaced.bank.new_payee_bill.created",
             &format!("bank.bill_new_payee:{}:{}", n.bill_id, n.set_up_at),
             Json::obj([
                 ("billId", Json::str(n.bill_id.clone())),
