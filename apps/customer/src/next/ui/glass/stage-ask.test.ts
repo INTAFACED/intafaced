@@ -120,6 +120,64 @@ it('asks how much money moves only while no amount was typed', () => {
   expect(moves('send')).toEqual([['trading', 'wallet', undefined, true]]);
 });
 
+// Catches: "pay @trader_783165a38938 0.5" offering to move $783,165, and "send max99" opening a form with $99 for them: digits that say who (#21209).
+it('never takes the digits in a name for an amount', () => {
+  const people = ['max99', 'Agent 47', 'Ben'].map((name, i) => partial<Somebody>({ id: `${i}`, address: `0x${i}`, name, times: 1 })),
+    waits: Plug = { ...plug([]), money: partial<Money>({ ...nothing, people: live(people) }) },
+    pays: Plug = { ...waits, pay: partial<NonNullable<Plug['pay']>>({ here: live(true) }) };
+  const read = (on: Plug, line: string) => formsOf(on, line).map(({ page }) => [page.k, 'amount' in page ? page.amount : undefined]);
+  // Before it is known whether somebody can be paid by name. An @ is a person, so no place of their own is offered beside it.
+  for (const [line, amount] of [
+    ['pay @trader_783165a38938 0.5 every day', undefined],
+    ['pay @trader_783165a38938 $0.50 every day', '0.5'],
+    ['pay @trader_783165a38938 0.5', '0.5'],
+    ['send 20 to @trader_783165a38938', '20'],
+    ['send to @trader_783165a38938', undefined],
+    ['pay @47 5', '5'],
+    ['pay @783_ana, 5', '5'],
+    ['transfer @j-20 1,000', '1000'],
+    ['pay @a1.000 5', '5'],
+    // Other money than dollars is no sum of dollars.
+    ['send €20 to @ana9', undefined],
+  ] as const)
+    expect(read(waits, line), line).toEqual([['people', amount]]);
+  for (const [line, amount] of [
+    ['send trader_783165a38938 20', '20'],
+    ['send money to trader783', undefined],
+    ['send 783_ana 5', '5'],
+    // Sums that are written against their unit stay sums.
+    ['send usd100 to ana', '100'],
+    ['send 100usdc to ana', '100'],
+    ['send 5k to ana', '5000'],
+  ] as const)
+    expect(read(waits, line), line).toEqual([
+      ['people', amount],
+      ['shift', amount],
+    ]);
+  // Somebody saved under a name with a number in it, also once people can be paid by name.
+  for (const on of [waits, pays])
+    for (const [line, to, amount] of [
+      ['send max99', '0x0', undefined],
+      ['send max99 5', '0x0', '5'],
+      ['Send Agent 47', '0x1', undefined],
+      ['send agent 47 20', '0x1', '20'],
+      ['send 20 to agent 47', '0x1', '20'],
+      ['send ben 47', '0x2', '47'],
+    ] as const)
+      expect(
+        formsOf(on, line).map(({ page }) => page.k === 'send' && [page.to, page.amount]),
+        line,
+      ).toEqual([[to, amount]]);
+  // A whole sentence is read as before, and a name alone is no sum there either.
+  expect(formsOf(pays, 'pay @trader_783165a38938 0.5 every day')[0]?.page).toMatchObject({
+    k: 'pay',
+    names: ['trader_783165a38938'],
+    amount: '0.5',
+    every: 'day',
+  });
+  expect(read(pays, 'pay @trader_783165a38938')).toEqual([['people', undefined]]);
+});
+
 // Catches: an unfinished instruction losing the place the person named when picking a recipient.
 it('leaves a named source to the command and still offers a plain recipient picker', () => {
   const mine: Plug = { ...plug([]), money: partial<Money>(nothing) };

@@ -298,6 +298,8 @@ function payOf(plug: Plug, words: string): Opens | null {
   if (way === 'pay' && names.some((n) => /\s/.test(n) || isCoin(plug, n, words))) return null;
   if (way === 'pay' && names.length === 1 && calls.has(names[0]!.toLowerCase())) return null;
   if (names.length > 1 && way === 'pay') return null;
+  // "Send agent 47", where somebody saved is called that: the 47 is who, and nobody called agent gets it.
+  if (way === 'pay' && amount && !/\d/.test(withoutNames(plug, words))) return null;
   const who = listOf(names.map((n) => `@${n}`)),
     much = amount ? briefly(amount) : null;
   return {
@@ -559,6 +561,23 @@ function numberIn(said: string, a: Asset | null): { n: RegExpExecArray | null; s
     coins: !!n && !n[1] && !!n[4] && callsIt(a, n[4]),
   };
 }
+/** A word somebody is called by: "@ben", "trader_783165a38938", "783_ben". "Usd100", "5k" and "20usdc" are sums. */
+const isCalled = (w: string): boolean =>
+  /^@./.test(w) ||
+  (/^(?=.*\d)(?=.*[\p{L}_])[\p{L}\p{N}_.'’-]+$/u.test(w) && !/^(?:(?:usdc?|usdt)\d[\d.]*k?|\d+(?:\.\d+)?\p{L}*[.'’-]*)$/iu.test(w));
+/** What is said of a payment without whom it names: the digits in "@trader_783165a38938", or in the "Agent 47" somebody saved, say who and never how much. */
+function withoutNames(plug: Plug, said: string): string {
+  let left = said.split(/\s+/);
+  const saved = (known(plug.money?.people.read()) ?? [])
+    .map((p) => bare(p.name ?? ''))
+    .filter((name) => /\d/.test(name) && /\p{L}/u.test(name))
+    .sort((x, y) => y.length - x.length);
+  for (const name of saved)
+    for (let from = 0; from < left.length; from++)
+      for (let to = left.length; to > from; to--)
+        if (bare(left.slice(from, to).join(' ')) === name) left = [...left.slice(0, from), ...left.slice(to)];
+  return left.filter((w) => !isCalled(w.replace(/^[("'“]+|[)"'”,;:]+$/g, ''))).join(' ');
+}
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
   const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
@@ -593,7 +612,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
     thing = (id: string): Asset | null => known(plug.daily?.asset(id).read()),
     at = (x: Asset): Position | undefined => positions.find((p) => x.markets.includes(p.market)),
     has = (x: Asset): Dec => holdings.filter((h) => h.asset === x.symbol).reduce<Dec>((n, h) => add(n, h.amount), '0');
-  const { n, sum, coins } = numberIn(rest, a),
+  const { n, sum, coins } = numberIn(/^(?:send|withdraw|add)$/.test(deed) ? withoutForeign(withoutNames(plug, rest)) : rest, a),
     aim = aimIn(rest, a, t);
   /** What may stand as the amount of money that moves: "0.5 btc" is no 0.5 dollars, and "$50 of btc" no 50 btc. Otherwise it stays open. */
   const goes = (asset: string | undefined): string | null =>
@@ -1128,7 +1147,8 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
               'Choose who',
               'person',
             ),
-        ...(who || a
+        // Whoever writes an @ means a person, and no place of their own.
+        ...(who || a || /(?:^|\s)@\S/.test(rest)
           ? []
           : [
               of(
