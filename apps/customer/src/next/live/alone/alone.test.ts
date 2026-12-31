@@ -303,7 +303,7 @@ it('makes one of it, however often an answer gets lost', async () => {
 it('refuses a Lab resume without the job terms before the first wallet signature, keeping the original for Your AI', async () => {
   const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 }, limits: { ...ASK.limits, open: '300' } };
   const browser = { asks: [original] };
-  const tab = tradesOf([], browser);
+  const tab = tradesOf(STEPS, browser);
   expect(await tab.alone.start(ASK, () => undefined)).toMatchObject({ is: 'no', begun: true, words: expect.stringContaining('Your AI') });
   expect(tab.calls.filter((c) => c.path === 'strategyRuns.start')).toHaveLength(0);
   expect(browser.asks).toEqual([original]);
