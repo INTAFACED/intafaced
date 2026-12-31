@@ -1,4 +1,7 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-console.log((await page.locator('main').first().innerText()).slice(0,3000));
-console.log(await kit.pressable(page));
-await t.snap('money-laptop');
+await t.out(500);
+await t.go('/money'); await page.waitForTimeout(4000);
+await t.snap('after-out');
+await page.getByRole('tab', { name: 'People' }).or(page.getByRole('button', { name: 'People', exact: true })).first().click();
+await page.waitForTimeout(1500);
+await t.snap('people');
+return await kit.pressable(page);
