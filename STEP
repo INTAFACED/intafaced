@@ -1,14 +1,20 @@
 const a = page;
-await a.evaluate(()=>window.__letGo()); await a.waitForTimeout(6000);
-print('laptop after no:', (await a.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').match(/Buy ETH for \$14.{0,80}|.{0,300}$/g)?.slice(-1)[0]);
-await t.snap('6-laptop-let-go');
 const p = await home('phone'); const g = p.page;
-const card = async (what) => { print(what, 'phone money:', await globalThis.__phoneMoney()); const row = g.getByRole('button',{name:/Buy ETH for \$14/}).first(); await row.click(); await g.waitForTimeout(3500); const d = g.getByRole('dialog').last(); print('card:', (await d.innerText()).replace(/\s+/g,' ').slice(0,500), JSON.stringify(await d.getByRole('button').allInnerTexts())); return d; };
-await card('after the no');
-await p.snap('7-phone-after-no');
-const on = g.getByRole('button',{name:/Hold to go on/});
-print('go on offered', await on.count());
-if (await on.count()) { await on.click({delay:1700}); for (let i=0;i<60 && globalThis.__w2.sends.length<1;i++) await g.waitForTimeout(500); await g.waitForTimeout(9000); }
+await globalThis.__phoneMoney();
+await g.getByRole('button',{name:/Buy ETH for \$14/}).first().click(); await g.waitForTimeout(3000);
+await g.getByRole('dialog').last().getByRole('button',{name:'Put it away'}).click(); await g.waitForTimeout(5000);
+print('put away:', (await g.locator('body').innerText()).replace(/\s+/g,' ').match(/From your wallet On.{0,260}/)?.[0]);
+await p.snap('9-phone-put-away');
+const f = await globalThis.__ticket(g);
+await g.getByText('Regularly',{exact:true}).click(); await g.waitForTimeout(500);
+await f.getByRole('textbox').first().fill('14'); await g.waitForTimeout(3000);
+await g.getByRole('button',{name:/^Review/}).last().click(); await g.waitForTimeout(5000);
+print('phone review:', (await g.locator('body').innerText()).replace(/\s+/g,' ').match(/Your wallet asks.{0,420}/)?.[0]);
+const again = g.getByRole('button',{name:'Order it again anyway'}); print('order again anyway', await again.count()); if (await again.count()) { await again.click(); await g.waitForTimeout(3000); }
+await g.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
+for (let i=0;i<60 && globalThis.__w2.sends.length<1;i++) await g.waitForTimeout(500);
+await g.waitForTimeout(14000);
 print('phone sent', globalThis.__w2.sends.length, 'laptop sent', globalThis.__w.sends.length);
-print('phone says:', (await g.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,500));
-await p.snap('8-phone-signed');
+print('phone says:', (await g.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,400));
+await p.snap('10-phone-ordered');
+print('laptop asked its wallet', await a.evaluate(()=>window.__txAsked?.()));
