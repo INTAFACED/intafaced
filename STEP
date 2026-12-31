@@ -1,4 +1,6 @@
 globalThis.P = print;
 {
-const p = O.page; await mine(p); await row(p,'A day out of it').click(); await p.waitForTimeout(2500); print('DAY', (await box(p).innerText().catch(()=>say(p,1200))).replace(/\n+/g,' / ')); print(await k(p).locator('button').allInnerTexts());
+const p = O.page; globalThis.bx = async (p, n=700) => (await box(p).innerText().catch(()=>'(no box)')).replace(/\n+/g,' / ').slice(0,n);
+globalThis.raise = async (p, n) => { await mine(p); await row(p,'A day out of it').click(); await p.waitForTimeout(1500); const sel = box(p); const i = sel.locator('input:not([type=checkbox])'); if (await i.count()) await i.first().fill(n); else P('no field', await sel.innerHTML().then(x=>x.slice(0,600))); await sel.getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); P('LOOK', await bx(p)); await tick(sel); const h = sel.getByRole('button',{name:/Hold/}); if (await h.count()) { await hold(p, sel, /Hold/); await p.waitForTimeout(14000); } P('THEN', await bx(p)); };
+await raise(p, '2000'); globalThis.tR = Date.now(); await mine(p); print('NOW', await say(p, 500)); await O.snap('z1-raise-waits');
 }
