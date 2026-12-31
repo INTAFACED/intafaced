@@ -1,8 +1,7 @@
-t = await home();
-const a = await t.long('ETH', 1000, { stop: 2900 });
-const b = await t.long('BTC', 700, { stop: false });
+const p = t.page ?? page;
+t = await home(); 
 await t.go('/markets'); await t.draws(20);
-const x = (await t.page.locator('body').innerText()).replace(/\n+/g,' ¦ ');
-await t.snap('two-open');
+await t.page.getByRole('button',{name:/^ETH auto-sell|ETH auto-sell/}).first().click(); await t.draws(30); await t.page.waitForTimeout(2000); await t.snap('eth-stop');
+const inputs = await t.page.locator('input:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.name||e.placeholder)+'='+e.value));
 const names = await t.page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.textContent.trim()).slice(0,60)));
-return {a,b,x:x.slice(0,300), names: names.filter(s=>/sell|stop|auto|close|ETH|BTC|Ethereum|Bitcoin|Yours/i.test(s)).slice(0,30)};
+return {inputs, names: names.slice(-30)};
