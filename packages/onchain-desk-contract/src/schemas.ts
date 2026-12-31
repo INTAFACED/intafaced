@@ -290,6 +290,8 @@ export const beginSchema = oneBegun.extend({
   instead: hexSchema.optional(),
 });
 export const begunSchema = oneBegun.extend({
+  /** Those that it took the place of, one after the other. Any of them may have been in front of a wallet when it was put away, and still arrive. */
+  before: z.array(hexSchema).default([]),
   beganAt: secondsSchema,
   /** It is in a block already and stands among the others in a moment. Null: nobody can say right now. */
   placed: z.boolean().nullable(),
