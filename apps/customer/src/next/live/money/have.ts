@@ -186,16 +186,16 @@ function setAside(
   kept: Stuck,
   worth: (where: 'spending', coin: Coin) => { readonly value: Scaled | null },
 ): [Stuck[], Stuck] {
-  let left = dec(kept.amount) ?? ZERO;
+  let unnamed = dec(kept.amount) ?? ZERO;
   const due = (one: Aside): number => one.bill?.due ?? Infinity;
   const told = (why: Aside['for'], says: (first: Aside, many: number) => string): Stuck[] => {
     const rows = all
       .filter((one) => one.for === why)
       .sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)))
       .flatMap((one) => {
-        const amount = least(worth('spending', one.coin).value ?? ZERO, left);
+        const amount = least(worth('spending', one.coin).value ?? ZERO, unnamed);
         if (amount <= ZERO) return [];
-        left = sub(left, amount);
+        unnamed = sub(unnamed, amount);
         return [{ one, amount }];
       });
     const first = rows[0]?.one;
@@ -217,7 +217,7 @@ function setAside(
     ...told('bills', (first, many) => `Set aside for ${many > 1 ? `${many} bills` : billWords(first)}`),
     ...told('card', () => 'Held for card purchases'),
   ];
-  return [rows, { ...kept, amount: str(left) }];
+  return [rows, { ...kept, amount: str(unnamed) }];
 }
 const billWords = ({ bill }: Aside): string => (bill ? `${bill.name}, due ${dayDate(bill.due)}` : 'a bill');
 
