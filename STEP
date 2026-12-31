@@ -1,4 +1,6 @@
-await page.locator('button:visible', { hasText: /^\$500$/ }).first().click().catch(e=>console.log(e.message.slice(0,100))); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Bring $500 here' }).click(); await page.waitForTimeout(6000);
+const hold = page.getByRole('button', { name: 'Hold to withdraw $501.00' });
+await hold.click({ delay: 2500 }); await page.waitForTimeout(25000);
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(12000);
 const c = (await page.locator('body').innerText());
-return { pay: c.slice(c.indexOf('You can spend'), c.indexOf('You can spend')+900), btns: JSON.stringify(await kit.pressable(page)).slice(-600) };
+await t.snap('pay-open');
+return { pay: c.slice(c.indexOf('You can'), c.indexOf('You can')+500) };
