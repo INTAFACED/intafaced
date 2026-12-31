@@ -1,16 +1,20 @@
-const main = page.locator('.py-main');
-await main.getByRole('button', { name: /^Review/ }).click();
-const hold = page.getByRole('button', { name: /^Hold to pay/ }).first();
-await hold.waitFor({timeout:15000});
-for (const c of await main.getByRole('checkbox').all()) await c.check();
-await page.waitForTimeout(1000);
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
+const hold = page.getByRole('button', { name: /^Hold to freeze/ }).first();
+await hold.waitFor({timeout:15000}); await page.waitForTimeout(1000);
+const box = page.locator('input[type=password]').filter({visible:true});
+if (await box.count()) print('asks for the password first');
 await hold.click({ delay: 1500 });
-await page.waitForTimeout(6000);
-print((await kit.squash(main)).slice(0,700));
-await page.goto(kit.PUBLIC + '/my/pay');
-const due = page.locator('.py-next');
-await due.waitFor({timeout:20000}).catch(()=>print('no list'));
-print('OPEN:', await kit.squash(due));
-await t.snap('open');
-await page.goto(kit.PUBLIC + '/uc/account'); await t.settle();
-print((await page.getByRole('button').allInnerTexts()).filter(x=>/freez|break|somebody/i.test(x)).join(' | '));
+await page.waitForURL(/login/, {timeout:20000}).catch(()=>{});
+print(page.url(), (await kit.squash(page.locator('body'))).slice(0,300));
+t = await home('laptop');
+print(t.page.url());
+for (const size of ['laptop','phone']) {
+  const o = size==='laptop' ? t : await home('phone');
+  await o.page.goto(kit.PUBLIC + '/my/pay');
+  const due = o.page.locator('.py-next');
+  await due.waitFor({timeout:20000}).catch(()=>{});
+  await o.settle(); await o.page.waitForTimeout(4000);
+  print(size+':', await kit.squash(due), '||', (await kit.squash(o.page.locator('.py-main'))).slice(0,120));
+  await due.scrollIntoViewIfNeeded().catch(()=>{});
+  await o.snap('frozen');
+}
