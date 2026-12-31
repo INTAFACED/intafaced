@@ -1658,7 +1658,7 @@ describe('the door to strategies that trade by themselves', () => {
         // Also in the step that stores a signature, a second order that closes waits for the answer to this one.
         w.wait(1_000);
         const { prepared } = (await w.first.door.stored(w.person, sign!.actionKey))!;
-        const second = { businessKey: `run-close:${runId}:9`, prepared, createdAt: w.now() };
+        const second = { userId: w.userId, businessKey: `run-close:${runId}:9`, prepared, createdAt: w.now() };
         const touch = db.sql.begin(async (tx) => assertMayTouch(tx, second, { at: w.now(), sentBy: null, movesSeen: null }));
         await expect(touch).rejects.toBeInstanceOf(AccountInUse);
       }
