@@ -92,7 +92,11 @@ if (await postgresAvailable(url)) {
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
   if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
-  it.each(['stop', 'keys', 'panic', 'freeze', 'mail'] as const)(
+  const [control] = await db.sql<
+    { id: string }[]
+  >`INSERT INTO users(handle,email,password_hash) VALUES('ctrl_ai','control@example.test','none') RETURNING id`;
+  if (!control) throw new Error('missing control');
+  it.each(['stop', 'keys', 'panic', 'freeze', 'mail', 'trading'] as const)(
     'completes the owner’s %s request for current and pending connections',
     async (action) => {
       const handle = 'test_ai_' + action;
@@ -105,10 +109,12 @@ if (await postgresAvailable(url)) {
       const c = connector();
       const other = connector();
       expect((await jobs.decide(user, pair(c.pairing))).ok).toBe(true);
-      expect((await jobs.decide(b.id, pair(other.pairing))).ok).toBe(true);
+      expect((await jobs.decide(control.id, pair(other.pairing))).ok).toBe(true);
       expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(true);
       expect((await jobs.list(user)).invite).toBeDefined();
       expect((await jobs.ask(c.proof(test))).ok).toBe(true);
+      expect(await jobs.connections(user, false)).toHaveLength(2);
+      if (action === 'trading') expect(await jobs.connections(user, true)).toEqual([]);
       if (action === 'stop') await jobs.decide(user, { action: 'stop' });
       if (action === 'keys') await revokeAllApiKeys(db.sql, user, user);
       if (action === 'panic') await panicRevoke(db.sql, user, user);
@@ -126,7 +132,7 @@ if (await postgresAvailable(url)) {
         expect((await jobs.decide(user, { action: 'invite' })).ok).toBe(false);
         expect((await jobs.decide(user, pair(connector().pairing))).ok).toBe(false);
       }
-      await jobs.decide(b.id, { action: 'stop' });
+      await jobs.decide(control.id, { action: 'stop' });
     },
   );
   it('permits only a matching, signed invitation that the owner has confirmed, once and before Stop', async () => {

@@ -34,7 +34,7 @@ describe('everything that trades for a person by itself, stopped at once', () =>
   afterAll(async () => db?.drop(), 30_000);
 
   const off = (w: SignalWorld, others: readonly Other[] = [], still: readonly AsksStill[] = []) => {
-    const everything = new EverythingOff({ byItself: w.first.door.byItself, runs: w.first.runs, others, still });
+    const everything = new EverythingOff({ paired: async () => [], byItself: w.first.door.byItself, runs: w.first.runs, others, still });
     return {
       now: (who: Principal) => everything.now(who, AS_PERSON),
       stop: (who: Principal, how: { readonly closes: boolean }) => everything.stop(who, how, AS_PERSON),

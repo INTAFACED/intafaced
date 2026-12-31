@@ -49,6 +49,7 @@ export class EverythingOff {
   constructor(
     private readonly deps: {
       readonly runs: Pick<LiveRuns, 'all' | 'going'> | null;
+      readonly paired: (userId: string, stop: boolean) => Promise<readonly string[]>;
       readonly others: readonly Other[];
       readonly byItself: Pick<ByItself, 'off' | 'left'>;
       readonly still: readonly AsksStill[];
@@ -65,7 +66,9 @@ export class EverythingOff {
 
   private async look(principal: Principal, stops: { readonly closes: boolean } | null, forwarded: Forwarded): Promise<EverythingNow> {
     const asked = Promise.all(this.deps.still.map((one) => this.still(one, forwarded)));
-    const [found, ...before] = await Promise.all([
+    // Stop the identity grant as well as local orders. Failure in either service must not prevent stops in the other.
+    const [ended, found, ...before] = await Promise.all([
+      stops ? this.connections(principal.userId, true) : [],
       this.deps.runs?.all(principal, stops) ?? [],
       ...this.deps.others.map((other) => (stops ? this.stopEach(principal, other) : [])),
     ]);
@@ -83,6 +86,9 @@ export class EverythingOff {
       still.every(({ kind, known, acts }) => !which(kind) || (known && acts.length === 0));
     const notRead = others.flatMap(({ kind, all }) => (all === null ? [kind] : []));
     const read = others.flatMap(({ kind, all }) => (all ?? []).map((one) => ({ kind, ...one })));
+    const remaining = await this.connections(principal.userId, false);
+    if (ended === null || remaining === null) notRead.push('assistant');
+    for (const id of remaining ?? []) read.push({ kind: 'assistant', id, isOnItsWay: false, trades: true });
     const leftOfRuns = (signed ?? []).filter(
       ({ sender, id }) => sender === 'strategy' && !runs.some((one) => one.runId === id && one.trades),
     );
@@ -100,6 +106,15 @@ export class EverythingOff {
       unread: [...notRead, ...still.flatMap(({ kind, known }) => (known ? [] : [kind]))],
       stillActs,
     };
+  }
+
+  private async connections(userId: string, stop: boolean) {
+    try {
+      return await this.deps.paired(userId, stop);
+    } catch (error) {
+      warn('assistant', error);
+      return null;
+    }
   }
 
   /** These runs, and those that began since they were read. */
