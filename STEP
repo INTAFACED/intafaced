@@ -1,1 +1,2 @@
-return { kit: Object.keys(kit || {}), t: Object.keys(t) };
+const sig = (f) => String(f).split('\n')[0].slice(0,200);
+return { signUp: sig(kit.signUp), signIn: sig(kit.signIn), freshTester: sig(kit.freshTester), comeIn: sig(kit.comeIn), openTester: sig(kit.openTester) };
