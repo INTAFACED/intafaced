@@ -558,6 +558,28 @@ test.each([
   ).toBe(words);
 });
 
+// Catches: "may still go out" about a payment that is there, because the repeat it belongs to was stopped right after it.
+test.each(['stopping', 'stopped', 'ended'] as const)('what went a moment ago by a repeat that is %s is told as there', (state) => {
+  const now = Date.now(),
+    rest = state === 'ended' ? 'arrived' : state;
+  expect(
+    openSays(
+      item({
+        kind: 'repeat',
+        way: 'out',
+        amount: '20',
+        note: null,
+        state,
+        every: 'week',
+        each: [
+          { id: 'a', at: now - 1000, state: 'arrived' },
+          { id: 'b', at: now - 500, state: rest },
+        ],
+      }),
+    ),
+  ).toBe('$20.00 reached @test_ana just now. It was part of what you paid them every week.');
+});
+
 // Catches: 20 more to somebody who gets the same 20 every week by itself, and no word about it. And a press more for what is only good to know.
 test.each([
   ['the phone', PhoneSurePay],

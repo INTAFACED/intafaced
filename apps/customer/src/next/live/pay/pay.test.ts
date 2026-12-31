@@ -1149,6 +1149,13 @@ describe('paying somebody', () => {
       expect(await goes.s.pay.send(goes.r, [])).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
       expect(await goes.s.pay.send(goes.r, ['pay anyway'])).toMatchObject({ result: 'accepted' });
     }
+    // Chosen by mistake, stopped right after its first time went, and paid once instead: that would be twice.
+    for (const state of ['stopping', 'stopped', 'ended'] as const) {
+      const over = await look(of('arrived', NOW - 60_000, { state }));
+      expect([over.open, over.runs], state).toEqual([[of('arrived', long).id], []]);
+      expect(await over.s.pay.send(over.r, []), state).toMatchObject({ result: 'refused', code: 'next.one_is_open' });
+      expect(await over.s.pay.send(over.r, ['pay anyway']), state).toMatchObject({ result: 'accepted' });
+    }
     // Another amount, somebody else, one that is over, or one that pays them.
     for (const more of [
       { amount: '5' },

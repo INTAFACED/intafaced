@@ -444,10 +444,11 @@ export function createPay(deps: PayDeps): Pay {
       going = new Map<string, PayItem>(),
       runs: PayItem[] = [];
     for (const x of theirs) {
-      if (x.kind !== 'repeat' || x.state !== 'runs' || !equal(x)) continue;
+      if (x.kind !== 'repeat' || isOpen(x) || !equal(x)) continue;
       const each = x.each?.filter((e) => !named.has(e.id));
+      // Also of one that was stopped since, or is over: what went by it a moment ago went.
       if (each?.some(goesNow)) going.set(x.id, { ...x, each });
-      else runs.push(x);
+      else if (x.state === 'runs') runs.push(x);
     }
     return { open: theirs.flatMap((x) => going.get(x.id) ?? (isOpen(x) ? [x] : [])), runs };
   };
