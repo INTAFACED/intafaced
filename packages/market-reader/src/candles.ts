@@ -99,6 +99,8 @@ interface Chart {
   /** The newest read, and when its answer came. A trade made before the answer may already be in it. */
   readAtMs: number;
   answeredMs: number;
+  /** Latest direct exchange snapshot without a live overlay or evidence that it was late. */
+  snapshotMs: number;
   /** A trade may be missing from the newest bars: one of those was left out of the volume, or the exchange's list was late. */
   unsure: boolean;
   /** The list was late from here on, or may have been where nobody heard the trades. Null when it wasn't. */
@@ -342,7 +344,10 @@ export class Candles {
 
   /** A scan uses the end of a line as proof of a close. A live chart can already show trades after a gap we still have to check. */
   private confirmedTo(ask: CandleAsk, chart: Chart | null, toMs: number): number {
-    return ask.turn === 'lines' && chart?.unsure ? Math.min(toMs, sureToOf(chart)) : toMs;
+    if (ask.turn !== 'lines' || !chart?.unsure) return toMs;
+    // A direct snapshot can be used as of its read even while the last minutes are too recent to save permanently.
+    // Live trades and inferred bars after a break cannot extend that snapshot.
+    return Math.min(toMs, Math.max(chart.snapshotMs, sureToOf(chart)));
   }
 
   private async afterJob(ask: CandleAsk, job: Job, patienceMs: number): Promise<CandlesSoFar> {
@@ -587,6 +592,7 @@ export class Candles {
       lateFromMs: null,
       readAtMs: never,
       answeredMs: never,
+      snapshotMs: never,
       usedMs: this.clock(),
       lookedMs: never,
       pagedMs: from.savedMs === never ? this.clock() : never,
@@ -761,6 +767,7 @@ export class Candles {
     const gapFromMs = gapOf(isHeard ? market.heardSinceMs : null, sureToOf(chart), minutes ? { askedMs, minutes } : { askedMs });
     chart.rows = whole;
     chart.live = market.heardSinceMs !== null && market.heardSinceMs <= askedMs && chart.barMs <= LONGEST_LIVE_MS;
+    chart.snapshotMs = !chart.live && !isLate && !minutes ? askedMs : Number.NEGATIVE_INFINITY;
     chart.unsure = isLate || gapFromMs !== null;
     chart.lateFromMs = isLate ? askedMs - SETTLED_MS : gapFromMs;
     chart.readAtMs = askedMs;
@@ -891,6 +898,7 @@ export class Candles {
     if (lacked && !chart.unsure) {
       // what was traded while the answer was on its way may not be in it
       chart.unsure = true;
+      chart.snapshotMs = Number.NEGATIVE_INFINITY;
       chart.lateFromMs = null;
       chart.readAtMs = askedMs;
     }
