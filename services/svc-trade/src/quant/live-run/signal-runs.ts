@@ -522,10 +522,19 @@ export class SignalRuns {
     const account = accountOf(r);
     const now = this.deps.now();
     const isNew = this.beganToday(r, now);
+    /** Why nobody can say what was made today. It counts against a copy only where its person has a limit for the day. */
+    let noDay: unknown = null;
     const [limits, stands, day] = await Promise.all([
       this.store.limits(r, now),
       read(() => accountStands(venue, account, this.feeBps(venue, account))),
-      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(now) }), !isNew && !hasNoDay(terms)),
+      read(
+        () =>
+          this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(now) }).catch((error: unknown) => {
+            noDay = error;
+            throw error;
+          }),
+        !isNew && !hasNoDay(terms),
+      ),
     ]);
     if (!limits) throw new Error(`run ${r.runId} has no limits`);
     const gone = errors.find(isGone);
@@ -544,7 +553,7 @@ export class SignalRuns {
       ],
       ['unprotected', async () => stands !== null && isSettled && this.isUnprotected(r, stands)],
       ['strategy_failed', async () => this.isSilent(r, terms, began)],
-      ['person_daily_loss', async () => this.isPersonsDayOver(venue, r, own)],
+      ['person_daily_loss', async () => this.isPersonsDayOver(venue, r, { own, noDay })],
     ];
     const ofTheDay: ReadonlySet<LiveRunEndReason> = new Set(['daily_loss', 'person_daily_loss']);
     for (const [reason, holds] of reasons) if (await read(holds, ofTheDay.has(reason))) return { ends: reason, error: null };
@@ -608,7 +617,11 @@ export class SignalRuns {
    * counted now and then, more often once half of the limit is lost, and at once after they changed it. One that was reached before this run began
    * doesn't end it: it holds nothing, and opens nothing before the day turns.
    */
-  private async isPersonsDayOver(venue: UserVenue, r: LiveRunRecord, own: AccountNow | null): Promise<boolean> {
+  private async isPersonsDayOver(
+    venue: UserVenue,
+    r: LiveRunRecord,
+    { own, noDay }: { readonly own: AccountNow | null; readonly noDay: unknown },
+  ): Promise<boolean> {
     const person = personOf(r);
     const id = `${person.userId}:${person.owner}`;
     const now = this.deps.now().getTime();
@@ -619,7 +632,8 @@ export class SignalRuns {
     let reachedAt = await this.reachedToday(person, rule);
     const seen = this.personSeen.get(id);
     if (reachedAt === null && (seen === undefined || seen.limit !== limit || now >= seen.next)) {
-      if (!own) throw new Unreadable('what this account made today can’t be read, so nobody knows whether you reached your own limit');
+      if (!own)
+        throw noDay ?? new Unreadable('what this account made today can’t be read, so nobody knows whether you reached your own limit');
       const whole = await this.personNow(venue, r, own);
       reachedAt = whole.reachedAt;
       const isNear = compare(mul(lost(whole.day), TWO), limit) >= 0;

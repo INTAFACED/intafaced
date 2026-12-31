@@ -442,6 +442,41 @@ describe('a run that follows a trader', () => {
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
   });
 
+  // Catches: a copy that keeps its trade all day though nobody can count what its person may lose in a day, because the price from midnight never
+  // comes. A copy has no limit for the day of its own, so without theirs it goes on.
+  it('closes under a limit for the day of its person that nobody can count since midnight, and not without one', async () => {
+    const { w, trader, looks, run, words } = await follows({}, { at: '2026-12-30T23:58:00.000Z' });
+    trader.holds('BTC', '0.03');
+    expect((await looks()).held).toEqual({ BTC: '0.03' });
+    const minutes = async (many: number) => {
+      for (let minute = 0; minute < many; minute += 1) {
+        w.wait(57_000);
+        await looks();
+      }
+    };
+    await minutes(8);
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    await w.setPersonLimit('5000');
+    await looks(4);
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'day_unread' });
+    expect((await looks(3)).held).toEqual({});
+    expect((await words()).join('\n')).toContain('nobody could say what was made today');
+  });
+  // Catches: the minutes counted from when somebody first looked, instead of from midnight, since when the price is missing.
+  it('counts those minutes from midnight, not from its first look', async () => {
+    const { w, trader, looks, run } = await follows({}, { at: '2026-12-30T23:58:00.000Z' });
+    await w.setPersonLimit('5000');
+    trader.holds('BTC', '0.03');
+    expect((await looks()).held).toEqual({ BTC: '0.03' });
+    // Nobody looked over midnight. Then four minutes after it, and a minute later.
+    w.wait(6 * 60_000);
+    await looks(2);
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    w.wait(57_000);
+    await looks(2);
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'day_unread' });
+  });
+
   // Catches: a trader nobody can see any more, whose way out is missed while the copy keeps holding.
   it('closes and ends after five minutes in which nobody could see them, also when it was started again in between', async () => {
     const { w, trader, looks, run } = await follows();
