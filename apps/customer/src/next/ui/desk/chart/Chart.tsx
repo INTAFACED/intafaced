@@ -1417,7 +1417,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           ? (one?.makes ?? null)
           : winsAt(preview)
         : null;
-  const fromNow = card.as !== 'price' && !one && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
+  const fromNow = card.as !== 'price' && (one ? !!one.ahead : stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),
