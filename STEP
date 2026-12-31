@@ -1,0 +1,7 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await page.setViewportSize({ width: 1710, height: 980 });
+await tried('people', async () => { const { person, tool, until } = await import('file://' + process.cwd() + '/tooling/life/world.mjs'); const p = globalThis.me ??= person(t, 'buyer'); await page.goto(kit.PUBLIC + '/money'); await until('person', async () => p.id, { seconds: 30 }); await tool('/set', { owner: p.id, custody: 'off' }); await until('Spending', async () => (await tool('/standing', { owner: p.id, open: true })).status === 200, { seconds: 40 }); return (await tool('/fund', { owner: p.id, fundId: 'look:buyer', assetId: 'USDC', amount: '146.50' })).status; });
+await tried('wallet', async () => { await page.goto(kit.PUBLIC + '/markets'); await page.getByText('Ethereum', { exact: true }).filter({ visible: true }).first().click({ timeout: 20000 }); await page.waitForTimeout(2500); await page.getByRole('button', { name: 'Sell', exact: true }).filter({ visible: true }).first().click(); await page.waitForTimeout(2500); await t.snap('a1-sell'); return [page.url(), String(await kit.pressable(page)).slice(0, 1600)]; });
+await tried('phone', async () => { globalThis.ph ??= await home('phone'); });
+return out.join('\n');
