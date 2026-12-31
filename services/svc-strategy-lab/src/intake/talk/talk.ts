@@ -572,14 +572,14 @@ class Talk extends Phrases {
     }
     return false;
   }
-  /** What the test begins with: "start with $10,000", "my account is $5,000", "I have $2,000". */
+  /** What the test begins with: "start with $10,000", "my account is $5,000", "I have $2,000". "Starting at $50,000" can be a price, so it is asked about. */
   private starts(): boolean {
     const USD = '<n> usd(?: (million|mil|billion))?';
     const BEGINS = '(?:start|starting|begin|beginning|started)';
     const ENDS = '(?= (?:[.,:;|)]|and|but))';
     const said =
       this.take(
-        `(?:(?:i|we|the|my|test|with|a|initial|of) )*${BEGINS}(?: (?:with|from|account|money|cash|at|of|out|:|=|is|the|test|a|capital))* ${USD}(?: (?:account|in cash|cash|starting|start|money))*(?: ,?(?: ?and)? (?:reinvest|reinvesting|compound|compounding)(?: (?:the|my|all|any|profit|profits|gains|everything|it))*)?`,
+        `(?:(?:i|we|the|my|test|with|a|initial|of) )*${BEGINS}(?: (?:with|(?:account|money|cash)(?: (?:at|from))?|of|out|:|=|is|the|test|a|capital))* ${USD}(?: (?:account|in cash|cash|starting|start|money))*(?: ,?(?: ?and)? (?:reinvest|reinvesting|compound|compounding)(?: (?:the|my|all|any|profit|profits|gains|everything|it))*)?`,
       ) ??
       this.take(`(?:initial|starting) (?:account|cash|money)(?: :| =| of| is)? ${USD}`) ??
       this.take(

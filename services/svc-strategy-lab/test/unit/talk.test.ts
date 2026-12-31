@@ -275,6 +275,7 @@ describe('a sentence read wrongly is worse than one not read', () => {
     ['Start with $3 billion', 'at most $1,000,000,000'],
     ['Start with $10,000. My budget is $5,000', 'two amounts to start with'],
     ['Risk 1% of my $15k account. Start with $10,000', 'two amounts to start with'],
+    ['Starting at $50,000', 'does not know these words'],
   ])('%s is asked about, and no other amount is tested', (start, why) =>
     expect(() => words(`Buy BTC when RSI is below 30, stop 4%. ${start}.`)).toThrow(why),
   );
