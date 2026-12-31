@@ -31,7 +31,7 @@ const DEVICE = [
 ] as const;
 /** What a device hears of, where that is less than the kind holds elsewhere. */
 const PUSHED: Readonly<Record<string, string>> = {
-  orders: 'Orders that fill, and ideas that stop',
+  orders: 'Orders that fill',
   price_alerts: 'Your alerts, and orders that wait for you',
 };
 const ALWAYS = 'A trade without protection or near a forced close always reaches you here, also with the app closed.';

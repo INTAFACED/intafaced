@@ -121,7 +121,7 @@ export function planUrgentNotice(line: Line | null, memory: NoticeMemory, { now,
       title,
       body: line.words,
       // The push from our server about this trade has the same name (`push-sw.js`), so one danger never rings twice.
-      tag: line.market ? `trade:${line.market}` : `one-line:${danger}`,
+      tag: line.market ? `trade:${line.market}:${tier === 'forced' ? 'forced' : 'unprotected'}` : `one-line:${danger}`,
       market: line.market ?? null,
     },
     memory: nextMemory,

@@ -616,13 +616,7 @@ describe('what a phone is told', () => {
     const plan = planOutOfApp(new CategoryPrefs(store, new MemoryCommandLog(), () => []));
     const asked = (kind: string) => plan({ userId: ALICE, kind, channel: 'push', severity: 'action' });
     expect(await asked('trade.fill')).toBe('muted');
-    for (const kind of [
-      'trade.urgent.no_stop',
-      'trade.exit_failed.stop_loss',
-      'trade.margin_use',
-      'trade.wait.ready',
-      'alert.price.crossed',
-    ])
+    for (const kind of ['trade.urgent.no_stop', 'trade.exit_failed.stop_loss', 'trade.wait.ready', 'alert.price.crossed'])
       expect(await asked(kind)).toBe('send');
     off.add('price_alerts:push').add('price_alerts:in_app');
     expect(await asked('trade.wait.ready')).toBe('muted');

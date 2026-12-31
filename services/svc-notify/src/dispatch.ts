@@ -455,6 +455,8 @@ export class NotificationDispatcher {
 
 /** The order's own name holds the wallet's address, so a phone gets only its fingerprint. */
 function tagOf({ kind, params }: Notification): { tag?: string } {
+  // The device adds the market (`push-sw.js`), and a page of the app names its own notice the same way (`urgent-notice.ts`).
+  if (kind.startsWith('trade.urgent.')) return { tag: kind === 'trade.urgent.forced_close' ? 'forced' : 'unprotected' };
   const order = kind === 'trade.fill' ? params['order'] : null;
   return typeof order === 'string' ? { tag: `order:${createHash('sha256').update(order).digest('hex').slice(0, 16)}` } : {};
 }

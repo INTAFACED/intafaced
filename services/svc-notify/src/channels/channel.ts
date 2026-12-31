@@ -70,8 +70,7 @@ export interface DeliveryReceipt {
 }
 
 /**
- * What a phone is told while the app is closed. `always`: a trade in danger or an account at risk, which only the switch of the device itself
- * silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
+ * What a phone is told while the app is closed. `always`: a trade in danger, which only the switch of the device itself silences. `choice`: what the person can switch off by itself (`preferences/categories.ts`). Anything else never leaves the app this way.
  * The beta's gateway keeps the same list (`tooling/beta/beta-push-gateway.mjs`), and its test compares the two.
  */
 const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
@@ -83,25 +82,14 @@ const PHONE_KINDS: Readonly<Record<string, 'always' | 'choice'>> = {
   'trade.exit_failed.stop_loss': 'always',
   'trade.exit_failed.take_profit': 'always',
   'trade.position.liquidated': 'always',
-  'trade.margin_use': 'always',
   'trade.risk.margin': 'always',
   'trade.risk.margin_call': 'always',
   'trade.risk.liquidation': 'always',
-  'protocol.protected_account.payment_asked': 'always',
-  'protocol.protected_account.leave_asked': 'always',
-  'protocol.protected_account.change_asked': 'always',
-  'protocol.protected_account.daily_changed': 'always',
-  'protocol.protected_account.owner_named': 'always',
-  'protocol.protected_account.owner_overruled': 'always',
   'trade.fill': 'choice',
   'trade.wait.ready': 'choice',
   'trade.wait.ended': 'choice',
-  'trade.strategy_run.ended': 'choice',
-  'trade.strategy_run.permission_ends': 'choice',
   'alert.price.crossed': 'choice',
   'alert.funding.crossed': 'choice',
-  'follow.look.answered': 'choice',
-  'follow.look.failed': 'choice',
 };
 
 export const isPushAllowedKind = (kind: string): boolean => Object.hasOwn(PHONE_KINDS, kind);

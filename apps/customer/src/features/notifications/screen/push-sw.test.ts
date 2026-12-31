@@ -198,8 +198,10 @@ describe('the push worker opens only this site', () => {
     expect(await say('shown', fill, { userAgent: chrome, focused: false })).toHaveLength(1);
     expect(await say('shown', fill, { userAgent: 'iPhone Safari', focused: true })).toHaveLength(1);
     const danger = { title: 'BTC has no auto-sell', body: 'b', href: '/trade/futures?symbol=BTC-PERP&stop=1' };
-    expect(await say('shown', danger, { userAgent: chrome, focused: true })).toEqual([
-      { title: danger.title, body: danger.body, tag: 'trade:BTC-PERP' },
-    ]);
+    // A forced close that gets near after a missing stop rings too, so the two never share a name.
+    for (const tag of ['unprotected', 'forced'])
+      expect(await say('shown', { ...danger, tag }, { userAgent: chrome, focused: true })).toEqual([
+        { title: danger.title, body: danger.body, tag: `trade:BTC-PERP:${tag}` },
+      ]);
   });
 });

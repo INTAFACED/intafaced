@@ -53,12 +53,15 @@ async function isLookedAt() {
   return windows.some((win) => win?.focused === true && win.visibilityState === 'visible');
 }
 
-/** An open trade in danger can be told by a page of the app too (`live/lines/urgent-notice.ts`). Under one name the second replaces the first silently. */
+/**
+ * One danger of an open trade can be told by a page of the app too (`live/lines/urgent-notice.ts`). Under one name the second replaces the first
+ * silently, so the danger stands in the name: a forced close that gets near rings again after a missing stop.
+ */
 function nameOf(notice, href) {
-  if (typeof notice.tag === 'string') return { tag: notice.tag };
-  const url = new URL(href);
-  const market = url.searchParams.get('stop') === '1' ? url.searchParams.get('symbol') : null;
-  return market ? { tag: `trade:${market}` } : {};
+  if (typeof notice.tag !== 'string') return {};
+  if (notice.tag !== 'forced' && notice.tag !== 'unprotected') return { tag: notice.tag };
+  const market = new URL(href).searchParams.get('symbol');
+  return market ? { tag: `trade:${market}:${notice.tag}` } : {};
 }
 
 async function show(notice, brand, href) {

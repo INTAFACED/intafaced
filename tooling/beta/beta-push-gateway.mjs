@@ -47,25 +47,14 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.exit_failed.stop_loss',
   'trade.exit_failed.take_profit',
   'trade.position.liquidated',
-  'trade.margin_use',
   'trade.risk.margin',
   'trade.risk.margin_call',
   'trade.risk.liquidation',
-  'protocol.protected_account.payment_asked',
-  'protocol.protected_account.leave_asked',
-  'protocol.protected_account.change_asked',
-  'protocol.protected_account.daily_changed',
-  'protocol.protected_account.owner_named',
-  'protocol.protected_account.owner_overruled',
   'trade.fill',
   'trade.wait.ready',
   'trade.wait.ended',
-  'trade.strategy_run.ended',
-  'trade.strategy_run.permission_ends',
   'alert.price.crossed',
   'alert.funding.crossed',
-  'follow.look.answered',
-  'follow.look.failed',
 ]);
 
 /** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */
@@ -233,7 +222,7 @@ export function buildWirePayload({ title, body, quiet, calm, tag, data }) {
     ...(safeHref ? { href: safeHref } : {}),
     ...(without ? { full } : {}),
     ...(calm === true ? { calm: true } : {}),
-    ...(typeof tag === 'string' && /^[a-z]+:[0-9a-f]{16}$/.test(tag) ? { tag } : {}),
+    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced|unprotected)$/.test(tag) ? { tag } : {}),
   };
 }
 
