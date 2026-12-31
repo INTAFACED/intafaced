@@ -424,6 +424,7 @@ async function servePracticeVenue({ host, port, appEnv, betaPosture, file, route
 function answerTestsAt(server, market) {
   const does = {
     '/test/set-mark': ({ symbol, price }) => market.setPrice(symbol, price),
+    '/test/set-funding': ({ symbol, rate }) => market.setFunding(symbol, rate),
     '/test/cut-line': ({ seconds }) => market.cutLine(seconds),
   };
   const [exchange] = server.listeners('request');

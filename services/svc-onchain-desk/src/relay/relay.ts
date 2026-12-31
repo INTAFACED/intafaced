@@ -9,7 +9,7 @@ import { reasonOf } from '../errors.js';
 import { ONE } from '../money.js';
 import type { OrderBook } from '../cow/order-book.js';
 import { onTheWire, orderUid } from '../cow/order.js';
-import { endOf, type PlanParams, type Terms } from '../cow/plan.js';
+import { endOf, opens, type PlanParams, type Terms } from '../cow/plan.js';
 import { stopPoint } from '../stop-point.js';
 
 export interface RelayedPlan {
@@ -60,6 +60,11 @@ export interface RelayParts {
   readonly follows: (head: Header) => Promise<boolean>;
   /** Told before an order is offered, so that its trade can be told apart from every other. */
   readonly offers?: (plan: RelayedPlan, uid: Hex) => Promise<void>;
+  /**
+   * Why nothing goes out for its owner now, asked right before an order that buys or sells without them. A stop that gets them into dollars is never
+   * asked about. Left out: nobody here knows whose the orders are.
+   */
+  readonly held?: (plan: RelayedPlan) => Promise<string | null>;
 }
 
 /**
@@ -88,6 +93,7 @@ export class Relay {
   private readonly document: RelayParts['document'];
   private readonly retrySeconds: number;
   private readonly offers: NonNullable<RelayParts['offers']>;
+  private readonly held: NonNullable<RelayParts['held']>;
 
   constructor(parts: RelayParts) {
     this.chain = parts.chain;
@@ -97,6 +103,7 @@ export class Relay {
     this.document = parts.document;
     this.retrySeconds = parts.retrySeconds;
     this.offers = parts.offers ?? (async () => undefined);
+    this.held = parts.held ?? (async () => null);
     this.line = new Line(parts.chain);
     this.newest = new Newest(parts.chain, parts.follows);
   }
@@ -120,7 +127,9 @@ export class Relay {
       .map((plan) => ({ plan, at: this.next.get(plan.id + plan.account) ?? 0 }))
       .filter(({ at }) => at <= now)
       .sort((a, b) => a.at - b.at)
-      .slice(0, IN_ONE_ROUND);
+      .slice(0, IN_ONE_ROUND)
+      // The stops that protect somebody first: they wait for no question about anybody's account.
+      .sort((a, b) => Number(opens(a.plan.terms)) - Number(opens(b.plan.terms)));
     await Promise.all(
       Array.from({ length: AT_ONCE }, async () => {
         for (let item = due.shift(); item !== undefined; item = due.shift()) {
@@ -230,13 +239,15 @@ export class Relay {
       if (plan.terms.kind === 'stop') this.closed.push({ key: plan.id + plan.account, uid });
       return now + LOOK_AGAIN;
     }
-    const placed = await this.book.place({
-      order,
-      from: getAddress(plan.account),
-      signature: asked.signature,
-      scheme: 'eip1271',
-      appData: await this.document(hexOf(order.appData)),
-    });
+    const appData = await this.document(hexOf(order.appData));
+    if (opens(plan.terms)) {
+      const held = await this.held(plan);
+      if (held !== null) {
+        this.log.info({ plan: plan.id, held }, 'an order is not passed on for now');
+        return now + Math.max(UNSURE_WAIT, this.retrySeconds);
+      }
+    }
+    const placed = await this.book.place({ order, from: getAddress(plan.account), signature: asked.signature, scheme: 'eip1271', appData });
     stopPoint('relay.sent');
     if (placed.at === 'yes') {
       this.failures.delete(plan.id + plan.account);

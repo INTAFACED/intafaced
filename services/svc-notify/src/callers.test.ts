@@ -64,7 +64,11 @@ const doors = [
   ...group('notify:read', 'query', 'notify.alertTriggers notify.alerts notify.deliveries notify.list notify.memberNotices'),
   ...group('notify:read', 'query', 'notify.alertQuota notify.alertWebhookPolicy notify.categoryPrefs notify.channels', false),
   ...group('notify:read', 'query', 'notify.mutePrefs notify.targets notify.unreadCount notify.watchlistAlerts telegram.status', false),
-  ...group('notify:write', 'mutation', 'notify.answerWait notify.cancelAlert notify.createAlert notify.createAlerts notify.createWait'),
+  ...group(
+    'notify:write',
+    'mutation',
+    'notify.answerWait notify.cancelAlert notify.createAlert notify.createAlerts notify.createWait notify.createWatch',
+  ),
   ...group('notify:write', 'mutation', 'notify.createWatchlistAlert notify.deleteAlert notify.markRead notify.registerTarget'),
   ...group('notify:write', 'mutation', 'notify.removeTarget notify.setAlertActive notify.setCategoryPref notify.setMute'),
   ...group('notify:write', 'mutation', 'notify.stopWatchlistAlert notify.updateAlert notify.verifyTarget telegram.setProfitTarget'),

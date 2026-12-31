@@ -20,6 +20,7 @@ import {
   num,
   ONE,
   parse,
+  dollarsOrCoins,
   posOf,
   round,
   targetOf,
@@ -31,6 +32,7 @@ import {
   type Look,
   type Mine,
 } from './seen';
+import { ladderLine } from './ladder-line';
 import { onEvery } from './on-every';
 import { resolveHistoryTrade, resolvePortfolioClose } from './portfolio';
 import { ordinaryIn } from '../../base/command/everyday';
@@ -201,9 +203,6 @@ export const called = (w: string, book: Names): readonly Market[] | undefined =>
   book.exact.get(w) ?? (KNOWN.includes(w) ? undefined : book.said.get(plain(w).replaceAll(' ', '')));
 
 /** What decorates a line and says nothing. The letters keep their place, so that a screen can still colour them. */
-/** Short enough to stand in one line beside what was typed: its end is where it asks. */
-const dollarsOrCoins = (dollars: readonly string[], many: Amount, coin: string, worth: Amount): string =>
-  `Dollars or coins? ${dollars.map((one) => `$${one}, `).join('')}or ${num(many)} ${coin} ($${usd(worth).replace(/(?:\.00)? USDC$/, '')}).`;
 const blank = (x: string): string => ' '.repeat(x.length);
 const clean = (line: string): string =>
   line
@@ -419,6 +418,29 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
     const said = saySingle(s, look, every, line, here0, how0);
     return said.meant === undefined ? { ...said, meant: line } : said;
   }
+  const several = ladderLine(
+    look,
+    (w) => called(w, names(every)) ?? [],
+    line,
+    how0.pasted ? null : here0,
+    (id) => {
+      const dir = posOf(s, id)?.dir;
+      return dir === undefined ? null : dir === 1 ? 'long' : 'short';
+    },
+  );
+  if (several) return several;
+  // "Close all longs" of whoever has nothing open is about their trades all the same.
+  const none =
+    !how0.pasted && !s.pos.length && !s.unread && !s.old
+      ? /^(?:please )?(?:close|exit|sell) (?:all |every )?(?:of )?(?:my |the )?(longs|shorts)(?: (?:positions|trades))?$/i.exec(line.trim())
+      : null;
+  if (none)
+    return {
+      draft: null,
+      parts: [],
+      problems: [{ field: 'market', words: `You have no ${none[1]!.toLowerCase()} to close.`, weight: 'stops' }],
+      next: [],
+    };
   const all = meantIn(every, line);
   const trimmed = line.trim();
   if (!trimmed) return sayCore(s, look, all, line, here0, how0);
@@ -1647,6 +1669,17 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
     if (!m) return done(null);
   } else {
     m = here ? look.market(here) : null;
+    // "Move the stop to break even" is about a trade that is open. Where none is in the market in front, the only one there is is meant, and the row names it.
+    const ends = verb === 'close' || verb === 'flip' || margin !== null || (verb === null && exits && !risk && !size && limit === null);
+    if (ends && !how0.pasted && !everything && !s.unread && !s.old && !(m && owned(m)) && s.pos.length) {
+      if (s.pos.length > 1) {
+        stop('market', 'Which market?');
+        next = s.pos.slice(0, 5).map((x) => `${shortName(x.market).toLowerCase()} ${base.trim()}`);
+        return done(null);
+      }
+      m = look.market(s.pos[0]!.market);
+    }
+    if (ends && !m && !how0.pasted && !everything && !s.unread && !s.old && !s.pos.length) return no('market', 'You have no open trade.');
     if (!m || everything) {
       stop('market', 'Which market?');
       if (/\s$/.test(line) || tk.at(-1)!.means !== null)

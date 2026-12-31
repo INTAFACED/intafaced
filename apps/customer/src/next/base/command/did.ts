@@ -2,6 +2,7 @@
 import type { Draft, MarketId, Order, Outcome, Plug } from '../../plug.ts';
 import { isZero } from '../dec.ts';
 import { heldIn } from '../held.ts';
+import { sameTrail } from '../trail.ts';
 import { marketsOf, val, type Undo } from './rows.ts';
 
 export interface Did {
@@ -24,18 +25,27 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
     const held = () => heldIn(d.market, { positions: val(plug.positions.read()), owned: plug.owned ? val(plug.owned.read()) : null }),
       p = held(),
       stop = p?.stop?.trigger ?? 'none',
-      target = p?.target?.trigger ?? 'none';
+      target = p?.target?.trigger ?? 'none',
+      trail = d.stop === 'keep' ? undefined : p?.stop?.trail;
     // A stop that couldn't be read was perhaps there: then nobody offers to take it away again.
     if (!p || (d.stop !== 'keep' && p.read === 'unknown')) return null;
     return {
       words: `the change to your ${base} ${d.stop !== 'keep' ? 'stop' : 'target'}`,
       do: {
         to: 'review',
-        draft: { do: 'protect', market: d.market, stop: d.stop === 'keep' ? 'keep' : stop, target: d.target === 'keep' ? 'keep' : target },
+        draft: {
+          do: 'protect',
+          market: d.market,
+          stop: d.stop === 'keep' ? 'keep' : stop,
+          target: d.target === 'keep' ? 'keep' : target,
+          ...(trail && { trail }),
+        },
       },
       still: () => {
         const n = held();
-        return !!n && n.side === p.side && ((n.stop?.trigger ?? 'none') !== stop || (n.target?.trigger ?? 'none') !== target);
+        // One that follows the price moves by itself, and that is no change of theirs.
+        const moved = trail ? !sameTrail(n?.stop?.trail, trail) : (n?.stop?.trigger ?? 'none') !== stop;
+        return !!n && n.side === p.side && (moved || (n.target?.trigger ?? 'none') !== target);
       },
     };
   }
@@ -68,6 +78,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   if (d.do === 'cancel' && d.orders !== 'all' && d.orders.length === 1) {
     const o = val(plug.orders.read())?.find((x) => x.id === d.orders[0]);
     if (!o?.price || o.kind !== 'limit' || o.role || o.trigger || o.waitsFor || !unfilled(o.filled)) return null;
+    const trail = val(plug.orders.read())?.find((x) => x.waitsFor === o.id && x.trail)?.trail;
     return {
       words: 'cancelling the order: it is placed again',
       do: {
@@ -80,6 +91,7 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
           kind: 'limit',
           price: o.price,
           stop: o.stop ?? 'none',
+          ...(o.stop && trail ? { trail } : {}),
           target: o.target ?? 'none',
           ...(o.closesOnly ? { closesOnly: true } : {}),
         },

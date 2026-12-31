@@ -7,6 +7,7 @@ import { TOKENS } from '../chain/network.js';
 import { Refusal } from '../errors.js';
 import { toUnits, wire } from '../money.js';
 import { transact, type Db } from '../store/db.js';
+import { refuseWhileFrozen } from './freeze.js';
 import { pairOf } from './market.js';
 
 /** For each wallet. The rest of them would be somebody's play. */
@@ -31,6 +32,7 @@ export async function begin(app: App, walletText: Address, of: z.output<typeof b
     pair = pairOf(of.sellToken, of.buyToken),
     units = toUnits(pair.sell, of.sellAmount),
     { time } = await app.chain.current();
+  await refuseWhileFrozen(app, wallet);
   if (BigInt(of.endsAt) <= time || BigInt(of.endsAt) > time + BigInt(LONGEST))
     throw new Refusal('onchain_desk.validity_refused', 'The order has run out, or lasts too long. Start again.');
   await transact(app.sql, async (tx) => {

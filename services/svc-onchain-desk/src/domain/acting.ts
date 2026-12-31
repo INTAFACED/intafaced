@@ -1,20 +1,12 @@
 import type { ActingView, Step } from '@intafaced/onchain-desk-contract';
 import { getAddress, type Address } from 'viem';
 import type { App } from '../app.js';
-import { DOLLARS } from '../chain/network.js';
-import type { Call } from '../cow/plan.js';
+import { opens, type Call } from '../cow/plan.js';
 import { linkedOf } from './owners.js';
 import { accountStep, endOf, endOfOther, readWallet, upToDate, walletOf } from './plans.js';
 import { MOST_RUNNING, ordersOf } from '../store/views.js';
 
 type InOneWallet = ActingView['wallets'][number];
-/**
- * Whether an order buys or sells for its person without them, as the switch that stops everything means it. A stop that sells a coin into dollars
- * gets them out and stays. One that spends dollars at a price opens something.
- */
-const opens = ({ kind, sellToken }: { kind: 'repeat' | 'stop'; sellToken: string }): boolean =>
-  kind === 'repeat' || sellToken === DOLLARS.address;
-
 async function inWallet(app: App, wallet: Address): Promise<InOneWallet> {
   const view = await readWallet(app, wallet).catch((err: unknown) => {
     app.log.warn({ err }, 'what acts by itself in a wallet could not be read');

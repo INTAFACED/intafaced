@@ -1,4 +1,5 @@
 import Fastify, { type FastifyInstance } from 'fastify';
+import { freezeReader } from '@intafaced/feature-kit';
 import { overSafeLine } from '@intafaced/db';
 import { moneyDoor } from '@intafaced/money-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
@@ -42,6 +43,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
         : new Promises({ sql, door: moneyDoor({ ...money, service: 'svc-personal-pay' }), vault: network.vault, log: server.log }),
     network,
     directory: new Directory(settings),
+    freeze: freezeReader({ url: settings.identityUrl, service: 'svc-personal-pay', secret: settings.word }),
     who: whoReader(settings.trust, env.SERVICE_NAME),
     settings: env,
     log: server.log,

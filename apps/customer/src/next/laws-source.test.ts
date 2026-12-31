@@ -815,7 +815,7 @@ live/index.ts
   .soFar → value
   .told → told
   .tradingStays → up
-  .value → value ×5
+  .value → value ×5 | up
   .venue → up ×2
   .venueId → up
   .visits → value
@@ -2841,7 +2841,7 @@ live/orders/rules.ts
   .closes → sub#0:of | sub#1:bare
   .equity → summary.equity | equity ×3
   .free → free ×3 | add#0:behind
-  .fromEntry → sub#0:brings | sub#0:asked
+  .fromEntry → sub#0:brings | sub#0:only
   .ifStop → makes
   .ifTarget → whole | makes
   .leverage → leverage
@@ -2928,7 +2928,7 @@ live/orders/rules.ts
   =share → size.amount | size | share
   =size → size.amount | size ×4 | lotSize
   =sizedAt → bid
-  =stop → stop ×2
+  =stop → stop ×2 | ownAt.stop
   =stopAt → stop
   =sum → soFar ×4
   =taken → was
@@ -4575,7 +4575,7 @@ ui/columns/coin.tsx
   =brings → open
   =coinMark → stop.trigger | stop ×2 | stop.covers | size
   =fromWallet → price
-  =marks → entry | stop.trigger | stop ×3 | stop.covers | stop.bare | size | target.trigger | target
+  =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target
   =sold → sold
   =stop → stop
   =waiting → price | size | filled
@@ -6842,7 +6842,7 @@ ui/desk/parts/Ticket.tsx
   · Both fees# → inAndOut.fees
   · Slippage# → inAndOut.slippage
   …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | worst | freeAfter | before.equity | before
-  …Use → issue | warning | safeBase
+  …Use → issue | warning | safeBase | stopValue | x
   …of → covers
   …opened at → ifStop | near | ifTarget
 ui/desk/parts/UnitPick.tsx
@@ -8544,7 +8544,7 @@ ui/glass/stage-forms.tsx
   taking # away# .still → price ×2
   to #. → price
   to=<Away → price
-  under=<Big → pct·1 | share
+  under=<Big → x | pct·1 | share
   under=Put into this trade Take out of this trade → most
   under=Worth → size
   under=You sell → gets
@@ -9693,7 +9693,7 @@ ui/phone/forms.tsx
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
-  =value → trigger
+  =value → away | trigger
   =way → from ×2 | to
   =ways → to | most
   All it costs, fees included → cost

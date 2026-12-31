@@ -13,6 +13,10 @@ import { hadWords, useUnread } from './state.tsx';
 /** A read that comes a little late is still of now. */
 const LATE_MS = 60_000;
 export const NOT_SAID = 'Not known';
+export const EARNS_HERE = 'Dollars that wait can earn here';
+/** Savings with nothing in them are the way in to them. */
+export const isWayIn = (p: Pick<Place, 'where' | 'read' | 'value'>): boolean =>
+  p.where === 'savings' && p.read !== 'unknown' && cmp(p.value, '0') === 0;
 /** `amount` null: nobody says it. `now`: it can leave this moment. */
 export function leavesOf(
   p: Pick<Place, 'where' | 'read' | 'at' | 'stuck' | 'mayLeave'>,

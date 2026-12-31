@@ -68,6 +68,7 @@ COPY apps/mobile/package.json                apps/mobile/
 COPY packages/account-reader/package.json    packages/account-reader/
 COPY packages/address-reader/package.json    packages/address-reader/
 COPY packages/auth/package.json              packages/auth/
+COPY packages/conditions/package.json        packages/conditions/
 COPY packages/config/package.json            packages/config/
 COPY packages/contracts/package.json         packages/contracts/
 COPY packages/db/package.json                packages/db/

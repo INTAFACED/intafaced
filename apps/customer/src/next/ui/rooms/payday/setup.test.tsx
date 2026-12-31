@@ -7,6 +7,7 @@ import type { Drawn } from '../../../plug/money.ts';
 import type { DueBill } from '../../../plug/payday.ts';
 import { still } from '../../../base/still.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
+import { dayDate, clockTime } from '../../../../shared/time.ts';
 import History from './history.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T;
@@ -100,7 +101,9 @@ it('carries the real estimate into two editable reviews, clamps February and kee
 it('copies a percentage and flags a possible delay without promising payment at midnight', async () =>
   visit(async (el, save) => {
     await enter(el.querySelector<HTMLInputElement>('.pd-cost input')!, '1200');
-    expect(el.textContent).toContain('2027-02-01');
+    const when = '2027-02-01T00:00:00Z';
+    expect(el.querySelector('.pd-step time')?.getAttribute('datetime')).toBe(when);
+    expect(el.textContent).toContain(dayDate(when) + ', ' + clockTime(when));
     expect(el.textContent).toContain('after midnight');
     await press(el, 'Set up this bill and Friday');
     await press(el, 'Set my Friday');

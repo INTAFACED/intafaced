@@ -4,7 +4,7 @@
   inset: 64px 14px 14px 84px;
   display: grid;
   gap: 11px;
-  grid-template: 108px minmax(0, 1fr) 216px / minmax(0, 1fr) minmax(480px, 30.5%);
+  grid-template: 130px minmax(0, 1fr) 216px / minmax(0, 1fr) minmax(480px, 30.5%);
   grid-template-areas: 'lead list' 'cal list' 'under list';
   & .a-lead {
     grid-area: lead;
@@ -112,14 +112,14 @@
   grid-template-columns: repeat(2, minmax(148px, auto));
   column-gap: 26px;
   align-content: center;
-  row-gap: 3px;
+  row-gap: 2px;
   font-size: 12.5px;
   & > div {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    height: 26px;
+    height: 24px;
     position: relative;
     white-space: nowrap;
   }
@@ -131,6 +131,11 @@
     font-weight: 560;
     color: var(--w1);
   }
+}
+.activity .a-fewer {
+  font-size: 11.5px;
+  line-height: 15px;
+  color: var(--w3);
 }
 .activity .a-split {
   position: absolute;
@@ -704,6 +709,9 @@
   container: from / inline-size;
 }
 @container from (max-width: 350px) {
+  .activity .a-from .lens button {
+    padding-inline: 7px;
+  }
   .activity .a-from .a-rest {
     display: none;
   }
@@ -1328,7 +1336,13 @@
 }
 @media (max-height: 860px) {
   .activity {
-    grid-template-rows: 92px minmax(0, 1fr) 190px;
+    grid-template-rows: 118px minmax(0, 1fr) 190px;
+  }
+  .activity .a-facts {
+    row-gap: 1px;
+    & > div {
+      height: 22px;
+    }
   }
   .activity.fresh {
     grid-template-rows: 92px minmax(0, 1fr) 360px;
@@ -1384,7 +1398,7 @@
 /* Half a window: the days take the whole width, and what they came from and the list share the rest. */
 @media (max-width: 1160px) {
   .activity {
-    grid-template: 92px minmax(0, 1fr) minmax(0, 0.86fr) / minmax(0, 1fr) minmax(0, 1.1fr);
+    grid-template: 130px minmax(0, 1fr) minmax(0, 0.86fr) / minmax(0, 1fr) minmax(0, 1.1fr);
     grid-template-areas: 'lead lead' 'cal cal' 'under list';
     & .a-under {
       grid-template: minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1fr);
@@ -1394,7 +1408,7 @@
     }
   }
   .activity.fresh {
-    grid-template: 92px minmax(0, 0.9fr) minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
+    grid-template: 130px minmax(0, 0.9fr) minmax(0, 1fr) / minmax(0, 1.5fr) minmax(0, 1fr);
     grid-template-areas: 'lead lead' 'cal cal' 'begin list';
   }
   .activity .a-ways {
@@ -1455,14 +1469,14 @@
 /* Narrower than that the list needs the whole width too. */
 @media (max-width: 860px) {
   .activity {
-    grid-template: 92px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: 130px minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
     grid-template-areas: 'lead' 'cal' 'list';
     & .a-under {
       display: none;
     }
   }
   .activity.fresh {
-    grid-template: 92px minmax(0, 0.8fr) minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: 130px minmax(0, 0.8fr) minmax(0, 1fr) / minmax(0, 1fr);
     grid-template-areas: 'lead' 'cal' 'begin';
     & .a-list {
       display: none;
