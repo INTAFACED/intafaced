@@ -9,23 +9,27 @@ import { Letter, useOne } from '../family.tsx';
 import { Code, Ticket } from './ticket.tsx';
 
 type SaleProps = Pick<TillPart, 'sales'> & { code: string };
-const clock = (at: string) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const clock = (at: string) => new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 const cents = (amount: string) => /^(0|[1-9]\d{0,11})(\.\d{1,2})?$/.test(plain(amount)) && cmp(amount, '0') > 0;
 function Checking({ loading }: { loading: boolean }): JSX.Element {
   return <p role="status">{loading ? 'Checking the sale…' : 'Can’t check this sale right now. Keep this page open to check again.'}</p>;
 }
-type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing'>;
-function Receipt({ line, at }: { line: Line; at?: string }): JSX.Element {
-  const returned = cmp(line.back, line.amount) >= 0,
-    going = cmp(line.backComing, '0') > 0;
+type Line = Pick<Payment, 'id' | 'amount' | 'back' | 'backComing' | 'backAt'>;
+function Receipt({ line, at, buyer = false }: { line: Line; at: string | null; buyer?: boolean }): JSX.Element {
+  const returned = !!line.backAt && cmp(line.back, line.amount) >= 0,
+    going = cmp(line.backComing, '0') > 0 || (!line.backAt && cmp(line.back, '0') > 0);
   return (
     <section className="till-receipt" role="status">
-      <h2>
+      <h2 className={!buyer && !going && !returned ? 'till-paid' : undefined}>
         {returned ? 'Refunded' : going ? 'Refund on the way' : 'Paid'}
-        {at && !returned && !going ? ' at ' + clock(at) : ''}
       </h2>
-      {cmp(line.back, '0') > 0 ? <p>{cash(line.back)} returned</p> : null}
-      {going ? <p>{cash(line.backComing)} going back</p> : null}
+      {at && !returned && !going ? <p>{clock(at)}</p> : null}
+      {line.backAt && cmp(line.back, '0') > 0 ? (
+        <p>
+          {cash(line.back)} {buyer ? 'back in your wallet' : 'returned'} at {clock(line.backAt)}
+        </p>
+      ) : null}
+      {cmp(line.backComing, '0') > 0 ? <p>{cash(line.backComing)} going back</p> : null}
       <p>Receipt number</p>
       <code>{line.id}</code>
     </section>
@@ -39,18 +43,20 @@ function Return({ sales, line }: { sales: TillPart['sales']; line: Came }): JSX.
   if (sent) return <p role="status">Checking the refund…</p>;
   return (
     <>
-      <Hold
-        off={!!busy}
-        go={() =>
-          void run('back', async () => {
-            const result = await sales.giveBack(line, line.left, Date.parse(line.at));
-            if ('refused' in result) throw new Error(result.words);
-            send(true);
-          })
-        }
-      >
-        {busy ? (doing ?? 'Checking…') : 'Hold to refund ' + cash(line.left)}
-      </Hold>
+      <div className="till-return">
+        <Hold
+          off={!!busy}
+          go={() =>
+            void run('back', async () => {
+              const result = await sales.giveBack(line, line.left, Date.parse(line.at));
+              if ('refused' in result) throw new Error(result.words);
+              send(true);
+            })
+          }
+        >
+          {busy ? (doing ?? 'Checking…') : 'Hold to refund ' + cash(line.left)}
+        </Hold>
+      </div>
       {bad ? <p role="alert">{bad}</p> : null}
     </>
   );
@@ -70,6 +76,9 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
       {line?.final ? (
         <>
           <Receipt line={line} at={line.at} />
+          <button className="press" onClick={() => to('')}>
+            Take another payment
+          </button>
           {morning.is === 'known' ? <Return sales={sales} line={line} /> : <Checking loading={morning.is === 'loading'} />}
         </>
       ) : line || offer.paid ? (
@@ -83,7 +92,7 @@ export function Seller({ sales, code, to }: SaleProps & { to(where: string): voi
           <Code url={sales.urlOf(code)} />
         </>
       )}
-      {line?.final || (!line && !offer.paid && (expired || offer.state !== 'open')) ? (
+      {!line && !offer.paid && (expired || offer.state !== 'open') ? (
         <button className="press" onClick={() => to('')}>
           Take another payment
         </button>
@@ -99,9 +108,6 @@ function Pay({ sales, page, until }: { sales: TillPart['sales']; page: Page; unt
   if (sent) return <p role="status">Checking payment…</p>;
   return (
     <>
-      <p>
-        Test dollars · {page.network.coin} on {page.network.name}
-      </p>
       <Hold
         off={!!busy}
         go={() =>
@@ -143,16 +149,23 @@ export function Buyer({ sales, code }: SaleProps): JSX.Element {
           <Letter of={shop} />
           <bdi>{shop}</bdi>
         </h2>
+      </header>
+      <Ticket title={page.title} amount={page.amount} />
+      <p>Test dollars</p>
+      <details>
+        <summary>Details</summary>
         <p>
           {page.shop && page.leader.handle ? '@' + page.leader.handle + ' · ' : ''}
           {page.leader.wallet}
         </p>
-      </header>
-      <Ticket title={page.title} amount={page.amount} />
+        <p>
+          {page.network.coin} on {page.network.name}
+        </p>
+      </details>
       {mine.is !== 'known' ? (
         <Checking loading={mine.is === 'loading'} />
       ) : line ? (
-        <Receipt line={line} />
+        <Receipt line={line} at={line.paidAt} buyer />
       ) : paid.some((p) => !p.final) ? (
         <p role="status">Checking payment…</p>
       ) : page.shut === 'paid' ? (

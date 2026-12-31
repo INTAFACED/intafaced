@@ -89,7 +89,7 @@ it('shows a receipt and a return to the seller and the buyer alone, even after t
   const { open, close, giveBack } = draw();
   const shut = { ...page, shut: 'paid' as const, dueAt: at };
   for (const back of ['0', amount]) {
-    const line = { ...paid, back },
+    const line = { ...paid, back, paidAt: at, backAt: back === amount ? at : null },
       sale = { offer: { ...offer, paid: true, dueAt: at }, came: [partial<Came>({ ...line, at, left: back === '0' ? amount : '0' })] },
       buys = [partial<Purchase>({ code, payments: [partial<Payment>({ ...line, state: 'paid' })] })];
     const shop = open('sale', { sale }),
@@ -98,6 +98,8 @@ it('shows a receipt and a return to the seller and the buyer alone, even after t
       expect(view).toContain(id);
       expect(view).toContain(back === '0' ? 'Paid' : 'Refunded');
     }
+    if (back === amount) expect(person).toContain('$4.50 back in your wallet at');
+    else expect(shop?.indexOf('Take another payment')).toBeLessThan(shop?.indexOf('Hold to refund') ?? 0);
     expect(shop?.includes('Hold to refund')).toBe(back === '0');
   }
   expect(open('pay', { page: shut })).not.toContain(id);
