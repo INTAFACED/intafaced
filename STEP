@@ -1,5 +1,0 @@
-print(await t.both('/money'));
-print(await t.long('BTC', 3000));
-await t.go('/money'); await page.waitForTimeout(3000);
-print(await t.snap('money-trade'));
-print((await page.locator('.m-spend').innerText().catch(()=>'none')));
