@@ -10,6 +10,8 @@ export const OVER_THE_DAY = 'bank.personal_transfer_daily_limit_exceeded';
 
 /** Whether a wire or a bill has taken its money out of free Spending: yes, no, or nobody can say. */
 export function outOf(one: Wire | Dated): readonly boolean[] {
+  // What comes back is there again up to a quarter of a minute before the transfer itself says so.
+  if ('payee' in one && one.payee.token !== 'us' && GONE.includes(one.stage)) return [true, false];
   switch (one.stage) {
     case 'paid':
     case 'submitting':
@@ -50,7 +52,7 @@ const sure = (took: boolean | null): readonly boolean[] => (took === null ? [tru
 /** All that can have left somebody's Spending in the last day, by what happened. Whatever came back didn't leave. `but`: leave this one out. */
 export function leftToday(story: Story, who: Somebody, but?: object): Ways {
   let ways: Ways = new Set([0n]);
-  for (const one of [...who.spends, ...who.sends])
+  for (const one of [...who.spends, ...who.sends, ...who.pays])
     if (one !== but) ways = adds(ways, counted(one.cents, sure(one.took), lately(story, one.asked, one.known)));
   for (const one of who.wires)
     if (one !== but && one.isNow) ways = adds(ways, counted(one.cents, outOf(one), lately(story, one.asked, one.wasOut)));
@@ -65,6 +67,24 @@ export function leftToday(story: Story, who: Somebody, but?: object): Ways {
     ways = adds(ways, [...new Set(purchase.stands().flatMap(({ held, paid }) => counted(held + paid, [true], when)))]);
   }
   return ways;
+}
+/**
+ * What of today surely was asked for before it left, from Spending and from the wallet together. A purchase that the issuer let through by itself while the
+ * bank gave no answer has happened before anybody counted it.
+ */
+export function askedToday(story: Story, who: Somebody): bigint {
+  const isToday = (asked: number, known: number | null): boolean => lately(story, asked, known).every(Boolean);
+  let sum = 0n;
+  for (const one of [...who.spends, ...who.sends, ...who.pays]) if (one.took === true && isToday(one.asked, one.known)) sum += one.cents;
+  for (const one of who.wires) if (one.isNow && outOf(one).every(Boolean) && isToday(one.asked, one.wasOut)) sum += one.cents;
+  for (const purchase of story.purchases.values()) {
+    const ask = purchase.heard.find(({ notice }) => notice.is === 'ask');
+    if (story.cardOf(purchase.card)?.owner !== who || ask?.approved !== true || ask.took !== true || !isToday(ask.first, ask.last))
+      continue;
+    const all = [BigInt(ask.notice.minor), ...purchase.stands().map(({ held, paid }) => held + paid)];
+    sum += fewest(all);
+  }
+  return sum;
 }
 /** The same of what was set aside for bills. */
 export function setAsideToday(story: Story, who: Somebody, but?: object): Ways {

@@ -13,12 +13,14 @@ import {
   type Moved,
   type Passed,
   type Payee,
+  type Shown,
   type Status,
   type Till,
   type Visit,
   type Wire,
 } from './people.js';
 import { Purchase, type Heard } from './purchase.js';
+import { WALLET_ROOMS, type Paid } from './wallets.js';
 import type { Answer, BankTown, Listens, Notice, Post, ShopNotice } from './town.js';
 import { at, parsed, type Said } from './wires.js';
 
@@ -67,6 +69,8 @@ export class Story implements Listens {
   step = 0;
   /** When each night was over. Whatever was asked for before it is more than a day old. */
   readonly nights: number[] = [];
+  /** When last something was lost between the bank and svc-money. What was counted then and never left stays counted for its day: too much, never too little. */
+  rough = 0;
   /** Nothing goes wrong any more. */
   calm = false;
   /** Nothing gets lost by chance: a scene says itself what goes wrong. */
@@ -124,6 +128,11 @@ export class Story implements Listens {
   }
   isHeard(): boolean {
     return this.calm || this.isScene || !this.dice.chance(0.1);
+  }
+  isDayHeard(): boolean {
+    if (this.calm || this.isScene || !this.dice.chance(0.04)) return true;
+    this.rough = Date.now();
+    return false;
   }
   sent(notice: Notice): (said: Said | null) => void {
     const id = notice.is === 'ask' || typeof notice.ask !== 'string' ? notice.id : notice.ask;
@@ -208,6 +217,7 @@ export class Story implements Listens {
   /** Turned away for the day, although by everything that happened there was still room for it. */
   private hasRoom(who: Somebody, said: Answer | null, { cents, one, isBill }: { cents: bigint; one: object; isBill: boolean }): void {
     if (said?.code !== OVER_THE_DAY || !this.alone.has(said)) return;
+    if (this.at.wallets !== null && this.rough > (this.nights.at(-1) ?? 0)) return;
     const [used, limit] = isBill ? [most(setAsideToday(this, who, one)), BILLS_A_DAY] : [most(leftToday(this, who, one)), A_DAY];
     if (used + cents <= limit)
       this.wrong(
@@ -215,6 +225,25 @@ export class Story implements Listens {
         `${who.name} may not send ${dollars(cents)} today, and only ${dollars(used)} can have gone`,
         `room ${who.name}`,
       );
+  }
+  /** Out of their wallet, in one part of the app or the other. */
+  async pays(who: Somebody, cents: bigint, again?: Paid): Promise<void> {
+    const { wallets } = this.at;
+    if (wallets === null) return;
+    const to = this.dice.one(this.people.filter((one) => one !== who));
+    const one = again ?? wallets.meant(who, to, { room: this.dice.one(WALLET_ROOMS), cents });
+    if (again === undefined) who.pays.push(one);
+    const from = Date.now();
+    const { took, code } = await wallets.pays(who, one);
+    this.calls++;
+    this.say(`${who.name} pays ${dollars(one.cents)} out of their wallet in ${one.room}${again === undefined ? '' : ', again'}: ${code}`);
+    const before = one.took;
+    if (before === true && took === false) this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
+    if (took === true && before !== true && who.frozen.between(from, Date.now()).every(Boolean))
+      this.wrong('3 shut', `${who.name} paid ${dollars(one.cents)} out of their wallet while everything was frozen`, one.key);
+    Story.settles(one, took, again === undefined);
+    if (one.took === true && before !== true) one.known = Date.now();
+    else if (one.took !== null) one.known ??= Date.now();
   }
   async funds(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
     const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };
@@ -505,9 +534,42 @@ export class Story implements Listens {
     for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
       const bill = who.bills.find((one) => one.id === row['id']);
       if (bill !== undefined && typeof row['stage'] === 'string') this.hearsStage(bill, row['stage']);
-      else if (bill === undefined && !who.wires.some((one) => one.id === row['id']))
-        this.wrong('5 private', `${who.name} reads a bill that isn't theirs`, String(row['id']));
+      const one = bill ?? who.wires.find(({ id }) => id === row['id']);
+      if (one === undefined) this.wrong('5 private', `${who.name} reads a bill that isn't theirs`, String(row['id']));
+      else one.shown = Story.waits(row);
     }
+  }
+  private static waits({ name, amount, dueAt, pause }: Readonly<Record<string, unknown>>): Shown | null {
+    const isDone = typeof pause === 'string' && /^\d+$/.test(pause);
+    return isDone && typeof name === 'string' && typeof amount === 'string' && typeof dueAt === 'string'
+      ? { name, amount, dueAt, pause }
+      : null;
+  }
+  /** It still lay there while everything was shut. Now they look at it: it goes at once, or it comes back. */
+  async reviews(one: Dated | Wire, action: 'resume' | 'release'): Promise<Answer | null> {
+    const { shown, owner } = one;
+    if (shown === null || shown === undefined) return null;
+    const from = Date.now();
+    const said = await this.app(owner, 'payYourself.bill', {
+      action,
+      id: one.id,
+      ...shown,
+      ...('payee' in one && action === 'resume' ? { account: one.payee.id } : {}),
+    });
+    if (action === 'release' && Story.took(said) !== false) one.wantsOff = true;
+    if (action === 'resume' && said?.status === 200 && owner.isShut(from, Date.now()))
+      this.wrong('3 shut', `${one.name} went when they looked at it, while the account was shut`, one.id);
+    const stage = at(said?.data, 'stage');
+    if ('due' in one && typeof stage === 'string') this.hearsStage(one, stage);
+    if (said?.status === 200) one.shown = null;
+    return said;
+  }
+  /** Somebody looks at it, or presses both on two devices at once. Only one of the two can have its way. */
+  async looksAt(one: Dated | Wire): Promise<void> {
+    const says = this.dice.one(['resume', 'resume', 'release', 'both', 'twice'] as const);
+    if (says === 'resume' || says === 'release') return void (await this.reviews(one, says));
+    const [first, second] = await Promise.all([this.reviews(one, 'resume'), this.reviews(one, says === 'both' ? 'release' : 'resume')]);
+    if (says === 'both' && first?.status === 200 && second?.status === 200) this.wrong('2 once', `${one.name} goes and comes back`, one.id);
   }
   /** What the bank says of the bill now. What was paid stays paid, and what was called off never goes. */
   hearsStage(bill: Dated, stage: string): void {
@@ -672,10 +734,16 @@ export class Story implements Listens {
     };
   }
   plans(cut: Cut): void {
+    this.rough = Date.now();
     this.at.bank.plan(cut);
     this.say(`(the ${cut.what} goes at ${cut.at} ${cut.nth}, ${cut.side})`);
   }
   async starts(): Promise<void> {
+    const money = this.at.wallets?.station;
+    if (money?.on === false) {
+      await money.start();
+      this.say('svc-money starts');
+    }
     if (!this.at.bank.on) {
       await this.at.bank.start();
       this.say(`the bank starts, ${this.at.bank.starts}`);
