@@ -384,3 +384,7 @@
     place-self: start center;
   }
 }
+.ph .rm .gr-chat header .press:not(em) {
+  --bh: 36px;
+  --bf: 14px;
+}

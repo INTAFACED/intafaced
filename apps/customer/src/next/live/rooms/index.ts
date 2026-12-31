@@ -6,6 +6,7 @@ import type { ApiClient } from '../../../shared/api';
 import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
+import type { Connector } from '../../plug/rooms/ai';
 import type { CardPart } from '../../plug/rooms/card';
 import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
@@ -94,6 +95,17 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['bank'],
     engine: (deps) => import('./card').then((m) => m.createCard(deps)),
+  }),
+  roomOf<Connector>({
+    name: 'ai',
+    title: 'Your AI',
+    called: ['your ai', 'my ai', 'assistant', 'connect my ai'],
+    also: 'agent bot program mcp idea test',
+    tells: 'It finds the idea, you see it tested, and your yes lets it trade.',
+    sign: 'link',
+    under: 'keep',
+    needs: [],
+    engine: () => import('./your-ai'),
   }),
   roomOf<SavingsPart>({
     name: 'savings',

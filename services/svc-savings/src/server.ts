@@ -1,5 +1,5 @@
 import { overSafeLine } from '@intafaced/db';
-import { lowerHex } from '@intafaced/feature-kit';
+import { freezeReader, lowerHex, patiently } from '@intafaced/feature-kit';
 import { moneyDoor } from '@intafaced/money-contract';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { privateKeyToAccount } from 'viem/accounts';
@@ -35,6 +35,7 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     network,
     who: whoReader(settings.trust, env.SERVICE_NAME),
     money: moneyDoor({ ...settings.money, service: 'svc-savings' }),
+    freeze: patiently(freezeReader({ ...settings.identity, service: 'svc-savings', timeoutMs: 2_000 })),
     settings,
     runner: lowerHex(runner.address),
     borrower: borrower === null ? null : lowerHex(borrower.address),

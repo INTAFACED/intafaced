@@ -1349,6 +1349,65 @@
 .glass .alert-said {
   display: contents;
 }
+/* Several targets: where, how much of the trade, and off again. */
+.glass .targetList {
+  display: grid;
+  gap: 6px;
+}
+.glass .targetLine {
+  display: grid;
+  grid-template-columns: 1fr 76px 30px;
+  gap: 6px;
+  align-items: stretch;
+  & label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: 40px;
+    padding: 0 12px;
+    border-radius: var(--r);
+    background: rgba(var(--t3), 0.04);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.15);
+  }
+  & label:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  & span {
+    flex: none;
+    display: flex;
+    flex-direction: column;
+    font-size: 11.5px;
+    line-height: 15px;
+    color: var(--w3);
+  }
+  & small {
+    font-size: 11px;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    text-align: right;
+    font-weight: 540;
+    color: var(--w1);
+    user-select: text;
+    cursor: text;
+  }
+  & button {
+    font-size: 16px;
+    color: var(--w3);
+  }
+}
+.glass .targetRest {
+  font-size: 11.5px;
+  color: var(--w3);
+}
+.glass .targetMore {
+  align-self: start;
+  font-size: 12px;
+  text-align: start;
+  color: var(--w2);
+}
 .glass .say-so {
   font-size: 12px;
   line-height: 18px;

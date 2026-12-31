@@ -17,6 +17,7 @@ const SCREENS: Screens = {
   savings: screen(() => import('./savings/laptop.tsx').then((m) => m.Savings)),
   card: screen(() => import('./card/laptop.tsx').then((m) => m.Card)),
   'get-paid': screen(() => import('./get-paid/laptop.tsx').then((m) => m.GetPaid)),
+  ai: screen(() => import('./your-ai/laptop.tsx').then((m) => m.YourAI)),
 };
 
 export function Rooms(props: RoomsProps): JSX.Element {

@@ -1,4 +1,5 @@
 /** The review, in the place of the form, and the receipt. What stands here is fixed by the engine; it is held until it fills, and it goes out once. */
+import { Affords } from '../columns/afford.tsx';
 import { timeWords } from '../columns/locale.ts';
 import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -356,6 +357,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
             take={state === 'read' ? cutTo : undefined}
           />
         ) : null}
+        <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} className="say-so" />
       </Lead>
       {v && draft.do !== 'cancel' ? (
         <Ends

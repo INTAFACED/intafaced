@@ -49,6 +49,29 @@ test('a whole life adds up', () => {
   assert.equal(s.parts['on its way'], 0n);
 });
 
+/** The same life, and 100 of the wallet lay in savings, earned a tenth of a cent, and 30 of it came back. */
+const saving = { ...life, savings: ['0xours', '0xpool'] };
+const saved = () => {
+  const x = good();
+  x.mine.push(net(me, '0xpool', '100'), net('0xpool', me, '30'));
+  x.wallet -= cents('70');
+  x.savings = cents('70.001');
+  return x;
+};
+test('savings are a place, and what goes there is not paid to anybody', () => {
+  const s = adds(saved(), saving);
+  assert.equal(s.off, 0n, line(s));
+  assert.equal(said(s.parts['paid from the wallet']), said(adds(good(), life).parts['paid from the wallet']));
+  assert.equal(s.came_in.earned, 1000n);
+});
+test('a dollar that savings lose, make up or keep on its way back shows', () => {
+  for (const amount of ['69.99', '70.02', '100.001', '40.001']) {
+    const x = saved();
+    x.savings = cents(amount);
+    assert.notEqual(adds(x, saving).off, 0n, amount);
+  }
+});
+
 const spoilt = {
   'a refund that is booked twice': (x) => (x.standing.free = '299.5'),
   'a purchase that is taken twice': (x) => (x.standing.free = '267.5'),

@@ -212,6 +212,29 @@ impl Held<'_> {
         self.leave(req, Allowance::Daily, now)
     }
 
+    pub(crate) fn pay_dated(
+        &self,
+        req: &MoveRequest,
+        now: Instant,
+        early: bool,
+        reviewed: bool,
+    ) -> Result<Move, Refusal> {
+        if !early && !reviewed {
+            return self.move_(req, now);
+        }
+        assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
+        assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
+        self.leave(
+            req,
+            if early {
+                Allowance::DatedToday
+            } else {
+                Allowance::ReviewedBill
+            },
+            now,
+        )
+    }
+
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
     pub fn move_to_own(&self, req: &MoveRequest, now: Instant) -> Result<Move, Refusal> {
         assert_stop_open(self.custody.store, PARTNER_ID, "bank_move")?;
@@ -245,6 +268,32 @@ impl Held<'_> {
         let daily = super::fixed(super::DAILY_BILLS);
         let used = bank.left_lately(user, "USDC", Way::SetAside, now)?;
         super::sub(daily, used.min(daily))
+    }
+
+    /// The original reservation decides which allowance a missed payment returns to.
+    pub(crate) fn fits_review(
+        &self,
+        user: &str,
+        id: &str,
+        amount: service_kit::money::Amount,
+        now: Instant,
+    ) -> Result<(), Refusal> {
+        let held = self.partner.lock();
+        let main = AccountRef::main(user, "USDC");
+        let Some(m) = held.book.by_key(&format!("dated-bill:{id}:reserve")) else {
+            return held.within_today(&main, Way::Away, amount, now);
+        };
+        if m.from != main
+            || m.to.user_id != user
+            || m.amount != amount
+            || super::door::set_aside_for(&m.to) != Some(id)
+        {
+            return Err(super::partner_down());
+        }
+        if m.moved_at.0 > now.0.saturating_sub(super::NEW_PAYEE_WAIT_MS) {
+            return Ok(());
+        }
+        held.within_today(&main, way(&m.from, &m.to), amount, now)
     }
 
     /// The room for what goes within a day. The card and everything else that leaves share it.
@@ -409,6 +458,14 @@ impl Held<'_> {
 
     pub fn moves(&self, user_id: &str, q: &MovesQuery) -> Vec<Move> {
         self.partner.lock().moves(user_id, q)
+    }
+
+    pub fn passed_until(
+        &self,
+        user_id: &str,
+        moments: &[Instant],
+    ) -> Result<Vec<std::collections::BTreeMap<String, super::past::Passed>>, Refusal> {
+        self.partner.lock().passed_until(user_id, moments)
     }
 
     pub fn record(&self, user_id: &str) -> Vec<Move> {

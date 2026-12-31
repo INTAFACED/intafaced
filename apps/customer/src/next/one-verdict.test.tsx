@@ -12,7 +12,7 @@ import type { WorstDayMove } from './plug/lines';
 import type { Leaving, Walk } from './plug/waits';
 import { aloneBut, aloneTitle, staysWords } from './ui/columns/alone';
 import { Engine, Shell } from './ui/desk/core';
-import { LeavingLine } from './ui/desk/waits';
+import { LeavingLine } from './ui/desk/waits/cards';
 import { asked } from './ui/glass/asked';
 
 vi.stubGlobal('window', globalThis.window ?? new EventTarget());

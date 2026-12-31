@@ -1,0 +1,98 @@
+.summit {
+  & .cond {
+    --cond-h: 26px;
+    --cond-r: var(--r);
+    padding: 8px;
+    gap: 6px;
+    color: var(--text);
+    font-size: var(--body);
+  }
+  & .cond input,
+  & .cond select {
+    background: var(--inset);
+    box-shadow: var(--hair);
+  }
+  & .cond .cond-either button {
+    font-size: var(--sm);
+  }
+  & .cond .cond-go {
+    padding: 4px 0;
+    margin-bottom: -8px;
+    background: var(--panel);
+  }
+  & .askAlert .cond-go {
+    background: none;
+  }
+  & .askAlert {
+    width: 286px;
+  }
+  & .alertsBox {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  & .alertsAll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+  & .alertsAll > .cond,
+  & .alertsAll li > .cond {
+    border-bottom: 1px solid var(--line);
+  }
+  & .alertsAll > .cond {
+    max-width: 420px;
+  }
+  & .alertsAll ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  & .alertLine {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 34px;
+    padding: 0 6px 0 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  & .alertLine:hover {
+    background: var(--quiet);
+  }
+  & .alertCoin {
+    flex: none;
+    min-width: 46px;
+    height: 24px;
+    padding: 0;
+    justify-content: flex-start;
+    color: var(--fg);
+  }
+  & .alertSays {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    line-height: 1.25;
+  }
+  & .alertSays b,
+  & .alertSays small {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & .alertSays b {
+    font-weight: 480;
+  }
+  & .alertSays small {
+    color: var(--dim);
+    font-size: var(--sm);
+  }
+  & .alertsAll .quiet .alertSays b {
+    color: var(--soft);
+  }
+  & .alertsNone {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+}

@@ -1037,7 +1037,7 @@ const verb = (e: Entry, plug: Plug): string => {
   return e.say
     ? 'Say it'
     : e.row?.id === 'answer' && !p
-      ? 'Copy it'
+      ? (e.row.acts?.[0]?.title ?? 'Copy it')
       : p?.k === 'exit'
         ? `Set a ${p.what}`
         : p?.k === 'margin'

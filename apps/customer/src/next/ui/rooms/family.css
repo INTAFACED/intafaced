@@ -143,3 +143,44 @@
     font-size: 16px;
   }
 }
+/* One thing to press: its mark, its name and a line under it. */
+.py-hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 0.1s;
+  &:hover {
+    background: rgba(var(--t3), 0.07);
+  }
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    overflow: hidden;
+    font-weight: 560;
+    color: var(--w1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    color: var(--w4);
+  }
+}
+.ph .py-hit {
+  min-height: 52px;
+}

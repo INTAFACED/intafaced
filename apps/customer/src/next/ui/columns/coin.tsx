@@ -4,7 +4,7 @@ import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
 import { makes } from './cents.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
-import { alertStateLabel, alertStateShort, hasPlace, isOpen } from '../../base/alerts.ts';
+import { alertStateLabel, alertStateShort, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
 import { coverOf, several, shareCovered } from '../../base/cover.ts';
 import { boughtGain } from '../../base/made.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
@@ -106,6 +106,7 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       x.stop?.bare,
       x.size,
       x.target?.trigger,
+      x.guards?.flatMap((g) => (g.kind === 'target' ? [g.trigger] : [])).join('/'),
       x.guardsRead,
       several(x),
     ].join('|');
@@ -137,6 +138,10 @@ export function useMarks(a: Asset | null): readonly Mark[] {
       out.push({ price: p.entry, word: 'Entry', kind: 'entry' });
       if (p.stop) out.push({ price: p.stop.trigger, word: stopWord(p, true), kind: 'stop', of: p.market });
       if (p.target) out.push({ price: p.target.trigger, word: 'Target', kind: 'target', of: p.market });
+      // Each of several stands at its own price.
+      for (const g of p.guards ?? [])
+        if (p.target && g.kind === 'target' && g.state === 'armed' && g.trigger !== p.target.trigger)
+          out.push({ price: g.trigger, word: 'Target', kind: 'target', of: p.market });
     }
     // Its target is a sale that waits, and that is drawn with the orders.
     const coin = owned?.find((x) => a.markets.includes(x.market));
@@ -410,17 +415,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
               id={`tell:${x.id}`}
               to={{ k: 'alert', id: a.id, market: x.market }}
               face={<Sign of="bell" />}
-              name={
-                x.on
-                  ? x.on.what === 'move'
-                    ? `At a ${pct(x.on.level, 0, false)} day`
-                    : x.on.what === 'funding'
-                      ? 'When holding gets dear'
-                      : 'Near liquidation'
-                  : x.note
-                    ? `“${x.note}”`
-                    : 'At this price'
-              }
+              name={x.on ? followsName(x.on) : x.note ? `“${x.note}”` : 'At this price'}
               {...(isOpen(x) ? { more: alertStateLabel(x) } : {})}
               {...(x.on ? {} : { a: priced(m ?? own, x.price) })}
               b=""

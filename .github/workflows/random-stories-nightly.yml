@@ -67,7 +67,7 @@ jobs:
         env:
           PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || '@intafaced/customer^...' }}
           BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || '' }}
-        run: pnpm turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
+        run: node_modules/.bin/turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
       # As in .github/actions/test-infra. The port answers on this machine alone.
       - name: A chain to throw away
         if: matrix.of == 'protected'
