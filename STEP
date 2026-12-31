@@ -1,5 +1,7 @@
-await every(); await page.getByRole('button',{name:/^What can leave/}).last().click(); await page.waitForTimeout(5000); await t.snap('c-cango');
-const lim = await words('What can leave', 900);
-await page.getByRole('button',{name:'Stop now'}).click(); await page.waitForTimeout(1500);
-const ask = (await page.locator('button:visible').allInnerTexts()).filter(s=>/stop|yes|keep|cancel/i.test(s));
-return {lim, ask, a: await words('Stop new payments', 500)};
+await t.snap('c-stopped');
+const stopped = await words('Stop new payments', 500);
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(6000);
+const act = await words('Everything that happened', 500);
+await page.getByRole('tab',{name:'Money'}).click(); await page.waitForTimeout(4000);
+const all=await page.locator('body').innerText(); 
+return {stopped, act, wallet: all.slice(all.indexOf('Your wallet\nOnly'), all.indexOf('Your wallet\nOnly')+150), top: all.slice(all.indexOf('Everything you have'), all.indexOf('Everything you have')+200)};
