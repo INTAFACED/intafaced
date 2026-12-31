@@ -213,6 +213,7 @@ const publicAccount = {
   others: async () => [],
   traders: async () => [],
   fills: async () => ({ fromMs: null, lines: [] }),
+  fillsByTime: async () => ({ fromMs: 0, lines: [], truncated: false }),
   funding: async () => [],
   record: async () => ({ now: { worth: a('5000'), futures: ZERO }, points: [], futures: [] }),
   moves: async () => ({ fromMs: null, lines: [] }),

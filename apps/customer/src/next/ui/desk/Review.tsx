@@ -27,6 +27,7 @@ import { NOT_YET } from '../../base/known';
 import type {
   Dec,
   Draft,
+  Guard,
   Live,
   Market,
   Order,
@@ -891,7 +892,10 @@ function Late({
           </Pair>
           <Pair name={stopCap(pos.side)}>
             {status.full && status.trigger ? (
-              <span className="pos">{price(status.trigger)} · Active</span>
+              <>
+                <span className="pos">{price(status.trigger)} · Active</span>
+                <Trails stop={pos.stop} />
+              </>
             ) : (
               <span className={status.all ? 'pos' : 'warn'}>{status.status}</span>
             )}
@@ -1299,7 +1303,10 @@ function Receipt({
             ) : (checked || parted) && checking ? (
               'Checking'
             ) : checked && pos ? (
-              <span className="pos">{price(status.trigger)} · Active</span>
+              <>
+                <span className="pos">{price(status.trigger)} · Active</span>
+                <Trails stop={pos.stop} />
+              </>
             ) : parted && pos ? (
               <span className="pos">{status.status} · Active</span>
             ) : reads ? (
@@ -2281,6 +2288,9 @@ export function EditMargin({ r }: { r: Position }) {
     </Card>
   );
 }
+/** Beside the price where it stands now: how far behind the price it goes on following. */
+const Trails = ({ stop }: { stop: Pick<Guard, 'trail'> | null | undefined }) =>
+  stop?.trail ? <small> follows by {trailShown(stop.trail, price)}</small> : null;
 function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const m = useMarket(r.market),
     { review, popup } = useShell(),
@@ -2311,7 +2321,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   });
   const trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
     follows = useTrail({
-      offered: trails && (active.full || !!active.none),
+      offered: trails,
       side: r.side,
       stop: active.full ? r.stop : null,
       mark: (current ?? r).mark,
@@ -2432,6 +2442,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           }
         >
           {g.covers} at {price(g.trigger)}
+          <Trails stop={g} />
         </Pair>
       ))}
       {!active.full && !active.all && !proposed && active.status !== 'After liquidation' && <span className="warn">{active.status}</span>}
