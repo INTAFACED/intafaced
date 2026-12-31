@@ -1,9 +1,14 @@
-await page.goto(new URL('/lab', page.url()).href);
-const field = page.locator('main.lab textarea').first();
-await field.waitFor({ timeout: 40000 });
-await field.fill('Buy BTC on the 1 minute chart when it closes above 1, stop at 1%');
-await page.locator('main.lab button.press').first().click();
-await page.waitForTimeout(6000);
-print((await page.locator('main.lab').innerText()).slice(0, 1500));
-print((await page.locator('main.lab button').allInnerTexts()).join(' | ').slice(0, 900));
-await t.snap('asked');
+const press = (n) => page.locator('main.lab').getByRole('button', { name: n }).first();
+await press('Yes, test this').click();
+const offer = page.locator('.alone-offer');
+await offer.first().waitFor({ timeout: 80000 }).catch(() => {});
+print((await page.locator('main.lab').innerText()).slice(0, 700));
+const go = page.locator('.alone-offer button').first();
+if (await go.count()) {
+  await go.click();
+  await page.waitForTimeout(1500);
+  const form = page.locator('form[aria-label="Let it trade by itself"]');
+  print((await form.innerText()).slice(0, 2600));
+  print(await form.locator('input').evaluateAll((all) => all.map((i) => [i.name, i.id, i.getAttribute('aria-label'), i.placeholder].join('/'))));
+  await t.snap('form');
+}
