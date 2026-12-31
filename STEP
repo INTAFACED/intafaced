@@ -1,20 +1,9 @@
-const p=(await open('phone')).page,q=t.friend.page;
-const text=async page=>(await page.getByRole('dialog').last().innerText({timeout:4000}).catch(()=>'' )).replace(/@\w+/g,'friend').replace(/0x[0-9a-f]+/ig,'address').slice(-560);
-const ask=q.getByRole('button',{name:/^Ask @.* for \$2$/}).last();
-if(await ask.isVisible() && (await ask.innerText()).includes(t.payerName)){await ask.click({timeout:8500});await q.waitForTimeout(1300)}
-print('RESULT request',await text(q));
-const review=p.getByRole('button',{name:'Review',exact:true}).last();
-if(await review.isVisible()) await review.click({timeout:9000});
-await p.waitForTimeout(3100);
-const pane=p.locator('.pay-sure:visible').last();
-print('PAY review',await text(p));
-if(await pane.isVisible()){
- const raw=await pane.innerText();
- const hold=pane.getByRole('button',{name:'Hold to pay',exact:true});
- const checks=pane.locator('input[type=checkbox]');
- print('PAY terms',raw.includes(t.receiverName),raw.includes('$4.50'),await checks.count(),await hold.isVisible());
- if(raw.includes(t.receiverName)&&raw.includes('$4.50') && await hold.isVisible()&&await hold.isEnabled()&&await checks.count()===0){
- await hold.click({delay:1150,timeout:8500});await p.waitForTimeout(5500);
- print('RESULT direct',await text(p));
- }
+const a=await open('phone'),b=t.friend;
+const words=async br=>(await br.page.getByRole('dialog').last().innerText({timeout:2500}).catch(()=>'' )).replace(/@\w+/g,'friend').replace(/0x[0-9a-f]+/ig,'address').slice(-440);
+for(const [br,side] of [[a,'sender'],[b,'receiver']]){
+ print('RESULT '+side,await words(br));await br.snap(side+'-first-receipt');
+ await br.go('/my/pay');await br.page.waitForTimeout(3500);
+ const room=br.page.locator('[data-room=pay]:visible').first();
+ print('PAY '+side, (await room.innerText({timeout:9000})).replace(/@\w+/g,'friend').slice(0,520));
+ await br.snap(side+'-first-list');
 }
