@@ -77,7 +77,9 @@ it('what the network didn’t take goes in soon after, and until then the page s
   await w.waited(cid, SETTLE);
   // What was promised for the first try is free once no block can bring it any more.
   await w.chain.finish();
-  await w.look(cid, 'the second try to arrive', (seen) => seen.moves.filter((m) => m.way === 'in' && m.state === 'arrived').length > had);
+  // The first of all is final by then.
+  const isIn = ['arrived', 'done'];
+  await w.look(cid, 'the second try to arrive', (seen) => seen.moves.filter((m) => m.way === 'in' && isIn.includes(m.state)).length > had);
   await w.rounds(cid);
   expect(await w.runs(cid, 'in')).toBe(had + 1);
   expect((await w.look(cid, 'nothing to be missing', (seen) => seen.moves[0]?.state === 'arrived')).next).toBeNull();
