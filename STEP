@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:'Close'}).click();
-await page.getByRole('button',{name:/Everything you can do/}).first().click();
-await page.waitForTimeout(2500);
-await t.snap('all');
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).slice(-3000) };
+await page.getByRole('button',{name:/^Your AI/}).or(page.getByRole('link',{name:/^Your AI/})).first().click();
+await page.waitForTimeout(3000);
+await t.both(page.url().replace(/^https?:\/\/[^/]+/,'')).catch(()=>{});
+await t.snap('ai');
+return { url: page.url().replace(/^https?:\/\/[^/]+/,''), text: (await page.locator('body').innerText()).slice(0,3000), press: await kit.pressable(page) };
