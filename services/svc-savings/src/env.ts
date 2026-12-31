@@ -21,7 +21,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     HTTP_HOST: z.string().default('127.0.0.1'),
     HTTP_PORT: z.coerce.number().int().default(4067),
     DATABASE_URL: z.string().url(),
-    DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(2).max(50).default(4)),
+    /** Whoever has the turn to send, or to look after the practice pools, holds one of them all that time. */
+    DATABASE_POOL_MAX: blankable(z.coerce.number().int().min(3).max(50).default(4)),
     /** The node of the network the wallets are on. NO DEFAULT savings.network_unset */
     SAVINGS_RPC_URL: blankable(z.string().url().optional()),
     SAVINGS_CHAIN_ID: blankable(z.coerce.number().int().default(84532)),

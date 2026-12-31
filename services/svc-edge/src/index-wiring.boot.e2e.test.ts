@@ -297,6 +297,7 @@ beforeAll(async () => {
     PERSONAL_PAY_URL: `http://127.0.0.1:${await freePort()}`,
     ONCHAIN_DESK_URL: undefined,
     MONEY_URL: undefined,
+    SAVINGS_URL: undefined,
     EDGE_PAGE_ROOMS: `record=https://record.test|${lab.url},payouts=https://payouts.test|http://127.0.0.1:${await freePort()}`,
   });
   children.push(edge.child);

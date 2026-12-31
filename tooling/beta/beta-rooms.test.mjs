@@ -51,6 +51,7 @@ const everyService = () => {
     'personal-pay',
     'get-paid',
     'money',
+    'savings',
     'onchain-desk',
     'follow',
   ]) {
@@ -308,7 +309,7 @@ test("a room behind the app's front door can check who is asking and never say i
   const privateKey = mintLocalTestSecret('edgePrincipalPrivateKey');
   const all = roomsIn(everyService());
   const behind = all.filter((one) => one.edge);
-  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'get-paid', 'lab', 'money', 'onchain', 'people-pay']);
+  assert.deepEqual(behind.map((one) => one.name).sort(), ['follow', 'get-paid', 'lab', 'money', 'onchain', 'people-pay', 'savings']);
   const told = (one) => envOf(one, { paths, dbPort: 18460, env: {} });
   for (const one of behind)
     assert.equal(told(one).EDGE_PRINCIPAL_PUBLIC_KEY, undefined, 'without a key the service itself refuses to start');
@@ -333,7 +334,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
       .filter((one) => one.waitsOnBeta)
       .map((one) => one.name)
       .sort(),
-    ['get-paid', 'money'],
+    ['get-paid', 'money', 'savings'],
     'those whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
@@ -341,6 +342,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     ['people-pay', 'PERSONAL_PAY_PRACTICE'],
     ['onchain', 'ONCHAIN_DESK_PRACTICE'],
     ['get-paid', 'GET_PAID_PRACTICE'],
+    ['savings', 'SAVINGS_PRACTICE'],
   ]) {
     const { settings, practice, walletNodes = {}, reaches } = real.find((one) => one.name === name);
     assert.equal(settings[on], 'on', name);
@@ -351,7 +353,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain', 'get-paid', 'money'];
+  const waits = ['onchain', 'get-paid', 'money', 'savings'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -392,15 +394,15 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
     ['svc_follow', 'svc_personal_pay', 'svc_strategy_lab'],
     'no build, no role and no tables for one that waits',
   );
-  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064]);
+  assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064, 4067]);
   assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
   assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
-  assert.equal(Object.keys(edgeRooms('all')).length, 6);
+  assert.equal(Object.keys(edgeRooms('all')).length, 7);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
   const free = rooms.map((one) => ({ ...one, waitsOnBeta: undefined }));
-  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064]);
-  assert.equal(Object.keys(edgeRooms('on', free)).length, 6);
+  assert.deepEqual((await begins(free, asBeta)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064, 4067]);
+  assert.equal(Object.keys(edgeRooms('on', free)).length, 7);
   assert.equal(onBeta(all).length, all.length - waits.length);
   const page = [{ name: 'x', host: 'x.intafaced.com', port: 1, waitsOnBeta: 'why' }];
   assert.equal(pagesBeside('https://beta.intafaced.com', 'on', page), '');
@@ -446,7 +448,7 @@ test('a room gets the one word it shares with whom it speaks to, and no other wo
     JSON.stringify({ internalService: 'TEST-the-whole-beta', tradePartnerDesk: 'TEST-these-two', moneyRooms: 'TEST-who-pays' }),
   );
   for (const [name, own] of all()) {
-    const word = { desks: 'TEST-these-two', 'people-pay': 'TEST-who-pays', money: 'TEST-who-pays' }[name];
+    const word = { desks: 'TEST-these-two', 'people-pay': 'TEST-who-pays', money: 'TEST-who-pays', savings: 'TEST-who-pays' }[name];
     assert.equal(own.INTERNAL_SERVICE_SECRET, word, name);
     assert.equal(own.INTERNAL_SERVICE_BODY_BIND, word && 'require', 'without it the service refuses to start');
     assert.ok(!Object.values(own).includes('TEST-the-whole-beta'));
@@ -467,6 +469,16 @@ test('what a room asks of another one is blank where that one waits, and its add
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
     assert.equal(asked(rooms), `http://127.0.0.1:${money.port}`);
+});
+
+// Catches: everybody's payments refused because a part of the app that isn't running was expected to say first what it had promised.
+test('the keeper of promises waits only for those that run beside it', () => {
+  const real = roomsIn(everyService());
+  const heard = (rooms) => rooms.find((one) => one.name === 'money').settings.MONEY_ROOMS;
+  const opened = (...names) => onBeta(real.map((one) => (names.includes(one.name) ? { ...one, waitsOnBeta: undefined } : one)));
+  assert.equal(heard(real), 'people-pay,save');
+  assert.equal(heard(opened('money')), 'people-pay');
+  assert.equal(heard(opened('money', 'savings')), 'people-pay,save');
 });
 
 // Catches: practice that reaches a real network, a room that practises without the word that makes it the beta, a pretend network that lives on
@@ -684,10 +696,10 @@ test('the names, ports and roles of the rooms are their own', () => {
     ]),
   ];
   assert.equal(new Set(ports).size, ports.length);
-  // The database has 100 connections where rooms run, and the beta's own services and tools need up to 40 of them.
+  // The database has 100 connections where rooms run, and the beta's own services and tools need up to 40 of them. Postgres keeps 3 for itself.
   assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: 'on', LOCAL_STACK_PG_DURABLE: '1' }), /max_connections=100/);
   for (const rooms of ['on', 'all']) assert.match(pgTuningFlags({ LOCAL_STACK_ROOMS: rooms }), /max_connections=100/);
-  assert.ok(all.reduce((sum, r) => sum + r.connections + 2, 0) <= 50);
+  assert.ok(all.reduce((sum, r) => sum + r.connections + 2, 0) <= 57);
 });
 
 test('beta-host tells systemd once, waits for nothing, and a refusal is only a line in the log', () => {

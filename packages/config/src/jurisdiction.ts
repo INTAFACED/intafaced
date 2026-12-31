@@ -90,6 +90,7 @@ export const DEFAULT_MODULE_RULES: Readonly<Record<ModuleId, JurisdictionRule>> 
   // These only prepare what a person's own wallet signs, as `protocol` and `dex` do.
   'personal-pay': { status: 'open', minTier: 'none' },
   'get-paid': { status: 'open', minTier: 'none' },
+  savings: { status: 'open', minTier: 'none' },
   money: { status: 'open', minTier: 'none' },
   'onchain-desk': { status: 'open', minTier: 'none' },
 };
