@@ -2281,6 +2281,7 @@ const TRUE_NOW = `
 # open trades, # together → 2 +$215.20
 # opened at # @ desk a → −$10.27 3,127.5 | −$10.56 3,127.3
 # opened at # @ desk ticket → −$10.59 151.29 | −$1,006.90 151.27 | +$1,600.69 150.54 | −$902.38 151.27 | −$603.09 151.28 | −$12.00 151.29
+# short @ phone money → $800 | $1,600 | $2,400
 # times → −$0.45
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4 | 2.2 | 4.1
 # times as far → 1 | 3
@@ -4556,6 +4557,7 @@ const TRUE_LATER = `
 # of it can leave now → $7,818.10
 # open → +$0.71
 # open trades, # together → 2 +$0.71
+# short @ phone money → $800 | $1,516.70 | $2,303.23
 # smaller size → $4,302,
 # to trading → $73.40
 # to ~ → $146.25
@@ -5502,6 +5504,7 @@ const TRUE_CALM = `
 # opened at # @ desk a → −$89.43 3,127.3
 # opened at # @ desk ticket → −$1.06 151.29
 # opened at # @ desk whole → −$8.93 50,251
+# short @ phone money → $800 | $1,600 | $2,395.60
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 # went out → $41.50

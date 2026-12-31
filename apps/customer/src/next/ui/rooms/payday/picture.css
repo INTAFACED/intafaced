@@ -1,0 +1,151 @@
+/* The answer as one picture. What lies on the line is there, what hangs under it is missing. */
+.pd-pic {
+  margin: 0 0 20px;
+}
+.pd-pic i {
+  font-style: normal;
+}
+.pd-pic-in {
+  position: relative;
+  touch-action: pan-y;
+  cursor: crosshair;
+}
+.pd-pic-near {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 4px;
+  background: rgba(var(--t3), 0.07);
+}
+.pd-pic-level {
+  position: relative;
+  height: 156px;
+}
+.pd-pic-level i {
+  position: absolute;
+  transition:
+    bottom 0.32s cubic-bezier(0.22, 0.8, 0.24, 1),
+    height 0.32s cubic-bezier(0.22, 0.8, 0.24, 1);
+}
+.pd-pic-level .zero {
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: rgba(var(--t3), 0.3);
+}
+.pd-pic-level .flat {
+  background: rgba(var(--t3), 0.1);
+  box-shadow: inset 0 1px 0 rgba(var(--t2), 0.6);
+}
+.pd-pic-level .flat.missing {
+  background: rgba(var(--d), 0.13);
+  box-shadow: inset 0 -1px 0 rgba(var(--d), 0.7);
+}
+.pd-pic-level .payday {
+  width: 3px;
+  margin-left: -1.5px;
+  border-radius: 2px;
+  background: rgb(var(--u));
+}
+.pd-pic-level .bill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 6px;
+  margin-left: -3px;
+}
+.pd-pic-level .bill i {
+  left: 0;
+  right: 0;
+  border-radius: 2px;
+}
+.pd-pic-level .bill .paid {
+  background: rgba(var(--t2), 0.86);
+}
+.pd-pic-level .bill .missing {
+  background: rgb(var(--d));
+}
+.pd-pic-level .bill.now {
+  margin-left: -6px;
+}
+.pd-pic-weeks {
+  position: relative;
+  height: 36px;
+  margin-top: 6px;
+}
+.pd-pic-weeks i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.pd-pic-weeks i::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  height: max(1px, calc(50% * var(--tall)));
+  border-radius: 1.5px;
+  background: rgba(var(--t3), 0.42);
+}
+.pd-pic-weeks .won::before {
+  bottom: 50%;
+}
+.pd-pic-weeks .lost::before {
+  top: 50%;
+  background: rgba(var(--d), 0.5);
+}
+.pd-pic-weeks .open::before {
+  opacity: 0.45;
+}
+.pd-sheet .pd-pic-bills {
+  position: relative;
+  height: 34px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* Under its drop, and whole at either end of the picture. */
+.pd-pic-bills li {
+  position: absolute;
+  top: 0;
+  left: clamp(44px, var(--at), 100% - 44px);
+  transform: translateX(-50%);
+  text-align: center;
+  font-size: 12px;
+  line-height: 17px;
+  white-space: nowrap;
+  color: var(--w3);
+}
+.pd-pic-bills li > * {
+  display: block;
+}
+.pd-pic-bills b {
+  font-weight: 540;
+  color: var(--w1);
+}
+.pd-pic-bills .short span:last-child {
+  color: rgb(var(--d));
+}
+.pd-pic-bills .pd-aside {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.pd-pic figcaption {
+  margin-top: 8px;
+  min-height: 18px;
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--w3);
+}
+.pd-pic figcaption b {
+  font-weight: 540;
+  color: var(--w2);
+}
+@media (prefers-reduced-motion: reduce) {
+  .pd-pic-level i {
+    transition: none;
+  }
+}
