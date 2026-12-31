@@ -1,0 +1,37 @@
+{
+  "name": "@intafaced/money-judge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plays random days over the services that promise and move money, and holds what they say against what really happened.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json",
+    "typecheck": "node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit",
+    "play": "node dist/play.js",
+    "clean": "rimraf dist .turbo"
+  },
+  "dependencies": {
+    "@intafaced/contracts": "workspace:*",
+    "@intafaced/feature-kit": "workspace:*",
+    "@intafaced/feature-test-kit": "workspace:*",
+    "@intafaced/personal-pay-contract": "workspace:*",
+    "@intafaced/personal-pay-vault": "workspace:*",
+    "@intafaced/pretend-chain": "workspace:*",
+    "postgres": "^4.4.0",
+    "viem": "^2.58.14",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "rimraf": "^6.1.5",
+    "typescript": "^7.0.2"
+  }
+}

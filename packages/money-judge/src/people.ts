@@ -1,0 +1,95 @@
+import { createServer, type Server } from 'node:http';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import { pretendFrontDoor } from '@intafaced/feature-test-kit';
+import type { Dice } from '@intafaced/pretend-chain';
+import { keccak256, toHex, type Address, type Hex } from 'viem';
+import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+
+/** Somebody with an account and a wallet. Their key is made from the seed of the day, and is worth nothing anywhere. */
+export interface Human {
+  readonly key: string;
+  readonly id: string;
+  readonly wallet: PrivateKeyAccount;
+  readonly address: Address;
+  handle: string;
+}
+
+const lower = (address: string): Address => `0x${address.slice(2).toLowerCase()}`;
+export const pretendKey = (what: string): Hex => keccak256(toHex(`money-judge ${what}`));
+
+/** The front door and the two services that say who people are, as far as the others ask them. */
+export class People {
+  readonly door = pretendFrontDoor();
+  readonly all: Human[] = [];
+  private server: Server | null = null;
+  url = '';
+
+  constructor(private readonly seed: string) {}
+
+  add(key: string): Human {
+    const wallet = privateKeyToAccount(pretendKey(`${this.seed} ${key}`));
+    const human = { key, id: this.door.account(key), wallet, address: lower(wallet.address), handle: key };
+    this.all.push(human);
+    return human;
+  }
+  /** Who has this name now. */
+  named = (handle: string): Human | undefined => this.all.find((h) => h.handle.toLowerCase() === handle.toLowerCase().replace(/^@/, ''));
+  withWallet = (address: string): Human | undefined => this.all.find((h) => h.address === lower(address));
+  /** One gets another name, and now and then somebody else takes the one that is free. */
+  rename(dice: Dice): string {
+    const one = dice.one(this.all);
+    const old = one.handle;
+    one.handle = `${one.key}_${dice.whole(2, 999)}`;
+    const other = dice.chance(0.5) ? dice.one(this.all.filter((h) => h !== one)) : null;
+    if (other !== null) other.handle = old;
+    return `${old} is called ${one.handle} now${other === null ? '' : `, and ${other.key} is called ${old}`}`;
+  }
+
+  async listen(): Promise<void> {
+    const { settings } = this.door;
+    const read = createEdgeContext({
+      edgePublicKey: settings.EDGE_PRINCIPAL_PUBLIC_KEY,
+      principalLimits: {
+        maxLifetimeSeconds: Number(settings.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+        clockSkewSeconds: Number(settings.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+      },
+      serviceName: 'money-judge',
+    });
+    const server = createServer((req, res) => {
+      const say = (status: number, body: unknown) =>
+        void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const good = (data: unknown) => say(200, { result: { data } });
+      const id = read({ headers: req.headers }).principal?.userId;
+      const me = this.all.find((h) => h.id === id);
+      if (me === undefined) return say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
+      const url = new URL(req.url ?? '/', 'http://people');
+      if (url.pathname === '/trpc/me') return good({ userId: me.id, handle: me.handle });
+      if (url.pathname === '/trpc/embeddedWallet.status') return good({ ...STATUS, wallet: { ...WALLET, address: me.wallet.address } });
+      const { handle } = JSON.parse(url.searchParams.get('input') ?? '{}');
+      const hit = this.named(String(handle));
+      return good(hit === undefined ? { found: false } : { found: true, userId: hit.id, handle: hit.handle, self: hit === me });
+    });
+    this.server = server;
+    await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+    const at = server.address();
+    if (at === null || typeof at === 'string') throw new Error('nobody says who people are');
+    this.url = `http://127.0.0.1:${at.port}`;
+  }
+  close(): void {
+    this.server?.close();
+    this.server?.closeAllConnections();
+  }
+}
+
+const STATUS = {
+  provider: { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } },
+  gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' },
+};
+const WALLET = {
+  providerWalletId: 'w',
+  provider: 'test',
+  idempotencyKey: 'k',
+  createdAt: '2026-12-30T00:00:00.000Z',
+  test: true,
+  holdsKey: false,
+};
