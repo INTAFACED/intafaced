@@ -94,17 +94,21 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: B
     db<{ units: string; went: string | null; at: Date }[]>`
       SELECT units, went, at FROM sends WHERE user_id = ${userId} AND at > now() - interval '2 days'
         AND NOT (wallet = ${but?.wallet ?? ''} AND number = ${but?.number ?? -1})`,
-    // Whatever a promise for the same number doesn't count already: all of it, or what was signed for more than was promised.
+    // Whatever a promise for the same number doesn't count already: all of it, or what was signed for more than was promised. One that begins later counts
+    // on a later day, and one that gives money back counts nothing, so neither speaks for what somebody could hand in now.
     db<{ units: string; valid_from: bigint | null; at: Date }[]>`
       SELECT s.valid_from, s.at, CASE
           WHEN s.gives_back THEN 0
           WHEN p.id IS NULL THEN s.units
-          WHEN p.ended = 'final' OR (s.units <= p.most AND s.dies_at <= p.dies_at) THEN 0
+          WHEN COALESCE(p.valid_from, 0) > COALESCE(s.valid_from, 0) THEN s.units
+          WHEN p.ended = 'final' THEN 0
+          WHEN p.refunds IS NOT NULL THEN s.units
+          WHEN s.units <= p.most AND s.dies_at <= p.dies_at THEN 0
           WHEN p.ended IS NULL THEN GREATEST(s.units - p.most, 0)
           ELSE s.units END AS units
       FROM signatures s
       LEFT JOIN LATERAL (
-        SELECT id, ended, dies_at, (SELECT max(one) FROM unnest(signed) one) AS most FROM promises
+        SELECT id, ended, refunds, valid_from, dies_at, (SELECT max(one) FROM unnest(signed) one) AS most FROM promises
         WHERE wallet = s.wallet AND nonce = s.nonce AND room <> 'save') p ON true
       WHERE s.user_id = ${userId} AND s.over_at IS NULL
         AND (s.at > now() - interval '2 days' OR to_timestamp(s.valid_from) > now() - interval '2 days')
@@ -330,8 +334,8 @@ async function signedFor(
   { said, counted, now, most }: Now & { readonly most: App['most'] },
   { userId, wallet, nonce, ...one }: SignedPayment & { userId: string },
 ) {
-  const [before] = await tx<{ user_id: string; units: string; valid_from: bigint | null }[]>`
-    SELECT user_id, units, valid_from FROM signatures WHERE wallet = ${wallet} AND nonce = ${nonce}`;
+  const [before] = await tx<{ user_id: string; units: string; valid_from: bigint | null; pay_to: string; gives_back: boolean }[]>`
+    SELECT user_id, units, valid_from, pay_to, gives_back FROM signatures WHERE wallet = ${wallet} AND nonce = ${nonce}`;
   if (before !== undefined && before.user_id !== userId)
     throw new Refusal('money.input_invalid', 'This wallet belongs to somebody else here.');
   const [promised] = await tx<{ most: string | null; ended: string | null }[]>`
@@ -345,7 +349,9 @@ async function signedFor(
   const from = one.validFrom === null || before?.valid_from === null ? null : toSeconds(one.validFrom);
   const validFrom = from !== null && before?.valid_from != null && before.valid_from < from ? before.valid_from : from;
   const limit = dayNow(said, { now, most });
-  const givesBack = units <= (await notGivenBack(tx, { wallet, to: one.to, nonce }));
+  // The same number can have been signed for somebody else before, and that one can still go.
+  const isOnlyBack = before === undefined || (before.gives_back && before.pay_to === one.to);
+  const givesBack = isOnlyBack && units <= (await notGivenBack(tx, { wallet, to: one.to, nonce }));
   const at = startsAt(validFrom === null ? null : toInstant(validFrom), now);
   const { ok, left, again } = takeElsewhere({
     limit,
@@ -363,14 +369,15 @@ async function signedFor(
       pay_to = EXCLUDED.pay_to, gives_back = EXCLUDED.gives_back`;
   return { no: null, left, again: null };
 }
-/** How much of what somebody paid to this wallet, for good, hasn't gone back to them, or been signed for it. A limit never stands in its way. */
+/** How much of what somebody paid to this wallet, for good, hasn't gone back to them, been promised or been signed for it. A limit never stands in its way. */
 async function notGivenBack(tx: Db, { wallet, to, nonce }: { wallet: string; to: string; nonce: string }): Promise<bigint> {
   const [row] = await tx<{ units: string }[]>`
     SELECT COALESCE((SELECT sum(seen_units) FROM promises WHERE wallet = ${to} AND pay_to = ${wallet} AND ended = 'final'), 0)
       - COALESCE((SELECT sum((SELECT max(one) FROM unnest(signed) one)) FROM promises
-          WHERE wallet = ${wallet} AND pay_to = ${to} AND refunds IS NOT NULL AND nonce <> ${nonce} AND (ended IS NULL OR ended = 'final')), 0)
+          WHERE wallet = ${wallet} AND pay_to = ${to} AND refunds IS NOT NULL AND nonce <> ${nonce} AND (ended IS NULL OR ended = 'final')
+            AND NOT EXISTS (SELECT 1 FROM signatures s WHERE s.wallet = promises.wallet AND s.nonce = promises.nonce AND s.pay_to = ${to} AND s.gives_back AND s.over_at IS NULL AND s.units >= (SELECT max(one) FROM unnest(promises.signed) one))), 0)
       - COALESCE((SELECT sum(s.units) FROM signatures s WHERE s.wallet = ${wallet} AND s.pay_to = ${to} AND s.gives_back AND s.over_at IS NULL
-          AND s.nonce <> ${nonce} AND NOT EXISTS (SELECT 1 FROM promises WHERE wallet = s.wallet AND nonce = s.nonce)), 0) AS units`;
+          AND s.nonce <> ${nonce}), 0) AS units`;
   return BigInt(row?.units ?? '0');
 }
 /**

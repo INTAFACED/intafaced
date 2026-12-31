@@ -163,12 +163,16 @@ export class Watch {
     return missed;
   }
 
-  /** What a wallet signed and nobody handed in while it was good. One whose number was taken counts on: only its promise knows for what. */
+  /**
+   * What a wallet signed and nobody handed in while it was good. One whose number was taken counts on: only its promise knows for what.
+   * What gives money back is asked about for two days after its end, because until then it uses up what may go back.
+   */
   private async signatures(final: Block): Promise<void> {
     const { sql, network } = this.app;
     const late = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
       SELECT wallet, nonce, dies_at FROM signatures WHERE over_at IS NULL AND dies_at <= ${final.time}
-        AND (at > now() - interval '2 days' OR to_timestamp(valid_from) > now() - interval '2 days') ORDER BY dies_at`;
+        AND (at > now() - interval '2 days' OR to_timestamp(GREATEST(valid_from, CASE WHEN gives_back THEN dies_at END)) > now() - interval '2 days')
+      ORDER BY dies_at`;
     for (let i = 0; i < late.length; i += AT_ONCE) {
       const some = late.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
       const taken = await network.taken(some, final);
