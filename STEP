@@ -1,4 +1,3 @@
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-let n = 0; for (; n < 100; n++) { if (await page.locator('.fo-both').count()) break; await wait(5000); if (n % 12 === 11) await page.reload(), await page.waitForSelector('main.fo'); }
-print('waited', n, await page.locator('.fo-both').count());
-if (await page.locator('.fo-both').count()) { print((await page.locator('.fo-drawn').innerText())); await t.snap('shown-first-laptop'); const ph = await home('phone'); await ph.page.goto(new URL('/follow', page.url()).href); await ph.page.waitForSelector('.fo-both'); await ph.page.locator('.fo-both').first().scrollIntoViewIfNeeded(); await wait(1500); await ph.snap('shown-first-phone'); }
+let bearer; page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) bearer = b; }); await page.reload(); for (let n = 0; n < 40 && !bearer; n++) await new Promise((r) => setTimeout(r, 500));
+print(await page.evaluate(async (b) => { const r = await fetch('/api/follow/v1/drawn', { headers: { authorization: b } }); return r.status + ' ' + (await r.text()).slice(0, 700); }, bearer));
+try { const fs = process.getBuiltinModule('node:fs'), cp = process.getBuiltinModule('node:child_process'); print(cp.execSync(`find ${process.env.RUNNER_TEMP}/rooms -maxdepth 3 | head -30; tail -c 1500 ${process.env.RUNNER_TEMP}/rooms/follow/service.log`).toString().replace(/0x[0-9a-f]{40}/g,'0x…')); } catch (x) { print(String(x).slice(0, 500)); }
