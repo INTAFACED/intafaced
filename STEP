@@ -1,34 +1,14 @@
 t = await home('phone');
 const pg = t.page;
-const addr = () => '0x' + Array.from({ length: 40 }, () => '0123456789abcdef'[Math.floor(Math.random() * 16)]).join('');
-const body = async () => { const x = await pg.locator('body').innerText(); const i = x.lastIndexOf('Protect your money\n\n'); return x.slice(i).replace(/0x[0-9a-fA-F…]{6,}/g, '0x…'); };
-await pg.goto(new URL('/uc/account?kept=protect&of=500-5', pg.url()).href);
-await pg.waitForTimeout(6000);
-const out = { start: (await body()).slice(0, 500) };
-const make = pg.getByRole('button', { name: 'Make my main key' });
-if (await make.count()) {
-  const cdp = await pg.context().newCDPSession(pg);
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.disable');
-  await cdp.send('WebAuthn.enable');
-  await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
-  out.again = true;
-  await make.click();
-  await pg.waitForTimeout(8000);
-}
-for (let i = 0; i < 3; i++) {
-  await pg.getByRole('textbox', { name: /A friend/ }).fill(addr());
-  const nm = pg.getByRole('textbox', { name: 'What you call them' }).first();
-  if (await nm.count()) await nm.fill(['Ana', 'Ben', 'Cleo'][i]);
-  await pg.locator('button:has-text("Add"):not([inert] *):not([inert])').first().click();
-  await pg.waitForTimeout(800);
-}
-await pg.getByRole('button', { name: 'Look at it once more' }).click();
-await pg.waitForTimeout(5000);
-out.review = (await body()).split('What happens')[1]?.slice(0, 900);
-await pg.getByRole('button', { name: 'Hold to protect' }).click({ delay: 2500 });
-await pg.waitForTimeout(25000);
-await t.snap('gh-kp6-protected');
-out.after = (await body()).slice(0, 2500);
-out.press = (await kit.pressable(pg)).slice(0, 900);
+const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
+const body = async () => { const x = await pg.locator('body').innerText(); const i = x.lastIndexOf('\nActivity\n'); return clean(x.slice(i + 10)); };
+await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href);
+await pg.waitForTimeout(8000);
+await t.snap('gh-k7-account');
+const out = { account: (await body()).slice(0, 2000) };
+await pg.getByRole('button', { name: 'Send in', exact: true }).click();
+await pg.waitForTimeout(3000);
+await t.snap('gh-k7-sendin');
+out.sendin = (await body()).slice(0, 1500);
+out.press = (await kit.pressable(pg)).slice(0, 700);
 return out;
