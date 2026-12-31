@@ -49,6 +49,11 @@ it('a payment takes out what the wallet lacks and what stays ready there, and no
   expect(say(50_000n, 10_000n, 10_000n, 45_000n, 90_145n)).toEqual({ out: 45_000n, wallet: 5_000n, earning: 45_145n });
   expect(say(50_000n, 10_000n, 10_000n, 39_999n, 90_145n)).toBeNull();
   expect(say(50_000n, 50_000n, 10_000n, 90_145n)).toEqual({ out: 0n, wallet: 0n, earning: 90_145n });
+  // Some of it comes out already, for another payment: it pays first, and only the rest comes out beside it, as the service does it.
+  const beside = (need: bigint) => payWithSavings({ need, wallet: 100n, keep: 200n, can: 300n, worth: 500n, coming: 200n });
+  expect(beside(250n)).toEqual({ out: 200n, wallet: 50n, earning: 300n });
+  expect(beside(350n)).toEqual({ out: 450n, wallet: 200n, earning: 50n });
+  expect(beside(601n)).toBeNull();
   for (const need of [1n, 7n, 100n])
     for (const wallet of [0n, 6n, 100n, 101n])
       for (const keep of [0n, 3n, 500n])

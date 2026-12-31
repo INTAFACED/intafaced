@@ -7,7 +7,7 @@ export const NOTE_MAX = 2000;
 const PLAN = 'next:';
 
 export const tradeKey = ({ market, openedAt }: Opened): string => `${market}:${openedAt}`;
-/** Before there is a trade: it goes with the first one in that market that opens from now on. */
+/** Before there is a trade: it goes with the first one in that market that opens from now on. Our service saves it with its own time in place of `now`. */
 export const planKey = (market: MarketId, now: Time): string => PLAN + tradeKey({ market, openedAt: now });
 export const isPlan = (one: Pick<TradeNote, 'trade'>): boolean => one.trade.startsWith(PLAN);
 const momentOf = (one: TradeNote): Time => Number(one.trade.slice(one.trade.lastIndexOf(':') + 1));

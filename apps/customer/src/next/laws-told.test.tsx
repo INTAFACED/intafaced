@@ -4871,7 +4871,7 @@ ETH buy at #, BTC buy at # SOL coin, buy at #, SOL coin, stop at # → 2,951.3 4
 ETH fell to # → 3,150
 ETH has no auto-sell. # lower · Liquidation: → 10.8% | −$640.02
 ETH has no auto-sell: # at worst, if it falls #. → $746.06 10.8%
-ETH has no auto-sell: # at worst, if it falls #.,Everything # lower: a → $746.06 10.8% 20% $1,376, 12% 18 30 $828.78 21.7%
+ETH has no auto-sell: # at worst, if it falls #.,Everything # lower: a → $746.06 10.8% 20% $1,376, 12% 25% 18 30 $828.78 21.7%
 ETH is nearest, # away → 10.8%
 ETH is nearest: its price has to fall # → 10.8%
 ETH long → −$330.79 | $742.76
@@ -7325,7 +7325,7 @@ phone markets › Week → 0 0 0 0 0 1 0
 phone money → 2 2 2 0 0 0 0
 phone money › # to tradingShould arrive at ~ → 0 0 0 0 0 0 2
 phone money › # to ~When it arrives isn’t known → 0 0 0 0 0 0 2
-phone money › Pay yourselfWould rent be covered? › → 0 0 0 0 0 2 0
+phone money › Pay yourselfWhat your wins can pay for › → 0 0 0 0 0 2 0
 phone money › Public address → 0 0 0 0 0 2 0
 phone money › What it is made of → 0 0 0 0 0 2 0
 phone money › field 1 → 0 0 0 0 0 2 0
@@ -7908,8 +7908,9 @@ beforeAll(async () => {
       }
       if (!turn.length) break;
       await act(async () => turn.forEach(({ one }) => one.click()));
-      // A page behind a press may still be on its way, and how long that takes is the machine's: nobody looks before it is there.
-      for (let i = 0; i < 5 && turn.some(({ box }) => box.textContent!.includes('Opening…')); i++)
+      // A page behind a press, or the answer to it, may still be on its way, and how long that takes is the machine's: nobody looks before it is there, or
+      // the next press would be taken for what this one did.
+      for (let i = 0; i < 5 && (i === 0 || turn.some(({ box }) => box.textContent!.includes('Opening…'))); i++)
         await act(async () => vi.dynamicImportSettled());
       for (const { name, box, said, id, was } of turn)
         // What does nothing here does nothing on the next page either.

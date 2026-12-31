@@ -39,6 +39,11 @@ export function readyOf({ moves, rule }: PaydayPlan): { readonly move: PaydayPla
         (rule?.earnings === 'legacy' && !!rule.earningOwner && rule.earningOwner.toLowerCase() === move.owner?.toLowerCase())),
   };
 }
+/** This week's payday after its yes, and where it is: "On its way to Spending". */
+export interface UnderWay {
+  readonly sum: Dec;
+  readonly words: string;
+}
 /** What lies free in Spending, and what this week's payday brings there. Null: it can't be read. Undefined: there is none. */
 export interface Money {
   readonly inHand: Dec | null | undefined;
@@ -46,8 +51,11 @@ export interface Money {
   readonly fromPayday: Dec | null | undefined;
   /** Dollars that have left and haven't arrived yet. */
   readonly enRoute: Dec;
+  /** The account is frozen: nothing leaves trading, whatever they say yes to. */
+  readonly halted?: boolean;
 }
-export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>): Money {
+const yes = (halted: boolean | undefined): string => (halted ? 'once your account is open and you say yes' : 'once you say yes');
+export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>, halted = false): Money {
   const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
     { move, may } = readyOf(plan),
     out = move && may ? payable(move.amount, trading) : undefined,
@@ -57,15 +65,17 @@ export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trad
     inHand: pocket ? pocket.amount : pocket,
     fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
     enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
+    halted,
   };
 }
-export function comesIn(plan: PaydayPlan, arriving?: Dec | null): Told {
+export function comesIn(plan: PaydayPlan, { fromPayday: arriving, halted }: Partial<Money> = {}, going?: UnderWay): Told {
+  if (going) return { sum: going.sum, words: '', under: [going.words[0]!.toLowerCase() + going.words.slice(1)] };
   const { rule } = plan,
     { move, may } = readyOf(plan);
   if (move && may)
     return arriving
-      ? { sum: arriving, words: '', under: ['once you say yes, after the fee'] }
-      : { sum: move.amount, words: '', under: ['waiting for your yes, its fee included'] };
+      ? { sum: arriving, words: '', under: [`${yes(halted)}, after the fee`] }
+      : { sum: move.amount, words: '', under: [halted ? `${yes(halted)}, its fee included` : 'waiting for your yes, its fee included'] };
   if (move && rule?.earnings !== 'paused')
     return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
   if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };
@@ -100,7 +110,7 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
  * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver({ inHand, fromPayday, enRoute }: Money, bills: readonly DueBill[] | undefined): Told {
+export function leftOver({ inHand, fromPayday, enRoute, halted }: Money, bills: readonly DueBill[] | undefined): Told {
   if (inHand === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
   if (inHand === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
@@ -115,7 +125,7 @@ export function leftOver({ inHand, fromPayday, enRoute }: Money, bills: readonly
       then = fromPayday ? sub(fromPayday, gap) : null,
       who = named(waits);
     if (then !== null && cmp(then, '0') >= 0)
-      return { sum: then, words: '', covers: who, under: [`once you say yes. That covers ${who} too`] };
+      return { sum: then, words: '', covers: who, under: [`${yes(halted)}. That covers ${who} too`] };
     const lacks = { name: 'Still missing', missing: true as const, words: '' };
     if (then !== null) return { ...lacks, sum: sub(gap, fromPayday!), under: [`for ${who}, even with this week’s payday`] };
     if (fromPayday === null) return { ...lacks, sum: gap, under: [`for ${who}, before this week’s payday`] };

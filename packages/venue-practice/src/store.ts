@@ -3,7 +3,7 @@ import { mkdirSync, renameSync, rmSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { dirname } from 'node:path';
 import { backup, DatabaseSync, type StatementSync } from 'node:sqlite';
-import { add, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, min, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   COPIED,
   type AccountWorthThen,
@@ -24,6 +24,7 @@ import type { LentBook } from './books.js';
 import { orderKey } from './change.js';
 import { freeze, thaw } from './codec.js';
 import { KeptLists } from './kept-lists.js';
+import type { Loan, LoanRate } from './loans.js';
 import type { ListedCoin } from './market.js';
 import type { OlderPart, Past, PastMove, PastPoint } from './past.js';
 
@@ -32,6 +33,8 @@ CREATE TABLE IF NOT EXISTS venue (k TEXT PRIMARY KEY, v TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS accounts (no INTEGER PRIMARY KEY, owner TEXT NOT NULL UNIQUE, version INTEGER NOT NULL, state TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, kind TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
 CREATE TABLE IF NOT EXISTS coin_entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, coin TEXT NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
+CREATE TABLE IF NOT EXISTS loans (account INTEGER PRIMARY KEY, owed TEXT NOT NULL, charged TEXT NOT NULL, through INTEGER NOT NULL, pledged TEXT NOT NULL) STRICT;
+CREATE TABLE IF NOT EXISTS loan_entries (account INTEGER NOT NULL, seq INTEGER NOT NULL, ref TEXT NOT NULL, amount TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (account, seq), UNIQUE (account, ref)) STRICT;
 CREATE TABLE IF NOT EXISTS arrivals (account INTEGER NOT NULL, id TEXT NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, id)) STRICT;
 CREATE INDEX IF NOT EXISTS arrivals_id ON arrivals (id);
 CREATE TABLE IF NOT EXISTS withdrawals (account INTEGER NOT NULL, nonce TEXT NOT NULL, pending INTEGER NOT NULL, at INTEGER NOT NULL, body TEXT NOT NULL, PRIMARY KEY (account, nonce)) STRICT;
@@ -68,7 +71,19 @@ CREATE TABLE IF NOT EXISTS builders (builder TEXT PRIMARY KEY, earned TEXT NOT N
 
 export interface Entry {
   readonly kind:
-    'start' | 'grant' | 'fill' | 'funding' | 'covered' | 'forfeit' | 'coin' | 'deposit' | 'withdrawal' | 'returned' | 'copy' | 'own_move';
+    | 'start'
+    | 'grant'
+    | 'fill'
+    | 'funding'
+    | 'covered'
+    | 'forfeit'
+    | 'coin'
+    | 'deposit'
+    | 'withdrawal'
+    | 'returned'
+    | 'copy'
+    | 'own_move'
+    | 'loan';
   /** The business key of this movement. The same key on the same account is refused, so nothing is ever booked twice. */
   readonly ref: string;
   readonly amount: Amount;
@@ -77,6 +92,12 @@ export interface Entry {
 /** What one movement did to a coin. The dollars it cost or brought are an `Entry` under the same key. */
 export interface CoinEntry {
   readonly coin: string;
+  readonly ref: string;
+  readonly amount: Amount;
+}
+
+/** What one movement did to what is owed: borrowed, an hour's interest, paid back, or taken off for coins that were sold. */
+export interface LoanEntry {
   readonly ref: string;
   readonly amount: Amount;
 }
@@ -101,6 +122,7 @@ export interface Change {
   readonly state: AccountState;
   readonly entries: readonly Entry[];
   readonly coinEntries: readonly CoinEntry[];
+  readonly loanEntries: readonly LoanEntry[];
   readonly arrivals: readonly UserVenueArrival[];
   readonly withdrawals: readonly Withdrawn[];
   /** `asked`: the key of the person's own wish. The same wish is done once, however often it is signed. */
@@ -310,6 +332,20 @@ export class PracticeStore {
     return r ? thaw(text(r, 'v')) : [];
   }
 
+  /** What the real exchange asked for a loan when that was last read, so that a restart doesn't forget it. */
+  loanRate(): LoanRate | null {
+    const r = this.row('SELECT v FROM venue WHERE k = ?', 'loan-rate');
+    return r ? thaw(text(r, 'v')) : null;
+  }
+
+  anyOwed(): boolean {
+    return this.row("SELECT 1 AS any FROM loans WHERE owed <> '0' LIMIT 1") !== undefined;
+  }
+
+  keepLoanRate(rate: LoanRate): void {
+    this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'loan-rate', freeze(rate));
+  }
+
   keepLent(all: readonly LentBook[]): void {
     this.run('INSERT INTO venue (k, v) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET v = excluded.v', 'lent', freeze(all));
   }
@@ -353,6 +389,25 @@ export class PracticeStore {
     return revision;
   }
 
+  /** The loan of an account, and none where nothing was ever borrowed. Its entries have to come to what is owed. */
+  private loanOf(no: number, coins: ReadonlyMap<string, Amount>): { readonly loan?: Loan } {
+    const r = this.row('SELECT owed, charged, through, pledged FROM loans WHERE account = ?', no);
+    if (!r) return {};
+    const owed = BigInt(text(r, 'owed'));
+    if (this.owedByEntries(no) !== owed) throw new Error(`practice account ${no} does not add up: its entries and its debt differ`);
+    // A version from before loans may have sold what stood behind this one.
+    const pledged = new Map<string, Amount>();
+    for (const [coin, amount] of thaw<ReadonlyMap<string, Amount>>(text(r, 'pledged'))) {
+      const there = min(amount, coins.get(coin) ?? ZERO);
+      if (there > ZERO) pledged.set(coin, there);
+    }
+    return { loan: { pledged, owed, charged: BigInt(text(r, 'charged')), through: whole(r, 'through') } };
+  }
+
+  private owedByEntries(no: number): Amount {
+    return this.rows('SELECT amount FROM loan_entries WHERE account = ?', no).reduce((sum, r) => add(sum, BigInt(text(r, 'amount'))), ZERO);
+  }
+
   /** Reads every account back and adds its entries up again. One that does not add up stops the venue. */
   load(): AccountState[] {
     const orders = new Map<number, PlacedOrder[]>();
@@ -374,7 +429,8 @@ export class PracticeStore {
     }
     const loaded = this.rows('SELECT no, version, state FROM accounts WHERE owner NOT LIKE ? ORDER BY no', `%${SET_ASIDE}%`).map((r) => {
       const no = whole(r, 'no');
-      const state: AccountState = { ...stateOf(text(r, 'state')), orders: new Map() };
+      const kept = stateOf(text(r, 'state'));
+      const state: AccountState = { ...kept, ...this.loanOf(no, kept.coins), orders: new Map() };
       for (const o of orders.get(no) ?? []) state.orders.set(orderKey(o), o);
       const entries = booked.get(no) ?? ZERO;
       if (entries !== state.booked || moneyIn(state) !== state.booked)
@@ -565,10 +621,11 @@ export class PracticeStore {
   }
 
   /** Whether everything ever written on this account still comes to what it holds. */
-  addsUp({ no, booked, coins }: AccountState): boolean {
+  addsUp({ no, booked, coins, loan }: AccountState): boolean {
     const own = this.rows('SELECT coin, amount FROM coin_entries WHERE account = ?', no);
     return (
       this.bookedBefore(no, Number.MAX_SAFE_INTEGER) === booked &&
+      this.owedByEntries(no) === (loan?.owed ?? ZERO) &&
       sameCoins(coinSums(own.map((r) => ({ coin: text(r, 'coin'), amount: BigInt(text(r, 'amount')) }))), coins)
     );
   }
@@ -579,7 +636,8 @@ export class PracticeStore {
       thaw<PlacedOrder>(text(r, 'body')),
     );
     const body = text(this.row('SELECT state FROM accounts WHERE no = ?', no), 'state');
-    return { ...stateOf(body), orders: new Map(orders.map((o) => [orderKey(o), o])) };
+    const kept = stateOf(body);
+    return { ...kept, ...this.loanOf(no, kept.coins), orders: new Map(orders.map((o) => [orderKey(o), o])) };
   }
 
   /** Every placed order on this account, oldest first, so replay can restore standing stops, targets, and limits at an earlier minute. */
@@ -767,7 +825,8 @@ export class PracticeStore {
   }
 
   private bodyOf(state: AccountState): string {
-    const { orders: _kept, ...rest } = state;
+    // A loan stands in a table of its own. A version of this file from before loans writes the account without it, and then neither loses the other.
+    const { orders: _kept, loan: _loan, ...rest } = state;
     return freeze(rest);
   }
 
@@ -840,6 +899,30 @@ export class PracticeStore {
     if (change.orders.length > 0) this.orderLists.forget(no);
   }
 
+  /** The debt and what stands behind it, with each step that made it. What is written has to come to what the account says. */
+  private writeLoan(
+    no: number,
+    { loan, entries, at }: { readonly loan: Loan; readonly entries: readonly LoanEntry[]; readonly at: number },
+  ): void {
+    const before = this.row('SELECT owed FROM loans WHERE account = ?', no);
+    const added = entries.reduce((sum, e) => add(sum, e.amount), ZERO);
+    if (add(before ? BigInt(text(before, 'owed')) : ZERO, added) !== loan.owed)
+      throw new Error(`practice account ${no} does not add up: the change of its debt was not written`);
+    this.run(
+      `INSERT INTO loans (account, owed, charged, through, pledged) VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT (account) DO UPDATE SET owed = excluded.owed, charged = excluded.charged, through = excluded.through, pledged = excluded.pledged`,
+      no,
+      loan.owed.toString(),
+      loan.charged.toString(),
+      loan.through,
+      freeze(loan.pledged),
+    );
+    if (entries.length === 0) return;
+    let seq = whole(this.row('SELECT COALESCE(MAX(seq), 0) AS seq FROM loan_entries WHERE account = ?', no), 'seq');
+    for (const { ref, amount } of entries)
+      this.run('INSERT INTO loan_entries (account, seq, ref, amount, at) VALUES (?, ?, ?, ?, ?)', no, ++seq, ref, amount.toString(), at);
+  }
+
   /** Inside one transaction, or not at all. */
   private write(change: Change, version: number): WrittenChange {
     const { state } = change;
@@ -883,6 +966,7 @@ export class PracticeStore {
           at,
         );
     }
+    if (state.loan) this.writeLoan(no, { loan: state.loan, entries: change.loanEntries, at });
     for (const a of change.arrivals)
       this.run('INSERT INTO arrivals (account, id, at, body) VALUES (?, ?, ?, ?)', no, a.arrivalId, a.arrivedAt.getTime(), freeze(a));
     for (const { asked, move } of change.ownMoves)

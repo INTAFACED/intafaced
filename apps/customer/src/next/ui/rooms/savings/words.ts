@@ -50,6 +50,7 @@ export function moveNow(one: Move): string {
     case 'sending':
       return 'On its way';
     case 'arrived':
+      return 'Arrived. For a few more minutes the network could still undo it';
     case 'done':
       return when(Date.parse(one.at));
     case 'not_done':
@@ -76,6 +77,21 @@ export function heldSays({ held, plan }: SavingsNow): string | null {
   return held === 'frozen'
     ? 'Your account is frozen, so nothing moves by itself: nothing goes in, and nothing comes back when your wallet runs low. What is inside stays yours and goes on earning. Switch savings off, and it all comes back to your wallet.'
     : 'We can’t check right now whether your account is frozen, so nothing moves by itself until we can.';
+}
+/** What a change of theirs does now. Where something keeps their money inside, nobody reads that it comes back by itself. */
+export function stateSays({ state, savings }: SavingsNow): string | null {
+  switch (state) {
+    case 'starting':
+      return 'Your yes is on its way to the network. The first money goes in right after it.';
+    case 'stopping':
+      if (savings?.why === 'must_sign') return 'It’s off, and nothing goes in any more. What is in it stays yours, and goes on earning.';
+      if (savings?.why === 'lent_out') return 'It’s off. Nothing goes in any more, and what is in it comes back as soon as it is free.';
+      return 'It’s off. Nothing goes in any more, and what is in it comes back by itself.';
+    case 'must_sign':
+      return 'Nothing goes in any more until you say yes again. What is in it stays yours, and goes on earning.';
+    default:
+      return null;
+  }
 }
 const LATE_MS = 60_000;
 /** What goes in by itself, and when. A time that has passed isn't promised again: it says that nothing happened. */

@@ -1,8 +1,34 @@
+import { JetStreamEventBus } from '@intafaced/events';
 import { readSettings } from './env.js';
 import { build } from './server.js';
+import { Teller } from './tell.js';
 
 const settings = readSettings();
-const { server, watch, close } = await build(settings);
-await server.listen({ host: settings.env.HTTP_HOST, port: settings.env.HTTP_PORT });
+const { env } = settings;
+const { app, server, watch, close } = await build(settings);
+let bus: Promise<JetStreamEventBus> | null = null;
+/** Reached only once there is something to tell. A try that failed is made anew. */
+const events = (servers: string) => (): Promise<JetStreamEventBus> =>
+  (bus ??= JetStreamEventBus.connect({
+    servers,
+    producer: env.SERVICE_NAME,
+    streamPrefix: env.NATS_STREAM_PREFIX,
+    ownedStreams: ['money'],
+  }).catch((err: unknown) => {
+    bus = null;
+    throw err;
+  }));
+const teller = env.NATS_URL === undefined ? null : new Teller(app, events(env.NATS_URL));
+await server.listen({ host: env.HTTP_HOST, port: env.HTTP_PORT });
 watch.start();
-for (const signal of ['SIGTERM', 'SIGINT'] as const) process.once(signal, () => void close().then(() => process.exit(0)));
+if (teller) teller.start();
+else app.log.warn('NATS_URL is blank, so nobody is told of their money');
+for (const signal of ['SIGTERM', 'SIGINT'] as const)
+  process.once(
+    signal,
+    () =>
+      void Promise.resolve(teller?.stop())
+        .then(() => bus?.then((one) => one.close()).catch(() => undefined))
+        .then(close)
+        .then(() => process.exit(0)),
+  );

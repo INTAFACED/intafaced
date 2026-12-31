@@ -294,7 +294,8 @@ class Story {
     for (const one of this.agreed) {
       const said = await s.door(one.room).read({ userId: one.userId, wallet: one.wallet, key: one.terms.key });
       const [fate, about] = [this.gone(one), `${one.terms.key}\n${this.story()}`];
-      const late = Number(toSeconds(one.terms.diesAt)) <= s.network.seconds - 60;
+      // Over for good from the second on that nothing can take back, also for one that was given up before.
+      const late = Number(toSeconds(one.terms.diesAt)) <= Math.floor(s.network.final.ms / 1000);
       if (fate === 'used') {
         expect(said?.state, about).toBe('final');
         const id = sure(said?.fact).id;
@@ -304,7 +305,7 @@ class Story {
       else if (late) expect(said?.why, about).toBe('ran_out');
       else if (one.letGo === 'heard') expect(said?.why, about).toBe('let_go');
       else if (one.letGo === 'asked') expect(['taken', 'released'], about).toContain(said?.state);
-      else if (Number(toSeconds(one.terms.diesAt)) > s.network.seconds) expect(['taken', 'later'], about).toContain(said?.state);
+      else expect(['taken', 'later'], about).toContain(said?.state);
     }
     for (const { userId, wallet, given } of this.wallets) {
       const has = s.usdc.units(hexOf(wallet));

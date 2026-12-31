@@ -16,7 +16,7 @@ import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, 
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
 import { behindOf, written } from './cents';
 import { AS_NOW, boughtOf, cameUnseen, dayOf, soldInADay, unexplained } from './coins';
-import { copyStands } from './copied';
+import { COPY_UNREAD, copyStands } from './copied';
 import { haveOf, type Coin, type Have, type Kept, type Seen, type Trading } from './have';
 import { coinsReadAt, landedIn, listed, passages } from './lists';
 import type { Moved } from './moved';
@@ -384,8 +384,10 @@ function seenOf(
   moving: Seen['between'],
 ): Answer<Seen> {
   const { address } = get(owner);
-  const [own, prices] = [trading(get), asAnswer(get(quotes))];
   const copied = copyStands(get);
+  // while nobody knows whose account it is, it isn't counted, and is named. What lies in their other places is theirs all the same
+  const whose = !has(copied) && copied.missing === 'unread' ? ({ missing: 'unread', why: `${COPY_UNREAD}.` } as const) : null;
+  const [own, prices] = [whose ?? trading(get), asAnswer(get(quotes))];
   const till = bank ? intoSpending(get) : null;
   const parts: readonly Answer<unknown>[] = [
     own,
@@ -398,7 +400,6 @@ function seenOf(
   // a total that grows while its parts come in looks like money that arrived
   if (address === null) return has(own) ? LOADING : own;
   if ([copied, ...parts].some((one) => !has(one) && one.missing === 'loading')) return LOADING;
-  if (!has(copied)) return copied;
   const read = parts.flatMap((one) => (has(one) ? [one] : []));
   return {
     value: {
@@ -414,7 +415,7 @@ function seenOf(
       ...(orders ? { orders } : {}),
       between: moving,
       ...pricesOf(prices),
-      copied: copied.value,
+      copied: has(copied) && copied.value,
     },
     at: read.length > 0 ? Math.min(...read.map((one) => one.at)) : Date.now(),
     ...(read.some((one) => one.late) ? { late: true } : {}),

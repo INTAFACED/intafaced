@@ -2,7 +2,7 @@ import { watchSchema, type Watch } from '@intafaced/contracts/alert-watch';
 import { describe, expect, it } from 'vitest';
 import { atClose, atTouch, candlesFor, ofFact, readings, valuesOf, wrongWith, wrongWithWatch } from './judge.js';
 import { columns, STUDIES, studyOf, type Candle } from './studies.js';
-import { conditionWords, frameWords } from './words.js';
+import { conditionWords, frameWords, sideName } from './words.js';
 
 const HOUR = 3_600_000;
 const candle = (i: number, c: number, o = c): Candle => ({
@@ -133,6 +133,39 @@ describe('a condition', () => {
     expect(words({ what: { is: 'fact', fact: 'move' }, way: 'below', than: { is: 'level', value: '-0.05' }, frame: null })).toBe(
       'move in 24 hours below −5%',
     );
+  });
+
+  // Catches: a level that reads as another number than the one somebody typed and the alert is judged on (#21403).
+  it('says a typed level digit for digit', () => {
+    const says = (what: Watch['what'], value: string) =>
+      conditionWords({ what, way: 'above', than: { is: 'level', value }, frame: null, on: 'touch' }).split(' above ')[1];
+    const price = { is: 'price' } as const,
+      fact = (name: 'funding' | 'interest' | 'move') => ({ is: 'fact', fact: name }) as const;
+    for (const [what, value, words] of [
+      [price, '1999.99', '1,999.99'],
+      [price, '1703.45', '1,703.45'],
+      [price, '49999.95', '49,999.95'],
+      [price, '3000', '3,000'],
+      [price, '1234567.000001', '1,234,567.000001'],
+      [price, '0.00001234567', '0.00001234567'],
+      [price, '12345678901234567.123456789012345678', '12,345,678,901,234,567.123456789012345678'],
+      [rsiBelow('30').what, '-30.125', '−30.125'],
+      [rsiBelow('30').what, '-0.0', '0'],
+      [fact('interest'), '1234567890', '$1,234,567,890'],
+      [fact('interest'), '1250000000', '$1.25B'],
+      [fact('interest'), '999999999', '$999,999,999'],
+      [fact('interest'), '250000000', '$250M'],
+      [fact('interest'), '1500', '$1.5K'],
+      [fact('interest'), '999.5', '$999.5'],
+      [fact('interest'), '1000000000.01', '$1,000,000,000.01'],
+      [fact('funding'), '0.000123456789', '0.0123456789% an hour'],
+      [fact('funding'), '-0.000125', '−0.0125% an hour'],
+      [fact('move'), '0.1234567', '12.34567%'],
+      [fact('move'), '10', '1,000%'],
+      [fact('move'), '0', '0%'],
+    ] as const)
+      expect([value, says(what, value)]).toEqual([value, words]);
+    expect(sideName({ is: 'level', value: '1999.99' })).toBe('1,999.99');
   });
 
   // Catches: a condition that could never ring, or that compares what can't be compared.

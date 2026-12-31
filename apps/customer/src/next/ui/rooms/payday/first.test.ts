@@ -80,7 +80,7 @@ it('counts a payday that covers the bill, after its fee, and says that it needs 
   expect(told.name).toBeUndefined();
   expect(figureOf(told)).toBe('$169.75');
   expect(said(told)).toBe('once you say yes. That covers Studio too');
-  expect(figureOf(comesIn(friday, money.fromPayday))).toBe('$421.85');
+  expect(figureOf(comesIn(friday, money))).toBe('$421.85');
   const line = { is: 'known' as const, at: 0, value: friday };
   expect(paydayLine(line, Date.parse('2027-01-01T00:00:00Z'), told)).toBe('Covers Studio, once you say yes');
 });
@@ -104,4 +104,13 @@ it('names what is on its way once it was sent, and doesn’t count it yet', () =
   const told = leftOver(lies('647.90', { enRoute: '421.85' }), studio);
   expect(told).toMatchObject({ name: 'Still missing', sum: '252.1' });
   expect(said(told)).toContain('$421.85 is on its way');
+});
+
+it('promises no payday while the account is frozen', () => {
+  const ready = plan({ rule, moves: [week] });
+  for (const told of [
+    comesIn(ready, { halted: true }),
+    leftOver(lies('700', { fromPayday: '300', halted: true }), [bill('waiting', '900')]),
+  ])
+    expect(said(told)).toContain('once your account is open and you say yes');
 });

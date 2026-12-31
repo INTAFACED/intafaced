@@ -6,7 +6,7 @@ import type { Refused } from '../../../plug.ts';
 import type { SavingsNow, SavingsPart, TryOut } from '../../../plug/rooms/savings.ts';
 import { cash, when } from '../../columns/kit.tsx';
 import { brief, canUse, Sum, useOne } from '../family.tsx';
-import { earned, firstMove, heldSays, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, reach } from './words.ts';
+import { earned, firstMove, heldSays, lossSays, moveNow, moveSays, nextSays, paidBy, rateSays, stateSays, reach } from './words.ts';
 import './savings.css';
 
 export function useSavings(engine: SavingsPart) {
@@ -55,7 +55,7 @@ export function There({ is, now, old }: { is: Savings; now: SavingsNow; old: num
   return (
     <div className="sv-there">
       <h2>In savings</h2>
-      <Sum>{s ? cash(round(s.worth, 2, 'half-up')) : '–'}</Sum>
+      <Sum>{s ? cash(round(s.worth, 2, 'floor')) : '–'}</Sum>
       <p className={says.warn ? 'rk-warn' : 'rk-note'}>{says.line}</p>
       <dl>
         <div>
@@ -129,7 +129,7 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
       {on ? null : <p className="rk-note">At most {brief(now.offers.most)} goes in. We pay the network’s fees.</p>}
       <div className="sv-do">
         {changed ? (
-          <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held === 'frozen'}>
+          <button type="submit" className="press" disabled={!fits || busy || now.asOf === null || now.held !== null}>
             {is.busy === 'on' ? 'Switching…' : now.state === 'must_sign' ? 'Switch it on again' : on ? 'Change it' : 'Switch on'}
           </button>
         ) : null}
@@ -142,17 +142,14 @@ export function Level({ is, engine, now }: { is: Savings; engine: SavingsPart; n
     </form>
   );
 }
-const STATE: Readonly<Partial<Record<SavingsNow['state'], string>>> = {
-  starting: 'Your yes is on its way to the network. The first money goes in right after it.',
-  stopping: 'It’s off. Nothing goes in any more, and what is in it comes back by itself.',
-  must_sign: 'Nothing goes in any more until you say yes again. What is in it stays yours, and goes on earning.',
-};
-export const State = ({ now }: { now: SavingsNow }): JSX.Element | null =>
-  STATE[now.state] ? (
+export const State = ({ now }: { now: SavingsNow }): JSX.Element | null => {
+  const says = stateSays(now);
+  return says ? (
     <p className="sv-state" role="status">
-      {STATE[now.state]}
+      {says}
     </p>
   ) : null;
+};
 
 export function Moves({ now }: { now: SavingsNow }): JSX.Element {
   if (!now.moves.length) return <p className="rk-note sv-none">Each time money goes in or comes back, it stands here with its time.</p>;

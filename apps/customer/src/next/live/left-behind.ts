@@ -62,8 +62,13 @@ const NOBODYS: ReadonlySet<string> = new Set(['visitor', 'around', 'film', 'size
  * files are here) is nobody's either.
  */
 const KEY = /^intafaced\.next\.([^.:]+)(?::[^.]*)?\.(.+)$/;
-/** Written the other way round, before there was one way: where their protected money lies, what their ideas trade in, and where their orders wait. */
-const OTHER = /^if\.next\.(protected-at|ideas-at|orders-at)\.(.+)$/;
+/** Written the other way round, before there was one way: where some of their money lies (`money/place-memory.ts`). */
+const OTHER = /^if\.next\.([a-z]+-at)\.(.+)$/;
+/**
+ * Of these a yes stays, without a name, address or amount: something lay there. While its service is away, nothing else tells whoever comes back that their
+ * total is without it. Of the others nothing stays: a read of them that fails says so to everybody.
+ */
+const LEAVES_A_YES: ReadonlySet<string> = new Set(['orders-at', 'savings-at']);
 
 /** What the box finds by itself: a market, a room, something to do. Never a typed line, an address or somebody's name behind an @. */
 const isPlainId = (id: string): boolean => !/^more:|0x[0-9a-f]{4}|[@$]|\s\S*\d|\d{6}/i.test(id);
@@ -143,6 +148,19 @@ function sweepMoves(): void {
   if (next < Infinity) later = setTimeout(() => sweep(null), Math.min(next - now, NEEDED_MS));
 }
 
+/** Something lay there: a yes, and no word where. Nothing did, or nobody can read it: nothing stays. */
+function onlyYes(key: string): void {
+  let was: unknown = null;
+  try {
+    was = JSON.parse(localStorage.getItem(key) ?? 'null');
+  } catch {
+    // It goes.
+  }
+  if (was === true) return;
+  if (Array.isArray(was) && was.length > 0) localStorage.setItem(key, 'true');
+  else localStorage.removeItem(key);
+}
+
 /** Their own words are names in the list of when what changed, and not all of them stay (`ownWords`). */
 function withoutWords(key: string): void {
   const all = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>,
@@ -167,6 +185,7 @@ export function sweep(who: string | null): void {
       if (!whose || !name || whose === who || NOBODYS.has(whose)) continue;
       if (name === 'command') trim(key);
       else if (name === 'setup') withoutWords(key);
+      else if (other && LEAVES_A_YES.has(other)) onlyYes(key);
       else if (!stays(name)) localStorage.removeItem(key);
     }
     // A box that lay open wrote its line down as a visitor's when its person signed out.

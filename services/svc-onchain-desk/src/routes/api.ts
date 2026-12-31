@@ -13,6 +13,7 @@ import { outcomeOf } from '../domain/outcomes.js';
 import { linkedOf, ownOrder, ownWallet, prove, startProof } from '../domain/owners.js';
 import { actingOf, endActing } from '../domain/acting.js';
 import { setApprovals, draftRepeat, draftStop, readWallet, stopPlan, withdraw } from '../domain/plans.js';
+import { tradesOf } from '../domain/trades.js';
 import { Refusal } from '../errors.js';
 import { must } from '../must.js';
 import { within } from '../within.js';
@@ -33,6 +34,7 @@ const READS: readonly ProcedureRecord[] = [
   calls.DESK_READ,
   calls.WALLETS_LIST,
   calls.WALLET_READ,
+  calls.WALLET_TRADES,
   calls.ACTING_READ,
   calls.ACTING_END,
   calls.ORDER_READ,
@@ -153,4 +155,5 @@ export function registerApi(
   serve(calls.ORDER_BEGIN, async ({ who, params, input }) => begin(app, await ownWallet(app, who.id, params('wallet')), input));
   serve(calls.ORDER_PUT_AWAY, async ({ who, params }) => away(app, await ownWallet(app, who.id, params('wallet')), params('id')));
   serve(calls.WALLET_READ, async ({ who, params }) => readWallet(app, await ownWallet(app, who.id, params('wallet'))));
+  serve(calls.WALLET_TRADES, async ({ who, params }) => tradesOf(app, await ownWallet(app, who.id, params('wallet'))));
 }

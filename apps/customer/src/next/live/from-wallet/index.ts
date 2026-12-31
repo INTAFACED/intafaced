@@ -57,6 +57,7 @@ import type {
   WalletProblem,
   WalletReviewed,
   WalletState,
+  WalletTrades,
 } from '../../plug/from-wallet';
 import type { Node, Paid } from '../moves/sending/send';
 import type { Reading } from '../services';
@@ -81,6 +82,7 @@ import {
   sorted,
   TAKES_BACK,
   tokenOf,
+  tradesOf,
   coinOf,
 } from './items';
 import { agrees, lowering, ofUnits, permitsIn, refusedSteps, unitsOf } from './steps';
@@ -345,7 +347,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   // ---- what there is
   const deskKey = (user: string): string => `next-from-wallet:${user}`,
     linkedKey = (user: string): string => `next-from-wallet-mine:${user}`,
-    viewKey = (user: string, wallet: string): string => `next-from-wallet-view:${user} ${wallet}`;
+    viewKey = (user: string, wallet: string): string => `next-from-wallet-view:${user} ${wallet}`,
+    tradesKey = (user: string, wallet: string): string => `next-from-wallet-trades:${user} ${wallet}`;
   const deskOf = (user: string) =>
     deps.read(deskKey(user), (signal) => call(deskSchemas.desk, 'GET', '/v1/desk', undefined, signal), DESK_MS, AWAY_MS);
   const linkedOf = (user: string) =>
@@ -389,7 +392,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   });
   const again = (): void => {
     const [user, at] = [userId.read(), address.read()];
-    if (user !== null && at !== null) deps.again(viewKey(user, at));
+    if (user !== null && at !== null) deps.again(viewKey(user, at), tradesKey(user, at));
   };
 
   // ---- what was confirmed and stands in no list yet
@@ -577,6 +580,19 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     });
   const permits = fromView<Permit>(permitsOf),
     aside = fromView<Put>(asideOf);
+  const trades = live(whose, (get): Answer<WalletTrades> => {
+    const [user, at, d, m] = [get(userId), get(address), desk(get), mine(get)];
+    if (!has(d)) return d;
+    if (!has(m)) return m;
+    if (user === null || at === null || m.value.is !== 'ready') return { value: { list: [], more: false }, at: Date.now() };
+    const read = deps.read(
+      tradesKey(user, at),
+      (signal) => call(deskSchemas.trades, 'GET', `/v1/wallets/${at}/trades`, undefined, signal),
+      VIEW_MS,
+      AWAY_MS,
+    );
+    return map(answer(get(read)), (said) => tradesOf(d.value, said));
+  });
   /** They stay as the orders do while the wallet can't be read: a stop that sells nothing must not stand there without the words that say so. */
   const warns = live(whose, (get): Answer<readonly string[]> => {
     const [d, m] = [desk(get), mine(get)];
@@ -2054,5 +2070,25 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return !g.ok ? refusalOf(g) : g.data.given ? { ok: true } : no('next.given', 'You got it today already.');
   }
 
-  return { here, now, items, permits, aside, prove, gift, look, quote, review, send, act, allow, raise, cut, bringBack, wayHome, endAll };
+  return {
+    here,
+    now,
+    items,
+    permits,
+    aside,
+    trades,
+    prove,
+    gift,
+    look,
+    quote,
+    review,
+    send,
+    act,
+    allow,
+    raise,
+    cut,
+    bringBack,
+    wayHome,
+    endAll,
+  };
 }

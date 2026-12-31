@@ -17,6 +17,7 @@ import type { Around } from '../risk/dangers';
 import { reading } from '../risk/own';
 import { lookAt, walkOf } from '../risk/walk';
 import { derive, has, type Get, type Pace, type Store } from '../store';
+import { followed } from './follows';
 
 export interface SpendDeps {
   /** Who is signed in with an account of their own that can be traded from here. Null: a visitor, or somebody who looks at another account. */
@@ -145,13 +146,18 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
     ...(saved === undefined ? {} : { savings: saved }),
     ...(wallet ? { wallet: own === null ? null : { balance: own, promised: left === null || left > own ? ZERO : own - left } } : {}),
   });
+  // Up to so much of it goes to others before the limit for 24 hours says no: of Spending alone, or of everything together.
+  const room = dec(spending?.day?.left),
+    out = room === null || now === null ? null : spending?.day?.everything ? now - room : (card ?? ZERO) - room;
+  const today = now !== null && out !== null && out >= CENT ? written(now - out) : null;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   return now === null
     ? null
     : {
         now: written(now),
-        atShop: spending && card !== null ? written(card) : null,
+        ...(today === null ? {} : { today }),
+        atShop: spending && card !== null ? written(room === null ? card : least(card, room)) : null,
         stillComing: written(stillComing),
         ...(own !== null && left !== null && promised > ZERO ? { promised: str(promised) } : {}),
         ...(beside >= CENT ? { elsewhere: written(beside) } : {}),
@@ -233,17 +239,27 @@ export function createSpend({
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
   }, pace);
+  const now = derive((get): Known<SpendNow | null> => {
+    if (get(mine) === null) return NOBODY;
+    const all = get(have);
+    if (!('value' in all)) return all;
+    if (all.value.copied) return NOBODY;
+    const [paying, signing] = [get(pay), signs !== undefined && valueOf(get(signs)) === true];
+    // The wallet alone would be said for a moment with what is promised in it.
+    if (signing && paying.is === 'loading') return { is: 'loading' };
+    const value = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
+    return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
+  });
+  const keysOf =
+    (...names: string[]) =>
+    (): readonly string[] => {
+      const user = mine.read();
+      return user === null ? [] : names.map((name) => `next-${name}:${user}`);
+    };
   return {
-    now: derive((get): Known<SpendNow | null> => {
-      if (get(mine) === null) return NOBODY;
-      const all = get(have);
-      if (!('value' in all)) return all;
-      if (all.value.copied) return NOBODY;
-      const [paying, signing] = [get(pay), signs !== undefined && valueOf(get(signs)) === true];
-      // The wallet alone would be said for a moment with what is promised in it.
-      if (signing && paying.is === 'loading') return { is: 'loading' };
-      const value = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
-      return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
+    now: followed(now, keysOf('money-partner-holds', 'money-spaces', 'people-pay'), {
+      part: (one) => ('value' in one ? (one.value?.parts.find(({ pocket }) => pocket === 'spending')?.amount ?? null) : null),
+      tells: keysOf('money-pay-yourself'),
     }),
     trading,
     behind(out) {

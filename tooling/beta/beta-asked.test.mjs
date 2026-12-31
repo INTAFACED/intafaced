@@ -17,6 +17,11 @@ test('what is kept of a request has no amount, address or long secret in it', ()
   assert.equal(kept('write to ann@example.com'), 'write to (address)');
   assert.equal(kept('import abcdefghijklmnopqrstuvwx'), 'import (address)');
   assert.equal(kept('one two three four five six seven eight nine ten eleven twelve'), null);
+  assert.equal(kept('recovery code abcd-efgh'), 'recovery code (taken out)');
+  assert.equal(kept('password Sunflower'), 'password (taken out)');
+  assert.equal(kept('reset password'), 'reset password');
+  assert.equal(kept('change my password please'), 'change my password please');
+  assert.equal(kept('one-two-three-four-five-six-seven-eight-nine-ten-eleven-twelve'), null);
   for (const none of ['', '123', '0x52908400098527886E0F7030069857D2E4169EE7', 7, null, 'x'.repeat(900)]) assert.equal(kept(none), null);
   assert.equal(askedEvent('not json'), null);
 });

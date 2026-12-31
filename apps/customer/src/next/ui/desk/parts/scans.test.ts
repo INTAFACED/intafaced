@@ -10,7 +10,7 @@ import { Store } from '../boxes/store';
 import { Engine, Shell } from '../core';
 import { Scanner } from './Scanner';
 import { scanCharts, scanSample } from './scan-matches';
-import { closedHours, HOUR, rowsOf } from './scanner-rules';
+import { closedHours, HOUR, rowsOf, type Rsis } from './scanner-rules';
 import {
   BTC_LEADERS,
   matching,
@@ -21,6 +21,7 @@ import {
   scansOf,
   settled,
   showScan,
+  sourceHours,
   STARTS,
   useScans,
   withScan,
@@ -336,6 +337,28 @@ test('closed-hour conditions share source times and never bridge missing history
   expect(matchOf({ ...row, rsi: 39, btc4h: 0 }, BTC_LEADERS.when)).toBe('no');
   expect(matchOf({ ...row, rsi: 39, btc4h: 0.1, volumeChange: 0 }, BTC_LEADERS.when)).toBe('no');
   expect(reasonWords({ ...row, rsi: 39, btc4h: 0.1 }, BTC_LEADERS.when, 4)).toMatch(/closes .*–.*vs .*–/);
+});
+
+// Catches: a scan finding a market by a day's RSI while its chart shows the week's, and last hour's number taken for this one's.
+test('the RSI our service worked out goes before one from a single day, and only for the hour that closed last', () => {
+  const day = bars(2);
+  const rsiWith = (rsis?: Rsis) =>
+    rowsOf({
+      markets: [market('A-PERP')],
+      quotes: { 'A-PERP': quote() },
+      days: { 'A-PERP': day },
+      rsis,
+      now: T0,
+      span: 4,
+      since: () => null,
+    })[0]!;
+  const told = (closedAt: number) => rsiWith({ 'A-PERP': { closedAt: new Date(closedAt).toISOString(), rsi: 28.5 } });
+  expect(rsiWith().rsi).toBe(closedHours(day, T0)!.rsi);
+  expect(rsiWith().rsi).not.toBeNull();
+  expect(told(top).rsi).toBe(28.5);
+  expect(sourceHours(told(top), 'rsi')).toMatch(/^a week of closes to /);
+  expect(told(top - HOUR).rsi).toBeNull();
+  expect(rsiWith({}).rsi).toBeNull();
 });
 
 test('reopening a scan ranks every match but only previews and opens the first three independent charts', () => {

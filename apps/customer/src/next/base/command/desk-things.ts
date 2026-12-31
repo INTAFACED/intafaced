@@ -7,9 +7,9 @@ import { tradersWords } from './traders-words.ts';
 const THINGS: readonly RegExp[] = [
   // Scans
   /^(?:the )?(?:highest|lowest|negative|positive|extreme|top|most) (?:funding(?: rates?)?|volume|open interest|oi|traded(?: coins)?|volatil\w+)(?: coins)?$/,
-  /^(?:oi|open interest) (?:increase|rising|up|growth|spike)$|^(?:volume|vol) (?:spikes?|surge)$/,
+  /^(?:oi|open interest) (?:increase|rising|up|growth|spike|decrease|falling|down|drop)$|^(?:rising|increasing|growing|falling|decreasing|dropping) (?:oi|open interest)$|^(?:volume|vol) (?:spikes?|surge)$/,
   /^(?:over(?:sold|bought)|break(?:outs?|downs?)|squeezes?)(?: (?:coins|markets|now))?$|^(?:out|under)performing \w+$/,
-  /^rsi (?:\d+ )?(?:below|above|under|over) \d+$|^(?:scanner|screener|scans?|large trades)$/,
+  /^rsi (?:\d+ )?(?:below|above|under|over) \d+$|^(?:scanner|screener|scans?|large trades|trade flow|chart focus)$/,
   // The chart
   /^(?:(?:add|show|hide|remove|put|clear|plot|turn (?:on|off))(?: (?:an?|the|my|all))? )?(?:(?:rsi|ema|sma|ma|wma|macd|vwap|atr|adx|cci|obv|ichimoku|bollinger(?: bands?)?|supertrend|stoch(?:astics?|rsi)?|moving averages?|(?:volume|market) profile|volume by price|indicators?|studies)(?: \d+)*|\d+ (?:ema|sma|ma))(?: (?:on|to) .+)?$/,
   /^(?:draw .+|trend ?lines?|fib(?:onacci)?(?: retracement)?|(?:log|linear|logarithmic) scale|heikin ?ashi|candles)$/,
@@ -20,6 +20,11 @@ const THINGS: readonly RegExp[] = [
   /^(?:save|reset|load|lock|new|change|rename|share)(?: (?:my|the|this|an?))? (?:layout|desk|workspace|template|indicators?(?: as .+)?)$|^(?:my )?layouts?$/,
   /^(?:hotkeys?|(?:keyboard )?shortcuts?|key ?binds?|(?:bigger|smaller|larger) (?:text|font|letters)|(?:text|font) size)$/,
 ];
+/** The trades they made elsewhere, read from a public address: a window of the desk, and a pane of Activity on the phone. */
+export const asksRealTrades = (text: string): boolean =>
+  /^(?:(?:show|see|open|read|find)(?: me)? )?(?:(?:all )?(?:of )?my )?(?:real|past) trades$|^what did i really (?:make|lose|earn)$|^import my (?:real )?trades$|^connect my (?:real )?address$/i.test(
+    text.trim().replace(/[?!.]+$/, ''),
+  );
 export function onDesk(text: string): boolean {
   const t = tradersWords(text)
     .trim()

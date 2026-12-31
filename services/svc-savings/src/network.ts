@@ -25,6 +25,7 @@ import {
   type Address,
   type Hex,
   type PublicClient,
+  type TransactionReceipt,
 } from 'viem';
 import type { TypedData } from '@intafaced/savings-pool';
 import type { Settings } from './env.js';
@@ -37,6 +38,7 @@ const TOKEN_ABI = parseAbi([
   'function DOMAIN_SEPARATOR() view returns (bytes32)',
   'function nonces(address owner) view returns (uint256)',
   'function allowance(address owner, address spender) view returns (uint256)',
+  'function balanceOf(address owner) view returns (uint256)',
 ]);
 /** One block. Everything that is asked "at" it is asked by its hash, so two answers can't be of two branches. */
 export interface Block {
@@ -165,6 +167,7 @@ export class Network {
     const [newest, final] = await Promise.all([this.block({ blockTag: 'latest' }), this.block({ blockTag: 'finalized' })]);
     return { newest, final };
   }
+  readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
   readonly blockAt = (number: bigint): Promise<Block> => this.block({ blockNumber: number });
 
   async position(pool: Address, who: Address, at: Pick<Block, 'hash'>): Promise<Position> {
@@ -187,6 +190,16 @@ export class Network {
     ]);
     return { has, lent, rate };
   }
+  /** The dollars that lie in their wallet. */
+  has = (who: Address, at: Pick<Block, 'hash'>): Promise<bigint> =>
+    this.client.readContract({
+      address: this.at.token,
+      abi: TOKEN_ABI,
+      functionName: 'balanceOf',
+      args: [who],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
   /** Our contract may take dollars out of their wallet, as their plan says. */
   mayTake = async (who: Address, at: Pick<Block, 'hash'>): Promise<boolean> =>
     (await this.client.readContract({
@@ -267,7 +280,13 @@ export class Network {
     return all;
   }
   /** What left a wallet in these blocks, and not into our contract. */
-  async spent(who: Address, range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<bigint> {
+  spent = async (who: Address, range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<bigint> =>
+    (await this.payments(who, range)).reduce((sum, one) => sum + one.units, 0n);
+  /** The same, one by one. */
+  async payments(
+    who: Address,
+    range: { readonly fromBlock: bigint; readonly toBlock: bigint },
+  ): Promise<readonly { readonly units: bigint; readonly block: bigint }[]> {
     const logs = await this.client.getContractEvents({
       address: this.at.token,
       abi: TOKEN_ABI,
@@ -276,13 +295,21 @@ export class Network {
       strict: true,
       ...range,
     });
-    return logs.filter((log) => lowerHex(log.args.to) !== this.savings).reduce((sum, log) => sum + log.args.value, 0n);
+    return logs.filter((log) => lowerHex(log.args.to) !== this.savings).map((log) => ({ units: log.args.value, block: log.blockNumber }));
+  }
+  /** Whether a transaction is in a block and changed nothing there. One that the network doesn't know hasn't. */
+  async failed(tx: Hex): Promise<boolean> {
+    return (await this.receipt(tx))?.status === 'reverted';
   }
   /** What the network took for a transaction. Null: it doesn't know it. */
   async fee(tx: Hex): Promise<bigint | null> {
+    const receipt = await this.receipt(tx);
+    return receipt === null ? null : receipt.gasUsed * receipt.effectiveGasPrice;
+  }
+  /** Of the block that a transaction is in. Null: it is in none. */
+  async receipt(tx: Hex): Promise<TransactionReceipt | null> {
     try {
-      const receipt = await this.client.getTransactionReceipt({ hash: tx });
-      return receipt.gasUsed * receipt.effectiveGasPrice;
+      return await this.client.getTransactionReceipt({ hash: tx });
     } catch (err) {
       if (/could not be found/i.test(messageOf(err))) return null;
       throw err;

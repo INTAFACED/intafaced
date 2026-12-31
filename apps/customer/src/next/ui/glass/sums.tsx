@@ -12,7 +12,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug, Preview } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
 import { costs, gets, makes } from '../columns/cents.ts';
-import { cash, many, marketsBy, plain, priced, tone, useMarket, usePlug } from '../columns/kit.tsx';
+import { cash, many, marketsBy, plain, priced, tone, useDraftMarket, useMarket, usePlug } from '../columns/kit.tsx';
 import { arrives } from '../columns/sure.tsx';
 import { feeAhead } from '../columns/outcome.ts';
 import { baseOf, known, type Page } from '../columns/trail.ts';
@@ -82,15 +82,17 @@ export const Makes = ({ of, bare }: { of: Dec | null; bare: Dec | null | undefin
 export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   const plug = usePlug(),
     market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market ?? undefined);
-  const quote = useLive(plug.quote(market ?? '')),
+    about = useDraftMarket(draft),
+    m = useMarket(about);
+  const quote = useLive(plug.quote(about ?? '')),
     account = useLive(plug.account),
     positions = useLive(plug.positions),
     holdings = useLive(plug.holdings),
     v = plug.preview(draft),
     trouble = v.problems.find((p) => p.weight === 'stops') ?? v.problems[0],
-    b = market ? baseOf(plug, market) : '',
+    b = about ? baseOf(plug, about) : '',
     what = draft.do,
+    /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -116,10 +118,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
         {v.price && what !== 'protect' ? (
-          <Pair
-            name={'kind' in draft && draft.kind === 'limit' ? 'Your price' : 'Price now'}
-            dated={'kind' in draft && draft.kind === 'limit' ? undefined : market}
-          >
+          <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
             {priced(m, v.price)}
           </Pair>
         ) : null}
@@ -151,7 +150,17 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
             {makes(stop.whole)}
           </Pair>
         ) : null}
-        {target.at ? (
+        {/* Each part by itself: what all of them bring is no figure of the nearest one. */}
+        {v.targets?.map((one) => (
+          <Pair
+            key={one.at}
+            name={`${many(one.size, 5)} ${b} at target ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}
+            t={tone(one.makes)}
+          >
+            <Makes of={one.makes} bare={undefined} />
+          </Pair>
+        ))}
+        {target.at && !v.targets ? (
           <Pair
             name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}

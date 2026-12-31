@@ -1,6 +1,7 @@
 /* One page for a whole morning. It stands in a window of the desk, and on Home and the phone in their own: colours and letters come from there. */
 .mornings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 12px;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -113,6 +114,14 @@
     display: grid;
     gap: 6px;
   }
+}
+/* On a low screen the lines scroll behind it: the press and what it does stay in sight. */
+.window .mornings .m-end {
+  position: sticky;
+  bottom: -20px;
+  margin-block-end: -20px;
+  padding-block: 10px 20px;
+  background: var(--panel);
 }
 :is(.glass, .ph) .mornings {
   padding: 0 22px 22px;

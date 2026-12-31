@@ -108,3 +108,10 @@ test('a line that can’t say what arrived names no arrival', () => {
   expect(swapped(plug(true), without)).toBeNull();
   expect(told([took('a', '0xa', 'sell', '2.87', '68.717', ['', '0', 'USDC'])]).lines[0]).not.toHaveProperty('arrives');
 });
+
+// Catches: "$14.00 → 0.00846346200534110…" on a phone, where the 18 digits of a trade on a network pushed the coin's name off the line.
+test('a long amount leaves room for its coin on the line, and its page has every digit', () => {
+  const { plug, lines } = told([took('a', '0xa', 'buy', '1', '14', ['0', '0', 'USDC'])]),
+    long = { ...lines[0]!, arrives: { amount: '0.008463462005341103', asset: 'HYPE' } };
+  expect(swapped(plug(true), long)).toBe('$14.00 → 0.00846346… HYPE');
+});

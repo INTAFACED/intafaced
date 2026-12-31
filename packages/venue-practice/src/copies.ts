@@ -33,6 +33,8 @@ export interface Standing {
   readonly traded: boolean;
   /** Dollars are on their way to it or from it. */
   readonly moving: boolean;
+  /** Something borrowed isn't paid back. */
+  readonly owes: boolean;
   readonly copy: AccountCopyMade | null;
   /** The account that comes back when that copy is taken back. */
   readonly before: number | null;
@@ -346,9 +348,10 @@ export class AccountCopies {
 
   /** Takes the copy back. What was read is forgotten with it, so that no late call copies it again. */
   undo(owner: string, { stands, evenTraded }: AccountCopyUndo, coming = false): UserVenueAccountCopy {
-    const { no, traded, moving, before } = this.deps.standing(owner);
+    const { no, traded, moving, owes, before } = this.deps.standing(owner);
     if (String(no) !== stands || before === null) return this.view(owner);
     if (traded && !evenTraded) return this.view(owner, 'has_traded');
+    if (owes) return this.view(owner, 'still_owed');
     if (coming || moving) return this.view(owner, 'money_on_its_way');
     this.jobs.delete(owner);
     this.deps.undo(no, before);
@@ -372,7 +375,14 @@ export class AccountCopies {
   private take(job: Job, over: string | null, coming: boolean): void {
     const standing = this.deps.standing(job.owner);
     if (!job.source || standing.copy?.reading === job.id) return;
-    job.refused = standing.traded && over !== String(standing.no) ? 'has_traded' : coming || standing.moving ? 'money_on_its_way' : null;
+    job.refused =
+      standing.traded && over !== String(standing.no)
+        ? 'has_traded'
+        : standing.owes
+          ? 'still_owed'
+          : coming || standing.moving
+            ? 'money_on_its_way'
+            : null;
     if (!job.refused) {
       this.deps.take(standing, job.source, job.id);
       this.keepChart(job);

@@ -443,7 +443,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
       {r && tooLittle(r) ? <p className="m-warn">{tooLittle(r)}</p> : null}
       {r?.runs?.map((x) => (
         <p key={x.id} className="m-warn">
-          {runsSay(x)}
+          {runsSay(x, r.id)}
         </p>
       ))}
       {r && r.asks > 1 ? <p className="m-note">Your wallet asks {r.asks} times, once for each payment.</p> : null}
@@ -637,6 +637,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
       {needsMe(x) || x.may.includes('finish') ? (
         <Main off={false} press={() => open('go', { k: 'surepay', draft: { do: 'answer', item: x.id } }, true)}>
           Pay {short(x.amount)}
+          {x.heldBack ? ' now' : ''}
         </Main>
       ) : null}
     </div>

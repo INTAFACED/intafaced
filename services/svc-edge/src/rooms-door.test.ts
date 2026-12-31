@@ -57,6 +57,20 @@ describe('which rooms run', () => {
     expect(await rooms()).toEqual([{ name: 'follow' }]);
   });
 
+  // Catches: somebody's money in a room that is down, and an app that takes it for a room that was never here.
+  it('names what belongs here and doesn’t answer, and nothing that isn’t set up', async () => {
+    const [ready, not] = [await room(200), await room(503)];
+    const url: Record<string, string> = { LAB_URL: ready.url, SAVINGS_URL: not.url };
+    const killed = new Set<string>();
+    const app = Fastify();
+    ends.push(() => app.close());
+    registerRoomsDoor(app, { pages: [], envLookup: (name) => url[name], appEnv: 'prod', isKilled: (module) => killed.has(module) });
+    const said = async () => (await app.inject('/api/rooms')).json<unknown>();
+    expect(await said()).toEqual({ rooms: [{ name: 'lab' }], away: ['savings'] });
+    killed.add('lab');
+    expect(await said()).toEqual({ rooms: [], away: ['lab', 'savings'] });
+  });
+
   // Catches: every open app of every person asking every room.
   it('asks a room once, however many people look at the same time', async () => {
     const one = await room(200);

@@ -4,6 +4,8 @@
  */
 export interface PlaceMemory {
   last(user: string): readonly string[] | null;
+  /** Whether something lay there when this browser last knew. After a sign-out that is all it still knows of some places (`left-behind.ts`). */
+  had(user: string): boolean;
   keep(user: string, all: readonly string[]): void;
   /** What was known isn't so any more, and nobody knows yet what is. */
   forget(user: string): void;
@@ -11,18 +13,22 @@ export interface PlaceMemory {
 export function createPlaceMemory(name: string): PlaceMemory {
   const known = new Map<string, readonly string[]>();
   const nameOf = (user: string): string => `if.next.${name}.${user}`;
-  function last(user: string): readonly string[] | null {
-    const said = known.get(user);
-    if (said) return said;
+  function inBrowser(user: string): unknown {
     try {
-      const all: unknown = JSON.parse(localStorage.getItem(nameOf(user)) ?? 'null');
-      return Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : null;
+      return JSON.parse(localStorage.getItem(nameOf(user)) ?? 'null');
     } catch {
       return null;
     }
   }
+  function last(user: string): readonly string[] | null {
+    const said = known.get(user);
+    if (said) return said;
+    const all = inBrowser(user);
+    return Array.isArray(all) ? all.filter((one): one is string => typeof one === 'string') : null;
+  }
   return {
     last,
+    had: (user) => (last(user)?.length ?? 0) > 0 || (!known.has(user) && inBrowser(user) === true),
     keep(user, all) {
       if (last(user)?.join() === all.join()) return;
       known.set(user, all);

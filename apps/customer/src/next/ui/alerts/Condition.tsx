@@ -143,7 +143,8 @@ function Then({ act, look, order }: { act: string; look: WaitLook | null; order:
   const says = useRef<HTMLParagraphElement>(null),
     words = look?.ask ? look.act : look?.problem;
   // In a low box what it does would stand under the buttons.
-  useEffect(() => says.current?.scrollIntoView?.({ block: 'nearest' }), [words]);
+  // Newer browsers answer with a promise, and React would call that as the clean-up.
+  useEffect(() => void says.current?.scrollIntoView?.({ block: 'nearest' }), [words]);
   return (
     <>
       <input

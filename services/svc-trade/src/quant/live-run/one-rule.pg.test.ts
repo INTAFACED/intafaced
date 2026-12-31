@@ -262,6 +262,8 @@ describe('one rule for everything that is signed for an account', () => {
     spot_perps_transfer: true,
     set_account_mode: true,
     vault_transfer: true,
+    borrow: true,
+    repay: true,
     staking_transfer: true,
     staking_delegate: true,
   };
@@ -308,6 +310,8 @@ describe('one rule for everything that is signed for an account', () => {
       'spot_perps_transfer',
       'set_account_mode',
       'vault_transfer',
+      'borrow',
+      'repay',
       'staking_transfer',
       'staking_delegate',
     ]);

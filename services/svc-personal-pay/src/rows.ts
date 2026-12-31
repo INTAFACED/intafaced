@@ -26,6 +26,7 @@ export interface PaymentRow {
   readonly nonce: Hex;
   readonly request_hash: string;
   readonly signature: Hex | null;
+  readonly signed_at: Date | null;
   readonly stop_signature: Hex | null;
   readonly stop_asked_at: Date | null;
   readonly reminders: number;
@@ -46,6 +47,10 @@ export interface PaymentRow {
   readonly take_no: bigint | null;
   /** By whoever pays, with a yes or without one yet. */
   readonly is_signed: boolean;
+  /** When it was kept back because its owner had frozen their account. Its signature was dropped then. */
+  readonly held_at: Date | null;
+  /** The question that svc-money had said yes to before it was kept back. It still keeps the money free under it, so a new yes is asked for by the same. */
+  readonly kept_no: bigint | null;
   readonly created_at: Date;
 }
 export interface PaymentView extends PaymentRow {
@@ -77,8 +82,10 @@ export interface LinkRow {
   readonly asked_signature: Hex | null;
   readonly take_no: bigint | null;
   readonly is_signed: boolean;
+  readonly signed_at: Date | null;
   readonly collect_to: Address | null;
   readonly collect_signature: Hex | null;
+  readonly collect_at: Date | null;
   readonly back_signature: Hex | null;
   /** Takes the number away that the money went in with. */
   readonly cancel_signature: Hex | null;
@@ -92,6 +99,8 @@ export interface LinkRow {
   readonly sent_at: Date | null;
   readonly problem: string | null;
   readonly collected_at: Date | null;
+  /** As for a payment. A link that was kept back never goes in. */
+  readonly held_at: Date | null;
   readonly created_at: Date;
 }
 export interface LinkView extends LinkRow {
@@ -121,6 +130,10 @@ export const linkTermsOf = (l: LinkRow) => ({
  */
 export const isStill = <T extends PaymentRow | LinkRow>(now: T | undefined, then: T, termsFor: (one: T) => unknown): now is T =>
   now !== undefined && now.request_hash === then.request_hash && isDeepStrictEqual(termsFor(now), termsFor(then));
+
+/** Kept back in a freeze, and nobody has said a new yes to it since. */
+export const isHeld = (row: Pick<PaymentRow | LinkRow, 'held_at' | 'is_signed' | 'seen'>): boolean =>
+  row.held_at !== null && !row.is_signed && row.seen === null;
 
 /** What this person calls it: their own id where they made it, and ours otherwise. */
 export const paymentId = (p: Pick<PaymentRow, 'id' | 'given' | 'creator'>, me: string): string =>

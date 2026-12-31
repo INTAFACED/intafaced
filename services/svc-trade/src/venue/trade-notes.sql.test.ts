@@ -41,4 +41,30 @@ describe('SqlTradeNotesStore on Postgres (trade.trade_notes)', () => {
     expect(await store.write(mine, ask({ setup: null, words: '', was: next!.at }), now)).toBeNull();
     expect([await store.list(mine), (await store.list(other)).map((one) => one.words)]).toEqual([[], ['theirs']]);
   });
+
+  // Catches: a device whose clock is minutes off names the note after a moment that hasn't come or is long past, so it stands beside another trade.
+  it('lets a note wait for its trade from the moment it was written here, whatever the device says', async () => {
+    const store = new SqlTradeNotesStore(db!.sql);
+    const now = new Date('2026-12-31T10:00:00.000Z');
+    const HERE = `next:BTC-PERP:${now.getTime()}`;
+    const ask = (trade: string, words: string, was: string | null = null): NoteAsked => ({
+      trade,
+      market: 'BTC-PERP',
+      setup: null,
+      words,
+      was,
+    });
+    for (const off of [10, -10]) {
+      const mine = { userId: `waits ${off}`, account: 'a' };
+      const saved = await store.write(mine, ask(`next:BTC-PERP:${now.getTime() + off * 60_000}`, 'third test'), now);
+      expect(saved!.trade).toBe(HERE);
+      // Changed after its trade opened, it still waits from the same moment, so it stays at that trade.
+      const later = await store.write(mine, ask(HERE, 'and it held', saved!.at), new Date(now.getTime() + 60_000));
+      expect([later!.trade, (await store.list(mine)).map((one) => one.words)]).toEqual([HERE, ['and it held']]);
+      // Another device in the same moment doesn't replace it unseen.
+      await expect(store.write(mine, ask('next:BTC-PERP:1', 'phone'), now)).rejects.toMatchObject({ code: 'trade.note_changed' });
+      expect(await store.write(mine, ask(HERE, '', later!.at), now)).toBeNull();
+      expect(await store.list(mine)).toEqual([]);
+    }
+  });
 });

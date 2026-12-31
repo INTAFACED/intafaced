@@ -1,7 +1,7 @@
 /** Several targets on one trade: what a screen begins with, and how those that stand are read back. The engine judges them; this holds no rule of its own. */
-import type { Aim, Dec, Guard, Live, Order } from '../plug.ts';
+import type { Aim, Dec, Guard, Live, Order, Side } from '../plug.ts';
 import { still } from './still.ts';
-import { cmp, div, isDec, mul, round, sub, toStep } from './dec.ts';
+import { abs, add, cmp, div, fromAtoms, isDec, mul, round, sub, toStep } from './dec.ts';
 
 /** A plug that doesn't say: nothing is offered. */
 export const ONE_TARGET: Live<boolean> = still<boolean>({ is: 'known', value: false, at: 0 });
@@ -26,24 +26,39 @@ export const aimOf = ({ at, percent, share }: TargetField): Aim => ({
 });
 
 /** The one the price meets first: where a screen can show only one. */
-export function nearestAt(side: 'long' | 'short', fields: readonly TargetField[]): Dec | null {
+export function nearestAt(side: Side, fields: readonly TargetField[]): Dec | null {
   return fields
     .map((one) => one.at)
     .filter(good)
     .reduce<Dec | null>((best, at) => (best === null || cmp(at, best) === (side === 'long' ? -1 : 1) ? at : best), null);
 }
 
-/** Where one more begins: as much further as the first one is away. Null: nothing to measure from. */
-function oneFurther(from: Dec | null | undefined, fields: readonly TargetField[]): Dec | null {
-  const [first] = fields;
-  if (!from || !first || !good(from) || !good(first.at)) return null;
-  const at = sub(first.at, mul(sub(from, first.at), String(fields.length), 'floor'));
-  return cmp(at, '0') > 0 ? at : null;
+type Step = (price: Dec) => Dec;
+/**
+ * Where one more begins: past the furthest that stands, by as much as the nearest is away from the start. Never at the price of one that stands,
+ * whichever was taken off before and however wide the steps are. Null: nothing to measure from.
+ */
+function oneFurther(side: Side, from: Dec | null | undefined, fields: readonly TargetField[], step: Step): Dec | null {
+  const near = nearestAt(side, fields),
+    far = nearestAt(side === 'long' ? 'short' : 'long', fields);
+  if (!from || !good(from) || !near || !far) return null;
+  const past = (by: Dec): Dec => {
+    const at = side === 'long' ? add(far, by) : sub(far, by);
+    return cmp(at, '0') > 0 ? toStep(at, step(at), 'half-up') : '0';
+  };
+  const even = past(abs(sub(near, from))),
+    at = cmp(even, far) === (side === 'long' ? 1 : -1) ? even : past(step(far));
+  return good(at) ? at : null;
 }
 
 /** How much of the trade none of them closes, in percent. Below zero: they ask for more than all of it. */
 export const leftOver = (fields: readonly TargetField[]): Dec =>
   fields.reduce((left, one) => sub(left, one.share ? mul(one.share, '100', 'half-up') : good(one.percent) ? one.percent : '0'), '100');
+/** The same to read. A little that is left never reads as nothing. Null: all of it has a target. */
+export const leftWords = (left: Dec): string | null => {
+  const read = round(left, 2, 'half-up');
+  return cmp(left, '0') <= 0 ? null : cmp(read, '0') === 0 ? 'Less than 0.01%' : `${read}%`;
+};
 /** Nobody chose who closes how much, so they go on sharing alike when one comes or goes. */
 const alike = (fields: readonly TargetField[]): boolean => {
   const each = evenly(fields.length);
@@ -53,13 +68,19 @@ const shared = (fields: readonly TargetField[]): readonly TargetField[] => {
   const each = evenly(fields.length);
   return fields.map(({ at }, i) => ({ at, percent: each[i]! }));
 };
-type Step = (price: Dec) => Dec;
-export function withOneMore(fields: readonly TargetField[], from: Dec | null | undefined, step: Step): readonly TargetField[] {
-  const next = oneFurther(from, fields),
-    at = next ? toStep(next, step(next), 'half-up') : '';
+export function withOneMore(fields: readonly TargetField[], side: Side, from: Dec | null | undefined, step: Step): readonly TargetField[] {
+  const at = oneFurther(side, from, fields, step) ?? '';
   if (alike(fields)) return shared([...fields, { at, percent: '' }]);
-  const left = round(leftOver(fields), 2, 'floor');
-  return [...fields, { at, percent: cmp(left, '0') > 0 ? left : '' }];
+  const share = restOf(fields);
+  return [...fields, share ? { at, percent: readable(mul(share, '100', 'half-up')), share } : { at, percent: '' }];
+}
+/**
+ * All that the others leave, exactly. Each share that stands was rounded up by less than 10^-18, so that much for each goes back on:
+ * without it this one would come out a size step short. The engine allows for it. Null: they leave nothing.
+ */
+function restOf(fields: readonly TargetField[]): Dec | null {
+  const left = fields.reduce((rest, one) => sub(rest, aimOf(one).share), '1');
+  return cmp(left, '0') > 0 ? add(left, fromAtoms(BigInt(fields.filter((one) => one.share).length))) : null;
 }
 export function withoutOne(fields: readonly TargetField[], i: number): readonly TargetField[] {
   const rest = fields.filter((_, at) => at !== i);

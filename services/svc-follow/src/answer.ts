@@ -5,6 +5,7 @@ import {
   DAY_MS,
   FEW_CLOSED,
   HOUR_MS,
+  LEVERAGE_MOST,
   madeOf,
   settledBy,
   type Answer,
@@ -101,6 +102,17 @@ const SPARES: Readonly<Partial<typeof TAKES>> = {
   small: 'losses on trades that were too small for your money',
   limits: TAKES.limits,
 };
+/** Whoever trades as large as the trader has set no limits of their own, so what held them back isn't called that. */
+function limitsOf(
+  { limited, stopped, stoppedAtMs }: Answer['follower'],
+  { mostPerMarket, stop }: Pick<Rests['sum'], 'mostPerMarket' | 'stop'>,
+): string {
+  if (mostPerMarket < LEVERAGE_MOST * SCALE) return TAKES.limits;
+  const own = [...(stopped > 0 ? ['your stops'] : []), ...(stoppedAtMs === null ? [] : ['your loss limit'])];
+  const all =
+    limited > 0 || own.length === 0 ? [stop ? 'trading without borrowed money' : 'the most the exchange lets you hold', ...own] : own;
+  return all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')} and ${all.at(-1)}`;
+}
 const NAMES = {
   start: 'start',
   small: 'small',
@@ -330,11 +342,14 @@ export function says(got: Answer, rests: Rests, steps: FollowAnswer['steps']): s
   // A cost spares nobody anything: where it seems to, it only moved the day on which the loss limit ended it.
   const [took, spared] = [by[0], by.filter(({ step }) => SPARES[step] !== undefined).at(-1)];
   // Then the amounts between the two results only say how the way was cut, and this is what matters.
+  const named = (step: (typeof by)[number]['step'], names: Readonly<Partial<typeof TAKES>>): string | undefined =>
+    step === 'limits' ? limitsOf(follower, sum) : names[step];
   if (got.theirTrades <= ZERO) out.push('Copied one to one and without your limits, their trades would have used up all your money.');
   else {
     if (took && -took.amount * 100n > money)
-      out.push(`What took the most on the way to you: ${TAKES[took.step]}, ${dollars(-took.amount)}.`);
-    if (spared && spared.amount * 100n > money) out.push(`What spared you the most: ${SPARES[spared.step]}, ${dollars(spared.amount)}.`);
+      out.push(`What took the most on the way to you: ${named(took.step, TAKES)}, ${dollars(-took.amount)}.`);
+    if (spared && spared.amount * 100n > money)
+      out.push(`What spared you the most: ${named(spared.step, SPARES)}, ${dollars(spared.amount)}.`);
   }
   if (follower.stopped > 0)
     out.push(

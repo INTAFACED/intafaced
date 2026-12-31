@@ -7,7 +7,7 @@ import { postgresAvailable, rewriteSchemaSql, type TestDb } from '@intafaced/db'
 import { MemoryEventBus } from '@intafaced/events';
 import { SESSION_SCOPES } from '@intafaced/auth';
 import { createTestDb } from '../fixture-truncate.testkit.js';
-import { bankFreezes } from './bank-freezes.js';
+import { accountPause, bankFreezes } from './bank-freezes.js';
 import { AuthService } from './auth-service.js';
 import type { FactorActor } from './factor-gate.js';
 import { RankService } from '../rank/rank-service.js';
@@ -86,11 +86,12 @@ if (!available) {
     ]);
     expect(Number(result?.observedMs)).toBeGreaterThanOrEqual(Number(result?.intervals[1]?.sinceMs));
     expect((await bankFreezes(db.sql, other.userId))?.intervals).toEqual([]);
-    const none = { now: false, changedAt: null };
-    expect(await auth.selfFreezeState(other.userId)).toEqual({ userId: other.userId, frozen: false, since: null, paused: none });
-    const now = await auth.selfFreezeState(u.userId);
-    expect(now).toMatchObject({ frozen: true, paused: { now: true } });
-    expect(Date.parse(now?.paused?.changedAt ?? '')).toBe(Number(result?.intervals[1]?.sinceMs));
+    // Exactly this: svc-bank turns every payment away when there is anything more in it.
+    expect(await auth.selfFreezeState(other.userId)).toEqual({ userId: other.userId, frozen: false, since: null });
+    expect(await accountPause(db.sql, other.userId)).toEqual({ userId: other.userId, now: false, changedAt: null });
+    const now = await accountPause(db.sql, u.userId);
+    expect(now?.now).toBe(true);
+    expect(Date.parse(now?.changedAt ?? '')).toBe(Number(result?.intervals[1]?.sinceMs));
   });
   it('keeps a lock until its actual unlock and merges overlapping intervals for the bank', async () => {
     const { userId } = await person();
@@ -99,11 +100,11 @@ if (!available) {
     const history = async () => (await bankFreezes(db.sql, userId))?.intervals;
     expect(await history()).toEqual([{ sinceMs: '1767225600000', untilMs: null }]);
     // Not their own freeze, and paused all the same.
-    const paused = async () => (await auth.selfFreezeState(userId))?.paused;
-    expect(await paused()).toEqual({ now: true, changedAt: '2026-01-01T00:00:00.000Z' });
+    const paused = async () => accountPause(db.sql, userId);
+    expect(await paused()).toEqual({ userId, now: true, changedAt: '2026-01-01T00:00:00.000Z' });
     await db.sql`UPDATE account_security_locks SET unlock_requested_at=locked_at,unlocks_at=locked_at+interval '10 minutes' WHERE user_id=${userId}`;
     expect(await history()).toEqual([{ sinceMs: '1767225600000', untilMs: '1767226200000' }]);
-    expect(await paused()).toEqual({ now: false, changedAt: '2026-01-01T00:10:00.000Z' });
+    expect(await paused()).toEqual({ userId, now: false, changedAt: '2026-01-01T00:10:00.000Z' });
     await db.sql`UPDATE account_security_locks SET state='ended',ended_at=unlocks_at WHERE user_id=${userId}`;
     await db.sql`INSERT INTO account_self_freezes (user_id,reason,since,state,lifted_at)
       VALUES (${userId},'personal','2026-01-01 00:05:00Z','lifted','2026-01-01 00:15:00Z')`;
@@ -118,6 +119,7 @@ if (!available) {
     await db.sql`UPDATE users SET status='active' WHERE id=${userId}`;
     expect(await history()).toEqual([{ sinceMs: open?.[0]?.sinceMs, untilMs: expect.any(String) }]);
     expect(await bankFreezes(db.sql, randomUUID())).toBeNull();
+    expect(await accountPause(db.sql, randomUUID())).toBeNull();
   });
   const countLive = async (userId: string) => {
     const s = await db.sql<Array<{ n: string }>>`SELECT count(*)::text AS n FROM sessions WHERE user_id = ${userId} AND revoked = false`;

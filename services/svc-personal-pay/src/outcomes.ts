@@ -31,9 +31,9 @@ const OF_LINK: Readonly<Record<Exclude<Link['state'], 'leaving'>, Answer>> = {
   sending: UNCERTAIN,
   unclear: UNCERTAIN,
   open: PAID,
-  collected: forGood(PAID),
-  returned: forGood(NOT_PAID),
-  missed: forGood(NOT_PAID),
+  collected: PAID,
+  returned: NOT_PAID,
+  missed: NOT_PAID,
 };
 
 /** Several payments under one id, as in a repeat: one that left counts, one that still can keeps it open, and only all of them together are over. */
@@ -44,8 +44,8 @@ function ofAll(all: readonly Answer[]): Answer {
     final: all.every(({ final }) => final),
   };
 }
-const ofLink = ({ state, goes, arrived }: Link): Answer =>
-  state !== 'leaving' ? OF_LINK[state] : goes !== 'back' ? PAID : arrived ? NOT_PAID : UNCERTAIN;
+const ofLink = ({ state, final, goes, arrived }: Link): Answer =>
+  state !== 'leaving' ? { ...OF_LINK[state], final } : goes !== 'back' ? PAID : arrived ? NOT_PAID : UNCERTAIN;
 
 export function givenId(given: string): string {
   const { success, data } = idSchema.safeParse(given);

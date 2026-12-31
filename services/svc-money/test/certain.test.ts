@@ -48,7 +48,7 @@ const isOver = ({ state }: MoneyPromise): boolean => state === 'final' || state 
 function truth(s: Service, wallet: string, { nonce, diesAt }: Terms): string {
   const fate = s.usdc.fate(hexOf(wallet), hexOf(nonce));
   if (fate !== null) return fate === 'used' ? 'final' : 'stopped';
-  return Date.parse(diesAt) / 1_000 <= s.network.seconds - 60 ? 'ran_out' : 'taken';
+  return Date.parse(diesAt) / 1_000 <= Math.floor(s.network.final.ms / 1_000) ? 'ran_out' : 'taken';
 }
 
 const FIRST = Number(process.env.STORY ?? 1);
@@ -350,6 +350,41 @@ it('a node that is behind can’t say that there isn’t enough', async () => {
   expect(await door.take({ userId: USER, wallet, takes: [terms(s, '3')] })).toEqual({ ok: false, code: 'money.not_enough' });
 });
 
+// Catches: somebody who reads "paid" of a payment that never went, after the network took back the block that called off the one before it.
+it('a payment that was called off goes after all, and the one that took its money is never called paid', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  s.give(wallet, '10');
+  const userId = s.someone();
+  const [first, second] = [terms(s, '9'), terms(s, '9', 600)];
+  const door = s.door('people-pay');
+  const states = async (): Promise<string[]> => {
+    const [one, two] = await Promise.all([first, second].map(({ key }) => door.read({ userId, wallet, key })));
+    return [sure(one).state, sure(two).state];
+  };
+  expect((await door.take({ userId, wallet, takes: [first] })).ok).toBe(true);
+  await s.cancel(wallet, first.nonce);
+  await s.look();
+  // Its money is free at once, and not only when nothing can take that back.
+  expect((await door.take({ userId, wallet, takes: [second] })).ok).toBe(true);
+  await s.takeBack(1);
+  await s.look();
+  expect(await states()).toEqual(['taken', 'taken']);
+  // More is promised than is there now, so nothing else gets a yes.
+  expect(await door.take({ userId, wallet, takes: [terms(s, '1')] })).toEqual({ ok: false, code: 'money.not_enough' });
+  await s.pay(wallet, first);
+  await s.pay(wallet, second);
+  await s.look();
+  expect(await states()).toEqual(['arrived', 'taken']);
+  await s.pass(200);
+  expect(await states()).toEqual(['final', 'taken']);
+  const left = await s.payer(userId).receipts();
+  expect(left.filter(({ state }) => state === 'final' || state === 'arrived').map(({ amount }) => amount)).toEqual(['9']);
+  await s.pass(700);
+  expect(await states()).toEqual(['final', 'released']);
+  expect((await s.payer(userId).open()).open).toEqual([]);
+});
+
 // Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.
 it('the same question at two copies at once, with lines that are cut, has one answer for good', async () => {
   const s = await world({ copies: 2 });
@@ -377,3 +412,34 @@ it('the same question at two copies at once, with lines that are cut, has one an
     expect(purse.promised).toBe(last.ok ? '8' : '0');
   }
 });
+
+// Catches: a payment that stands as open for five minutes on a new network, or for everybody while the savings contract is new, because the last final block
+// is older than a contract and one question about it stops the whole round.
+it.each(['the dollars', 'the savings'] as const)(
+  'sees at once what arrived, also while %s came after the last final block',
+  async (what) => {
+    const s = await world();
+    const wallet = s.wallet();
+    const [userId, door] = [s.someone(), s.door('people-pay')];
+    const contract = what === 'the dollars' ? s.usdc : s.savings;
+    contract.since = s.network.newest.number + (what === 'the dollars' ? 0 : 3);
+    s.give(wallet, '10');
+    const run: Terms = { ...terms(s, '3'), to: s.savings.address, what: { kind: 'saving', title: '', payee: null } };
+    if (what === 'the savings') expect((await s.door('save').take({ userId, wallet, takes: [run] })).ok).toBe(true);
+    const one = terms(s, '4');
+    expect((await door.take({ userId, wallet, takes: [one] })).ok).toBe(true);
+    await s.pay(wallet, one);
+    await s.look();
+    expect(await door.read({ userId, wallet, key: one.key })).toMatchObject({ state: 'arrived', fact: { amount: '4' } });
+    if (what === 'the savings') {
+      await s.network.blocks(3);
+      s.savings.allow(hexOf(wallet));
+      s.savings.put(wallet, run, toUnits('3'));
+      await s.network.blocks(1);
+      await s.look();
+      expect(await s.door('save').read({ userId, wallet, key: run.key })).toMatchObject({ state: 'arrived', fact: { amount: '3' } });
+    }
+    await s.pass(200);
+    expect(await door.read({ userId, wallet, key: one.key })).toMatchObject({ state: 'final' });
+  },
+);

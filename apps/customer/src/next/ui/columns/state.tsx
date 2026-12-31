@@ -86,7 +86,9 @@ export function useNoMoves(none = 'No money has moved yet.'): string | null {
         ? 'Still reading what moved…'
         : now?.lines.length
           ? 'Activity shows what moved.'
-          : none,
+          : now?.unconnected
+            ? 'What moved in your trading account can’t be seen here: this wallet isn’t connected for trading.'
+            : none,
     'What moved',
     [of],
   );
@@ -181,9 +183,12 @@ const UNREAD = ' couldn’t be read';
 export function useUnread(): readonly { id: string; words: string; why?: string }[] {
   return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && lacks(g.id)) ?? [];
 }
+/** Whether this wallet was never connected for trading, so that nothing its trading account holds can be seen here, however often it is asked. */
+export const useUnconnected = (): boolean => useKnown(usePlug().money?.gaps)?.some((g) => g.unconnected) === true;
 /** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
 export function Unread({ all }: { all: readonly { id: string; words: string; why?: string }[] }): JSX.Element {
-  const [on, set] = useState(false);
+  const [on, set] = useState(false),
+    unconnected = useUnconnected();
   return (
     <span className="unread">
       <button type="button" aria-expanded={on} onClick={() => set(!on)} onKeyDown={(e) => (e.key === 'Escape' && on ? set(false) : null)}>
@@ -194,7 +199,7 @@ export function Unread({ all }: { all: readonly { id: string; words: string; why
           {all.map((g) => (
             <span key={g.id}>{gapLine(g)}</span>
           ))}
-          <span className="dim">We keep asking. Nothing you have to do.</span>
+          {unconnected ? null : <span className="dim">We keep asking. Nothing you have to do.</span>}
         </span>
       ) : null}
     </span>

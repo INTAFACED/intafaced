@@ -13,6 +13,8 @@ function useDecision() {
     [words, tell] = useState('');
   async function apply(edit: PaydayEdit, success: string, failure: string) {
     if (active.current) return;
+    // The question stays while the bank is asked again. The yes waits for its answer.
+    if (plug.payPlan?.read().is === 'old') return tell('Asking the bank again. Confirm once it has answered.');
     active.current = true;
     wait(true);
     const answer = await plug.editPayday?.(edit).catch(() => false);

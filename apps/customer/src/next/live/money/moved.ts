@@ -201,6 +201,8 @@ export interface Lists {
   readonly own: readonly Own[];
   /** What was paid from Spending by card, as a bill or by bank, and what came in there by bank. */
   readonly spent?: readonly Moved[];
+  /** What orders from their own wallet traded, on a network of its own that no other list here has (`orders-wallet.ts`). */
+  readonly ordered?: readonly Moved[];
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
@@ -417,6 +419,7 @@ export function movedOf(all: Lists): Moved[] {
     ...all.funding.map(fundingOf),
     ...(all.ideas?.made ?? []).map(ideaOf),
     ...(all.spent ?? []),
+    ...(all.ordered ?? []),
   ];
   const used = new Set<string>();
   const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;

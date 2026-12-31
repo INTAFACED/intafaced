@@ -442,6 +442,7 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
       host: 'beta.intafaced.com',
       href: 'https://beta.intafaced.com/trade',
       pathname: '/trade',
+      search: '?symbol=BTC-PERP&token=drop-me&market=' + 'x'.repeat(40),
     },
     innerWidth: 1440,
     innerHeight: 900,
@@ -614,7 +615,9 @@ test('REWIND_PROBE_SCRIPT is write-only, wraps fetch/WS/UI safely, honors one-sh
   flushInterval.fn();
   assert.equal(flushes.length, 1);
   const evs = flushes[0].events;
-  assert.ok(flushes[0].header?.route === '/trade');
+  // Catches: a link to one market that replays as another page (#21444), and an address that brings more than its page.
+  assert.equal(flushes[0].header?.route, '/trade?symbol=BTC-PERP');
+  assert.equal(scrubEvent({ kind: 'ui.nav', seq: 1, ts: 1, route: flushes[0].header.route }).route, '/trade?symbol=BTC-PERP');
   assert.equal(flushes[0].header.viewport.width, 1440, 'the first upload keeps the initial screen size');
   assert.ok(evs.some((e) => e.kind === 'http.start' && e.rid === sentRid && e.query.symbol === 'BTC-PERP' && !('token' in e.query)));
   assert.ok(evs.some((e) => e.kind === 'http.headers' && e.rid === sentRid && e.status === 200));

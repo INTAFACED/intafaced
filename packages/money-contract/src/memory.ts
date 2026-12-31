@@ -34,6 +34,7 @@ import {
   type Take,
   type Terms,
   type Ward,
+  type WhatFor,
 } from './schemas.js';
 import { toInstant, toSeconds, toUnits } from './units.js';
 
@@ -241,6 +242,12 @@ export class MemoryMoney {
     });
     return {
       receipts: async () => this.of(userId).reverse().map(receipt),
+      whatFor: async (transaction: string): Promise<WhatFor> => {
+        const its = this.all().filter((one) => one.fact?.id.split(':')[1] === transaction && (one.end === null || one.end === 'final'));
+        const gave = this.all().filter((one) => its.some((by) => by.room === one.room && by.terms.refunds === one.terms.key));
+        const [paid = [], refundOf = []] = [its, gave].map((all) => all.filter((one) => one.userId === userId).map(receipt));
+        return { paid, refundOf };
+      },
       open: async () => open(),
       off: async () => {
         this.say(userId, (said) => ({ ...said, offSince: said.offSince ?? this.now }));

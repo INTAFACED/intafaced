@@ -1,3 +1,4 @@
+import { Win } from '../rooms/payday/win.tsx';
 /**
  * Money: where it lies and how it flows. The picture stays all the time; the form beside it is always ready, and what is typed there is poured in
  * the picture at once. Money that waits for the person stands above the form and is answered there.
@@ -6,6 +7,7 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
+import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Dec, Live } from '../../plug.ts';
@@ -65,7 +67,7 @@ function useMedia(m: MediaQueryList): boolean {
 }
 const HOME: Col = { lane: 'home', at: 0, pick: null, span: 1, rows: 26, next: null, from: null };
 
-export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
+export function MoneyRoom({ trail, back, shut, ahead }: RoomProps): JSX.Element {
   const house = useContext(HouseIs),
     plug = usePlug(),
     last = trail.at(-1),
@@ -102,7 +104,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
   const wide = useMedia(WIDE),
     vast = useMedia(VAST),
     /** Three months side by side fill the widest screen. With fewer, the years stand beside them. */
-    months = useKnown(plug.money?.statements)?.length ?? 0,
+    months = useKnown(ahead ? plug.money?.preparedStatements : plug.money?.statements)?.length ?? 0,
     /** Nothing of theirs has moved yet. */
     quiet = useKnown(plug.money?.activity({ what: 'money' }))?.lines.length === 0;
   const form = !side || FILLS.has(side.k),
@@ -130,12 +132,12 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
         {vast ? (
           <div className="m-under">
             {quiet ? <Lately /> : null}
-            <Months each />
+            <Months each ahead={!!ahead} />
             {months < 3 ? <Years /> : null}
           </div>
         ) : (
           <>
-            <Months taxes={!wide} />
+            <Months taxes={!wide} ahead={!!ahead} />
             {wide ? <Years /> : null}
           </>
         )}
@@ -174,6 +176,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday on={Pane} /> : null}
+          {form ? <Win /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
@@ -300,6 +303,7 @@ function useSlices(): readonly Slice[] {
     moves = useKnown(plug.money?.moves) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
     byName = useByName(places.find((p) => p.where === 'wallet')),
+    frozen = useFrozen(plug),
     /** While a place or a price is missing there is no sum for the parts to come to. */ even =
       places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
@@ -311,7 +315,7 @@ function useSlices(): readonly Slice[] {
       amount: worth,
       ...(worth === p.mayLeave ? {} : { leaves: p.mayLeave }),
       is: 'free',
-      ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
+      ...(leavesOf(p, gaps).now && !frozen ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : placePage(p.where),
     });
