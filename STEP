@@ -1,14 +1,4 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const sc = page.locator('.panel.scanner').first();
-await sc.locator('.head').getByText('24h',{exact:true}).click();
-await page.waitForTimeout(5000);
-await t.snap('scan-24h');
-const a = (await sc.innerText()).replace(/\n/g,' ');
-await sc.locator('.head').getByText('4h',{exact:true}).click();
-await page.waitForTimeout(2000);
-await t.ask('OI up 4h');
-await page.waitForTimeout(2000);
-await page.keyboard.press('Control+Enter');
-await page.waitForTimeout(3000);
-await t.snap('scan-watched');
-return '24h: '+a.slice(0,600)+'\nwatch: '+(await page.locator('body').innerText()).replace(/\n/g,' ').match(/.{0,100}(Watch|Notify|matches).{0,120}/g)?.slice(0,8).join(' || ');
+const seen = [];
+for (let i=0;i<10;i++){ await page.waitForTimeout(24000); const s=(await page.locator('body').innerText()).replace(/\n/g,' '); const m=s.match(/.{0,60}(new match|now match|matches OI|joined|OI up 4h:|· OI up 4h).{0,100}/gi); if(m){seen.push(...m.slice(0,4)); await t.snap('scan-ring'); if(!/Watching OI up/.test(m[0])) break;} }
+await t.snap('scan-watch-after');
+return JSON.stringify([...new Set(seen)]);
