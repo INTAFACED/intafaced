@@ -583,8 +583,9 @@ export class WalletPromises implements Part {
       return;
     }
     if (code === 'money.over') {
-      // As long as one of them stands, the others aren't thrown away with those that are over.
-      const over = all.every((o) => o.deal.over !== null || o.deal.validBefore <= this.now + 5n || book.everUsed(o.deal));
+      // As long as one of them stands, the others aren't thrown away with those that are over. Before any of them stood, one that is over is enough.
+      const isOver = (o: Order): boolean => o.deal.over !== null || o.deal.validBefore <= this.now + 5n || book.everUsed(o.deal);
+      const over = all.some((o) => o.deal.yes) ? all.every(isOver) : all.some(isOver);
       book.must('9 a no is a no', over, () => `${name} was refused as over, and it isn't`);
       return;
     }
@@ -1005,8 +1006,10 @@ export class WalletPromises implements Part {
       if (o.deal.over !== null || o.final || o.deal.no !== null) continue;
       const promise = await this.read(o);
       if (promise === null || promise.state === 'final' || promise.state === 'released') continue;
-      if (!o.dropped && promise.state === 'taken' && this.truth(o) === null) await this.send(o);
-      left.push(`${o.deal.name} ${promise.state === 'later' || o.dropped ? 'is planned' : `is ${promise.state}`}`);
+      // One that begins within twelve hours is promised already, and still nobody can send it before that.
+      const isEarly = o.deal.validAfter >= BigInt(secondOf(this.book.world.newest)) && this.truth(o) === null;
+      if (!isEarly && !o.dropped && promise.state === 'taken' && this.truth(o) === null) await this.send(o);
+      left.push(`${o.deal.name} ${promise.state === 'later' || isEarly || o.dropped ? 'is planned' : `is ${promise.state}`}`);
     }
     return left;
   }
