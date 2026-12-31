@@ -1,2 +1,1 @@
-await t.snap('p3-now');
-return page.url().split('/').slice(3).join('/');
+t = await home("phone"); return {k:Object.keys(t), pu: t.page ? t.page.viewportSize() : page.viewportSize()};
