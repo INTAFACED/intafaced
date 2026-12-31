@@ -153,7 +153,7 @@ export function createRoomCommand({
       return [options, marginStore(plug), ...(current ? [current] : [])];
     },
     tells: true,
-    ...(plug.mode !== 'watching' && !plug.borrowed && { morning: (begin) => to({ k: 'morning', begin }) }),
+    ...(plug.mode !== 'watching' && !plug.borrowed && { morning: (said) => to({ k: 'morning', said }) }),
     owns: true,
     here,
     open: (m: MarketId) => to(coinOf(plug, m)),

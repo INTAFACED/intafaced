@@ -43,7 +43,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { ordinary } from './ordinary.ts';
-import { morningRow } from './morning.ts';
+import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
@@ -125,8 +125,8 @@ export interface Host {
   told?(words: string, good: boolean): void;
   /** Its own review says what was sent (did.ts), so nothing counts as changed before that. */
   tells?: true;
-  /** Opens the page of a whole morning, with these parts of it. Absent where there is no such page. */
-  morning?(begin: import('./morning.ts').Kept, seen: Seen): void;
+  /** Opens the page of a whole morning, with what was said of it. Absent where there is no such page. */
+  morning?(said: string, seen: Seen): void;
   /** Puts the cursor in the field that reads a public address, for whoever has no account here. Absent where nothing reads one. */
   own?: (() => void) | undefined;
   /** "Buy solana" means the coin, to own it. On the desk it may as well be the future, so there the line asks. */

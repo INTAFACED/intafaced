@@ -133,7 +133,7 @@ it('leads to the trades of a public address, and reads none by itself', async ()
 // Catches: a morning in one sentence, read as a trade or as one of its parts.
 it('opens one page for a whole morning', async () => {
   expect(await first('set up my morning: ETH and SOL, risk 1%, alert me if BTC breaks yesterday’s high, no trades before 9')).toMatch(
-    /^Do: Set up your morning · 4 things, on one page/,
+    /^Do: Set up your morning · All of it on one page\. Nothing is set yet/,
   );
 });
 it.each(Object.entries(HUNDRED))(

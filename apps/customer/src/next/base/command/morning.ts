@@ -8,20 +8,11 @@ import { cmp, fromPixel, sign } from '../dec.ts';
 import { percent, price } from '../format.ts';
 import { clockAt, doneLine, limitLine } from './limits.ts';
 import { label } from './markets.ts';
+import { asksLast } from './morning-said.ts';
 import { watchLine } from './newer-lines.ts';
 import { list, marketsOf, val, type Do, type Row, type Seen, type Undo } from './rows.ts';
 import { alertLine, marketBy } from './typed.ts';
 import { cash } from './words.ts';
-
-const ASKS =
-  /^(?:(?:please|pls|can you|let['’]?s|help me)\s+)*(?:(?:set ?up|prepare|plan|start|get ready for)\s+(?:(?:my|the|a|this)\s+)?(?:trading\s+)?(?:morning|day|session)|(?:my\s+|the\s+)?(?:trading\s+)?morning(?:\s+(?:set-?up|routine|plan|page))?|good morning|(?:the\s+)?same\s+(?:morning|set-?up)\s+as\s+(?:yesterday|last time|before))(?![\w'’])[\s:,.!–-]*([\s\S]*)$/i;
-const LAST = /^(?:the )?same (?:(?:morning|set-?up|thing) )?as (?:yesterday|last time|before)$|^same again$/i;
-/** What was typed after "set up my morning". Null: it is about something else. */
-export function morningAsked(text: string): string | null {
-  const t = text.trim(),
-    a = ASKS.exec(t);
-  return a ? (LAST.test(t) ? t : a[1]!.trim()) : null;
-}
 
 const TELL = /^(?:please )?(?:set |add |make )?(?:an? )?(?:alert|alarm|notify|ping|wake|tell|let me know)\b/i,
   BEGINS = String.raw`(?:alert|alarm|notify|ping|wake me|tell me|let me know|no (?:new |more )?trad|don['’]?t|do not|block|lock|risk|stop|max|day limit|daily|watch|open |show |charts?\b|same as)`,
@@ -159,12 +150,20 @@ const N = String.raw`(\$?)(\d[\d.,]*)\s?(%|percent|\$|usdc?|dollars?|bucks)?`,
 function sizes(s: Seen, part: string, markets: readonly Market[], i: number): MorningLine | null {
   const a = RISK.exec(part.trim());
   if (!a) return null;
-  const share = !a[1] && (!a[3] || /%|percent/i.test(a[3])),
+  const share = /%|percent/i.test(a[3] ?? ''),
     risk = share ? `${a[2]}%` : `$${a[2]}`,
     usual = s.plug.usualStop ? val(s.plug.usualStop.read()) : null,
     away = a[4] ?? a[5] ?? (usual ? percent(usual, { plus: false, places: 1 }).replace(/[^\d.]/g, '') : null),
     said = `${risk} a trade${away ? `, stop ${away}% away${a[4] || a[5] ? '' : ' as you usually have it'}` : ''}`,
     base = { id: `risk:${part}`, part: i, title: 'Size of a trade', note: said };
+  // "Risk 5" is five dollars to one and five percent to another, and that can be a thousand times as much.
+  if (!share && !a[1] && !a[3])
+    return {
+      ...base,
+      note: part,
+      off: 'Dollars or percent?',
+      next: [`$${a[2]}`, `${a[2]}%`].map((x) => `risk ${x}${a[4] || a[5] ? ` stop ${a[4] ?? a[5]}%` : ''}`),
+    };
   if (!away) return { ...base, off: 'How far away is your stop?', next: ['1', '2', '3', '5'].map((x) => `risk ${risk} stop ${x}%`) };
   if (!markets.length) return { ...base, off: null, next: [], note: `${said}. Name a coin to see how large that is.` };
   return {
@@ -284,7 +283,13 @@ function one(s: Seen, part: string, i: number, id: string, markets: readonly Mar
   const pause = PAUSE.exec(part),
     until = pause && clockAt(`until ${pause[2]}`, s.now());
   // "No trades before 9", said again at ten: that is over for today, and the next nine o'clock would keep them out for a whole day.
-  if (until && /before/i.test(pause[1]!) && until - s.now() > 12 * 3_600_000)
+  // At seven, nine in the evening still comes today, however far it is.
+  if (
+    until &&
+    /before/i.test(pause[1]!) &&
+    until - s.now() > 12 * 3_600_000 &&
+    new Date(until).toDateString() !== new Date(s.now()).toDateString()
+  )
     return {
       id,
       part: i,
@@ -459,28 +464,6 @@ export function lastOf(s: Pick<Seen, 'plug'>): { read(): Kept; keep(next: Kept):
     keep: (next) => void kept?.set(next),
   };
 }
-/** The one row for such a sentence. It opens the page, and nothing is set by it. */
-export function morningRow(s: Seen, text: string): Row | null {
-  const tail = morningAsked(text),
-    { morning } = s.host;
-  if (tail === null || !morning || s.plug.mode === 'watching' || s.plug.replayAt !== undefined) return null;
-  const again = LAST.test(tail),
-    last = lastOf(s).read(),
-    begin: Kept = again ? last : { parts: partsOf(tail), struck: [] },
-    n = begin.parts.length;
-  return {
-    id: 'morning',
-    title: 'Set up your morning',
-    note: n
-      ? `${n} ${n === 1 ? 'thing' : 'things'}, on one page. Nothing is set yet`
-      : again
-        ? 'There is none from before yet'
-        : 'Coins, risk, alerts and a pause, on one page',
-    word: null,
-    thing: { is: 'step' },
-    off: null,
-    means: `morning|${JSON.stringify(begin)}`,
-    typed: true,
-    acts: [{ id: 'open', title: 'See the page', do: { to: 'go', run: () => morning(begin, s) } }],
-  };
-}
+/** What a page begins with: the parts of the sentence it was opened with, or those of the last time. */
+export const beginOf = (s: Pick<Seen, 'plug'>, said: string): Kept =>
+  asksLast(said) ? lastOf(s).read() : { parts: partsOf(said), struck: [] };

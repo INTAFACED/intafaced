@@ -1,6 +1,7 @@
 /** One page for a whole morning: what each part of the sentence would do, to change or take out, and one press. `base/command/morning.ts` reads and sets it. */
 import { useEffect, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import {
+  beginOf,
   lastOf,
   morningOf,
   partsOf,
@@ -21,11 +22,12 @@ const EXAMPLE = 'ETH and SOL, risk 1% stop 2%, alert me if BTC breaks yesterdayâ
 
 export interface MorningOpen {
   readonly seen: Seen;
-  readonly begin: Kept;
+  /** What came after "set up my morning". */
+  readonly said: string;
 }
 export function MorningPage({
   seen,
-  begin,
+  said,
   write,
   close,
 }: MorningOpen & {
@@ -33,7 +35,7 @@ export function MorningPage({
   write: (size: Size) => void;
   close: () => void;
 }): JSX.Element {
-  const [at, setAt] = useState<Kept>(begin),
+  const [at, setAt] = useState<Kept>(() => beginOf(seen, said)),
     [edit, setEdit] = useState<{ id: string; text: string } | null>(null),
     [more, setMore] = useState(''),
     [ran, setRan] = useState<ReadonlyMap<string, Ran>>(new Map()),
@@ -155,8 +157,8 @@ export function MorningPage({
                       <dt>{x.name}</dt>
                       <dd>{say(x.says)}</dd>
                       {x.line && state === 'open' && (
-                        <button type="button" onClick={() => write(x)} aria-label={`Write a ${x.name} trade of this size`}>
-                          Write it
+                        <button type="button" onClick={() => write(x)} aria-label={`Trade ${x.name} at this size`}>
+                          Trade
                         </button>
                       )}
                     </div>

@@ -4,11 +4,13 @@ import type { Plug } from '../../plug.ts';
 import { Activity, AwayIs, LineIs, Next, OrderIs, Told } from './lists.tsx';
 import { Everything, MoveIs, NAME, People, PlaceIs } from './money.tsx';
 import { Trades } from './mine.tsx';
-import { MorningIs } from './morning-is.tsx';
+import { later } from './later.tsx';
 import { Sold } from './sell.tsx';
 import { Taxes } from './taxes.tsx';
 import { Done, Lost } from './sure.tsx';
 import { baseOf, known, type Page } from './trail.ts';
+
+const MorningIs = later<{ said: string }>(() => import('./morning-is.tsx').then((m) => m.MorningIs));
 
 export function PageOf({ page: p }: { page: Page }): JSX.Element {
   switch (p.k) {
@@ -33,7 +35,7 @@ export function PageOf({ page: p }: { page: Page }): JSX.Element {
     case 'line':
       return <LineIs id={p.id} />;
     case 'morning':
-      return <MorningIs begin={p.begin} />;
+      return <MorningIs said={p.said} />;
     case 'told':
       return <Told {...p} />;
     case 'lost':

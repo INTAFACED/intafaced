@@ -60,6 +60,7 @@
     color: inherit;
     font: inherit;
     font-size: 12px;
+    text-align: center;
     cursor: pointer;
     &:hover:enabled {
       background: rgb(255 255 255 / 0.08);
@@ -124,6 +125,7 @@
     color: inherit;
     font: inherit;
     font-weight: 600;
+    text-align: center;
     cursor: pointer;
     &:disabled {
       opacity: 0.45;
@@ -132,7 +134,10 @@
   }
 }
 @media (pointer: coarse) {
-  .mornings :is(button, input, summary) {
+  .mornings summary {
+    padding-block: 8px;
+  }
+  .mornings :is(button, input) {
     min-width: 44px;
     min-height: 44px;
   }

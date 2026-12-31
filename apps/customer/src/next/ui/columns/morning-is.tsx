@@ -1,12 +1,11 @@
 import { useMemo, type JSX } from 'react';
 import { Mine, shelfOf } from '../../base/command/mine.ts';
-import type { Kept } from '../../base/command/morning.ts';
 import type { Seen } from '../../base/command/rows.ts';
 import { Head, Sign, useOpen, usePlug } from './kit.tsx';
 import { MorningPage } from './morning.tsx';
 
 /** A whole morning on one page, in a column of Home and in a sheet of the phone. The charts stay with the desk. */
-export function MorningIs({ begin }: { begin: Kept }): JSX.Element {
+export function MorningIs({ said }: { said: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     seen = useMemo(
@@ -28,7 +27,7 @@ export function MorningIs({ begin }: { begin: Kept }): JSX.Element {
       <div className="body">
         <MorningPage
           seen={seen}
-          begin={begin}
+          said={said}
           write={({ draft, line, market }) => draft && open(`morning:${market}`, { k: 'sure', draft, ...(line ? { said: line } : {}) })}
           close={() => open('morning', { k: 'home' })}
         />

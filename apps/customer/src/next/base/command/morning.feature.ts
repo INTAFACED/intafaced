@@ -8,7 +8,11 @@ export default {
   note: 'Every line is what Search reads when that part is typed alone.',
   reads: ['price', 'position', 'order', 'protection', 'account'],
   changes: ['setup', 'alert', 'rule'],
-  code: ['apps/customer/src/next/base/command/morning.ts#morningOf', 'apps/customer/src/next/ui/columns/morning.tsx#MorningPage'],
+  code: [
+    'apps/customer/src/next/base/command/morning-said.ts#morningRow',
+    'apps/customer/src/next/base/command/morning.ts#morningOf',
+    'apps/customer/src/next/ui/columns/morning.tsx#MorningPage',
+  ],
   marks: ['MorningPage'],
   proof: ['apps/customer/src/next/base/command/morning.test.ts'],
 } satisfies Feature;

@@ -870,7 +870,7 @@ export function Commands({
     review,
     prepareStop: (line) => runDeskLinePress(line, p, shell, val(p.positions.read()) ?? undefined),
     told: shell.tell,
-    ...(p.mode !== 'watching' && !p.borrowed && { morning: (begin, seen) => popup({ morning: { begin, seen } }) }),
+    ...(p.mode !== 'watching' && !p.borrowed && { morning: (said, seen) => popup({ morning: { said, seen } }) }),
     visit: (to) => go(to.room, to.market, to.part),
     // Beside an account they borrowed, that one goes first: then the field for their own stands on Home again.
     own: p.copy

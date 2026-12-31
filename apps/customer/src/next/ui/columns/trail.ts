@@ -94,8 +94,8 @@ export type Page =
   | { k: 'margin'; id: string; market: MarketId; way?: 'add' | 'take'; amount?: Dec }
   | { k: 'alert'; id: string; market: MarketId; at?: Dec }
   /** `title`: what it is about, where nothing was done. */
-  /** One page for a whole morning, from the parts of one sentence. */
-  | { k: 'morning'; begin: import('../../base/command/morning.ts').Kept }
+  /** One page for a whole morning, from what was said of it. */
+  | { k: 'morning'; said: string }
   | { k: 'told'; words: string; good: boolean; title?: string }
   /**
    * An order that gave no answer: it says so until the engine knows, and then what became of it. Whoever sees it here has heard it.

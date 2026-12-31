@@ -3,7 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Position, Preview, Quote, Said } from '../../plug.ts';
 import type { Alert, AlertAsk, Alerts } from '../../plug/markets.ts';
 import type { Rules } from '../../plug/rest.ts';
-import { morningAsked, morningOf, partsOf, setMorning, type Ran } from './morning.ts';
+import { morningAsked } from './morning-said.ts';
+import { beginOf, morningOf, partsOf, setMorning, type Ran } from './morning.ts';
 import type { Host, Place, Seen } from './rows.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T;
@@ -76,12 +77,19 @@ describe('taken apart', () => {
     ['please prepare my day eth', 'eth'],
     ['good morning', ''],
     ['my morning', ''],
+    ['morning routine: btc', 'btc'],
     ['same morning as yesterday', 'same morning as yesterday'],
   ])('“%s”', (text, tail) => expect(morningAsked(text)).toBe(tail));
-  it.each(['how was my morning', 'buy eth tomorrow morning', 'same as yesterday', 'set up my desk', 'my day', 'alert me in the morning'])(
-    '“%s” is something else',
-    (text) => expect(morningAsked(text)).toBeNull(),
-  );
+  it.each([
+    'how was my morning',
+    'buy eth tomorrow morning',
+    'same as yesterday',
+    'set up my desk',
+    'my day',
+    'morning',
+    'morning breakouts',
+    'alert me in the morning',
+  ])('“%s” is something else', (text) => expect(morningAsked(text)).toBeNull());
   it.each<[string, string[]]>([
     [WHOLE, ['ETH and SOL', 'risk 1% stop 2%', 'alert me if BTC breaks yesterday’s high', 'no trades before 9']],
     ['eth, sol and btc and risk $1,000, stop 2%', ['eth, sol and btc', 'risk $1,000 stop 2%']],
@@ -165,6 +173,30 @@ it('says what is still open from before', () => {
       partial<Position>({ market: `${base}-PERP`, side: 'long', stop: null, target: null, guardsRead }),
     m = morningOf(person({ positions: [held('BTC', 'known'), held('ETH', 'unknown')] }).seen, []);
   expect(m.lines).toMatchObject([{ title: 'Still open from before: BTC long, ETH long', note: 'No stop on BTC' }]);
+});
+it('knows an hour that still comes today, however far it is', () => {
+  const { seen } = person();
+  for (const said of ['no trades before 9pm', 'no trades before 22:30'])
+    expect(morningOf(seen, [said]).lines[0], said).toMatchObject({
+      off: null,
+      title: expect.stringMatching(/^No new trades until .*2[12]:/),
+    });
+});
+// Catches: "risk 5" taken for five percent by somebody who meant five dollars.
+it('asks whether a bare risk is dollars or percent', () => {
+  const { seen } = person(),
+    size = (said: string) => morningOf(seen, partsOf(said)).lines.find((l) => l.title === 'Size of a trade');
+  expect(size('eth, risk 5 stop 2%')).toMatchObject({ off: 'Dollars or percent?', next: ['risk $5 stop 2%', 'risk 5% stop 2%'] });
+  expect(size('eth, risk 5 stop 2%')?.sizes).toBeUndefined();
+  expect(size('eth, risk $5 stop 2%')?.sizes?.[0]?.line).toBe('long eth risk $5 stop 2%');
+  expect(size('eth, risk 5 dollars stop 2%')?.sizes?.[0]?.line).toBe('long eth risk $5 stop 2%');
+});
+it('begins with the last one when that is asked', () => {
+  const { seen } = person(),
+    last = { parts: ['eth', 'risk 1% stop 2%'], struck: ['charts:eth'] },
+    again: Seen = { ...seen, plug: { ...seen.plug, kept: (() => ({ ...live(last), set: () => {} })) as never } };
+  expect(beginOf(again, 'same morning as yesterday')).toEqual(last);
+  expect(beginOf(again, 'sol, no trades before 9')).toEqual({ parts: ['sol', 'no trades before 9'], struck: [] });
 });
 // Catches: "no trades before 9", set again at ten, that keeps somebody out until the next morning.
 it('sets no pause for an hour that is over today', () => {
