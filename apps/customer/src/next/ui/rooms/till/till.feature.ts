@@ -1,0 +1,22 @@
+import type { Feature } from '../../../feature';
+
+export default {
+  name: 'Take a payment',
+  called: ['shop till', 'counter', 'take a payment', 'shop receipt'],
+  for: 'Show one price, let the buyer check it in Pay and give both people the same receipt.',
+  rooms: ['my/till'],
+  never: [
+    'The customer confirms the exact shop and price before paying.',
+    'A sale takes one payment. The receipt stays private to the two people.',
+    'Show a refund as returned only when it has reached the buyer.',
+  ],
+  reads: ['account', 'transfer'],
+  changes: ['transfer'],
+  code: [
+    'apps/customer/src/next/ui/rooms/till/counter.tsx#Counter',
+    'apps/customer/src/next/ui/rooms/till/sale.tsx#Buyer',
+    'apps/customer/src/next/ui/rooms/till/sale.tsx#Seller',
+    'apps/customer/src/next/ui/rooms/pay/parts.tsx#useSale',
+  ],
+  proof: ['apps/customer/src/next/ui/rooms/till/till.test.tsx', 'services/svc-get-paid/test/till.test.ts'],
+} satisfies Feature;

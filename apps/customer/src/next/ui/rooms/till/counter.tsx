@@ -50,7 +50,7 @@ function Start({ sales, to }: StartProps): JSX.Element {
     <>
       <header>
         <h2>Take a payment</h2>
-        <p>One buyer · Test dollars</p>
+        <p>One buyer · USDC</p>
       </header>
       <form
         onSubmit={(e) => {
@@ -70,7 +70,6 @@ function Start({ sales, to }: StartProps): JSX.Element {
             <input
               aria-label="Amount in dollars"
               inputMode="decimal"
-              placeholder="0.00"
               disabled={!!busy}
               value={typed}
               onChange={(e) => {
