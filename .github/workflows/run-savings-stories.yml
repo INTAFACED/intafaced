@@ -26,8 +26,7 @@ jobs:
             clean-6,
             clean-7,
             clean-8,
-            off-1,
-            off-2,
+            clean-9,
             tests-1,
             tests-2,
           ]
