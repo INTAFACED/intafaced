@@ -1,2 +1,9 @@
-await page.getByRole('textbox',{name:'Email, phone or handle'}).fill('trader_475ae1b36332'); await page.getByRole('button',{name:'Passkey',exact:true}).click(); await t.draws(150); await page.waitForTimeout(20000); await t.snap('signed-frozen');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,4500);
+const out=[];
+await page.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await t.draws(40); await t.snap('frozen-list');
+await page.getByRole('button',{name:/in savings/}).first().click(); await t.draws(60); await page.waitForTimeout(3000); await t.snap('frozen-savings');
+out.push(page.url()+'\n'+(await page.locator('body').innerText()).slice(0,900));
+await page.getByRole('button',{name:'Your account'}).click(); await t.draws(80); await page.waitForTimeout(3000);
+const s=await page.locator('body').innerText(); out.push(s.slice(s.indexOf('Stopped'), s.indexOf('How you get in')));
+await page.getByRole('button',{name:'Stop',exact:true}).first().click(); await page.getByRole('button',{name:'Yes, stop it'}).click(); await t.draws(100); await page.waitForTimeout(20000); await t.snap('stopped');
+const s2=await page.locator('body').innerText(); out.push('AFTER STOP\n'+s2.slice(s2.indexOf('Stopped'), s2.indexOf('How you get in')));
+return out.join('\n');
