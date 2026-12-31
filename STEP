@@ -6,7 +6,7 @@ const L = laptop.page;
 await phone.go('/money'); await P.waitForTimeout(3000);
 await P.getByRole('button', { name: 'Pay', exact: true }).first().click(); await P.waitForTimeout(2000);
 await P.getByRole('button', { name: 'By link', exact: true }).click(); await P.waitForTimeout(1000);
-await P.getByRole('textbox').first().fill('150');
+await P.getByRole('textbox', { name: 'In the link' }).fill('150');
 // the laptop: pay $100, and keep its last send from going out
 await laptop.go('/money'); await L.waitForTimeout(6000);
 const wallet = (await L.locator('body').innerText()).match(/Your wallet\n\$([\d.,]+)/)?.[1];
