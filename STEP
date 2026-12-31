@@ -5,6 +5,8 @@ const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/ac
   if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
 const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
 const n = globalThis.n, pg = n.page;
-await room(pg);
-await n.snap('two-signed');
+await live(pg,'Hand it in').click(); await pg.waitForTimeout(4000);
+const h = pg.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if (await h.count()) await h.last().click({delay:2500});
+await pg.waitForTimeout(12000);
+await n.snap('handed');
 return await words(pg);
