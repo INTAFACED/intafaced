@@ -1,8 +1,8 @@
 t = await home('phone'); const page=t.page;
-await page.getByRole('button',{name:'Auto-sell',exact:true}).tap(); await page.waitForTimeout(1800);
+await page.locator('button',{hasText:/^Auto-sell$/}).filter({visible:true}).first().tap({timeout:6000}); await page.waitForTimeout(1800);
 const f=page.getByRole('dialog').last();
 print('form', (await f.innerText()).replace(/\s+/g,' ').slice(0,900)); await t.snap('p-form');
 await f.getByRole('textbox').first().fill('1'); await page.waitForTimeout(600);
 await f.getByRole('textbox').first().blur();
-await f.getByRole('button',{name:'Review',exact:true}).tap(); await page.waitForTimeout(1800);
+await f.locator('button',{hasText:/^Review/}).last().tap({timeout:6000}); await page.waitForTimeout(1800);
 print('sure', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,1100)); await t.snap('p-sure');
