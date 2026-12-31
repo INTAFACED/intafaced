@@ -1,2 +1,3 @@
-await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(6000); await t.snap('signed-in-frozen');
+await page.getByRole('textbox').filter({visible:true}).last().fill(globalThis.who.email);
+await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(8000); await t.snap('signed-in-frozen');
 return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
