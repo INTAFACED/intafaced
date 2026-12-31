@@ -40,8 +40,8 @@ describe('one daily limit for everything a person trades, by hand and by itself'
     const had = await dayOf(w, subAccount);
     const press = (intent: VenueIntent) => (subAccount === null ? w.press(intent) : w.atTheExchange(intent, subAccount));
     await press(w.byHand('buy', '0.05'));
-    // What it costs to go in and out at one price is about $3.80.
-    w.price(Math.round(60_000 - (dollars - 3.8) / 0.05));
+    // What it costs to go in and out at one price is about $3.80, and 60 cents less at the exchange itself, where our fee isn't in it.
+    w.price(Math.round(60_000 - (dollars - (subAccount === null ? 3.8 : 3.2)) / 0.05));
     await press(w.byHand('sell', '0.05', { reduceOnly: true }));
     w.price(60_000);
     const lost = sub(had, await dayOf(w, subAccount));

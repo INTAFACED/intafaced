@@ -240,7 +240,8 @@ export async function assertMayTouch(
   if (subAccount === null) return;
   const ofRun = Object.entries(OF_A_RUN).find(([prefix]) => key.startsWith(prefix))?.[1] ?? null;
   const account = { venueId, subAccount };
-  if (ofRun === null && LEFT_TO_WHAT_TRADES.has(intent.kind)) {
+  // What signs by itself is held back below. Only what it laid itself it may take back.
+  if (ofRun === null && sentBy === null && LEFT_TO_WHAT_TRADES.has(intent.kind)) {
     await aloneWith(tx, account);
     await assertNothingTradesOn(tx, account, intent.kind);
   }
