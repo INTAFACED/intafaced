@@ -131,6 +131,7 @@ it('never writes a sum that isn’t known, or an old one as if it were of now', 
   );
 });
 it('names what is on its way, and leaves it out of the sum', () => {
+  expect(draw(known({ ...NOW, promised: '80' }))).toContain('$80.00 is promised already, to links and payments that haven’t left yet');
   const text = draw(known({ ...NOW, stillComing: '499' }));
   expect(text).toContain('You can spend$1,516.40');
   expect(text).toContain('$499.00 is on its way');

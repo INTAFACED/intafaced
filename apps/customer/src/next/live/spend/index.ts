@@ -75,7 +75,9 @@ function inSpending(place: Place, holdings: Have['holdings']): Scaled {
   const others = holdings
     .filter((one) => one.where === 'spending' && !one.onItsWay && coinName(one.asset) !== 'USDC')
     .reduce((sum, { value }) => sum + (dec(value) ?? ZERO), ZERO);
-  return (dec(place.mayLeave) ?? ZERO) - others;
+  const may = dec(place.mayLeave) ?? ZERO;
+  // Never below nothing by another coin: that would be a debt, and take it from the wallet.
+  return may > ZERO ? (may > others ? may - others : ZERO) : may;
 }
 
 /**
@@ -119,6 +121,7 @@ export function pocketsOf(
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
   const saved = fromSavings(at('savings'), pay);
   const left = notPromised(pay);
+  const promised = dec(valueOf(pay)?.promised) ?? ZERO;
   const own = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
@@ -126,6 +129,9 @@ export function pocketsOf(
     ...(saved === undefined ? {} : { savings: saved }),
     ...(wallet ? { wallet: own && { balance: own.goes, promised: left === null || left > own.goes ? ZERO : own.goes - left } } : {}),
   });
+  // What is signed away needs no fee of theirs, so it is named once.
+  const told = own !== null && left !== null ? promised : ZERO;
+  const noFee = own ? own.noFee - told : ZERO;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   return now === null
@@ -134,7 +140,8 @@ export function pocketsOf(
         now: written(now),
         atShop: spending && card !== null ? written(card) : null,
         stillComing: written(stillComing),
-        ...(own && own.noFee >= CENT ? { noFee: written(own.noFee) } : {}),
+        ...(noFee >= CENT ? { noFee: written(noFee) } : {}),
+        ...(told > ZERO ? { promised: str(told) } : {}),
         bills: spending ? bills : null,
         parts: theirs.map(({ pocket, amount }) => ({ pocket, amount: amount === null ? null : written(amount) })),
       };

@@ -29,6 +29,7 @@ export interface Typed {
   readonly expiry: string;
   readonly protect: boolean | null;
   readonly reduce: boolean;
+  readonly spread?: import('../../plug').SpreadTerms;
   readonly laddered: boolean;
   readonly from: Dec | null;
   readonly to: Dec | null;

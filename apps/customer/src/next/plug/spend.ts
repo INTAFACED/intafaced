@@ -14,6 +14,8 @@ export interface SpendNow {
   readonly stillComing: Dec;
   /** Dollars in the wallet that the network takes nowhere before its own fee is there. They are no part of `now` either. */
   readonly noFee?: Dec;
+  /** What of the wallet is signed away in links and payments that haven't left it yet: it is no part of `now`. Left out: nothing is, or nobody can tell. */
+  readonly promised?: Dec;
   /** What lies in Spending for bills: it is no part of `now`. `name` and `due`: the first of them. Null: nothing does, or nobody can tell. */
   readonly bills: { readonly amount: Dec; readonly many: number; readonly name: string; readonly due: number } | null;
   /** Null: that one couldn't be read. It is no zero, and `now` is without it. */

@@ -24,6 +24,7 @@ const coin = (asset: string, amount: string, more = {}): Have['holdings'][number
   partial<Have['holdings'][number]>({ asset, amount, where: 'wallet', ...more });
 const NO_PAY: Known<PayNow> = { is: 'loading' };
 const pays = (most: string, chainId = 1): Known<PayNow> => known({ most, chainId, off: null, links: false });
+const PAID: PayNow = { most: '20', chainId: 1, off: null, links: true };
 const lacking = (dollars: string): Place['stuck'] => [
   partial<Place['stuck'][number]>({
     why: 'coins',
@@ -116,6 +117,9 @@ describe('what can be paid with now', () => {
         { pocket: 'wallet', amount: '20' },
       ],
     });
+    expect(pocketsOf({ places, holdings }, known({ ...PAID, promised: '80' }), null, true)).toMatchObject({ now: '70', promised: '80' });
+    // another coin that can't leave Spending either takes nothing from the wallet
+    expect(pocketsOf({ places: [place('spending', '0'), places[1]!], holdings }, pays('20'), null, true)?.now).toBe('20');
     // the service is a block behind the wallet: never more than what is there
     expect(pocketsOf({ places, holdings }, pays('900'), null, true)?.now).toBe('150');
     // nobody can say what is promised: the wallet is named as unread, and nothing of it counts
