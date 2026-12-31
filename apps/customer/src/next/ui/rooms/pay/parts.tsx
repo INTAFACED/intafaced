@@ -2,6 +2,7 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFrozen } from '../../../base/frozen.ts';
+import { limitSays } from '../../../base/spend-day.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -26,17 +27,22 @@ export interface Begins {
   bring(page: Page): void;
 }
 /** Said instead of a figure that a freeze makes untrue. The card says the same. */
-/** The first figure of the room: all they can pay with, and what of it goes to a person. */
+/** The first figure of the room: what they can pay with now. What their limit for 24 hours keeps is named under it, and never counted in it. */
 export function Can(): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.spend?.now),
+    day = useKnown(plug.pay?.now)?.today,
     frozen = useFrozen(plug);
   if (!all) return <CanSend />;
+  const { now, today } = all,
+    // The wallet's limit knows when more fits. Where Spending has one of its own, nobody here does.
+    more = today !== undefined && day && canUse(day.left) === canUse(today) ? day.more : null,
+    limit = frozen || today === undefined ? null : limitSays({ all: now, now: today, more }, canUse);
   return (
     <div className="py-can" aria-live="polite">
-      <h2>You can spend</h2>
-      <Sum>{canUse(frozen ? '0' : all.now)}</Sum>
-      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all, true)}` : splitSays(all)}</p>
+      <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>
+      <Sum>{canUse(frozen ? '0' : (today ?? now))}</Sum>
+      <p className="rk-note">{[frozen ? FROZEN : limit, splitSays(all)].filter(Boolean).join(' ')}</p>
     </div>
   );
 }
