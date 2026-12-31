@@ -206,6 +206,40 @@ it('brings the money of one that is over back, also while nobody can say how muc
   }
 });
 
+// Catches: "It is over" and "Everything is off" while the money or the permission somebody had signed for on another device still arrives.
+it('names what still arrives for a start that was taken back, and what stands there since', async () => {
+  const start: AloneRun = { ...RUN, made: null, inAll: null, worth: '0', began: null, why: null },
+    says = async (left: NonNullable<AloneRun['left']>, over: Partial<AloneRun> = {}) => {
+      const run = { ...start, ...over, left };
+      await show(<RunHead run={run} result={null} />);
+      const head = box.textContent!;
+      await show(<Stops run={run} />);
+      const press = buttons();
+      const acts = left.arrives ? [idea('leaving')] : [];
+      await show(<All now={known({ ...NOW, off: !left.arrives, tradesNothing: !left.arrives, acts })} runs={[run]} />);
+      return { head, press, page: box.textContent! };
+    };
+  const money = await says({ arrives: 'money', permission: false });
+  expect(money.head).toMatch(/never traded.*The money you signed for it has no answer from the exchange yet, so it may still arrive/);
+  expect(money.press).toEqual([]);
+  expect(money.page).toContain('Stopped, and something you signed is still under way.');
+  expect(money.page).toContain('this page names it until that is settled');
+  expect(money.page).not.toMatch(/Everything is off|\border\b/);
+
+  // The money that came before it needn't wait for that.
+  const permission = await says({ arrives: 'permission', permission: false }, { worth: '200' });
+  expect(permission.head).toContain('The permission you signed for it has no answer from the exchange yet');
+  expect(permission.press).toEqual(['Bring its $200.00 back']);
+
+  const both = await says({ arrives: null, permission: true }, { worth: '200' });
+  expect(both.head).toContain('The exchange still lists the permission you gave it. Nothing here uses it.');
+  expect(both.press).toEqual(['Bring its $200.00 back']);
+  expect(both.page).toContain('never traded, and $200.00 waits in its account, and the exchange still lists its permission');
+  // Nothing was kept there that a press could close.
+  expect(both.page).not.toContain('Close what you kept');
+  expect((await says({ arrives: null, permission: true })).press).toEqual(['Take its permission back']);
+});
+
 // Catches: "It trades by itself" over an idea whose permission ended after 90 days, which opens and closes nothing, and no way to let it go on.
 it('says when its permission ends, and lets it go on from two weeks before that', async () => {
   const until = Date.parse('2026-03-31T00:00:00.000Z'),

@@ -651,6 +651,8 @@ describe('paying somebody', () => {
     expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
     expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
+    // Catches: "$9,014.90 of it can leave now" in Money beside that sentence: every screen says it in the same words.
+    expect(known(s.pay.now.read()).keeps).toEqual({ left: '0', words: words('1')[0] });
     for (const none of [{ limited: false, left: null, frees: [] }, null, undefined]) {
       s.list.set({ ...emptyOverview, held: '0', free: '5000', day: none });
       expect(words('5000')).toEqual([]);
@@ -665,7 +667,7 @@ describe('paying somebody', () => {
     s.list.set({ ...emptyOverview, held: '0', free: '50', day: { limited: true, left: '0', frees, off: true } });
     for (const amount of ['1', '5000'])
       expect(s.pay.look(draft({ amount }))).toEqual([{ field: 'account', words: STOPPED, weight: 'stops' }]);
-    expect(known(s.pay.now.read())).toMatchObject({ stopped: true });
+    expect(known(s.pay.now.read())).toMatchObject({ stopped: true, keeps: { left: '0', words: STOPPED } });
     expect(known(s.pay.now.read()).today).toBeUndefined();
     s.list.set({ ...emptyOverview, held: '0', free: '50', day: { limited: true, left: '100', frees: [], off: false } });
     expect(s.pay.look(draft({ amount: '1' }))).toEqual([]);

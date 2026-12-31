@@ -22,7 +22,7 @@ const POTS: [&str; 2] = [BILL, TRANSFER];
 const DAY_MS: i64 = 86_400_000;
 
 /// The purchase that a card's move belongs to, by the name the move carries.
-fn purchase(key: &str) -> Option<&str> {
+pub(super) fn purchase(key: &str) -> Option<&str> {
     // A hold that ran out comes back as `TEST-card-partner:card.partner.hold:<id>:expired`.
     let key = key
         .strip_prefix("TEST-card-partner:")
@@ -37,7 +37,7 @@ fn purchase(key: &str) -> Option<&str> {
 }
 
 /// Where money lay before it came back to its owner from outside: a purchase, or the pot of a bank transfer that was returned.
-fn came_back(m: &Move) -> Option<&str> {
+pub(super) fn came_back(m: &Move) -> Option<&str> {
     if m.from.user_id == CARD_HOLDS_OWNER || m.from.user_id == CARD_NETWORK_OWNER {
         return purchase(&m.key);
     }
@@ -640,9 +640,12 @@ impl TestPartner {
         now: Instant,
     ) -> Result<(), Refusal> {
         if step != CardStep::Hold {
-            return self
-                .lock()
-                .card_move(key, step, user_id, asset_id, amount, now);
+            self.lock()
+                .card_move(key, step, user_id, asset_id, amount, now)?;
+            if matches!(step, CardStep::Release | CardStep::Refund) {
+                self.report_returns(user_id, now);
+            }
+            return Ok(());
         }
         self.ask_the_owner(lock, key, Way::Away, user_id)?;
         self.within_the_shared_day(

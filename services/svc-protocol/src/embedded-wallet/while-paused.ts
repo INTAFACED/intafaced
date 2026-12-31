@@ -26,7 +26,8 @@ export type Act =
       readonly domain: Readonly<Record<string, unknown>>;
       readonly message: Readonly<Record<string, unknown>>;
     }
-  | { readonly is: 'message' }
+  /** A sentence. How many bytes it has, as they are signed. */
+  | { readonly is: 'message'; readonly bytes: number }
   | { readonly is: 'key' };
 /** What somebody who is signed in was given instead of a passkey: when, and in which session. */
 export interface Ticket {

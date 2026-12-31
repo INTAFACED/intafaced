@@ -1,5 +1,6 @@
 import { useCallback, useImperativeHandle, useState, type JSX, type Ref } from 'react';
 import { shownZone, dayDate, dayIn, clockTime } from '../../../../shared/time.ts';
+import { billTime } from '../../../base/bill-goes.ts';
 import { cmp } from '../../../base/dec.ts';
 import type { BankHome, BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -12,7 +13,6 @@ import { EveryMonth } from './every-month.tsx';
 import { onThe } from './monthly.ts';
 import { PaidBefore } from './paid-before.tsx';
 
-export const billTime = (n: number) => dayDate(n) + ', ' + clockTime(n);
 /** `open`: the bank takes new bills. What it has already can be changed while it doesn't. */
 type Desk = { bank: BankPart; home: BankHome; open: boolean };
 export function useBankDesk() {
@@ -55,10 +55,7 @@ export function BankLine({
       <p>
         {recipient?.name ?? 'Checking recipient'} · •••• {recipient?.tail} {order.reference ? ' · ' + order.reference : ''}
       </p>
-      <p>
-        {receiptLine(order)}
-        {order.leavesMs ? ' New recipient. Leaves ' + billTime(Number(order.leavesMs)) + '.' : ''}
-      </p>
+      <p>{receiptLine(order, frozen)}</p>
       {dates ? <p>{dates}</p> : null}
       <details>
         <summary>Details</summary>Transfer {order.id}

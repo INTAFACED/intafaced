@@ -65,6 +65,8 @@ describe('the room of your AI', () => {
     expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100 is still in its account');
     // What lies there can't be read, so nothing is said of it.
     expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');
+    // Catches: "holds no money" while the money they signed for is still on its way there.
+    expect(lineOf(one, 'never', NOW, '0', true)).toBe('Taken back, and what you signed has no answer yet');
     expect(behind({ first: true, last: true }, 'never')).toBe(3);
   });
   // Catches: "Whether it trades can't be read" over a fresh connection, which hid its test on 31 December.

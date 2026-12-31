@@ -3374,7 +3374,7 @@ export class UserVenueDoor {
           isAgentGrant
             ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
             : isMoney
-              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. It goes again once you open your account'
+              ? 'your account is frozen, so no money moves, to any address. Nothing was sent. You can send it again once your account is open'
               : held !== null
                 ? 'your account is frozen, so nothing changes that could open a trade or weaken one. Nothing was sent. You can still take orders back and close what is open'
                 : 'you froze this account, so no new order is placed; your funds stay in your own wallet and venue account, which only your wallet controls',
@@ -4268,7 +4268,7 @@ export class UserVenueDoor {
   /**
    * What became of a move between somebody's accounts that was signed. A second copy only ever hears that it was sent before, so the exchange's own
    * list says it: what stands there was made, and what doesn't when it can't go through any more never will be. The answer is stored, and nothing
-   * else frees the account that the move is about (`usesOf`). The permission of a strategy is asked about in the same way.
+   * else frees the account that the move is about (`usesOf`). The permission of a strategy, and the end of one, is asked about in the same way.
    */
   async answerOfMove(principal: Principal, actionKey: string): Promise<'made' | 'refused' | 'open'> {
     const { store, now } = this.deps;
@@ -4281,14 +4281,15 @@ export class UserVenueDoor {
       return state === 'accepted' ? 'made' : state === 'refused' ? 'refused' : 'open';
     }
     const { venueId, account, nonce, intent } = row.prepared;
-    if (intent.kind !== 'sub_account_transfer' && intent.kind !== 'approve_agent') return 'open';
+    if (intent.kind !== 'sub_account_transfer' && intent.kind !== 'approve_agent' && intent.kind !== 'revoke_agent') return 'open';
     const asked = now();
     try {
       const venue = await this.venue();
       if (venueId !== venue.venue.id || !hasSubAccountReads(venue)) return 'open';
-      if (intent.kind === 'approve_agent') {
+      if (intent.kind !== 'sub_account_transfer') {
         const { value: agents, asOf } = await venue.agents(account, true);
-        if (!agents.some(({ address }) => address.toLowerCase() === intent.agentAddress.toLowerCase()))
+        const isListed = agents.some(({ address }) => address.toLowerCase() === intent.agentAddress.toLowerCase());
+        if (isListed !== (intent.kind === 'approve_agent'))
           return (await this.lapsedUnanswered(principal.userId, row, asked)) ? 'refused' : 'open';
         const stands = { definite: true, accepted: true, venueRef: null, order: null, asOf } as const;
         await store.recordOutcome(principal.userId, actionKey, stands, asOf);

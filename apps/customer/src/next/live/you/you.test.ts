@@ -42,7 +42,8 @@ function facts(passkeys = 0, asks = false, authenticator = false): Safe {
 }
 function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} })) {
   const sent: { path: string; input: Record<string, unknown> }[] = [],
-    reread: string[] = [];
+    reread: string[] = [],
+    here: boolean[] = [];
   const call = async (record: { path?: string }, input: Record<string, unknown>) => {
     const path = String(record.path);
     sent.push({ path, input });
@@ -58,6 +59,7 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
   return {
     sent,
     reread,
+    here,
     ...createOrders({
       api: () => api,
       userId: () => ME,
@@ -65,6 +67,7 @@ function orders(now: Partial<Facts>, answer: (path: string, input: unknown) => u
       standing: () => null,
       settings: () => ({ result: 'done', words: '' }),
       changed: () => void sent.push({ path: 'read again', input: {} }),
+      freezesHere: (is) => void here.push(is),
     }),
   };
 }
@@ -371,6 +374,20 @@ describe('a change to the account', () => {
     const { do: run, prove } = orders(facts(), () => ({ ok: false, reason: 'unreachable', message: '' }));
     const ask = asked(await run({ do: 'freeze', why: 'my own reasons' }));
     expect(await prove(ask, { with: 'password', code: 'a long password' })).toMatchObject({ result: 'unanswered' });
+  });
+
+  // Catches: the page that froze the account, thrown to "You’re signed out here" before it has said what comes next.
+  it('keeps the page on which the account was frozen, and only that one', async () => {
+    for (const [answer, stays] of [
+      [{ ok: true, data: {} }, true],
+      [{ ok: false, reason: 'unreachable', message: '' }, true],
+      [{ ok: false, reason: 'forbidden', message: '', code: 'auth.invalid_credentials' }, false],
+    ] as const)
+      for (const order of [{ do: 'freeze', why: 'my own reasons' }, { do: 'someone got in' }] as const) {
+        const { here, do: run, prove } = orders(facts(), () => answer);
+        await prove(asked(await run(order)), { with: 'password', code: 'a long password' });
+        expect(here.at(-1)).toBe(stays);
+      }
   });
 
   // Catches: somebody without a second factor who freezes and only then learns that they can't open it again.
