@@ -7,6 +7,7 @@ const read = async (p, text) => {
   await p.page.waitForTimeout(5000);
   return (await p.page.locator('main').last().innerText()).replace(/\s+/g, ' ').slice(0, 1000);
 };
+t = await home("phone");
 print('A', await read(t, 'Buy SOL when RSI is below 30 and the trend is above 5, stop 3%'), await t.snap('trend-5'));
 print('B', await read(t, 'Buy SOL when performance is above 5, stop 3%'), await t.snap('performance'));
 print('C', await read(t, 'Buy SOL when the trend is above the 200 EMA, stop 3%'), await t.snap('trend-ema'));
