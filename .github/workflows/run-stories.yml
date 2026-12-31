@@ -3,13 +3,13 @@
 name: Random stories
 on:
   push:
-    branches: [judge/stories-last]
+    branches: [judge/stories-last-2]
 
 permissions:
   contents: read
 
 concurrency:
-  group: judge-stories-last
+  group: judge-stories-last-2
   cancel-in-progress: true
 
 jobs:
@@ -49,6 +49,14 @@ jobs:
           sed -i "s/(seed % 4 === 0 ? (\\[10, 3, 10, 'by hand'\\] as const)\\[(seed \\/ 4) % 4\\]! : null)/([10, 3, 'by hand', 'by hand'] as const)[seed % 4]!/" $T
           sed -i 's/^\( *\)() => this.withoutTrouble(() => this.exchangeTakesOver()),/&\n&\n&/' $T
           grep -c "exchangeTakesOver()" $T; grep -n "const aloneIn" $T
+          if [ "$MACHINE" = 1 ]; then
+            # The one red seed of the run before, with the test as it was and as it is.
+            set +e; cp $T /tmp/new.ts; mkdir -p "$RUNNER_TEMP/stories"
+            sed "s/if (over.has(one.asked.runId)) one.closes = true/if (answer.is.runs.some((x) => x.runId === one.asked.runId)) one.closes = true/" /tmp/new.ts > /tmp/old.ts; diff /tmp/old.ts /tmp/new.ts
+            for which in old new old new old new old new old new old new old new old new; do cp /tmp/$which.ts $T
+              RUNS=1 SEED=102060003 timeout 300 ../../node_modules/.bin/vitest run --reporter=dot $T > /tmp/said 2>&1; echo "$which $?"
+              sed 's/\x1b\[[0-9;]*m//g' /tmp/said | grep -aoE "Error[^:]*: seed [0-9]+: .{0,140}" | sort -u | head -2; done; exit 0
+          fi
           bash ../../.github/run-stories.sh
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
