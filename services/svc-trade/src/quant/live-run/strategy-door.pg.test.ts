@@ -255,6 +255,41 @@ describe('the door to strategies that trade by themselves', () => {
             },
           }
         : null;
+    const final = {
+      kind: 'final' as const,
+      testId: randomUUID(),
+      verdict: 'failed_held_back' as const,
+      net: '-85',
+      fallPercent: '4.25',
+      trades: 10,
+      realCosts: true,
+      from: '2026-12-04T00:00:00.000Z',
+      to: '2026-12-31T00:00:00.000Z',
+    };
+    const losing: ReviewRead = async (user, job) => {
+      const activeReview = await read(user, job);
+      return (
+        activeReview && {
+          ...activeReview,
+          checks: [
+            {
+              ...final,
+              kind: 'try' as const,
+              testId: TEST_ID,
+              verdict: 'nothing_against_it' as const,
+              net: '40',
+              from: '2026-10-02T00:00:00.000Z',
+              to: final.from,
+            },
+            final,
+          ],
+        }
+      );
+    };
+    const caution = await callerOf(w, { lab: ask, review: losing }).start(start);
+    expect(caution.sign).toBeNull();
+    expect(caution.test).toMatchObject({ needsYes: true, verdict: 'failed_held_back' });
+    expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     const caller = callerOf(w, { lab: ask, review: read });
     const { assistantJob: _job, endsAt: _end, ...missing } = start;
     await expect(caller.start(missing)).rejects.toMatchObject({ code: 'BAD_REQUEST' });

@@ -55,6 +55,21 @@ it('returns only the matching real Lab numbers, never the strategy name or outsi
     trades: 15,
     verdict: 'lost_money',
   });
+  report.trust.realCosts = false;
+  expect(await read()).toBeNull();
+  report.trust.realCosts = true;
+  report.money.trades = 0;
+  expect(await read()).toBeNull();
+  report.money.trades = 15;
+  report.trust.verdict = 'broken';
+  expect(await read()).toBeNull();
+  report.trust.verdict = 'lost_money';
+  report.from = '2025-10-02T00:00:00.000Z';
+  report.to = '2025-12-04T00:00:00.000Z';
+  expect(await read()).toBeNull();
+  report.from = from;
+  report.to = to;
+  expect(await read()).toMatchObject({ testId });
   strategy.signal.enterLong.fn = 'crossunder';
   expect(await read()).toBeNull();
   strategy.signal.enterLong.fn = 'crossover';

@@ -257,6 +257,12 @@ if (await postgresAvailable(url)) {
     expect((await local.decide(a.id, yes)).ok).toBe(false);
     expect((await local.decide(a.id, yes, async () => null)).ok).toBe(false);
     expect((await local.decide(a.id, yes, async () => ({ ...(await checked()), kind: 'final' }))).ok).toBe(false);
+    // Seeing a test and acknowledging what it says are separate decisions.
+    expect((await local.decide(a.id, yes, checked)).ok).toBe(false);
+    expect(await local.review(a.id, id)).toBeNull();
+    const shown = { action: 'check_run', id, testId: review.testId } as const;
+    expect((await local.decide(a.id, shown as never, checked)).ok).toBe(true);
+    expect(await local.review(a.id, id)).toBeNull();
     expect((await local.decide(a.id, yes, checked)).ok).toBe(true);
     expect((await local.decide(a.id, yes, checked)).ok).toBe(true);
     expect(JSON.stringify(await local.ask(proof({ tool: 'status' })))).not.toContain('-11.3298');
