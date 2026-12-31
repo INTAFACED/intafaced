@@ -1,17 +1,4 @@
-if (!page.url().includes('/coin/BTC')) { await page.getByRole('button',{name:/^Bitcoin/}).first().click(); await page.waitForTimeout(2000); const l = page.getByRole('button',{name:'Long',exact:true}); if (await l.count()) await l.last().click(); await page.waitForTimeout(2000); }
-await page.mouse.click(1150,214); await page.keyboard.type('2993'); await page.waitForTimeout(800);
-await page.getByRole('button',{name:'10%'}).last().click(); await page.waitForTimeout(900);
-const add = () => page.getByRole('button',{name:'+ Another target'}).last();
-const out={hasAdd: await add().count()};
-const vals = () => page.locator('input:visible').evaluateAll(xs=>xs.map(x=>[x.getAttribute('aria-label'),x.value]).filter(a=>/Target/.test(a[0]||'')).map(a=>a[1]));
-const say = async () => (await page.locator('body').innerText()).match(/[^\n]*(has no target|same price)[^\n]*/g);
-await add().click(); await page.waitForTimeout(700); await add().click(); await page.waitForTimeout(900); out.three={v:await vals(), say: await say()};
-const set = async (i,v) => { const f=page.getByRole('textbox',{name:'Target '+i+', how much it closes'}); await f.fill(v); await f.press('Tab'); };
-await set(1,'45.5'); await set(2,'33.333'); await set(3,'21.167'); await page.waitForTimeout(600);
-await page.getByRole('button',{name:'Take off target 2'}).click(); await page.waitForTimeout(700); out.removed={v:await vals(), say: await say()};
-await add().click(); await page.waitForTimeout(900); out.back={v:await vals(), say: await say()};
-await t.snap('home-stage-back');
+await page.getByRole('button',{name:/^Review/}).last().click(); await page.waitForTimeout(3000);
+await t.snap('home-stage-review');
 const b = await page.locator('body').innerText();
-out.btn = (await page.getByRole('button').allInnerTexts()).filter(x=>/review|long|buy|look|hold/i.test(x)).slice(-5);
-out.txt = b.match(/[\d.]+ BTC[^\n]*at[^\n]*/g);
-return out;
+return {targets: b.match(/Buy [\d.]+ BTC at market[\s\S]{0,700}/)?.[0]};
