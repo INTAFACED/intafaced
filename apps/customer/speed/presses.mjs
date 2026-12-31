@@ -44,7 +44,7 @@ export function observePress() {
       path === '/home' &&
       !sheet &&
       !typing &&
-      /(?:Everything you have|What could be read) \$[\d,]+/.test(text(document.body)) &&
+      /Everything you have \$[\d,]+/.test(text(document.body)) &&
       selected('button:not(:disabled)', 'Buy');
     const form = first('form.orderForm');
     if (candle) {
