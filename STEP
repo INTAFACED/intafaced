@@ -1,7 +1,0 @@
-await page.setViewportSize({width:1280,height:720});
-for(const w of [320,340,350]){await page.addStyleTag({content:`.money .m-spend{max-width:${w}px !important}`});await page.waitForTimeout(600);
-print(w,await page.evaluate(()=>{const p=document.querySelector('.m-spend p');p.textContent='Your 24-hour limit lets $1,000.00 go now. $1,601.00 in Spending, $900.00 in your wallet';const f=document.querySelector('.m-total');return {lines:[...f.querySelectorAll('.m-spend p')].map(e=>Math.round(e.getBoundingClientRect().height/17)),cut:[...f.querySelectorAll('*')].filter(e=>!e.children.length&&e.scrollWidth>e.clientWidth+1&&e.clientWidth).map(e=>e.textContent+' '+e.scrollWidth+'>'+e.clientWidth),legend:[...f.querySelectorAll('*')].filter(e=>e.textContent==='Your wallet').map(e=>{const b=e.getBoundingClientRect();return Math.round(b.width)+'/'+e.scrollWidth})}}));}
-const ph=await home('phone');const p=ph.page;await p.goto('/money');await p.waitForTimeout(7000);
-for(const W of [390,360,320]){await p.setViewportSize({width:W,height:844});await p.waitForTimeout(700);
-print(W,await p.evaluate(()=>{const q=[...document.querySelectorAll('.ph-spend p span')].filter(e=>e.getClientRects().length);q[0].textContent='Your 24-hour limit lets $1,000.00 go now';return [innerWidth,...q.map(e=>{const b=e.getBoundingClientRect();return e.textContent.slice(0,14)+' '+Math.round(b.left)+'-'+Math.round(b.right)})]}));}
-await p.setViewportSize({width:390,height:844});
