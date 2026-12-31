@@ -1,9 +1,8 @@
-const see = async (n=1500) => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,n);
-await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /Money in a link/ }).click(); await page.waitForTimeout(2000);
-await page.getByRole('textbox', { name: /In the link/ }).fill('500');
-await page.getByRole('textbox', { name: 'For' }).fill('rent'); await page.waitForTimeout(1500);
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,300));
-await page.getByRole('button', { name: /^(Make|Look|Review|Put|Next)|\$500/ }).first().click(); await page.waitForTimeout(6000);
-print('--', await see()); await t.snap('s9');
-print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,300));
+const see = async (n=900) => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,n);
+await page.goto('https://app.local-test.invalid/my/savings'); await page.waitForTimeout(5000);
+print('BEFORE', (await see(420)));
+await page.getByRole('button', { name: /never pays back/ }).click(); await page.waitForTimeout(9000);
+print('LOSS', await see(620)); await t.snap('s10-loss');
+await page.getByRole('button', { name: /Switch off/ }).click();
+for (let i = 0; i < 25; i++) { await page.waitForTimeout(1500); const m = await see(); if (!/coming|comes back by itself|Switching/.test(m)) { print('off after', i * 1.5); break; } }
+print('OFF', await see(1300)); await t.snap('s10-off');
