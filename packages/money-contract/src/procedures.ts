@@ -5,6 +5,7 @@ import {
   carrySchema,
   dayLeftSchema,
   elsewhereSchema,
+  forSchema,
   keySchema,
   leavesSchema,
   openSchema,
@@ -266,6 +267,15 @@ export const MONEY_RECEIPTS = defineProcedure({
   path: '/v1/receipts',
   refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
   output: receiptsSchema,
+});
+/** `?transaction=` is one that any other list of theirs shows. */
+export const MONEY_FOR = defineProcedure({
+  ...mine,
+  name: 'money.receipts.for',
+  method: 'GET',
+  path: '/v1/for',
+  refusals: { ...WHO, 'money.input_invalid': 'BAD_REQUEST' },
+  output: forSchema,
 });
 /** What can still leave their wallet, and what they have said about that. */
 export const MONEY_OPEN = defineProcedure({

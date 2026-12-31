@@ -176,7 +176,8 @@ it('nobody reads or moves what is somebody else’s', async () => {
   expect((await theirs.asks.open()).open).toEqual([]);
   await theirs.asks.off();
   expect((await mine.asks.open()).ward.off).toBe(false);
-  for (const path of ['/v1/open', '/v1/receipts']) expect((await fetch(`${s.url}${path}`)).status).toBe(401);
+  for (const path of ['/v1/open', '/v1/receipts', `/v1/for?transaction=0x${'ab'.repeat(32)}`])
+    expect((await fetch(`${s.url}${path}`)).status).toBe(401);
   expect((await fetch(`${s.url}/v1/off`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' })).status).toBe(
     401,
   );

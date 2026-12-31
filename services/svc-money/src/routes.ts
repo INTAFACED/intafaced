@@ -9,6 +9,7 @@ import {
   MONEY_DAY_READ,
   MONEY_DAY_TAKE,
   MONEY_LEAVES,
+  MONEY_FOR,
   MONEY_LET_GO,
   MONEY_OFF,
   MONEY_ON,
@@ -54,6 +55,7 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   const signedIn = signedInReader(trust, env.SERVICE_NAME);
   const me = (req: FastifyRequest): string => person(signedIn, 'money', req.headers).id;
   serve(MONEY_RECEIPTS, async ({ req, query }) => payers.receipts(app, me(req), query.before));
+  serve(MONEY_FOR, async ({ req, query }) => payers.whatFor(app, me(req), query.transaction));
   serve(MONEY_OPEN, async ({ req }) => payers.open(app, me(req)));
   serve(MONEY_OFF, async ({ req }) => payers.off(app, me(req)));
   serve(MONEY_ON, async ({ req }) => payers.on(app, me(req)));
