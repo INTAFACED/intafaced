@@ -1,7 +1,11 @@
-const post = async (at, body) => (await fetch(kit.here.exchange + at, {method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)})).json();
-const venue = (await (await fetch(kit.here.exchange + '/venue')).json()).venue.id;
-const account = {venueId: venue, owner: String(typeof user === 'function' ? user() : user.address ?? user).toLowerCase(), subAccount: null};
-const fills = (await post('/fills', {account, since: new Date(0)})).value;
-const fund = await post('/funding-payments', {account, since: new Date(0)}).catch((e) => String(e));
-print(fills?.length, JSON.stringify(fills?.[0]), JSON.stringify(fund).slice(0, 300));
-for (const f of [...fills].sort((a, b) => String(a.filledAt).localeCompare(String(b.filledAt)))) print([f.filledAt, f.symbol, f.side, f.amount ?? f.size, f.price, f.venueFee, f.builderFee, f.positionBefore].join(' | '));
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'History',exact:true}).first().click();
+await kit.wait(800);
+await page.locator('.historyNav button',{hasText:'Closed trades'}).click();
+await kit.wait(1500);
+await t.snap('closed');
+print((await page.locator('.historyTable').first().innerText()).replace(/\t/g,' | '));
+await page.locator('.historyNav button',{hasText:'Results'}).click();
+await kit.wait(1500);
+await t.snap('results');
+print((await page.locator('.historyTable.results').first().innerText()).replace(/\t/g,' | '));
