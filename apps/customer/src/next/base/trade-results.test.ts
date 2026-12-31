@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { expect, test } from 'vitest';
 import type { VenueFill, VenueFundingPayment } from '../../features/trade/venue-api';
 import { walked } from '../live/trades-of.ts';
-import { closedIn, groupsOf, periodStart, tradeResults } from './trade-results.ts';
+import { closedIn, groupsOf, tradeResults } from './trade-results.ts';
 import { add } from './dec.ts';
 
 const at = (minute: number): string => new Date(Date.UTC(2026, 11, 1, 0, minute)).toISOString();
