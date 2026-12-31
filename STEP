@@ -1,9 +1,7 @@
-const ph = await home('phone'); await ph.page.waitForTimeout(3000);
-await page.goto(page.url().replace(/\/[^\/]*$/,'/lab')); await page.waitForTimeout(4000);
-await page.locator('textarea').first().fill('Buy BTC on the 5 minute chart when the price is above 1000, stop at 5%');
-await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:'Yes, test this'}).click();
-for (let i=0;i<60;i++){ await page.waitForTimeout(5000); const b=await page.locator('body').innerText(); if (/Let it trade/.test(b)) break; }
-const b=await page.locator('body').innerText(); print(b.slice(b.indexOf('Test an idea'), b.indexOf('Test an idea')+1800));
+const ph = await open('phone'); print('phone on', ph.page.url(), (await ph.page.locator('body').innerText()).match(/Your money\s+\$[\d,.]+/)?.[0]);
+await page.getByRole('button',{name:'Let it trade by itself'}).first().click(); await page.waitForTimeout(4000);
+const d = page.getByLabel('Let it trade by itself').last();
+print((await page.locator('body').innerText()).split('Let it trade by itself').slice(1).join(' / ').slice(0,1800));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | '));
-await t.snap('tested');
+print(await page.locator('input:visible').evaluateAll(a=>a.map(e=>[e.value,e.placeholder,e.getAttribute('aria-label'),e.closest('label')?.innerText])));
+await t.snap('limits');
