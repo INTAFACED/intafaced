@@ -582,6 +582,8 @@ export class RunsJudge {
 
   /** Before something arrives. The answer says what to look at once it did. */
   async arrives(prepared: PreparedVenueAction): Promise<() => Promise<void>> {
+    // Something else can move the time on while the judge still reads.
+    const at = this.now;
     const place = prepared.account.subAccount?.toLowerCase() ?? null;
     const permitted = await this.permittedBy(prepared);
     const holders = place && permitted ? await this.holders(place) : [];
@@ -590,7 +592,7 @@ export class RunsJudge {
       this.must((await this.open(place)).length === 0, `${short(permitted)} is given an account on which something is open`);
     const first = openingOf(prepared);
     const before = place && first?.isTheirs ? await this.moneyOn(place) : null;
-    if (first?.isTheirs) await this.isInTime(first, symbolOf(prepared));
+    if (first?.isTheirs) await this.isInTime(first, symbolOf(prepared), at);
     return async () => {
       const others = holders.filter((one) => one !== permitted);
       this.must(
@@ -614,13 +616,13 @@ export class RunsJudge {
     };
   }
   /** What a copy opens fills in the time that a trade of theirs may be copied in, or not at all. */
-  private async isInTime({ run, key, word }: Opening, symbol: string): Promise<void> {
+  private async isInTime({ run, key, word }: Opening, symbol: string, at: number): Promise<void> {
     const follow = (await this.stored()).find((one) => one.run_id === run)?.follow_id;
     const until = ((follow && this.told.get(follow)) || [])
       .flatMap(({ says }) => says.wants)
       .filter((one) => `${one.symbol}-PERP` === symbol && Number(one.id.split(':').at(-1)) === word)
       .reduce((last, one) => Math.max(last, one.opensUntilMs), 0);
-    this.must(this.now <= until, `${key} arrives ${(this.now - until) / SECOND} s after it could still be copied`);
+    this.must(at <= until, `${key} arrives ${(at - until) / SECOND} s after it could still be copied`);
   }
   /** What it opened is no larger than its person chose, and its stop at the exchange stands no farther away. */
   private async isAsChosen(
