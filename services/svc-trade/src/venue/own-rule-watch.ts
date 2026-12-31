@@ -126,7 +126,7 @@ export class OwnRuleWatch {
         turn.map(([id, one]) =>
           this.look(id, () =>
             one.pause !== undefined
-              ? this.pause(venue, id, one.key, one.pause)
+              ? this.pause(venue, id, one)
               : one.shut === null
                 ? this.practiceCount(venue, id, one)
                 : this.clear(venue, one.key, { until: one.until }),
@@ -138,7 +138,7 @@ export class OwnRuleWatch {
     for (const [id, one] of due) if (one.shut !== null) await this.look(id, () => this.clear(venue, one.key));
     const open = due.filter(([, one]) => one.shut === null);
     for (const [id, one] of this.pace.take(open, ([id]) => id).due)
-      await this.look(id, () => (one.pause === undefined ? this.count(venue, id, one) : this.pause(venue, id, one.key, one.pause)));
+      await this.look(id, () => (one.pause === undefined ? this.count(venue, id, one) : this.pause(venue, id, one)));
   }
 
   /** An account that shuts gets a name of its own, so that it is looked at right away. */
@@ -203,7 +203,7 @@ export class OwnRuleWatch {
   }
 
   /** A loss starts the pause at the venue, so its fills are asked. The door turns new orders down for as long. */
-  private async pause(venue: UserVenue, id: string, key: DailyLossKey, minutes: number): Promise<number> {
+  private async pause(venue: UserVenue, id: string, { key, pause: minutes = 0 }: Watched): Promise<number> {
     const again = venue.venue.practice ? 0 : COUNT_EVERY_MS;
     const now = this.deps.now();
     const account: UserVenueAccount = { venueId: key.venueId, owner: key.owner, subAccount: null };
