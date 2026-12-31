@@ -9,8 +9,8 @@ const review = async (p, usd, price) => {
   const b = await p.locator('body').innerText(); return b.slice(b.lastIndexOf('Buy BTC'), b.lastIndexOf('Change it'));
 };
 const home$ = async (p) => { const b = await p.locator('body').innerText(); const g=(re)=>(b.match(re)||[])[0]; return JSON.stringify([g(/Everything you have\n\$[\d,.]+/), g(/Dollars in trading\n\$[\d,.]+/)]); };
-await hold(page, 'Hold to buy BTC');
-print((await page.locator('body').innerText()).slice(-900));
-await t.go('/'); await page.waitForTimeout(3000); print('home after order', await home$(page));
-print(await review(page, '$25', '49000'));
-await t.snap('second-review');
+const p = (await home('phone')).page;
+await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Buy', exact:true}).first().click(); await p.waitForTimeout(2500);
+await p.getByRole('button',{name:/^Bitcoin\s*BTC/}).last().click(); await p.waitForTimeout(2500);
+print((await p.locator('body').innerText()).slice(-1200));
