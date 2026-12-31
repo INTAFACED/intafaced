@@ -1,6 +1,0 @@
-page.setDefaultTimeout(6000);
-const d=page.getByRole('dialog').last();
-await d.getByRole('button',{name:/Confirm/}).click().catch(e=>print('no confirm: '+String(e).slice(0,200)));
-await page.waitForTimeout(6000);
-for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
-print((await page.getByRole('status').allInnerTexts()).join(' || ').slice(0,700)); print(await t.snap('answer1'));
