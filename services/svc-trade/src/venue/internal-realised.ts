@@ -2,7 +2,8 @@ import type { FastifyInstance } from 'fastify';
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
+import { VenueRefusalError, type UserVenueAccount, type UserVenueFill, type UserVenue } from '@intafaced/venue-contracts';
+import { bookedNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
 const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
@@ -10,6 +11,7 @@ const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
 export interface RealisedRead {
+  readonly basis?: 'net';
   readonly venueId: string;
   readonly asset: string;
   readonly since: string;
@@ -19,7 +21,7 @@ export interface RealisedRead {
   readonly accounts: readonly { readonly owner: string; readonly realised: string; readonly asOf: string }[];
 }
 
-export interface RealisedVenue {
+export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments'> {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
   fills(account: UserVenueAccount, since: Date): Promise<{ readonly value: readonly UserVenueFill[]; readonly asOf: Date }>;
@@ -31,9 +33,17 @@ export interface RealisedDeps {
   readonly now: () => Date;
 }
 
-async function readRealised(deps: RealisedDeps, userId: string, asset: string, since: Date, until: Date): Promise<RealisedRead> {
+async function readRealised(
+  deps: RealisedDeps,
+  userId: string,
+  asset: string,
+  since: Date,
+  until: Date,
+  net: boolean,
+): Promise<RealisedRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
+  if (net && venueId !== 'practice') throw new Error('Practice accounts only');
   const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);
   const quoteOf = new Map<string, string>();
   if (accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
@@ -43,17 +53,24 @@ async function readRealised(deps: RealisedDeps, userId: string, asset: string, s
   for (const { owner } of accounts) {
     const read = await venue.fills({ venueId, owner, subAccount: null }, since);
     let realised: Amount = ZERO;
-    for (const f of read.value) {
-      if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
-      if (quoteOf.get(f.symbol) !== asset) continue;
-      realised = add(realised, f.realisedPnl);
-    }
+    if (net) {
+      const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
+      if (!funding || funding.asOf < until || read.asOf < until) throw new Error('The week is still being read');
+      if (!oldest || funding.asOf < oldest) oldest = funding.asOf;
+      realised = bookedNet(read.value, funding.value, quoteOf, asset, since, until);
+    } else
+      for (const f of read.value) {
+        if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
+        if (quoteOf.get(f.symbol) !== asset) continue;
+        realised = add(realised, f.realisedPnl);
+      }
     total = add(total, realised);
     if (!oldest || read.asOf < oldest) oldest = read.asOf;
     lines.push({ owner: owner.toLowerCase(), realised: formatAmount(realised), asOf: read.asOf.toISOString() });
   }
   lines.sort((a, b) => a.owner.localeCompare(b.owner));
   return {
+    ...(net ? { basis: 'net' as const } : {}),
     venueId,
     asset,
     since: since.toISOString(),
@@ -72,7 +89,7 @@ export function registerInternalRealised(
     s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
   },
 ): void {
-  app.get<{ Querystring: { userId?: string; asset?: string; since?: string; until?: string } }>(
+  app.get<{ Querystring: { userId?: string; asset?: string; since?: string; until?: string; basis?: string } }>(
     '/internal/venue/realised',
     async (req, reply) => {
       let caller: string | null = null;
@@ -104,7 +121,7 @@ export function registerInternalRealised(
       const venue = deps.realised.venue;
       if (!venue) return reply.code(503).send({ error: 'the venue door is off', code: 'trade.venue.door_off' });
       try {
-        return await readRealised({ ...deps.realised, venue }, userId, asset, since, until > now ? now : until);
+        return await readRealised({ ...deps.realised, venue }, userId, asset, since, until > now ? now : until, req.query.basis === 'net');
       } catch (err) {
         const code = err instanceof VenueRefusalError ? `trade.venue.${err.refusal.code}` : 'trade.venue.venue_down';
         return reply.code(503).send({ error: 'the venue could not be read', code });
