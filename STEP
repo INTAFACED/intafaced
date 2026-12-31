@@ -1,9 +1,11 @@
-const pg = p.page; globalThis.block = false; globalThis.block2 = true; globalThis.refused2 = []; globalThis.passed=[];
-await pg.route('**/api/protocol/trpc/**', r => { const path = new URL(r.request().url()).pathname; if (globalThis.block2 && /protectedAccount\.follow(,|$)/.test(path)) { globalThis.refused2.push(path.split('/').pop()); return r.abort(); } globalThis.passed.push(path.split('/').pop()); return r.fallback(); });
-const h = pg.getByRole('button',{name:/Hold to protect/});
-await h.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(4000); await pg.mouse.up();
-const t0 = Date.now(); let pageAt = null, sentAt = null;
-while (Date.now()-t0 < 55000) { const x = await pg.locator('body').innerText(); const s = Math.round((Date.now()-t0)/1000); if (pageAt === null && /Nothing is in it yet/.test(x)) pageAt = s; if (sentAt === null && x.includes('Our warnings about it aren’t on yet')) sentAt = s; await pg.waitForTimeout(1000); }
-await p.snap('after-protect');
-const x = await pg.locator('body').innerText(); const i = x.indexOf('Our warnings');
-return 'refused='+globalThis.refused2.length+' passed='+[...new Set(globalThis.passed)].join(',')+' account page after '+pageAt+'s, sentence after '+sentAt+'s\n'+x.slice(Math.max(0,i-500), i>=0?i+600:1200);
+const pg = p.page;
+const read = async () => { const x = await pg.locator('body').innerText(); return (x.match(/Our warnings[^\n]*/g)||['(no warnings sentence)']).join(' || ') + (x.includes('Switch them on')?' [Switch them on]':''); };
+const now = await read();
+await pg.reload(); await pg.waitForTimeout(15000);
+if (!(await pg.locator('body').innerText()).includes('Nothing is in it yet')) { await pg.goto(new URL('/uc/account?kept=1', pg.url()).href); await pg.waitForTimeout(8000); }
+const after = await read();
+await p.snap('after-reload');
+await t.go('/home').catch(()=>{}); await page.goto(new URL('/uc/account?kept=1', page.url()).href); await page.waitForTimeout(10000);
+const lap = await page.locator('body').innerText();
+await t.snap('laptop-account');
+return 'phone: '+now+'\nafter reload: '+after+'\nlaptop: '+(lap.match(/Our warnings[^\n]*/g)||['(no warnings sentence)']).join(' || ')+' protected-page:'+lap.includes('Nothing is in it yet');
