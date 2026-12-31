@@ -274,6 +274,7 @@ impl Held<'_> {
         &self,
         tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
+        reserve: Option<&MoveRequest>,
         now: Instant,
         allowance: Allowance,
     ) -> Result<Move, Refusal> {
@@ -287,7 +288,35 @@ impl Held<'_> {
             .map_err(|e| StoreError::from(&e));
         stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(req, allowance, now)
+        let Some(first) = reserve else {
+            return self.leave(req, allowance, now);
+        };
+        let user = &req.from.user_id;
+        if first.from != AccountRef::main(user, &req.from.asset_id)
+            || first.to != req.from
+            || first.amount != req.amount
+        {
+            return Err(super::partner_down());
+        }
+        for leg in [first, req] {
+            self.partner.ask_the_owner(
+                self.custody.lock,
+                &leg.key,
+                way(&leg.from, &leg.to),
+                user,
+            )?;
+        }
+        self.partner.within_the_shared_day(
+            user,
+            now,
+            |bank| bank.dated_takes(first, req, allowance, now),
+            |bank| {
+                // Another payment could have taken room while asking the shared day.
+                bank.dated_takes(first, req, allowance, now)?;
+                bank.move_out(first, Allowance::Daily, now)?;
+                bank.move_out(req, allowance, now)
+            },
+        )
     }
 
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
@@ -309,7 +338,12 @@ impl Held<'_> {
             way(&req.from, &req.to),
             &req.from.user_id,
         )?;
-        self.partner.lock().move_out(req, allowance, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.move_takes(req, allowance, now),
+            |bank| bank.move_out(req, allowance, now),
+        )
     }
 
     /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
@@ -332,7 +366,10 @@ impl Held<'_> {
         now: Instant,
     ) -> Result<service_kit::money::Amount, Refusal> {
         let left = self.partner.lock().day_left(user, "USDC", now)?;
-        Ok(left.unwrap_or(service_kit::money::Amount::ZERO))
+        match left {
+            Some(own) => self.partner.smaller_room(user, own),
+            None => Ok(service_kit::money::Amount::ZERO),
+        }
     }
 
     /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
@@ -410,7 +447,16 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().send_out(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| {
+                let fee_key = super::fee_key(&req.key);
+                let parts = [(req.key.as_str(), req.amount), (&fee_key, req.fee)];
+                bank.takes(&req.from, Way::Away, &parts, now)
+            },
+            |bank| bank.send_out(req, now),
+        )
     }
 
     pub fn send_out_fee(&self, user_id: &str) -> Option<service_kit::money::Amount> {
@@ -438,7 +484,12 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().pay(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.takes(&req.from, Way::Away, &[(&req.key, req.amount)], now),
+            |bank| bank.pay(req, now),
+        )
     }
 
     pub fn balance(&self, account: &AccountRef, now: Instant) -> Balance {

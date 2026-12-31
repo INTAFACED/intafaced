@@ -6,7 +6,7 @@ import { nowOf, staleSeconds } from './app.js';
 import { transact } from './db.js';
 import { Busy, ChatNo, type ChatAdapter, type Heard, type Place, type Where } from './chat/types.js';
 import type { SeatIs } from './judge.js';
-import { verdictOn, wholes, type GroupRow, type MemberRow, type Whole } from './rows.js';
+import { isUnsigned, verdictOn, wholes, type GroupRow, type MemberRow, type Whole } from './rows.js';
 import { mayStillLand, settle } from './settle.js';
 
 /** Whoever comes to the door is seen to in this round. Everybody else in turn, so a group of thousands is walked through without a pause. */
@@ -124,15 +124,26 @@ export class Doorman {
         one.account,
         'You have a place here already. This second one isn’t charged. Stop the first one if you want this one instead.',
       );
-    // A place is one person's. Whoever got the link from a friend can't take it over once they are in.
+    const [w] = await wholes(sql, sql`m.id = ${member.id}`, 1);
+    if (!w?.group || w.group.link === null || nowOf(this.app) === null)
+      return adapter.tell(one.account, 'The door can’t be opened right now. Try again in a minute.');
+    // Before anything is written down: whoever may not be in leaves nothing here that would count for the one who may.
+    if (!verdictOn(this.app, w).mayBeIn)
+      return adapter.tell(
+        one.account,
+        isUnsigned(w)
+          ? 'Say yes first, on the page you got this from. Then open me again.'
+          : 'Your place here has ended. You can join again on the page where you joined.',
+      );
+    // A place is one person's, from the first account on that opened its door. Another one of theirs gets a new door, on the page where they joined.
     const [mine] = await sql<{ id: string }[]>`
       UPDATE members SET account = ${one.account}, name = CASE WHEN user_id IS NULL AND NOT brought THEN ${one.name} ELSE name END
-      WHERE id = ${member.id} AND (account IS NULL OR account = ${one.account} OR seat NOT IN ('in', 'refused')) RETURNING id`;
-    if (!mine) return adapter.tell(one.account, 'Somebody else is in with this link already.');
-    const [w] = await wholes(sql, sql`m.id = ${member.id}`, 1);
-    if (!w?.group || w.group.link === null) return adapter.tell(one.account, 'The door can’t be opened right now. Try again in a minute.');
-    if (nowOf(this.app) !== null && !verdictOn(this.app, w).mayBeIn)
-      return adapter.tell(one.account, 'Your place here has ended. You can join again on the page where you joined.');
+      WHERE id = ${member.id} AND door = ${one.code} AND (account IS NULL OR account = ${one.account}) RETURNING id`;
+    if (!mine)
+      return adapter.tell(
+        one.account,
+        'Somebody has opened this door already. If it was you with another account, get a new door on the page where you joined.',
+      );
     this.wake(member.id);
     return adapter.tell(one.account, `This is the way in: ${w.group.link}\nAsk to join, and I open.`);
   }
