@@ -212,45 +212,48 @@ async function passkey(p) {
   return said.join(' // ');
 }
 const COUNTS = /people-pay\/v1\/.*(sign|sends|links|repeats)|venue\/submit/;
-/** Freezes everything while something they had signed before is still on its way to us. `starts` presses it, and its last call is let go only once the freeze stands. */
+/** Freezes everything while something they had signed before is still on its way to us. `starts` presses it, its last call never arrives, and comes only once the freeze stands. */
 async function freeze(p, note, starts) {
-  const { ctx } = p.t;
+  const { ctx, page } = p.t;
   const kept = [];
-  let open;
-  const gate = new Promise((ok) => (open = ok));
-  const hold = async (route) => {
+  const hold = (route) => {
     const r = route.request();
     const at = new URL(r.url()).pathname;
     if (r.method() !== 'POST' || !(at.endsWith('venue/submit') || (COUNTS.test(at) && /0x[0-9a-f]{130}/i.test(r.postData() ?? '')))) return route.fallback();
-    kept.push(at.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, '*'));
-    await gate;
-    const answer = await route.fetch().catch((e) => ({ bad: e.message }));
-    if (answer.bad) return (note('HELD CALL', kept.at(-1), answer.bad), route.abort());
-    note('HELD CALL', kept.at(-1), answer.status(), short(await answer.text(), 400));
-    return route.fulfill({ response: answer }).catch(() => {});
+    kept.push({ at, body: r.postData(), headers: r.headers() });
+    return route.abort();
   };
   await ctx.route('**/api/**', hold);
-  const began = Promise.resolve(starts?.()).catch((e) => note('the held one', short(e.message, 200)));
-  for (let i = 0; i < 60 && starts && !kept.length; i++) await wait(500);
-  note('HELD BACK', kept.join(', ') || 'nothing');
-  const two = await ctx.newPage();
-  await two.goto('/uc/account');
-  await two.getByRole('button', { name: /^Freeze everything/ }).first().click();
-  await two.locator('input[type=password]').first().fill(p.t.who.password);
-  await wait(2500);
-  note('BEFORE THE PRESS IT SAYS', short(await text(two.locator('body')), 1800));
-  await two.getByRole('button', { name: /^Hold to freeze/ }).first().click({ delay: 2500 });
-  await two.waitForResponse((r) => /freeze/i.test(r.url()) && r.request().method() === 'POST', { timeout: 15_000 }).then(
+  const began = Promise.resolve(starts()).catch((e) => note('the held one', short(e.message, 200)));
+  for (let i = 0; i < 60 && !kept.length; i++) await wait(500);
+  note('HELD BACK', kept[0]?.at.replace(/[0-9a-f]{8}-[0-9a-f-]{27,}/g, '*') ?? 'nothing');
+  await Promise.race([began, wait(4000)]);
+  await page.goto('/uc/account');
+  await page.getByRole('button', { name: /^Freeze everything/ }).first().click();
+  await wait(4000);
+  note('BEFORE THE PRESS IT SAYS', short(await text(page.locator('body')), 2600));
+  const answer = page.waitForResponse((r) => /freeze/i.test(r.url()) && r.request().method() === 'POST', { timeout: 25_000 }).then(
     (r) => note('FREEZE', new URL(r.url()).pathname, r.status()),
     () => note('FREEZE', 'answer not seen'),
   );
-  await wait(1500);
-  open();
-  await wait(5000);
-  note('AFTER THE PRESS', new URL(two.url()).pathname, short(await text(two.locator('body')), 400));
-  await Promise.race([began, wait(10_000)]);
+  for (let i = 0; i < 2 && !/\/login/.test(page.url()); i++) note('THE PRESS', short(await proven(p, /^Hold to freeze/).catch((e) => e.message), 300));
+  await answer;
+  await wait(2000);
+  note('AFTER THE PRESS', new URL(page.url()).pathname, short(await text(page.locator('body')), 400));
   await ctx.unroute('**/api/**', hold);
-  await two.close();
+  const comes = async (when, bearer) => {
+    for (const one of kept.slice(0, 1)) {
+      const { authorization, 'idempotency-key': its } = one.headers;
+      const r = await answered(`http://127.0.0.1:${PORTS.edge}${one.at}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', authorization: bearer ?? authorization ?? '', ...(its && { 'idempotency-key': its }) },
+        body: one.body,
+      });
+      note(`SIGNED BEFORE, COMES ${when}`, r.status, short(r.text, 420));
+    }
+  };
+  await comes('NOW, with the sign-in from before');
+  return comes;
 }
 async function back(p, kit, note) {
   await kit.signIn(p.t, p.t.who);
@@ -282,7 +285,16 @@ async function money({ w, p, other, names, life, seen, count, tries, direct, kit
   });
   const shop = { name: 'Cafe', category: '5812', country: 'US', online: true };
   const till = (id, much) => terminal({ is: 'ask', id, card: w.ids.card, minor: String(much * 100), currency: 'USD', shop }).then((r) => `${r.status} ${r.text}`);
-  await tries('before: the card says yes to 12', () => till('still-1', 12));
+  let bought = null;
+  await tries('before: the card says yes to 12', async () => {
+    for (let i = 0; i < 4 && !bought; i++) {
+      const said = await till(`still-1-${i}`, 12);
+      if (/"approved":true/.test(said)) bought = `still-1-${i}`;
+      else note('the card said', said, short(await p.read('cards.list', { limit: 5 }).catch((e) => e.message), 500));
+      if (!bought) await wait(4000);
+    }
+    return bought;
+  });
   const dueAt = `${new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10)}T00:00:00.000Z`;
   const rent = { id: randomUUID(), name: 'Rent', amount: '40', dueAt };
   await tries('before: rent of 40 set aside', () => p.write('payYourself.bill', { action: 'reserve', ...rent }));
@@ -298,8 +310,9 @@ async function money({ w, p, other, names, life, seen, count, tries, direct, kit
     });
   else note('bank transfers are off here');
   await tries('before: 5 to the other', () => payFriend(p, names.other, 5, 'Before'));
-  await wait(3000);
+  await wait(12_000);
   await tries('before: 2 weekly', () => weekly(p, names.other, 2));
+  await wait(8000);
   await tries('before: 3 weekly, stopped later', () => weekly(p, names.other, 3));
   const links = {};
   await tries('before: link of 6', async () => ((links.six = await link(p, 6)), 'kept'));
@@ -309,8 +322,9 @@ async function money({ w, p, other, names, life, seen, count, tries, direct, kit
   await count('before the freeze');
   print('ready');
 
-  await freeze(p, note, () => payFriend(p, names.other, 4, 'Signed before'));
+  const comes = await freeze(p, note, () => payFriend(p, names.other, 4, 'Signed before'));
   await back(p, kit, note);
+  await comes('while frozen, signed in anew', p.keep().bearer);
   await count('frozen');
   await tries('FROZEN pay 1 by name', async () => (await payFriend(p, names.other, 1, 'Frozen'), await wait(5000), word(p)), { seconds: 40 });
   await tries('FROZEN a new weekly one', () => weekly(p, names.other, 1), { seconds: 40 });
@@ -346,7 +360,7 @@ async function money({ w, p, other, names, life, seen, count, tries, direct, kit
   await count('after every direct call');
 
   await tries('STILL WORKS being paid 3', () => payFriend(other, names.p, 3, 'For you'), { page: other.t.page });
-  await tries('STILL WORKS the shop takes its 12', () => terminal({ is: 'cleared', id: 'took-1', card: w.ids.card, minor: '1200', currency: 'USD', ask: 'still-1', last: true }).then((r) => `${r.status} ${r.text}`));
+  await tries('STILL WORKS the shop takes its 12', () => terminal({ is: 'cleared', id: 'took-1', card: w.ids.card, minor: '1200', currency: 'USD', ask: bought, last: true }).then((r) => `${r.status} ${r.text}`));
   if (links.six) await tries('THE OTHER opens the link of 6', () => collect(other, links.six), { page: other.t.page });
   await tries('STILL WORKS taking the link of 7 back', () => act(p, /7\.00|\$7\b/, 'Take back'));
   await tries('STILL WORKS stopping the 3 weekly', () => act(p, /3\.00|\$3\b/, 'Stop'));
@@ -369,18 +383,19 @@ async function trading({ p, other, names, seen, count, tries, direct, kit, note,
   await tries('before: short ETH 500 without', () => p.t.short('ETH', 500, { stop: false }));
   await tries('before: long SOL 300 waits at 120', () => p.t.long('SOL', 300, { limit: 120, stop: false }));
   await tries('before: 200 out', () => p.t.out(200));
-  await tries('before: from the own wallet', () => own(p, 20), { seconds: 60 });
+  await tries('before: from the own wallet', () => own(p, 20, note), { seconds: 45 });
   note('CALLS OF THE APP', short(Object.keys(seen), 1800));
   await count('before the freeze');
   print('ready');
-  await freeze(p, note, () => p.t.out(11));
+  const comes = await freeze(p, note, () => p.t.out(11));
   await back(p, kit, note);
+  await comes('while frozen, signed in anew', p.keep().bearer);
   await count('frozen');
   await tries('FROZEN out of trading', () => p.t.out(12), { seconds: 35 });
   await tries('FROZEN more BTC', () => p.t.long('BTC', 100), { seconds: 35 });
   await tries('FROZEN a new trade in SOL', () => p.t.short('SOL', 100), { seconds: 35 });
   await tries('FROZEN an order that waits', () => p.t.long('ETH', 100, { limit: 2000, stop: false }), { seconds: 35 });
-  await tries('FROZEN from the own wallet', () => own(p, 21), { seconds: 45 });
+  await tries('FROZEN from the own wallet', () => own(p, 21, note), { seconds: 45 });
   await count('after every press');
   const asked = Object.entries(seen).find(([k]) => /venue\/prepare /.test(k))?.[1];
   const { venue } = await answered(`http://127.0.0.1:${PORTS['test-venue']}/venue`).then((r) => r.body);
@@ -442,12 +457,13 @@ async function trading({ p, other, names, seen, count, tries, direct, kit, note,
   void names;
 }
 /** An order paid from their own wallet, on a coin's page. */
-async function own(p, much) {
+async function own(p, much, note) {
   const { page } = p.t;
   const form = page.locator('.form').last();
   await page.goto('/coin/ETH');
   await p.t.settle();
   const from = page.getByRole('tab', { name: 'From my wallet' });
+  note('the coin page', short(await text(form), 300));
   if (!(await from.isVisible())) await page.getByRole('button', { name: 'Buy', exact: true }).last().click();
   await from.click({ timeout: 8000 });
   await wait(1500);
@@ -455,7 +471,10 @@ async function own(p, much) {
   const review = page.getByRole('button', { name: 'Review', exact: true });
   for (let i = 0; i < 20 && !(await review.isEnabled().catch(() => false)); i++) await wait(500);
   if (!(await review.isEnabled().catch(() => false))) throw new Error(`no review: ${short(await text(form), 500)}`);
+  note('to review', short(await text(form), 500));
   await review.click();
+  await wait(2500);
+  note('the review', short(await text(form), 500));
   await held(p, 8000);
   return text(form);
 }
