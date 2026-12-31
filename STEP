@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:'Give back',exact:true}).click(); await page.waitForTimeout(3000);
-let pr = await kit.pressable(page); await t.snap('seller-giveback-form');
-return (await page.locator('body').innerText()).slice(60,900)+'\n---\n'+pr
+await page.getByRole('textbox',{name:'How much goes back'}).fill('5.5'); await page.waitForTimeout(1000);
+const h = page.getByRole('button',{name:/Hold to give back/}); const n = await h.innerText(); const c = await h.boundingBox(); await page.mouse.move(c.x+c.width/2, c.y+c.height/2); await page.mouse.down(); await page.waitForTimeout(2800); await page.mouse.up(); await page.waitForTimeout(20000);
+await t.snap('seller-gaveback');
+return n+'\n'+(await page.locator('body').innerText()).slice(60,900)
