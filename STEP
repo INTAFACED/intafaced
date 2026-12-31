@@ -1,14 +1,13 @@
 globalThis.P = print;
 {
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
+globalThis.pickMain = async (t, c) => { const id = Buffer.from(c.credentialId,'base64').toString('base64'); await t.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id); };
+await pickMain(O, K1); const p = O.page; await mine(p); await k(p).getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); print('KEY', await say(p, 400)); print(await k(p).locator('button').allInnerTexts()); await O.snap('z5-key-back');
 
 }
 {
-/* Everything frozen: nothing leaves, a stop goes, money comes in, and it opens again. */
-const p = O.page; await acc(p).catch(()=>p.goto(U+'/uc/account')); await p.waitForTimeout(4000); globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
-await p.getByRole('button',{name:/Add a passkey/}).last().click(); await p.waitForTimeout(2500); const pw = dl(p).locator('input[type=password]'); if (await pw.count()) await pw.fill(O.who.password); await dl(p).getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000); if (await pw.count()) { await pw.fill(O.who.password); await dl(p).getByRole('button').last().click(); await p.waitForTimeout(6000); } P('PASSKEY', (await O.keep()).credentials.map(c=>c.userName));
-await raise(p,'5000');
-await acc(p); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(2500); await hold(p, dl(p), /Hold to freeze/); await p.waitForTimeout(8000); P('FROZEN at', p.url(), 'in', await kit.comeIn(O, O.who));
-await mine(p); P('FROZEN', await say(p,500)); await O.snap('z1-frozen'); await back(p,'30').catch(e=>P('back', String(e).slice(0,200))); await O.snap('z2-nothing-leaves'); await mine(p); await sendIn(p,'10'); await mine(p); const b = k(p).getByRole('button',{name:'Stop it'}).first(); P('stop there', await b.count()); await b.click(); await p.waitForTimeout(7000); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); P('STOPPED WHILE FROZEN', await say(p,300), 'inside', await usd(safe)); await O.snap('z3-stopped-while-frozen');
+/* Frozen and signed in again: the key is found on this device, and what waits is stopped while everything is frozen. */
+const c = (await O.keep()).credentials.find((x)=>x.userName==='INTAFACED main key'); await pickMain(O, c); const p = O.page; await mine(p); await k(p).getByRole('button',{name:'My main key is on this device'}).first().click(); await p.waitForTimeout(6000); P('KEY', await say(p,600)); await O.snap('z3-key-found');
+await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(7000); P('LOOK', await say(p,700)); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); P('STOPPED WHILE FROZEN', await say(p,500), 'inside', await usd(safe)); await O.snap('z4-stopped-while-frozen');
+await back(p,'30').catch(e=>P('back', String(e).slice(0,200))); P('inside after a send back while frozen', await usd(safe));
 
 }
