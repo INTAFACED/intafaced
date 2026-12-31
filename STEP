@@ -4,7 +4,7 @@ const text = async (n) => (await q.evaluate(() => document.body.innerText.replac
 await t.go('/money'); await kit.wait(1500); await vis(q.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(1500);
 print('PAY ' + (await text(500)));
 await q.locator('.pay-out').filter({ visible: true }).first().click(); await kit.wait(2500);
-await vis(q.getByPlaceholder('0x…')).fill(FRIEND); await kit.wait(800);
+await vis(q.getByRole('button', { name: /^0xabab/ })).click(); await kit.wait(800);
 await q.getByPlaceholder('0', { exact: true }).filter({ visible: true }).last().fill('10'); await kit.wait(3000);
 await vis(q.locator('button.m-go')).click(); await kit.wait(6000);
 print('OFF ' + (await text(420))); 
