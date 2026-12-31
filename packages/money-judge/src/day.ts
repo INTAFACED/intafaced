@@ -153,7 +153,9 @@ export async function playDay(options: DayOptions): Promise<Day> {
       other.plan(null);
       await other.start();
     }
-    await station.start();
+    // The network goes on meanwhile. A service that comes back waits until its node has seen what it had seen itself, and one that is some blocks late needs new ones.
+    const goes = setInterval(() => void world.blocks(1).catch(() => undefined), 3_000);
+    await station.start().finally(() => clearInterval(goes));
   };
   const cut = (): Cut => {
     const at = dice.one(['database', 'database', 'commit', 'commit', 'network', 'sending'] as const);
