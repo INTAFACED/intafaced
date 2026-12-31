@@ -1,4 +1,4 @@
-const b = page.getByRole('button',{name:/Hold to sell/}); await b.scrollIntoViewIfNeeded(); await page.waitForTimeout(500);
-const r = await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up(); await page.waitForTimeout(25000);
-await t.snap('stop-placed');
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); return s.slice(s.indexOf('From trading | From my wallet'), s.indexOf('From trading | From my wallet')+1100) + ' ### ' + (await page.getByRole('button').allInnerTexts()).filter(x=>/stop|cancel|take/i.test(x)).join(' / ');
+const p = await home('phone'); const pg = p.page;
+await pg.getByRole('button',{name:/Order from your own wallet/}).click({timeout:8000}); await pg.waitForTimeout(8000);
+await p.snap('phone-orders');
+return (await pg.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-400) + ' ### ' + (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900);
