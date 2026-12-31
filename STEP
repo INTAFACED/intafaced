@@ -1,4 +1,6 @@
-await page.getByRole('button',{name:/Set auto-sell/}).filter({visible:true}).last().click(); await page.waitForTimeout(3000);
-let x = await page.evaluate(() => document.body.innerText); const i = x.lastIndexOf('Auto-sell'); print(x.slice(i-600, i+900));
-print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-18).join(' | '));
-await t.snap('autosell-eth');
+const body = async () => await page.evaluate(() => document.body.innerText);
+const press = async (name) => { const b = page.getByRole('button',{name}).filter({visible:true}).last(); if (!await b.count()) return false; if (/Hold/.test(await b.innerText())) { await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); } else await b.click(); await page.waitForTimeout(6000); return true; };
+await press(/^Allow stops/);
+const list = async () => print((await page.locator('button:visible').evaluateAll(es => es.map(e => (e.innerText||'').trim().replace(/\s+/g,' ')).filter(Boolean))).slice(-8).join(' | '));
+await list();
+let x = await body(); let i = x.lastIndexOf('you own'); print(x.slice(i-200, i+800));
