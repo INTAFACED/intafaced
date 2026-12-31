@@ -1,5 +1,1 @@
-globalThis.run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+' s');};
-await run('WEEKLY',()=>payGo('name',0.4,'weekly',{often:'Every week'}));
-print('BOOK',kit.bookLine(await kit.venueBook(user)));
-print('PHONE PAY',(await at('/my/pay',4000,q)).slice(0,500)); await PH.snap('3-phone-pay-before');
-print('PHONE REVIEW',await qpay(0.4,'open sheet',{review:true}).catch(no)); await PH.snap('4-phone-open-sheet');
+await page.goto('/uc/account'); await kit.wait(3000); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(2000); print('FORM',(await body()).match(/Freeze everything.{0,700}/g)?.pop());
