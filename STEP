@@ -1,6 +1,1 @@
-const seen=[]; const h=async r=>{ if(r.request().method()==='POST'&&/api/.test(r.url())&&r.status()>=400) seen.push(r.status()+' '+new URL(r.url()).pathname+' '+(await r.text().catch(()=>'')).slice(0,300)); }; page.on('response',h);
-const b=page.getByRole('button',{name:'Allow trading',exact:true}); 
-if(!(await b.isVisible().catch(()=>false))){ await t.close('ETH').catch(()=>{}); }
-await b.click({timeout:8000}).catch(e=>print(String(e.message).slice(0,200))); await kit.wait(5000); await t.snap('e8-allow'); 
-print('AFTER',(await body()).match(/Review.{0,500}/)?.[0]); print(seen.join('\n'));
-print('CLOSE', JSON.stringify(await t.close('ETH').catch(e=>'NO '+e.message.slice(0,500))).slice(0,500)); print(kit.bookLine(await kit.venueBook(user))); page.off('response',h);
+await page.goto('/home'); await t.settle(); await kit.wait(2500); await t.snap('e9-home'); print('HOME',(await body()).slice(0,300)); print(await kit.pressable(page));
