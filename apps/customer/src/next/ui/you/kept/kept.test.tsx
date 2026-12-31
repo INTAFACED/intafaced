@@ -925,6 +925,30 @@ describe('several accounts', () => {
     const said = document.querySelector('.k-order .k-what')?.textContent;
     for (const word of words) expect(said).toContain(word);
   });
+  // Catches: somebody whose payment gives way to their stop, and who never hears of it.
+  it.each([true, undefined])('says before a stop whether it takes the place of something they confirmed: %s', async (instead) => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+          ...(instead ? { instead } : {}),
+        }),
+      ),
+      deed = { what: 'pay' as const, asset: 'USDC', amount: '7', to: friends[0]! };
+    await show(
+      { accounts: all({ key: 'main', now: 5, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Stop it')!.click());
+    expect(document.querySelector('.k-order .k-what')).not.toBeNull();
+    expect(document.body.textContent.includes('This takes its place, so that one won’t go.')).toBe(instead === true);
+  });
   // Catches: "it counts after the wait" beside a limit that counts by now.
   it('says that something was asked for only while it waits', async () => {
     const id = { id: '0x1', deed: { what: 'unknown' as const }, from: 90, until: 99 },

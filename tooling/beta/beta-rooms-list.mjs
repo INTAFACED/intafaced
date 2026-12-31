@@ -294,6 +294,7 @@ const EVERY_ROOM = [
       SAVINGS_COIN: 'USDC',
       SAVINGS_MONEY_URL: here(4062),
       PROTOCOL_URL: here(stack.protocol),
+      IDENTITY_URL: here(stack.identity),
     },
     // Without it nobody could say whether a dollar is promised already, so it doesn't start.
     asks: { SAVINGS_MONEY_URL: 'money' },
