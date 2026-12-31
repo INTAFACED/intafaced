@@ -14,7 +14,6 @@ import { soundsLikeQuestion } from '../../base/command/shared-words.ts';
 import type { JSX } from 'react';
 import type { AccountPicture } from '../../base/command/account-picture.ts';
 import type { Row } from '../../base/command/index.ts';
-import { term } from '../../base/command/terms.ts';
 import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
@@ -409,7 +408,7 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   if (lacking({ plug }, text) || lostThing(text) || overTime(inOurWords(text)) || asksWatch(text) || trails(text)) return null;
   // One line says what this money is, on every screen the same.
   if (row && (asksHow(text) || /^(?:close|exit) (?:my |the )?(?:trade|position)[.!]?$/i.test(text.trim()))) return null;
-  if (row?.id === 'answer' && (asksRealMoney(text) || asksRealPrices(text) || term(text))) return null;
+  if (row?.id === 'answer' && (asksRealMoney(text) || asksRealPrices(text))) return null;
   // "Can I afford another 1000 on btc" is a trade that isn't made yet: its line asks where it ends, and then says what it leaves.
   const shelf = marketsOf(plug);
   if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;

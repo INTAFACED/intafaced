@@ -19,6 +19,7 @@ export default {
     'apps/customer/src/next/base/command/deeds.ts',
     'apps/customer/src/next/base/command/several-targets.ts',
     'apps/customer/src/next/base/command/what-is-there.ts',
+    'apps/customer/src/next/base/command/terms.ts',
     'apps/customer/src/next/base/command/close-by.ts',
     'apps/customer/src/next/base/command/desk-things.ts',
     'apps/customer/src/next/base/command/unanswered.ts',

@@ -3,10 +3,10 @@ import { term } from './terms.ts';
 
 describe('what a trading word means', () => {
   it.each([
-    ['what is a stop loss', 'A stop'],
-    ['what does short mean?', 'Short'],
+    ['what is a stop loss', 'Auto-sell / auto-close (stop loss)'],
+    ['what does short mean?', 'A short'],
     ['how does funding work', 'Funding'],
-    ['what is margin', 'Margin'],
+    ['what is margin', 'Leverage'],
     ['explain leverage', 'Leverage'],
     ['what is a limit order', 'A limit order'],
     ['what is open interest', 'Open interest'],

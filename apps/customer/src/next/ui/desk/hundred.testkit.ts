@@ -32,7 +32,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['how is the market', /^2 of 3 coins rose in 24 hours/],
     ['eth funding rate', /^Answer: ETH funding/],
     ['what is sol trading at', /^Answer: 100\.00 · SOL/],
-    ['what is a stop loss', /^Answer: A stop · It closes your trade/],
+    ['what is a stop loss', /^Answer: Auto-sell .*It ends your trade by itself/],
   ],
   study: [
     ['add ema 200', /^Your desk: Add EMA 200 · BTC-PERP/],
@@ -164,7 +164,7 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['send 50 to alex', /^Do: Send \$50/],
     ['pay rent', /^Closest to that: Send money to somebody/],
     ['pay my rent', /^Closest to that: Send money to somebody/],
-    ['add $100', /Deposit|Money/],
+    ['add $100', /^Do: Move \$100 from your wallet to trading/],
     ['my balance', /^Answer: \$12,000\.00 · Everything you have/],
     ['tax report', /Save my activity as a file/],
   ],

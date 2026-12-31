@@ -38,7 +38,7 @@ function first(phone: boolean, text: string, who: Plug = plug): string {
 /** What needs a list of markets that this made-up person hasn't got. */
 const UNREAD = [
   'what moved most today',
-  'is the market up today',
+  'why is eth down',
   'biggest losers today',
   'buy eth',
   'short sol 1000 10x',

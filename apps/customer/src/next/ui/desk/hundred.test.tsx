@@ -43,7 +43,25 @@ class Alone extends Component<{ children: ReactNode }, { broke: string | null }>
   }
 }
 const reads: string[] = [];
-const WHO: Plug = { ...plug, real: partial<NonNullable<Plug['real']>>({ read: (address) => void reads.push(address) }) };
+const ether = {
+  id: 'ETH',
+  symbol: 'ETH',
+  name: 'Ethereum',
+  group: 'crypto',
+  main: 'ETH-PERP',
+  future: 'ETH-PERP',
+  own: null,
+  about: null,
+  markets: ['ETH-PERP'],
+};
+const steady = (value: unknown) => {
+    const now = { is: 'known', value, at: 0 };
+    return { read: () => now, watch: () => () => {} } as never;
+  },
+  ETHER = steady(ether),
+  NONE = steady(null);
+const COINS = { ...plug.daily!, assets: steady([ether]), asset: (id: string) => (id.startsWith('ETH') ? ETHER : NONE) };
+const WHO: Plug = { ...plug, daily: COINS, real: partial<NonNullable<Plug['real']>>({ read: (address) => void reads.push(address) }) };
 function Page(): JSX.Element {
   const [text, open] = useState<string | null>(null);
   look = open;

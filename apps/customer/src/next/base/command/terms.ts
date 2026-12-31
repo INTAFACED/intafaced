@@ -1,64 +1,98 @@
-/**
- * "What is a stop loss", "what does short mean", "how does funding work": the words of trading in one plain line each, for whoever meets one here for the
- * first time. Only a question about the word itself is answered: "what is my margin" and "margin" stay the person's own figure.
- */
-const TERMS: readonly (readonly [said: string, title: string, note: string])[] = [
+/** What a trading word means: one list for Home, the phone and the desk. */
+type Word = readonly [asked: string, within: RegExp | null, title: string, note: string];
+const WORDS: readonly Word[] = [
   [
-    'stops?(?:[- ]?loss(?:es)?)?|sl|auto-?(?:sell|exit|buy)',
-    'A stop',
-    'It closes your trade at the price you choose, so you know about how much you can lose. In a fast market it may fill a little worse.',
-  ],
-  ['trailing stops?', 'A stop that follows', 'It stays behind the price at the distance you choose. It only ever moves in your favour.'],
-  [
-    '(?:profit |price )?targets?|take[- ]?profits?|tp',
-    'A target',
-    'It closes your trade at the better price you choose, and takes the profit without you watching.',
-  ],
-  [
-    'leverage',
+    'leverage|margin|(?:cross|isolated)(?: margin)?',
+    /\b(leverage|margin|cross|isolated)\b/,
     'Leverage',
-    'How much larger your trade is than the money behind it. At 10×, a move of 1% makes or loses about 10% of that money.',
-  ],
-  ['margin', 'Margin', 'The part of your money that is held behind an open trade. It is free again when the trade closes.'],
-  [
-    '(?:isolated|cross)(?: margin)?|(?:isolated (?:and|vs|or) cross|cross (?:and|vs|or) isolated)(?: margin)?',
-    'Isolated and cross',
-    'Isolated: only the money behind this one trade can be lost on it. Cross: all your free trading money stands behind it.',
+    'You trade with more than you put in. At 5 times, a price that moves 1% moves what you put in by 5%, up or down. What you put in is called margin.',
   ],
   [
-    'liquidations?|(?:getting |being |to (?:get|be) )?liquidated|liquidation price',
-    'Liquidation',
-    'When a trade has nearly used up the money behind it, the exchange closes it. A stop closes it earlier, with less lost.',
-  ],
-  [
-    'funding(?: rates?| fees?| payments?)?',
+    'funding(?: rates?| fees?)?',
+    /\bfunding\b/,
     'Funding',
-    'With futures, one side pays the other a small amount every hour. It keeps their price close to the price of the coin.',
+    'Longs and shorts pay each other a little every hour, so that this market stays near the real price. When most are long, longs pay shorts, and the other way round.',
   ],
-  ['(?:a |go(?:ing)? )?long(?: position| trade)?', 'Long', 'A trade that makes money when the price rises.'],
-  ['(?:a |go(?:ing)? )?short(?:ing| position| trade| selling)?', 'Short', 'A trade that makes money when the price falls.'],
-  ['limit orders?', 'A limit order', 'It waits until the market comes to your price, and never gets a worse one.'],
-  ['market orders?', 'A market order', 'It goes at once, at the best prices there are right now.'],
-  ['slippage', 'Slippage', 'The difference between the price you see and the one you get. It grows with the size of your order.'],
-  ['(?:bid[- ]ask )?spread', 'The spread', 'The gap between the best price to buy and the best price to sell.'],
-  ['open interest|oi', 'Open interest', 'All the futures trades that are open in a market, added up.'],
+  [
+    'liquidation(?: price)?|being liquidated|getting liquidated',
+    /\bliquidat/,
+    'Liquidation',
+    'If a trade loses so much that your money no longer covers it, the exchange closes it by force. An auto-sell or auto-close that comes earlier keeps that from happening.',
+  ],
+  [
+    'stop(?:s|[- ]?loss(?:es)?)?|sl|stop orders?',
+    /\b(stop(s|[- ]?loss)?|auto[- ]?(?:sell|close)s?)\b/,
+    'Auto-sell / auto-close (stop loss)',
+    'It ends your trade by itself when the price gets there, so that a loss stays small (auto-sell on a long or coin, auto-close on a short). In a fast market the price you get can be a little worse.',
+  ],
+  [
+    'targets?|take[- ]?profits?|tp',
+    /\b(target|take ?profit)s?\b/,
+    'A target',
+    'It ends your trade by itself when the price gets there, and you keep what it made.',
+  ],
+  [
+    'limit(?: orders?)?',
+    /\blimit( order)?s?\b/,
+    'A limit order',
+    'It waits until the price is as good as you said, or better. It may never be filled.',
+  ],
+  ['market orders?', /\bmarket orders?\b/, 'A market order', 'It buys or sells at once, at the best price there is now.'],
+  [
+    'slippage',
+    /\bslippage\b/,
+    'Slippage',
+    'The difference between the price you saw and the price you got, because it moved while your order went out.',
+  ],
+  [
+    '(?:bid[- ]ask )?spread',
+    /\bspread\b/,
+    'The spread',
+    'The gap between the best buyer and the best seller. You pay about half of it each time.',
+  ],
+  [
+    'short|shorting|short (?:trade|position)|go(?:ing)? short',
+    /\b(short|shorting)\b/,
+    'A short',
+    'It earns when the price falls and loses when it rises. You don’t need to own the coin.',
+  ],
+  [
+    'long|longing|long (?:trade|position)|go(?:ing)? long',
+    /\blong\b/,
+    'A long',
+    'It earns when the price rises and loses when it falls. You own the trade, not the coin.',
+  ],
+  [
+    'pnl|p&l|p and l',
+    /\b(pnl|p&l)\b/,
+    'Profit and loss',
+    'What a trade makes or loses. Open means it can still change, closed means it is booked.',
+  ],
   [
     'perps?|perpetuals?|(?:perpetual )?futures?(?: contracts?)?',
-    'Futures',
-    'Trades on a price, up or down, without owning the coin. The ones here have no end date.',
+    /\b(perp|perps|perpetuals?|futures?)\b/,
+    'Perps',
+    'Trades on a price that never run out. You own the trade, not the coin, and you can go long or short.',
   ],
-  ['pnl|p&l|p and l', 'PnL', 'Profit and loss: what your trades made or lost.'],
-  ['mark price', 'The mark price', 'The price your open trades are judged by. Profit, stops and liquidation follow it.'],
+  [
+    'spot(?: trading)?',
+    /\bspot\b/,
+    'Spot',
+    'Buying the coin itself. It is yours, without leverage. It can have an auto-sell and a target too.',
+  ],
+  ['open interest|oi', null, 'Open interest', 'All the futures trades that are open in a market, added up.'],
+  ['mark price', null, 'The mark price', 'The price your open trades are judged by. Profit, stops and liquidation follow it.'],
   [
     '(?:an? )?r|r multiple|risk ?/?(?:to )?reward(?: ratio)?|rr',
+    null,
     'R',
     'One R is what you lose at your stop. A target of 2R makes twice that.',
   ],
-  ['reduce only', 'Reduce only', 'An order that can make an open trade smaller, and never larger.'],
-  ['post only|maker only', 'Post only', 'An order that only waits in the book. One that would trade at once isn’t sent.'],
+  ['reduce only', null, 'Reduce only', 'An order that can make an open trade smaller, and never larger.'],
+  ['post only|maker only', null, 'Post only', 'An order that only waits in the book. One that would trade at once isn’t sent.'],
 ];
-const ASKED = TERMS.map(
-  ([said, title, note]) =>
+const ASKED = WORDS.map(
+  ([said, , title, note]) =>
     [
       new RegExp(
         String.raw`^(?:(?:what|wtf)(?:['’]?s| is| are| does| do)(?: an?| the)?|explain(?: to me)?(?: what)?(?: an?| the)?|define(?: an?)?|how (?:does|do)(?: an?| the)?|(?:the )?meaning of(?: an?)?|tell me (?:about|what)(?: an?| the)?) (?:${said})(?: (?:mean|means|work|works|is|are|do|for|in trading|here))*$`,
@@ -76,4 +110,9 @@ export function term(typed: string): { readonly title: string; readonly note: st
   if (t.length > 60) return null;
   const hit = ASKED.find(([said]) => said.test(t));
   return hit ? { title: hit[1], note: hit[2] } : null;
+}
+/** The same for words around it: "explain to me how shorting works here". */
+export function wordIn(t: string): { readonly title: string; readonly note: string } | null {
+  const hit = WORDS.find(([, within]) => within?.test(t));
+  return term(t) ?? (hit ? { title: hit[2], note: hit[3] } : null);
 }
