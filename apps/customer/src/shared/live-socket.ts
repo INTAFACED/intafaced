@@ -53,9 +53,13 @@ export function openLiveStream(
     closed = false,
     retry: ReturnType<typeof setTimeout> | undefined,
     quick = true,
+    lost = 0,
     connections = 0;
   const schedule = () => {
-    const delay = quick && firstRetry ? firstRetry() : retryMs;
+    // All pages lost the line in the same moment. Whoever spreads the first try spreads the later ones too: else they knock together until it is back.
+    const early = firstRetry && lost > 1 ? Math.floor((Math.random() * retryMs) / 2) : 0;
+    const delay = quick && firstRetry ? firstRetry() : retryMs - early;
+    lost = quick ? 1 : lost + 1;
     quick = false;
     retry = setTimeout(connect, delay);
   };

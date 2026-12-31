@@ -4285,7 +4285,7 @@
     },
     {
       "t": "enum",
-      "values": ["metal"]
+      "values": ["metal", "pass", "passReturn"]
     },
     {
       "t": "optional",
