@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 /** The same hundred requests on Home and on the phone: what each of the two would show first. */
-import { expect, it, vi } from 'vitest';
+import { expect, it } from 'vitest';
 import { onDesk } from '../base/command/desk-things.ts';
 import type { Row } from '../base/command/index.ts';
 import type { Plug } from '../plug.ts';
