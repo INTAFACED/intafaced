@@ -32,7 +32,6 @@ fresh() { docker rm -f c$1 >/dev/null 2>&1; docker ps -q --filter publish=854$1 
 one() { SEED=$1 RUNS=$5 BEHIND=$5 FROZEN=$5 PROTOCOL_RPC_URL=http://127.0.0.1:854$2 STORY=$O/$3.log timeout $6 pnpm exec vitest run src/keeper/random.test.ts -t "$4" > $O/$3.txt 2>&1; }
 END=$(( $(date +%s) + ${MUCH:-1080} ))
 many() { local n=0; while [ $(date +%s) -lt $END ]; do fresh $2; one $(($1 + n * 100)) $2 $2-$n "$3" ${4:-40} 420; n=$((n+1)); done; }
-case $MACHINE in
 B=${BASE:-52000000}; F='forgets or holds up'; Z='gives nothing away'; A='only what somebody confirmed'
 export EVERYDAY=test
 case $MACHINE in
