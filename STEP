@@ -1,3 +1,20 @@
-const seen=[]; const f=r=>{ const u=r.url(); if(/api|rpc|trpc|\/v1\//.test(u)) seen.push(r.method()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,90)); };
-page.on('request',f); await page.reload(); await page.waitForTimeout(9000); page.off('request',f);
-print([...new Set(seen)].join('\n'));
+const openAll = async (pg) => {
+  await pg.getByRole('button',{name:'Desk'}).count();
+  const box = pg.getByRole('combobox').first();
+  if (!(await box.isVisible())) await pg.getByRole('button',{name:/Am I safe|Search|trade needs|idea/}).last().click();
+  await pg.getByRole('combobox').first().fill('stop everything'); await pg.waitForTimeout(1500);
+  await pg.getByText('See everything that trades without you, and stop it in one press.').first().click(); await pg.waitForTimeout(5000);
+};
+const said = async (pg, tag) => { const b=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, b.slice(0,900)); print(tag, JSON.stringify((await pg.getByRole('button').allInnerTexts()).filter(Boolean))); };
+const block = (r) => r.fulfill({status:503, contentType:'application/json', body:'{"error":{"message":"off","code":-32603,"data":{"code":"SERVICE_UNAVAILABLE","httpStatus":503}}}'});
+const match = (u) => decodeURIComponent(u.toString()).includes('strategyRuns.now');
+await page.route(match, block);
+await page.reload(); await page.waitForTimeout(8000);
+await openAll(page); await page.waitForTimeout(8000); await said(page,'UNREAD-LAPTOP'); await t.snap('unread-laptop');
+await page.unroute(match);
+const p = await home('phone');
+await openAll(p.page); await said(p.page,'PHONE'); await p.snap('all-phone');
+await p.page.route(match, block);
+await p.page.reload(); await p.page.waitForTimeout(8000);
+await openAll(p.page); await p.page.waitForTimeout(8000); await said(p.page,'UNREAD-PHONE'); await p.snap('unread-phone');
+await p.page.unroute(match);
