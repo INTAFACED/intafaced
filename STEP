@@ -1,4 +1,7 @@
-const r = await t.long('BTC', 500, { limit: 50500, stop: 49490 });
-await t.draws(60);
-await t.snap('k-first-reviewed');
-return r;
+const lim = async()=>page.evaluate(()=>{const e=[...document.querySelectorAll('button')].find(e=>e.innerText.trim().toLowerCase()==='limit'&&e.getBoundingClientRect().left>1190); e.click();});
+await lim(); await t.draws(20);
+await page.getByRole('textbox',{name:'Limit price'}).fill('50400');
+await page.locator('input:visible').nth(1).fill('500');
+await t.draws(40); await page.waitForTimeout(800); await t.draws(20);
+await t.snap('l-key-now');
+return {k: await key(), line: await page.getByText('1-click').last().locator('..').innerText(), book: await page.getByText('1-click').first().locator('..').innerText()};
