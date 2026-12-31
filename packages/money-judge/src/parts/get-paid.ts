@@ -1205,7 +1205,15 @@ export class GetPaid implements Part {
     const back = this.backs.find((b) => b.deal === deal);
     // Nothing of it goes by itself after a freeze, and nobody has to say yes to it again.
     if (this.kept.has(deal)) return 'a freeze kept it back';
-    if (back !== undefined) return book.moved(back.of).length === 0 ? 'what it gives back never came' : undefined;
+    if (back !== undefined) {
+      if (book.moved(back.of).length === 0) return 'what it gives back never came';
+      // What was signed before somebody stopped their payments never goes once they pay again. They give it back anew.
+      const wasOff = book
+        .wardOf(back.by)
+        .off.between(deal.pressed?.from ?? 0, Date.now())
+        .includes(true);
+      return wasOff ? 'its giver had stopped their payments' : undefined;
+    }
     const buy = this.buys.find((b) => [...b.parts.values()].some((part) => part.deal === deal));
     if (buy === undefined) return undefined;
     const n = [...buy.parts.values()].find((part) => part.deal === deal)?.n ?? 0;
