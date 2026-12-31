@@ -1,10 +1,3 @@
-const click = async (n) => { await page.getByRole('button',{name:n}).click(); await new Promise(r=>setTimeout(r,8000)); };
-await click('Open the last 27 days'); await click('Open them now');
-await new Promise(r=>setTimeout(r,8000));
-await t.snap('g-closed');
-await page.getByRole('button',{name:/^Show it these figures/}).click(); await new Promise(r=>setTimeout(r,10000));
-const s = await one('status');
-const p = await one('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'20',ordersPerMinute:5,until:'2027-01-01T20:00:00Z'});
-await new Promise(r=>setTimeout(r,8000)); await t.draws(30);
-await t.snap('g-asks');
-return s.match(/"testProgress":"[^"]+"/)?.[0]+' '+s.slice(0,60)+'\n'+p.slice(-300)+'\n'+(await page.locator('body').innerText()).slice(400,3000)+'\n'+JSON.stringify(await kit.pressable(page)).slice(300,900)
+await page.getByRole('button',{name:'Check it before it trades'}).click(); await new Promise(r=>setTimeout(r,12000)); await t.draws(30);
+await t.snap('g-check');
+return (await page.locator('body').innerText()).slice(700,3200)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
