@@ -320,6 +320,8 @@ const EVERY_ROOM = [
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
+    // svc-identity says for this word whether somebody has frozen everything of theirs.
+    shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
     // The chat with the doorman in it, and the made-up people who buy.
     practice: {
       setting: 'GET_PAID_PRACTICE',

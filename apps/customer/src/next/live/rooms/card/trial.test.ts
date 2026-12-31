@@ -113,3 +113,16 @@ it('shows only the signed-in owner’s approvals and distinguishes unread from n
   owner = 'eve';
   expect(approved.read()).toMatchObject({ is: 'known', value: [] });
 });
+
+it('keeps collection apart from samples and uses the existing till for a metal purchase', async () => {
+  const terms = cafeBill('one', 'metal/card');
+  const { card, call } = terminal([
+    { state: 'delivered', simulated: true, left: 2 },
+    { ready: true },
+    { ...terms, seller: true, state: 'open' },
+    { ...terms, cardId: 'card', mine: true, state: 'paid' },
+  ]);
+  expect(await card.collection!('card', 'metalRead')).toEqual({ state: 'delivered', left: 2 });
+  await card.tryOut('card', 'metal');
+  expect(call.mock.calls.at(-1)?.[1]).toEqual({ ...terms, cardId: 'card', medium: 'metal' });
+});
