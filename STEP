@@ -1,8 +1,6 @@
 const v = globalThis.third, p = v.page;
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-HSRVBZBfFl5Xt2ZL'); await p.waitForTimeout(8000);
-const h = p.getByRole('button',{name:'Hold to join'});
-await v.snap('third-before-join');
-const before=(await p.locator('body').innerText()).slice(60,600);
-if (await h.count()) { const c = await h.boundingBox(); await p.mouse.move(c.x+c.width/2, c.y+c.height/2); await p.mouse.down(); await p.waitForTimeout(2800); await p.mouse.up(); await p.waitForTimeout(15000); }
-await v.snap('third-join');
-return before+'\n=== after\n'+(await p.locator('body').innerText()).slice(60,900)
+await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(6000);
+await p.getByRole('textbox',{name:'Who or what you pay'}).fill('@trader_07f4362cc349 8'); await p.waitForTimeout(2500);
+await p.keyboard.press('Enter'); await p.waitForTimeout(4000);
+await v.snap('third-payperson');
+return (await p.locator('body').innerText()).slice(60,900)+'\n---\n'+await kit.pressable(p)
