@@ -88,6 +88,7 @@ it.each([
   ['why did I take this trade', 'Range low held | BTC, your open trade'],
   ['why did i buy eth', 'breakout | ETH, the last one you closed'],
   ['my notes on sol', 'Too far, too fast | Fade · SOL, the last one you closed'],
+  ['why did i take this btc trade', 'Range low held | BTC, your open trade'],
   ['add a note to my btc trade', 'Range low held | BTC, your open trade'],
   ['how does my Breakout setup do?', '+40.00 USDC | breakout, your setup · 1 of 2 won · too few trades to say much'],
   ['win rate on fade', '0% | Fade, your setup · 0 of 1 won · too few trades to say much'],
@@ -131,26 +132,29 @@ it('leads to the trade a new note is written on', () => {
       if (row) box.run(row);
       return [row && `${row.title} | ${row.note}`, visit.mock.calls[0]?.[0] ?? open.mock.calls[0]?.[0]];
     };
-  const btc = [expect.stringMatching(/^No note on it yet \| BTC, your open trade$/), { room: 'deal', market: 'BTC-PERP' }];
+  const btc = [expect.stringMatching(/^Write a note on BTC \| No note on it yet · your open trade$/), { room: 'deal', market: 'BTC-PERP' }];
   for (const text of ['add a note', 'Add a note.', 'new note', 'how do I add a note?', 'edit my note', 'write down why I took this trade'])
     expect(first(text), text).toEqual(btc);
   // The newest of several, unless one of them is in front or named.
   const several = { positions: live([held('BTC-PERP', 9), held('ETH-PERP', 11)]) };
-  expect(first('add a note', several)).toEqual(['No note on it yet | ETH, your newest open trade', { room: 'deal', market: 'ETH-PERP' }]);
+  expect(first('add a note', several)).toEqual([
+    'Write a note on ETH | No note on it yet · your newest open trade',
+    { room: 'deal', market: 'ETH-PERP' },
+  ]);
   expect(first('add a note', several, 'BTC-PERP')).toEqual(btc);
   expect(first('add a note to my btc trade', several)).toEqual(btc);
   // Nothing is open: the last one that was closed, by its own name.
-  const last = ['No note on it yet | SOL, the last one you closed', { room: 'deal', part: LAST.id, market: 'SOL-PERP' }];
+  const last = ['Write a note on SOL | No note on it yet · the last one you closed', { room: 'deal', part: LAST.id, market: 'SOL-PERP' }];
   expect(first('add a note', { positions: live([]) })).toEqual(last);
   expect(first('add a note to my last trade')).toEqual(last);
   // One that is there is changed, and never told as missing.
   expect(first('add a note', { notes: plugOf(noted).notes! })).toEqual([
-    'Range low held | BTC, your open trade',
+    'Change your note on BTC | Range low held · your open trade',
     { room: 'deal', market: 'BTC-PERP' },
   ]);
   // What waits for the next SOL trade is shown, and changed where that trade is made.
   expect(first('add a note on sol', { notes: plugOf(noted).notes!, trades: live([]) })).toEqual([
-    'Only after the funding flips | for your next trade in SOL',
+    'Change your note for the next SOL trade | Only after the funding flips',
     'SOL-PERP',
   ]);
   const empty = { positions: live([]), trades: live([]) };

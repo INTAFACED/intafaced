@@ -124,7 +124,7 @@ it('finds their notes, and tells which setup earned most and least', () => {
     expect(first(phone, 'note', told(note('BTC-PERP:1', 'BTC-PERP', null)))).toMatch(/^Answer: 1 note, no result for a setup so far/);
     expect(first(phone, 'note', told())).toMatch(/^Answer: No note yet/);
     for (const typed of ['add a note', 'write a note', 'how do i add a note', 'add a setup'])
-      expect(first(phone, typed, told()), typed).toMatch(/^Answer: No note (?:on it yet · ETH, your|can go with it yet · When your ETH)/);
+      expect(first(phone, typed, told()), typed).toMatch(/^Answer: No note can go with it yet · When your ETH trade began isn’t known/);
   }
 });
 // Catches: the figure of all time and every coin told to whoever asked which setup made money today, or on one coin.

@@ -158,7 +158,7 @@ function because(
     ends.more = [
       {
         id: 'note',
-        title: note ? 'Change this note' : 'Write it on this trade',
+        title: note ? 'Change this note' : writes ? 'Write it' : 'Write it on this trade',
         do: room(s, 'deal', held ? undefined : ended!.id, of.market),
       },
       ...more,
@@ -177,6 +177,16 @@ function because(
     return {
       title: `No ${market ? `${market.base} ` : ''}trade to write it on yet`,
       note: said([whose, 'You can write it while you fill in an order']),
+      ...ends,
+    };
+  // A row on the phone shows no button, so the row itself says what a press does.
+  if (writes && ends.more !== more)
+    return {
+      title:
+        waits && !note
+          ? `Change your note for the next ${base(waits.market)} trade`
+          : `${note ? 'Change your' : 'Write a'} note on ${base(of!.market)}`,
+      note: said([is ? begins(is.words) || is.setup : 'No note on it yet', waits && !note ? null : which]),
       ...ends,
     };
   if (!is)
