@@ -1,8 +1,5 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/hold|confirm|send|move|sign|withdraw/i.test(x))));
-const hold = page.getByRole('button', { name: /^Hold/ }).first();
-await hold.focus({ timeout: 8000 });
-await page.keyboard.down('Enter'); await page.waitForTimeout(3500); await page.keyboard.up('Enter');
-await page.waitForTimeout(25000);
-await t.snap('moved');
-print((await page.locator('body').innerText()).split('\n').filter(x=>/wallet|sent|code|arriv|\$1,000|999/i.test(x)).slice(0,14).join(' | '));
+await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /Order from your own wallet/ }).first().click(); await page.waitForTimeout(5000);
+await t.snap('orders-start');
+print(page.url().replace(/.*invalid|.*\.com/,''), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(0,30)), JSON.stringify(await page.locator('input:visible:not([inert] *)').evaluateAll(a=>a.map(x=>x.getAttribute('aria-label')||x.placeholder||x.type))));
