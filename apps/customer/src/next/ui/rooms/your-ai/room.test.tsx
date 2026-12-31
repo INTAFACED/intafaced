@@ -430,7 +430,7 @@ it('stops looking for a test that the Lab doesn’t have, once its lists were re
 
 // Catches: "You have already seen what happened on some of these days" as the only answer, over a button that gives it again for ever (#21633).
 it('tests an idea on days they have seen before without a final check, after it said so', async () => {
-  const { decide, confirm, laptop, start, stage, ideas, begun } = testing('needs_owner', false),
+  const { decide, confirm, laptop, start, begun } = testing('needs_owner', false),
     day = 86_400_000,
     from = NOW - 90 * day;
   await laptop.draw();
