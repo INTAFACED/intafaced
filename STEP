@@ -1,4 +1,10 @@
-t = await home('phone');
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('phone-money');
-return await kit.pressable(t.page ?? page);
+const p = t.page ?? page;
+await p.getByRole('button', { name: 'To an address', exact: true }).click();
+await p.waitForTimeout(1500);
+await p.getByRole('button', { name: /^0x1111…1111 (once|\d+ times|twice)/ }).first().click().catch(() => {});
+await p.getByRole('textbox', { name: 'Amount $' }).fill('5');
+await p.waitForTimeout(2000);
+await p.getByRole('button', { name: /^Review/ }).click();
+await p.waitForTimeout(5000);
+await t.snap('phone-review');
+return (await kit.pressable(p)).slice(0, 700);
