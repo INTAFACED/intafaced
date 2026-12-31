@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/Pay yourself/}).first().click().catch(e=>e.message);
+await page.getByRole('button',{name:/Add bill/}).first().click().catch(e=>e.message);
 await page.waitForTimeout(2500);
-await t.snap('payday');
-const a = (await page.locator('body').innerText()).slice(-3000);
-return { url: page.url(), a };
+await t.snap('addbill');
+return { url: page.url(), a: (await page.locator('body').innerText()).slice(-1500), inputs: await page.locator('input,select').evaluateAll(n=>n.map(i=>[i.tagName,i.type,i.name,i.getAttribute('aria-label'),i.placeholder,i.value])) };
