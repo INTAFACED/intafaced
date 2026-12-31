@@ -1625,6 +1625,11 @@ describe('whose money it is', () => {
       expect([looks(1), corrects()]).toEqual([expect.any(Array), ['known', [undefined, undefined], '1051.5']]);
       list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.5', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
       expect([looks(1), looks(61), corrects()]).toEqual([expect.any(Array), expect.any(Array), ['known', ['0.5', undefined], '1051.5']]);
+      // Catches: the month standing still for 20 seconds at every cent that a price moves in the correction, with "Not listed yet" over the rest.
+      list.set(ok([came, { ...came, arrivalId: '1:0x2', amount: '0.51', arrivedAt: '2026-11-20T00:00:00.000Z' }]));
+      expect([looks(1), corrects()]).toEqual([expect.any(Array), ['known', ['0.51', undefined], '1051.5']]);
+      const running = statements.read();
+      expect('value' in running && running.value[0]!.unlisted).toBeUndefined();
       w.readings.get('next-months:ann v:0xann:')!.set(no);
       const now = statements.read();
       expect('value' in now && now.value[1]!.note).toContain('can’t be read right now');
@@ -1704,7 +1709,7 @@ describe('whose money it is', () => {
             in: '1000',
             corrected: '-0.02',
             end: '1120.5',
-            note: expect.stringMatching(/^Fees is without the network fee of 20 Dec, which isn’t known\./),
+            note: expect.stringMatching(/^Fees is without the unknown network fee of 20 Dec\./),
           },
         ],
       });
