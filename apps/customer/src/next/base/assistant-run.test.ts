@@ -29,7 +29,7 @@ it('takes a refused start as not begun only where a fresh list has no run of it'
     read = (value: AloneRun[], of = job, now = 1001) => runState(of, { is: 'known', at: 1000, value }, now);
   expect(read([])).toBe('not_started');
   expect(read([], job, 30000)).toBe('unknown');
-  expect(runState(job, { is: 'unknown' }, 1001)).toBe('unknown');
+  expect(runState(job, { is: 'unknown', why: 'no answer' }, 1001)).toBe('unknown');
   expect(read([], { ...job, ownerSawStart: true })).toBe('unknown');
   expect(read([], { ...job, stopped: { at: new Date(1000).toISOString(), reason: 'user_stop' } })).toBe('unknown');
   expect(read([partial<AloneRun>({ id: 'J', state: 'waiting' })])).toBe('waiting');
