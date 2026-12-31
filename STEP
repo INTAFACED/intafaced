@@ -1,6 +1,11 @@
-const a=await kit.another('laptop','ann');globalThis.ann=a;const p=a.page;const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
-await a.out(500);
-await p.goto('/my/limits');await p.waitForTimeout(3500);await p.getByRole('button',{name:'$100',exact:true}).click();await p.waitForTimeout(800);await p.getByRole('button',{name:/^\$100 a day/}).click();await p.waitForTimeout(3500);print('DAY',(await txt(p)).slice(70,180));
-await p.goto('/uc/account');await p.waitForTimeout(3000);await p.getByRole('button',{name:/^Freeze everything/}).first().click();
-const h=p.getByRole('button',{name:/^Hold to freeze/}).first();await h.waitFor();await p.locator('input[type=password]').last().fill(a.who.password);await h.click({delay:2500});await p.waitForTimeout(5000);
-print('AFTER',p.url().replace(/^https?:..[^/]+/,''),(await txt(p)).slice(0,250));
+const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
+const first=(await page.evaluate(()=>1),'');
+for(const size of ['laptop','phone']){
+ const a=size==='laptop'?globalThis.ann:await kit.openTester({size,shotName:x=>`ann-${size}-${x}.webp`});
+ await kit.signIn(a,globalThis.ann.who);const p=a.page;
+ await p.goto('/my/pay');await p.waitForTimeout(5000);
+ if(size==='laptop')print('ROOM',(await txt(p)).slice(60,500));
+ globalThis['at_'+size]=a;
+ print(size,'PRESS',(await p.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,500),'FIELDS',(await p.locator('input').evaluateAll(x=>x.map(y=>y.placeholder||y.getAttribute('aria-label')))).join(' | '));
+ print(await a.snap('pay'));
+}
