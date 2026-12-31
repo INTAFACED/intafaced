@@ -10,9 +10,13 @@ import type { Because, Gap, Place, Stuck, StuckPart, Where } from '../../plug/mo
 import { has, type Answer } from '../store';
 import { calledHere } from './past';
 import type { InIdeas } from './ideas';
+import { HAD_NONE } from './place-memory';
 import type { InOrders } from './orders-wallet';
 import type { InProtected } from './protected';
 import type { InSavings } from './savings';
+
+/** Only what the words of the gap don't say already. */
+const noneBefore = (why: string): string | undefined => (why === HAD_NONE ? why : undefined);
 
 export interface Coin {
   readonly asset: string;
@@ -508,7 +512,8 @@ export function haveOf(seen: Seen, now: number): Have {
       const [only, second] = own.at;
       if (only !== undefined) place('protected', KEYS, second === undefined ? only : null, value, [stuck], late ? 'old' : 'known', at);
     } else {
-      if (seen.protected.missing === 'unread') gap('protected', 'protected', 'Your protected money couldn’t be read');
+      if (seen.protected.missing === 'unread')
+        gap('protected', 'protected', 'Your protected money couldn’t be read', null, null, undefined, noneBefore(seen.protected.why));
       place('protected', KEYS, null, ZERO, [], 'unknown', now);
     }
   }
@@ -526,7 +531,8 @@ export function haveOf(seen: Seen, now: number): Have {
       };
       if (value !== ZERO) place('ideas', keeper, null, value, [stuck], late ? 'old' : 'known', at);
     } else {
-      if (seen.ideas.missing === 'unread') gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC');
+      if (seen.ideas.missing === 'unread')
+        gap('ideas', 'ideas', 'What your ideas trade with couldn’t be read', 'USDC', null, undefined, noneBefore(seen.ideas.why));
       place('ideas', keeper, null, ZERO, [], 'unknown', now);
     }
   }

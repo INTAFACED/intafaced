@@ -3979,8 +3979,8 @@ describe('protected money', () => {
     expect(lacksPlace(value(next.have))).toBe(true);
   });
 
-  // Catches: everybody without such an account waiting for its engine at each visit, or reading that something of theirs is missing.
-  it('is waited for only by somebody who may have some', async () => {
+  // Catches: money that went into a protected account from the phone in no total on the laptop, which remembers that there was none, and no word about it.
+  it('is no "none" until that is read, whatever this browser remembers', async () => {
     const box = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       get length() {
@@ -4004,10 +4004,22 @@ describe('protected money', () => {
     expect(first.total()).toBeUndefined();
     first.accounts.set({ value: null, at: 1 });
     expect(first.total()).toBe('1000');
-    for (const silent of [LOADING, { missing: 'unread', why: 'No answer.' }]) {
-      const none = await opened(silent);
-      expect([none.total(), value(none.gaps)]).toEqual(['1000', []]);
-    }
+    const waits = await opened(LOADING);
+    expect(waits.total()).toBeUndefined();
+    waits.accounts.set(says(kept()));
+    expect(waits.total()).toBe('1300');
+    waits.accounts.set({ value: null, at: Date.now() });
+    expect(waits.total()).toBe('1000');
+    const away = await opened({ missing: 'unread', why: 'No answer.' });
+    expect([away.total(), value(away.gaps)]).toMatchObject([
+      '1000',
+      [{ id: 'protected', words: 'Your protected money couldn’t be read', why: 'There was none when we last looked.' }],
+    ]);
+    // while the reads fail, "none" of a moment ago stands, and that of three minutes ago doesn't
+    const late = await opened({ value: null, at: Date.now(), late: true });
+    expect(value(late.gaps)).toEqual([]);
+    late.accounts.set({ value: null, at: Date.now() - 180_000, late: true });
+    expect(value(late.gaps)).toMatchObject([{ id: 'protected' }]);
     // it knows of one from now on, so the next page waits for it
     const has = await opened(says(kept()));
     expect(has.total()).toBe('1300');
@@ -4127,8 +4139,8 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(money.mayLeave.read()).toMatchObject({ value: '1000' });
   });
 
-  // Catches: a total that is whole to look at while nobody can say what the ideas hold, and one that says so to somebody who has none.
-  it('names what can’t be read, and never waits for somebody who has none', async () => {
+  // Catches: a total that is whole to look at while nobody can say what the ideas hold.
+  it('names what can’t be read, also to somebody who had none', async () => {
     account('0xann', 'ann', '1000');
     const list = await ideas(says(run({ made: null, worth: null })));
     const money = await load('./index');
@@ -4139,7 +4151,34 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     list.set({ data: null, failure: null, at: 0 });
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
     list.set(lost);
+    expect(words()).toEqual(['What your ideas trade with couldn’t be read']);
+    // "None" of a moment ago stands while the reads fail, and that of three minutes ago doesn't.
+    const none = (ago: number) => ({ ...says(), at: Date.now() - ago, failure: lost.failure });
+    list.set(none(30_000));
     expect(words()).toEqual([]);
+    list.set(none(180_000));
+    expect(words()).toEqual(['What your ideas trade with couldn’t be read']);
+  });
+  // Catches: $1,000 that went into an idea from the phone in no total on the laptop, which remembers that there was none, and no word about it.
+  it('is no "none" on a device that remembers none, while the list is read or can’t be', async () => {
+    account('0xann', 'ann', '1000');
+    vi.stubGlobal('localStorage', { getItem: (key: string) => (key === 'if.next.ideas-at.ann' ? '[]' : null), setItem: () => undefined });
+    onTestFinished(() => void vi.unstubAllGlobals());
+    history('0xann');
+    const list = await ideas({ data: null, failure: null, at: 0 });
+    const money = await load('./index');
+    const { activity } = (await load('./rooms')).moneyWith();
+    expect(money.have.read()).toEqual({ is: 'loading' });
+    expect(value<{ everything?: string }>(money.ownAccount).everything).toBeUndefined();
+    expect(activity({}).read()).toMatchObject({ is: 'loading' });
+    list.set(lost);
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
+    expect(value(money.gaps)).toMatchObject([{ id: 'ideas', asset: 'USDC', why: 'There was none when we last looked.' }]);
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    list.set(says(run({ made: { today: '0', total: '0', worth: '1000', asOf: iso(0) } })));
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '2000' } });
+    expect(value(money.gaps)).toEqual([]);
+    expect(value<{ coming?: string[] }>(activity({})).coming).toBeUndefined();
   });
 
   // Catches: "went out −$500" for money that only changed its place, and a loss of the idea that is in no change of the total.
@@ -4412,8 +4451,9 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['ETH in your wallet for orders couldn’t be read']);
     is.set(desk({ chainId: 84532 }));
     expect(money.ownAccount.read()).toMatchObject({ value: { everything: '1000' } });
-    is.set({ missing: 'unread', why: '' });
     expect(value(money.gaps)).toEqual([]);
+    is.set({ missing: 'unread', why: '' });
+    expect(value(money.gaps)).toMatchObject([{ id: 'orders', why: 'Nothing lay there when we last looked.' }]);
   });
   // Catches: "Ethereum +$210.95 +2.2%" in the last 24 hours about coins that came minutes before, and the same dollars in the sum of the day (beta, 31 Dec 2026).
   it.each([
