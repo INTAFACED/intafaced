@@ -34,3 +34,8 @@ it('a lost trial response and a reload use the same bill only on this account an
   expect(cafeBill('one', 'other').id).not.toBe(trial.id);
   expect(trial).toMatchObject({ minor: '450', category: '5812', shop: 'Test Cafe' });
 });
+it('does not promise money back when a shop removed only the extra amount', () => {
+  const corrected = { ...request, kind: 'refund', minor: '0', approved: null, reason: null };
+  expect(explainNotices([corrected], false)[0]?.description).toContain('No money needed');
+  expect(explainNotices([{ ...corrected, minor: '200' }], false)[0]?.description).toContain('went back');
+});

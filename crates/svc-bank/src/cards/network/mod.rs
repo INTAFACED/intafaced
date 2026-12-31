@@ -19,7 +19,10 @@ pub(crate) fn timeline(
     use service_kit::json::Json;
     with(d.store(), |c| {
         let rows=c.query("SELECT n.event_id,n.purchase,n.notice,n.at_ms::text,n.reason,
-            n.body::jsonb->>'minor',coalesce(s.held,0)::text,coalesce(s.charged,0)::text,coalesce(s.returned,0)::text,
+            CASE WHEN n.done AND n.notice IN ('refund','won') THEN n.refund::text
+                 WHEN n.done AND n.notice='released' THEN n.release::text
+                 WHEN n.done AND n.notice='cleared' THEN n.capture::text
+                 ELSE n.body::jsonb->>'minor' END,coalesce(s.held,0)::text,coalesce(s.charged,0)::text,coalesce(s.returned,0)::text,
             CASE WHEN s.seq=n.seq THEN greatest(s.excess+s.standby,n.review)::text ELSE '0' END,
             coalesce(s.disputed,0)::text,coalesce(s.deadline,0)::text,n.done,
             CASE WHEN n.notice='ask' AND n.done THEN n.hold>0 WHEN n.notice='advice' THEN (n.body::jsonb->>'approved')::boolean END,

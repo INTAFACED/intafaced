@@ -607,38 +607,46 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(text(&check(OTHER), "state"), "declined");
     assert_eq!(text(&check(HOLDER), "state"), "open");
     let door = &k.door;
-    std::thread::scope(|s| {
-        s.spawn(|| {
-            for _ in 0..3 {
-                let mut req = bank.recv_timeout(Duration::from_secs(12)).unwrap().unwrap();
-                let mut body = String::new();
-                req.as_reader().read_to_string(&mut body).unwrap();
-                let headers = req
-                    .headers()
-                    .iter()
-                    .map(|h| {
-                        (
-                            h.field.to_string().to_ascii_lowercase(),
-                            h.value.as_str().to_string(),
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                let out = door.handle_from(
-                    &Request {
-                        method: "POST",
-                        url: req.url(),
-                        headers: &headers,
-                        body: &body,
-                    },
-                    "issuer",
-                    "127.0.0.1",
-                );
-                req.respond(
-                    tiny_http::Response::from_string(out.body).with_status_code(out.status),
-                )
-                .unwrap();
+    let callbacks = |age: Option<&str>| {
+        for i in 0..3 {
+            let mut req = bank.recv_timeout(Duration::from_secs(12)).unwrap().unwrap();
+            let mut body = String::new();
+            req.as_reader().read_to_string(&mut body).unwrap();
+            let headers = req
+                .headers()
+                .iter()
+                .map(|h| {
+                    (
+                        h.field.to_string().to_ascii_lowercase(),
+                        h.value.as_str().to_string(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let out = door.handle_from(
+                &Request {
+                    method: "POST",
+                    url: req.url(),
+                    headers: &headers,
+                    body: &body,
+                },
+                "issuer",
+                "127.0.0.1",
+            );
+            if i == 0
+                && let Some(id) = age
+            {
+                assert_eq!(out.body, r#"{"approved":true}"#);
+                k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&id]).unwrap();
             }
-        });
+            if i == 2 && age.is_some() {
+                assert!(body.contains(r#""is":"released""#));
+            }
+            req.respond(tiny_http::Response::from_string(out.body).with_status_code(out.status))
+                .unwrap();
+        }
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| callbacks(None));
         // The server can answer every caller before the issuer calls back.
         let start = std::sync::Barrier::new(16);
         std::thread::scope(|requests| {
@@ -721,20 +729,20 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     k.db.client().execute("UPDATE bank.card_notices SET charged=1299,closed=true,returned=1299 WHERE notice='cleared'",&[]).unwrap();
     assert_eq!(text(&check(HOLDER), "state"), "refunded");
     let second = uuid();
-    let make = |with_card: bool| {
+    let make = |second: &str, with_card: bool| {
         let mut v = request("1299", with_card);
         if let Json::Object(fields) = &mut v
             && let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "id")
         {
-            *value = Json::str(&second)
+            *value = Json::str(second)
         }
         v
     };
     set_status(&k, &card, "active");
-    call(&k, OTHER, CUSTOMER, "cards.openBill", &make(false)).ok();
+    call(&k, OTHER, CUSTOMER, "cards.openBill", &make(&second, false)).ok();
     assert_eq!(
         text(
-            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(true)).ok(),
+            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&second, true)).ok(),
             "state"
         ),
         "checking"
@@ -743,7 +751,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     k.door.run_till_jobs().unwrap();
     assert_eq!(
         text(
-            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(true)).ok(),
+            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&second, true)).ok(),
             "state"
         ),
         "expired"
@@ -757,6 +765,25 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             .unwrap()
             .get(0);
     assert!(waiting);
+    // If the checkout expires between the hold and the issuer's response,
+    // the next attempt returns that hold instead of completing the purchase.
+    let third = uuid();
+    call(&k, OTHER, CUSTOMER, "cards.openBill", &make(&third, false)).ok();
+    call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&third, true)).ok();
+    std::thread::scope(|s| {
+        s.spawn(|| callbacks(Some(&third)));
+        door.run_till_jobs().unwrap();
+        assert_eq!(k.held("USDC"), "12.99");
+        k.db.client()
+            .execute(
+                "UPDATE bank.test_bills SET next_try=now() WHERE id=$1::text::uuid",
+                &[&third],
+            )
+            .unwrap();
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(k.held("USDC"), "0");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
     // A prepared instruction is not a confirmed hold in customer activity.
     k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
       VALUES('pending',$1::text::uuid,'pending','{\"minor\":\"2000\"}','ask',1,2000,0,0,0,0,2000,0,0,0,0,0,false)",&[&card]).unwrap();
