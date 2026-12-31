@@ -47,7 +47,7 @@ describe('the door to following a trader', () => {
       live: runs,
       runs: live,
       signals,
-      everything: new EverythingOff({ byItself: door.byItself, runs, others: [], still: [] }),
+      everything: new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still: [] }),
       lab: null,
       follows,
       builder: BUILDER,

@@ -986,8 +986,12 @@ export class SignalRuns {
         const isReached = reason && compare(plan.lossAtStop, reason === 'daily_loss' ? held.limits.dailyLoss : held.limits.totalLoss) <= 0;
         return not(message, isReached ? reason : null);
       }
-      const { late, until } = wish;
-      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan), late, until });
+      const sent = await this.send(r, admitted.order, {
+        hands,
+        intent: entryWithStop(admitted.order, plan),
+        late: wish.late,
+        until: wish.until,
+      });
       if (sent.is === 'accepted' && sent.isPart && (await this.closesBare(r, terms, { venue, hands, symbol: wish.symbol })))
         return { is: 'unsure' };
       return sent.is === 'accepted'

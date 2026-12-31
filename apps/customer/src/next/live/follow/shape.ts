@@ -23,7 +23,8 @@ export const termsOf = ({ money, days, delaySeconds, atStart, mostPerMarket, sto
 /** As the service takes them. Left out: what it begins with. */
 export const askedOf = ({ size, stop, ...terms }: FollowTerms) => ({
   ...terms,
-  ...(size === 'theirs' ? { mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : {}),
+  // With a stop nothing is borrowed, whoever asks.
+  ...(size === 'theirs' && stop === null ? { mostPerMarket: NO_LIMIT, mostLeverage: NO_LIMIT } : {}),
   ...(stop === null ? {} : { stop }),
 });
 const words = (all: readonly { readonly words: string }[]): string[] => all.map((one) => one.words);

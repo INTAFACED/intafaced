@@ -64,7 +64,8 @@ const RUNS_AWAY = 'What copies for you can’t be read right now, so nobody can 
 const UNREAD_BESIDE = 'What your copy did can’t be laid beside the page right now.';
 const NOT_SHOWN = 'What would be followed isn’t what you were shown. Nothing was started. Read them again first.';
 /** The last copy of the same trader still sells what it held, or an order of it has no answer yet: a second one now would hold twice of what they said yes to. */
-const STILL_CLOSING = 'Your last copy of them is still closing. Nothing more was started. Begin again once it has closed.';
+const STILL_CLOSING =
+  'Your last copy of them still holds something, or waits to hear what became of an order. Nothing more was started. Close what it holds, then begin again.';
 const SAID: Readonly<Record<string, string>> = {
   'follow.look_not_found': 'The answer about them isn’t there any more. Read them again first.',
   'follow.look_not_ready': 'Wait for the answer about them first.',

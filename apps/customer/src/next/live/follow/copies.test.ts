@@ -449,7 +449,7 @@ it('is told beside the ideas as what it is', () => {
   const limits = { maxOpen: '1000', maxLeverage: '1', dailyLoss: '10', totalLoss: '100' } as RunView['limits'];
   const run = { ...partial<RunView>(RUN as Partial<RunView>), limits };
   expect(ideaOf(run, [run])).toBeNull();
-  expect(alsoRunOf(run)).toEqual({
+  expect(alsoRunOf(run, [run])).toEqual({
     id: ID,
     name: 'Follows 0xabab…abab',
     coin: null,
@@ -463,6 +463,6 @@ it('is told beside the ideas as what it is', () => {
     inAll: '-12.41',
     began: Date.parse('2026-12-31T00:01:00.000Z'),
   });
-  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView)).toMatchObject({ coin: 'BTC' });
-  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView)).not.toHaveProperty('what');
+  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [])).toMatchObject({ coin: 'BTC' });
+  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [])).not.toHaveProperty('what');
 });

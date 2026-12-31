@@ -167,6 +167,10 @@ class Copy {
   readonly opened = new Map<string, number>();
   says: Wants | null = null;
   left: string | undefined;
+  /** What of its worth may open something. Undefined: all of it. */
+  own: string | undefined;
+  /** The part of what it holds that its money still carries. */
+  stays = '1';
   /** The newest trade of theirs for which an order left, by market, as svc-trade tells it. Undefined: it doesn't tell. */
   tells = false;
   private readonly sent = new Map<string, number>();
@@ -176,9 +180,15 @@ class Copy {
     public worth = '1000',
   ) {}
   async look(): Promise<Wants> {
-    const held = [...this.held].map(([market, size]) => ({ market, size: formatAmount(size) }));
+    // The made-up exchange fills everything at $100.
+    const held = [...this.held].map(([market, size]) => ({
+      market,
+      size: formatAmount(size),
+      opened: formatAmount(mul(size < ZERO ? -size : size, $('100'))),
+    }));
     const opened = this.tells ? { opened: [...this.sent].map(([market, n]) => ({ market, n })) } : {};
-    this.says = wantsSchema.parse(await this.service.wants({ followId: this.id, worth: this.worth, left: this.left, held, ...opened }));
+    const { id: followId, worth, own = worth, stays, left } = this;
+    this.says = wantsSchema.parse(await this.service.wants({ followId, worth, own, stays, left, held, ...opened }));
     return this.says;
   }
   async step(): Promise<Wants> {
@@ -525,7 +535,7 @@ it('says that it does not know when the exchange is silent', async () => {
   later(5);
   await copy.step();
   expect(copy.has('BTC')).toBe('0');
-  await expect(follows().wants({ followId: randomUUID(), worth: '1', held: [] })).rejects.toThrow(NoSuchFollow);
+  await expect(follows().wants({ followId: randomUUID(), worth: '1', own: '1', stays: '1', held: [] })).rejects.toThrow(NoSuchFollow);
 });
 
 // Catches: a copy that waits for ever for somebody who took their money elsewhere.
@@ -716,11 +726,13 @@ it('never means more than their part of what they hold, in forty made-up stories
       return [...(last < 0 ? [ZERO] : []), ...after.slice(Math.max(0, last))];
     };
     const step = async (): Promise<boolean> => {
-      const asked = [...held].map(([market, one]) => ({ market, size: formatAmount(one) }));
-      const said = await service.wants({ followId: id, worth: '1000', left: '500', held: asked }).catch((error: unknown) => {
-        if (error instanceof Unread) return null;
-        throw error;
-      });
+      const asked = [...held].map(([market, one]) => ({ market, size: formatAmount(one), opened: formatAmount(mul(size(one), $('100'))) }));
+      const said = await service
+        .wants({ followId: id, worth: '1000', own: '1000', stays: '1', left: '500', held: asked })
+        .catch((error: unknown) => {
+          if (error instanceof Unread) return null;
+          throw error;
+        });
       if (!said) return false;
       const { wants, asOf, over } = wantsSchema.parse(said);
       const where = `seed ${seed}, second ${(world.nowMs - START) / 1_000}`;

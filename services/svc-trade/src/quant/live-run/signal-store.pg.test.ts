@@ -118,7 +118,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     expect(await Promise.all([a.begin(terms, LIMITS, account), b.begin(terms, LIMITS, account)])).toEqual(['stored', 'stored']);
     expect(await second.begin({ ...terms, endsAt: after(7200000) }, LIMITS, account)).toBe('different');
     expect(await second.begin(terms, { ...LIMITS, ordersPerMinute: 1 }, account)).toBe('different');
-    expect((await first.terms(run))?.endsAt?.getTime()).toEqual(terms.endsAt?.getTime());
+    expect(await first.terms(run)).toMatchObject({ endsAt: terms.endsAt ?? null });
   });
 
   it('keeps the chosen end on retry and checks it again between admission and dispatch, without blocking exits', async () => {

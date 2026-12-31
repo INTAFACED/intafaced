@@ -54,7 +54,7 @@ describe('a copy that gets the next permission', () => {
       await w.first.runs.tick();
     }
     const { door, runs, signals, live } = w.first;
-    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still: [] });
+    const everything = new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still: [] });
     const deps = { door, live: runs, runs: live, signals, everything, lab: null, builder: BUILDER, asset: 'USDC', now: w.now };
     const forwardedPrincipal = { raw: 'TEST who asks', signature: 'TEST signed by the front door', region: 'DE' };
     const context = { principal: w.person, service: null, region: 'DE', requestId: 'r', forwardedPrincipal } as Context;

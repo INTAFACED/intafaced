@@ -226,7 +226,7 @@ export function openingRefusal(
       'margin',
       order.setAside === undefined
         ? 'the exchange could close this position before its stop does: use less leverage or a closer stop'
-        : `it would set aside ${dollars(order.setAside)} of the money behind your other positions, and the exchange could close one of them before its stop does`,
+        : `it would set aside ${dollars(order.setAside, 'up')} of the money behind your other positions, and the exchange could close one of them before its stop does`,
     );
   for (const [code, limit, result, word] of [
     ['daily_loss', limits.dailyLoss, run.day, 'today'],
