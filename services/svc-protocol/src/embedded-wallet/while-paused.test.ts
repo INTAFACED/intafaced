@@ -99,7 +99,7 @@ const GIVES: Readonly<Record<string, Act>> = {
   'a key that trades for them': typed('HyperliquidTransaction:ApproveAgent', 'string hyperliquidChain,address agentAddress'),
   'somebody else’s way back in': typed('Recover', 'address account,address newOwner'),
   'their word for who owns another account': typed('StandWithOwner', 'address account,uint256 claim,uint256 deadline'),
-  'any sentence': { is: 'message' },
+  'any sentence': { is: 'message', bytes: 5 },
   'its key': { is: 'key' },
 };
 const ACTION = field('string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce');
@@ -243,7 +243,7 @@ it('its key goes only right after signing in, and never while the account is pau
   expect(await asks(key)).toBeNull();
   now += 1;
   expect(await asks(key)).toBe('sign in again');
-  expect(await asks({ is: 'message' })).toBeNull();
+  expect(await asks({ is: 'message', bytes: 5 })).toBeNull();
   pause = { now: true, changedAt: BEGAN };
   expect(await asks(key)).toBe('frozen');
 });

@@ -833,7 +833,7 @@ dialog.pd-sheet .pd-way .pd-row {
   color: var(--w3);
   opacity: 0.75;
 }
-.pd-inline .pd-grid:not(.friday, .bill) > .press {
+.pd-inline .pd-grid:not(.friday, .bill) > :is(.press, .pd-basis) {
   grid-column: 1 / -1;
 }
 /* What they called off, out of the way until somebody asks for it. */

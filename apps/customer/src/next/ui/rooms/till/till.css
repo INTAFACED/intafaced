@@ -247,6 +247,7 @@
 /* A form reads from the left. Only the code and the receipt stand in the middle. */
 .rm .till:has(> .till-form) {
   text-align: left;
+  text-wrap: pretty;
   & h2 {
     justify-content: flex-start;
   }
@@ -280,5 +281,12 @@
   }
   &.idea > div {
     opacity: 0.62;
+  }
+}
+/* What can't be held yet is quiet, never a black block with a bright rim. */
+.rm .till .hold[aria-disabled='true']:not([data-fresh]) {
+  --main-rim: linear-gradient(rgba(var(--t3), 0.2), rgba(var(--t3), 0.2));
+  &::before {
+    background-color: transparent;
   }
 }

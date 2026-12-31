@@ -4,7 +4,7 @@
  * at all, as on the desk, it frosts by itself, so it never waits for a picture.
  */
 import { lazy, Suspense, useEffect, useRef, type CSSProperties, type HTMLAttributes, type JSX, type ReactNode } from 'react';
-import { useLens, useStanding } from '../glass/pool.tsx';
+import { useLens, useStanding } from '../glass/lens.tsx';
 import { useWake } from '../glass/wake.ts';
 import { useKeyboard } from '../phone/opens.ts';
 import '../glass/glass.css';

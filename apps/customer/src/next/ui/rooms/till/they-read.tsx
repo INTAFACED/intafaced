@@ -4,8 +4,8 @@ import { cash } from '../../columns/kit.tsx';
 import type { Typed } from './counter.tsx';
 import { Ticket } from './ticket.tsx';
 
-/** What stands in the form before anybody types: the same one sale on both sides. */
-const IDEA: Typed = { title: 'Coffee and a pastry', amount: '4.50' };
+/** What stands in the form before anybody types. No price: nobody has named one. */
+const IDEA: Typed = { title: 'Coffee and a pastry', amount: null };
 export function TheyRead({ typed }: { typed: Typed }): JSX.Element {
   const idea = !typed.title && typed.amount === null,
     { title, amount } = idea ? IDEA : typed;

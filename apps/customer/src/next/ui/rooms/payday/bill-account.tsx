@@ -45,7 +45,8 @@ export function BankLine({
   again?: { label: string; fill(bill: BillAgain): void } | undefined;
 }) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
-    dates = datesOf(order),
+    // The day beside the line is the invoice's own already.
+    dates = datesOf(order.invoiceDueDay === dayIn(Number(order.dueMs), shownZone()) ? { ...order, invoiceDueDay: undefined } : order),
     // A month they left out isn't the newest one. Once all of it is stopped, only the newest says so.
     later = desk.home.orders.some(
       (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
@@ -368,7 +369,7 @@ export function BillAccount({
         Have an invoice? Paste its text
         <textarea
           rows={1}
-          placeholder="Name, account, amount and day are filled in from it"
+          placeholder="The rest is filled in from it"
           value={source}
           maxLength={131072}
           spellCheck={false}
@@ -389,8 +390,8 @@ export function BillAccount({
         [
           ['name', 'Recipient name', 'As on the invoice'],
           ['account', 'Account or IBAN'],
-          ['bank', 'Bank code', 'If the invoice has one'],
-          ['amount', 'Amount with currency', 'USD 1,200.00'],
+          ['bank', 'Bank code', 'If there is one'],
+          ['amount', 'Amount with currency', 'USD, then the sum'],
           ['due', 'Due date'],
           ['reference', 'Invoice reference'],
         ] as const
