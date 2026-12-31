@@ -1,4 +1,5 @@
-const p = await home('phone'), pg = p.page; await pg.locator('button:visible', {hasText:'Make my main key'}).click(); await pg.waitForTimeout(12000);
-await p.snap('p-key'); const ins = pg.locator('input:visible'); const out=[];
+t = await home('phone'); const pg = t.page; await pg.goto(new URL('/uc/account?kept=protect', page.url()).href); await pg.waitForTimeout(12000);
+await pg.locator('button:visible', {hasText:'Make my main key'}).click(); await pg.waitForTimeout(15000);
+await t.snap('p-key'); const ins = pg.locator('input:visible'); const out=[];
 for (let i=0;i<await ins.count();i++) out.push(i+':'+(await ins.nth(i).getAttribute('placeholder'))+'/'+(await ins.nth(i).getAttribute('aria-label')));
 return out.join(', ') + '\n' + (await pg.locator('body').innerText()).split('US Oil').pop().slice(-1500)
