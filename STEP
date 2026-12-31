@@ -1,3 +1,3 @@
 try{
-print('elapsed',Date.now()-t.stalePaid,'phone',(await t.p.locator('body').innerText()).slice(0,520));await t.shield('P','45-eventual');await t.tap('P','Details');print('details',(await t.p.locator('body').innerText()).slice(-700));await t.shield('P','46-details');await t.go('/money');await page.waitForTimeout(1300);print(await t.sums('L'));await t.shield('L','47-real-money');
+await t.press('P','View Activity');await t.p.waitForTimeout(2200);print((await t.facts('P',null))[2].slice(0,1360));await t.shield('P','48-activity-after');print('SHOP',(await t.facts('S',null))[2].slice(0,420));
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
