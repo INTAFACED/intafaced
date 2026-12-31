@@ -1,6 +1,7 @@
-starts = [];
-await page.unroute(L);
-await page.waitForTimeout(40000);
-await t.snap('lab-ended');
+let seen = [];
+page.on('response', async (r) => { const u = r.url(); if (/assistant\.list/.test(u)) { try { const j = await r.json(); const d = j?.result?.data?.json ?? j?.result?.data; seen.push({ s: r.status(), enabled: d?.enabled, jobs: d?.jobs?.map((x) => [x.state, x.stopped ? 'stopped' : '', x.id.slice(0, 4)]) }); } catch { seen.push({ s: r.status() }); } } if (/strategyRuns\.(list|stop)/.test(u)) { try { const j = await r.json(); const d = j?.result?.data?.json ?? j?.result?.data; seen.push({ run: u.split('/').pop().split('?')[0], states: d?.runs?.map((x) => x.state) }); } catch {} } });
+await page.goto(new URL('/my/ai', page.url()).href);
+await page.waitForTimeout(15000);
+await t.snap('ai-after');
 const m = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-return m.slice(60, 1800) + '\nSENT ' + JSON.stringify(starts) + '\nBUTTONS ' + (await page.locator('main button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,50)).filter(Boolean).slice(-10).join(' / ') + ' @ ' + new URL(page.url()).pathname;
+return m.slice(60, 1200) + '\n' + JSON.stringify(seen) + '\nSENT ' + JSON.stringify(starts) + '\nBUTTONS ' + (await page.locator('main button, [class*=sheet] button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,40)).filter(Boolean).slice(0,14).join(' / ') + '\nai: ' + await ai('status').then(s=>s.slice(0,300)) + ' time ' + await page.evaluate(() => new Date().toISOString());
