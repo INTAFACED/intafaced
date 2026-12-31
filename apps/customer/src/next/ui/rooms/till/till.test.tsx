@@ -6,6 +6,8 @@ import { still } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import type { SpendNow } from '../../../plug/spend.ts';
+import { dayOf } from './today.tsx';
 import { Counter, price } from './counter.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -93,11 +95,12 @@ it('shows the buyer who, what and how much, with no payment on open or rounding 
 it('shows the seller everything that came for a sale, and the buyer why nothing goes', () => {
   const { host, open, close } = draw(),
     sold = partial<Came>({ ...paid, at, left: amount, stray: false }),
-    other = partial<Came>({ ...paid, id: id.replace('7b', '8c'), at, left: amount, stray: true });
+    other = partial<Came>({ ...paid, id: id.slice(0, -6) + '8c8c8c', at, left: amount, stray: true });
   const shop = open('sale', { sale: { offer: { ...offer, paid: true }, came: [other, sold] } });
   expect(host.querySelectorAll('.till-return')).toHaveLength(2);
   expect(shop).toContain('It didn’t pay for this sale. Give it back.');
-  expect(shop?.indexOf(id)).toBeLessThan(shop?.indexOf(other.id) ?? 0);
+  expect(shop?.indexOf(id.slice(-6))).toBeGreaterThan(-1);
+  expect(shop?.indexOf(id.slice(-6))).toBeLessThan(shop?.indexOf('8c8c8c') ?? 0);
   // What nobody asked for doesn't take the code away from whoever stands there.
   expect(open('sale', { sale: { offer, came: [other] } })).toContain('Waiting for payment');
   expect(host.querySelector('svg')).not.toBeNull();
@@ -120,15 +123,96 @@ it('shows a receipt and a return to the seller and the buyer alone, even after t
     const shop = open('sale', { sale }),
       person = open('pay', { page: shut, buys });
     for (const view of [shop, person]) {
-      expect(view).toContain(id);
+      expect(view).toContain('Receipt …' + id.slice(-6));
+      expect(view).not.toContain(id);
       expect(view).toContain(back === '0' ? 'Paid' : 'Refunded');
     }
     if (back === amount) expect(person).toContain('$4.50 back in your wallet at');
     else expect(shop?.indexOf('Take another payment')).toBeLessThan(shop?.indexOf('Hold to refund') ?? 0);
     expect(shop?.includes('Hold to refund')).toBe(back === '0');
   }
-  expect(open('pay', { page: shut })).not.toContain(id);
+  expect(open('pay', { page: shut })).not.toContain('Receipt');
   expect(open('pay', { page: shut })).not.toContain('Hold to pay');
   expect(giveBack).not.toHaveBeenCalled();
   close();
+});
+it('shows what each way leaves, starts with the one that can pay, and pays with the one that is chosen', async () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    send = vi.fn(async () => {}),
+    buy = vi.fn(async () => ({ done: partial<Purchase>({}) }));
+  const draw = async (spending: string | null, wallet: string) => {
+    const plug = partial<Plug>({
+        spend: {
+          now: live(
+            partial<SpendNow>({
+              parts: [
+                { pocket: 'spending', amount: spending },
+                { pocket: 'wallet', amount: wallet },
+              ],
+            }),
+          ),
+          trading: live(null),
+          mayLeave: () => false,
+        },
+      }),
+      engine: TillPart = {
+        owner: { read: () => 'alex', watch: () => () => {} },
+        sales: {
+          morning: live(partial<Morning>({ buys: [] })),
+          page: () => live(page),
+          sale: () => live({ offer, came: [] }),
+          doing: live(null),
+          urlOf: (c) => c,
+          make: vi.fn(),
+          giveBack: vi.fn(),
+          buy,
+          cards: { offer: async () => ({ id: 'k1', tail: '4821' }), send },
+        },
+      };
+    await act(async () => root.render(<Counter key={wallet} plug={plug} at={'pay/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));
+  };
+  const way = (name: string) => [...host.querySelectorAll('[role=radio]')].find((b) => b.textContent?.includes(name))!;
+  await draw('146.5', '3');
+  expect(way('4821').textContent).toContain('$146.50 now, $142.00 after');
+  expect(way('Your wallet').textContent).toContain('$3.00, $1.50 short');
+  expect(way('4821').getAttribute('aria-checked')).toBe('true');
+  await draw(null, '30');
+  expect(way('4821').textContent).toContain('can’t be read');
+  await act(async () => (way('Your wallet') as HTMLButtonElement).click());
+  expect(way('Your wallet').getAttribute('aria-checked')).toBe('true');
+  expect(way('Your wallet').textContent).toContain('$25.50 after');
+  expect(send).not.toHaveBeenCalled();
+  expect(buy).not.toHaveBeenCalled();
+  act(() => root.unmount());
+});
+it('adds up only what is there for good today, less what goes back, and never calls a part of the day all of it', () => {
+  const now = Date.now(),
+    one = (more: Partial<Came>): Came =>
+      partial<Came>({
+        kind: 'sale',
+        amount: '4.5',
+        back: '0',
+        backComing: '0',
+        left: '4.5',
+        final: true,
+        at: new Date(now).toISOString(),
+        ...more,
+      }),
+    old = new Date(now - 2 * 86_400_000).toISOString(),
+    came = [
+      one({}),
+      one({ amount: '12.35', back: '10', backComing: '2.35', left: '0' }),
+      one({ amount: '99', final: false }),
+      one({ amount: '7', at: old }),
+      one({ amount: '8', kind: 'member' }),
+      one({ amount: '4.5', stray: true }),
+    ],
+    day = dayOf({ came, more: 0, since: old }, now);
+  expect(day).toMatchObject({ took: '16.85', returned: '12.35', kept: '4.5', unsure: 1, partly: false });
+  expect(day.sales).toHaveLength(3);
+  // Money nobody said yes to is no sale: it stands apart, in none of the figures.
+  expect(day.strays).toHaveLength(1);
+  expect(dayOf({ came, more: 2, since: old }, now).partly).toBe(true);
+  expect(dayOf({ came, more: 0, since: new Date(now).toISOString() }, now).partly).toBe(true);
 });

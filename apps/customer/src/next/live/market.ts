@@ -6,6 +6,7 @@ import {
   type VenueTickersRead,
 } from '@intafaced/contracts/trade-venue-door';
 import { MOST_PAST_MARKETS, PAST_STEPS, TRADE_PAST_PRICES, type PastPrices } from '@intafaced/contracts/trade-past-prices-procedures';
+import { TRADE_HOURLY_RSI, type HourlyRsi } from '@intafaced/contracts/trade-hourly-rsi-procedures';
 import { TRADE_OPEN_INTEREST } from '@intafaced/contracts/trade-open-interest-procedures';
 import { dec, ratio, str, sub, times, ZERO } from '../../data/decimal';
 import {
@@ -739,6 +740,17 @@ const interestRead = read(
   },
   60_000,
 );
+type HourlyRsis = Readonly<Record<MarketId, HourlyRsi>>;
+const rsiRead = read(
+  'next-hourly-rsi',
+  async (signal): Promise<ApiResult<{ readonly asOf: string; readonly value: HourlyRsis }>> => {
+    const answer = await api.read().call(TRADE_HOURLY_RSI, {}, { signal });
+    return answer.ok ? { ok: true, data: { asOf: new Date().toISOString(), value: answer.data.markets } } : answer;
+  },
+  60_000,
+);
+/** The number the hourly chart shows for the hour that closed last. */
+export const hourlyRsi: Live<HourlyRsis> = live(everywhere, (get) => answered(get(rsiRead)));
 export const interestSince: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>> = live(everywhere, (get) =>
   answered(get(interestRead)),
 );

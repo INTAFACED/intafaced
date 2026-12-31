@@ -184,3 +184,59 @@
 .ph .py-hit {
   min-height: 52px;
 }
+/* A long number that opens to all of it. */
+.rk-number {
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+button.rk-number {
+  text-decoration: underline;
+  text-decoration-color: var(--w3);
+  text-underline-offset: 3px;
+  &:hover {
+    color: var(--w1);
+  }
+}
+/* One of a few to choose, each with what it means. */
+.rk-pick {
+  display: grid;
+  gap: 3px;
+  & > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 46px;
+    padding: 7px 10px 7px 8px;
+    border-radius: 9px;
+    text-align: left;
+    &:hover:not(:disabled) {
+      background: rgba(var(--t3), 0.06);
+    }
+    &[aria-checked='true'] {
+      background: rgba(var(--t3), 0.11);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.22);
+    }
+    & > span {
+      flex: 1;
+      min-width: 0;
+    }
+    & b,
+    & small {
+      display: block;
+    }
+    & b {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    & small {
+      font-size: var(--rk-small);
+      color: var(--w3);
+    }
+    &:disabled b {
+      color: var(--w3);
+    }
+  }
+}

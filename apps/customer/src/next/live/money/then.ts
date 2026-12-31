@@ -18,9 +18,8 @@ import { copyReadAt } from './copied';
 import type { Have } from './have';
 import { coinsBehind, have, holdings as own } from './index';
 import { listed, type Listed } from './lists';
-import { pinnedIn, type Pins } from './months';
+import { pinnedIn, WITHOUT_SPENDING, type Pins } from './months-shared';
 import { pins } from './months-kept';
-import { WITHOUT_SPENDING } from './months-spending';
 import type { Leg, Moved } from './moved';
 import {
   cameIn,

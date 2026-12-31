@@ -12,6 +12,8 @@ export const SPANS = [1, 4, 24] as const;
 /** Hours. */
 export type Span = (typeof SPANS)[number];
 type Quotes = Readonly<Record<MarketId, Quote>>;
+/** RSI 14 of the last closed hour, from our service. */
+export type Rsis = Readonly<Record<MarketId, { readonly closedAt: string; readonly rsi: number }>>;
 type Days = Readonly<Record<MarketId, readonly Candle[]>>;
 
 const num = (v: Dec | null | undefined): number | null => {
@@ -343,12 +345,14 @@ export interface Asked {
   markets: readonly Market[];
   quotes: Quotes;
   days: Days;
+  /** Left out: our service doesn't work it out, and the last day has to do. A market missing in it can't be told. */
+  rsis?: Rsis | undefined;
   now: Time;
   span: Span;
   since: (id: MarketId) => Since | null;
 }
 /** Every future that takes orders and has a price. The public ranking keeps only the busiest listing per asset. */
-export function rowsOf({ markets, quotes, days, now, span, since, exactListings }: Asked): Row[] {
+export function rowsOf({ markets, quotes, days, rsis, now, span, since, exactListings }: Asked): Row[] {
   const btc = moveOf(BTC, quotes, days, now, span),
     benchmark = closedHours(days[BTC], now)?.move4h,
     best = new Map<string, { m: Market; q: Quote; volume: number }>();
@@ -363,6 +367,7 @@ export function rowsOf({ markets, quotes, days, now, span, since, exactListings 
   return Array.from(best.values(), ({ m, q }) => {
     const move = moveOf(m.id, quotes, days, now, span),
       closed = closedHours(days[m.id], now),
+      told = rsis?.[m.id],
       relative = closed?.move4h && benchmark ? closed.move4h / benchmark - 1 : NaN,
       turnover = turnoverOf(days[m.id], now),
       held = since(m.id),
@@ -378,8 +383,8 @@ export function rowsOf({ markets, quotes, days, now, span, since, exactListings 
       strength: move === null || btc === null || btc <= -1 ? null : (1 + move) / (1 + btc) - 1,
       closedAt: closed?.end ?? null,
       btc4h: Number.isFinite(relative) ? relative : null,
-      rsi: closed?.rsi ?? null,
-      rsiFrom: closed?.rsiFrom ?? null,
+      rsi: rsis ? (closed && told && Date.parse(told.closedAt) === closed.end ? told.rsi : null) : (closed?.rsi ?? null),
+      rsiFrom: rsis ? null : (closed?.rsiFrom ?? null),
       volumeChange: closed?.volumeChange ?? null,
       turnover: turnover?.times ?? null,
       turnoverHour: turnover?.hour ?? null,

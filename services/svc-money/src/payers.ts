@@ -29,6 +29,7 @@ import {
 } from '@intafaced/money-contract/rules';
 import type { App } from './app.js';
 import { keptOf, type Db, type PromiseRow } from './db.js';
+import { notice } from './tell.js';
 
 /** What somebody has said about their own money, and what they can read about it. */
 
@@ -158,7 +159,10 @@ export async function off(app: App, userId: string): Promise<OpenPayments> {
 export async function on(app: App, userId: string): Promise<Ward> {
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
+    const [was] = await tx<{ off_since: Date | null }[]>`SELECT off_since FROM payers WHERE user_id = ${userId}`;
     await tx`UPDATE payers SET off_since = NULL WHERE user_id = ${userId}`;
+    // Whoever has their phone could press this, so its owner hears of it.
+    if (was?.off_since) await notice(tx, { key: `on:${userId}:${was.off_since.getTime()}`, user_id: userId, kind: 'payments_on' });
     return ward(tx, app, userId);
   });
 }
@@ -171,6 +175,15 @@ export async function day(app: App, userId: string, amount: string | null): Prom
     await tx`
       INSERT INTO payers (user_id, day_units, next_units, next_from) VALUES (${userId}, ${row[0]}, ${row[1]}, ${row[2]})
       ON CONFLICT (user_id) DO UPDATE SET day_units = ${row[0]}, next_units = ${row[1]}, next_from = ${row[2]}`;
+    // The 24 hours until it holds are only worth something to an owner who hears of it.
+    if (then.next !== null && then.next.from !== said.next?.from)
+      await notice(tx, {
+        key: `limit:${userId}:${then.next.from}`,
+        user_id: userId,
+        kind: 'higher_limit',
+        units: then.next.day ?? app.most.day,
+        from: new Date(then.next.from),
+      });
     return wardOf(then, counted, { now, most: app.most });
   });
 }
