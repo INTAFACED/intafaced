@@ -1,5 +1,6 @@
+await page.getByRole('button',{name:'Close'}).first().click().catch(()=>{});
 t = await home('phone'); await t.go('/money'); await t.draws(60);
-await page.getByText('Pay yourself').first().click(); await t.draws(60);
+const p = t.page ?? page;
+await p.getByText('Pay yourself').first().click(); await t.draws(60);
 await t.snap('payyourself');
-const s = await page.locator('.pd-inline').first().innerText();
-return { s, billForm: await page.getByText('Set aside a bill').count() }
+return { has: Object.keys(t), s: await p.locator('.pd-inline, dialog.pd-sheet').first().innerText(), billForm: await p.getByText('Set aside a bill').count() }
