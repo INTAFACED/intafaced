@@ -1,1 +1,0 @@
-await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(kit.PUBLIC + '/my/get-paid'); await page.waitForTimeout(6000); await t.snap('w5-fresh'); return 'ok';
