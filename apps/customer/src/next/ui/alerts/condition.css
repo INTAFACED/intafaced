@@ -94,6 +94,7 @@
     padding: 0 6px;
     background: none;
     opacity: 0.62;
+    text-align: center;
     white-space: nowrap;
   }
   & button:hover {
@@ -142,8 +143,11 @@
 /* A finger needs more room than a mouse, and a phone zooms into a field with small letters. */
 .sh-body .cond {
   --cond-h: 44px;
-  --cond-r: 12px;
-  gap: 12px;
+  --cond-r: 6px;
+  gap: 10px;
+  margin: 10px var(--pad) 0;
+  font-size: 13px;
+  line-height: 18px;
   & input,
   & select {
     font-size: 16px;
