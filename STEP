@@ -1,16 +1,10 @@
-const p = t.page; p.setDefaultTimeout(4000);
-const seen = () => p.evaluate(() => { const d = document.querySelector('dialog[open]'); if (!d) return 'closed'; const all = [...d.querySelectorAll('[role=option]')], o = d.querySelector('[role=option][aria-selected=true]'); if (!o) return 'none selected'; let s = o.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; const a = o.getBoundingClientRect(), b = (s ?? d).getBoundingClientRect(); return { at: all.indexOf(o), of: all.length, top: s?.scrollTop ?? 0, seen: a.top >= b.top - 1 && a.bottom <= b.bottom + 1 }; });
-for (const [w, h, word, how] of [[1366,768,'e','beside'],[1366,768,'s','button'],[5120,1440,'me','button'],[1440,900,'w','beside']]) {
-  if (await p.locator('dialog[open]').count()) await p.keyboard.press('Escape');
-  await p.setViewportSize({ width: w, height: h }); await p.waitForTimeout(500);
-  await p.keyboard.press('Control+k'); await p.waitForTimeout(400); await p.keyboard.press('Control+a'); await p.keyboard.type(word); await p.waitForTimeout(500);
-  for (let i = 0; i < 30; i++) { const s = await seen(); if (s.at >= s.of - 3) break; await p.keyboard.press("ArrowDown"); }
-  await p.waitForTimeout(200); const before = await seen();
-  const r = await p.locator('dialog[open]').boundingBox(); const x = p.locator('dialog[open]').getByRole('button', { name: /close/i });
-  if (how === 'button' && await x.count()) await x.first().click(); else await p.mouse.click(Math.max(5, r.x - 60), r.y + r.height - 20);
-  await p.waitForTimeout(500); const shut = await seen();
-  await p.keyboard.press('Control+k'); await p.waitForTimeout(150); const now = await seen(); await p.waitForTimeout(900); const later = await seen();
-  print(w, h, word, how, JSON.stringify({ before, shut, now, later })); if (word === 'e') print(await t.snap(`search-${w}`));
-}
-if (await p.locator('dialog[open]').count()) await p.keyboard.press('Escape');
-await p.setViewportSize({ width: 1440, height: 900 });
+t = await home('phone'); const p = t.page; p.setDefaultTimeout(4000);
+await p.getByRole('button', { name: /^(← )?Home$/ }).first().click().catch(() => {}); await p.waitForTimeout(600);
+const opener = p.getByRole('button', { name: /search/i }).or(p.getByRole('combobox', { name: /Search/i }));
+print('openers', await opener.count(), await opener.first().getAttribute('aria-label'));
+await opener.first().click(); await p.waitForTimeout(600); await p.keyboard.type('e'); await p.waitForTimeout(500);
+const seen = () => p.evaluate(() => { const o = [...document.querySelectorAll('[role=option][aria-selected=true]')].find((x) => x.getBoundingClientRect().height); if (!o) return 'no selected row shown'; let s = o.parentElement; while (s && !(s.scrollHeight > s.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(s).overflowY))) s = s.parentElement; const all = [...o.closest('[role=listbox]').querySelectorAll('[role=option]')], a = o.getBoundingClientRect(), b = s?.getBoundingClientRect(); return { at: all.indexOf(o), of: all.length, top: s?.scrollTop ?? 0, seen: a.top >= Math.max(0, b?.top ?? 0) - 1 && a.bottom <= Math.min(innerHeight, b?.bottom ?? innerHeight) + 1, inDialog: !!o.closest('dialog') }; });
+for (let i = 0; i < 30; i++) { const s = await seen(); if (typeof s === 'string' ? i > 3 : s.at >= s.of - 3) break; await p.keyboard.press('ArrowDown'); }
+await p.waitForTimeout(300); print('before', await seen()); print(await t.snap('search-phone'));
+const c = p.getByRole('button', { name: /close|cancel|done/i }); if (await c.count()) await c.first().click(); else await p.keyboard.press('Escape');
+await p.waitForTimeout(700); await opener.first().click(); await p.waitForTimeout(150); print('now', await seen()); await p.waitForTimeout(900); print('later', await seen()); print(await t.snap('search-phone-again'));
