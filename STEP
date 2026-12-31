@@ -1,7 +1,7 @@
 const f = globalThis.friend, p = f.page;
-await p.getByRole('textbox', { name: /Your password/ }).fill(f.who.password);
-const b = p.getByRole('button', { name: 'Hold to freeze' });
-await b.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
-await p.waitForTimeout(12000);
-await f.snap('frozen');
-return (await p.locator('body').innerText()).slice(0,1200).replaceAll(f.who.email, '[mail]');
+await p.getByRole('button', { name: 'Sign in again' }).click(); await p.waitForTimeout(3000);
+const ok = await kit.signIn(f, f.who).then(() => true, (e) => 'signIn: ' + String(e.message).slice(0,200));
+await p.waitForTimeout(3000);
+await f.go('/my/pay'); await p.waitForTimeout(8000);
+await f.snap('frozen-pay');
+return ok + '\n' + (await p.locator('body').innerText()).slice(0,2000).replaceAll(f.who.email, '[mail]');
