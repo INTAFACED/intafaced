@@ -205,7 +205,7 @@ describe('an address from before', () => {
   // Catches: a room in the search line or in the code that nothing draws, so that a press on it does nothing or opens an empty page.
   it('leaves no room of the house without a place', () => {
     for (const room of PLACES)
-      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay', 'lab', 'follow']).toContain(
+      expect(['desk', 'home', 'markets', 'coin', 'money', 'activity', 'account', 'door', 'replay', 'lab', 'follow', 'more']).toContain(
         whereIs({ room }).room,
       );
     expect(visitAt({ pathname: '/replay', search: '' })).toEqual({ room: 'replay' });
@@ -218,6 +218,13 @@ describe('an address from before', () => {
     expect(visitAt({ pathname: '/lab', search: '?symbol=ETH-PERP&run=1' })).toEqual({ room: 'lab', market: 'ETH-PERP' });
     expect(hrefOf({ room: 'lab', market: 'ETH-PERP' })).toBe('/lab?symbol=ETH-PERP');
     expect(hrefOf({ room: 'lab' })).toBe('/lab');
+    // A room that came later stands at its own name, and each part of it is an address to come back to.
+    for (const [href, part] of [['/my'], ['/my/card', 'card'], ['/my/card/limits%20of', 'card/limits%20of']] as const) {
+      expect(at(href)).toEqual({ room: 'more', ...(part ? { part } : {}) });
+      expect(hrefOf(at(href))).toBe(href);
+    }
+    expect(at('/my/')).toEqual({ room: 'more' });
+    expect(at('/mystery')).toEqual({ room: 'home', part: 'nothing' });
     expect(whereIs({ room: 'account', part: 'telling' })).toEqual({ room: 'account', part: 'telling' });
     expect(whereIs({ room: 'alerts' })).toEqual({ room: 'account' });
     expect(whereIs({ room: 'agents', part: 'new' })).toEqual({ room: 'home', part: 'gone' });

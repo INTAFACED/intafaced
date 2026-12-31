@@ -36,6 +36,11 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
     }];
     if weekly_enabled(env) {
         timers.push(Timer {
+            name: "Dated bills",
+            slice: Slice::Automations,
+            every: Some(Duration::from_secs(15)),
+        });
+        timers.push(Timer {
             name: "Weekly earnings",
             slice: Slice::Automations,
             every: Some(Duration::from_secs(30)),

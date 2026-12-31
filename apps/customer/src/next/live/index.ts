@@ -1069,6 +1069,28 @@ const wakesLab = (): void => {
 userId.watch(wakesLab);
 wakesLab();
 
+/** The rooms that came later, in one part. None of them is named here: `rooms/index.ts` has the list. */
+const rooms = later(async () => {
+  const { createRooms } = await import('./rooms');
+  return createRooms({
+    api: () => api.read(),
+    userId,
+    address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    running: nextDoor,
+    sign,
+    sends: walletSends,
+    pay: payFrom,
+    async reach(address, chainId) {
+      if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
+      return nodeFor(address, chainId);
+    },
+    alone: (address, work) => alone(navigator.locks, address, work, true),
+    read,
+    again: reloadVenueReads,
+    moved: askWallet,
+  });
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -1175,6 +1197,11 @@ const plug: Plug = {
       });
     }),
   ),
+  more: {
+    rooms: rooms.live((now) => now.rooms),
+    goes: rooms.live((now) => now.goes),
+    part: async (name) => (await rooms.get()).part(name),
+  },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {

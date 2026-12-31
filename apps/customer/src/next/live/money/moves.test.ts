@@ -155,6 +155,11 @@ describe('where money is that moves', () => {
     expect(line({ passed: way })).toMatchObject({ state: 'on its way', words: 'USDC on its way' });
     expect(line({ passed: way, landings: [landing('credited')] })).toEqual(there);
     expect(line({ passed: way, arrivals: [arrival(hash('9'))] })).toEqual(there);
+    const restored = first({ passed: way, arrivals: [arrival(hash('9'))] });
+    expect(restored.startedAt).toBe(way[0]!.at);
+    expect(restored.endedAt).toBe(ago(minutes(1)));
+    expect(restored.steps.at(-1)?.at).toBe(restored.endedAt);
+    expect(first({ passed: way, landings: [landing('credited')] }).steps.at(-1)).toMatchObject({ state: 'done', at: null });
     // the wallet's list is older than the arrival, so it can't show it yet
     expect(line({ arrivals: [arrival(hash('9'))], walletTo: ago(minutes(2)) })).toEqual(there);
     const outside = { words: 'USDC deposited', kind: 'in' };

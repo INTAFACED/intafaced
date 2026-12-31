@@ -1434,6 +1434,8 @@ export interface Plug {
   lab?: LabPart;
   /** What following a public trader would have left: `plug/follow.ts`. It reads, and sends no order. */
   follow?: FollowPart;
+  /** The rooms that came later, each a file of its own: `plug/more.ts`. */
+  more?: import('./plug/more.ts').More;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
   /** What of theirs is open beside the trades of the account and goes on by itself: `plug/also.ts`. */
