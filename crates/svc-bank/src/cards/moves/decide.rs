@@ -217,7 +217,15 @@ fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     commit_partner_hold(m, &card, &claimed)
 }
 
-pub(super) const PARTNER_NOT_ASKED: [&str; 3] = [
+pub(super) const PARTNER_NOT_ASKED: [&str; 10] = [
+    // The door out of Spending said no before anything moved.
+    "bank.account_frozen_self",
+    "bank.security_locked",
+    "bank.security_lock_unavailable",
+    "bank.security_lock_unset",
+    "bank.partner_insufficient_funds",
+    "bank.partner_balance_not_known",
+    "bank.partner_unavailable",
     "bank.posting_frozen",
     "bank.partner_stopped",
     "bank.partner_stop_unreadable",

@@ -1,0 +1,84 @@
+import { expect, it, vi } from 'vitest';
+import { createCard } from './index.ts';
+import type { CheckoutDeps } from '../checkout-deps.ts';
+import { explainNotices } from './notices.ts';
+import { cafeBill } from './try.ts';
+
+function terminal(replies: unknown[]) {
+  const moved = vi.fn();
+  const call = vi.fn().mockImplementation(async () => ({ ok: true, data: replies.shift() }));
+  const deps = {
+    userId: { read: () => 'one', watch: vi.fn() },
+    address: { read: () => null },
+    api: vi.fn().mockReturnValue({ call }),
+    moved,
+    again: vi.fn(),
+    alone: async <T>(_user: string, work: () => Promise<T>) => ({ done: await work() }),
+  } satisfies CheckoutDeps;
+  return { card: createCard(deps), moved, call };
+}
+it('opens the same first card on both screens with only a bank sign-in', async () => {
+  const programme = { simulated: true, id: 'card-sim' };
+  const open = async () => {
+    const { card, call } = terminal([programme, [], programme, { id: 'first' }]);
+    expect(await card.first()).toBe('first');
+    const id: unknown = call.mock.calls.at(-1)?.[1]?.cardId;
+    expect(id).toEqual(expect.any(String));
+    return id;
+  };
+  expect(await open()).toEqual(await open());
+});
+it('explains a refusal and uses the same receipt for a later try', async () => {
+  const terms = cafeBill('one', 'first');
+  const bill = { ...terms, seller: true, mine: true, cardId: 'first' };
+  const ready = { ready: true };
+  const refused = { ...bill, state: 'declined' };
+  const { card, moved } = terminal([ready, { ...bill, state: 'open' }, refused, ready, refused, { ...bill, state: 'paid' }]);
+  await expect(card.tryOut('first')).rejects.toThrow(/declined/i);
+  expect(moved).toHaveBeenCalledTimes(1);
+  await card.tryOut('first');
+  expect(moved).toHaveBeenCalledTimes(2);
+});
+it('uses the recorded reason for a refusal, including the last row of a page', () => {
+  const row = {
+    id: 'a',
+    purchase: 'p',
+    kind: 'advice',
+    approved: false,
+    reason: 'bank.card_limit_exceeded',
+    received: true,
+    review: '0',
+    held: '0',
+    charged: '0',
+    minor: '450',
+    returned: '0',
+    disputed: '0',
+    deadline: '0',
+    at: '1',
+    merchant: null,
+  };
+  expect(explainNotices([row], false)[0]?.repair).toBe('limit');
+  const ask = { ...row, kind: 'ask', reason: 'bank.card_frozen' };
+  expect(explainNotices([ask], false)[0]?.description).toMatch(/was frozen/);
+  const old = { ...ask, reason: 'bank.card_not_active' };
+  expect(explainNotices([old], true)[0]?.description).toBe(explainNotices([old], false)[0]?.description);
+  for (const [kind, state] of [
+    ['refund', 'returned'],
+    ['won', 'won'],
+    ['advice', 'review'],
+  ] as const) {
+    const reviewed = { ...row, kind, approved: true, reason: null, review: '10' };
+    const shown = explainNotices([reviewed], false)[0];
+    expect(shown?.state).toBe(state);
+    expect(shown?.description).toMatch(/review/i);
+    expect(shown?.description).not.toMatch(/different amount/i);
+  }
+});
+
+it('a second card opens the same settled receipt without charging again', async () => {
+  const paid = { ...cafeBill('one'), seller: true, mine: true, cardId: 'first', state: 'paid' };
+  const { card, call, moved } = terminal([{ ready: true }, paid]);
+  await card.tryOut('other');
+  expect(call).toHaveBeenCalledTimes(2);
+  expect(moved).toHaveBeenCalledTimes(1);
+});
