@@ -1,2 +1,5 @@
-const sc = await page.locator('body').evaluate(() => [...document.querySelectorAll('button,[role=button],a')].filter(x=>x.offsetParent).map(x=>x.innerText.replace(/\s+/g,' ').trim()).filter(Boolean));
-print(JSON.stringify(sc.slice(0,50)));
+t = await home('phone'); page = t.page;
+await t.go('/'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /Protect your money/ }).first().click(); await page.waitForTimeout(4000);
+await t.snap('protect1');
+print(page.url().replace(/.*invalid|.*\.com/,''), JSON.stringify((await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).slice(0,30)));
