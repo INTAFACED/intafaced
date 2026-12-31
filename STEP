@@ -1,14 +1,16 @@
-const p=t.page,region=p.locator('[data-room=savings]:visible').first();
-const on=p.getByRole('button',{name:'Switch on',exact:true}).first();
-if(!await on.isVisible()||t.secondSavings)throw Error('Confirm first withdrawal');
-const row=async()=>await p.locator('.sv-there').first().innerText({timeout:6000});
-await region.locator('form input').first().fill('100');
-const info=await region.locator('form').first().innerText();
-print('RESULT check deposit',info);
-if(!info.includes('$401.45')||!info.includes('$100'))throw Error('Check deposit terms');
-await t.snap('21-new-deposit');t.secondSavings=Date.now();await on.click({timeout:7000});
-const balance=async (n,w)=>await p.waitForFunction(([n,w])=>{const el=document.querySelector('.sv-there');const text=el?.innerText??'';return text.startsWith('In savings\n'+n+'\n')&&text.includes('Ready in your wallet\n'+w)},[n,w],{timeout:50000}).then(()=>true,()=>false);
-const done=await balance('$401.45','$100.00');print('TIME deposited',done,(Date.now()-t.secondSavings)/1000,await row());await t.snap('22-confirmed');
-const off=p.getByRole('button',{name:/Switch off/}).first();if(done&&await off.isEnabled()){
- const start=Date.now();await off.click();const home=await balance('$0.00','$501.45');print('TIME released',home,(Date.now()-start)/1000,await row());await t.snap('23-home');
+const p=t.page,show=p.locator('.sv-there:visible').first();
+const read=async()=>await show.innerText({timeout:9000});
+const start=await read();print('RESULT before',new Date().toISOString(),start);
+const hhmm=start.match(/more goes in at about (\d{2}):(\d{2})/);
+if(hhmm&&!start.startsWith('In savings\n$401.45')){
+ const future=new Date();future.setUTCHours(+hhmm[1],+hhmm[2],58,0);
+ if(future.getTime()>Date.now()&&future.getTime()-Date.now()<720000){await kit.clock(future.toISOString());print('TIME advanced',future.toISOString());}
+}
+const visible=await p.waitForFunction(()=>document.querySelector('.sv-there')?.innerText.includes('Ready in your wallet\n$100.00'),null,{timeout:39000}).then(()=>true,()=>false);
+const funds=await read();print('RESULT confirmed',visible,funds);await t.snap('23-real-deposit');
+if(funds.includes('Ready in your wallet\n$100.00')&&funds.startsWith('In savings\n$401.45')){
+ const off=p.getByRole('button',{name:/Switch off/}).first();if(!await off.isEnabled())throw Error('Wait');
+ t.secondOff=Date.now();await off.click();
+ await show.filter({hasText:'$501.45'}).waitFor({timeout:35000}).catch(()=>{});
+ print('TIME off',(Date.now()-t.secondOff)/1000,await read());await t.snap('24-home');
 }
