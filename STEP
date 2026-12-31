@@ -1,7 +1,6 @@
-const no=e=>'NO: '+String(e.message).slice(0,420); const after=async()=>(await kit.squash(pane())).slice(0,420);
-print('1 PAY FRIEND', await S.payFriend(me,w.handle,10,'Coffee').then(async x=>{await kit.wait(3500); return 'held; then: '+await after();},no)); await t.snap('e1-pay-frozen');
-print('2 WALLET>TRADING', await S.move(me,'Your wallet','Trading','50').then(async x=>{await kit.wait(3500); return 'held; then: '+await after();},no)); await t.snap('e2-move-frozen');
-print('3 SPENDING>WALLET', await S.move(me,'Spending','Your wallet','40').then(async x=>{await kit.wait(3500); return 'held; then: '+await after();},no)); await t.snap('e3-spending-frozen');
-print('4 CARD ask 5', await ask('ask','shop-3',5,{shop:cafe}));
-print('5 CARD clears 23.50', await ask('cleared','took-1',23.5,{ask:'shop-1',last:true}));
-print('SUMS',await sums());
+const no=e=>'NO: '+String(e.message).slice(0,500);
+print('TRADE new', JSON.stringify(await t.long('SOL',100,{stop:false}).catch(no)).slice(0,500));
+print('CLOSE ETH', JSON.stringify(await t.close('ETH').catch(no)).slice(0,300));
+print(kit.bookLine(await kit.venueBook(user)));
+await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); print('SHEET',(await kit.squash(page.getByRole('dialog').last())).slice(0,900)); await t.snap('e4-bills-frozen');
+print('ACCOUNT',((await look('/uc/account','e5-account',3500)).match(/Your account is frozen.{0,2600}/)??[''])[0]);
