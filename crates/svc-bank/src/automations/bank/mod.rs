@@ -317,7 +317,12 @@ impl Bank {
         {
             return Err(invalid());
         }
-        let first = positive_ms(v("firstMs"))?;
+        // The plan records the owner's choice. Zero is outside the range of dates
+        // and keeps a retry of "now" identical even after the clock has moved.
+        let requested = match v("firstMs") {
+            "now" if source == "new" && times == 1 => 0,
+            date => positive_ms(date)?,
+        };
         let cadence = Cadence::parse(v("cadence")).ok_or_else(invalid)?;
         if ongoing {
             if !d.monthly_bills
@@ -350,6 +355,8 @@ impl Bank {
             return Err(invalid());
         }
         let now = d.now().0;
+        // Only the order gets the actual time, set once by this bank.
+        let first = if requested == 0 { now } else { requested };
         // A mandatory day-long wait on a large existing rent means
         // the bank cannot send it in this first day.
         let amount = service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT);
@@ -384,14 +391,14 @@ impl Bank {
         }
         in_tx(d.store(), |tx| {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
-                let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&label]).map_err(|e|pg(&e))?;
+                let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
                     if let Some(next) = next {
                         monthly::start(tx, id, zone, next)?;
                     }
                     // Do this only for a new instruction. Replaying an accepted
                     // payment must still return its receipt after the debit.
-                    if source == "new" && orders::immediate(first, now) {
+                    if source == "new" && (requested == 0 || orders::immediate(first, now)) {
                         let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
                         let free = bank
                             .free_now(&crate::partner::AccountRef::main(user, "USDC"), d.now())?;
@@ -486,7 +493,7 @@ impl Bank {
             AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
             AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11 AND COALESCE(bill_label,'')=$12
             AND (SELECT invoice_due_day FROM bank.received_invoices WHERE plan=bank.bank_plans.id) IS NOT DISTINCT FROM NULLIF($13::text,'')::date
-            AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&reference,&previous,&label,&invoice_day,&zone,&next]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
+            AND COALESCE(monthly_zone,'')=$14 AND bank.monthly_due(monthly_start,monthly_zone,1) IS NOT DISTINCT FROM $15",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&requested,&source,&reference,&previous,&label,&invoice_day,&zone,&next]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
         let order = orders::first(self, d, user, id);

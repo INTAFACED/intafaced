@@ -125,8 +125,12 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
     await press('Check account with bank');
     if (when === 'later') await press('Set aside until due day');
     const button = when === 'now' ? 'Hold to pay' : 'Hold to set aside';
-    const before = Date.now();
-    await press(button);
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 2000);
+    try {
+      await press(button);
+    } finally {
+      clock.mockRestore();
+    }
     expect(host.querySelector('[role="alert"]')?.textContent).toBe(words);
     expect(host.textContent).toContain('Check the transfer');
     expect(host.querySelector('textarea')?.value).toBe(original);
@@ -138,10 +142,7 @@ it.each(['now', 'later'])('keeps the review after a refused invoice for %s witho
     const [plan] = schedule.mock.calls[0]!;
     expect(plan.invoiceDueDay).toBe('2099-01-15');
     if (when === 'later') expect(plan.firstMs).toBe(String(new Date('2099-01-15T00:00:00').getTime()));
-    else {
-      expect(Number(plan.firstMs)).toBeGreaterThanOrEqual(before);
-      expect(Number(plan.firstMs)).toBeLessThanOrEqual(Date.now());
-    }
+    else expect(plan.firstMs).toBe('now');
   } finally {
     act(() => root.unmount());
     host.remove();
