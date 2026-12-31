@@ -29,6 +29,11 @@ export const behind = (test: { readonly first: boolean; readonly last: boolean }
 /** The days it is tested on, and those that stay closed until somebody opens them once. */
 export const daysOf = (idea: Pick<TestIdea, 'days'>): { readonly open: number; readonly closed: number } =>
   idea.days === 2 ? { open: 1, closed: 1 } : { open: 63, closed: 27 };
+/**
+ * Why this test can never be checked on days nobody has looked at, as the Lab says it: none were kept back, or another test showed them since.
+ * Null: they are still closed, or were opened for exactly this idea.
+ */
+export const uncheckable = (r: LabResult | null): string | null => r?.trust?.checks.find((one) => one.name === 'unseen_days')?.says ?? null;
 export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
 /**
  * Its test in one line once it trades. Both parts stand there with their own days and trades: the average beside it counts the first days, so a sum of the
