@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { BorrowNow } from '../../../plug/rooms/borrow.ts';
-import { agreed, backStops, costSays, once, rateSays, sellsSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
+import { backStops, costSays, once, rateSays, sellsSays, stops, takes, takesSays, theirs, wouldSell } from './words.ts';
 
 const btc = { coin: 'BTC', free: '0.1', behind: '0', price: '60000', room: '1200', soldBelow: '0.165', sellsAt: '0.75' },
   hype = { coin: 'HYPE', free: '0', behind: '0', price: '40', room: '0', soldBelow: '0.1155', sellsAt: '0.825' };
@@ -8,6 +8,7 @@ const none: BorrowNow = {
   asset: 'USDC',
   owed: '0',
   cost: '0',
+  changes: 0,
   yearly: '0.05',
   most: '0.2',
   least: '20',
@@ -20,30 +21,30 @@ const owing: BorrowNow = { ...none, owed: '200', cost: '0.004', coins: [behind, 
 
 // Catches: a page that names less of the coin than the exchange will take, so the press is refused, or more than they agreed to.
 it('says how much of the coin a loan takes, rounded up, counting what stands there already', () => {
-  // $200 at a fifth is $1,000 of coin: 0.01666… BTC
-  expect(takes(none, btc, '200')).toBe('0.01666667');
+  // $200 at a fifth is $1,000 of coin: 0.01666… BTC, and a fiftieth more for a price that falls until it arrives
+  expect(takes(none, btc, '200')).toBe('0.01700001');
   expect(takes(owing, behind, '40')).toBe('0');
-  expect(takes(owing, behind, '100')).toBe('0.005');
-  expect(agreed('0.01666667', '0.1')).toBe('0.01700001');
-  expect(agreed('0.0999', '0.1')).toBe('0.1');
+  expect(takes(owing, behind, '100')).toBe('0.0051');
+  // Never more than there is.
+  expect(takes(none, btc, '1199')).toBe('0.1');
   expect(takesSays(owing, behind, '40')).toBe('What stands behind your loan is enough for this too.');
   expect(takesSays(none, btc, '200')).toBe(
-    '0.01666667 BTC stands behind it. It stays yours, and you can’t sell it until you have paid back.',
+    '0.01700001 BTC stands behind it. It stays yours, and you can’t sell it until you have paid back.',
   );
   expect(takes({ ...owing, coins: [{ ...behind, price: null }, hype] }, { ...hype, free: '1' }, '20')).toBeNull();
 });
 
 // Catches: a danger that is told only once the loan is there, or told smaller than the exchange tells it afterwards.
 it('says before the press at which price the exchange would sell, as it is said afterwards', () => {
-  // The same loan as in the exchange's own test: $6,000 on BTC at $60,000 are sold at $16,000.
+  // $6,000 on BTC at $60,000: 0.51 stand behind it, and 6,000 / (0.51 × 0.75) is where it is sold.
   const one = { ...none, coins: [{ ...btc, free: '1' }, hype] };
   expect(once(one, one.coins[0]!, '6000')).toMatchObject({
     owed: '6000',
-    coins: [{ free: '0.5', behind: '0.5' }, hype],
-    sells: { fall: '0.733333333333333333', price: '16000' },
+    coins: [{ free: '0.49', behind: '0.51' }, hype],
+    sells: { fall: '0.738562091503267973', price: '15686.274509803921568628' },
   });
   expect(wouldSell(one, one.coins[0]!, '6000')).toBe(
-    'If BTC falls below $16,000, 73% from here, the exchange sells some of the BTC behind your loan, or all of it if it must, to pay it back, for up to 17% less than its price.',
+    'If BTC falls below $15,687, 73% from here, the exchange sells some of the BTC behind your loan, or all of it if it must, to pay it back, for up to 17% less than its price.',
   );
   // $200 are owed on 0.02 BTC. $40 more need nothing more behind them, so it comes closer: 240 / (0.02 × 0.75).
   expect(wouldSell(owing, behind, '40')).toMatch(/^With this too: if BTC falls below \$16,000, 73% from here, /);

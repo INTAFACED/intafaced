@@ -55,10 +55,7 @@ const borrow = z.strictObject({
   behind: z.strictObject({ asset: z.string().regex(/^\S{1,16}$/), amount: z.string().regex(/^(?:0|[1-9]\d{0,29})(?:\.\d{1,18})?$/) }),
   moveKey: z.string().min(1),
   changes,
-  expiresAfter: z
-    .string()
-    .regex(/^\d{13}$/)
-    .optional(),
+  expiresAfter: z.string().regex(/^\d{13}$/),
 });
 const message = z.strictObject({
   venue: z.string().min(1),

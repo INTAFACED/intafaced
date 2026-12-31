@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { signedClose, signedPayBack, signedTakeBack } from './signed-close.js';
+import { signedBorrow, signedClose, signedPayBack, signedTakeBack } from './signed-close.js';
 
 const ME = `0x${'aB'.repeat(20)}`;
 const OTHER = `0x${'cd'.repeat(20)}`;
@@ -114,13 +114,14 @@ describe('waiting orders taken back', () => {
 });
 
 describe('a loan paid back', () => {
-  const back = { kind: 'repay', asset: 'USDC', amount: '50.5', moveKey: 'loan:1', expiresAfter: '1798700000000' };
+  const back = { kind: 'repay', asset: 'USDC', amount: '50.5', moveKey: 'loan:1', changes: 2, expiresAfter: '1798700000000' };
   const asks = (over: Readonly<Record<string, unknown>> = {}, more: object = {}) => ({
     ...typed,
     message: { ...message, kind: 'repay', payload: JSON.stringify({ ...back, ...over }), ...more },
   });
   it('is read with where and when it was signed, and is neither of the others', () => {
     expect(signedPayBack(asks(), ME)).toEqual({ ...back, venue: 'practice', chainId: 421_614, nonce: message.nonce });
+    expect(signedPayBack(asks({ changes: 3 }), ME)).toMatchObject({ changes: 3 });
     expect([signedClose(asks(), ME), signedTakeBack(asks(), ME), signedPayBack(typed, ME)]).toEqual([null, null, null]);
   });
   // Catches: a new loan or a payment under the name of a pay-back, or one that can be kept for later.
@@ -129,10 +130,59 @@ describe('a loan paid back', () => {
     ['an address in it', asks({ destination: OTHER })],
     ['another coin', asks({ asset: 'BTC' })],
     ['nothing', asks({ amount: '0' })],
+    ['a count that isn’t any', asks({ changes: '3' })],
+    ['one for whatever is owed by then', asks({ changes: undefined })],
     ['one without an end', asks({ expiresAfter: undefined })],
     ['a trading key', asks({}, { signerRole: 'agent' })],
     ['another person', asks({}, { owner: OTHER })],
   ])('%s isn’t', (_, one) => {
     expect(signedPayBack(one, ME)).toBeNull();
+  });
+});
+
+describe('a loan on a coin they keep', () => {
+  const lent = {
+    kind: 'borrow',
+    asset: 'USDC',
+    amount: '200',
+    behind: { asset: 'BTC', amount: '0.0171' },
+    moveKey: 'loan:1',
+    changes: 0,
+    expiresAfter: '1798700000000',
+  };
+  const asks = (over: Readonly<Record<string, unknown>> = {}, more: object = {}, form: object = {}) => ({
+    ...typed,
+    ...form,
+    message: { ...message, kind: 'borrow', payload: JSON.stringify({ ...lent, ...over }), ...more },
+  });
+  it('is read for the page, and is none of what a frozen account may sign', () => {
+    expect(signedBorrow(asks(), ME)).toEqual({ ...lent, venue: 'practice' });
+    expect([signedClose(asks(), ME), signedTakeBack(asks(), ME), signedPayBack(asks(), ME)]).toEqual([null, null, null]);
+  });
+  // Catches: a real transfer that carries the words of a loan beside its own, or a loan with something in it that nobody read.
+  it.each([
+    [
+      'a transfer of real dollars',
+      asks(
+        {},
+        { from: ME, to: OTHER, value: '1000000000000' },
+        {
+          domain: { name: 'USD Coin', version: '2', chainId: 8453, verifyingContract: OTHER },
+          primaryType: 'TransferWithAuthorization',
+        },
+      ),
+    ],
+    ['one word more', asks({}, { to: OTHER })],
+    ['a contract behind it', asks({}, {}, { domain: { ...typed.domain, verifyingContract: OTHER } })],
+    ['a second form', asks({}, {}, { types: { ...typed.types, Other: [{ name: 'to', type: 'address' }] } })],
+    ['another name for the form', asks({}, {}, { primaryType: 'Other' })],
+    ['a trading key', asks({}, { signerRole: 'agent' })],
+    ['another person', asks({}, { signer: OTHER })],
+    ['no number of its own', asks({}, { nonce: 'soon' })],
+    ['an address in it', asks({ destination: OTHER })],
+    ['one that says nothing of what stands behind it', asks({ behind: { asset: 'BTC' } })],
+    ['one without an end', asks({ expiresAfter: undefined })],
+  ])('%s isn’t', (_, one) => {
+    expect(signedBorrow(one, ME)).toBeNull();
   });
 });
