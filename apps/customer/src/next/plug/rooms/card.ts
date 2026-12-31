@@ -13,6 +13,9 @@ export interface PocketCard {
   replacedByCardId: string | null;
 }
 export interface CardNotice {
+  description:string;
+  state:'approved'|'collected'|'refused'|'returned'|'released'|'checking'|'review'|'disputed'|'won'|'lost';
+  repair:'unfreeze'|'limit'|'fund'|'none';
   id: string;
   purchase: string;
   kind: string;
@@ -38,7 +41,26 @@ export interface NewCard {
   onlyCategory?: string;
   replacesCardId?: string;
 }
+export interface CardSettings {
+  purpose:string;
+  perAuthorizationLimit:string;
+  onlyMerchant:string|null;
+  onlyCategory:string|null;
+}
+export interface CardReport {
+  /** Decimal USDC. available is the most the next purchase can take. */
+  available:string|null;
+  spending:string|null;
+  held:string|null;
+  limit:string;
+  why:string;
+  notices:CardNotice[];
+}
 export interface CardPart {
+  first(): Promise<string>;
+  settings(card:PocketCard,next:CardSettings):Promise<void>;
+  report(cardId:string):Promise<CardReport>;
+  categories:readonly {name:string;code:string}[];
   owner: { read(): string | null; watch(fn: () => void): () => void };
   list(): Promise<readonly PocketCard[]>;
   issue(draft: NewCard): Promise<string>;
