@@ -183,6 +183,10 @@ export function madeUpTrader(followId: string = randomUUID()) {
 }
 export type MadeUpTrader = ReturnType<typeof madeUpTrader>;
 
+interface MarketRules {
+  readonly maxLeverage?: number;
+  readonly onlyIsolated?: boolean;
+}
 /** One practice exchange and one database, and as many processes of the service beside them as a test asks for. */
 export function signalWorld(
   database: Sql,
@@ -195,6 +199,7 @@ export function signalWorld(
     coins = ['BTC'],
     whole = new Set(),
     market = {},
+    markets = {},
   }: {
     readonly at?: string;
     readonly strategyRuns?: boolean;
@@ -206,7 +211,9 @@ export function signalWorld(
     /** Those of them that are only sold whole. */
     readonly whole?: ReadonlySet<string>;
     /** `onlyIsolated`: each position there has only the money that was set aside for it. */
-    readonly market?: { readonly maxLeverage?: number; readonly onlyIsolated?: boolean };
+    readonly market?: MarketRules;
+    /** Those of them that are not like the others. */
+    readonly markets?: Readonly<Record<string, MarketRules>>;
   } = {},
 ) {
   let clock = Date.parse(at);
@@ -221,14 +228,17 @@ export function signalWorld(
     deposit: null,
     clock: now,
     store: file,
-    markets: coins.map((coin) => ({
-      coin,
-      dex: null,
-      szDecimals: whole.has(coin) ? 0 : 5,
-      maxLeverage: market.maxLeverage ?? 40,
-      onlyIsolated: market.onlyIsolated ?? false,
-      marginTiers: [{ from: '0', maxLeverage: market.maxLeverage ?? 40 }],
-    })),
+    markets: coins.map((coin) => {
+      const { maxLeverage = 40, onlyIsolated = false } = { ...market, ...markets[coin] };
+      return {
+        coin,
+        dex: null,
+        szDecimals: whole.has(coin) ? 0 : 5,
+        maxLeverage,
+        onlyIsolated,
+        marginTiers: [{ from: '0', maxLeverage }],
+      };
+    }),
     start: a('10000'),
     addresses: null,
     history: {
