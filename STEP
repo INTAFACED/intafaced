@@ -1,7 +1,6 @@
 const p = await open('phone');
 const { page } = p;
 const see = (one) => one.filter({ visible: true }).last();
-
 const sheetOpen = async () => {
   await page.waitForTimeout(2500);
   for (let i = 0; i < 3; i++) if (await page.goto('https://app.local-test.invalid/coin/ETH').then(() => 1, () => 0)) break;
@@ -14,12 +13,34 @@ const sheetOpen = async () => {
   return page.getByRole('dialog').last();
 };
 let sheet = await sheetOpen();
-print(((await sheet.innerText()).replace(/\s+/g, ' ')).slice(0, 400));
-await sheet.getByRole('textbox', { name: 'Put into this trade' }).fill('150');
-await sheet.getByRole('textbox', { name: 'Put into this trade' }).blur();
+await sheet.getByRole('button', { name: 'Take out', exact: true }).tap();
+const box = sheet.getByRole('textbox', { name: 'Take out of this trade' });
+await box.fill('50');
+await box.blur();
+await sheet.locator('.f-go .f-note').filter({ hasText: 'can come out' }).waitFor({ timeout: 20000 });
+await page.waitForTimeout(1500);
+const watch = async (name) => {
+  const back = await p.holdBack('positions');
+  const seen = new Map();
+  let shot = false;
+  for (let i = 0; i < 60; i++) {
+    const now = await sheet.evaluate((s) => {
+      const b = [...s.querySelectorAll('.f-go button')].at(-1);
+      return { off: b.getAttribute('aria-disabled') === 'true', bar: s.querySelector('.f-go .f-note')?.textContent ?? '', body: [...s.querySelectorAll('.sh-body p.f-say')].map((x) => x.textContent).join(' | ') };
+    });
+    const key = `${now.off ? 'OFF' : 'on '} bar: ${now.bar.replace(/[\d.,]+/g, '#')} body: ${now.body.replace(/[\d.,:]+/g, '#')}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    if (!shot && /Checking/.test(now.bar + now.body)) { shot = true; print(await p.snap(name + '-checking')); }
+    await page.waitForTimeout(400);
+  }
+  print(name, [...seen].map(([k, n]) => `${n}x ${k}`).join('\n'));
+  print(await back.letGo());
+  await page.waitForTimeout(3000);
+};
+await watch('typed');
+await sheet.getByRole('button', { name: /^Most/ }).tap();
+await page.waitForTimeout(1500);
+await watch('most');
 await sheet.getByRole('button', { name: 'Review', exact: true, disabled: false }).tap({ timeout: 20000 });
-const hold = see(page.getByRole('button', { name: /^Hold to/ }));
-await hold.waitFor({ timeout: 20000 });
-await hold.click({ delay: 1500 });
-await page.waitForTimeout(6000);
-print(await p.snap('added'));
+await see(page.getByRole('button', { name: /^Hold to/ })).waitFor({ timeout: 20000 });
+print(await p.snap('review'));
