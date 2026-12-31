@@ -1,0 +1,86 @@
+import type { CardNotice } from '../../../plug/rooms/card.ts';
+
+type Detail = Pick<CardNotice, 'state' | 'repair' | 'description'>;
+type Event = Omit<CardNotice, keyof Detail>;
+
+const detail = (state: CardNotice['state'], description: string, repair: CardNotice['repair'] = 'none'): Detail => ({
+  state,
+  description,
+  repair,
+});
+function explain(n: Event, frozen: boolean): Detail {
+  if (!n.received) return detail('checking', 'Waiting for confirmation. Check here before trying again.');
+  if (n.review !== '0') return detail('review', 'The shop sent a different amount. The difference needs review.');
+  if (n.kind === 'ask' && n.approved === false) {
+    switch (n.reason) {
+      case 'bank.card_not_active':
+        return frozen
+          ? detail('refused', 'This card is frozen.', 'unfreeze')
+          : detail('refused', 'This card was unavailable. Check its status.');
+      case 'bank.card_limit_exceeded':
+        return detail('refused', 'This costs more than your limit per purchase.', 'limit');
+      case 'bank.card_daily_limit_exceeded':
+        return detail('refused', 'You’ve reached the daily limit.');
+      case 'bank.card_monthly_limit_exceeded':
+        return detail('refused', 'You’ve reached the monthly limit.');
+      case 'bank.card_wrong_merchant':
+        return detail('refused', 'This card is for a different shop. Choose another card.');
+      case 'bank.card_wrong_category':
+        return detail('refused', 'This card is for another kind of shop. Choose another card.');
+      case 'bank.card_channel_off':
+        return detail('refused', 'This way of paying is off for this card.');
+      case 'deadline':
+        return detail('refused', 'The card issuer didn’t hear back in time. Check the receipt.');
+      case 'bank.card_partner_insufficient_funds':
+      case 'insufficient':
+        return detail('refused', 'There wasn’t enough in Spending.', 'fund');
+      default:
+        return detail('refused', 'The issuer couldn’t approve it. Check before trying again.');
+    }
+  }
+  switch (n.kind) {
+    case 'ask':
+      return detail('approved', 'Set aside for the shop.');
+    case 'advice':
+      return n.approved
+        ? detail('approved', 'The issuer confirmed the payment request.')
+        : detail('refused', 'The issuer declined the payment.');
+    case 'cleared':
+      return detail('collected', 'The shop collected this amount.');
+    case 'released':
+      return detail('released', 'The hold ended. You can use this money again.');
+    case 'refund':
+      return detail('returned', 'The money went back to Spending.');
+    case 'dispute':
+      return detail('disputed', 'The issuer is reviewing the purchase.');
+    case 'won':
+      return detail('won', 'The dispute was decided in your favour.');
+    case 'lost':
+      return detail('lost', 'The charge stands.');
+    default:
+      return detail('checking', 'Checking with the issuer.');
+  }
+}
+export function explainNotices(rows: readonly Event[], frozen: boolean): CardNotice[] {
+  return rows.map((n) => ({ ...n, ...explain(n, frozen) }));
+}
+export function why(reason?: string): string {
+  switch (reason) {
+    case 'day':
+      return 'Your remaining daily allowance is lower.';
+    case 'month':
+      return 'Your remaining monthly allowance is lower.';
+    case 'limit':
+      return 'Your limit per purchase is lower than Spending.';
+    case 'spending':
+      return 'Only Spending can pay. Money set aside is already excluded.';
+    case 'frozen':
+      return 'Frozen. A purchase already approved can still settle.';
+    case 'closed':
+      return 'This card is closed.';
+    case 'blocked':
+      return 'This card can’t make a new purchase.';
+    default:
+      return 'Your available amount couldn’t be confirmed.';
+  }
+}

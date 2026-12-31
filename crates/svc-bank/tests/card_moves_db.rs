@@ -526,5 +526,39 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_eq!(seller.get("cardId"), Some(&Json::Null));
     assert_eq!(pay(HOLDER, "1299").ok(), buyer);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    let changes = Json::obj([
+        ("cardId", Json::str(&card)),
+        (
+            "previous",
+            Json::obj([("perAuthorizationLimit", Json::str("1000"))]),
+        ),
+        ("perAuthorizationLimit", Json::str("16.05")),
+        ("purpose", Json::str("Coffee")),
+        ("onlyMerchant", Json::str("Cafe")),
+        ("onlyCategory", Json::str("5812")),
+    ]);
+    let change = |who| call(&k, who, CUSTOMER, "cards.changeLimits", &changes);
+    assert_ne!(change(OTHER).0, 200);
+    assert_eq!(text(&change(HOLDER).ok(), "purpose"), "Coffee");
+    assert_ne!(change(HOLDER).0, 200);
+    let report = || {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "cards.partnerHeld",
+            &Json::obj([("cardId", Json::str(&card)), ("limit", Json::int(5))]),
+        )
+        .ok()
+        .get("capacity")
+        .unwrap()
+        .clone()
+    };
+    assert_eq!(text(&report(), "available"), "16.05");
+    assert_eq!(text(&report(), "spending"), "27.01");
+    assert_eq!(text(&report(), "reason"), "limit");
+    set_status(&k, &card, "frozen");
+    assert_eq!(text(&report(), "available"), "0");
+    assert_eq!(text(&report(), "reason"), "frozen");
     assert_eq!(k.held("USDC"), "0");
 }

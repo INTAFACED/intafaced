@@ -298,6 +298,7 @@ pub fn answer(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
                 ))
             })
         }),
+        "cards.changeLimits" => super::controls::change(d, ctx),
         "cards.issue" => (|| {
             let p = principal(ctx)?;
             let asset_id = text(input, "assetId");

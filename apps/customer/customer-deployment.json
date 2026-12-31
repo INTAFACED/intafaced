@@ -1,0 +1,9 @@
+{
+  "product": "intafaced-customer",
+  "frontend": "react",
+  "transport": "same-origin",
+  "apiPath": "/api",
+  "websocketPath": "/ws",
+  "hostDispatch": "unverified",
+  "schemaVersion": 1
+}

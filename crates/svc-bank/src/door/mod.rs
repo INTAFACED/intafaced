@@ -450,6 +450,19 @@ impl BankDoor {
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::Earn)))
             }
+            Slice::Cards if ctx.call.path == "cards.tillReady" => {
+                let ready = ctx
+                    .principal
+                    .is_some_and(|p| p.kid.is_none() && p.sub_account.is_none())
+                    && self.cards_deps(ctx.now, |d| {
+                        d.assert_module_enabled().is_ok()
+                            && d.assert_issuer_may_mutate().is_ok()
+                            && d.issuer().sim_partner().is_some()
+                            && !crate::cards::step_up::enforced(d)
+                    })
+                    && self.issuer_notices.as_ref().is_some_and(|r| r.ready());
+                Ok(Some(Json::obj([("ready", Json::Bool(ready))])))
+            }
             Slice::Cards
                 if matches!(
                     ctx.call.path,
