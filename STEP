@@ -1,6 +1,6 @@
 const out=await (async()=>{
 const p=t.page;
-await p.getByRole('button',{name:'Confirm with my passkey'}).click(); await t.draws(150); await kit.wait(8000); await t.snap('opened');
-return (await p.locator('body').innerText()).slice(0,900) 
+const s=await p.locator('body').innerText();
+return String(s.indexOf('You decide')) + ' | ' + s.slice(s.indexOf('You decide')-200, s.indexOf('You decide')+400) + ' | notpaid ' + s.includes('Not paid')
 
 })(); throw new Error("SAY "+String(out))
