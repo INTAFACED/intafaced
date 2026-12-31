@@ -1,0 +1,22 @@
+await t.go('/my/get-paid'); await kit.wait(2500);
+const o = new URL(page.url()).origin;
+globalThis.o = o;
+const make = async (words) => {
+  await t.go('/my/get-paid'); await kit.wait(2500);
+  const box = page.getByLabel('What you sell, and for how much'); await box.click(); await box.fill(words); await kit.wait(500);
+  await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
+  return page.getByRole('link', { name: 'See what they see' }).getAttribute('href');
+};
+globalThis.call = await make('One hour 50');
+print('LINK', globalThis.call);
+const b = await kit.another(); globalThis.b = b; const p = b.page;
+await p.goto(o + new URL(globalThis.call, o).pathname); await kit.wait(4000);
+await b.snap('ea-choose');
+await p.getByRole('button', { name: 'Pay from an exchange' }).click(); await kit.wait(1500);
+await b.snap('ea-form');
+await p.getByRole('button', { name: 'Show me the address' }).click(); await kit.wait(4000);
+await b.snap('ea-address');
+print('FUND', (await p.locator('.gp-act').innerText()));
+await p.getByRole('button', { name: /its fee taken off/ }).click(); await kit.wait(6000);
+await b.snap('ea-short');
+print('SHORT', (await p.locator('.gp-act').innerText()));
