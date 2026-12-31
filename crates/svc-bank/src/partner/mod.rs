@@ -1026,7 +1026,7 @@ impl State {
         Ok(SendLimits {
             asset_id: asset_id.to_owned(),
             daily_send: fixed(DAILY_SEND),
-            used_today: self.left_today(user_id, asset_id, door::Way::Away, now)?,
+            used_today: self.left_lately(user_id, asset_id, door::Way::Away, now)?,
             send_fee: self
                 .board
                 .read(user_id, |s| s.fee == "known")
@@ -1547,7 +1547,8 @@ mod tests {
             pay_ins: false,
         };
         assert_eq!(s.moves("ada", &q), Vec::<Move>::new());
-        assert_eq!(s.limits("ada", "USDC", t).unwrap().used_today, Amount::ZERO);
+        // The purchase that was collected left. The one that was released didn't.
+        assert_eq!(s.limits("ada", "USDC", t).unwrap().used_today, amt("20"));
         let record = s.record("ada");
         assert_eq!(
             record.accounts,

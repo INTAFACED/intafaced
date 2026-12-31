@@ -228,7 +228,7 @@ impl Held<'_> {
         self.partner.lock().move_out(req, allowance, now)
     }
 
-    /// The money is there, and only today's allowance keeps it from being set aside. Tomorrow it goes.
+    /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
     pub(crate) fn waits_for_tomorrow(
         &self,
         from: &AccountRef,
