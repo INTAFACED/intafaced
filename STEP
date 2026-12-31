@@ -1,4 +1,2 @@
-await t.out(500);
-t = await home('phone'); await t.go('/home'); await page.waitForTimeout(2000);
-await page.getByText('Everything you can do').last().click(); await page.waitForTimeout(2000); await page.getByText('Then whoever has your wallet’s key').click(); await page.waitForTimeout(8000);
+t = await home('phone'); await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(9000);
 await t.snap('kept-phone'); return { url: page.url(), s: (await page.locator('body').innerText()).slice(0,3000), p: await kit.pressable(page) };
