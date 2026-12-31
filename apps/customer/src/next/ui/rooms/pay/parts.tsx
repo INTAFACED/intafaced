@@ -313,7 +313,14 @@ export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Ele
     })}
   </div>
 );
-export function Ways({ begins }: { begins: Begins }): JSX.Element {
+export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: () => void }): JSX.Element {
+  const invoices = useAsked(
+    useCallback(async () => {
+      const home = await bank.home();
+      return Boolean(home?.directory.length && home.invoices);
+    }, [bank]),
+    null,
+  );
   const plug = usePlug(),
     links = useKnown(plug.pay?.now)?.links,
     hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
@@ -330,6 +337,11 @@ export function Ways({ begins }: { begins: Begins }): JSX.Element {
           {why}
         </Go>
       ))}
+      {invoices.is ? (
+        <Go press={invoice} face={mark('out')} title="Pay an invoice">
+          Check the bank account and pay now or on the due day.
+        </Go>
+      ) : null}
       {hasTill && leave ? (
         <Go press={() => leave({ room: 'more', part: 'till' })} face={mark('wallet')} title="Take a payment">
           Somebody stands in front of you and pays with their phone.
