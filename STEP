@@ -1,8 +1,8 @@
-const all=async()=>await page.locator('.ai button').allTextContents();
-const disconnect=page.getByRole('button',{name:'Disconnect',exact:true});
-const stop=page.getByRole('button',{name:/^Stop it/});
-print('before',await all(),kit.bookLine(await kit.venueBook(user)));
-if(!await disconnect.isVisible()||!await stop.first().isVisible())return;
-await disconnect.click();const end=page.getByRole('button',{name:'Disconnect only',exact:true});
-await end.waitFor({timeout:10000});await end.click();await page.waitForTimeout(5000);
-print('disconnected',await all(),(await page.locator('.ai-main').innerText()).slice(0,230),kit.bookLine(await kit.venueBook(user)));await t.snap('04-disconnected');
+const {person,until}=await import(process.cwd()+'/tooling/life/world.mjs');
+const me=t.me??=person(t,'me');if(!me.id)await page.reload();
+await until('owner known',async()=>me.id,{seconds:25});
+const a=await me.module('identity','read')('assistant.list'),r=await me.module('trade','read')('strategyRuns.list',{});
+const run=r.runs[0],j=a.jobs.find(j=>j.id===run?.id);
+print('owner reads',j?.state,j?.proposals?.length,!!j?.reviewedTest,j?.ownerSawStart,run?.state,j?.id===run?.id,run?.stopped?.reason);
+if(run?.account){t.acc=run.account;print('run account',kit.bookLine(await kit.venueBook(t.acc)));}
+await page.waitForTimeout(5000);print('choices',await page.locator('.ai button').allTextContents());await t.snap('05-disconnected-again');
