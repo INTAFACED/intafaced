@@ -16,6 +16,10 @@ const tryIt = async (name, open) => {
 };
 const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
 page.setDefaultTimeout(5000);
-await tryIt('shared-trade', async () => { await hit('Edit exits',{exact:true}); await hit('Share this trade'); await page.waitForTimeout(700); await hit('Look at it'); await page.waitForTimeout(1200); });
-await tryIt('order-ask', async () => { await page.setViewportSize({width:1440,height:900}); await page.locator('.summit .orderForm input').first().fill('300'); await page.locator('.summit .watchrow',{hasText:'ETH'}).first().click(); });
-await tryIt('margin', async () => { await hit('Reverse'); });
+const ctx = await page.context().browser().newContext({viewport:{width:1440,height:900},ignoreHTTPSErrors:true});
+const g = await ctx.newPage(); g.setDefaultTimeout(5000);
+await g.goto(new URL('/trade/futures', page.url()).href); await g.waitForTimeout(5000);
+const m = async (n) => { await g.waitForTimeout(900); for (const w of [1440,2560]) { await g.setViewportSize({width:w,height:w===1440?900:1440}); await g.waitForTimeout(400); print(n+' '+w+': '+(await g.evaluate(()=>[...document.querySelectorAll('.summit button.primary, .summit .cta')].filter(b=>b.offsetParent).map(b=>[b.className,b.textContent.slice(0,40),getComputedStyle(b).backdropFilter,getComputedStyle(b,'::before').content,getComputedStyle(b).backgroundColor].join('|')).join(' ;; ')))); } };
+await g.locator('.summit').getByRole('button',{name:'Account details'}).first().click(); await m('guest-account'); await g.keyboard.press('Escape');
+await g.locator('.summit').getByRole('button',{name:'What can hurt me?'}).first().click().catch(e=>print('risk '+String(e).slice(0,100))); await m('guest-risk');
+await ctx.close();
