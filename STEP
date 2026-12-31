@@ -1,0 +1,5 @@
+await page.keyboard.press('Escape');
+await page.getByText('Protect your money').first().click();
+await page.waitForTimeout(4000);
+await t.snap('g-protect');
+print((await page.locator('body').innerText()).slice(0,3000));
