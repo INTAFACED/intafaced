@@ -299,8 +299,8 @@ export function promiseOf(one: Kept, time: bigint): MoneyPromise {
   };
 }
 
-export const UNSEEN_PURSE: Purse = { asOf: null, has: null, promised: null, free: null, later: [] };
-export function purseOf(open: readonly Kept[], seen: Seen): Purse {
+export const unseenPurse = (day: DayLeft): Purse => ({ asOf: null, has: null, promised: null, free: null, later: [], day });
+export function purseOf(open: readonly Kept[], seen: Seen, day: DayLeft): Purse {
   const promised = promisedNow(open, seen);
   const later = open
     .filter((one) => stillToGo(one, seen.block) && !counts(one.terms, seen.now))
@@ -315,6 +315,7 @@ export function purseOf(open: readonly Kept[], seen: Seen): Purse {
     promised: toAmount(promised),
     free: toAmount(seen.has > promised ? seen.has - promised : 0n),
     later,
+    day,
   };
 }
 

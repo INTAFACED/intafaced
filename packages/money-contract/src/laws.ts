@@ -459,6 +459,8 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const [people, shop] = [world.door('people-pay'), world.door('get-paid')];
       const ask = (door: MoneyDoor, ...takes: Terms[]) => door.take({ userId: me, wallet: mine, takes });
       const tooMuch = { ok: false, code: 'money.over_day' };
+      const purse = () => people.purse({ userId: me, wallet: mine });
+      assert.deepEqual((await purse()).day, { limited: false, left: null, frees: [] });
       assert.ok((await ask(people, terms(world, '30'))).ok);
       assert.deepEqual(await payer.day('50'), {
         off: false,
@@ -473,6 +475,10 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
         (await payer.open()).ward.frees.map(({ amount }) => amount),
         ['30'],
       );
+      // The purse says it before anybody is refused, and to whoever asks in words of the same day.
+      const { free, day } = await purse();
+      assert.deepEqual([free, day.limited, day.left, day.frees.map(({ amount }) => amount)], ['70', true, '20', ['30']]);
+      assert.deepEqual(day, (await world.spending().read({ userId: me, asset: 'USDC' })).day);
       assert.deepEqual(await ask(shop, terms(world, '20.000001')), tooMuch);
       const last = terms(world, '20');
       assert.ok((await ask(shop, last)).ok);
