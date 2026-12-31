@@ -513,6 +513,14 @@ if (await postgresAvailable(url)) {
     expect(receipt).toMatchObject({ state: 'ended', proposals: [], stopped: { at: endedAt, reason: 'daily_loss', exposure } });
     expect(receipt?.reviewedTest).toBeUndefined();
     expect(receipt?.checked).toBeUndefined();
+    const ownerReceipt = async () => (await local.list(a.id)).jobs.find((j) => j.id === id);
+    await db.sql`INSERT INTO account_self_freezes(user_id,reason) VALUES (${a.id},'compromise')`;
+    expect(await ownerReceipt()).toEqual(receipt);
+    await db.sql`UPDATE account_self_freezes SET state='lifted', lifted_at=clock_timestamp() WHERE user_id=${a.id} AND state='frozen'`;
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
+    expect(await ownerReceipt()).toEqual(receipt);
+    expect(await local.reviewNow(a.id, id)).toBe('over');
+
     expect((await local.list(b.id)).jobs.some((j) => j.id === id)).toBe(false);
     expect((await local.ask(proof({ tool: 'watch' }))).ok).toBe(false);
   });
