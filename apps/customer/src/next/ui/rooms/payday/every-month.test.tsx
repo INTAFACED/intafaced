@@ -235,6 +235,11 @@ it('keeps the ways to change it on the newest month alone, and none once it is s
   const g = await line({ ...january, stage: 'arrived', monthly: { ...january.monthly!, stopped: true, nextMs: null } }, {});
   expect(g.el.textContent).toContain('Every month, stopped. Nothing more leaves.');
   expect(g.button('Stop monthly bill')).toBeUndefined();
+  act(() => root.unmount());
+  const stopped = { ...january.monthly!, stopped: true, nextMs: null },
+    old = { ...january, stage: 'cancelled' as const, monthly: stopped },
+    h = await line(old, {}, { orders: [old, { ...february, stage: 'cancelled', monthly: stopped }] });
+  expect(h.el.textContent).not.toContain('Every month, stopped.');
 });
 it('doesn’t ask to set aside by hand what comes by itself', () => {
   const paid = { ...january, stage: 'arrived' as const };

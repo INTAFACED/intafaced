@@ -46,7 +46,10 @@ export function BankLine({
 }) {
   const recipient = desk.home.payees.find((p) => p.id === order.payee),
     dates = datesOf(order),
-    later = desk.home.orders.some((o) => o.plan === order.plan && o.stage !== 'cancelled' && Number(o.dueMs) > Number(order.dueMs)),
+    // A month they left out isn't the newest one. Once all of it is stopped, only the newest says so.
+    later = desk.home.orders.some(
+      (o) => o.plan === order.plan && (o.stage !== 'cancelled' || order.monthly?.stopped) && Number(o.dueMs) > Number(order.dueMs),
+    ),
     next = again && againOf(order, again.label, Date.now(), shownZone());
   const [ask, review] = useState(false),
     act = useOne();
