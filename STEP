@@ -1,6 +1,6 @@
 page.setDefaultTimeout(8000);
 const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await page.locator('.lab-next button', { hasText: 'ETH' }).click();
-for (let i = 0; i < 60; i++) { await page.waitForTimeout(1000); const y = await read(); if (!/Testing ETH/.test(y)) break; }
-await page.waitForTimeout(2000); await t.snap('l-also-eth'); const y = await read(); const i = y.indexOf('On other coins'); print(y.slice(i < 0 ? y.indexOf('On new days') : i).slice(0,700));
-print((await page.getByRole('button').allInnerTexts()).filter((x) => /ETH|Bitcoin|Ethereum/.test(x)).join(' ; ').replace(/\n/g,' ').slice(0,400));
+await page.getByRole('button', { name: /^ETH \+10\.9%/ }).click(); await page.waitForTimeout(6000);
+await t.snap('l-eth-result'); let y = await read(); print(y.slice(y.indexOf('Buy BTC') - 100).slice(0,500));
+await t.go('/home'); await page.waitForTimeout(2000); await t.go('/lab').catch(async () => page.getByRole('button', { name: /^Test an idea/ }).first().click()); await page.waitForTimeout(4000);
+y = await read(); await t.snap('l-list'); print('LIST:', y.slice(y.indexOf('Your ideas')).slice(0,400));
