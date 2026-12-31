@@ -1,15 +1,13 @@
-const code = () => kit.phone().filter((m) => m.kind === 'notify.channel.verify').at(-1);
-const tell = (body) => page.evaluate((b) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body: b } })), body);
-await tell(code().body);
-await page.waitForTimeout(3000);
-let all = await page.evaluate(() => document.body.innerText);
-if (/Turning on|Alerts on this device\n(Hear|Turn)/.test(all)) {
-  const n = kit.phone().length;
-  await page.getByRole('button', { name: /Alerts on this device/ }).first().click({ timeout: 4000 }).catch(() => {});
-  for (let i = 0; i < 20 && kit.phone().length === n; i++) await page.waitForTimeout(500);
-  await tell(code().body);
-  await page.waitForTimeout(4000);
-  all = await page.evaluate(() => document.body.innerText);
-}
-await page.screenshot({ path: 'x' }).catch(() => {});
-return { n: kit.phone().length, text: all.slice(all.lastIndexOf('What we tell you')) };
+const m = kit.phone().filter((x) => x.kind === 'notify.channel.verify').at(-1);
+const code = m.body.match(/\b\d{6}\b/)[0];
+const box = page.locator('input[inputmode="numeric"], input[autocomplete="one-time-code"], input[maxlength="6"]').last();
+await box.fill(code);
+const go = page.getByRole('button', { name: /Confirm this device/ });
+if (await go.count()) await go.first().click();
+await page.waitForTimeout(4000);
+const all = await page.evaluate(() => document.body.innerText);
+const told = all.slice(all.lastIndexOf('What we tell you'));
+const before = kit.phone().length;
+print(await t.long('ETH', 1000).catch((e) => String(e).slice(0, 900)));
+for (let i = 0; i < 40 && kit.phone().length === before; i++) await page.waitForTimeout(500);
+return { told, phone: kit.phone().slice(before) };
