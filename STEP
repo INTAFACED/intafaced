@@ -1,6 +1,4 @@
-const box = page.locator('input, textarea').filter({ visible: true }).nth(1);
-const all = await page.locator('input, textarea').evaluateAll(es => es.map(e => e.placeholder));
-await page.getByPlaceholder('Trading group 50 a month').fill('Trading group 50 a month');
-await page.waitForTimeout(1200);
-await t.snap('typed-laptop');
-return JSON.stringify(all) + '\n' + (await page.locator('body').innerText()).split('Desk')[1].slice(0,1200) + '\nBUTTONS ' + (await page.locator('button:visible').allInnerTexts()).join(' | ');
+await page.getByRole('button', { name: 'Make the link' }).click();
+await page.waitForTimeout(3500);
+await t.snap('link-laptop');
+return (await page.locator('body').innerText()).split('Desk')[1].slice(0,1800) + '\nURL ' + page.url().replace(/https?:\/\/[^/]+/,'') + '\nBUTTONS ' + (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ');
