@@ -1,3 +1,4 @@
-await page.waitForTimeout(3000);
+const seen=[]; const on=async r=>{const u=r.url(); if(/api\//.test(u)) seen.push(r.status()+' '+u.replace(/^https?:\/\/[^/]+/,'').slice(0,150));};
+page.on('response',on); await page.waitForTimeout(25000); page.off('response',on);
+print([...new Set(seen)].join('\n'));
 print((await page.locator('.months').first().innerText()));
-print(await t.snap('m2'));
