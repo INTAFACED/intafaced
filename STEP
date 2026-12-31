@@ -1,28 +1,15 @@
-const fs = await import('node:fs'), path = await import('node:path');
-const L = globalThis.laptop, P = globalThis.phonePage, dir = globalThis.first.dir;
-const begin = async () => {
-  await L.goto(new URL('/my/ai', L.url()).href); await L.waitForTimeout(4000);
-  const [dl] = await Promise.all([L.waitForEvent('download'), L.getByRole('button',{name:/Connect your assistant|Make a new file/}).click()]);
-  const file = path.join(dir, dl.suggestedFilename()); await dl.saveAs(file); return file;
-};
-// dismissal pressed on the phone first
-let a = globalThis.startAssistant(await begin());
-await P.goto(new URL('/my/ai', P.url()).href);
-await P.getByRole('button',{name:'They don’t'}).waitFor({ timeout: 30000 });
-await P.getByRole('button',{name:'They don’t'}).click(); await L.waitForTimeout(9000);
-await globalThis.phone.snap('ai-phone-dismiss'); await t.snap('ai-after-phone-dismiss-laptop');
-const r = { phone: (await P.locator('.ai-connect').innerText().catch(()=> '')), lap: (await L.locator('body').innerText()).slice(60,700), a: await a.call('status') };
-a.run.kill();
-// second try of: phone connects, laptop presses "They don't" just after
-globalThis.third = globalThis.startAssistant(await begin());
-await P.goto(new URL('/my/ai', P.url()).href);
-const connectNew = P.getByRole('button',{name:'They match. Connect for 1 hour'});
-if (!(await connectNew.count())) { const n = P.getByRole('button',{name:/Connect another one/}); if (await n.count()) await n.click(); }
-await connectNew.waitFor({ timeout: 30000 });
-await L.getByRole('button',{name:'They don’t'}).waitFor({ timeout: 30000 });
-await connectNew.click(); await L.waitForTimeout(500);
-const still = await L.getByRole('button',{name:'They don’t'}).count();
-let seen = [];
-if (still) { await L.getByRole('button',{name:'They don’t'}).click(); for (let i=0;i<8;i++){ await L.waitForTimeout(700); seen.push(...await L.locator('[role=alert]').allInnerTexts()); } }
-await t.snap('ai-meanwhile-2-laptop');
-return { ...r, still, alerts: [...new Set(seen)], after: (await L.locator('body').innerText()).slice(60,900) };
+const L = globalThis.laptop, P = globalThis.phonePage, A = globalThis.third;
+globalThis.second = A;
+const id = (await A.call('access'));
+const pay = await globalThis.tool('prepare_payment', {handle:'maya', amount:'12', membership:{code:'nosuchoffer1234', every:'month', freeDays:0, chat:'telegram'}, note:'Group access'});
+await L.waitForTimeout(8000);
+await t.snap('ai-group-laptop');
+await P.goto(new URL('/my/ai', P.url()).href); await P.waitForTimeout(8000);
+await globalThis.phone.snap('ai-group-phone');
+const r = { pay: JSON.stringify(pay).slice(0,200), lap: (await L.locator('body').innerText()).slice(60,1500), phone: (await P.locator('body').innerText()).slice(0,1500) };
+await L.getByRole('button',{name:'Disconnect',exact:true}).click(); await L.waitForTimeout(8000);
+await t.snap('ai-disconnected-laptop');
+r.afterLap = (await L.locator('body').innerText()).slice(60,900);
+await P.reload(); await P.waitForTimeout(7000); await globalThis.phone.snap('ai-disconnected-phone');
+r.afterPhone = (await P.locator('body').innerText()).slice(0,900);
+return r;
