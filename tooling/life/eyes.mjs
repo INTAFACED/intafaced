@@ -14,9 +14,11 @@ export async function moneySays(p) {
   const { page } = p.t;
   if (!page.url().endsWith('/money')) await page.goto('/money');
   const body = await text(page.locator('body'));
-  const wallet = amount(body, 'Your wallet Only you have the key');
-  const dollars = amount(body, 'Your wallet Only you have the key \\$[\\d,.]+ Dollars') ?? 0n;
-  const at = body.indexOf('Your wallet Only you have the key');
+  // While a payment is open on the page, its amount stands under the wallet's name instead of who has the key.
+  const its = 'Your wallet (?:Only you have the key|[−+]\\$[\\d,.]+)';
+  const wallet = amount(body, its);
+  const dollars = amount(body, `${its} \\$[\\d,.]+ Dollars`) ?? 0n;
+  const at = body.search(new RegExp(its));
   return {
     words: body.slice(Math.max(0, body.indexOf('Everything you have')), Math.max(0, body.indexOf('Everything you have')) + 900),
     // Its own words, for whoever has to find out why no amount stands there.
