@@ -1,5 +1,6 @@
-await page.goto('https://app.local-test.invalid/my/savings');
-await page.waitForTimeout(6000);
-print(page.url());
-print((await page.locator('body').innerText()).slice(0,1500));
-await t.snap('s2');
+const txt = async () => (await page.locator('main').last().innerText().catch(async()=>await page.locator('body').innerText()));
+const main = async () => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,1300);
+await page.getByRole('button', { name: 'Switch on' }).click();
+for (let i = 0; i < 40; i++) { await page.waitForTimeout(1500); const m = await main(); if (/In savings/.test(m) && /\$8\d\d/.test(m.split('Stays there')[0]) && !/on its way/i.test(m)) { print('after', i*1.5, 's'); break; } }
+print(await main());
+await t.snap('s3-on');
