@@ -448,6 +448,21 @@ export class SignalStore {
       RETURNING s.run_id`;
     return gone.length > 0;
   }
+  /** The copies that are over and of which svc-follow hasn't heard so. `keeps`: its trader isn't free yet. A follow that somebody goes on with isn't over. */
+  async endedCopies(): Promise<readonly (RunKey & { readonly followId: string; readonly keeps: boolean })[]> {
+    const rows = await this.sql<{ user_id: string; run_id: string; follow_id: string; keeps: boolean }[]>`
+      SELECT s.user_id, s.run_id::text, s.follow_id::text, s.holds_trader IS NOT NULL AS keeps
+      FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+      WHERE s.source = 'trader' AND s.end_told_at IS NULL AND NOT ${mayStillSend(this.sql)}
+        AND NOT EXISTS (
+          SELECT 1 FROM trade.quant_signal_runs o JOIN trade.quant_live_runs l USING (user_id, run_id)
+          WHERE o.follow_id = s.follow_id AND o.run_id <> s.run_id AND l.state IN ('signing', 'running', 'unknown'))
+      ORDER BY keeps, random() LIMIT 100`;
+    return rows.map((r) => ({ userId: r.user_id, runId: r.run_id, followId: r.follow_id, keeps: r.keeps }));
+  }
+  async noteEndTold({ userId, runId }: RunKey, at: Date): Promise<void> {
+    await this.sql`UPDATE trade.quant_signal_runs SET end_told_at = ${at} WHERE user_id = ${userId} AND run_id = ${runId}`;
+  }
   async isAtRest({ userId, runId }: RunKey): Promise<boolean> {
     const rows = await this.sql`
       SELECT 1 FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)

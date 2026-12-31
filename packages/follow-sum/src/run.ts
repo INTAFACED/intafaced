@@ -862,7 +862,7 @@ export function run(
     for (const one of open) [inUse, worth] = [inUse + one.opened, worth + mul(abs(one.held), mark(one, atMs), 'ceil')];
     const stays = staysOf({ booked: worthNow(atMs) - madeNow(atMs), inUse, worthNow: worth });
     if (stays >= SCALE) return;
-    for (const one of [...open]) {
+    for (const one of open) {
       const { market } = one.about;
       const to = lessOf(one.held, stays, { market, price: one.price, terms });
       if (to === one.held) continue;

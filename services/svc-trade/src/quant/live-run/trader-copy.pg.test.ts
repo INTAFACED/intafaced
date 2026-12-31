@@ -695,6 +695,26 @@ describe('a run that follows a trader', () => {
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
   });
 
+  // Catches: a place that others wait for, kept for good by a copy that is over, or given away while the copy still holds something. And one word that
+  // got lost on the way.
+  it('gives the place of its trader back once its account is empty, and says so until it was heard', async () => {
+    const [heard, answers] = [[] as string[], [false, true]];
+    const tellsEnded = async (followId: string) => {
+      heard.push(followId);
+      return answers.shift() ?? true;
+    };
+    const { w, trader, looks, run } = await follows({}, { tellsEnded });
+    trader.holds('BTC', '0.03');
+    expect((await looks()).held).toEqual({ BTC: '0.03' });
+    expect(await w.first.signals.stop((await w.first.live.find(run.userId, run.runId))!, 'user_stop', false)).toBe(true);
+    expect((await looks(45)).held).toEqual({ BTC: '0.03' });
+    expect(heard).toEqual([]);
+    // Its stop goes off, so nothing is left. The first word isn't heard, and nobody says it a third time.
+    w.price(8_900, 'BTC');
+    expect((await looks(90)).held).toEqual({});
+    expect(heard).toEqual([trader.followId, trader.followId]);
+  });
+
   // Catches: a trader who is over, and a copy that keeps what it holds or says something else about why.
   it('closes and ends in the words of whoever knows that they are over', async () => {
     const { w, trader, looks, run, words } = await follows();

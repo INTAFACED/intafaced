@@ -71,6 +71,7 @@ import { EverythingOff } from './quant/live-run/everything-off.js';
 import { labTests } from './quant/live-run/lab-tests.js';
 import { labWants } from './quant/live-run/lab-wants.js';
 import { followStands } from './quant/live-run/trader-stands.js';
+import { followEnded } from './quant/live-run/trader-ended.js';
 import { traderWants } from './quant/live-run/trader-wants.js';
 import { registerAlertDoor } from './quant/live-run/alerts.js';
 import { otherSenders } from './quant/live-run/other-senders.js';
@@ -604,6 +605,7 @@ const strategyRuns =
         largestOrder: strategiesMayTrade ? strategyOrderBound(env.TRADE_STRATEGY_MAX_ORDER_NOTIONAL) : null,
         asks: labWants(env.TRADE_LAB_URL),
         asksTrader: traderWants(env.TRADE_FOLLOW_URL),
+        tellsEnded: followEnded(env.TRADE_FOLLOW_URL),
         isOn: strategiesMayTrade,
         now: () => new Date(),
       })

@@ -1595,6 +1595,11 @@ export class LiveRuns {
         );
       });
     }
+    await signals.givePlacesBack().catch((error: unknown) => {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.places_kept', message: error instanceof Error ? error.message : String(error) })}\n`,
+      );
+    });
   }
 
   /** The next look at one that was stopped, without waiting for its turn. */

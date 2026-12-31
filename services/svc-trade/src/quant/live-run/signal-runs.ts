@@ -52,6 +52,7 @@ import {
   type IdeaTerms,
   type NewOrder,
   type PersonKey,
+  type RunKey,
   type RunSignal,
   type SignalOrder,
   type SameRun,
@@ -60,6 +61,7 @@ import {
   type TraderTerms,
 } from './signal-store.js';
 import { TraderCopy, type CopyHands } from './trader-copy.js';
+import type { TellEnded } from './trader-ended.js';
 import type { AskTrader } from './trader-wants.js';
 import { holdsPermission, PERMISSION_RENEWED } from './run-permission.js';
 import type { LiveRunEndReason, LiveRunRecord, LiveRunStore } from './store.js';
@@ -86,6 +88,8 @@ const ENTRY_LASTS_MS = 60_000;
 const UNSENT_MS = 20_000;
 /** Nobody ran it for this long, so it doesn't pick up where it was: what it holds is closed. */
 const AWAY_MS = 24 * 60 * 60 * 1000;
+/** Each look asks the exchange once for every copy that was ended and still holds something. */
+const GIVES_BACK_MS = 60_000;
 /** A strategy that says nothing for three candles, and for this long at least, no longer watches its position. */
 const [SILENT_CANDLES, SILENT_MS] = [3, 15 * 60_000];
 /** Its strategy could not be asked for so long: that is no silence of its own. A single look that fails is too short to count. */
@@ -128,6 +132,8 @@ export interface SignalRunsDeps {
   readonly asks?: AskLab | null;
   /** Asks svc-follow what the follower of a trader should hold. Null or left out: nobody can be followed here. */
   readonly asksTrader?: AskTrader | null;
+  /** Says to svc-follow that a copy is over for good, so that others can be given its place. Null or left out: nobody can be followed here. */
+  readonly tellsEnded?: TellEnded | null;
   readonly now: () => Date;
   readonly days?: DayCounter;
   /** False: `TRADE_STRATEGY_RUNS` is off. None starts and none opens anything; what runs is still watched, closed, and its money comes home. */
@@ -227,6 +233,7 @@ export class SignalRuns {
   private readonly asked = new Map<string, { readonly at: number; isOpen: boolean }>();
   private readonly unanswered = new Set<string>();
   private readonly copies: TraderCopy;
+  private gaveBack = Number.NEGATIVE_INFINITY;
   /** The last look at each run in which its strategy could be asked. */
   private readonly couldAsk = new Map<string, number>();
   /**
@@ -361,16 +368,38 @@ export class SignalRuns {
 
   /**
    * The run of the same test or trader that stands already (`SignalStore.ofSame`). A copy that is over keeps its trader until its account was seen empty,
-   * and that is looked at here, when somebody wants to follow them again: nothing has to watch it until then.
+   * and that is looked at here, when somebody wants to follow them again before `givePlacesBack` came round.
    */
   async sameAs(wish: Parameters<SignalStore['ofSame']>[0]): Promise<SameRun | null> {
     const same = await this.store.ofSame(wish);
     if (!same?.isOver || wish.source !== 'trader') return same;
-    const r = await this.deps.runs.find(wish.userId, same.runId);
-    if (!r || !(await this.store.isAtRest(r))) return same;
+    return (await this.letsGo({ userId: wish.userId, runId: same.runId })) ? this.store.ofSame(wish) : same;
+  }
+  /** Whether a copy that is over has nothing left that its trader could matter for. Then it keeps them no longer. */
+  private async letsGo(key: RunKey): Promise<boolean> {
+    const r = await this.deps.runs.find(key.userId, key.runId);
+    if (!r || !(await this.store.isAtRest(r))) return false;
     // One that never began had nothing to open, and its account can have gone to somebody else's start.
-    if (r.startedAt !== null && !(await this.isEmpty(r))) return same;
-    return (await this.store.letTraderGo(r)) ? this.store.ofSame(wish) : same;
+    if (r.startedAt !== null && !(await this.isEmpty(r))) return false;
+    return this.store.letTraderGo(r);
+  }
+  /**
+   * Only so many traders can be followed at once, and a copy keeps its trader's place as long as it could go on. So it is said when one is over and its
+   * account was seen empty, again and again until it was heard.
+   */
+  async givePlacesBack(): Promise<void> {
+    const { tellsEnded } = this.deps;
+    const now = this.deps.now().getTime();
+    if (!tellsEnded || now - this.gaveBack < GIVES_BACK_MS) return;
+    this.gaveBack = now;
+    for (const { followId, keeps, ...key } of await this.store.endedCopies()) {
+      try {
+        if (keeps && !(await this.letsGo(key))) continue;
+        if (await tellsEnded(followId)) await this.store.noteEndTold(key, this.deps.now());
+      } catch (error) {
+        if (!(error instanceof VenueRefusalError) && !(error instanceof Unreadable)) throw error;
+      }
+    }
   }
   /** Nothing is open there, and no order stands that could still open something. */
   private async isEmpty(r: LiveRunRecord): Promise<boolean> {

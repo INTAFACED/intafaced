@@ -25,6 +25,7 @@ import { StoreVenueRoutingGate } from '../../venue/venue-listing.js';
 import { PersonDayCounter } from '../../venue/person-day.js';
 import { SignedHere } from '../../venue/venue-without-wait.testkit.js';
 import type { AskLab } from './lab-wants.js';
+import type { TellEnded } from './trader-ended.js';
 import type { AskTrader, TraderQuestion } from './trader-wants.js';
 import { LiveRuns, parseLiveRunValues } from './live-runs.js';
 import { MemoryFreezeRead } from './ports.js';
@@ -196,6 +197,7 @@ export function signalWorld(
     asks = null,
     trader = null,
     asksTrader = trader?.asks ?? null,
+    tellsEnded = null,
     coins = ['BTC'],
     whole = new Set(),
     market = {},
@@ -206,6 +208,7 @@ export function signalWorld(
     readonly asks?: AskLab | null;
     readonly trader?: MadeUpTrader | null;
     readonly asksTrader?: AskTrader | null;
+    readonly tellsEnded?: TellEnded | null;
     /** The markets of the exchange. The first one is the one that everything here is about unless it says otherwise. */
     readonly coins?: readonly string[];
     /** Those of them that are only sold whole. */
@@ -340,10 +343,11 @@ export function signalWorld(
     const store = new SignalStore(sql);
     const live = new SqlLiveRunStore(sql);
     // Other people of the same database trade on an exchange of their own.
-    const [listActive, unfinished] = [live.listActive.bind(live), store.unfinished.bind(store)];
+    const [listActive, unfinished, endedCopies] = [live.listActive.bind(live), store.unfinished.bind(store), store.endedCopies.bind(store)];
     const isMine = (run: RunKey) => run.userId === userId && (!only || run.runId === only().runId);
     live.listActive = async () => (await listActive()).filter(isMine);
     store.unfinished = async () => (await unfinished()).filter(isMine);
+    store.endedCopies = async () => (await endedCopies()).filter(isMine);
     const isOn = over.signals !== false;
     const signals = new SignalRuns({
       door,
@@ -356,6 +360,7 @@ export function signalWorld(
       largestOrder: isOn ? a('5000') : null,
       asks,
       asksTrader,
+      tellsEnded,
       isOn,
       now,
     });
