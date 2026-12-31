@@ -59,8 +59,18 @@ const LINES: readonly (readonly [line: string, note: string, words: string])[] =
 /** Rows that take something away or let go of an account. They never stand here for words that only sound like them. */
 const TAKES = /^(?:step:(?:close all|cancel all|undo|again|none)|place:(?:sign-out)|do:(?:out|again|clear|forget|freeze|close))/;
 
+/** Two words that mean one thing together, and something else each on its own: "win rate" is no "rate of change". */
+const TOGETHER: readonly (readonly [RegExp, string])[] = [
+  [
+    /\b(?:win ?rate|average (?:win|loss|winner|loser|trade)|avg (?:win|loss|trade)|profit factor|expectancy|sharpe|drawdown|(?:trad(?:e|ing) )?journal|risk reward)\b/g,
+    'results activity history',
+  ],
+  [/\bmy (?:phone|mobile)\b|\b(?:push|telegram|sms)\b/g, 'notifications notices alert'],
+  [/\b(?:font|text|letter|writing) ?(?:size)?\b/g, 'bigger letters'],
+  [/\brent\b/g, 'pay bill send'],
+];
 function wordsIn(text: string): string[] {
-  const said = plain(text).split(' ').filter(Boolean),
+  const said = plain(TOGETHER.reduce((t, [is, means]) => t.replace(is, means), text.toLowerCase())).split(' ').filter(Boolean),
     meant = said.filter((w) => !EMPTY.has(w) && !/^\d/.test(w));
   return meant.length ? meant : said.filter((w) => !/^\d/.test(w));
 }

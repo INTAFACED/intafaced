@@ -181,6 +181,17 @@ function draws(w: Wishes, text: string): Place | null {
 /** Names the box itself doesn't know, so they lead to their panel also when they are said alone. */
 const SLANG: Readonly<Record<string, Kind>> = {
   dom: 'book',
+  journal: 'history',
+  'trading journal': 'history',
+  'trade journal': 'history',
+  'average win': 'history',
+  'average loss': 'history',
+  'average trade': 'history',
+  'profit factor': 'history',
+  expectancy: 'history',
+  'my stats': 'history',
+  'trade stats': 'history',
+  statistics: 'history',
   'time and sales': 'trades',
   'order form': 'ticket',
   'order ticket': 'ticket',
@@ -213,12 +224,13 @@ const LET_GO = /^(?:(?:please|can you) )?(?:hide|remove|take away|get rid of|tur
   SHUT = /^close(?: the| my)? (.+?)(?: (panel|widget|box|window))?$/,
   BRING = /^(?:show|open|bring back|where is|where's|find)(?: me)?(?: the| my| an?)? (.+?)(?: (?:panel|widget|box|window))?$/;
 const TRADED = new Set<Kind>(['positions', 'orders', 'account', 'funding', 'history', 'watchlist']);
-function panel(w: Wishes, text: string): Place | null {
+function panel(w: Wishes, said: string): Place | null {
+  const text = said.replace(/ (?:today|(?:this|last|past) (?:week|month|year))$/, '');
   const hide = LET_GO.exec(text),
     shut = hide ? null : SHUT.exec(text),
     bring = hide || shut ? null : BRING.exec(text),
     kind = PANEL[(hide ?? shut ?? bring)?.[1] ?? text];
-  if (!kind || (!hide && TRADED.has(kind) && !shut?.[2])) return null;
+  if (!kind || (!hide && TRADED.has(kind) && !shut?.[2] && !(text in SLANG))) return null;
   const { name } = KINDS[kind],
     { desk } = w.store.read(),
     here = ids(desk.tree).filter((id) => desk.boxes[id]?.kind === kind);

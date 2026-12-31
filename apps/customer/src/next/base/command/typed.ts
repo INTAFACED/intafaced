@@ -728,6 +728,48 @@ function slip(s: Seen, names: Shelf, t: string): Said | null {
     more,
   };
 }
+const HOW_BIG = new RegExp(
+  String.raw`^(?:how (?:big|much|many|large)|(?:position |lot )?siz(?:e|ing))(?: (?:an? )?(?:trade|position))?(?: (?:for|to|with|if i|can i))*(?: risk(?:ing)?)? (${NUM})(?: ?${DOLLAR})?(?: (?:of )?risk)?(?: (?:on|in|of))? ([a-z][\w:-]*),?(?: with)?(?: an?)? (?:stop|sl)(?:[ -]?loss)?(?: (?:at|of))? \$?(\d[\d.,]*)( ?%)?$`,
+);
+/** "How big for 100 risk btc stop 2%": the size alone, and no side is taken for them. It is the size the order itself would get. */
+function howBig(s: Seen, names: Shelf, t: string): Said | null {
+  const a = HOW_BIG.exec(t),
+    m = a && marketBy(s, names, a[2]!),
+    risk = a && num(a[1]!),
+    far = a && num(a[3]!);
+  if (!a || !m || m.kind !== 'perp' || !risk || !far || isZero(risk) || isZero(far)) return null;
+  const which = whichDollars(a[1]!);
+  if (which) return { title: 'Check the number', note: '', off: which };
+  const p = markOf(s, m),
+    of = [m.id];
+  if (!p) return none(m);
+  const short = !a[4] && cmp(far, p) > 0,
+    trigger = a[4] ? mul(p, sub('1', div(far, '100', 'half-up')), 'half-up') : far;
+  if (cmp(trigger, '0') <= 0) return null;
+  const stop = toStep(trigger, m.priceStep(trigger), 'half-up'),
+    v = s.plug.preview({
+      do: 'open',
+      market: m.id,
+      side: short ? 'short' : 'long',
+      size: { in: 'risk', amount: risk },
+      kind: 'market',
+      stop,
+      target: 'none',
+    });
+  if (!v.size || !v.value || isZero(v.size)) return { title: 'No size right now', note: v.problems[0]?.words ?? `${m.base} has no live price`, of };
+  const go2 = (side: 'long' | 'short', title: string): Act => ({
+    id: side,
+    title,
+    do: { to: 'line', text: `${side} ${m.base.toLowerCase()} risk $${risk} stop ${a[3]}${a[4] ? '%' : ''}` },
+  });
+  return {
+    title: `${size(v.size, m.sizeStep)} ${m.base}`,
+    note: `${usd(v.value)} · loses ${usd(risk)} at ${at(m, stop)}`,
+    of,
+    copy: v.size,
+    more: [...(short ? [] : [go2('long', 'Long it…')]), ...(short || a[4] ? [go2('short', 'Short it…')] : []), go(s, m)],
+  };
+}
 /** "1% of my account": what somebody risks is counted from the trading account, as the order form counts it. */
 function shareOf(s: Seen, t: string): Said | null {
   const a = /^(\d+(?:\.\d+)?)\s?%\s+of\s+(?:my\s+|the\s+)?(?:trading\s+)?(account|balance|equity|portfolio|money|bankroll)$/.exec(t);
@@ -825,6 +867,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
       : (mine(s, t) ??
         shareOf(s, t) ??
         slip(s, names, t) ??
+        howBig(s, names, t) ??
         whatIf(s, names, t) ??
         distance(s, names, t) ??
         funding(s, names, t) ??
