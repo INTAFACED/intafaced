@@ -46,7 +46,7 @@ export function SellAgain({
       <span>Sell again</span>
       {all.map((one) => (
         <button
-          key={one.what + one.amount}
+          key={JSON.stringify([one.what, one.amount])}
           type="button"
           disabled={off}
           aria-pressed={one.what === on.what && one.amount === on.amount}
