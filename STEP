@@ -1,2 +1,9 @@
-const S = kit.wait; const p = page;
-await p.keyboard.press('Enter'); await S(2500); print(p.url()); print(await W.text(p, 1500)); await t.snap('g-limits');
+const S = kit.wait;
+W.ask = (p, reqs) => p.evaluate(async (reqs) => {
+  const found = []; const on = (e) => found.push(e.detail); window.addEventListener('eip6963:announceProvider', on); window.dispatchEvent(new Event('eip6963:requestProvider')); await new Promise((r) => setTimeout(r, 400));
+  const one = found.find((x) => /INTAFACED/i.test(x.info.name)) ?? found[0]; if (!one) return ['no wallet: ' + found.length];
+  const said = ['wallet: ' + one.info.name];
+  for (const { method, params } of reqs) said.push(await Promise.race([one.provider.request({ method, params }).then((x) => 'yes ' + (typeof x === 'string' ? x.length : JSON.stringify(x).slice(0, 80)), (e) => 'no ' + (e.code ?? '') + ' ' + String(e.message).slice(0, 220)), new Promise((r) => setTimeout(() => r('no answer in 25 s'), 25000))]));
+  return said; }, reqs);
+print(JSON.stringify(await W.ask(page, [{ method: 'eth_accounts', params: [] }, { method: 'eth_chainId', params: [] }])));
+print(JSON.stringify(await W.ask(W.B.page, [{ method: 'eth_accounts', params: [] }, { method: 'eth_chainId', params: [] }])));
