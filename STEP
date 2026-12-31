@@ -1,5 +1,5 @@
 const t3 = globalThis.t3, p = t3.page, c = globalThis.third;
-await p.getByRole('button', { name: 'Your account' }).click(); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: 'Close this page' }).click(); await p.waitForTimeout(2000); await p.getByRole('button', { name: 'Your account' }).click(); await p.waitForTimeout(4000);
 await p.getByRole('button', { name: /Freeze everything/ }).click(); await p.waitForTimeout(4000);
 await t3.snap('freeze-ask');
 await p.getByRole('textbox', { name: /Your password/ }).fill(c.who.password);
