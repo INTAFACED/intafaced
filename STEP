@@ -1,7 +1,10 @@
 globalThis.fres=[];
-page.on('response', async r => { if (/freeze/i.test(r.url())) { let b=''; try{b=await r.text()}catch{} globalThis.fres.push(new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+b.replace(/"[A-Za-z0-9_\-\.]{40,}"/g,'"…"').slice(0,150)); } });
+page.on('request', r => { if (r.method()==='POST' && !/wallet-provider/.test(r.url())) globalThis.fres.push('POST '+new URL(r.url()).pathname); });
 const h = page.getByRole('button',{name:'Hold to freeze'});
-await h.scrollIntoViewIfNeeded(); const bb = await h.boundingBox(); await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(6000);
+if (!(await h.count())) { await page.getByText('Freeze everything').first().click(); await page.waitForTimeout(1500); }
+await h.scrollIntoViewIfNeeded(); await page.waitForTimeout(800);
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(5000); await page.mouse.up();
+await page.waitForTimeout(8000);
 await t.snap('frozen');
-return JSON.stringify(globalThis.fres)+'\nurl '+new URL(page.url()).pathname+'\n'+(await page.locator('body').innerText()).slice(0,1200)+'\n---\n'+(await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,400);
+const x = await page.locator('body').innerText();
+return JSON.stringify(globalThis.fres)+'\nurl '+new URL(page.url()).pathname+'\n'+x.slice(0,900);
