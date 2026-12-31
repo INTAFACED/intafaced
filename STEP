@@ -1,3 +1,4 @@
-print(await t.out(500).catch(e=>String(e).slice(0,300))); await page.waitForTimeout(15000);
-await t.go('/home').catch(()=>{}); await page.waitForTimeout(8000);
-let x = await page.locator('body').innerText(); print(x.slice(x.search(/In the last 24/), x.search(/In the last 24/)+250).replace(/\n+/g,' / '), '||', x.slice(x.search(/What you own/), x.search(/What you own/)+250).replace(/\n+/g,' / '));
+await page.getByText('Ethereum',{exact:true}).last().click(); await page.waitForTimeout(5000);
+let x = await page.locator('body').innerText(); print(page.url().replace(/.*invalid/,''), x.slice(0,700).replace(/\n+/g,' / '));
+print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
+await t.snap('eth');
