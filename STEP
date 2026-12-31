@@ -1,5 +1,7 @@
-const b = page.getByRole('button',{name:/^Hold to send \$12\.34/}).first();
-await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
-await page.waitForTimeout(8000);
-print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(-500));
+let j = null;
+page.on('response', async r => { if (/payYourself\.summary/.test(r.url())) { try { const x = await r.json(); j = (Array.isArray(x)? x[0]: x).result.data; } catch {} } });
+await page.reload(); await t.draws(40); await t.go('/money'); await t.draws(100); await page.waitForTimeout(3000);
+print('credits:', JSON.stringify(j?.credits?.map(c=>({amount:c.amount,status:c.status}))));
+print(await page.getByRole('button',{name:/^Spending/}).first().innerText());
+print(await page.getByRole('button',{name:/^Your wallet/}).first().innerText());
+await t.snap('after-spending');
