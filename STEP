@@ -1,7 +1,15 @@
-const {handle}=await t.friend.module('identity','read')('handle.get');
-try{
-const p=await t.me.sell('/open/pages/'+t.offer.code);
-print('public terms',p.kind,p.amount,p.every,p.freeDays,p.practice,p.shut===null,p.group?.ready,p.group?.chat,p.network?.coin,p.code===t.offer.code,p.leader?.handle?.toLowerCase()===handle.toLowerCase());
-const s=JSON.parse(await globalThis.call('status')),d=s.job?.proposals?.find(a=>a.tool==='prepare_payment');
-print('same terms',d?.amount,d?.membership?.chat,d?.membership?.every,d?.membership?.freeDays,d?.membership?.code===p.code,d?.handle?.toLowerCase()===p.leader?.handle?.toLowerCase());
-}catch(e){print('terms',e.name,e.status)}
+const look=page.getByRole('button',{name:'Look at the group'});
+if(!t.offer||!await look.count())return 'no current group review';
+const requests=[];const watch=res=>{if(res.url().includes('/open/pages/'))requests.push(res.status());};page.on('response',watch);
+await look.click(); await page.waitForTimeout(4200);
+const shown=(await page.locator('body').innerText()).replace(/\n+/g,' ');
+print('group checkout',page.url().includes(t.offer.code),shown.includes('Monthly study group'),shown.includes('$8')||shown.includes('8 USDC'),shown.includes('what your assistant wrote down'));
+print('lookup statuses',requests);page.off('response',watch);
+if(!page.url().includes(t.offer.code))return;
+await t.go('/my/ai');await look.waitFor({timeout:22000});
+const changed=await t.friend.sell('/offers/'+t.offer.id,{amount:'9'});
+print('changed amount',changed.amount);
+await look.click();await page.waitForTimeout(4600);
+const second=await page.locator('body').innerText();
+print('after price change',page.url().includes('/my/ai'),page.url().includes(t.offer.code),second.includes('what your assistant wrote down'),second.includes('Nothing was sent'),second.includes('Go on in Pay'));
+await t.snap('04-changed-price');
