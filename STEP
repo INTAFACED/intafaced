@@ -1,0 +1,10 @@
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(8000);
+await page.getByRole('button', { name: /^Against the crowd/ }).click(); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: /Read it back to me/ }).click().catch(()=>{}); await page.waitForTimeout(12000);
+const seen = page.getByRole('button', { name: 'Test these days without a final check' });
+if (await seen.count()) { await seen.click(); await page.waitForTimeout(2000); }
+const yes = page.getByRole('button', { name: 'Yes, test this' });
+if (await yes.count()) await yes.click();
+await page.getByRole('button', { name: 'Let it trade by itself' }).click({ timeout: 60000 }); await page.waitForTimeout(6000);
+await t.snap('01-first-form');
+print((await page.locator('form.alone-start').innerText()).replace(/\n+/g,' | ').slice(0,2500));
