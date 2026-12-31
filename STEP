@@ -1,9 +1,8 @@
-const g = L.page; const d = g.getByRole('dialog').first(); const see = async (w) => { const b = await kit.venueBook(user); print(w, b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.symbol, o.origin, o.amount, o.trigger?.price ?? o.price].join(' '))); };
-const c = d.getByRole('button', { name: /^Confirm/ }).first(); if (await c.count()) await c.click(); await g.waitForTimeout(6000); await g.keyboard.press('Escape'); await kit.price('ETH', 1640);
-await g.locator('button:visible,[role=tab]:visible').filter({ hasText: /^Positions/ }).first().click(); await g.waitForTimeout(1500);
-const row = g.locator('tr:visible,[role=row]:visible').filter({ hasText: 'Short' }).filter({ hasText: 'ETH' }).first();
-await row.getByRole('button', { name: /Half/ }).first().click(); await g.waitForTimeout(5000);
+const g = L.page; const d = g.getByRole('dialog').first(); g.setDefaultTimeout(20000); const see = async (w) => { const b = await kit.venueBook(user); print(w, b.positions.map((p) => [p.symbol, p.side, p.size].join(' ')), b.orders.map((o) => [o.symbol, o.origin, o.amount, o.trigger?.price ?? o.price].join(' '))); };
+await kit.price('ETH', 1640); await see('before');
+const rows = await g.locator('tr:visible,[role=row]:visible').evaluateAll((x) => x.map((e) => e.innerText.replace(/\s+/g, ' ')).slice(0, 5)); print(rows);
+const half = g.getByRole('button', { name: /half/i }).first(); print(await g.getByRole('button', { name: /half/i }).evaluateAll((x) => x.map((e) => e.getAttribute('aria-label') || e.innerText)));
+await half.click(); await g.waitForTimeout(5000);
 print('HALF', (await d.innerText()).slice(0, 800));
 await d.getByRole('button', { name: /^(Confirm|Close)/ }).first().click(); await g.waitForTimeout(8000); print('AFTER', (await d.innerText().catch(() => 'closed')).slice(0, 500)); await see('book');
-await g.keyboard.press('Escape'); await g.waitForTimeout(1500); print((await row.innerText()).replace(/\s+/g, ' '));
-await L.snap('half');
+await g.keyboard.press('Escape'); await g.waitForTimeout(1500); await L.snap('half');
