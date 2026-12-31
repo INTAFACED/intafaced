@@ -1,1 +1,7 @@
-await page.waitForTimeout(3000); await t.snap('l-lab-stuck'); print(await page.locator('textarea').evaluateAll((a) => a.map((e) => e.value + ' | ' + e.disabled)));
+page.setDefaultTimeout(8000);
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.getByRole('button', { name: 'New idea' }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Buy BTC when.*On BTC/s }).click(); await page.waitForTimeout(6000);
+await page.locator('.lab-next button', { hasText: 'ZEC' }).click(); await page.waitForTimeout(12000);
+await t.snap('l-loses'); const y = await read(); const i = y.indexOf('If you test this one'); print('LOSES:', i < 0 ? 'no question ' + y.slice(y.indexOf('New idea'), y.indexOf('New idea') + 600) : y.slice(Math.max(0, i - 500), i + 250));
+print('offer shown:', await page.getByRole('button', { name: 'Let it trade by itself' }).count());
