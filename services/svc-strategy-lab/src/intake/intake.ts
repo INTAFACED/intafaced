@@ -16,7 +16,7 @@ import { readPine } from './pine.js';
 import { CoinNames } from './coins.js';
 import { STOP } from './fixes.js';
 import { offersFor, type Held, type Lacks, type Tried } from './offers.js';
-import { Doubt, Unclear } from './talk/phrases.js';
+import { Asked, Doubt, Unclear } from './talk/phrases.js';
 import { asTheyWrote } from './quote.js';
 import { startIn } from './start-money.js';
 import { plainText } from './talk/plain-text.js';
@@ -138,7 +138,7 @@ function heard(
     if (error instanceof Unclear) {
       const [first = ''] = error.words.split('|');
       const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
-      return { why: error.message, words, doubts: error instanceof Doubt, asks: error.guess !== null };
+      return { why: error.message, words, doubts: error instanceof Doubt, asks: error instanceof Asked || error.guess !== null };
     }
     throw error;
   }
@@ -392,6 +392,9 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       got.settings.interval === undefined &&
       (talk.said.assumed ?? '1h') !== '1h';
     if (talk !== null && 'said' in talk && (!isRead || isOnOther || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
+    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
+    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
+    // What the words alone show to be unclear says more than where the first one stopped.
     const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
     if (
       talk !== null &&
@@ -420,8 +423,6 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       got.problems.every((p) => /^risk/i.test(p.text))
     )
       refuseFirst([{ line: null, text: '', why: talk.why }]);
-    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
-    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
     refuseFirst(got.problems);
     return fromRead(got, { form, isByDay, name });
   }

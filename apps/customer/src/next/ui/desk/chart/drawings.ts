@@ -1,4 +1,5 @@
 /** Drawings: where they stand (a time and a price, so they are the same on every interval), what they look like, how they are grabbed. */
+import { sameValue } from '../../../base/known.ts';
 import type { Time } from '../../../plug.ts';
 
 export type Shape = 'line' | 'ray' | 'level' | 'channel' | 'box' | 'fib' | 'measure' | 'text' | 'long' | 'short';
@@ -142,35 +143,103 @@ export function planned(shape: 'long' | 'short', at: Spot, part: number, reach: 
   const way = shape === 'long' ? 1 : -1;
   return [at, { t: at.t + reach, p: snap(at.p - way * part) }, { t: at.t + reach, p: snap(at.p + 2 * way * part) }];
 }
-type Drawn = readonly Drawing[];
+/** A name no drawing of another chart or tab has. */
+export const newId = (): string => `${Date.now().toString(36)}${Math.floor((performance.now() * 1000) % 46656).toString(36)}`;
+
+export type Drawings = readonly Drawing[];
+export const NONE: Drawings = [];
+/** One drawing before and after a hand: without `was` it was drawn, without `is` it was removed. `n`: its place in the list. */
+interface Change {
+  n: number;
+  was: Drawing | undefined;
+  is: Drawing | undefined;
+}
+type Step = readonly Change[];
 interface Steps {
-  readonly back: Drawn[];
-  ahead: Drawn[];
+  readonly back: Step[];
+  ahead: Step[];
+  /** What was done here in the last seconds: a save of another tab that hadn't heard of it doesn't take it away. */
+  late: { step: Step; at: number; tries: number }[];
+  /** The browser refused the last save, so what was done here stands on this page alone. */
+  loose: boolean;
+}
+/** Usually a tab hears of the other in a few milliseconds. On a machine that is overloaded it took up to six seconds. */
+const LATE = 8000;
+const has = (all: Drawings, id: string): Drawing | undefined => all.find((d) => d.id === id);
+const between = (a: Drawings, b: Drawings): Step => [
+  ...a.flatMap((was, n) => (has(b, was.id) ? [] : [{ n, was, is: undefined }])),
+  ...b.flatMap((is, n) => {
+    const was = has(a, is.id);
+    return sameValue(was, is) ? [] : [{ n, was, is }];
+  }),
+];
+const turned = (step: Step): Step => step.map(({ n, was, is }) => ({ n, was: is, is: was }));
+/** The step done to a list that may have changed since. What is gone from it stays gone, and of a drawing only what the step changed. `to`: nothing to do. */
+function done(step: Step, to: Drawings): Drawings {
+  const all = [...to];
+  for (const { n, was, is } of step) {
+    const i = all.findIndex((d) => d.id === (is ?? was)?.id),
+      now = all[i];
+    if (!is) {
+      if (now) all.splice(i, 1);
+    } else if (!was) {
+      if (!now) all.splice(n, 0, is);
+    } else if (now) {
+      const keys = (['at', 'ink', 'words', 'locked'] as const).filter((k) => !sameValue(was[k], is[k]));
+      all[i] = Object.assign({ ...now }, ...keys.map((k) => ({ [k]: is[k] }))) as Drawing;
+    }
+  }
+  return between(to, all).length ? all : to;
 }
 /**
  * Undo and redo for what is drawn. The steps belong to the list that stands now, which every chart of a market shares, and to no chart. So they go on
- * in whichever chart is pressed, and never reach another market, another person, or a list that changed without them.
+ * in whichever chart is pressed, and never reach another market or another person. A step is what one hand here changed, so what another tab drew stays.
  */
-const stepsOf = new WeakMap<Drawn, Steps>();
-function goesOn(steps: Steps, from: Drawn, to: Drawn): void {
+const stepsOf = new WeakMap<Drawings, Steps>();
+function goesOn(steps: Steps, from: Drawings, to: Drawings, step?: Step): Drawings {
+  const now = Date.now();
+  if (!steps.loose) steps.late = steps.late.filter((one) => now - one.at < LATE);
+  if (step) steps.late.push({ step, at: now, tries: 2 });
   stepsOf.delete(from);
   stepsOf.set(to, steps);
+  return to;
 }
 /** `after` has to be a list of its own: an empty one that several markets start from would share their steps. */
-export function did(before: Drawn, after: Drawn): void {
-  const steps = stepsOf.get(before) ?? { back: [], ahead: [] };
-  steps.back.push(before);
+export function did(before: Drawings, after: Drawings): void {
+  const steps = stepsOf.get(before) ?? { back: [], ahead: [], late: [], loose: false },
+    step = between(before, after);
+  steps.back.push(step);
   if (steps.back.length > 100) steps.back.shift();
   steps.ahead = [];
-  goesOn(steps, before, after);
+  goesOn(steps, before, after, step);
 }
-/** The list one step back, or one ahead. Undefined: there is none. */
-export function stepFrom(now: Drawn, way: 'back' | 'ahead'): Drawn | undefined {
+/** The list one step back, or one ahead. Undefined: there is none. A step on what another tab removed since is passed over. */
+export function stepFrom(now: Drawings, way: 'back' | 'ahead'): Drawings | undefined {
   const steps = stepsOf.get(now),
-    to = steps?.[way].pop();
-  if (!steps || !to) return undefined;
-  steps[way === 'back' ? 'ahead' : 'back'].push(now);
-  const list = [...to];
-  goesOn(steps, now, list);
-  return list;
+    back = way === 'back';
+  if (!steps?.[way].length) return undefined;
+  for (let step = steps[way].pop(); step; step = steps[way].pop()) {
+    const next = done(back ? turned(step) : step, now);
+    if (next === now) continue;
+    const made = between(now, next);
+    steps[back ? 'ahead' : 'back'].push(back ? turned(made) : made);
+    return goesOn(steps, now, next, made);
+  }
+  return now;
+}
+/** Another tab saved `after` where `before` stood. Gives what stands from now on: that, and what was done here a moment ago and is missing in it. */
+export function heard(before: Drawings, after: Drawings): Drawings {
+  const steps = stepsOf.get(before);
+  if (!steps || after === NONE) return after;
+  const now = Date.now(),
+    mine = steps.late.filter((one) => steps.loose || (one.tries > 0 && now - one.at < LATE)),
+    next = mine.reduce((all, one) => done(one.step, all), after),
+    to = between(after, next).length ? next : after;
+  // Two hands on one drawing: each puts its own back twice at most, so the last one has it and the tabs come to rest.
+  if (to !== after) for (const one of mine) one.tries--;
+  return goesOn(steps, before, to);
+}
+export function saved(now: Drawings, ok: boolean): void {
+  const steps = stepsOf.get(now);
+  if (steps) steps.loose = !ok;
 }
