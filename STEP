@@ -1,2 +1,3 @@
-const u=page.url().replace('/sale/','/pay/'); await page.goto(u); await page.waitForTimeout(9000); await t.snap('buyer-laptop');
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500);
+const b=page.getByRole('button',{name:/Hold to pay/}); const bb=await b.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(3000); await page.mouse.up();
+await page.waitForTimeout(25000); await t.snap('buyer-paid');
+return (await page.locator('body').innerText()).slice(90,1200);
