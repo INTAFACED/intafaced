@@ -41,7 +41,7 @@ const sumsOf = (s: Sums): string[] =>
   [
     isZero(s.in) ? '' : `${cash(s.in)} came in`,
     isZero(s.out) ? '' : `${cash(neg(s.out))} went out`,
-    isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
+    s.missingFees ? 'fees not known' : isZero(s.fees) ? '' : `${booked(neg(s.fees))} in fees`,
   ].filter(Boolean);
 /** Each sum whole, or not at all: `.l-sums` hides what has no room on its line. */
 const Whole = ({ of }: { of: readonly string[] }): JSX.Element => (

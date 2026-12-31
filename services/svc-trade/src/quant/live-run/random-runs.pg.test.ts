@@ -641,7 +641,7 @@ class Story {
     for (const one of this.isBusy ? [] : answer.is.runs)
       this.must(!one.trades || one.isOnItsWay, `everything was stopped, and ${short(one.runId)} still trades`);
     // One that was only being set up has nothing to close. Its person can still sign it afterwards, and then their next word counts.
-    const over = new Set(answer.is.runs.filter((one) => one.state === 'over').map((one) => one.runId));
+    const over = new Set((await this.judge.stored()).filter((one) => one.state === 'stopped').map((one) => one.run_id));
     if (positions === 'close') for (const one of before) if (over.has(one.asked.runId)) one.closes = true;
     return answer.is.isOff;
   }

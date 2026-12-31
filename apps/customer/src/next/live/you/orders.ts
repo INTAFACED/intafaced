@@ -66,7 +66,7 @@ import { addPasskey, alone, settle, startAuthenticator, type Approved, type OrPr
 import { approval, badCode, done, failed, mayHaveHappened, notYet, refused, secret, UNANSWERED, wordsOf } from './parts';
 import type { Reads } from './reads';
 import { leave } from './leave';
-import { disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling';
+import { disablePushDevice, enablePushDevice, tellAbout, verifyPushCode } from './telling-sends';
 
 type Of<K extends PersonOrder['do']> = Extract<PersonOrder, { do: K }>;
 type Given = { with: Proof; code?: string; also?: string };

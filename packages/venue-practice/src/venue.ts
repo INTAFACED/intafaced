@@ -1211,7 +1211,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     const endMs = Math.min(openBefore?.getTime() ?? next, next);
     const startMs = Math.max(since?.getTime() ?? 0, endMs - Math.min(limit, MOST_CANDLES) * stepMs);
     if (startMs >= endMs) return { rows: [], wholeToMs: null };
-    const turn = turnNow();
+    // Lists and scans are made of these. Behind everything else that nobody waits for they came hours after a start.
+    const turn = interval === '30m' && soFar && turnNow() === 'later' ? 'lines' : turnNow();
     const want = { coin, interval, startMs, endMs: endMs - 1, turn };
     const { history } = this.options;
     // The shared day line asks once per round. Collect a quick repair in that same background

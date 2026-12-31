@@ -359,6 +359,12 @@ export class StrategyDoor {
     const place = run
       ? { subAccount: run.subAccount }
       : await this.accountFor(principal, { venue, main, runId, money: parseAmount(input.money), held });
+    // A permission counts for one account. When an earlier try made one ready and died, and that account isn't to be had any more, this start is over.
+    const permission = run ? null : (await this.deps.door.stored(principal, liveApproveKey(STRATEGY, runId)))?.prepared.account.subAccount;
+    if (permission && ('sign' in place || place.subAccount !== permission.toLowerCase())) {
+      if (!('sign' in place)) await signals.store.letGo({ venueId: main.venueId, subAccount: place.subAccount }, held);
+      return refuse(...GIVEN_AWAY);
+    }
     if ('sign' in place) return { run: null, sign: place.sign, test };
     const { subAccount } = place;
     const begun = await this.begin(principal, { ...input, runId, owner, subAccount }, { region, venue }).catch(async (error: unknown) => {
