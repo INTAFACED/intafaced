@@ -1,5 +1,1 @@
-const lap = await page.locator('.ai-words li').allInnerTexts();
-t = await home('phone'); await t.ask('your ai'); await page.getByText('It finds the idea, you see it tested').first().click().catch(()=>{});
-await page.waitForTimeout(6000); await t.snap('g-words');
-const shown = await page.locator('.ai-words li').allInnerTexts();
-return { url: page.url().replace(/^https?:\/\/[^/]+/,''), sameAsLaptop: shown.join(' ') === lap.join(' '), n: shown.length, text: await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,900)) };
+t = await home('phone'); return { keys: Object.keys(t), v: (t.page||page).viewportSize(), pv: page.viewportSize(), samepage: t.page===page };
