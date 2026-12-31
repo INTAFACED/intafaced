@@ -1,5 +1,12 @@
-await page.setViewportSize({width:5120,height:1440});
-await page.goto('https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions'); await page.waitForTimeout(20000);
-await t.snap('w-pro');
-print(await page.evaluate(()=>[...document.querySelectorAll('section.chart')].map(e=>{const r=e.getBoundingClientRect(); return [e.getAttribute('data-market'), Math.round(r.x), Math.round(r.y), Math.round(r.width), (e.innerText||'').replace(/\s+/g,' ').slice(0,80)]})));
-print(await page.evaluate(()=>Object.fromEntries(Object.keys(localStorage).map(k=>[k,String(localStorage.getItem(k)).length]))));
+// The link of a message about one idea at work, opened by its person on both sizes, and by somebody who isn't signed in.
+const link = '/lab?run=0d8d6c1e-1111-4111-8111-111111111111';
+await t.both(link);
+await page.goto(new URL(link, page.url()).href);
+await page.getByText('It isn’t there any more.').first().waitFor({ timeout: 45000 });
+print('signed in', new URL(page.url()).pathname + new URL(page.url()).search, (await page.locator('main.lab').innerText()).slice(0, 300));
+const other = await page.context().browser().newContext();
+const visitor = await other.newPage();
+await visitor.goto(new URL(link, page.url()).href);
+await visitor.waitForURL(/login/, { timeout: 45000 });
+print('signed out', decodeURIComponent(new URL(visitor.url()).pathname + new URL(visitor.url()).search));
+await other.close();
