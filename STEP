@@ -1,10 +1,19 @@
-const rows=page.locator('.alone-list .lab-idea:visible').filter({hasText:'Trades by itself'}).filter({hasText:'5 EMA crosses above the 8 EMA'});
-await rows.first().waitFor({timeout:12000});print('RESULT running',await rows.count());
-if(await rows.count()!==1||!t.runSent)throw Error('Check which run belongs here');
-await rows.first().scrollIntoViewIfNeeded();await t.snap('11-running');
-await rows.first().click();await page.waitForTimeout(4200);
-const lab=page.locator('main.lab.trading:visible').first();
-print('IDEA still',t.sanitise((await lab.innerText()).slice(0,410)),t.sanitise((await lab.innerText()).slice(-600)));await t.snap('12-run');
-const tick=lab.getByText(/last at \d{2}:\d{2}/).first();
-print('RESULT saw check',await tick.waitFor({timeout:305000}).then(()=>true,()=>false));
-print('IDEA next',t.sanitise((await lab.innerText()).slice(0,440)),t.sanitise((await lab.innerText()).slice(-600)));await t.snap('13-next');
+const run=page.locator('main.lab.trading:visible').first();
+if(!(await run.isVisible())){
+ const rows=page.locator('.alone-list .lab-idea:visible').filter({hasText:'Trades by itself'}).filter({hasText:'5 EMA crosses above the 8 EMA'});
+ if(await rows.count()!==1)throw Error('No unique running idea');
+ await rows.click();await page.waitForTimeout(2000);
+}
+const before=await run.innerText({timeout:12000});print('IDEA before stop',t.sanitise(before.slice(0,370)),t.sanitise(before.slice(-680)));
+if(!t.runSent||t.stopSent||!before.includes('$25.00')||!before.includes('5 EMA crosses above the 8 EMA'))throw Error('Check the run before touching it');
+await t.snap('14-before-stop');const stop=run.getByRole('button',{name:/^Stop it( and close)?$/}).first();
+await stop.waitFor({timeout:11000});t.stopSent=Date.now();await stop.click();const take=run.getByRole('button',{name:/^Bring its .* back$/}).first();
+const ready=await take.waitFor({timeout:31000}).then(()=>true,()=>false);
+print('TIME stopped',(Date.now()-t.stopSent)/1000,ready,t.sanitise((await run.innerText()).slice(0,320)));await t.snap('15-stopped');
+if(ready){
+ const amount=await take.innerText();print('RESULT return',amount);
+ if(!/^Bring its \$[\d,.]+ back$/.test(amount))throw Error('Check returned amount');
+ t.returnSent=Date.now();await take.click();print('TIME returned',await take.waitFor({state:'hidden',timeout:26000}).then(()=>true,()=>false),(Date.now()-t.returnSent)/1000);
+ await page.waitForTimeout(6500);await t.snap('16-back');print('IDEA final',t.sanitise((await run.innerText()).slice(0,480)));
+}
+await t.go('/money');await page.waitForTimeout(5100);await t.snap('17-money');print('MONEY',t.sanitise((await page.locator('body').innerText()).slice(0,465)));
