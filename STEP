@@ -1,8 +1,4 @@
 globalThis.P = print;
-const r = N.page, n0 = signs.length;
-await k(r).locator('input[aria-label^="Your heir"]').fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500);
-await k(r).getByRole('button',{name:'Look at it once more'}).last().click(); await r.waitForTimeout(8000); print('LOOK', (await say(r, 3000)).slice(-1300)); await N.snap('8-take');
-const w = r.waitForRequest((q)=>/protectedAccount\.send/.test(q.url()), { timeout: 40000 }).catch(()=>null); hold(r, k(r), /Hold to take it back/).catch(()=>{}); const got = await w; await r.goto('about:blank').catch(()=>{}); await r.waitForTimeout(3000); await r.keyboard.up('Enter').catch(()=>{});
-await mine(r); print('page gone while taking', !!got, await say(r, 700)); await N.snap('9-back'); print('signs', signs.slice(n0));
-const K = keys.get(O.address.toLowerCase()), bad='0x'+'bad0'.repeat(10); print('THIEF with the copied everyday key', await thief(K, bad, 0.01));
-await mine(O.page); print('OLD PHONE', await say(O.page, 900)); await O.snap('14-old-phone');
+const o = O.page; await k(o).getByRole('button',{name:'My main key is on this device'}).first().click(); await o.waitForTimeout(6000); print('OLD PHONE, my main key is on this device:', await say(o, 700)); await O.snap('15-old-key');
+const r = N.page; await row(r,'Everyday wallet').click(); await r.waitForTimeout(3000); print('EVERYDAY', (await say(r, 1500))); await N.snap('10-everyday');
+const h = HEIR.page; await h.goto(U+'/uc/account'); await h.waitForTimeout(7000); print('HEIR', (await h.locator('body').innerText()).match(/Your account[\s\S]*/)[0].slice(0,900).replace(/\n+/g,' / ')); print(await btns(h)); await HEIR.snap('1');
