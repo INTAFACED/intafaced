@@ -1,13 +1,5 @@
-await page.getByRole('button',{name:/^Back$/}).last().click().catch(()=>{}); await page.waitForTimeout(2000);
-await t.go('/'); await page.waitForTimeout(2500); await t.go('/money'); await page.waitForTimeout(5000);
-await page.evaluate(() => { const f = window.fetch.bind(window); window.__lost = []; window.__lose = true;
-  window.fetch = async (...a) => { const u = String(a[0]?.url ?? a[0]); const res = await f(...a);
-    if (u.includes('__test-wallet-provider') && u.includes('sendtx')) { const txt = await res.clone().text();
-      window.__lost.push([res.status, /"again":(true|false)/.exec(txt)?.[0] ?? /"error":"[a-z_]+"/.exec(txt)?.[0] ?? '', /agoMs/.test(txt), window.__lose]);
-      if (window.__lose) { window.__lose = false; throw new TypeError('Failed to fetch'); } }
-    return res; }; });
 await page.getByRole('tab',{name:'People'}).click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^0x0000…dead/}).last().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'To an address',exact:true}).click(); await page.waitForTimeout(1500); await page.getByRole('button',{name:/^0x0000…dead (new|once|twice|\d)/}).click(); await page.waitForTimeout(1500);
 await page.getByRole('textbox',{name:/Amount/}).fill('7');
 await page.waitForTimeout(4000);
 await page.getByRole('button',{name:/^(Review|Choose)/}).last().click(); await page.waitForTimeout(6000);
