@@ -1,5 +1,5 @@
-const w=t.w;
-await page.goto('/my/pay');await page.waitForTimeout(6000);
-const who=w.handle??w.friend?.handle;print('to',who);
-const box=page.getByRole('textbox').first();print('boxes',await page.getByRole('textbox').count(),await box.getAttribute('placeholder'));
-await box.fill('@'+who);await page.waitForTimeout(3000);print(await t.snap('h-1'));print((await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,1500));
+await page.getByRole('button',{name:/Look for @/}).first().click();await page.waitForTimeout(3000);
+const n=await page.getByRole('textbox').count();for(let i=0;i<n;i++){const b=page.getByRole('textbox').nth(i);print(i,await b.getAttribute('placeholder'),await b.getAttribute('aria-label'),await b.inputValue());}
+const amt=page.getByRole('textbox',{name:/They get|amount/i}).first();await amt.fill('150');await page.waitForTimeout(1500);
+print((await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,900));print(await t.snap('i-1'));
+await page.getByRole('button',{name:/^Review/}).last().click();await page.waitForTimeout(5000);print(await t.snap('i-2'));print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-1100));
