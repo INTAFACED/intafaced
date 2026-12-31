@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Add a box'}).click();
-await page.waitForTimeout(1000);
-await t.snap('addbox');
+await page.getByRole('button',{name:'Scanner Strength and flows'}).click();
+await page.waitForTimeout(4000);
+await t.snap('scanner');
 return await kit.pressable(page);
