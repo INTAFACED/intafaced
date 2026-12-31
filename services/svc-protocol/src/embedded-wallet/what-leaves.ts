@@ -208,6 +208,8 @@ const WITHIN_PRACTICE =
   /^(place_order|place_orders|amend_order|replace_order|move_trigger|cancel_order|cancel_orders|schedule_cancel|update_leverage|update_isolated_margin|market_margin_transfer|spot_perps_transfer|set_account_mode|set_position_mode|create_sub_account|sub_account_transfer|move_position|approve_agent|revoke_agent|approve_builder_fee|staking_transfer|staking_delegate|borrow|repay)$/;
 /** Words of ours that move no money: whose wallet it is, and what somebody wants to show or see. */
 const SAYS_ONLY = /^(WalletProof|OpenPurchase|ShowTrading)$/;
+/** Whom these words are for: us, or one part of us. */
+const FOR_US = /^INTAFACED( |$)/;
 /** What a friend signs for somebody else's protected account. */
 const HELPS = /^(Recover|StandWithOwner)$/;
 /** What goes to one of these, one for each coin, comes to whoever sent it, on the exchange's own network. */
@@ -318,7 +320,7 @@ function paidBySignature(
   const [app, there] = [text(act.domain.name), text(act.domain.verifyingContract).toLowerCase()];
   // Its orders. They are signed as one number, so nobody here can read them.
   if (primaryType === 'Agent') return app === 'Exchange' ? null : 'lets fetch';
-  if (SAYS_ONLY.test(primaryType)) return app.startsWith('INTAFACED ') ? null : 'lets fetch';
+  if (SAYS_ONLY.test(primaryType)) return FOR_US.test(app) ? null : 'lets fetch';
   if (HELPS.test(primaryType)) return keeper !== undefined && there === keeper.toLowerCase() ? null : 'lets fetch';
   // Practice says it in its own words (`buildTypedData` in packages/venue-sim).
   const kind = primaryType === 'Action' ? text(message.kind) : '';
