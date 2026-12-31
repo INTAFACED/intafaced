@@ -1,3 +1,5 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print(await shown());
-await t.snap('t-scanner');
+globalThis.sc=page.locator('[data-box]').filter({has:page.getByText('Scanner',{exact:true})}).last();
+await sc.getByRole('button',{name:/^24h/}).last().click(); await page.waitForTimeout(800);
+await sc.getByRole('columnheader',{name:/24h/}).first().click().catch(()=>{}); await page.waitForTimeout(800);
+print((await sc.innerText()).replace(/\n+/g,' ').slice(0,400));
+print(await sc.evaluate(e=>[...e.querySelectorAll('button')].map(b=>b.getAttribute('aria-label')||b.innerText).join(' / ')));
