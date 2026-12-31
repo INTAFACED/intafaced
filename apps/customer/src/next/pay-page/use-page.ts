@@ -27,6 +27,8 @@ export interface Now {
   readonly used: boolean;
   readonly wallets: readonly DiscoveredWallet[];
   readonly payer: Payer | null;
+  /** The address that the purchase on this page is paid from, if this browser has its key. */
+  readonly signer: Payer | null;
   /** What is being done, in words for the button. */
   readonly doing: string | null;
   readonly no: string | null;
@@ -59,6 +61,7 @@ export function usePayPage(code: string | null) {
       used: false,
       wallets: [],
       payer: null,
+      signer: null,
       doing: null,
       no: null,
     }),
@@ -130,14 +133,15 @@ export function usePayPage(code: string | null) {
     };
   }, [readPage, readBought]);
 
-  // The address that this was paid from signs again without being asked for, wherever its key is.
-  const from = now.payer === null ? (now.bought?.address?.wallet ?? null) : null;
+  // The address that this was paid from signs again without being asked for, wherever its key is. It is no choice of how the next one is paid.
+  const from = now.bought?.address?.wallet ?? null;
   useEffect(() => {
-    if (from === null || code === null) return;
     let gone = false;
-    void openTheirAddress(code, from).then((payer) => {
-      if (payer !== null && !gone && latest.current.payer === null) put({ payer });
-    });
+    if (from === null || code === null) put({ signer: null });
+    else
+      void openTheirAddress(code, from).then((signer) => {
+        if (!gone) put({ signer });
+      });
     return () => {
       gone = true;
     };
@@ -355,7 +359,7 @@ export function usePayPage(code: string | null) {
     const has = code === null ? null : boughtHere(code);
     return code === null || has === null
       ? null
-      : { link: privateLink(code, has, latest.current.payer?.made?.key), kept: has.kept === true };
+      : { link: privateLink(code, has, latest.current.signer?.made?.key), kept: has.kept === true };
   };
   const keptIt = (): void => {
     const has = code === null ? null : boughtHere(code);
@@ -375,9 +379,12 @@ export function usePayPage(code: string | null) {
       if (said.ok) rememberBought(code, { id: has.id, key: next, kept: true });
       return said.ok ? null : said.words;
     });
+  /** Whoever signs for the purchase that is there, which needn't be how the next one is paid. */
+  const holder = (): Payer | null => (latest.current.bought?.address ? latest.current.signer : latest.current.payer);
   /** The wallet that signed it signs the rest of it too. */
   const withPayer = (work: (page: Page, bought: Purchase, payer: Payer) => Promise<string | null>) => async (): Promise<string | null> => {
-    const { page, bought, payer } = latest.current;
+    const { page, bought } = latest.current,
+      payer = holder();
     if (page === null || bought === null) return null;
     if (payer === null) return 'Open the wallet you paid with first.';
     return work(page, bought, payer);
@@ -408,7 +415,8 @@ export function usePayPage(code: string | null) {
     );
   const stop = () =>
     act('Stopping', async () => {
-      const { page, bought, payer } = latest.current;
+      const { page, bought } = latest.current,
+        payer = holder();
       if (page === null || bought === null) return null;
       // From this call on nothing more is sent, with or without the wallet.
       const said = await ask(get.OPEN_BUY_STOP, { params: { id: bought.id }, key: key() });
@@ -428,7 +436,8 @@ export function usePayPage(code: string | null) {
   /** What is left at the address that this page made goes where they say. */
   const sendOn = ({ to, amount }: { to: string; amount: string }) =>
     act('Sending it', async () => {
-      const { page, bought, payer } = latest.current;
+      const { page, bought } = latest.current,
+        payer = holder();
       if (page === null || bought === null) return null;
       if (payer?.made === undefined)
         return 'Only the browser that made this address can send it on, or one that you opened by your private link.';

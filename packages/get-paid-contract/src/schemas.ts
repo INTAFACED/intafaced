@@ -212,7 +212,7 @@ export const ownAddressSchema = z.object({
   wallet: addressSchema,
   /** What lies there now. Null: we can’t see the network. */
   has: sumSchema.nullable(),
-  /** So much has still to come for the next payment. */
+  /** So much has still to come for the next payment, whenever that is. */
   misses: sumSchema,
   /** Until when the first payment waits for it. Null: it has come, or it is too late. */
   until: instantSchema.nullable(),
@@ -254,7 +254,7 @@ export const purchaseSchema = z.object({
   off: sumSchema,
   seat: seatSchema.nullable(),
   payments: z.array(paymentSchema),
-  /** Null: it is paid from a wallet or by card. */
+  /** Null: it is paid from a wallet or by card, or nobody has shown yet that the wallet is theirs. */
   address: ownAddressSchema.nullable(),
   /** `door`: another account of theirs in the chat gets a new door. */
   can: z.array(z.enum(['sign', 'stop', 'renew', 'stay', 'door'])),

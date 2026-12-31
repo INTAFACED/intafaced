@@ -594,3 +594,35 @@ test('what is left goes where they say, and nothing else is signed', async () =>
   const key = addressKeys(CODE)[0]?.key ?? '';
   for (const c of calls) expect(`${c.path} ${c.body}`).not.toContain(key.slice(2));
 });
+
+// Catches: "it has arrived" to somebody in their free days, who then never sends it and is put out.
+test('in free days nothing has arrived yet, and the address stands there with the sum and the day', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const free = purchase({
+    every: 'month',
+    next: { at: '2027-01-07T05:00:00.000Z', amount: '50', soon: false },
+    payments: [payment({ state: 'planned' })],
+    address: there(address, { until: null }),
+  });
+  const at = await open(`/pay/${CODE}`, { page: page({ every: 'month', freeDays: 7 }), purchase: free });
+  await sees(() => expect(at.textContent).toContain('Send $50 by 7 Jan'));
+  expect(at.textContent).toContain(address.toLowerCase());
+  expect(at.textContent).not.toContain('has arrived');
+});
+
+// Catches: whoever began from an exchange once can pay by this link in no other way any more.
+test('after one from an exchange that came to nothing, they choose anew how they pay, and what is left stays theirs to send on', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const over = { ...waits(address, { has: '20', misses: '0', until: null, rest: '20' }), state: 'over' as const, can: [] };
+  const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: over });
+  const chooses = () => sees(() => expect(at.textContent).toContain('Bought it on another device?'));
+  await chooses();
+  await press(at, 'Pay from an exchange');
+  await sees(() => expect(button(at, 'Show me the address')).toBeDefined());
+  await act(async () => at.querySelector<HTMLButtonElement>('.gp-payer')?.click());
+  await chooses();
+  expect(button(at, 'Pay with your INTAFACED account')).toBeDefined();
+  expect(button(at, 'Send me $20')).toBeDefined();
+});

@@ -191,6 +191,8 @@ export interface Whole {
 }
 /** Somebody has signed for an address, or only opened one, and nothing has come to it. Anybody can do that for nothing, so a seller never sees it. */
 export const isUnfunded = ({ member }: Pick<Whole, 'member'>): boolean => member.by_address && member.funded_at === null;
+/** The wallet has shown that it is theirs: every signature that is written down was checked against it. Before that they only named it. */
+export const isProven = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.signature !== null);
 export const unfunded = (db: Db) => db`(m.by_address AND m.funded_at IS NULL)`;
 /** What it costs this buyer. A lower price reaches everybody. A higher one holds for whoever comes from then on, and not for those who have signed a lower one. */
 export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>): bigint =>

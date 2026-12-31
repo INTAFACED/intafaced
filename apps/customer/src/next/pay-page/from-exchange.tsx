@@ -67,9 +67,9 @@ function Pretend({ p, amount }: { p: PayPage; amount: string }): JSX.Element {
 
 /** Signed. Now the money has to come. */
 export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element {
-  const { payer, doing, no } = p.now,
+  const { signer, doing, no } = p.now,
     // Whoever made a link with a key in it could take out again what somebody else sends there.
-    isMine = payer?.made?.here === true,
+    isMine = signer?.made?.here === true,
     signed = bought.payments.filter((x) => ['held', 'planned'].includes(x.state)).map((x) => x.amount),
     all = total(signed),
     has = address.has ?? '0',
@@ -121,15 +121,34 @@ export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bou
 
 /** They are a member, and the next payment comes out of the address too. */
 export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element | null {
+  const [shows, show] = useState(false);
   if (bought.state === 'over' || bought.state === 'ends' || !isSome(address.misses)) return null;
+  const isHere = p.now.signer?.made?.here === true,
+    { next } = bought,
+    // Once something has been paid, the next one is asked for when it is near.
+    calm = next !== null && !next.soon && bought.payments.some((x) => ['arrived', 'paid'].includes(x.state)) && !shows;
+  if (calm)
+    return (
+      <div className="gp-top">
+        <p>
+          For the next payment, <b>{sum(address.misses)}</b> has to be at your address by {when(next.at, bought.every)}.
+        </p>
+        {isHere ? (
+          <button type="button" className="press quiet" onClick={() => show(true)}>
+            Show the address
+          </button>
+        ) : null}
+      </div>
+    );
   return (
     <div className="gp-top">
       <p>
-        <b>{sum(address.misses)} is missing for the next payment.</b> Send {page.network.coin} on {page.network.name}
-        {p.now.payer?.made?.here ? ' to the address that you paid from.' : ', from the browser where you began.'}
+        <b>{next === null ? `${sum(address.misses)} is missing.` : `Send ${sum(address.misses)} by ${when(next.at, bought.every)}.`}</b>{' '}
+        {page.network.coin} on {page.network.name},{' '}
+        {isHere ? 'to this address. Anything else is lost.' : 'from the browser where you began.'}
       </p>
-      {p.now.payer?.made?.here ? <Address wallet={address.wallet} /> : null}
-      {page.practice && p.now.payer?.made?.here ? <Pretend p={p} amount={address.misses} /> : null}
+      {isHere ? <Address wallet={address.wallet} /> : null}
+      {page.practice && isHere ? <Pretend p={p} amount={address.misses} /> : null}
     </div>
   );
 }
@@ -137,8 +156,8 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
 /** What is there and is for nothing that they signed. */
 export function Left({ p, bought, address }: { p: PayPage; bought: Purchase; address: OwnAddress }): JSX.Element | null {
   const [to, type] = useState(''),
-    { doing, payer } = p.now,
-    can = payer?.made !== undefined;
+    { doing, signer } = p.now,
+    can = signer?.made !== undefined;
   if (!isSome(address.rest) && address.sent.length === 0) return null;
   return (
     <div className="gp-left">

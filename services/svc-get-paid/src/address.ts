@@ -17,7 +17,7 @@ import type { Head } from './network.js';
 import { positive } from './offers.js';
 import type { Buyer } from './people.js';
 import { freeAt, heldBy, lies, oneAtATime, seenNow } from './purse.js';
-import { caseOf, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
+import { caseOf, isProven, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 import { purchaseOf } from './views.js';
 
@@ -84,7 +84,7 @@ export async function createRest(
 ): Promise<{ toSign: ToSign[] }> {
   const w = await whole(app, buyer, asked.purchase);
   const { wallet, by_address: byAddress, id: member } = w.member;
-  if (!byAddress || wallet === null) throw notFound();
+  if (!byAddress || wallet === null || !isProven(w)) throw notFound();
   const to = lowerHex(asked.to);
   const units = positive(asked.amount);
   if (to === wallet || to === zeroAddress || to === lowerHex(app.network.at.token))

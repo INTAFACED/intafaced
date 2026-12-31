@@ -79,6 +79,18 @@ describe('somebody pays from an exchange', () => {
     expect((await morning(maya)).arrived).toBe('50');
   });
 
+  it('whoever only names a wallet learns nothing of what it has', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const [rich, eve, id] = [await w.stranger(1234.5), await w.stranger(), randomUUID()];
+    const body = { id, wallet: rich.wallet.address, later: true };
+    const { purchase } = await w.ok(eve, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    expect([purchase.address, (await w.read(eve, id)).address]).toEqual([null, null]);
+    expect(JSON.stringify(purchase)).not.toContain('1234');
+    const asks = { params: { id }, body: { id: randomUUID(), to: eve.wallet.address, amount: '5000' } };
+    expect(await w.no(eve, call.OPEN_REST_CREATE, asks)).toBe('404 get_paid.not_found');
+  });
+
   it('two presses at once never send more on than is there', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);
@@ -105,6 +117,8 @@ describe('somebody pays from an exchange', () => {
     expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBeNull();
     await sends(first.sam, 50);
     await w.until('the first to pay it', first.sam, first.id, (p) => p.state === 'on');
+    // Before they send anything, so that they needn't.
+    await w.until('the other one to be told', second.sam, second.id, (p) => p.state === 'over');
     await sends(second.sam, 50);
     const late = await w.until('the second to be told', second.sam, second.id, (p) => p.state === 'over' && p.address?.rest === '50');
     expect(late.payments[0]?.state).not.toBe('paid');
@@ -112,6 +126,22 @@ describe('somebody pays from an exchange', () => {
     await rest(second.sam, second.id, to.address, '50');
     await w.until('it to be gone', second.sam, second.id, (p) => p.address?.sent[0]?.state === 'arrived');
     expect([await has(to), await w.balance(maya)]).toEqual([usd(50), usd(50)]);
+  });
+
+  it('the money of two comes at the same moment: one of them pays the invoice', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya, {
+      kind: 'invoice',
+      amount: '50',
+      to: 'Northwind',
+      lines: [{ words: 'One hour', count: 1, each: '50' }],
+      dueAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    });
+    const all = await Promise.all(Array.from({ length: 4 }, () => opens(offer.code)));
+    await Promise.all(all.map(({ sam }) => sends(sam, 50)));
+    await Promise.all(all.map(({ sam, id }) => w.until('an answer', sam, id, (p) => p.state === 'on' || p.address?.rest === '50')));
+    await w.rounds(3);
+    expect(await w.balance(maya)).toBe(usd(50));
   });
 
   it('stopped before the money came: what comes later is never taken, and goes back whole', async () => {
@@ -163,16 +193,28 @@ describe('a place in a group from an exchange', () => {
     await w.until('the door', sam, id, (p) => p.state === 'door');
     expect(await w.balance(maya)).toBe(0n);
     await w.join(sam, id);
-    const on = await w.until('them to be in', sam, id, (p) => p.state === 'on');
+    const on = await w.until('them to be in', sam, id, (p) => p.state === 'on' && p.address?.has !== '24');
     // One is paid, and the other two are what the rest of the money is for.
     expect([on.address?.has, on.address?.rest]).toEqual(['16', '0']);
     const now = Number(w.app.head?.time ?? 0n) * 1000;
-    expect(Date.parse(on.paidUntil ?? '') - now).toBeGreaterThan(27.9 * 86_400_000);
+    expect(Math.abs(Date.parse(on.payments[0]?.covers?.from ?? '') - now)).toBeLessThan(120_000);
 
     // Stopped: they stay until then, and what was for the months after it is theirs again.
     const { toSign } = await w.ok(sam, call.OPEN_BUY_STOP, { params: { id }, body: {} });
     await w.ok(sam, call.OPEN_BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, toSign) });
     await w.until('it to be free', sam, id, (p) => p.state === 'ends' && p.address?.rest === '16');
+  });
+
+  it('free days need no money, and say from the first day what has to be there and when', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { amount: '8', freeDays: 7 });
+    const { sam, id } = await opens(offer.code);
+    await w.join(sam, id);
+    const free = await w.until('them to be in', sam, id, (p) => p.seat?.state === 'in');
+    expect([free.state, free.address?.misses, free.address?.until]).toEqual(['on', '8', null]);
+    await sends(sam, 8);
+    await w.until('it to be there', sam, id, (p) => p.address?.misses === '0' && p.address.rest === '0');
+    expect(await w.balance(maya)).toBe(0n);
   });
 
   it('the money never comes: it ends by itself, and what comes after that is theirs', async () => {

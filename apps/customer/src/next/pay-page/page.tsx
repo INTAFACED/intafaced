@@ -140,7 +140,7 @@ function ByLink(): JSX.Element {
                 months={months}
                 place={p.now.place?.purchase ?? null}
                 invited={p.now.invited}
-                sends={bought?.address != null || p.now.payer?.made !== undefined}
+                sends={member && bought.address ? true : p.now.payer?.made !== undefined}
               />
             )}
           </main>
@@ -251,7 +251,7 @@ function Buy({
   if (payer === null)
     return (
       <>
-        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Pay from your own wallet'}</h2>
+        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Choose how you pay'}</h2>
         <p>
           {invited
             ? `${who(page.leader.handle)} has brought you along. Open your wallet, and you see the day of your first payment before you sign anything.`
@@ -394,7 +394,8 @@ const No = ({ words }: { words: string | null }): JSX.Element | null =>
 const isBack = ({ state, why }: Payment): boolean => ['stopping', 'stopped'].includes(state) && why !== 'sent';
 
 function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purchase; open(door: string): void }): JSX.Element {
-  const { payer, doing, no, wallets } = p.now,
+  const { signer, doing, no, wallets } = p.now,
+    payer = bought.address ? signer : p.now.payer,
     { seat, asks, can } = bought,
     [sure, ask] = useState(false),
     taken = bought.payments.filter(isBack),
@@ -535,7 +536,7 @@ function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boo
   const own = p.own(),
     [said, say] = useState<string | null>(null);
   if (own === null) return null;
-  const pays = p.now.payer?.made !== undefined;
+  const pays = p.now.signer !== null;
   const copy = () =>
       navigator.clipboard.writeText(own.link).then(
         () => (say('Copied'), p.keptIt()),
@@ -623,13 +624,18 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
     arrived = first !== undefined && (first.state === 'arrived' || first.state === 'paid'),
     isIn = bought?.seat?.state === 'in' || (bought !== null && bought.seat === null),
     waits = bought?.state === 'to_fund',
+    // Free days need no money yet, so nothing has come by then.
+    sent =
+      bought !== null &&
+      !waits &&
+      (bought.payments.some((x) => ['arrived', 'paid', 'sending'].includes(x.state)) || bought.address?.misses === '0'),
     at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && !waits && ready ? 'now' : 'later'),
     free = page.freeDays > 0;
   const signed: Step = sends
       ? {
           name: 'You send it from your exchange',
-          says: waits || bought === null ? 'To an address made for you. It can pay for this and nothing else.' : 'It has arrived.',
-          is: waits || bought === null ? 'now' : 'done',
+          says: sent ? 'It has arrived.' : 'To an address made for you. It can pay for this and nothing else.',
+          is: sent ? 'done' : 'now',
         }
       : {
           name: 'You sign',
