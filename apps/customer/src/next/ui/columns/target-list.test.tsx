@@ -68,7 +68,14 @@ it('a phone form with several targets has their rows and no price beside them', 
     markets: live([some<Market>({ id: 'BTC-PERP', base: 'BTC', quote: 'USDC', kind: 'perp', priceStep: () => '1' })]),
     quote: () => live(some<Quote>({ mark: '50000' })),
     candles: () => ({ ...live<readonly Candle[]>([]), older: async () => false }),
-    preview: () => some<Preview>({ problems: [] }),
+    preview: () =>
+      some<Preview>({
+        problems: [{ field: 'target', words: 'That is where it already is.', weight: 'stops' }],
+        targets: [
+          { at: '55000', size: '0.5', makes: '2500' },
+          { at: '60000', size: '0.5', makes: '5000' },
+        ],
+      }),
     daily: some<MarketsPart>({
       assets: live([]),
       asset: () => live(some<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-PERP'] })),
@@ -85,6 +92,8 @@ it('a phone form with several targets has their rows and no price beside them', 
   );
   expect(box.textContent).toContain('Change the targets');
   expect(box.textContent).toContain('Your targets stand like this');
+  expect(box.textContent).toContain('+$2,500.00');
+  expect(box.textContent).not.toContain('That is where it already is.');
   expect([...box.querySelectorAll('input')].map((one) => one.getAttribute('aria-label'))).toEqual([
     'Target 1, a price',
     'Target 1, how much it closes',
