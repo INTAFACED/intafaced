@@ -18,7 +18,7 @@ import { Sign, cash, seenOf, tone, useKnown, usePlug, when } from '../columns/ki
 import { plainly } from '../columns/number.ts';
 import { NOT_SAID, freePart, heldName, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { SOME, Unread, Why, useGap, useHad, useNoMoves, useUnread } from '../columns/state.tsx';
-import { dueWords, outcomeOf } from '../columns/outcome.ts';
+import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
@@ -765,7 +765,7 @@ export function MoneyRoom(): JSX.Element {
             to={{ k: 'move', id: m.id }}
             face={<FaceOf m={m} />}
             name={outcomeOf(m).line}
-            b={<span className="dim">{when(m.endedAt!)}</span>}
+            b={<span className="dim">{whenEnded(m)}</span>}
           />
         ))}
         {done.length
