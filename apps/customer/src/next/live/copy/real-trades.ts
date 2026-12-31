@@ -99,6 +99,8 @@ export function createRealTrades({ api, who, last }: RealDeps): RealTrades {
     }
   }
 
+  // After a trade was played back on the chart, the list stands as it was left.
+  let chosen = { of: '', own: new Map<string, Cell<unknown>>() };
   return {
     now,
     last,
@@ -115,7 +117,10 @@ export function createRealTrades({ api, who, last }: RealDeps): RealTrades {
       last.set('');
       say({ at: 'none' });
     },
-    desk: realDesk,
+    desk(plug, address) {
+      if (chosen.of !== address) chosen = { of: address, own: new Map() };
+      return realDesk(plug, address, chosen.own);
+    },
   };
 }
 
@@ -124,8 +129,7 @@ const NOT_THEIRS = {
   words: 'These are the trades of a public address. You can look at them, not trade there.',
 };
 /** Written out field by field, like the desk of a borrowed account: what isn't here, the screen doesn't have. */
-function realDesk(plug: Plug, address: string): Plug {
-  const own = new Map<string, Cell<unknown>>();
+function realDesk(plug: Plug, address: string, own: Map<string, Cell<unknown>>): Plug {
   const none = still<never>({ is: 'unknown', why: 'This isn’t read of a public address.' });
   return {
     mode: 'watching',

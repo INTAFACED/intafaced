@@ -1,15 +1,16 @@
 // The bar of a trade that is played back on its chart.
 import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { toPixel } from '../../../base/dec';
-import type { Market, Time, Trade } from '../../../plug';
-import { day, pct, time as clock, tone, Tool, units, usePlug, val } from '../core';
-import { Glyph, signed, useSlot } from './Chart';
+import type { Market, Time } from '../../../plug';
+import { day, pct, time as clock, tone, Tool, units, usePlug, useShell, val } from '../core';
+import { Glyph, signed, useSlot, type Played } from './Chart';
 import type { Stage } from './stage';
 import { fitting, lasts } from './steps';
 import './replay.css';
 
-export function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Stage; m: Market; close: () => void }) {
+export function Replay({ trade: t, stage, m, close }: { trade: Played; stage: Stage; m: Market; close: () => void }) {
   const plug = usePlug(),
+    { popup } = useShell(),
     [at, go] = useState(0),
     [runs, run] = useState(true),
     long = t.side === 'long';
@@ -18,7 +19,7 @@ export function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Sta
     to = t.closedAt + lead * 0.5,
     now: Time = from + (to - from) * at;
   const marks = useMemo(() => {
-    const own = (val(plug.fills.read()) ?? []).filter(
+    const own = (t.whose ? [] : (val(plug.fills.read()) ?? [])).filter(
       (f) => f.market === t.market && f.at >= t.openedAt - 1000 && f.at <= t.closedAt + 1000,
     );
     return own.length
@@ -69,6 +70,19 @@ export function Replay({ trade: t, stage, m, close }: { trade: Trade; stage: Sta
       <span>
         {m.base} {t.side} {units(t.size)}
       </span>
+      {t.whose ? (
+        <button
+          type="button"
+          className="whose"
+          title="Back to its trades"
+          onClick={() => {
+            close();
+            popup('real');
+          }}
+        >
+          {t.whose}
+        </button>
+      ) : null}
       <span className="muted">
         {day(now)} {clock(now)}
       </span>
