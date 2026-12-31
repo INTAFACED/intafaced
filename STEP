@@ -1,0 +1,16 @@
+console.log(JSON.stringify(await t.long('ETH', 500)).slice(0,300));
+const says = ['alert me when eth rsi below 30','tell me when btc is under the 200 day moving average','alert ema 21 crosses ema 50 4h','alert btc funding above 0.01%','alert me if eth falls 10% in a day','alert me on macd','trail my eth stop by 2%','trailing stop','long btc 500 with a 2% trailing stop','can I afford another 1000 on btc','which setup earns money','why did i take this trade'];
+for (const [name, path] of [['desk','/desk'],['home','/home']]) {
+  await t.go(path); await page.waitForTimeout(4000);
+  await page.keyboard.press('Control+k'); await page.waitForTimeout(800);
+  for (const s of says) {
+    const at = Date.now();
+    const box = page.locator('input:focus, [role=combobox]:focus, textarea:focus').first();
+    await box.fill(s, { timeout: 5000 });
+    await page.waitForTimeout(900);
+    const text = await page.evaluate(() => { const e = document.activeElement; const d = e.closest('dialog,[role=dialog],[popover]') ?? e.parentElement.parentElement.parentElement; return d.innerText.replace(/\s+/g,' ').slice(0,330); });
+    console.log(name, '|', s, '=>', text);
+    if (s.startsWith('alert me when eth') || s.startsWith('long btc 500')) await t.snap(name + '-' + s.slice(0,8).replace(/ /g,''));
+  }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
