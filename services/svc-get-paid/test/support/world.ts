@@ -195,7 +195,10 @@ export class World {
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
       if (freeze !== undefined) {
-        const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', { rawBody: '', mode: 'require' });
+        const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
+          rawBody: { retained: true, bytes: Buffer.alloc(0) },
+          mode: 'require',
+        });
         if (this.silent) return void req.socket.destroy();
         if (asks.service !== 'svc-get-paid') return void say(401, { code: 'identity.unauthenticated' });
         const theirs = [...this.people.values()].find((p) => p.id === freeze);
