@@ -275,8 +275,7 @@ impl Held<'_> {
         tx: &mut postgres::Transaction<'_>,
         req: &MoveRequest,
         now: Instant,
-        early: bool,
-        reviewed: bool,
+        allowance: Allowance,
     ) -> Result<Move, Refusal> {
         // The plan and the dispatch transaction can already occupy both connections.
         let kinds = tx
@@ -288,17 +287,7 @@ impl Held<'_> {
             .map_err(|e| StoreError::from(&e));
         stopped(kinds, "bank_move").map_err(|(e, _)| e)?;
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
-        self.leave(
-            req,
-            if early {
-                Allowance::DatedToday
-            } else if reviewed {
-                Allowance::ReviewedBill
-            } else {
-                Allowance::Daily
-            },
-            now,
-        )
+        self.leave(req, allowance, now)
     }
 
     /// To a place of the owner's own outside the bank, a trading account for example: everything is asked but the day's allowance.
@@ -320,7 +309,12 @@ impl Held<'_> {
             way(&req.from, &req.to),
             &req.from.user_id,
         )?;
-        self.partner.lock().move_out(req, allowance, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.move_takes(req, allowance, now),
+            |bank| bank.move_out(req, allowance, now),
+        )
     }
 
     /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
@@ -343,7 +337,10 @@ impl Held<'_> {
         now: Instant,
     ) -> Result<service_kit::money::Amount, Refusal> {
         let left = self.partner.lock().day_left(user, "USDC", now)?;
-        Ok(left.unwrap_or(service_kit::money::Amount::ZERO))
+        match left {
+            Some(own) => self.partner.smaller_room(user, own),
+            None => Ok(service_kit::money::Amount::ZERO),
+        }
     }
 
     /// Asked before a transfer for now is written down, so that a refusal leaves nothing behind. The move itself asks again.
@@ -421,7 +418,16 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().send_out(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| {
+                let fee_key = super::fee_key(&req.key);
+                let parts = [(req.key.as_str(), req.amount), (&fee_key, req.fee)];
+                bank.takes(&req.from, Way::Away, &parts, now)
+            },
+            |bank| bank.send_out(req, now),
+        )
     }
 
     pub fn send_out_fee(&self, user_id: &str) -> Option<service_kit::money::Amount> {
@@ -449,7 +455,12 @@ impl Held<'_> {
         assert_posting_enabled(self.custody.freeze, self.custody.store, "bank_move", true)?;
         self.partner
             .ask_the_owner(self.custody.lock, &req.key, Way::Away, &req.from.user_id)?;
-        self.partner.lock().pay(req, now)
+        self.partner.within_the_shared_day(
+            &req.from.user_id,
+            now,
+            |bank| bank.takes(&req.from, Way::Away, &[(&req.key, req.amount)], now),
+            |bank| bank.pay(req, now),
+        )
     }
 
     pub fn balance(&self, account: &AccountRef, now: Instant) -> Balance {

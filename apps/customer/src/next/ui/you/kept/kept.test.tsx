@@ -732,15 +732,58 @@ it('goes by the numbers of a stolen key once their own claim overruled another',
 it('says what stops a claim, as it is, where the main key isn’t', async () => {
   const say = (more: Partial<NonNullable<Account['next']>>, stand = 1) =>
     show({ accounts: some(account({ stand, next: { ...foreign, ...more }, everyday: null, heir: null })) }, 'kept money');
-  expect(await say({})).toContain('Your main key stops it. Open this on the device');
+  expect(await say({})).toContain('Your main key stops it. If it is on this device, press below. If not, open this on the one');
   const over = await say({ overrules: true });
   expect(over).not.toContain('Your main key stops it');
-  expect(over).toContain('alone can’t stop it. Together with one friend who stands by you it can. Open this on the device');
+  expect(over).toContain('alone can’t stop it. Together with one friend who stands by you it can. If it is on this device, press below.');
   expect(await say({ overrules: true }, 2)).toContain('2 friends who stand by you');
   for (const overrules of [true, false]) {
     const own = await say({ overrules, yours: true });
     expect(own).toContain('there is nothing to stop');
     expect(own).not.toContain('stops it');
+  }
+});
+// Catches: a freeze that signs out, so this browser forgets the key; then a warning that sends them to another device, and the button far below it (walk of
+// 31 Dec 2026). A stop is never held up by that.
+it('offers the key of this device in the warning itself, once', async () => {
+  const waiting: Account['waiting'] = [{ id: '1', deed: { what: 'main key', to: '0xthief' }, from: 0, until: 99 }],
+    finds = (where: string) =>
+      [...document.querySelectorAll(`${where} button`)].filter((one) => one.textContent === 'My main key is on this device').length;
+  for (const key of [null, 'other'] as const) {
+    const said = await show({ accounts: some(account({ key, waiting })) }, 'kept money');
+    expect([key, finds('.k-warn'), finds('.k-set')]).toEqual([key, 1, 1]);
+    expect(said).not.toContain('on another device');
+  }
+  await show({ accounts: some(account({ key: 'main', waiting })) }, 'kept money');
+  expect(finds('.k-warn')).toBe(0);
+  // Nothing waits: it stands on the page itself.
+  await show({ accounts: some(account()) }, 'kept money');
+  expect([finds('.k-warn'), finds('.k-set')]).toEqual([0, 1]);
+});
+// Catches: "the new key can take the account over, it can now" on the very phone that holds it, which said the key is on another device and led nowhere.
+it('goes on from the overview with the new key that their friends named', async () => {
+  const go = vi.fn(),
+    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent === words),
+    say = (more: Partial<Account>, overrules = false) =>
+      show(
+        { accounts: some(account({ key: 'next', next: { ...foreign, yours: true, overrules }, restsUntil: foreign.until, ...more })) },
+        'kept money',
+        go,
+      );
+  const early = await say({ now: 0 });
+  expect(early).toContain('Keep the device.');
+  expect(early).toContain('the new one, on this device');
+  expect(button('Take my account back')).toBeUndefined();
+  expect(await say({ now: foreign.from })).toContain('can take the account over now');
+  await act(async () => button('Take my account back')!.click());
+  expect(go).toHaveBeenLastCalledWith({ do: 'key lost', id: '0xacc' });
+  await say({ now: foreign.from }, true);
+  await act(async () => button('Take my account back')!.click());
+  expect(go).toHaveBeenLastCalledWith({ do: 'key taken', id: '0xacc' });
+  // The device that doesn't hold it, or holds the old one, is offered nothing of it.
+  for (const key of [null, 'main'] as const) {
+    await say({ now: foreign.from, key });
+    expect(button('Take my account back')).toBeUndefined();
   }
 });
 // Catches: "$500 a day" by a stolen everyday wallet over an account that has none.
