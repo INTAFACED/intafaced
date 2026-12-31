@@ -108,10 +108,11 @@ interface TableOf<T> {
 function Table<T>({ source, cols, empty, row, fresh, above }: TableOf<T>) {
   const live = useFeed(source),
     items = val(live),
+    begins = fresh ?? source,
     [limit, extend] = useState(HISTORY_PAGE);
   useEffect(() => {
     extend(HISTORY_PAGE);
-  }, [fresh ?? source]);
+  }, [begins]);
   const total = items?.length ?? 0;
   return (
     <div
