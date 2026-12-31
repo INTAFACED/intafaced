@@ -1,10 +1,4 @@
-const out={};
-out.close = await t.close('BTC');
-await page.waitForTimeout(3000);
-const d = page.getByRole('button',{name:'Done'}); if (await d.count()) await d.first().click();
-const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); out.pos=b.slice(i,i+150);
-await page.getByRole('button',{name:'Desk settings'}).first().click();
-await page.waitForTimeout(1500);
-await t.snap('desk-settings');
-out.s = (await page.locator('[role=dialog], [role=menu], .menu').allInnerTexts()).join('\n').slice(0,1500);
-return out;
+await page.getByRole('button',{name:/One-click trading: off/}).click();
+await page.waitForTimeout(2000);
+await t.snap('desk-oneclick-ask');
+return (await page.locator('body').innerText()).match(/One-click[\s\S]{0,900}/g)?.slice(-1)[0];
