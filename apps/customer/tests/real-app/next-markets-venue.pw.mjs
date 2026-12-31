@@ -46,11 +46,16 @@ async function historyRows(page, who, base, fills, ledger) {
   const issued = fills.filter((f) => f.realisedPnl !== null);
   expect(issued.length).toBeGreaterThan(0);
   expect(issued.every((f) => f.side === 'sell')).toBe(true);
-  await page.getByRole('button', { name: 'Add a box', exact: true }).click();
-  await page
-    .getByRole('dialog', { name: 'Add a box' })
-    .getByRole('button', { name: /^History\b/ })
-    .click();
+  // The desk follows its person, so the one of the contract before has this box already.
+  const list = page.getByRole('button', { name: 'Fills', exact: true });
+  if (!(await list.count())) {
+    await page.getByRole('button', { name: 'Add a box', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Add a box' })
+      .getByRole('button', { name: /^History\b/ })
+      .click();
+  }
+  await list.click();
   const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realised', exact: true }) });
   const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(rows).toHaveCount(fills.length, wait);
