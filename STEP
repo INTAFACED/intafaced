@@ -1,17 +1,11 @@
-const n = kit.phone().length;
-const ask = page.locator('.askAlert');
-await ask.getByRole('button', { name: 'As soon as it happens' }).click();
-await ask.getByRole('button', { name: 'Goes above' }).click();
-await ask.getByRole('button', { name: 'Every time' }).click();
-await ask.getByRole('button', { name: 'Set the alert' }).click();
-await page.waitForTimeout(3500);
-const set = await page.locator('.alertsBox').innerText();
-const shell = await page.evaluate(() => document.querySelector('[role=status].toast, .toast')?.innerText ?? '');
-const seen = [];
-for (const p of [3010, 2900, 3020]) {
-  await kit.price('ETH', p);
-  await page.waitForTimeout(9000);
-  seen.push([p, kit.phone().slice(n).filter((m) => m.kind.startsWith('alert')).map((m) => m.body.slice(60))]);
-}
-await t.snap('after-line');
-return { set, shell, seen, box: await page.locator('.alertsBox').innerText() };
+await t.go('/home').catch((e) => print(String(e).slice(0, 200)));
+await page.waitForTimeout(2500);
+await page.keyboard.press('Control+k');
+await page.waitForTimeout(500);
+await page.keyboard.type('alert eth');
+await page.waitForTimeout(1500);
+await t.snap('search');
+await page.keyboard.press('Enter');
+await page.waitForTimeout(2500);
+await t.snap('mac-form');
+return { url: page.url(), text: (await page.evaluate(() => document.body.innerText)).slice(-1500) };
