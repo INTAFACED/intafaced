@@ -1,12 +1,10 @@
 const list = [
- 'buy BTC tonight at 8 and sell four hours later',
- 'buy LINK at 8 tonight and sell four hours later, stop at 4%',
- 'go long BTC with 300 when it falls 5% in a day, sell when up 3%, stop at 4%',
- 'buy BTC when volume triples in an hour, sell four hours later, stop at 4%',
- 'buy BTC when volume doubles, sell four hours later, stop at 4%',
- 'buy BTC when it is 10% cheaper than a week ago, sell at 5% profit, stop at 4%',
- 'put 1000 in ETH when it falls 5% in a day, sell when up 3%, stop at 4%',
- 'buy BTC every evening and sell every morning, stop at 4%',
+ 'buy BTC every Monday morning and sell Sunday evening, stop at 4%',
+ 'buy BTC at 9 London time, sell after 3 hours, stop at 4%',
+ 'buy BTC at 9am Tokyo time, sell after 3 hours, stop at 4%',
+ 'buy BTC every Monday at 9:00 Berlin time and sell three hours later, stop at 4%',
+ 'buy BTC at 8pm Bali time, sell after 3 hours, stop at 4%',
+ 'buy BTC tonight at 8 and sell four hours later, stop at 4%',
 ];
 const out = [];
 for (let i = 0; i < list.length; i++) {
@@ -14,7 +12,7 @@ for (let i = 0; i < list.length; i++) {
   await page.locator('textarea').first().fill(list[i]);
   await page.getByRole('button', { name: 'Read it back to me' }).click();
   await page.waitForTimeout(4500);
-  await t.snap('r' + i);
+  await t.snap('q' + i);
   const s = await page.evaluate(() => document.body.innerText);
   const a = s.indexOf('Pine code\n'); const b = s.search(/\n(Bitcoin|Ether|Chainlink|Ethereum), day by day|\nYour ideas/);
   out.push('### ' + list[i] + '\n' + s.slice(a + 10, b > 0 ? b : a + 900));
