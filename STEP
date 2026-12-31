@@ -1,8 +1,1 @@
-const out={};
-out.close = await t.close('BTC');
-await page.waitForTimeout(2000);
-const d = page.getByRole('button',{name:'Done'}); if (await d.count()) await d.first().click();
-t = await home('phone');
-await page.waitForTimeout(3000);
-await t.snap('phone-home');
-return {out, txt:(await page.locator('body').innerText()).slice(0,900), url: page.url()};
+return {url: t.page?.url?.() , keys: Object.keys(t).slice(0,40), vp: page.viewportSize()};
