@@ -1,3 +1,5 @@
-const r = await t.long('BTC', 100, { limit: 49000 }).catch(e=>String(e).slice(0,300)); print(r);
-const sizeField = page.getByRole('textbox',{name:/Size|Worth/}).first();
-print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label')||e.labels?.[0]?.innerText,e.value])));
+await page.getByRole('textbox',{name:'Size'}).fill('50'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
+const d = page.getByRole('dialog').last();
+const b = await d.innerText().catch(async()=>await page.locator('body').innerText()); const i = b.search(/All of it|Trading account|Set aside/); print(b.slice(Math.max(i-500,0), i+400));
+await t.snap('desk-review');
