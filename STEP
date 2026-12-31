@@ -1,5 +1,5 @@
-const pg = p.page; globalThis.urls=[]; globalThis.fails=[];
-if (!globalThis.l) { globalThis.l=1; pg.on('request', r => { if (/protocol|protected|rpc/i.test(r.url())) globalThis.urls.push(new URL(r.url()).pathname.slice(0,90)); }); pg.on('requestfailed', r => globalThis.fails.push(new URL(r.url()).pathname.slice(0,90)+' '+r.failure()?.errorText)); pg.on('response', r => { if (r.status()>=400) globalThis.fails.push(new URL(r.url()).pathname.slice(0,90)+' '+r.status()); }); }
-globalThis.urls.length=0; globalThis.fails.length=0;
-await pg.getByRole('dialog').last().getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(9000);
-return 'refused='+globalThis.refused+'\n'+[...new Set(globalThis.urls)].slice(0,30).join('\n')+'\nFAILS\n'+[...new Set(globalThis.fails)].slice(0,20).join('\n')+'\nhold:'+(await pg.getByRole('button',{name:/Hold to protect/}).count());
+const pg = p.page;
+await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href); await pg.waitForTimeout(8000);
+await p.snap('reload');
+const x = await pg.locator('body').innerText();
+return x.slice(-900)+'\nrefused='+globalThis.refused+'\n'+(await pg.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.placeholder||'').replace(/\n/g,' ').slice(0,40)))).join(' | ').slice(-500);
