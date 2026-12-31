@@ -1,12 +1,19 @@
-const p = await home('phone');
+const p = await home('laptop');
 const pg = p.page || page;
-await pg.waitForTimeout(4000);
-const rows = (await pg.locator('body').innerText()).split('\n').filter(l=>/3,050|3050|Tells you/i.test(l));
-await p.snap('home-rows');
-const before=(await kit.phone()).length;
-await kit.price('ETH', 3051);
-const t0=Date.now(); let got=[];
-while (Date.now()-t0<100000) { got=(await kit.phone()).slice(before).filter(m=>/ETH/.test(m.title)); if (got.length) break; await pg.waitForTimeout(5000); }
-await pg.goto(new URL('/coin/ETH-PERP', pg.url()).href); await pg.waitForTimeout(8000);
-await p.snap('eth-rang');
-return { rows, got: got.map(m=>[m.title,m.body.replace(/^TEST.*?sent\. /,'')]), page: (await pg.locator('body').innerText()).split('\n').filter(l=>/3,050|rang/i.test(l)) };
+await pg.goto(new URL('/trade/futures?symbol=BTC-PERP', pg.url()).href); await pg.waitForTimeout(8000);
+const out = {};
+await pg.getByRole('button',{name:'New alert'}).click(); await pg.waitForTimeout(1500);
+const form = pg.locator('form').filter({has: pg.getByRole('combobox',{name:'What it follows'})}).last();
+for (const [what, value] of [['Funding an hour','0.0123456'],['Open interest','1234567890']]) {
+  await pg.getByRole('combobox',{name:'What it follows'}).selectOption({label:what});
+  await pg.getByRole('button',{name:'Goes above'}).click();
+  await form.getByRole('textbox',{name:'The number'}).fill(value); await pg.waitForTimeout(1500);
+  out[what] = (await form.innerText()).split('\n').filter(l=>/BTC (funding|open interest)|Now /i.test(l));
+}
+await pg.getByRole('button',{name:'Cancel'}).click();
+await pg.keyboard.press('Control+k'); await pg.waitForTimeout(800);
+await pg.keyboard.type('if btc funding goes above 10% a year, tell me'); await pg.waitForTimeout(2500);
+await p.snap('funding-year');
+out.year = (await pg.getByRole('option').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).slice(0,3);
+await pg.keyboard.press('Escape');
+return out;
