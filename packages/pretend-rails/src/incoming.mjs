@@ -1,11 +1,17 @@
 // Only the test process can simulate the sending bank. The signed service door
 // can assign an account and read its statement. It cannot create a deposit.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 const valid = (s) => typeof s === 'string' && /^[a-z0-9_-]{1,96}$/.test(s);
 export function incomingBook(db) {
   db.exec(`CREATE TABLE IF NOT EXISTS assigned(owner TEXT PRIMARY KEY,account TEXT UNIQUE NOT NULL,reference TEXT UNIQUE NOT NULL);
  CREATE TABLE IF NOT EXISTS deposits(ref TEXT PRIMARY KEY,account TEXT NOT NULL,cents TEXT NOT NULL,reference TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS arrivals(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state));`);
+  db.exec('CREATE TABLE IF NOT EXISTS bank_identity(singleton INTEGER PRIMARY KEY CHECK(singleton=1), book_id TEXT NOT NULL)');
+  db.prepare('INSERT OR IGNORE INTO bank_identity VALUES(1,?)').run(randomUUID());
+  const head = db.prepare(
+    'SELECT book_id AS bookId, CAST((SELECT coalesce(max(seq),0) FROM arrivals) AS TEXT) AS headSeq FROM bank_identity WHERE singleton=1',
+  );
+  const status = () => ({ ...head.get() });
   const account = db.prepare('SELECT account,reference FROM assigned WHERE owner=?');
   const find = db.prepare('SELECT account,cents,reference FROM deposits WHERE ref=?');
   const record = db.prepare('INSERT OR IGNORE INTO arrivals(ref,state) VALUES(?,?)');
@@ -27,7 +33,7 @@ export function incomingBook(db) {
   FROM arrivals a JOIN deposits d ON a.ref=d.ref WHERE d.account=? AND a.seq>? ORDER BY a.seq LIMIT 32`,
       )
       .all(saved.account, BigInt(after));
-    return { ...saved, events };
+    return { ...saved, ...status(), events };
   }
   function recordIncoming(q) {
     if (!valid(q?.ref)) return false;
@@ -53,5 +59,5 @@ export function incomingBook(db) {
     record.run(q.ref, q.reference === row.reference ? 'matched' : q.reference ? 'different' : 'missing');
     return true;
   }
-  return { assign, read, recordIncoming };
+  return { assign, read, recordIncoming, status };
 }
