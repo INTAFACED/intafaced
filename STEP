@@ -1,4 +1,13 @@
-await page.getByRole('button', { name: 'I know that is too little to go by' }).click(); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(50000);
-await t.snap('idea5');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600));
+await t.go('/money').catch(async()=>{ await page.goto('https://app.local-test.invalid/money'); });
+await page.waitForTimeout(3000);
+const measure = () => page.evaluate(() => {
+  const cut = (e) => e.scrollWidth > e.clientWidth + 0.5;
+  const of = (sel) => [...document.querySelectorAll(sel)].filter(e => e.offsetParent).map(e => `${e.innerText.replace(/\s+/g,' ')}${cut(e) ? ' [CUT ' + e.scrollWidth + '>' + e.clientWidth + ']' : ''}`);
+  return { cards: of('.money .aparts .vessel'), names: of('.money .aparts .v-head b'), small: of('.money .aparts .v-head small'), sums: of('.money .aparts .v-head strong'), total: of('.money .m-keys button'), totalParts: of('.money .m-keys button *') };
+});
+for (const [w, h] of [[1280, 900], [1366, 900], [1440, 900], [1920, 1080]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(2500);
+  print(w + 'x' + h, JSON.stringify(await measure()));
+  await t.snap('money-' + w);
+}
+await page.setViewportSize({ width: 1440, height: 900 });
