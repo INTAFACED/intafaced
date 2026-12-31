@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import type { BankHome, BankPart } from '../../../plug/rooms/bank.ts';
+import type { BankHome } from '../../../plug/rooms/bank.ts';
 import { checkInvoice, checkoutIn, dueDay, inspect, priceOf, readInvoice, receiptLine } from './received-invoice.ts';
 const original = 'From: Test Cottage\nAccount: 0000 0001\nTotal: GBP 10.01\nDue: 2027-01-15\nInvoice # GB-105';
 const fields = readInvoice(original);
@@ -28,10 +28,10 @@ it('hands a seller link back to checkout without relying on pasted terms', () =>
 it('checks the full beneficiary id even with the same last four digits, keeps exactly one reference and stops before payment', async () => {
   const schedule = vi.fn();
   const bank = {
-    save: vi.fn(async () => ({ match: 'exact', id: 'new' })),
-    quote: vi.fn(async () => ({ minor: '1001', payee: 'new', currency: 'GBP', fee: '0', debit: '1252' })),
+    save: vi.fn(async () => ({ match: 'exact' as const, id: 'new' })),
+    quote: vi.fn(async () => ({ minor: '1001', payee: 'new', currency: 'GBP' as const, fee: '0' as const, debit: '1252' })),
     schedule,
-  } as unknown as BankPart;
+  };
   const checked = await checkInvoice(bank, inspect(fields, home));
   expect(checked.changed).toBe(true);
   expect(checked.terms).toMatchObject({

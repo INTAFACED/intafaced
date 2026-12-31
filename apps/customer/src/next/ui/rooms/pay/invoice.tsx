@@ -1,3 +1,4 @@
+import { localeDateTime } from '@intafaced/i18n/display';
 import { useCallback, useRef, useState, type JSX } from 'react';
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
@@ -14,8 +15,7 @@ const labels: InvoiceFields = {
   due: 'Due date',
   reference: 'Reference',
 };
-const example = 'From: Test Cottage\nAccount: 00000001\nBank: 000000\nTotal: GBP 10.01\nDue: 2027-01-15\nReference: GB-105';
-const dateOf = (ms: string) => new Date(Number(ms)).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+const dateOf = (ms: string) => localeDateTime(Number(ms), { dateStyle: 'medium', timeStyle: 'short' });
 type Checked = Awaited<ReturnType<typeof checkInvoice>>;
 type Props = { engine: PayPart; id: string; back: () => void };
 
@@ -189,7 +189,7 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
               disabled={busy}
               readOnly={!!checked}
               aria-label="Original invoice"
-              placeholder={example}
+              placeholder="Paste the name, account, total, due date and invoice reference here."
               value={source}
               spellCheck={false}
               autoComplete="off"
@@ -218,11 +218,6 @@ export function Invoice({ engine, id, back }: Props): JSX.Element {
                     }}
                   />
                 </label>
-                {!source ? (
-                  <button type="button" className="m-copy" disabled={busy} onClick={() => paste(example)}>
-                    Use a test invoice
-                  </button>
-                ) : null}
               </>
             ) : null}
             {notice ? (

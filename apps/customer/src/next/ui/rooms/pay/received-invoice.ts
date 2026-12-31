@@ -92,7 +92,7 @@ export function inspect(fields: InvoiceFields, home: BankHome) {
   return { destination, price, previous, prior, existing, reference, due, problem };
 }
 
-export async function checkInvoice(bank: BankPart, reading: ReturnType<typeof inspect>) {
+export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, reading: ReturnType<typeof inspect>) {
   const { destination, price, previous, reference, problem, due, existing } = reading;
   if (problem || existing || !destination || !price || !due) throw new Error('Check the invoice details again.');
   const { name, account, country, bank: code } = destination;
