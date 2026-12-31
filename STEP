@@ -1,10 +1,5 @@
-await page.unroute(/strategyRuns\.start(\?|$)/); cut = false;
-await t.go('/money');
-await page.waitForTimeout(8000);
-await t.snap('money-broken');
-const money = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-await page.goto(new URL('/my/lab', page.url()).href);
+await page.getByRole('button', { name: /^Test an idea/ }).first().click();
 await page.waitForTimeout(9000);
-await t.snap('lab-broken');
-const lab = (await page.locator('body').innerText()).replace(/\n+/g, ' | ');
-return money.slice(60, 800) + '\n--- LAB ' + lab.slice(60, 2200) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ') + ' @ ' + new URL(page.url()).pathname;
+await t.snap('lab-idea');
+const read = async () => (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(60, 2000) + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ') + ' @ ' + new URL(page.url()).pathname;
+return await read();
