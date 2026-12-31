@@ -1,9 +1,17 @@
+const size = t.size;
 const phrases = ['smart money is buying the dip','open interest is rising fast','the order book looks thick','whales buy SOL like mad'];
-if (!(await page.getByRole('button',{name:'Read it back to me'}).isVisible().catch(()=>false))) {
-  await page.getByText('Test an idea', {exact:true}).last().click(); await t.settle?.();
-  await page.waitForTimeout(3000);
+let i=0;
+for (const ph of phrases) {
+  i++;
+  let box = page.locator('textarea').last();
+  if (!(await box.isVisible().catch(()=>false))) { const back = page.getByRole('button',{name:/start over|change the words|back/i}).first(); if (await back.isVisible().catch(()=>false)) await back.click(); box = page.locator('textarea').last(); }
+  await box.fill(`Buy SOL when the RSI is below 30 and ${ph}, stop 4%`);
+  await page.getByRole('button',{name:'Read it back to me'}).click();
+  await page.waitForTimeout(5000);
+  const main = await page.locator('body').innerText();
+  const at = main.indexOf('Read it back to me');
+  print(`== ${ph}\n` + main.slice(at>-1?at:0).slice(0,700));
+  await t.snap(`idea-${i}-asked`);
+  print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(x=>x&&x.length<40)));
+  if (i===1) break;
 }
-await t.snap('lab-open');
-print((await page.locator('body').innerText()).slice(0,900));
-print(await page.locator('textarea, input').evaluateAll(n=>n.map(x=>x.outerHTML.slice(0,200))));
-print(await page.getByRole('button').evaluateAll(n=>n.map(x=>x.textContent.trim()).filter(Boolean)));
