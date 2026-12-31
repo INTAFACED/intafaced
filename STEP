@@ -4,16 +4,16 @@ const wait=kit.wait;
 const go=async(p,at)=>{t.step=at;await p.goto(kit.PUBLIC+at,{waitUntil:'domcontentloaded',timeout:18000});await wait(2250)};
 const btn=(p,name)=>p.getByRole('button',{name,exact:typeof name==='string'}).first();
 const tap=async(p,name,delay=0)=>{t.step=String(name);await btn(p,name).click({timeout:8000,delay});await wait(1100)};
-const safe=s=>s.replace(/\b0x[\da-f]+/gi,'[address]').replace(/[\w.-]+@[\w.-]+/g,'[tester]').replace(/https?:\/\/\S+/g,'[link]').replace(/[\da-z_-]{20,}/gi,'[ref]').replace(/[•·]{2,}\s*\d+/g,'[card]');
+const safe=s=>s.replace(/@\w+/g,'[tester]').replace(/by card · \d+/g,'by card').replace(/\b0x[\da-f]+/gi,'[address]').replace(/[\w.-]+@[\w.-]+/g,'[tester]').replace(/https?:\/\/\S+/g,'[link]').replace(/[\da-z_-]{20,}/gi,'[ref]').replace(/[•·]{2,}\s*\d+/g,'[card]');
 const txt=async p=>safe(await p.locator('body').innerText({timeout:5000})).replace(/\n+/g,' | ');
 const show=async(p,n=1100)=>print((await txt(p)).slice(0,n));
 const B=page,S=W.seller?.page;
 const read=async(p,sel)=>safe((await p.locator(sel+':visible').first().innerText({timeout:4400}).catch(()=>'?')).replace(/\n+/g,' / '));
 const audit=async(p,flag)=>{
  await go(p,'/money');await wait(1200);const m=await read(p,'[data-vessel="spending"]'),v=await read(p,'[data-vessel="wallet"]');
- await go(p,'/my/card');await wait(750);const c=await read(p,'.cd-can'),h=await read(p,'.cd-one');
+ await go(p,'/my/card');await wait(750);const c=await read(p,'.cd-can'),h=(await p.locator('.cd-one').count())?await read(p,'.cd-one'):'none';
  await go(p,'/my/pay');await wait(600);const q=await read(p,'.py-can'),r=await read(p,'.py-shop');
- await go(p,'/money/activity');await wait(1100);const a=(await txt(p)).split('Desk | ').at(-1).replace(/@\S+/g,'[tester]').slice(0,470)
+ await go(p,'/money/activity');await wait(1100);const a=(await txt(p)).split('The worst | ').at(-1).replace(/@\S+/g,'[tester]').slice(0,610)
  print(flag,'money',m.slice(0,183),'wallet',v.slice(0,126),'card',c.slice(0,160),h.slice(0,120),'pay',q.slice(0,174),r.split('At a shop').at(-1).slice(0,102),'activity',a)
 }
 
@@ -41,7 +41,12 @@ await B.getByLabel('Who or what you pay').fill(W.ticket,{timeout:6500})
 await tap(B,/Open this sale/);await wait(3000);await show(B,550)
 }
 
-await audit(B,'funded')
-await go(S,'/my/card');if(await btn(S,'Get this card').isVisible())await tap(S,'Get this card')
-await ticket();await offer()
+
+await audit(B,'Before sale')
+await offer()
+if(!(await btn(B,/^Hold to pay \$12\.34 by card/).isVisible()))throw Error('No card')
+await tap(B,/^Hold to pay \$12\.34 by card/,1500);await wait(8500)
+await show(B,390);await show(S,400)
+await audit(B,'Buyer after sale');await audit(S,'Shop after sale')
+
 } catch(e){print('Stopped at',t.step||'opening',String(e?.name||'step'),String(e?.message||'').split('\n')[0].replace(/https?:\/\/\S+/g,'[page]').slice(0,140))}
