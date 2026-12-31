@@ -1,5 +1,8 @@
 const body = async () => (await page.locator('body').innerText()).split('Desk').slice(1).join('Desk').replace(/\n+/g,' / ');
-await page.getByRole('button', { name: 'Give back' }).click();
-await page.waitForTimeout(1200);
-await t.snap('giveback-laptop');
-return (await body()).slice(0,1200) + '\nBTN ' + (await page.locator('button:visible').allInnerTexts()).slice(7).map(x=>x.replace(/\n/g,' ')).join(' | ') + '\nIN ' + await page.locator('input:visible').evaluateAll(es=>es.map(e=>`${e.placeholder}|${e.getAttribute('aria-label')}|${e.value}`).join(', '));
+const hold = async (name, ms = 2200) => { const b = page.getByRole('button', { name }); const r = await b.boundingBox(); await page.mouse.move(r.x + r.width/2, r.y + r.height/2); await page.mouse.down(); await page.waitForTimeout(ms); await page.mouse.up(); };
+await page.getByLabel('How much goes back').fill('20');
+await page.waitForTimeout(500);
+await hold('Hold to give back $20');
+await page.waitForTimeout(8000);
+await t.snap('gave-laptop');
+return (await body()).slice(0,1200) + '\nBTN ' + (await page.locator('button:visible').allInnerTexts()).slice(7).map(x=>x.replace(/\n/g,' ')).join(' | ');
