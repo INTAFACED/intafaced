@@ -22,7 +22,16 @@ export async function sendSpread(
   note({ by: 'answer', key: request.clientAlgoId });
   const sent = await api().call(TRADE_SPREAD_START, request);
   reloadVenueReads(`next-spreads:${owner}`);
-  if (sent.ok) return { is: 'taken', ids: [sent.data.id], filled: '0', price: null, protected: false };
+  if (sent.ok)
+    return {
+      is: 'taken',
+      ids: [sent.data.id],
+      filled: '0',
+      price: null,
+      protected: false,
+      // A leverage change produces a receipt per step. Only scheduling is done when this step returns.
+      parts: [{ market: request.symbol, words: `Schedule the spread over ${request.minutes} minutes.`, state: 'done' }],
+    };
   if (sent.status && [400, 401, 403, 404, 409, 422].includes(sent.status))
     return { is: 'refused', refusal: { refused: sent.code ?? 'next.spread', words: sent.message } };
   return { is: 'unanswered' };
