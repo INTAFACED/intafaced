@@ -10,7 +10,7 @@ import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
-import { asOfOf, clockOf, venueRead, type LiveRead } from '../../features/trade/venue/venue-reads';
+import { asOfOf, clockOf, venueRead, type LiveRead, type Load } from '../../features/trade/venue/venue-reads';
 import { isVerifyFirst, type ApiClient, type ApiResult } from '../../shared/api';
 import { chosenOf } from './chosen';
 import { keeper } from './kept';
@@ -111,7 +111,7 @@ function tellTogether(tell: () => void) {
  */
 export function read<T>(
   key: string,
-  load: (signal: AbortSignal) => Promise<ApiResult<T>>,
+  load: Load<T>,
   everyMs: number,
   live?: LiveRead<T>,
   retryMs?: number,
@@ -361,16 +361,20 @@ export const firstStep = derive((get): 'sign-in' | 'verify' | null => {
 });
 export const venue: Store<VenueApi> = derive((get) => (get(firstStep) ? publicVenueApi(get(api)) : venueApi(get(api))));
 
+const STATUS_RETRY_MS = 4_000;
 export const statusRead = (user: string) =>
   read(
     `next-venue-status:${user}`,
     async (signal) => {
       const now = await venue.read().status(signal);
-      return now.ok ? { ok: true, data: { value: now.data, asOf: new Date().toISOString() } } : now;
+      if (!now.ok) return now;
+      // it is there and its exchange isn't yet, as in the first seconds after a start: nobody waits a minute to trade again
+      const soon = now.data.enabled && !now.data.available ? { againMs: STATUS_RETRY_MS } : {};
+      return { ok: true, data: { value: now.data, asOf: new Date().toISOString() }, ...soon };
     },
     60_000,
     undefined,
-    4_000,
+    STATUS_RETRY_MS,
   );
 /** The venue as it is now, or null while nobody knows or when it takes nothing. `closed` says why. */
 export const venueStatus = derive((get): { up: VenueUp | null; closed: string | null } => {

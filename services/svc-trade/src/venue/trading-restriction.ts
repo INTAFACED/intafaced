@@ -101,9 +101,13 @@ export function addsExposure(intent: VenueIntent): boolean {
 /**
  * What waits while somebody has their account frozen, for every kind of action there is. `money`: it takes money out of trading or to another account,
  * whoever owns that one: after a break-in nobody knows whose an address is. `gives`: it lets somebody else act. `orders`: only what opens something
- * (`addsExposure`). A sentence: it goes on, and why. A new kind has to be written down here before it can be prepared.
+ * (`addsExposure`). `terms`: how large a trade may get and what stands behind it, which nobody needs to close one. `behind`: only where it takes money
+ * away from a trade. `entry`: only where the order it changes may open something. A sentence: it goes on, and why. A new kind has to be written down
+ * here before it can be prepared.
  */
-export const WHILE_FROZEN: Readonly<Record<VenueIntentKind, 'money' | 'gives' | 'orders' | `goes on: ${string}`>> = {
+export const WHILE_FROZEN: Readonly<
+  Record<VenueIntentKind, 'money' | 'gives' | 'orders' | 'terms' | 'behind' | 'entry' | `goes on: ${string}`>
+> = {
   withdraw: 'money',
   usd_send: 'money',
   sub_account_transfer: 'money',
@@ -115,19 +119,30 @@ export const WHILE_FROZEN: Readonly<Record<VenueIntentKind, 'money' | 'gives' | 
   place_order: 'orders',
   place_orders: 'orders',
   replace_order: 'orders',
-  amend_order: 'goes on: it never makes an order larger (`assertNoRaise`)',
-  move_trigger: 'goes on: a stop has to follow the price',
+  amend_order: 'goes on: it only makes an order smaller, and never changes its price (`assertNoRaise`)',
+  move_trigger: 'entry',
+  update_leverage: 'terms',
+  set_account_mode: 'terms',
+  set_position_mode: 'terms',
+  update_isolated_margin: 'behind',
+  market_margin_transfer: 'behind',
+  spot_perps_transfer: 'behind',
   cancel_order: 'goes on: it takes an order back',
   cancel_orders: 'goes on: it takes orders back',
   schedule_cancel: 'goes on: it takes orders back',
   revoke_agent: 'goes on: it ends what somebody else may do',
-  update_leverage: 'goes on: it moves nothing out of the account',
-  update_isolated_margin: 'goes on: money behind a trade stays in the account, and more of it can save the trade',
-  market_margin_transfer: 'goes on: money behind a trade stays in the account, and more of it can save the trade',
-  spot_perps_transfer: 'goes on: it stays in the account, and more of it can save a trade',
-  set_account_mode: 'goes on: it moves nothing out of the account',
-  set_position_mode: 'goes on: it moves nothing out of the account',
   create_sub_account: 'goes on: it is empty, and no money goes there',
   approve_builder_fee: 'goes on: only we can take that fee, and only for an order',
 };
 export const movesMoneyAway = ({ kind }: Pick<VenueIntent, 'kind'>): boolean => WHILE_FROZEN[kind] === 'money';
+
+/** `entry`: whether it waits depends on the order it changes. Null: a freeze doesn't stop it, or it is an order or a permission and asked as one. */
+export function heldInFreeze(intent: VenueIntent): 'money' | 'terms' | 'entry' | null {
+  const is = WHILE_FROZEN[intent.kind];
+  if (is === 'money' || is === 'terms' || is === 'entry') return is;
+  const takes =
+    (intent.kind === 'update_isolated_margin' && intent.direction !== 'add') ||
+    (intent.kind === 'market_margin_transfer' && intent.direction !== 'into_market') ||
+    (intent.kind === 'spot_perps_transfer' && intent.direction !== 'spot_to_perps');
+  return takes ? 'terms' : null;
+}

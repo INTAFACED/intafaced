@@ -29,6 +29,13 @@ also while we can't see the network.
 in the link, behind the `#`, and never reaches us. Whoever takes a link back signs twice: one brings the money home, the other uses up the number it went in
 with, so that nobody can put it in again.
 
+**A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
+ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What was signed says that it is paused, goes once when
+they are back, and never after its time. What the network had already says that it can't be called back. Stopping, taking back a link and being paid go on
+as always. A link that was open stays where it is: its sender can take it back, and whoever has it hears only that it is paused. Whoever holds the link's key
+can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SECRET`, or the word that svc-identity takes for this one question
+(`IDENTITY_FREEZE_READ_SECRET` there).
+
 ## What a "no" means
 
 The app believes it, and somebody who reads that nothing was sent pays again. So a refusal with a code is only for what is certain. What broke in the

@@ -4024,7 +4024,8 @@
         ["shop", 63],
         ["category", 476],
         ["minor", 481],
-        ["cardId", 3]
+        ["cardId", 3],
+        ["medium", 511]
       ]
     },
     {
@@ -4103,13 +4104,14 @@
     },
     {
       "t": "enum",
-      "values": ["read", "order", "send", "receive", "activate"]
+      "values": ["read", "order", "send", "receive", "activate", "metalRead", "metalOrder", "metalActivate"]
     },
     {
       "t": "object",
       "shape": [
         ["cardId", 3],
-        ["action", 492]
+        ["action", 492],
+        ["proof", 509]
       ]
     },
     {
@@ -4259,6 +4261,31 @@
       ]
     },
     {
+      "t": "optional",
+      "in": 510
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 512
+    },
+    {
+      "t": "enum",
+      "values": ["metal"]
+    },
+    {
       "t": "array",
       "el": 7,
       "checks": [
@@ -4274,7 +4301,7 @@
     },
     {
       "t": "object",
-      "shape": [["at", 509]],
+      "shape": [["at", 513]],
       "catchall": "strict"
     }
   ],
@@ -4388,6 +4415,6 @@
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,
-    "partnerPast": 510
+    "partnerPast": 514
   }
 }

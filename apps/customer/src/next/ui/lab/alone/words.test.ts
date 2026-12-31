@@ -2,7 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import type { LabResult, LabRow, LabTest, LabTrade } from '../../../plug/lab.ts';
 import type { AloneNow, AloneRun } from '../../../plug/alone.ts';
+import type { Known } from '../../../plug.ts';
 import type { Rules } from '../../../plug/rest.ts';
+import type { FromTrading } from '../../../plug/spend.ts';
 import { add, cmp, round } from '../../../base/dec.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import {
@@ -18,6 +20,7 @@ import {
   goesOn,
   haveWords,
   headOf,
+  heldWords,
   isFar,
   keptOf,
   knowOf,
@@ -30,6 +33,7 @@ import {
   signWords,
   whyNot,
   wrongIn,
+  type Around,
   type Form,
   type Room,
 } from './words.ts';
@@ -200,6 +204,49 @@ describe('its limits', () => {
     );
     for (const lies of [[], ['0'], null, [null]]) expect(haveWords({ leaves: '300', lies })).toBe('You have $300.00 free.');
     expect(haveWords({ leaves: null, lies: ['1000'] })).toBe('');
+  });
+  // Catches: "You have $0.00 free." beside a buy sheet that says $4,104, with no word on the open trade that holds it or on what helps (#21113).
+  it('says what holds the money that can’t go in, and what to do about it', () => {
+    const told = (some: Partial<FromTrading>): Known<FromTrading> => ({ is: 'known', at: 1, value: partial<FromTrading>(some) }),
+      missing = told({ held: 'missing', words: 'Your BTC trade has no auto-sell; a 10% drop would cost $120.' }),
+      btc = { name: 'BTC', side: 'long' } as const,
+      eth = { name: 'ETH', side: 'short' } as const,
+      around = { free: '4104.009', open: 1, bare: [btc], told: missing },
+      says = (more: Partial<Around>, leaves: string | null = '0'): string | null => heldWords(leaves, { ...around, ...more });
+    expect(says({})).toBe('None of your $4,104.00 can go to it while your BTC trade has no auto-sell. Set one on that trade first.');
+    expect(says({ bare: [eth] })).toContain('while your ETH trade has no auto-close.');
+    expect(says({ open: 2, bare: [btc, eth] })).toBe(
+      'None of your $4,104.00 can go to it while 2 of your trades have no auto-sell or auto-close: BTC, ETH. Set one on each first.',
+    );
+    // Every trade has one, and one of them comes too late: the check's own words.
+    expect(says({ bare: [], told: told({ held: 'missing', words: 'The BTC auto-sell comes too late.' }) })).toBe(
+      'None of your $4,104.00 can go to it yet. The BTC auto-sell comes too late. That has to be settled first.',
+    );
+    // A trade without one is blamed only by the check itself, never because it happens to stand there.
+    expect(says({ told: { is: 'loading' } })).toBe('None of your $4,104.00 can go to it right now.');
+    for (const other of [told({ held: 'free', words: null }), { is: 'unknown', why: '' } as const])
+      expect(says({ told: other })).toBe(
+        'None of your $4,104.00 can go to it right now. Your open trades hold it. Closing one, or a part of it, can free some.',
+      );
+    expect(says({ bare: [] }, '40.009')).toBe('$40.00 can go to it now. Your open trades need the rest of your $4,104.00.');
+    // Nothing is held back, or nobody can say: then nothing is blamed.
+    expect([says({}, null), says({ free: null }), says({ free: '0' }), says({}, '4104.001'), says({ open: 0 }, '40')]).toEqual(
+      Array(5).fill(null),
+    );
+
+    const room: Room = { ...ROOM, leaves: '0', held: says({}) };
+    expect(haveWords(room)).toBe(room.held);
+    expect(wrongIn(form('100', '', '', ''), TEST, room).money).toBe(room.held);
+    // Beside the button from the start, because nothing that is typed or agreed to would change it.
+    expect(missingIn(form('', '', '', ''), TEST, null, room)).toBe(room.held);
+    expect(askOf(form('100', '50', '10', '50'), TEST, room, null)).toBeNull();
+    // What an earlier idea left lies in its account already, so that can still trade.
+    const left: Room = { ...room, lies: ['1000'] };
+    expect(haveWords(left)).toBe(`${room.held} What an earlier idea left can still be used: say $1,000.00.`);
+    expect(missingIn(form('1000', '200', '20', '100'), TEST, null, left)).toBeNull();
+    expect(wrongIn(form('1000.01', '', '', ''), TEST, left).money).toBe(
+      `$1,000.00 is in its account from an earlier idea, so $0.01 more has to go in. ${room.held}`,
+    );
   });
   // Catches: a start with an amount nobody typed, or with a day's limit under which the service would let no trade through.
   it('asks for every amount and takes none that can’t work', () => {

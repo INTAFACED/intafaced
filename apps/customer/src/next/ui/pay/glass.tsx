@@ -48,7 +48,6 @@ import {
   stateOf,
   runsSay,
   short,
-  STATE,
   sum,
   whoSees,
   withOf,
@@ -561,7 +560,7 @@ export function GlassPaid({ id }: { id: string }): JSX.Element {
         <div className="m-facts">
           {x.each.map((e) => (
             <Row key={e.at} name={fullDay(e.at)}>
-              {STATE[e.state][0]}
+              {stateOf(e)[0]}
             </Row>
           ))}
         </div>
