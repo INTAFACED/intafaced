@@ -1338,6 +1338,13 @@ impl TestPartner {
         TestPartner::new().map(Some)
     }
 
+    pub(crate) fn refresh(&self) -> Result<(), Refusal> {
+        let mut state = self.lock();
+        state.book.behind = true;
+        state.catch_up();
+        state.sure()
+    }
+
     pub fn lock(&self) -> MutexGuard<'_, State> {
         let mut state = self
             .state

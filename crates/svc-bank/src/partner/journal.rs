@@ -259,8 +259,30 @@ impl Journal for Postgres {
         let given: Vec<&(dyn ToSql + Sync)> = values.iter().map(AsRef::as_ref).collect();
         let mut conn = self.0.get().map_err(|_| Unwritten::No)?;
         let client = conn.client().map_err(|_| Unwritten::No)?;
-        // One statement is one transaction: all rows or none.
-        client.execute(&sql, &given).map(|_| ()).map_err(|e| {
+        // The payment worker and this journal use separate sessions. The
+        // order must still be open when the reserve commits. A shared row
+        // lock also permits the owner's retry transaction to hold its own
+        // reading of the order. Both exclude cancellation until commit.
+        let guarded = entries.iter().filter_map(|e| {
+            e.made
+                .key
+                .strip_prefix("dated-bill:")?
+                .strip_suffix(":reserve")
+        });
+        let mut tx = client.transaction().map_err(|_| Unwritten::No)?;
+        for id in guarded {
+            if let Some(row) = tx
+                .query_opt(
+                    "SELECT stage FROM bank.bank_orders WHERE id::text=$1 FOR SHARE NOWAIT",
+                    &[&id],
+                )
+                .map_err(|_| Unwritten::No)?
+                && !matches!(row.get::<_, &str>(0), "waiting" | "reserved")
+            {
+                return Err(Unwritten::No);
+            }
+        }
+        tx.execute(&sql, &given).map_err(|e| {
             if e.code() == Some(&SqlState::UNIQUE_VIOLATION) {
                 Unwritten::Behind
             } else if e.as_db_error().is_some() {
@@ -268,7 +290,8 @@ impl Journal for Postgres {
             } else {
                 Unwritten::Unsure
             }
-        })
+        })?;
+        tx.commit().map_err(|_| Unwritten::Unsure)
     }
 
     fn from(&mut self, next: i64) -> Result<Vec<Entry>, String> {

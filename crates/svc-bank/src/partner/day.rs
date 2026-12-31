@@ -4,6 +4,7 @@
 //!
 //! The bank's book is the truth about what left. So nothing has to be kept here: what svc-money wasn't told, or was told before this process
 //! began, it is told again from the book, under the same names, and counts it once.
+mod retry;
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
 
@@ -107,6 +108,7 @@ struct Told {
 
 pub(crate) struct Day {
     there: Box<dyn SharedDay>,
+    work: Mutex<retry::Work>,
     told: Mutex<HashMap<String, Told>>,
 }
 
@@ -147,6 +149,7 @@ impl Day {
     pub(crate) fn new(there: Box<dyn SharedDay>) -> Day {
         Day {
             there,
+            work: Mutex::default(),
             told: Mutex::new(HashMap::new()),
         }
     }
@@ -178,14 +181,21 @@ impl Day {
         // create a fresh reservation, even after repeated restarts.
         let lookup = happened && what.back == what.amount;
         for tries in first..first.saturating_add(TRIES) {
-            let answer = self.there.take(&Take {
-                user,
-                name: &name(&what.key, tries),
-                amount: what.amount,
-                bill: what.way == Way::SetAside,
-                happened,
-                lookup,
-            })?;
+            let answer = self
+                .there
+                .take(&Take {
+                    user,
+                    name: &name(&what.key, tries),
+                    amount: what.amount,
+                    bill: what.way == Way::SetAside,
+                    happened,
+                    lookup,
+                })
+                .inspect_err(|_| {
+                    if !happened {
+                        self.remember(user, what, tries);
+                    }
+                })?;
             match answer {
                 Answer::Over => continue,
                 Answer::Missing if !lookup => return Err(Silent),
@@ -256,26 +266,12 @@ impl Day {
         Ok(())
     }
 
-    /// It was counted there and never left. What can't be told now stays counted until it is asked for again or the day is over: too much, never too little.
     fn undo(&self, user: &str, asks: &[Went], now: Instant) {
         for what in asks {
-            let Some(told) = self.told(&what.key).filter(|t| t.counted) else {
-                continue;
-            };
-            if self
-                .there
-                .back(user, &name(&what.key, told.tries), what.amount)
-                .is_ok()
+            if let Some(told) = self.told(&what.key).filter(|t| t.counted)
+                && !self.give_back(user, &what.key, told.tries, what.amount, now)
             {
-                self.keep(
-                    &what.key,
-                    Told {
-                        tries: told.tries.saturating_add(1),
-                        counted: false,
-                        back: Amount::ZERO,
-                        at: now,
-                    },
-                );
+                self.remember(user, what, told.tries);
             }
         }
     }
@@ -303,6 +299,7 @@ impl TestPartner {
             let before = state.went(user, now)?;
             (asks, before)
         };
+        let _claim = day.claim(asks.iter().map(|w| w.key.clone()).collect())?;
         day.ask(user, &asks, &before, now)?;
         let done = go(&mut self.lock());
         if done.is_err() {
@@ -310,6 +307,11 @@ impl TestPartner {
                 let state = self.lock();
                 // While nobody knows whether it was written down, it stays counted.
                 if state.sure().is_err() {
+                    for what in &asks {
+                        if let Some(told) = day.told(&what.key) {
+                            day.remember(user, what, told.tries);
+                        }
+                    }
                     Vec::new()
                 } else {
                     asks.into_iter()
@@ -320,10 +322,6 @@ impl TestPartner {
             day.undo(user, &never, now);
         }
         done
-    }
-
-    pub fn retry_shared_day(&self, _now: Instant) -> Result<(), Refusal> {
-        self.lock().sure()
     }
 
     pub(crate) fn shares_its_day(&self) -> bool {
@@ -354,8 +352,10 @@ impl TestPartner {
     /// A return is final here even during a service interruption. The next
     /// quote or purchase repeats anything still unconfirmed.
     pub(super) fn report_returns(&self, user: &str, now: Instant) {
-        if let Some(day) = &self.day {
-            let _ = self.report_day(day, user, now, true);
+        if let Some(day) = &self.day
+            && self.report_day(day, user, now, true).is_err()
+        {
+            day.returns(user);
         }
     }
 
