@@ -1,6 +1,8 @@
-let t2 = await home('phone'); const p = t2.page;
-await p.getByLabel('They get').last().fill('50');
-await p.getByLabel('To',{exact:true}).last().fill('walkmybr2cia5d82'); await p.waitForTimeout(4000);
-await t2.snap('pay-filled');
+globalThis.P = await open('phone'); const p = P.page;
+await P.go('/money'); await p.waitForTimeout(1500);
+await p.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.waitForTimeout(1500);
+await p.getByRole('textbox',{name:'They get'}).fill('50');
+await p.getByRole('textbox',{name:'To',exact:true}).fill('walkmybr2cia5d82'); await p.waitForTimeout(4000);
+await P.snap('pay-filled');
 print(await p.locator('.sh').last().innerText().catch(e=>String(e).slice(0,200)));
 print(await kit.pressable(p));
