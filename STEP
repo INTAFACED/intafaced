@@ -1,1 +1,1 @@
-return JSON.stringify({u: typeof t.user, p: typeof t.user?.password, w: typeof who, tp: typeof t.password, kp: typeof p?.user});
+const u=t.user; return JSON.stringify({proto: Object.getPrototypeOf(u)?.constructor?.name, names: Object.getOwnPropertyNames(u), pu: Object.keys(globalThis.p||{}).includes('user'), g: Object.keys(globalThis).filter(k=>!['fres','log','res','cut','n','p'].includes(k)).slice(0,40)});
