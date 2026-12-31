@@ -1,3 +1,9 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
+const FRIEND = '0x' + 'ab'.repeat(19) + '01';
 const text = async (n) => (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-n);
-print('HOW ' + (await q.evaluate(async () => { const r = await fetch('/api/money/v1/open'); return r.status + ' ' + (await r.text()).slice(0, 700); })));
+const room = async () => { await t.go('/'); await vis(q.getByText('Everything you can do')).click(); await kit.wait(2500); await vis(q.getByText('What can leave')).click(); await kit.wait(4000); };
+await room();
+print('ROOM ' + (await q.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').replace(/\n+/g, ' | ').slice(0, 1100)))); await t.snap('gate-room-60-laptop');
+await vis(q.getByRole('button', { name: /^Stop now/ })).click(); await kit.wait(1500);
+print('STOP1 ' + (await q.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).slice(-6).map((e) => e.innerText.replace(/\n/g, ' ')).join(' | '))));
+await t.snap('gate-stop-laptop');
