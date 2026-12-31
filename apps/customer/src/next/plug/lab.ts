@@ -87,8 +87,9 @@ export interface LabDraft {
   /** How much of the money goes into each trade, in percent. Null: it is an amount in dollars. */
   readonly part: Dec | null;
   readonly rates: LabRates | null;
-  /** What the test begins with. */
+  /** What the test begins with. `isMoneyNamed`: they said so themselves, and it isn't the usual amount. */
   readonly money: Dec;
+  readonly isMoneyNamed: boolean;
   /** The days it will be tested on. The last stretch of them stays closed for the final check. */
   readonly from: Time | null;
   readonly until: Time;
@@ -336,7 +337,7 @@ export interface LabPart {
     readonly stop?: AbortSignal;
   }): Promise<LabAnswer<LabDraft>>;
   /**
-   * Tests what somebody said yes to, on $1,000. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
+   * Tests what somebody said yes to, with the money the draft begins with. `idea`: it is a changed version of that one, so it counts as one more try of it. `nothingKept`:
    * they were told that these days hold no final check any more, and want to see them all the same. `givesUp`: the ideas that lose their final check by
    * it, after they read what that means (`LabNo.loses`). `days`: only these, so that none does (`LabNo.costsNothing`). `stop`: they took it back while
    * it waited for the past of a coin, so nothing is tested.
