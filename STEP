@@ -1,6 +1,4 @@
-await kit.field(page,'Your password').fill(password);
-const hold = page.getByRole('button',{name:/Hold to freeze/});
-await hold.hover(); await page.mouse.down(); await page.waitForTimeout(3500); await page.mouse.up();
-await page.waitForTimeout(7000);
-await t.snap('after-freeze');
-return { txt:(await page.locator('body').innerText()).slice(0,1500), press:(await kit.pressable(page)).slice(0,800) };
+globalThis.who = kit.freshTester();
+globalThis.t2 = await kit.openTester({ size: 'laptop' });
+let up; try { await kit.signUp(t2, who); up = 'signed up'; } catch (e) { up = String(e.message).slice(0,300) }
+return { whoKeys: Object.keys(who), up, t2: Object.keys(t2), txt: (await t2.page.locator('body').innerText()).slice(0,400) };
