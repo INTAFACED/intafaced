@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { Expr } from '@intafaced/strategy-lab-contract';
 import { MARKETS, bellTimes, type Bell, type MarketName } from '../../src/format/market-hours.js';
-import { ZONE_NAMES, localTime, utcOf, type ZoneName } from '../../src/format/local-time.js';
+import { localIn, ZONE_NAMES, localTime, utcOf, type ZoneName } from '../../src/format/local-time.js';
 import { draftFrom, draftOrOffers } from '../../src/intake/intake.js';
 import { draftOf } from '../../src/lab/ideas.js';
 import { Refusal } from '../../src/refusal.js';
@@ -617,6 +617,33 @@ describe('a time of day with its place', () => {
       for (const offer of offersFor(text)) expect(offer.text).not.toMatch(/price [a-z ]*\b8\b/);
     },
   );
+  it.each([
+    'buy btc tonight at 8 and sell four hours later, stop at 4%',
+    'buy btc tonight at 8, sell after 3 hours',
+    'buy btc tonight around 11 and sell after 3 hours, stop 4%',
+  ])('"tonight" before the hour is asked about too: %s', (text) => {
+    expect(() => read(text)).toThrow('the lab cannot know which hour that is');
+  });
+  it.each([
+    ['buy btc tonight at 8pm utc, sell after 3 hours, stop 4%', 'it is 20:00 UTC'],
+    ['buy btc tonight at 20:00 utc, sell after 3 hours, stop 4%', 'it is 20:00 UTC'],
+    ['buy btc tonight at 21:30, sell after 3 hours, stop 4%', 'it is 21:30 UTC'],
+    ['buy btc tonight at 8 new york time, sell after 3 hours, stop 4%', 'it is 20:00 in New York'],
+    ['buy btc tonight at 1 utc, sell after 3 hours, stop 4%', 'it is 01:00 UTC'],
+    ['buy xrp tonight at $2, stop 4%', 'price is at or below 2'],
+    ['buy btc at 9 berlin time, sell after 3 hours, stop 4%', 'it is 09:00 in Berlin (08:00 UTC in winter and 07:00 UTC in summer)'],
+    ['buy btc every monday at 9:00 berlin time, sell after 3 hours, stop 4%', 'it is Monday and it is 09:00 in Berlin'],
+    ['buy btc every monday at 8:00 london time, sell after 3 hours, stop 4%', 'it is Monday and it is 08:00 in London'],
+  ])('%s', (text, back) => expect(said(text)).toContain(back));
+  // Berlin and London change their clocks at the same moment, so one hour in one is always one hour in the other.
+  it('a place that changes its clocks is read back as itself, at every hour and on every day', () => {
+    for (const zone of ZONE_NAMES)
+      for (const weekday of [null, 1, 7])
+        for (let minute = 0; minute < 1440; minute += 30) {
+          const time = { zone, minute, weekday };
+          expect(localIn(localTime(time))).toEqual(utcOf(time).winter.minute === utcOf(time).summer.minute ? null : time);
+        }
+  });
 });
 
 describe('one kind of number never becomes another', () => {
@@ -998,6 +1025,16 @@ describe('a number is what it was said for', () => {
     const text = said(`buy sol when it drops 7% in a day, ${out}, stop 5%`);
     expect(text).toContain('first close that is 4% or more in profit');
     expect(text).not.toContain('at or above 4');
+  });
+  it.each([
+    'dump it at +4, bail at -5',
+    'bail at -5, dump it at +4',
+    'close it at +4, close it at -5',
+    'sell all at +4, unload at minus 5',
+  ])('both ends without a percent are what is won and what is lost: %s', (out) => {
+    const text = said(`buy eth when the rsi is under 30, ${out}`);
+    expect(text).toContain('first close that is 4% or more in profit');
+    expect(text).toContain('Stop: 5% from the entry');
   });
   it.each([
     ['after 2 candles below it', `Leave the long position when the closing price is below ${ema}, 2 candles in a row.`],

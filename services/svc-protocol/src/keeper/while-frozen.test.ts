@@ -1,0 +1,272 @@
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { decodeFunctionData, encodeFunctionData, keccak256, zeroAddress, type Address, type Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { loadArtifact } from '../chain/artifacts.js';
+import { keeperClient } from './look.js';
+import { protectedAccountUse } from './use.js';
+import type { SendNotes } from './sends.js';
+import { memorySendNotes } from './sends.testkit.js';
+import { freezeFromSetting, whileFrozen } from './while-frozen.js';
+
+/** The real reader asks a small server that stands in for svc-identity, and a pretend network writes down whatever arrives there. */
+const { abi } = loadArtifact('AccountKeeper');
+const [CHAIN, KEEPER, SAFE, COIN, SHOP]: [number, Address, Address, Address, Address] = [
+  84_532,
+  '0x00000000000000000000000000000000000A11cE',
+  '0x00000000000000000000000000000000000000AA',
+  '0x0000000000000000000000000000000000005dc0',
+  '0x0000000000000000000000000000000000000077',
+];
+const [ANNA, THIEF, HEIR] = ['a', 'b', 'c'].map((one) => `${one.repeat(8)}-1111-4111-8111-111111111111`) as [string, string, string];
+const key = (n: string) => privateKeyToAccount(`0x${n.repeat(64)}`);
+const [main, daily, thiefs] = [key('1'), key('2'), key('3')];
+
+let frozen: Set<string>;
+let how: 'answers' | 'fails' | 'hangs' | 'somebody else' | 'nonsense';
+let log: string[];
+let sends: SendNotes;
+let known: boolean;
+let limits: { perDay: bigint; perPayee: bigint; cap: bigint } | null;
+let identity: Server;
+let url: string;
+beforeAll(async () => {
+  identity = createServer((req, res) => {
+    const userId = decodeURIComponent(String(req.url).split('/').at(-1) ?? '');
+    log.push(`asked ${userId}`);
+    if (how === 'hangs') return;
+    const said = { userId: how === 'somebody else' ? HEIR : userId, frozen: frozen.has(userId), since: null };
+    res.writeHead(how === 'fails' ? 503 : 200, { 'content-type': 'application/json' });
+    res.end(how === 'nonsense' ? '{"frozen":"no"}' : JSON.stringify(said));
+  });
+  await new Promise<void>((done) => identity.listen(0, '127.0.0.1', done));
+  url = `http://127.0.0.1:${(identity.address() as AddressInfo).port}`;
+});
+afterAll(() => {
+  identity.closeAllConnections();
+  identity.close();
+});
+beforeEach(() => {
+  sends = memorySendNotes();
+  [frozen, how, log, known, limits] = [new Set(), 'answers', [], false, { perDay: 100n, perPayee: 60n, cap: 60n }];
+});
+
+const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
+  readContract: async ({ functionName }: { functionName: string }) => {
+    if (functionName === 'accountOf') return { owner: main.address };
+    if (!limits) throw new Error('the node is away');
+    return functionName === 'limitOf' ? [limits.perDay, limits.perPayee] : [limits.cap, false];
+  },
+  call: async () => ({}),
+  estimateGas: async () => 100n,
+  estimateFeesPerGas: async () => ({ maxFeePerGas: 3n, maxPriorityFeePerGas: 1n }),
+  getTransactionCount: async () => 0,
+  getBlockNumber: async () => 9n,
+  getTransactionReceipt: async () => ({}),
+  getBalance: async () => 9n,
+  getTransaction: async () => {
+    if (!known) throw new Error('not found');
+    return {};
+  },
+  sendRawTransaction: async ({ serializedTransaction }: { serializedTransaction: Hex }) => {
+    log.push('to the network');
+    return keccak256(serializedTransaction);
+  },
+});
+const use = () =>
+  protectedAccountUse({
+    places: async () => [
+      {
+        state: 'ready',
+        chainId: CHAIN,
+        keeper: KEEPER,
+        waits: { slow: 60, recovery: 90, appeal: 70, overrule: 150, silence: 120, notice: 100 },
+        dollars: [],
+      },
+    ],
+    open: () => client,
+    since: async () => null,
+    vouches: { add: async () => false, of: async () => [], asking: async () => [] },
+    whileFrozen: whileFrozen({
+      freeze: freezeFromSetting({ needed: true, url, secret: 'a-secret-of-this-test-and-of-nothing-else' }),
+      // Anna's everyday wallet is one we made with her, and she showed her main key at her account. The thief has a wallet of their own.
+      peopleOf: async ({ signer, account }) => [
+        ...(signer === daily.address ? [ANNA] : []),
+        ...(signer === thiefs.address ? [THIEF] : []),
+        ...(account?.owner === main.address ? [ANNA] : []),
+      ],
+    }),
+    sends,
+  });
+
+const start = { daily: zeroAddress, heir: zeroAddress, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [], limits: [] };
+const call = (functionName: string, ...args: unknown[]): Hex => encodeFunctionData({ abi, functionName, args });
+/** What takes money out or loosens something, and what doesn't. Together they are everything the contract lets anybody do. */
+const OUT: Readonly<Record<string, Hex>> = {
+  'pays back': call('pay', SAFE, COIN, SHOP, 1n),
+  'asks for a payment, and carries it out after the wait': call('paySlowly', SAFE, COIN, SHOP, 1n),
+  'raises the limit a day': call('setLimit', SAFE, COIN, { perDay: 101n, perPayee: 60n }),
+  'raises the limit for each address, and lowers the day': call('setLimit', SAFE, COIN, { perDay: 99n, perPayee: 61n }),
+  'raises the limit for one address': call('setCap', SAFE, COIN, SHOP, 61n),
+  'names an everyday wallet': call('setDaily', SAFE, SHOP),
+  'names other friends': call('setGuardians', SAFE, [], 0, 0),
+  'names an heir': call('setHeir', SAFE, SHOP, 120),
+  'names another main key': call('setOwner', SAFE, SHOP),
+  'takes it over with that key': call('accept', SAFE),
+  'ends the protection': call('leave', SAFE, SHOP),
+};
+const GOES: Readonly<Record<string, Hex>> = {
+  'stops what waits': call('stop', SAFE, 0n, [], []),
+  'switches the everyday wallet off': call('setDaily', SAFE, zeroAddress),
+  'lowers the limit': call('setLimit', SAFE, COIN, { perDay: 99n, perPayee: 60n }),
+  'lowers the limit for one address': call('setCap', SAFE, COIN, SHOP, 59n),
+  'hands in what friends signed': call('recover', SAFE, SHOP, false, 0n, [], []),
+  'takes it with the new key, or as the heir': call('take', SAFE, start),
+  'asks for it as the heir': call('inherit', SAFE),
+  'shows that they are there': call('alive', SAFE),
+  'makes one': call('make', start, 1n),
+};
+
+const signed = (data: Hex, by = main) =>
+  by.signTransaction({ type: 'eip1559', chainId: CHAIN, to: KEEPER, data, nonce: 0, gas: 900_000n, maxFeePerGas: 2n });
+async function handIn(data: Hex, { by = main, person = ANNA } = {}): Promise<string> {
+  return use()
+    .send(person, { chainId: CHAIN, signed: await signed(data, by) })
+    .then(
+      () => 'went',
+      (err: Error) => err.message.split(':')[0]!.replace('protocol.protected_account_', ''),
+    );
+}
+const arrived = () => log.filter((one) => one === 'to the network').length;
+
+describe('while somebody has frozen their account', () => {
+  it('knows for every single thing the contract does whether it stays here', () => {
+    const does = abi.flatMap((one) =>
+      one.type === 'function' && one.stateMutability !== 'view' && one.stateMutability !== 'pure' ? [one.name] : [],
+    );
+    const names = new Set([...Object.values(OUT), ...Object.values(GOES)].map((data) => decodeFunctionData({ abi, data }).functionName));
+    expect([...names].toSorted()).toEqual([...new Set(does)].toSorted());
+  });
+
+  // Catches: somebody who pressed "Freeze everything" and loses the day's limit all the same, or their protection.
+  it.each(Object.entries(OUT))('stays here what %s', async (_, data) => {
+    expect(await handIn(data)).toBe('went');
+    frozen.add(ANNA);
+    expect(await handIn(data)).toBe('frozen');
+    expect(arrived()).toBe(1);
+  });
+
+  // Catches: somebody who froze everything because of a thief and can't stop the thief, or can't come back.
+  it.each(Object.entries(GOES))('goes at once what %s, also while nobody can say', async (_, data) => {
+    frozen.add(ANNA);
+    expect(await handIn(data)).toBe('went');
+    how = 'fails';
+    expect(await handIn(data)).toBe('went');
+    expect(arrived()).toBe(2);
+  });
+
+  it('keeps back a limit that nobody can compare, and a call this build doesn’t know', async () => {
+    const lower = GOES['lowers the limit']!;
+    limits = null;
+    expect([await handIn(lower), await handIn('0xdeadbeef')]).toEqual(['went', 'went']);
+    frozen.add(ANNA);
+    expect([await handIn(lower), await handIn('0xdeadbeef')]).toEqual(['frozen', 'frozen']);
+  });
+
+  // Catches: the stolen everyday key, handed in from the thief's own account, that isn't frozen.
+  it('asks whose wallet signed it, and not only who hands it in', async () => {
+    const data = OUT['pays back']!;
+    const steals = { by: daily, person: THIEF };
+    expect(await handIn(data, steals)).toBe('went');
+    frozen.add(ANNA);
+    expect(await handIn(data, steals)).toBe('frozen');
+    // A key we know from nowhere, at an account whose owner we know.
+    expect(await handIn(data, { by: key('4'), person: THIEF })).toBe('frozen');
+    expect(arrived()).toBe(1);
+  });
+
+  // Catches: a thief who freezes an account of their own, and with that holds up the owner.
+  it('isn’t held up by a freeze of somebody whom the account doesn’t belong to', async () => {
+    frozen.add(THIEF);
+    expect(await handIn(OUT['pays back']!)).toBe('went');
+    expect(await handIn(OUT['pays back']!, { by: thiefs, person: THIEF })).toBe('frozen');
+  });
+});
+
+describe('when nobody can say whether an account is frozen', () => {
+  // Catches: a payment that goes out because the answer was missing, late, or about another person.
+  it.each(['fails', 'hangs', 'somebody else', 'nonsense'] as const)('hands nothing in while svc-identity %s', async (now) => {
+    const data = OUT['pays back']!;
+    expect(await handIn(data)).toBe('went');
+    how = now;
+    const began = Date.now();
+    expect(await handIn(data)).toBe('freeze_unread');
+    expect(Date.now() - began).toBeLessThan(4_000);
+    expect(arrived()).toBe(1);
+    how = 'answers';
+    expect(await handIn(data)).toBe('went');
+  });
+
+  it('doesn’t start with protected accounts and nobody to ask, and starts without them', async () => {
+    const without = { url: undefined, secret: undefined };
+    expect(() => freezeFromSetting({ needed: true, ...without })).toThrow('protocol.identity_unset');
+    await expect(freezeFromSetting({ needed: false, ...without }).frozen(ANNA)).rejects.toThrow();
+  });
+});
+
+describe('a freeze at any moment', () => {
+  const data = OUT['pays back']!;
+  const look = (person = ANNA, by = main) => use().check(person, { chainId: CHAIN, from: by.address, data });
+
+  // Catches: an answer from the review that still counts when it is handed in.
+  it('counts between the review and the hand-in, and after the thaw nothing goes by itself', async () => {
+    expect(await look()).toMatchObject({ is: 'good' });
+    const raw = await signed(data);
+    frozen.add(ANNA);
+    const again = use();
+    await expect(again.send(ANNA, { chainId: CHAIN, signed: raw })).rejects.toThrow('protected_account_frozen');
+    frozen.clear();
+    // Whatever would begin by itself has had its turns by then.
+    for (let n = 0; n < 100; n += 1) await new Promise((done) => setImmediate(done));
+    expect(arrived()).toBe(0);
+    // Only once they do it again themselves.
+    await again.send(ANNA, { chainId: CHAIN, signed: raw });
+    expect(arrived()).toBe(1);
+  });
+
+  // Catches: something that was never handed in, counted as one that can still go through, so that they can't do it after the thaw.
+  it('leaves no trace of what it held back', async () => {
+    frozen.add(ANNA);
+    expect(await handIn(data)).toBe('frozen');
+    expect(await sends.from({ chainId: CHAIN, signer: main.address }, 0)).toEqual([]);
+    frozen.clear();
+    expect(await handIn(data)).toBe('went');
+    expect(await sends.from({ chainId: CHAIN, signer: main.address }, 0)).toHaveLength(1);
+    // Once it went, a freeze takes nothing away from that.
+    frozen.add(ANNA);
+    expect(await handIn(data)).toBe('frozen');
+    expect(await sends.from({ chainId: CHAIN, signer: main.address }, 0)).toHaveLength(1);
+  });
+
+  it('is asked right before it goes out, each time anew, and changes nothing about what is out already', async () => {
+    await handIn(data);
+    await handIn(data);
+    expect(log).toEqual([`asked ${ANNA}`, 'to the network', `asked ${ANNA}`, 'to the network']);
+    frozen.add(ANNA);
+    known = true;
+    expect(await handIn(data)).toBe('went');
+    expect(arrived()).toBe(2);
+  });
+
+  it('is said at the look too, to the person themselves and to nobody else', async () => {
+    frozen.add(ANNA);
+    expect(await look()).toEqual({ is: 'refused', why: 'frozen' });
+    how = 'fails';
+    expect(await look()).toEqual({ is: 'refused', why: 'freeze unread' });
+    how = 'answers';
+    // Anybody can look with any address, so nobody learns here that Anna's account is frozen.
+    expect(await look(THIEF, daily)).toMatchObject({ is: 'good' });
+    expect(await use().check(ANNA, { chainId: CHAIN, from: main.address, data: GOES['stops what waits']! })).toMatchObject({ is: 'good' });
+  });
+});

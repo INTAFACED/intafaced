@@ -3,6 +3,7 @@
  * service's own, so a screen shows what was answered and works nothing out. Every act can be pressed twice: it is still done once.
  */
 import type {
+  Ahead,
   Back,
   Came,
   Chat,

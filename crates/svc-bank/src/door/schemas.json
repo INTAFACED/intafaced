@@ -4299,6 +4299,25 @@
     {
       "t": "optional",
       "in": 487
+    },
+    {
+      "t": "array",
+      "el": 7,
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["at", 516]],
+      "catchall": "strict"
     }
   ],
   "inputs": {
@@ -4410,6 +4429,7 @@
     "bankPay.cancel": 482,
     "bankPay.quote": 500,
     "bankPay.save": 501,
-    "bankPay.schedule": 502
+    "bankPay.schedule": 502,
+    "partnerPast": 517
   }
 }

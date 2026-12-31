@@ -41,6 +41,8 @@ import { KEEPS, lineOf, readFor } from './copied.ts';
 import { deeds, room, topics } from './deeds.ts';
 import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
+import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
+import { ordinary } from './ordinary.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
@@ -701,8 +703,11 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
 function lineRow(s: Seen, text: string, names: Shelf): Row | null {
+  // A stop that follows and an alert on an indicator have a row of their own.
+  if ((trails(text) && !newWithTrail(text)) || asksWatch(text)) return null;
+  const ownWords = ordinary(text, (w) => names.calls.has(w) || names.said.has(w));
   // A question beyond the vocabulary can still be an old price lookup, but never a trade.
-  if (questionsOn(s.plug) && soundsLikeQuestion(text)) return null;
+  if (questionsOn(s.plug) && soundsLikeQuestion(text) && !ownWords) return null;
   const [first = '', ...more] = text.trim().split(/\s+/),
     own = s.mine.word(first),
     asked = own ? text : wants(names, text);
@@ -718,7 +723,7 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     word = own.word;
     missed = f.missing;
     ghost = f.ghost;
-  } else if (!spoken && !soundsLikeATrade(asked)) return null;
+  } else if (!spoken && !ownWords && !soundsLikeATrade(asked)) return null;
   if (missed) {
     const said: Said = {
       draft: null,
@@ -740,7 +745,32 @@ function lineRow(s: Seen, text: string, names: Shelf): Row | null {
     const k = plain(t).replaceAll(' ', '');
     return names.own.has(k) || names.said.has(k);
   });
-  const readLine = (l: string): Said => readHere(s, l, alts);
+  const readLine = (l: string): Said => {
+    const follows = newWithTrail(l);
+    if (!follows) return readHere(s, l, alts);
+    const { away, stem } = follows,
+      base = readHere(s, follows.line, alts),
+      no = (words: string, next: readonly string[]): Said => ({
+        draft: null,
+        parts: base.parts,
+        problems: [{ field: 'stop', words, weight: 'stops' }],
+        next: [...next],
+      });
+    // Never a plain stop in its place without a word: it is offered, and the person takes it.
+    if (val(s.plug.trails?.read() ?? { is: 'unknown', why: '' }) !== true)
+      return no('The exchange here can’t hold a stop that follows the price.', away ? [follows.line] : []);
+    if (!away)
+      return no(
+        'How many percent behind the price?',
+        ['1', '2', '5'].map((x) => `${stem} trailing stop ${x}%`),
+      );
+    if (base.draft && base.draft.do !== 'open') return no('A stop that follows the price stands on an open trade.', []);
+    return {
+      ...base,
+      draft: base.draft && { ...base.draft, trail: { by: 'percent', away } },
+      next: base.next.map((n) => n.replace(`stop ${away}%`, `trailing stop ${away}%`)),
+    };
+  };
   let said = readLine(line);
   // Who says "buy" outside the desk wants to have it. Long and short stay words for futures. The reader asks which of the two is meant and
   // offers a line for each, with the market's own id in it: the coin's is taken, and what it goes on with stays in the words that were typed.

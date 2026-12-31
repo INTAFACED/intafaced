@@ -540,7 +540,7 @@ export function MoneyRoom(): JSX.Element {
           (byName && p.where === 'wallet' ? byName.stuck : p.stuck)
             .filter((x) => x.why !== 'check' && cmp(x.amount, '0.01') >= 0)
             .map((x) => {
-              const name = heldName(p, x.why);
+              const name = heldName(p, x);
               return { id: `${p.where}-${x.why}-${x.words}`, amount: x.amount, words: name ? lower(name) : HELD_IN[p.where] };
             }),
         ),

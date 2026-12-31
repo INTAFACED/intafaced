@@ -104,6 +104,27 @@ describe('what can be paid with now', () => {
     expect(billsOf(plan)).toEqual({ amount: '900.5', many: 1, name: 'TEST reserved', due: Date.UTC(2027, 0, 1) });
     expect(billsOf(known(partial<PaydayPlan>({ bills: [bill('waiting', '70')] })))).toBeNull();
     expect(billsOf({ is: 'loading' })).toBeNull();
+    // The bank's own pots know every bill, also one the plan still calls something else (31 Dec 2026: $800 for the rent, and Pay said nothing of it).
+    const pots = (many: number) => [
+      place('spending', '100', {
+        value: '900',
+        stuck: [
+          {
+            why: 'bills',
+            words: '',
+            amount: '800',
+            until: null,
+            bill: { name: 'Rent', due: 5 },
+            ...(many > 1
+              ? { parts: Array.from({ length: many }, (_, i) => ({ id: `${i}`, words: '', market: null, amount: '1', free: null })) }
+              : {}),
+          },
+        ],
+      }),
+    ];
+    expect(billsOf({ is: 'loading' }, pots(1))).toEqual({ amount: '800', many: 1, name: 'Rent', due: 5 });
+    expect(billsOf(plan, pots(3))).toMatchObject({ amount: '800', many: 3 });
+    expect(billsOf(plan, [place('spending', '100')])).toMatchObject({ amount: '900.5' });
     const places = [place('spending', '100')];
     expect(pocketsOf({ places, holdings: [] }, NO_PAY, billsOf(plan))).toMatchObject({ now: '100', bills: { amount: '900.5' } });
   });

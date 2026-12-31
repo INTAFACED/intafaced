@@ -36,6 +36,7 @@ const holding = (more: Partial<Holding> = {}): Holding => ({
 });
 const on: Overview = {
   asOf: { block: '1200', at: T0 },
+  wallet: true,
   coin: 'USDC',
   network: 'Base Sepolia',
   dollars: { chainId: 84532, token: `0x${'d0'.repeat(20)}` },
@@ -49,6 +50,7 @@ const on: Overview = {
   rate: { percent: '3.3', paidBy: 'practice', poolHas: '100802.18', poolLent: '66529.43' },
   next: null,
   walletOff: false,
+  held: null,
   offers: { from: null, keep: '200', most: '10000', leastMove: '10' },
   moves: [move(60, 'done')],
   practiceDay: 'calm',
@@ -74,6 +76,8 @@ export const overviews = {
   /** A loan was lost, and everybody in the pool carries a part of it. */
   loss: { ...on, savings: holding({ worth: '775.32', canLeaveNow: '775.32', earned: '-24.68', lostAt: at(-5) }) },
   mustSign: { ...on, state: 'must_sign' },
+  /** They froze their account: nothing moves by itself. */
+  frozen: { ...on, free: '450', held: 'frozen' },
   stopping: {
     ...on,
     state: 'stopping',
@@ -84,6 +88,8 @@ export const overviews = {
   },
   /** The network can't be seen. No sum is said, and none is nothing. */
   unseen: { ...on, asOf: null, free: null, savings: null, rate: null },
+  /** Their wallet is one of another app, and savings only belong to one of ours. */
+  noWallet: { ...on, asOf: null, wallet: false, state: 'off', plan: null, free: null, savings: null, rate: null, moves: [] },
 } as const satisfies Readonly<Record<string, Overview>>;
 
 const out = (state: Move['state'], more: Partial<Move> = {}) => move(7, state, { way: 'out', because: 'payment', amount: '500', ...more });

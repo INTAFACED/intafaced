@@ -64,6 +64,8 @@ export interface Own {
   readonly loans: string | null;
   /** The same dollars back every market, also those of another list. False: such a market says itself what backs it. */
   readonly onePot: boolean;
+  /** The exchange takes targets for a part, and a stop stays on the rest when one of them is hit. */
+  readonly partTargets?: boolean;
   /** Markets that take no new position now. */
   readonly full: readonly MarketId[] | null;
   /** Orders the exchange works off piece by piece. */
@@ -216,7 +218,14 @@ function accountOf(own: Own, coins: ReadonlyMap<MarketId, string>): PublicAccoun
       positions: positions.filter((one) => listOf(one.coin) === list),
     })),
     // A stop that hangs on a target is known by its time. Where one of them has none they all get the same: then it counts as hanging.
-    orders: orders.map((one) => orderOf(one, coin(one.symbol), undated.has(one.symbol) ? 0 : (own.placedAt.get(idOf(one)) ?? 0))),
+    // On an exchange with targets for a part it hangs on none, so it gets a time of its own.
+    orders: orders.map((one) =>
+      orderOf(
+        one,
+        coin(one.symbol),
+        own.partTargets && one.trigger?.role === 'stop_loss' ? own.now : undated.has(one.symbol) ? 0 : (own.placedAt.get(idOf(one)) ?? 0),
+      ),
+    ),
     slicedOrders: (own.sliced ?? []).map(({ id, market, closesOnly }) => ({ id, coin: coin(market), closesOnly })),
     dollarsAtMs: own.dollars?.at ?? null,
     terms,

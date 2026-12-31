@@ -133,6 +133,34 @@ it('says at the account that nobody watches it yet, and only while that is so', 
   expect(warn).toHaveBeenCalledWith('0xacc');
   expect(document.body.textContent).toContain('Our service is away.');
 });
+// Catches: somebody who froze everything and believes that nobody can reach this money any more, or that they can't stop a thief themselves.
+it('says what a freeze does here and what it can’t, and only while everything is frozen', async () => {
+  const page = async (standing: string): Promise<string> => {
+    const plug = partial<Plug>({
+      person: partial<Plug['person'] & object>({ standing: is({ is: standing }) as never }),
+      protected: partial<Protected>({
+        here: is(true),
+        offer: is(partial<Offer>({ waits })),
+        key: is(null),
+        mine: is([]),
+        accounts: some(account()),
+      }),
+    });
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <KeptSheet act={{ do: 'kept money' }} go={vi.fn()} />
+        </HouseIs.Provider>,
+      ),
+    );
+    return document.body.textContent ?? '';
+  };
+  expect(await page('open')).not.toContain('froze');
+  const said = await page('frozen');
+  expect(said).toContain('our app takes nothing out of your protected money and loosens nothing');
+  expect(said).toContain('You can still stop something, switch the everyday wallet off');
+  expect(said).toContain('without our app isn’t stopped by this');
+});
 const CLOSED = 'While it is closed nothing reaches you yet';
 // Catches: somebody who protects their money, or whose friend does, and counts on a warning that reaches a closed app (31 Dec 2026).
 it('says how far a warning reaches, wherever somebody would count on one', async () => {
@@ -896,6 +924,30 @@ describe('several accounts', () => {
     await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes('do it now'))!.click());
     const said = document.querySelector('.k-order .k-what')?.textContent;
     for (const word of words) expect(said).toContain(word);
+  });
+  // Catches: somebody whose payment gives way to their stop, and who never hears of it.
+  it.each([true, undefined])('says before a stop whether it takes the place of something they confirmed: %s', async (instead) => {
+    const review = vi.fn(async (order: ProtectedOrder) =>
+        partial<ProtectedReviewed>({
+          order,
+          signs: 'main key',
+          fee: { asset: 'ETH', amount: '0.1' },
+          gift: null,
+          means: null,
+          waits: null,
+          ...(instead ? { instead } : {}),
+        }),
+      ),
+      deed = { what: 'pay' as const, asset: 'USDC', amount: '7', to: friends[0]! };
+    await show(
+      { accounts: all({ key: 'main', now: 5, waiting: [{ id: '0x1', deed, from: 9, until: 99 }] }), review },
+      'kept money',
+      vi.fn(),
+      hers,
+    );
+    await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Stop it')!.click());
+    expect(document.querySelector('.k-order .k-what')).not.toBeNull();
+    expect(document.body.textContent.includes('This takes its place, so that one won’t go.')).toBe(instead === true);
   });
   // Catches: "it counts after the wait" beside a limit that counts by now.
   it('says that something was asked for only while it waits', async () => {

@@ -808,6 +808,7 @@ export const appRouter = createTradeRouter(
   strategyDoor,
   new SqlTradeNotesStore(sql),
   new FreezeLeft({ doors: userVenueDoors, signed: userVenueStore, store: new SqlFreezeLeftStore(sql), now: () => new Date() }),
+  protectionEngineMs > 0 && venueProtections ? venueAlgo : null,
 );
 export type AppRouter = typeof appRouter;
 const edgeContext = createEdgeContext({

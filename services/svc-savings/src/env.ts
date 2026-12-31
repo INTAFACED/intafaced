@@ -60,6 +60,8 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PROTOCOL_URL: blankable(z.string().url().optional()),
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT savings.money_unset */
     SAVINGS_MONEY_URL: blankable(z.string().url().optional()),
+    /** Whether somebody froze their account: svc-identity. NO DEFAULT savings.identity_unset */
+    IDENTITY_URL: blankable(z.string().url().optional()),
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
@@ -103,6 +105,8 @@ export function readSettings() {
   // The same dollar must never be in a payment and on its way into savings, so there is no way to do without it.
   if (url === undefined || secret === undefined)
     throw new Error('savings.money_unset: SAVINGS_MONEY_URL and INTERNAL_SERVICE_SECRET say where payments from the wallet are promised');
+  // Money that goes on moving for somebody who froze their account would be the one thing they were told doesn't happen.
+  if (env.IDENTITY_URL === undefined) throw new Error('savings.identity_unset: IDENTITY_URL says whether somebody froze their account');
   if (!practice && env.SAVINGS_RUNNER_KEY_FILE === undefined)
     throw new Error('savings.runner_unset: SAVINGS_RUNNER_KEY_FILE names who moves what people signed');
   // People sign for one runner, so in practice it has to be the same one after each start. Nobody has to keep a key for it: it follows from a secret
@@ -112,6 +116,7 @@ export function readSettings() {
     env,
     trust: edgeTrustFromEnv(env),
     money: { url, secret },
+    identity: { url: env.IDENTITY_URL, secret },
     network: { node, chainId, name, token: lowerHex(token), explorer: env.SAVINGS_EXPLORER ?? null },
     pool: env.SAVINGS_POOL === undefined ? null : lowerHex(env.SAVINGS_POOL),
     runnerKey: env.SAVINGS_RUNNER_KEY_FILE === undefined ? practiceKey('runner') : keyFrom(env.SAVINGS_RUNNER_KEY_FILE),
