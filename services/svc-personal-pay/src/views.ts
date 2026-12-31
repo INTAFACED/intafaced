@@ -52,8 +52,12 @@ const waiting = (row: Tried, app: App): Payment['waitsFor'] =>
 /** The network's clock may be a few blocks further than we know: this long before its time nobody can be about to send it. */
 const SOON_SECONDS = 60n;
 
-/** `frozen`: whoever pays has frozen their account now. What is still to come says so before its time, and what is due once it was held back. */
-export function paymentOf(app: App, p: PaymentView, me: string, frozen = false): Payment {
+interface Reader {
+  readonly me: string;
+  /** They have frozen their account now. What is still to come says so before its time, and what is due once it was held back. */
+  readonly frozen?: boolean;
+}
+export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Reader): Payment {
   const state = stateOf(app, p);
   const [pays, asked] = [p.from_user === me, p.kind === 'ask' || p.kind === 'share'];
   const nextAt = nextReminder(p);
@@ -110,7 +114,7 @@ export function billOf(app: App, bill: BillRow, shares: readonly PaymentView[]):
     own: toAmount(BigInt(bill.own)),
     collected: got(shares.filter((p) => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid'))),
     collectedFinal: got(shares.filter((p) => p.outcome === 'paid')),
-    shares: shares.map((p) => paymentOf(app, p, bill.owner)),
+    shares: shares.map((p) => paymentOf(app, p, { me: bill.owner })),
     createdAt: bill.created_at.toISOString(),
   };
 }
@@ -125,7 +129,11 @@ export interface RepeatRow {
   readonly stop_asked_at: Date | null;
   readonly created_at: Date;
 }
-export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView[], frozen = false): Repeat {
+interface Times {
+  readonly rows: readonly PaymentView[];
+  readonly frozen?: boolean;
+}
+export function repeatOf(app: App, repeat: RepeatRow, { rows, frozen = false }: Times): Repeat {
   const payments = [...rows].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
@@ -156,7 +164,7 @@ export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView
     payments: payments.map((p) => ({
       time: p.place ?? 0,
       startsAt: iso(p.valid_after + 1n),
-      payment: paymentOf(app, p, repeat.owner, frozen),
+      payment: paymentOf(app, p, { me: repeat.owner, frozen }),
     })),
     can: state === 'to_sign' ? ['sign'] : state === 'active' ? ['stop'] : [],
     createdAt: repeat.created_at.toISOString(),
@@ -284,7 +292,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
     bills.length === 0 ? [] : paymentsWhere(sql, sql`p.bill_id IN ${sql(bills.map((b) => b.id))}`, 1_000),
     repeats.length === 0 ? [] : paymentsWhere(sql, sql`p.repeat_id IN ${sql(repeats.map((r) => r.id))}`, 600),
   ]);
-  const view = (rows: readonly PaymentView[]) => rows.map((p) => paymentOf(app, p, me, frozen));
+  const view = (rows: readonly PaymentView[]) => rows.map((p) => paymentOf(app, p, { me, frozen }));
   const asks = (p: PaymentView) => p.kind === 'ask' || p.kind === 'share';
   /** Asked for, and neither signed nor paid. */
   const open = (p: PaymentView) => asks(p) && p.signature === null && p.seen === null;
@@ -313,14 +321,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
         shares.filter((p) => p.bill_id === b.id),
       ),
     ),
-    repeats: repeats.map((r) =>
-      repeatOf(
-        app,
-        r,
-        times.filter((p) => p.repeat_id === r.id),
-        frozen,
-      ),
-    ),
+    repeats: repeats.map((r) => repeatOf(app, r, { rows: times.filter((p) => p.repeat_id === r.id), frozen })),
     links: links.map((l) => linkOf(app, l, me)).filter((l) => l.from.me || l.collectedBy !== null),
     held: toAmount(held),
     free: free === null ? null : toAmount(free),

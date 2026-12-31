@@ -132,7 +132,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
   return linkOf(app, await byCode(app, code), who.id);
 }
 
-/** Also while it is on its way in: whether it got there or not, it comes back and stays. */
+/** Also while it is on its way in: whether it got there or not, it comes back and stays. And while a freeze keeps it from whoever signed for it. */
 const canGoBack = (row: LinkRow): void => {
   if (
     row.outcome !== null ||
@@ -161,7 +161,8 @@ export async function takeBack(app: App, who: Who, { code, signatures }: { code:
     canGoBack(row);
     const [back, cancel] = await Promise.all(wordsBack(app, row).map((words) => theOne(row.from_wallet, words, signatures)));
     const [done] = await app.sql`
-      UPDATE links SET back_signature = ${back ?? null}, cancel_signature = ${cancel ?? null}, sent_at = NULL, problem = nullif(problem, ${FROZEN})
+      UPDATE links SET back_signature = ${back ?? null}, cancel_signature = ${cancel ?? null}, sent_at = NULL, problem = nullif(problem, ${FROZEN}),
+        collect_to = NULL, collect_signature = NULL
       WHERE id = ${row.id} AND (collect_signature IS NULL OR (problem = ${FROZEN} AND sent_tx IS NULL)) AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
     if (!done && (await byCode(app, code)).back_signature === null) throw notOpen('Somebody collected it at this very moment.');
   }

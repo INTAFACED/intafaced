@@ -280,6 +280,8 @@ export class Watch {
     const { app } = this;
     const { client, at } = app.network;
     await still();
+    // Asked here too, before the network is: of what it has already it says that it can't be sent, and that isn't why this one stays.
+    if (!(await may())) return;
     try {
       const [gas, fees, nonce] = await Promise.all([
         client.estimateGas({ account: relayer.address, ...call }),

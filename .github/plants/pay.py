@@ -3,7 +3,9 @@ R=os.getcwd()+'/services/svc-personal-pay/'
 P='src/promises.ts';W='src/watch.ts';N='src/network.ts';V='src/views.ts';L='src/leave.ts';Y='src/payments.ts';K='src/links.ts';S='src/server.ts';U='src/purse.ts';M='drizzle/20261231160000_personal_pay_needs_a_yes.sql'
 F='src/freeze.ts'
 X=[('control',F,'','','freeze'),('control',F,'','','freeze'),
-('nobody asks before it goes',W,'if (!(await may())) return;','','freeze'),
+('back with both signatures',K,'collect_to = NULL, collect_signature = NULL','collect_to = collect_to','freeze'),
+('nobody asks before it goes',W,'if (!(await may())) return;\n      if (!(await write','if (!(await write','freeze'),
+('only asked at the end',W,'if (!(await may())) return;\n    try','try','freeze'),
 ('no answer counts as not frozen',F,'return UNASKED;','return null;','freeze'),
 ('signing doesn’t ask',Y,"  await awake(app, who.id);\n  await app.promises",'  await app.promises','freeze'),
 ('a stop waits for the answer',W,'stops !== null || mayLeave(','mayLeave(','freeze'),

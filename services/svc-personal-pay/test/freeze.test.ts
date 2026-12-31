@@ -124,11 +124,12 @@ it('what was signed before waits, goes once when they are back, and never after 
   expect(await at(4)).toMatchObject({ waitsFor: null });
 });
 
-// Catches: a yes from the moment of signing that still counts when it goes out.
-it('frozen while it is being signed: it is kept, and it isn’t sent', async () => {
-  const [eve, fay] = [await w.person('eve', { dollars: 20 }), await w.person('fay')];
-  const pay = await words(eve, 'fay', '5');
-  w.freezeAsked = (id) => void (id === eve.id && w.frozen.add(id));
+// Catches: a yes from the moment of signing, or from a moment before it goes, that still counts when it goes out.
+it.each([1, 2])('frozen while it is being signed or made ready (after answer %i): it is kept, and it isn’t sent', async (after) => {
+  const [eve, fay] = [await w.person(`eve_${after}`, { dollars: 20 }), await w.person(`fay_${after}`)];
+  const pay = await words(eve, `fay_${after}`, '5');
+  let asked = 0;
+  w.freezeAsked = (id) => void (id === eve.id && ++asked === after && w.frozen.add(id));
   await w.ok(eve, call.PAYMENT_SIGN, pay);
   expect(await paused(pay.id, eve)).toMatchObject({ state: 'sending', final: false });
   expect(await w.ok(eve, call.OUTCOME_READ, { at: pay.at })).toMatchObject({ answer: 'not_certain_yet' });
@@ -136,7 +137,7 @@ it('frozen while it is being signed: it is kept, and it isn’t sent', async () 
   expect(await got(eve, fay)).toEqual([]);
   // Whoever is to get it isn't told anything of it.
   expect((await w.ok(fay, call.OVERVIEW_READ)).received).toEqual([]);
-  [w.freezeAsked] = [null];
+  w.freezeAsked = null;
   w.frozen.clear();
   await until('it to arrive', () => got(eve, fay), { good: (all) => all.length === 1 });
   await both();
@@ -149,8 +150,8 @@ it('what went out a moment before says that it can’t be called back', async ()
   const pay = await words(gil, 'hal', '5');
   await w.chain.automine(false);
   let asked = 0;
-  // The first question is for signing. The second is the last before it goes, and they freeze it right after that answer.
-  w.freezeAsked = (id) => void (id === gil.id && ++asked === 2 && w.frozen.add(id));
+  // The first question is for signing, the second before it is made ready. The third is the last before it goes, and they freeze it after that answer.
+  w.freezeAsked = (id) => void (id === gil.id && ++asked === 3 && w.frozen.add(id));
   await w.ok(gil, call.PAYMENT_SIGN, pay);
   const said = await until('it to say so', () => w.payment(gil, pay.id), { good: (p) => p.waitsFor !== null });
   expect(said).toMatchObject({ state: 'sending', waitsFor: 'left_before_freeze', can: ['stop'] });
