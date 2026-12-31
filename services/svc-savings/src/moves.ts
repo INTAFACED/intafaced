@@ -116,7 +116,8 @@ export async function hold(app: App, move: MoveRow, held: Held): Promise<void> {
   });
   if (row?.over != null) await letGo(app, move);
 }
-const waitsAnew = (db: Db, userId: string) => db`UPDATE people SET over_since = NULL, held_at = now() WHERE user_id = ${userId}`;
+/** Held just now: whatever lies above their level waits as if it had come after that. */
+export const waitsAnew = (db: Db, userId: string) => db`UPDATE people SET over_since = NULL, held_at = now() WHERE user_id = ${userId}`;
 /** At our start: nobody gets a yes for a dollar before what we had promised is known there too. */
 export async function carry(app: App): Promise<void> {
   if (app.carried) return;

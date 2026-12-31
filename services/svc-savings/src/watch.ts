@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { count, countedTo } from './book.js';
 import { movesWhere, planOf, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { heldFor } from './held.js';
-import { carry, hold, letGo, level, promise } from './moves.js';
+import { carry, hold, letGo, level, promise, waitsAnew } from './moves.js';
 import type { Head } from './network.js';
 import type { Practice } from './practice.js';
 import { inTurn, type Sender, type Still } from './sender.js';
@@ -204,7 +204,7 @@ export class Watch {
         (await network.mayTake(plan.wallet, at));
       if (await holds(newest)) {
         if (await holds(final)) await sql`UPDATE plans SET allow_sent_at = 'infinity' WHERE id = ${plan.id}`;
-      } else if ((await heldFor(app, plan.user_id)) === null)
+      } else if (await this.isOpen(plan.user_id))
         await runner.submit(
           {
             to: network.savings,
@@ -220,7 +220,7 @@ export class Watch {
             still,
             write: async () => (await sql`UPDATE plans SET allow_sent_at = now() WHERE id = ${plan.id} RETURNING id`).length === 1,
             last: async () => {
-              if ((await heldFor(app, plan.user_id)) === null) return true;
+              if (await this.isOpen(plan.user_id)) return true;
               await sql`UPDATE plans SET allow_sent_at = ${plan.allow_sent_at} WHERE id = ${plan.id}`;
               return false;
             },
@@ -232,6 +232,11 @@ export class Watch {
     for (const move of ins ?? []) if ((await this.may(move)) && (await promise(app, move))) await this.sendMove(move, still);
   }
 
+  private async isOpen(userId: string): Promise<boolean> {
+    const held = await heldFor(this.app, userId);
+    if (held !== null) await waitsAnew(this.app.sql, userId);
+    return held === null;
+  }
   /** Whether it may go. One that is held now never goes, also not once they aren't held any more. */
   private async may(move: MoveRow): Promise<boolean> {
     if (move.because !== 'level') return true;

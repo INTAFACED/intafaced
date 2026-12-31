@@ -23,8 +23,6 @@ it('asked again after a lost answer, and from two devices at once, it comes out 
   await until('it to be there', () => w.ok(ada, call.SAVINGS_FILL_READ, { at: { id: body.id } }), {
     good: (fill) => fill.state === 'there',
   });
-  // It lies in the wallet, so nobody has to bring anything.
-  expect(await w.fill(ada, '400')).toMatchObject({ state: 'enough', move: null });
   expect(await w.has(ada)).toBe(usd(700));
   expect(await w.runs(ada, 'out')).toBe(1);
 });

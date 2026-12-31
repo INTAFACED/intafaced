@@ -339,8 +339,8 @@ export class World {
     await this.ok(who, call.SAVINGS_OFF_SIGN, { body: { signature: (await this.signed(who, toSign))[0]?.signature } });
     return this.look(who, 'it to be off', (seen) => seen.state === 'off' && !seen.canSignStop);
   }
-  /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
-  async rounds(who: Human): Promise<void> {
+  /** Looks after this person's level as often as it takes to begin a wait and to end it. */
+  async levels(who: Human): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
     const { app } = this.running;
     for (let i = 0; i < 4; i++) {
@@ -348,6 +348,10 @@ export class World {
       if (row === undefined) throw new Error('nobody is there');
       await level(app, row);
     }
+  }
+  /** Whatever could move by itself has moved after this. */
+  async rounds(who: Human): Promise<void> {
+    await this.levels(who);
     await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
   }
   /** Their wallet is emptied down to nothing, by a payment. */

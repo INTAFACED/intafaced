@@ -47,12 +47,13 @@ it('puts nothing in while it is frozen, says so, and after the thaw all of it go
 });
 
 type Then = Awaited<ReturnType<World['moves']>>[number];
-/** The first question about this person that comes in once their last move is like this. */
-function whenAsked(who: Human, isLike: (move: Then) => boolean, then: () => void): void {
+/** The first question about this person that comes in once something new is about to go in and is like this. */
+async function whenAsked(who: Human, isLike: (move: Then) => boolean, then: () => void): Promise<void> {
+  const before = (await w.moves(who)).length;
   let isDone = false;
   w.identity.asked = async (id) => {
     if (isDone || id !== who.id) return;
-    const last = (await w.moves(who)).at(-1);
+    const [last] = (await w.moves(who)).slice(before);
     if (last === undefined || last.way !== 'in' || last.over !== null || !isLike(last)) return;
     isDone = true;
     then();
@@ -64,7 +65,7 @@ it.each([
   ['once it is written down as sent, before the network has it', (move: Then) => move.sent_tx !== null],
 ] as const)('asks again right before it goes out: %s', async (_when, isLike) => {
   const ben = await w.saver(1_000);
-  whenAsked(ben, isLike, () => w.identity.frozen.add(ben.id));
+  await whenAsked(ben, isLike, () => w.identity.frozen.add(ben.id));
   await w.chain.mint(ben.wallet.address, usd(400));
   await w.lastMove(ben, 'it to be over', (move) => move.over === 'frozen');
   await w.rounds(ben);
@@ -89,7 +90,7 @@ it('what the network had and forgot before a freeze isn’t sent again after it'
   await w.chain.automine(true);
   w.identity.frozen.clear();
   await w.waited(eli, 3_600);
-  await w.rounds(eli);
+  await w.levels(eli);
   expect(await w.has(eli)).toBe(usd(600));
   expect(await w.runs(eli, 'in')).toBe(1);
   // Once it can't happen any more the same money is asked about anew, and goes in once.
@@ -123,7 +124,7 @@ it('after the thaw it waits as if the money had just come, also the first time',
 // Catches: money laid aside for a move that nobody may send.
 it('nobody can say it any more in the moment it is decided: nothing is laid aside, and it is over', async () => {
   const hal = await w.saver(1_000);
-  whenAsked(
+  await whenAsked(
     hal,
     (move) => move.sent_tx === null,
     () => (w.identity.silent = true),

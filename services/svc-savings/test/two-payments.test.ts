@@ -50,6 +50,23 @@ it('two at once, and only one of them can be paid: the second is told so', async
   for (const id of [first, second]) expect(await became(ben, id)).toMatchObject({ state: 'there' });
   expect([await w.pay(ben, '250'), await w.pay(ben, '100')]).toEqual([true, true]);
 });
+// Catches: a second window that is told of the dollars the first one is just about to pay with, and money brought out again for what was paid long ago.
+it('the first one has its money and hasn’t paid yet: the second one brings its own, and after a payment nothing more than it needs', async () => {
+  const fay = await w.saver(1_000, '0');
+  expect(await w.fill(fay, '300')).toMatchObject({ state: 'there' });
+  expect(await w.fill(fay, '200')).toMatchObject({ state: 'there' });
+  expect(await w.has(fay)).toBe(usd(500));
+  expect([await w.pay(fay, '300'), await w.pay(fay, '200')]).toEqual([true, true]);
+  expect(await w.fill(fay, '100')).toMatchObject({ state: 'there' });
+  expect(await w.has(fay)).toBe(usd(100));
+});
+// Catches: a no about money that is there, because somebody began a payment before and let it be.
+it('they let the first one be: what lies in the wallet for it can pay the next', async () => {
+  const gus = await w.saver(500, '0');
+  expect(await w.fill(gus, '500')).toMatchObject({ state: 'there' });
+  expect(await w.fill(gus, '400')).toMatchObject({ state: 'enough' });
+  expect(await w.pay(gus, '400')).toBe(true);
+});
 // Catches: a move for each payment where one brings enough for both.
 it('what comes back to stay ready in the wallet serves the second one, as far as it goes', async () => {
   const cid = await w.saver(1_000);

@@ -6,7 +6,19 @@ import { payWithSavings, type Fill } from '@intafaced/savings-contract';
 import type { App } from './app.js';
 import { countedTo } from './book.js';
 import { movesWhere, onePersonAtATime, transact, type Db, type MoveRow, type PersonRow } from './db.js';
-import { canBring, canLeave, comingOut, goingIn, isSame, openMoves, pictureOf, purseOf, unpromised } from './holding.js';
+import {
+  canBring,
+  canLeave,
+  comingOut,
+  goingIn,
+  isSame,
+  openMoves,
+  pictureOf,
+  purseOf,
+  unpromised,
+  type Picture,
+  type Purse,
+} from './holding.js';
 import { landedAfter, write } from './moves.js';
 import type { Who } from './people.js';
 import { moveView } from './views.js';
@@ -20,6 +32,9 @@ interface FillRow {
   readonly share: string;
   /** How much of the move has to arrive, so that this one and those that asked before it have theirs. */
   readonly least: string;
+  /** The block that it was decided by, and what others had been promised out of the wallet then. Null: from before that was written down. */
+  readonly block: bigint | null;
+  readonly laid: string | null;
 }
 export const unseen = (why = 'We can’t see your savings right now. Nothing was moved. Try again in a moment.') =>
   new Refusal('savings.unseen', why);
@@ -79,6 +94,29 @@ const waiting = (db: Db, outs: readonly MoveRow[]): Promise<readonly FillRow[]> 
     : db<FillRow[]>`SELECT * FROM fills WHERE move_id IN ${db(outs.map((move) => move.id))} ORDER BY created_at, id`;
 const sharesOf = (fills: readonly FillRow[]): bigint => fills.reduce((all, one) => all + BigInt(one.share), 0n);
 
+/** Those that were told a moment ago that their money is there. Whether they have paid with it since, only the wallet says. */
+const told = (app: App, db: Db, userId: string): Promise<readonly FillRow[]> =>
+  db<FillRow[]>`
+    SELECT f.* FROM fills f LEFT JOIN moves m ON m.id = f.move_id LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
+    WHERE f.user_id = ${userId} AND f.block IS NOT NULL AND (f.move_id IS NULL OR r.units >= f.least)
+      AND f.created_at > now() - make_interval(secs => ${app.settings.env.SAVINGS_PAYING_SECONDS}) ORDER BY f.created_at, f.id`;
+/** What was promised to others out of the wallet, without what goes into savings. */
+const laidOf = ({ going, left }: Picture, { has, free }: Purse): bigint =>
+  has - free - [...going, ...left].reduce((all, one) => all + (one.promised_at === null || one.way === 'out' ? 0n : BigInt(one.units)), 0n);
+/** What those have not paid yet of what they were told is there: all that they need, less all that has left the wallet or been promised since. */
+async function unpaid(app: App, picture: Picture, { purse, all }: { purse: Purse; all: readonly FillRow[] }): Promise<bigint> {
+  const [first] = all;
+  if (first === undefined || first.block === null || first.laid === null) return 0n;
+  const needs = all.reduce((sum, one) => sum + BigInt(one.need), 0n);
+  const { number: toBlock } = picture.head.newest;
+  const spent =
+    toBlock > first.block
+      ? await app.network.spent(picture.person.wallet, { fromBlock: first.block + 1n, toBlock }).catch(() => needs)
+      : 0n;
+  const rest = needs - spent - (laidOf(picture, purse) - BigInt(first.laid));
+  return rest < 0n ? 0n : rest > needs ? needs : rest;
+}
+
 async function decide(app: App, person: PersonRow, { given, need }: { given: string; need: bigint }): Promise<Decided> {
   // One after the other: the wallet is never read of an earlier moment than what is on its way.
   const picture = await pictureOf(app, person);
@@ -87,16 +125,19 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   const { position, plan, going } = picture;
   const outs = going.filter((move) => move.way === 'out');
   const out = comingOut(picture);
-  // What is coming out may have landed since, and then it is in the wallet already.
-  if (out > 0n && purse.at > picture.head.newest.time) return 'again';
-  const before = await waiting(app.sql, outs);
+  const [before, had] = await Promise.all([waiting(app.sql, outs), told(app, app.sql, person.user_id)]);
+  // What is coming out may have landed since, and then it is in the wallet already. The same with what somebody pays.
+  if ((out > 0n || had.length > 0) && purse.at > picture.head.newest.time) return 'again';
   const inTurn = (work: (tx: Db) => Promise<Decided>) =>
     transact(app.sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const row = await known(tx, person.user_id, given);
       if (row) return { row };
       // What is on its way, or who waits for it, has changed since we looked, so what we saw may count something twice.
-      const isStill = isSame(picture, await openMoves(tx, person.user_id)) && (await waiting(tx, outs)).length === before.length;
+      const isStill =
+        isSame(picture, await openMoves(tx, person.user_id)) &&
+        (await waiting(tx, outs)).length === before.length &&
+        (await told(app, tx, person.user_id)).at(-1)?.id === had.at(-1)?.id;
       if (!isStill || (await landedAfter(tx, person, picture))) return 'again';
       return work(tx);
     });
@@ -109,6 +150,8 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
       move_id: its?.move ?? null,
       share: (its?.share ?? 0n).toString(),
       least: (its?.least ?? 0n).toString(),
+      block: picture.head.newest.number,
+      laid: laidOf(picture, purse).toString(),
     };
     await tx`INSERT INTO fills ${tx(row)}`;
     // From now on it waits for them: what lies above their level goes in only after a new wait.
@@ -118,7 +161,10 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   // What those before them take from the wallet itself isn't there for this one.
   const theirs = before.reduce((all, one) => all + BigInt(one.need), 0n) - sharesOf(before);
   const has = purse.free - unpromised(picture) - theirs;
-  const share = need - (has > 0n ? has : 0n);
+  const lacks = (there: bigint): bigint => need - (there > 0n ? there : 0n);
+  // Nor what somebody is about to pay with, as long as savings have enough for all. If not, whoever pays first has it, and the other is told no then.
+  const both = lacks(has - (await unpaid(app, picture, { purse, all: had })));
+  const share = both <= canLeave(app, picture) ? both : lacks(has);
   if (share <= 0n) return inTurn((tx) => put(tx, null));
   // Something that is coming out anyway brings more than those who wait for it need.
   const spare = (move: MoveRow): bigint => BigInt(move.units) - sharesOf(before.filter((one) => one.move_id === move.id));

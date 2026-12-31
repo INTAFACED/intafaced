@@ -9,3 +9,5 @@ ALTER TABLE savings.fills ADD COLUMN share numeric(38, 0) NOT NULL DEFAULT 0 CHE
 ALTER TABLE savings.fills ADD COLUMN least numeric(38, 0) NOT NULL DEFAULT 0 CHECK (least >= 0);
 -- The last time nobody could say that nothing of theirs is held. Whatever goes in by itself waits anew from then on.
 ALTER TABLE savings.people ADD COLUMN held_at timestamptz;
+-- The block it was decided by, and what had been promised to others out of the wallet then: from there on it shows whether they have paid.
+ALTER TABLE savings.fills ADD COLUMN block bigint, ADD COLUMN laid numeric(38, 0);
