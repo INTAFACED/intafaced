@@ -1,15 +1,8 @@
 const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 600)); } };
-await tried('out', () => t.out(200));
-const s = globalThis.second = await kit.another('phone', 'second');
-await s.go('/my/pay'); await s.page.waitForTimeout(4000);
-globalThis.her = /@([a-z0-9_]{3,32})/.exec(await s.page.locator('main.rm').last().innerText())?.[1] ?? s.who.handle;
-await tried('pay form', async () => {
-  await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(6000);
-  const line = page.getByPlaceholder('Name, address or link');
-  await line.fill(globalThis.her + ' 5 cleaning'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Every week' }).click(); await page.waitForTimeout(1500);
-  await page.getByRole('button', { name: 'Review' }).click(); await page.waitForTimeout(3500); await t.snap('k1-review');
-  return JSON.stringify(await kit.pressable(page)).slice(300, 1300) + ' || ' + (await kit.squash(page.locator('main').last())).slice(0, 700);
-});
+globalThis.hold = async (p, name, ms = 2300) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
+await tried('hold', async () => { await globalThis.hold(page, /Hold to pay/); await page.waitForTimeout(12000); await t.snap('w2-paid'); return (await kit.squash(page.locator('main').last())).slice(0, 700); });
+await tried('long', () => t.long('BTC', 600));
+await tried('limit', () => t.long('ETH', 300, { limit: '1500', stop: '1400' }));
+out.push(kit.bookLine(await kit.venueBook(user)));
 return out.join('\n');
