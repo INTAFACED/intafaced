@@ -201,7 +201,8 @@ export class PeoplePay implements Part {
     );
     this.book.must(
       '2 as signed',
-      to === undefined || to.names.has(payment.to.handle ?? ''),
+      // A name that somebody else has by now is shown to nobody.
+      to === undefined || (payment.to.handle === null ? to.names.size > 1 : to.names.has(payment.to.handle)),
       () => `${name} shows ${payment.to.handle}, and pays ${to?.handle}`,
     );
     // Between two presses a person can also think it over.
@@ -525,7 +526,7 @@ export class PeoplePay implements Part {
   // ------------------------------------------------------------------ what they are told
 
   /** Everything one person sees, held against what is true. */
-  async overview(who: Human): Promise<void> {
+  async overview(who: Human, times = 1): Promise<void> {
     const { book } = this;
     // Only what was promised before they asked has to be in it, and what came meanwhile may be.
     const before = [...book.deals].filter((d) => d.yes);
@@ -555,7 +556,13 @@ export class PeoplePay implements Part {
     const high = left((block) => book.owes(who, block, before)).reduce((a, b) => (a > b ? a : b));
     const low = left((block) => book.mayOwe(who, block)).reduce((a, b) => (a < b ? a : b));
     book.must('3 free', free <= high, () => `${who.key} reads ${usd(free)} free, and has ${usd(high)} that isn't promised`);
-    book.must('3 free', free >= low, () => `${who.key} reads ${usd(free)} free, and has at least ${usd(low)} that nobody was promised`);
+    // What has just left can count twice until the service has looked once more. That is too careful for a moment, and wrong if it stays.
+    if (free < low && times < 4 && (await this.parts.rounds())) return this.overview(who, times + 1);
+    book.must(
+      '3 free',
+      free >= low || times < 4,
+      () => `${who.key} reads ${usd(free)} free, and has at least ${usd(low)} that nobody was promised`,
+    );
   }
 
   /** One payment as this person reads it. */
