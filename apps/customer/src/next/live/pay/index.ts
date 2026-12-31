@@ -504,7 +504,8 @@ export function createPay(deps: PayDeps): Pay {
       leaving = sumOf(moves.flatMap((one) => (one.way === 'out' && one.state === 'sending' ? [dec(one.amount)!] : []))),
       coming = leaving <= sub(worth, all) ? leaving : ZERO,
       after = payWithSavings({ need, wallet: mine, keep, can: more, worth: sub(worth, sub(all, more)), coming }),
-      before = sumOf([mine, more]);
+      // What stands as "in your wallet" is the wallet's own, unless savings pay a part.
+      before = after?.out === ZERO ? mine : sumOf([mine, more, coming]);
     return {
       have: after === null ? null : { before: str(before), after: str(sub(before, need)) },
       ...(after === null || after.out === ZERO
@@ -787,7 +788,7 @@ export function createPay(deps: PayDeps): Pay {
       return no('next.pay_short', 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.');
     }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
-      most = freeNow.read(),
+      most = inWallet.read(),
       total = m.times ? str(dec(m.amount)! * BigInt(m.times.length)) : undefined,
       after = most === null ? null : sub(dec(most)!, dec(m.amount)!);
     const result = {

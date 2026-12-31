@@ -140,9 +140,11 @@ describe('money that comes back for a payment', () => {
     expect(come({ ...overviews.on, savings: { ...saved, canLeaveNow: '0', why: 'lent_out' } })).toBe('0');
     expect(come({ ...overviews.on, wallet: false, savings: null, asOf: null })).toBe('0');
     expect(come(null)).toBeNull();
-    // Catches: a figure that still counts on savings which didn't answer the last time.
-    const failure = { ok: false, reason: 'unreachable', message: '' } as const;
-    expect(savings.canCome({ data: overviews.on, failure }, '200')).toBeNull();
+    // Catches: a figure that still counts on savings which stopped answering, and one that jumps because a single look got lost.
+    const failure = { ok: false, reason: 'unreachable', message: '' } as const,
+      since = (ms: number) => ({ ...overviews.on, asOf: { block: '1', at: new Date(Date.now() - ms).toISOString() } });
+    expect(savings.canCome({ data: since(20_000), failure }, free200)).toBeNull();
+    expect(savings.canCome({ data: since(6_000), failure }, free200)).toBe(saved.canLeaveNow);
     expect(come({ ...overviews.on, free: null })).toBeNull();
   });
   // Catches: $900 to spend on $600, because $300 had just moved and stood in both answers (red team, 31 Dec 2026).

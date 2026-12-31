@@ -232,7 +232,11 @@ describe('a payment that savings help with', () => {
       withSavings(there, { fresh: on('5', { ...of('500', '300'), moves: leaving }) }),
       draft({ amount: '100' }),
     );
-    expect(coming).toMatchObject({ saved: { out: '200', cash: '105', earning: '300' } });
+    expect(coming).toMatchObject({ have: { before: '505', after: '405' }, saved: { out: '200', cash: '105', earning: '300' } });
+    // The wallet has it all by now: what stands as in the wallet is what is in it, without the savings.
+    const enough = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('305', of('500')) }), draft({ amount: '100' }));
+    expect(enough).toMatchObject({ have: { before: '305', after: '205' } });
+    expect(enough).not.toHaveProperty('saved');
   });
   it('makes no review while the savings don’t answer, or when there is less by now', async () => {
     const silent = await withSavings(there, { fresh: null }).pay.review(draft());
@@ -244,7 +248,9 @@ describe('a payment that savings help with', () => {
   it('leaves them alone when the wallet has enough', async () => {
     const s = withSavings(there);
     s.list.set({ ...emptyOverview, held: '0', free: '20' });
-    expect((await s.pay.send(await reviewed(s), [])).result).toBe('accepted');
+    const r = await reviewed(s);
+    expect(r.have).toMatchObject({ before: '20' });
+    expect((await s.pay.send(r, [])).result).toBe('accepted');
     expect(s.calls.find((c) => c.path === '/v1/sends')?.body).not.toHaveProperty('savingsFirst');
     expect(asked(s)).toHaveLength(0);
   });

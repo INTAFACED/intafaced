@@ -25,6 +25,8 @@ const LOOKS_MS = 5_000,
   LOOK_AGAIN_MS = 700,
   /** An older figure is no promise. */
   LATE_MS = 60_000,
+  /** One look that got lost changes no figure: the last answer still counts until the next two should have come. */
+  MISSED_MS = 15_000,
   TRIES_MS = [600, 1_500, 3_000];
 export const AWAY = 'Your savings can’t be reached right now. Try again in a moment.';
 export const no = (refused: string, words: string): Refused => ({ refused, words });
@@ -75,9 +77,9 @@ export function asksSavings(deps: SavingsDeps) {
    * at one moment. So together they are never more than it says, and whatever moves in between is counted once.
    */
   function canCome({ data: one, failure }: Pick<Reading<Overview>, 'data' | 'failure'>, mine: Dec): Dec | null {
-    if (failure) return null;
     if (one && !one.wallet) return '0';
-    if (!one?.asOf || !one.savings || one.free === null || Date.now() - Date.parse(one.asOf.at) > LATE_MS) return null;
+    if (!one?.asOf || !one.savings || one.free === null) return null;
+    if (Date.now() - Date.parse(one.asOf.at) > (failure ? MISSED_MS : LATE_MS)) return null;
     const [can, free, there] = [one.savings.canLeaveNow, one.free, mine].map((x) => dec(x)!) as [Scaled, Scaled, Scaled];
     const beside = sub(sumOf([free, can]), there);
     return str(beside < ZERO ? ZERO : beside < can ? beside : can);
