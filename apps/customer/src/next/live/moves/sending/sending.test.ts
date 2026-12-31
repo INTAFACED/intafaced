@@ -584,6 +584,8 @@ describe('one confirmation puts money in once', () => {
 
   it('holds a second one back until the first is found, or the network knows of none after ten minutes', async () => {
     const w = world({ wallet: '200' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     w.state.wallet_ = 'lost after';
     const tab = w.tab();
     expect(await tab.send(await reviewed(tab, into()))).toMatchObject({ result: 'unanswered' });
@@ -610,7 +612,7 @@ describe('one confirmation puts money in once', () => {
 
   it('asks for a deposit that nobody has seen for an hour, and no longer holds it back', async () => {
     const w = world({ wallet: '200' });
-    w.state.wallet_ = 'lost after';
+    Object.assign(w.state, { wallet_: 'lost after', tells: false });
     const tab = w.tab();
     await tab.send(await reviewed(tab, into()));
     vi.setSystemTime(T0 + 61 * MINUTE);
@@ -634,8 +636,13 @@ describe('one confirmation puts money in once', () => {
   it('says that the network turned it down, and where the money is', async () => {
     const w = world({ wallet: '80' });
     w.state.reverts = true;
+    // Its block can still be replaced by one where it goes through.
+    w.state.block = 3;
     const tab = w.tab();
     await tab.send(await reviewed(tab, into()));
+    await tab.look();
+    expect(w.row().move).toMatchObject({ state: 'moving' });
+    w.state.block = 4;
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'came back', now: { where: 'wallet' } });
   });

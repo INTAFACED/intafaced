@@ -56,14 +56,14 @@ export const protocolEmbeddedWalletHandedInOutputSchema = z.object({
 });
 export type ProtocolEmbeddedWalletHandedIn = z.infer<typeof protocolEmbeddedWalletHandedInOutputSchema>['handedIn'][number];
 
-/** Before the passkey is asked. Every other press of that number is closed by it. */
+/** Before the passkey is asked. Every other press of that number is closed by it. One that is closed itself stays closed. */
 export const protocolEmbeddedWalletOpenInputSchema = z.object({ ...press, call: transactionHash, from: nonce }).strict();
 /** A call as large as a read may be, and its other fields and signature beside it. It goes in only while its press is open. */
 export const protocolEmbeddedWalletSendInputSchema = z.object({ id: press.id, chainId: sendChainId, signed: typeTwo }).strict();
 export const protocolEmbeddedWalletSendOutputSchema = z.object({ hash: transactionHash });
 /**
- * This press, and every other one that means the same, doesn't go in any more. `call` null: everything with that number. `isOut`: one of them did before,
- * so nobody may be told that nothing was sent.
+ * This press, and every other one that means the same, doesn't go in any more, also when it was never opened. `isOut`: one of them did before, so nobody
+ * may be told that nothing was sent. `call` null, when nobody could read what it does: only this press is closed, and `isOut` is about all of that number.
  */
 export const protocolEmbeddedWalletCloseInputSchema = z.object({ ...press, call: transactionHash.nullable() }).strict();
 export const protocolEmbeddedWalletCloseOutputSchema = z.object({ isOut: z.boolean() });

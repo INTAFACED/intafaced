@@ -68,6 +68,8 @@ const entrySchema = z.object({
   /** What the wallet pays: how many transactions the wallet had made before this one, and its own. */
   count: z.number().nullable(),
   tx: z.string().nullable(),
+  /** What the wallet was asked for under that number, to the letter: only by this can anybody say what became of it. */
+  call: z.object({ chainId: z.number(), to: z.string(), value: z.string(), data: z.string() }).nullable().default(null),
   /** Why it is over, or what the last try said. */
   why: z.string().nullable(),
   /** It left and came back, which is another thing than never having left. */
