@@ -853,7 +853,7 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
-  readonly stopSpreads?: ((userId: string, owner: string, symbol: string, at: Date) => Promise<void>) | undefined;
+  readonly stopSpreads?: ((exit: { userId: string; owner: string; symbol: string; at: Date }) => Promise<void>) | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -4864,7 +4864,8 @@ export class UserVenueDoor {
                 position.size <= exit.amount &&
                 (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
             );
-          if (whole) await this.deps.stopSpreads(signed.userId, p.account.owner, exit.symbol, signed.createdAt);
+          if (whole)
+            await this.deps.stopSpreads({ userId: signed.userId, owner: p.account.owner, symbol: exit.symbol, at: signed.createdAt });
         } catch {
           // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
           process.stderr.write('trade.spread.stop_unconfirmed\n');

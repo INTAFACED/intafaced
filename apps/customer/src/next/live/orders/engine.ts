@@ -1097,9 +1097,9 @@ export function createOrders(deps: OrdersDeps) {
             !each.some(({ made }) => made.owner === s.owner && made.plan.market === s.symbol)
           )
             continue;
-          const left = shown(str(sub(dec(s.totalQty)!, dec(s.filled)!)));
+          const unfilledQuantity = shown(str(sub(dec(s.totalQty)!, dec(s.filled)!)));
           words += whole
-            ? ` This also stops your spread. ${left} ${coinOf(s.symbol)} won’t be ${s.side === 'buy' ? 'bought' : 'sold'} unless already on its way. Any such fill closes too.`
+            ? ` This also stops your spread. ${unfilledQuantity} ${coinOf(s.symbol)} won’t be ${s.side === 'buy' ? 'bought' : 'sold'} unless already on its way. Any such fill closes too.`
             : ` Your ${coinOf(s.symbol)} spread continues after this partial close.`;
         }
       }

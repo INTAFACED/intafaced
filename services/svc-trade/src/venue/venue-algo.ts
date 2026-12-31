@@ -537,7 +537,7 @@ export class VenueAlgoOrders {
   }
 
   /** A replay of a signed exit cannot take back a later spread, or touch another wallet. */
-  async stopSpreads(userId: string, owner: string, symbol: string, at: Date): Promise<void> {
+  async stopSpreads({ userId, owner, symbol, at }: { userId: string; owner: string; symbol: string; at: Date }): Promise<void> {
     for (const row of await this.deps.store.listForUser(userId)) {
       if (
         row.spreadBps === undefined ||

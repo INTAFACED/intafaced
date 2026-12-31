@@ -249,7 +249,7 @@ const userVenueWiring = wireUserVenue({
   perks,
   outS2s,
   doorS2s,
-  stopSpreads: async (userId, owner, symbol, at) => venueAlgoRef?.stopSpreads(userId, owner, symbol, at),
+  stopSpreads: async (exit) => venueAlgoRef?.stopSpreads(exit),
 });
 registerClosureCheck(app, { sql, secret: env.INTERNAL_SERVICE_SECRET, s2s: doorS2s, venueLeft: userVenueWiring.venueLeft });
 const {
