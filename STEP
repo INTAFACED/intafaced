@@ -1,12 +1,10 @@
-await open('/home'); await page.waitForTimeout(4000);
+const to = (p)=>page.goto(new URL(p, page.url()).href);
 await t.snap('home');
-const line = page.getByText('Everything you can do').first(); print('home line', await line.count(), await page.locator('.doors-card, .doors').allInnerTexts());
-await line.click(); await page.waitForTimeout(1500); print(page.url()); await t.snap('all');
+await page.getByRole('button',{name:/^Everything you can do/}).first().click(); await page.waitForTimeout(1500); print(page.url()); await t.snap('all');
 print(await page.locator('main.rm').innerText());
-await page.getByRole('button',{name:/Test an idea/}).last().click(); await page.waitForTimeout(1200); print(page.url());
+await page.locator('main.rm').getByRole('button',{name:/Test an idea/}).click(); await page.waitForTimeout(1200); print(page.url());
 await page.goBack(); await page.waitForTimeout(800); print('back', page.url(), await page.locator('main.rm h1').innerText());
 await page.goBack(); await page.waitForTimeout(800); print('back', page.url());
 await t.ask('everything you can do'); await page.waitForTimeout(800); await t.snap('search'); await page.keyboard.press('Enter'); await page.waitForTimeout(1000); print('search', page.url());
 await page.reload(); await page.waitForTimeout(3500); print('reload', page.url(), await page.locator('main.rm h1').count());
-await open('/my/nobody'); await page.waitForTimeout(3000); print('nobody', await page.locator('main.rm').innerText().then(x=>x.slice(0,80)));
-await t.both('/my');
+await to('/my/nobody'); await page.waitForTimeout(3000); print('nobody', await page.locator('main.rm').innerText().then(x=>x.slice(0,80)));
