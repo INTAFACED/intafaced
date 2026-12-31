@@ -1,1 +1,3 @@
-return kit.another.toString().slice(0,600)+' ||| '+kit.clock.toString().slice(0,200)
+globalThis.b = await kit.another();
+const b = globalThis.b;
+return 'second tester ready: '+(typeof b.who?.password)+' '+Object.keys(b).join(',').slice(0,200);
