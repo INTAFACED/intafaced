@@ -1,17 +1,9 @@
-const run = async (size, text, name) => {
-  const tt = await home(size), p = tt.page;
-  await tt.go('/lab'); await p.waitForTimeout(3000);
-  const f = p.getByRole('textbox').first();
-  if (!(await f.isVisible().catch(()=>false))) print('no field', (await p.locator('body').innerText()).slice(0,600));
-  await f.fill(text);
-  await p.getByRole('button', { name: 'Read it back to me' }).first().click();
-  await p.waitForTimeout(6000);
-  const body = await p.locator('body').innerText();
-  print(size, JSON.stringify(text), '=>', body.slice(Math.max(0, body.indexOf('Test an idea\n')), body.indexOf('Test an idea\n') + 1500));
-  await tt.snap(name);
-  return p;
-};
-const p = await run('laptop','Buy near when the RSI is below 30 and it feels right to me, stop 4%','lab-near');
-await p.getByRole('button',{name:'I mean the coin NEAR'}).click(); await p.waitForTimeout(6000);
-let b = await p.locator('body').innerText(); print(b.slice(b.indexOf('Test an idea\n'), b.indexOf('Test an idea\n')+900));
-await (t.browser, p).screenshot({path:'/tmp/look-20718/gh/near-tapped.png'});
+const r = await t.long('BTC', 500).catch(e=>String(e).slice(0,300)); print(r);
+const c = await t.close('BTC').catch(e=>String(e).slice(0,300)); print(c);
+await t.go('/');
+await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).slice(0,1200));
+await page.getByRole('button',{name:'Buy', exact:true}).first().click();
+await page.waitForTimeout(3000);
+print('--BUY--', (await page.locator('body').innerText()).slice(-1800));
+await t.snap('buy-open');
