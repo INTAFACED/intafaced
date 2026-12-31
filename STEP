@@ -1,2 +1,0 @@
-await page.goto('/my/pay');await page.waitForTimeout(5000);print('PAY',(await txt(page,'.py-can')));print(await t.snap('pay-400'));
-globalThis.ph=await home('phone');await ph.page.goto('/my/pay');await ph.page.waitForTimeout(5000);print('PHONE',(await txt(ph.page,'.py-can')));print(await ph.snap('pay-400'));
