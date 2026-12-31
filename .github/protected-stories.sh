@@ -1,5 +1,7 @@
 set -uo pipefail
 D="$RUNNER_TEMP/days"; O="$RUNNER_TEMP/out"; mkdir -p "$D" "$O"
+openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STORIES_KEY -in .github/stories.enc | tar xz
+unset STORIES_KEY
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
 MIIDBTCCAe2gAwIBAgIUbQVs1ji7dwgr03KLCG7qjoQQMgYwDQYJKoZIhvcNAQEL
@@ -25,7 +27,7 @@ for k in 1 2 3; do docker run -d -p 127.0.0.1:854$k:8545 ghcr.io/foundry-rs/foun
 for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$k; do sleep 0.2; done" >/dev/null; done
 cd services/svc-protocol
 for k in 1 2 3; do
-  (SEED=$(( ${BASE:-31000000} + MACHINE * 10000 + k * 3000 )) RUNS=1 BEHIND=60 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k STORY=$O/$k.log timeout 1000 pnpm exec vitest run src/keeper/random.test.ts -t 'forgets or holds up' > $O/$k.txt 2>&1) &
+  (SEED=$(( ${BASE:-32000000} + MACHINE * 10000 + k * 3000 )) RUNS=1 BEHIND=60 REQUIRE_EVM_CHAIN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k STORY=$O/$k.log timeout 1000 pnpm exec vitest run src/keeper/random.test.ts -t 'forgets or holds up' > $O/$k.txt 2>&1) &
 done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
