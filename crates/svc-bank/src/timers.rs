@@ -28,6 +28,15 @@ pub fn till_enabled(env: &BankEnv) -> bool {
         && raw("RAIL_ISSUER") == Some("stand-in")
         && raw("RAIL_ISSUER_URL").is_some_and(|v| !v.is_empty())
 }
+// When the stand-in has been removed, only the bank can finish its saved
+// entries and return the remainder. No receiver or outbound call is enabled.
+pub fn retire_till(env: &BankEnv) -> bool {
+    let raw = |k: &str| env.raw.get(k).map(String::as_str);
+    matches!(raw("APP_ENV"), Some("dev" | "test"))
+        && raw("BANK_TEST_PARTNER") == Some("test")
+        && raw("RAIL_ISSUER").is_none_or(str::is_empty)
+        && !service_kit::posture::is_production_posture(&env.raw)
+}
 pub fn bank_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     matches!(raw("APP_ENV"), Some("dev" | "test"))
@@ -46,7 +55,7 @@ pub fn timers(env: &BankEnv) -> Vec<Timer> {
         slice: Slice::Partner,
         every: pay_in_wired(env).then_some(Duration::from_secs(1)),
     }];
-    if till_enabled(env) {
+    if till_enabled(env) || retire_till(env) {
         timers.push(Timer {
             name: "Test till",
             slice: Slice::Cards,
@@ -122,6 +131,13 @@ mod tests {
             env.raw.insert(k.into(), v.into());
         }
         assert!(starts(&env));
+        assert!(!retire_till(&env));
+        env.raw.remove("RAIL_ISSUER");
+        env.raw.insert("BANK_TEST_PARTNER".into(), "test".into());
+        assert!(retire_till(&env));
+        assert!(starts(&env));
+        assert!(!till_enabled(&env));
+        env.raw.insert("RAIL_ISSUER".into(), "stand-in".into());
         env.raw.insert("APP_ENV".into(), "production".into());
         assert!(!starts(&env));
     }

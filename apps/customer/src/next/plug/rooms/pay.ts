@@ -7,6 +7,7 @@ export interface Terms {
   minor: string;
 }
 export interface TillBill extends Terms {
+  heldMinor?: string | undefined;
   state: 'open' | 'checking' | 'paid' | 'refunded' | 'partially_refunded' | 'partially_paid' | 'review' | 'declined' | 'expired';
   mine: boolean;
   seller: boolean;
