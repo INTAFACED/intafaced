@@ -6,6 +6,7 @@ export default {
   for: 'Why a trade was taken, in the person’s own words, and the name of its setup, so its results can be counted together.',
   never: [
     'A note belongs to one person and one account, and only they read it.',
+    'Writing it never sends, changes or holds up the order beside it.',
     'It never stands beside another trade than its own.',
     'What another device wrote is never replaced unseen.',
   ],
@@ -15,6 +16,8 @@ export default {
     'apps/customer/src/next/base/trade-notes.ts#notedOf',
     'apps/customer/src/next/base/use-note.ts#useNote',
     'apps/customer/src/next/live/notes.ts',
+    'apps/customer/src/next/ui/columns/note.tsx#OrderNote',
+    'apps/customer/src/next/ui/desk/after/OrderNote.tsx#OrderNote',
     'services/svc-trade/src/venue/trade-notes.ts#SqlTradeNotesStore',
   ],
   marks: ['TRADE_NOTES_WRITE', 'TRADE_NOTES_LIST', 'planKey'],
