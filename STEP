@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Target', exact: true }).last().click(); await page.waitForTimeout(1200);
+await page.getByRole('tab', { name: 'Target', exact: true }).last().click(); await page.waitForTimeout(1200);
 print((await page.locator('[role=dialog]:visible, .stage:visible, .panel:visible').last().innerText().catch(() => 'none')).slice(0, 700));
 await page.getByRole('button', { name: /Another target/ }).last().click().catch((e) => print(e.message.slice(0, 60))); await page.waitForTimeout(1000);
 print(await page.locator('input:visible').evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label'), i.value])));
