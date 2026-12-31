@@ -1,8 +1,6 @@
-await page.waitForTimeout(8000);
-const code = kit.phone().at(-1).body.match(/\d{6}/)[0];
-const box = page.getByRole('textbox').last();
-let typed=false; if (await box.isVisible().catch(()=>false)) { await box.fill(code); await page.keyboard.press('Enter'); typed=true; }
-await page.waitForTimeout(5000);
-await t.snap('27-confirmed');
+await page.getByText('Desk',{exact:true}).last().click(); await page.waitForTimeout(5000);
+const n0=kit.phone().length;
+await kit.price('BTC', 61200); await page.waitForTimeout(20000);
+await t.snap('28-closed-by-stop');
 const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-return {typed, words: all.slice(all.lastIndexOf('What we tell you'), all.lastIndexOf('What we tell you')+900), press:(await kit.pressable(page)).slice(-900)};
+return {tabs: all.slice(all.indexOf('Positions |'), all.indexOf('Positions |')+200), phone: kit.phone().slice(n0)};
