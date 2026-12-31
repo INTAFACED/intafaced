@@ -6,7 +6,8 @@ import { until, World } from './support/world.js';
 /** Two services of ours at once, as while one takes the place of the other. */
 let w: World;
 beforeAll(async () => {
-  w = await World.create();
+  // The two share what the database gives one service, 6 connections. With 4 each, whichever asks for the seventh is refused and sees nothing.
+  w = await World.create({ DATABASE_POOL_MAX: '3' });
   await w.start();
 });
 afterAll(() => w?.stop());

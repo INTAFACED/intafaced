@@ -184,6 +184,8 @@ function heldUp() {
 
 // Catches: a signature that is written into something else, which was made under the same id while it was looked at.
 it('a signature counts for exactly what was signed, whatever stands under that id by now', async () => {
+  // Two of ours share the 5 connections that the database gives one. The second takes 2 beside the first one's 3, so neither is ever refused.
+  w.env.DATABASE_POOL_MAX = '2';
   const [gia, second] = [await w.person('gia', { dollars: 50 }), await w.another()];
   await w.person('hans');
   await w.person('ivo');
