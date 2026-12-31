@@ -13,6 +13,7 @@ import {
   BUY_STOP,
   BUY_STOP_SIGN,
   BUY_WORDS,
+  GROUP_ARRIVE,
   GROUPS_CREATE,
   MORNING_READ,
   MEMBERS_BRING,
@@ -21,6 +22,7 @@ import {
   MEMBER_INVITE,
   OFFER_CHANGE,
   PAGE_READ,
+  OPEN_ARRIVE,
   PRACTICE_CHAT,
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
@@ -332,6 +334,12 @@ export function createGetPaid(
       look();
       return done;
     });
+  const arrive: GetPaidPart['arrive'] = (chat, back) =>
+    act('Calling the bot', async () => {
+      const done = await sure(GROUP_ARRIVE, {}, { chat, ...back });
+      look();
+      return done;
+    });
   const bring: GetPaidPart['bring'] = (offer, people) =>
     act('Bringing them in', async () => {
       const done = await sure(
@@ -412,6 +420,7 @@ export function createGetPaid(
     make,
     change,
     connect,
+    arrive,
     bring,
     inviteAgain,
     giveBack,
@@ -434,9 +443,19 @@ export function createGetPaid(
     practice: {
       chat: (door, what) =>
         signedInAs(async (user) => {
-          const done = await sure(PRACTICE_CHAT, {}, { door, account: await accountOf(user), do: what });
-          if (what !== 'look') lookSoon();
-          return done;
+          const [account, looks] = [await accountOf(user), (): void => void (what !== 'look' && lookSoon())];
+          const done = await sure(PRACTICE_CHAT, {}, { door, account, do: what });
+          if (!('done' in done) || done.done.back === null) return (looks(), done);
+          // As if the chat had opened our page again: a leader's link lets the bot in, and any other is somebody coming in.
+          const came = await sure(
+            new URL(door).searchParams.get('scope')?.split(' ').includes('bot') ? GROUP_ARRIVE : OPEN_ARRIVE,
+            {},
+            done.done.back,
+          );
+          looks();
+          if (!('done' in came)) return came;
+          const now = await sure(PRACTICE_CHAT, {}, { door, account, do: 'look' });
+          return 'done' in now ? { done: { ...now.done, says: came.done.says } } : now;
         }),
       people: (offer) =>
         signedInAs(async () => {

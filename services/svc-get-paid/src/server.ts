@@ -6,6 +6,7 @@ import type { Chat } from '@intafaced/get-paid-contract';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { App } from './app.js';
 import { sees } from './app.js';
+import { Discord } from './chat/discord.js';
 import { Telegram } from './chat/telegram.js';
 import type { ChatAdapter } from './chat/types.js';
 import { openDatabase } from './db.js';
@@ -33,6 +34,9 @@ function chatsOf({ env, keys, practice }: Settings): Map<Chat, ChatAdapter> {
   const telegram = keys.telegram ?? (practice ? '1:practice' : null);
   if (env.GET_PAID_TELEGRAM_API && env.GET_PAID_TELEGRAM_LINK && telegram !== null)
     chats.set('telegram', new Telegram({ api: env.GET_PAID_TELEGRAM_API, link: env.GET_PAID_TELEGRAM_LINK, token: telegram }));
+  const { GET_PAID_DISCORD_API: api, GET_PAID_DISCORD_LINK: link, GET_PAID_DISCORD_BACK: back } = env;
+  const [token, secret] = [keys.discord ?? (practice ? 'practice' : null), keys.discordSecret ?? (practice ? 'practice' : null)];
+  if (api && link && back && token !== null && secret !== null) chats.set('discord', new Discord({ api, link, back, token, secret }));
   return chats;
 }
 
@@ -78,7 +82,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   };
   const app: App = Object.assign(parts, { people: new People(parts) });
   const example = new Example(app);
-  registerRoutes(server, app, example);
+  const doorman = new Doorman(app);
+  registerRoutes(server, app, { example, arrive: (...one) => doorman.arrive(...one) });
   const alive = { status: 'ok', service: env.SERVICE_NAME };
   server.get('/health', () => alive);
   // The front door asks this one, and offers this part only while it says yes.
@@ -89,7 +94,6 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
     return { ...alive, cardCheckout };
   });
   const watch = new Watch(app, relayer, { stopAt });
-  const doorman = new Doorman(app);
   return {
     app,
     server,

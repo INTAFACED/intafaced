@@ -1,19 +1,19 @@
 /** The Get paid room, once for the laptop and the phone. Each brings its own panes (`Box`) and says how a payment opens another room. */
-import { useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type RefObject } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { backOf, clearBack, NO_YES } from '../../../get-paid/back.ts';
 import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Ahead, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import type { Ahead, Arrived as Let, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Letter, Sum } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { Link, OfferPage } from './offer.tsx';
+import { OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
-import { Month } from './month.tsx';
 import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
@@ -21,7 +21,10 @@ export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Eleme
   const { user } = here.engine,
     who = useSyncExternalStore(user.watch, user.read, user.read);
   // Whoever passes this address on doesn't pass on the place that is kept for them.
-  useLayoutEffect(() => takeInviteOf(at), [at]);
+  useLayoutEffect(() => {
+    takeInviteOf(at);
+    clearBack(at);
+  }, [at]);
   return (
     <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
   );
@@ -52,6 +55,7 @@ function Yours({ at }: { at: string }): JSX.Element {
         </Box>
       </div>
     );
+  if (kind === 'discord') return <FromDiscord given={id} />;
   if (kind === 'link') {
     const offer = morning.offers.find((o) => o.id === id);
     if (offer) return <OfferPage key={id} offer={offer} morning={morning} />;
@@ -78,87 +82,81 @@ function Yours({ at }: { at: string }): JSX.Element {
   return <Home morning={morning} late={now.is === 'old'} />;
 }
 
-function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
+/** A leader comes back from Discord, where they let our bot into their server. */
+function FromDiscord({ given }: { given: string }): JSX.Element {
   const { engine, Box, to } = useHere(),
-    { offers, came, buys, needs, short, ahead } = morning,
-    sells = offers.length > 0 || came.length > 0,
-    [line, type] = useState(''),
-    asks = useRef<HTMLInputElement>(null),
-    way = useWays(morning),
-    calls = needs.length + short.length > 0,
-    // Nothing came and nobody waits: two panes, as tall as what is in them, instead of an empty third.
-    still = came.length === 0 && !calls,
-    // The newest that takes somebody. A made-up one only while there is no other.
-    open = offers.filter((o) => o.state === 'open'),
-    shown = open.find((o) => !isExample(o)) ?? open[0];
+    [back] = useState(() => backOf(given)),
+    { busy, no, run } = useGo(),
+    [came, set] = useState<Let | null>(null),
+    asked = useRef(false);
+  useEffect(() => {
+    if (back === null || asked.current) return;
+    asked.current = true;
+    void run(() => engine.arrive('discord', back)).then((done) => done && set(done));
+  }, [back, engine, run]);
   return (
-    <div className={`gr${sells ? (still ? ' calm' : ' full') : ' fresh'}`}>
+    <div className="gr one">
+      <Box>
+        <p className="rk-note">{came?.says ?? (busy ? 'Our bot takes its place' : back === null ? NO_YES : ' ')}</p>
+        <No words={no} />
+        <button type="button" className="press" onClick={() => to('')}>
+          Get paid
+        </button>
+      </Box>
+    </div>
+  );
+}
+function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
+  const { Box, has, go, to } = useHere(),
+    { offers, came, buys, needs, short } = morning,
+    sells = offers.length > 0 || came.length > 0;
+  return (
+    <div className={`gr${sells ? '' : ' fresh'}`}>
       <div className="gr-col">
         <Box className="gr-main">
           {sells ? <Arrived morning={morning} late={late} /> : null}
-          {ahead && ahead.count > 0 ? (
-            <div className="gr-ahead">
-              <p>
-                <span>Signed for the month ahead</span>
-                <b>{sum(ahead.amount)}</b>
-              </p>
-              <Month ahead={ahead} />
-            </div>
-          ) : null}
-          {shown ? (
-            <div className="gr-share">
-              <p>
-                <b>{shown.title}</b>
-                <span>
-                  {sum(shown.amount)} {shown.every ? PER[shown.every] : 'once'}
-                </span>
-              </p>
-              <Link url={engine.urlOf(shown.code)} />
-            </div>
-          ) : null}
-          <Sell first={!sells} text={line} type={type} asks={asks} />
-          {sells && way.till ? <div className="gr-ways">{way.till}</div> : null}
+          <Sell first={!sells} />
         </Box>
-        {sells ? null : [way.till, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
+        {needs.length + short.length > 0 ? <Needs morning={morning} /> : null}
+        {morning.practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null}
+        {has('till') ? (
+          <Box>
+            <button type="button" className="gr-row gr-way" onClick={() => go('till')}>
+              <i className="rk-dot" aria-hidden>
+                <Sign of="card" />
+              </i>
+              <span>
+                <b>Take a payment</b>
+                <small>Somebody stands in front of you. Type the sum, and they scan it.</small>
+              </span>
+              <Sign of="go" />
+            </button>
+          </Box>
+        ) : null}
       </div>
-      {sells && !still ? (
+      {sells ? (
         <div className="gr-col">
-          {calls ? <Needs morning={morning} /> : null}
-          <Box title="What came in" className="gr-list last">
+          <Box title="What came in" className="gr-list">
             {came.length === 0 ? <p className="rk-note">Nothing since yesterday. It stands here seconds after somebody pays.</p> : null}
             {came.map((c) => (
               <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
             {morning.more > 0 ? <p className="rk-note">And {morning.more} more, counted above.</p> : null}
           </Box>
+          {morning.ahead ? <Next ahead={morning.ahead} offers={offers} to={to} /> : null}
         </div>
-      ) : calls ? (
-        <Needs morning={morning} />
       ) : null}
       {sells || buys.length > 0 ? (
         <div className="gr-col">
-          {ahead ? <Next ahead={ahead} offers={offers} to={to} /> : null}
-          {sells ? (
-            <Box title="Your links" className={`gr-list${buys.length > 0 ? '' : ' last'}`}>
+          {offers.length > 0 ? (
+            <Box title="Your links" className="gr-list">
               {offers.map((o) => (
                 <OfferRow key={o.id} offer={o} press={() => to(`link-${o.id}`)} />
               ))}
-              {offers.length < FEW ? (
-                <div className="gr-ideas">
-                  <p className="rk-note">{offers.length === 0 ? 'One line makes a link that people pay by.' : 'Something else to sell?'}</p>
-                  <Tries
-                    press={(idea) => {
-                      type(idea);
-                      asks.current?.focus();
-                    }}
-                  />
-                </div>
-              ) : null}
-              {way.example ? <div className="gr-ways">{way.example}</div> : null}
             </Box>
           ) : null}
           {buys.length > 0 ? (
-            <Box title="What you pay for" className="gr-list last">
+            <Box title="What you pay for" className="gr-list">
               {buys.map((p) => (
                 <button key={p.id} type="button" className="gr-row" onClick={() => to(`mine-${p.id}`)}>
                   <Letter of={p.leader.handle ?? p.title} dim={p.state === 'over'} />
@@ -178,27 +176,6 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
       ) : null}
     </div>
   );
-}
-/** Under so many links there is room for ideas. */
-const FEW = 3;
-/** The other ways in: whoever stands in front of them, and a look at how it goes. */
-function useWays({ offers, practice }: Morning): Record<'till' | 'example', JSX.Element | null> {
-  const { has, go } = useHere();
-  return {
-    till: has('till') ? (
-      <button type="button" className="gr-row gr-way" onClick={() => go('till')}>
-        <i className="rk-dot" aria-hidden>
-          <Sign of="card" />
-        </i>
-        <span>
-          <b>Take a payment</b>
-          <small>Somebody stands in front of you. Type the sum, and they scan it.</small>
-        </span>
-        <Sign of="go" />
-      </button>
-    ) : null,
-    example: practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null,
-  };
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { arrived, parts, coming } = morning,
@@ -220,14 +197,16 @@ function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.El
 /** What members have signed for the days ahead, and who goes. A promise, so nothing of it is green and nothing is called money that came. */
 function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; to(at: string): void }): JSX.Element | null {
   const { Box } = useHere(),
-    { count, goes, more } = ahead,
+    { amount, count, goes, more } = ahead,
     days = byDay(ahead),
     link = (id: string): Offer | undefined => offers.find((o) => o.id === id);
   if (count === 0 && goes.length === 0) return null;
   return (
-    <Box title={count > 0 ? 'What comes by itself' : 'Whose time ends'} className="gr-list">
+    <Box title="The month ahead" more={count > 0 ? sum(amount) : undefined} className="gr-list">
       <p className="rk-note">
-        {count > 0 ? 'Signed by your members, for these days. They can stop before that.' : 'Nothing comes by itself in these days.'}
+        {count > 0
+          ? `Signed by your members, and it comes by itself on its day. They can stop before that.`
+          : 'Nothing comes by itself in these days.'}
       </p>
       {days.slice(0, MOST_DAYS).map((d) => (
         <div key={d.day} className="gr-row">
@@ -288,7 +267,7 @@ const members = ({ members: { now, fresh, left } }: Morning): string | null =>
 
 /** A link of its own to see how it goes. Nobody made up ever stands among the members of one they send out. */
 function Example(): JSX.Element {
-  const { engine, to } = useHere(),
+  const { engine, Box, to } = useHere(),
     [opened] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
     make = (): void =>
@@ -302,7 +281,7 @@ function Example(): JSX.Element {
         return engine.make({ opened, title: EXAMPLE, amount: '50', kind: 'member', every: 'month', group: id });
       }).then((offer) => offer && to(`link-${offer.id}`));
   return (
-    <>
+    <Box>
       <button type="button" className="gr-row gr-way" disabled={busy} onClick={make}>
         <i className="rk-dot" aria-hidden>
           <Sign of="people" />
@@ -314,22 +293,13 @@ function Example(): JSX.Element {
         <Sign of="go" />
       </button>
       <No words={no} />
-    </>
+    </Box>
   );
 }
 /** What somebody sells, in one line. What was understood stands under it, and only the press makes the link. */
-function Sell({
-  first,
-  text,
-  type,
-  asks,
-}: {
-  first: boolean;
-  text: string;
-  type(line: string): void;
-  asks: RefObject<HTMLInputElement | null>;
-}): JSX.Element {
+function Sell({ first }: { first: boolean }): JSX.Element {
   const { engine, to } = useHere(),
+    [text, type] = useState(''),
     // One line is one link, however often it is pressed and whatever happens to the answer.
     [opened, open] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
@@ -360,7 +330,6 @@ function Sell({
       {first ? <h2 className="gr-asks">What do you sell, and for how much?</h2> : null}
       <div className="rk-line">
         <input
-          ref={asks}
           value={text}
           maxLength={160}
           autoComplete="off"
@@ -414,7 +383,7 @@ function Sell({
   );
 }
 const TRY: readonly (readonly [string, string])[] = [
-  ['Trading group 50 a month', 'Members, with a place in your Telegram group'],
+  ['Trading group 50 a month', 'Members, with a place in your Telegram group or Discord server'],
   ['One hour with me 120', 'Paid once by each'],
   ['Weekly calls 15 a week', 'Goes on until they stop'],
 ];

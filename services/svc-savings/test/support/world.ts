@@ -28,6 +28,7 @@ import { pictureOf } from '../../src/holding.js';
 import { level, write } from '../../src/moves.js';
 import type { StopPoint } from '../../src/sender.js';
 import { build, type Running } from '../../src/server.js';
+import { overviewOf } from '../../src/views.js';
 import { startChain, USD, type Chain } from './chain.js';
 import { PretendIdentity } from './identity.js';
 import { Money } from './money.js';
@@ -322,6 +323,27 @@ export class World {
       const id = await write(app, tx, { picture, move: { way: 'in', because: 'level', units: into } });
       await tx`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
     });
+  }
+  /** What somebody reads when a move into savings is given up after their moves were read and before the rest is. Our own rounds stand still from here on. */
+  async seenAsItEnds(who: Human, into: bigint): Promise<Overview> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app, watch } = this.running;
+    await watch.stop();
+    app.sawAt = Date.now();
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    const picture = row && (await pictureOf(app, row));
+    if (!picture) throw new Error('nobody is there');
+    const id = await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
+    let list: Promise<unknown> | undefined;
+    const sql = new Proxy(app.sql, {
+      apply(target, self, args: Parameters<typeof app.sql>) {
+        const ask = (): unknown => Reflect.apply(target, self, args);
+        if (!String(args[0]).includes('SELECT m.*')) return ask();
+        if (list === undefined) return (list = Promise.resolve(ask()));
+        return list.then(() => app.sql`UPDATE moves SET over = 'ran_out' WHERE id = ${id}`).then(ask);
+      },
+    });
+    return overviewOf({ ...app, sql }, row);
   }
   /** As if so many seconds had passed since everything that this person did and that was done for them. */
   async waited(who: Human, seconds: number): Promise<void> {

@@ -60,6 +60,7 @@ const SAME: readonly (readonly [RegExp, string])[] = [
     'close half $1',
   ],
   [/^scale in to (.+)$/, 'scale into $1'],
+  [/^(?:my )?(?:results?|pnl|profits?|performance|win rate) (?:by|per|of each) setups?$/, 'which setup earns most'],
   // Said of the price that has to come first, and then of the size: "buy when eth drops to 1500 for $200 stop 5%".
   [
     new RegExp(
@@ -133,6 +134,10 @@ const CHARTS: readonly (readonly [RegExp, coin: number, time: number])[] = [
     [
       '(?:rising|increasing|growing|climbing|more|higher) (?:open interest|oi)|(?:open interest|oi)(?: is)? (?:rising|increasing|growing|going up|climbing|up)',
       'oi increase',
+    ],
+    [
+      '(?:falling|decreasing|shrinking|dropping|less|lower) (?:open interest|oi)|(?:open interest|oi)(?: is)? (?:falling|decreasing|shrinking|going down|dropping|down)',
+      'oi decrease',
     ],
     ['(?:high|highest|biggest|most|expensive) funding(?: rates?)?|funding(?: is)? (?:high|highest)', 'highest funding'],
     ['(?:low|lowest|negative) funding(?: rates?)?|funding(?: is)? (?:low|negative)', 'negative funding'],

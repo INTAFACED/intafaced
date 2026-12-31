@@ -123,7 +123,7 @@ async function first(text: string): Promise<string> {
     .trim();
 }
 
-it('holds a hundred of them, and what came after them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(137));
+it('holds a hundred of them, and what came after them', () => expect(Object.values(HUNDRED).flat()).toHaveLength(141));
 // Catches: nothing found by whoever looks for the reason they wrote beside a trade, or an answer in its place that leads away from the desk.
 it('leads to the notes', async () => {
   for (const typed of ['note', 'my notes', 'my setups', 'add a note']) expect(await first(typed), typed).toMatch(/Your notes and setups/);
@@ -133,6 +133,8 @@ it('leads to the trades of a public address, and reads none by itself', async ()
   const missed: string[] = [];
   for (const typed of [
     'show me my real trades',
+    'see my real trades',
+    'show me my past trades',
     'my real trades',
     'real trades',
     'my past trades',
