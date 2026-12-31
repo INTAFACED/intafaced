@@ -1,5 +1,11 @@
-const scans = async () => (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').map(m=>[m.title, m.body.replace(/^TEST.*?sent\. /,'')]);
-await page.waitForTimeout(100000);
-await kit.price('SOL', 180); await kit.price('ADA', 0.85); await kit.price('AVAX', 36);
-await page.waitForTimeout(100000);
-return { now: await page.evaluate(()=>new Date().toTimeString().slice(0,8)), scans: await scans() };
+const p = await home('phone');
+const pg = p.page || page;
+await pg.goto(new URL('/coin/AVAX-PERP', pg.url()).href); await pg.waitForTimeout(8000);
+await p.snap('avax');
+const b = pg.getByRole('button',{name:'Pause the scan'});
+const had = await b.count();
+const text = had ? (await pg.locator('[data-scan]').innerText()) : null;
+if (had) await b.click();
+await pg.waitForTimeout(3000);
+await p.snap('avax-paused');
+return { had, text, after: await pg.locator('[data-scan]').count(), matched: (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').length };
