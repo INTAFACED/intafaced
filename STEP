@@ -1,9 +1,7 @@
-await page.getByRole('button',{name:'Turn it on'}).click();
-await page.waitForTimeout(1500);
+const vis = async (loc) => { for (let i=0;i<await loc.count();i++) if (await loc.nth(i).isVisible()) return loc.nth(i); throw new Error('none visible'); };
 const cut = async () => { const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage')); };
-await page.getByText('Limit',{exact:true}).first().click();
-await page.getByLabel(/^(Limit )?price/i).first().fill('50000');
-await page.getByLabel(/^Size/i).first().fill('1000');
-await page.waitForTimeout(1500);
+await (await vis(page.getByText('Limit',{exact:true}))).click();
+await page.waitForTimeout(500);
 await t.snap('desk-oneclick-ticket');
-return {txt: await cut(), btns: await page.getByRole('button').filter({hasText:/long|buy|short|sell/i}).allInnerTexts()};
+const inputs = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent).map(x=>[x.closest('label')?.innerText || x.getAttribute('aria-label') || x.placeholder, x.value, x.type]));
+return {txt: await cut(), inputs};
