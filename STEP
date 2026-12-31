@@ -1,5 +1,5 @@
 const forms = page.locator('form.orderForm:visible');
-const vals = async () => JSON.stringify(await forms.evaluateAll(fs => fs.map(f => [f.querySelector('[aria-label="Limit price"],input[name*=price i]')?.value ?? [...f.querySelectorAll('label')].find(l=>/Limit price/.test(l.innerText))?.querySelector('input')?.value, [...f.querySelectorAll('[aria-pressed=true]')].map(b=>b.innerText.trim()).join('/')])));
+const vals = async () => { const out = []; for (let i = 0; i < 2; i++) { const f = forms.nth(i); out.push([await f.getByRole('textbox', { name: 'Limit price' }).inputValue(), (await f.locator('[aria-pressed=true],[aria-checked=true],[aria-selected=true]').allInnerTexts()).map(s => s.trim()).join('/')]); } return JSON.stringify(out); };
 const said = async () => (await page.getByText(/(Choose|Open) the BTC-PERP ticket/).allInnerTexts()).join(' / ') || '(no question)';
 const focus = () => page.evaluate(() => { const a = document.activeElement; const fs=[...document.querySelectorAll('form.orderForm')]; return `${a.tagName} ${a.getAttribute('aria-label') || a.closest('label')?.innerText?.split('\n')[0] || a.innerText?.slice(0,30) || ''} in ticket ${fs.findIndex(f=>f.contains(a))+1}`; });
 const rows = page.locator('.depth.asks button.level');
