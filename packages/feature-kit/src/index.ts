@@ -1,3 +1,4 @@
+export * from './blocks.js';
 export * from './caller.js';
 export * from './exchange.js';
 export * from './hex.js';
