@@ -1,0 +1,8 @@
+print(page.url());
+const seen = [];
+page.on('response', (r) => { if (/people-pay|embeddedWallet|freeze/i.test(r.url())) seen.push(r.status() + ' ' + r.request().method() + ' ' + new URL(r.url()).pathname); });
+await t.go('/money');
+await page.waitForTimeout(4000);
+print(seen.join('\n'));
+print((await page.locator('button:visible, a:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | '));
+await t.snap('money');
