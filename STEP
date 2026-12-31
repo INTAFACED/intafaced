@@ -1,7 +1,10 @@
 const out = {};
-for (const [k, f] of [['long', () => t.long('BTC', 100, { stop: 40000 })], ['close', () => t.close('BTC')], ['out', () => t.out(50)], ['back', () => t.back()]]) {
-  try { out[k] = JSON.stringify(await f()).slice(0, 500); } catch (e) { out[k] = 'FAIL ' + e.message.slice(0, 500); await t.snap('fail-' + k); }
-}
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('home');
-out.home = (await page.locator('body').innerText()).slice(0, 1200);
-return JSON.stringify(out, null, 1);
+try { out.back = JSON.stringify(await (async () => { await t.go('/money'); await page.waitForTimeout(3000); return t.back(); })()).slice(0,300); } catch (e) { out.back = 'FAIL ' + e.message.slice(0, 300); await t.snap('fail-back'); }
+await t.go('/'); await page.waitForTimeout(3000);
+await page.getByText('Your idea’s BTC auto-sell').first().click();
+await page.waitForTimeout(4000);
+await t.snap('ideastop');
+out.url = page.url();
+out.text = (await page.locator('body').innerText()).slice(0, 1500);
+out.press = JSON.stringify(await kit.pressable(page)).slice(0, 1500);
+return out.back + '\n' + out.url + '\n' + out.text + '\n=====PRESS\n' + out.press;
