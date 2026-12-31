@@ -118,6 +118,9 @@ describe('what can be paid with now', () => {
     expect(at([wallet, savings], { is: 'unknown', why: '' })).toMatchObject(unread);
     expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
     expect(at([wallet, savings], says({ most: '100', saved: null }))).toMatchObject(unread);
+    // They stand there as they were last read, and no answer of now says how much can come.
+    expect(at([wallet, place('savings', '0', { value: '900', read: 'old' })], pays('100'))).toMatchObject(unread);
+    expect(at([wallet, place('savings', '0', { read: 'old' })], pays('100')).parts).toContainEqual({ pocket: 'savings', amount: '0' });
     expect(at([wallet], pays('100')).parts).toHaveLength(1);
   });
   // Catches: $80 signed away in a link still counted as money to spend, and $200 of another coin promised at a shop (red team, 31 Dec 2026).

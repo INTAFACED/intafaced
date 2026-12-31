@@ -496,7 +496,8 @@ export function haveOf(seen: Seen, now: number): Have {
       place('savings', 'Only you', null, value, [stuck], late ? 'old' : 'known', at);
     } else {
       if (seen.savings.missing === 'unread') gap('savings', 'savings', 'Your savings couldn’t be read', 'USDC');
-      place('savings', 'Only you', null, ZERO, [], 'unknown', now);
+      // Nobody could say whether something lies there at all, so who keeps it isn't said either.
+      place('savings', '', null, ZERO, [], 'unknown', now);
     }
   }
 

@@ -337,6 +337,8 @@ export const monthly = later(async () => {
   reveal(part.statements);
   return part;
 });
+const dailyCash = later(() => import('./cash-day'));
+const cashDay = perKey((day) => dailyCash.live((part) => part.cashDay(day)));
 const months = monthly.live((part) => part.statements);
 const behind = lazyLive(() => requested);
 const preparedStatements: typeof months = {
@@ -561,6 +563,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   untold: everyUntold,
   cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
+  cashDay,
   statements,
   preparedStatements,
   years,

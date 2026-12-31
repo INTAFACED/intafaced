@@ -1,7 +1,7 @@
 /** What stands at the door, one step at a time. Each step has one thing to do, in white; the other ways stand beside it, and a refusal stands at the field it is about. */
 import { useLayoutEffect, useRef, useState, type JSX } from 'react';
 import type { Door, Proof } from '../../plug/person.ts';
-import { hour } from '../columns/kit.tsx';
+import { hour } from '../../base/locale.ts';
 import { About } from './about.tsx';
 import { backIn, type Turn } from './back-in.tsx';
 import { Digits } from './digits.tsx';

@@ -6,11 +6,10 @@
 import { useEffect, useState, type JSX } from 'react';
 import { kept, KEPT } from '../../base/felt-here.ts';
 import { isApple } from '../../base/keys';
-import { useLive } from '../../base/use-live.ts';
+import { known, useLive } from '../../base/use-live.ts';
 import type { Door, Person } from '../../plug/person.ts';
-import { Sign } from '../columns/kit.tsx';
+import { SHUT, SignPath } from '../columns/sign.tsx';
 import { Mark } from '../columns/mark.tsx';
-import { known } from '../columns/trail.ts';
 import { Over } from '../over/index.tsx';
 import type { Turn } from './back-in.tsx';
 import { SAFE } from './parts.tsx';
@@ -113,7 +112,7 @@ export default function DoorSheet({
       <Over alone={alone} role="dialog" aria-modal aria-label="Your account">
         {shut ? (
           <button type="button" className="x ov-x" aria-label="Look around without signing in" onClick={shut}>
-            <Sign of="shut" />
+            <SignPath d={SHUT} />
           </button>
         ) : null}
         {at ? (
