@@ -1,13 +1,9 @@
-const all=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const open=async()=>{ if (!await page.getByRole('textbox',{name:'Find an indicator or a market'}).isVisible().catch(()=>false)) { await page.getByRole('button',{name:'Indicators and comparisons'}).first().click(); await page.waitForTimeout(1200);} };
-await open();
-await page.getByRole('button',{name:'Remove set breakout'}).click(); await page.waitForTimeout(1200);
-await open();
-await t.snap('46-removed');
-const a=await all(); const removed={sets:a.match(/RSI, average, ETH.{0,100}|Bring back.{0,60}/g), legend:a.match(/(MA \d+|EMA \d+)[^|]*/g)?.slice(0,4)};
-await page.getByRole('button',{name:'Bring back breakout'}).click(); await page.waitForTimeout(1200);
-await open(); const b=await all(); await t.snap('47-back');
-await page.keyboard.press('Escape');
-await page.reload(); await page.waitForTimeout(7000);
-await open(); const c=await all();
-return {removed, back:b.match(/Your sets.{0,60}/)?.[0], afterReload:c.match(/Your sets.{0,60}/)?.[0]};
+let r; try { r=await t.long('BTC', 500, {stop:false}); } catch(e) { r=e.message.slice(0,200); }
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(6000);
+await t.snap('48-home');
+await page.locator('button:visible',{hasText:/Set auto-sell/}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Follows the price'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Review',exact:true}).click(); await page.waitForTimeout(2500);
+await t.snap('49-home-review');
+const a=(await page.locator('body').innerText()).replace(/\n+/g,' | '); 
+return {r, rev:a.match(/Set the auto-sell of your.{0,400}/)?.[0], press:(await kit.pressable(page)).slice(0,500)};
