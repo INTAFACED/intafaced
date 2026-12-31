@@ -1,18 +1,28 @@
-const p0 = t.page;
-const from = new Date();
-await kit.clock(new Date(from.getTime() + 9 * 3600e3).toISOString());
-print(`it was ${from.toISOString()}, now ${new Date().toISOString()}`);
-await p0.waitForTimeout(75000);
-await p0.goto(new URL('/trade/futures?symbol=BTC-PERP', p0.url()).href);
-const box = p0.locator('.scanner').first();
-await box.locator('tbody tr').first().waitFor({ timeout: 40000 });
-await p0.waitForTimeout(1500);
-for (const span of ['1h', '24h']) {
-  await box.getByRole('button', { name: span, exact: true }).or(box.getByRole('tab', { name: span, exact: true })).or(box.getByRole('radio', { name: span, exact: true })).first().click();
-  await p0.waitForTimeout(500);
+const p = t.page;
+const url = new URL('/trade/futures?symbol=BTC-PERP', p.url()).href;
+const seen = [];
+const change = (x) => { for (const s of x?.result?.data?.spans ?? []) { const m = s.markets['ETH-PERP']; if (m) { m.from = new Date(Date.now() - 2 * 3600e3).toISOString(); m.change = '-0.1234'; } delete s.markets['ZEC-PERP']; } };
+await p.route(/facts\.openInterest|\/api\/v1\/together/, async (route) => {
+  const r = await route.fetch(); let text = await r.text();
+  seen.push(route.request().url().slice(0, 90).replace(/^https?:\/\/[^/]+/, ''));
+  try { const j = JSON.parse(text); change(j); const walk = (o) => { if (o && typeof o === 'object') { if (o.result?.data?.spans) change(o); else Object.values(o).forEach(walk); } }; walk(j); text = JSON.stringify(j); } catch {}
+  await route.fulfill({ response: r, body: text });
+});
+const look = async (name) => {
+  await p.goto(url);
+  const box = p.locator('.scanner').first();
+  await box.locator('tbody tr').first().waitFor({ timeout: 40000 });
+  await p.waitForTimeout(2500);
+  await box.getByRole('button', { name: '24h', exact: true }).or(box.getByRole('tab', { name: '24h', exact: true })).or(box.getByRole('radio', { name: '24h', exact: true })).first().click();
+  await p.waitForTimeout(400);
   const head = box.locator('th[data-col="interest"] button');
-  print(`${span}: ${(await head.innerText()).trim()} | ${await head.getAttribute('title')}`);
-  print(`${span}: ` + (await box.locator('td[data-col="interest"]').allInnerTexts()).slice(0, 8).map((x) => x.replace(/\s+/g, ' ')).join(' ; '));
-  await t.snap(`night-${span}`);
-}
-print(await p0.evaluate(async () => { const r = await fetch('/api/trade/trpc/facts.openInterest?input=' + encodeURIComponent(JSON.stringify({ hours: [1, 24] }))); const x = await r.json(); return JSON.stringify(x.result?.data?.spans.map((s) => [s.hours, Object.keys(s.markets).length, s.markets['BTC-PERP']]) ?? x).slice(0, 500); }));
+  print(`${name}: ${(await head.innerText()).trim()} | ${await head.getAttribute('title')}`);
+  for (const id of ['BTC-PERP', 'ETH-PERP', 'ZEC-PERP']) print(`${name} ${id}: ${(await box.locator(`tr[data-market="${id}"] td[data-col="interest"]`).innerText()).replace(/\s+/g, ' ')}`);
+  await box.screenshot({ path: `${kit.here.out}/${name}.png` });
+};
+await look('one-shorter');
+print([...new Set(seen)].join('\n'));
+await p.unroute(/facts\.openInterest|\/api\/v1\/together/);
+await p.route(/facts\.openInterest/, (r) => r.fulfill({ status: 503, body: '{}' }));
+await look('service-away');
+await p.unroute(/facts\.openInterest/);
