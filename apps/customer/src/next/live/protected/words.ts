@@ -1,9 +1,10 @@
 /** Why something with a protected account didn't happen, in words that say what is true and what to do. */
 import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
+import type { ProtectedAccountPlace } from '@intafaced/contracts/protocol-protected-account-procedures';
 import type { MainKeyFailure } from '../../../features/protocol/protected-account/main-key';
 import type { ApiResult } from '../../../shared/api';
 import { clockTime, dayDate } from '../../../shared/time';
-import { CANT_SEND, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
+import { CANT_SEND, elsewhereWords, long, NOT_OPEN, NOT_YET, restsWords } from '../../base/protected-said';
 import type { Refused } from '../../plug';
 import type { Account, ProtectedOrder } from '../../plug/protected';
 import { said } from '../orders/words';
@@ -60,9 +61,22 @@ export const BUSY = no(
 export const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 export const LATE = no('next.too_late', 'This stood open for too long. Look at it again.');
 export const UNREAD = no('next.unread', 'The network can’t be read right now. Nothing was sent. Try again in a moment.');
+/** Said in place of all of it. Only a network that was asked and gave no answer is said to be the reason. */
+export const SWITCHED_OFF =
+  'Protected money isn’t switched on here yet. It moves money, so it has to pass our checks first, and there is no date for that. Until then no main key can be made here, and nothing of yours has changed. Once it is on, this page opens by itself.';
+export const NO_ANSWER =
+  'The network protected money lives on gives no answer right now, so nothing can begin here. Nothing of yours has changed. We ask again every few minutes, and this page opens by itself.';
+export const OTHER_CONTRACT =
+  'What stands on the network isn’t the contract this app knows, so it signs nothing there and no main key can be made here. That is for us to repair. Nothing was sent.';
+/** Our own service didn't say whether there is any here. */
+export const NOT_SAID =
+  'Whether protected money is on here can’t be read right now. Nothing of yours has changed. We ask again by ourselves, so leave this page open or come back in a few minutes.';
+export const whyShut = (places: readonly ProtectedAccountPlace[], open: (place: ProtectedAccountPlace) => boolean): string | null =>
+  places.some(open) ? null : !places.length ? SWITCHED_OFF : places.some((one) => one.state === 'unread') ? NO_ANSWER : OTHER_CONTRACT;
 export const NOT_HERE = no('next.not_here', 'The main key isn’t on this device. Open INTAFACED on the one that holds it.');
 export const ONLY_SIGNS = no('protected.only_signs', CANT_SEND);
 export const BEGINS_LATER = no('protected.not_yet', NOT_YET);
+export const elsewhereOf = (network: string): Refused => no('protected.elsewhere', elsewhereWords(network));
 export const NOT_KNOWN = no('protected.not_open', NOT_OPEN);
 export const NOT_EVERYDAY = no(
   'protected.not_everyday_here',

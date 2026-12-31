@@ -307,16 +307,12 @@ export class VenueProfitLocks {
     const account: UserVenueAccount = { venueId: lock.venueId, owner: lock.owner, subAccount: null };
     const from = countsFrom(lock, week);
     const until = this.deps.now();
-    const fills = await venue.fills(account, from);
-    const result =
-      venue.venue.id === PRACTICE_VENUE_ID
-        ? settledNet(fills, await venue.fundingPayments?.(account, from), {
-            quoteOf: new Map((await venue.markets(null)).value.map((m) => [m.symbol, m.quoteAsset])),
-            asset: lock.asset,
-            from,
-            until,
-          })
-        : { profit: realisedSince(fills.value, from), asOf: fills.asOf };
+    let result;
+    if (venue.venue.id === PRACTICE_VENUE_ID) result = await settledNet(venue, account, { since: from, until, asset: lock.asset });
+    else {
+      const fills = await venue.fills(account, from);
+      result = { profit: realisedSince(fills.value, from), asOf: fills.asOf };
+    }
     await this.deps.store.markRead(lock.id, this.deps.now());
     return result;
   }
