@@ -1,10 +1,14 @@
 globalThis.P = print;
 {
-globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
-/** This person freezes everything from their account, and signs in again. */
-globalThis.freeze = async (t, tag) => { const p = t.page; await acc(p).catch(()=>p.goto(U+'/uc/account')); await p.waitForTimeout(4000);
-  const add = p.getByRole('button',{name:/Add a passkey/}); if (await add.count()) { await add.last().click(); await p.waitForTimeout(2500); const pw = dl(p).locator('input[type=password]'); if (await pw.count()) await pw.fill(t.who.password); await dl(p).getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000); if (await pw.count()) { await pw.fill(t.who.password); await dl(p).getByRole('button').last().click(); await p.waitForTimeout(6000); } }
-  await acc(p); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(2500); P('BEFORE THE FREEZE', (await dl(p).innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap(tag+'-before'); await hold(p, dl(p), /Hold to freeze/); await p.waitForTimeout(8000); P('FROZEN, at', p.url().slice(0,80), 'in again', await kit.comeIn(t, t.who)); };
-globalThis.emptyKey = async () => { const o = await ownerOf(); await ask('anvil_setBalance',[o,'0xe8d4a51000']); P('main key has', await eth(o)); };
+globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
+
+}
+{
+/* The heir's wallet is frozen when the account is there to take: it takes nothing over. */
+await freeze(HEIR,'hf0'); const h = HEIR.page; while (Date.now()-tS < 108000) await h.waitForTimeout(2000); const n0 = await txs(HEIR.address), o0 = await ownerOf();
+globalThis.heirTakes = async (tag) => { await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000); const i = () => h.locator('input[aria-label^="A friend"]');
+  for (const a of [O.address, F1.address, F2.address]) { if (!(await i().count())) break; if ((await h.locator('.k-set').last().innerText()).includes(a.slice(0,6))) continue; await i().fill(a); await h.locator('.k-set').last().getByRole('button',{name:'Add'}).first().click(); await h.waitForTimeout(1200); }
+  const l = h.locator('.k-set').last().getByRole('button',{name:'Look at it once more'}); if (await l.count()) { await l.last().click(); await h.waitForTimeout(8000); } P('LOOK', tag, (await say(h,4000)).slice(-700)); await tick(h.locator('.k-set').last()); const b = h.getByRole('button',{name:/^Hold/}); if (await b.count()) { await hold(h, h, /^Hold/); await h.waitForTimeout(14000); } P('THEN', tag, (await say(h,4000)).slice(-700)); await HEIR.snap(tag); P('txs', await txs(HEIR.address), 'owner', await ownerOf(), 'heir', HEIR.address); };
+P('BEFORE', n0, o0); await heirTakes('hf1-frozen');
 
 }
