@@ -1,5 +1,10 @@
 globalThis.P = print;
 {
-const f=F1.page; await openKept(f); P("NOW", await say(f,500), "way off", await k(f).getByRole("button",{name:"Take it off my list"}).count());
+/* The second account goes to the key that was shown for the first one. Nothing of that stands with this person any more. */
+const { viem: v } = V, f = F1.page; const until = BigInt((await pub.getBlock()).timestamp) + 3000n; const digest = await readK('recoverDigest',[S2, X[0].address, false, until]);
+const by = [X[2], X[3]].sort((x,y)=> BigInt(x.address) < BigInt(y.address) ? -1 : 1); P('claimed', await tx(X[2],'recover',[S2, X[0].address, false, until, by.map(x=>x.address), await Promise.all(by.map(x=>x.sign({ hash: digest })))]));
+await f.waitForTimeout(96000); P('taken', await tx(X[0],'take',[S2, st0()])); await f.waitForTimeout(170000);
+const seen = new Promise((ok) => f.on('response', async (r) => { if (/protectedAccount\.followed/.test(r.url())) ok(await r.text().catch(()=>'')); })); await openKept(f); const list = await Promise.race([seen, new Promise((ok)=>setTimeout(()=>ok('none seen'),8000))]);
+P('ON THE LIST: first', list.toLowerCase().includes(S1.toLowerCase()), 'second', list.toLowerCase().includes(S2.toLowerCase()), 'theirs, as a friend', list.toLowerCase().includes(safe.toLowerCase()), 'that key anywhere', list.toLowerCase().includes(X[0].address.toLowerCase())); P('PAGE', await say(f,700)); await F1.snap('t6-second');
 
 }
