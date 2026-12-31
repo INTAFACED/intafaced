@@ -144,7 +144,7 @@ describe('#13163 a send whose answer was lost', () => {
     t.state.passkeyFails = true;
     expect(await (await t.page()).press(0)).toEqual({ ok: false, failure: 'passkey', nothingSent: true });
     expect(await arrives()).toEqual({ is: 'no', failure: 'in_doubt' });
-    expect([t.chain.ever.size, t.notes(), t.rows()]).toEqual([0, [], []]);
+    expect([t.chain.ever.size, t.notes(), t.rows().map(({ is }) => is)]).toEqual([0, [], ['closed', 'closed']]);
   });
 
   // Catches: a wallet that can't send any more, because a node turned down what it had under that number.
@@ -168,7 +168,7 @@ describe('#13163 a send whose answer was lost', () => {
     expect(await press(0, '0x1')).toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
     expect(await press(0, '0x1')).toMatchObject({ ok: true });
     t.chain.mine();
-    expect(await press(0), 'its block may still be replaced').toEqual(LOST);
+    expect(await press(0), 'its block may still be replaced').toEqual({ ...LOST, look: expect.stringMatching(/^0x/) });
     for (let n = 0; n < 4; n += 1) t.chain.mine();
     expect(await press(0)).toEqual({ ok: false, failure: 'replaced', neverComes: true });
   });

@@ -23,17 +23,22 @@ export function waitsWords(waits: WaitsFor | undefined, now = Date.now()): strin
   return `${which} isn’t through yet. Nothing more is sent until it is, or until ${clockTime(waits.until)}.`;
 }
 
+/** What a person has to know of one that nobody can tell the end of yet. It sends nobody to pay again. */
+export const lookWords = (address: string): string =>
+  `We don’t know yet whether it went through: something else of your wallet has its number. Before you do it again, look at ${address} in a block explorer.`;
+export const lostWords = ({ waits, look }: Pick<Failed, 'waits' | 'look'>, now = Date.now()): string | null =>
+  waits ? waitsWords(waits, now) : look ? lookWords(look) : null;
+
 /** Where the wallet is asked like any other in the browser. */
 const TO_WHO_ASKED: Readonly<Record<ClientFailure, (failed: Failed) => string>> = {
   passkey: () => 'The passkey check did not pass. Nothing was signed or sent.',
   refused: () => 'The wallet provider refused the passkey check. Nothing was signed or sent.',
   unsupported: ({ nothingSent }) => `This wallet cannot sign or send here yet.${nothingSent ? ' Nothing was signed or sent.' : ''}`,
-  down: ({ nothingSent, waits }) =>
-    waits
-      ? waitsWords(waits)
-      : nothingSent
-        ? 'The wallet provider is not answering. Nothing was sent.'
-        : 'The wallet provider stopped answering after the passkey: whether it signed or sent is not known.',
+  down: ({ nothingSent, ...lost }) =>
+    lostWords(lost) ??
+    (nothingSent
+      ? 'The wallet provider is not answering. Nothing was sent.'
+      : 'The wallet provider stopped answering after the passkey: whether it signed or sent is not known.'),
   in_doubt: ({ waits }) => waitsWords(waits),
   replaced: ({ neverComes }) =>
     neverComes

@@ -411,6 +411,10 @@ function stand(
     asked = 0,
     quietly = 0,
     went = 0;
+  const numberAt = async (at: string): Promise<number | null> => {
+    const said = await node?.('eth_getTransactionCount', [ME, at]).catch(() => null);
+    return typeof said === 'string' && said.startsWith('0x') ? Number(said) : null;
+  };
   const deps: FromWalletDeps = {
     api: () =>
       partial<ReturnType<FromWalletDeps['api']>>({
@@ -430,6 +434,12 @@ function stand(
     quiet: () => quiet,
     sends: box(sends),
     pay,
+    next: async () => numberAt('pending'),
+    waits: async () => {
+      const [sent, used] = [await numberAt('pending'), await numberAt('latest')];
+      return sent === null || used === null ? null : sent > used;
+    },
+    became: async () => null,
     read: <T>(key: string, ...how: [(signal: AbortSignal) => Promise<ApiResult<T>>, number, number?]) => {
       if (key.startsWith('next-from-wallet-view:')) looks = () => how[0](new AbortController().signal);
       if (real && key.startsWith('next-from-wallet-one:')) return real(key, ...how);
@@ -473,6 +483,7 @@ function stand(
     goings,
     chain,
     went: () => went,
+    node,
     /** The page reads its list once more. */ reads: () => looks(),
   };
 }
@@ -1231,6 +1242,27 @@ describe('sending', () => {
       expect(after.pay.mock.calls.map((c) => [c[0].data, c[2]])).toEqual(wentIn ? [] : [[s.pay.mock.calls[1]![0].data, 6]]);
     }
   });
+  // Catches: "nothing was ordered" about a transaction whose block is replaced a moment later, and that then goes in.
+  it('says that the network turned it down only once no block can change that', async () => {
+    for (const goesIn of [true, false]) {
+      const asked = { times: 0 };
+      const chain = { nonce: 5, there: new Set<string>(), gas: 10n ** 18n, block: 0x1a0 };
+      const s: ReturnType<typeof stand> = stand(
+        {
+          reach: async () => async (method, params) => {
+            if (method !== 'eth_getTransactionReceipt') return s.node(method, params);
+            asked.times += 1;
+            chain.block += 1;
+            return { status: goesIn && asked.times > 3 ? '0x1' : '0x0', blockNumber: '0x1a1', logs: [] };
+          },
+        },
+        chain,
+      );
+      const said = await s.it.send(await reviewed(s, weekly), []);
+      if (goesIn) expect(said).toMatchObject({ result: 'sent' });
+      else expect([said, asked.times]).toMatchObject([{ result: 'refused', code: 'next.reverted' }, 4]);
+    }
+  });
   // Catches: a transaction of an older order going out after the wallet has moved on.
   it('sends no transaction that is out of date', async () => {
     const s = stand(),
@@ -1787,7 +1819,10 @@ describe('an order whose owner signs out before its last step', () => {
         gives: r.gives,
         state: 'half way',
         may: ['go on', 'drop'],
-        words: expect.stringContaining('Nothing was ordered'),
+        // A transaction places the first two, so it may be on its way without this page knowing of it.
+        words: expect.stringContaining(
+          ask.do === 'at price' ? 'Nothing was ordered' : 'If something of your wallet is still on its way, wait for that first',
+        ),
       },
     ]);
     if (ask.do === 'repeat') expect(card()[0]!.times).toMatchObject({ all: ask.times, gives: ask.give });
