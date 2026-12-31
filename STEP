@@ -1,0 +1,8 @@
+// a newcomer: the list, search, and the rooms by their own address, at both sizes
+const p = t.ph1 = await home('phone');
+const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
+const seen = async (q, name, path) => { await q.page.goto(base + path); await q.page.waitForTimeout(5000); await q.snap(name); return (await q.page.locator('main.rm').innerText().catch(() => 'no room')).replace(/\n+/g, ' / '); };
+print('phone list', (await seen(p, 'l2-phone-all', '/my')).slice(0, 1600));
+print('phone card', (await seen(p, 'l2-phone-card', '/my/card')).slice(0, 400));
+print('laptop list', (await seen(t, 'l2-laptop-all', '/my')).slice(0, 1600));
+print('laptop card', (await seen(t, 'l2-laptop-card', '/my/card')).slice(0, 300));
