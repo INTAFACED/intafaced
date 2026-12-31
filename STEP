@@ -1,0 +1,19 @@
+const look = () => page.evaluate(() => [...document.querySelectorAll('.tile .t-top')].filter((e) => e.offsetWidth).map((e) => {
+  const b = e.querySelector('b'), f = b.querySelector('.fits'), face = e.querySelector('.face'), who = e.querySelector('.t-name'), ch = e.lastElementChild;
+  const vis = [...f.children].filter((s) => getComputedStyle(s).opacity !== '0').at(-1);
+  const r = document.createRange(); r.selectNodeContents(vis); const n = r.getBoundingClientRect(), box = f.getBoundingClientRect(), t = e.getBoundingClientRect(), c = ch.getBoundingClientRect(), it = e.closest('.item').getBoundingClientRect(), foot = e.closest('.item').querySelector('.t-foot').getBoundingClientRect(), tile = e.closest('.tile').getBoundingClientRect();
+  const bad = [n.width > box.width + 0.95 && 'CUT', c.right > t.right + 0.6 && 'CHANGE OUT', n.right > c.left && c.top < n.bottom - 4 && 'OVERLAP', foot.bottom > tile.bottom && 'FOOT OUT'].filter(Boolean);
+  return { bad, s: `${bad.length ? '!!' + bad + ' ' : ''}${vis.textContent} ${n.width.toFixed(1)}/${box.width.toFixed(1)}${face.getBoundingClientRect().top >= who.getBoundingClientRect().bottom - 1 ? ' nosign' : ''}${c.top > t.top + 8 ? ' 2lines' : ''}` };
+}));
+const SIZES = [[701,900],[860,900],[1021,700],[1024,900],[1100,900],[1240,900],[1440,900],[1561,900],[1600,1300],[1710,980],[1920,1080],[2560,1300],[2601,900],[2720,900],[2901,1300],[5120,1300]];
+const sweep = async (tag, change) => { for (const [w, h] of SIZES) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(250); if (change) { await page.evaluate(change[0], change[1]); await page.waitForTimeout(80); }
+  const all = await look(); const odd = all.filter((x) => x.bad.length); print(tag, w, h, `${all.length} tiles, bad ${odd.length}:`, (tag === 'REAL' ? all : [...odd, ...all.filter((x) => /nosign|2lines/.test(x.s))]).map((x) => x.s).slice(0, 12).join(' | '));
+  if ([1024, 1440, 1561, 2720].includes(w)) await t.snap(`${tag}-${w}`); } };
+await page.waitForSelector('.tile .t-top b', { timeout: 30000 });
+print(await t.long('BTC', 1000)); await t.go('/home'); await page.waitForSelector('.tile .t-top b', { timeout: 30000 });
+await sweep('REAL');
+const long = (words) => document.querySelectorAll('.tile .t-top > span:last-child').forEach((e) => { e.firstChild.nodeValue = words; });
+await sweep('LONG', [long, '−12.64%']);
+await sweep('LONGNY', [long, '−12.64% NY']);
+await sweep('HUGE', [long, '+1,234.56%']);
