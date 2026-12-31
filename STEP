@@ -1,6 +1,0 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-await t.go('/home'); await t.go('/money'); await page.waitForTimeout(3000);
-await tried('swap', async () => { const f = page.locator('.m-hand'); const b = f.locator('button'); const all = []; for (const x of await b.all()) all.push((await x.getAttribute('aria-label') ?? '') + '|' + (await x.innerText())); return all; });
-await tried('names', async () => { await page.locator('.m-hand .m-ends button').first().click(); await page.waitForTimeout(800); await t.snap('p2-form'); const all = []; for (const x of await page.locator('.m-hand button').all()) all.push((await x.getAttribute('aria-label') ?? await x.getAttribute('title') ?? '') + '|' + (await x.innerText()) + '|' + (await x.getAttribute('aria-pressed') ?? '')); return all; });
-return out.join('\n');
