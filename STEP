@@ -1,17 +1,7 @@
-const out = [];
-for (const q of ['pay rent by bank', 'my card']) {
-  await t.go('/money'); await page.waitForTimeout(1500);
-  await t.ask(q); await page.waitForTimeout(5000);
-  await t.snap('gh-ask-' + q.replace(/ /g,'-'));
-  const x = await page.locator('body').innerText();
-  out.push(q + ' :: ' + x.slice(0, 700));
-  await page.keyboard.press('Escape');
-}
-t = await home('phone');
-await t.go('/money'); await page.waitForTimeout(5000);
-await t.snap('gh-money-phone');
-out.push('PHONE money :: ' + (await page.locator('body').innerText()).slice(0, 2200));
-await t.go('/activity'); await page.waitForTimeout(5000);
-await t.snap('gh-activity-phone');
-out.push('PHONE activity :: ' + (await page.locator('body').innerText()).slice(0, 900));
-return out.join('\n=====\n');
+t = await home('laptop');
+await t.go('/money'); await page.waitForTimeout(1500);
+await t.ask('my card'); await page.waitForTimeout(3000);
+await page.keyboard.press('Enter'); await page.waitForTimeout(7000);
+await t.snap('gh-card-room');
+const x = await page.locator('body').innerText();
+return page.url() + '\n' + x.slice(0, 1800) + '\nPRESS ' + JSON.stringify(await kit.pressable(page)).slice(0, 900);
