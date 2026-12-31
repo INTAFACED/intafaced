@@ -1,2 +1,3 @@
-const G=globalThis, p=G.nw.p; while(Date.now()-G.tw<150000 && !(await p.getByRole('button',{name:'Look at it once more'}).count())) await kit.wait(2000); await kit.wait(1500);
-await G.shot(p,'k9-take'); print('TAKE '+await G.sheet(p)); await p.getByRole('button',{name:'Look at it once more'}).click(); await kit.wait(5000); await G.shot(p,'k9-review'); print('REVIEW '+(await G.sheet(p)).slice(-1300));
+const G=globalThis, p=G.nw.p; await G.hold(p,'Hold to take it back'); await kit.wait(1500); await G.over(p); await kit.wait(4000); await G.shot(p,'k10-taken'); print('TAKEN '+(await G.sheet(p)).slice(0,1100));
+await G.at(p,'?kept=protect'); await kit.wait(2000); await G.W(p).getByRole('button',{name:/^Everyday wallet/}).click(); await kit.wait(700); await G.shot(p,'k10-everyday-shut'); print('EVERYDAY SHUT '+(await G.sheet(p)).slice(0,1200));
+G.signs=false; await G.at(p,'?kept=protect'); await kit.wait(2000); await G.W(p).getByRole('button',{name:/^Everyday wallet/}).click(); await kit.wait(700); print('EVERYDAY OPEN '+(await G.sheet(p)).split('Everyday wallet')[1].slice(0,500));
