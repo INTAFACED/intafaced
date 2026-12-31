@@ -1,6 +1,8 @@
-const a = globalThis.A;
-const b = globalThis.B = await kit.sameAt('phone', a, a.who, { shotName: (x) => `orders-phone-${x}.webp` }), p = b.page;
-await b.go('/home');
-if (await kit.vis(kit.btn(p, 'Go on'))) await kit.btn(p, 'Go on').click();
-await p.goto(kit.PUBLIC + '/coin/ETH'); await b.settle();
-print(await kit.pressable(p)); print(await b.snap('1-eth'));
+const b = globalThis.B, p = b.page;
+const say = async () => (await kit.squash(p.getByRole('dialog').last())).slice(0, 700);
+await p.getByRole('button', { name: /^Buy 0\.25/ }).last().tap(); await p.waitForTimeout(1500);
+print(await kit.pressable(p));
+const c = p.getByRole('button', { name: /cancel|take .*back/i }).last(); print('press', await c.innerText()); await c.tap(); await p.waitForTimeout(3000);
+print('SHEET:', await say()); print(await b.snap('2-with-stop'));
+const h = p.getByRole('button', { name: /^Hold to/ }).last(); print(await h.innerText()); await h.click({ delay: 1200 }); await p.waitForTimeout(4000);
+print('THEN:', await say()); print(await b.snap('3-gone')); print('book', await b.book());
