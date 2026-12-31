@@ -17,6 +17,14 @@ export const BANK_CARDS_ISSUE = defineProcedure({
     assetId: assetIdSchema.min(1).max(16),
     perAuthorizationLimit: amountString,
     cardType: z.enum(['virtual']).optional(),
+    purpose: z.string().min(1).max(48).optional(),
+    onlyMerchant: z.string().min(1).max(96).optional(),
+    onlyCategory: z
+      .string()
+      .regex(/^[0-9]{4}$/)
+      .optional(),
+    designId: z.enum(['dragon', 'tiger', 'wolf']).optional(),
+    replacesCardId: z.string().guid().optional(),
     stepUpApprovalId: stepUpApprovalField,
   }),
   output: cardOutput,

@@ -3871,6 +3871,11 @@
         ["assetId", 4],
         ["perAuthorizationLimit", 27],
         ["cardType", 466],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["designId", 479],
+        ["replacesCardId", 480],
         ["stepUpApprovalId", 36]
       ]
     },
@@ -3921,6 +3926,69 @@
     {
       "t": "enum",
       "values": ["fixed", "share", "paused"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 48
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 472
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 96
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 474
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 4
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 476
+    },
+    {
+      "t": "enum",
+      "values": ["dragon", "tiger", "wolf"]
+    },
+    {
+      "t": "optional",
+      "in": 478
+    },
+    {
+      "t": "optional",
+      "in": 3
     }
   ],
   "inputs": {

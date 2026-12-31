@@ -288,7 +288,7 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     k.money().fund(HOLDER, None, "USDC", "100");
     k.db.client()
         .execute(
-            "UPDATE bank.cards SET daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
+            "UPDATE bank.cards SET only_merchant='Cafe',only_category='5812',daily_limit=20.01, monthly_limit=25 WHERE id=$1::text::uuid",
             &[&c],
         )
         .unwrap();
@@ -316,6 +316,11 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         )
     };
     let local = |body: &str| send(body, "127.0.0.1");
+    for (id, from, to) in [("shop", "Cafe", "Other"), ("category", "5812", "5813")] {
+        let blocked = event("ask", id, "100", false).replace(from, to);
+        assert_eq!(local(&blocked).body, r#"{"approved":false}"#);
+        assert_eq!(k.held("USDC"), "0");
+    }
     let ask = event("ask", "A", "2000", false);
     assert_eq!(send(&ask, "192.0.2.10").status, 401);
     assert_eq!(local(&ask).body, r#"{"approved":true}"#);

@@ -95,6 +95,8 @@ pub(super) struct Event<'a> {
     pub answer_by: i64,
     pub raw: &'a str,
     pub online: bool,
+    pub merchant: Option<&'a str>,
+    pub category: Option<&'a str>,
 }
 fn field<'a>(v: &'a Json, key: &str) -> Option<&'a str> {
     if let Some(Json::String(s)) = v.get(key) {
@@ -177,6 +179,8 @@ impl<'a> Event<'a> {
             answer_by: v.get("answerBy")?.as_whole()?,
             raw,
             online,
+            merchant: v.get("shop").and_then(|shop| field(shop, "name")),
+            category: v.get("shop").and_then(|shop| field(shop, "category")),
         })
     }
 }
