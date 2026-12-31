@@ -1,0 +1,15 @@
+print(await t.long('BTC', 1000));
+const say = async (name) => print(name, (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+await say('BEFORE');
+let away = true, held = 0, back = 0; const first = {};
+let from = 0;
+await page.route('**/api/**', async (route) => { if (away) { held += 1; return; } return route.continue(); });
+page.on('response', (r) => { if (from && r.ok() && r.url().includes('/api/')) { const k = new URL(r.url()).pathname + (r.url().includes('together') ? (r.url().includes('positions') ? ':positions' : '') : ''); first[k] ??= Date.now() - from; } });
+await page.waitForTimeout(62000);
+await say('AWAY');
+await t.snap('away');
+away = false; from = Date.now();
+for (let i = 0; i < 16; i += 1) { await page.waitForTimeout(1000); }
+print('held', held, JSON.stringify(first));
+await say('BACK');
+await t.snap('back');
