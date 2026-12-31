@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:/@ana_68 Example group/}).click(); await page.waitForTimeout(5000);
-await t.snap('line-ana');
+await page.getByRole('button',{name:'Give back'}).click(); await page.waitForTimeout(4000); await t.snap('giveback-open');
 const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-return txt.slice(0,900)+'\n'+(await kit.pressable(page)).slice(300);
+return txt.slice(200,1100)+'\n'+(await kit.pressable(page)).slice(300);
