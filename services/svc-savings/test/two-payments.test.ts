@@ -24,6 +24,14 @@ const asks = async (who: Human, need: string): Promise<string> => {
   await w.ok(who, call.SAVINGS_FILL, { body: { id, need } });
   return id;
 };
+/** Until the service has asked the network a second time what has come for this payment, so it waits. Or until it has its answer. */
+async function looksTwice(its: Promise<unknown>): Promise<void> {
+  for (let i = 0; i < 2; i++) {
+    const look = line.stopAt('eth_call', beginOf('broughtBack'));
+    await Promise.race([look.here, its]);
+    look.goOn();
+  }
+}
 const became = (who: Human, id: string) =>
   until('it to be known what became of it', () => w.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
     good: (one) => one.state !== 'coming',
@@ -142,7 +150,7 @@ it('two that need all they have together: the second gets what comes anyway and 
   const first = await asks(ron, '500');
   await stop.here;
   const second = asks(ron, '500');
-  await Promise.race([second, new Promise((ready) => setTimeout(ready, 500))]);
+  await looksTwice(second);
   stop.goOn();
   for (const id of [first, await second]) expect(await became(ron, id)).toMatchObject({ state: 'there' });
   expect([await w.pay(ron, '500'), await w.pay(ron, '500')]).toEqual([true, true]);
@@ -231,7 +239,7 @@ it('paid, and the block that its money came in is taken back: the next two need 
     await round();
     await round();
     const second = asks(kim, '590');
-    await Promise.race([second, new Promise((ready) => setTimeout(ready, 500))]);
+    await looksTwice(second);
     await w.sendsAgainIn(kim, -60);
     await round();
     await round();
