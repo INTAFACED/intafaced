@@ -1,7 +1,6 @@
-const room=async()=>{await page.goto('/my/savings'); await t.settle(); await kit.wait(2500);}; globalThis.room=room;
-await room(); await W.until('in',async()=>!/sending/.test(await sav()),{seconds:60,every:1000}); print(await sav());
-await page.getByRole('button',{name:/^A month goes by/}).first().click(); await kit.wait(6000); print((await body()).slice(60,1500)); await t.snap('l3-month');
-print('PAY', (await S.payFriend(me,w.handle,300,'Dinner')).slice(0,700)); await kit.wait(1500); await t.snap('l4-paid');
-await W.until('settled',async()=>!/sending/.test(await sav()),{seconds:60,every:1000}).catch(e=>print(e.message)); print(await sav());
+print(await sav()); print((await body()).slice(60,420));
+globalThis.me=w.me;
+print('PAY', (await S.payFriend(w.me,w.handle,300,'Dinner')).slice(0,700)); await kit.wait(1500); await t.snap('l4-paid');
+await kit.wait(4000); await W.until('settled',async()=>!/sending/.test(await sav()),{seconds:60,every:1000}).catch(e=>print(e.message)); print(await sav());
 await room(); print((await body()).slice(60,1200));
 await page.getByRole('button',{name:/^Switch off, and bring/}).first().click(); await W.until('off',async()=>/"state":"off"/.test(await sav()),{seconds:90,every:1000}).catch(e=>print(e.message)); print('OFF',await sav()); await kit.wait(2500); print((await body()).slice(60,1300)); await t.snap('l5-off');
