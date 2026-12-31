@@ -17,7 +17,7 @@ import type { Head } from './network.js';
 import { positive } from './offers.js';
 import type { Buyer } from './people.js';
 import { freeAt, heldBy, lies, oneAtATime, seenNow } from './purse.js';
-import { caseOf, isUnfunded, termsOf, wholes, type PaymentRow, type Whole } from './rows.js';
+import { caseOf, isUnfunded, termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
 import { purchaseOf } from './views.js';
 
