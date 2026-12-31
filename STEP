@@ -1,4 +1,2 @@
 t = await home('phone');
-await t.go('/money');
-await page.waitForTimeout(4000); await t.snap('p-money');
-return { press: await kit.pressable(page) };
+return { keys: Object.keys(t), press: t.page ? await kit.pressable(t.page) : await kit.pressable(page) };
