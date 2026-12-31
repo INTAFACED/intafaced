@@ -1,10 +1,5 @@
 const vis = (l) => l.filter({ visible: true }).first();
 const p = t.page;
-await vis(p.getByRole('button', { name: '$250', exact: true })).click(); await kit.wait(800); await t.snap('choose-laptop');
-await vis(p.getByRole('button', { name: /\$250 a day/ })).click(); await kit.wait(2500);
-print(await p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 500)));
-await vis(p.getByRole('button', { name: '$500', exact: true })).click(); await kit.wait(800);
-await vis(p.getByRole('button', { name: /\$500 a day/ })).click(); await kit.wait(2500);
-print(await p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 600))); await t.snap('higher-laptop');
-await t.go('/money'); await kit.wait(1500);
-print(await p.getByRole('button').filter({ visible: true }).allInnerTexts());
+await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(4000);
+print(p.url());
+print(await p.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').slice(0, 1800))); await t.snap('pay-laptop');
