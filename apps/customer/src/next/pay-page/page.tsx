@@ -4,7 +4,7 @@ import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { ChatWindow } from '../get-paid/chat';
 import { CHAT, counted, dayOf, NEXT, paymentSays, PER, seatSays, standing, sum, when, who } from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
-import { codeOf, usePayPage, type PayPage } from './use-page';
+import { codeOf, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade } from './wallets';
 
 export function PayPage(): JSX.Element {
@@ -22,7 +22,7 @@ export function PayPage(): JSX.Element {
     if (page) document.title = `${page.title}, ${sum(page.amount)}${page.every ? ` ${PER[page.every]}` : ''}`;
   }, [page]);
   return (
-    <Pool>
+    <Pool calm={0.8}>
       <div className="glass surfaceControls gp-page" data-rolls="">
         <header>
           <img src="/brand/lockup-topbar.svg" alt="INTAFACED" height="20" />
@@ -156,12 +156,12 @@ function Buy({ p, page, was }: { p: PayPage; page: Sold; was: Purchase | null })
               disabled={doing !== null}
               onClick={() => void p.choose(null)}
             >
-              {doing ?? 'Use a wallet made here, with $500 in it'}
+              {doing ?? `Use a wallet made here, with ${sum(playSum(page))} in it`}
             </button>
           ) : null}
-          <a className="press quiet" href={`/my/get-paid/buy-${page.code}`}>
+          <button type="button" className="press quiet" onClick={() => location.assign(`/my/get-paid/buy-${page.code}`)}>
             Pay with your INTAFACED account
-          </a>
+          </button>
         </div>
         {wallets.length === 0 ? (
           <p className="note">
@@ -256,15 +256,13 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
         </p>
       ) : null}
       {seat !== null && entry ? (
-        page.practice ? (
-          <button type="button" className="m-go" onClick={() => open(seat.door!)}>
-            Open {CHAT[seat.chat]}
-          </button>
-        ) : (
-          <a className="m-go" href={seat.door!} target="_blank" rel="noreferrer">
-            Open {CHAT[seat.chat]}
-          </a>
-        )
+        <button
+          type="button"
+          className="m-go"
+          onClick={() => (page.practice ? open(seat.door!) : window.open(seat.door!, '_blank', 'noopener'))}
+        >
+          Open {CHAT[seat.chat]}
+        </button>
       ) : null}
       {asks === 'cheaper' ? (
         <Ask
@@ -297,7 +295,6 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           ))}
         </div>
       ) : null}
-      {seat?.state === 'in' && seat.door === null && page.practice ? null : null}
       <ul className="gp-pays">
         {bought.payments
           .filter((x) => x.state !== 'to_sign' && x.state !== 'planned')
@@ -373,7 +370,11 @@ function stepsOf(page: Sold, bought: Purchase | null): readonly Step[] {
     isIn = bought?.seat?.state === 'in' || (bought !== null && bought.seat === null),
     at = (done: boolean, ready: boolean): Step['is'] => (done ? 'done' : bought !== null && ready ? 'now' : 'later'),
     free = page.freeDays > 0;
-  const signed: Step = { name: 'You sign', says: 'Nothing has left your wallet yet.', is: bought === null ? 'now' : 'done' },
+  const signed: Step = {
+      name: 'You sign',
+      says: bought === null ? 'Nothing leaves your wallet by that.' : 'Your wallet said yes to exactly this.',
+      is: bought === null ? 'now' : 'done',
+    },
     paid: Step = {
       name: `${price} goes to ${name}`,
       says:

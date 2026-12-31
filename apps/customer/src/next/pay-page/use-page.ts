@@ -23,6 +23,11 @@ export interface Now {
   readonly doing: string | null;
   readonly no: string | null;
 }
+/** So much is put into a wallet that this page makes: enough for all that can be signed at once, and never less than $500. */
+export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): string => {
+  const [whole = '0', rest = ''] = amount.split('.');
+  return String(Math.max(500, (Number(whole) + (/[1-9]/.test(rest) ? 1 : 0)) * months));
+};
 const inviteOf = (): string | undefined => new URLSearchParams(location.search).get('for') ?? undefined;
 export const codeOf = (path: string): string | null => /^\/pay\/([A-Za-z0-9_-]{12,40})\/?$/.exec(path)?.[1] ?? null;
 const isMoving = (p: Purchase): boolean =>
@@ -120,7 +125,7 @@ export function usePayPage(code: string | null) {
       }
       const made = await openMade();
       put({ doing: 'Putting dollars in it' });
-      const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address }, open: true });
+      const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address, amount: playSum(page) }, open: true });
       if (!has.ok) return has.words;
       put({ payer: made });
       return null;

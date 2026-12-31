@@ -29,7 +29,8 @@
     display: grid;
     gap: 12px;
     grid-template: 'what act' auto 'steps act' 1fr / minmax(0, 1fr) minmax(0, 380px);
-    margin-top: min(6vh, 56px);
+    position: static;
+    margin: min(6vh, 56px) auto 0;
     &.alone {
       grid-template: 'act' auto / minmax(0, 420px);
       justify-content: center;
@@ -70,10 +71,6 @@
     color: var(--w3);
     font-size: 12px;
     line-height: 17px;
-  }
-  & a.press,
-  & a.m-go {
-    text-decoration: none;
   }
 }
 .gp-page .gp-who {
@@ -330,7 +327,7 @@
     & main,
     & main.alone {
       grid-template: 'what' auto 'act' auto 'steps' auto / minmax(0, 1fr);
-      margin-top: 0;
+      margin: 0 auto;
     }
     & main[data-bought] {
       grid-template: 'act' auto 'what' auto 'steps' auto / minmax(0, 1fr);
