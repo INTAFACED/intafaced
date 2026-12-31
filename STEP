@@ -1,9 +1,10 @@
 await page.goto('about:blank');
+await page.setViewportSize({width:1440,height:900});
 const seen = []; const t0 = Date.now();
-const rec = (r) => { const u = decodeURIComponent(r.url()); if (/candle/i.test(u)) seen.push([Date.now()-t0, u.split('/trpc/')[1]?.slice(0,230) ?? u.slice(0,230), (r.postData()||'').slice(0,160)]); };
+const rec = (r) => { const u = r.url(); if (/venue\/candles/.test(u)) seen.push([Date.now()-t0, u.split('candles?')[1]]); };
 page.on('request', rec);
 await page.goto('https://app.local-test.invalid/trade/futures'); await page.waitForTimeout(12000);
 page.off('request', rec);
-for (const s of seen) print(s);
-await t.snap('d-direct');
-print(await page.evaluate(()=>[...document.querySelectorAll('section.chart')].map(e=>[e.getAttribute('data-market'), (e.innerText||'').replace(/\s+/g,' ').slice(0,120)])));
+print(seen);
+await t.snap('d-direct-1440');
+print(await page.evaluate(()=>[...document.querySelectorAll('section.chart')].map(e=>[e.getAttribute('data-market'), Math.round(e.getBoundingClientRect().width), (e.innerText||'').replace(/\s+/g,' ').slice(0,110)])));
