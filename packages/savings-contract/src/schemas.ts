@@ -136,6 +136,8 @@ export const overviewSchema = z.object({
   }),
   /** The newest first. */
   moves: z.array(moveSchema),
+  /** Only where the borrower is a program of ours: how it is doing. `dry`: it has borrowed all that was there. Null: nothing to try out here. */
+  practiceDay: z.enum(['calm', 'dry']).nullable(),
 });
 export type Overview = z.infer<typeof overviewSchema>;
 

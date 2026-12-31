@@ -123,6 +123,23 @@ export const SAVINGS_FILL = defineProcedure({
     { verdict: 'refuse', input: { id: 'x', need: '1' } },
   ],
 });
+/**
+ * What can happen to savings, tried out on a pool of one's own on the practice network. `month`: a month's interest arrives at once. `dry`: the borrower
+ * takes all that is there, so nothing can leave. `calm`: it pays back. `loss`: a twentieth of what is lent is lost for good.
+ */
+export const SAVINGS_TRY = defineProcedure({
+  ...base,
+  name: 'savings.practice.try',
+  method: 'POST',
+  path: '/v1/practice',
+  refusals: { ...CALL, ...UNSEEN, 'savings.no_practice': 'CONFLICT' },
+  input: z.object({ what: z.enum(['month', 'dry', 'calm', 'loss']) }).strict(),
+  output: overviewSchema,
+  samples: [
+    { verdict: 'accept', input: { what: 'dry' } },
+    { verdict: 'refuse', input: { what: 'gift' } },
+  ],
+});
 export const SAVINGS_FILL_READ = defineProcedure({
   ...base,
   name: 'savings.fills.read',

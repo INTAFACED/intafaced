@@ -1,0 +1,310 @@
+import { lowerHex, messageOf } from '@intafaced/feature-kit';
+import {
+  DEPLOYER,
+  PRACTICE_POOL_ABI,
+  PRACTICE_POOL_DOMAIN,
+  SAVINGS_ABI,
+  savingsPlace,
+  type Place,
+  type SavingsAt,
+  type TokenDomain,
+} from '@intafaced/savings-pool';
+import {
+  createPublicClient,
+  createTestClient,
+  defineChain,
+  domainSeparator,
+  getAddress,
+  http,
+  parseAbi,
+  parseEther,
+  parseEventLogs,
+  verifyTypedData,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
+import type { TypedData } from '@intafaced/savings-pool';
+import type { Settings } from './env.js';
+
+const TOKEN_ABI = parseAbi([
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'function name() view returns (string)',
+  'function version() view returns (string)',
+  'function decimals() view returns (uint8)',
+  'function DOMAIN_SEPARATOR() view returns (bytes32)',
+  'function nonces(address owner) view returns (uint256)',
+  'function allowance(address owner, address spender) view returns (uint256)',
+]);
+/** One block. Everything that is asked "at" it is asked by its hash, so two answers can't be of two branches. */
+export interface Block {
+  readonly number: bigint;
+  readonly hash: Hex;
+  /** The network's own clock, in seconds. */
+  readonly time: bigint;
+}
+export interface Head {
+  readonly newest: Block;
+  /** The newest one that nothing can take back. */
+  readonly final: Block;
+}
+/** What somebody has in a pool, at one block. */
+export interface Position {
+  readonly shares: bigint;
+  readonly worth: bigint;
+  /** What the pool would pay them this second. */
+  readonly pays: bigint;
+  /** Our contract may bring it back. */
+  readonly allowed: boolean;
+}
+export interface PoolNow {
+  readonly has: bigint;
+  readonly lent: bigint;
+  /** For a year, in millionths. */
+  readonly rate: bigint;
+}
+export type Happened =
+  | {
+      readonly kind: 'run';
+      readonly way: 'in' | 'out';
+      readonly wallet: Address;
+      readonly run: Hex;
+      readonly units: bigint;
+      readonly tx: Hex;
+      readonly block: bigint;
+      readonly log: number;
+    }
+  | {
+      readonly kind: 'flow';
+      readonly is: 'in' | 'out' | 'gift';
+      readonly pool: Address;
+      readonly wallet: Address;
+      readonly units: bigint;
+      /** Below zero: they went. */
+      readonly shares: bigint;
+      readonly block: bigint;
+      readonly log: number;
+    }
+  | { readonly kind: 'loss'; readonly pool: Address; readonly units: bigint; readonly block: bigint; readonly log: number };
+
+const NOBODY = '0x0000000000000000000000000000000000000000';
+/** No allowance of ours is ever used up: it is this or none. */
+const ENOUGH = 2n ** 255n;
+
+/** Everything we ask the network. */
+export class Network {
+  /** Our contract, by the one address that proves how it was made. */
+  readonly savings: Address;
+  readonly savingsPlace: Place;
+  private constructor(
+    readonly client: PublicClient,
+    readonly at: Settings['network'],
+    readonly dollars: TokenDomain,
+    /** What the pool calls itself in a permit for its shares. */
+    readonly poolIs: Pick<TokenDomain, 'name' | 'version'>,
+  ) {
+    this.savingsPlace = savingsPlace(at.token);
+    this.savings = lowerHex(this.savingsPlace.address);
+  }
+  get here(): SavingsAt {
+    return { chainId: this.at.chainId, savings: this.savings };
+  }
+
+  /** Refuses a node of another network, and dollars that wouldn't understand what we let people sign. */
+  static async open(at: Settings['network'], pool: Address | null): Promise<Network> {
+    const chain = defineChain({
+      id: at.chainId,
+      name: at.name,
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: { default: { http: [at.node] } },
+    });
+    const transport = http(at.node, { timeout: 10_000, retryCount: 1, batch: { batchSize: 100 } });
+    const client: PublicClient = createPublicClient({ chain, transport, cacheTime: 0 });
+    const token = { address: at.token, abi: TOKEN_ABI } as const;
+    const [chainId, name, version, decimals, separator] = await Promise.all([
+      client.getChainId(),
+      client.readContract({ ...token, functionName: 'name' }),
+      // Not every token says it, and then it is the first.
+      client.readContract({ ...token, functionName: 'version' }).catch(() => '1'),
+      client.readContract({ ...token, functionName: 'decimals' }),
+      client.readContract({ ...token, functionName: 'DOMAIN_SEPARATOR' }),
+    ]).catch((cause: unknown) => {
+      throw new Error('savings.token_refused: these dollars don’t take permits, or the node doesn’t answer', { cause });
+    });
+    if (chainId !== at.chainId) throw new Error(`savings.other_network: the node is of network ${chainId}, not of ${at.chainId}`);
+    if (decimals !== 6) throw new Error('savings.token_refused: these dollars don’t have six decimals');
+    const domain = { name, version, chainId, verifyingContract: getAddress(at.token) };
+    if (domainSeparator({ domain }) !== separator)
+      throw new Error('savings.token_refused: the token doesn’t check signatures the way it says');
+    return new Network(client, at, domain, pool === null ? PRACTICE_POOL_DOMAIN : await poolIs(client, { pool, at }));
+  }
+
+  /** On a practice network of ours the coins for its fees come from the network itself. Refused by any other node. */
+  async practise(who: readonly Address[]): Promise<void> {
+    const version = await this.client.request({ method: 'web3_clientVersion' });
+    if (!/^anvil\//i.test(version)) throw new Error('savings.practice_refused: that node is no practice network');
+    const anvil = createTestClient({ mode: 'anvil', chain: this.client.chain, transport: http(this.at.node) });
+    for (const address of who)
+      if ((await this.client.getBalance({ address })) < parseEther('10')) await anvil.setBalance({ address, value: parseEther('1000') });
+  }
+  readonly isThere = async (address: Address): Promise<boolean> => ((await this.client.getCode({ address })) ?? '0x') !== '0x';
+  readonly making = (place: Place) => ({ to: DEPLOYER, data: place.deployment });
+
+  private async block(which: { blockTag: 'latest' | 'finalized' } | { blockNumber: bigint }): Promise<Block> {
+    const { number, hash, timestamp } = await this.client.getBlock(which);
+    return { number, hash, time: timestamp };
+  }
+  async head(): Promise<Head> {
+    const [newest, final] = await Promise.all([this.block({ blockTag: 'latest' }), this.block({ blockTag: 'finalized' })]);
+    return { newest, final };
+  }
+  readonly blockAt = (number: bigint): Promise<Block> => this.block({ blockNumber: number });
+
+  async position(pool: Address, who: Address, at: Pick<Block, 'hash'>): Promise<Position> {
+    const ask = { address: pool, abi: PRACTICE_POOL_ABI, blockHash: at.hash, requireCanonical: true } as const;
+    const [shares, pays, allowed] = await Promise.all([
+      this.client.readContract({ ...ask, functionName: 'balanceOf', args: [who] }),
+      this.client.readContract({ ...ask, functionName: 'maxWithdraw', args: [who] }),
+      this.client.readContract({ ...ask, functionName: 'allowance', args: [who, this.savings] }),
+    ]);
+    const worth = shares === 0n ? 0n : await this.client.readContract({ ...ask, functionName: 'convertToAssets', args: [shares] });
+    return { shares, worth, pays: pays < worth ? pays : worth, allowed: allowed >= ENOUGH };
+  }
+  /** How a practice pool stands. A real one says it in words of its own, which belong here once there is one. */
+  async pool(pool: Address, at: Pick<Block, 'hash'>): Promise<PoolNow> {
+    const ask = { address: pool, abi: PRACTICE_POOL_ABI, blockHash: at.hash, requireCanonical: true } as const;
+    const [has, lent, rate] = await Promise.all([
+      this.client.readContract({ ...ask, functionName: 'totalAssets' }),
+      this.client.readContract({ ...ask, functionName: 'lent' }),
+      this.client.readContract({ ...ask, functionName: 'rateNow' }),
+    ]);
+    return { has, lent, rate };
+  }
+  /** Our contract may take dollars out of their wallet, as their plan says. */
+  mayTake = async (who: Address, at: Pick<Block, 'hash'>): Promise<boolean> =>
+    (await this.client.readContract({
+      address: this.at.token,
+      abi: TOKEN_ABI,
+      functionName: 'allowance',
+      args: [who, this.savings],
+      blockHash: at.hash,
+      requireCanonical: true,
+    })) >= ENOUGH;
+  /** The next numbers of a permit at the dollars and at the pool. A pool that isn't made yet has given none. */
+  async permitNonces(pool: Address, who: Address): Promise<{ readonly dollars: bigint; readonly shares: bigint }> {
+    const [dollars, shares] = await Promise.all([
+      this.client.readContract({ address: this.at.token, abi: TOKEN_ABI, functionName: 'nonces', args: [who] }),
+      this.isThere(pool).then((there) =>
+        there ? this.client.readContract({ address: pool, abi: PRACTICE_POOL_ABI, functionName: 'nonces', args: [who] }) : 0n,
+      ),
+    ]);
+    return { dollars, shares };
+  }
+  /** The lowest number of a plan by which money can still go in. */
+  lowest = (who: Address, at?: Pick<Block, 'hash'>): Promise<bigint> =>
+    this.client.readContract({
+      address: this.savings,
+      abi: SAVINGS_ABI,
+      functionName: 'lowest',
+      args: [who],
+      ...(at === undefined ? {} : { blockHash: at.hash, requireCanonical: true }),
+    });
+  /** Whether our contract has taken this number, as of this block. */
+  taken = (move: { readonly wallet: Address; readonly run: Hex; readonly way: 'in' | 'out' }, at: Pick<Block, 'hash'>): Promise<boolean> =>
+    this.client.readContract({
+      address: this.savings,
+      abi: SAVINGS_ABI,
+      functionName: move.way === 'in' ? 'authorizationState' : 'broughtBack',
+      args: [move.wallet, move.run],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+
+  /** Everything that our contract and these pools wrote down in these blocks. */
+  async happened(pools: readonly Address[], range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<Happened[]> {
+    const logs = await this.client.getLogs({ address: [this.savings, ...pools], ...range });
+    const ours = parseEventLogs({ abi: SAVINGS_ABI, logs: logs.filter((log) => lowerHex(log.address) === this.savings), strict: true });
+    const theirs = parseEventLogs({
+      abi: PRACTICE_POOL_ABI,
+      logs: logs.filter((log) => lowerHex(log.address) !== this.savings),
+      strict: true,
+    });
+    const all: Happened[] = [];
+    for (const log of ours)
+      if (log.eventName === 'PutIn' || log.eventName === 'BroughtBack')
+        all.push({
+          kind: 'run',
+          way: log.eventName === 'PutIn' ? 'in' : 'out',
+          wallet: lowerHex(log.args.person),
+          run: lowerHex(log.args.run),
+          units: log.args.amount,
+          tx: lowerHex(log.transactionHash),
+          block: log.blockNumber,
+          log: log.logIndex,
+        });
+    for (const log of theirs) {
+      const at = { pool: lowerHex(log.address), block: log.blockNumber, log: log.logIndex };
+      if (log.eventName === 'Deposit')
+        all.push({ kind: 'flow', is: 'in', wallet: lowerHex(log.args.owner), units: log.args.assets, shares: log.args.shares, ...at });
+      else if (log.eventName === 'Withdraw')
+        all.push({ kind: 'flow', is: 'out', wallet: lowerHex(log.args.owner), units: log.args.assets, shares: -log.args.shares, ...at });
+      else if (log.eventName === 'LoanLost') all.push({ kind: 'loss', units: log.args.amount, ...at });
+      else if (log.eventName === 'Transfer') {
+        const { from, to, value } = log.args;
+        // Made and ended shares are told by the two above. To oneself, nothing changes.
+        if (from === NOBODY || to === NOBODY || from === to || value === 0n) continue;
+        all.push({ kind: 'flow', is: 'gift', wallet: lowerHex(from), units: 0n, shares: -value, ...at });
+        all.push({ kind: 'flow', is: 'gift', wallet: lowerHex(to), units: 0n, shares: value, ...at });
+      }
+    }
+    return all;
+  }
+  /** What left a wallet in these blocks, and not into our contract. */
+  async spent(who: Address, range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<bigint> {
+    const logs = await this.client.getContractEvents({
+      address: this.at.token,
+      abi: TOKEN_ABI,
+      eventName: 'Transfer',
+      args: { from: who },
+      strict: true,
+      ...range,
+    });
+    return logs.filter((log) => lowerHex(log.args.to) !== this.savings).reduce((sum, log) => sum + log.args.value, 0n);
+  }
+  /** What the network took for a transaction. Null: it doesn't know it. */
+  async fee(tx: Hex): Promise<bigint | null> {
+    try {
+      const receipt = await this.client.getTransactionReceipt({ hash: tx });
+      return receipt.gasUsed * receipt.effectiveGasPrice;
+    } catch (err) {
+      if (/could not be found/i.test(messageOf(err))) return null;
+      throw err;
+    }
+  }
+}
+
+async function poolIs(
+  client: PublicClient,
+  { pool, at }: { pool: Address; at: Settings['network'] },
+): Promise<{ name: string; version: string }> {
+  const it = { address: pool, abi: TOKEN_ABI } as const;
+  const [name, version, separator] = await Promise.all([
+    client.readContract({ ...it, functionName: 'name' }),
+    client.readContract({ ...it, functionName: 'version' }).catch(() => '1'),
+    client.readContract({ ...it, functionName: 'DOMAIN_SEPARATOR' }),
+  ]);
+  if (domainSeparator({ domain: { name, version, chainId: at.chainId, verifyingContract: getAddress(pool) } }) !== separator)
+    throw new Error('savings.pool_refused: that pool doesn’t take permits for its shares the way it says');
+  return { name, version };
+}
+
+/** Whether this wallet signed exactly this. The app's wallets are plain keys, so nobody has to be asked. */
+export async function signedBy(who: Address, data: TypedData, signature: Hex): Promise<boolean> {
+  const { EIP712Domain: _, ...types } = data.types;
+  try {
+    const { domain, primaryType, message } = data;
+    return await verifyTypedData({ address: who, domain, types, primaryType, message, signature });
+  } catch {
+    return false;
+  }
+}
