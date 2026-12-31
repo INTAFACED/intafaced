@@ -1,5 +1,2 @@
-globalThis.box=async(p=PG)=>(await B(p)).match(/(Day limit \$|Done|Set it).{0,900}?Nothing changes before you confirm it/)?.[0] ?? 'none';
-globalThis.type=async(w)=>{ for(let i=0;i<3;i++){ await PG.keyboard.press('Escape'); await kit.wait(250);} await PG.keyboard.press('Control+k'); await kit.wait(800); await PG.keyboard.press('Control+a'); await PG.keyboard.type(w); await kit.wait(1300); await PG.keyboard.press('Enter'); await kit.wait(1500); return (await box()); };
-print('DONE', await type('done for today')); await t.snap('review-done');
-print('REACHED', await type('day limit 0.1')); await t.snap('review-reached');
-print('WARN', await type('warn me at day limit 50')); await t.snap('review-warn');
+for(let i=0;i<3;i++) await PG.keyboard.press('Escape');
+globalThis.L=PG; const x=await B(); print(new Date().toISOString(), x.slice(120,260)); print(typeof t.phone, Object.keys(t).join(' '), Object.keys(kit).join(' ').slice(0,900));
