@@ -1,3 +1,4 @@
+t = await browser("phone"); page = t.page;
 const d = page.getByRole('dialog').last();
 const field = () => d.getByRole('textbox',{name:/Take out of this trade|Put into this trade|Add/}).first();
 const most = () => d.getByRole('button',{name:/^Most/});
