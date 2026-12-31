@@ -1,21 +1,12 @@
-const reviewOpen = () => page.evaluate(()=>!!document.querySelector('.workArea[inert], dialog[open]'));
+await page.setViewportSize({width:5120,height:1440}); await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(9000);
 const five = async () => { await page.keyboard.type('5'); await page.waitForTimeout(400); return await size().inputValue(); };
-// held Enter
-await set(); await search('undo layout'); if (!(await page.getByRole('option').filter({hasText:'Undo layout change'}).count())) { await close_(); await search('link panels'); await close_(); }
-await set(); await search('link panels'); await page.keyboard.down('Enter'); await page.waitForTimeout(600); for (let i=0;i<4;i++){ await page.keyboard.down('Enter'); await page.waitForTimeout(80);} await page.keyboard.up('Enter'); await page.waitForTimeout(1500);
-print('held Enter:', await state(), '| review/window open', await reviewOpen());
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print('next Enter: review/window open', await reviewOpen(), '|', (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/(Review|Confirm)[^.]{0,80}/)?.[0]);
-await t.snap('next-enter-review');
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500); print('review closed:', await state(), '| open', await reviewOpen());
-// menu keeps the keyboard
-await set(); await search('add a panel'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('Add a panel menu:', await state()); await page.keyboard.press('5'); await page.waitForTimeout(400); print(' 5 ->', await size().inputValue()); await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-// new panel keeps the keyboard
-await set(); await search('add watchlist'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print('Add Watchlist:', await state(), 'on size?');
-await set(); await search('undo layout'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); print('undo it:', await state());
-await set(); await search('add scanner'); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print('Add Scanner:', await state());
-await set(); await search('undo layout'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
-// Search asked again from a window it opened
-await set(); await search('shortcuts'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); await search('link panels'); print('search from window options', await opts()); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('search again from window, action:', await state(), '| open', await reviewOpen(), '-> 5 gives', await five());
-// another market gets no cursor
-await set(); await search('eth'); await page.getByRole('option').filter({hasText:/^ETH\s*Ethereum/}).first().click(); await page.waitForTimeout(3000); print('chose ETH:', await state(), '| in ticket', await page.evaluate(()=>!!document.activeElement.closest('.ticket')));
-await t.snap('chose-eth');
+await set(); await search('MACD'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('5120 MACD action:', await state(), '-> 5 gives', await five());
+await set(); await search('link panels'); await page.mouse.click(100,900); await page.waitForTimeout(1500); print('5120 press beside:', await state(), '-> 5 gives', await five());
+await set('37');
+const id = await page.evaluate(()=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu).find(m=>m.startsWith('book'))); print('book', id);
+const out = page.context().waitForEvent('page',{timeout:20000}); await page.locator(`[data-menu="${id}"]`).click(); await page.getByRole('button',{name:/Own window/}).first().click(); const win = await out; await win.waitForTimeout(3500);
+await win.locator('.boxMark').first().click(); await win.waitForTimeout(1200); await win.keyboard.type('ETH'); await win.waitForTimeout(1200); await win.keyboard.press('Enter'); await win.waitForTimeout(1500);
+const d = win.getByRole('dialog'); print('5120 book window:', (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,150) : 'no question', '| ticket', await size().inputValue(), await page.locator('.ticket').first().getAttribute('data-market'));
+await win.getByRole('button',{name:/^Keep /}).click(); await win.waitForTimeout(600); print('kept', await size().inputValue()); await win.close(); await page.waitForTimeout(1000);
+await t.snap('5120-after');
+const p = await home('phone'); await p.page.goto(new URL('/trade/futures', p.page.url()).href); await p.page.waitForTimeout(8000); await p.snap('phone-trade'); print('phone: boxes', await p.page.locator('[data-panel]').count(), 'Search combobox/buttons', await p.page.getByRole('button',{name:'Search'}).count());
