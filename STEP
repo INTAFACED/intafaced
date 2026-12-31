@@ -1,11 +1,1 @@
-const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join(' / '));
-const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 15000 }).catch(() => print('no answer in 15 s'));
-const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await page.waitForTimeout(500); await log('before');
-const asks = page.locator('.ladder .level[data-price]'); const n = await asks.count(); 
-const ask = asks.nth(Math.floor(n / 2) - 1); print('ask row ' + (await ask.getAttribute('data-price')));
-await ask.hover(); await page.waitForTimeout(400); print(await page.evaluate(() => document.querySelector('.oneClick.book').innerText.replace(/\s+/g, ' ')));
-await ask.click(); await wait('placed|done|no'); await log('ask');
-print('notes: ' + (await form.innerText()).replace(/\s+/g, ' ').slice(-500));
-await form.getByRole('textbox', { name: /Limit price/ }).fill('51500'); await page.waitForTimeout(900);
-print('at 51500: ' + (await form.innerText()).replace(/\s+/g, ' ').slice(200, 900));
+print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g, ' ').slice(0, 1500));
