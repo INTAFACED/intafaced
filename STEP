@@ -1,2 +1,4 @@
 const p = await open('phone'); const pg = p.page;
-print((await pg.getByRole('button').allInnerTexts()).map(s=>s.replace(/\n+/g,' ').slice(0,40)).filter(Boolean).slice(-8).join(' | '));
+const txt = async () => (await pg.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x~').split('From my wallet').pop().replace(/\n+/g,' / ').slice(-900);
+await pg.getByRole('button', { name: 'Hold to buy' }).click({ delay: 2500 }); await pg.waitForTimeout(20000);
+print(await txt()); await p.snap('weekly-started');
