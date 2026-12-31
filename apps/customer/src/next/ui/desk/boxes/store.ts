@@ -592,12 +592,14 @@ export class Store {
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
+    // Kept first: another tab must not take what comes back now for something that stood here all along.
+    const next = this.keep(desks);
     // A small chart that comes back finds its market. The others go on showing what somebody looks at.
-    else if (step.stood && mine && !out) {
+    if (step.stood && mine && !were && !out) {
       const now = Object.entries(this.now.desk.boxes).filter(([id, b]) => small(b) || !step.stood![id] || !small(step.stood![id]));
       this.now = { ...this.now, desk: { ...this.now.desk, boxes: { ...step.stood, ...Object.fromEntries(now) } } };
     }
-    this.set({ desks: this.keep(desks), full: null, said: null, turned: null });
+    this.set({ desks: next, full: null, said: null, turned: null });
     if (back.charts) back.charts.left = this.charted().left;
   }
   /** What the small charts show now. */
