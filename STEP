@@ -1,7 +1,4 @@
-print(await page.locator('body').innerText().then(s=>s.slice(0,600)));
-await page.getByRole('button',{name:'Back'}).click(); await kit.wait(1500);
-const p2=b.page; await p2.goto(link); await kit.wait(3500);
-print('PAY',await p2.locator('body').innerText().then(s=>s.slice(0,900)));
-await p2.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await kit.wait(6000);
-print('IN',p2.url(),await p2.locator('body').innerText().then(s=>s.slice(60,1100))); await b.snap('buy');
+const p2=b.page; const h=p2.getByRole('button',{name:'Hold to join'}); await h.scrollIntoViewIfNeeded(); const x=await h.boundingBox();
+await p2.mouse.move(x.x+x.width/2,x.y+x.height/2); await p2.mouse.down(); await kit.wait(2500); await p2.mouse.up(); await kit.wait(6000);
+print('IN',p2.url(),await p2.locator('body').innerText().then(s=>s.slice(60,1100))); await b.snap('held');
 print(await kit.pressable(p2));
