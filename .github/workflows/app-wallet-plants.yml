@@ -31,5 +31,5 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/node-modules
-      - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' --output-logs=errors-only
-      - run: python3 .github/plants/plants.py
+      - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-onchain-desk^...' --output-logs=errors-only
+      - run: python3 .github/plants/plants6.py

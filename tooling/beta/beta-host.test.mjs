@@ -75,6 +75,7 @@ const PAGE = '<body><div id="local-test-stack-banner" hidden aria-hidden="true" 
 
 test('the beta keeps its database through a box restart: durable writes and no throwaway flags (#10352)', () => {
   const env = stackEnv(betaPaths('/home/x'), {});
+  assert.equal(env.EDGE_CARD_ART_DIR, '/home/x/.intafaced/beta/card-art');
   assert.equal(pgDurable(env), true);
   assert.equal(pgServerFlags(env), '');
   assert.equal(pgDurable({}), false, 'a journeys stack keeps the throwaway server');

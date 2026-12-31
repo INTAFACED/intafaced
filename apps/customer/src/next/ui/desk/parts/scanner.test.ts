@@ -4,6 +4,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Candle, Known, Live, Market, Plug, Quote } from '../../../plug';
 import { Engine, Shell } from '../core';
+import { ScanMenu } from './ScanMenu';
+import { settled, useScans } from './scans';
 import { Scanner, type ScannerChosen } from './Scanner';
 import { closeBefore, coversOf, HOUR, Interest, marked, rowsOf, sinceOf, sorted, turnoverOf } from './scanner-rules';
 import { feedOf } from './scanner-feed';
@@ -231,4 +233,39 @@ test('all four hundred markets stay selectable after ranking', () => {
   const result = sorted(marked(rowsOf({ markets, quotes, days, now: T0, span: 1, since: interest.since(T0, 1) })), 'out', false);
   expect(result).toHaveLength(ids.length);
   expect(new Set(result.map((row) => row.id))).toEqual(new Set(ids));
+});
+
+// Catches: a saved name read as a trade, or a press on Search applying or deleting the scan instead.
+test('the mouse can inspect a saved scan in Search without applying its rules', async () => {
+  const popup = vi.fn(),
+    take = vi.fn(),
+    close = vi.fn();
+  const plug = partial<Plug>({ mode: 'test', who: live({ as: 'visitor', name: null }) as never });
+  const root = createRoot(document.getElementById('root')!);
+  const set = settled({});
+  let saved!: ReturnType<typeof useScans>;
+  function Menu() {
+    saved = useScans();
+    return createElement(ScanMenu, { set, scan: undefined, tally: null, narrow: true, take });
+  }
+  await act(async () =>
+    root.render(
+      createElement(Engine.Provider, { value: plug }, createElement(Shell.Provider, { value: { popup } as never }, createElement(Menu))),
+    ),
+  );
+  const one = { id: 'one', name: 'long eth 100', set };
+  await act(async () => {
+    saved.edit(() => [one]);
+  });
+  const panel = document.querySelector<HTMLElement>('.scanPop')!;
+  panel.hidePopover = close;
+  await act(async () => {
+    panel.dispatchEvent(Object.assign(new Event('toggle'), { newState: 'open', oldState: 'closed' }));
+  });
+  await act(async () => document.querySelector<HTMLButtonElement>('[aria-label="Find long eth 100 in Search"]')!.click());
+  expect(close).toHaveBeenCalledTimes(1);
+  expect(popup.mock.calls).toEqual([['search', 'scan long eth 100']]);
+  expect(take).not.toHaveBeenCalled();
+  expect(saved.scans).toEqual([one]);
+  await act(async () => root.unmount());
 });

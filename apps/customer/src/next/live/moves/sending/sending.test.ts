@@ -539,6 +539,44 @@ describe('one confirmation puts money in once', () => {
     expect((await reviewed(tab, into('30'))).preview.amount).toBe('30');
   });
 
+  it('times a deposit by its credit, even when the browser checks the network a minute later', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into()));
+    vi.setSystemTime(T0 + 55_000);
+    w.credit();
+    vi.setSystemTime(T0 + 2 * MINUTE);
+    await tab.look();
+    const entry = w.kept()[0]!;
+    const deposit = w.seen[0]!;
+    const credit = T0 + MINUTE;
+    const arrival = {
+      arrivalId: `84532:${deposit.txHash}:0`,
+      kind: 'deposit' as const,
+      asset: 'USDC',
+      amount: '50',
+      arrivedAt: new Date(credit).toISOString(),
+    };
+    const list = <T>(value: T[]) => ({ value, at: Date.now() });
+    const told = (...lists: [Parameters<typeof depositIn>[1], Parameters<typeof depositIn>[2]]) =>
+      rowOf(entry, depositIn(entry.tx, ...lists), Date.now()).move;
+    expect(entry.endedAt).toBe(T0 + 2 * MINUTE);
+    for (const coming of [list([deposit]), LOADING, list([{ ...deposit, status: 'confirming' as const }])]) {
+      const move = told(coming, list([{ ...arrival, arrivalId: '84532:0xother:0', arrivedAt: new Date(T0).toISOString() }, arrival]));
+      expect(move).toMatchObject({ state: 'arrived', endedAt: credit });
+      expect(move.steps.map(({ at }) => at)).toEqual([entry.sentAt, null, credit]);
+    }
+    for (const came of [LOADING, list([]), list([{ ...arrival, seenOnly: true as const }])]) {
+      const move = told(list([deposit]), came);
+      expect(move.state).toBe('arrived');
+      expect(move.steps.at(-1)).toMatchObject({ state: 'done', at: null });
+    }
+    const multiple = list([{ ...arrival, arrivalId: `84532:${deposit.txHash}:1`, arrivedAt: new Date(T0).toISOString() }, arrival]);
+    expect(told(LOADING, multiple).steps.at(-1)?.at).toBeNull();
+    expect(told(list([{ ...deposit, depositRef: arrival.arrivalId }]), multiple).steps.at(-1)?.at).toBe(credit);
+    expect(told(list([{ ...deposit, status: 'not_credited' as const }]), list([arrival])).state).toBe('not credited');
+  });
+
   // Catches: "Should arrive in trading, takes longer than usual" on a deposit of two hours ago that the exchange had credited, because the
   // list of deposits on their way couldn't be read or had let go of it (seen on the beta, 25 Dec 2026).
   it('calls a deposit arrived as soon as any list has it, and late only when a list that would know was read', async () => {
@@ -582,11 +620,27 @@ describe('one confirmation puts money in once', () => {
     expect(told(list([]), list([arrival('0xother')]))).toMatchObject({ state: 'moving', late: true });
   });
 
+  // Catches: "no answer" for an hour, or "it is in your wallet", about a payment that stands in a block for everybody to see.
+  it.each([
+    ['the same one', false, { is: 'left', why: null }],
+    ['another one of theirs', true, { is: 'over', ended: 'replaced', why: expect.stringContaining('went in instead of it') }],
+  ] as const)('looks up what has the number of a lost one, in a wallet that they brought: %s', async (_what, isOther, then) => {
+    const w = world({ wallet: '200' });
+    w.state.ours = false;
+    w.state.wallet_ = 'lost after';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into()));
+    if (isOther) Object.assign(w.chain.sent[0]!, { units: 1n, data: `${w.chain.sent[0]!.data}00` });
+    await tab.look();
+    expect(w.kept()).toMatchObject([then]);
+    if (isOther) expect(rowOf(w.kept()[0]!, {}, Date.now()).move.now).toMatchObject({ where: 'not known' });
+  });
+
   it('holds a second one back until the first is found, or the network knows of none after ten minutes', async () => {
     const w = world({ wallet: '200' });
     // One that they brought: only what the network shows can tell.
     w.state.ours = false;
-    w.state.wallet_ = 'lost after';
+    Object.assign(w.state, { wallet_: 'lost after', keepsBlocks: false });
     const tab = w.tab();
     expect(await tab.send(await reviewed(tab, into()))).toMatchObject({ result: 'unanswered' });
     const again = w.tab();

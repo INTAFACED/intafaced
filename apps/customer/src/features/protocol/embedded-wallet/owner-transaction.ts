@@ -6,10 +6,12 @@
 import { callWords } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import type { ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
-import { itself, standing, waitsUntil, type Ask, type Handed, type Hex } from './last-sent';
+import { isUnder, itself, quantityOf as quantity } from '@intafaced/contracts/in-a-block';
+import { standing, waitsUntil, type Ask, type Handed, type Hex } from './last-sent';
 import { onWalletLeaving, visitNow } from './leaving';
 import { LOST, NOT_THERE, nothingSent, type Press } from './nothing-sent';
 import type { ClientFailure, ClientResult, NodeRead, SendResult, WaitsFor, WalletTransaction } from './provider-client';
+import { canStillLand } from './what-became';
 
 type Viem = typeof import('./provider-client-viem');
 
@@ -46,14 +48,10 @@ export interface OwnerSendDeps {
 /** More than any transaction of this app takes. A node that asks for more is wrong, and nobody has to pay for that. */
 const MOST_FEE = 10n ** 17n;
 const AGAIN_MS = [500, 1_500, 4_000];
-/** So many blocks have to lie on one before it is told as settled that another one took a number. */
-const DEEP = 3n;
 /** A node takes another one under the same number only for a tenth more. */
 const dearer = (fee: bigint): bigint => (fee * 9n) / 8n + 1n;
 const largest = (...all: bigint[]): bigint => all.reduce((a, b) => (a > b ? a : b));
 const smallest = (...all: bigint[]): bigint => all.reduce((a, b) => (a < b ? a : b));
-const quantity = (value: unknown): bigint | null =>
-  typeof value === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(value) ? BigInt(value) : null;
 const isHex = (value: string): value is Hex => /^0x(?:[0-9a-fA-F]{2})*$/.test(value);
 const later = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -111,25 +109,18 @@ export async function nextNumber(
   return isSome(waiting) && now() >= waitsUntil(waiting) ? waiting[0].nonce : Number(next);
 }
 
-/**
- * Whether something of this wallet can still go in beside whatever comes next. What our service handed in counts as long as it isn't in a block, also when the
- * network doesn't show it. Not so when the next one takes its number, because then only one of the two can go in. Null: nobody could say.
- */
+/** `canStillLand` for the wallet that we made: our service knows all that it handed in, also what the network doesn't show. */
 export async function stillOut(
-  { read, door, now = Date.now }: Pick<OwnerSendDeps, 'read' | 'door' | 'now'>,
+  { read, door }: Pick<OwnerSendDeps, 'read' | 'door'>,
   address: string,
   chainId: number,
+  taking: number | null = null,
 ): Promise<boolean | null> {
   const visit = visitNow();
-  const count = async (at: 'latest' | 'pending') =>
-    quantity(await read('eth_getTransactionCount', [address, at], chainId).catch(() => null));
-  const used = await count('latest');
-  const handed = used === null || visitNow() !== visit ? null : await door.handedIn(chainId, address, Number(used)).catch(() => null);
-  const next = handed && visitNow() === visit ? await count('pending') : null;
-  if (used === null || !handed || next === null || visitNow() !== visit) return null;
-  if (!isSome(handed)) return next > used;
-  const isOne = handed.every(({ nonce }) => BigInt(nonce) === used) && next <= used + 1n;
-  return !isOne || handed.some(isSure) || now() < waitsUntil(handed);
+  const ask = async (method: string, params: unknown[]): Promise<unknown> =>
+    visitNow() === visit ? read(method as Parameters<NodeRead>[0], params, chainId).catch(() => undefined) : undefined;
+  const says = await canStillLand({ ask, address, handedIn: (from) => door.handedIn(chainId, address, from) }, taking);
+  return visitNow() === visit ? says : null;
 }
 
 /** What is under way, by this key, in all tabs. A second one isn't left waiting: its passkey would be asked for long after its page gave up. */
@@ -214,24 +205,6 @@ function askerOf(
   const ask: Ask = async (method, params) => (left() ? undefined : read(method, params, chainId).catch(() => undefined));
   const count = async (at: 'latest' | 'pending') => quantity(await ask('eth_getTransactionCount', [address, at]));
   const isOwn = (from: unknown): boolean => typeof from === 'string' && from.toLowerCase() === address.toLowerCase();
-  const block = async (height: bigint) => {
-    const answer = await ask('eth_getBlockByNumber', [`0x${height.toString(16)}`, false]);
-    const { hash, parentHash } = typeof answer === 'object' && answer !== null ? (answer as Record<string, unknown>) : {};
-    return { hash, parentHash };
-  };
-  /**
-   * Whether so many blocks lie on that one. Each names the one under it, and the top one is asked for last: a hash stands for everything below it, so where the
-   * top one stands, all of them do. Read one by one, blocks could be replaced in between.
-   */
-  const isUnder = async (height: bigint, hash: unknown): Promise<boolean> => {
-    const between = await Promise.all(Array.from({ length: Number(DEEP) - 1 }, (_, n) => block(height + BigInt(n) + 1n)));
-    let below = hash;
-    for (const one of [...between, await block(height + DEEP)]) {
-      if (typeof below !== 'string' || typeof one.hash !== 'string' || one.parentHash !== below) return false;
-      below = one.hash;
-    }
-    return true;
-  };
   /**
    * Another one of ours has its number, so deep that nothing takes it back. One that didn't come through us has nothing to show, so of that nobody can be
    * certain.
@@ -250,7 +223,7 @@ function askerOf(
       if (!receipt || !sent || height === null) continue;
       if (!isOwn(receipt.from) || !isOwn(sent.from) || quantity(sent.nonce) !== BigInt(nonce)) continue;
       const own = await Promise.all(its.map(({ hash }) => ask('eth_getTransactionReceipt', [hash])));
-      return own.every((answer) => answer === null) && (await isUnder(height, receipt.blockHash)) && !left();
+      return own.every((answer) => answer === null) && (await isUnder(ask, height, receipt.blockHash)) && !left();
     }
     return false;
   };

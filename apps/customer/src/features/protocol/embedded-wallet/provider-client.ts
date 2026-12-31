@@ -4,7 +4,6 @@ import type {
   ProtocolEmbeddedWalletProvider,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
-import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import { LOST, NOT_THERE } from './nothing-sent';
 import type { ownerSigner, OwnerSignerDeps } from './owner-signer';
@@ -111,62 +110,11 @@ export interface EmbeddedWalletClient {
   sendTransaction(walletId: string, transaction: WalletTransaction): Promise<SendResult>;
   /** The number that a new transaction takes. What waits doesn't follow from it. Null: nobody could say. Left out: it can only sign. */
   next?(chainId: number): Promise<number | null>;
-  /** Whether something can still go in beside the next one. Null: nobody could say. */
-  waits?(chainId: number): Promise<boolean | null>;
+  /** Whether something can still go in beside what takes that number, or beside something that takes none. Null: nobody could say. */
+  waits?(chainId: number, taking: number | null): Promise<boolean | null>;
   /** What became of one whose answer got lost. Whoever hears that nothing was sent can rely on it: our service closed it. */
   became?(transaction: WalletTransaction): Promise<SendResult>;
   read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
-}
-
-const WEBAUTHN_TIMEOUT_MS = 60_000;
-
-function bytes(value: string): ArrayBuffer {
-  const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(base64), (c) => c.charCodeAt(0)).buffer;
-}
-const random = (n: number) => crypto.getRandomValues(new Uint8Array(n));
-type Transport = NonNullable<EmbeddedWalletPasskey['registration']>['transports'][number];
-const TRANSPORTS: readonly string[] = ['ble', 'internal', 'nfc', 'usb', 'hybrid', 'smart-card'] satisfies readonly Transport[];
-const isTransport = (t: string): t is Transport => TRANSPORTS.includes(t);
-const supported = () => typeof window !== 'undefined' && window.isSecureContext && !!window.PublicKeyCredential && !!navigator.credentials;
-
-export async function createWalletPasskey(): Promise<ClientResult<EmbeddedWalletPasskey>> {
-  if (!supported()) return { ok: false, failure: 'unsupported' };
-  try {
-    const challenge = random(32);
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        rp: { name: 'INTAFACED wallet' },
-        user: { id: random(16), name: 'wallet', displayName: 'Your wallet' },
-        challenge,
-        pubKeyCredParams: [{ type: 'public-key', alg: -7 }],
-        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
-        attestation: 'none',
-        timeout: WEBAUTHN_TIMEOUT_MS,
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAttestationResponse))
-      return { ok: false, failure: 'passkey' };
-    const publicKey = credential.response.getPublicKey();
-    if (!publicKey || credential.response.getPublicKeyAlgorithm() !== -7) return { ok: false, failure: 'unsupported' };
-    const transports = (credential.response.getTransports?.() ?? []).filter(isTransport);
-    return {
-      ok: true,
-      data: {
-        credentialId: base64url(credential.rawId),
-        publicKey: base64url(publicKey),
-        algorithm: -7,
-        registration: {
-          challenge: base64url(challenge.buffer),
-          clientDataJson: base64url(credential.response.clientDataJSON),
-          attestationObject: base64url(credential.response.attestationObject),
-          transports,
-        },
-      },
-    };
-  } catch {
-    return { ok: false, failure: 'passkey' };
-  }
 }
 
 export interface WalletAssertion {
@@ -174,34 +122,6 @@ export interface WalletAssertion {
   clientDataJSON: string;
   authenticatorData: string;
   signature: string;
-}
-
-export async function assertWalletPasskey(challenge: string, allowCredentials: readonly string[]): Promise<ClientResult<WalletAssertion>> {
-  if (!supported()) return { ok: false, failure: 'unsupported' };
-  try {
-    const credential = await navigator.credentials.get({
-      publicKey: {
-        challenge: bytes(challenge),
-        allowCredentials: allowCredentials.map((id) => ({ type: 'public-key' as const, id: bytes(id) })),
-        userVerification: 'required',
-        timeout: WEBAUTHN_TIMEOUT_MS,
-      },
-    });
-    if (!(credential instanceof PublicKeyCredential) || !(credential.response instanceof AuthenticatorAssertionResponse))
-      return { ok: false, failure: 'passkey' };
-    const r = credential.response;
-    return {
-      ok: true,
-      data: {
-        credentialId: base64url(credential.rawId),
-        clientDataJSON: base64url(r.clientDataJSON),
-        authenticatorData: base64url(r.authenticatorData),
-        signature: base64url(r.signature),
-      },
-    };
-  } catch {
-    return { ok: false, failure: 'passkey' };
-  }
 }
 
 /** What signs couldn't be loaded, so nobody was asked for a signature. */
@@ -244,40 +164,39 @@ function asksOf({
 }): Pick<EmbeddedWalletClient, 'next' | 'waits' | 'became'> {
   if (!wallet || !read || !door) return {};
   const here = { read, door, now };
-  const part = () => import('./wallet-door');
+  const ask = <T>(how: (part: typeof import('./wallet-door')) => Promise<T>, unheard: T): Promise<T> =>
+    import('./wallet-door').then(how, () => unheard);
   return {
-    next: (chainId: number) =>
-      part().then(
-        ({ nextNumber }) => nextNumber(here, wallet.address, chainId),
-        () => null,
-      ),
-    waits: (chainId: number) =>
-      part().then(
-        ({ stillOut }) => stillOut(here, wallet.address, chainId),
-        () => null,
-      ),
-    became: (transaction: WalletTransaction) =>
-      part().then(
+    next: (chainId) => ask(({ nextNumber }) => nextNumber(here, wallet.address, chainId), null),
+    waits: (chainId, taking) => ask(({ stillOut }) => stillOut(here, wallet.address, chainId, taking), null),
+    became: (transaction) =>
+      ask<SendResult>(
         ({ whatBecame }) =>
           whatBecame({ ...here, viem: defaultLoadViem }, { address: wallet.address, walletId: wallet.providerWalletId }, transaction),
-        () => LOST,
+        LOST,
       ),
   };
 }
 
 export function ownerProviderClient(
-  deps: OwnerSignerDeps & { create?: typeof createWalletPasskey; loadViem?: () => Promise<Viem> } = {},
+  deps: OwnerSignerDeps & { create?: EmbeddedWalletClient['createPasskey']; loadViem?: () => Promise<Viem> } = {},
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
   const loadViem = deps.loadViem ? once(deps.loadViem) : defaultLoadViem;
-  // It is there before anybody can press.
-  if (deps.wallet) void Promise.all([loadViem(), loadSigner()]).catch(() => {});
+  // It is there before anybody can press: some browsers ask for a passkey only right after that.
+  void Promise.all([loadSigner(), deps.wallet && loadViem()]).catch(() => {});
 
   return {
     // Without somebody to read the network and hand it in, every transaction is turned away.
     ...(deps.door && deps.read ? {} : { signsOnly: true as const }),
-    createPasskey: deps.create ?? createWalletPasskey,
-    ...signsWith(async () => (await loadSigner()).ownerSigner({ assert: assertWalletPasskey, ...deps, loadViem })),
+    createPasskey:
+      deps.create ??
+      (() =>
+        loadSigner().then(
+          ({ createWalletPasskey }) => createWalletPasskey(),
+          () => UNLOADED,
+        )),
+    ...signsWith(async () => (await loadSigner()).ownerSigner({ ...deps, loadViem })),
     ...asksOf(deps),
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
@@ -296,7 +215,7 @@ function testClient(deps: {
   void loadTestClient().catch(() => {});
   return {
     ...(deps.door ? {} : { signsOnly: true as const }),
-    createPasskey: createWalletPasskey,
+    createPasskey: async () => (await client().catch(() => null))?.createPasskey() ?? UNLOADED,
     ...signsWith(client),
     ...asksOf(deps),
     exportKey: async (walletId, visit = visitNow()) => (await client().catch(() => null))?.exportKey(walletId, visit) ?? UNLOADED,

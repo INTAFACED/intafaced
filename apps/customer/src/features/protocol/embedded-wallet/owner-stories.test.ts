@@ -405,11 +405,16 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     const asksOut = async <T>(chainId: number, what: string, ask: (from: Door) => Promise<T>): Promise<T | null> => {
       if (run) rules.door(run, what, chainId);
       const ours = session(chainId)?.ours;
-      const left = once(async () => (turnsAway ? null : ((ours && (await ask(ours.door))) ?? null)));
+      /** When it was asked there. The answer can take a while to get back, and what happens in the meantime isn't in it. */
+      let when = 0;
+      const left = once(async () => {
+        when = rules.step();
+        return turnsAway ? null : ((ours && (await ask(ours.door))) ?? null);
+      });
       await stops('what is out', left);
       const told = await left();
       if (run) {
-        rules.hearsOut(run, told !== null);
+        rules.hearsOut(run, told === null ? null : when);
         run.silence ||= told === null;
       }
       if (told) await pause(page, 'what is out');
@@ -966,6 +971,18 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       next.go();
     }
   };
+  /** A press whose answer goes wrong like that. Mostly only once it is signed: before that nothing of it can be out. */
+  const paysBadly = async (page: Tab, how: string): Promise<void> => {
+    const isSigned = d.chance(0.75);
+    if (!isSigned) breaks[how]!();
+    void pays(page);
+    if (isSigned) {
+      await goesHere(page, 'on its way in');
+      log.push(`  and from here on: ${how}`);
+      breaks[how]!();
+    }
+    await goesOn(0);
+  };
   /** Places that chance rarely comes to by itself, and where it gets hard from. */
   const openings: Record<string, () => Promise<void>> = {
     'one has the place of an earlier one without an answer': async () => {
@@ -986,9 +1003,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
       }
     },
     'one is without an answer': async () => {
-      breaks['the service gets it late']!();
-      void pays(tabs[2]!);
-      await goesOn(0);
+      await paysBadly(tabs[2]!, 'the service gets it late');
       breaks['the service takes']!();
       breaks['what was late arrives']!();
       clock += d.of([1, 6]) * 60_000;
@@ -1172,9 +1187,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     },
     'the same signed one is turned down, and wanted somewhere else': async () => {
       const [mobile, second, first] = tabs;
-      breaks['the service loses requests']!();
-      void pays(first!);
-      await goesOn(0);
+      await paysBadly(first!, 'the service loses requests');
       const it = presses.at(-1);
       breaks['the service takes']!();
       if (!it) return;
@@ -1254,9 +1267,11 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     'somebody else was here in between': async () => {
       const [mobile, second, first] = tabs;
       const page = d.of([first!, second!]);
-      if (d.chance(0.6)) breaks[d.of(['the service gets it late', 'the service loses answers'])]!();
-      void pays(page);
-      await goesOn(0);
+      if (d.chance(0.6)) await paysBadly(page, d.of(['the service gets it late', 'the service loses answers']));
+      else {
+        void pays(page);
+        await goesOn(0);
+      }
       const it = presses.at(-1);
       breaks['the service takes']!();
       // The next one writes something of their own under the same number.
@@ -1281,9 +1296,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     },
     'one is late, and pressed again somewhere else with a passkey that says no': async () => {
       const [mobile, second, first] = tabs;
-      breaks['the service gets it late']!();
-      void pays(first!);
-      await goesOn(0);
+      await paysBadly(first!, 'the service gets it late');
       const it = presses.at(-1);
       breaks['the service takes']!();
       if (!it) return;
@@ -1298,9 +1311,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     },
     'one is still on its way and is pressed again': async () => {
       const page = tabs[2]!;
-      breaks['the service gets it late']!();
-      void pays(page);
-      await goesOn(0);
+      await paysBadly(page, 'the service gets it late');
       const it = presses.at(-1);
       breaks['the service takes']!();
       if (d.chance(0.3)) happens(d.of(['the service turns it away', 'the service loses requests', 'no signature is left']));

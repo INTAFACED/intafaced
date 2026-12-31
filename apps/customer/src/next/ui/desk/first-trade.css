@@ -1,0 +1,78 @@
+.summit {
+  & .study .plotCell {
+    width: 42%;
+    padding: 0 18px;
+  }
+  & .lossbar,
+  & .priceRange {
+    height: 4px;
+    background: var(--lift);
+    position: relative;
+  }
+  & .lossbar i {
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, var(--loss), var(--warning));
+  }
+  & .priceRange {
+    background: linear-gradient(90deg, var(--warning), var(--edge) 50%, var(--gain));
+    height: 2px;
+  }
+  & .priceRange i {
+    position: absolute;
+    width: 2px;
+    top: -3px;
+    height: 8px;
+    background: var(--fg);
+  }
+  & .rangeSpark {
+    height: 18px;
+  }
+  & .ledger .study .fitReason {
+    text-align: left;
+    color: var(--soft);
+    white-space: normal;
+  }
+  & .ledger .studySwitch {
+    margin-left: auto;
+    flex: none;
+    color: var(--soft);
+    font-size: var(--sm);
+  }
+  & .ledger .studyHead {
+    /* In a narrow column it says how the sizes were made up whole, or not at all. */
+    & .fitHow {
+      flex: 1;
+      container: fit-how / inline-size;
+    }
+  }
+  @container fit-how (max-width: 150px) {
+    & .fitHow span {
+      display: none;
+    }
+  }
+  @container (max-width:930px) {
+    & .ledger .fitRoom {
+      display: none;
+    }
+  }
+  & .fits tr:has(button:enabled) {
+    cursor: pointer;
+  }
+  & .fits button:disabled {
+    color: var(--soft);
+  }
+  & .fits td small {
+    margin-left: 3px;
+  }
+  @container (max-width:1100px) {
+    & .fits .fitExtra {
+      display: none;
+    }
+  }
+  @container (max-width:750px) {
+    & .fits td small {
+      display: none;
+    }
+  }
+}

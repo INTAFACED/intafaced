@@ -1,6 +1,6 @@
 /** The address of every room, and the room of every address, also of those that only the app before this one had. */
 import { DESK_PATHS } from '../app/desk-paths';
-import { NEXT_COIN, NEXT_DEAL } from '../app/next-paths';
+import { NEXT_COIN, NEXT_DEAL, NEXT_MY } from '../app/next-paths';
 import type { Room, Visit } from './base/house';
 import type { NowhereId } from './base/nowhere';
 
@@ -22,6 +22,7 @@ const PATHS: Readonly<Record<Exclude<Room, 'coin' | 'deal'>, string>> = {
   replay: '/replay',
   follow: '/follow',
   lab: '/lab',
+  more: '/my',
 };
 /** The door for somebody who has no account yet. The two short ones stand in invitations that were sent out. */
 const NEW = '/register';
@@ -142,6 +143,8 @@ export function visitAt({ pathname, search }: Pick<Location, 'pathname' | 'searc
     const market = new URLSearchParams(search).get('symbol');
     return { room: 'lab', ...(market ? { market } : {}) };
   }
+  if (path === PATHS.more) return { room: 'more' };
+  if (path.startsWith(NEXT_MY)) return { room: 'more', part: path.slice(NEXT_MY.length) };
   if (path === PARTS['account/security']) {
     const at = new URLSearchParams(search).get('at');
     return { room: 'account', part: at === 'compromised' || at === 'codes' ? at : 'security' };
@@ -180,6 +183,7 @@ export function hrefOf(to: Visit): string {
   }
   if (to.room === 'lab' && to.market) return `${PATHS.lab}?${new URLSearchParams({ symbol: to.market }).toString()}`;
   if (to.room === 'follow' && to.part) return `${PATHS.follow}?${new URLSearchParams({ look: to.part }).toString()}`;
+  if (to.room === 'more' && to.part) return NEXT_MY + to.part;
   if (to.room === 'door')
     return `${to.part === 'new' ? NEW : PATHS.door}?${new URLSearchParams({ redirect: to.part === 'account' ? PATHS.account : PATHS.home }).toString()}`;
   return PARTS[`${to.room}/${to.part ?? ''}`] ?? PATHS[to.room];
@@ -204,6 +208,7 @@ export const ROOM_AUTH: Readonly<Record<Room, 'public' | 'private'>> = {
   replay: 'public',
   follow: 'public',
   lab: 'public',
+  more: 'public',
 };
 const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'desk',
@@ -218,6 +223,7 @@ const DRAWN: ReadonlySet<Room> = new Set<Room>([
   'replay',
   'follow',
   'lab',
+  'more',
 ]);
 /** Where a room really is: one that nothing here draws opens what its address opens. */
 export const whereIs = (to: Visit): Visit => (DRAWN.has(to.room) ? to : visitAt(new URL(hrefOf(to), 'https://here.invalid')));

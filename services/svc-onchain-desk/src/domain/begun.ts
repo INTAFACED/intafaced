@@ -24,7 +24,18 @@ export async function isAway(db: Db, wallet: Address, id: string): Promise<boole
   return (await db`SELECT 1 FROM begun WHERE wallet = ${wallet} AND id = ${id} AND away`).length > 0;
 }
 
-/** Kept before the first transaction goes out. It says what they asked for, and holds nothing that could be placed. */
+/** One that is there can't be put away: it is stopped. */
+async function notThere(tx: Db, wallet: Address, id: string): Promise<void> {
+  const there = await tx`
+    SELECT 1 FROM signed_orders WHERE uid = ${id} AND wallet = ${wallet}
+    UNION ALL SELECT 1 FROM plans p JOIN begun b ON b.id = p.plan WHERE b.id = ${id} AND b.wallet = ${wallet}`;
+  if (there.length > 0) throw new Refusal('onchain_desk.order_is_there', 'This order was placed already. Stop it instead.');
+}
+
+/**
+ * Kept before the first transaction goes out. It says what they asked for, and holds nothing that could be placed. `instead`: two devices can go on with the
+ * same one at the same moment, and only the first of them gets its place. Its own row says so when it asks a second time.
+ */
 export async function begin(app: App, walletText: Address, of: z.output<typeof beginSchema>): Promise<{ kept: true }> {
   const wallet = lower(walletText),
     id = lower(of.id),
@@ -36,6 +47,13 @@ export async function begin(app: App, walletText: Address, of: z.output<typeof b
   await transact(app.sql, async (tx) => {
     await oneAtATime(tx, wallet);
     if (await isAway(tx, wallet, id)) throw putAway();
+    const isKept = (await tx`SELECT 1 FROM begun WHERE wallet = ${wallet} AND id = ${id}`).length > 0;
+    if (of.instead !== undefined && !isKept) {
+      const old = lower(of.instead);
+      await notThere(tx, wallet, old);
+      const put = await tx`UPDATE begun SET away = true WHERE wallet = ${wallet} AND id = ${old} AND NOT away RETURNING id`;
+      if (put.length === 0) throw putAway();
+    }
     await tx`
       DELETE FROM begun b WHERE b.wallet = ${wallet} AND (b.ends_at < ${time - BigInt(KNOWN_FOR)}
         OR EXISTS (SELECT 1 FROM plans p WHERE p.plan = b.id) OR EXISTS (SELECT 1 FROM signed_orders o WHERE o.uid = b.id))`;
@@ -53,15 +71,12 @@ export async function begin(app: App, walletText: Address, of: z.output<typeof b
   return { kept: true };
 }
 
-/** One that is there can't be put away: it is stopped. Where nothing is known of it there is nothing to put away either. */
+/** Where nothing is known of it there is nothing to put away either. */
 export async function away(app: App, walletText: Address, idText: string): Promise<{ away: true }> {
   const [wallet, id] = [lower(walletText), lower(idText)];
   await transact(app.sql, async (tx) => {
     await oneAtATime(tx, wallet);
-    const there = await tx`
-      SELECT 1 FROM signed_orders WHERE uid = ${id} AND wallet = ${wallet}
-      UNION ALL SELECT 1 FROM plans p JOIN begun b ON b.id = p.plan WHERE b.id = ${id} AND b.wallet = ${wallet}`;
-    if (there.length > 0) throw new Refusal('onchain_desk.order_is_there', 'This order was placed already. Stop it instead.');
+    await notThere(tx, wallet, id);
     await tx`UPDATE begun SET away = true WHERE wallet = ${wallet} AND id = ${id}`;
   });
   return { away: true };

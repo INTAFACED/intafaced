@@ -38,6 +38,7 @@ import { useWake } from './wake.ts';
 import { overWhat, useGlassStand } from './way-back.ts';
 import type { FollowProps } from '../follow/index.tsx';
 import type { LabProps } from '../lab/index.tsx';
+import type { RoomsProps } from '../rooms/screen.ts';
 import { Would, WouldIs } from './would.ts';
 import './glass.css';
 import './press.css';
@@ -74,6 +75,8 @@ const ReplayRoom = later<{
 }>(() => import('../replay/asked.tsx').then((m) => m.AskedReplayRoom));
 const FollowRoom = later<FollowProps>(() => import('../follow/index.tsx').then((m) => m.FollowRoom));
 const LabRoom = later<LabProps>(() => import('../lab/index.tsx').then((m) => m.LabRoom));
+/** Every room that came later is one part, so a new one adds nothing here. */
+const MoreRooms = later<RoomsProps>(() => import('../rooms/laptop.tsx').then((m) => m.Rooms));
 const Stage = later<RoomProps>(
   () => import('./stage.tsx').then((m) => m.Stage),
   (p) => p.shut,
@@ -90,7 +93,10 @@ const LATER = {
   replay: ReplayRoom,
   lab: LabRoom,
   follow: FollowRoom,
+  more: MoreRooms,
 };
+/** These bring no other room along, and a sheet opens over them as over Home. */
+const ALONE: ReadonlySet<Room> = new Set<Room>(['replay', 'lab', 'follow', 'more']);
 /** The rooms of the rail and the account, in the order they are built. */
 const BESIDE = ['markets', 'money', 'activity', 'account'] as const;
 type Beside = (typeof BESIDE)[number];
@@ -117,13 +123,13 @@ const FORMS = new Set([
   'pay',
   'surepay',
 ]);
-const ICON: Record<Exclude<Room, 'account' | 'replay' | 'lab' | 'follow'>, string> = {
+const ICON: Record<Exclude<Room, 'account' | 'replay' | 'lab' | 'follow' | 'more'>, string> = {
   home: 'M3 8.200 9 3l6 5.200V15H3zM7.200 15v-4h3.600v4',
   markets: 'M3 13l3.600-4.500 3 2.500L15 4M11.200 4H15v3.800',
   money: 'M3 5.500h12v8.500H3zM3 5.500 12 3v2.500M11.800 9.800h.2',
   activity: 'M2.500 9.500h3L7.500 4l3 10 2-4.500h3',
 };
-const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay' | 'lab' | 'follow'>, string])[] = [
+const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay' | 'lab' | 'follow' | 'more'>, string])[] = [
   ['home', 'Home'],
   ['markets', 'Markets'],
   ['money', 'Money'],
@@ -131,7 +137,7 @@ const NAMES: readonly (readonly [Exclude<Room, 'account' | 'replay' | 'lab' | 'f
 ];
 
 function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, scope = 0 }: ProductProps): JSX.Element {
-  const { room, trail, go, set, back, again } = useGlassStand(at, under, href);
+  const { room, part, trail, go, set, back, again } = useGlassStand(at, under, href);
   // Keep visited desktop rooms alive in React 19 <Activity> so room switches stay instant with zero background effects while hidden.
   // Drop hidden rooms synchronously on sign-out or account switch (`scope` bump).
   const [visited, setVisited] = useState<{ scope: number; rooms: readonly Room[] }>(() => ({ scope, rooms: [room] }));
@@ -148,7 +154,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
   }, [room]);
   // The rooms beside this one are built before anybody goes there. A hidden room asks for nothing and hears of nothing.
   useEffect(() => {
-    if (room === 'replay' || room === 'lab' || room === 'follow' || room === 'account' || under) return;
+    if (ALONE.has(room) || room === 'account' || under) return;
     const rooms = visited.scope === scope ? visited.rooms : [room];
     const beside = (): Beside[] => {
       const read = plug.who.read(),
@@ -252,12 +258,12 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk' | 'door', part?: string): void => {
+    (r: Room | 'desk' | 'door', part?: string, deskSearch?: Visit['deskSearch']): void => {
       // The door lies over the room they are in, which stays as it is.
       if (r === 'door') return leave?.({ room: 'door', ...(part ? { part } : {}) });
       if (r === 'desk') {
         set([]);
-        leave?.({ room: r, ...(part ? { part } : {}) });
+        leave?.({ room: r, ...(part ? { part } : {}), ...(deskSearch ? { deskSearch } : {}) });
         return;
       }
       if (leave && gated({ room: r })) {
@@ -267,7 +273,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       if (r === 'lab' && looksAt.current) labMarket.set(known(plug.daily?.asset(looksAt.current).read())?.future);
       set([]);
       nearRoom(r);
-      go(r);
+      go(r, part);
     },
     [plug, leave, gated, go, set],
   );
@@ -291,9 +297,9 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       open,
       times,
       leave: (to) => {
-        if (to.room !== 'replay' && to.room !== 'lab' && to.room !== 'follow') return leave?.(to);
+        if (to.room !== 'replay' && to.room !== 'lab' && to.room !== 'follow' && to.room !== 'more') return leave?.(to);
         if (to.room === 'follow') followLook.set(to.part);
-        visit(to.room);
+        visit(to.room, to.part);
       },
       ...(elsewhere ? { elsewhere } : {}),
       ...(href ? { href } : {}),
@@ -333,7 +339,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
       <WouldIs.Provider value={would}>
         <Pool calm={some ? 0 : 0.8}>
           <div
-            className={`glass surfaceControls${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : (room === 'replay' || room === 'lab' || room === 'follow') && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
+            className={`glass surfaceControls${covered ? ' staged' : room === 'home' ? (wide ? ' wide' : trail.length ? ' staged' : '') : ALONE.has(room) && trail.length ? ' staged' : ''}${asks ? ' asks' : ''}`}
             inert={covered}
           >
             <header className="bar">
@@ -363,7 +369,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 heavy
                 rooms
                 label="Rooms"
-                on={room === 'replay' || room === 'follow' ? 'home' : room}
+                on={ALONE.has(room) && room !== 'lab' ? 'home' : room}
                 set={visit}
                 near={near}
                 of={NAMES.map(
@@ -433,6 +439,14 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                       <FollowRoom key={scope} plug={plug} door={() => leave?.({ room: 'door' })} />
                     ) : r === 'lab' ? (
                       <LabRoom key={scope} plug={plug} door={() => leave?.({ room: 'door' })} />
+                    ) : r === 'more' ? (
+                      <MoreRooms
+                        key={scope}
+                        plug={plug}
+                        at={shown ? (part ?? '') : null}
+                        to={(p) => visit('more', p)}
+                        door={() => leave?.({ room: 'door' })}
+                      />
                     ) : (
                       <ActivityRoom {...props} />
                     )}
@@ -440,9 +454,7 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
                 </Activity>
               );
             })}
-            {((room === 'home' && !wide) || room === 'replay' || room === 'lab' || room === 'follow') && trail.length ? (
-              <Stage {...way} />
-            ) : null}
+            {((room === 'home' && !wide) || ALONE.has(room)) && trail.length ? <Stage {...way} /> : null}
             {tuner ? <Tuner shut={() => tune(false)} /> : null}
           </div>
         </Pool>

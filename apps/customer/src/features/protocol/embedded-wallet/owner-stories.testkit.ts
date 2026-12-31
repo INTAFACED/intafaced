@@ -246,10 +246,10 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
   };
   const knows = (run: Run): Handed[] => {
     const { chainId } = run.press.asked;
-    // What this page handed in without an answer still gets there as long as nobody closed that press.
+    // What this page handed in without an answer still gets there as long as nobody closed the very press it was signed for.
     const { ours } = place(run) ?? {};
-    const isOpen = (one: Handed): boolean =>
-      ours?.rows().some(({ is, nonce, call }) => is === 'open' && nonce === one.nonce && call === one.call) ?? false;
+    const isOpen = ({ by }: GaveIn): boolean =>
+      ours?.rows().some(({ is, id }) => is === 'open' && [...by].some((one) => one.id === id)) ?? false;
     const isIn = (one: Handed): boolean => ours?.notes().some(({ hash }) => hash === one.hash) ?? false;
     const own = run.since.gave.filter((one) => one.chainId === chainId && one.maybe && (isIn(one) || isOpen(one)));
     const told = run.told.at(-1) ?? run.since.noted.get(chainId) ?? [];
@@ -404,8 +404,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
             one.call === callOf(press.asked) &&
             !since.sure.has(one.hash) &&
             !isStuck(run, one) &&
-            // Whatever took its number after it offers more than it does.
-            !before.some((other) => other.call !== one.call && other.at >= one.at),
+            // Whatever took its number after it offers more than it does, also when that is the same payment from another device.
+            !before.some((other) => other.hash !== one.hash && other.at >= one.at),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
@@ -544,9 +544,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       since.gave.push(one);
       return one;
     },
-    /** Whoever hands in said to this press what is out, or nothing. */
-    hearsOut(run: Run, isAnswer: boolean): void {
-      run.askedAt = isAnswer ? step() : null;
+    /** Whoever hands in said to this press what is out, as it was at that moment, or nothing. */
+    hearsOut(run: Run, when: number | null): void {
+      run.askedAt = when;
     },
     /** Whoever hands in has it on its list from now on. */
     opens(run: Run, id: string): void {

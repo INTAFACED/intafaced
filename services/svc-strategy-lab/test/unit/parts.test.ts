@@ -91,6 +91,12 @@ describe('the verdict', () => {
   it.each(cases)('%j after %i tries is %s', (change, tries, verdict, finals = 1) => {
     expect(judge({ ...FACTS, ...change }, { tries, sharpes: [], finals }).verdict).toBe(verdict);
   });
+  it('reports the final period without assuming the first period was good', () => {
+    const out = judge({ ...FACTS, net: '-4.68', kind: 'final' }, { tries: 1, sharpes: [], finals: 1 });
+    expect(out.verdict).toBe('failed_held_back');
+    expect(out.says).toContain('lost $4.68');
+    expect(out.says).not.toContain('looked good');
+  });
   // Catches: an idea whose final check is gone that looks as well proven as one that still has it, or passed it.
   it('nothing speaks for an idea that can never be checked on days nobody had seen', () => {
     for (const noUnseen of ['lost', 'none'] as const)

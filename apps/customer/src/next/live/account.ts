@@ -155,7 +155,9 @@ export const orNone = async <T>(
   return now.ok ? { ok: true, data: { value: [...now.data.value], asOf: now.data.asOf } } : now;
 };
 
-export const arrivals = own<VenueArrival[]>(
+/** Some exchanges only list deposits. Their first sighting can place a move in history but cannot time its credit. */
+export type Arrival = VenueArrival & { readonly seenOnly?: true };
+export const arrivals = own<Arrival[]>(
   (one) => `next-arrivals:${one}`,
   async (from, one, signal) => {
     const now = await from.arrivals(one, signal);
@@ -163,9 +165,9 @@ export const arrivals = own<VenueArrival[]>(
     // an exchange without that list still says which deposits it credited
     const landed = await orNone(createVenueAccountApi(api.read()).deposits(one, signal));
     if (!landed.ok) return landed;
-    const value = landed.data.value.flatMap((d): VenueArrival[] =>
+    const value = landed.data.value.flatMap((d): Arrival[] =>
       d.status === 'credited'
-        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt }]
+        ? [{ arrivalId: `deposit:${d.txHash}`, kind: 'deposit', asset: d.asset, amount: d.amount, arrivedAt: d.seenAt, seenOnly: true }]
         : [],
     );
     return { ok: true, data: { value, asOf: landed.data.asOf } };

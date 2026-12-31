@@ -193,6 +193,7 @@ const move = (id: string, more: Partial<Entry>): Entry => ({
   why: null,
   back: false,
   doubt: false,
+  ended: null,
   ...more,
 });
 const book = (...moves: readonly Entry[]): (() => string[]) => {

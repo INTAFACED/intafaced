@@ -484,33 +484,50 @@ export function scanPlaces(
   open: (scan: Scan) => void,
   gone: () => void,
   charts?: (scan: Scan, note: string) => Place,
-  notify?: (scan: Scan) => Place['notify'],
+  notify?: (scan: Scan) => NonNullable<Place['notify']> & { on: boolean },
 ): Place[] {
   const all = newest(),
     named = (one: Scan): readonly Scan[] => all.filter((x) => x.name.toLowerCase() === one.name.toLowerCase());
-  return all.flatMap((one): Place[] => {
+  // Keep existing results first, including a real scan named “Morning charts”.
+  const current: Place[] = [];
+  const places = all.flatMap((one): Place[] => {
     const off = one.set.unsupported;
     if (off) return [{ id: 'scan-' + one.id, title: one.name, kind: 'scan', off, now: () => off, go: () => {} }];
     const twins = named(one).filter((x) => !x.set.unsupported);
     if (twins.find((x) => alike(x.set, one.set) && JSON.stringify(x.charts) === JSON.stringify(one.charts)) !== one) return [];
-    const { all: every, main } = wordsOf(one.set),
+    const watch = one.set.when.length ? notify?.(one) : undefined,
+      state = watch && (watch.on ? 'Watching on this desk' : 'Watch off'),
+      { all: every, main } = wordsOf(one.set),
       others = twins.filter((x) => x !== one).map((x) => wordsOf(x.set).all),
       apart = every.filter((word) => !others.every((x) => x.includes(word))),
-      note = (others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main).join(' · ');
+      words = others.length ? [...apart, ...main.filter((word) => !apart.includes(word))] : main,
+      mixed = twins.some((x) => !!x.charts !== !!one.charts),
+      note = [...words, ...(mixed ? [one.charts ? 'Saved chart settings' : 'Current chart settings'] : [])].join(' · ');
+    const chart = charts?.(one, one.charts || mixed ? note : 'Current chart settings · ' + note);
+    const rules = () => {
+      const now = newest().find((x) => x.id === one.id);
+      if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
+      else gone();
+    };
+    if (chart) {
+      Object.assign(chart, { openScan: rules, ...(watch ? { notify: watch } : {}) });
+      if (!one.charts) {
+        chart.exactScan = true;
+        current.push(chart);
+      }
+    }
     return [
       {
         id: 'scan-' + one.id,
         title: one.name,
-        ...(notify && one.set.when.length ? { notify: notify(one) } : {}),
+        ...(chart?.previewOnRepeat ? { chartPreview: { text: chart.previewOnRepeat, select: 'place:' + chart.id } } : {}),
+        ...(watch ? { notify: watch } : {}),
         kind: 'scan',
-        now: () => note,
-        go: () => {
-          const now = newest().find((x) => x.id === one.id);
-          if (now && !now.set.unsupported && alike(now.set, one.set)) open(now);
-          else gone();
-        },
+        now: () => (!state ? note : others.length ? note + ' · ' + state : state + ' · ' + note),
+        go: rules,
       },
-      ...(charts && one.charts ? [charts(one, note)] : []),
+      ...(chart && one.charts ? [chart] : []),
     ];
   });
+  return [...places, ...current];
 }

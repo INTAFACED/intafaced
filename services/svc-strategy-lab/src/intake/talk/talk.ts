@@ -14,6 +14,8 @@ import { spelled } from '../spelling.js';
 import { asWritten, plainText } from './plain-text.js';
 import { Asked, Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
+import { momentumWithoutLength } from './momentum.js';
+import { noLine } from './subject.js';
 
 /**
  * Reads an idea the way people talk about one: the coin, the candles, the stop and the size wherever they stand, and around them who buys and
@@ -2265,7 +2267,7 @@ function readOnce(
     )
   )
     throw new Doubt('0%', 'a move of 0% is no move. Say by how much');
-  askedAtOnce(heard);
+  askedAtOnce(heard, text);
   // "Buy when it crosses above 9 or below the": the end was never said.
   const [, cut] = /(?:^| )((?:\S+ )?(?:and|or|when|if|the|an|than|of|but|unless|until)) (?:[.|])/.exec(s) ?? [];
   if (cut !== undefined) throw new Doubt(cut, 'a sentence stops in the middle. Say it to the end');
@@ -2512,7 +2514,7 @@ const TWO_HOURS = /\bat \d{1,2}(?: ,)? (?:and|or) (?:at )?\d{1,2}(?::\d\d)?(?! ?
 const WHICH_WAY =
   /\b(?:rsi|stochastic|stoch|mfi|cci)\b(?: (?:line|value|just))? (?:crosses|crossing|crossed) (?:the )?\d+(?! (?:up|down|from|to the|and (?:goes|moves|turns)))\b/;
 /** What cannot be read one way, whatever else stands in the sentence. */
-function askedAtOnce(heard: string): void {
+function askedAtOnce(heard: string, typed: string): void {
   const [waits] = WAITS_AFTER.exec(heard) ?? [];
   if (waits !== undefined)
     throw new Asked(
@@ -2588,6 +2590,18 @@ function askedAtOnce(heard: string): void {
   if (twoHours !== undefined) throw new Asked(twoHours, 'say each time in full, as "at 9:00 UTC or at 15:00 UTC"');
   const [whichWay] = WHICH_WAY.exec(heard) ?? [];
   if (whichWay !== undefined) throw new Asked(whichWay, 'say from which side, as "crosses above 30" or "crosses below 30"');
+  const howLong = momentumWithoutLength(heard);
+  if (howLong !== null)
+    throw new Asked(
+      howLong === 'roc' && !/\broc\b/i.test(typed) ? 'rate of change' : howLong,
+      `this is how far the price has moved over so many candles. Say over how many, as "10 candle ${howLong === 'roc' ? 'ROC' : 'momentum'}"`,
+    );
+  const unknown = noLine(heard);
+  if (unknown !== null)
+    throw new Asked(
+      unknown,
+      'the lab knows no line by this name. Say what has to be there, as "the price is above 150" or "the RSI is above 50"',
+    );
 }
 /** "Buy each time it drops another 5%". */
 const ANOTHER = /\b(?:falls|drops|dips|rises|gains|climbs|loses|pumps|dumps|goes up|goes down) (?:by )?(?:another|a further) \d[\d.]* %/;

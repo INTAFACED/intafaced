@@ -23,6 +23,7 @@ import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
+import { withPlace } from './place-dollars';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
@@ -209,7 +210,7 @@ export function walletReads(
     if (get(probably)) pools(get);
     return null;
   }
-  const up = has(says) ? says.value : null;
+  const up = has(says) && says.value ? withPlace(get, says.value) : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
   // Asked for beside what the exchange says of itself, and not after it: neither needs the other.
@@ -353,7 +354,7 @@ export function spending(get: Get): Answer<Spending> | null {
 }
 
 /** Read as often as the balances beside it: what is on its way into Spending is in the total only as long as it isn't in the balance yet. */
-const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
+export const summary = mine('money-pay-yourself', (signal) => api.read().call(BANK_PAY_YOURSELF_SUMMARY, undefined, { signal }), WALLET_MS);
 type Summary = Extract<Awaited<ReturnType<typeof tillNow>>, { ok: true }>['data'][0];
 export interface Into {
   readonly address: string;

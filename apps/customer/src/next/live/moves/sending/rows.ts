@@ -1,10 +1,10 @@
 /** What this browser wrote down of a move, as the screens tell it: how far it is, where the money is this moment, and what it needs. */
 import type { VenueDeposit, VenueListedWithdrawal } from '@intafaced/contracts/protocol-venue-account';
-import type { VenueArrival } from '@intafaced/contracts/trade-venue-door';
 import { dec, str, sub, ZERO } from '../../../../data/decimal';
 import { carried } from '../../../base/carried';
 import type { Time } from '../../../plug';
 import type { Move, MoveStep, Where } from '../../../plug/money';
+import type { Arrival } from '../../account';
 import { isLate, lands, LATE } from '../../money/moves';
 import { has, type Answer } from '../../store';
 import { begun, type Entry } from './book';
@@ -15,7 +15,8 @@ import { many } from './ways';
 /** What the exchange lists of it. Undefined: not on the list, or the list wasn't read. */
 export interface Seen {
   readonly out?: VenueListedWithdrawal | undefined;
-  readonly in?: Pick<VenueDeposit, 'status' | 'seenAt' | 'arrivesAt' | 'explorerUrl'> | undefined;
+  readonly in?: Pick<VenueDeposit, 'status' | 'arrivesAt' | 'explorerUrl'> | undefined;
+  readonly creditedAt?: Time;
   /** No list that would know it could be read, so nobody can say that it is late. */
   readonly unread?: boolean;
   /** Its list may say that it is there, and the place it went to doesn't show it yet. */
@@ -30,13 +31,22 @@ export interface Seen {
 export function depositIn(
   tx: string | null,
   coming: Answer<readonly VenueDeposit[]>,
-  came: Answer<readonly VenueArrival[]>,
-): Pick<Seen, 'in' | 'unread'> {
+  came: Answer<readonly Arrival[]>,
+): Pick<Seen, 'in' | 'unread' | 'creditedAt'> {
   if (tx === null) return {};
   const one = has(coming) ? coming.value.find((each) => each.txHash.toLowerCase() === tx) : undefined;
-  if (one?.status === 'credited' || one?.status === 'not_credited') return { in: one };
-  const there = has(came) ? came.value.find((each) => each.arrivalId.toLowerCase().split(/[:/]/).includes(tx)) : undefined;
-  if (there) return { in: { status: 'credited', seenAt: there.arrivedAt, explorerUrl: one?.explorerUrl ?? null } };
+  if (one?.status === 'not_credited') return { in: one };
+  const matches = has(came)
+    ? came.value.filter((each) => each.kind === 'deposit' && each.arrivalId.toLowerCase().split(/[:/]/).includes(tx))
+    : [];
+  if (matches.length) {
+    // A transaction can contain several deposits. Only a unique match can time this one.
+    const there = matches.length === 1 ? matches[0] : matches.find((each) => each.arrivalId === one?.depositRef);
+    return {
+      in: { status: 'credited', explorerUrl: one?.explorerUrl ?? null },
+      ...(there && !there.seenOnly ? { creditedAt: Date.parse(there.arrivedAt) } : {}),
+    };
+  }
   // The first list knows those on their way, the second those that landed. One that neither has is missing only once both were read.
   return { in: one, unread: one === undefined && !(has(coming) && has(came)) };
 }
@@ -80,6 +90,13 @@ const ASKED: Record<Entry['kind'], string> = {
   send: BY_WALLET,
   fill: BY_WALLET,
 };
+
+/**
+ * Whether what is over still lies where it was. A payment that the wallet was asked for under a number says so only by how it ended. `doubt` alone is one from
+ * before that was written down.
+ */
+const isHere = ({ count, ended, doubt }: Entry): boolean =>
+  count === null || ended === 'never' || ended === 'unseen' || (ended === null && doubt);
 
 function stateOf(one: Entry, seen: Seen, busy: boolean): State {
   // the press that began it is still at work, and asks the wallet itself
@@ -136,6 +153,8 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
   const since = one.sentAt ?? one.at;
   const tx = one.tx ?? seen.out?.txHash ?? null;
   const arrived = one.into === null && seen.out?.arrivedAt ? Date.parse(seen.out.arrivedAt) : one.endedAt;
+  // For a deposit, endedAt records when this browser noticed the payment. Neither that nor first detection is a block time.
+  const credit = one.kind === 'deposit' && state === 'arrived' ? seen.creditedAt : undefined;
   const mined = one.endedAt !== null || seen.in !== undefined || (one.kind === 'fill' && passed !== null);
   const due = seen.in?.arrivesAt ? Date.parse(seen.in.arrivesAt) : null;
   const late = listed === 'moving' && one.is === 'left' && !seen.unread && isLate(due, one.takes, since, now);
@@ -176,10 +195,8 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
           : [
               ...(halfway ? [['It left Spending and arrived in your wallet', passed.at] as const] : []),
               pays,
-              [mined ? 'The network confirmed it' : 'The network confirms it', one.kind === 'fill' ? (passed?.at ?? null) : one.endedAt],
-              state === 'not credited'
-                ? ['Not credited', null]
-                : comes(one.kind === 'fill' ? one.endedAt : seen.in ? Date.parse(seen.in.seenAt) : null),
+              [mined ? 'The network confirmed it' : 'The network confirms it', one.kind === 'fill' ? (passed?.at ?? null) : null],
+              state === 'not credited' ? ['Not credited', null] : comes(one.kind === 'fill' ? one.endedAt : (credit ?? null)),
             ];
   /** How many steps are behind it once it has left the place where it began, and how many before that. */
   const before = (asked ? (one.is === 'confirm' ? 0 : 1) : 0) + (one.sentAt === null ? 0 : 1);
@@ -219,8 +236,17 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
         ? { where: there, words: `It is in ${name[there]}.` }
         : { where: 'somebody', words: `It arrived at ${called === null ? 'the address you sent it to' : `${called}’s address`}.` },
     'came back': { where: here, words: stands },
-    // The same payment pressed twice is one payment, and the later row tells where the money is.
-    stopped: one.tx === null ? { where: here, words: stands } : { where: 'not known', words: 'It went out once, as the later one.' },
+    stopped: isHere(one)
+      ? { where: here, words: stands }
+      : {
+          where: 'not known',
+          words:
+            one.ended === 'not known'
+              ? 'Nobody can say what became of it.'
+              : one.tx === null
+                ? 'Another payment took its place.'
+                : 'It went out once, as the later one.',
+        },
     'not credited': { where: 'outside', words: 'It lies at the exchange’s address and doesn’t come back.' },
   };
   const over = state === 'arrived' || state === 'came back' || state === 'stopped' || state === 'not credited';
@@ -266,7 +292,7 @@ export function rowOf(one: Entry, seen: Seen, now: Time, called: string | null =
       from: { where: start },
       to: to === null ? { where: there } : { where: 'somebody', address: to, name: called },
       startedAt: one.at,
-      endedAt: over ? (arrived ?? since) : null,
+      endedAt: over ? (credit ?? arrived ?? since) : null,
       state,
       late,
       ...(unread ? { unread } : {}),

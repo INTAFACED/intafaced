@@ -2,10 +2,6 @@ import type { VenueDepositRoute } from '../venue-wallet/venue-account-api';
 import { toTokenUnits } from '../venue-wallet/venue-account-api';
 import { exactUnits, nativeCurrency } from '../wallet/transfer';
 
-import type { ChainReadMethod } from './provider-client';
-
-export type ChainRead = (method: Exclude<ChainReadMethod, 'eth_getTransactionReceipt'>, params: unknown[]) => Promise<unknown>;
-
 const word = (answer: unknown): bigint | null =>
   typeof answer === 'string' && /^0x[0-9a-fA-F]{1,64}$/.test(answer) ? BigInt(answer) : null;
 
@@ -92,9 +88,4 @@ export function checkDeposit(input: {
   if (input.fee.known && input.fee.units > input.funds.gas.units)
     return { ok: false, stop: { kind: 'gas_short', fee: input.fee, balance: input.funds.gas.amount } };
   return { ok: true, units };
-}
-
-export async function readNonce(read: ChainRead, owner: string): Promise<number | null> {
-  const n = word(await read('eth_getTransactionCount', [owner, 'pending']).catch(() => null));
-  return n === null || n > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(n);
 }

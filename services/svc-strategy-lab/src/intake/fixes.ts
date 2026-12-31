@@ -350,6 +350,26 @@ export const FIXES: readonly Fix[] = [
     to: () => [['the 20 day high', 'The lab does not look back over all time. Here it is the highest price of the last 20 days.']],
   },
   {
+    // "Momentum is above 5", with no length. "Below 5" would be a rise of less than that, which no sentence of the lab says.
+    is: /\b(?:(?:the|its|price) )*(?:momentum|roc|rate of change) (?:is )?(?:(?:above|over|>) (?:up )?(\d+(?:\.\d+)?)|(?:below|under|<) (?:minus |down |-)(\d+(?:\.\d+)?))(?: percent)?(?![\d.]| (?:day|hour|bar|week|month|ema|sma|ma)\b)(?= |$)/,
+    to: ([, up, down = '']) =>
+      Number(up ?? down) === 0
+        ? []
+        : [
+            [
+              `the price is ${up === undefined ? `down ${down}` : `up ${up}`} percent in 10 bars`,
+              'You did not say over how many candles the momentum is meant. Here it is how far the price has moved over 10 candles.',
+            ],
+          ],
+  },
+  {
+    // "The trend is above the 200 EMA": most people mean the price.
+    is: /\b(?:the )?(?:trend|crypto) (is|stays|goes|crosses|closes|moves|falls|drops|rises) (above|below|over|under)(?= (?:the )?(?:\d+ (?:day |hour |bar )?(?:ema|sma|ma|moving average|average)|vwap)\b)/,
+    to: ([all, does = '', side = '']) => [
+      [`the price ${does} ${side}`, `“${/trend|crypto/.exec(all)?.[0] ?? ''}” is no line of the lab. Here it is the price that is meant.`],
+    ],
+  },
+  {
     is: /\bthe (\d{1,3}) line\b/,
     to: ([, n = '']) => [[`the ${n} ema`, `“The ${n} line” is taken as the average of the last ${n} candles, the ${n} EMA.`]],
   },

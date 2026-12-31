@@ -248,7 +248,7 @@ export const en = {
     'You no longer get warnings about protected account {account}. If you didn’t switch them off, somebody else is in your INTAFACED account: change your password and switch the warnings on again.',
   'notify.protocol.protected_account.left_out.title': 'An account doesn’t name you any more',
   'notify.protocol.protected_account.left_out.body':
-    'Protected account {account} names no key and no wallet of yours that we know, so you get no more warnings about it. If it isn’t yours, there is nothing to do. If it is, open it and switch them on again.',
+    'The protected account {address} names no key and no wallet of yours that we know, so you get no more warnings about it. If it isn’t yours, there is nothing to do. If it is, open “Protect your money” in your account on the device with its main key and press “My main key is on this device”. Without that key, give this address under “I lost my main key”.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -276,6 +276,8 @@ export const en = {
     'It gave no answer for several candles in a row. What it held is being closed. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_day_unread':
     'For some minutes nobody could say what it made today, so nobody knew whether a daily limit was reached. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_end_time':
+    'The time you chose has arrived. No more trades can open. Check the run to see what still needs to close.',
   'notify.trade.strategy_run.ended.body_service_away':
     'We couldn’t run it for a day, so it doesn’t go on by itself. What it held is being closed. We’re sorry. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted':

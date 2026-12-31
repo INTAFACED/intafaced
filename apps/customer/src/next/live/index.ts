@@ -2,7 +2,6 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
-import { PROTOCOL_PROTECTED_ACCOUNT_WHERE } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
@@ -37,7 +36,7 @@ import { followLater } from './follow-later';
 import type { AloneAsk } from '../plug/alone';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
-import { createAlso, withAlso } from './also';
+import { createAlso, ownIdeas, withAlso } from './also';
 import { labLater } from './lab-later';
 import { nextDoor } from './next-door';
 import { replayLater } from './replay-later';
@@ -54,12 +53,14 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { drawn, moneyWith } from './money/rooms';
+import { billsForReview, dailyWinPrompt, paydayLimit, matchesPayday, payable } from '../base/payday-bills';
+import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
-import { askWallet, depositRoute, intoSpending } from './money/reads';
+import { placeDollars, protectedWhere } from './money/place-dollars';
+import { askWallet, depositRoute, intoSpending, takenName } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
@@ -264,6 +265,30 @@ const {
   owned,
   sending,
 } = createMoves({
+  payday: {
+    allowed(key, owner, amount) {
+      const plan = payPlan.read();
+      const limit = paydayLimit(plug);
+      return (
+        access.status()?.venue.practice === true &&
+        !!safeMoneyUser.read() &&
+        plan.is === 'known' &&
+        matchesPayday(plan.value, key, owner, amount) &&
+        !!limit &&
+        payable(amount, limit.trading.read()) === amount &&
+        limit.mayLeave(amount)
+      );
+    },
+    async recorded(key, owner, amount, nonce) {
+      const who = safeMoneyUser.read();
+      if (!who || access.status()?.venue.practice !== true) return;
+      // A smaller transfer closes only when the bank matches the exchange's final receipt.
+      const plan = payPlan.read();
+      if (plan.is !== 'known' || !plan.value.moves.some((m) => m.moveKey === key && dec(m.amount) === dec(amount))) return;
+      const { record } = await import('./rooms/payday/plan');
+      await record(who, key, owner, amount, nonce);
+    },
+  },
   access,
   asksThem,
   offer,
@@ -368,8 +393,8 @@ const risk = createRisk({
   preview: orders.preview,
   setting: orders.terms,
   bills: {
-    read: () => bills.read(),
-    watch: (onChange) => bills.watch(onChange),
+    read: () => reviewBills.read(),
+    watch: (onChange) => reviewBills.watch(onChange),
   },
   safeMoneyTarget: () => {
     if (!oneLineOn()) return null;
@@ -384,7 +409,7 @@ const risk = createRisk({
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
-  const activeBills = get(bills);
+  const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =
     safeSet !== null && (safeSet.is === 'known' || safeSet.is === 'old') && safeSet.value.target !== null && safeSet.value.target !== '0';
@@ -509,6 +534,13 @@ const coinsKnown = derive((get): readonly Token[] => {
     ...('value' in into && into.value
       ? [{ chainId: into.value.chainId, coin: into.value.asset, token: into.value.token, decimals: into.value.decimals }]
       : []),
+    // by the name they have in the wallet too
+    ...placeDollars(get).map(({ chainId, token, tokenDecimals: decimals }) => ({
+      chainId,
+      coin: takenName('value' in route ? route.value : null),
+      token,
+      decimals,
+    })),
   ];
 });
 /** Money behind two keys. While the service has no contract for a network it answers so, and nobody is shown any of it. */
@@ -532,6 +564,7 @@ const protectedEngine = later(() =>
       alone: (address, work) => alone(navigator.locks, address, work, true),
       read,
       again: reloadVenueReads,
+      filled: askWallet,
       tokens: coinsKnown,
       price: derive((get) => {
         const now = get(market.quotes);
@@ -553,13 +586,11 @@ const protectedMoney = protectedLater(
   protectedEngine,
   derive((get) => get(userId) !== null),
 );
-const PROTECTED_WHERE_MS = 300_000;
 /** Whether there is any here, by the read its engine begins with too. Only then is that engine fetched for the total of whoever is signed in. */
 const protectedHere = derive((get): Answer<boolean> => {
   const user = get(userId);
   if (user === null) return { value: false, at: 0 };
-  const load = (signal: AbortSignal) => api.read().call(PROTOCOL_PROTECTED_ACCOUNT_WHERE, undefined, { signal });
-  const now = told(get(read(`next-protected-where:${user}`, load, PROTECTED_WHERE_MS)), 'Your protected money can’t be read right now.');
+  const now = told(get(protectedWhere(user)), 'Your protected money can’t be read right now.');
   return map(now, ({ places }) => places.some((one) => one.state === 'ready'));
 });
 const protectedPaying = protectedEngine.live((now) => now.paying);
@@ -728,6 +759,7 @@ const ownRules = createRules({
     const one = 'value' in now ? now.value.find((each) => each.id === id) : undefined;
     return { base: one?.base ?? coinOf(id), priceStep: (at) => one?.priceStep(at) ?? '0.01', spot: one?.kind === 'spot' };
   },
+  ideas: ownIdeas(byItself),
   review: orders.review,
   send: (...one) => lastPicture.sends(() => orders.send(...one)),
   ours: (id) => account.orNull(account.openOrders((one) => one.read()))?.some((one) => one.venueClientOrderId === id) ?? false,
@@ -838,6 +870,7 @@ const safeMoneyRemote = createSafeMoneyRemote({
   again: (user) => reloadVenueReads(safeMoneyKey(user)),
 });
 const bills = safeMoneyRemote.bills;
+const reviewBills = derive((get) => (get(safeMoneyUser) === null ? get(bills) : billsForReview(get(bills), get(payPlan), Date.now())));
 const safeMoneyStore = safeMoneyRemote.store;
 const allMoney = withMoves(moneyWith(sending.money), sending);
 /** What moves money takes the last picture with it, whatever becomes of it. */
@@ -867,7 +900,11 @@ const safeMoney = createSafeMoneyPart({
   ways: liveMoney.ways,
   moves: liveMoney.moves,
   leftRead,
-  explained: then.explained,
+  explained: derive((get) => {
+    const explained = get(then.explained);
+    if (explained !== true || !practice() || get(safeMoneyUser) === null) return explained;
+    return dailyWinPrompt(get(payPlan));
+  }),
   trades,
   platformFeeBps: () => venueStatus.read().up?.builder?.feeBps ?? null,
   moneyPreview: (draft) => liveMoney.preview(draft),
@@ -1069,6 +1106,28 @@ const wakesLab = (): void => {
 userId.watch(wakesLab);
 wakesLab();
 
+/** The rooms that came later, in one part. None of them is named here: `rooms/index.ts` has the list. */
+const rooms = later(async () => {
+  const { createRooms } = await import('./rooms');
+  return createRooms({
+    api: () => api.read(),
+    userId,
+    address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),
+    running: nextDoor,
+    sign,
+    sends: walletSends,
+    pay: payFrom,
+    async reach(address, chainId) {
+      if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
+      return nodeFor(address, chainId);
+    },
+    alone: (address, work) => alone(navigator.locks, address, work, true),
+    read,
+    again: reloadVenueReads,
+    moved: askWallet,
+  });
+});
+
 const plug: Plug = {
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
@@ -1109,6 +1168,17 @@ const plug: Plug = {
     return practice() ? runs : undefined;
   },
   nextDoor,
+  payFills,
+  payPlan,
+  async editPayday(change) {
+    const who = safeMoneyUser.read();
+    const plan = payPlan.read();
+    if (!who || access.status()?.venue.practice !== true || plan.is !== 'known' || !plan.value.weekly) return false;
+    const { edit } = await import('./rooms/payday/plan');
+    return edit(who, change);
+  },
+  readPayHistory: (address, signal) =>
+    import('./rooms/payday/index.ts').then(({ readPayHistory }) => readPayHistory(api.read(), address, signal)),
   positions: openTrades,
   orders: account.orders,
   fills: account.fills,
@@ -1172,6 +1242,11 @@ const plug: Plug = {
       });
     }),
   ),
+  more: {
+    rooms: rooms.live((now) => now.rooms),
+    goes: rooms.live((now) => now.goes),
+    part: async (name) => (await rooms.get()).part(name),
+  },
   rest: { ...createRest(trades, orders.preview, { now: reader.came.read, answers: reader.answers }, pay.now), ...ownRules },
   ...whileLooking(withVisitors.now, {
     preview(draft) {

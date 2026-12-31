@@ -40,6 +40,35 @@ const boxOf = (as: 'visitor' | 'person', phone: boolean, more: Partial<Plug> = {
   return { c, visit, go, lead, plug };
 };
 
+// Catches: a desk shortcut still usable after sign-out. A static list or a check only at open misses this change before Enter.
+it('offers the scan list only on the signed-in desktop and rechecks ownership before leaving', () => {
+  let who: 'person' | 'visitor' = 'person';
+  const { c, lead, visit, go } = boxOf('person', false, {
+    who: { read: () => ({ is: 'known', value: { as: who, name: null, blocked: null }, at: 0 }), watch: () => () => undefined },
+  });
+  c.type('my scans');
+  const row = c.read().rows[0]!;
+  expect(row.id).toBe('place:my-scans');
+  expect(lead(row)).toBeNull();
+  who = 'visitor';
+  c.run(row);
+  expect(visit).not.toHaveBeenCalled();
+  expect(go).not.toHaveBeenCalled();
+  c.close();
+
+  const own = boxOf('person', false);
+  own.c.type('my scans');
+  own.c.run(own.c.read().rows[0]);
+  expect(own.visit.mock.calls.map(([at]) => at)).toEqual([{ room: 'desk', deskSearch: 'my scans' }]);
+  expect(own.go).not.toHaveBeenCalled();
+  own.c.close();
+  for (const view of [boxOf('person', true), boxOf('person', false, { mode: 'watching' }), boxOf('person', false, { replayAt: 1 })]) {
+    view.c.type('my scans');
+    expect(view.c.read().rows.some((r) => r.id === 'place:my-scans')).toBe(false);
+    view.c.close();
+  }
+});
+
 // Catches: a complete payment being treated as a request for another form while the account is unavailable.
 it.each([false, true])('keeps a payment on its named route up to review (phone: %s)', (phone) => {
   const to = '0x' + '12'.repeat(20),
@@ -582,4 +611,38 @@ it.each([false, true])('keeps Protected money distinct from protective stops whi
   c.type('protected money');
   expect(c.read().rows[0]).toMatchObject({ id: 'place:kept' });
   c.close();
+});
+
+// Catches: a later room that Search doesn't know, offers while its service is off, or opens at the wrong address.
+it.each([false, true])('finds a later room by what people call it, and the page with everything (phone: %s)', (phone) => {
+  const room = {
+      name: 'card',
+      title: 'Card',
+      called: ['my card', 'debit card'],
+      also: 'visa tap spend',
+      tells: 'Pay anywhere.',
+      sign: 'card',
+      under: 'pay',
+    } as const,
+    more = (rooms: Live<readonly (typeof room)[]>) => ({
+      more: { rooms, goes: live([]), part: () => Promise.reject(new Error('Search asked for a room')) },
+    });
+  const { c, visit } = boxOf('person', phone, more(live([room])));
+  for (const words of ['card', 'debit card', 'visa']) {
+    c.type(words);
+    expect(c.read().rows.some((r) => r.id === 'place:my-card')).toBe(true);
+  }
+  c.type('debit card');
+  expect(c.read().rows[0]).toMatchObject({ id: 'place:my-card', title: 'Card' });
+  c.run(c.read().rows[0]);
+  expect(visit.mock.calls.at(-1)![0]).toEqual({ room: 'more', part: 'card' });
+  c.open();
+  c.type('everything you can do');
+  c.run(c.read().rows[0]);
+  expect(visit.mock.calls.at(-1)![0]).toEqual({ room: 'more' });
+  c.close();
+  const off = boxOf('person', phone, more(live([])));
+  off.c.type('debit card');
+  expect(off.c.read().rows.some((r) => r.id === 'place:my-card')).toBe(false);
+  off.c.close();
 });

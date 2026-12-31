@@ -486,6 +486,7 @@ export const ORDER_BEGIN = defineProcedure({
     'onchain_desk.validity_refused': 'BAD_REQUEST',
     'onchain_desk.too_many_orders': 'CONFLICT',
     'onchain_desk.put_away': 'CONFLICT',
+    'onchain_desk.order_is_there': 'CONFLICT',
   },
   input: beginSchema,
   output: z.object({ kept: z.literal(true) }),

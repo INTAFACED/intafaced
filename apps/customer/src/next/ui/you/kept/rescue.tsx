@@ -288,6 +288,7 @@ export function Rescue({
     return (
       <Unknown
         first={addressIn(of) ?? ''}
+        which={<Which {...picked} />}
         follow={(it) => work(async () => ((out) => (out === true ? pick(it) : out))(await part.follow(it)))}
         said={said}
         busy={busy}
@@ -307,11 +308,13 @@ export function Rescue({
 }
 function Unknown({
   first,
+  which,
   follow,
   said,
   busy,
 }: {
   first: string;
+  /** Those that are known here, also the one that its key has just brought. */ which: JSX.Element;
   follow(address: string): Promise<void>;
   said: Refused | ProtectedOutcome | null;
   busy: boolean;
@@ -321,6 +324,7 @@ function Unknown({
     friend = useKnown(usePlug().protected?.helps)?.find(({ who }) => same(who.address, address.trim()));
   return (
     <div className="k-set">
+      {which}
       <p className="y-lead">
         {first
           ? 'This is the account your link names. Go on if it is yours.'
@@ -343,6 +347,8 @@ function Unknown({
       <Press off={busy || !address.trim() || !!friend} press={() => void follow(address.trim())}>
         Go on
       </Press>
+      <p className="y-say">Or do you still have its main key? Then nobody has to bring you back.</p>
+      <FindKey account={null} />
     </div>
   );
 }
@@ -388,7 +394,9 @@ function Steps({
     /** The new key was about to take it. */ taking = useRef(false),
     /** The same key gives these their orders too, so it is lost or stolen for them as well. */
     also = all.filter((one) => one !== account && same(one.owner, account.owner) && !one.next?.yours),
-    has = account.key === 'main' && !account.next;
+    has = account.key === 'main' && !account.next,
+    /** Whether the step itself asks for a key that is here already. Else it stands below: the old one stops all of this. */
+    finds = it.against && it.needed === 0 ? true : it.step === 'key' ? !held : it.step === 'take' && !fresh;
   // It is theirs again: from here on they see the account, and not the first step of a bad day that is over.
   useEffect(() => {
     if (taking.current && has) go({ do: 'kept money', id: account.address });
@@ -401,6 +409,9 @@ function Steps({
         {which}
         <p className="y-lead">Your main key is on this device, and the account listens to it. Nothing is lost.</p>
         <Press press={() => go({ do: 'kept money', id: account.address })}>See your protected money</Press>
+        <Press quiet small press={another}>
+          It is about another account
+        </Press>
       </div>
     );
   return (
@@ -540,6 +551,7 @@ function Steps({
           {also.length === 1 ? 'that one' : 'each of them'}: its own friends sign.
         </p>
       ) : null}
+      {finds || account.key === 'main' || account.key === 'next' ? null : <FindKey account={account} small />}
       <Press quiet small press={another}>
         It is about another account
       </Press>

@@ -71,6 +71,8 @@ export interface Moved {
   readonly name?: string;
   /** A practice credit from us, with no transfer on a network. */
   readonly grant?: true;
+  /** A wallet deposit can be known to have landed before the exchange lists the time of credit. */
+  readonly creditedAt?: Time | null;
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
   /** The row of the service that knows how far it is. */
@@ -91,6 +93,7 @@ export interface Moved {
 type Known = { known: true; value: string } | { known: false };
 export interface Arrived {
   readonly arrivalId: string;
+  readonly seenOnly?: true;
   readonly kind: 'deposit' | 'transfer_in';
   readonly asset: string;
   readonly amount: string;
@@ -456,6 +459,7 @@ export function movedOf(all: Lists): Moved[] {
     out.push({
       ...plain,
       id: one.arrivalId,
+      ...(one.kind === 'deposit' ? { creditedAt: one.seenOnly ? null : Date.parse(one.arrivedAt) } : {}),
       ...(granted ? { grant: true as const, name: 'INTAFACED' } : {}),
       at: from ? Math.min(from.at, Date.parse(one.arrivedAt)) : Date.parse(one.arrivedAt),
       kind: own ? 'own' : 'in',
@@ -860,6 +864,7 @@ export function movedOf(all: Lists): Moved[] {
         ...plain,
         id: one.id,
         at: one.at,
+        ...(to === 'trading' ? { creditedAt: null } : {}),
         kind: swap ? 'swap' : door ? 'own' : one.way,
         to,
         what: swap || door ? 'transfer' : one.way === 'in' ? 'deposit' : 'withdrawal',

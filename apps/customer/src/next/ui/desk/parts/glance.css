@@ -1,0 +1,25 @@
+.summit {
+  & .accountGlance {
+    display: grid;
+    gap: 8px;
+    padding-block: 6px 12px;
+    border-bottom: 1px solid var(--line);
+  }
+  & .accountGlance :is(p, button) {
+    display: flex;
+    text-align: left;
+    align-items: center;
+    justify-content: space-between;
+    line-height: 1.45;
+    white-space: normal;
+    color: var(--text);
+    margin: 0;
+  }
+  & .accountGlance button {
+    padding: 3px 0;
+    gap: 6px;
+  }
+  & .accountGlance button:hover {
+    color: var(--fg);
+  }
+}

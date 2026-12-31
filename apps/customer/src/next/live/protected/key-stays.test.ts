@@ -78,6 +78,8 @@ let user: string;
 /** What our service has: the keys shown for each account, what friends signed for, and what it was told to follow. */
 let keys: Record<string, string[]>;
 let asking: { account: string; overrules: boolean; deadline: number }[];
+/** How often it was asked what a key asked for while it couldn't say. Null: it can. */
+let askedInVain: number | null;
 let claim: string;
 let follows: Record<string, unknown>[];
 /** What the friend's wallet was given to sign, and what happens just before it answers. */
@@ -87,6 +89,10 @@ let watches: boolean;
 let waits: ProtectedAccountView['waiting'];
 /** What our service names: the network and the contract there. `written`: what this app itself says about networks where money has value. */
 let named: { chainId: number; keeper: string };
+/** Whose wallets our service was asked to fill, and whether it still does today. */
+const asksFill: Record<string, unknown>[] = [];
+let fillsToday = 5;
+const filled = vi.fn();
 const written: Record<number, string> = {};
 /** Our service knows no wallet of theirs that this very signature doesn't show. */
 let stranger: boolean;
@@ -114,6 +120,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
             ...named,
             waits: { slow: 259_200, recovery: 172_800, appeal: 604_800, overrule: 864_000, silence: 7_776_000, notice: 1_209_600 },
             dollars: [],
+            fills: '3000',
           },
         ],
       };
@@ -133,7 +140,15 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
           keys: keys[account] ?? [],
         })),
       };
+    case 'protectedAccount.fill':
+      if (fillsToday === 0) return new Refusal('protocol.protected_account_filled_today');
+      asksFill.push(input ?? {});
+      return { holds: '3000' };
     case 'protectedAccount.asking':
+      if (askedInVain !== null) {
+        askedInVain += 1;
+        throw new Error('our service is away');
+      }
       return { requests: asking };
     case 'protectedAccount.vouched':
       return { claim, threshold: 2, signatures: [] };
@@ -236,6 +251,8 @@ beforeEach(() => {
   device = passkeyDevice();
   device.use();
   wallets = { open: WALLET, known: WALLET };
+  [asksFill.length, fillsToday, askedInVain] = [0, 5, null];
+  filled.mockClear();
   [more, changes, waits, named] = [{}, [], [], { chainId: CHAIN, keeper: KEEPER }];
   for (const one of Object.keys(written)) delete written[Number(one)];
   [user, keys, asking, claim, follows, signs, whileSigning, watches, stranger] = [
@@ -309,11 +326,19 @@ beforeEach(() => {
     },
     next: async () => 0,
     waits: async () => false,
-    became: async () => null,
+    became: async (_, __, { hash = null }) =>
+      hash === null || landed === 'waiting'
+        ? { is: 'waits', hash, words: null }
+        : landed === 'done'
+          ? { is: 'done', hash, block: 1 }
+          : landed === 'failed'
+            ? { is: 'turned down', hash }
+            : { is: 'unseen' },
     reach: async () => async (method) => (method === 'eth_getTransactionCount' ? '0x0' : `0x${gas.toString(16)}`),
     alone: async (_, work) => ({ done: await work() }),
     read,
     again,
+    filled,
     tokens: still([{ chainId: CHAIN, coin: 'ETH', token: null, decimals: 18 }]),
     price: still(() => '3000'),
     contracts: written,
@@ -1030,6 +1055,22 @@ describe('whose key and whose claim it is', () => {
     expect(await known(plug.mine)).toEqual([{ chainId: CHAIN, account: SAFE, newKey: key, overrules: true, until: NOW + 500 }]);
     expect(await known(plug.accounts)).toEqual([]);
   });
+  // Catches: a list that couldn't be read and says that their key asked for nothing (31 Dec 2026).
+  it('never says that a key asked for nothing while that can’t be read', async () => {
+    expect((await known(plug.offer)) && plug.mine.read()).toMatchObject({ is: 'known', value: [] });
+    askedInVain = 0;
+    wallets = { open: null, known: null };
+    state = stateOf(thief, SHOP, []);
+    asking = [{ account: SAFE, overrules: true, deadline: NOW + 500 }];
+    const key = await lost(state),
+      stop = plug.mine.watch(() => undefined);
+    await vi.waitFor(() => expect(askedInVain).toBeGreaterThan(0));
+    expect(plug.mine.read()).toMatchObject({ is: 'old', value: [] });
+    askedInVain = null;
+    engine.again();
+    await vi.waitFor(() => expect(plug.mine.read()).toMatchObject({ is: 'known', value: [{ account: SAFE, newKey: key }] }));
+    stop();
+  });
   // Catches: somebody who believes that we watch their new account while our service never took it.
   it('says so when nobody watches a new account yet', async () => {
     await known(plug.offer);
@@ -1143,6 +1184,21 @@ describe('the word of a friend', () => {
     whileSigning = () => void (user = 'somebody else');
     expect(await plug.vouch(seen)).toMatchObject({ result: 'done' });
     expect(follows).toEqual([]);
+  });
+});
+
+// Catches: dollars put into another wallet than the one that is open, a page that says they came when none did, and one that goes on showing the old amount.
+describe('dollars where the money isn’t real', () => {
+  it('fills the wallet that is open here, and says so only when it did', async () => {
+    await vi.waitFor(() => expect(plug.offer.read()).toMatchObject({ value: { walletFill: '3000' } }));
+    expect(await plug.fill()).toBe(true);
+    expect(asksFill).toEqual([{ chainId: CHAIN, wallet: WALLET }]);
+    expect(filled).toHaveBeenCalledTimes(1);
+    fillsToday = 0;
+    expect(await plug.fill()).toMatchObject({ refused: 'protocol.protected_account_filled_today' });
+    wallets = { open: null, known: WALLET };
+    expect(await plug.fill()).toHaveProperty('refused', 'next.no_wallet');
+    expect([asksFill.length, filled.mock.calls.length]).toEqual([1, 1]);
   });
 });
 

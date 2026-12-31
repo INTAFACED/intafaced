@@ -268,7 +268,7 @@ const approvalSchema = z.enum(['right', 'short', 'low', 'high', 'shared', 'unkno
  * An order that somebody confirmed and that needs transactions of their own first. Kept from before the first of them until it is there, is put away or its
  * time is over, so whoever signs out in between finds it again. It is what they asked for and no signature, so nothing can be ordered with it.
  */
-export const beginSchema = z.object({
+const oneBegun = z.object({
   /** The number it would have: that of a signed order, or that of a repeated one or a stop. */
   id: hexSchema,
   kind: z.enum(['swap', 'limit', 'repeat', 'stop']),
@@ -285,7 +285,11 @@ export const beginSchema = z.object({
   validForSeconds: z.number().int().positive(),
   endsAt: secondsSchema,
 });
-export const begunSchema = beginSchema.extend({
+export const beginSchema = oneBegun.extend({
+  /** The one whose place it takes. That one is put away in the same step, and only one can take its place. */
+  instead: hexSchema.optional(),
+});
+export const begunSchema = oneBegun.extend({
   beganAt: secondsSchema,
   /** It is in a block already and stands among the others in a moment. Null: nobody can say right now. */
   placed: z.boolean().nullable(),

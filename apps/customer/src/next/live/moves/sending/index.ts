@@ -28,13 +28,14 @@ import { listed } from '../../money/lists';
 import { names } from '../../money/named';
 import { isFlying, peopleOf } from '../../money/moves';
 import { isDollar } from '../../money/past';
+import { withPlace } from '../../money/place-dollars';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { answered, api, owner, read, userId, venueStatus, walletNow } from '../../services';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { became, next, nodeFor, pay, paysItself } from './pay';
+import { became, landed, next, nodeFor, pay, paysItself } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type Why } from './send';
@@ -154,11 +155,15 @@ function tokensOf({ up }: { up: Pick<VenueUp, 'chainId' | 'deposit' | 'withdrawa
     ];
   });
 }
-const coins = derive((get): readonly string[] => [...new Set(tokensOf(get(venueStatus)).map((one) => one.coin))]);
+/** What the exchange says of itself, and the dollars of the network where protected accounts stand. */
+const knownAt = (get: Get): { up: VenueUp | null } => {
+  const { up } = get(venueStatus);
+  return { up: up && withPlace(get, up) };
+};
+const coins = derive((get): readonly string[] => [...new Set(tokensOf(knownAt(get)).map((one) => one.coin))]);
 /** What the networks say of those coins this second. A network that nobody here can read leaves its coins unread. */
 async function pursesNow(address: string): Promise<readonly Purse[] | Refusal> {
-  const { up } = venueStatus.read();
-  const tokens = tokensOf({ up });
+  const tokens = tokensOf(knownAt((one) => one.read()));
   const rows = await Promise.all(
     [...new Set(tokens.map((one) => one.chainId))].map(async (chainId): Promise<Purse[]> => {
       const here = tokens.filter((one) => one.chainId === chainId);
@@ -277,6 +282,7 @@ async function passedOn(address: string, chainId: number): Promise<readonly Pass
 }
 
 export interface SendingJoins {
+  readonly payday?: import('../../../plug/payday.ts').PaydayGuard;
   readonly acting: () => Acting;
   readonly status: () => VenueUp | null;
   /** Reads what a screen rests on for as long as somebody keeps asking for it. */
@@ -339,7 +345,7 @@ const rows: Live<readonly Row[]> = live(account.whose, (get): Answer<readonly Ro
   return { value, at: Date.now() };
 });
 
-export function joinSending({ acting, status, whileAsked }: SendingJoins) {
+export function joinSending({ payday, acting, status, whileAsked }: SendingJoins) {
   const priced = whileAsked(
     derive((get) => {
       const now = get(quotes);
@@ -347,6 +353,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     }),
   );
   const { start, preview, review, send, reply } = createSending({
+    ...(payday ? { payday } : {}),
     api: () => api.read(),
     acting,
     status,
@@ -360,6 +367,7 @@ export function joinSending({ acting, status, whileAsked }: SendingJoins) {
     pay,
     next,
     became,
+    landed,
     ours: paysItself,
     hides,
     purses: pursesNow,
