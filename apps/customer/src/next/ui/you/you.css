@@ -1287,3 +1287,49 @@
     }
   }
 }
+
+/* ---- what a freeze can't call back, and what waits for them */
+.you .y-left-over {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  overflow: hidden auto;
+  & section {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  & h3 {
+    padding-bottom: 4px;
+    font-size: 13px;
+    font-weight: 580;
+    color: var(--w1);
+  }
+  & .y-row {
+    padding-inline: 0;
+    border-radius: 0;
+  }
+  & .y-row .name small {
+    margin-left: 0;
+    white-space: normal;
+    text-wrap: pretty;
+  }
+  /* under the line it belongs to, and no wider than its words */
+  & .k-order {
+    padding: 2px 0 12px 26px;
+    align-items: flex-start;
+  }
+}
+.you.phone .y-left-over {
+  overflow: visible;
+  & .y-row .name small {
+    margin-left: 0;
+  }
+}
+.sh-body.you > .y-left-over {
+  margin-top: 22px;
+  padding: 16px var(--y-pad) 22px;
+  border-top: 1px solid var(--hair);
+}

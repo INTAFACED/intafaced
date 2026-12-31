@@ -88,6 +88,11 @@ pub fn not_ported(slice: Slice) -> TrpcError {
     )
 }
 
+/// Without a transfer bank nobody can have a bank payment, and none can leave. A screen has to tell that apart from one that doesn't answer.
+fn no_transfer_bank() -> TrpcError {
+    TrpcError::plain("NOT_IMPLEMENTED", "Bank payments aren't open here.")
+}
+
 pub struct ServiceAuth {
     pub secret: Option<String>,
     pub keys: Option<(ServiceVerifier, Mode)>,
@@ -541,7 +546,7 @@ impl BankDoor {
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
             Slice::Automations if ctx.call.path.starts_with("bankPay.") => {
                 let Some(bank) = self.transfer_bank.as_ref() else {
-                    return Err(not_ported(Slice::Automations));
+                    return Err(no_transfer_bank());
                 };
                 self.automations_deps(ctx.now, |d| bank.answer(d, ctx))
                     .map(Some)
