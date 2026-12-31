@@ -1,10 +1,7 @@
-const S = kit.wait;
-W.fin = async (much, name) => { const p = page;
-  const got = p.getByLabel(/They get/).first(); await (await got.count() ? got : p.locator('input[placeholder="0"]:visible').first()).fill(String(much)); await S(1200);
-  const who = p.getByRole('button', { name: new RegExp('@' + W.handle) }).first(); if (await who.count()) { await who.click(); await S(1200); }
-  const b = p.getByRole('button', { name: /^(Review|Pay \$|Look at it|Next)/ }).last(); if (!(await b.count())) return 'no review ' + (await W.text(p, 500)) + ' ## ' + (await W.btn(p)).slice(-250);
-  print('button: ' + (await b.innerText()) + (await b.isDisabled() ? ' OFF' : '')); await b.click({ timeout: 3000 }).catch(() => print('not pressed')); await S(1800); await t.snap(name + '-review');
-  const read = await W.text(p, 450);
-  if (await p.getByRole('button', { name: /old to/ }).count()) { await W.hold(p, /old to/); await S(4000); } else print('nothing to hold');
-  await t.snap(name); return 'REVIEW ' + read + ' ## AFTER ' + (await W.text(p, 600)); };
-print(await W.fin(600, 'c-600')); print(JSON.stringify(W.net)); print(await page.evaluate(() => (window.__pk ?? []).join()));
+const S = kit.wait; const p = page;
+W.again = async () => { for (const n of ['Back', 'Close', 'Done']) { const b = p.getByRole('button', { name: n, exact: true }).last(); if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await S(800); break; } }
+  if (!(await p.getByPlaceholder('Their @handle').count())) { await p.getByRole('button', { name: /Pay somebody|@trader_05a6005f10eb/ }).first().click(); await S(1200); }
+  const f = p.getByPlaceholder('Their @handle').first(); if (await f.count()) { await f.fill('@' + W.handle); await S(1200); } };
+await p.waitForTimeout(3000); print(await W.text(p, 200)); W.net = [];
+await W.again(); print(await W.fin(400, 'd-400')); await S(3000); print(JSON.stringify(W.net)); W.net = [];
+await W.again(); print(await W.fin(1, 'e-1-more')); print(JSON.stringify(W.net));
