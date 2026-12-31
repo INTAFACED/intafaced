@@ -14,7 +14,6 @@ export default {
   code: [
     'apps/customer/src/next/live/moves/sending/send.ts',
     'apps/customer/src/next/live/moves/sending/person.ts',
-    'packages/address-reader',
     'services/svc-protocol/src/address-book',
   ],
   proof: [

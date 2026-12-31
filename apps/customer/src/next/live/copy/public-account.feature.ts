@@ -14,7 +14,6 @@ export default {
     'apps/customer/src/next/live/copy/index.ts',
     'apps/customer/src/next/live/copy/while-looking.ts',
     'apps/customer/src/next/ui/desk/parts/LookOnly.tsx',
-    'packages/account-reader',
   ],
   proof: [
     'apps/customer/src/next/live/copy/copy.test.ts',
