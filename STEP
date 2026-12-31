@@ -1,0 +1,5 @@
+await page.setViewportSize({width:1710,height:980});
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(7000);
+const n = page.getByRole('button',{name:/^\+ Note|^\+ ?Note$/}); print('note buttons', await n.count()); await t.snap('ticket');
+await n.first().click(); await page.waitForTimeout(1000); await t.snap('ticket-note');
+print(await page.locator('input,textarea').evaluateAll(xs=>xs.map(x=>x.placeholder||x.getAttribute('aria-label')).filter(Boolean)));
