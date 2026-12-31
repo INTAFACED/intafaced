@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/Everything that happened to it/}).click(); await page.waitForTimeout(5000);
-await t.snap('m8-trade-page');
-return (await page.locator('body').innerText()).replace(/\s+/g,' ').match(/.{0,300}(Your note|Breakout|Change|Write why|Third test).{0,300}/g);
+t = await home('phone'); await page.waitForTimeout(3000);
+await t.snap('p1-home');
+const r = await t.short('SOL', 500, { send:false, stop:false }).catch(e=>e.message);
+await t.snap('p2-review');
+return r;
