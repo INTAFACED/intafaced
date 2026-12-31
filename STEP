@@ -1,9 +1,6 @@
-const { p, o, codes } = globalThis;
-for (const { code, url } of codes) {
- await page.goto(url); await page.getByText('Nobody has paid yet').waitFor({ timeout: 20000 });
- await p.goto(o + '/my/get-paid/buy-' + code); const el = p.getByRole('button', { name: /^Hold to/ }); await el.waitFor({ timeout: 30000 }); await kit.wait(700);
- const bb = await el.boundingBox(); await p.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); const from = Date.now(); await p.mouse.down(); const up = kit.wait(2600).then(() => p.mouse.up());
- const when = (l) => l.waitFor({ timeout: 30000 }).then(() => Date.now() - from, () => 9e9);
- const [buyer, seller] = await Promise.all([when(p.getByText(/It has reached/)), page.getByText('Nobody has paid yet').waitFor({ state: 'detached', timeout: 30000 }).then(() => Date.now() - from, () => 9e9)]); await up;
- globalThis.gaps.push([buyer, seller, seller - buyer]); }
-print(JSON.stringify(globalThis.gaps));
+const { p, o, b } = globalThis;
+await t.go('/activity'); await kit.wait(4000); const see = async (q) => (await q.locator('body').innerText()).split('\n').filter((l) => /paid for|USDC|From @|To @|0x/i.test(l)).slice(0, 14).join(' | ');
+print('SELLER', page.url(), await see(page)); await t.snap('seller-activity');
+await p.goto(o + '/activity'); await kit.wait(6000); print('BUYER', await see(p)); 
+print(typeof b.snap); if (b.snap) await b.snap('buyer-activity'); else await p.screenshot({ path: 'buyer.png' }).catch((e) => print(String(e)));
+const f = await home('phone'); await f.go('/activity'); await kit.wait(5000); await f.snap('phone-activity'); print('PHONE', await see(f.page ?? page));
