@@ -1,5 +1,5 @@
-const pg=t.page;
-const names = await pg.evaluate(()=>[...document.querySelectorAll('[role=dialog] button, dialog[open] button')].map(b=>[b.getAttribute('aria-label'), b.innerText.slice(0,30), b.className]));
-await pg.mouse.click(355,358); await pg.waitForTimeout(1500);
-await t.snap('03-closed');
-return {names: names.slice(0,12), vp: pg.viewportSize()};
+t = await home('phone'); const pg=t.page;
+await pg.waitForTimeout(3000);
+await t.snap('04-home');
+const vis = pg.getByText('Set auto-sell').locator('visible=true');
+return {vp: pg.viewportSize(), n: await vis.count(), press:(await kit.pressable(pg)).slice(0,900), text:(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,400)};
