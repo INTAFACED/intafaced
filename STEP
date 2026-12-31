@@ -1,9 +1,3 @@
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>/undo|redo/i.test((b.getAttribute('aria-label')||'')+b.innerText)).map(b=>(b.getAttribute('aria-label')||b.innerText).replace(/\n/g,' ')).join(' / ')));
-await page.locator('body').click({position:{x:5,y:1000}}).catch(()=>{});
-await page.keyboard.press('Control+z'); await page.waitForTimeout(1500);
-print('after undo:',await shown());
-await page.keyboard.press('Control+Shift+Z'); await page.waitForTimeout(1500);
-print('after redo:',await shown());
-print((await page.locator('.deskName').allInnerTexts()).join(' / '));
-await page.locator('.deskName',{hasText:/^9 charts$/}).first().click(); await page.waitForTimeout(2000);
-print('back on source:',await shown(), (await page.locator('.deskName').allInnerTexts()).join(' / '));
+await page.getByRole('button',{name:'Desks',exact:true}).click({timeout:5000}); await page.waitForTimeout(700);
+await t.snap('y-desks');
+print((await page.locator('[role=menu] button,[role=menu] [role^=menuitem],[role=dialog] button,[role=listbox] [role=option]').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,900));
