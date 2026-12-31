@@ -1,5 +1,4 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); await t.snap('c3-fail'); } };
-await Promise.all([ tried('coin', async () => { await page.goto(kit.PUBLIC + '/coin/ETH'); await page.waitForTimeout(7000); await t.snap('c3-coin'); return String(await kit.pressable(page)).slice(0, 700); }),
-tried('phone', async () => { const p = ph.page; await p.goto(kit.PUBLIC + '/coin/ETH'); await p.waitForTimeout(7000); await ph.snap('c3-coin'); return String(await kit.pressable(p)).slice(0, 700); }) ]);
-return out.join('\n');
+const seen = []; page.on('response', async (r) => { if (/\/api\//.test(r.url()) && (r.status() >= 400 || /order|coin|swap|onchain|desk/i.test(r.url()))) seen.push(r.status() + ' ' + r.url().replace(/https?:..[^/]*/, '').slice(0, 110) + ' ' + (await r.text().catch(() => '')).slice(0, 220)); });
+await page.goto(kit.PUBLIC + '/coin/ETH'); await page.waitForTimeout(9000);
+return [...new Set(seen)].slice(0, 25).join('\n');
