@@ -1,6 +1,7 @@
 globalThis.P = print;
 {
-const p = O.page; await p.getByRole('button',{name:'Close this page'}).last().click().catch(()=>{}); await p.waitForTimeout(1500); await p.goto(U+'/uc/account'); await p.waitForTimeout(6000); print('CRED before', (await O.keep()).credentials.length);
-const d = () => p.locator('dialog[open], [role=dialog]').last();
-let a = p.getByRole('button',{name:/Add a passkey/}); print('n', await a.count()); await a.last().click(); await p.waitForTimeout(2500); print('PK', (await d().innerText().catch(()=>'')).slice(0,900).replace(/\n+/g,' / ')); print(await d().locator('button').allInnerTexts().then(x=>x.slice(-8)), await d().locator('input:visible').count()); await O.snap('z2-passkey');
+const p = O.page; const d = () => p.locator('dialog[open], [role=dialog]').last();
+const pw = d().locator('input[type=password]'); if (await pw.count()) await pw.fill(O.who.password);
+await d().getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(7000); print('PK', (await d().innerText().catch(()=>'')).slice(0,600).replace(/\n+/g,' / ')); if (await pw.count()) { await pw.fill(O.who.password); await d().getByRole('button').last().click(); await p.waitForTimeout(6000); print('PK2', (await d().innerText().catch(()=>'')).slice(0,600).replace(/\n+/g,' / ')); }
+print('CRED', (await O.keep()).credentials.map(c=>[c.userName,c.rpId]));
 }
