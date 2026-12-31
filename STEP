@@ -1,0 +1,6 @@
+await t.out(1000);
+await t.go('/more/savings').catch((e) => console.log('go', String(e).slice(0,300)));
+await page.waitForTimeout(4000);
+console.log(page.url());
+console.log((await page.locator('main').innerText().catch(()=>'')).slice(0,1500));
+await t.snap('s1');
