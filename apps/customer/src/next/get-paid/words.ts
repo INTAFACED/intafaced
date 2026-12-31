@@ -1,6 +1,6 @@
 /** The words of what is sold by a link, the same for whoever sells it and whoever buys it. */
 import type { Every, Payment, Purchase, Seat } from '@intafaced/get-paid-contract';
-import { formatAmount, mul, parseAmount } from '@intafaced/money-math';
+import { formatAmount, mul, parseAmount, sum as add } from '@intafaced/money-math';
 import { clockTime, dayDate } from '../../shared/time';
 
 /** "$50", "$1,250.50". Never rounded: what stands below a cent is written out. */
@@ -11,6 +11,8 @@ export function sum(amount: string): string {
 }
 /** So many payments of this much, to the last unit. */
 export const times = (amount: string, count: number): string => formatAmount(mul(parseAmount(amount), parseAmount(String(count))));
+/** All of these together. */
+export const total = (amounts: readonly string[]): string => formatAmount(add(amounts.map(parseAmount)));
 export const PER: Record<Every, string> = { month: 'a month', week: 'a week', minute: 'a minute' };
 export const NEXT: Record<Every, string> = { month: 'the next month', week: 'the next week', minute: 'the next minute' };
 export const CHAT = { telegram: 'Telegram', discord: 'Discord' } as const;

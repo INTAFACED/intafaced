@@ -162,3 +162,14 @@ test('money that the network could still take back isn’t green yet', async () 
   const later = await open(link, { page: page(), purchase: purchase({ payments: [payment({ state: 'paid', final: true })] }) });
   await act(async () => void (await vi.waitFor(() => expect(is(later)?.getAttribute('data-is')).toBe('done'))));
 });
+
+test('after a stop it shows what was paid, what is taken back in one line, and nothing that nobody signed', async () => {
+  const more = (n: number, state: Payment['state']) => payment({ id: ID.replace('6f', `0${n}`), n, state });
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, {
+    page: page(),
+    purchase: purchase({ state: 'ends', can: [], payments: [payment(), more(2, 'stopping'), more(3, 'stopping'), more(4, 'to_sign')] }),
+  });
+  await act(async () => void (await vi.waitFor(() => expect(at.querySelectorAll('.gp-pays li')).toHaveLength(2))));
+  expect(at.querySelector('.gp-pays')?.textContent).toContain('2 moreBeing taken back$100');
+  expect(at.querySelectorAll('.gp-steps li')).toHaveLength(3);
+});

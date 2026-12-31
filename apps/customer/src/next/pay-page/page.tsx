@@ -3,7 +3,7 @@ import type { Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contra
 import { FIRST_MINUTES } from '@intafaced/get-paid-contract';
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
 import { ChatWindow } from '../get-paid/chat';
-import { CHAT, counted, dayOf, NEXT, paymentSays, PER, seatSays, standing, sum, times, when, who } from '../get-paid/words';
+import { CHAT, counted, dayOf, NEXT, paymentSays, PER, seatSays, standing, sum, times, total, when, who } from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
 import { codeOf, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade } from './wallets';
@@ -259,11 +259,15 @@ const No = ({ words }: { words: string | null }): JSX.Element | null =>
     </p>
   );
 
+/** Signed once, and stopped before it left. */
+const BACK: readonly Payment['state'][] = ['stopping', 'stopped'];
+
 function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purchase; open(door: string): void }): JSX.Element {
   const { payer, doing, no, wallets } = p.now,
     { seat, asks, can } = bought,
     [sure, ask] = useState(false),
-    loose = bought.payments.some((x) => x.state === 'stopping'),
+    taken = bought.payments.filter((x) => BACK.includes(x.state)),
+    loose = taken.some((x) => x.state === 'stopping'),
     entry = seat !== null && seat.door !== null && seat.state !== 'in';
   const title =
     bought.state === 'on'
@@ -332,11 +336,18 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ) : null}
       <ul className="gp-pays">
         {bought.payments
-          .filter((x) => x.state !== 'to_sign' && x.state !== 'planned')
+          .filter((x) => !['to_sign', 'planned', ...BACK].includes(x.state))
           .slice(-4)
           .map((x) => (
             <Line key={x.id} pay={x} every={bought.every} />
           ))}
+        {taken.length > 0 ? (
+          <li>
+            <span>{taken.length === 1 ? 'One more' : `${taken.length} more`}</span>
+            <small>{taken.every((x) => x.state === 'stopped') ? 'Never left, and never will' : 'Being taken back'}</small>
+            <b>{sum(total(taken.map((x) => x.amount)))}</b>
+          </li>
+        ) : null}
         {bought.next ? (
           <li>
             <span>{when(bought.next.at, bought.every)}</span>
@@ -459,6 +470,8 @@ function stepsOf(page: Sold, bought: Purchase | null, months: number): readonly 
         },
       ]
     : [];
+  // Stopped: nothing comes after it any more.
+  if (bought?.state === 'ends') return [signed, ...joins, paid];
   return [
     signed,
     ...joins,

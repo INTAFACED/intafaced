@@ -173,7 +173,10 @@ describe('a member', () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya, { kind: 'member', every: 'week' });
     const sam = await w.stranger(500);
-    const id = await w.buy(sam, offer.code);
+    const id = randomUUID();
+    const body = { id, wallet: sam.wallet.address };
+    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    await w.sign(sam, id, toSign.slice(0, 2));
     await w.until('the first week', sam, id, (p) => p.state === 'on');
     const phone: Stranger = { ...sam, browser: newKey() };
     expect(await w.no(phone, call.OPEN_BUY_READ, { params: { id } })).toBe('404 get_paid.not_found');
@@ -198,6 +201,8 @@ describe('a member', () => {
     const found = await w.ok(phone, call.OPEN_BUY_FIND, await asks(phone));
     expect([found.id, found.state, found.can.includes('stop')]).toEqual([id, 'on', true]);
     await w.ok(phone, call.OPEN_BUY_STOP, { params: { id } });
+    const after = (await w.read(phone, id)).payments.map((p) => p.state);
+    expect(after).toEqual(['arrived', 'stopping', ...Array.from({ length: call.MOST_MONTHS - 2 }, () => 'to_sign')]);
     await w.wait(8n * 86_400n);
     await w.rounds(5);
     expect(await w.balance(maya)).toBe(usd(50));

@@ -207,9 +207,11 @@ export class World {
   async startApart(at: 'written' | 'sent' | 'never' = 'never'): Promise<ChildProcess> {
     const child = spawn(process.execPath, ['--import', 'tsx', 'test/support/killed-at.ts', at], {
       cwd: HERE,
-      stdio: ['ignore', 'ignore', process.env.GET_PAID_TEST_LOG ? 'inherit' : 'ignore'],
-      env: { ...process.env, ...this.env },
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, ...this.env, LOG_LEVEL: 'warn' },
     });
+    let said = '';
+    for (const out of [child.stdout, child.stderr]) out.on('data', (some) => (said = `${said}${String(some)}`.slice(-8_000)));
     this.apart = child;
     this.url = `http://127.0.0.1:${this.env.HTTP_PORT}`;
     endsWithUs(child);
@@ -218,10 +220,13 @@ export class World {
         (r) => r.status === 200,
         () => false,
       );
-    // One that has something to send may have come to its end before it says that it is ready.
-    await until('the service to see the network', async () => child.signalCode !== null || (await answers()), {
+    // One that has something to send may have come to its end before it says that it is ready. One that can't start at all is a fault.
+    await until('the service to see the network', async () => child.signalCode !== null || child.exitCode !== null || (await answers()), {
       good: (ready) => ready,
+      seconds: 120,
+      told: () => said.slice(-2_000),
     });
+    if (child.exitCode !== null) throw new Error(`the service could not start:\n${said.slice(-2_000)}`);
     return child;
   }
   /** Whether the service as a program of its own is there. One that got to its end isn't. */
