@@ -5,20 +5,22 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { matrix: { include: [{ name: old, ref: 520c25d54667764b854a9b1decfd2a8b2631f32a }, { name: now, ref: ba3657703d8 }] } }
+    strategy: { matrix: { include: [{ name: old, ref: 520c25d54667764b854a9b1decfd2a8b2631f32a }, { name: now, ref: ba3657703d8 }, { name: mid, ref: d702ba323d4 }, { name: plain, ref: ba3657703d8 }] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
       - run: git checkout -q ${{ matrix.ref }} && git log -1 --oneline
       - uses: ./.github/actions/node-modules
       - run: pnpm turbo run build --filter=@intafaced/customer
+      - if: matrix.name == 'plain'
+        run: cd apps/customer && node_modules/.bin/vite build --minify false
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'dist-${{ matrix.name }}', path: apps/customer/dist, retention-days: 2 }
   time:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, own, sharp, equal, wide, keys, calm, rapid, trace] } }
+    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, line-now, line-mid, prof] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -27,11 +29,11 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { path: /tmp/d }
       - run: |
-          lscpu | grep 'Model name'; mv /tmp/d/dist-old /tmp/old; mv /tmp/d/dist-now /tmp/now; K=${{ matrix.kind }}; W="node apps/customer/speed/zz-ways.mjs --dists /tmp/old,/tmp/now"
+          lscpu | grep 'Model name'; mv /tmp/d/* /tmp/; cd /tmp; for d in old now mid plain; do mv dist-$d $d; done; cd - >/dev/null; K=${{ matrix.kind }}
           case $K in
-            official-*) for i in 1 2 3; do o="old now"; [ $i = 2 ] && o="now old"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
-            trace) $W --kind own --runs 3 --trace ;;
-            *) $W --kind $K --runs 5 --pictures /tmp/pics ;;
+            official-*) for i in 1 2 3; do o="old mid now"; [ $i = 2 ] && o="now mid old"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
+            line-*) node apps/customer/speed/zz-line.mjs /tmp/${K#line-} line 3 ;;
+            prof) node apps/customer/speed/zz-line.mjs /tmp/plain prof 8 /tmp/p; node apps/customer/speed/prof.mjs 110 /tmp/p-*.cpuprofile ;;
           esac
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
