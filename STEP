@@ -1,11 +1,40 @@
-globalThis.P = print;
-{
-globalThis.K1 = (await O.keep()).credentials.find((x)=>x.userName==="INTAFACED main key"); const id = Buffer.from(K1.credentialId,'base64').toString('base64'); await O.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id);
-
-}
-{
-await mine(O.page); const p = O.page; await k(p).locator('.k-warn').getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); P('KEY', (await say(p,260)));
-P('owner has', await eth(await ownerOf())); await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(7000); P('LOOK', (await say(p,900)).match(/Everything that waits[\s\S]*?Hold[^/]*/)?.[0] ?? await say(p,600)); P('owner has', await eth(await ownerOf())); await O.snap('e4-look'); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); P('STOPPED WHILE FROZEN', await say(p,200), 'waits', await k(p).locator('.k-warn').count(), 'inside', await usd(safe), await txs(O.address)); await O.snap('e5-stopped');
-await row(p,'Everyday wallet').click(); await p.waitForTimeout(2000); P('EVERYDAY', await bx(p,500)); const off = box(p).getByRole('button',{name:/Switch it off|Look at it/}); if (await off.count()) { await off.last().click(); await p.waitForTimeout(7000); P('OFF LOOK', await bx(p,500)); await hold(p, box(p), /^Hold/); await p.waitForTimeout(14000); } await mine(p); P('OFF THEN', (await say(p,900)).match(/Everyday wallet \/ [^/]*/)?.[0]); await O.snap('e6-off');
-
+t = await home('phone');
+const { page } = t;
+const lines = (name) => page.evaluate((name) => {
+  const sheet = [...document.querySelectorAll('.sh-body')].at(-1);
+  const box = sheet.getBoundingClientRect();
+  const out = [];
+  for (const el of sheet.querySelectorAll('.f-amount, .lossDetails, .f-chips, .f-row, .f-say, .fact, .spreadField, .spreadField > *, .spreadField input')) {
+    const r = el.getBoundingClientRect();
+    if (!r.width) continue;
+    const range = document.createRange(); range.selectNodeContents(el);
+    const w = range.getBoundingClientRect();
+    out.push(`${el.tagName}.${el.className} "${(el.textContent || '').trim().slice(0, 24)}" box ${(r.left - box.left).toFixed(1)}..${(box.right - r.right).toFixed(1)} content ${(w.left - box.left).toFixed(1)}..${(box.right - w.right).toFixed(1)} h ${r.height.toFixed(1)}`);
+  }
+  const f = sheet.querySelector('.spreadField');
+  return [name, `sheet ${box.width} scroll ${sheet.scrollWidth}`, ...out, f ? getComputedStyle(f).padding : 'none'].join('\n');
+}, name);
+await page.goto(new URL('/coin/ETH', page.url()).href);
+await page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+const sheet = page.getByRole('dialog', { name: /^Long / }).last();
+const details = sheet.getByRole('button', { name: 'Details', exact: true });
+page.setDefaultTimeout(7000);
+await details.waitFor();
+await details.tap();
+const box = sheet.getByRole('checkbox', { name: 'Spread over time' });
+await box.scrollIntoViewIfNeeded();
+print(await lines('before the tick'));
+await t.snap('1-unticked');
+await box.tap();
+await sheet.getByRole('spinbutton', { name: 'Minutes' }).waitFor();
+await box.scrollIntoViewIfNeeded();
+print(await lines('after the tick'));
+await t.snap('2-ticked');
+const none = sheet.getByRole('button', { name: 'None', exact: true });
+if (await none.first().isVisible().catch(() => false)) { await none.first().tap(); await box.scrollIntoViewIfNeeded(); print(await lines('no stop')); await t.snap('3-no-stop'); }
+for (const width of [320, 430]) {
+  await page.setViewportSize({ width, height: 844 });
+  await box.scrollIntoViewIfNeeded();
+  print(await lines(`width ${width}`));
+  await t.snap(`4-width-${width}`);
 }
