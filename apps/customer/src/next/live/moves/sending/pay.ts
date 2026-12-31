@@ -13,11 +13,8 @@ const ours = (address: string) => {
   return [now, now?.first].find((one) => one?.wallet?.address.toLowerCase() === address.toLowerCase()) ?? null;
 };
 
-/** Whether `pay` asks the wallet we made, and not one that their browser brings. */
-export const paysItself = (address: string): boolean => {
-  const own = ours(address);
-  return !!own?.wallet && !!own.provider;
-};
+/** Whether it is a wallet that we made, and not one that their browser brings. It stays ours while nobody can say who signs for it. */
+export const paysItself = (address: string): boolean => ours(address) !== null;
 
 /**
  * The wallet we made reads through our own service, any other through the browser it lives in. Where our service can't answer for that
@@ -43,9 +40,9 @@ const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words
 
 const clientOf = (address: string) => {
   const own = ours(address);
-  if (!own?.wallet || !own.provider) return null;
+  if (!own?.wallet) return null;
   const { read, door } = createEmbeddedWalletApi(api.read());
-  return { client: embeddedWalletClient(own.provider, own.wallet, read, door), id: own.wallet.providerWalletId };
+  return { client: own.provider && embeddedWalletClient(own.provider, own.wallet, read, door), id: own.wallet.providerWalletId };
 };
 const wordsOf = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);
 
@@ -73,7 +70,8 @@ export const waits: Waits = async (address, chainId) => {
 /** What became of a payment whose answer got lost. Null: only the network can be asked, because it isn't a wallet that we made. */
 export const became: Became = async (call, owner, count) => {
   const own = clientOf(owner);
-  if (!own) return null;
+  // As long as nobody has said which wallet we made for them, it can be this one.
+  if (!own) return made.read() === null ? { is: 'unknown', words: null } : null;
   const now = await own.client?.became?.({ ...call, nonce: count }).catch(() => null);
   if (!now) return { is: 'unknown', words: null };
   if (now.ok) return { is: 'sent', hash: now.data.hash };
