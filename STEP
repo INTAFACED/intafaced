@@ -1,8 +1,9 @@
-await page.unrouteAll({behavior:'wait'})
+const mobile=await home('phone')
+await mobile.page.unrouteAll({behavior:'wait'})
 let summaries=0
 const errors=[]
-page.on('pageerror',e=>errors.push(e.name))
-await page.route('**/api/bank/trpc/payYourself.summary*',route=>{
+mobile.page.on('pageerror',e=>errors.push(e.name))
+await mobile.page.route('**/api/bank/trpc/payYourself.summary*',route=>{
  const data={payIn:{unset:'TEST'},partnerFee:null,realised:{unread:'TEST'},moves:[],credits:[],rule:null,weekly:true}
  const base={stage:'cancelling',amount:'15',receipt:null,dueAt:new Date(Date.now()-3600000).toISOString()}
   data.bills=[{...base,id:'1',name:'Rent',wait:{reason:'bank'}},{...base,id:'2',name:'Water',wait:{reason:'bank'},releaseFrozen:true},{...base,id:'3',name:'Power'}]
@@ -10,14 +11,14 @@ await page.route('**/api/bank/trpc/payYourself.summary*',route=>{
  summaries++
  return route.fulfill({status:200,json:{result:{data}}})
 })
-await page.goto('/money',{waitUntil:'domcontentloaded'})
-await t.settle()
-const btn=page.locator('.pd-start:visible').first()
+await mobile.page.goto('/money',{waitUntil:'domcontentloaded'})
+await mobile.settle()
+const btn=mobile.page.locator('.pd-start:visible').first()
 if(!await btn.count()){
- const back=page.getByRole('button',{name:'Back',exact:true}).first()
+ const back=mobile.page.getByRole('button',{name:'Back',exact:true}).first()
  if(await back.count()) await back.click()
 }
 if(await btn.waitFor({timeout:7000}).then(()=>true,()=>false))await btn.click()
-const plan=page.locator('.pd-plan:visible').first()
+const plan=mobile.page.locator('.pd-plan:visible').first()
 await plan.getByText(/It may have been paid already/).first().waitFor({timeout:9500}).catch(()=>{})
-print({summaries,errors,hasBtn:await btn.count(),plan:await plan.count(),warnings:await plan.getByText(/It may have been paid already.*Don’t pay it a second time/).count(),ordinary:await plan.getByText(/Cancelled\. The bank is checking/).count(),lines:(await page.locator('body').innerText()).split('\n').filter(x=>/Rent|Water|Power|Pay yourself|paid already|Cancelled\.|Friday|cancelled|won’t be paid/.test(x)).slice(-14)})
+print({summaries,errors,hasBtn:await btn.count(),plan:await plan.count(),warnings:await plan.getByText(/It may have been paid already.*Don’t pay it a second time/).count(),ordinary:await plan.getByText(/Cancelled\. The bank is checking/).count(),lines:(await mobile.page.locator('body').innerText()).split('\n').filter(x=>/Rent|Water|Power|Pay yourself|paid already|Cancelled\.|Friday|cancelled|won’t be paid/.test(x)).slice(-14)})
