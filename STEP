@@ -1,11 +1,6 @@
 const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
-const first=(await page.evaluate(()=>1),'');
-for(const size of ['laptop','phone']){
- const a=size==='laptop'?globalThis.ann:await kit.openTester({size,shotName:x=>`ann-${size}-${x}.webp`});
- await kit.signIn(a,globalThis.ann.who).catch(()=>{});const p=a.page;
- await p.goto('/my/pay');await p.waitForTimeout(5000);
- if(size==='laptop')print('ROOM',(await txt(p)).slice(60,500));
- globalThis['at_'+size]=a;
- print(size,'PRESS',(await p.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').replace(/\n/g,' ').slice(0,500),'FIELDS',(await p.locator('input').evaluateAll(x=>x.map(y=>y.placeholder||y.getAttribute('aria-label')))).join(' | '));
- print(await a.snap('pay'));
-}
+for(const size of ['laptop','phone']){const a=globalThis['at_'+size],p=a.page;
+ await p.getByPlaceholder('Name, address or link').fill('trader_a359cd491d24 200');await p.waitForTimeout(2500);
+ await p.keyboard.press('Enter');await p.waitForTimeout(4000);
+ const x=await txt(p);print(size,'FROZEN?',(x.match(/Your account is frozen[^.]*\./g)??[]).length,'LIMIT?',/Your limit lets/.test(x),'|',x.slice(size==='laptop'?60:0,900));
+ print('FIELDS',(await p.locator('input').evaluateAll(x=>x.map(y=>(y.placeholder||y.getAttribute('aria-label'))+'='+y.value))).join(' | '));print(await a.snap('form'));}
