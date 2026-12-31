@@ -1,13 +1,13 @@
 /** What a sentence with a part left out opens. */
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import type { Account, Holding, Live, Market, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
 import type { Asset, MarketsPart } from '../../plug/markets.ts';
-import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
+import type { Money, MoneyPreview, Somebody, Way } from '../../plug/money.ts';
 import { createSay, type SayDeps } from '../../live/say/index.ts';
 import type { Row } from '../../base/command/index.ts';
 import { understood } from './asked.tsx';
 import { asksMuch } from '../phone/opens.ts';
-import { formsOf } from './stage-ask.ts';
+import { dealNamed, formsOf, lastNamed } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
 const live = <T>(value: T): Live<T> => ({ read: () => ({ is: 'known', value, at: 0 }), watch: () => () => undefined });
@@ -176,6 +176,37 @@ it('never takes the digits in a name for an amount', () => {
     every: 'day',
   });
   expect(read(pays, 'pay @trader_783165a38938')).toEqual([['people', undefined]]);
+});
+
+// Catches: "Send money to somebody" over a form that holds an amount already, so that a wrong one is seen only after Enter (#21209).
+it('says the amount on the line that opens a form for sending', () => {
+  const eth = partial<Asset>({
+      id: 'ETH',
+      symbol: 'ETH',
+      name: 'Ethereum',
+      group: 'crypto',
+      main: 'ETH-PERP',
+      markets: ['ETH-PERP'],
+      own: null,
+    }),
+    mine: Plug = {
+      ...plug([]),
+      markets: live([{ ...market('ETH-PERP'), base: 'ETH', name: 'Ethereum' }]),
+      holdings: live([partial<Holding>({ asset: 'ETH', where: 'wallet', amount: '2', value: '3000' })]),
+      daily: partial<MarketsPart>({ assets: live([eth]), asset: () => live(eth) }),
+      money: partial<Money>({
+        ...nothing,
+        people: live([partial<Somebody>({ id: '0', address: '0xb0b', name: 'Bob', times: 1 })]),
+        ways: live([partial<Way>({ to: 'somebody', asset: 'USDC' }), partial<Way>({ to: 'somebody', asset: 'ETH' })]),
+      }),
+    };
+  const title = (line: string) => formsOf(mine, line)[0]?.title;
+  expect(title('pay @trader_783165a38938 0.5')).toBe('Send $0.50 to somebody');
+  expect(title('send 1000 to carl')).toBe('Send $1,000 to somebody');
+  expect(title('send to carl')).toBe('Send money to somebody');
+  expect(title('send 0.5 to bob')).toBe('Send $0.50 to Bob');
+  expect(title('send 0.5 eth to bob')).toBe('Send 0.5 ETH to Bob');
+  expect(title('send eth to bob')).toBe('Send ETH to Bob');
 });
 
 // Catches: an unfinished instruction losing the place the person named when picking a recipient.
@@ -822,4 +853,14 @@ it('leaves the end of the account to its own line, and still says which name it 
     expect(formsOf(mine, 'close my acorn')[0]?.title).toBe('I don’t know “acorn”');
   }
   expect(formsOf(plug([trade]), 'close my btc')[0]?.page).toMatchObject({ k: 'sure', draft: { do: 'close', market: 'BTC-PERP' } });
+});
+
+// Catches: Search with nothing typed worked out every way to write every market in the middle of the press that leads Home.
+it('reads no market for an empty line', () => {
+  const read = vi.fn(plug([]).markets.read),
+    here: Plug = { ...plug([]), markets: { read, watch: () => () => undefined } };
+  expect([dealNamed(here, ' '), lastNamed(here, '')]).toEqual([null, null]);
+  expect(read).not.toHaveBeenCalled();
+  expect(lastNamed(here, 'my last BTC trade')?.symbol).toBe('BTC');
+  expect(read).toHaveBeenCalled();
 });

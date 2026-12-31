@@ -5,7 +5,7 @@ import { cmp } from '../../base/dec.ts';
 import { toIdeaPage } from '../../base/lab-of.ts';
 import type { Change, Dec, Range } from '../../plug.ts';
 import type { Where } from '../../plug/money.ts';
-import { inCents } from '../../base/total.ts';
+import { gapLine, inCents } from '../../base/total.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
 import { MadeOf } from './home.tsx';
@@ -164,7 +164,7 @@ export function Everything(): JSX.Element {
         ?.filter((g) => !g.aside)
         .map((g) => (
           <Words key={g.id} warn>
-            {g.words}
+            {gapLine(g)}
           </Words>
         ))}
       <Row id="add" to={{ k: 'add' }} face={<Sign of="in" />} name="Add money" />

@@ -1,6 +1,8 @@
 /** Whole dollars. TEST figures. */
 import { expect, it } from 'vitest';
+import { gapLine } from '../../base/total.ts';
 import { many, rough, usable, whole } from './kit.tsx';
+import { leftOut } from './state.tsx';
 
 // Catches: "$3,599" on Home for a trade that the desk says is worth $3,599.89, because the cents were cut off (seen on the beta).
 it('writes whole dollars to the nearest one, never cut off', () => {
@@ -36,4 +38,13 @@ it('says so where an amount is too long to stand whole', () => {
     '15,234,567',
     '1,234,567,890,123',
   ]);
+});
+
+// Catches: "Your wallet for orders couldn’t be read. Our service … by itself couldn’t be read." on Home and in Search, once a gap also said why (#21266).
+it('names what is missing in one sentence, and why only on a line of its own', () => {
+  const orders = { words: 'Your wallet for orders couldn’t be read', why: 'Its money is still in your wallet.' };
+  const base = { words: 'Your wallet on Base couldn’t be read' };
+  expect(leftOut([orders])).toBe('Your wallet for orders couldn’t be read.');
+  expect(leftOut([base, orders])).toBe('Your wallet on Base and your wallet for orders couldn’t be read.');
+  expect([base, orders].map(gapLine)).toEqual([base.words, 'Your wallet for orders couldn’t be read. Its money is still in your wallet.']);
 });

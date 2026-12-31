@@ -105,8 +105,9 @@ export class Feed {
     this.whole++;
     return true;
   }
-  async older(): Promise<void> {
-    if (this.busy || this.begins || !this.raw.length) return;
+  /** `again`: somebody waits for them, and "nothing older" may only have been "not yet". */
+  async older(again = false): Promise<void> {
+    if (this.busy || (this.begins && !again) || !this.raw.length) return;
     this.busy = true;
     const more = await this.source.older().catch(() => false);
     this.busy = false;

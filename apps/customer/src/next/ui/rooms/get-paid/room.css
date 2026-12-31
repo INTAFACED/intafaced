@@ -167,6 +167,15 @@
     color: var(--w3);
   }
 }
+/* The readings of one line: each is a press, so each has its edge. */
+.gr-lines.asks {
+  gap: 6px;
+  margin: 0;
+  & > button {
+    padding: 10px 12px;
+    border: 1px solid rgba(var(--t3), 0.22);
+  }
+}
 /* What was understood, and the press that makes it. */
 .gr-said {
   display: flex;

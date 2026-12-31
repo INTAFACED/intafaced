@@ -15,6 +15,7 @@ import { askNoStopButton, stopAction } from '../stop-words.ts';
 import type { Shelf } from './markets.ts';
 import { plain } from './match.ts';
 import { inOurWords } from './our-words.ts';
+import { lostThing } from './room-names.ts';
 import { answer } from './typed.ts';
 import { besideNames, besideOf, type BesideNow } from './beside.ts';
 import { room, sendMoney } from './deeds.ts';
@@ -489,7 +490,7 @@ export const PICTURED: ReadonlySet<Question['intent']> = new Set(['safety', 'sle
 
 /** A question among competing transcripts also vetoes a trade, even when the primary transcript sounds imperative. */
 export function accountQuestion(s: Seen, names: Shelf, text: string): Row | null {
-  if (!questionsOn(s.plug) || !text.trim()) return null;
+  if (!questionsOn(s.plug) || !text.trim() || lostThing(text)) return null;
   // The year's own figures answer it, and say that what is owed isn't worked out here.
   if (s.plug.money?.years && soundsLikeQuestion(text) && asksTaxes(text)) return null;
   const primary = questionOf(text);

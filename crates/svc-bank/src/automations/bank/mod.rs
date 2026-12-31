@@ -38,7 +38,7 @@ fn positive(s: &str) -> Result<i64, Refusal> {
         .filter(|v| *v > 0 && *v <= 999999999999 && v.to_string() == s)
         .ok_or_else(invalid)
 }
-fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
+pub(super) fn may_pay(d: &Deps<'_>, user: &str) -> Result<(), Refusal> {
     if step_up::enforced(d.t) {
         return Err(unavailable());
     }
@@ -157,7 +157,7 @@ impl Bank {
         let cents = positive(debit)?;
         let now = d.now();
         let wait = new_payee::preview(
-            d.store(),
+            d,
             user,
             &token,
             service_kit::money::Amount::from_scaled(i128::from(cents) * orders::CENT),
@@ -285,17 +285,25 @@ impl Bank {
             return Err(invalid());
         }
         let now = d.now().0;
-        if (source == "new" || named)
-            && first <= now + DAY
+        // A mandatory day-long wait on a large existing rent means
+        // the bank cannot send it in this first day.
+        let amount = service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT);
+        let delayed_rent = source == "bill"
+            && !named
+            && amount
+                > service_kit::money::parse_amount(crate::partner::DAILY_SEND)
+                    .map_err(Refusal::Other)?
+            && price
+                .get("preview")
+                .and_then(|p| p.get("leavesMs"))
+                .is_some();
+        if first <= now + DAY
+            && !delayed_rent
             && let Err(full) =
                 d.t.custody
                     .bank_for(user)
                     .ok_or_else(unavailable)?
-                    .fits_now(
-                        user,
-                        service_kit::money::Amount::from_scaled(i128::from(debit) * orders::CENT),
-                        d.now(),
-                    )
+                    .fits_now(user, amount, d.now())
         {
             // Asked again for what is written already, it gets the answer to that. Otherwise nothing is written down.
             let written = with(d.store(), |c| {

@@ -26,7 +26,7 @@ export interface Payee {
 export type Every = 'day' | 'week' | 'month';
 /** What moves money, now or by itself later. `amount` is what they get. `opened`: when its form was opened, so one form is one payment. */
 export type PayDraft =
-  | { do: 'pay'; assistantJob?:string; to: Payee; amount: Dec; note?: string; opened: Time }
+  | { do: 'pay'; assistantJob?: string; to: Payee; amount: Dec; note?: string; opened: Time }
   | { do: 'repeat'; to: Payee; amount: Dec; note?: string; every: Every; times: number; opened: Time }
   | { do: 'link'; amount: Dec; note?: string; days: number; opened: Time }
   /** Pays what somebody asked for. */
@@ -169,8 +169,8 @@ export interface PayItem {
 export interface PayNow {
   /** In dollars, what can go now. Null: it couldn't be read. */
   most: Dec | null;
-  /** So much of it lies in their savings, and is back in the wallet before the payment goes. Left out: none. */
-  saved?: Dec;
+  /** So much of it lies in their savings, and is back in the wallet before the payment goes. Left out: none. Null: some, and nobody can say how much of it can come, so `most` is without it. */
+  saved?: Dec | null;
   /** Signed away in links and payments that are due, and still in the wallet. `most` is without it. Left out: nothing is. */
   promised?: Dec;
   /** The network its dollars lie on. Those on another one can't be paid by name. */

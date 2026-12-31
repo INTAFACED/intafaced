@@ -115,7 +115,7 @@ import { ANALYTICS_MAX_PRINTS, computeAnalytics, parseAnalyticsWindow } from '..
 import type { MarketMaintenanceBoard } from '../market-maintenance-read.js';
 import { partOf, withLeadersPart, type DeskAnswer, type LeaderPartNote, type LeaderParts } from '../partner-desk/desk-terms.js';
 import { ByItself, TurnedOff, type Decision, type SentBy } from './by-itself.js';
-import { paydayAttempt } from './payday-attempt.js';
+import { paydayAttempt, withdrawalStands } from './payday-attempt.js';
 import type { OwnOrderNotes, PlacingKind, PreparedActionStore, RecordedOutcome, StoredVenueAction } from './prepared-action-store.js';
 import {
   VenueRouteRefusal,
@@ -506,6 +506,8 @@ export type UserVenueDoorCode =
   | 'trade.venue.withdraw_own_wallet_only'
   | 'trade.venue_withdrawal_limit'
   | 'trade.venue_withdrawal_route_closed'
+  | 'trade.venue_withdrawal_already_paid'
+  | 'trade.venue_withdrawal_on_its_way'
   | 'trade.venue_withdrawal_route_dearer'
   | 'trade.venue_withdrawal_below_fee'
   | 'trade.venue_request_invalid'
@@ -714,6 +716,7 @@ const RELEASE_LOOKS = 5;
 const RELEASE_LOOK_MS = 400;
 const LAPSED: VenueActionSettled = { state: 'lapsed', detail: null };
 
+type WithdrawalBook = Extract<VenueSubmitOutcome, { definite: true }> | 'absent' | 'unread' | 'untold';
 type AcceptedAction = Extract<VenueSubmitOutcome, { definite: true; accepted: true }>;
 /** The exchange can take several orders as one action and refuse some of them. A stop alone isn't the order it was sent with. */
 function saidOfOrders(intent: VenueIntent, action: AcceptedAction): Extract<VenueSubmitOutcome, { definite: true }> {
@@ -853,6 +856,7 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
+  readonly stopSpreads?: ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date }) => Promise<void>) | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -3614,6 +3618,22 @@ export class UserVenueDoor {
       const next = finalIntent;
       key = await this.retryOrderKey(principal, key, async (row) => {
         const before = row.prepared;
+        const same = sameJson(before.account, account) && sameJson(before.signer, signer) && sameJson(before.intent, next);
+        const became = row.signature && !same ? await paydayAttempt(row, venue) : null;
+        if (before.intent.kind === 'withdraw' && (became === 'done' || became === 'on_its_way')) {
+          const paid = `${formatAmount(before.intent.amount)} ${before.intent.asset}`;
+          throw became === 'done'
+            ? new UserVenueDoorError(
+                `this week’s ${paid} already left trading, so nothing more was sent`,
+                'trade.venue_withdrawal_already_paid',
+                409,
+              )
+            : new UserVenueDoorError(
+                `this week’s ${paid} is already on its way, so nothing more was sent`,
+                'trade.venue_withdrawal_on_its_way',
+                409,
+              );
+        }
         if (
           before.intent.kind !== 'withdraw' ||
           signer.role !== 'owner' ||
@@ -3624,7 +3644,7 @@ export class UserVenueDoor {
         )
           return false;
         if (row.signature) {
-          if ((await paydayAttempt(row, venue)) !== 'refused') return false;
+          if ((became ?? (await paydayAttempt(row, venue))) !== 'refused') return false;
           await this.assertWithdrawalRouteStands(venue, account, next);
           return true;
         }
@@ -4426,6 +4446,16 @@ export class UserVenueDoor {
       return { state: state === 'accepted' ? state : 'waiting', detail: null };
     }
     const signed = (await this.deps.store.find(principal.userId, key)) ?? row;
+    if (signed.prepared.intent.kind === 'withdraw' && !ofFormerVenue) {
+      const late = await this.cannotLand(signed.prepared, this.deps.now());
+      const book = await this.withdrawalBook(signed.prepared);
+      const became = this.withdrawalAnswer(signed.lastOutcome, book);
+      if (became?.definite) {
+        await this.keepPaid(signed, became);
+        return became.accepted ? { state: 'accepted', detail: null } : { state: 'refused', detail: became.refusal.detail };
+      }
+      return late && book !== 'unread' ? LAPSED : { state: 'waiting', detail: null };
+    }
     const last = signed.lastOutcome;
     if (last?.definite) {
       const said = last.accepted ? saidOfOrders(signed.prepared.intent, last) : last;
@@ -4456,6 +4486,49 @@ export class UserVenueDoor {
       throw new UserVenueDoorError(`no action of yours under ${JSON.stringify(key)}`, 'trade.venue_action_unknown', 404);
     await this.abandon(principal, key);
     return { state: (await find())?.signature ? 'sent' : 'free' };
+  }
+
+  /**
+   * The exchange's own book of a signed withdrawal, as an answer: it went, or its money came back. `absent`: nothing of it is there.
+   * `unread`: nobody can say now. `untold`: this exchange keeps no such book, or it isn't the one that this was signed for.
+   */
+  private async withdrawalBook(prepared: PreparedVenueAction): Promise<WithdrawalBook> {
+    const asOf = this.deps.now();
+    try {
+      const venue = await this.venue();
+      if (venue.venue.id !== prepared.venueId || !venue.withdrawal) return 'untold';
+      const stands = await withdrawalStands(prepared, venue);
+      if (stands === null) return 'absent';
+      if (stands !== 'refused') return { definite: true, accepted: true, venueRef: prepared.nonce, order: null, asOf };
+      const detail = 'the exchange did not pay it out and gave the money back';
+      return { definite: true, accepted: false, refusal: { venueId: prepared.venueId, code: 'venue_rejected', detail }, asOf };
+    } catch (error) {
+      if (error instanceof VenueRefusalError && error.refusal.code === 'not_offered') return 'untold';
+      return 'unread';
+    }
+  }
+
+  /**
+   * What is believed of a signed withdrawal. A refusal can be about a second copy, sent when the first one had paid long ago, so the book
+   * goes before it, and one that can't be held against the book says nothing yet.
+   */
+  private withdrawalAnswer(said: VenueSubmitOutcome | null, book: WithdrawalBook): VenueSubmitOutcome | null {
+    if (typeof book !== 'string') return book;
+    return book === 'unread' && said?.definite && !said.accepted ? { definite: false, reason: 'connection_lost' } : said;
+  }
+
+  /** The stored answer, as far as it still holds. */
+  private async believed(row: StoredVenueAction, said: VenueSubmitOutcome): Promise<Pick<SubmitAnswer, 'outcome' | 'readBack'>> {
+    if (row.prepared.intent.kind !== 'withdraw' || row.signature === null) return { outcome: said, readBack: null };
+    const outcome = this.withdrawalAnswer(said, await this.withdrawalBook(row.prepared)) ?? said;
+    await this.keepPaid(row, outcome);
+    return { outcome, readBack: readBackOfOutcome(row.prepared, outcome) };
+  }
+
+  /** A withdrawal that stands in the exchange's book is written down as gone, so no list goes on calling it refused. */
+  private async keepPaid({ userId, businessKey, lastOutcome }: StoredVenueAction, outcome: VenueSubmitOutcome): Promise<void> {
+    if (!outcome.definite || !outcome.accepted || (lastOutcome?.definite && lastOutcome.accepted)) return;
+    await this.deps.store.recordOutcome(userId, businessKey, outcome, this.deps.now());
   }
 
   /** Whether the venue shows the effect of this signed action. Null only when the venue cannot be read (`venue_down`). */
@@ -4508,15 +4581,6 @@ export class UserVenueDoor {
           if (!venue.marginChange) return false;
           try {
             return (await venue.marginChange(account, nonce)).value !== null;
-          } catch (err) {
-            if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return false;
-            throw err;
-          }
-        }
-        case 'withdraw': {
-          if (!venue.withdrawal) return false;
-          try {
-            return (await venue.withdrawal(account, nonce)).value !== null;
           } catch (err) {
             if (err instanceof VenueRefusalError && err.refusal.code === 'not_offered') return false;
             throw err;
@@ -4618,7 +4682,7 @@ export class UserVenueDoor {
       invalid('signature must be { digest, signature, signedBy }');
     }
     if (row.signature !== null && row.lastOutcome?.definite === true) {
-      return { actionKey: key, outcome: row.lastOutcome, readBack: null, replayed: true };
+      return { actionKey: key, ...(await this.believed(row, row.lastOutcome)), replayed: true };
     }
     if (!row.signature) await this.assertSenderNamed(principal, row.prepared, caller);
     const withdrawn = withdrawnOutcome(row);
@@ -4659,7 +4723,7 @@ export class UserVenueDoor {
         );
       }
       if (loaded.signature !== null && loaded.lastOutcome?.definite === true) {
-        return { actionKey: key, outcome: loaded.lastOutcome, readBack: null, replayed: true };
+        return { actionKey: key, ...(await this.believed(loaded, loaded.lastOutcome)), replayed: true };
       }
       const withdrawnSince = withdrawnOutcome(loaded);
       if (withdrawnSince) return { actionKey: key, outcome: withdrawnSince, readBack: null, replayed: true };
@@ -4782,7 +4846,7 @@ export class UserVenueDoor {
         return { actionKey: key, outcome, readBack: readBackOf(signed.prepared, outcome) };
       }
       if (signed.lastOutcome?.definite) {
-        return { actionKey: key, outcome: signed.lastOutcome, readBack: null };
+        return { actionKey: key, ...(await this.believed(signed, signed.lastOutcome)) };
       }
       const stopped = await this.assertStandsBeforeSending(signed, claim);
       if (stopped) return { actionKey: key, outcome: stopped, readBack: readBackOf(signed.prepared, stopped) };
@@ -4841,6 +4905,35 @@ export class UserVenueDoor {
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
       }
+      // Only after this exit has been authorised and recorded. The practice exchange also
+      // checks any piece that was signed before the schedule could be turned off.
+      const exit = p.intent;
+      if (
+        p.venueId === PRACTICE_VENUE_ID &&
+        p.account.subAccount === null &&
+        exit.kind === 'place_order' &&
+        exit.reduceOnly &&
+        exit.type === 'market' &&
+        !exit.trigger &&
+        !exit.closesEntryKey &&
+        this.deps.stopSpreads
+      ) {
+        try {
+          const whole =
+            exit.practiceCloseSpread ??
+            (await venue.positions(p.account)).value.some(
+              (position) =>
+                position.symbol === exit.symbol &&
+                position.size > ZERO &&
+                position.size <= exit.amount &&
+                (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
+            );
+          if (whole) await this.deps.stopSpreads({ userId: signed.userId, account: p.account, symbol: exit.symbol, at: signed.createdAt });
+        } catch {
+          // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
+          process.stderr.write('trade.spread.stop_unconfirmed\n');
+        }
+      }
       answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {
       const down = error instanceof VenueRefusalError && error.refusal.code === 'venue_down';
@@ -4856,6 +4949,12 @@ export class UserVenueDoor {
     const nearExpiry = expired(p, this.deps.now().getTime() + NEAR_EXPIRY_MS);
     if (row.signature && answered.definite && !answered.accepted && (nearExpiry || answered.refusal.code === 'nonce_rejected')) {
       answered = { definite: false, reason: 'already_submitted' };
+    }
+    if (p.intent.kind === 'withdraw' && answered.definite && !answered.accepted) {
+      const book = await this.withdrawalBook(p);
+      // External: Hyperliquid's book names a withdrawal only minutes after it was signed. So a second copy it refuses says nothing until then.
+      const tooEarly = book === 'absent' && row.signature !== null && (await this.venue()).venue.practice !== true;
+      answered = tooEarly ? { definite: false, reason: 'already_submitted' } : (this.withdrawalAnswer(answered, book) ?? answered);
     }
     const recorded = await this.deps.store.recordOutcome(principal.userId, key, answered, this.deps.now(), claim.until);
     if (recorded.claimCleared === true) claim.cleared = true;
