@@ -212,8 +212,13 @@ function fromTalk(said: Said, form: Settings, name: string | undefined): Draft {
 /** The same for a person who waits for an answer: words the lab cannot read are no dead end, and beside the "no" stands what it can read near them. */
 export function draftOrOffers(request: DraftRequest, listed: readonly string[]): Draft {
   try {
-    return draftFrom(request, listed);
+    const draft = draftFrom(request, listed);
+    const offers = whichLine(request, listed);
+    if (offers.length > 0)
+      throw new Refusal('lab.not_understood', TWO_LINES, { problems: [{ line: null, text: '', why: TWO_LINES }], offers });
+    return draft;
   } catch (error) {
+    if (error instanceof Refusal && error.message.includes(TWO_LINES)) throw error;
     if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code)) {
       const start = startIn(request.text, new CoinNames(listed));
       const asked = start === null ? request : { ...request, text: start.rest };
@@ -314,6 +319,63 @@ function withStop(request: DraftRequest, listed: readonly string[]): Offer[] | n
     near(request.text.replace(BARE_RISK, 'stop $1%'), `“Risk ${risked}%” is taken as your stop: it gets out at ${risked}% against you.`),
     near(text, `“Risk ${risked}%” is taken as the share of all your money that one trade may lose.`, added),
   ]);
+}
+const TWO_LINES = 'you named two lines, and the way out could mean either. Say which';
+const AVERAGE = String.raw`\d+[ -]?(?:(?:day|hour|week|candle|period|bar|d|h)s?[ -]?)?(?:sma|ema|wma|ma|moving average|simple average|exponential average|average)\b`;
+const LINE_NAMED = new RegExp(
+  String.raw`\b(above|over|below|under)\s+(?:both\s+)?(?:the\s+|its\s+)?(${AVERAGE})(?:\s+and\s+(?:the\s+)?(${AVERAGE}))?`,
+  'gi',
+);
+/** "Sell when it closes below", "get out below it": which line isn't said. */
+const BARE_WAY_OUT =
+  /\b(?:sell|exit|close|cover|get out|leave)\b[^.;,]*?\b(above|over|below|under)\b(?: (?:it|that|that line|the line)\b)?(?=\s*(?:[.,;!)]|$|(?:and|with|or|stop)\b))/i;
+const isUp = (way: string): boolean => /^(?:above|over)$/i.test(way);
+/** How the price stands to a line is what tells two lines apart: "is above the 200 EMA and closes above the 20 EMA, sell when it closes below" is the 20. */
+const howOf = (said: string, before: string): string =>
+  /\bclos/i.test(said)
+    ? 'closes'
+    : /\b(?:cross|break|reclaim)/i.test(said)
+      ? 'crosses'
+      : /\b(?:is|are|stays?|trades?|while|price)\b/i.test(said)
+        ? 'is'
+        : before;
+/** Where two lines are named in just the same way and the way out names neither, their own words with the one and with the other. */
+export function whichLine(request: DraftRequest, listed: readonly string[]): Offer[] {
+  if (request.from !== 'words') return [];
+  const { text } = request;
+  const out = BARE_WAY_OUT.exec(text);
+  if (out === null) return [];
+  const lines: { readonly name: string; readonly up: boolean; readonly how: string }[] = [];
+  let from = 0;
+  for (const { 0: all, 1: way = '', 2: name = '', 3: other, index } of text.slice(0, out.index).matchAll(LINE_NAMED)) {
+    const said = text.slice(from, index);
+    from = index + all.length;
+    // "Volume above its 20 day average" and "the 9 EMA above the 21 EMA" are no line that the price is held against.
+    if (/\b(?:rsi|macd|volume|adx|atr|cci|mfi|sma|ema|wma|ma|average)\b/i.test(said)) continue;
+    const how = howOf(said, lines.at(-1)?.how ?? 'is');
+    for (const one of [name, other]) if (one !== undefined) lines.push({ name: one, up: isUp(way), how });
+  }
+  const last = lines.at(-1);
+  const [way = ''] = out.slice(1);
+  if (last === undefined || last.up === isUp(way)) return [];
+  const meant = [...new Set(lines.filter((x) => x.up === last.up && x.how === last.how).map((x) => x.name.toLowerCase()))];
+  if (meant.length < 2) return [];
+  const end = out.index + out[0].length;
+  const start = out.index + out[0].toLowerCase().lastIndexOf(way.toLowerCase());
+  const offers = meant.map((name) => {
+    const line = lines.find((x) => x.name.toLowerCase() === name)?.name ?? name;
+    return near(`${text.slice(0, start)}${way} the ${line}${text.slice(end)}`, `It gets out ${way.toLowerCase()} the ${line}.`);
+  });
+  const isRead = ({ text: words }: Offer): boolean => {
+    try {
+      draftFrom({ ...request, text: words }, listed);
+      return true;
+    } catch (error) {
+      if (error instanceof Refusal) return false;
+      throw error;
+    }
+  };
+  return offers.every(isRead) ? offers : [];
 }
 const FAR = '10';
 const FAR_ADDED = `Your stop is looked at each time a candle closes. Between two closes the lab needs one in percent as well. Here it is ${FAR}%.`;

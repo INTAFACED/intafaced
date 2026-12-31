@@ -1,3 +1,4 @@
+import { isPushAlwaysKind } from '../channels/channel.js';
 import type { ChannelStatus } from '../channels/registry.js';
 import type { CommandLog } from './account.js';
 import type { MuteableChannel } from './mute.js';
@@ -51,7 +52,11 @@ function isCategoryChannel(value: string): value is CategoryChannel {
   return (CATEGORY_CHANNELS as readonly string[]).includes(value);
 }
 
+const WAITS = 'trade.wait.';
+
 export function categoryFromKind(kind: string): NotifyCategory | null {
+  // An order that waits is something they asked us to watch, as an alert is.
+  if (kind.startsWith(WAITS)) return 'price_alerts';
   const prefix = kind.split('.')[0] ?? '';
   switch (prefix) {
     case 'identity':
@@ -136,6 +141,8 @@ export class CategoryPrefs {
   async allows(userId: string, kind: string, channel: StoredChannel): Promise<boolean> {
     const category = categoryFromKind(kind);
     if (!category || category === 'security') return true;
+    // Whoever switches fills off still hears of a trade in danger, and an order that asks for their word always stands in the app.
+    if (channel === 'push' ? isPushAlwaysKind(kind) : channel === 'in_app' && kind.startsWith(WAITS)) return true;
     return this.store.get(userId, category, channel);
   }
 }

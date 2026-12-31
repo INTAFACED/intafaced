@@ -30,8 +30,8 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
-import { createRuns } from './copy/runs';
-import { later } from './later';
+import { runsLater } from './copy/runs-later';
+import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
 import { aloneLater } from './alone/later';
@@ -46,6 +46,7 @@ import { forVisitors } from './copy/visitor';
 import { whileLooking } from './copy/while-looking';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper, noticeScope } from './kept';
+import { setupSoon } from './setup/soon';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
@@ -86,6 +87,7 @@ import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
 import { asksIdeas, countsIdeas } from './money/ideas';
+import { joinsSavings } from './money/savings';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -346,7 +348,10 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 
 // ---------------------------------------------------------------- the contract
 
-const kept = keeper(userId);
+/** What they arranged, on every computer they sign in on. */
+const setup = setupSoon({ api: () => api.read(), userId }),
+  kept = keeper(userId, { follow: setup.follow });
+if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
   if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
@@ -474,6 +479,7 @@ const pay = payLater(
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
         runs: payRuns,
+        saves: savesNow,
       }),
     ),
   ),
@@ -599,6 +605,14 @@ asksProtected({
 });
 
 asksIdeas(ideaReads);
+const savesNow = runsNow('savings'),
+  /** What it reads comes in a file of its own, and only for somebody who is signed in where savings run. */
+  savingsNow = later(() =>
+    import('./rooms/savings/reading').then(({ asksSavings }) =>
+      asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
+    ),
+  );
+joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -818,17 +832,23 @@ function accountIsAnother(): void {
     () => undefined,
   );
 }
-const runs = createRuns({
-  api: () => api.read(),
-  owner,
-  changed: accountIsAnother,
-  came() {
-    const { address } = owner.read();
-    if (address) reloadAccountReads(address);
-  },
-  alone: (address, work) => alone(navigator.locks, address, work, true),
-  unanswered: depositUnanswered,
-});
+const runs = runsLater(
+  later(() =>
+    import('./copy/runs').then(({ createRuns }) =>
+      createRuns({
+        api: () => api.read(),
+        owner,
+        changed: accountIsAnother,
+        came() {
+          const { address } = owner.read();
+          if (address) reloadAccountReads(address);
+        },
+        alone: (address, work) => alone(navigator.locks, address, work, true),
+        unanswered: depositUnanswered,
+      }),
+    ),
+  ),
+);
 const { which, ...ownCopy } = createCopy({
   pendingElsewhere,
   api: () => api.read(),
@@ -1111,6 +1131,7 @@ const oneLine = createLines({
 const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const goingTests = kept<readonly LabGoing[]>('lab-going', []);
+const tradeNotes = later(() => import('./notes').then(({ notes }) => notes));
 const labEngine = later(async () => {
   const { createLab } = await import('./lab');
   return createLab({
@@ -1167,6 +1188,7 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   lately: market.lately,
+  interestSince: market.interestSince,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
@@ -1209,6 +1231,10 @@ const plug: Plug = {
   trades,
   records,
   deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
+  notes: {
+    read: tradeNotes.live((now) => now.read),
+    write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
+  },
   past: account.past,
   events: account.events,
   dangers: liveDangers,

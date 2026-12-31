@@ -228,6 +228,19 @@ impl Held<'_> {
         self.partner.lock().move_out(req, allowance, now)
     }
 
+    /// The quote says how much can still be reserved today. Dispatch checks again under the partner lock.
+    pub(crate) fn bill_room(
+        &self,
+        user: &str,
+        now: Instant,
+    ) -> Result<service_kit::money::Amount, Refusal> {
+        let bank = self.partner.lock();
+        bank.known(user)?;
+        let daily = super::fixed(super::DAILY_BILLS);
+        let used = bank.left_today(user, "USDC", Way::SetAside, now)?;
+        super::sub(daily, used.min(daily))
+    }
+
     /// The money is there, and only today's allowance keeps it from being set aside. Tomorrow it goes.
     pub(crate) fn waits_for_tomorrow(
         &self,

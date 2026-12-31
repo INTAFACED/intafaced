@@ -248,6 +248,7 @@ const SINGLEFLIGHT_READS: ReadonlySet<string> = new Set([
   '/trades',
   '/candles',
   '/past-prices',
+  '/open-interest-changes',
   '/balances',
   '/balance-glance',
   '/open-orders',
