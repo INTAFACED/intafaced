@@ -1,1 +1,1 @@
-print((await B()).match(/.{0,80}(frozen|froze|Hold to freeze|Opens again|open it).{0,200}/gi)?.slice(0,6).join('\n')); await t.snap('frozen'); print(PG.url());
+await press(/^Add a passkey$/).catch((e)=>print(e.message.slice(0,200))); await kit.wait(3500); print((await B()).slice(-900)); print(await PG.locator('button,input').filter({visible:true}).evaluateAll((l)=>l.slice(-8).map((x)=>(x.innerText||x.name||x.type).replace(/\s+/g,' ').slice(0,60)).join(' | '))); await t.snap('passkey');
