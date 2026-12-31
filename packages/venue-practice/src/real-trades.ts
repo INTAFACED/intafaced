@@ -39,6 +39,10 @@ interface Job {
   readonly typed: string;
   told: Told;
 }
+interface Fills {
+  readonly lines: readonly RealFill[];
+  readonly coins: RealCoins;
+}
 const NOTHING: Told = {
   address: '',
   byKey: false,
@@ -106,17 +110,18 @@ export function fundingFor(
   const hours = (a: number, b: number): number => Math.max(0, Math.floor(b / HOUR_MS) - Math.floor(a / HOUR_MS));
   for (const [symbol, all] of trades) {
     const paid = lines.get(symbol) ?? [];
+    const spans = all.map((one) => ({ ...span(one), from: heldFrom(one) }));
     let begins = 0;
     all.forEach((one, i) => {
       // An account holds one position in a market, so its trades there follow each other. Only those that share a day with this one can share a row.
       const [from, own] = [heldFrom(one), span(one)];
-      while (begins < paid.length && paid[begins]!.atMs < from) begins += 1;
+      while ((paid[begins]?.atMs ?? from) < from) begins += 1;
       const beside: ReturnType<typeof span>[] = [];
-      for (let k = i - 1; k >= 0 && all[k]!.filledAt.getTime() >= from; k--) beside.push(span(all[k]!));
-      for (let k = i + 1; k < all.length && heldFrom(all[k]!) <= own.closedAt; k++) beside.push(span(all[k]!));
+      for (let k = i - 1, near = spans[k]; near && near.closedAt >= from; near = spans[--k]) beside.push(near);
+      for (let k = i + 1, near = spans[k]; near && near.from <= own.closedAt; near = spans[++k]) beside.push(near);
       let [amount, known] = [ZERO, 0];
-      for (let n = begins; n < paid.length && paid[n]!.atMs <= own.closedAt; n += 1) {
-        const { atMs, size, samples, amount: more } = paid[n]!;
+      for (let n = begins, row = paid[n]; row && row.atMs <= own.closedAt; row = paid[++n]) {
+        const { atMs, size, samples, amount: more } = row;
         if (!fundingMatchesTrade({ periodAtMs: atMs, side: size > ZERO ? 'long' : 'short', ...(samples && { samples }) }, own, beside))
           continue;
         amount += more;
@@ -202,7 +207,7 @@ export class RealTrades {
       const found = await this.first.run(async () => (wanted() ? this.newest(job, typed) : null));
       if (!found) return;
       const { address, coins, lines, fromMs } = found;
-      this.show(job, lines, coins, fromMs === null ? 'funding' : 'older');
+      this.show(job, found, fromMs === null ? 'funding' : 'older');
       await this.rest.run(async () => {
         if (!wanted()) return;
         let all = lines;
@@ -212,7 +217,7 @@ export class RealTrades {
           if (older) all = [...older, ...lines];
           if (!wanted()) return;
         }
-        const closed = this.show(job, all, coins, 'funding');
+        const closed = this.show(job, { lines: all, coins }, 'funding');
         await this.withFunding(job, address, closed);
       });
     } catch (error) {
@@ -226,7 +231,7 @@ export class RealTrades {
     return null;
   }
 
-  private show(job: Job, lines: readonly RealFill[], coins: RealCoins, coming: AccountTrades['coming']): readonly WholeTrade[] {
+  private show(job: Job, { lines, coins }: Fills, coming: AccountTrades['coming']): readonly WholeTrade[] {
     const { whole, ...told } = tradesOf(lines, coins);
     this.change(job, { ...told, state: 'here', coming });
     return whole;
@@ -282,7 +287,8 @@ export class RealTrades {
     const { of, apart } = fundingFor(closed, rows);
     // The same trades, told the newest first.
     const trades = job.told.trades.map((one, i) => {
-      const held = of.get(closed[closed.length - 1 - i]!);
+      const whole = closed.at(-1 - i);
+      const held = whole && of.get(whole);
       return held ? { ...one, held } : one;
     });
     this.change(job, { trades, coming: null, fundingApart: apart });

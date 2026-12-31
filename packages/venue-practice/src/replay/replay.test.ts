@@ -441,6 +441,7 @@ describe('ten-minute twin-future replay', () => {
       role: vi.fn(async () => ({ is: 'account' as const })),
       others: vi.fn(async () => []),
       fills: vi.fn(async () => ({ fromMs: null, lines: fills })),
+      fillsByTime: vi.fn(async () => ({ fromMs: 0, lines: [], truncated: false })),
       funding: vi.fn(async () => []),
       moves: vi.fn(async () => ({ fromMs: null, lines: [] })),
     };
