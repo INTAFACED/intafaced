@@ -1,4 +1,4 @@
-page.setDefaultTimeout(5000);
+t = await open('phone'); page = t.page; page.setDefaultTimeout(5000);
 await page.getByRole('button', { name: /^Wallet orders/ }).click(); await page.waitForTimeout(3000);
 await t.snap('p-orders');
-print((await page.locator('[role=dialog]').last().innerText().catch(() => page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
