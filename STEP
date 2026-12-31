@@ -1,5 +1,5 @@
-const p = await home('phone');
-await p.go('/money'); await p.page.waitForTimeout(3000);
-await p.page.getByRole('button',{name:'Pay',exact:true}).first().click(); await p.page.waitForTimeout(5000);
-await p.snap('pay'); print(p.page.url()); print((await p.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1200));
-print(String(await kit.pressable(p.page)).slice(0,1200));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'+ Add bill'}).first().click(); await page.waitForTimeout(2000);
+await t.snap('add-bill');
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+print(String(await kit.pressable(page)).slice(0,1500));
