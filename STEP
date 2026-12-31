@@ -1,7 +1,14 @@
-const st = await t.ctx.storageState();
-await p.ctx.addCookies(st.cookies);
-for (const o of st.origins) if (o.origin === new URL(page.url()).origin) await p.page.evaluate(ls=>{for(const {name,value} of ls) localStorage.setItem(name,value)}, o.localStorage);
-await p.page.reload(); await p.page.waitForTimeout(8000);
-await p.snap('phone-in');
-const x = await p.page.locator('body').innerText();
-return new URL(p.page.url()).pathname+'\n'+x.slice(0,600);
+const pg = p.page;
+await pg.unroute('**/signtyped').catch(()=>{});
+await pg.getByRole('button',{name:/1 try/}).click(); await pg.waitForTimeout(3000);
+await pg.getByRole('button',{name:/Let it trade by itself|Start another one/}).first().click(); await pg.waitForTimeout(1500);
+const know = pg.getByRole('button',{name:'I know this may be luck'}); if (await know.count()) await know.click(); await pg.waitForTimeout(500);
+for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await pg.getByRole('textbox',{name:l,exact:true}).fill(v);
+globalThis.n=0;
+await pg.route('**/signtyped', r => { globalThis.n++; return r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}); });
+await pg.getByRole('button',{name:'Let it trade',exact:true}).click();
+const t0=Date.now(); const reads=[];
+for (const at of [8,20,45,75]) { await pg.waitForTimeout(at*1000-(Date.now()-t0)); const x = await pg.locator('body').innerText(); const k=x.indexOf('What your wallet'); reads.push(at+'s: '+x.slice(k, k+600).replace(/\n+/g,' / ')); }
+await pg.getByRole('button',{name:'Go on'}).scrollIntoViewIfNeeded().catch(()=>{});
+await p.snap('rejected-75s');
+return 'signs='+globalThis.n+'\n'+reads.join('\n');
