@@ -231,9 +231,9 @@ describe('the door to strategies that trade by themselves', () => {
 
   // Catches: money that left with a start whose job is over, and nothing that leads back to it.
   it.each([
-    { then: 'trades to its end', isOver: false },
-    { then: 'ends with its job once the money has moved, and the money comes home', isOver: true },
-  ])('accepts only the reviewed job, test, end, size and limits, rechecks on each wallet step, and $then', async ({ isOver }) => {
+    { it: 'trades to its end', isOver: false },
+    { it: 'ends with its job once the money has moved, and the money comes home', isOver: true },
+  ])('accepts only the reviewed job, test, end, size and limits, rechecks on each wallet step, and $it', async ({ isOver }) => {
     const w = world();
     const { ask, tests } = await lab(
       { ...DONE, ideaId: 'current' },
