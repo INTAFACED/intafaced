@@ -7,8 +7,8 @@ const book = async (i = 3) => { const r = rows.nth(i); const p = await r.getAttr
 const reviews = () => page.getByRole('dialog').filter({ visible: true }).count();
 for (const [i, v] of [[0, '40000'], [1, '41000']]) { const f = forms.nth(i); await f.getByRole('button', { name: 'Limit', exact: false }).filter({ hasText: /^limit$/i }).click(); await f.getByRole('textbox', { name: 'Limit price' }).fill(v); }
 print('start', await vals());
-const sizeBox = (i) => forms.nth(i).getByRole('textbox', { name: 'Size' });
-for (let i = 0; i < 2; i++) await sizeBox(i).fill('100').catch(e => print('size', e.message.slice(0, 200)));
+const sizeBox = (i) => forms.nth(i).getByRole('textbox').nth(1);
+for (let i = 0; i < 2; i++) await sizeBox(i).fill('20').catch(e => print('size', e.message.slice(0, 200)));
 print('start', await vals(), 'sizes', await sizeBox(0).inputValue(), await sizeBox(1).inputValue());
 let p = await book(3);
 await forms.nth(1).click({ position: { x: 3, y: 3 } }); await page.waitForTimeout(300);
