@@ -33,7 +33,7 @@ import { ABOUT } from '../support/failed.js';
  * RUNS sets how many, SEED where to begin, RUNS_LOG a file for one line about each. A failure names its seed: SEED=<it> RUNS=1 repeats it.
  */
 const RUNS = Number(process.env.RUNS ?? 10);
-const SEEDS = storySeeds({ count: RUNS, from: process.env.SEED, failed: [133892868, 948058384, 383868492], about: ABOUT });
+const SEEDS = storySeeds({ count: RUNS, from: process.env.SEED, failed: [133892868, 948058384, 383868492, 2], about: ABOUT });
 const STEPS = 26;
 const FUNDED = parseAbi(['function funded(bytes32 id, bytes32 digest) view returns (bool)']);
 
