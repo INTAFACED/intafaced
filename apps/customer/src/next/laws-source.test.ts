@@ -6639,6 +6639,30 @@ ui/desk/parts/PriceStudy.tsx
   at least# → pct·2 | distance
   at → price
   className=<span → openProfit
+ui/desk/parts/RecordedTrade.tsx
+  .c → closePrice
+  .h → highPrice
+  .l → lowPrice
+  .o → openPrice
+  .value → markPrice
+  =Hour → value
+  =at → max#0:at
+  =body → max·1
+  =levels → entryPrice
+  =liq → liquidationPrice ×2
+  =mark → markPrice
+  =room → div·half-up | sub#0:markPrice | sub#1:liq | div#1:markPrice
+  Entry .value → entryPrice
+  Entry → entryPrice
+  Liq. .value → liq
+  Liquidation → liq | pct·1 | room
+  Open P&amp;L → openProfit
+  Price → markPrice
+  className=<dd → openProfit
+  height=<rect → max·1 ×2
+  x1=<line → round#0:now
+  x2=<line → round#0:now
+  y=<rect → max#0:o | max#1:c
 ui/desk/parts/Results.tsx
   .by → target.value | target
   =average → of
@@ -6771,30 +6795,6 @@ ui/desk/parts/StopKeys.tsx
   If hit , from now → stop | after
   Stop → price
   useStopKeys() useEffect#0 → add#0:one
-ui/desk/parts/TakeOver.tsx
-  .c → closePrice
-  .h → highPrice
-  .l → lowPrice
-  .o → openPrice
-  .value → markPrice
-  =Hour → value
-  =at → max#0:at
-  =body → max·1
-  =levels → entryPrice
-  =liq → liquidationPrice ×2
-  =mark → markPrice
-  =room → div·half-up | sub#0:markPrice | sub#1:liq | div#1:markPrice
-  Entry .value → entryPrice
-  Entry → entryPrice
-  Liq. .value → liq
-  Liquidation → liq | pct·1 | room
-  Open P&amp;L → openProfit
-  Price → markPrice
-  className=<dd → openProfit
-  height=<rect → max·1 ×2
-  x1=<line → round#0:now
-  x2=<line → round#0:now
-  y=<rect → max#0:o | max#1:c
 ui/desk/parts/Ticket.tsx
    fill#With an ## Use Sign in to trade Review · Market closed → open
   . at this size Equity Est. after fees of opened at opened at → value
@@ -11149,8 +11149,9 @@ live/shared.ts → 28 | 11
 live/standing.ts → 1 | 0
 live/store.ts → 13 | 9
 live/trades-of.ts → 1 | 2
+live/waits/drop.ts → 2 | 4
 live/waits/happens.ts → 1 | 0
-live/waits/index.ts → 16 | 17
+live/waits/index.ts → 17 | 14
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 0
 live/waits/words.ts → 2 | 0
@@ -11281,13 +11282,13 @@ ui/desk/parts/MarketPeek.tsx → 4 | 1
 ui/desk/parts/Markets.tsx → 18 | 9
 ui/desk/parts/PortfolioRisk.tsx → 18 | 25
 ui/desk/parts/PriceStudy.tsx → 5 | 2
+ui/desk/parts/RecordedTrade.tsx → 1 | 2
 ui/desk/parts/Results.tsx → 1 | 4
 ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 9 | 17
 ui/desk/parts/Shared.tsx → 11 | 14
 ui/desk/parts/Snapshot.tsx → 0 | 2
 ui/desk/parts/StopKeys.tsx → 2 | 3
-ui/desk/parts/TakeOver.tsx → 1 | 2
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1

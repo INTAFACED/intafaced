@@ -708,7 +708,8 @@ function Confirm({
               {left.stop ? <span className={tone(atStop(v))}>{makes(atStop(v))}</span> : <span className="warn">{reviewNoStop}</span>}
             </Pair>
             {left.stop && since('stop')}
-            {left.target && (
+            {v.targets && <TargetResults list={v.targets} m={m} />}
+            {left.target && !v.targets && (
               <Pair name={'Target ' + price(left.target) + told('target', ' · est.')}>
                 <span className={tone(atTarget(v))}>{makes(atTarget(v))}</span>
               </Pair>
