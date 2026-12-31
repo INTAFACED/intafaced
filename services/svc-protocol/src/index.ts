@@ -44,6 +44,7 @@ import { protectedAccountUse } from './keeper/use.js';
 import { registerKeptBackDoor } from './keeper/kept-back-door.js';
 import { freezeFromSetting, whileFrozen } from './keeper/while-frozen.js';
 import { postgresPeopleOf } from './keeper/while-frozen.pg.js';
+import { postgresSendNotes } from './keeper/sends.js';
 import { postgresVouchStore } from './keeper/vouch.pg.js';
 import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 import { closeWhenAnswered, quietFastifyLogController, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -164,6 +165,7 @@ const protectedAccountUses = protectedAccountUse({
     }),
     peopleOf: postgresPeopleOf(db.sql),
   }),
+  sends: postgresSendNotes(db.sql),
 });
 /** Every wallet this person is known to hold: the one we made for them, a second one, and each they connected with a signature. */
 const heldWallets = async (userId: string): Promise<string[]> => {

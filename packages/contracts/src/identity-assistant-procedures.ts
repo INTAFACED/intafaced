@@ -134,6 +134,7 @@ export const assistantInvite = z.strictObject({ id: z.uuid(), until: z.iso.datet
 export type AssistantInvite = z.infer<typeof assistantInvite>;
 const decision = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('invite'), claim: secret }),
+  z.strictObject({ action: z.literal('cancel_invite'), id: z.uuid() }),
   z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime(), invite: z.uuid() }),
   z.strictObject({ action: z.literal('end'), id: z.uuid() }),
   z.strictObject({ action: z.literal('stop') }),

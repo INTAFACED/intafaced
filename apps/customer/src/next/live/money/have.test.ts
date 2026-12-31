@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { add, dec, str, sumOf } from '../../../data/decimal';
-import { haveOf, lacksPlace, lacksTrading, type Coin, type Have, type Network, type Seen, type Trading } from './have';
+import type { Place } from '../../plug/money';
+import { haveOf, lacksPlace, lacksTrading, type Aside, type Coin, type Have, type Network, type Seen, type Trading } from './have';
 import type { Answer } from '../store';
 
 const NOW = Date.parse('2026-12-24T01:00:00Z');
@@ -59,6 +60,8 @@ function addsUp(have: Have) {
   }
 }
 
+afterEach(() => void vi.useRealTimers());
+
 describe('everything a person has', () => {
   // Catches: a total that is another figure than the coins below it, or a headline that promises more than can leave.
   it('is the sum of the holdings, and each place is what may leave plus what stays', () => {
@@ -88,6 +91,42 @@ describe('everything a person has', () => {
     ]);
     expect(at(have, 'spending')).toMatchObject({ value: '20', mayLeave: '15' });
     expect(have.gaps).toEqual([]);
+  });
+
+  // Catches: "Partner keeps it back $50" about money that the person set aside for their own rent (red team, 31 Dec 2026).
+  it('names a bill and its day, and calls only the rest kept back by the partner', () => {
+    // a day of another year has its year written beside it
+    vi.useFakeTimers({ now: Date.UTC(2027, 0, 2), toFake: ['Date'] });
+    const bill = (name: string, day: number, amount: string): Aside => ({
+      id: `bill:${name}`,
+      for: 'bills',
+      bill: { name, due: Date.UTC(2027, 0, day, 12) },
+      coin: coin('USDC', amount),
+    });
+    const card: Aside = { id: 'card-holds:USDC', for: 'card', coin: coin('USDC', '23.5') };
+    const spent = (all: string, leaves: string, aside: Aside[]) => {
+      const have = haveOf(
+        seen({ spending: read({ label: 'Partner', coins: [coin('USDC', all)], leaves: [coin('USDC', leaves)], aside }) }),
+        NOW,
+      );
+      addsUp(have);
+      return at(have, 'spending');
+    };
+    const says = (place: Place) => place.stuck.map(({ words, amount }) => [words, amount]);
+    const rent = spent('80', '30', [bill('Rent', 5, '50')]);
+    expect(rent).toMatchObject({ mayLeave: '30', stuck: [{ why: 'bills', bill: { name: 'Rent' } }] });
+    expect(says(rent)).toEqual([['Set aside for Rent, due 5 Jan', '50']]);
+    const many = spent('200', '100', [bill('Phone', 9, '20'), card, bill('Rent', 5, '50')]);
+    expect(says(many)).toEqual([
+      ['Set aside for 2 bills', '70'],
+      ['Held for card purchases', '23.5'],
+      ['Partner keeps it back', '6.5'],
+    ]);
+    expect(many.stuck[0]).toMatchObject({ bill: { name: 'Rent' }, parts: [{ words: 'Rent, due 5 Jan' }, { words: 'Phone, due 9 Jan' }] });
+    // one answer is newer than the other: never more than what is kept back
+    expect(says(spent('80', '50', [bill('Rent', 5, '50')]))).toEqual([['Set aside for Rent, due 5 Jan', '30']]);
+    expect(says(spent('80', '80', [bill('Rent', 5, '50')]))).toEqual([]);
+    expect(says(spent('80', '30', [{ id: 'bill:x', for: 'bills', coin: coin('USDC', '50') }]))).toEqual([['Set aside for a bill', '50']]);
   });
 
   // Catches: $852,155.20 over a copy of an account that has $844,395.20 at the exchange, because the person's own wallet was in the sum.
