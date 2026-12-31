@@ -274,7 +274,7 @@ describe('what a freeze leaves', () => {
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
     expect(of({ restsUntil: 5 })).toMatchObject({ decide: [], runs: [] });
-    expect(of({ waiting: [partial({ id: '1' })] }).decide.map((x) => x.id)).toEqual(['kept asks 0xacc', 'kept 0xacc']);
+    expect(of({ waiting: [{ id: '1', deed: { what: 'unknown' }, from: 1, until: 2 }] }).decide.map((x) => x.id)).toEqual(['kept asks 0xacc', 'kept 0xacc']);
     expect(leftOf({ kept: { is: 'unknown', why: '' } }, true).unread).toEqual(['your protected money']);
   });
   // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
