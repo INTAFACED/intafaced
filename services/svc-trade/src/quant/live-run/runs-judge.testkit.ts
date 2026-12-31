@@ -680,6 +680,8 @@ export class RunsJudge {
       if (place && isTheirClose(prepared) && !(await this.open(place)).some((one) => one.symbol === symbol))
         this.closed.add(`${place} ${symbol}`);
       const opening = openingOf(prepared);
+      // The person's own hand opens there again: what is open then, nobody has closed yet.
+      if (place && prepared.intent.kind === 'place_order' && !prepared.intent.reduceOnly) this.closed.delete(`${place} ${symbol}`);
       if (!place || !opening) return;
       this.must(!this.landed.has(opening.key), `an order of ${short(opening.run)} was taken twice`);
       this.landed.add(opening.key);

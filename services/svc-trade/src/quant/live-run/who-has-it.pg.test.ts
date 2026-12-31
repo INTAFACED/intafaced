@@ -219,7 +219,7 @@ describe('who has an account right now', () => {
       await w.press(before, subAccount);
       expect(await w.first.store.hold(account, { ...by, at: w.now() })).toBe('held');
       expect(await saidTo(w.press(w.byHand('buy', '0.01'), subAccount))).toBe(START_HAS_IT);
-      expect(await saidTo(w.press(resting(w), subAccount, w.process()))).toBe(START_HAS_IT);
+      expect(await saidTo(w.press(resting(w), subAccount, { on: w.process() }))).toBe(START_HAS_IT);
       // What rested there before can go: the start wants an account on which nothing is.
       const takesBack = { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: before.clientOrderKey } as const;
       expect(await saidTo(w.press(takesBack, subAccount))).toBe('taken');
@@ -253,7 +253,7 @@ describe('who has an account right now', () => {
         await goes.is;
         return forward();
       };
-      const order = w.press(what === 'a position' ? w.byHand('buy', '0.01') : resting(w), subAccount, w.process());
+      const order = w.press(what === 'a position' ? w.byHand('buy', '0.01') : resting(w), subAccount, { on: w.process() });
       await reached.is;
       const start = askedOf(w);
       // The account looks empty, and the order that was signed is still on its way: nothing is asked for on top of that.

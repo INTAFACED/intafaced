@@ -1870,11 +1870,16 @@ class Story {
     let place: string | undefined;
     for (const one of await this.judge.places()) if (await empty(one)) place = one;
     if (place === undefined) return this.count('by hand while it starts: no account');
-    // One can have begun there without a word to its person, because their account was frozen in that moment. It traded nothing until now.
-    for (const one of await this.judge.stored()) {
+    // One can have begun there without a word to its person, because their account was frozen in that moment. It traded nothing, so it began with what the
+    // next one began with, or with what there is now.
+    const there = (await this.judge.stored()).filter((one) => one.place === place);
+    for (const one of there) {
       const run = this.runs.find(({ asked, began }) => asked.runId === one.run_id && !began);
-      if (!run || one.started_at === null || one.place !== place) continue;
-      run.began = { made: await this.judge.made(place), at: one.started_at.getTime() };
+      if (!run || one.started_at === null) continue;
+      const at = one.started_at.getTime();
+      const later = there.flatMap(({ run_id }) => this.judge.began.get(run_id) ?? []).filter((next) => next.at >= at);
+      const [next] = later.toSorted((x, y) => x.at - y.at);
+      run.began = { made: next?.made ?? (await this.judge.made(place)), at };
       this.judge.began.set(one.run_id, run.began);
     }
     const rests = r.is(0.5);
@@ -1884,7 +1889,9 @@ class Story {
     this.hands.push({ place, key: order.clientOrderKey });
     const hand = () => {
       const { on } = this;
-      return this.asks(`by hand on ${place.slice(0, 6)}: ${rests ? 'an order that rests' : 'buys'}`, () => this.w.press(order, place, on));
+      return this.asks(`by hand on ${place.slice(0, 6)}: ${rests ? 'an order that rests' : 'buys'}`, () =>
+        this.w.press(order, place, { on }),
+      );
     };
     const starts = () => this.startWhole({ ...ROOMY, ...(source && { source }) });
     const [does, others] = r.is(0.5) ? [hand, starts] : [starts, hand];
