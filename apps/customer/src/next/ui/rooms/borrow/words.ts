@@ -14,6 +14,8 @@ export const share = (part: Dec, places = 0, way: 'half-up' | 'floor' | 'ceil' =
   `${round(mul(part, '100', way), places, way).replace(/\.0+$/, '')}%`;
 /** How far they can fall, never further than it is. */
 const falls = (fall: Dec): string => share(fall, 0, 'floor');
+/** So near that `falls` would say 0%. */
+const isNear = (fall: Dec): boolean => cmp(fall, '0.01') < 0;
 /** The most they can lose when the exchange sells, never less than it is. */
 const lost = (coins: readonly BorrowCoin[]): string =>
   share(
@@ -82,9 +84,9 @@ export function sellsSays(now: BorrowNow): string | null {
   if (sign(sells.fall) <= 0) return 'The exchange is selling coins behind your loan now, to pay it back.';
   if (only.length === 1 && first && sells.price) {
     const [digits, step] = cmp(sells.price, '100') < 0 ? [2, '0.01'] : [0, '1'];
-    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${falls(sells.fall)} from here, the exchange sells some of the ${first.coin} behind your loan, or all of it if it must, to pay it back, for up to ${lost(only)} less than its price.`;
+    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${isNear(sells.fall) ? 'less than 1%' : falls(sells.fall)} from here, the exchange sells some of the ${first.coin} behind your loan, or all of it if it must, to pay it back, for up to ${lost(only)} less than its price.`;
   }
-  return `If they fall ${falls(sells.fall)} together, the exchange sells some of the coins behind your loan, or all of them if it must, to pay it back, for up to ${lost(only)} less than their price.`;
+  return `If they fall ${isNear(sells.fall) ? 'even 1%' : falls(sells.fall)} together, the exchange sells some of the coins behind your loan, or all of them if it must, to pay it back, for up to ${lost(only)} less than their price.`;
 }
 
 /** What stops this amount, in words. Null: nothing does. */
