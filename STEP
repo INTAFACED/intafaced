@@ -1,4 +1,3 @@
 const p = await home('phone'), pg=p.page;
-await pg.getByRole('button',{name:'Withdraw',exact:true}).first().click(); await pg.waitForTimeout(2500);
-const d=pg.getByRole('dialog').last();
-return {bs:(await d.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')), a:(await d.innerText()).slice(0,500)};
+await pg.getByRole('button',{name:'Money',exact:true}).last().click().catch(async()=>{await pg.getByRole('tab',{name:'Money'}).click()}); await pg.waitForTimeout(3500); await p.snap('p-money');
+return {bs:(await pg.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,50)).filter(Boolean)};
