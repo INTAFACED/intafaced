@@ -1,5 +1,12 @@
-await page.goto('https://app.local-test.invalid/account?do=protect').catch((e)=>print(String(e)));
-await page.waitForTimeout(6000);
-print(page.url());
-print((await page.innerText('body')).slice(0,1500));
+await page.goto('https://app.local-test.invalid/uc/account?kept=protect').catch((e)=>print(String(e)));
+await page.waitForTimeout(5000);
 await t.snap('laptop-protect');
+print((await page.innerText('body')).slice(0,1200));
+await page.goto('https://app.local-test.invalid/uc/account?kept=lost');
+await page.waitForTimeout(4000);
+await t.snap('laptop-lost'); print((await page.innerText('body')).slice(0,800));
+t = await home('phone');
+await t.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await t.page.waitForTimeout(5000);
+await t.snap('phone-protect');
+print((await t.page.innerText('body')).slice(0,1500));
