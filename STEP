@@ -1,9 +1,11 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/home');
-await t.ask("set up my morning: BTC and AVAX, risk 1%, alert me if btc breaks yesterday's low, flip the pancakes");
-await page.keyboard.press('Enter');
-await t.draws(90);
-await t.snap('m3');
-const txt = (await page.locator('[role=dialog], main').last().innerText()).slice(0,3000);
-const btn = page.getByRole('button', {name:/set it up/i});
-return {txt, enabled: await btn.count() ? await btn.last().isEnabled() : null};
+await page.getByText('risk 1% stop 2%', {exact:true}).click();
+await t.draws(40);
+const box = page.locator('[role=dialog], main').last();
+let txt = await box.innerText();
+// take the unreadable line out
+await page.getByRole('button', {name:/take.*out|remove|×/i}).last().click().catch(e=>txt+='\nERR '+e.message.slice(0,200));
+await t.draws(30);
+await t.snap('m4');
+const after = await box.innerText();
+const names = await box.getByRole('button').evaluateAll(b=>b.map(x=>x.getAttribute('aria-label')||x.textContent));
+return {after: after.slice(0,1500), names};
