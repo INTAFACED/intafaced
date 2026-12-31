@@ -1,0 +1,5 @@
+await t.page.waitForTimeout(4000);
+print(t.page.url(), JSON.stringify(t.page.viewportSize()));
+await t.snap('start');
+print((await t.page.locator('body').innerText()).slice(0,2500));
+print(await t.page.locator('nav a, nav button, header a, header button').allInnerTexts());
