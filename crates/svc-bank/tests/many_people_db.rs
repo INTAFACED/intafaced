@@ -58,6 +58,15 @@ const WAYS: [(&str, &str); 9] = [
     ("transfers/schedules.rs", "timer: schedules"),
 ];
 
+fn object(fields: Vec<(&str, Json)>) -> Json {
+    Json::Object(
+        fields
+            .into_iter()
+            .map(|(name, value)| (name.to_owned(), value))
+            .collect(),
+    )
+}
+
 struct Crowd {
     k: Kit,
     /// Signs what the card firm says.
@@ -100,7 +109,7 @@ impl Crowd {
     fn go(&self, way: &str, user: &'static str) -> String {
         let s = |v: &str| Json::str(v);
         let ask = |path: &str, fields: Vec<(&str, Json)>| {
-            call(&self.k, user, CUSTOMER, path, &Json::obj(fields)).ok()
+            call(&self.k, user, CUSTOMER, path, &object(fields)).ok()
         };
         let id = uuid();
         match way {
@@ -288,7 +297,7 @@ fn crowd() -> Option<Crowd> {
                 .unwrap();
         }
         let ask = |path: &str, fields: Vec<(&str, Json)>| {
-            call(&c.k, user, CUSTOMER, path, &Json::obj(fields)).ok()
+            call(&c.k, user, CUSTOMER, path, &object(fields)).ok()
         };
         ask(
             "autoInvest.createRoundUp",
