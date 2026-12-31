@@ -1,1 +1,9 @@
-return [kit.another.toString().slice(0,600), kit.signUp.toString().slice(0,200), 'getFunded: ' + kit.getFunded.toString().slice(0,200)].join('\n---\n');
+await page.goto('https://app.local-test.invalid/my/till');
+await t.draws(30);
+await page.getByRole('textbox').first().fill('4.50');
+const boxes = page.getByRole('textbox');
+await boxes.nth(1).fill('Coffee and cake');
+await page.getByRole('button', { name: 'Show code' }).click();
+await t.draws(40); await page.waitForTimeout(4000);
+await t.snap('till-code');
+return (await page.locator('body').innerText()).slice(0,900) + '\nlinks: ' + (await page.locator('a[href]').evaluateAll(a=>a.map(x=>x.getAttribute('href')))).join(' ');
