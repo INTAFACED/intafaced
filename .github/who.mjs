@@ -1,11 +1,11 @@
 // Public chain data only: may dollars that somebody borrowed by hand leave the exchange? Says no address, only what followed what.
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+import { setTimeout as pause } from 'node:timers/promises';
 let last = 0;
 async function info(body) {
   for (let i = 0; i < 6; i++) {
-    const rest = last + 1050 - Date.now(); if (rest > 0) await wait(rest); last = Date.now();
+    const rest = last + 1050 - Date.now(); if (rest > 0) await pause(rest); last = Date.now();
     const a = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }).catch(() => null);
-    if (a?.ok) return a.json(); await wait(5000 * (i + 1));
+    if (a?.ok) return a.json(); await pause(5000 * (i + 1));
   }
   return null;
 }
