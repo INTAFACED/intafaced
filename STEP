@@ -1,13 +1,75 @@
-const desk=()=>page.getByRole('form',{name:/^Order for /}).last();
-const sheet=async()=>({kept:await page.locator('.keptDraft').allInnerTexts(), size:await desk().getByRole('textbox',{name:'Size'}).inputValue(), limit:await desk().getByRole('textbox',{name:'Limit price'}).inputValue({timeout:300}).catch(()=>null), name:await desk().getAttribute('aria-label')});
-const market=async(c)=>{ await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(c.toLowerCase()); await page.waitForTimeout(900); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); if((await desk().getAttribute('aria-label'))!==`Order for ${c}-PERP`){ await t.snap('stuck-'+c); print('not on '+c+': '+(await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(0,500)); throw Error('stuck'); } };
-await page.route('**/api/v1/venue/prepare**', ()=>{});
-await t.long('BTC', 333, {limit:'43000', stop:false, send:false});
-await page.locator('dialog button.primary:not([disabled])').last().click({timeout:8000});
-await page.waitForTimeout(700);
-await page.keyboard.press('Escape'); await page.waitForTimeout(1200);
-print('stopped: '+(await page.locator('.notice').allInnerTexts()).join(' | '));
-await market('ETH'); print('ETH', await sheet()); await market('BTC');
-print('BTC, its own order', await sheet());
-await t.snap('own-back');
-await page.unrouteAll({behavior:'ignoreErrors'});
+const p=t.page, wait=ms=>new Promise(f=>setTimeout(f,ms))
+const fs=await import('node:fs'),assets='apps/customer/dist/assets'
+let wrapped=0
+for(const file of fs.readdirSync(assets).filter(x=>/^start-[\w-]+\.js$/.test(x))){
+ const source=fs.readFileSync(assets+'/'+file,'utf8')
+ const sig='function publish(entry, data, failure) {'
+ if(!source.includes(sig))continue
+ const body=source.replace(sig,sig+`
+  if(window.tick && entry.key.split(':')[0]==='venue-markets' && data?.value?.some?.(r=>r.symbol==='BTC-PERP'&&Number(r.mark?.value)===window.tick.target) && !window.tick.start) {
+   const t=window.tick
+   t.start=performance.now()
+   requestAnimationFrame(()=>{t.first=performance.now()-t.start; requestAnimationFrame(()=>{t.second=performance.now()-t.start})})
+   try{return originalPublish(entry,data,failure)}finally{t.publish=performance.now()-t.start}
+  }
+  return originalPublish(entry,data,failure)
+ }function originalPublish(entry,data,failure){`)
+ wrapped++
+ await p.route('**/'+file,r=>r.fulfill({body,contentType:'application/javascript'}))
+}
+if(!wrapped)throw Error('no counters')
+await p.setViewportSize({width:5120,height:1440})
+await p.goto(kit.PUBLIC+'/trade/futures?from=film&layout=pro&place=positions')
+await p.locator('[data-box=chart12] .ohlc b').first().waitFor({timeout:20000})
+await wait(1500)
+await p.keyboard.press('Control+k')
+await p.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({timeout:4000})
+await p.keyboard.type('eth')
+await p.locator('dialog[open] button.pricecard').waitFor({timeout:4000})
+await p.locator('.chartPreview .chart[data-market="ETH-PERP"] canvas').first().waitFor({timeout:4000})
+await wait(620)
+await p.evaluate(()=>{
+ const proto=CanvasRenderingContext2D.prototype, d=Object.getOwnPropertyDescriptor(proto,'font')
+ Object.defineProperty(proto,'font',{...d,set(value){
+  const t=window.tick
+  if(!t?.start||t.second)return d.set.call(this,value)
+  const at=performance.now()
+  d.set.call(this,value)
+  t.font=Math.max(t.font,performance.now()-at)
+ }})
+ window.geometry=()=>Array.from(document.querySelectorAll('.desk .box,.desk .boxHost,.book .ladder,.book .level,.book .level span,.pulsePlot,dialog[open] button.pricecard'),e=>{
+  const r=e.getBoundingClientRect()
+  return [r.x,r.y,r.width,r.height]
+ })
+})
+const styles=['','.summit .desk .box{contain:size layout style}', '.summit .book .level:not(.labels){contain:size layout style}', '.summit .book .level:not(.labels){grid-template-columns:minmax(0,1.06fr) minmax(0,.95fr) minmax(0,1fr)}', '.summit .book .depth{contain:layout style}.summit .book .level:not(.labels){contain:layout style}']
+const moves=[]
+for(let i=0;i<42;i++){
+ const arm=i<2?0:((i-2)%10<5?(i-2)%10:9-(i-2)%10)
+ const geometry=await p.evaluate(css=>{
+  const s=document.querySelector('#choice')||document.head.appendChild(document.createElement('style'))
+  s.id='choice';s.textContent=''
+  const a=window.geometry()
+  s.textContent=css
+  const b=window.geometry()
+  return [a.length,a.filter((r,i)=>r.some((n,k)=>n!==b[i][k])).length]
+ },styles[arm])
+ if(geometry[1]){print({arm,i,geometry});continue}
+ await wait(150)
+ const target=(i%2?59900:60300)+i
+ await p.evaluate(target=>{window.tick={font:0,target}},target)
+ moves.push(kit.price('BTC',target))
+ await p.waitForFunction(()=>window.tick?.second,null,{timeout:4000}).catch(()=>{})
+ const verify=await p.evaluate(()=>({published:!!window.tick?.second,strip:Number(document.querySelector('[data-box=strip1] .strip strong[title]')?.textContent.replace(/[^0-9.]/g,'')),close:[1,2,3].map(id=>Number([...document.querySelectorAll('[data-box=chart'+id+'] .chart[data-market="BTC-PERP"] .ohlc i')].find(el=>el.textContent.trim()==='C')?.nextElementSibling?.textContent.replace(/[^0-9.]/g,'')))}))
+ print({i,target,verify})
+ if(!verify.published)throw Error('no matching BTC publication')
+ const sample=await p.evaluate(()=>{
+   const r=window.tick
+   window.tick=null
+   return [r.publish,r.first,r.second,r.font].map(n=>+(n.toFixed(1)))
+ })
+ print({arm,i,geometry,sample})
+ await wait(560)
+}
+await Promise.all(moves)
+await p.keyboard.press('Escape')
