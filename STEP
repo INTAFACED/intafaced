@@ -1,13 +1,5 @@
-const { installTestWallet, testWalletKey } = await import(process.cwd() + '/apps/customer/tests/real-app/test-wallet.mjs');
-globalThis.t2 = await kit.another('phone', 'stranger');
-globalThis.q = await t2.page.context().newPage(); q.setDefaultTimeout(15000);
-await auth(q);
-globalThis.keeperAt = null; q.on('response', async (r) => { if (/protectedAccount\.where/.test(r.url())) { const x = JSON.stringify(await r.json().catch(()=>null)); keeperAt = /"keeper":"(0x[0-9a-fA-F]{40})"/.exec(x)?.[1] ?? keeperAt; } });
-globalThis.wB = await installTestWallet(q, { chainId: 84532, privateKey: testWalletKey(), rpcUrl: rpcOther });
-await ask(rpcOther, 'anvil_setBalance', [wB.address, '0x2386F26FC10000']);
-await q.goto('https://app.local-test.invalid/uc/account'); await q.waitForTimeout(6000);
-await useBrought(q);
-await protect(q);
-print('sends', wB.sends.map(x=>[x.method, x.params?.[0]?.to, x.params?.[0]?.value]), 'keeper', keeperAt);
-print('code at the keeper: ours', (await ask(rpcOurs,'eth_getCode',[keeperAt,'latest']))?.length, 'other', await ask(rpcOther,'eth_getCode',[keeperAt,'latest']));
-print('its coins there now', await ask(rpcOther,'eth_getBalance',[wB.address,'latest']));
+print((await q.locator('.k-set').last().innerText()).slice(-900));
+print((await q.locator('.y-wrong,[role=alert]').allInnerTexts()));
+const b = (await q.screenshot({ type:'jpeg', quality:80 })).toString('base64');
+const s = await t2.page.context().newPage(); await s.setViewportSize({width:390,height:844}); await s.setContent(`<body style="margin:0"><img style="width:100%" src="data:image/jpeg;base64,${b}">`);
+print('main key coin on ours', await ask(rpcOurs,'eth_getBalance',[wB.sends[0].params[0].to,'latest']), 'on other', await ask(rpcOther,'eth_getBalance',[wB.sends[0].params[0].to,'latest']));
