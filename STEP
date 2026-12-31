@@ -1,3 +1,3 @@
 t = await home('phone');
-await t.snap('ph-0');
-print(await page.locator('button:visible').evaluateAll((a) => a.map((b) => (b.getAttribute('aria-label') || b.innerText).replace(/\n/g, ' ').slice(0, 40)).slice(0, 60)));
+const q = t.page ?? t.p ?? null; print(Object.keys(t).join(','));
+if (q) print(await q.locator('button:visible, a:visible').evaluateAll((a) => a.map((b) => (b.getAttribute('aria-label') || b.innerText).replace(/\n/g, ' ').slice(0, 40)).slice(0, 60)));
