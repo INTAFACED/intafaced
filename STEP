@@ -1,4 +1,4 @@
-const W=390,H=844;
+const W=1440,H=900;
 const c = await page.context().browser().newContext({ viewport:{width:W,height:H}, ignoreHTTPSErrors:true }); 
 const v = await c.newPage(); const origin = new URL(page.url()).origin;
 const body = async () => (await v.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
@@ -7,6 +7,6 @@ try {
   await v.keyboard.press('Control+k'); await v.waitForTimeout(2000);
   await v.keyboard.type('stop everything'); await v.waitForTimeout(2000);
   print('SEARCH', await body());
-  await v.getByText('See everything that trades without you, and stop it in one press.').first().click({timeout:5000}).then(async()=>{ await v.waitForTimeout(8000); print('PAGE', v.url().replace(origin,''), await body()); print(JSON.stringify((await v.getByRole('button').allInnerTexts()).filter(Boolean))); await v.screenshot({path:'/tmp/look-20702/gh/visitor-'+W+'.png'}); }).catch(e=>print('not offered', e.message.slice(0,100)));
+  await v.keyboard.press('Enter').then(async()=>{ await v.waitForTimeout(8000); print('PAGE', v.url().replace(origin,''), await body()); print(JSON.stringify((await v.getByRole('button').allInnerTexts()).filter(Boolean))); await v.screenshot({path:'/tmp/look-20702/gh/visitor-'+W+'.png'}); }).catch(e=>print('not offered', e.message.slice(0,100)));
 } catch(e) { print('ERR', e.message.slice(0,300)); }
 await c.close();
