@@ -567,16 +567,21 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ) : null}
             {v?.targets?.map((one) => (
-              <Fact key={one.at} name={`${many(one.size, 8)} ${b ?? ''} at ${priced(m, one.at)}`}>
+              <Fact key={one.at} name={`${many(one.size, 8)} ${b ?? ''} at ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}>
                 {one.makes === null ? 'Unknown' : <span className={tone(one.makes)}>{makes(one.makes)}</span>}
               </Fact>
             ))}
+            {v?.targets && target.makes !== null ? (
+              <Fact name={near ? 'At all targets, estimated from now' : 'At all targets'}>
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>
+              </Fact>
+            ) : null}
             {target.at && !v?.targets ? (
               <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
-            {target.limit && !v?.targets ? (
+            {target.limit ? (
               <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
               </Fact>

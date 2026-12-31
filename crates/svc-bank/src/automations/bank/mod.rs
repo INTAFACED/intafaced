@@ -286,7 +286,6 @@ impl Bank {
         }
         let now = d.now().0;
         if (source == "new" || named)
-            && times == 1
             && first <= now + DAY
             && let Err(full) =
                 d.t.custody
