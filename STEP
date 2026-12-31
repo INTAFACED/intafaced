@@ -1,4 +1,5 @@
 const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
-print('KEYS',Object.keys(user));print('OUT',JSON.stringify(await t.out(500)).slice(0,200));
-await page.goto('/my/limits');await page.waitForTimeout(5000);print('LIMITS',(await txt(page)).slice(60,900));
-print('PRESS',(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600));print(await t.snap('limits'));
+await page.getByRole('button',{name:'$100',exact:true}).click();await page.waitForTimeout(3000);print('LIMIT',(await txt(page)).slice(70,260));
+await page.goto('/uc/account');await page.waitForTimeout(3000);await page.getByRole('button',{name:/^Freeze everything/}).first().click();
+const h=page.getByRole('button',{name:/^Hold to freeze/}).first();await h.waitFor();await page.locator('input[type=password]').last().fill(t.who.password);await h.click({delay:2500});await page.waitForTimeout(6000);
+print('AFTER',page.url().replace(/^https?:..[^/]+/,''),(await txt(page)).slice(0,300));
