@@ -1,8 +1,8 @@
-const home = await page.locator('.gr').first().innerText();
-await t.snap('gp-needs');
-const n = await page.locator('button', { hasText: 'bot can' }).count();
-await page.locator('button', { hasText: 'bot can' }).first().click({ timeout: 8000 }).catch(e=>console.log('E', e.message.slice(0,300)));
-await page.waitForTimeout(5000);
-const g = await page.locator('.gr').first().innerText();
-await t.snap('dc-first');
-return { n, home: home.slice(0,900), g: g.slice(g.indexOf('The group it opens'), g.indexOf('Members you have')), url: page.url() };
+await page.getByRole('button', { name: 'Add the bot' }).click();
+await page.waitForTimeout(8000);
+const chat = await page.locator('.gr').first().innerText();
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(8000);
+const after = await page.locator('.gr').first().innerText();
+await t.snap('dc-again');
+return { chat: chat.slice(chat.indexOf('My trading'), chat.indexOf('Members you have')), after: after.slice(after.indexOf('The group it opens'), after.indexOf('Members you have')) };
