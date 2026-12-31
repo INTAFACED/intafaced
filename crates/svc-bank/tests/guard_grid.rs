@@ -337,9 +337,7 @@ const CARDS_AND_BILLS: [(&str, bool); 25] = [
 ];
 
 fn own_account_only(path: &str) -> bool {
-    CARDS_AND_BILLS
-        .iter()
-        .any(|(p, own)| *p == path && *own)
+    CARDS_AND_BILLS.iter().any(|(p, own)| *p == path && *own)
 }
 
 #[test]

@@ -33,9 +33,15 @@ impl Room {
             .unwrap_or((Amount::ZERO, "bank.card_not_active"))
     }
 
-    /// Something that stands before all of them.
-    pub(crate) fn behind(mut self, code: &'static str) -> Room {
+    /// Something that is asked before all of them.
+    fn behind(mut self, code: &'static str) -> Room {
         self.0.insert(0, (Amount::ZERO, code));
+        self
+    }
+
+    /// Something that is asked once all of them have passed.
+    pub(crate) fn then(mut self, code: &'static str) -> Room {
+        self.0.push((Amount::ZERO, code));
         self
     }
 }

@@ -90,10 +90,12 @@ pub(super) fn capacity(d: &Deps<'_>, card: &Card, held: Option<&String>) -> Resu
     };
     let m = Moves { d, round_up: None };
     let mut best: Option<(Amount, &'static str)> = None;
+    // Nobody knows where a card without a country is at home, so every shop counts as abroad.
+    let home = card.residence_country.is_some();
     for online in [true, false] {
-        let mut room = at_a_shop(&m, card, partner, online, true, spending)?;
+        let mut room = at_a_shop(&m, card, partner, online, home, spending)?;
         if let Some(code) = before {
-            room = room.behind(code);
+            room = room.then(code);
         }
         let most = room.most();
         // A way of paying that is off says less than what stops the one that is on.
