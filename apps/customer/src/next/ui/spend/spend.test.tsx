@@ -157,7 +157,7 @@ it.each([
   expect(draw(known(NOW), known({ ...TRADING, next: null }), false, sides)).toMatch(new RegExp(`Every trade still reaches ${name}(?! or)`));
 });
 it('promises nothing about trades where none is open', () => {
-  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, [])).toMatch(/\$1 of it is the feeBring it over$/);
+  expect(draw(known(NOW), known({ ...TRADING, next: null }), false, [])).toMatch(/\$1 of it is the fee Bring it over$/);
 });
 it('leaves the room as it is for whoever has no account here', () => {
   expect(draw(known(null))).toBe('none');
