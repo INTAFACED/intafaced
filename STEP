@@ -1,15 +1,5 @@
 t = await home('phone'); const p=t.page;
+await p.getByRole('button',{name:'Money', exact:true}).last().click(); await p.waitForTimeout(4000);
 await p.getByRole('button',{name:'To an address', exact:true}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('textbox',{name:'To', exact:true}).fill('0x000000000000000000000000000000000000dEaD'); await p.waitForTimeout(2500);
-await p.getByRole('textbox',{name:/Amount/}).fill('3'); await p.waitForTimeout(1500);
-await p.getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(5000);
-await p.getByRole('textbox',{name:/last four/i}).fill('dEaD').catch(()=>{});
-const box=p.getByRole('checkbox'); if (await box.count()) await box.last().check().catch(async()=>{await p.getByText(/I am not located/).click()});
-await p.waitForTimeout(1500);
-await t.snap('send-review');
-const h=p.getByRole('button',{name:/Hold to send \$3/}); await h.scrollIntoViewIfNeeded(); const bb=await h.boundingBox();
-await p.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
-await p.waitForTimeout(25000);
-await t.snap('send-done');
-const B=(await kit.squash(p.locator('body'))).replace(/0x[0-9a-fA-F]+/g,'0x…');
-return B.slice(-900);
+await t.snap('send-form');
+return (await kit.pressable(p)).replace(/0x[0-9a-fA-F]+/g,'0x…').slice(0,500);
