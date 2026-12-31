@@ -1,5 +1,3 @@
-await page.locator('text=Trading by itself').first().waitFor().catch(()=>{});
-await page.getByText(/On BTC · Trades by itself/).first().click(); await page.waitForTimeout(6000); await t.snap('g-labrun');
-const a = await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1500));
-const ph = (await home('phone')); const p = ph.page; await ph.ask('test an idea'); await p.getByText('See what it would have made').first().click(); await p.waitForTimeout(6000); await p.getByText(/On BTC · Trades by itself/).first().click(); await p.waitForTimeout(6000); await ph.snap('g-labrun');
-return { a, url: p.url().replace(/^https?:\/\/[^/]+/,''), b: await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1500)) };
+await page.locator('button:visible', { hasText: 'Stop it' }).click(); await page.waitForTimeout(12000); await t.snap('g-stopped');
+const a = await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,900));
+return { a, kit: Object.keys(kit), user: Object.keys(t.user || {}) };
