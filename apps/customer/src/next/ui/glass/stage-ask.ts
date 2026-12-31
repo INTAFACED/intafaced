@@ -10,6 +10,7 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
+import { overTime, spreads } from '../../base/command/over-time.ts';
 import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
@@ -331,7 +332,8 @@ function payOf(plug: Plug, words: string): Opens | null {
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
-  if (asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true)) return [];
+  if ((spreads({ plug }) && overTime(inOurWords(words))) || asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true))
+    return [];
   // The line says that there are none. "Longs" is no market to look for.
   if (
     /^(?:close|exit) (?:all |every )?(?:of )?(?:my |the )?(?:longs|shorts)\b/i.test(words.trim()) &&

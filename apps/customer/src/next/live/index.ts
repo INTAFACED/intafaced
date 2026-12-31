@@ -31,6 +31,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
+import { realLater } from './copy/real-later';
 import { runsLater } from './copy/runs-later';
 import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
@@ -50,7 +51,8 @@ import { accountScope, keeper, noticeScope } from './kept';
 import { setupSoon } from './setup/soon';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
-import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
+import { createSafeMoneyPart, createSafeMoneyRemote } from './lines/safe';
+import { safeMoneyKey, safeMoneyReading } from './lines/safe/reading';
 import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
@@ -63,7 +65,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { placeDollars, protectedWhere } from './money/place-dollars';
-import { askWallet, depositRoute, intoSpending, takenName } from './money/reads';
+import { askWallet, depositRoute, intoSpending, takenName, wallet as walletOn } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
@@ -850,6 +852,7 @@ const runs = runsLater(
     ),
   ),
 );
+const realTrades = realLater({ api: () => api.read(), who: userId, last: kept('real-trades-address', '') });
 const { which, ...ownCopy } = createCopy({
   pendingElsewhere,
   api: () => api.read(),
@@ -875,8 +878,6 @@ const riskScope = accountScope({
   },
 });
 const lastRisk = keeper(riskScope, { visitor: false })<string | null>('last-risk', null);
-const SAFE_MONEY_MS = 15_000;
-const safeMoneyKey = (user: string) => `next-safe-money:${user}`;
 const safeMoneyUser = derive((get): string | null => {
   const id = get(userId);
   if (id === null) return null;
@@ -887,14 +888,7 @@ const safeMoneyUser = derive((get): string | null => {
 const safeMoneyRemote = createSafeMoneyRemote({
   api: () => api.read(),
   userId: safeMoneyUser,
-  read: perKey((user) =>
-    derive((get) =>
-      told(
-        get(read(safeMoneyKey(user), (signal) => readSafeMoney(api.read(), signal), SAFE_MONEY_MS)),
-        'Your safe money and bills can’t be read right now.',
-      ),
-    ),
-  ),
+  read: perKey((user) => derive((get) => told(get(safeMoneyReading(user)), 'Your safe money and bills can’t be read right now.'))),
   again: (user) => reloadVenueReads(safeMoneyKey(user)),
 });
 const bills = safeMoneyRemote.bills;
@@ -946,6 +940,8 @@ const spend = later(() =>
     createSpend({
       mine: safeMoneyUser,
       pay: pay.now,
+      signs: pay.here,
+      networks: walletOn,
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
@@ -1213,6 +1209,9 @@ const plug: Plug = {
     const last = access.status() ? null : copied.seen.read();
     return practice() || (last && 'value' in last && last.value.at === 'copied') ? copied : undefined;
   },
+  get real() {
+    return practice() ? realTrades : undefined;
+  },
   /** Only where the money isn't real does anybody get more of it, or begin again. */
   get runs() {
     return practice() ? runs : undefined;
@@ -1315,8 +1314,11 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      const coin = coins.made(reviewed);
+      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+      if (underway?.atOnce && (coinStop || coin))
+        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();

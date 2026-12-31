@@ -92,6 +92,7 @@ import { AutoTopUpEnded, busAutoTopUpEnded, endAutoTopUps } from './venue/auto-t
 import { AccountPace, accountPaceSetting } from './venue/account-pace.js';
 import { installRequestLane } from './venue/venue-lane.js';
 import { BALANCE_WATCH_DEFAULT_ACCOUNTS_PER_MINUTE, VenueBalanceWatch } from './venue/balance-watch.js';
+import { spreadPieces } from './venue/spread-fills.js';
 import { WalletArrivalWatch, walletWatchFromEnv } from './venue/wallet-arrival-watch.js';
 import { ActiveUsers, VENUE_DESK_ACTIVE_MS } from './venue/active-users.js';
 import { SqlBalanceWatchStore } from './venue/balance-watch-store.js';
@@ -363,6 +364,7 @@ const venueAlgo =
     ? new VenueAlgoOrders({
         door: userVenue,
         store: new SqlVenueAlgoStore(sql),
+        closeSlippageBps: env.TRADE_CLOSE_SLIPPAGE_BPS,
         agent: venueSpotConditionals,
         pauses: platformPauses,
         now: () => new Date(),
@@ -388,6 +390,7 @@ const venueBalanceWatch = userVenue
       publish: async (userId, change) => {
         await bus.publish('venueBalanceChanged', { ...change, userId }, { idempotencyKey: `${change.changeId}:${userId}` });
       },
+      pieces: (account, since) => spreadPieces(sql, account, since),
       publishFill: async (userId, fill) => {
         marginUseWatch.filled(fill);
         urgentNoticeWatch.filled(fill);

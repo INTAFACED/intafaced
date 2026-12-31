@@ -327,6 +327,7 @@ const PERSONAL_BANK_CALLS: [(&str, bool); 49] = [
     ("cards.payFrom", true),
     // What the card programme offers. It names nobody.
     ("cards.programme", false),
+    ("cards.sale", true),
     ("cards.sample", true),
     ("cards.setPayFromOrder", true),
     ("cards.setStatus", true),

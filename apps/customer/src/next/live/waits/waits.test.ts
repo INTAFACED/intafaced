@@ -1089,10 +1089,21 @@ describe('through the engine itself', () => {
   it('isn’t taken for a review that is too old to be sent', async () => {
     const { x, tab, taken } = await evening(HALF);
     const old = await read(tab);
-    await vi.advanceTimersByTimeAsync(31_000);
+    // This one closes half, and a way out goes for 60 seconds.
+    await vi.advanceTimersByTimeAsync(61_000);
     expect(await running(tab.send(old))).toMatchObject({ code: 'next.review_old' });
     expect(taken()).toEqual([]);
     expect(await running(tab.send(await read(tab)))).toMatchObject({ result: 'accepted' });
+    expect(x.held(BTC)).toBe('0.125');
+  });
+
+  // Catches: a way out that waited, refused after half a minute, or gone out twice for two presses on one review.
+  it('closes half once from a review of 31 seconds, also when it is pressed twice', async () => {
+    const { x, tab } = await evening(HALF);
+    const one = await read(tab);
+    await vi.advanceTimersByTimeAsync(31_000);
+    expect(await running(tab.send(one))).toMatchObject({ result: 'accepted' });
+    await running(tab.send(one));
     expect(x.held(BTC)).toBe('0.125');
   });
 
