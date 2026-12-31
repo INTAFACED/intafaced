@@ -97,6 +97,14 @@ fn a_restored_payday_reservation_goes_back_once_on_cancellation() {
     }
 }
 
+fn advance(bank: &PretendBank, ms: i64) {
+    let settings = bank.settings();
+    let book =
+        std::path::Path::new(&settings["RAIL_BANK_SECRET_FILE"]).with_file_name("book.sqlite");
+
+    assert!(Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).prepare('UPDATE clock SET offset=?').run(Number(process.argv[2]))").arg(&book).arg(ms.to_string()).status().unwrap().success());
+}
+
 #[test]
 fn a_return_waiting_at_the_bank_is_read_even_after_a_long_break() {
     let bank = PretendBank::start();
@@ -107,12 +115,6 @@ fn a_return_waiting_at_the_bank_is_read_even_after_a_long_break() {
     let id = uuid();
     let now = k.door.now().0;
     assert_eq!(schedule(&k, &payee, &id, now, "new"), "accepted");
-    let settings = bank.settings();
-    let book =
-        std::path::Path::new(&settings["RAIL_BANK_SECRET_FILE"]).with_file_name("book.sqlite");
-    let advance = |ms: i64| {
-        assert!(Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).prepare('UPDATE clock SET offset=?').run(Number(process.argv[2]))").arg(&book).arg(ms.to_string()).status().unwrap().success());
-    };
     let resume = || {
         k.db.client()
             .execute(
@@ -122,16 +124,75 @@ fn a_return_waiting_at_the_bank_is_read_even_after_a_long_break() {
             .unwrap();
         k.door.run_bank_orders().unwrap();
     };
-    advance(60_000);
+    advance(&bank, 60_000);
     resume();
     assert_eq!(stage(&k, &id), "arrived");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
     // The return was recorded in the first week, before our next read.
-    advance(92 * DAY);
+    advance(&bank, 92 * DAY);
     k.db.client().execute("UPDATE bank.bank_orders SET due_ms=due_ms-$2,arrived_ms=arrived_ms-$2 WHERE id=$1::text::uuid",&[&id,&(92*DAY)]).unwrap();
-    for _ in 0..2 {
+    for attempt in 0..2 {
+        if attempt == 1 {
+            // The return has a receipt, but the bank stopped before recording its answer.
+            k.db.client()
+                .execute(
+                    "UPDATE bank.bank_orders SET stage='arrived' WHERE id=$1::text::uuid",
+                    &[&id],
+                )
+                .unwrap();
+        }
         resume();
         assert_eq!(stage(&k, &id), "returned");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    }
+}
+
+#[test]
+fn the_bank_can_already_have_an_answer_when_the_service_recovers_the_question() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    let now = k.door.now().0;
+    assert_eq!(schedule(&k, &payee, &id, now, "new"), "accepted");
+    // The first answer was lost. The bank has already recorded the return.
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap();
+    advance(&bank, 4 * DAY);
+    k.door.run_bank_orders().unwrap();
+    assert_eq!(stage(&k, &id), "returned");
+    assert_eq!(schedule(&k, &payee, &id, now, "new"), "returned");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+}
+
+#[test]
+fn an_expired_bank_order_without_a_dispatch_finishes_releasing_its_reservation() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let id = uuid();
+    let now = k.door.now().0;
+    assert_eq!(schedule(&k, &payee, &id, now + 2 * DAY, "new"), "reserved");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    // The handoff was saved, but the dispatch never happened. The due
+    // date has since passed without a payment or a bank answer.
+    k.db.client().execute("UPDATE bank.bank_orders SET stage='submitting',retry_ms=0,due_ms=$2 WHERE id=$1::text::uuid", &[&id,&(now-3*DAY)]).unwrap();
+    k.db.client().execute("UPDATE bank.dated_bills SET due_at=now()-interval '3 days',set_up_at=now()-interval '5 days' WHERE id=$1::text::uuid", &[&id]).unwrap();
+    for attempt in 0..2 {
+        if attempt == 1 {
+            // The release succeeded before the last status was saved.
+            k.db.client().execute("UPDATE bank.bank_orders SET stage='cancelling',retry_ms=0 WHERE id=$1::text::uuid", &[&id]).unwrap();
+        }
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage(&k, &id), "cancelled");
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
 }
