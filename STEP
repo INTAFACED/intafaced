@@ -1,12 +1,7 @@
-const t0=Date.now(), T=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
-const txt=(re)=>page.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(b=>new RegExp(s,'i').test(b.innerText)&&b.offsetParent);let d=b;for(let i=0;i<5&&d?.parentElement;i++){d=d.parentElement;if(d.innerText.length>250)break}return (d?.innerText||'none').replace(/\s*\n+\s*/g,' | ').slice(0,900)},re);
-print('review:',await txt('^Confirm'));
-await page.locator('button:visible',{hasText:/^Confirm/}).first().click({timeout:4000});
-await page.waitForTimeout(4000);
-const pos=()=>page.evaluate(()=>{const m=document.body.innerText.replace(/\s*\n+\s*/g,' | ');const i=m.indexOf('Positions | ');return m.slice(i,i+650)});
-print(T(),'positions:',await pos());
-await page.keyboard.press('Escape');await page.waitForTimeout(200);
-await page.keyboard.press('Control+k');await page.waitForTimeout(300);await page.keyboard.type('move stop to break even');await page.waitForTimeout(1500);
-print(T(),'break even:',await page.evaluate(()=>{let d=document.activeElement?.closest('[role=dialog]')||document.activeElement?.parentElement?.parentElement?.parentElement;return d?.innerText.replace(/\s*\n+\s*/g,' | ').slice(0,420)}));
-await page.keyboard.press('Escape');await page.keyboard.press('Escape');
-print('exposure:',await page.evaluate(()=>{const m=document.body.innerText.replace(/\s*\n+\s*/g,' | ');const i=m.lastIndexOf('Exposure | ');return m.slice(i,i+420)}));
+await page.keyboard.press('Escape');
+await page.keyboard.press('Control+k');await page.waitForTimeout(300);await page.keyboard.type('close eth');await page.waitForTimeout(1300);
+await page.keyboard.press('Enter');await page.waitForTimeout(2200);
+await page.locator('button:visible',{hasText:/^Confirm/}).first().click({timeout:4000}).catch(e=>print('no confirm',e.message.slice(0,80)));
+await page.waitForTimeout(3500);
+const m=await page.evaluate(()=>document.body.innerText.replace(/\s*\n+\s*/g,' | '));let i=m.indexOf('Positions | ');print(m.slice(i,i+130));
+for(const q of ['my worst trade today','how did my last trade go','win rate','average win','fees this week','eth stop to break even']){await page.keyboard.press('Control+k');await page.waitForTimeout(200);await page.keyboard.press('Control+a');await page.keyboard.type(q);await page.waitForTimeout(1300);print('## '+q+' => '+await page.evaluate(()=>{let d=document.activeElement?.closest('[role=dialog]')||document.activeElement?.parentElement?.parentElement?.parentElement;return d?.innerText.replace(/\s*\n+\s*/g,' | ').slice(6,230)}));for(let k=0;k<3;k++)await page.keyboard.press('Escape')}
