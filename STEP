@@ -1,10 +1,9 @@
 page.setDefaultTimeout(5000);
-const dlg = () => page.locator('dialog[open]').innerText().then(s=>s.replace(/\n+/g,' | ').slice(0,600)).catch(()=> 'no dialog');
-const shut = async () => { for (let i=0;i<3 && await page.locator('dialog[open]').count();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(250);} };
-const open = async (q) => { await shut(); await page.keyboard.press('Control+k'); await page.locator('dialog[open]').waitFor(); await page.waitForTimeout(400); await page.keyboard.type(q); await page.waitForTimeout(700); };
-const notes = async () => (await page.locator('body').innerText()).split('\n').filter(l=>/Watching |Stopped watching|New matches|changed|unavailable/i.test(l)).slice(0,5);
-await open('BTC leaders'); await page.keyboard.press('ArrowDown'); await page.waitForTimeout(200); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); print('actions of saved scan', await dlg()); await t.snap('scan-actions');
-const n = page.locator('dialog[open]').getByText('Notify me of new matches on this desk'); if (await n.count()) { await n.first().click(); await page.waitForTimeout(800); print('notify', await notes()); }
-await open('BTC leaders'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Control+k'); await page.waitForTimeout(600); print('actions again', await dlg()); const s = page.locator('dialog[open]').getByText('Stop watching for new matches'); if (await s.count()) { await s.first().click(); await page.waitForTimeout(800); print('stop', await notes()); }
-await open('my scans'); print('my scans', await dlg()); await shut();
-await open('BTC leaders charts and notify'); print('preview now', await dlg()); await shut();
+const read = () => page.evaluate(() => { const w=document.querySelector('.window.keyGuide'); const c=document.querySelector('.keyColumns'); const s=[...document.querySelectorAll('.summit .shortcut')].slice(0,3).map(b=>{const r=b.getBoundingClientRect(), y=getComputedStyle(b); return [Math.round(r.width), Math.round(r.height), y.justifyContent]}); return { win: w && Math.round(w.getBoundingClientRect().width), cols: c && getComputedStyle(c).gridTemplateColumns, shortcuts: s }; });
+await page.getByRole('button',{name:'Desk keys'}).click(); await page.locator('.keyColumns').waitFor(); await page.waitForTimeout(600); print('guide 1440', await read()); await t.snap('guide');
+await page.getByText('Change keys').click(); await page.waitForTimeout(900); print('editor 1440', await read()); await t.snap('editor');
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+await page.setViewportSize({width:900,height:800}); await page.waitForTimeout(800);
+const k = page.getByRole('button',{name:'Desk keys'}); if (await k.isVisible()) await k.click(); else await page.keyboard.press('?'); await page.waitForTimeout(900); print('guide 900', await read()); await t.snap('guide-narrow');
+if (await page.getByText('Change keys').count()) { await page.getByText('Change keys').click(); await page.waitForTimeout(900); print('editor 900', await read()); await t.snap('editor-narrow'); }
+await page.keyboard.press('Escape'); await page.setViewportSize({width:1440,height:900});
