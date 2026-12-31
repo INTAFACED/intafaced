@@ -29,10 +29,13 @@ export function useAfford(plug: Plug, draft: Draft, v?: Preview | null, still = 
     own = useLive(of(plug.bills)),
     plan = useLive(of(plug.payPlan));
   useLive(of(plug.previewChanges));
+  // A coin that is bought to own can cost what is paid for it, and takes no auto-sell.
+  const list = useLive(of(plug.markets)),
+    coin = 'market' in draft && list.is === 'known' && list.value.find((m) => m.id === draft.market)?.kind === 'spot';
   const read = (): Afford | null => {
     // Without an account of their own there is no money of theirs to speak of.
-    if (!opens || !plug.spend || (spend.is === 'known' && spend.value === null)) return null;
-    if ([positions, dangers, account, spend, own, plan].some((x) => x.is === 'loading')) return null;
+    if (!opens || coin || !plug.spend || (spend.is === 'known' && spend.value === null)) return null;
+    if ([list, positions, dangers, account, spend, own, plan].some((x) => x.is === 'loading')) return null;
     const now = Date.now(),
       worth = fresh(account);
     return afford({

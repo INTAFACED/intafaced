@@ -42,7 +42,7 @@ const dueIn = (days: number): string =>
 const daysTo = (b: Bill, now: number): number =>
   b.dueAt === undefined ? Math.trunc(b.dueDays) : Math.floor(b.dueAt / DAY) - Math.floor(now / DAY);
 
-/** Null: it opens nothing, or it is a coin, which has no loss at a stop. */
+/** Null: it opens nothing. A coin that is bought to own never gets here (`useAfford`). */
 export function afford(f: AffordFacts): Afford | null {
   const { draft, preview: v } = f;
   if ((draft.do !== 'open' && draft.do !== 'ladder') || (v.effect !== 'opens' && v.effect !== 'adds')) return null;
