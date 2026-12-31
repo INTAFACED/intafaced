@@ -58,6 +58,15 @@ it.each([
 ])('“%s” is the trade it says, or one question about it', (typed, is) => {
   for (const phone of [false, true]) expect(first(phone, typed)).toMatch(is);
 });
+// Catches: a hundred coins bought by whoever put a hundred dollars into one (review of #21183).
+it('never makes coins of a sum that is put into a coin', () => {
+  for (const typed of ['put 5 in sol', 'put 100 in sol', 'invest 500 into eth', 'put 5 on sol going up'])
+    expect(plug.say(typed, null)).toMatchObject({
+      draft: null,
+      problems: [{ words: expect.stringMatching(/^(?:Dollars or coins\?|Where is the stop\?)/) }],
+    });
+  expect(plug.say('put 100000 in sol no stop', null).draft).toMatchObject({ size: { in: 'quote', amount: '100000' } });
+});
 // Catches: "I don't understand that" to whoever asks for their win rate before the first trade is closed (seen on a tester, 31 Dec 2026).
 it('says that no trade is closed yet', () => {
   const none = { read: () => ({ is: 'known', value: [], at: 0 }) as const, watch: () => () => {} },

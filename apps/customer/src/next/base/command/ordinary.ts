@@ -239,7 +239,8 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
     // Money that goes into a coin buys it. Money on a coin can be on either way.
     if (/ (?:in|into) /i.test(text.slice(0, text.toLowerCase().indexOf(coin))) && !tail.lev) {
       const more = behind('long', tail);
-      return more === null ? null : line(`buy ${sum} ${coin}${more}`);
+      // A bare number behind the coin is asked about: "100 sol" would be a hundred of them.
+      return more === null ? null : line(`buy ${coin} ${sum}${more}`);
     }
     const [up, down] = (['long', 'short'] as const).map((side) => {
       const more = behind(side, { ...tail, lev: null });
