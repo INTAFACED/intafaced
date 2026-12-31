@@ -1,8 +1,19 @@
 import type { Carry, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
-export type TakeNo =
-  'money.not_enough' | 'money.over' | 'money.key_used' | 'money.number_used' | 'money.refund_unknown' | 'money.refund_too_much';
+export const TAKE_NOS = [
+  'money.not_enough',
+  /** Its time is over, or it was let go. It is never taken again. */
+  'money.over',
+  /** The same key with other terms. */
+  'money.key_used',
+  /** This wallet's payment number stands for something else. */
+  'money.number_used',
+  /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
+  'money.refund_unknown',
+  'money.refund_too_much',
+] as const;
+export type TakeNo = (typeof TAKE_NOS)[number];
 export type TakeAnswer = { readonly ok: true; readonly promises: readonly MoneyPromise[] } | { readonly ok: false; readonly code: TakeNo };
 
 /** Nobody knows whether it was taken. The same call with the same keys asks again, and until it answers nothing may be sent. */

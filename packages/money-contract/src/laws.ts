@@ -8,6 +8,8 @@ export interface MoneyWorld {
   /** The network's clock. */
   readonly now: string;
   door(room: Room): MoneyDoor;
+  /** A new wallet of somebody, that can sign. */
+  wallet(): string;
   give(wallet: string, amount: string): unknown;
   /** The network takes a payment that was signed. */
   pay(wallet: string, terms: Terms): unknown;
@@ -23,7 +25,6 @@ const NINA = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
 const SAM = '9b2d4c7a-1e3f-4a5b-8c6d-7e8f9a0b1c2d';
 /** Whoever is asked, each law has people, wallets and numbers of its own, so that all of them can run in one world. */
 let made = 0;
-const wallet = (): string => hex(0xa0_0000 + ++made, 20);
 const DAY = 86_400;
 
 /** Long enough for any block of before to be final. */
@@ -62,7 +63,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'two parts of the app never promise the same dollar',
     async (world) => {
-      const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), wallet()];
+      const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), world.wallet()];
       await world.give(mine, '10');
       await yes(people, from(mine, terms(world, '7')));
       await no(shop, from(mine, terms(world, '3.000001')), 'money.not_enough');
@@ -73,7 +74,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'ten that come at once share what is there',
     async (world) => {
-      const mine = wallet();
+      const mine = world.wallet();
       await world.give(mine, '10');
       const all = await Promise.all(
         Array.from({ length: 10 }, (_, i) => world.door(i % 2 ? 'people-pay' : 'get-paid').take(from(mine, terms(world, '4')))),
@@ -84,7 +85,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'the same call again is the same promise, and the same key for something else is refused',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       const one = terms(world, '6');
       const first = await yes(door, from(mine, one));
@@ -92,17 +93,66 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       // Written another way it is the same amount, and somebody may have another name by now.
       await yes(door, from(mine, { ...one, amount: '6.00', what: { ...one.what, payee: 'samuel' } }));
       assert.equal(await freeOf(door, mine), '4');
-      await no(door, from(mine, { ...one, amount: '5' }), 'money.key_used');
-      await no(door, from(mine, { ...one, to: wallet() }), 'money.key_used');
+      await no(door, from(mine, { ...one, amount: '7' }), 'money.key_used');
+      await no(door, from(mine, { ...one, to: world.wallet() }), 'money.key_used');
       await no(door, { ...from(mine, one), userId: SAM }, 'money.key_used');
       await no(door, from(mine, { ...one, key: `payment:again-${made}` }), 'money.number_used');
       await no(world.door('get-paid'), from(mine, one), 'money.number_used');
     },
   ],
   [
+    'a lower price under the same number is the same promise for less, and nothing is free that the first signature could still take',
+    async (world) => {
+      const [door, mine] = [world.door('get-paid'), world.wallet()];
+      await world.give(mine, '10');
+      const [one, two] = [terms(world, '8'), terms(world, '6')];
+      await yes(door, from(mine, one));
+      const [less] = await yes(door, from(mine, { ...one, amount: '5' }));
+      assert.deepEqual([less?.amount, less?.state], ['5', 'taken']);
+      assert.equal(await freeOf(door, mine), '2');
+      // The first call, come late: it says nothing new. More than was ever signed is something else.
+      assert.equal((await yes(door, from(mine, one)))[0]?.amount, '5');
+      await no(door, from(mine, { ...one, amount: '7' }), 'money.key_used');
+      await no(door, from(mine, { ...one, amount: '9' }), 'money.key_used');
+      await no(door, from(mine, two), 'money.not_enough');
+      await world.pay(mine, { ...one, amount: '5' });
+      await world.pass(4);
+      const now = await door.read(one.key);
+      assert.deepEqual([now?.state, now?.fact?.amount], ['arrived', '5']);
+      assert.equal(await freeOf(door, mine), '5');
+      await no(door, from(mine, { ...one, amount: '4' }), 'money.over');
+    },
+  ],
+  [
+    'whichever of the two amounts moved is what was paid',
+    async (world) => {
+      const [door, mine] = [world.door('get-paid'), world.wallet()];
+      await world.give(mine, '10');
+      const one = terms(world, '8');
+      await yes(door, from(mine, one));
+      await yes(door, from(mine, { ...one, amount: '5' }));
+      await world.pay(mine, one);
+      await world.pass(LONG);
+      const now = await door.read(one.key);
+      assert.deepEqual([now?.state, now?.amount, now?.fact?.amount], ['final', '5', '8']);
+      assert.equal(await freeOf(door, mine), '2');
+    },
+  ],
+  [
+    'a number that the token took for something else is never promised',
+    async (world) => {
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
+      await world.give(mine, '10');
+      const one = terms(world, '3');
+      await world.pay(mine, one);
+      await world.pass(4);
+      await no(door, from(mine, { ...one, amount: '2' }), 'money.number_used');
+    },
+  ],
+  [
     'nobody sees or ends a promise of another part of the app',
     async (world) => {
-      const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), wallet()];
+      const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), world.wallet()];
       await world.give(mine, '5');
       const one = terms(world, '5');
       await yes(people, from(mine, one));
@@ -114,7 +164,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'what moved counts once: in the wallet, and not in the promises as well',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       const one = terms(world, '6');
       await yes(door, from(mine, one));
@@ -133,7 +183,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'a block that is taken back makes it a promise again',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       await world.pass(LONG);
       const one = terms(world, '6');
@@ -151,7 +201,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'it is let go only when the network says for good that nobody can take it',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       const [stopped, late] = [terms(world, '6'), terms(world, '4', { diesAt: later(world, 100) })];
       await yes(door, from(mine, stopped, late));
@@ -169,20 +219,20 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'a payment for a later month leaves the wallet free until its day',
     async (world) => {
-      const [door, mine] = [world.door('get-paid'), wallet()];
+      const [door, mine] = [world.door('get-paid'), world.wallet()];
       await world.give(mine, '60');
-      const months = [0, 1, 2].map((n) =>
-        terms(world, '50', { validFrom: n === 0 ? null : later(world, n * DAY), diesAt: later(world, (n + 1) * DAY) }),
-      );
+      const month = (n: number) =>
+        terms(world, '50', { validFrom: n === 0 ? null : later(world, n * DAY), diesAt: later(world, (n + 1) * DAY) });
+      const [now, next, last] = [month(0), month(1), month(2)];
       assert.deepEqual(
-        (await yes(door, from(mine, ...months))).map((one) => one.state),
+        (await yes(door, from(mine, now, next, last))).map((one) => one.state),
         ['taken', 'later', 'later'],
       );
-      const now = await door.purse({ userId: NINA, wallet: mine });
-      assert.deepEqual([now.promised, now.free, now.later.map((one) => one.amount)], ['50', '10', ['50', '50']]);
-      await world.pay(mine, months[0]!);
+      const purse = await door.purse({ userId: NINA, wallet: mine });
+      assert.deepEqual([purse.promised, purse.free, purse.later.map((one) => one.amount)], ['50', '10', ['50', '50']]);
+      await world.pay(mine, now);
       await world.pass(DAY);
-      assert.equal((await door.read(months[1]!.key))?.state, 'taken');
+      assert.equal((await door.read(next.key))?.state, 'taken');
       assert.equal(await freeOf(door, mine), '0');
       await no(door, from(mine, terms(world, '1')), 'money.not_enough');
     },
@@ -190,7 +240,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'all of a call or none of it',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       const [a, b] = [terms(world, '6'), terms(world, '5')];
       await no(door, from(mine, a, b), 'money.not_enough');
@@ -201,7 +251,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'what is given back is never more than what was paid, and only by whoever got it',
     async (world) => {
-      const [door, mine, theirs] = [world.door('get-paid'), wallet(), wallet()];
+      const [door, mine, theirs] = [world.door('get-paid'), world.wallet(), world.wallet()];
       await world.give(mine, '20');
       await world.give(theirs, '100');
       const paid = terms(world, '20', { to: theirs });
@@ -211,7 +261,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       await no(door, back('5'), 'money.refund_unknown');
       await world.pay(mine, paid);
       await world.pass(4);
-      await no(door, { ...back('5'), wallet: wallet() }, 'money.refund_unknown');
+      await no(door, { ...back('5'), wallet: world.wallet() }, 'money.refund_unknown');
       await yes(door, back('15'));
       await no(door, back('5.000001'), 'money.refund_too_much');
       await yes(door, back('5'));
@@ -221,7 +271,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'whoever can’t see the network says so, takes nothing, and calls nothing zero',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       await world.see(false);
       const one = terms(world, '6');
@@ -236,7 +286,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'what was signed before is counted even where the wallet has too little, and carrying it again changes nothing',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       const [open, gone] = [terms(world, '12'), terms(world, '1')];
       await world.pay(mine, gone);
@@ -253,7 +303,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
   [
     'a payment nobody signed is let go at once, and one that moved is never',
     async (world) => {
-      const [door, mine] = [world.door('people-pay'), wallet()];
+      const [door, mine] = [world.door('people-pay'), world.wallet()];
       await world.give(mine, '10');
       const [turned, moved] = [terms(world, '6'), terms(world, '4')];
       await yes(door, from(mine, turned, moved));

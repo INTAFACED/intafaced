@@ -1,5 +1,5 @@
 import { MoneyUnanswered, type MoneyDoor, type TakeAnswer } from './door.js';
-import { clash, decide, promiseOf, purseOf, UNSEEN_PURSE, type Kept, type Seen } from './rules.js';
+import { again, decide, promiseOf, purseOf, UNSEEN_PURSE, type Kept, type Seen } from './rules.js';
 import { carrySchema, takeSchema, type Carry, type MoneyPromise, type Purse, type Room, type Take, type Terms } from './schemas.js';
 import { toInstant, toSeconds, toUnits } from './units.js';
 
@@ -25,6 +25,7 @@ export class MemoryMoney {
   private readonly used = new Map<string, Used>();
   private block = 1_000n;
   private sent = 0;
+  private made = 0;
   private sees = true;
   /** The next answers that get lost after the work was done. */
   losesAnswers = 0;
@@ -33,6 +34,10 @@ export class MemoryMoney {
 
   // ---------------------------------------------------------------- the network
 
+  /** A new wallet of somebody. */
+  wallet(): string {
+    return `0x${(0xa0_0000 + ++this.made).toString(16).padStart(40, '0')}`;
+  }
   /** Whether the network can be seen. */
   see(sees: boolean): void {
     this.sees = sees;
@@ -88,9 +93,9 @@ export class MemoryMoney {
   /** What the network shows for it now. */
   private look(one: Kept): Kept {
     const used = this.used.get(`${one.wallet} ${one.terms.nonce}`);
-    // Only the exact payment counts: a wallet can sign the same number for something else.
-    const mine = used?.moved && used.moved.to === one.terms.to && used.moved.units === toUnits(one.terms.amount) ? used.moved : null;
-    return { ...one, fact: used && mine ? { id: mine.id, at: used.at, block: used.block } : null };
+    // Only what was signed for it counts: a wallet can sign the same number for something else.
+    const mine = used?.moved && used.moved.to === one.terms.to && one.signed.includes(used.moved.units) ? used.moved : null;
+    return { ...one, fact: used && mine ? { id: mine.id, at: used.at, block: used.block, units: mine.units } : null };
   }
   /** What nothing can change any more is written down. */
   private settle(): void {
@@ -121,8 +126,12 @@ export class MemoryMoney {
     return row && this.look(row);
   };
   private readonly all = (): Kept[] => [...this.rows.values()].map((row) => this.look(row));
-  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact'>): void {
-    this.rows.set(`${room} ${row.terms.key}`, { ...row, room, end: null, fact: null });
+  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact' | 'signed'>): void {
+    this.rows.set(`${room} ${row.terms.key}`, { ...row, room, signed: [toUnits(row.terms.amount)], end: null, fact: null });
+  }
+  private lower(room: Room, terms: Terms): void {
+    const row = this.rows.get(`${room} ${terms.key}`);
+    if (row) this.rows.set(`${room} ${terms.key}`, { ...row, terms, signed: [...row.signed, toUnits(terms.amount)] });
   }
 
   /** What one part of the app can ask. */
@@ -151,15 +160,23 @@ export class MemoryMoney {
           seen: this.seen(wallet),
         });
         if ('no' in said) return this.answered({ ok: false, code: said.no });
+        // The token took this number for something that was never promised here. It takes it for nothing else.
+        if (said.fresh.some(({ nonce }) => this.used.has(`${wallet} ${nonce}`)))
+          return this.answered({ ok: false, code: 'money.number_used' });
+        for (const terms of said.lower) this.lower(room, terms);
         for (const terms of said.fresh) this.write(room, { userId, wallet, terms, takenAt: this.now });
-        return this.answered({ ok: true, promises: takes.map(({ key }) => promiseOf(this.at(room, key)!, this.time)) });
+        return this.answered({
+          ok: true,
+          promises: takes.flatMap(({ key }) => this.at(room, key) ?? []).map((one) => promiseOf(one, this.time)),
+        });
       },
       carry: async (given: Carry): Promise<void> => {
         for (const { userId, wallet, signedAt, ...terms } of carrySchema.parse(given).rows) {
           const before = this.at(room, terms.key);
-          const no = clash(before, { userId, wallet, terms });
-          if (no !== null) throw new Error(no);
-          if (!before) this.write(room, { userId, wallet, terms, takenAt: signedAt });
+          const is = before ? again(before, { userId, wallet, terms }) : null;
+          if (is === null) this.write(room, { userId, wallet, terms, takenAt: signedAt });
+          else if (is === 'lower') this.lower(room, terms);
+          else if (is !== 'same') throw new Error(is);
         }
         this.answered(undefined);
       },

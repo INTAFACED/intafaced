@@ -1,0 +1,148 @@
+import { lowerHex } from '@intafaced/feature-kit';
+import { createPublicClient, defineChain, http, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
+import type { Settings } from './env.js';
+
+export const TOKEN_ABI = parseAbi([
+  'event Transfer(address indexed from, address indexed to, uint256 value)',
+  'event AuthorizationUsed(address indexed authorizer, bytes32 indexed nonce)',
+  'event AuthorizationCanceled(address indexed authorizer, bytes32 indexed nonce)',
+  'function decimals() view returns (uint8)',
+  'function balanceOf(address account) view returns (uint256)',
+  'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
+]);
+
+/** One block. Everything that is asked "at" it is asked by its hash, so two answers can't be of two branches. */
+export interface Block {
+  readonly number: bigint;
+  readonly hash: Hex;
+  /** The network's own clock, in seconds. */
+  readonly time: bigint;
+}
+export interface Head {
+  readonly newest: Block;
+  /** The newest one that nothing can take back. */
+  readonly final: Block;
+}
+export interface Numbered {
+  readonly wallet: Address;
+  readonly nonce: Hex;
+}
+export interface Payment extends Numbered {
+  readonly to: Address;
+  /** Every amount that was signed for it. */
+  readonly units: readonly bigint[];
+}
+/** What the token did with a number. `stopped`: this money didn't move by it, because it was cancelled or spent on something else. */
+export type Fate =
+  | { readonly is: 'moved'; readonly block: Block; readonly tx: Hex; readonly log: number; readonly units: bigint }
+  | { readonly is: 'stopped'; readonly block: Block };
+
+const PAGE = 5_000n;
+const MOST_PAGES = 400;
+
+export class Network {
+  private constructor(
+    private readonly client: PublicClient,
+    readonly chainId: number,
+    private readonly token: Address,
+  ) {}
+
+  static async open(at: Settings['network']): Promise<Network> {
+    const chain = defineChain({
+      id: at.chainId,
+      name: at.name,
+      nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+      rpcUrls: { default: { http: [at.node] } },
+    });
+    const transport = http(at.node, { timeout: 5_000, retryCount: 1, batch: { batchSize: 100 } });
+    const client: PublicClient = createPublicClient({ chain, transport, cacheTime: 0 });
+    const token = { address: at.token, abi: TOKEN_ABI } as const;
+    const [chainId, decimals] = await Promise.all([
+      client.getChainId(),
+      client.readContract({ ...token, functionName: 'decimals' }),
+      client.readContract({ ...token, functionName: 'authorizationState', args: [at.token, `0x${'0'.repeat(64)}`] }),
+    ]).catch((cause: unknown) => {
+      throw new Error('money.token_refused: these dollars don’t take signed payments, or the node doesn’t answer', { cause });
+    });
+    if (chainId !== at.chainId) throw new Error(`money.other_network: the node is of network ${chainId}, not of ${at.chainId}`);
+    if (decimals !== 6) throw new Error('money.token_refused: these dollars don’t have six decimals');
+    return new Network(client, chainId, at.token);
+  }
+
+  private async block(which: { blockTag: 'latest' | 'finalized' } | { blockNumber: bigint }): Promise<Block> {
+    const { number, hash, timestamp } = await this.client.getBlock(which);
+    return { number, hash, time: timestamp };
+  }
+  async head(): Promise<Head> {
+    const [newest, final] = await Promise.all([this.block({ blockTag: 'latest' }), this.block({ blockTag: 'finalized' })]);
+    return { newest, final };
+  }
+  readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
+  /** Whether this block is still one of the network's. */
+  readonly stands = async (number: bigint, hash: string): Promise<boolean> => (await this.block({ blockNumber: number })).hash === hash;
+
+  has = (wallet: Address, at: Block): Promise<bigint> =>
+    this.client.readContract({
+      address: this.token,
+      abi: TOKEN_ABI,
+      functionName: 'balanceOf',
+      args: [wallet],
+      blockHash: at.hash,
+      requireCanonical: true,
+    });
+  /** Which of these numbers the token has taken, as of this block. */
+  async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<Hex>> {
+    const said = await Promise.all(
+      numbers.map(({ wallet, nonce }) =>
+        this.client.readContract({
+          address: this.token,
+          abi: TOKEN_ABI,
+          functionName: 'authorizationState',
+          args: [wallet, nonce],
+          blockHash: at.hash,
+          requireCanonical: true,
+        }),
+      ),
+    );
+    return new Set(numbers.flatMap(({ nonce }, i) => (said[i] ? nonce : [])));
+  }
+
+  /** What became of a number that is taken as of this block: looked for from there backwards, because it is nearly always in the first page. */
+  async fate(payment: Payment, at: Block): Promise<Fate> {
+    const { wallet, nonce, to, units } = payment;
+    const ofIt = { address: this.token, abi: TOKEN_ABI, args: { authorizer: wallet, nonce }, strict: true } as const;
+    let toBlock = at.number;
+    for (let page = 0; page < MOST_PAGES; page++) {
+      const range = { fromBlock: toBlock >= PAGE ? toBlock - PAGE + 1n : 0n, toBlock };
+      const [used, cancelled] = await Promise.all([
+        this.client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationUsed' }),
+        this.client.getContractEvents({ ...ofIt, ...range, eventName: 'AuthorizationCanceled' }),
+      ]);
+      const log = used[0] ?? cancelled[0];
+      if (log === undefined) {
+        if (range.fromBlock === 0n) break;
+        toBlock = range.fromBlock - 1n;
+        continue;
+      }
+      const block = await this.block({ blockNumber: log.blockNumber });
+      if (block.hash !== log.blockHash) throw new Error('the network has just replaced the block that shows it');
+      if (log.eventName === 'AuthorizationCanceled') return { is: 'stopped', block };
+      // A wallet can sign the same number for something else. Only what was signed for this, right after its number, is this promise.
+      const moved = await this.client.getContractEvents({
+        address: this.token,
+        abi: TOKEN_ABI,
+        eventName: 'Transfer',
+        args: { from: wallet, to },
+        blockHash: log.blockHash,
+        strict: true,
+      });
+      const mine = moved.find(
+        (m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && units.includes(m.args.value),
+      );
+      return mine
+        ? { is: 'moved', block, tx: lowerHex(mine.transactionHash), log: mine.logIndex, units: mine.args.value }
+        : { is: 'stopped', block };
+    }
+    throw new Error('the token has taken the number, and the block that shows it can’t be found');
+  }
+}
