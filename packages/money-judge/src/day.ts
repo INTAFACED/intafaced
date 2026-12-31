@@ -1,0 +1,251 @@
+import { freePort } from '@intafaced/feature-test-kit';
+import { join } from 'node:path';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
+import { messageOf } from '@intafaced/feature-kit';
+import { Book, usd, type Complaint } from './book.js';
+import { LinkVault } from './link-vault.js';
+import type { Act, Part, PartKind, Town } from './part.js';
+import { People, type Human } from './people.js';
+import { Station, type Cut } from './power.js';
+
+export interface DayOptions {
+  readonly seed: number;
+  readonly steps: number;
+  readonly parts: readonly {
+    readonly kind: PartKind;
+    /** The folder of the service, built. A planted mistake is a copy of it. */
+    readonly folder: string;
+    /** An empty database with its tables. */
+    readonly database: string;
+  }[];
+  readonly live?: (line: string) => void;
+  /** How bad the network is. `any`: by the seed, never worse than on a usual day. */
+  readonly network?: 'any' | 'calm' | 'ordinary' | 'rare';
+}
+export interface Day {
+  readonly seed: number;
+  readonly complaints: readonly Complaint[];
+  readonly log: readonly string[];
+  /** What the network was asked last, when something was wrong. */
+  readonly told: string;
+  readonly deals: number;
+  readonly moved: number;
+  readonly calls: number;
+  readonly starts: number;
+  readonly ms: number;
+}
+
+const TOKEN = '0x000000000000000000000000000000000000d011';
+const MIXES: Readonly<Record<'calm' | 'ordinary' | 'rare', Omit<ProviderOptions, 'seed' | 'again'>>> = {
+  calm: CALM,
+  ordinary: { ...ORDINARY, late: { chance: 0.05, ms: 60 } },
+  rare: { ...RARE, late: { chance: 0.05, ms: 60 } },
+};
+
+/**
+ * One day of four people who pay each other, on a network that can change its mind, with a service that can lose its power between any two steps, and
+ * sometimes with two of it at once. After every step the judge looks. In the end nothing goes wrong any more, and then everything has to be settled.
+ */
+export async function playDay(options: DayOptions): Promise<Day> {
+  const began = Date.now();
+  const { seed, steps } = options;
+  const dice = new Dice(`day ${seed}`);
+  const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(began / 1000) });
+  const usdc = new Usdc(world, TOKEN);
+  const vault = world.add(new LinkVault(world.chainId, usdc.address));
+  const book = new Book(world, usdc, vault);
+  book.live = options.live ?? null;
+  const people = new People(String(seed));
+  const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
+  await people.listen();
+  const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
+  const services = new Map<string, string>();
+  const town: Town = { seed, dice, world, usdc, book, people, services, folder, rounds: () => rounds() };
+
+  const kind = options.network === undefined || options.network === 'any' ? dice.one(['calm', 'ordinary'] as const) : options.network;
+  const providers: Provider[] = [];
+  const stations: Station[] = [];
+  const heads: number[] = [];
+  const parts: Part[] = [];
+  const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
+  for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
+    const own: Station[] = [];
+    for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
+      const i = stations.length;
+      const url = `http://127.0.0.1:${await freePort()}`;
+      if (own.length === 0) services.set(part.service, url);
+      const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
+      const station = new Station({
+        name: `${part.service} ${own.length + 1}`,
+        folder: home,
+        command: [process.execPath, 'dist/index.js'],
+        database,
+        ready: '/ready',
+        url,
+        env: { APP_ENV: 'test', NODE_ENV: 'test', LOG_LEVEL: 'error', ...part.settings(town, await provider.listen()) },
+      });
+      heads.push(0);
+      provider.onQuestion = ({ method, params }) => {
+        if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
+        if (!station.asks(method === 'eth_sendRawTransaction')) throw new RpcError(-32000, 'nobody is there to hear it');
+      };
+      providers.push(provider);
+      stations.push(station);
+      own.push(station);
+    }
+    parts.push(part.open(town, own));
+  }
+  const everyPart = (does: (part: Part) => Promise<unknown>) => Promise.all(parts.map(does));
+
+  /** Every service that runs has looked at the network from beginning to end since now. */
+  const rounds = async (most = 5_000): Promise<boolean> => {
+    const from = [...heads];
+    for (const end = Date.now() + most; Date.now() < end; await sleep(4))
+      if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) return true;
+    return false;
+  };
+  /** Whoever asks another service is ready only once that one answers. */
+  const starts = async (station: Station): Promise<void> => {
+    for (const other of stations.slice(0, stations.indexOf(station))) {
+      other.plan(null);
+      await other.start();
+    }
+    await station.start();
+  };
+  const cut = (): Cut => {
+    const at = dice.one(['database', 'database', 'commit', 'commit', 'network', 'sending'] as const);
+    return {
+      at,
+      nth: at === 'database' ? dice.whole(1, 60) : at === 'network' ? dice.whole(1, 30) : at === 'commit' ? dice.whole(1, 8) : 1,
+      side: dice.one(['before', 'after'] as const),
+      what: dice.chance(0.75) ? 'service' : 'line',
+    };
+  };
+  const who = (): Human => dice.one(all);
+  const acts: readonly Act[] = [
+    ...parts.flatMap((part) => part.acts),
+    {
+      weight: 3,
+      does: async () => {
+        const [from, to] = [who(), who()];
+        const units = (usdc.units(from.address) * BigInt(dice.whole(1, 90))) / 100n;
+        if (from === to || units === 0n) return;
+        book.elsewhere.add(usdc.pay(from.address, to.address, units));
+        book.say(`${from.key} pays ${to.key} ${usd(units)} from another app`);
+      },
+    },
+    { weight: 2, does: async () => usdc.give(who().address, BigInt(dice.whole(1, 50_000_000))) },
+  ];
+  const act = () => dice.byWeight(acts, ({ weight }) => weight).does();
+  const network = async (): Promise<void> => {
+    if (dice.chance(0.65)) await world.blocks(dice.whole(1, 3));
+    if (dice.chance(0.08) && world.replaceable > 1) {
+      const blocks = dice.whole(1, Math.min(6, world.replaceable - 1));
+      const keep = dice.one(['all', 'none', 0.5] as const);
+      await world.replace({ blocks, keep });
+      book.replaced = world.seconds;
+      book.say(`the network replaces ${blocks} blocks and keeps ${keep}`);
+    }
+    if (dice.chance(0.04)) {
+      const seconds = dice.one([60, 1_800, 3_700, 90_000, 260_000]);
+      await world.jump(seconds);
+      book.say(`${seconds} seconds later`);
+    }
+    if (dice.chance(0.03)) world.full = !world.full;
+  };
+
+  let failure: unknown = null;
+  try {
+    for (const h of all) usdc.give(h.address, BigInt(dice.whole(5_000_000, 120_000_000)));
+    await world.blocks(16);
+    await Promise.all(stations.map((s) => s.start()));
+    book.live?.('the service runs');
+    await everyPart((part) => part.begins());
+    for (let i = 1; i <= steps; i++) {
+      book.step = i;
+      book.live?.(`step ${i}`);
+      const station = dice.one(stations);
+      if (dice.chance(0.16) && station.on) {
+        const planned = cut();
+        station.plan(planned);
+        book.say(`(the ${planned.what} goes at ${planned.at} ${planned.nth}, ${planned.side})`);
+      }
+      const at = dice.chance(0.3) ? dice.whole(2, 4) : 1;
+      await Promise.all([...Array.from({ length: at }, act), dice.chance(0.25) ? network() : null]);
+      if (dice.chance(0.4)) await everyPart((part) => part.front.arrive(2));
+      // Nobody changes their name while somebody is writing to them: what they meant then would be anybody's guess.
+      if (dice.chance(0.05) && parts.every((part) => part.front.late.length === 0)) book.say(people.rename(dice));
+      if (dice.chance(0.7)) await network();
+      if (dice.chance(0.6)) await rounds(400);
+      for (const s of stations) {
+        if (dice.chance(0.5)) s.plan(null);
+        if (!s.on && dice.chance(0.7)) await starts(s);
+      }
+      await everyPart((part) => part.looks());
+      book.look();
+    }
+
+    book.step = steps + 1;
+    book.say('nothing goes wrong any more');
+    for (const part of parts) part.front.faults = false;
+    world.full = false;
+    for (const provider of providers) provider.calm = true;
+    for (const s of stations) s.plan(null);
+    for (const s of stations) await starts(s);
+    await everyPart((part) => part.front.arrive());
+    const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
+    for (const h of all) usdc.give(h.address, 1_000_000_000_000n);
+    await settles(book, { parts, rounds });
+    book.look();
+    // They had the money by then, and nobody stopped it. `late`: its time was over before that.
+    for (const deal of book.deals)
+      if (deal.yes && !deal.stopping && !late.has(deal))
+        book.must('8 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
+    await everyPart((part) => part.last());
+  } catch (err) {
+    failure = err;
+    book.complain('8 settles', `the day ended with ${messageOf(err).slice(0, 600)}`);
+  } finally {
+    await Promise.all(stations.map((s) => s.stop()));
+    await Promise.all(providers.map((p) => p.close()));
+    people.close();
+    rmSync(folder, { recursive: true, force: true });
+  }
+  const red = book.complaints.length > 0;
+  return {
+    seed,
+    complaints: book.complaints,
+    log: [`${kind} network, ${stations.map((one) => one.name).join(', ')}`, ...book.log],
+    told: red
+      ? `${failure instanceof Error ? `${failure.stack}\n` : ''}${stations.map((s) => s.said.slice(-15).join('')).join('\n')}\n${providers.map((p) => p.told(40)).join('\n')}`
+      : '',
+    deals: book.deals.length,
+    moved: usdc.movements().length,
+    calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
+    starts: stations.reduce((sum, s) => sum + s.starts, 0),
+    ms: Date.now() - began,
+  };
+}
+
+/** Time goes on until nothing is under way any more. It may take the service as long as it says it does, and not for ever. */
+async function settles(book: Book, { parts, rounds }: { parts: readonly Part[]; rounds: () => Promise<boolean> }): Promise<void> {
+  const { world } = book;
+  let left: string[] = [];
+  for (let end = Date.now() + 15_000; Date.now() < end;) {
+    await world.blocks(16);
+    await rounds();
+    left = (await Promise.all(parts.map((part) => part.unsettled()))).flat();
+    if (left.some((what) => !what.includes(' is planned'))) {
+      await sleep(100);
+      continue;
+    }
+    const next = book.nextTime();
+    if (next === null && left.length === 0) return;
+    if (next !== null) await world.jump(next - world.seconds + 5);
+    end = Date.now() + 15_000;
+  }
+  book.complain('8 settles', `after 15 quiet seconds: ${left.slice(0, 6).join(' | ')}`);
+}

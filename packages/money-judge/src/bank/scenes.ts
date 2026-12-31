@@ -1,0 +1,134 @@
+import type { Look } from './look.js';
+import type { Card, Dated, Somebody, Visit } from './people.js';
+import type { Story } from './story.js';
+
+export interface Stage {
+  readonly story: Story;
+  readonly look: Look;
+  /** The day of a bill is here, and nobody has asked for it yet. */
+  readonly dayComes: (bill: Dated) => Promise<void>;
+}
+type Scene = (stage: Stage) => Promise<void>;
+const sure = <T>(one: T | undefined): T => {
+  if (one === undefined) throw new Error('a scene needs what isn’t there');
+  return one;
+};
+
+/** Three people with a hundred dollars and a card each. After every step the judge looks, as on any other day. */
+class Play {
+  readonly ada: Somebody;
+  readonly ben: Somebody;
+  constructor(private readonly stage: Stage) {
+    const [ada, ben] = stage.story.people;
+    [this.ada, this.ben] = [sure(ada), sure(ben)];
+  }
+  readonly cardOf = (who: Somebody): Card => sure(who.cards[0]);
+  async step(does: () => Promise<unknown>, looks = true): Promise<void> {
+    this.stage.story.step++;
+    await does();
+    if (looks) await this.stage.look.all();
+  }
+  async buys(who: Somebody, cents: bigint): Promise<Visit> {
+    await this.step(() => this.stage.story.asks(this.cardOf(who), cents, null));
+    return sure(this.stage.story.visits.at(-1));
+  }
+  /** The power goes, and the bank is there again. Nobody has given it anybody's money back yet. */
+  async power(): Promise<void> {
+    const { story } = this.stage;
+    story.at.bank.kill();
+    story.say('(the bank loses its power)');
+    await story.starts();
+  }
+  /** Every place where a line can break while the bank writes this down, one after the other. */
+  async cutAnywhere(does: (when: string) => Promise<{ first: () => Promise<unknown>; again: () => Promise<unknown> }>): Promise<void> {
+    const { story } = this.stage;
+    for (const nth of [1, 2, 3])
+      for (const side of ['before', 'after'] as const) {
+        const { first, again } = await does(`${nth} ${side}`);
+        await this.step(async () => {
+          story.plans({ at: 'commit', nth, side, what: 'line' });
+          await first();
+          story.at.bank.plan(null);
+          await story.keeps();
+          await this.power();
+          await story.keeps();
+          await again();
+        });
+      }
+  }
+}
+
+/**
+ * What once went wrong, one after the other and without any dice. Each has to be caught on the bank that had the fault, before a green day of the judge
+ * says anything about a later one.
+ */
+export const SCENES: Readonly<Record<string, Scene>> = {
+  'a shop takes the rest after the bank started anew': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    const visit = await play.buys(play.ada, 2_000n);
+    await play.step(() => story.keeps());
+    await play.step(() => story.follows(visit, 'cleared', { cents: 500n, last: false }));
+    await play.step(async () => (await play.power(), await story.keeps()));
+    await play.step(() => story.follows(visit, 'cleared', { cents: 1_500n, last: true }));
+  },
+  'money comes back while a line breaks': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    await play.cutAnywhere(async () => {
+      const visit = await play.buys(play.ada, 1_000n);
+      await play.step(() => story.follows(visit, 'cleared', { cents: 1_000n, last: true }));
+      await play.step(() => story.keeps());
+      return {
+        first: () => story.follows(visit, 'refund', { cents: 1_000n }),
+        again: () => story.sends(visit, visit.open ?? visit.sent.at(-1) ?? null),
+      };
+    });
+  },
+  'what was paid at a till stays paid': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    await play.step(() => story.opensTill(play.ben, 4_000n));
+    await play.step(() => story.keeps());
+    await play.step(() => story.paysTill(sure(story.tills[0]), play.cardOf(play.ada)));
+    await play.step(async () => (await play.power(), await story.keeps()));
+  },
+  'an account that its owner shut': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    for (const freezes of [true, false]) {
+      await play.step(() => story.opensTill(play.ben, 500n));
+      await play.step(async () => story.shuts(play.ada, freezes));
+      await play.buys(play.ada, 700n);
+      await play.step(() => story.paysTill(sure(story.tills.at(-1)), play.cardOf(play.ada)));
+      await play.step(() => story.issues(play.ada));
+      await play.step(() => story.spends(play.ada, 300n));
+      await play.step(async () => story.shuts(play.ada, freezes));
+    }
+  },
+  'a tip that the shop sends back': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    const visit = await play.buys(play.ada, 2_000n);
+    await play.step(() => story.follows(visit, 'cleared', { cents: 2_200n, last: true }));
+    await play.step(() => story.follows(visit, 'refund', { cents: 200n }));
+  },
+  'somebody looks before their money is back': async (stage) => {
+    const { story, look } = stage;
+    const play = new Play(stage);
+    await play.step(() => play.power(), false);
+    await play.step(() => look.early(play.ada), false);
+    await play.step(() => story.keeps());
+  },
+  'a rent goes while a line breaks': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    await play.cutAnywhere(async () => {
+      await play.step(() => story.bills(play.ada, 1_000n));
+      const bill = sure(play.ada.bills.at(-1));
+      await play.step(() => story.keeps());
+      await stage.dayComes(bill);
+      return { first: () => story.tellsBill(bill, 'reserve'), again: () => story.tellsBill(bill, 'reserve') };
+    });
+  },
+};
