@@ -26,6 +26,17 @@ fn unavailable() -> Refusal {
         "The test bank couldn’t confirm this. Check the original transfer before trying again.",
     )
 }
+fn short_of_money(free: service_kit::money::Amount) -> Refusal {
+    let cents = free.scaled() / orders::CENT;
+    refuse(
+        "bank.partner_insufficient_funds",
+        format!(
+            "You have ${}.{:02} free. Nothing was sent.",
+            cents / 100,
+            cents % 100
+        ),
+    )
+}
 fn invalid() -> Refusal {
     refuse(
         "bank.validation_failed",
@@ -177,6 +188,13 @@ impl Bank {
                 Json::str(service_kit::money::format_amount(bank.day_room(user, now)?)),
             ),
         ]);
+        let free = bank.free_now(&crate::partner::AccountRef::main(user, "USDC"), now)?;
+        let missing = i128::from(cents) - free.scaled() / orders::CENT;
+        if missing > 0
+            && let Json::Object(fields) = &mut preview
+        {
+            fields.push(("missing".to_owned(), Json::str(missing.to_string())));
+        }
         if let Some(at) = wait
             && let Json::Object(fields) = &mut preview
         {
@@ -321,6 +339,16 @@ impl Bank {
             if (now - 300000..=now + 366 * DAY).contains(&first) && (!named || first > now) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source,bill_label) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9,NULLIF($10,'')) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&label]).map_err(|e|pg(&e))?;
                 if created == 1 {
+                    // Do this only for a new instruction. Replaying an accepted
+                    // payment must still return its receipt after the debit.
+                    if source == "new" && first <= now {
+                        let bank = d.t.custody.bank_for(user).ok_or_else(unavailable)?;
+                        let free = bank
+                            .free_now(&crate::partner::AccountRef::main(user, "USDC"), d.now())?;
+                        if free < amount {
+                            return Err(short_of_money(free));
+                        }
+                    }
                     if named {
                         let scope = format!("dated-bill:{user}:{first}");
                         tx.execute("SELECT pg_advisory_xact_lock(hashtext($1))", &[&scope])
