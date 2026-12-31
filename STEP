@@ -1,5 +1,12 @@
-await page.reload(); await t.draws(40); await t.go('/money'); await t.draws(100); await page.waitForTimeout(10000); await t.draws(30);
-print('wallet after:', (await page.getByRole('button',{name:/^Dollars \$/}).allInnerTexts()).join(' | ').replace(/\n/g,' '));
-await page.getByRole('button',{name:/^Get paid/}).first().click(); await t.draws(100); await page.waitForTimeout(3000);
-print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/https?:\/\/\S{20,}|0x[0-9a-fA-F…\.]{4,}/g,'…').slice(150,1100));
-await t.snap('getpaid-after');
+await page.getByRole('button',{name:/^Weekly calls/}).click(); await t.draws(60);
+await page.getByRole('button',{name:'Make the link'}).click(); await t.draws(80); await page.waitForTimeout(8000);
+const href = await page.getByRole('link',{name:'See what they see'}).getAttribute('href');
+const c = await page.context().browser().newContext({viewport:{width:1440,height:900}}); const q = await c.newPage(); globalThis.buyer = q; globalThis.payUrl = new URL(href, page.url()).href;
+await q.goto(globalThis.payUrl); await q.waitForTimeout(10000);
+await q.getByRole('button',{name:'Pay from an exchange'}).dispatchEvent('click'); await q.waitForTimeout(3000);
+await q.locator('input:visible').fill('Sam Test');
+await q.getByRole('button',{name:'Show me the address'}).dispatchEvent('click'); await q.waitForTimeout(8000);
+print((await q.locator('body').innerText()).replace(/\n/g,' ').replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…').slice(0,1400));
+print(JSON.stringify(await q.locator('button:visible').allInnerTexts()));
+await page.reload(); await t.draws(100); await page.waitForTimeout(5000);
+print('SELLER:', (await page.locator('body').innerText()).replace(/\n/g,' ').replace(/https?:\/\/\S{20,}|0x[0-9a-fA-F…\.]{4,}/g,'…').slice(100,900));
