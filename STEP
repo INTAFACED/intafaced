@@ -1,1 +1,15 @@
-return await page.evaluate(()=>document.body.innerText.slice(0,3000));
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Savings/ }).click(); await page.waitForTimeout(3000);
+const out=[];
+out.push('BEFORE ON:\n'+(await page.evaluate(()=>document.body.innerText.slice(0,900))));
+await t.snap('savings-before-on');
+await page.getByRole('button', { name: 'Switch on' }).click();
+await page.waitForTimeout(700);
+await page.getByRole('tab', { name: 'Money' }).click();
+const t0=Date.now(); let last='';
+while(Date.now()-t0<12000){
+  const s=await page.evaluate(()=>{const b=document.body.innerText; const i=b.indexOf('Everything you have'); const j=b.indexOf('\nSavings\n'); return b.slice(i,i+120).replace(/\n/g,' | ')+' || '+b.slice(j,j+80).replace(/\n/g,' | ')});
+  if(s!==last){out.push((Date.now()-t0)+'ms '+s); last=s; if(out.length<5) await t.snap('money-just-on-'+out.length);}
+  await page.waitForTimeout(150);
+}
+return out.join('\n');
