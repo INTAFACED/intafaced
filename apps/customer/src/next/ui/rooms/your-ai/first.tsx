@@ -1,0 +1,57 @@
+/** Before anything is connected: one thing they could ask for, the rule it would write down, and the days that rule would be tested on, with their real prices. It says nothing of a result, because nobody tested it. */
+import { useState, type JSX } from 'react';
+import type { TestIdea } from '../../../plug/rooms/ai.ts';
+import { Copy } from '../../you/kept/copy.tsx';
+import { Chips } from '../family.tsx';
+import { Days, Rule } from './idea.tsx';
+
+const DAY = 86_400_000;
+const COINS = [
+  ['BTC', 'BTC'],
+  ['ETH', 'ETH'],
+  ['SOL', 'SOL'],
+] as const;
+type Coin = (typeof COINS)[number][0];
+export const exampleOf = (market: Coin): TestIdea => ({
+  tool: 'test',
+  rule: 'sma_cross',
+  market,
+  interval: '1h',
+  fast: 10,
+  slow: 50,
+  days: 90,
+  money: '500',
+  order: '50',
+  stopPercent: '2',
+});
+/** The same rule as a sentence, so that what they copy and what they see are one thing. */
+export const askOf = (idea: TestIdea): string =>
+  `Would it have paid, after costs, to buy ${idea.market} when its ${idea.fast}-hour average crosses above the ${idea.slow}-hour one, and to sell when it crosses back or ${idea.stopPercent}% below? Test it with $${idea.money} and $${idea.order} a trade.`;
+
+export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
+  const [coin, look] = useState<Coin>('BTC'),
+    [until] = useState(() => Math.floor(Date.now() / DAY) * DAY),
+    idea = exampleOf(coin),
+    words = askOf(idea);
+  return (
+    <div className="ai-example">
+      <Chips of={COINS} on={coin} set={look} label="The coin it is about" />
+      <div className="ai-tell">
+        <ul>
+          <li>
+            <q>{words}</q>
+            {/* Their assistant runs on a computer. */}
+            {phone ? null : (
+              <Copy key={words} of={words}>
+                Copy
+              </Copy>
+            )}
+          </li>
+        </ul>
+      </div>
+      <Rule idea={idea} />
+      <Days idea={idea} until={until} />
+      <p className="rk-note">One example. Whether it would have paid is what the Lab finds out, after every cost.</p>
+    </div>
+  );
+}
