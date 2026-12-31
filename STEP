@@ -1,7 +1,8 @@
-const c=page.getByRole('button',{name:'Change it'}); const en=await c.isEnabled(); if(en) await c.click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/^Open it( again)?$/}).last().click().catch(async()=>{await page.getByRole('button',{name:'Open it',exact:true}).click()});
+await page.waitForTimeout(5000); await t.snap('opened');
 const s=await page.evaluate(()=>document.body.innerText);
-await t.snap('frozen-after-change-press');
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Open it again/}).first().click(); await page.waitForTimeout(3000); await t.snap('open-again-ask');
-const o=await page.evaluate(()=>document.body.innerText);
-return 'change enabled='+en+'\n'+s.slice(s.indexOf('In savings'),s.indexOf('In savings')+700)+'\n===\n'+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(-700);
+await t.go('/money'); await page.waitForTimeout(3000);
+const r=await t.out(800); await page.waitForTimeout(45000);
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('thawed-money');
+const m=await page.evaluate(()=>document.body.innerText);
+return s.slice(0,500)+'\n===\n'+m.slice(m.indexOf('Everything'),m.indexOf('Everything')+300);
