@@ -1,0 +1,5 @@
+const o = new URL(page.url()).origin; globalThis.o = o; globalThis.codes = [];
+globalThis.make = async (n) => { for (let i = 0; i < n; i++) { await t.go('/my/get-paid'); const box = page.getByLabel('What you sell, and for how much'); await box.waitFor(); await box.fill('Tip ' + 'abcdefghij'[globalThis.codes.length % 10] + 'klmnop'[Math.floor(globalThis.codes.length / 10)] + ' $1'); await kit.wait(250);
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); const a = page.getByRole('link', { name: 'See what they see' }); await a.waitFor(); globalThis.codes.push((await a.getAttribute('href')).split('/').pop()); } };
+await globalThis.make(35);
+const b = await kit.another(); globalThis.b = b; globalThis.p = b.page; print(await b.out(100)); print(globalThis.codes.length);
