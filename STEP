@@ -1,13 +1,24 @@
-const p = await home('phone'); const P = p.page; await P.bringToFront(); await p.go('/money'); await P.waitForTimeout(3000);
-await P.getByRole('button',{name:/^Get paid/}).first().click(); await P.waitForTimeout(4000);
-await P.getByRole('button',{name:/Example group[\s\S]*member/}).last().click(); await P.waitForTimeout(3000);
-let x = await P.locator('body').innerText(); print('OFFER:', x.slice(x.indexOf('Members'), x.indexOf('Members')+300));
-await P.getByRole('button',{name:'Bring them'}).click(); await P.waitForTimeout(2000);
-await P.getByRole('textbox',{name:/One a line/}).fill('@guest_three 2027-03-05'); await P.waitForTimeout(800);
-await P.getByRole('button',{name:/^Bring 1/}).click(); await P.waitForTimeout(6000);
-await p.snap('brought');
-x = await P.locator('body').innerText(); print('AFTER:', x.slice(x.indexOf('Members'), x.indexOf('Members')+400));
-await P.getByRole('button',{name:'Not them?'}).first().scrollIntoViewIfNeeded(); await P.getByRole('button',{name:'Not them?'}).first().click(); await P.waitForTimeout(3000);
-await p.snap('not-them');
-x = await P.locator('body').innerText(); print('NOT THEM:', x.slice(x.indexOf('Members'), x.indexOf('Members')+600));
-print('BUTTONS', await P.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).filter(s=>!/\+\$/.test(s)).join(' | ').slice(0,500)));
+const p = await home('phone'); const P = p.page; await P.bringToFront();
+if (!(await P.getByRole('button',{name:'New link'}).count())) { await P.getByRole('button',{name:'Not them?'}).first().click(); await P.waitForTimeout(1000); }
+await P.getByRole('button',{name:'New link'}).click(); await P.waitForTimeout(8000);
+let x = await P.locator('body').innerText(); print('AFTER NEW LINK:', x.slice(x.indexOf('Members'), x.indexOf('Members')+300));
+await p.snap('new-link');
+for (const q of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(q.url())) { const y=await q.locator('body').innerText(); if (y.includes('14 Feb 2027')) { await q.bringToFront(); await q.waitForTimeout(6000); const z = await q.locator('body').innerText(); print('OLD MEMBER PAGE:', z.slice(z.indexOf('Network fee'), z.indexOf('Network fee')+300).replace(/\n+/g,' / ')); } } }
+await P.bringToFront();
+await P.getByRole('button',{name:'← Back'}).click(); await P.waitForTimeout(4000);
+await P.getByRole('button',{name:/Take a payment/}).click(); await P.waitForTimeout(3000);
+await P.getByRole('textbox',{name:'Amount in dollars'}).fill('3.10'); await P.getByRole('textbox',{name:'What for?'}).fill('Tea'); await P.waitForTimeout(800);
+await P.getByRole('button',{name:/Show code/}).click(); await P.waitForTimeout(6000);
+await p.snap('till-code');
+await p.ctx.grantPermissions(['clipboard-read','clipboard-write']);
+await P.getByRole('button',{name:/Copy link/}).first().click(); await P.waitForTimeout(800);
+const u = new URL(await P.evaluate(()=>navigator.clipboard.readText()));
+const ctx = await t.browser.newContext({viewport:{width:1440,height:900}, ignoreHTTPSErrors:true, reducedMotion:'reduce'});
+const m = await ctx.newPage();
+await m.goto(new URL(P.url()).origin + u.pathname + u.search); await m.bringToFront(); await m.waitForTimeout(8000);
+await m.getByRole('button',{name:/Use a wallet made here/}).click({force:true}); await m.waitForTimeout(10000);
+await m.getByRole('button',{name:'Pay $3.10'}).last().click({force:true}); await m.waitForTimeout(25000);
+print('LAPTOP BUYER:', (await m.locator('body').innerText()).slice(0,600).replace(/\n+/g,' / '));
+await P.bringToFront(); await P.waitForTimeout(45000);
+x = await P.locator('body').innerText(); print('PHONE TILL:', x.slice(0,500).replace(/\n+/g,' / '));
+print('BUTTONS', await P.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,300)));
