@@ -1,1 +1,5 @@
-print('T',Object.keys(t).join(' '),'KIT',Object.keys(kit).join(' '),'HERE',Object.keys(kit.here??{}).join(' '), 'USERTYPE', typeof user)
+const who=t.user??{};print('TYPE',typeof t.user,typeof who==='object'?Object.keys(who).join(' '):'');
+const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
+await page.goto('/my/limits');await page.waitForTimeout(4000);print('DAY',(await txt(page)).slice(70,180));
+const c=page.getByRole('button',{name:/^\$100 a day/});if(await c.count()===0){await page.getByRole('button',{name:'$100',exact:true}).click();await page.waitForTimeout(1500);}
+print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300));
