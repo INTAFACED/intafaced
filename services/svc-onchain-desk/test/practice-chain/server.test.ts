@@ -1,12 +1,12 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { appendFileSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { freePort } from '@intafaced/feature-test-kit';
 import { size, toHex } from 'viem';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { chainClient, localAccount, USDC, WETH } from '../support/local-chain.js';
 import { FEED_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
 
@@ -75,8 +75,8 @@ beforeAll(async () => {
   folder = mkdtempSync(join(tmpdir(), 'onchain-practice-'));
   ports = [await freePort(), await freePort()];
 });
-afterAll(async () => {
-  await end();
+afterEach(() => end({ cut: true }));
+afterAll(() => {
   rmSync(folder, { recursive: true, force: true });
 });
 
@@ -117,6 +117,10 @@ it('still knows after a cut what stood at the final block, and what was done bef
   const { blockNumber: done } = await client.waitForTransactionReceipt({ hash });
   const was = await atFinal();
   expect(was.balance).toBe(before);
+  // What somebody did is written down with its block. Thousands of times faster than in life, a cut in that moment would take minutes along.
+  await expect
+    .poll(() => (JSON.parse(readFileSync(join(folder, 'kept'), 'utf8')) as { block: number }).block, { timeout: 60_000 })
+    .toBeGreaterThanOrEqual(Number(done));
   // The last thing it wrote down may be cut off in the middle.
   await end({ cut: true });
   appendFileSync(join(folder, 'kept.past'), '{"block":"0x');

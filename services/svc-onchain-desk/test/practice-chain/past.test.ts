@@ -17,7 +17,7 @@ const has = (balance: Hex, more: Partial<Account> = {}): Account => ({ nonce: 0,
 const block = (n: number): Hex => toHex(n, { size: 32 });
 /** The balance that each of its blocks gives somebody, as Anvil would read it. */
 async function told(past: Past, who: Address): Promise<[Hex, Hex | undefined][]> {
-  const all = JSON.parse(gunzipSync(Buffer.from(await past.packed({}), 'hex')).toString('utf8')) as {
+  const all = JSON.parse(gunzipSync(Buffer.from(await past.packed({ accounts: {} }), 'hex')).toString('utf8')) as {
     historical_states: [Hex, { accounts: Record<Address, { balance: Hex } | undefined> }][];
   };
   return all.historical_states.map(([hash, { accounts }]) => [hash, accounts[who]?.balance]);
