@@ -1,16 +1,4 @@
-try{
-const status=JSON.parse(await globalThis.call('status')); if(!status.ok || status.job?.proposals?.length)return 'has a proposal already';
-const idea=JSON.parse(await globalThis.call('test',{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'500',order:'50',stopPercent:'2'}));
-if(!idea.ok)return 'No test: '+idea.reason;
-t.until=new Date(Date.now()+18*60000).toISOString();
-const run=JSON.parse(await globalThis.call('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'25',ordersPerMinute:4,until:t.until}));
-print('run proposal',run.ok,run.reason,t.until);
-const test=page.getByRole('button',{name:/^Test the first/});
-const watch=async res=>{if(res.url().includes('/api/lab/v1/tests/')&&res.status()===200){const j=await res.json();if(j.state==='done')t.trial={network:j.data?.network,from:j.from,to:j.to,trades:j.trades?.length,total:j.money?.end}}};
-page.on('response',watch);
-await test.click({timeout:25000});
-await page.locator('.ai-answer').first().waitFor({timeout:50000});await page.waitForTimeout(3000);page.off('response',watch);
-print('test',t.trial,(await page.locator('.ai-answer').innerText()).slice(0,200),(await page.locator('.ai-side').innerText()).slice(0,260));await t.snap('01-trial');
-const share=page.getByRole('button',{name:'Show it these figures',exact:true});if(await share.isVisible()){await share.click();await page.waitForTimeout(4000);}
-print('choices',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,300));
-}catch(e){print('stopped',e.name,(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,200))}
+const actions=await page.locator('.ai button').allTextContents();
+const words=await page.locator('.ai-main').first().innerText({timeout:6000}).catch(()=>'');
+print('page',actions.slice(0,8),words.slice(0,330),t.trial?.trades);
+if(!await page.locator('.ai-words').count())await t.snap('01-test-status');
