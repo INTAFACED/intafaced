@@ -39,6 +39,11 @@ export async function identity(): Promise<Identity> {
       }
       case 'self-freeze':
         return yes({ userId: who, frozen: frozen.has(who), since: frozen.has(who) ? since : null });
+      case 'account-pause': {
+        const last = times.get(who)?.at(-1);
+        const changedAt = last ? new Date(last.until ?? last.since).toISOString() : null;
+        return yes({ userId: who, now: frozen.has(who) || locked.has(who), changedAt });
+      }
       case 'bank-freezes': {
         const intervals = (times.get(who) ?? []).map((one) => ({
           sinceMs: String(one.since),
@@ -62,10 +67,39 @@ export const ledger = (): Promise<Door> =>
   door(async ({ path }) => (path.startsWith('/trpc/balances') ? { status: 200, text: '[]' } : yes({ postingEnabled: true })));
 
 export const TOKEN = '0x000000000000000000000000000000000000d011';
+const TRANSFER = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
 const CALL = z.object({ id: z.unknown(), method: z.string(), params: z.array(z.unknown()).default([]) });
 const word = (n: bigint): string => `0x${n.toString(16).padStart(64, '0')}`;
-/** A test network on which nobody ever pays anything. The beta's own loop writes the balances of filled accounts into it. */
-export function network(): Promise<Door> {
+const BLOCK_MS = 250;
+const hexOf = (n: number | bigint): string => `0x${n.toString(16)}`;
+export interface PretendNetwork extends Door {
+  /** So many cents arrive at an address, in the next block. */
+  sends(to: string, cents: bigint): { readonly tx: string };
+  /** Where the test bank waits for the money of this person: `bank.pay-in` says how it is made. */
+  placeOf(user: string): string;
+}
+/** A test network with a block every quarter of a second. The beta's own loop writes the balances of filled accounts into it. */
+export async function network(listens: { isHeard(): boolean }): Promise<PretendNetwork> {
+  const began = Date.now();
+  const head = (): number => 1 + Math.floor((Date.now() - began) / BLOCK_MS);
+  const sent: { readonly tx: string; readonly to: string; readonly units: bigint; readonly block: number }[] = [];
+  const topic = (address: string): string => `0x${address.slice(2).padStart(64, '0')}`;
+  const logs = (asked: unknown): unknown => {
+    const [from, to] = [Number(at(asked, 'fromBlock')), Math.min(Number(at(asked, 'toBlock')), head())];
+    const topics = at(asked, 'topics');
+    const whom: unknown = Array.isArray(topics) ? topics[2] : null;
+    return sent
+      .filter((one) => one.block >= from && one.block <= to && Array.isArray(whom) && whom.includes(topic(one.to)))
+      .map((one) => ({
+        address: TOKEN,
+        topics: [TRANSFER, topic('0x000000000000000000000000000000000000ec5a'), topic(one.to)],
+        data: word(one.units),
+        blockNumber: hexOf(one.block),
+        transactionHash: one.tx,
+        logIndex: '0x0',
+        removed: false,
+      }));
+  };
   const [gas, holds, slots] = [new Map<string, string>(), new Map<string, bigint>(), new Map<string, string>()];
   const says = (method: string, [first, second, third]: readonly unknown[]): unknown => {
     const one = String(first).toLowerCase();
@@ -73,9 +107,13 @@ export function network(): Promise<Door> {
       case 'web3_clientVersion':
         return 'anvil/0.2.0';
       case 'eth_blockNumber':
-        return '0x1';
+        return hexOf(head());
       case 'eth_getLogs':
-        return [];
+        return logs(first);
+      case 'eth_getTransactionReceipt': {
+        const found = sent.find(({ tx, block }) => tx === one && block <= head());
+        return found === undefined ? null : { transactionHash: found.tx, blockNumber: hexOf(found.block), status: '0x1' };
+      }
       case 'eth_getCode':
         return '0x6001';
       case 'eth_getBalance':
@@ -101,8 +139,20 @@ export function network(): Promise<Door> {
         return null;
     }
   };
-  return door(async ({ body }) => {
+  const opened = await door(async ({ body }) => {
     const { id, method, params } = CALL.parse(parsed(body));
-    return yes({ jsonrpc: '2.0', id, result: says(method, params) });
+    const result = says(method, params);
+    // Only what the bank asks about money that arrives. The beta's own loop writes here too, and that isn't what is judged.
+    if (['eth_blockNumber', 'eth_getLogs', 'eth_getTransactionReceipt'].includes(method) && !listens.isHeard()) return null;
+    return yes({ jsonrpc: '2.0', id, result });
   });
+  return {
+    ...opened,
+    placeOf: (user) => `0x${createHash('sha256').update(`INTAFACED TEST partner pay-in:${user}`).digest('hex').slice(24)}`,
+    sends: (to, cents) => {
+      const tx = `0x${createHash('sha256').update(`${to} ${sent.length} ${began}`).digest('hex')}`;
+      sent.push({ tx, to, units: cents * 10_000n, block: head() + 1 });
+      return { tx };
+    },
+  };
 }

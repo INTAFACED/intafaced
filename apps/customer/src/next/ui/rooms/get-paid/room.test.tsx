@@ -291,10 +291,15 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   close();
 });
 // Catches: a made-up link offered to be sent out while there is a real one, or a link that takes nobody any more.
-it('shows the newest link that takes somebody, ready to be scanned and copied', () => {
+it('shows the newest link that takes somebody, ready to be scanned and copied, and never one client’s invoice', () => {
   const one = (code: string, title: string, state: Offer['state']) =>
     partial<Offer>({ id: code, code, title, state, amount: '50', kind: 'member', every: 'month', group: null });
-  const offers = [one('ended', 'Old calls', 'ended'), one('example', EXAMPLE, 'open'), one('calls', 'Morning calls', 'open')];
+  const offers = [
+    { ...one('bill', 'Website for Ana', 'open'), kind: 'invoice' as const },
+    one('ended', 'Old calls', 'ended'),
+    one('example', EXAMPLE, 'open'),
+    one('calls', 'Morning calls', 'open'),
+  ];
   const { host, close } = draw('', 'maya', { offers });
   expect(host.querySelector('.gr-share')?.textContent).toContain('Morning calls');
   expect(host.querySelector('.gr-share')?.textContent).toContain('here.test/pay/calls');

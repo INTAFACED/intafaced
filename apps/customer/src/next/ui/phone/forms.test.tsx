@@ -19,7 +19,7 @@ import type {
   Who,
 } from '../../plug.ts';
 import type { Alert, Alerts, Asset, Done, Swap } from '../../plug/markets.ts';
-import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Way } from '../../plug/money.ts';
+import type { Gap, Money, MoneyPreview, MoneyReviewed, Move, Place, Way } from '../../plug/money.ts';
 import { add, cmp, sub } from '../../base/dec.ts';
 import { HouseIs, useStepOf, type House } from '../columns/kit.tsx';
 import { SEEN } from '../columns/meant.ts';
@@ -257,6 +257,8 @@ test('the phone send form says each warning once', () => {
         preview: () => preview,
       }),
       holdings: live([]),
+      positions: live([]),
+      account: live(partial<Account>({})),
       markets: live([]),
     }),
     box = document.body.appendChild(document.createElement('div')),
@@ -291,12 +293,15 @@ test('the phone reviews the selected route with an amount from that source only'
     partial<Way>({ from: 'wallet', to: 'trading', most: '110.05' }),
     partial<Way>({ from: 'wallet', to: 'spending', most: '110.05' }),
   ];
+  const why = 'Your waiting ETH order can open a trade, so up to $303.30 stays behind it.',
+    places = [partial<Place>({ where: 'trading', because: [{ what: 'order', market: null, words: why }] })];
   const preview = vi.fn(() => partial<MoneyPreview>({ problems: [], fee: null, way: null }));
   const plug = partial<Plug>({
-    money: partial<NonNullable<Plug['money']>>({ ways: live(ways), preview }),
+    money: partial<NonNullable<Plug['money']>>({ ways: live(ways), places: live(places), preview }),
     account: live(partial<Account>({})),
     markets: live([]),
     holdings: live([]),
+    positions: live([]),
   });
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
@@ -321,11 +326,14 @@ test('the phone reviews the selected route with an amount from that source only'
       // phone.css makes these other, stacked pairs display as blocks even inside a flex row.
       expect(row.matches('.two:not(.fct, .y-row)')).toBe(false);
     }
+    // Catches: a sum that may leave, with no word on why it isn't all of it, and that word beside another place's sum.
+    expect(box.textContent).toContain(why);
     press(box, '50%');
     expect(preview).toHaveBeenLastCalledWith({ do: 'move', asset: 'USDC', from: 'trading', to: 'wallet', amount: '21' });
     press(from, 'Wallet');
     expect(button(from, 'Wallet').getAttribute('aria-pressed')).toBe('true');
     expect(button(to, 'Trading').getAttribute('aria-pressed')).toBe('true');
+    expect(box.textContent).not.toContain(why);
     press(box, 'Review');
     expect(open).not.toHaveBeenCalled();
     press(to, 'Spending');
@@ -374,6 +382,7 @@ test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in 
       who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings,
+      positions: live([]),
     }),
     box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box);
@@ -1101,5 +1110,7 @@ test('Worth keeps the first input even when the previous controlled value is res
 test('Spread over time keeps the distance of the sheet from its edges, and has its style before the tick', () => {
   const read = (file: string) => readFileSync(`src/next/${file}`, 'utf8').replace(/\s+/g, ' ');
   expect(read('ui/phone/phone.css')).toMatch(/\.ph \.spreadField \{ padding: \S+ var\(--pad\); \}/);
+  // The order on its way, on Home and on the coin's page.
+  expect(read('ui/phone/phone.css')).toContain('.ph .spreadRows > .spreadLine { padding-inline: var(--pad); }');
   expect(read('ui/columns/spread.tsx')).toContain("import '../../base/spread-field.css';");
 });
