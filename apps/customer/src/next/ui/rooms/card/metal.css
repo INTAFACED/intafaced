@@ -35,18 +35,10 @@
 /* Until the engraving is here: the same brushed steel, and our own mark cut into it. */
 .cm:not(.cut) .cm-plate {
   background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.022) 0 1px, transparent 1px 3px, rgba(0, 0, 0, 0.16) 3px 4px),
-    linear-gradient(104deg, #35383a, #2a2d2f 34%, #101213 58%, #1d1f21 82%, #27292b);
-}
-.cm.tiger:not(.cut) .cm-plate {
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.03) 0 1px, transparent 1px 3px, rgba(0, 0, 0, 0.12) 3px 4px),
-    linear-gradient(104deg, #6d7071, #595c5d 34%, #37393a 58%, #4b4e4f 82%, #5c5f60);
-}
-.cm.wolf:not(.cut) .cm-plate {
-  background:
-    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.04) 0 1px, transparent 1px 3px, rgba(0, 0, 0, 0.1) 3px 4px),
-    linear-gradient(104deg, #8b8f91, #787c7e 34%, #505456 58%, #696d6f 82%, #7c8082);
+    repeating-linear-gradient(0.4deg, rgba(255, 255, 255, 0.014) 0 0.5px, transparent 0.5px 1.7px),
+    repeating-linear-gradient(-0.3deg, rgba(0, 0, 0, 0.1) 0 0.6px, transparent 0.6px 2.9px),
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.012) 0 7px, transparent 7px 19px, rgba(0, 0, 0, 0.05) 19px 31px),
+    linear-gradient(104deg, #2b2e30, #212425 34%, #0c0e0f 58%, #181a1c 82%, #212426);
 }
 .cm-mark {
   position: absolute;
@@ -55,8 +47,9 @@
   display: flex;
   align-items: center;
   gap: 2.4cqw;
-  color: rgba(0, 0, 0, 0.5);
-  filter: drop-shadow(0 0.6px 0 rgba(255, 255, 255, 0.2));
+  /* Cut in: a shade lighter than the steel, dark along its upper edge and lit along the lower one. */
+  color: #63696b;
+  filter: drop-shadow(0 -0.7px 0 rgba(0, 0, 0, 0.95)) drop-shadow(0 0.7px 0 rgba(255, 255, 255, 0.16));
   & svg {
     width: 9cqw;
   }
@@ -200,12 +193,6 @@
   box-shadow:
     inset 0 0 0 0.7px rgba(236, 243, 243, 0.2),
     0 3px 6px -2px #000;
-  &.tiger {
-    background: linear-gradient(104deg, #6d7071, #37393a 58%, #5c5f60);
-  }
-  &.wolf {
-    background: linear-gradient(104deg, #8b8f91, #505456 58%, #7c8082);
-  }
   & img {
     position: absolute;
     inset: -1%;

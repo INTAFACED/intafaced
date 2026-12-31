@@ -976,6 +976,31 @@ importers:
         specifier: ^4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
+  packages/savings-pool:
+    dependencies:
+      viem:
+        specifier: ^2.58.14
+        version: 2.58.14(typescript@7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646))(zod@4.6.7)
+    devDependencies:
+      '@types/node':
+        specifier: ^22.20.8
+        version: 22.20.8
+      prettier:
+        specifier: ^3.10.3
+        version: 3.10.3
+      rimraf:
+        specifier: ^6.1.5
+        version: 6.1.5
+      solc:
+        specifier: 0.8.28
+        version: 0.8.28
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2(patch_hash=da43b8b6ca1e066a85d16d9896eecd23daf672f6a64d0a9d86b075e57fdd5646)
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@22.20.8)(happy-dom@21.0.4)(vite@8.4.4(@types/node@22.20.8)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
   packages/service-kit:
     dependencies:
       '@intafaced/auth':
@@ -1220,6 +1245,9 @@ importers:
       '@intafaced/market-reader':
         specifier: workspace:*
         version: link:../market-reader
+      '@intafaced/spendable':
+        specifier: workspace:*
+        version: link:../spendable
       '@intafaced/venue-contracts':
         specifier: workspace:*
         version: link:../venue-contracts
@@ -1567,6 +1595,9 @@ importers:
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../../packages/money-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       fastify:
         specifier: ^5.12.10
         version: 5.12.10
@@ -1925,6 +1956,9 @@ importers:
       '@intafaced/feature-test-kit':
         specifier: workspace:*
         version: link:../../packages/feature-test-kit
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       '@types/node':
         specifier: ^22.20.8
         version: 22.20.8

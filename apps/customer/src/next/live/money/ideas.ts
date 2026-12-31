@@ -200,12 +200,16 @@ export function countsIdeas(part: AlonePart): AlonePart {
   return {
     ...part,
     async start(ask, step) {
-      const money = moves(`idea-in:${ask.id}`, { from: 'trading', to: 'ideas', amount: ask.money });
-      const end = await part.start(ask, (now) => {
-        if (now === 'move_money') money.leaves();
-        step(now);
+      let money: ReturnType<typeof moves> | null = null;
+      const end = await part.start(ask, (now, much) => {
+        if (now === 'move_money') {
+          // Some of it can lie in the account already, and only the rest leaves theirs.
+          money = moves(`idea-in:${ask.id}`, { from: 'trading', to: 'ideas', amount: much ?? ask.money });
+          money.leaves();
+        }
+        step(now, much);
       });
-      money.ends(end.is === 'trades');
+      (money as ReturnType<typeof moves> | null)?.ends(end.is === 'trades');
       return end;
     },
     async bringBack(id, closes) {

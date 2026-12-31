@@ -18,6 +18,7 @@ import {
   Purchases,
   Purposes,
   Refused,
+  Shut,
   Tells,
   Unread,
   Weeks,
@@ -35,14 +36,14 @@ const Head = ({ children, more }: { children: ReactNode; more?: ReactNode }): JS
 export function CardPhone(props: ScreenProps<CardPart>): JSX.Element {
   const { owner } = props.engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read);
-  return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in to get yours" />;
+  return user ? <Yours key={user} {...props} /> : <First engine={props.engine} press={props.door} words="Sign in" makes />;
 }
 const FEW = 6;
 function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
   const now = useCards(engine, at, to),
     [all, show] = useState(false),
     lost = lostOf(at, now),
-    making = at === 'new' || at.startsWith('new/') || !!lost,
+    making = now.makes !== false && (at === 'new' || at.startsWith('new/') || !!lost),
     form = useDraft(at, lost),
     bought = now.bought ?? [],
     shops = [...new Set(bought.filter(counts).map((x) => x.shop))];
@@ -50,13 +51,22 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
     return (
       <div className="cdp">
         <Pane className="cd-card" label="Your card">
-          <Plate engine={engine} metal="dragon" />
+          <Plate engine={engine} />
           <Unread lost={now.lost} />
         </Pane>
       </div>
     );
   if (!now.card)
-    return <First engine={engine} press={() => void now.first()} busy={now.busy === 'first'} bad={now.bad} words="Get this card" />;
+    return (
+      <First
+        engine={engine}
+        press={() => void now.first()}
+        busy={now.busy === 'first'}
+        bad={now.bad}
+        makes={now.makes}
+        words="Get this card"
+      />
+    );
   return (
     <div className="cdp">
       <Pane className="cd-card" label="Your card">
@@ -102,10 +112,12 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Head>Your cards</Head>
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
-          <Pane label="A card for one thing">
-            <Head>A card for one thing</Head>
-            <Purposes to={to} at={at} />
-          </Pane>
+          {now.makes === false ? null : (
+            <Pane label="A card for one thing">
+              <Head>A card for one thing</Head>
+              <Purposes to={to} at={at} />
+            </Pane>
+          )}
           {shops.length > 1 ? (
             <Pane label="Where it goes">
               <Head>Where it goes</Head>
@@ -121,22 +133,29 @@ function First({
   engine,
   press,
   words,
+  makes,
   busy = false,
   bad = null,
 }: {
   engine: CardPart;
   press(): void;
   words: string;
+  /** Null: not known yet. */
+  makes: boolean | null;
   busy?: boolean;
   bad?: string | null;
 }): JSX.Element {
   return (
     <div className="cdp">
       <Pane className="cd-card" label="Your card">
-        <Plate engine={engine} metal="dragon" name="Everyday" />
-        <button type="button" className="press" disabled={busy} onClick={press}>
-          {busy ? 'Making it yours' : words}
-        </button>
+        <Plate engine={engine} name="Everyday" />
+        {makes === false ? (
+          <Shut />
+        ) : (
+          <button type="button" className="press" disabled={busy || !makes} onClick={press}>
+            {busy ? 'Making it yours' : words}
+          </button>
+        )}
         {bad ? (
           <p className="rk-warn" role="alert">
             {bad}

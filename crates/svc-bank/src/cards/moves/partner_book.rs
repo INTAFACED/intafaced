@@ -191,7 +191,14 @@ impl Book<'_> {
         mode: String,
         want: Amount,
     ) -> Result<HoldReport, PartnerErr> {
-        let drawn = book.hold_from(&self.holds.funds(), user_id, asset_id, want, key)?;
+        let drawn = book.hold_from(
+            self.holds.terms,
+            &self.holds.funds(),
+            user_id,
+            asset_id,
+            want,
+            key,
+        )?;
         let h = Hold {
             partner_ref: hold_ref(key),
             user_id: user_id.to_owned(),

@@ -100,7 +100,14 @@ export async function completedPayday(
   venue: Pick<UserVenue, 'withdrawal'> & { venue: { id: string } },
   { userId, key }: { userId: string; key: string },
 ) {
-  if (!stored || stored.userId !== userId || stored.businessKey !== key || !stored.signature || venue.venue.id !== PRACTICE_VENUE_ID)
+  const retry = stored?.businessKey.startsWith(key + ':retry:') && /^[0-9]+$/.test(stored.businessKey.slice(key.length + 7));
+  if (
+    !stored ||
+    stored.userId !== userId ||
+    (stored.businessKey !== key && !retry) ||
+    !stored.signature ||
+    venue.venue.id !== PRACTICE_VENUE_ID
+  )
     return null;
   const { account, intent, nonce } = stored.prepared;
   if (
@@ -138,7 +145,7 @@ export function registerInternalRealised(
   app: FastifyInstance,
   deps: {
     realised: Omit<RealisedDeps, 'venue' | 'store'> & {
-      store: Pick<PreparedActionStore, 'ownerSignedAccounts' | 'find'>;
+      store: Pick<PreparedActionStore, 'ownerSignedAccounts' | 'find' | 'listByPrefix'>;
       venue: (() => Promise<RealisedVenue & Pick<UserVenue, 'withdrawal'>>) | null;
     };
     secret: string;
@@ -168,11 +175,28 @@ export function registerInternalRealised(
       const userId = (req.query.userId ?? '').trim();
       if (req.query.payday !== undefined) {
         const key = req.query.payday;
-        if (!USER_ID.test(userId) || typeof key !== 'string' || !/^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/.test(key))
+        if (
+          !USER_ID.test(userId) ||
+          typeof key !== 'string' ||
+          !/^pay-yourself:(?:rule:[0-9a-f-]{36}:[0-9]{1,16}|manual:[a-zA-Z0-9:._-]{1,133})$/.test(key)
+        )
           return reply.code(400).send({ error: 'Check the account and week.' });
         if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
         try {
-          const saved = await deps.realised.store.find(userId, key);
+          let saved = await deps.realised.store.find(userId, key);
+          if (
+            key.startsWith('pay-yourself:rule:') &&
+            saved &&
+            !saved.signature &&
+            saved.lastOutcome?.definite &&
+            !saved.lastOutcome.accepted
+          ) {
+            const attempts = await deps.realised.store.listByPrefix(userId, key + ':retry:');
+            const signed = attempts.filter(
+              (a) => a.signature && a.prepared.intent.kind === 'withdraw' && a.prepared.intent.withdrawalKey === key,
+            );
+            saved = signed.length === 1 ? (signed[0] ?? null) : null;
+          }
           const proof = await completedPayday(saved, await deps.realised.venue(), { userId, key });
           return { proof };
         } catch {
