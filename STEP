@@ -1,7 +1,13 @@
-const st=async(w)=>print(w, await page.evaluate(()=>{const a=document.activeElement;return {focusIn:a?.closest('[data-box]')?.dataset.box??null, el:(a?.tagName||'')+' '+(a?.getAttribute('aria-label')||a?.textContent||'').slice(0,30), ring:[...document.querySelectorAll('[data-here]')].map(x=>x.dataset.box), wide:[...document.querySelectorAll('[data-box]')].filter(b=>b.getBoundingClientRect().width>1100&&b.getBoundingClientRect().height>500).map(b=>b.dataset.box)}}));
-await page.keyboard.press('Escape'); await page.waitForTimeout(800); await st('escape');
-for(let i=0;i<40;i++){ await page.keyboard.press('Tab'); const f=await page.evaluate(()=>document.activeElement?.closest('[data-box]')?.dataset.box); if(f&&f.startsWith('scan'))break; }
-await page.waitForTimeout(400); await st('tab forward');
-await page.keyboard.press('Alt+Enter'); await page.waitForTimeout(900); await st('alt-enter'); await page.keyboard.press('Alt+Enter'); await page.waitForTimeout(900); await st('alt-enter again');
-await page.locator('[data-box=chart1] canvas').last().click(); await page.waitForTimeout(400); await st('click chart1');
-const size=page.locator('[data-box=ticket1] input').first(); await size.click(); await size.fill('777'); await page.keyboard.press('Alt+ArrowLeft'); await page.waitForTimeout(400); await st('typing + alt-left'); print('value', await size.inputValue(), page.url().slice(-40));
+const eth='.chart[data-market="ETH-PERP"]';
+const gap=async()=>page.evaluate(s=>{const tl=document.querySelector(s+' > .tools'),r=tl.getBoundingClientRect();for(let x=r.right-4;x>r.left;x-=3){const y=r.top+r.height/2,e=document.elementFromPoint(x,y);if(e===tl)return {x,y,tab:tl.tabIndex}}return null},eth);
+const where=()=>page.evaluate(()=>{const a=document.activeElement;return (a?.closest('.chart')?.dataset.market??a?.closest('[data-box]')?.dataset.box??'page')+' '+a?.tagName+' '+(a?.className||'')});
+const size=page.locator('[data-box=ticket1] input').first(); await size.click(); await size.fill('777');
+const g=await gap(); print('gap',g); await page.mouse.click(g.x,g.y); print('focus after toolbar press', await where());
+const ask=async(q,name)=>{await page.keyboard.press('Control+k'); await page.waitForTimeout(500); await page.keyboard.type(q); await page.waitForTimeout(900); print(q,'=>',(await page.locator('.summit dialog[open]').innerText()).replace(/\s+/g,' ').slice(0,260)); if(name)await t.snap(name);};
+await ask('alert 1800','eth-alert'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); print('after escape', await where());
+await ask('alert 1800 BTC-PERP'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); print('after escape', await where());
+await ask('macd'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+const studies=()=>page.evaluate(()=>[...document.querySelectorAll('.chart')].map(c=>c.dataset.market+':'+(/MACD/.test(c.innerText)?'MACD':'none')));
+print(await studies()); await t.snap('macd'); print('focus', await where());
+await page.keyboard.press('Alt+z'); await page.waitForTimeout(1200); print('after undo', await studies(), 'draft', await size.inputValue());
+await size.click(); await ask('alert 1800'); await page.keyboard.press('Escape'); await page.waitForTimeout(600); print('from size', await where(), await size.inputValue());
