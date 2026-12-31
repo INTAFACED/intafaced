@@ -311,7 +311,7 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     expect((await agents()).some((x) => x.address.toLowerCase() === secondKey)).toBe(false);
   });
 
-  it('engine protections: staff freeze cancels armed engine stops, leaves venue reduce-only stops, and revokeAgent rotates key', async () => {
+  it('engine protections: a staff freeze hands an engine stop to the exchange at its price, leaves the one that rests there, ends the key, and revokeAgent rotates it', async () => {
     await openIsolatedEthLong();
     const protections = new VenueProtections({
       door,
@@ -377,8 +377,13 @@ describe('server-held trading keys: freeze, expiry/renewal, revoke and key rotat
     );
     const listAfter = await protections.list(person, owner);
     expect(listAfter.find((p) => p.restsOn === 'engine')?.status).toBe('cancelled');
-    expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('account_frozen');
-    expect((await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly)).toHaveLength(1);
+    expect(listAfter.find((p) => p.restsOn === 'engine')?.cancelReason).toBe('handed_to_exchange');
+    const stops = (await sim.openOrders(account())).value.filter((o) => o.symbol === ETH && o.reduceOnly);
+    expect(stops.map((o) => [o.side, o.remaining, o.trigger?.price]).sort()).toEqual([
+      ['sell', a('0.1'), a('2800')],
+      ['sell', a('0.1'), a('2900')],
+    ]);
+    expect((await keys.list({ userId: USER, venueId, owner, kind: 'protections' })).map((k) => k.status)).toEqual(['stopped']);
 
     freeze.frozenUsers.delete(USER);
     const agentAfterLift = await protections.agent(person, owner);

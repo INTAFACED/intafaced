@@ -643,7 +643,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect((await store.get(USER, second.protection.id))!.status).toBe('fired');
   });
 
-  it("a frozen account, a freeze that can't be read, or a region where trading has closed: our engine sends nothing", async () => {
+  it('a stop still closes while the account is frozen, and in a region where trading has closed our engine sends nothing', async () => {
     await flat();
     await long('1');
     await send(await p.prepareAgent(person, owner)).catch(() => undefined);
@@ -652,23 +652,14 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const before = await fills();
     const stop = await p.create(person, base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' }), REGION);
     if (stop.restsOn !== 'engine') throw new Error('expected the engine');
-    freeze.down = true;
+    freeze.frozenUsers.add(USER);
     sim.setIndex(ETH, a('2890'));
     await p.tick();
-    expect((await store.get(USER, stop.protection.id))!.status).toBe('firing');
-    expect(await fills()).toBe(before);
-    freeze.down = false;
-    freeze.frozenUsers.add(USER);
-    await p.tick();
-    expect(await store.get(USER, stop.protection.id)).toMatchObject({
-      status: 'failed',
-      failure: 'your account is frozen, so our engine sent no order and nothing was closed',
-    });
-    expect(await fills()).toBe(before);
-    expect((await p.list(person, owner)).find((x) => x.id === stop.protection.id)).toMatchObject({
-      status: 'failed',
-      failure: 'your account is frozen, so our engine sent no order and nothing was closed',
-    });
+    expect(await store.get(USER, stop.protection.id)).toMatchObject({ status: 'fired', failure: null });
+    expect(await fills()).toBeGreaterThan(before);
+    expect((await sim.positions(account)).value.find((x) => x.symbol === ETH && x.size !== a('0'))).toBeUndefined();
+    await long('1');
+    const between = await fills();
     const spy = vi.spyOn(door, 'orderByKey').mockRejectedValueOnce(new Error('TEST: the order store is down'));
     await expect(p.list(person, owner)).rejects.toThrow('TEST: the order store is down');
     spy.mockRestore();
@@ -682,7 +673,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect(failed.status).toBe('failed');
     expect(failed.failure).toMatch(/^trading is no longer allowed for this account/);
     expect((await p.list(person, owner)).find((x) => x.id === closed.protection.id)).toMatchObject({ status: 'failed' });
-    expect(await fills()).toBe(before);
+    expect(await fills()).toBe(between);
     expect((await sim.positions(account)).value.find((x) => x.symbol === ETH)).toMatchObject({ size: a('1') });
   });
 
@@ -2115,14 +2106,92 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       expect(shown[0]?.failure).toContain('smallest order');
     });
 
-    it('a frozen account gets no order from our engine', async () => {
+    // Catches: a freeze while an entry is half filled leaves the filled part without its stop, or lets the rest fill without one.
+    it('a freeze takes the entry back and leaves what had filled with its stop at the exchange', async () => {
       await restWithExits();
       await approve();
       await fill('0.5');
       freeze.frozenUsers.add(USER);
-      await pass();
-      expect(await armed()).toEqual([]);
-      expect((await exits.list(person, owner)).exits.map((e) => e.status)).toEqual(['failed', 'failed']);
+      await p.applySelfFreeze(USER);
+      const account = await door.account(owner);
+      const resting = (await sim.openOrders(account)).value.filter((o) => o.symbol === ETH);
+      expect(resting.filter((o) => !o.reduceOnly)).toEqual([]);
+      expect(resting.filter((o) => o.trigger?.role === 'stop_loss').map((o) => [o.side, o.remaining, o.trigger?.price])).toEqual([
+        ['sell', a('0.5'), a('2850')],
+      ]);
+      expect(await p.agent(person, owner)).toMatchObject({ approved: false });
+      await fill('0.5').catch(() => undefined);
+      expect((await sim.positions(account)).value.find((x) => x.symbol === ETH)?.size).toBe(a('0.5'));
+    });
+  });
+
+  describe('a freeze and the stops our engine holds', () => {
+    const atExchange = async () =>
+      (await sim.openOrders(await door.account(owner))).value
+        .filter((o) => o.symbol === ETH && o.trigger)
+        .map((o) => [o.side, o.remaining, o.trigger?.price, o.trigger?.source, o.reduceOnly]);
+    const held = async () => (await sim.positions(await door.account(owner))).value.find((x) => x.symbol === ETH)?.size ?? a('0');
+    const arm = async (over: Record<string, unknown>) => {
+      const made = await p.create(person, base(over), REGION);
+      if (made.restsOn !== 'engine') throw new Error('expected the engine');
+      return made.protection.id;
+    };
+    const press = async () => {
+      freeze.frozenUsers.add(USER);
+      await p.applySelfFreeze(USER);
+    };
+    beforeEach(async () => {
+      build(id('intafaced unit TEST freeze handover seed'));
+      await flat();
+      await long('1');
+      await send(await p.prepareAgent(person, owner));
+    });
+
+    it('hands a stop on the index to the exchange at the same price, once, and it closes there after the key has ended', async () => {
+      const stop = await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
+      await press();
+      expect(await atExchange()).toEqual([['sell', a('1'), a('2900'), 'mark', true]]);
+      expect(await store.get(USER, stop)).toMatchObject({ status: 'cancelled', cancelReason: 'handed_to_exchange' });
+      await p.applySelfFreeze(USER);
+      expect(await atExchange()).toHaveLength(1);
+      expect(await p.agent(person, owner)).toMatchObject({ approved: false });
+      sim.setMark(ETH, a('2890'));
+      sim.setIndex(ETH, a('2890'));
+      await p.tick();
+      expect(await held()).toBe(a('0'));
+    });
+
+    it('closes the trade when the price is already there, once', async () => {
+      const stop = await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
+      sim.setMark(ETH, a('2895'));
+      await press();
+      expect(await held()).toBe(a('0'));
+      expect(await atExchange()).toEqual([]);
+      expect((await store.get(USER, stop))?.status).toBe('fired');
+    });
+
+    it('sends the same signed order again when the answer to it was lost, so that one stop stands there', async () => {
+      await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
+      const real = door.submit.bind(door);
+      const spy = vi.spyOn(door, 'submit').mockImplementationOnce(async (...args) => {
+        await real(...args);
+        throw new Error('TEST: the answer is lost');
+      });
+      await press();
+      spy.mockRestore();
+      expect(await atExchange()).toHaveLength(1);
+    });
+
+    it('ends the key after its time also when the exchange takes nothing, and the stop is told as gone', async () => {
+      const stop = await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
+      const spy = vi.spyOn(door, 'submit').mockRejectedValue(new Error('TEST: the exchange is away'));
+      Object.assign((p as unknown as { deps: object }).deps, { handOverMs: 900 });
+      await press();
+      spy.mockRestore();
+      expect(await atExchange()).toEqual([]);
+      expect(await store.get(USER, stop)).toMatchObject({ status: 'cancelled', cancelReason: 'account_frozen' });
+      expect(await p.agent(person, owner)).toMatchObject({ approved: false });
+      expect(await held()).toBe(a('1'));
     });
   });
 
