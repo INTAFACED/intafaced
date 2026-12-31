@@ -1749,3 +1749,29 @@ fn a_card_counts_only_near_bills_still_in_free_spending() {
     assert_eq!(text(capacity, "waiting"), "13.65");
     assert_eq!(text(capacity, "spending"), "70");
 }
+
+#[test]
+fn a_frozen_owner_can_freeze_the_card_but_opening_it_needs_a_fresh_yes() {
+    use crate::card_ops_kit::now;
+    use svc_bank::{cards::core, transfers::ports::LockState};
+    let Some(k) = plain() else { return };
+    let id = card(&k);
+    k.lock.0.set_lock(
+        HOLDER,
+        LockState {
+            self_frozen: true,
+            ..Default::default()
+        },
+    );
+    set_status(&k, &id, "frozen");
+    let result = k
+        .door
+        .cards_deps(now(), |d| core::set_status(d, &id, "active", Some(HOLDER)));
+    assert!(result.is_err());
+    assert_eq!(
+        row(&k, "SELECT status::text FROM bank.cards")[0].as_deref(),
+        Some("frozen")
+    );
+    k.lock.0.set_lock(HOLDER, LockState::default());
+    set_status(&k, &id, "active");
+}
