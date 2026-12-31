@@ -9,7 +9,7 @@ const THINGS: readonly RegExp[] = [
   /^(?:the )?(?:highest|lowest|negative|positive|extreme|top|most) (?:funding(?: rates?)?|volume|open interest|oi|traded(?: coins)?|volatil\w+)(?: coins)?$/,
   /^(?:oi|open interest) (?:increase|rising|up|growth|spike)$|^(?:volume|vol) (?:spikes?|surge)$/,
   /^(?:over(?:sold|bought)|break(?:outs?|downs?)|squeezes?)(?: (?:coins|markets|now))?$|^(?:out|under)performing \w+$/,
-  /^rsi (?:\d+ )?(?:below|above|under|over) \d+$|^(?:scanner|screener|scans?|large trades)$/,
+  /^rsi (?:\d+ )?(?:below|above|under|over) \d+$|^(?:scanner|screener|scans?|large trades|trade flow|chart focus)$/,
   // The chart
   /^(?:(?:add|show|hide|remove|put|clear|plot|turn (?:on|off))(?: (?:an?|the|my|all))? )?(?:(?:rsi|ema|sma|ma|wma|macd|vwap|atr|adx|cci|obv|ichimoku|bollinger(?: bands?)?|supertrend|stoch(?:astics?|rsi)?|moving averages?|(?:volume|market) profile|volume by price|indicators?|studies)(?: \d+)*|\d+ (?:ema|sma|ma))(?: (?:on|to) .+)?$/,
   /^(?:draw .+|trend ?lines?|fib(?:onacci)?(?: retracement)?|(?:log|linear|logarithmic) scale|heikin ?ashi|candles)$/,

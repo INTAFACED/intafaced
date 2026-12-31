@@ -1,0 +1,117 @@
+/** "Move my buy order to 60,000" and "double my position": sentences about what stands there already, which must never become a second order. TEST figures. */
+import { expect, it } from 'vitest';
+import type { Known, Live, Market, Order, Plug, Position, Preview } from '../../plug.ts';
+import { marketsOf, type Seen } from './rows.ts';
+import { tradersWords } from './traders-words.ts';
+import { addsTo, changesOrder, orderLine } from './what-is-there.ts';
+
+const partial = <T>(some: Partial<T>): T => some as T;
+const live = <T>(value: T): Live<T> => {
+  const now: Known<T> = { is: 'known', value, at: 0 };
+  return { read: () => now, watch: () => () => {} };
+};
+const market = (base: string, name: string): Market =>
+  partial<Market>({
+    id: `${base}-PERP`,
+    base,
+    name,
+    quote: 'USDC',
+    kind: 'perp',
+    group: 'crypto',
+    open: true,
+    sizeStep: '0.001',
+    priceStep: () => '1',
+  });
+const order = (id: string, base: string, side: 'buy' | 'sell', more: Partial<Order> = {}): Order =>
+  partial<Order>({
+    id,
+    market: `${base}-PERP`,
+    side,
+    kind: 'limit',
+    price: '50000',
+    size: '1',
+    filled: '0',
+
+    ...more,
+  });
+const held = (base: string, side: 'long' | 'short', size: string): Position => partial<Position>({ market: `${base}-PERP`, side, size });
+const seenOf = (orders: readonly Order[], positions: readonly Position[] = []): Seen =>
+  partial<Seen>({
+    here: null,
+    plug: partial<Plug>({
+      markets: live([market('BTC', 'Bitcoin'), market('ETH', 'Ethereum')]),
+      orders: live(orders),
+      positions: live(positions),
+      preview: () => partial<Preview>({ problems: [] }),
+    }),
+  });
+const asked = (s: Seen, text: string) => orderLine(s, marketsOf(s.plug), text);
+
+// Catches: a second buy, where the first one was to be moved.
+it.each([
+  ['move my buy order to 60000', 'a'],
+  ['change my btc order to $60,000', 'a'],
+  ['raise my bid to 60k', 'a'],
+  ['lower my sell order to 60000.', 'c'],
+  ['move my order on eth to 60000', 'c'],
+])('“%s” moves the one that waits', (text, orderId) => {
+  const s = seenOf([order('a', 'BTC', 'buy'), order('b', 'BTC', 'sell', { role: 'target' }), order('c', 'ETH', 'sell')]);
+  expect(asked(s, text)).toMatchObject({
+    off: null,
+    acts: [{ do: { to: 'review', draft: { do: 'change order', orderId, price: '60000' } } }],
+  });
+});
+it('asks which one, or says that there is none', () => {
+  const two = seenOf([order('a', 'BTC', 'buy'), order('c', 'ETH', 'buy')]);
+  expect(asked(two, 'move my buy order to 60000')).toMatchObject({
+    off: 'Which order?',
+    acts: [],
+    next: ['move my btc buy order to 60000', 'move my eth buy order to 60000'],
+  });
+  expect(asked(seenOf([order('a', 'BTC', 'buy'), order('d', 'BTC', 'buy')]), 'move my buy order to 60000')).toMatchObject({
+    off: 'You have 2 of them. Open the one you mean.',
+    acts: [],
+  });
+  expect(asked(two, 'move my sell order to 60000')).toMatchObject({ off: 'You have no sell order that waits.', acts: [] });
+  expect(asked(two, 'move my zzz order to 60000')).toMatchObject({ off: 'I don’t know “zzz”.', acts: [] });
+});
+it.each([
+  'set a buy order at 60000',
+  'move my stop to 60000',
+  'move my stop order to 60000',
+  'move my target to 60000',
+  'move my bids up 1%',
+  'buy btc at 60000',
+  'put 500 in btc at 60000',
+])('“%s” changes no order', (text) => expect(changesOrder(text)).toBe(false));
+
+const LONG = seenOf([], [held('ETH', 'long', '1.5')]),
+  TWO = seenOf([], [held('ETH', 'long', '1.5'), held('BTC', 'short', '0.02')]);
+it.each<[string, Seen, string | null]>([
+  ['double my position', LONG, 'long eth 1.5 eth'],
+  ['double my btc short', TWO, 'short btc 0.02 btc'],
+  ['add to my eth long', TWO, 'long eth'],
+  ['add $500 to my btc short', TWO, 'short btc $500'],
+  // Which one isn't said, so nothing is taken.
+  ['double my position', TWO, null],
+  ['add to my position', TWO, null],
+  ['double my position', seenOf([]), null],
+  ['add eth to my watchlist', LONG, null],
+  ['add $500 to my account', LONG, null],
+])('“%s”', (text, s, line) => expect(addsTo(s, marketsOf(s.plug), text)).toBe(line));
+
+it.each([
+  ['i lost too much, lock me out', 'done for today'],
+  ['I’ve lost enough so stop me from trading today', 'done for today'],
+  ['change my leverage on eth to 5x', 'leverage 5x eth'],
+  ['go cross', 'cross margin'],
+  ['how is the market doing today?', 'what moved most today'],
+])('“%s” is “%s”', (typed, means) => expect(tradersWords(typed)).toBe(means));
+it.each([
+  'i lost my phone',
+  'how much have i lost today',
+  'i lost $200 yesterday',
+  'is my eth up today',
+  'move btc to isolated storage',
+  'spread',
+])('“%s” stays as it was typed', (typed) => expect(tradersWords(typed)).toBe(typed === 'spread' ? 'order book' : typed));

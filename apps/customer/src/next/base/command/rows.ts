@@ -43,6 +43,7 @@ import { price, size } from '../format.ts';
 import { lastPress } from '../last-press.ts';
 import { asksWatch, newWithTrail, trails } from './newer-lines.ts';
 import { newWithTargets, readTargets, severalTargets } from './several-targets.ts';
+import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
@@ -707,7 +708,9 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 /** "Give me 500 dollars of eth" with "buy" in front, or the text as it was. */
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
-function lineRow(s: Seen, text: string, names: Shelf): Row | null {
+function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
+  const text = addsTo(s, names, typed) ?? typed;
+  if (changesOrder(text)) return null;
   // A stop that follows, several targets and an alert on an indicator have a row of their own.
   if ((trails(text) && !newWithTrail(text)) || (severalTargets(text) && !newWithTargets(text)) || asksWatch(text)) return null;
   // "Close my account" is about the account, also of whoever has one trade open.

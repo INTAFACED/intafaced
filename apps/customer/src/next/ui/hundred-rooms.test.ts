@@ -36,7 +36,14 @@ function first(phone: boolean, text: string, who: Plug = plug): string {
   return said;
 }
 /** What needs a list of markets that this made-up person hasn't got. */
-const UNREAD = ['what moved most today', 'biggest losers today', 'buy eth', 'short sol 1000 10x', 'limit buy btc 500 at 90'];
+const UNREAD = [
+  'what moved most today',
+  'is the market up today',
+  'biggest losers today',
+  'buy eth',
+  'short sol 1000 10x',
+  'limit buy btc 500 at 90',
+];
 // Catches: a request that Home or the phone answers with nothing, or with something that only shares a word ("highest funding", and it offers to add money).
 it.each([
   ['Home', false],

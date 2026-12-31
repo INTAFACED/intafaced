@@ -30,6 +30,7 @@ import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { targetsLine } from './several-targets.ts';
+import { orderLine } from './what-is-there.ts';
 import { realMoney } from './plain-questions.ts';
 import { priceWord, whichDollars } from './numbers.ts';
 import type { Act, Do, Row, Seen } from './rows.ts';
@@ -1345,6 +1346,7 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   limitLine(s, text) ??
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
+  orderLine(s, names, text) ??
   watchLine(s, names, text) ??
   moveLine(s, names, text) ??
   waitLine(s, names, text) ??

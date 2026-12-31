@@ -35,6 +35,49 @@ const SAME: readonly (readonly [RegExp, string])[] = [
   [/^(?:show |see |list )?(?:me )?(?:my |the )?(?:open |working |running )?(?:spread|twap|over time) orders?$/, 'open orders'],
   [/^(?:split|work|spread)(?: (?:up|out))? (?:my |an? |the )?(?:big |large )?(?:order|trade)s?$/, 'long over 30 minutes'],
   [/^(?:unprotected|naked) (?:trades?|positions?)$/, 'am i safe'],
+  // Said in a bad moment, and the reason comes first: it is the lock that is asked for, and no report of the loss.
+  [
+    /^(?:i(?:['’]ve| have| am|['’]m)? (?:just )?(?:lost|los(?:e|ing)|tilt\w*|on tilt|angry|done)[^?]*?[,.;]? )?(?:(?:so|and|please|now|just),? )*(?:lock me out|stop me(?: from trading)?|block me(?: from trading)?|keep me out|don['’]?t let me trade)(?:,? (?:please|now|(?:for )?(?:today|the day|the rest of the day)))*$/,
+    'done for today',
+  ],
+  [
+    /^(?:is|are) (?:the )?(?:markets?|crypto|everything) (?:up|down|green|red)(?: or (?:up|down|green|red))?(?: (?:today|right now|now))?$/,
+    'what moved most today',
+  ],
+  [
+    /^(?:how(?:['’]?s| is| are)|what(?:['’]?s| is)) (?:the )?(?:markets?|crypto)(?: (?:doing|looking|like|up to))?(?: (?:today|right now|now))?$/,
+    'what moved most today',
+  ],
+  [
+    new RegExp(String.raw`^(?:change|set|put|switch|turn|move) (?:my |the )?leverage (?:(?:on|for|of) ${COIN} )?(?:to |at )?(\d+) ?x$`),
+    'leverage $2x $1',
+  ],
+  [new RegExp(String.raw`^(?:change|set|put|switch|turn|move) (?:my |the )?${COIN} leverage (?:to |at )?(\d+) ?x$`), 'leverage $2x $1'],
+  [
+    new RegExp(
+      String.raw`^(?:change|set|put|switch|move|go|use)(?: it| me)?(?: to)? (isolated|cross)(?: margin)?(?: mode)?(?: (?:on|for) ${COIN})?$`,
+    ),
+    '$1 margin $2',
+  ],
+  [
+    new RegExp(String.raw`^(?:cut|reduce|trim) (?:my |the )?(?:${COIN} )?(?:position |trade |long |short )?(?:in|by|to) half$`),
+    'close half $1',
+  ],
+  [/^scale in to (.+)$/, 'scale into $1'],
+  [/^(?:show (?:me )?)?(?:what(?:['’]?s| is) )?(?:the )?(?:bid ?\/? ?ask )?spread(?: (?:on|of|for|in) [a-z]\w*)?$/, 'order book'],
+  [
+    /^(?:show (?:me )?)?(?:the )?(?:biggest|largest|big|huge|block|whale) (?:trades?|orders?|buys?|sells?|alerts?|prints?)(?: (?:on|in|of|for) [a-z]\w*)?(?: (?:today|now|right now))?$/,
+    'large trades',
+  ],
+  [/^who(?:['’]?s| is) (?:buying|selling)(?: [a-z]\w*)?(?: (?:right now|now|today))?$/, 'trade flow'],
+  [/^(?:the )?fees (?:i(?:['’]ve| have)?|we) paid(?: (?:this month|in the last 30 days|lately))?$/, 'fees this month'],
+  [/^(?:my|show my|open my|all my) (?:desks|layouts|workspaces)$/, 'desks'],
+  [
+    /^(?:full ?-?screen(?: the)? charts?|charts? full ?-?screen|maximi[sz]e (?:the |my )?charts?|(?:make )?(?:the |my )?charts? (?:bigger|larger|full ?-?screen))$/,
+    'chart focus',
+  ],
+  [new RegExp(String.raw`^(?:open )?(?:a )?new (?:tab|chart|window) (?:with|for|of|on) ${COIN}$`), '$1 chart'],
+  [new RegExp(String.raw`^open ${COIN} in (?:a |another )?(?:new )?(?:tab|chart|window)$`), '$1 chart'],
 ];
 /**
  * What stands on a chart or in a list, said as a sentence: "show me btc on the 15 minute chart" is "btc 15m", and "markets with rising open interest" is
@@ -92,7 +135,7 @@ export function tradersWords(typed: string): string {
     .replace(/[?!.\s]+$/, '')
     .replace(/\s+/g, ' ');
   // Every line comes by here at every key, and hardly any is one of these.
-  for (const [said, means] of SAME) if (said.test(text)) return text.replace(said, means);
+  for (const [said, means] of SAME) if (said.test(text)) return text.replace(said, means).trim();
   return (
     (text.length < 90 &&
       /\b(?:chart|candles?|time ?frame|bars?|markets?|coins?|tokens?|pairs?|ones?|everything)\b/.test(text) &&
