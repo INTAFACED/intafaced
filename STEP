@@ -1,5 +1,3 @@
 const p = await home('phone');
 const now = await p.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\n/g, ' ')).filter((x) => /RSI|alert|rang/i.test(x)));
-await p.snap('phone-rang?');
-print(await kit.price('ETH', '3050').catch((e) => String(e)));
 return { now, at: new Date().toISOString() };
