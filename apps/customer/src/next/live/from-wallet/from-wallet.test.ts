@@ -1887,7 +1887,9 @@ describe('an order whose owner signs out before its last step', () => {
   // Catches: "nothing was sent" to whoever goes on with an order of which something went out before.
   it('says only that nothing more was sent when it can’t go on', async () => {
     const { b, r, back } = await leaves(weekly);
-    b.chain.gas = 0n;
+    // The service names another order account than the wallet's own.
+    Object.assign(b.came, { account: THEIRS });
+    back.mine.set({ ...EXAMPLES.wallet.empty, ...b.came });
     const no = await back.it.act(r.id, 'go on');
     expect(no).toMatchObject({ words: expect.stringMatching(/othing more was sent/) });
     expect(no).not.toHaveProperty('words', expect.stringMatching(/othing was sent/));
