@@ -1,18 +1,7 @@
-const ph = await open('phone'); const p = ph.page;
-const money = async () => { const x = await p.locator('body').innerText(); const i = x.indexOf('Your money'); return x.slice(i, i+120).replace(/\n+/g,' '); };
-const open_ = async () => { const x = await p.locator('body').innerText(); const i = x.search(/What.s open/i); return i<0? '(no what\'s open)' : x.slice(i, i+200).replace(/\n+/g,' '); };
-await p.waitForTimeout(3000); print('phone before:', await money(), '||', await open_()); await ph.snap('phone-before-start');
-await page.getByText('I know that is too little to go by').click();
-const ins = page.locator('input:visible'); const n = await ins.count(); print('inputs', n);
-let k=0; const vals=['500','400','100','200'];
-for (let i=0;i<n && k<4;i++){ const e=ins.nth(i); const lab = await e.getAttribute('aria-label'); if (lab==='Search or say what to do' || (await e.getAttribute('type'))==='checkbox') continue; await e.fill(vals[k++]); }
-await page.waitForTimeout(2000);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('How much may it use?'), b.indexOf('Where the money went')));
-await t.snap('limits-filled');
-const t0 = Date.now();
-await page.getByRole('button',{name:'Let it trade'}).click();
-let lastm='', lasto='';
-for (let i=0;i<45;i++){ await p.waitForTimeout(1000); const m=await money(), o=await open_(); if (m!==lastm || o!==lasto){ print(((Date.now()-t0)/1000).toFixed(0)+'s phone:', m, '||', o); lastm=m; lasto=o; } }
-await ph.snap('phone-after-start');
-b = await page.locator('body').innerText(); print('LAPTOP', b.slice(0,1500));
-await t.snap('started');
+await page.goto(page.url().replace(/(\.invalid)\/.*$/,'$1/lab')); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Stop everything',exact:true}).first().click(); await page.waitForTimeout(4000);
+const txt = async (p) => { const x=await p.locator('body').innerText(); const i=x.search(/thing still trades|Everything is off|things still/); return x.slice(Math.max(0,i-10), i+600); };
+print(await txt(page)); await t.snap('all-before');
+await page.getByRole('button',{name:'Stop everything, keep open trades'}).click(); await page.waitForTimeout(8000);
+print('AFTER KEEP', await txt(page)); await t.snap('kept');
+print(kit.bookLine(await kit.venueBook(user)));
