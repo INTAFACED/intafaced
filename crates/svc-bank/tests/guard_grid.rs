@@ -307,8 +307,8 @@ const GROUPS: &[Group] = &[
     ),
 ];
 
-/// Every call about a card or a bill, and whether only the owner's own account gets to it. A new one has to be written down here.
-const CARDS_AND_BILLS: [(&str, bool); 26] = [
+/// Personal bank calls. Service-only reads have a separate admission rule.
+const PERSONAL_BANK_CALLS: [(&str, bool); 49] = [
     ("bankPay.cancel", true),
     ("bankPay.home", true),
     ("bankPay.orders", true),
@@ -331,31 +331,64 @@ const CARDS_AND_BILLS: [(&str, bool); 26] = [
     ("cards.setPayFromOrder", true),
     ("cards.setStatus", true),
     ("cards.tillReady", true),
+    ("partnerHolds", true),
     ("payYourself.bill", true),
     ("payYourself.record", true),
     ("payYourself.setRule", true),
     ("payYourself.summary", true),
+    ("sharedPots.accept", true),
+    ("sharedPots.activity", true),
+    ("sharedPots.cancelInvite", true),
+    ("sharedPots.decline", true),
+    ("sharedPots.freezeCard", true),
+    ("sharedPots.invite", true),
+    ("sharedPots.leave", true),
+    ("sharedPots.linkCard", true),
+    ("sharedPots.list", true),
+    ("sharedPots.remove", true),
+    ("sharedPots.unlinkCard", true),
+    ("spaces.archive", true),
+    ("spaces.cancelUnlock", true),
+    ("spaces.clearBillsPot", true),
+    ("spaces.create", true),
+    ("spaces.list", true),
+    ("spaces.requestUnlock", true),
+    ("spaces.setBillsPot", true),
+    ("spaces.setGoal", true),
+    ("spaces.setLock", true),
+    ("spaces.unnamed", true),
     ("spending.list", true),
+    ("transfers.toUser", true),
 ];
 
 fn own_account_only(path: &str) -> bool {
-    CARDS_AND_BILLS.iter().any(|(p, own)| *p == path && *own)
+    PERSONAL_BANK_CALLS
+        .iter()
+        .any(|(p, own)| *p == path && *own)
 }
 
 #[test]
-fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
+fn personal_bank_calls_are_reached_from_the_owners_own_account_alone() {
     let mut served: Vec<&str> = door::calls::CALLS
         .iter()
         .filter(|c| {
             c.slice == Slice::Cards
-                || ["cards.", "bankPay.", "payYourself.", "spending."]
-                    .iter()
-                    .any(|p| c.path.starts_with(p))
+                || matches!(c.path, "partnerHolds" | "transfers.toUser")
+                || (c.path.starts_with("spaces.") && c.path != "spaces.ownedAccounts")
+                || [
+                    "cards.",
+                    "bankPay.",
+                    "payYourself.",
+                    "sharedPots.",
+                    "spending.",
+                ]
+                .iter()
+                .any(|p| c.path.starts_with(p))
         })
         .map(|c| c.path)
         .collect();
     served.sort_unstable();
-    assert_eq!(served, CARDS_AND_BILLS.map(|(p, _)| p));
+    assert_eq!(served, PERSONAL_BANK_CALLS.map(|(p, _)| p));
     let door = door();
     let owner = Principal {
         user_id: USER.to_owned(),
@@ -376,7 +409,7 @@ fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
         sub_account: Some(SUB.to_owned()),
         ..owner.clone()
     };
-    for (path, own) in CARDS_AND_BILLS {
+    for (path, own) in PERSONAL_BANK_CALLS {
         let says = |p: &Principal| {
             door.admit(door::call(path).unwrap(), Some(p), None, "DE")
                 .err()
