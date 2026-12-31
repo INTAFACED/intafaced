@@ -1,9 +1,0 @@
-globalThis.P = print;
-await page.goto(kit.PUBLIC + '/lab');
-await page.waitForTimeout(5000);
-P('LIST ' + (await txt(page, 'main.lab', 1500)).slice(-900));
-await page.getByRole('button', { name: /Stop everything/ }).first().click({ timeout: 10000 }).catch(() => P('no stop'));
-await page.waitForTimeout(15000);
-P('AFTER STOP ' + (await txt(page, 'main.lab', 1500)).slice(0, 900));
-for (const s of await X('/sub-accounts', acc(user))) P(s.name + ' ' + JSON.stringify(await book(user, s.subAccount)).slice(0, 160));
-await t.snap('stopped');
