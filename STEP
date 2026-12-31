@@ -1,2 +1,4 @@
-await page.getByRole('button', { name: /Move it to your wallet/ }).first().click(); await kit.wait(1500);
-await t.snap('move'); print((await kit.pressable(page)).slice(-900)); print((await page.locator('main').innerText()).slice(0,1500));
+const S = kit.wait; const say = async (n = 900) => { const w = (await page.locator('body').innerText()).replace(/\s+/g, ' '); const i = w.search(/For your taxes/); return w.slice(i > 0 ? i : -n).slice(0, n); };
+await page.getByLabel(/^Amount/).filter({ visible: true }).last().fill('100'); await S(1500);
+await page.getByRole('button', { name: /^Review/ }).filter({ visible: true }).last().click(); await S(2500);
+print(await say(1200)); print((await kit.pressable(page)).slice(-600)); await t.snap('out-review');
