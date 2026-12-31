@@ -1,5 +1,6 @@
 /** What the closed trades came to, on the phone: how often they won, what one brings, and which setup or coin earns money. */
 import { useMemo, useState, type JSX } from 'react';
+import { round } from '../../base/dec.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { factorSaid, resultsNotes } from '../../base/results-said.ts';
 import { withSetups } from '../../base/trade-notes.ts';
@@ -7,6 +8,7 @@ import { closedIn, groupsOf, periodStart, tradeResults, type GroupBy, type Perio
 import { useLive } from '../../base/use-live.ts';
 import { useNoted } from '../../base/use-note.ts';
 import type { Dec } from '../../plug.ts';
+import { groupedCents } from '../columns/cents.ts';
 import { Face, Sign, cash, everyTrade, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
 import { Lens } from '../glass/parts.tsx';
@@ -44,7 +46,17 @@ export function Results(): JSX.Element | null {
     named = !!noted?.setups.length,
     group = named ? (picked ?? 'Setup') : 'Market',
     groups = useMemo(() => groupsOf(shown, group), [shown, group]),
-    r = useMemo(() => tradeResults(shown), [shown]);
+    r = useMemo(() => tradeResults(shown), [shown]),
+    // To the cent the figure above, as Activity on the Mac writes them.
+    { lines } = useMemo(
+      () =>
+        groupedCents(
+          groups.map((one) => ({ sum: one.results.total, all: { length: one.results.count } })),
+          round(r.total, 2, 'half-up'),
+          r.total,
+        ),
+      [groups, r],
+    );
   // Before the first trade closed there is nothing to choose a time for, and the room says so itself.
   if (!all?.length) return null;
   const notes = resultsNotes({
@@ -85,13 +97,13 @@ export function Results(): JSX.Element | null {
           <Lens<GroupBy> of={BY} on={group} set={by} label="Compare by" />
         </div>
       ) : null}
-      {groups.slice(0, every ? undefined : ROWS).map(({ name, market, results: one }) => (
+      {groups.slice(0, every ? undefined : ROWS).map(({ name, market, results: one }, i) => (
         <Line
           key={name}
           face={market ? <Face of={baseOf(plug, market)} share={isShare(plug, market)} /> : <Sign of="chart" />}
           name={market ? baseOf(plug, market) : name}
           sub={`${one.won} of ${one.count} won`}
-          b={<Sum of={one.total} />}
+          b={<Sum of={lines[i]!} />}
           d={<span className="dim">{one.average === null ? '' : `${cash(one.average, true)} each`}</span>}
         />
       ))}

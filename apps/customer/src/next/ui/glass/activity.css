@@ -709,6 +709,9 @@
   container: from / inline-size;
 }
 @container from (max-width: 350px) {
+  .activity .a-from .lens button {
+    padding-inline: 7px;
+  }
   .activity .a-from .a-rest {
     display: none;
   }
