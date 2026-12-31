@@ -1,7 +1,7 @@
 /** The page behind a link. Whoever opens it sees who is paid, how much and when, pays from a wallet of their own, and gets into the group. No account. */
 import type { Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
 import { FIRST_MINUTES } from '@intafaced/get-paid-contract';
-import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { ChatWindow } from '../get-paid/chat';
 import {
   CHAT,
@@ -40,8 +40,12 @@ export function PayPage(): JSX.Element {
   // The wallet this page made needs nobody to open it.
   const { choose } = p,
     comes = member && p.now.payer === null && page?.practice === true && hasMade();
+  // Once. When it can't be opened they press, and the service isn't asked again and again.
+  const came = useRef(false);
   useEffect(() => {
-    if (comes) void choose(null);
+    if (!comes || came.current) return;
+    came.current = true;
+    void choose(null);
   }, [comes, choose]);
   useEffect(() => {
     if (page) document.title = `${page.title}, ${sum(page.amount)}${page.every ? ` ${PER[page.every]}` : ''}`;
