@@ -1,4 +1,14 @@
-const got=[];
-page.on('response', async (r)=>{ try { const u=r.url(); if(/api|trpc/.test(u)){ const s=await r.text(); for (const k of ['bank']) if (u.includes(k)||/bank\.pay|BANK/i.test(s)) got.push(r.status()+' '+u.slice(-160)+' '+s.slice(0,300)); } } catch {} });
-await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(12000);
-return got.slice(0,6).join('\n').replaceAll(user,'U');
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
+const left = async (p = page) => (await kit.squash(p.locator('.y-left-over').first())).slice(0, 1200);
+await tried('stop', async () => {
+  await page.locator('.y-left-over').getByRole('button', { name: 'Stop', exact: true }).click(); await page.waitForTimeout(700); await t.snap('w9-sure');
+  await page.getByRole('button', { name: 'Yes, stop it' }).click(); await page.waitForTimeout(5000); await t.snap('w9-stopping'); return left();
+});
+globalThis.ph = await home('phone');
+await tried('phone', async () => {
+  const p = globalThis.ph.page; await p.goto(new URL('/login?redirect=/uc/account', page.url()).href); await p.waitForTimeout(6000);
+  await globalThis.ph.snap('w9-door'); return p.url() + ' ' + JSON.stringify(await kit.pressable(p)).slice(0, 900);
+});
+await page.waitForTimeout(20000); out.push('after 30 s: ' + await left());
+return out.join('\n');
