@@ -1,6 +1,7 @@
-const ph = globalThis.ph; const pg = ph.page; const body = () => pg.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').replace(/0x[0-9a-fA-F…]{4,}/g,'0x…'));
-const hold = async (re) => { const btn = pg.locator('button:visible', { hasText: re }).first(); await btn.scrollIntoViewIfNeeded(); const bx = await btn.boundingBox(); await pg.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await pg.mouse.down(); await pg.waitForTimeout(2500); await pg.mouse.up(); };
-await pg.getByText('Go on with your payment').click({ timeout: 8000 }).catch(()=>{}); await pg.waitForTimeout(6000); await ph.snap('g2-hold'); const a = (await body()).slice(-400);
-await hold(/Hold to pay/); await pg.waitForTimeout(25000); await ph.snap('g2-paid'); const b = (await body()).slice(-400);
-await pg.goto(globalThis.payUrl2); await pg.waitForTimeout(12000); await ph.snap('g2-again'); const c = (await body());
-return { a, b, c: c.slice(0,200) + ' … ' + c.slice(-400) };
+t = await home('laptop'); await goAi(t, page); await page.waitForTimeout(5000); await t.snap('g-receipt');
+const body = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
+const a = await body(); let other = null;
+const others = page.locator('button:visible', { hasText: 'BTC, 12 and 26' });
+if (await others.count()) { await others.first().click(); await page.waitForTimeout(5000); await t.snap('g-receipt-first'); other = await body(); }
+const cut = (s) => s && s.slice(s.indexOf('asks you to pay') > 0 ? s.indexOf('asks you to pay') - 50 : 0, (s.indexOf('asks you to pay') > 0 ? s.indexOf('asks you to pay') : 0) + 700);
+return { a: cut(a), other: cut(other) };
