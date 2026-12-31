@@ -1,9 +1,9 @@
-const words = await globalThis.first.call('access');
-const laptop = page;
-const p = await home('phone');
-await p.go('/my/ai');
-await page.waitForTimeout(3000);
-const phonePage = p.page ?? page;
-globalThis.phone = p; globalThis.phonePage = phonePage; globalThis.laptop = laptop;
-await p.snap('ai-six-words-phone');
-return { words, same: phonePage === laptop, phone: (await phonePage.locator('.ai-connect').innerText()), lap: (await laptop.locator('.ai-connect').innerText()) };
+const L = globalThis.laptop, P = globalThis.phonePage;
+const before = await P.locator('.ai-connect').innerText();
+await L.getByRole('button',{name:'They don’t'}).click();
+await L.waitForTimeout(700);
+const still = await P.getByRole('button',{name:'They don’t'}).count();
+if (still) await P.getByRole('button',{name:'They don’t'}).click();
+await L.waitForTimeout(6000);
+await t.snap('ai-they-dont-laptop'); await globalThis.phone.snap('ai-they-dont-phone');
+return { still, lap: (await L.locator('.ai-connect').innerText()), phone: (await P.locator('.ai-connect').innerText()), assistant: await globalThis.first.call('status') };
