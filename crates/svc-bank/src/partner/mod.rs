@@ -8,6 +8,7 @@ pub mod past;
 pub mod pay_in;
 pub mod record;
 pub mod router;
+pub(crate) mod statement;
 pub mod switches;
 pub mod tool_door;
 

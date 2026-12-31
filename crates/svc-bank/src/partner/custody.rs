@@ -550,6 +550,15 @@ impl Held<'_> {
         self.partner.lock().moves(user_id, q)
     }
 
+    pub(crate) fn spending_day(
+        &self,
+        user: &str,
+        day: &str,
+        now: Instant,
+    ) -> Result<service_kit::json::Json, Refusal> {
+        self.partner.lock().statement(user, day, now)
+    }
+
     pub fn passed_until(
         &self,
         user_id: &str,
