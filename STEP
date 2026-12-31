@@ -1,5 +1,12 @@
-await t.go('/trade/futures');
-await page.waitForTimeout(4000);
-print(page.url());
-print(await page.getByRole('button').evaluateAll(els => els.map(e => e.getAttribute('aria-label') || e.textContent.trim()).filter(Boolean).slice(0,80).join(' | ')));
-await t.snap('desk');
+const count = (p) => p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.includes('drawings:')).map(([k, v]) => k.split('drawings:')[1] + '=' + (v.match(/"shape":"level"/g) || []).length).join(',') || 'none');
+const draw = async (p, y) => { await p.bringToFront(); await p.getByRole('button', { name: 'Draw' }).first().click(); await p.getByRole('menuitem', { name: /^Level/ }).or(p.getByRole('button', { name: /^Level/ })).or(p.getByText('Level', { exact: true })).first().click(); await p.mouse.click(350, y); await p.waitForTimeout(1200); await p.keyboard.press('Escape'); };
+const hit = async (p, y) => { await p.bringToFront(); await p.mouse.click(600, y); await p.waitForTimeout(500); const n = await p.getByRole('group', { name: 'Drawing' }).or(p.getByRole('toolbar', { name: 'Drawing' })).count(); await p.mouse.click(1110, 400); return n > 0; };
+const b = await page.context().newPage();
+await b.setViewportSize(page.viewportSize());
+await page.bringToFront();
+await b.goto(page.url()); await b.waitForTimeout(6000);
+await draw(page, 200); await draw(b, 260); await draw(page, 320);
+print('A', await count(page), 'B', await count(b));
+print('B sees A lines', await hit(b, 200), await hit(b, 320), 'A sees B line', await hit(page, 260), 'empty spot', await hit(page, 450));
+await page.bringToFront(); await t.snap('a-three');
+globalThis.__b = b;
