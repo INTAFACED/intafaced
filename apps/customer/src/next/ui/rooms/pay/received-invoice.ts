@@ -1,0 +1,129 @@
+import type { BankHome, BankOrder, BankPart, BankPlan } from '../../../plug/rooms/bank.ts';
+
+const labels = {
+  name: /^(?:from|supplier|beneficiary|pay to|payee|name|vendor|account name)$/i,
+  account: /^(?:account(?: (?:no\.?|number))?|iban|bank account)$/i,
+  bank: /^(?:bank(?: code)?|sort code|routing(?: number)?)$/i,
+  amount: /^(?:amount(?: due)?|balance due|total(?: due)?|grand total)$/i,
+  due: /^(?:due(?: date| day)?|pay by)$/i,
+  reference: /^(?:reference|ref\.?|invoice(?: (?:no\.?|number|#))?|payment reference)$/i,
+};
+export type InvoiceFields = Record<keyof typeof labels, string>;
+export const keys = Object.keys(labels) as (keyof InvoiceFields)[];
+export const clean = (s: string) => s.replace(/[ -]/g, '').toUpperCase();
+const nameOf = (s: string) => s.trim().replace(/ +/g, ' ').toUpperCase();
+
+/** Keep unknown, ambiguous and missing fields blank. Never infer an amount from a subtotal or a date from a locale. */
+export function readInvoice(text: string): InvoiceFields {
+  const result: InvoiceFields = { name: '', account: '', bank: '', amount: '', due: '', reference: '' };
+  const seen = new Set<keyof InvoiceFields>();
+  for (const line of text.split(/\r?\n/)) {
+    const pair = /^\s*([^:=\t#]+?)\s*[:=\t#]\s*(.+?)\s*$/.exec(line);
+    if (!pair?.[1] || !pair[2]) continue;
+    const key = keys.find((k) => labels[k].test(pair[1] ?? ''));
+    if (!key) continue;
+    const value = pair[2];
+    result[key] = seen.has(key) && result[key] !== value ? '' : value;
+    seen.add(key);
+  }
+  return result;
+}
+
+export function checkoutIn(text: string, origin: string): string | null {
+  for (const [word] of text.matchAll(/https?:\/\/[^\s<>"']+/gi)) {
+    try {
+      const u = new URL(word);
+      if (u.origin === origin && /^\/pay\/[A-Za-z0-9_-]{16}$/.test(u.pathname)) return u.pathname;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+export function priceOf(raw: string) {
+  const match =
+    /^(?:(USD|EUR|GBP|IDR|\$|€|£|Rp)\s*)?((?:0|[1-9]\d{0,11}|[1-9]\d{0,2}(?:,\d{3}){1,3}))(?:\.(\d{1,2}))?\s*(USD|EUR|GBP|IDR)?$/i.exec(
+      raw.trim(),
+    );
+  if (!match?.[2] || (match[1] && match[4])) return null;
+  const code = (match[1] ?? match[4] ?? '').toUpperCase();
+  const currency = code === '$' ? 'USD' : code === '€' ? 'EUR' : code === '£' ? 'GBP' : code === 'RP' ? 'IDR' : code;
+  if (!currency || (currency === 'IDR' && match[3])) return null;
+  const minor = BigInt(match[2].replaceAll(',', '') + (currency === 'IDR' ? '' : (match[3] ?? '').padEnd(2, '0'))).toString();
+  return minor === '0' || minor.length > 12 ? null : { currency, minor };
+}
+export function dueDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return null;
+  const date = new Date(day + 'T00:00:00');
+  if (!Number.isFinite(date.getTime()) || date.getDate() !== Number(day.slice(-2))) return null;
+  return date.getTime();
+}
+
+export function inspect(fields: InvoiceFields, home: BankHome) {
+  const name = nameOf(fields.name),
+    account = clean(fields.account),
+    bank = clean(fields.bank);
+  const price = priceOf(fields.amount);
+  const matches = home.directory.filter(
+    (d) => nameOf(d.name) === name && clean(d.account) === account && (!bank || clean(d.bank) === bank),
+  );
+  const destination = matches.length === 1 ? matches[0] : undefined;
+  const previous = home.invoices?.find((i) => home.payees.some((p) => p.id === i.payee && nameOf(p.name) === name));
+  const prior = home.payees.find((p) => p.id === previous?.payee);
+  const reference = fields.reference.trim().toUpperCase();
+  const existing = home.orders.find(
+    (o) => o.reference === reference && home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
+  );
+  const due = dueDay(fields.due);
+  const problem = !home.invoices
+    ? 'This bank can’t check previous invoices yet.'
+    : !name || !account
+      ? 'Check the name and account.'
+      : !destination
+        ? 'This name and account don’t match one test bank record.'
+        : !price || price.currency !== destination.currency
+          ? 'Check the total and currency. This account takes ' + destination.currency + '.'
+          : !due
+            ? 'Use a due date like 2027-01-15.'
+            : !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
+              ? 'Check the invoice reference. Use up to 48 letters, digits, dots, slashes, underscores or dashes.'
+              : null;
+  return { destination, price, previous, prior, existing, reference, due, problem };
+}
+
+export async function checkInvoice(bank: BankPart, reading: ReturnType<typeof inspect>) {
+  const { destination, price, previous, reference, problem, due, existing } = reading;
+  if (problem || existing || !destination || !price || !due) throw new Error('Check the invoice details again.');
+  const { name, account, country, bank: code } = destination;
+  const saved = await bank.save({ id: crypto.randomUUID(), name, account, country, bank: code });
+  if (saved.match !== 'exact' || !saved.id) throw new Error('The bank couldn’t verify that name and account.');
+  const quote = await bank.quote(saved.id, price.minor);
+  if (quote.payee !== saved.id || quote.minor !== price.minor || quote.currency !== price.currency || quote.fee !== '0')
+    throw new Error('The quote changed. Check the invoice again.');
+  const terms: Omit<BankPlan, 'firstMs'> = {
+    ...quote,
+    id: crypto.randomUUID(),
+    source: 'new',
+    cadence: 'once',
+    times: '1',
+    reference,
+    previousInvoice: previous?.plan ?? 'first',
+  };
+  return { terms, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
+}
+
+export const receiptLine = (o: BankOrder) =>
+  ({
+    waiting: o.why === 'day' ? 'Waiting for room in your daily limit. No money has left.' : 'Waiting for the bank to set this aside.',
+    reserved: 'Set aside in Spending.',
+    cancelling: 'Cancellation requested.',
+    cancelled: 'Cancelled.',
+    submitting: 'Checking with the bank.',
+    accepted: 'The test bank accepted the transfer.',
+    on_way: 'On the way to the test account.',
+    arrived: 'Arrived in the test account.',
+    stopped: 'Stopped by the test bank.',
+    returned: 'Returned by the test bank.',
+    review: 'The bank is checking this transfer. Don’t pay again.',
+  })[o.stage];

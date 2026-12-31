@@ -1,0 +1,59 @@
+import { expect, it, vi } from 'vitest';
+import type { BankHome, BankPart } from '../../../plug/rooms/bank.ts';
+import { checkInvoice, checkoutIn, dueDay, inspect, priceOf, readInvoice, receiptLine } from './received-invoice.ts';
+const original = 'From: Test Cottage\nAccount: 0000 0001\nTotal: GBP 10.01\nDue: 2027-01-15\nInvoice # GB-105';
+const fields = readInvoice(original);
+const home: BankHome = {
+  receiving: null,
+  directory: [{ country: 'GB', bank: '000000', name: 'Test Cottage', currency: 'GBP', account: '00000001' }],
+  payees: [{ id: 'old', country: 'GB', tail: '0001', name: 'Test Cottage', currency: 'GBP' }],
+  orders: [],
+  invoices: [{ plan: 'last', payee: 'old' }],
+};
+it('reads the labelled original locally, preserving leading zeroes and rejecting duplicate totals and impossible dates', () => {
+  expect(fields).toMatchObject({ account: '0000 0001', reference: 'GB-105', amount: 'GBP 10.01' });
+  expect(readInvoice(original + '\nAmount: 999').amount).toBe('');
+  expect(readInvoice('Subtotal: 1\nDate: 4/5/26')).toMatchObject({ amount: '', due: '' });
+  expect(dueDay('2027-02-29')).toBeNull();
+  expect(priceOf('GBP 1,234.05')).toEqual({ currency: 'GBP', minor: '123405' });
+  expect(priceOf('Rp 125,000')).toEqual({ currency: 'IDR', minor: '125000' });
+  for (const text of ['USD 1.231', 'EUR -1', 'IDR 10.50', 'USD 1e3', '1,01', '1.12', '£1 USD', 'USD 0.00', 'EUR 10000000000'])
+    expect(priceOf(text)).toBeNull();
+});
+it('hands a seller link back to checkout without relying on pasted terms', () => {
+  const link = '/pay/abcdef1234567890';
+  expect(checkoutIn(original + '\nhttps://here.test' + link, 'https://here.test')).toBe(link);
+  expect(checkoutIn('https://away.test' + link, 'https://here.test')).toBeNull();
+});
+it('checks the full beneficiary id even with the same last four digits, keeps exactly one reference and stops before payment', async () => {
+  const schedule = vi.fn();
+  const bank = {
+    save: vi.fn(async () => ({ match: 'exact', id: 'new' })),
+    quote: vi.fn(async () => ({ minor: '1001', payee: 'new', currency: 'GBP', fee: '0', debit: '1252' })),
+    schedule,
+  } as unknown as BankPart;
+  const checked = await checkInvoice(bank, inspect(fields, home));
+  expect(checked.changed).toBe(true);
+  expect(checked.terms).toMatchObject({
+    previousInvoice: 'last',
+    reference: 'GB-105',
+    payee: 'new',
+    minor: '1001',
+    debit: '1252',
+    cadence: 'once',
+    times: '1',
+  });
+  expect(bank.save).toHaveBeenCalledWith({
+    country: 'GB',
+    account: '00000001',
+    bank: '000000',
+    name: 'Test Cottage',
+    id: expect.any(String),
+  });
+  expect(schedule).not.toHaveBeenCalled();
+  const order = { ...checked.terms, stage: 'reserved' as const, plan: 'plan', number: '1', payee: 'old', dueMs: '1900000000000' };
+  expect(receiptLine(order)).toContain('Set aside');
+  await expect(checkInvoice(bank, inspect(fields, { ...home, orders: [order] }))).rejects.toThrow();
+  await expect(checkInvoice(bank, inspect({ ...fields, account: '99990001' }, home))).rejects.toThrow();
+  expect(bank.save).toHaveBeenCalledTimes(1);
+});

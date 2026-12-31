@@ -1,0 +1,88 @@
+.rm .py-invoice {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  min-width: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--w1);
+  font-size: 14px;
+  line-height: 1.45;
+  & header,
+  .inv-payee {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  & header {
+    justify-content: space-between;
+    color: var(--w3);
+    font-size: var(--rk-small);
+  }
+  & h2 {
+    font-size: 21px;
+    font-weight: 570;
+    letter-spacing: -0.025em;
+  }
+  & .inv-pair {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 310px), 1fr));
+    gap: 20px;
+  }
+  & .inv-block {
+    display: grid;
+    gap: 12px;
+    align-content: start;
+    min-width: 0;
+  }
+  & textarea {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 185px;
+    max-height: 50vh;
+    padding: 14px;
+    resize: vertical;
+    background: rgba(var(--g0), 0.34);
+    color: var(--w1);
+    border: 1px solid rgba(var(--t3), 0.17);
+    border-radius: var(--r);
+    font: inherit;
+    line-height: 1.6;
+    user-select: text;
+  }
+  & textarea:focus-visible {
+    outline: 1px solid var(--w2);
+  }
+  & .inv-file {
+    position: relative;
+    cursor: pointer;
+    justify-self: start;
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  & .inv-file input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+  & .inv-file:focus-within {
+    outline: 1px solid var(--w2);
+  }
+  & .m-copy {
+    justify-self: start;
+  }
+  & .rk-field {
+    min-width: 0;
+  }
+  & .rk-field input {
+    text-align: right;
+  }
+  & .rk-warn input {
+    appearance: auto;
+  }
+}
+.ph .py-invoice textarea {
+  font-size: 16px;
+}
