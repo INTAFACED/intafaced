@@ -1,5 +1,6 @@
 globalThis.P = print;
 {
-globalThis.pickMain = async (t, c) => { const id = Buffer.from(c.credentialId,'base64').toString('base64'); await t.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id); };
-await pickMain(O, K1); const p = O.page; await mine(p); await k(p).getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); print('KEY', await say(p, 400)); print(await k(p).locator('button').allInnerTexts()); await O.snap('z5-key-back');
+const p = O.page; globalThis.txs = async () => [await ask('eth_getTransactionCount',[O.address,'latest']), await ask('eth_blockNumber'), await usd(safe)]; print('before', await txs());
+await k(p).getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); print('DO IT', (await say(p, 1500)).slice(0,900)); const h = k(p).getByRole('button',{name:/^Hold/}); print('holds', await h.count()); if (await h.count()) { await hold(p, k(p), /^Hold/); await p.waitForTimeout(12000); print('THEN', (await say(p,900))); } await O.snap('z6-waited-refused');
+await raise(p, '5000'); await O.snap('z6-raise-refused'); print('after', await txs());
 }
