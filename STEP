@@ -1,5 +1,6 @@
-await page.getByRole('button',{name:'Open it',exact:true}).click(); await kit.wait(4000); print('AFTER',(await body()).slice(0,1500)); await t.snap('i2-opened');
-print('T+4',await brief()); for(let i=0;i<4;i++){await kit.wait(11000); print(await brief());}
+const c=page.getByRole('button',{name:'Confirm with my passkey',exact:true}); if(!(await c.isVisible().catch(()=>false))){ await page.goto('/uc/account'); await t.settle(); await kit.wait(2000); await page.getByRole('button',{name:'Open it again',exact:true}).first().click(); await kit.wait(800); await page.getByRole('button',{name:'Open it',exact:true}).click(); await c.waitFor({timeout:10000}); }
+print('BEFORE',await brief()); await c.click(); await kit.wait(4000); print('AFTER',(await body()).slice(0,1300)); await t.snap('i2-opened');
+for(let i=0;i<4;i++){await kit.wait(11000); print(await brief());}
 print('ACCOUNT',((await look('/uc/account','i3-account',3000))).slice(60,1300));
 print('PAY',(await look('/my/pay','i4-pay',3000)).slice(60,1300));
-await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); print('SHEET',(await kit.squash(page.getByRole('dialog').last())).slice(0,1100)); await t.snap('i5-bills');
+await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); print('SHEET',(await kit.squash(page.getByRole('dialog').last())).slice(0,1300)); await t.snap('i5-bills');
