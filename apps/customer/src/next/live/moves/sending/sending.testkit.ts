@@ -126,6 +126,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     onSubmit: null as null | (() => void),
     keeps: true,
     node: true,
+    /** The network answers for older blocks too, so whatever has a number can be found there. */
+    keepsBlocks: true,
     /** Nobody reads the wallet on that network: it doesn't answer, or it says itself that it is on another one. */
     away: null as null | 'silent' | 'switched',
     door: `0x${'22'.repeat(20)}`,
@@ -369,6 +371,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     if (method === 'eth_blockNumber') return word(BigInt(state.block));
     if (method === 'eth_getBalance') return word(state.gas);
     // Everything it sent went into the first block.
+    if (method === 'eth_getTransactionCount' && !state.keepsBlocks && !['latest', 'pending'].includes(String(params[1]))) return null;
     if (method === 'eth_getTransactionCount') return word(BigInt(chain.count - (params[1] === '0x0' ? chain.sent.length : 0)));
     if (method === 'eth_getTransactionByHash') return null;
     if (method === 'eth_getTransactionReceipt') {

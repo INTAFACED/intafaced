@@ -1269,15 +1269,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     return bySending && taking === null ? null : deps.waits(wallet, chainId, taking);
   }
   /** What became of this step. `soon`: right after it left, when a network may not know it yet. */
-  const fateOf = (node: Node, wallet: string, chainId: number, one: GoingStep, soon = false): Promise<Fate> =>
-    deps
-      .became({ to: one.step.to, data: one.step.data, value: '0x0', chainId }, wallet, {
-        nonce: one.nonce,
-        hash: one.hash,
-        soon,
-        there: () => isThere(node, one),
-      })
-      .catch((): Fate => ({ is: 'waits', hash: one.hash, words: null }));
+  const fateOf = (node: Node, wallet: string, chainId: number, one: GoingStep, soon = false): Promise<Fate> => {
+    const { to, data } = one.step,
+      { nonce, hash } = one;
+    return deps
+      .became({ to, data, value: '0x0', chainId }, wallet, { nonce, hash, soon, there: () => isThere(node, one) })
+      .catch((): Fate => ({ is: 'waits', hash, words: null }));
+  };
   /** Whether it is in, or can still go in. */
   const isOut = ({ is }: Fate): boolean => is === 'done' || is === 'waits';
   /** Whether the network has the order that a transaction places. Null: it didn't say. */
