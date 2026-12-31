@@ -2,7 +2,7 @@ t = await home('phone');
 const p = t.page;
 await p.waitForTimeout(3000);
 if (!p.url().includes('get-paid')) { await p.getByText('Everything you can do').first().click(); await p.waitForTimeout(1500); await p.getByText('One link for what you sell').first().click(); await p.waitForTimeout(3000); }
-await p.getByRole('button',{name:/^E Example group/}).click(); await p.waitForTimeout(3000); await p.getByRole('link',{name:'See what they see'}).first().click();
+await p.getByText(/^5 members$/).click(); await p.waitForTimeout(3000); await p.getByRole('link',{name:'See what they see'}).first().click();
 await p.waitForTimeout(5000);
 const q = p.context().pages().at(-1);
 print(q.url(), JSON.stringify(q.viewportSize()));
