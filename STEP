@@ -1,6 +1,7 @@
 const P=await import(process.cwd()+'/tooling/life/parts.mjs');
-const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
-const w=t.w=await P.begin(t,kit); w.life=await start(w.me);
-t.month=async()=>print(t.w&&(await page.locator('.months').first().innerText()).replace(/\n/g,' | '), '|| top:', (await page.locator('body').innerText()).split('\n').filter(l=>/^\$[\d,.]+$/.test(l)).slice(0,6).join(' '));
-for(const n of ['they take some to their wallet','and move half of it to Spending']){const s=P.LIFE.find(x=>x.name===n);await s.run(w);let a;for(let i=0;i<100;i++){a=await sum(w.me,w.life);if(s.after(a,w))break;await page.waitForTimeout(1000);}print(n,line(a));}
-await page.goto('/money');await page.waitForTimeout(9000);await t.month();print(await t.snap('m3'));
+const {sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const w=t.w;
+const go=async n=>{const s=P.LIFE.find(x=>x.name===n);await s.run(w);let a;for(let i=0;i<60;i++){a=await sum(w.me,w.life);if(!s.after||s.after(a,w))break;await page.waitForTimeout(1000);}print(n,line(a));};
+await go('rent is set aside'); await go('they take a card'); await go('a shop asks their card');
+await page.goto('/money');await page.waitForTimeout(12000);await t.month();
+await go('the shop takes it');await page.waitForTimeout(12000);await page.goto('/money');await page.waitForTimeout(12000);await t.month();print(await t.snap('m4'));
