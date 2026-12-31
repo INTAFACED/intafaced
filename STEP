@@ -3,5 +3,8 @@ const act = (p) => p.evaluate(() => { const a = document.activeElement; return `
 const gone = async (p) => { for (let i = 0; i < 70 && (await notes(p)).length; i++) await p.waitForTimeout(100); };
 const press = async (p, key) => { await gone(p); const before = await act(p); await p.keyboard.press(key); await p.waitForTimeout(350); return `${key}: ${JSON.stringify(await notes(p))} focus ${before === (await act(p)) ? 'kept' : before + ' -> ' + (await act(p))}`; };
 const sent = []; const watch = (p) => p.on('request', r => { if (r.method() === 'POST' && /order|venue|sign/i.test(r.url())) sent.push(r.url().split('/').slice(-2).join('/').slice(0, 80)); });
-for (const p of page.context().pages()) if (p !== page) await p.close();
-print((await t.long('BTC', 200)).slice(0, 160));
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(5000);
+const bar = page.getByRole('button', { name: /in its own window$/ }).filter({ visible: true });
+if (!(await bar.count())) { await page.getByRole('button', { name: /desks|more desk|All desks/i }).filter({ visible: true }).first().click().catch(e => print('no desk menu', e.message.slice(0, 80))); await page.waitForTimeout(600); }
+print('own-window buttons', await bar.evaluateAll(n => n.map(e => e.getAttribute('aria-label'))));
+if (!(await bar.count())) print(await page.getByRole('button').evaluateAll(n => n.filter(e => e.offsetParent).map(e => (e.getAttribute('aria-label') || e.title || e.innerText || '').trim().replace(/\n/g, ' ').slice(0, 30)).slice(0, 25)));
