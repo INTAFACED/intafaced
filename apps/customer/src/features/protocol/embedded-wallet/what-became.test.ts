@@ -189,6 +189,19 @@ describe('what became of a number, in a wallet that they brought', () => {
     net.mine(one);
     expect(await asks()).toMatchObject({ is: 'done', hash: one.hash });
   });
+  // Catches: "it is in your wallet" about one that waits behind a number which the network forgot. Whoever pays again has paid twice once that is filled.
+  it('is not unseen while a number before it is missing', async () => {
+    const net = network();
+    const [first, one] = [sent(0), sent(1)];
+    // The answer to it was lost, so nobody has its hash.
+    const asks = () => fateOf(brought(net), callOf(one), { nonce: 1, hash: null });
+    net.queues(one);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.mine(first);
+    expect(await asks()).toMatchObject({ is: 'waits' });
+    net.mine(one);
+    expect(await asks()).toMatchObject({ is: 'done', hash: one.hash });
+  });
   it('goes by the number that it really has, where their wallet took another one', async () => {
     const net = network();
     const one = sent(3);
@@ -209,7 +222,7 @@ describe('what became of a number, in a wallet that they brought', () => {
     expect(await fateOf(brought(net), callOf(one), { nonce: 0, there: is })).toMatchObject({ is: 'done' });
     // What it does isn't there, and the count alone doesn't say how deep the other one is.
     expect(await fateOf(brought(net), callOf(one), { nonce: 0, there: isnt })).toMatchObject({ is: 'waits' });
-    expect(await fateOf(brought(net), callOf(one), { nonce: 5, there: async () => null })).toMatchObject({ is: 'waits' });
+    expect(await fateOf(brought(net), callOf(one), { nonce: 1, there: async () => null })).toMatchObject({ is: 'waits' });
   });
   // Catches: any other word than "nobody can say" where a question gets no answer, whichever of them it is.
   it('never says that it can’t go in where one question had no answer', async () => {

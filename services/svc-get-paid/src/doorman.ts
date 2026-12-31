@@ -164,7 +164,7 @@ export class Doorman {
     if (group.chat_id === null) return;
     const place: Place = { id: group.chat_id, role: group.role_id };
     const trouble = await adapter.check(place).catch((err: unknown) => {
-      if (err instanceof ChatNo) return 'The doorman can’t see the group any more. Add it again.';
+      if (err instanceof ChatNo) return 'The bot can’t see the group any more. Add it again.';
       throw err;
     });
     // A link of before may have been taken away with the rights, so there is a new one whenever we are back.

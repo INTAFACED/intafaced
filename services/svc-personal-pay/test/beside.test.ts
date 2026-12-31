@@ -154,3 +154,24 @@ it('while svc-money is away nothing new is signed, what is on its way arrives, a
   await w.until('it to arrive', () => w.payment(hal, next.at.id), 'arrived');
   expect([await w.balance(hal), await w.balance(ida), await free(hal)]).toEqual([usd(3), usd(7), '3']);
 });
+
+// Catches: a limit or an "off" that holds in one part of the app and not for a friend, and a no that nobody can read.
+it('what somebody said about their wallet holds for a friend as well, and the no says which it was', async () => {
+  const [joe, kim] = [await w.person('joe', { dollars: 100 }), await w.person('kim')];
+  const say = async (what: 'off' | 'on' | 'day', body: object = {}) => {
+    const headers = { ...w.door.says(joe.key), 'content-type': 'application/json' };
+    const answer = await fetch(`${money.url}/v1/${what}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    expect(answer.status).toBe(200);
+  };
+  await say('day', { day: '30' });
+  expect(await shop(joe, '20')).toMatchObject({ ok: true });
+  expect(await w.no(joe, call.PAYMENT_SIGN, await made(joe, { to: 'kim', amount: '10.000001' }))).toBe('409 personal_pay.over_day');
+  const fits = await made(joe, { to: 'kim', amount: '10' });
+  await say('off');
+  expect(await w.no(joe, call.PAYMENT_SIGN, fits)).toBe('409 personal_pay.wallet_off');
+  expect(await w.balance(kim)).toBe(0n);
+  await say('on');
+  await w.ok(joe, call.PAYMENT_SIGN, fits);
+  await w.until('it to arrive', () => w.payment(joe, fits.at.id), 'arrived');
+  expect(await w.balance(kim)).toBe(usd(10));
+});

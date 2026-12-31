@@ -54,7 +54,15 @@ const PEOPLE = {
 const CHANGED = { 'personal_pay.name_changed': 'CONFLICT' } as const;
 const ASKING = { 'personal_pay.not_wanted': 'CONFLICT', 'personal_pay.asked_often': 'TOO_MANY_REQUESTS' } as const;
 const SIGNATURE = { 'personal_pay.signature_wrong': 'BAD_REQUEST', 'personal_pay.signatures_missing': 'BAD_REQUEST' } as const;
-const SEND = { ...NETWORK, ...SIGNATURE, 'personal_pay.not_enough': 'CONFLICT', 'personal_pay.over': 'CONFLICT' } as const;
+const SEND = {
+  ...NETWORK,
+  ...SIGNATURE,
+  'personal_pay.not_enough': 'CONFLICT',
+  'personal_pay.over': 'CONFLICT',
+  /** They turned payments from their wallet off, or want no more to leave in a day. */
+  'personal_pay.wallet_off': 'CONFLICT',
+  'personal_pay.over_day': 'CONFLICT',
+} as const;
 const STOP = { ...NETWORK, 'personal_pay.nothing_to_stop': 'CONFLICT' } as const;
 const LINKS_OFF = { 'personal_pay.links_unset': 'SERVICE_UNAVAILABLE' } as const;
 const LEAVES = { ...NETWORK, 'personal_pay.link_not_open': 'CONFLICT' } as const;

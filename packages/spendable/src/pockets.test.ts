@@ -8,7 +8,7 @@ const spending = (balance: string, held = '0', bills = '0') => ({ balance: $(bal
 
 test('what a shop holds, what is put aside for a bill and what is signed away can’t be spent twice', () => {
   const answer = spendable({ spending: spending('100', '20', '30'), savings: $('5'), wallet: { balance: $('40'), promised: $('15') } });
-  expect(answer).toMatchObject({ now: $('80'), card: $('55'), unread: [] });
+  expect(answer).toMatchObject({ now: $('80'), card: $('50'), unread: [] });
 });
 
 test('a pocket that can’t be read is named, and never counted as nothing', () => {
@@ -24,9 +24,9 @@ test('a pocket that can’t be read is named, and never counted as nothing', () 
 
 test('a shop that collected more than it held is paid back before anything else', () => {
   const owes: Pockets = { spending: spending('-3'), savings: $('10') };
-  expect(spendable(owes)).toMatchObject({ now: $('7'), card: $('7') });
-  expect(payFrom(owes, $('7'), 'card')).toEqual({ is: 'pays', from: [{ pocket: 'savings', amount: $('7') }] });
-  expect(payFrom(owes, $('7.01'), 'card')).toEqual({ is: 'short', short: $('0.01') });
+  expect(spendable(owes)).toMatchObject({ now: $('7'), card: 0n });
+  expect(payFrom(owes, $('7'), 'own')).toEqual({ is: 'pays', from: [{ pocket: 'savings', amount: $('7') }] });
+  expect(payFrom(owes, $('7.01'), 'own')).toEqual({ is: 'short', short: $('0.01') });
   expect(spendable({ spending: spending('-3') })).toMatchObject({ now: 0n, card: 0n });
 });
 

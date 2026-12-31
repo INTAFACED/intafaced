@@ -1,0 +1,665 @@
+/* The Pay room. The line comes first; people, a form or a bill take the place under it. */
+.glass main.rm[data-room='pay'] {
+  display: grid;
+}
+.glass .py {
+  display: grid;
+  grid-template-columns: minmax(420px, 1.2fr) minmax(320px, 1fr) 404px;
+  gap: 11px;
+  min-height: 0;
+  /* On a very wide screen the room keeps the size it is read at, in the middle of it. */
+  place-self: center;
+  width: min(100%, 1900px);
+  height: min(100%, 1060px);
+}
+.glass .py-main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 22px 22px;
+  overflow: hidden auto;
+}
+.py-left {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.glass .py-left > .py-main {
+  flex: 0 1 auto;
+  min-height: 0;
+  &:only-child {
+    flex: 1;
+  }
+}
+.glass .py-open {
+  flex: 1 1 0;
+  min-height: 130px;
+  overflow: hidden auto;
+  & > .rk-warn {
+    padding: 0 18px 8px;
+  }
+}
+/* Each open thing, with its answer in it. */
+.py-cardlets {
+  display: grid;
+  gap: 6px;
+  padding: 0 12px 12px;
+  & > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 9px 12px;
+    padding: 9px 12px 10px 10px;
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.045);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.12);
+    &.needs {
+      background: rgba(var(--t3), 0.1);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+    }
+  }
+  & .pay-bar {
+    flex: 1 0 100%;
+    display: flex;
+    gap: 3px;
+    height: 3px;
+    margin: 0;
+    & i {
+      border-radius: 2px;
+      background: rgba(var(--t3), 0.18);
+      &.good {
+        background: rgb(var(--u));
+      }
+    }
+  }
+}
+.py-head,
+.py-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+  text-align: left;
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b,
+  & small {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & .doubt {
+    color: var(--warn);
+  }
+  & strong {
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.py-head {
+  flex: 1 1 200px;
+}
+.py-does {
+  display: flex;
+  gap: 6px;
+}
+.rm .m-copy.yes {
+  color: var(--w1);
+  background: rgba(var(--t3), 0.2);
+}
+.py-parts {
+  flex: 1 0 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  & > span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-height: 26px;
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w2);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & .good small {
+    color: rgb(var(--u));
+  }
+}
+.py-times {
+  flex: 1 0 100%;
+  display: flex;
+  gap: 3px;
+  & i {
+    flex: 1;
+    max-width: 46px;
+    height: 3px;
+    border-radius: 2px;
+    background: rgba(var(--t3), 0.18);
+    &.gone {
+      background: rgba(var(--t3), 0.62);
+    }
+    &.next {
+      background: rgba(var(--t3), 0.34);
+    }
+  }
+}
+.py-head .py-of {
+  font-weight: 480;
+  color: var(--w3);
+}
+.glass .py-lately {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  & > .rk-note {
+    margin: 0;
+    padding: 0 18px 8px;
+  }
+  & .list {
+    flex: 1;
+    min-height: 0;
+    padding: 0 8px 10px;
+    overflow: hidden auto;
+  }
+}
+.py-row {
+  width: 100%;
+  min-height: 46px;
+  padding: 4px 10px;
+  border-radius: 7px;
+  &:hover {
+    background: rgba(var(--t3), 0.06);
+  }
+  & > .py-much {
+    flex: none;
+    text-align: right;
+  }
+  & .in {
+    color: rgb(var(--u));
+  }
+}
+.py-side {
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-height: 0;
+}
+.glass .py-side > :last-child {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden auto;
+}
+.glass .py-off {
+  padding: 18px;
+}
+.py-can {
+  flex: 1;
+  min-width: 0;
+  & h2 {
+    font-size: var(--rk-small);
+    font-weight: 500;
+    color: var(--w2);
+  }
+  & .rk-sum {
+    margin: 1px 0 3px;
+  }
+  & .m-copy {
+    margin-top: 10px;
+  }
+}
+.glass .py-main > .py-can {
+  flex: none;
+}
+.py-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+
+/* The forms of the Money room, in this pane. */
+.glass .py-flow.money {
+  position: static;
+  display: block;
+  & .m-form {
+    padding: 0;
+  }
+  & [hidden] {
+    display: none;
+  }
+  & .m-amount {
+    padding-top: 4px;
+  }
+}
+
+/* The line. */
+.py-line {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 7px 0 14px;
+  border-radius: 10px;
+  background: rgba(var(--g0), 0.42);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.24);
+  transition: box-shadow 0.08s linear;
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  & > svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--w3);
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    font-size: 14.5px;
+    color: var(--w1);
+    background: none;
+    outline: 0;
+    user-select: text;
+    cursor: text;
+    &::placeholder {
+      color: var(--w3);
+    }
+  }
+  & > button {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    border-radius: 7px;
+    color: var(--w2);
+    &:hover,
+    &[aria-pressed='true'] {
+      color: var(--w1);
+      background: rgba(var(--t3), 0.12);
+    }
+    & svg {
+      width: 17px;
+      height: 17px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.3;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+  }
+}
+.py-hits,
+.py-ways {
+  display: flex;
+  flex-direction: column;
+}
+.py-hits {
+  margin: 0 -10px;
+  & > p {
+    padding: 4px 10px;
+  }
+}
+.py-ways {
+  padding: 0 8px 8px;
+}
+.py-hit {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  text-align: left;
+  transition: background 0.1s;
+  &:hover {
+    background: rgba(var(--t3), 0.07);
+  }
+  & > span {
+    flex: 1;
+    min-width: 0;
+  }
+  & b {
+    display: block;
+    overflow: hidden;
+    font-weight: 560;
+    color: var(--w1);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & small {
+    display: block;
+    font-size: var(--rk-small);
+    line-height: 1.4;
+    color: var(--w3);
+  }
+  & > svg {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    color: var(--w4);
+  }
+}
+/* The people, the last one first. */
+.py-people {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+  & > button {
+    display: grid;
+    justify-items: center;
+    padding: 15px 6px 12px;
+    border-radius: 10px;
+    background: rgba(var(--t3), 0.05);
+    box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.13);
+    transition: background 0.12s;
+    &:hover {
+      background: rgba(var(--t3), 0.11);
+    }
+  }
+  & .rk-dot {
+    width: 38px;
+    height: 38px;
+    margin-bottom: 8px;
+    font-size: 15px;
+  }
+  & b,
+  & small {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & small {
+    font-size: 11px;
+    line-height: 15px;
+    color: var(--w3);
+    &.odd {
+      color: var(--warn);
+    }
+  }
+}
+.py-try {
+  display: grid;
+  & > * {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    width: 100%;
+    padding: 9px 0;
+    text-align: left;
+  }
+  & b {
+    font-weight: 540;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    text-align: right;
+    color: var(--w3);
+  }
+  & > button {
+    padding: 8px 18px;
+    &:hover {
+      background: rgba(var(--t3), 0.06);
+    }
+  }
+}
+
+/* The card for the shops. */
+.py-shop {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px 12px;
+  width: 100%;
+  padding: 14px 14px 13px;
+  text-align: left;
+  & > .cm {
+    grid-column: 1 / -1;
+  }
+  & b {
+    display: block;
+    font-weight: 600;
+    color: var(--w1);
+  }
+  & small {
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+  & > svg {
+    width: 12px;
+    height: 12px;
+    margin-right: 4px;
+    color: var(--w4);
+  }
+}
+
+/* A shop's bill. */
+.py-bill {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  & > header {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    & h2 {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      font-size: 15px;
+      line-height: 20px;
+      font-weight: 600;
+      color: var(--w1);
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
+  & > .rk-sum {
+    margin-top: 4px;
+    font-size: 40px;
+    line-height: 46px;
+  }
+  & .py-state {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-top: -8px;
+    font-weight: 540;
+    color: var(--w2);
+    & svg {
+      width: 16px;
+      height: 16px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 16;
+      animation: py-tick 0.4s var(--ease) both;
+    }
+  }
+  &.paid .py-state {
+    color: rgb(var(--u));
+  }
+}
+@keyframes py-tick {
+  from {
+    stroke-dashoffset: 16;
+  }
+}
+.py-cards {
+  display: grid;
+  gap: 3px;
+  margin: 2px -8px;
+  & > button {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 7px 10px 7px 8px;
+    border-radius: 9px;
+    text-align: left;
+    &:hover:not(:disabled) {
+      background: rgba(var(--t3), 0.06);
+    }
+    &[aria-checked='true'] {
+      background: rgba(var(--t3), 0.11);
+      box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.22);
+    }
+    & b,
+    & small {
+      display: block;
+    }
+    & b {
+      font-weight: 560;
+      color: var(--w1);
+    }
+    & small {
+      font-size: var(--rk-small);
+      color: var(--w3);
+    }
+    &:disabled b {
+      color: var(--w3);
+    }
+  }
+}
+.py-camera {
+  position: relative;
+  & video {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    object-fit: cover;
+    border-radius: 10px;
+    background: #000;
+  }
+  /* Where the code goes: four corners. */
+  & > i {
+    position: absolute;
+    left: 50%;
+    top: 40%;
+    width: 44%;
+    aspect-ratio: 1;
+    translate: -50% -50%;
+    border-radius: 14px;
+    background:
+      linear-gradient(#fff 0 0) 0 0 / 26px 2px,
+      linear-gradient(#fff 0 0) 0 0 / 2px 26px,
+      linear-gradient(#fff 0 0) 100% 0 / 26px 2px,
+      linear-gradient(#fff 0 0) 100% 0 / 2px 26px,
+      linear-gradient(#fff 0 0) 0 100% / 26px 2px,
+      linear-gradient(#fff 0 0) 0 100% / 2px 26px,
+      linear-gradient(#fff 0 0) 100% 100% / 26px 2px,
+      linear-gradient(#fff 0 0) 100% 100% / 2px 26px;
+    background-repeat: no-repeat;
+  }
+  & p {
+    margin-top: 8px;
+  }
+}
+.py-says {
+  font-size: 21px;
+  line-height: 27px;
+  font-weight: 580;
+  letter-spacing: -0.015em;
+  color: var(--w1);
+  text-wrap: balance;
+}
+.glass .py.fresh {
+  grid-template-columns: minmax(0, 660px) minmax(320px, 400px);
+  place-content: center;
+  & .py-side > :last-child {
+    flex: none;
+  }
+}
+.py-main .py-try > button {
+  width: calc(100% + 20px);
+  margin-inline: -10px;
+  padding-inline: 10px;
+  border-radius: 7px;
+}
+.glass .py.outside {
+  grid-template-columns: minmax(0, 560px);
+  place-content: center;
+}
+@media (max-width: 1240px) {
+  .glass main.rm[data-room='pay'] {
+    overflow: hidden auto;
+  }
+  .glass .py:not(.outside, .fresh) {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: max-content max-content;
+    & > .py-lately {
+      grid-column: 2;
+      grid-row: span 2;
+    }
+  }
+}
+
+/* The phone. */
+.ph .pyp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ph .py-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 14px;
+}
+.ph .py-line {
+  height: 52px;
+  & input {
+    font-size: 16px;
+  }
+  & > button {
+    width: 42px;
+    height: 42px;
+  }
+}
+.ph .py-people {
+  gap: 6px;
+  & > button {
+    padding: 11px 4px 9px;
+  }
+  & b {
+    font-size: 13.5px;
+  }
+}
+.ph .py-hit {
+  min-height: 52px;
+}
+.ph .py-ways {
+  padding: 0 4px 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .py-bill .py-state svg {
+    animation: none;
+  }
+}

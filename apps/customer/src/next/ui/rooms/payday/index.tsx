@@ -15,6 +15,8 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
   if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : QUESTION;
   if (!current.value.weekly) return QUESTION;
   const { bills = [], moves, rule } = current.value;
+  const frozen = bills.find((b) => b.stage === 'cancelling' && b.releaseFrozen);
+  if (frozen) return frozen.name + ' · stopped · reserve held until you unfreeze';
   const late = bills.find((bill) => !['cancelled', 'paid'].includes(bill.stage) && Date.parse(bill.dueAt) <= now);
   if (late) {
     if (late.stage === 'cancelling') return late.name + ' · checking release';

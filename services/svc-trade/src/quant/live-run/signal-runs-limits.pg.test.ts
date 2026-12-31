@@ -131,7 +131,7 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect(await lose()).toContain('you may lose today with everything you trade');
     expect(await lose()).toBe('opened');
     expect((await w.state(run))?.state).toBe('running');
-    expect(await lose()).toContain('of the $40 this run may lose in total');
+    expect(await lose()).toContain('of the $40 you let it lose in total');
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'total_loss' });
   });
 
@@ -355,7 +355,7 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     const run = await w.start({ limits: { dailyLoss: '30' }, signal: { stopPercent: '2.5' } });
     await w.signal(run, 'long');
     await held.runs.tick();
-    expect(await outcome(w, run)).toBe('not opened: this run is held back right now');
+    expect(await outcome(w, run)).toBe('not opened: it is held back right now');
     w.wait(60_000);
     await w.signal(run, 'long');
     await w.first.runs.tick();
