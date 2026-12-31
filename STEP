@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Scanner Strength and flows'}).click();
-await page.waitForTimeout(4000);
-await t.snap('scanner');
-return await kit.pressable(page);
+await page.mouse.click(767,660);
+await page.waitForTimeout(2000);
+await t.snap('scanmenu');
+return (await page.locator('[role=dialog], .pop, [popover]').allInnerTexts()).join(' | ').slice(0,2000);
