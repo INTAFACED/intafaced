@@ -12,7 +12,7 @@ import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
 import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
 import { TradeNote } from '../columns/note.tsx';
-import { useReach } from '../columns/reach.ts';
+import { reachTitle, useReach } from '../columns/reach.ts';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
 import { coinOf } from '../columns/trail.ts';
@@ -149,7 +149,7 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           </Group>
         ) : null}
         {reach.length ? (
-          <Group name="What it risked">
+          <Group name={reachTitle(reach)}>
             {reach.map((x) => (
               <Tell key={x.name} name={x.name}>
                 <span className={x.value ? tone(x.value) : ''}>{x.says}</span>
