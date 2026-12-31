@@ -873,7 +873,11 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
         ("RAIL_ISSUER_URL".into(), origin),
     ]);
-    let Some(k) = with_settings(Opts::default(), settings.clone()) else {
+    let lasting = Opts {
+        lasts: true,
+        ..Opts::default()
+    };
+    let Some(k) = with_settings(lasting, settings.clone()) else {
         std::fs::remove_dir_all(dir).unwrap();
         return;
     };
