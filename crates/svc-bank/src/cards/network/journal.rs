@@ -147,6 +147,9 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
             state.sure()?;
             state.book.by_key(&key).is_some()
         };
+        if made {
+            continue;
+        }
         let amount = cents(units);
         if step == CardStep::Hold {
             let body: String = row.get(5);
@@ -155,7 +158,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
                 .and_then(|v| v.get("answerBy")?.as_whole());
             // Whoever asked has gone, so nothing is taken any more. This comes before everything that could stop a move: an old request
             // that waits for a stop to end would keep every later refund waiting too.
-            let late = !made && until.is_none_or(|t| t <= crate::door::system_now().0);
+            let late = until.is_none_or(|t| t <= crate::door::system_now().0);
             let no = if late {
                 Some("deadline".to_owned())
             } else {
@@ -172,7 +175,7 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
             }
             continue;
         }
-        if matches!(step, CardStep::Release | CardStep::Capture) && !made {
+        if matches!(step, CardStep::Release | CardStep::Capture) {
             let after: i64 = row.get(7);
             let release: i64 = row.get(3);
             let expected = after
