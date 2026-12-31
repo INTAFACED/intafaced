@@ -1,4 +1,4 @@
-await t.go('/money'); await t.draws(60);
-await t.ask('send 10 to spending'); await t.draws(60);
-await t.snap('ask-spending');
 await page.keyboard.press('Escape');
+await t.ask('get a card'); await t.draws(40); await page.keyboard.press('Enter'); await t.draws(150);
+await t.snap('card');
+print((await kit.pressable(page)).toString().slice(0,900));
