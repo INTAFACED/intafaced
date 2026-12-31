@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:/^Buy .* BTC now/}).dblclick();
+await page.keyboard.press('Escape'); await page.waitForTimeout(3000); await t.draws(90);
+const k = page.getByRole('button',{name:/^Buy .* BTC now/});
+const before = await key();
+await k.dblclick();
 await page.waitForTimeout(3000); await t.draws(60);
-await t.snap('m-after-double');
-const tab = await page.getByText('Open orders').first().locator('..').innerText();
-return {tab, k: await key(), said: (await page.locator('body').innerText()).split('\n').filter(l=>/Placed|Take it back|Taken back|sent|not /i.test(l)).slice(0,12), kit: Object.keys(kit), ks: String(kit.venueBook).slice(0,200)};
+await t.snap('m-after-double2');
+const body = await page.locator('body').innerText();
+return {before, tab: await page.getByText('Open orders').first().locator('..').innerText(), k: await key(), said: await page.locator('.oneClickSaid').allInnerTexts(), review: /Confirm buy|Review ·/.test(body), book: await kit.venueBook(t.user ?? t.owner).catch(e=>e.message), tk: Object.keys(t)};
