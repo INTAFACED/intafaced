@@ -1,15 +1,27 @@
 const out={};
-const ADDR='0x4e3d23c05c103cf425449243974b8ef366d92569';
-const field=page.getByLabel('Public address');
-if (!(await field.isVisible())) {
-  if (!(await page.getByRole('option',{name:/My real trades/}).count())) { await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('my real trades'); await page.waitForTimeout(1500); }
-  await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-  if (!(await field.isVisible())) { await page.getByRole('option',{name:/My real trades/}).click().catch(()=>0); }
+const r = await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json();
+const rows = r.leaderboardRows.map(x => ({ a: x.ethAddress, m: Object.fromEntries(x.windowPerformances) }));
+const info = async (b) => (await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})).json();
+let pick;
+for (const c of rows.filter(x => +x.m.month.vlm > 2e8 && +x.m.month.vlm < 2e9).slice(0, 20)) {
+  const f = await info({type:'userFills', user:c.a});
+  if (!Array.isArray(f) || f.length<2000) continue;
+  const span=(Math.max(...f.map(x=>x.time))-Math.min(...f.map(x=>x.time)))/86400000;
+  const closes=f.filter(x=>x.dir.startsWith('Close')&&Math.abs(+x.startPosition)===+x.sz).length;
+  if (span>2 && closes>5) { pick=c.a; out.spanDays=Math.round(span); break; }
 }
-await field.waitFor({timeout:40000});
-await page.waitForTimeout(6000);
-out.url=page.url().replace(/\?.*$/,'');
-out.prefilled=(await field.inputValue()).toLowerCase()===ADDR;
-out.readByItself=await page.getByRole('dialog').last().locator('.realSays').count();
-await t.snap('c08-prefilled');
+if (!pick) return {none:true};
+const d=page.getByRole('dialog').last();
+const box=page.getByLabel('Public address');
+await box.fill(pick); await box.press('Enter');
+const t0=Date.now(); let seen=[], last='';
+for (let i=0;i<600;i++){
+  const line=(await d.locator('.realWho').innerText().catch(()=>''))+' | '+(await d.locator('.realCosts').innerText().catch(()=>'')).replace(/\s+/g,' ');
+  const clean=line.replace(/0x[0-9a-f]{4}…[0-9a-f]{4}/gi,'0x…').replace(/\s+/g,' ').replace(pick,'');
+  if (clean!==last && clean.includes('Public')) { last=clean; seen.push([Date.now()-t0, clean]); if (seen.length===1) await t.snap('c09-early'); }
+  if (/listed|lists|couldn/.test(clean) && !/Reading…/.test(clean)) break;
+  await page.waitForTimeout(100);
+}
+await t.snap('c10-whole');
+out.seen=seen.slice(0,6);
 return out;
