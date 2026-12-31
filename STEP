@@ -1,2 +1,9 @@
-await page.goto(new URL('/activity', page.url()).href); await page.waitForTimeout(12000);
-print(page.url(), await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.innerText.replace(/\n/g,' ')).filter(x=>/cancel|BTC|order|waiting/i.test(x))));
+await page.getByRole('button',{name:/Buy 0.0075 BTC/}).first().click(); await page.waitForTimeout(6000);
+const c = page.getByRole('button',{name:/cancel|take it back|remove/i});
+print(await c.evaluateAll(es=>es.map(e=>e.innerText)));
+await c.first().click().catch(e=>print(e.message.split('\n')[0])); await page.waitForTimeout(3000);
+const c2 = page.getByRole('button',{name:/^(Yes|Cancel order|Cancel it|Hold)/i}); if (await c2.count()) { print(await c2.evaluateAll(es=>es.map(e=>e.innerText))); await c2.first().click().catch(()=>{}); }
+await page.waitForTimeout(8000);
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(12000);
+await t.snap('money-nothing-held');
+const b=await page.locator('body').innerText(); print(b.slice(b.indexOf('Trading\nKept'), b.indexOf('Trading\nKept')+220));
