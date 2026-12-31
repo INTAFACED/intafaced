@@ -1,0 +1,3 @@
+await t.go('/money');
+await t.snap('money');
+return await kit.squash(page.locator('body'));
