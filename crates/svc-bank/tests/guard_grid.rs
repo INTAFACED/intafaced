@@ -109,6 +109,7 @@ const GROUPS: &[Group] = &[
             "ownMoves.list",
             "ownMoves.message",
             "partnerHolds",
+            "partnerPast",
             "payYourself.summary",
             "ramps.destinations.check",
             "ramps.destinations.list",

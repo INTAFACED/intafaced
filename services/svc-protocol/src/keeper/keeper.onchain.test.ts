@@ -20,6 +20,7 @@ import { ProtectedAccountWarnings, watchedChain, type Warning } from './warnings
 import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
 import type { Recovery, Vouch } from './vouch.js';
+import { whileFrozen } from './while-frozen.js';
 import { MemoryFollowStore } from './warnings.testkit.js';
 import {
   devChain,
@@ -100,6 +101,7 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     return (await clients.publicClient.waitForTransactionReceipt({ hash })).status === 'success';
   }
   const store = new MemoryFollowStore();
+  let frozen = false;
   const using = () =>
     protectedAccountUse({
       places: keeperPlaces({ keepers: new Map([[chain.id, keeper]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() }),
@@ -107,12 +109,13 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
       since: (chainId, account) => store.since(chainId, account),
       vouches: memoryVouches(),
       mayHandIn: () => true,
+      whileFrozen: whileFrozen({ freeze: { frozen: async () => frozen }, peopleOf: async () => [] }),
     });
   const look = () => using().look({ chainId: chain.id, account: safe, tokens: [coin] });
   /** The way the app sends: tried first, signed on the person's own device, and handed in here. */
   async function handedIn(by: PrivateKeyAccount, data: Hex): Promise<string> {
     const use = using();
-    const check = await use.check({ chainId: chain.id, from: by.address, data });
+    const check = await use.check(ALICE, { chainId: chain.id, from: by.address, data });
     if (check.is === 'refused') return check.why === 'over limit' ? `${check.why} ${check.left}` : check.why;
     const signed = await by.signTransaction({
       type: 'eip1559',
@@ -190,6 +193,27 @@ describe.skipIf(!reachable)('a protected account on a chain, with real keys', ()
     const look = (at: Address) => keeperPlaces({ keepers: new Map([[chain.id, at]]), nodeOf: () => rpcUrl, dollarsOn: () => new Set() })();
     expect(await look(keeper)).toEqual([{ state: 'ready', chainId: chain.id, keeper, waits, dollars: [] }]);
     expect(await look(coin)).toEqual([{ state: 'other_code', chainId: chain.id }]);
+  });
+
+  it('hands in nothing that takes money out while its owner has frozen everything, and all that makes it safer', async () => {
+    const pays = call('pay', [safe, coin, shop, 1n]);
+    // The stories after this one begin where they always did.
+    const here = await tester().snapshot();
+    const limit = (perDay: bigint) => call('setLimit', [safe, coin, { perDay, perPayee: 60n }]);
+    frozen = true;
+    expect(await handedIn(daily, pays)).toBe('frozen');
+    expect(await handedIn(owner, limit(101n))).toBe('frozen');
+    // As much as before is no more, by what the contract itself says.
+    expect(await handedIn(owner, limit(100n))).toBe('done');
+    expect(await handedIn(owner, call('stop', [safe, 0n, [], []]))).toBe('done');
+    expect(await handedIn(owner, call('setDaily', [safe, zeroAddress]))).toBe('done');
+    // The contract knows nothing of our freeze: only what was switched off there holds whoever goes past us.
+    expect(await send(daily, pays)).toBe(false);
+    expect(await handedIn(owner, call('setDaily', [safe, daily.address]))).toBe('frozen');
+    frozen = false;
+    expect(await handedIn(owner, call('setDaily', [safe, daily.address]))).toBe('done');
+    expect(await held(safe)).toBe(10_000n);
+    await tester().revert({ id: here });
   });
 
   it('is back in its owner’s hands after a lost key, and a stolen daily key never spent more than the limit', async () => {

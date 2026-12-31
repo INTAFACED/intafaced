@@ -4301,6 +4301,25 @@
       "in": 487
     },
     {
+      "t": "array",
+      "el": 7,
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["at", 516]],
+      "catchall": "strict"
+    },
+    {
       "t": "enum",
       "values": ["pay", "read", "back"]
     },
@@ -4321,9 +4340,9 @@
       "t": "object",
       "shape": [
         ["id", 3],
-        ["code", 517],
+        ["code", 519],
         ["minor", 481],
-        ["action", 516]
+        ["action", 518]
       ]
     }
   ],
@@ -4437,6 +4456,7 @@
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,
-    "cards.sale": 518
+    "partnerPast": 517,
+    "cards.sale": 520
   }
 }
