@@ -1,11 +1,7 @@
-await p.back();
-await t.go('/lab'); await page.waitForTimeout(3000);
-await page.locator('main button', { hasText: /1 try/ }).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Let it trade by itself|Start another one/}).first().click(); await page.waitForTimeout(1500);
-const know = page.getByRole('button',{name:'I know this may be luck'}); if (await know.count()) await know.click(); await page.waitForTimeout(500);
-for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:l,exact:true}).fill(v);
-await page.route('**/signtyped', r => r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}));
-await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(8000);
-await page.unroute('**/signtyped');
-const x = await page.locator('main, body').first().innerText(); const k=x.indexOf('What your wallet');
-return x.slice(k,k+400)+'\n'+(await page.locator('main button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,200);
+await page.getByRole('button',{name:'Sign in',exact:true}).first().click(); await page.waitForTimeout(3000);
+if (new URL(page.url()).pathname !== '/login') { await page.getByRole('button',{name:/^Sign in/}).last().click(); await page.waitForTimeout(3000); }
+await page.getByRole('textbox').last().fill('trader_3ac51d862c30');
+await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(9000);
+const x = await page.locator('body').innerText();
+const px = await p.page.locator('body').innerText();
+return new URL(page.url()).pathname+' laptop-signed-in:'+x.includes('Your account')+'\nphone: '+px.slice(0,300);
