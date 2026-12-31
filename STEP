@@ -1,8 +1,8 @@
 globalThis.P = print;
-globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
 const f = F1.page; const n0 = signs.length;
-await cutOn(f,'protectedAccount\\.vouch');
-await hold(f, f, /I heard them read/); await f.waitForTimeout(5000); print('ANA 1', await fs(F1), 'card', await card(f), await cutOff(f), signs.slice(n0)); await F1.snap('2');
-const h = f.getByRole('button',{name:/I heard them read|Try again|Hold/}).last(); if (await h.count()) { await cutOn(f,'protectedAccount\\.vouch'); await hold(f, f, /I heard them read|Hold/); await f.waitForTimeout(7000); print('ANA 2', await fs(F1), await cutOff(f), signs.slice(n0)); }
-const g = F2.page; await g.goto(link); await g.waitForTimeout(7000); await hold(g, g, /I heard them read/); await g.waitForTimeout(4000); if (await card(g)) { await g.waitForTimeout(1000); await hold(g, g, /I heard them read/); await g.waitForTimeout(3000); } print('BEN', await fs(F2), signs.slice(n0)); await F2.snap('1');
-await N.page.waitForTimeout(3000); print('NEW PHONE', await say(N.page, 700)); await N.snap('3-signed');
+await cutOn(f,'protectedAccount\\.vouch(\\?|$)');
+await hold(f, f, /Hold to give/); await f.waitForTimeout(6000); let c = await card(f); print('ANA', 'card', c, await fs(F1)); await F1.snap('2');
+if (c) { await hold(f, f, /Hold to give/); await f.waitForTimeout(8000); print('ANA again', await fs(F1)); } print('lost', await cutOff(f), signs.slice(n0)); await F1.snap('3'); print(await btns(f).then(x=>x.slice(-200)));
+const g = F2.page; const w = g.waitForRequest((r)=>/protectedAccount\.vouch(\?|$)/.test(r.url()), { timeout: 40000 }).catch(()=>null);
+await hold(g, g, /Hold to give/); await g.waitForTimeout(3000); if (await card(g)) { print('BEN had the card'); hold(g, g, /Hold to give/).catch(()=>{}); } const got = await w; await g.goto('about:blank').catch(()=>{}); await g.waitForTimeout(2500); await g.keyboard.up('Enter').catch(()=>{}); await g.goto(link); await g.waitForTimeout(7000); print('BEN page gone while signing', !!got, await fs(F2), signs.slice(n0)); await F2.snap('1');
+await N.page.waitForTimeout(3000); print('NEW PHONE', await say(N.page, 500)); await N.snap('3-signed');
