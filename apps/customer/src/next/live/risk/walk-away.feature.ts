@@ -1,0 +1,24 @@
+import type { Feature } from '../../feature';
+
+export default {
+  name: 'Can I walk away?',
+  called: ['leave', 'going to sleep', 'overnight', 'is it safe to leave', 'walk away'],
+  for: 'Says whether the open trades hold while nobody watches, and what to do first if not.',
+  never: ['Yes is said only when every stop and every danger was read.'],
+  note: 'A public page answers it for any address, without sign-in.',
+  reads: ['position', 'protection', 'order', 'price', 'rule', 'idea'],
+  code: [
+    'apps/customer/src/next/live/risk/walk.ts#walkOf',
+    'apps/customer/src/next/live/risk/walk-away.ts',
+    'apps/customer/src/next/live/risk/steps.ts',
+    'apps/customer/walk-away.html',
+    'apps/customer/src/next/night/judge.ts',
+    'apps/customer/src/next/ui/night/index.tsx',
+  ],
+  marks: ['walkOf'],
+  proof: [
+    'apps/customer/src/next/live/risk/walk.test.ts',
+    'apps/customer/src/next/night/nights.test.ts',
+    'apps/customer/tests/real-app/next-calm-venue.pw.mjs',
+  ],
+} satisfies Feature;

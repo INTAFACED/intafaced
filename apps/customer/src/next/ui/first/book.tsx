@@ -442,13 +442,13 @@ function Acceptance() {
       ) : null}
       {read?.looks ? (
         <small>Your own account stays as it is. Leave this one to trade again.</small>
-      ) : read?.visiting ? (
+      ) : read?.visiting && !read.asks ? (
         <Keep />
       ) : read?.refused ? (
         <p role="alert">{read.refused}</p>
       ) : read?.asks ? (
         <>
-          <small>Your current account here will be set aside. Use Clear to bring it back.</small>
+          <small>{read.visiting ? read.asks : 'Your current account here will be set aside. Use Clear to bring it back.'}</small>
           <button
             type="button"
             className="press"

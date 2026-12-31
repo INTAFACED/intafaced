@@ -120,7 +120,8 @@ export type CopyNow =
   /**
    * Read, and shown before anything is saved. `asks`: they have traded here, so it needs their press. Else it is being copied now. `visiting`: read
    * before they had an account here, so nothing of it is saved anywhere. It stays while they go through the door, and then becomes their copy by
-   * itself. For somebody without an account `copy()` only says that they want it: the screen opens the door.
+   * itself. For somebody without an account `copy()` only says that they want it: the screen opens the door. `visiting` with `asks`: they are signed
+   * in, and a copy may stand in their account already. `copy()` is their yes, and `clear()` leaves what they pasted and keeps what they had.
    */
   | {
       readonly at: 'read';
