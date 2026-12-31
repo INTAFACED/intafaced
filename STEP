@@ -1,4 +1,3 @@
 const p = await open('phone'); const pg = p.k;
-await t.go('/money');
-await pg.getByRole('button',{name:'Send in'}).click({timeout:8000}); await pg.waitForTimeout(3000);
-return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700) + ' ### ' + JSON.stringify(await pg.locator('input').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder, e.id]))) + ' ### ' + (await pg.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-200) + ' ### LAPTOP ' + (await page.locator('main.desk').innerText()).replace(/\n+/g,' | ').slice(0,500);
+await pg.getByRole('button',{name:'Send in',exact:true}).last().click({timeout:8000}); await pg.waitForTimeout(3000);
+return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700) + ' ### ' + JSON.stringify(await pg.locator('input').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.placeholder, e.labels?.[0]?.innerText]))) + ' ### ' + (await pg.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-200);
