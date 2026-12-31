@@ -75,7 +75,8 @@ export function Collect({
           <p className="rk-warn">Activation stopped after three wrong codes. Close this card below and get a replacement.</p>
         ) : state === 'delivered' ? (
           <>
-            <p>Ready for collection. Activation needs a separate printed code. You can leave the card here until you have it.</p>
+            <p>Ready for collection. Give this reference to the local card printer. Only the separate print can activate your card.</p>
+            <code className="cd-reference">{cardId}</code>
             {!enter ? (
               <button className="press" type="button" onClick={() => show(true)}>
                 I have the code

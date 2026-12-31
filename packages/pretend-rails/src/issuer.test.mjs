@@ -1,4 +1,5 @@
-import { printForCollection } from './maker.mjs';
+import { DatabaseSync } from 'node:sqlite';
+import { printOrder } from './maker.mjs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
@@ -180,9 +181,14 @@ test('a lost answer, issuer restart, duplicates and contrary advice leave one st
   assert.equal((await (await metal('metalOrder')).json()).state, 'delivered');
   assert.equal((await post(tap)).status, 409);
   await control({ fault: 'duplicate', id: card });
-  const proof = printForCollection(key, card);
+  const printer = new DatabaseSync(join(dir, 'events.db'), { readOnly: true });
+  const proof = printOrder(printer, key, card);
+  assert.ok(proof);
+  assert.equal(printOrder(printer, key, '22222222-2222-4222-8222-222222222222'), null);
   const response = await (await metal('metalActivate', proof)).json();
   assert.equal(response.state, 'active');
+  assert.equal(printOrder(printer, key, card), null);
+  printer.close();
   assert.equal(JSON.stringify(response).includes(proof), false);
   assert.equal((await post(tap)).status, 200);
   assert.equal((await post(tap)).status, 200);

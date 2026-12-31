@@ -36,7 +36,19 @@ export function printForCollection(key, card) {
     .toUpperCase();
 }
 
-export function collection(db, setting, now, key) {
+export function printOrder(db, key, card) {
+  if (key.length < 32 || !/^([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/.test(card)) return null;
+  const row = db
+    .prepare(
+      `SELECT ordered FROM metal_orders WHERE card=? AND active=0
+    AND (SELECT count(*) FROM metal_misses WHERE card=metal_orders.card)<3`,
+    )
+    .get(card);
+  if (!row || Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset - row.ordered < 10000) return null;
+  return printForCollection(key, card);
+}
+
+export function collection(db, setting, { now, key }) {
   if (setting !== 'stand-in') return () => null;
   db.exec(`CREATE TABLE IF NOT EXISTS metal_orders(
     card TEXT PRIMARY KEY, ordered INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 0);

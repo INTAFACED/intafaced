@@ -34,8 +34,8 @@ test('collection needs the print for this card after delivery and counts distinc
   let clock = 0;
   const place = { action: 'metalOrder', card },
     read = { action: 'metalRead', card };
-  assert.equal(collection(db, 'disabled', now, key)(place), null);
-  const make = collection(db, 'stand-in', now, key);
+  assert.equal(collection(db, 'disabled', { now, key })(place), null);
+  const make = collection(db, 'stand-in', { now, key });
   const activate = (proof) => ({ action: 'metalActivate', card, proof });
   const printed = printForCollection(key, card);
   assert.equal(make(read).state, 'none');
@@ -48,7 +48,7 @@ test('collection needs the print for this card after delivery and counts distinc
   assert.equal(make(wrong).left, 2);
   assert.equal(make(wrong).left, 2);
   assert.equal(make(activate(printForCollection(key, randomUUID()))).left, 1);
-  const resume = collection(db, 'stand-in', now, key);
+  const resume = collection(db, 'stand-in', { now, key });
   assert.equal(resume(activate(printForCollection(key, randomUUID()))).state, 'locked');
   assert.equal(resume(activate(printed)).state, 'locked');
   assert.equal(resume(place).state, 'locked');
