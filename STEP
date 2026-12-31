@@ -1,6 +1,9 @@
 const c=globalThis.c, p=c.page;
-await p.getByRole('button',{name:'3 months'}).click();
-const bt=p.getByRole('button',{name:'Hold to join'}); await bt.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(20000);
+await p.getByRole('button',{name:'Open Telegram'}).click(); await p.waitForTimeout(5000);
+await p.getByRole('button',{name:'Ask to join'}).click(); await p.waitForTimeout(40000);
+await p.goto('https://app.local-test.invalid/my/get-paid/buy-3dpbWcY29BfRalVq'); await p.waitForTimeout(8000);
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-await c.snap('c-signed');
-return new Date().toISOString()+' '+txt.slice(80,1200)+'\n'+(await kit.pressable(p)).slice(200,1000);
+await c.snap('c-joined');
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000);
+const m=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
+return new Date().toISOString()+' '+txt.slice(80,900)+'\nWALLET: '+(m.match(/Your wallet \/ [\s\S]{0,60}/g)||[]).join(' || ');
