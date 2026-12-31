@@ -1,6 +1,6 @@
-globalThis.P=await import(process.cwd()+'/tooling/life/parts.mjs'); globalThis.S=await import(process.cwd()+'/tooling/life/steps.mjs');
-globalThis.W=await P.begin(t,kit); globalThis.no=e=>'NO: '+String(e.message).slice(0,300); globalThis.body=async(p=page)=>(await kit.squash(p.locator('body')));
-print('FRIEND',W.handle); print('ORIGIN',new URL(page.url()).origin);
-print('TRADE',JSON.stringify(await t.long('ETH',200,{stop:false}).catch(no)).slice(0,300));
-await S.payFriend(W.me,W.handle,1,'before').catch(e=>print('pay',no(e)));
-await S.toMoney(W.me); await kit.wait(2500); print((await body()).slice(0,900)); await t.snap('1-before');
+await S.move(W.me,'Trading','Your wallet',300).catch(e=>print('move',no(e))); await kit.wait(6000);
+globalThis.pay2=(often,to=W.handle,a=1,p=page)=>0;
+await S.payFriend(W.me,W.handle,1,'before').then(()=>print('PAID'),e=>print('pay',no(e))); await kit.wait(4000);
+globalThis.PH=await home('phone').catch(e=>{print('home',no(e));}); if(!PH) globalThis.PH=await open('phone'); globalThis.q=PH.page; q.setDefaultTimeout(12000);
+print('PHONE',q.url(),(await body(q)).slice(0,500)); print('same person?',PH.auth?.lastUserId?.()===t.auth?.lastUserId?.()); await PH.snap('2-phone-before');
+await S.toMoney(W.me); await kit.wait(2500); print((await body()).slice(0,420));
