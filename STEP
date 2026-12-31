@@ -1,2 +1,0 @@
-log.length=0; nav.length=0; await freeze().catch(e=>print(no(e))); for(let i=0;i<14&&!q.url().includes('redirect');i++) await kit.wait(700);
-print('PHONE +',Date.now()-frozeAt,q.url(),(await body(q)).slice(-300)); await PH.snap('10-phone-sheet-signed-out'); print(nav.join('\n')); print(log.join('\n').slice(0,1500)); print(await q.evaluate(()=>JSON.stringify({...sessionStorage})));
