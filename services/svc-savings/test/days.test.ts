@@ -67,9 +67,10 @@ it('begins where the day before ended, and the cents add up by the network itsel
 // Catches: somebody without savings who gets no opening, and a new tester whose first day says nobody knows.
 it('reads the wallet of somebody without savings, and begins with nothing where the network itself did', async () => {
   const ben = await w.person({ dollars: 70 });
-  const paid = await newest();
-  await w.look(ben, 'the network to be seen', (seen) => Date.parse(seen.asOf?.at ?? '') >= Number(paid) * 1_000);
-  const day = dayAt(paid);
+  const paid = await w.chain.read.getBlock();
+  // By its number: two blocks can carry the same second.
+  await w.look(ben, 'the payment to be counted', (seen) => BigInt(seen.asOf?.block ?? 0) >= paid.number);
+  const day = dayAt(paid.timestamp);
   expect(await ofDay(ben, day)).toMatchObject({ opens: { wallet: '0', ...zero }, closes: { wallet: '70', ...zero }, earned: '0' });
   const began = dayAt((await w.chain.read.getBlock({ blockNumber: 0n })).timestamp);
   const first = await ofDay(ben, began);
