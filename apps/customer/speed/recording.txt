@@ -333,6 +333,7 @@
    "status": 200,
    "body": {
     "asOf": {"block":"147","at":"2026-12-31T10:21:08.000Z"},
+    "wallet": true,
     "coin": "USDC",
     "network": "Base Sepolia",
     "dollars": {"chainId":84532,"token":"0x000000000000000000000000000000000000d011"},
@@ -348,7 +349,8 @@
     "walletOff": false,
     "offers": {"from":null,"keep":"100","most":"10000","leastMove":"10"},
     "moves": [],
-    "practiceDay": "calm"
+    "practiceDay": "calm",
+    "held": null
    }
   },
   "GET /api/support/trpc/listMine {\"limit\":200}": {"at":1798353627401,"status":200,"body":{"result":{"data":[]}}},
@@ -523,6 +525,7 @@
   },
   "GET /api/trade/trpc/keptMonths.list {\"account\":\"intafaced-practice:0x1000000000000000000000000000000000000002:1\"}": {"at":1798353586257,"status":200,"body":{"result":{"data":{"opening":null,"months":[]}}}},
   "GET /api/trade/trpc/notes.list {\"account\":\"intafaced-practice:0x1000000000000000000000000000000000000002:1\"}": {"at":1798712461595,"status":200,"body":{"result":{"data":{"notes":[]}}}},
+  "GET /api/trade/trpc/spread.list {\"owner\":\"0x1000000000000000000000000000000000000002\"}": {"at":1798712470113,"status":200,"body":{"result":{"data":{"orders":[],"asOf":"2026-12-31T10:21:10.113Z"}}}},
   "GET /api/trade/trpc/strategyRuns.list {}": {"at":1798712466488,"status":200,"body":{"result":{"data":{"runs":[],"asOf":"2026-12-31T10:21:06.429Z"}}}},
   "GET /api/trade/trpc/tradeLimit.get {\"owner\":\"0x1000000000000000000000000000000000000002\"}": {"at":1798353627475,"status":200,"body":{"result":{"data":{"venue":{"id":"intafaced-practice","name":"Practice","test":true},"owner":"0x1000000000000000000000000000000000000002","active":null,"pending":null,"countsFrom":null,"counted":null}}}},
   "GET /api/v1/venue/account-history?owner=0x1000000000000000000000000000000000000002&range=all": {
