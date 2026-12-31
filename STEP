@@ -1,4 +1,4 @@
-const p = await home('phone'); t = p;
-await p.page.waitForTimeout(3000);
-await p.snap('phone-home');
-return JSON.stringify(p.page.viewportSize()) + '\n' + p.page.url().replace(/\?.*/,'') + '\n' + String(await kit.pressable(p.page)).slice(0,1500);
+const p = t;
+await p.page.getByRole('button',{name:/^B Bitcoin/}).first().click(); await p.page.waitForTimeout(3000);
+await p.snap('phone-coin');
+return String(await kit.pressable(p.page)).slice(0,1500);
