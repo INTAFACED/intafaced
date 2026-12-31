@@ -1,1 +1,5 @@
-print('SEEN', seen.map((x)=>x.replace(/0x[0-9a-fA-F]{36,}/g,'0x..')).join('\n')||'nothing'); const x=await B(); print(PG.url(), x.slice(-1500)); await t.snap('by-hand');
+seen.length=0; const acc=acct;
+await PG.unroute(/\/venue\/prepare(\?|$)/).catch(()=>{});
+await PG.route(/\/venue\/prepare(\?|$)/, async (route)=>{ const b=route.request().postDataJSON(); seen.push('asked '+JSON.stringify(b.intent).slice(0,300)); b.intent={kind:'sub_account_transfer',subAccount:acc,direction:'withdraw',asset:'USDC',amount:'50'}; await route.continue({postData:JSON.stringify(b)}); });
+print('OUT', await t.out(50).catch((e)=>'APP SAID: '+e.message.slice(0,900)));
+print(seen.map((x)=>x.replace(/0x[0-9a-fA-F]{36,}/g,'0x..')).join('\n')); await t.snap('money-by-hand'); await PG.unroute(/\/venue\/prepare(\?|$)/);
