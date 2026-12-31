@@ -122,7 +122,7 @@ describe('one transaction in its network', () => {
         if (n !== at) return;
         net.takesBack(3);
         net.mine({ ...one, fails: false });
-        net.rests(2);
+        net.rests(3);
       });
       // The new chain is one block longer from here on, so a number alone would do.
       const said = await landed(net.ask, one.hash);
@@ -271,6 +271,15 @@ describe('whether the next one may leave', () => {
     net.forgets();
     expect(await Promise.all([may(net, 0), may(net, null)])).toEqual([false, false]);
   });
+  // Catches: a second order under the next number, counted while the first one stood in a block that is gone a moment later, and that comes back after it.
+  it('waits where the number before it has nothing any more', async () => {
+    const net = network();
+    net.mine(sent(0, { fails: true }));
+    const next = (await nextOf(net.ask, ME))!;
+    net.takesBack(1);
+    expect([next, await nextOf(net.ask, ME)]).toEqual([1, 0]);
+    expect(await Promise.all([may(net, next), may(net, 0)])).toEqual([true, false]);
+  });
   // Catches: a second one beside the first, which was turned down in a block that is then replaced by one in which it goes through.
   it('waits for one that was turned down until its block can’t be taken back', async () => {
     const net = network();
@@ -280,6 +289,27 @@ describe('whether the next one may leave', () => {
       net.mine();
     }
     expect(await may(net, 1)).toBe(false);
+  });
+  // Catches: a second order beside the first, whose block was taken back right while that was looked up: in no block any more, and not waiting yet when it was asked.
+  it('says no such thing about one whose block goes in the middle of it', async () => {
+    for (const isOurs of [true, false])
+      for (let at = 1; at <= 40; at += 1) {
+        const net = network();
+        const one = sent(0, { fails: true });
+        net.mine(one);
+        let n = 0;
+        net.each(() => {
+          n += 1;
+          if (n !== at) return;
+          net.takesBack(1);
+          net.queues(one);
+        });
+        const row = { hash: one.hash, nonce: 0, call: one.value, to: ME, maxFeePerGas: 1n, maxPriorityFeePerGas: 1n, at: 0 };
+        const said = await canStillLand({ ask: net.ask, address: ME, handedIn: isOurs ? async () => [row] : null }, 1);
+        expect(said, `${isOurs} ${at}`).not.toBe(false);
+        if (n < at) break;
+        expect(at).toBeLessThan(40);
+      }
   });
   // Catches: a wait after each payment, for a minute, though nothing else can come of it.
   it('doesn’t wait for one that went through', async () => {
