@@ -362,6 +362,8 @@ interface Ground {
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
   readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
+  /** What lies there now, while the rest is what was known before something moved. */
+  readonly lies?: Scaled;
 }
 /** Nearer together than this, a price moves by cents between two reads. */
 const AT_ONCE = 1_000;
@@ -612,7 +614,10 @@ function groundFor(key: string, firstOnly = false) {
     const isSilent = has(seen) && isOld(seen.value);
     // what was known before something moved is still true of every moment before it
     if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
-    if (waits) return coins === 'late' || isSilent ? { ...last!.is, late: true } : last!.is;
+    if (waits) {
+      const was = last!.is;
+      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(coins === 'late' || isSilent ? { late: true } : {}) };
+    }
     last = has(is) ? { whose, is } : null;
     return is;
   });
@@ -662,7 +667,7 @@ export const pastFor = perKey((key) => {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
       return on;
     }
-    const { time, lists, records, dense, trades, together, end, of, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, lies, in: all } = on.value;
     const { drift, has: counts, moved } = all;
     const coins = [...new Set([...counts.map((one) => one.asset), ...assetsIn(moved)])].filter((one) => !isDollar(one));
     const price = pricesAt(get, coins, STEPS[range], true, steady);
@@ -706,6 +711,7 @@ export const pastFor = perKey((key) => {
         ...(older ? { older } : {}),
         ...(left ? { partial: true } : {}),
         ...(paper ? { costs: { coins, price: costs } } : {}),
+        ...(lies === undefined ? {} : { lies }),
       },
     };
   });
