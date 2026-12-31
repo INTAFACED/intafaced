@@ -1,5 +1,4 @@
 const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
-print(kit.bookLine(await kit.venueBook(user)));
-if(!/ETH/.test(kit.bookLine(await kit.venueBook(user)))) await run('LONG ETH',async()=>JSON.stringify(await t.long('ETH',200,{stop:false})));
-await run('BTC WAITING',async()=>JSON.stringify(await t.long('BTC',100,{limit:40000,stop:false})));
-print(kit.bookLine(await kit.venueBook(user))); await toMoney(); print((await body()).match(/Your wallet .{0,60}/)?.[0]); print('PHONE',q.url());
+await toMoney(); await page.getByRole('button',{name:'Pay somebody',exact:true}).first().click(); await kit.wait(1200); const to=form().getByRole('textbox',{name:'To',exact:true}); await to.fill('@'+F2); await to.press('Enter'); await kit.wait(1500); await form().getByPlaceholder('Say what it is for').fill('before').catch(()=>{}); print(await fillGo(page,1)); await kit.wait(2500); await run('PAY',()=>hold(page)); await kit.wait(1500);
+await run('WEEKLY',()=>payGo('name',0.4,'weekly',{often:'Every week'})); print('PHONE',q.url(),(await body(q)).slice(0,120));
+await run('PHONE REVIEW',()=>qpay(0.4,'open sheet',{review:true}));
