@@ -118,8 +118,10 @@ const seen = (app: App, who: Who, row: PaymentView): Promise<Payment> => readBy(
 export const answer = async (app: App, who: Who, id: string): Promise<Payment> => seen(app, who, await mine(app, who, id));
 
 /** Where money would be lost for good it isn't sent: the coin's own contract, ours that keeps links, and the address of nobody. Capital letters check the rest. */
-function addressee({ network }: App, typed: string): Payee | null {
+function addressee({ network, settings }: App, typed: string): Payee | null {
   if (!/^0x[0-9a-f]{40}$/i.test(typed)) return null;
+  if (settings.PERSONAL_PAY_ADDRESSES !== 'on')
+    throw new Refusal('personal_pay.addresses_off', 'Only people can be paid here. Nothing was sent.');
   const wallet = hexOf(typed.toLowerCase());
   if (!isAddress(typed) || [zeroAddress, network.at.token, network.vault].some((one) => one.toLowerCase() === wallet))
     throw new Refusal('personal_pay.address_wrong', 'This isn’t the address of a wallet. Nothing was sent.');

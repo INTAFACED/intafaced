@@ -131,6 +131,7 @@ export const SENDS_CREATE = defineProcedure({
     ...NETWORK,
     ...FREEZE,
     'personal_pay.address_wrong': 'BAD_REQUEST',
+    'personal_pay.addresses_off': 'CONFLICT',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
   },

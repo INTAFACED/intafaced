@@ -271,6 +271,8 @@ export const standingSchema = z.object({
   token: addressSchema,
   service: z.enum(['on', 'off', 'waiting']),
   links: z.boolean(),
+  /** A wallet can be paid by its address too. Left out: only people can. */
+  addresses: z.literal(true).optional(),
   /** We can see the newest blocks. False: whatever isn't final is `unclear`. */
   seesNetwork: z.boolean(),
   asOf: instantSchema.nullable(),

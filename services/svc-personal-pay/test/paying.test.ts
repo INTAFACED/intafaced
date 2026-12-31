@@ -168,13 +168,20 @@ it('pays an address: confirmed once, without a fee, and only the one who pays ha
 it('refuses an address where the money would be lost', async () => {
   const yan = await w.person('yan', { dollars: 20 });
   const at = (to: string) => w.no(yan, call.SENDS_CREATE, { body: { id: randomUUID(), to, amount: '1', note: '' } });
-  const { token } = (await w.ok(yan, call.OVERVIEW_READ)).standing;
+  const { token, addresses } = (await w.ok(yan, call.OVERVIEW_READ)).standing;
+  expect(addresses).toBe(true);
   const mistyped = yan.wallet.address.replace(/[a-fA-F](?=[^a-fA-F]*$)/, (c) =>
     c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
   );
   for (const to of [token, w.app.network.vault, `0x${'0'.repeat(40)}`, mistyped])
     expect(await at(to)).toBe('400 personal_pay.address_wrong');
   expect(await at(yan.wallet.address)).toBe('400 personal_pay.yourself');
+  // Where nobody has switched it on, only people are paid.
+  const { settings } = w.app;
+  Object.assign(settings, { PERSONAL_PAY_ADDRESSES: undefined });
+  expect(await at(`0x${'a4'.repeat(20)}`)).toBe('409 personal_pay.addresses_off');
+  expect((await w.ok(yan, call.OVERVIEW_READ)).standing).not.toHaveProperty('addresses');
+  Object.assign(settings, { PERSONAL_PAY_ADDRESSES: 'on' });
 });
 
 // Catches: a payment that got stuck, and leaves the wallet hours later when nobody thinks of it any more.
