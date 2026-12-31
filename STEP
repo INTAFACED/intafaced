@@ -1,10 +1,3 @@
-const out = [];
-// change a note from the position row
-await page.getByRole('button',{name:/^Note, BTC long/}).click(); await page.waitForTimeout(1500);
-await t.snap('k8-row-note');
-out.push(await page.getByRole('textbox',{name:'Why this trade'}).inputValue());
-await page.getByRole('textbox',{name:'Why this trade'}).fill('Third test of the high. Volume agreed.');
-await page.getByRole('textbox',{name:'Setup'}).fill('breakout ');
-await page.getByRole('button',{name:'Save',exact:true}).click(); await page.waitForTimeout(3000);
-out.push(await page.getByRole('button',{name:/^Note, BTC long/}).getAttribute('aria-label'));
-return out;
+const r=[];
+for (const [m,o] of [['BTC',{half:true}],['BTC',{}],['SOL',{}],['ETH',{}]]) r.push(await t.close(m,o).then(x=>JSON.stringify(x).slice(0,160)).catch(e=>'ERR '+e.message.slice(0,200)));
+return r;
