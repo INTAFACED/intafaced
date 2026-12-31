@@ -165,7 +165,7 @@ fn quote_and_send_share_the_same_window_across_midnight() {
     let mut c = db.client();
     publish_usdt(&db);
     let at = Instant(terms::utc_day_start(now()).0 + 60_000);
-    for (id, age) in [("across-midnight", 120_000_i64), ("day-old", 86_400_000)] {
+    for (id, age) in [("across-midnight", 120_000_i64), ("one-day-old", 86_400_000)] {
         c.execute(
             "INSERT INTO bank.personal_transfers (transfer_id, ledger_tx_id, from_user_id, from_space_id, to_user_id, asset_id, amount, status, created_at)
              VALUES ($1,'tx-' || $1,$2,gen_random_uuid(),$3,'USDT',80,'posted',timestamptz 'epoch' + $4::int8 * interval '1 millisecond')",
