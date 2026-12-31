@@ -1,9 +1,6 @@
-const d = page.getByRole('dialog').first();
-const again = d.getByRole('button', { name: /again|Refresh|Update/ }).first();
-if (await again.isVisible().catch(() => false)) await again.click();
-await page.waitForTimeout(1000);
-await d.getByRole('button', { name: /^Confirm/ }).first().click();
-await page.waitForTimeout(6000);
-print(JSON.stringify(await kit.venueBook(user), null, 0).slice(0, 3500));
-print((await page.locator('main, body').first().innerText()).split('Positions')[1]?.slice(0, 1200));
-await t.snap('desk-sent');
+const marks = page.getByText(/Target/).filter({ visible: true });
+print(await page.locator('.chartBox *, .chart *').evaluateAll((a) => a.filter((e) => /Target/.test(e.textContent || '') && e.children.length < 4).slice(0, 8).map((e) => [e.tagName, e.className?.baseVal ?? e.className, e.textContent, JSON.stringify(e.getBoundingClientRect())])));
+await page.getByRole('button', { name: /58,800|3 targets/ }).first().click().catch((e) => print('no edit: ' + e.message.slice(0, 100)));
+await page.waitForTimeout(1500);
+print((await page.getByRole('dialog').first().innerText().catch(() => 'no dialog')).slice(0, 1500));
+await t.snap('desk-edit');
