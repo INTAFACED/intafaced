@@ -1,4 +1,8 @@
-await page.getByRole('button',{name:/^History/}).or(page.getByRole('tab',{name:/^History/})).first().click();
-await t.draws(5);
-const h = await kit.pressable(page); print(h.toString().slice(0,4000));
-await t.snap('history-laptop');
+await t.long('ETH', 800, { stop: false });
+await t.close('ETH');
+await page.getByRole('tab',{name:'History',exact:true}).or(page.getByRole('button',{name:'History',exact:true})).first().click();
+await page.getByRole('button',{name:'Closed trades',exact:true}).click();
+await t.draws(10);
+const names = await page.getByRole('button',{name:/^Play back/}).evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent)+' | '+b.closest('tr,[role=row],li')?.textContent));
+print(JSON.stringify(names));
+await t.snap('closed-trades-laptop');
