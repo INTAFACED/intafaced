@@ -1,1 +1,2 @@
-print("me", await page.evaluate(()=>location.href))
+await page.setViewportSize({width:1440,height:861});await page.waitForTimeout(1500);
+print(await page.evaluate(()=>{const o=e=>{const b=e.getBoundingClientRect(),c=getComputedStyle(e);return [e.className||e.tagName,Math.round(b.top),+b.height.toFixed(1),Math.round(b.left),Math.round(b.width),c.display,c.flexFlow,c.flex,c.minHeight,c.padding,c.overflow].join(' ')};const p=document.querySelector('.money .people');const i=p.querySelector('.p-in');return [p,...p.children,...i.children].map(o).join('\n')+'\nbefore '+getComputedStyle(i,'::before').height+getComputedStyle(i,'::before').width+' '+getComputedStyle(i,'::before').content}));
