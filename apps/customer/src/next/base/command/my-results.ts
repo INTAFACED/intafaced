@@ -2,7 +2,7 @@
  * "Win rate this month", "average win on eth", "profit factor": what somebody's own closed trades came to, in one line of the box. The sums are the ones that
  * Results shows (`base/trade-results.ts`), so both always say the same.
  */
-import type { Dec, Live, Plug } from '../../plug.ts';
+import type { Dec, Live } from '../../plug.ts';
 import { withSetups } from '../trade-notes.ts';
 import {
   closedIn,
