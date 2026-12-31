@@ -11,6 +11,7 @@ import {
   isBought,
   most,
   NEXT,
+  nextSays,
   paymentSays,
   PER,
   seatSays,
@@ -301,7 +302,7 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
             <div className="gr-row">
               <span>
                 <b className="dim">{when(p.next.at, p.every)}</b>
-                <small>Goes by itself</small>
+                <small>{nextSays(p)}</small>
               </span>
               <span className="much">
                 <b className="dim">{sum(p.next.amount)}</b>

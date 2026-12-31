@@ -269,7 +269,9 @@ it('says what is held by any part of the app, and how much of the day is left', 
   expect(await w.ok(tom, call.OVERVIEW_READ)).toMatchObject({ held: '8', free: '2', day: { limited: false, left: null } });
   await say(tom, 'day', { day: '9' });
   const began = Date.now();
-  const { day } = await w.ok(tom, call.OVERVIEW_READ);
+  const { day, freeAt, standing } = await w.ok(tom, call.OVERVIEW_READ);
+  // Of which moment that is, so that whoever has a later answer from somewhere else knows which one counts.
+  expect(Date.parse(freeAt!)).toBeGreaterThanOrEqual(Date.parse(standing.asOf!) - 60_000);
   expect(day?.left).toBe('1');
   expect(Math.abs(Date.parse(day?.frees[0]?.from ?? '') - began - 86_400_000)).toBeLessThan(300_000);
   expect(await w.no(tom, call.PAYMENT_SIGN, await made(tom, { to: 'uma', amount: '1.000001' }))).toBe('409 personal_pay.over_day');

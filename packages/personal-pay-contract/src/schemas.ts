@@ -287,6 +287,8 @@ export const overviewSchema = z.object({
   held: sumSchema,
   /** What their wallet can pay with now: what it has without what is signed away, both at one and the same block. Null: nobody can say right now. */
   free: sumSchema.nullish(),
+  /** The time of the block that `free` was read at. Left out: the service doesn't say it yet. */
+  freeAt: instantSchema.nullish(),
   /**
    * What of the last 24 hours is left before they sign, whatever is in the wallet, for words on a page: signing itself decides. `left`: so much goes
    * through, or null without a limit. `frees`: when more fits again, the first one first, and how much more than before. Null: nobody can say right now.

@@ -7,7 +7,7 @@ import { countedTo } from './book.js';
 import type { Head } from './network.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
 import { heldFor } from './held.js';
-import { canBring, canLeave, canPut, comingOut, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
+import { canBring, canLeave, canPut, comingOut, countedOnce, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
 import { spokenFor } from './spoken.js';
@@ -30,7 +30,14 @@ export function moveView(app: App, move: MoveRow, head: Head | null): Move {
     amount: toAmount(BigInt(move.run_units ?? move.units)),
     why: landed ? null : whyNot,
     fee: move.fee_wei === null ? null : { amount: formatEther(BigInt(move.fee_wei)), coin: 'ETH' },
-    transaction: move.run_tx === null ? null : { hash: move.run_tx, url: explorer === null ? null : `${explorer}/tx/${move.run_tx}` },
+    transaction:
+      move.run_tx === null
+        ? null
+        : {
+            hash: move.run_tx,
+            url: explorer === null ? null : `${explorer}/tx/${move.run_tx}`,
+            block: move.run_block === null ? null : String(move.run_block),
+          },
     at: move.created_at.toISOString(),
   };
 }
@@ -98,6 +105,8 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       plan: null,
       canSignStop: false,
       free: null,
+      freeAt: null,
+      coming: null,
       spokenFor: null,
       savings: null,
       rate: null,
@@ -106,7 +115,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       held: null,
       moves: [],
     };
-  const [picture, purse, plan, rows, counted, held] = await Promise.all([
+  const [picture, first, plan, rows, counted, held] = await Promise.all([
     pictureOf(app, person),
     purseOf(app, person),
     planNow(sql, person.user_id),
@@ -114,10 +123,13 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
     countedTo(sql),
     heldFor(app, person.user_id),
   ]);
+  const { purse, coming } = picture === null ? { purse: first, coming: null } : await countedOnce(app, picture, first);
   const shown = {
     ...base,
     plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
     free: purse === null ? null : toAmount(purse.free > 0n ? purse.free : 0n),
+    freeAt: purse === null ? null : toInstant(purse.at),
+    coming: coming === null ? null : toAmount(coming),
     walletOff: plan !== undefined && plan.off_at === null && rows.find((row) => row.way === 'in')?.over === 'wallet_off',
     held,
     // What was turned down before anything was sent is tried again, and is nothing that happened.

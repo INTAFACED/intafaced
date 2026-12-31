@@ -239,7 +239,8 @@ export function stateOfPayment(
   if (p.seen === 'paid') return say('arrived');
   if (p.seen === 'stopped') return say('stopping');
   if (p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping', p.wasSent ? 'sent' : null);
-  if (p.validAfter >= now) return say('planned');
+  // Signed for later isn't agreed to yet either, and then it may never go.
+  if (p.validAfter >= now) return say('planned', p.asks ? 'paused' : null);
   const why = verdict.held.get(p.id);
   if (why !== undefined) return say('held', why);
   if (p.paused) return say('held', 'paused');
