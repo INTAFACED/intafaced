@@ -74,6 +74,8 @@ export class Book {
   readonly elsewhere = new Set<Hex>();
   /** When something else is over that a wallet waits for, in the network's seconds. */
   readonly moments: bigint[] = [];
+  /** Money that somebody was given in the middle of the story. */
+  private readonly gifts: { readonly who: Human; readonly units: bigint; readonly at: number }[] = [];
   /** Whoever signed with a link's key, by the link. */
   readonly collectors = new Map<Hex, Set<Address>>();
   private readonly texts = new Set<string>();
@@ -276,6 +278,16 @@ export class Book {
       .filter((d) => (d.signed && d.no === null) || this.maybePromised(d))
       .filter((d) => d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null))
       .reduce((sum, d) => sum + d.units, 0n);
+  }
+  /** Money from nowhere. The network of the story has it at every block from then on, those that are long there included. */
+  gives(who: Human, units: bigint): void {
+    this.gifts.push({ who, units, at: Date.now() });
+    this.usdc.give(who.address, units);
+  }
+  /** What somebody has at this block, without what they were given since `from`: whoever was refused then may have been judged without it. */
+  hadAt(who: Human, block: Block, from: number): bigint {
+    const since = this.gifts.filter((gift) => gift.who === who && gift.at >= from).reduce((sum, { units }) => sum + units, 0n);
+    return this.usdc.units(who.address, block) - since;
   }
   /** The blocks that a service can have looked at since this one was the newest: a node can be some blocks late, and blocks can have been replaced. */
   since(first: Block, { branches = 2 }: { branches?: number } = {}): Block[] {

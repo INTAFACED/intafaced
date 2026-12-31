@@ -500,15 +500,13 @@ export class WalletPromises implements Part {
       const blocks = book.since(first, { branches: Infinity });
       // By the latest time that anybody has seen, also where the block is an older one.
       const by = this.now + SOON + 10n;
-      const short = blocks.some((block) => {
-        const now = deals.filter((d) => d.validAfter <= by).reduce((sum, d) => sum + d.units, 0n);
-        return town.usdc.units(deal.who.address, block) - book.mayOwe(deal.who, block, { by, but: deals }) < now;
-      });
+      const now = deals.filter((d) => d.validAfter <= by).reduce((sum, d) => sum + d.units, 0n);
       const seen = blocks.map((block) => ({
         block,
-        has: town.usdc.units(deal.who.address, block),
+        has: book.hadAt(deal.who, block, from),
         owes: book.mayOwe(deal.who, block, { by, but: deals }),
       }));
+      const short = seen.some(({ has, owes }) => has - owes < now);
       const [least] = seen.toSorted((a, b) => Number(a.has - a.owes - (b.has - b.owes)));
       const others = book.deals
         .filter((d) => d.who === deal.who && !deals.includes(d))
@@ -810,7 +808,20 @@ export class WalletPromises implements Part {
     ];
     const says = unitsOf(promised);
     const what = `${who.key} reads ${promised} promised as of ${asOf}`;
-    book.must('3 free', says >= least, () => `${what}, and it is ${usd(least)}`);
+    const all = (): string =>
+      before
+        .filter((d) => d.who === who && d.over === null && d.validAfter < BigInt(second) && d.validBefore > BigInt(second))
+        .map(
+          (d) =>
+            `${d.name} ${usd(d.units)} in ${[...book.world.blocksWith(book.moved(d)[0]?.tx ?? '0x')].map((b) => b.number).join('/') || 'no block'}`,
+        )
+        .join(', ');
+    book.must(
+      '3 free',
+      says >= least,
+      () =>
+        `${what}, and it is ${usd(least)}, at ${blocks.map((b) => `${b.number}${book.world.chain.has(b) ? '' : ' left'}`).join('/')}: ${all()}`,
+    );
     book.must('3 free', blocks.length === 0 || says <= most, () => `${what}, and it can't be more than ${usd(most)}`);
     const rest = unitsOf(has) - says;
     book.must('3 free', free === usd(rest < 0n ? 0n : rest), () => `${who.key} reads ${free} free, of ${has} less ${promised}`);
