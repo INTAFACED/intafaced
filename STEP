@@ -1,6 +1,7 @@
 const p = p4;
-const b = p.getByRole('button',{name:'Hold to protect'});
-await b.scrollIntoViewIfNeeded(); await b.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
-await p.waitForTimeout(40000);
-await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-protected.png' });
-return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,2500), press:(await kit.pressable(p)).slice(0,1000) };
+await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(3000);
+const f = p.getByRole('dialog').getByRole('button',{name:/^Freeze everything/});
+if (!(await f.count())) { await p.getByRole('button',{name:/^Your account/}).first().click(); await p.waitForTimeout(4000); }
+await p.getByRole('dialog').getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(12000);
+await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-form.png' });
+return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,3000) };
