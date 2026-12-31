@@ -1,3 +1,1 @@
-await page.getByRole('button', { name: /^Savings/ }).click(); await t.draws(30);
-await page.waitForTimeout(4000); await t.snap('savings-first');
-console.log(await page.locator('main.desk').innerText().catch(async()=> (await page.locator('body').innerText())));
+console.log(await page.evaluate(()=>document.body.innerText.slice(0,3000)));
