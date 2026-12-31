@@ -1,0 +1,26 @@
+// Closed trades in five coins, five of them in Bitcoin: more than the card shows at once, of coins and behind one.
+for (const coin of ['BTC', 'ETH', 'SOL', 'DOGE', 'XRP', 'BTC', 'BTC', 'BTC', 'BTC']) {
+  try { print(await t.long(coin, 100, { stop: false })); print(await t.close(coin)); } catch (e) { print(`${coin}: ${e.message}`); }
+}
+const p = await home('phone');
+await p.go('/money/activity');
+const card = p.page.getByRole('region', { name: 'Your results', exact: true });
+await card.getByRole('button', { name: /^Show all/ }).waitFor();
+const measure = () => p.page.evaluate(() => {
+  const main = [];
+  for (const b of document.querySelectorAll('.ph .further')) {
+    const pane = b.closest('.pane'), r = b.getBoundingClientRect(), c = (pane ?? b.parentElement).getBoundingClientRect();
+    main.push({ text: b.textContent.trim(), in: pane?.getAttribute('aria-label') ?? 'the page', width: r.width, height: r.height,
+      left: r.left - c.left, right: c.right - r.right, off: (r.left + r.right - c.left - c.right) / 2, below: c.bottom - r.bottom,
+      wide: innerWidth, sideways: document.documentElement.scrollWidth - innerWidth });
+  }
+  return main;
+});
+print(JSON.stringify(await measure()));
+await card.getByRole('button', { name: /^Show all/ }).scrollIntoViewIfNeeded();
+await p.snap('all');
+await card.getByRole('button', { name: /BTC/ }).first().tap();
+await card.getByRole('button', { name: 'Show older' }).waitFor();
+print(JSON.stringify(await measure()));
+await card.getByRole('button', { name: 'Show older' }).scrollIntoViewIfNeeded();
+await p.snap('behind');
