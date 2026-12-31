@@ -202,11 +202,12 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
             ))}
           </ul>
         ) : (
-          <p className="rk-note">Nothing is on its way out of your wallet, and nothing is signed for later.</p>
+          <p className="rk-note">No payment to a person, into a link or into your savings is on its way or signed for later.</p>
         )
       ) : (
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
+      <p className="rk-note">What you signed for a seller, such as the months of a membership, isn’t in this list yet.</p>
     </>
   );
 }
@@ -240,4 +241,5 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
     </>
   );
 }
-export const TELLS = 'Say how much you pay in a day at most. See what can still go, and stop paying people with one press.';
+export const TELLS =
+  'Say how much you pay in a day at most. See which payments to people, links and savings can still go, and stop paying people with one press.';
