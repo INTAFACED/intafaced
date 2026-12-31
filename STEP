@@ -1,38 +1,10 @@
-
-if(!await page.getByRole('button',{name:'Connect your assistant',exact:true}).isVisible()){await page.getByRole('button',{name:'Connect your assistant',exact:true}).waitFor({timeout:20000})}
-try{
-if (t.client) return;
-t.child?.stdin.end();
-const arrival = page.waitForEvent('download', { timeout: 15000 });
-await page.getByRole('button', { name: /^(Save it again|Make a new file|Connect your assistant)$/ }).click({ timeout: 9000 });
-const download = await arrival;
-await page.waitForTimeout(600); 
-const { mkdtempSync, writeFileSync } = await import('node:fs');
-const dir = mkdtempSync('/tmp/assistant-client-'); const path=await download.path();
-const route = kit.here.door.split(':')[1];
-writeFileSync(dir + '/tester.mjs', `import { request } from 'node:https';
-globalThis.fetch=(url,opts)=>new Promise((resolve,reject)=>{
- const u=new URL(url);
- if(u.origin!=='https://app.local-test.invalid'||u.pathname!=='/api/identity/trpc/assistant.ask')return reject(Error('Only the tester app'));
- const r=request({hostname:'127.0.0.1',port:${route},servername:u.hostname,headers:{...opts.headers,host:u.hostname},method:opts.method,path:u.pathname,signal:opts.signal},res=>{
- const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve(new Response(Buffer.concat(parts),{status:res.statusCode})));
- });
- r.on('error',reject);r.end(opts.body);
-});`);
-const { spawn } = await import('node:child_process'); const { createInterface } = await import('node:readline');
-const c = t.client = spawn(process.execPath, ['--import', dir + '/tester.mjs', path], { env: { NODE_EXTRA_CA_CERTS: process.env.RUNNER_TEMP + '/door/cert.pem' }, stdio: ['pipe', 'pipe', 'ignore'] });
-const replies = createInterface({ input: c.stdout })[Symbol.asyncIterator]();
-globalThis.ask = async (req) => { c.stdin.write(JSON.stringify(req) + '\n'); const a = await kit.within(20000, replies.next(), 'No reply from connector'); if (a.done) throw Error('Connector exited'); return JSON.parse(a.value); };
-let n = 10; globalThis.call = async (name, args = {}) => { const r = await globalThis.ask({ jsonrpc: '2.0', id: n++, method: 'tools/call', params: { name, arguments: args } }); return r.result?.content?.[0]?.text ?? JSON.stringify(r); };
-const ready = await globalThis.ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-const listing = await globalThis.ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-await page.getByText('Does your assistant show these six words?').waitFor({ timeout: 15000 });
-const words = (await page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
-
-await ph.go('/my/ai'); await ph.page.waitForTimeout(3500); const onPhoneAt = ph.page.url();
-
-const onPhone = (await ph.page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
-const out = ['six ' + (words.split(' ').length === 6) + ', assistant has them ' + ready.result.instructions.includes(words) + ', phone same ' + (onPhone === words)];
-if(!words || !ready.result.instructions.includes(words))return print('words differ', words); await page.getByRole('button', { name: /^They match/ }).click(); await page.waitForTimeout(3000); await t.snap('v1-connected');
-print('connected',out[0],await page.locator(".ai-words").count());
-}catch(e){print('connection step ended',e.name,t.client?.exitCode,await page.locator('.ai-words li').count())}
+await page.waitForTimeout(500);
+const until = new Date(Date.now() + 300 * 60000).toISOString().replace(/\.\d+Z/, '.000Z');
+print('test', (await call('test', { market: 'BTC', interval: '1m', days: 2, rule: 'sma_above_hold', fast: 2, slow: 20, money: '500', order: '50', stopPercent: '2' })).slice(0, 160));
+print('run', (await call('prepare_run', { maxOpen: '50', maxLeverage: '1', dailyLoss: '5', totalLoss: '25', ordersPerMinute: 2, until })).slice(0, 160));
+await page.waitForTimeout(5000); await t.snap('r8-idea');
+const b = page.locator('.ai button').filter({ hasText: /^Test the first/ }).first();
+print('buttons', (await page.locator('.ai button').allTextContents()).join(' | '));
+await b.click({ timeout: 15000 });
+for (let i = 0; i < 12 && !(await page.getByRole('button', { name: 'Check it before it trades' }).isVisible().catch(() => false)); i++) await page.waitForTimeout(5000);
+await t.snap('r8-tested'); print('now', (await page.locator('.ai-side').innerText()).slice(0, 500));
