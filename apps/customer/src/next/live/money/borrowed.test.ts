@@ -1,6 +1,7 @@
 /** Dollars borrowed on coins somebody keeps: they can be spent, and no sum of the app takes them for money of theirs. */
 import { describe, expect, it } from 'vitest';
 import { dec, str, sumOf, ZERO } from '../../../data/decimal';
+import { written } from './cents';
 import { haveOf, type Seen, type Trading } from './have';
 import { ago, d, iso, none, past } from './month.testkit';
 import { movedOf, type Apart } from './moved';
@@ -45,13 +46,16 @@ describe('what somebody has', () => {
       expect(value).toBe(totalOf([mayLeave, ...stuck.map(({ amount }) => amount)]));
       for (const one of stuck) if (one.parts) expect(one.amount).toBe(totalOf(one.parts.map(({ amount }) => amount)));
     }
-    const [kept] = trades(after).stuck;
-    expect(kept).toMatchObject({ why: 'coins', words: 'In coins, less what you borrowed on them', amount: '8800' });
-    expect(kept?.parts?.map(({ words, amount }) => [words, amount])).toEqual([
-      ['BTC', '9000'],
-      ['Borrowed', '-200'],
+    // The coin keeps its own worth beside it: on the page it stood there at what it is worth less the loan.
+    const shown = written(after),
+      place = trades({ ...after, ...shown });
+    expect(place.stuck.map(({ why, amount }) => [why, amount])).toEqual([
+      ['coins', '9000'],
+      ['loan', '-200'],
     ]);
-    expect(trades(before).stuck[0]?.words).toBe('In coins. Only dollars can leave the trading account');
+    expect(place.mayLeave).toBe('300');
+    expect(shown.holdings.filter(({ asset }) => asset === 'BTC').map(({ cents }) => cents)).toEqual(['9000']);
+    expect(totalOf(shown.holdings.map(({ cents }) => cents ?? null))).toBe('9100');
   });
 });
 

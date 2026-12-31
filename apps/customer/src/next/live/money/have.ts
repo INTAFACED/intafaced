@@ -328,15 +328,13 @@ export function haveOf(seen: Seen, now: number): Have {
     const stuck: Stuck[] = [
       {
         why: 'coins',
-        words: owed === ZERO ? 'In coins. Only dollars can leave the trading account' : 'In coins, less what you borrowed on them',
-        amount: str(sub(total(coins), owed)),
+        words: 'In coins. Only dollars can leave the trading account',
+        amount: str(total(coins)),
         until: null,
-        parts: [
-          ...coins.map(({ asset, value }) => ({ id: asset, words: asset, market: null, amount: str(value), free: null })),
-          ...(owed === ZERO ? [] : [{ id: 'borrowed', words: 'Borrowed', market: null, amount: str(sub(ZERO, owed)), free: null }]),
-        ],
+        parts: coins.map(({ asset, value }) => ({ id: asset, words: asset, market: null, amount: str(value), free: null })),
       },
     ];
+    if (owed !== ZERO) stuck.push({ why: 'loan', words: 'Borrowed on your coins', amount: str(sub(ZERO, owed)), until: null });
     if (apart !== ZERO) stuck.push({ why: 'other', words: 'In separate futures accounts', amount: str(apart), until: null });
     const may = leaves === null ? ZERO : least(leaves, dollars);
     // dollars below zero are a debt: they count in the value, and nothing can leave

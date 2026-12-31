@@ -183,7 +183,7 @@ export function Back({ is, engine, now }: { is: Borrow; engine: BorrowPart; now:
       </p>
       <div className="sv-do">
         <button type="submit" className="press" disabled={amount === null || no !== null || busy}>
-          {is.busy === 'repay' ? 'Paying back…' : amount !== null && no === null ? `Pay back ${brief(amount)}` : 'Pay back'}
+          {is.busy === 'repay' ? 'Paying back…' : amount !== null && no === null ? `Pay back ${brief(min(amount, now.owed))}` : 'Pay back'}
         </button>
         <button
           type="button"
