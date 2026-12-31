@@ -183,10 +183,16 @@
   .glass main.lab.answered {
     overflow: hidden auto;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: minmax(620px, max-content) 262px max-content max-content;
+    grid-template-rows: 620px 262px max-content max-content;
     grid-template-areas: 'hero hero' 'again every' 'side side' 'other other';
     & .lab-side > * {
       flex: none;
+    }
+  }
+  .glass main.lab.answered:not(.failed, .starting, .trading) {
+    grid-template-rows: max-content 262px max-content max-content;
+    & .lab-hero {
+      min-height: 620px;
     }
   }
   .glass main.lab.asking,
