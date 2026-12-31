@@ -1,0 +1,191 @@
+/** A statement explains a change in free cash, not a change in net worth. A bill changes free cash when reserved. */
+import { dec, roundScaled, str, sumOf, ZERO, type Scaled } from '../../../data/decimal';
+import type { CashDay, CashLine } from '../../plug/cash-day';
+import type { Moved } from './moved';
+import { inCents } from './past';
+
+type Point = { at: string; wallet: string; worth: string };
+interface NetworkDay {
+  day: string;
+  opens: Point | null;
+  closes: Point | null;
+  earned: string | null;
+}
+interface Change {
+  id: string;
+  at: string;
+  amount: string;
+  kind: string;
+  name: string | null;
+  ref: { is: 'own_move'; id: string } | { is: 'network'; transaction: string } | null;
+}
+type SpendingDay =
+  | { held: false }
+  | {
+      held: true;
+      day: string;
+      opening: string;
+      closing: string;
+      changes: readonly Change[];
+      fromAside: readonly Change[];
+    };
+
+type Movement = Pick<Moved, 'id' | 'words' | 'at' | 'legs' | 'proof' | 'state' | 'on' | 'where' | 'to' | 'kind'>;
+type Result = { why: string } | { statement: CashDay };
+const DAY = 86_400_000;
+const floor = (n: Scaled) => roundScaled(n, 2, 'down');
+const names: Readonly<Record<string, string>> = {
+  came: 'Came into Spending',
+  sent: 'Paid',
+  bill_aside: 'Set aside',
+  bill_back: 'Released from bill',
+  space_in: 'Moved to Space',
+  space_back: 'Back from Space',
+  card_held: 'Card',
+  card_back: 'Back to card',
+  bought_free: 'Available in Spending',
+  own_wallet: 'To your wallet',
+  other: 'Spending',
+};
+function bankLine(change: Change, action?: string): CashLine {
+  const name = change.name?.trim();
+  return {
+    id: 'bank:' + change.id,
+    at: Date.parse(change.at),
+    amount: change.amount,
+    words: [action ?? names[change.kind] ?? 'Spending', name].filter(Boolean).join(' · '),
+  };
+}
+
+export function cashRecord(
+  day: string,
+  bank: SpendingDay | null,
+  chain: NetworkDay | null,
+  activity: readonly Movement[] | null,
+  network: string,
+  receipts: readonly { hash: string; at: number }[] = [],
+): Result {
+  const start = Date.parse(day + 'T00:00:00Z'),
+    end = start + DAY;
+  const within = (at: number) => at >= start && at < end;
+  if (!bank || (bank.held && bank.day !== day)) return { why: 'Spending history is unavailable.' };
+  if (!chain || chain.day !== day || !chain.opens || !chain.closes || chain.earned === null)
+    return { why: 'Wallet and savings history is unavailable.' };
+  const through = Date.parse(chain.closes.at);
+  if (!Number.isFinite(through)) return { why: 'The wallet’s latest reading has no time.' };
+  if (!activity) return { why: 'Wallet activity is unavailable.' };
+  const first = dec(bank.held ? bank.opening : '0'),
+    last = dec(bank.held ? bank.closing : '0');
+  const oldWallet = dec(chain.opens.wallet),
+    wallet = dec(chain.closes.wallet),
+    oldSavings = dec(chain.opens.worth),
+    savings = dec(chain.closes.worth),
+    earned = dec(chain.earned);
+  if (first === null || last === null || first < ZERO || last < ZERO) return { why: 'Spending balances are unavailable.' };
+  if (oldWallet === null || wallet === null || oldWallet < ZERO || wallet < ZERO) return { why: 'The wallet balance is unavailable.' };
+  if (oldSavings === null || savings === null || earned === null || oldSavings < ZERO || savings < ZERO)
+    return { why: 'Savings balances are unavailable.' };
+  // The exchange can date a withdrawal before midnight and its delivery afterwards.
+  // Use the network receipt for the day and time of the wallet leg.
+  const landed = new Map(receipts.map((r) => [r.hash.toLowerCase(), r.at]));
+  const seen = new Set<string>(),
+    entries: CashLine[] = [];
+  const transfers = new Map<string, Movement[]>();
+  let bankChange = ZERO,
+    walletChange = ZERO,
+    savedChange = ZERO;
+  const duplicate = { why: 'A payment appears twice. Checking Activity again.' };
+  for (const m of activity) {
+    if (m.on && m.on !== network) continue;
+    const at = (m.proof && landed.get(m.proof.value.toLowerCase())) ?? m.at;
+    if (!within(at)) continue;
+    const dollars = m.legs.filter((l) => l.asset === 'USDC');
+    const change = (p: 'savings' | 'wallet' | 'spending') => sumOf(dollars.filter((l) => l.where === p).map((l) => l.amount));
+    const w = change('wallet'),
+      s = change('savings'),
+      b = change('spending');
+    if (w === ZERO && s === ZERO && b === ZERO) continue;
+    if (at > through && (w !== ZERO || s !== ZERO)) return { why: 'Waiting for the wallet to include the latest transfer.' };
+    if (seen.has(m.id)) return duplicate;
+    seen.add(m.id);
+    if (m.state !== 'done' && (w !== ZERO || s !== ZERO)) return { why: 'Waiting for a wallet transfer to settle.' };
+    walletChange += w;
+    savedChange += s;
+    if (w + s !== ZERO)
+      entries.push({
+        id: m.id,
+        words: m.kind === 'own' && m.where === 'trading' && m.to === 'wallet' ? 'From trading to wallet' : m.words,
+        at,
+        amount: str(w + s),
+      });
+    if (m.kind === 'own' && b !== ZERO) {
+      const ref = m.where === 'spending' ? m.id.toLowerCase() : m.proof?.value.toLowerCase();
+      if (ref) transfers.set(ref, [...(transfers.get(ref) ?? []), m]);
+    }
+  }
+  if (oldWallet + walletChange !== wallet) return { why: 'The wallet and its activity don’t agree yet.' };
+  if (oldSavings + savedChange + earned !== savings) return { why: 'Savings and the transfers shown in Activity don’t agree yet.' };
+  const fromAside: CashLine[] = [];
+  for (const c of bank.held ? bank.changes : []) {
+    const line = bankLine(c);
+    if (seen.has(line.id)) return duplicate;
+    seen.add(line.id);
+    const n = dec(c.amount);
+    if (n === null || !within(line.at)) return { why: 'A Spending entry is missing its time or amount.' };
+    bankChange += n;
+    const key = c.ref?.is === 'network' ? c.ref.transaction : c.ref?.is === 'own_move' ? 'spending:' + c.ref.id : null;
+    const own = key && transfers.get(key.toLowerCase());
+    const m = own && own.length === 1 ? own[0] : undefined;
+    if (m && key) {
+      transfers.delete(key.toLowerCase());
+      if (m.where === 'trading') {
+        entries.push(bankLine(c, 'From trading'));
+        continue;
+      }
+      const i = entries.findIndex((e) => e.id === m.id);
+      if (i !== -1) {
+        const cost = n + dec(entries[i]!.amount)!;
+        entries.splice(i, 1);
+        if (cost !== ZERO)
+          entries.push({
+            ...line,
+            words: cost < ZERO ? 'Transfer fee · wallet and Spending' : 'Transfer between wallet and Spending',
+            amount: str(cost),
+          });
+        continue;
+      }
+    }
+    entries.push(line);
+  }
+  if (first + bankChange !== last) return { why: 'Spending and its activity don’t agree yet.' };
+  for (const c of bank.held ? bank.fromAside : []) {
+    const line = bankLine(c, 'Paid from money set aside');
+    if (seen.has(line.id)) return duplicate;
+    seen.add(line.id);
+    if (!within(line.at) || dec(c.amount) === null) return { why: 'A bill receipt is incomplete.' };
+    fromAside.push(line);
+  }
+  entries.sort((a, b) => a.at - b.at);
+  if (earned !== ZERO)
+    entries.push({ id: 'earned', words: earned > ZERO ? 'Savings earned' : 'Savings loss', at: end, amount: str(earned) });
+  const change = last - first + wallet - oldWallet + savings - oldSavings;
+  if (sumOf(entries.map((line) => dec(line.amount)!)) !== change) return { why: 'The entries don’t explain the change in cash.' };
+  const opening = floor(oldWallet) + floor(oldSavings) + floor(first),
+    closing = floor(wallet) + floor(savings) + floor(last);
+  const changes = entries.map((line) => ({ ...line, amount: str(inCents(dec(line.amount)!)) })).filter((line) => line.amount !== '0');
+  // Only after every pocket reconciles at full precision. As in the monthly statement, show any fractions left by cent rounding.
+  const cents = closing - opening - sumOf(changes.map((line) => dec(line.amount)!));
+  if (cents !== ZERO) changes.push({ id: 'rounding', words: 'Rounding to cents', at: end, amount: str(cents) });
+  return {
+    statement: {
+      day,
+      opening: str(opening),
+      closing: str(closing),
+      changes,
+      fromAside,
+      wallet: str(floor(wallet)),
+      savings: str(floor(savings)),
+      spending: str(floor(last)),
+    },
+  };
+}
