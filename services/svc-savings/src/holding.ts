@@ -131,5 +131,42 @@ export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow):
     return null;
   }
 }
+/** Which of these the network has taken by its newest block, though our books may not show it yet. */
+export async function cameOf({ network }: App, moves: readonly MoveRow[]): Promise<readonly MoveRow[]> {
+  if (moves.length === 0) return [];
+  const newest = await network.newest();
+  const taken = await Promise.all(moves.map((move) => network.taken(move, newest)));
+  return moves.filter((_, i) => taken[i]);
+}
+/** What the wallet has free, and what is on its way out of savings and isn't in that yet. */
+export interface Counted {
+  readonly purse: Purse | null;
+  /** Null: nobody can say right now. */
+  readonly coming: bigint | null;
+}
+/**
+ * The wallet is read at the newest block and our books a moment behind it, so what has just come can lie in the wallet while it still stands there as on its
+ * way. The network is asked before and after the wallet is read, until nothing came in between: then each dollar is in one of the two. If something keeps
+ * coming, what may be in the wallet already isn't called coming: rather too little for a moment than twice.
+ */
+export async function countedOnce(app: App, picture: Picture, first: Purse | null): Promise<Counted> {
+  const outs = picture.going.filter((move) => move.way === 'out');
+  let purse = first;
+  if (purse === null) return { purse, coming: null };
+  try {
+    // Older than what the savings say: what came out in between would be in neither.
+    if (outs.length === 0) return { purse: purse.at < picture.head.newest.time ? await purseOf(app, picture.person) : purse, coming: 0n };
+    let came = await cameOf(app, outs);
+    for (let left = 2; ; left--) {
+      purse = await purseOf(app, picture.person);
+      const now = await cameOf(app, outs);
+      if (now.length === came.length || left === 0) return { purse, coming: comingOut(picture) - sum(now, 'out') };
+      came = now;
+    }
+  } catch (err) {
+    app.log.warn({ err }, 'whether money from savings has come could not be asked');
+    return { purse, coming: null };
+  }
+}
 export const openMoves = (db: Db, userId: string) =>
   movesWhere(db, db`WHERE m.user_id = ${userId} AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`);

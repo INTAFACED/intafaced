@@ -136,7 +136,9 @@ export async function startChain(): Promise<Chain> {
     again: async () => {
       const all = sent;
       sent = [];
-      const { number: final } = await read.getBlock({ blockTag: 'finalized' });
+      // Right after blocks were replaced it can have no answer for a moment.
+      const its = () => read.getBlock({ blockTag: 'finalized' }).catch(() => null);
+      const final = (await until('the network to say what is final', its, { good: (one) => one !== null }))?.number ?? 0n;
       for (const one of all) {
         const receipt = await read.getTransactionReceipt({ hash: one.hash }).catch(() => null);
         if (receipt === null) await send(one.to, one.data).catch(() => undefined);

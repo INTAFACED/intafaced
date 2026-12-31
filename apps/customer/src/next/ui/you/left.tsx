@@ -61,7 +61,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       frozen ? 15_000 : null,
     ),
     approved = useLive(card.part?.approved ?? (card.lost ? LOST : NOT_YET)),
-    paid = useLive((all && plug.pay?.items) || NOT_YET),
+    paid = useLive(plug.pay?.items ?? NOT_YET),
     moves = useLive((all && plug.money?.moves) || NOT_YET),
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
@@ -90,7 +90,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
   const left = leftOf(
     {
       card: card.offered === false || none ? undefined : cards.lost === null ? approved : unsure(approved),
-      paid: all && plug.pay ? paid : undefined,
+      paid: plug.pay ? paid : undefined,
       moves: all && plug.money ? moves : undefined,
       bills: plug.payPlan ? bills : undefined,
       bank: room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(bank),

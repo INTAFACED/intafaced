@@ -147,7 +147,7 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
             </span>
             {m.invite !== null ? (
               <Copy of={engine.urlOf(offer.code, m.invite)} words="Their link" />
-            ) : m.brought && !over && !m.payments.some((p) => p.state === 'arrived' || p.state === 'paid') ? (
+            ) : m.brought && !over && sure !== m.id && !m.payments.some((p) => p.state === 'arrived' || p.state === 'paid') ? (
               <button type="button" className="m-copy" disabled={busy} onClick={() => ask(m.id)}>
                 Not them?
               </button>
@@ -157,12 +157,12 @@ function Members({ offer }: { offer: Offer }): JSX.Element {
                 <small>
                   Somebody else signed with the link of {m.name}? A new link puts them out, and {m.name} comes by it.
                 </small>
-                <button type="button" className="m-copy" onClick={() => ask(null)}>
+                <button type="button" className="press quiet" onClick={() => ask(null)}>
                   Leave it
                 </button>
                 <button
                   type="button"
-                  className="m-copy"
+                  className="press"
                   disabled={busy}
                   onClick={() => void run(() => engine.inviteAgain(offer.id, m.id)).then(() => ask(null))}
                 >

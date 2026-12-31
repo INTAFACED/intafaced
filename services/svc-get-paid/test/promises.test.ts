@@ -202,10 +202,14 @@ describe('a member', () => {
     expect([held.state, held.payments[1]?.why]).toEqual(['paused', 'door']);
     await w.wait(DAY);
     const free = await w.until('it to be over', sam, id, (p) => p.payments[1]?.why === 'ours');
-    expect([free.state, free.payments[1]?.state, free.paidUntil]).toEqual(['on', 'missed', free.payments[1]?.covers?.until]);
+    expect([free.state, free.paidUntil]).toEqual(['on', free.payments[1]?.covers?.until]);
+    expect(free.payments[1]).toMatchObject(free.payments[1]?.final ? { state: 'missed' } : { state: 'stopping' });
     await w.startTown();
     await w.wait(6n * DAY);
     await w.until('the third week', sam, id, (p) => p.payments[2]?.state === 'arrived');
+    await w.chain.finish();
+    const sure = await w.until('the second one to be certain', sam, id, (p) => p.payments[1]?.final === true);
+    expect(sure.payments[1]).toMatchObject({ state: 'missed', why: 'ours' });
     expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50), usd(50)]);
     expect((await w.read(sam, id)).seat?.state).toBe('in');
   });

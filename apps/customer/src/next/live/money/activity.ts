@@ -12,7 +12,7 @@ import { kept, perObject } from '../store';
 import { soldOf } from './coins';
 import { comesTo } from './comes-to';
 import type { Moved } from './moved';
-import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, type Moment, type PastIn } from './past';
+import { cameIn, changeOf, isDollar, NOTHING, partsOf, touches, withoutUnsaidFee, type Moment, type PastIn } from './past';
 
 const isTrade = (one: Pick<Moved, 'kind'>) => one.kind === 'perp' || one.kind === 'spot';
 const GROUP: Record<Moved['kind'], NonNullable<ActivityAsk['what']>> = {
@@ -116,8 +116,7 @@ export function rowsOf(
     const parts = aside ? NOTHING : one.unsaid ? null : partsOf(one, price, only);
     const own = aside && !one.unsaid ? partsOf(one, price) : null;
     // A separate network charge has no bearing on the dollars the other person received.
-    const principal =
-      !parts && one.networkFeeUnknown && !one.unsaid ? partsOf({ ...one, networkFeeUnknown: undefined }, price, only) : parts;
+    const principal = !parts && one.networkFeeUnknown && !one.unsaid ? partsOf(withoutUnsaidFee(one), price, only) : parts;
     const put = principal ? add(principal.deposits, principal.withdrawals) : ZERO;
     const apart = principal ? principal.apart : ZERO;
     const ended = parts ? parts.trading : ZERO;

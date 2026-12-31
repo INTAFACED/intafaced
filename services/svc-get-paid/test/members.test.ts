@@ -80,6 +80,32 @@ describe('a member', () => {
     await until('the first week they pay here', () => w.balance(maya), { good: (has) => has === usd(50) });
   });
 
+  // Another service of ours, some seconds ahead of this one, has made the words.
+  it('nobody has free days, or stays in for nothing, because two services of ours are some seconds apart', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(60);
+    const id = randomUUID();
+    const body = { id, wallet: sam.wallet.address };
+    await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    await w.app
+      .sql`UPDATE payments SET covers_from = covers_from + 12, covers_until = covers_until + 12, valid_after = valid_after + 12, valid_before = valid_before + 12
+        WHERE offer_id = (SELECT id FROM offers WHERE code = ${offer.code})`;
+    const { toSign } = await w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    const signed = await w.sign(sam, id, toSign);
+    expect([signed.paidUntil, signed.seat?.state]).toEqual([null, 'link']);
+    // What this one signs away counts at once, so the same dollars don't go for something else as well.
+    const { offer: other } = await w.club(maya, { every: 'week', amount: '20' });
+    expect(await w.no(sam, call.OPEN_BUYS_CREATE, { params: { code: other.code }, body: { ...body, id: randomUUID() } })).toBe(
+      '409 get_paid.not_enough',
+    );
+    // The money is spent on something else, so nothing comes: they never get in, and have no days of grace.
+    await w.chain.empty(sam.wallet.address);
+    await w.wait(2n * 3_600n);
+    await w.until('it to be over', sam, id, (p) => p.state === 'over' && p.paidUntil === null);
+    expect(await w.balance(maya)).toBe(0n);
+  });
+
   // They had their free days with their leader long ago, so they are no reason to come late.
   it('whoever was brought and comes after their day pays from that moment on, and gets no free days a second time', async () => {
     const maya = await w.person('maya');
@@ -215,6 +241,30 @@ describe('a member', () => {
     await w.wait(7n * 86_400n + 60n);
     await w.until('them to be out', sam, id, (p) => p.state === 'over' && p.seat?.state === 'out');
     expect(await w.balance(sam)).toBe(usd(450));
+  });
+
+  // Catches: the same dollars promised twice, because what was stopped after it had arrived no longer counts once the network takes its block back.
+  it('what the network took back after they stopped keeps its dollars while it can still arrive again', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '40' });
+    const { offer: other } = await w.club(maya, { every: 'week', amount: '30' });
+    const sam = await w.stranger(60);
+    await w.chain.mine(4);
+    const id = await w.buy(sam, offer.code);
+    await w.join(sam, id);
+    await w.until('the first week to arrive', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.ok(sam, call.OPEN_BUY_STOP, { params: { id }, body: {} });
+    await w.chain.replace(3);
+    await w.until('its block to be gone', sam, id, (p) => p.payments[0]?.state === 'stopping');
+    await w.rounds();
+    expect(await w.balance(sam)).toBe(usd(60));
+    const again = () =>
+      w.ask(sam, call.OPEN_BUYS_CREATE, { params: { code: other.code }, body: { id: randomUUID(), wallet: sam.wallet.address } });
+    expect((await again()).status).toBe(409);
+    // Once its time is over it can't come any more, and the dollars are theirs again.
+    await w.wait(2n * 3_600n);
+    await w.rounds();
+    expect((await again()).status).toBeLessThan(300);
   });
 
   // Catches: a buyer who is told that nothing was signed, because the answer to a yes that was heard got lost.

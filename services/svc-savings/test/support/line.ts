@@ -1,9 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { freePort } from '@intafaced/feature-test-kit';
 import { SAVINGS_ABI } from '@intafaced/savings-pool';
-import { decodeFunctionData, getAbiItem, keccak256, parseTransaction, toFunctionSelector, type Address, type Hex } from 'viem';
+import { decodeFunctionData, getAbiItem, keccak256, parseTransaction, toFunctionSelector, toHex, type Address, type Hex } from 'viem';
 
-type Method = 'eth_call' | 'eth_estimateGas' | 'eth_sendRawTransaction';
+type Method = 'eth_call' | 'eth_getBlockByNumber' | 'eth_estimateGas' | 'eth_sendRawTransaction';
 interface Stop {
   /** Once a call like this has come in, and hasn't got further. */
   readonly here: Promise<void>;
@@ -17,6 +17,12 @@ interface Asked {
 /** How a call of our contract begins. */
 export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll' | 'broughtBack'): Hex =>
   toFunctionSelector(getAbiItem({ abi: SAVINGS_ABI, name }));
+
+/** What only a move of exactly so much for this person has in it. Other people's moves, and an earlier one of theirs that goes out once more, haven't. */
+export const only = (who: { readonly wallet: { readonly address: Address } }, units: bigint): readonly Hex[] => [
+  who.wallet.address,
+  toHex(units, { size: 32 }),
+];
 
 /** Money that the service handed to the network to be moved: whose, which way, and when. */
 export interface Handed {
@@ -36,7 +42,7 @@ function handedOf(raw: Hex): Handed | null {
 
 /** The way from the service to the network, where a test can hold up one call at an exact moment, or let the newest block say a wrong time. */
 export class Line {
-  private readonly stops: { method: Method; data: string; came: () => void; until: Promise<void>; goOn: () => void }[] = [];
+  private readonly stops: { method: Method; data: readonly string[]; came: () => void; until: Promise<void>; goOn: () => void }[] = [];
   /** So many seconds more than the truth, for the newest block alone. */
   ahead = 0n;
   readonly handed: Handed[] = [];
@@ -55,13 +61,13 @@ export class Line {
     await new Promise<void>((ready) => line.server.listen(port, '127.0.0.1', ready));
     return line;
   }
-  /** Holds up the next call of this kind that has `data` in it. */
-  stopAt(method: Method, data: string): Stop {
+  /** Holds up the next call of this kind that has all of `data` in it. */
+  stopAt(method: Method, ...data: readonly string[]): Stop {
     let came = (): void => undefined;
     let goOn = (): void => undefined;
     const here = new Promise<void>((ready) => (came = ready));
     const until = new Promise<void>((ready) => (goOn = ready));
-    this.stops.push({ method, data: data.replace(/^0x/, '').toLowerCase(), came, until, goOn });
+    this.stops.push({ method, data: data.map((one) => one.replace(/^0x/, '').toLowerCase()), came, until, goOn });
     return { here, goOn };
   }
   clear(): void {
@@ -83,7 +89,7 @@ export class Line {
   }
   private async one(asked: Asked): Promise<unknown> {
     const words = JSON.stringify(asked.params ?? []).toLowerCase();
-    const at = this.stops.findIndex((stop) => stop.method === asked.method && words.includes(stop.data));
+    const at = this.stops.findIndex((stop) => stop.method === asked.method && stop.data.every((one) => words.includes(one)));
     if (at >= 0) {
       const [stop] = this.stops.splice(at, 1);
       stop?.came();

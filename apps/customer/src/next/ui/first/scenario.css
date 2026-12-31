@@ -74,6 +74,10 @@
   white-space: nowrap;
   margin: 0;
 }
+/* A whole sentence takes a second line on the phone. */
+.ph .home[data-projecting] .price-total .t-more.says > span {
+  white-space: normal;
+}
 .price-total p b {
   font-weight: 540;
 }
