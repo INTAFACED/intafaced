@@ -824,9 +824,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
   const likely = filled?.average ?? fillAt ?? price;
   const stopThere = exitAt('stop_loss');
+  const eachThere = madeAt(likely);
   const ifThere = {
     ifStop: stopThere === null ? null : own(exitResultAt(stopThere, { ...basis, entry: likely })),
-    ifTarget: own(added(madeAt(likely))),
+    ifTarget: own(added(eachThere)),
   };
   const feeParts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
@@ -849,7 +850,8 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(several && aimed.length > 0 ? { targets: aimed.map((one, i) => ({ ...one, makes: own(eachTarget[i] ?? null) })) } : {}),
+    // Counted from the price that is shown, as the sum of them is.
+    ...(several && aimed.length > 0 ? { targets: aimed.map((one, i) => ({ ...one, makes: own(eachThere[i] ?? null) })) } : {}),
     ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,

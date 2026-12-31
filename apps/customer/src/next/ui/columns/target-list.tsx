@@ -59,7 +59,7 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
           </div>
         );
       })}
-      {cmp(left, '0') > 0 ? <small className="targetRest">{round(left, 2, 'half-up').replace(/\.?0+$/, '')}% has no target.</small> : null}
+      {cmp(left, '0') > 0 ? <small className="targetRest">{round(left, 2, 'half-up')}% has no target.</small> : null}
     </div>
   );
 }

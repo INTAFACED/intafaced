@@ -21,8 +21,8 @@ export function TargetRow({ i, targets, step }: { i: number; targets: Targets; s
 }
 /** What none of them closes. More than all of it is for the engine to refuse in words. */
 export function TargetsLeft({ targets }: { targets: Targets }): JSX.Element | null {
-  const left = round(targets.left, 2, 'half-up').replace(/\.?0+$/, '');
-  return targets.fields.length > 0 && cmp(targets.left, '0') > 0 && left !== '' ? <small>{left}% has no target</small> : null;
+  const left = round(targets.left, 2, 'half-up');
+  return targets.fields.length > 0 && cmp(left, '0') > 0 ? <small>{left}% has no target</small> : null;
 }
 /** Each with what it makes by itself. */
 export function TargetResults({ list, m }: { list: NonNullable<Preview['targets']>; m: Market | undefined }) {

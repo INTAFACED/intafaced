@@ -599,7 +599,9 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
     const at = all.flatMap((one) =>
       one.kind === 'drop' && one.role === role && replaced(one, all) ? [shown(one.order.trigger!.price)] : [],
     );
-    const [name, are] = at.length > 1 ? [`${nameOf(role, side)}s`, 'are'] : [nameOf(role, side), 'is'];
+    // New ones for a part can stand at the same prices, so these have to be told apart.
+    const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
+    const [name, are] = at.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
     return at.length === 0 ? [] : [`After that the ${name} at ${at.join(' and ')} ${are} cancelled.`];
   });
 }

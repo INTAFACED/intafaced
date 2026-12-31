@@ -103,6 +103,11 @@ export const Head = ({ children, more }: { children: ReactNode; more?: ReactNode
 );
 
 // ---------------------------------------------------------------- long and short
+/** One of several targets on the chart, with what its own part makes. */
+const partWord = (v: Preview | null | undefined, at: Dec, i: number): string => {
+  const made = v?.targets?.find((one) => cmp(one.at, at) === 0)?.makes;
+  return `Target ${i + 1}${made ? ` ${makes(made)}` : ''}`;
+};
 /** One end of a trade: what it brings when it gets there, where that is, and how to move it. The same line lies on the chart. */
 function End({
   what,
@@ -388,7 +393,7 @@ export function TradeForm({
             {
               id: 'new:target',
               price: targetAt,
-              word: wins ? `Target ${makes(wins)}` : 'Target',
+              word: v?.targets ? partWord(v, targetAt, 0) : wins ? `Target ${makes(wins)}` : 'Target',
               kind: 'target' as const,
               bright: true,
               drag: spot ? (targets.fields.length > 0 ? targets.pull : aim) : undefined,
@@ -397,7 +402,7 @@ export function TradeForm({
         : []),
       ...targets.fields.flatMap((one, i) =>
         one.at !== targetAt && good(one.at)
-          ? [{ id: `new:target:${i}`, price: one.at, word: `Target ${i + 1}`, kind: 'target' as const, bright: true }]
+          ? [{ id: `new:target:${i}`, price: one.at, word: partWord(v, one.at, i), kind: 'target' as const, bright: true }]
           : [],
       ),
     ],
@@ -1179,7 +1184,10 @@ function One({
             {
               id: 'new:one',
               price,
-              word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
+              word:
+                what === 'target' && v?.targets
+                  ? partWord(v, price, 0)
+                  : onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
               drag: still ? undefined : trail ? follows.pull : several ? targets.pull : set,
@@ -1188,7 +1196,7 @@ function One({
         : []),
       ...targets.fields.flatMap((one, i) =>
         one.at !== price && good(one.at)
-          ? [{ id: `new:target:${i}`, price: one.at, word: `Target ${i + 1}`, kind: 'target' as const, bright: true }]
+          ? [{ id: `new:target:${i}`, price: one.at, word: partWord(v, one.at, i), kind: 'target' as const, bright: true }]
           : [],
       ),
     ],

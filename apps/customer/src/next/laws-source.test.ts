@@ -8793,7 +8793,7 @@ ui/glass/stage-sure.tsx
   You sold → many·8 | amount
   Your # made, after fees# → result
   Your wallet now after → many·8 | left
-  at # → t
+  at # → at | t
   b=<Line → cost
   changed=<Lead → changed
   changed=Sell ## → changed

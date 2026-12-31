@@ -1,5 +1,5 @@
 /** The review on the phone. What stands here is fixed by the engine; the thumb holds the button until it fills, and it is sent once. */
-import { useRef, useState, type JSX, type ReactNode } from 'react';
+import { Fragment, useRef, useState, type JSX, type ReactNode } from 'react';
 import { STOP_SAYS, aheadAt, endsAt, exitsOf, sinceAt, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { missingSays, worthName } from '../../base/aside.ts';
@@ -220,7 +220,18 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 <span className={tone(stop.whole)}>{makes(stop.whole)}</span>,
               )
             : null}
-          {target.at
+          {v.targets?.map((one) => (
+            <Fragment key={one.at}>
+              {fact(
+                `${many(one.size, 8)} ${m?.base ?? ''} at ${priced(m, one.at)}`,
+                one.makes === null ? 'Unknown' : <span className={tone(one.makes)}>{makes(one.makes)}</span>,
+              )}
+            </Fragment>
+          ))}
+          {v.targets && target.makes !== null
+            ? fact('At all targets', <span className={tone(target.makes)}>{makes(target.makes)}</span>)
+            : null}
+          {target.at && !v.targets
             ? fact(
                 near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`,
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>,

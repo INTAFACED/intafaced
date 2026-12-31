@@ -60,9 +60,9 @@ describe('several targets on one entry', () => {
       { at: '60000', size: '0.2' },
     ]);
     expect(made.preview.exits).toEqual({ stop: '48000', target: '55000' });
-    // Each part alone, added up, is the one figure for all of it.
+    // Each part alone, added up, is the figure for all of it that a review leads with: from the price that is shown.
     const sum = made.preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
-    expect(Number(made.preview.ifTarget)).toBeCloseTo(sum, 9);
+    expect(Number(made.preview.filled!.ifTarget)).toBeCloseTo(sum, 9);
     expect(await press(tab, buy())).toMatchObject({ result: 'accepted' });
     expect(targets()).toEqual([
       ['55000', '0.2'],

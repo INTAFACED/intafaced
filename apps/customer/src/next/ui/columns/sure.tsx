@@ -565,12 +565,17 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                 {one.makes === null ? 'Unknown' : <span className={tone(one.makes)}>{makes(one.makes)}</span>}
               </Fact>
             ))}
+            {v?.targets && target.makes !== null ? (
+              <Fact name="At all targets">
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>
+              </Fact>
+            ) : null}
             {target.at && !v?.targets ? (
               <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
-            {target.limit && !v?.targets ? (
+            {target.limit ? (
               <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
               </Fact>

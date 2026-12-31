@@ -163,12 +163,17 @@ export function Ends({
       {target.held ? null : (
         <div className={`end${t ? '' : ' none'}`}>
           <span>{t && sets && sets.target !== 'keep' ? notSet('target') : 'Target'}</span>
-          <strong className={t ? tone(target.makes) : ''}>{t ? makes(target.makes) : 'None'}</strong>
+          <strong className={t ? tone(target.makes) : ''}>
+            {t ? (v.targets && target.makes === null ? `${v.targets.length} parts` : makes(target.makes)) : 'None'}
+          </strong>
           <small>
             {t ? (
               <Sentences
                 of={[
-                  [`${near ? 'from now, ' : ''}at ${priced(m, t)}`],
+                  ...(v.targets?.map((one): readonly [says: string, amount?: string] => {
+                    const says = `${many(one.size, 8)} at ${priced(m, one.at)}`;
+                    return one.makes === null ? [says] : [says, makes(one.makes)];
+                  }) ?? [[`${near ? 'from now, ' : ''}at ${priced(m, t)}`] as const]),
                   ...(target.limit ? [[STOP_SAYS.limit(priced(m, target.limit.price)), makes(target.limit.makes)] as const] : []),
                   ...(past.target ? [[STOP_SAYS.since, makes(past.target)] as const] : []),
                 ]}
@@ -229,17 +234,13 @@ function Laid({ draft, v, id, market, side }: { draft: Draft; v: Preview; id: st
             },
           ]
         : []),
-      ...(target
-        ? [
-            {
-              id: 'new:target',
-              price: target,
-              word: onLine('target', yet('target'), ends[1].makes && makes(ends[1].makes), !!aheadAt(v, 'target')),
-              kind: 'target' as const,
-              bright: true,
-            },
-          ]
-        : []),
+      ...(target ? (v.targets ?? [{ at: target, makes: ends[1].makes }]) : []).map((one, i) => ({
+        id: i ? `new:target:${i + 1}` : 'new:target',
+        price: one.at,
+        word: onLine('target', yet('target'), one.makes && makes(one.makes), !!aheadAt(v, 'target')),
+        kind: 'target' as const,
+        bright: true,
+      })),
     ],
     bands: [...(stop ? [{ to: stop, good: false }] : []), ...(target ? [{ to: target, good: true }] : [])],
   });
