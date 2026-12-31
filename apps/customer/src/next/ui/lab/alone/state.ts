@@ -316,6 +316,18 @@ export function useAlone(plug: Plug) {
           (a) => (a.ok ? null : { words: a.words, good: false }),
         );
     },
+    /** The transfer reached an account but its owner never finished starting the idea. */
+    returnWaiting(id: string): void {
+      if (part)
+        void press(
+          `back:${id}`,
+          async () => {
+            const done = await part.stop(id, true);
+            return done.ok ? part.bringBack(id) : done;
+          },
+          broughtBack,
+        );
+    },
     /** For one whose permission is over: it can close nothing any more, so their wallet does that right after it is stopped, and brings its money back. */
     stopWithWallet(id: string): void {
       if (part)

@@ -515,8 +515,10 @@ if (await postgresAvailable(url)) {
     expect(receipt?.checked).toBeUndefined();
     const ownerReceipt = async () => (await local.list(a.id)).jobs.find((j) => j.id === id);
     await db.sql`INSERT INTO account_self_freezes(user_id,reason) VALUES (${a.id},'compromise')`;
-    expect(await ownerReceipt()).toEqual(receipt);
+    const during = await ownerReceipt();
     await db.sql`UPDATE account_self_freezes SET state='lifted', lifted_at=clock_timestamp() WHERE user_id=${a.id} AND state='frozen'`;
+    expect(during).toEqual(receipt);
+    expect(await ownerReceipt()).toEqual(receipt);
     await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
     expect(await ownerReceipt()).toEqual(receipt);
     expect(await local.reviewNow(a.id, id)).toBe('over');

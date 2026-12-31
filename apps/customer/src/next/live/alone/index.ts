@@ -185,6 +185,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const ended = new Set<string>(),
       owner = userId.read(),
       stateOf = (ask: AloneAsk) => runs.find((run) => run.runId === ask.id)?.state;
+    // A prior stop may have succeeded despite its missing reply.
+    for (const ask of asks()) if (ask.assistant?.stopping && stateOf(ask) === 'over') drop(ask.id);
     const pending = asks().filter((one) => one.assistant && (stateOf(one) ?? 'waiting') === 'waiting');
     if (!owner || !pending.length) return ended;
     const inbox = await api()
@@ -192,16 +194,26 @@ export function createAlone(deps: AloneDeps): AlonePart {
       .catch(() => null);
     if (userId.read() !== owner || !inbox?.ok) return ended;
     for (const ask of pending) {
-      const job = inbox.data.jobs.find((one) => one.id === ask.id),
-        // Only the newest jobs are listed. Whether an older one still goes on is unknown, but nobody can go on with it here.
-        isOver = job ? job.state !== 'open' || !!job.stopped : false;
-      if (job && !isOver && Date.parse(ask.assistant!.until) > Date.now()) continue;
-      // Its money may lie in its account already. Ended, that can come back with one press, and until then "Take it back" stands beside it.
-      if (stateOf(ask) && job) {
-        const answer = await api().call(STRATEGY_RUNS_STOP, { runId: ask.id, positions: 'close' });
-        if (userId.read() !== owner) return ended;
-        if (answer.ok) ended.add(ask.id);
+      const job = inbox.data.jobs.find((one) => one.id === ask.id);
+      const stopping = ask.assistant?.stopping;
+      if (!stopping) {
+        // Absence from the recent page is not a decision about an older job.
+        if (!inbox.data.enabled || (!job && inbox.data.jobs.length >= 20)) continue;
+        if (job?.state === 'open' && !job.stopped && Date.parse(ask.assistant!.until) > Date.now()) continue;
       }
+      if (stateOf(ask) && (job || stopping)) {
+        // Remember the decision across a reload, even if the job later falls
+        // off the first page or the reply never reaches this browser.
+        deps.asks.look();
+        if (!asks().some((one) => one.id === ask.id)) continue;
+        if (!stopping) keep({ ...ask, assistant: { ...ask.assistant!, stopping: true } });
+        const answer = await api()
+          .call(STRATEGY_RUNS_STOP, { runId: ask.id, positions: 'close' })
+          .catch(() => null);
+        if (userId.read() !== owner) return ended;
+        if (!answer?.ok) continue;
+        ended.add(ask.id);
+      } else if (stopping) continue;
       drop(ask.id);
     }
     return ended;
@@ -252,7 +264,9 @@ export function createAlone(deps: AloneDeps): AlonePart {
   async function begin(ask: AloneAsk, tell: AloneTell): Promise<AloneStarted> {
     const [user, owner, venue] = [userId.read(), address.read(), deps.venue()];
     // Something of it can stand from an earlier press, its money too. It goes on under the same number until our service says that it is over.
-    let begun = asks().some((one) => one.id === ask.id);
+    const existing = asks().find((one) => one.id === ask.id);
+    if (existing?.assistant?.stopping) return no('Waiting for confirmation that this idea stopped.', true);
+    let begun = !!existing;
     if (user === null) return no('Sign in first.', begun);
     if (owner === null) return no('Open your wallet first.', begun);
     if (venue === null) return no('The exchange couldn’t be asked right now. Try again in a moment.', begun);
