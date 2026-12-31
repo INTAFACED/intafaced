@@ -1,5 +1,0 @@
-const L = t.page; await L.bringToFront();
-await L.getByRole('button',{name:'← Get paid'}).click(); await L.waitForTimeout(5000);
-let x = await L.locator('body').innerText(); print('TOP:', x.slice(x.indexOf('Desk'), x.indexOf('Desk')+250).replace(/\n+/g,' / '));
-const i = x.indexOf('What comes by itself'); print('COMES:', x.slice(i, i+400).replace(/\n+/g,' / '));
-await t.snap('end-top');
