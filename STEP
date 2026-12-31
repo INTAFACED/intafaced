@@ -1,2 +1,6 @@
-await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(12000);
-const b=await page.locator('body').innerText(); print(b.slice(0,1500)); print('...'); const i=b.indexOf('BTC'); print(b.slice(i-200,i+500));
+await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(8000);
+print(await t.long('BTC', 300, { stop: false, leverage: 1, limit: 40000 }));
+await page.waitForTimeout(5000);
+await page.goto(new URL('/money', page.url()).href); await page.waitForTimeout(15000);
+await t.snap('money-with-order');
+const b=await page.locator('body').innerText(); print(b.slice(0,900));
