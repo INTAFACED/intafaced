@@ -1,7 +1,0 @@
-await page.goto(new URL('/notifications', page.url()).href);
-const line = page.getByText(/has stopped trading/).first();
-await line.waitFor({ timeout: 30000 });
-print(await line.evaluate((e) => { const up = []; for (let n = e; n && up.length < 5; n = n.parentElement) up.push(n.tagName + (n.getAttribute('href') ? ' ' + n.getAttribute('href') : '')); return up.join(' < '); }));
-await line.click();
-await page.waitForTimeout(4000);
-print(new URL(page.url()).pathname, (await page.getByText('It is over').count()) > 0);
