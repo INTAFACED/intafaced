@@ -441,7 +441,7 @@ export function judge(f: Facts, { tries, sharpes, finals }: Tried, noUnseen: NoU
     broken: 'Do not use this result. The idea knew something it could not have known, or did something different every time.',
     too_little: `Too few trades to say anything. It ${made(net)} ${paid}, over ${f.trades} trades; that could be chance either way.`,
     lost_money: `It ${made(net)} ${paid}.${few}`,
-    failed_held_back: `On the days it had not seen it ${made(net)} ${paid}. What looked good before did not hold.${few}`,
+    failed_held_back: `On the days it had not seen, it ${made(net)} ${paid}.${few}`,
     fragile: `It ${made(net)} ${paid}, but that does not stand firm: ${fragile.join(', and ')}.`,
     maybe_luck: `It ${made(net)} ${paid}${f.kind === 'final' ? ' on days it had not seen' : ''}, but ${sure !== null && sure >= SURE ? `${f.luckIn100 ?? 0} of 100 times the same trades at random moments did at least as well` : chances === 1 ? 'luck alone could have done that' : `after ${chances} ${f.kind === 'final' ? 'final checks' : 'tries'} luck alone could have given a result like this`}.`,
     not_known: `It ${made(net)} ${paid}, but something that decides about it could not be checked.${open}`,
