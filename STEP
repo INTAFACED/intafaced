@@ -1,7 +1,9 @@
-print(await t.long('BTC', 3000));
-print(await t.out(500));
-await page.waitForTimeout(15000);
+const p = await home('phone');
 await t.go('/money');
-await page.waitForTimeout(4000);
-print(await page.locator('.m-total').innerText());
-print(await t.both('/money'));
+await page.waitForTimeout(9000);
+print(await page.locator('.ph-spend').innerText().catch(e=>String(e).slice(0,200)));
+await t.snap('phone-read');
+await page.getByRole('button',{name:'Bring it over'}).click({timeout:5000}).catch(e=>print(String(e).slice(0,200)));
+await page.waitForTimeout(2500);
+await t.snap('phone-bring');
+print((await page.locator('body').innerText()).slice(0,900));
