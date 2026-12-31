@@ -34,6 +34,8 @@ export interface FromTrading {
   readonly to: 'spending' | 'wallet' | null;
   /** What holds back the rest. `free`: the exchange itself. `trades`: their way to their stops. `small`: less than one withdrawal takes. `shut`: money can't leave there at all. */
   readonly held: 'free' | 'shut' | 'trades' | 'missing' | 'small' | 'unread';
+  /** Trades are open, each has its stop, and each still reaches it after `most` has left. Only then may anybody say so. */
+  readonly reaches: boolean;
   /** Where a trade isn't ready, nothing can leave, or something can't be read. */
   readonly words: string | null;
   /** The one stop that would let more leave. `first`: that trade has no stop for all of it yet. `more`: so much more would arrive. */

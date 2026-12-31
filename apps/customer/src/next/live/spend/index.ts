@@ -193,7 +193,7 @@ function outOf(ways: readonly Way[] | null, free: Dec | null): Out | { readonly 
 const sells = (walk: ReturnType<typeof walkOf>, sight: ReturnType<typeof lookAt>['sight']): boolean =>
   walk.is === 'not yet' && leaving(sight, ZERO).is !== 'missing';
 const NOBODY = { is: 'known', value: null, at: 0 } as const;
-const UNREAD: FromTrading = { most: null, arrives: null, fee: null, to: null, held: 'unread', words: null, next: null };
+const UNREAD: FromTrading = { most: null, arrives: null, fee: null, to: null, held: 'unread', reaches: false, words: null, next: null };
 
 export function createSpend({
   mine,
@@ -228,6 +228,8 @@ export function createSpend({
     const { amount, arrives, held, reason, kept, next } = leaves(sight, out.way, { worstDay: days });
     if (sells(walk, sight))
       return known({ ...UNREAD, most: '0', arrives: '0', fee: str(out.way.fee), to: out.to, held: 'missing', words: walk.line });
+    // What the exchange lets go can be less than what the trades could spare, and then nothing is held back for one without a stop. It still has none.
+    const after = leaving(sight, amount ?? ZERO);
     const words = {
       // Where something can still leave, each part that stays says why. Where nothing can, it is the line of "Can I walk away?".
       missing: amount !== ZERO && kept.length > 0 ? kept.map((one) => one.words).join(' ') : walk.line,
@@ -239,7 +241,8 @@ export function createSpend({
       fee: str(out.way.fee),
       to: out.to,
       held,
-      words: held === 'missing' || held === 'unread' ? words[held] : null,
+      reaches: after.is === 'holds' && after.open,
+      words: held === 'missing' || held === 'unread' ? words[held] : after.is === 'missing' ? walk.line : null,
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
   }, pace);

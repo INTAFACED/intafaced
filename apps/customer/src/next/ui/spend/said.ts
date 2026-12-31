@@ -96,14 +96,14 @@ export function useSpend(): Said | null {
   };
 }
 /** `stops`: what ends their open trades, by name. Empty: none is open. */
-function wordsOf({ most, arrives, fee, held, words }: FromTrading, stops: string): string {
+function wordsOf({ most, arrives, fee, held, reaches, words }: FromTrading, stops: string): string {
   if (arrives === null || most === null) return words ?? 'What trading could add can’t be read right now.';
   // The same amount as in the form that brings it over, and as the exchange lets go: the fee is told here and changes no figure.
   if (cmp(arrives, '0') > 0)
     return [
       `Trading can add ${cash(most)}${fee && cmp(fee, '0') > 0 ? `, ${cash(fee).replace(/\.00$/, '')} of it is the fee` : ''}`,
-      // A trade without one can't reach it: then what stays behind for it is said instead.
-      ...(held === 'missing' ? (words ? [words] : []) : stops ? [`Every trade still reaches its ${stops}`] : []),
+      // A trade without one can't reach it: then that is said instead.
+      ...(reaches && stops ? [`Every trade still reaches its ${stops}`] : words ? [words] : []),
     ].join('. ');
   if (held === 'missing') return `Trading can add nothing yet. ${words ?? ''}`.trim();
   if (held === 'shut' && words) return words;

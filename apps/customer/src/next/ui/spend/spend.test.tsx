@@ -31,6 +31,7 @@ const NOW: SpendNow = {
     fee: '1',
     to: 'spending',
     held: 'trades',
+    reaches: true,
     words: null,
     next: { market: 'BTC-PERP', stop: '61200', first: false, more: '480' },
   };
@@ -96,7 +97,16 @@ it('names a pocket that can’t be read, and offers no move of an unknown amount
         { pocket: 'wallet', amount: '100' },
       ],
     }),
-    known({ most: null, arrives: null, fee: null, to: null, held: 'unread', words: 'I can’t see the account now.', next: null }),
+    known({
+      most: null,
+      arrives: null,
+      fee: null,
+      to: null,
+      held: 'unread',
+      reaches: false,
+      words: 'I can’t see the account now.',
+      next: null,
+    }),
   );
   expect(text).toContain('Spending can’t be read right now');
   expect(text).toContain('I can’t see the account now.');
@@ -105,16 +115,21 @@ it('names a pocket that can’t be read, and offers no move of an unknown amount
 it('says what is missing where a trade has no stop', () => {
   const text = draw(
     known(NOW),
-    known({ ...TRADING, most: '0', arrives: '0', held: 'missing', words: 'BTC has no auto-sell.', next: null }),
+    known({ ...TRADING, most: '0', arrives: '0', held: 'missing', reaches: false, words: 'BTC has no auto-sell.', next: null }),
   );
   expect(text).toContain('Trading can add nothing yet. BTC has no auto-sell.');
 });
 // Catches: "Every trade still reaches its auto-sell" over a trade that has none, where something can still be added beside it.
 it('never says that a trade without a stop reaches it, and says what stays behind for it', () => {
   const words = 'Your BTC trade has no auto-sell, so up to $100.50 stays behind it.';
-  const text = draw(known(NOW), known({ ...TRADING, most: '95', arrives: '94', held: 'missing', words, next: null }));
+  const text = draw(known(NOW), known({ ...TRADING, most: '95', arrives: '94', held: 'missing', reaches: false, words, next: null }));
   expect(text).toContain(`Trading can add $95.00, $1 of it is the fee. ${words}`);
   expect(text).not.toContain('still reaches');
+  // The exchange lets go of less than the trades could spare, so nothing is held back for it.
+  const line = 'Your BTC trade has no auto-sell.';
+  const free = draw(known(NOW), known({ ...TRADING, most: '95', arrives: '94', held: 'free', reaches: false, words: line, next: null }));
+  expect(free).toContain(`Trading can add $95.00, $1 of it is the fee. ${line}`);
+  expect(free).not.toContain('still reaches');
 });
 it('says where the money is when nothing of it can be spent, and says so while trading is still read', () => {
   const none = known<SpendNow>({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] });
