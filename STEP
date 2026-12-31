@@ -1,15 +1,12 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
-const hold = vis(q.getByRole('button', { name: /Hold to send/ }));
-print('enabled ' + (await hold.isEnabled()) + ' ' + (await hold.evaluate((e) => e.outerHTML.slice(0, 200))));
-const box = await hold.boundingBox();
-if (await hold.isEnabled()) { await q.mouse.move(box.x + 40, box.y + 12); await q.mouse.down(); await kit.wait(3500); await q.mouse.up(); await kit.wait(6000); }
-print((await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-500));
-await vis(q.getByRole('button', { name: 'Back' })).click().catch(() => print('no back')); await kit.wait(1500);
-const amount = q.getByPlaceholder('0', { exact: true }).filter({ visible: true }).last();
-await amount.fill('60'); await kit.wait(3000);
-await vis(q.locator('button.m-go')).click(); await kit.wait(6000);
-print('60: ' + (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-260));
-const h2 = vis(q.getByRole('button', { name: /Hold to send/ })); const b2 = await h2.boundingBox();
-await q.mouse.move(b2.x + 40, b2.y + 12); await q.mouse.down(); await kit.wait(3500); await q.mouse.up(); await kit.wait(15000);
-print('sent: ' + (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-900));
-await t.snap('gate-60-laptop');
+const text = async (n) => (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-n);
+const hold = async (name) => { const h = vis(q.getByRole('button', { name })); const b = await h.boundingBox(); await q.mouse.move(b.x + 40, b.y + 12); await q.mouse.down(); await kit.wait(3500); await q.mouse.up(); };
+print(await q.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.offsetParent).slice(-3).map((e) => e.outerHTML.slice(0, 200)).join('\n')));
+const ins = q.locator('input:not([type=checkbox])').filter({ visible: true });
+await ins.last().fill('ab01'); await kit.wait(500);
+const box = q.locator('input[type=checkbox]').last(); if (await box.count()) await box.check({ force: true }); 
+await kit.wait(800);
+print('READY ' + (await text(330)));
+await hold(/Hold to send/); await kit.wait(20000);
+print('SENT ' + (await text(700)));
+await t.snap('gate-60-sent-laptop');
