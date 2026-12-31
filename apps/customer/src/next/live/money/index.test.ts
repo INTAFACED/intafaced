@@ -2202,7 +2202,7 @@ describe('whose money it is', () => {
     const { moneyWith, monthly } = await load('./rooms');
     const money = moneyWith();
     const fetch = vi.spyOn(monthly, 'get');
-    const behind = vi.fn();
+    const behind = vi.fn(() => money.preparedStatements!.read().is);
     onTestFinished(money.preparedStatements!.watch(behind));
     await vi.dynamicImportSettled();
     expect(behind).not.toHaveBeenCalled();
@@ -2215,7 +2215,7 @@ describe('whose money it is', () => {
     await monthly.get();
     expect(monthly.here()).not.toBeNull();
     expect(money.statements.read().is).toBe('known');
-    expect(behind).toHaveBeenCalled();
+    expect(behind.mock.results[0]?.value).toBe('known');
     expect(money.preparedStatements!.read()).toEqual(money.statements.read());
   });
 

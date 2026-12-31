@@ -318,6 +318,11 @@ export const monthly = later(async () => {
   return part;
 });
 const months = monthly.live((part) => part.statements);
+const behind = lazyLive(() => requested);
+const preparedStatements: typeof months = {
+  read: () => (monthly.here()?.statements ?? behind).read(),
+  watch: behind.watch,
+};
 const statements: typeof months = {
   watch: months.watch,
   read() {
@@ -537,7 +542,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
   statements,
-  preparedStatements: { read: months.read, watch: lazyLive(() => requested).watch },
+  preparedStatements,
   years,
   file,
   fees,
