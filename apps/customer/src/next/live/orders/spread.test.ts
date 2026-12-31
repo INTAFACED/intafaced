@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { Draft } from '../../plug';
-import { spreadSize } from '../../base/spread';
+import { spreadSize } from '../../base/spread-size';
 import { exchange } from './exchange.testkit';
 
 const order = {
@@ -39,12 +39,28 @@ it('a repeated press starts one schedule and no immediate order', async () => {
   expect(starts[0]?.[1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', minutes: 30, totalQty: '0.4', vary: true });
   expect(x.held('BTC-PERP')).toBe('0');
 });
+it('reviews full-size loss and sends one protected schedule without an immediate entry', async () => {
+  const x = exchange();
+  x.state.practice = true;
+  const calls = vi.spyOn(x.asked.api, 'call');
+  const tab = x.tab();
+  const made = await tab.review({ ...order, stop: '47000' });
+  if ('refused' in made) throw new Error(made.words);
+  expect(made.words).toContain('At full size');
+  expect(made.words).toMatch(/lose.*USDC/);
+  expect(made.words).not.toContain('No stop covers');
+  expect(await tab.send(made)).toMatchObject({ result: 'accepted' });
+  const starts = calls.mock.calls.filter(([r]) => r.name === 'trade.spread.start');
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.[1]).toMatchObject({ stop: '47000', totalQty: '0.4' });
+  expect(x.held('BTC-PERP')).toBe('0');
+});
 it('never silently drops an exit, time instruction, or market restriction', async () => {
   const x = exchange();
   x.state.practice = true;
   const tab = x.tab();
+  await expect(tab.review({ ...order, stop: '52000' })).resolves.toMatchObject({ refused: 'trade.protection_wrong_side' });
   for (const patch of [
-    { stop: '47000' },
     { target: '55000' },
     { targets: [{ at: '55000', share: '0.5' }] },
     { kind: 'limit' as const, price: '48000' },

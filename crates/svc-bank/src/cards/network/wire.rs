@@ -10,7 +10,11 @@ use service_kit::{
 use sha2::Sha256;
 use std::collections::BTreeMap;
 
-pub(crate) struct Receiver(pub(super) Vec<u8>, pub(super) Option<u16>);
+pub(crate) struct Receiver(
+    pub(super) Vec<u8>,
+    pub(super) Option<u16>,
+    pub(super) Option<super::sale::Shop>,
+);
 
 impl Receiver {
     pub(crate) fn setting(env: &BTreeMap<String, String>) -> Result<Option<Self>, String> {
@@ -31,9 +35,13 @@ impl Receiver {
         Ok(Some(Self(
             bytes,
             super::client::port(env.get("RAIL_ISSUER_URL"))?,
+            super::sale::Shop::setting(env),
         )))
     }
 
+    pub(crate) fn checkout(&self) -> bool {
+        self.2.as_ref().is_some_and(|shop| shop.ready())
+    }
     fn verified(&self, signature: &str, raw: &str, now: Instant) -> Option<()> {
         let (stamp, digest) = signature.strip_prefix("t=")?.split_once(",v1=")?;
         if stamp.len() != 10

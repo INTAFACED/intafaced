@@ -81,6 +81,7 @@ import { whatGoes } from '../../base/reviews';
 import { dollars, noLess, shownOpenSums, shownShort, type ShownOpenSums } from '../../base/dollars';
 import { money } from '../../base/format';
 import { asMeant, stopPrice, valid } from './parts/plan';
+import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
@@ -354,11 +355,14 @@ function Confirm({
   // Another order starts the wait, never the hold under the hand. The same one, read again in its place, stays pressable: `send` knows which was read.
   useEffect(() => rouse(), []);
   // To the moment, and not to the next full second: what still says that it is good is good.
-  const [over, ends] = useState(false);
+  const [over, ends] = useState(false),
+    /** It can't be sent any more. A way out still goes for a while after `over`. */ [gone, goes] = useState(false);
   useEffect(() => {
     ends(false);
-    const t = setTimeout(() => ends(true), Math.max(0, sealed.until - Date.now()));
-    return () => clearTimeout(t);
+    goes(false);
+    const tellAt = (when: number, then: (yes: boolean) => void) => setTimeout(() => then(true), Math.max(0, when - Date.now()));
+    const both = [tellAt(sealed.until, ends), tellAt(goodUntil(sealed), goes)];
+    return () => both.forEach(clearTimeout);
   }, [sealed]);
   // Enter opened this review, so Enter must never dismiss it: the words hold the focus until the button wakes, and then it does.
   const said = useRef<HTMLParagraphElement>(null),
@@ -408,7 +412,7 @@ function Confirm({
       (!online || val(account) == null || quote?.is !== 'known' || priceBehind));
   // A browser takes the keyboard from a button that goes off. Where that was only the wait for a price, it comes back with the button, unless the
   // person has taken it somewhere else meanwhile.
-  const waits = stale || !remaining;
+  const waits = stale || gone;
   useEffect(() => {
     const at = document.activeElement;
     if (awake && !waits && (!at || at === document.body || at === said.current)) go.current?.focus({ preventScroll: true });
@@ -819,7 +823,7 @@ function Confirm({
           className={'primary ' + (danger ? 'danger' : (opens?.side ?? ''))}
           data-opening={d.do === 'open' || undefined}
           type="button"
-          disabled={busy || turning || !awake || !!held || stale || !remaining || (!!wider && !acknowledged)}
+          disabled={busy || turning || !awake || !!held || stale || gone || (!!wider && !acknowledged)}
           onKeyDown={(e) => {
             if (e.repeat) e.preventDefault();
           }}
@@ -1111,7 +1115,7 @@ function Receipt({
     return (
       <div className="receipt">
         <p className="statement">Spread order received · {d.spread.minutes} min</p>
-        <p>See Open orders for progress. Stopping the spread leaves fills open.</p>
+        <p>See Open orders for progress. Stopping the spread leaves fills open{d.stop === 'none' ? '.' : ' with their stop.'}</p>
         <button className="primary" onClick={close}>
           Back to desk
         </button>
@@ -1963,7 +1967,12 @@ export function Review({
   async function send(onStart: () => void) {
     if (!sealed || 'refused' in sealed || lock.current || out || turning) return;
     const read = was.current && Date.now() < was.current.until ? was.current.is : sealed;
-    if (Date.now() >= read.until) return;
+    // The page stood still and this button still looked good. Whoever pressed it hears that nothing went out.
+    if (Date.now() >= goodUntil(read)) {
+      refresh();
+      refuse('Not sent: this review was too old. Check it again.');
+      return;
+    }
     const d = read.draft;
     if (opening(d) || d.do === 'flip') {
       const q = (quoteMarket === d.market ? quoteSource : p.quote(d.market)).read();
