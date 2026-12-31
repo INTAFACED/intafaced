@@ -1148,14 +1148,24 @@ describe('the door to strategies that trade by themselves', () => {
     { to: 'short', px: 64_100, exchange: 'covered' },
     { to: 'short', px: 62_700, exchange: 'kept' },
   ] as const)('says to the last digit what a $to closed by force at $px cost, where the exchange $exchange something', async (one) => {
-    const w = world({ market: { maxLeverage: 20, onlyIsolated: true } });
+    const w = world();
     const caller = callerOf(w);
-    const start = asked(w, { stopPercent: '8', limits: { ...asked(w).limits, dailyLoss: '900', totalLoss: '900' } });
+    const start = asked(w, { stopPercent: '1', limits: { ...asked(w).limits, dailyLoss: '900', totalLoss: '900' } });
     const { run } = await begin(w, caller, start);
+    // Its person sets by hand that only a twentieth of it stands behind the trade, and then takes its stop away.
+    await w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }, run.account);
     await w.signal({ userId: w.userId, runId: run.runId }, one.to);
     await w.first.runs.tick();
-    // Its person sets by hand that only a twentieth of it stands behind the trade.
-    await w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }, run.account);
+    const [opened] = await w.first.store.ordersOf({ userId: w.userId, runId: run.runId });
+    const { prepared, actionKey } = await w.first.door.prepare(w.person, {
+      owner: w.owner,
+      subAccount: run.account,
+      signer: { role: 'owner', address: w.owner },
+      actionKey: `test:cancel:${run.runId}`,
+      intent: { kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: `${opened!.actionKey}:stop_loss` },
+      removesStop: true,
+    });
+    await w.first.door.submit(w.person, actionKey, await w.sign(prepared));
     w.wait(1_000);
     w.price(one.px);
     expect((await w.look(run.account)).positions).toEqual([]);
