@@ -1670,6 +1670,8 @@ export interface UserVenueDescriptor extends VenueDescriptor {
    * (Hyperliquid: `grouping: 'normalTpsl'`, "TP/SL associated with a parent order"). Read through `takesExitsWithEntry`.
    */
   readonly exitsWithEntry?: boolean;
+  /** An entry may carry several take profits, each for a part of it. Read through `takesSeveralTargets`. */
+  readonly severalTargets?: true;
   /** Everything that closes one entry (`parentClientOrderKey`, `closesEntryKey`) closes together at most what that entry filled. */
   readonly countsExitsByEntry?: true;
   /** Accepts a signed protectEachFill group. Older groups still wait for the entire entry. */

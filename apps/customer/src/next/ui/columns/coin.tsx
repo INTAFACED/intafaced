@@ -1,4 +1,5 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
+import { trailShown } from '../../base/trail.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
 import { makes } from './cents.ts';
@@ -81,7 +82,7 @@ const stopWord = (p: Position, line = false): string => {
     case 'none':
       return noStopStatus(p.side);
     case 'whole':
-      return stopCap(p.side);
+      return stopCap(p.side) + (p.stop?.trail ? `, follows by ${trailShown(p.stop.trail)}` : '');
   }
 };
 /** What its result is counted from, as `atExit` chose it. Nothing where no result stands beside it. */
@@ -96,7 +97,18 @@ export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
   useLive(plug.orders);
   const marks = (x: Position) =>
-    [x.market, x.entry, x.stop?.trigger, x.stop?.covers, x.stop?.bare, x.size, x.target?.trigger, x.guardsRead, several(x)].join('|');
+    [
+      x.market,
+      x.entry,
+      x.stop?.trigger,
+      x.stop?.trail?.away,
+      x.stop?.covers,
+      x.stop?.bare,
+      x.size,
+      x.target?.trigger,
+      x.guardsRead,
+      several(x),
+    ].join('|');
   const coinMark = (x: Owned) => [x.market, x.stop?.trigger, x.stop?.covers, x.stopsRead, x.size].join('|');
   usePart(plug.positions, (p) => p.map(marks).join());
   usePart(plug.owned ?? NONE, (all) => all.map(coinMark).join());

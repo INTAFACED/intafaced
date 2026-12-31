@@ -244,8 +244,12 @@ const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spend
 export function splitSays({ parts, bills }: Pick<SpendNow, 'parts' | 'bills'>): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
     unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
-    lies =
-      there.length === 1
+    earns = there.find((one) => one.pocket === 'savings'),
+    lies = earns
+      ? there.length === 1
+        ? 'All of it is earning, and comes back by itself when you pay.'
+        : `${there.map((one) => (one === earns ? `${cash(one.amount)} earning, comes back by itself when you pay` : `${cash(one.amount)} in ${POCKET[one.pocket]}`)).join(' · ')}.`
+      : there.length === 1
         ? `All of it is in ${POCKET[there[0]!.pocket]}.`
         : there.map((one, i) => `${cash(one.amount)} ${i ? '' : 'is '}in ${POCKET[one.pocket]}`).join(there.length > 2 ? ', ' : ' and ') +
           (there.length ? '.' : ''),

@@ -340,12 +340,15 @@ export class World {
     who: Human | Stranger,
     code: string,
     { id = randomUUID(), ...more }: { id?: string; [more: string]: unknown } = {},
+    /** What happens between reading it and signing it. */
+    meanwhile?: () => Promise<unknown>,
   ): Promise<string> {
     const open = 'browser' in who;
     const { toSign } = await this.ok(who, open ? call.OPEN_BUYS_CREATE : call.BUYS_CREATE, {
       params: { code },
       body: { id, ...(open ? { wallet: who.wallet.address, name: '@sam' } : {}), ...more },
     });
+    await meanwhile?.();
     await this.sign(who, id, toSign);
     return id;
   }

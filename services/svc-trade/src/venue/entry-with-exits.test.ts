@@ -417,6 +417,22 @@ describe('an entry whose take profit and stop loss leave in one signed action', 
     ).rejects.toMatchObject({ code: 'trade.venue_request_invalid' });
   });
 
+  // Catches: two targets signed for a venue that takes one, which would say so only after the wallet has signed.
+  it('two targets are refused before anybody signs where the venue takes one', async () => {
+    const t = await trader();
+    const intent = group(t.base, {}, { take_profit: '3200' });
+    const [entry, target] = intent.orders;
+    const half = { ...target!, amount: entry!.amount / 2n };
+    await expect(
+      t.door.prepare(t.person, {
+        owner: t.owner,
+        signer: t.bySession,
+        intent: { ...intent, orders: [entry!, half, { ...half, clientOrderKey: `${intent.actionKey}:t2:take_profit` }] },
+      }),
+    ).rejects.toMatchObject({ code: 'trade.venue_several_targets_not_offered', status: 409 });
+    expect(venueStatusSchema.parse(encodeVenueWire(await t.door.status()))).toMatchObject({ severalTargets: false });
+  });
+
   // Catches: a coupon spent once per leg, or legs at two builder fees in an action that carries only one; each leg alone is valid.
   it('one action, one builder fee: a discount is taken once and every leg carries it', async () => {
     const coupons = new FixedFeeSaver({ voucherId: 'vch_test_exits', code: 'TEST-SAVER', discountBps: 5000 }, 3);
@@ -1477,6 +1493,52 @@ describe('entry-exits takeBackParts against the real practice exchange (project-
         price(t, 210);
         price(t, -160);
         await olderAlone(t, '0.6');
+      } finally {
+        t.practiceStore.close();
+      }
+    });
+
+    // Catches: a second target that is refused, that the service sets once more, or that takes the stop away from what is left.
+    it('takes two targets with one entry, and the stop stays on what neither has closed', async () => {
+      const t = await open(['stop_loss'], 'native');
+      try {
+        await t.submit(
+          { kind: 'cancel_orders', orders: [{ symbol: ETH, venueClientOrderId: venueClientOrderId('practice', `${KEY}:entry`) }] },
+          `cancel:${KEY}`,
+        );
+        const entry = plain({ side, ...LIMIT, clientOrderKey: `${KEY}2:entry` });
+        const leg = (role: 'stop_loss' | 'take_profit', part: string, away: number, amount = entry.amount) => {
+          const trigger = a(at(away));
+          return plain({
+            side: closes,
+            amount,
+            price: stopWorstPrice(closes, { from: trigger, tick: a('0.01'), closeSlippageBps: CLOSE_BPS }),
+            reduceOnly: true,
+            trigger: { price: trigger, source: 'mark' as const, role },
+            parentClientOrderKey: entry.clientOrderKey,
+            clientOrderKey: `${KEY}2:${part}`,
+          });
+        };
+        const legs = [
+          leg('stop_loss', 'stop_loss', -150),
+          leg('take_profit', 'take_profit', 200, a('0.4')),
+          leg('take_profit', 't2:take_profit', 300, a('0.3')),
+        ];
+        await t.submit({ kind: 'place_orders', actionKey: `${KEY}2`, orders: [entry, ...legs] });
+        t.advance(1000);
+        t.practice.onTrades('ETH', [{ id: 'two-targets', px: at(-1), sz: '1', takerSide: closes, timeMs: t.now().getTime() }]);
+        await t.settled();
+        expect(t.sentStops).toEqual([]);
+        const held = async () => [await t.standing(), await t.standing('take_profit')].map((v) => formatAmount(v));
+        expect(await held()).toEqual(['1', '0.7']);
+        price(t, 210);
+        await t.settled();
+        expect(await held()).toEqual(['0.6', '0.3']);
+        price(t, 310);
+        await t.settled();
+        expect(await held()).toEqual(['0.3', '0']);
+        price(t, -160);
+        await olderAlone(t, '1');
       } finally {
         t.practiceStore.close();
       }

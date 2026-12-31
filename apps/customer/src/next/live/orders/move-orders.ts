@@ -15,6 +15,7 @@ import { exitsOf, kindOf, orderFill } from './guards';
 import { no, type Moving, type Planned, type Step } from './plan';
 import { blank, standing, wholeAtStops, WRONG_SIDE } from './rules';
 import { toStep } from './so-far';
+import { trailOf } from './trail';
 import { coinOf, shown, type Refusal } from './words';
 
 type Move = Extract<Draft, { do: 'move orders' }>;
@@ -34,6 +35,8 @@ const waiting = ({ market, side }: Move, f: Facts): VenueOrder[] =>
 const left = (o: VenueOrder): string => str(sub(dec(o.amount) ?? ZERO, dec(o.filled) ?? ZERO));
 const exitAt = (f: Facts, o: VenueOrder, role: 'stop' | 'target'): string | undefined =>
   exitsOf(f, o.venueClientOrderId ?? '').find((one) => kindOf(one.trigger!.role) === role)?.trigger?.price;
+
+const trailIn = (f: Facts, o: VenueOrder) => exitsOf(f, o.venueClientOrderId ?? '').flatMap((one) => trailOf(one) ?? [])[0];
 
 /** Never worse for the person than the step they asked for: a bid is rounded down, an ask up. */
 function target({ by }: Move, order: VenueOrder, f: Facts): string | null {
@@ -77,7 +80,7 @@ function after(f: Facts, order: VenueOrder, to: string, preview: ReturnType<type
 function atItsStop(f: Facts, order: VenueOrder, price: string): string | null {
   const judged = judge(
     order,
-    { price, left: left(order), stop: exitAt(f, order, 'stop'), target: exitAt(f, order, 'target') },
+    { price, left: left(order), stop: exitAt(f, order, 'stop'), target: exitAt(f, order, 'target'), trail: trailIn(f, order) },
     withoutIt(f, order),
   );
   if ('refused' in judged) return null;

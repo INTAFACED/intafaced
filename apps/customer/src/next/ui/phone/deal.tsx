@@ -10,6 +10,7 @@ import { Face, Fact, Part, Row, Sign, Words, day, many, tone, usePlug } from '..
 import type { DealPage } from '../columns/landed.ts';
 import { timeWords } from '../columns/locale.ts';
 import { TradeNote } from '../columns/note.tsx';
+import { reachTitle, useReach } from '../columns/reach.ts';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
 import { coinOf, idOf, type Page } from '../columns/trail.ts';
@@ -24,7 +25,8 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
     t = useDeal(market, id),
     { d, p, m, b } = t;
   const all = p ? coverAll(p) : null,
-    again = useAgain(lostOf(d));
+    again = useAgain(lostOf(d)),
+    reach = useReach(plug, d);
   const acts: [string, Page, string?][] = p
     ? [
         ...(all ? [['Cover it', { k: 'sure', draft: all }, 'main'] satisfies [string, Page, string]] : []),
@@ -80,6 +82,16 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                 {t.sum.map((x) => (
                   <Fact key={x.name} name={x.name}>
                     {x.whole ? <b className={tone(x.value, 6)}>{x.says}</b> : x.says}
+                  </Fact>
+                ))}
+              </>
+            ) : null}
+            {reach.length ? (
+              <>
+                <Part name={reachTitle(reach)} />
+                {reach.map((x) => (
+                  <Fact key={x.name} name={x.name}>
+                    <span className={x.value ? tone(x.value) : ''}>{x.says}</span>
                   </Fact>
                 ))}
               </>
