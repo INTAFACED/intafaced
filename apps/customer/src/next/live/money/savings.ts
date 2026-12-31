@@ -62,7 +62,7 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   const user = get(userId);
   if (user === null || !joined) return null;
   const [runs, now, last] = [get(joined.runs), get(reading), memory.last(user)];
-  const hadNone = last === null ? runs === false : last.length === 0;
+  const hadNone = last === null ? runs === false && !memory.had(user) : last.length === 0;
   // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
   if (now?.is === 'loading') return LOADING;
   if (runs === null) return hadNone ? null : LOADING;
