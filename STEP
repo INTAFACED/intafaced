@@ -1,3 +1,0 @@
-try{
-if(t.cashOut)throw Error('Already asked');t.cashOut=Date.now();await t.out(1000);t.left=Date.now();print('to wallet',await t.cash(t));if(await t.visible('$1,150.00')){print('settled',await t.words(t));print('phone',await t.cash(t.mobile));await Promise.all([t.picture(t,'fees'),t.picture(t.mobile,'fees')])}
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
