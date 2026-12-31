@@ -1,3 +1,2 @@
-await page.getByRole('button',{name:/close/i}).first().click().catch(()=>{});
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money');
+await page.goto(new URL('/more/card', page.url()).href); await page.waitForTimeout(8000); await t.snap('card1');
 return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,2500);
