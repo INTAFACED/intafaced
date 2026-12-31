@@ -563,8 +563,6 @@ export const asKept = (d: Desk): Desk => ({
     }),
   ),
 });
-/** So many are remembered for one chart. No desk passes over more. */
-const PASSED = 32;
 /**
  * `next`, where a hand has taken small charts away from `d`: each one that stays, and that the desk would now give another market, remembers which
  * ones come before its own. On somebody else's account `shows.passed` remembers it, and the person's own layout holds only their own.
@@ -574,22 +572,19 @@ export function passing(d: Desk, next: Desk, shows: Shows): Desk {
     boxes = { ...next.boxes },
     was = Object.entries(d.boxes).filter(([, b]) => small(b)),
     stay = was.filter(([id]) => boxes[id] && small(boxes[id])),
-    gone = was.filter((one) => !stay.includes(one)),
-    shown = [main, ...stay.map(([, b]) => b.market)],
-    then = filled(asKept(next), { ...shows, was: d.boxes }).boxes;
-  if (gone.length)
-    for (const [id, { market }] of stay) {
-      const b = boxes[id]!,
-        at = top.indexOf(market!),
-        ahead = top.slice(0, Math.max(at, 0)).filter((m) => !shown.includes(m)),
-        moves = at >= 0 && then[id]!.market !== market;
-      if (moves) passed?.set(id, ahead);
-      // What the person's own desk would do can't be asked while somebody else's trades stand on it. Its closed charts are known.
-      const own = lent
-        ? [b, ...gone.map(([, x]) => x)].flatMap((x) => [...(x.passed ?? []), ...(x !== b && x.found ? [x.found] : [])])
-        : ahead;
-      if ((lent || moves) && !b.hand && own.length) boxes[id] = { ...b, passed: [...new Set(own)].slice(-PASSED) };
-    }
+    shown = [main, ...stay.map(([, b]) => b.market)];
+  if (stay.length === was.length) return next;
+  const then = filled(asKept(next), { ...shows, was: d.boxes }).boxes;
+  for (const [id, { market }] of stay) {
+    const b = boxes[id]!,
+      at = top.indexOf(market!),
+      ahead = top.slice(0, at).filter((m) => !shown.includes(m)),
+      moves = at > 0 && then[id]!.market !== market;
+    if (moves) passed?.set(id, ahead);
+    // What the person's own desk would do can't be asked while somebody else's trades stand on it. What its charts showed is known.
+    const own = lent ? was.flatMap(([one, x]) => (one === id ? x.passed : x.found) ?? []) : ahead;
+    if ((lent || moves) && !b.hand && own.length) boxes[id] = { ...b, passed: own };
+  }
   return { ...next, boxes };
 }
 
@@ -824,8 +819,8 @@ export function readDesk(x: unknown, kinds: Kinds): Desk | null {
     };
     // Written for a version that shows only what stands there (`written`). Here it is found again.
     if (b['ours'] === true && small(boxes[id])) boxes[id] = searched(boxes[id]);
-    const passed = Array.isArray(b['passed']) ? b['passed'].filter((m): m is MarketId => text(m)).slice(-PASSED) : [];
-    if (passed.length && small(boxes[id]) && !boxes[id].hand) boxes[id] = { ...boxes[id], passed };
+    if (Array.isArray(b['passed']) && small(boxes[id]))
+      boxes[id] = { ...boxes[id], passed: b['passed'].slice(0, 64).filter((m) => text(m)) };
   }
   const used = new Set<Id>(),
     tree = readNode(x['tree'], boxes, used, new Set(), 0);

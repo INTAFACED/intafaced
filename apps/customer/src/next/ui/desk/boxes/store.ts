@@ -83,7 +83,7 @@ interface Came {
   sits?(): boolean;
   gotUp?(): void;
 }
-interface Step {
+export interface Step {
   desks: Desks;
   why: string;
   key?: string | undefined;
@@ -547,21 +547,13 @@ export class Store {
         ]);
       desks = save(desks, width, { ...made, boxes: Object.fromEntries(boxes) });
     }
-    const out = step.chartWindow;
-    if (tabs && out && this.homes.get(out.id) === out.home && out.home.whose === this.others) {
-      const { id, home } = out,
-        away = this.now.away[id];
-      if (this.lent && away?.link === 0 && away.market && away.market !== home.box.market) this.picks(home.setUp).set(id, away.market);
-      desks = tabs.returnChart(this, desks, id, home, out.desk);
-      // Undo closes the window. Redo of a later layout edit must not bring back its empty slot.
-      to.pop();
-      for (const later of to) later.desks = tabs.returnChart(this, later.desks, id, home);
-    }
+    const home = step.chartWindow && tabs?.closed(this, step.chartWindow, desks, to);
+    if (home) desks = home;
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
     // A small chart that comes back finds its market. The others go on showing what somebody looks at.
-    else if (step.stood && mine && !out) {
+    else if (step.stood && mine && !step.chartWindow) {
       const now = Object.entries(this.now.desk.boxes).filter(([id, b]) => small(b) || !step.stood![id] || !small(step.stood![id]));
       this.now = { ...this.now, desk: { ...this.now.desk, boxes: { ...step.stood, ...Object.fromEntries(now) } } };
     }
