@@ -1,10 +1,11 @@
 globalThis.P = print;
 {
-globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
-/** This person freezes everything from their account, and signs in again. */
-globalThis.freeze = async (t, tag) => { const p = t.page; await acc(p).catch(()=>p.goto(U+'/uc/account')); await p.waitForTimeout(4000);
-  const add = p.getByRole('button',{name:/Add a passkey/}); if (await add.count()) { await add.last().click(); await p.waitForTimeout(2500); const pw = dl(p).locator('input[type=password]'); if (await pw.count()) await pw.fill(t.who.password); await dl(p).getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000); if (await pw.count()) { await pw.fill(t.who.password); await dl(p).getByRole('button').last().click(); await p.waitForTimeout(6000); } }
-  await acc(p); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(2500); P('BEFORE THE FREEZE', (await dl(p).innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap(tag+'-before'); await hold(p, dl(p), /Hold to freeze/); await p.waitForTimeout(8000); P('FROZEN, at', p.url().slice(0,80), 'in again', await kit.comeIn(t, t.who)); };
-globalThis.emptyKey = async () => { const o = await ownerOf(); await ask('anvil_setBalance',[o,'0xe8d4a51000']); P('main key has', await eth(o)); };
+globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
+
+}
+{
+/* The owner: something waits, everything is frozen, the main key is empty. The stop goes, nothing leaves. */
+const p = O.page; await raise(p,'5000'); await freeze(O,'e1'); await mine(p); P('PAGE', await say(p,1100)); await O.snap('e2-page'); await emptyKey();
+await back(p,'30').catch(e=>P('back', String(e).slice(0,200))); await mine(p); await sendIn(p,'10').catch(e=>P('send in', String(e).slice(0,200))); await O.snap('e3-send-in'); P('inside', await usd(safe), 'wallet', await usd(O.address));
 
 }
