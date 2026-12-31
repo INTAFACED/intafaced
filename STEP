@@ -1,8 +1,9 @@
-await page.mouse.move(690,242); await page.waitForTimeout(400);
-await page.mouse.down(); await page.mouse.move(690,260,{steps:6}); await page.mouse.move(690,282,{steps:8});
-await t.snap('18-pulling');
-await page.mouse.up(); await page.waitForTimeout(1500);
-await t.snap('19-pulled');
-const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const k=all.indexOf('Review ·');
-return {review: all.slice(k,k+700)};
+await page.getByRole('button',{name:'Dismiss'}).click().catch(()=>{}); await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
+const stopLabel=async()=>page.evaluate(()=>[...document.querySelectorAll('button')].map(e=>e.getAttribute('aria-label')).filter(l=>/^Stop \d/.test(l||'')));
+const before=await stopLabel();
+const seen=[];
+await page.mouse.move(690,242); await page.waitForTimeout(600); await page.mouse.down();
+for (const y of [245,250,255,265,275,282]) { await page.mouse.move(690,y,{steps:2}); await page.waitForTimeout(350); seen.push([y, (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/(\| )?Stop \| [\d,]+ \| [^|]*\| [^|]*\| From the price now \| [^|]*/)?.[0] ?? null]); }
+await t.snap('20-pull-again');
+await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(1500);
+return {before, seen, after: await stopLabel()};
