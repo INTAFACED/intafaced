@@ -189,7 +189,11 @@ export const BANK_CARDS_LIST = defineProcedure({
       limit: z.number().int().min(1).max(200).optional(),
     })
     .optional(),
-  output: z.array(cardOutput),
+  output: z.array(
+    cardOutput.extend({
+      approved: z.array(z.object({ id: z.string(), to: z.string(), amount: amountString, since: z.string() })).optional(),
+    }),
+  ),
   samples: [
     { verdict: 'accept', input: {} },
     { verdict: 'refuse', input: 42 },

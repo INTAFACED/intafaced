@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { WaitDraft } from '@intafaced/contracts/alert-wait';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import { createTestDatabase, type TestDatabase } from '@intafaced/db';
 import { afterAll, beforeAll, expect, it, describe, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
@@ -189,4 +190,34 @@ describe('an alert another process wrote is seen at the next look, on Postgres',
     await new PostgresAlertWebhookStore(db.sql).enqueue(sent);
     expect(await store.claimDue(NOW, 10, later(1_000))).toHaveLength(1);
   });
+});
+
+// Catches: the SQL losing a condition, a price look taking an alert on a study for a price, or a kind and a condition that don't belong together.
+it('Postgres keeps an alert on a study, apart from the prices, and judges it on from where it was', async () => {
+  const store = new PostgresAlertStore(db.sql);
+  const watch: Watch = {
+    what: { is: 'study', id: 'rsi', set: [14], line: 0 },
+    way: 'below',
+    than: { is: 'level', value: '30' },
+    frame: '1h',
+    on: 'close',
+  };
+  const input = {
+    userId: 'watch-pg',
+    marketId: 'WATCH-PERP',
+    marketKind: 'venue',
+    direction: 'below',
+    condition: 'crossing_down',
+  } as const;
+  const made = await store.create({ ...input, kind: 'watch', targetPrice: '3000', watch });
+  expect(made.watch).toEqual(watch);
+  expect((await store.activeWatches()).filter((one) => one.userId === 'watch-pg')).toEqual([made]);
+  expect(await store.activeMarkets('venue')).not.toContain('WATCH-PERP');
+  expect(await store.listActiveByMarket('WATCH-PERP', 'venue')).toEqual([]);
+  await store.judgedTo(made.id, at(30));
+  await store.judgedTo(made.id, at(20));
+  expect((await store.get('watch-pg', made.id))?.checkedAt).toEqual(at(30));
+  await expect(db.sql`UPDATE notify.price_alerts SET watch = NULL WHERE id = ${made.id}`).rejects.toThrow('price_alerts_kind_ck');
+  await store.markFired('watch-pg', made.id, at(40));
+  expect((await store.activeWatches()).filter((one) => one.userId === 'watch-pg')).toEqual([]);
 });

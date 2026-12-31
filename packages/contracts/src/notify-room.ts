@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { waitSchema } from './alert-wait.js';
+import { watchSchema } from './alert-watch.js';
 
 const date = z.string().datetime({ offset: true });
 
@@ -55,7 +56,7 @@ export const alertMarketSchema = z.discriminatedUnion('kind', [
 ]);
 export type AlertMarket = z.infer<typeof alertMarketSchema>;
 
-export const ALERT_KINDS = ['price', 'funding', 'liquidation_proximity', 'whale'] as const;
+export const ALERT_KINDS = ['price', 'funding', 'liquidation_proximity', 'whale', 'watch'] as const;
 export const ALERT_CONDITIONS = ['crossing', 'crossing_up', 'crossing_down', 'greater_than', 'less_than'] as const;
 export const ALERT_SOURCES = ['mark', 'bid', 'ask', 'last'] as const;
 
@@ -89,6 +90,9 @@ export const priceAlertSchema = z.object({
   checkedAt: date.nullable().optional(),
   unwatched: z.object({ from: date, to: date }).nullable().optional(),
   wait: waitSchema.nullable().optional(),
+  watch: watchSchema.nullable().optional(),
+  /** The condition of `watch` in the words the phone shows. */
+  says: z.string().optional(),
 });
 
 export const alertEvaluationSchema = z.object({

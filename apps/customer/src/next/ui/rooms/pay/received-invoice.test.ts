@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { BankHome } from '../../../plug/rooms/bank.ts';
-import { checkInvoice, checkoutIn, dueDay, inspect, priceOf, readInvoice, receiptLine } from './received-invoice.ts';
+import { checkInvoice, checkoutIn, dueDay, inspect, priceOf, readInvoice, receiptLine, roomFor } from './received-invoice.ts';
 const original = 'From: Test Cottage\nAccount: 0000 0001\nTotal: GBP 10.01\nDue: 2027-01-15\nInvoice # GB-105';
 const fields = readInvoice(original);
 const home: BankHome = {
@@ -35,7 +35,7 @@ it('checks the full beneficiary id even with the same last four digits, keeps ex
       currency: 'GBP' as const,
       fee: '0' as const,
       debit: '1252',
-      preview: { atMs: '1900000000000', perDollar: '80', dayLeft: '830' },
+      preview: { atMs: '1900000000000', perDollar: '80', dayLeft: '830', nowLeft: '300' },
     })),
     schedule,
   };
@@ -58,6 +58,11 @@ it('checks the full beneficiary id even with the same last four digits, keeps ex
     id: expect.any(String),
   });
   expect(schedule).not.toHaveBeenCalled();
+  // What goes within a day shares its room with the card, also when it is set aside until tomorrow. A later one is a bill.
+  const at = Number(checked.preview.atMs);
+  expect(roomFor(checked, 'now')).toEqual({ left: '300', soon: true });
+  expect(roomFor({ ...checked, due: at + 86_400_000 }, 'due')).toEqual({ left: '300', soon: true });
+  expect(roomFor({ ...checked, due: at + 86_400_001 }, 'due')).toEqual({ left: '830', soon: false });
   const order = { ...checked.terms, stage: 'reserved' as const, plan: 'plan', number: '1', payee: 'old', dueMs: '1900000000000' };
   expect(receiptLine(order)).toContain('Set aside');
   await expect(checkInvoice(bank, inspect(fields, { ...home, orders: [order] }))).rejects.toThrow();

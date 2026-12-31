@@ -174,7 +174,13 @@ export async function load(root = HERE) {
 
 /** A place in a way in: its file, and what that file has to say about the new thing. */
 const both = (it) => (typeof it === 'string' ? [it, ''] : it);
-const places = (way) => way.touches.map(both).map(([ref, why]) => `  ${ref.replace(`${NEXT}/`, '')}${why ? `: ${why}` : ''}`);
+const places = (world, { touches, found }) => [
+  ...touches.map(both).map(([ref, why]) => `  ${ref.replace(`${NEXT}/`, '')}${why ? `: ${why}` : ''}`),
+  ...(found ? [`  ${found[1]}: ${holding(world, found[0]).join(', ')}`] : []),
+];
+/** The services' files that hold these words, without their tests. */
+const holding = ({ grep }, words) =>
+  [...new Set(grep([words]).map(([path]) => path))].filter((p) => /^(services|crates)\//.test(p) && !TESTS.test(p));
 
 /** Null when the reference stands, else what is wrong with it. */
 export function wrongRef({ root, exists, read }, ref) {
@@ -233,8 +239,11 @@ export function check(world) {
 
   for (const [name, { places }] of Object.entries(states))
     for (const ref of places) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
-  for (const [name, { touches }] of Object.entries(waysIn))
+  for (const [name, { touches, found }] of Object.entries(waysIn)) {
+    if (found && holding(world, found[0]).length < 3)
+      say(MAP, `${name}: hardly any service holds "${found[0]}" any more, so nobody sees them all`);
     for (const [ref] of touches.map(both)) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
+  }
 
   for (const l of LISTS) {
     const { one, least, from, has } = lists[l],
@@ -421,16 +430,17 @@ export function answer(world, f, sha) {
   if (after.length) out.push(`A CHANGE HERE REACHES: ${after.map((o) => o.name).join(', ')}`);
   if (before.length) out.push(`IT FOLLOWS: ${before.map((o) => o.name).join(', ')}`);
   for (const way of Object.values(world.waysIn))
-    if (way.with?.some((s) => f.changes?.includes(s))) out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(way));
+    if (way.with?.some((s) => f.changes?.includes(s)))
+      out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(world, way));
   list('PROOF THAT EXISTS (whether it ran on your commit is another question: node tooling/ci/journey-run.mjs)', f.proof);
   out.push('IN A PLAN: name every file above that the change meets, with what changes there, or that it stays as it is and why.');
   return out.join('\n');
 }
 
-const wayWords = (name, way) =>
+const wayWords = (world, name, way) =>
   [
     `${way.is.toUpperCase()} touches all of these (pnpm feature --new ${name})`,
-    ...places(way),
+    ...places(world, way),
     ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
@@ -499,7 +509,7 @@ async function main(args) {
   if (args[0] === '--guide') return void console.log(guide(world));
   if (args[0] === '--new') {
     const way = world.waysIn[args[1]];
-    console.log(way ? wayWords(args[1], way) : `One of: ${Object.keys(world.waysIn).join(', ')}`);
+    console.log(way ? wayWords(world, args[1], way) : `One of: ${Object.keys(world.waysIn).join(', ')}`);
     return;
   }
   if (args[0] === '--state') {

@@ -30,4 +30,6 @@ A record is `<name>.feature.ts` beside the code where the feature starts; for a 
 
 The gate (`pnpm check` and CI) fails for a panel, desk, room, key, action or service without a record, and for a record that names a file, function, mark or test that is gone. Its message says what to write.
 
+**A plan or a pull request missed a place?** Put that place into the record, or into `feature-map.ts` when several features share it. No page about it.
+
 **What it can't see:** a behaviour that changes while every name stays the same. Read the record of what you change, and correct it; the reviewer asks for that.
