@@ -8,7 +8,7 @@ import type { Pay } from '../plug/pay';
 import type { Leaving } from '../plug/waits';
 import { hadNoIdea, tradesAlone } from './money/ideas';
 import { owner, userId } from './services';
-import { derive, has, type Get } from './store';
+import { derive, type Get } from './store';
 
 interface Parts {
   readonly fromWallet: Pick<FromWallet, 'here' | 'items'>;

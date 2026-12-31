@@ -966,7 +966,7 @@ class Story {
   }
   private async tradesNow(side: 'buy' | 'sell', size: string) {
     const { on } = this;
-    await this.asks(`by hand: ${side} ${size}`, () => this.w.press(this.w.byHand(side, size), null, on));
+    await this.asks(`by hand: ${side} ${size}`, () => this.w.press(this.w.byHand(side, size), null, { on }));
     this.judge.changed();
     await this.pass(1);
   }
@@ -975,7 +975,7 @@ class Story {
     const { on } = this;
     const copy = await this.judge.copyOn(place);
     const isMove = intent.kind === 'sub_account_transfer';
-    const answer = await this.asks(`by hand: ${what} ${place.slice(0, 6)}`, () => this.w.press(intent, isMove ? null : place, on));
+    const answer = await this.asks(`by hand: ${what} ${place.slice(0, 6)}`, () => this.w.press(intent, isMove ? null : place, { on }));
     if ('no' in answer && answer.no.includes(COPY_HAS_IT)) {
       this.count('hands off a copy');
       this.must(this.isBusy || copy !== null, `${intent.kind} on ${place.slice(0, 6)} is refused for a copy, and none has it`);
@@ -1060,7 +1060,7 @@ class Story {
     this.count('taken away');
     const { on } = this;
     await this.asks(`by hand: the permission on ${subAccount.slice(0, 6)} is taken away`, () =>
-      this.w.press({ kind: 'revoke_agent', agentAddress: agent.address }, subAccount, on),
+      this.w.press({ kind: 'revoke_agent', agentAddress: agent.address }, subAccount, { on }),
     );
   }
 
@@ -1540,7 +1540,7 @@ class Story {
     if (!run || !stored) return;
     const { on } = this;
     const revoke = { kind: 'revoke_agent' as const, agentAddress: stored.agent_address };
-    await this.asks(`by hand: the permission of ${short(run.asked.runId)} is taken away`, () => this.w.press(revoke, stored.place, on));
+    await this.asks(`by hand: the permission of ${short(run.asked.runId)} is taken away`, () => this.w.press(revoke, stored.place, { on }));
     this.count('taken away');
     for (let look = r.whole(2, 9); look > 0; look -= 1) {
       await this.pass(125 * SECOND);

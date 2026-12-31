@@ -509,7 +509,7 @@ it('forgets what came in and went out as it forgets trades, and still has all of
     exchange.say(who(1), 'userNonFundingLedgerUpdates', { isSnapshot: false, nonFundingLedgerUpdates: exchange.moves.slice(-1) });
     await goesOn(60);
   }
-  const kept = (reader.followed as unknown as { all: Map<string, { moves: { lines: Map<string, unknown> } }> }).all.get(who(1))!;
+  const kept = (Reflect.get(reader.followed, 'all') as Map<string, { moves: { lines: Map<string, unknown> } }>).get(who(1))!;
   expect(kept.moves.lines.size).toBeLessThanOrEqual(16);
   const all = reader.followed.trades(who(1), { fromMs: Date.now(), movesFromMs: START });
   await pass(1);

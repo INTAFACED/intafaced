@@ -292,6 +292,8 @@ describe('a run that follows a trader', () => {
     expect(Number(held.BTC) * 32_000).toBeGreaterThan(1_900);
     expect((await looks(3)).held).toEqual(held);
     expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
+    trader.holds('BTC', '0');
+    expect((await looks(2)).held).toEqual({});
     await isAdded(w, run);
   });
 
@@ -423,18 +425,16 @@ describe('a run that follows a trader', () => {
 
   // Catches: a copy that ends on a day on which it gives back what it had made, though nothing of its person's money is lost.
   it('goes on when it loses in a day more than it may lose in all, as long as that was won before', async () => {
-    const { w, trader, looks, run } = await follows({ mostLoss: '0.1' });
+    const { w, trader, looks, run } = await follows({ mostLoss: '0.1' }, { at: '2026-12-30T23:55:00.000Z' });
     trader.holds('BTC', '0.09');
     expect((await looks()).held).toEqual({ BTC: '0.09' });
     w.price(13_000);
-    const from = (await looks()).equity;
-    const px = a('13000');
-    vi.spyOn(w.venue, 'candles').mockImplementation(async (_symbol, _step, ask) => {
-      const openAt = new Date((typeof ask === 'object' && ask.openBefore ? ask.openBefore : w.now()).getTime() - 60 * 60_000);
-      const value = [{ openAt, openPrice: px, highPrice: px, lowPrice: px, closePrice: px, baseVolume: a('1') }];
-      return { venueId: 'practice', asOf: w.now(), value };
-    });
-    w.wait(DAY);
+    let from = a('0');
+    // Past midnight, so that all of it was won the day before.
+    for (let minute = 0; minute < 7; minute += 1) {
+      w.wait(60_000);
+      from = (await looks()).equity;
+    }
     w.price(11_000);
     const { equity, held } = await looks(2);
     expect(Number(formatAmount(sub(from, equity)))).toBeGreaterThan(170);
@@ -814,7 +814,7 @@ describe('a run that follows a trader', () => {
     const BY_HAND: Record<string, () => Promise<unknown>> = {
       'more of it': () => within(w.byHand('buy', '0.01')),
       'less of it': () => within(w.byHand('sell', '0.01', { reduceOnly: true })),
-      'without its stop': () => w.press(cancel, run.subAccount, w.first, true),
+      'without its stop': () => w.press(cancel, run.subAccount, { removesStop: true }),
       'more leverage': () => within({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' }),
       'money out': () => w.press(move('out_of_sub_account')),
       'money in': () => w.press(move('into_sub_account')),

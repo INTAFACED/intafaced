@@ -317,12 +317,20 @@ export const en = {
     'It had to be started again too often. Look at it to see whether anything is still open. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted_closing':
     'It had to be started again too often. What it held is being closed. You can start it again when you like.',
-  'notify.trade.strategy_run.ended.body_trader_over':
-    'The trader it follows can’t be followed any more. What it held is being closed. Look at the copy to see what it made.',
-  'notify.trade.strategy_run.ended.body_trader_unread':
-    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. What it held is being closed. You can start it again when you like.',
   'notify.trade.strategy_run.ended.body_attempts_exhausted_closed':
     'It had to be started again too often. Nothing of it is open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_trader_over':
+    'The trader it follows can’t be followed any more. Look at it to see whether anything is still open, and what it made.',
+  'notify.trade.strategy_run.ended.body_trader_over_closing':
+    'The trader it follows can’t be followed any more. What it held is being closed. Look at the copy to see what it made.',
+  'notify.trade.strategy_run.ended.body_trader_over_closed':
+    'The trader it follows can’t be followed any more. Nothing of it is open. Look at the copy to see what it made.',
+  'notify.trade.strategy_run.ended.body_trader_unread':
+    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. Look at it to see whether anything is still open. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_trader_unread_closing':
+    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. What it held is being closed. You can start it again when you like.',
+  'notify.trade.strategy_run.ended.body_trader_unread_closed':
+    'For five minutes nobody could see what the trader does, so nobody knew whether they had closed. Nothing of it is open. You can start it again when you like.',
   'notify.trade.strategy_run.permission.title_soon': '“{name}” needs your yes to go on',
   'notify.trade.strategy_run.permission.body_soon':
     'It may trade for you for two more weeks at most. One signature and it goes on. Without it, it opens nothing after that, and an open trade keeps its stop.',

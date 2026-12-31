@@ -146,9 +146,9 @@ const mortal = (sql: Sql, death: Steps): Sql =>
     },
   });
 
-/** A trader who is made up, and what svc-follow would say about them: `holds` is what a copy should hold after their newest trade. */
 /** The smallest step of the made-up markets. */
 const LOT = a('0.00001');
+/** A trader who is made up, and what svc-follow would say about them: `holds` is what a copy should hold after their newest trade. */
 export function madeUpTrader(followId: string = randomUUID()) {
   let n = 0;
   let clock = () => new Date();
@@ -392,7 +392,11 @@ export function signalWorld(
   const sign = (prepared: PreparedVenueAction) => hand.sign(wallet, prepared);
   let pressed = 0;
   /** The person's own hand, on their main account or on one beside it. */
-  const press = async (intent: VenueIntent, subAccount: string | null = null, on = first, removesStop = false) => {
+  const press = async (
+    intent: VenueIntent,
+    subAccount: string | null = null,
+    { on = first, removesStop = false }: { readonly on?: typeof first; readonly removesStop?: boolean } = {},
+  ) => {
     const isNamed = 'subAccountKey' in intent || 'moveKey' in intent || 'clientOrderKey' in intent;
     const { actionKey, prepared } = await on.door.prepare(person, {
       owner,
