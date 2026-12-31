@@ -4,7 +4,7 @@
  * A start is several signatures. Its number is made with its form and kept in this browser before the first call, and our service answers the same call
  * again with what stands. So a lost answer, a wallet that said no or a reload never leave a second one behind: the same press goes on.
  */
-import { IDENTITY_ASSISTANT_DECIDE } from '@intafaced/contracts/identity-assistant-procedures';
+import { IDENTITY_ASSISTANT_DECIDE, IDENTITY_ASSISTANT_LIST } from '@intafaced/contracts/identity-assistant-procedures';
 import {
   STRATEGY_RUNS_BRING_BACK,
   STRATEGY_RUNS_LIST,
@@ -108,7 +108,19 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
-    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
+    deps.read(
+      key(user, 'runs'),
+      async (signal) => {
+        // Read the tab's snapshot before the network request. A later write in a
+        // different tab is delivered by its own storage event.
+        deps.asks.look();
+        const runs = await api().call(STRATEGY_RUNS_LIST, {}, { signal });
+        if (runs.ok && userId.read() === user) await clearEnded(runs.data.runs);
+        return runs;
+      },
+      RUNS_MS,
+      RETRY_MS,
+    ),
   );
   const moneyRead = perKey((user) =>
     deps.read(key(user, 'money'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), MONEY_MS, LOOK_MS),
@@ -165,6 +177,23 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.asks.look();
     if (asks().some((one) => one.id === id)) deps.asks.set(asks().filter((one) => one.id !== id));
   };
+
+  // Before an account opens the browser can have a draft with no run. A missing run alone proves nothing.
+  // Ask about the job too, both on a fresh visit to Lab and on the next Start.
+  async function clearEnded(runs: readonly Listed[]): Promise<void> {
+    const owner = userId.read();
+    if (!owner) return;
+    const pending = asks().filter((one) => one.assistant && !runs.some((run) => run.runId === one.id));
+    if (!pending.length) return;
+    const inbox = await api()
+      .call(IDENTITY_ASSISTANT_LIST, undefined)
+      .catch(() => null);
+    if (userId.read() !== owner || !inbox?.ok || !inbox.data.enabled) return;
+    for (const ask of pending) {
+      const job = inbox.data.jobs.find((one) => one.id === ask.id);
+      if (job && (job.state === 'ended' || job.state === 'expired' || job.stopped)) drop(ask.id);
+    }
+  }
 
   // Another tab of this browser began or finished one: this one shows it too, before somebody begins it a second time here.
   if (typeof window !== 'undefined')
@@ -232,8 +261,11 @@ export function createAlone(deps: AloneDeps): AlonePart {
       if (!listed.ok)
         return no(isSaid(listed) ? wordsOf(listed) : 'Nobody can say right now whether this idea trades already, so nothing was started.');
       if (other) {
-        const state = listed.data.runs.find((one) => one.runId === other.id)?.state ?? 'waiting';
-        if (state === 'waiting')
+        const state = listed.data.runs.find((one) => one.runId === other.id)?.state;
+        if (!state && other.assistant) await clearEnded(listed.data.runs);
+        if (changed()) return no(OTHER);
+        deps.asks.look();
+        if (state === 'waiting' || (!state && asks().some((one) => one.test === ask.test && one.id !== ask.id)))
           return no(
             'You began this in another tab already, so nothing more was started. It stands here now with the amounts from there. Go on with that one.',
             true,

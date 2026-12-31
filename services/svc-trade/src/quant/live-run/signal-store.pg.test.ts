@@ -106,6 +106,21 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     lossAtStop: a(loss),
     createdAt: T0,
   });
+  it.each([false, true])('answers both devices with one set of terms when both first reads saw no start (timed %s)', async (timed) => {
+    const person = newPerson();
+    const account = { venueId: person.venueId, subAccount: address() };
+    const run = await newRow(person, { state: 'signing', subAccount: account.subAccount });
+    const terms = { ...termsFor(run), testId: randomUUID(), ...(timed ? { endsAt: after(3600000) } : {}) };
+    const a = new SignalStore(db.sql),
+      b = new SignalStore(db.sql);
+    vi.spyOn(a, 'terms').mockResolvedValueOnce(null);
+    vi.spyOn(b, 'terms').mockResolvedValueOnce(null);
+    expect(await Promise.all([a.begin(terms, LIMITS, account), b.begin(terms, LIMITS, account)])).toEqual(['stored', 'stored']);
+    expect(await second.begin({ ...terms, endsAt: after(7200000) }, LIMITS, account)).toBe('different');
+    expect(await second.begin(terms, { ...LIMITS, ordersPerMinute: 1 }, account)).toBe('different');
+    expect((await first.terms(run))?.endsAt?.getTime()).toEqual(terms.endsAt?.getTime());
+  });
+
   it('keeps the chosen end on retry and checks it again between admission and dispatch, without blocking exits', async () => {
     const person = newPerson();
     const subAccount = address();

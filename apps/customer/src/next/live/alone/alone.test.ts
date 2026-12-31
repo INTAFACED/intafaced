@@ -318,6 +318,44 @@ it('refuses a Lab resume without the job terms before the first wallet signature
   });
 });
 
+it('keeps a waiting job until the owner has disconnected it and no run stands', async () => {
+  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 2 } };
+  const browser = { asks: [original] };
+  const tab = tradesOf(STEPS, browser);
+  const next = { ...ASK, id: '8b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d' };
+  let state = 'open';
+  tab.world.answers = (path) =>
+    path === 'assistant.list'
+      ? state === 'unread'
+        ? lost
+        : { ok: true, data: { enabled: true, jobs: [{ id: original.id, state }] } }
+      : undefined;
+  for (state of ['open', 'unread']) {
+    expect(await tab.alone.start(next, () => undefined)).toMatchObject({ is: 'no', begun: true });
+    expect(browser.asks).toEqual([original]);
+    expect(tab.signs).toHaveLength(0);
+  }
+  state = 'ended';
+  tab.world.ours = { runs: [{ ...ENDED, state: 'waiting' }] };
+  expect(await tab.alone.start(next, () => undefined)).toMatchObject({ is: 'no', begun: true });
+  expect(browser.asks).toEqual([original]);
+  tab.world.ours = { runs: [] };
+  expect(await tab.alone.start(next, () => undefined)).toEqual({ is: 'trades', id: next.id });
+  expect(browser.asks).toEqual([]);
+});
+
+it('releases a disconnected draft when Lab opens again, before another press', async () => {
+  const original = { ...ASK, assistant: { until: '2027-01-01T00:00:00.000Z', ordersPerMinute: 1 } };
+  const browser = { asks: [original] };
+  const tab = tradesOf(STEPS, browser);
+  tab.world.answers = (path) =>
+    path === 'assistant.list' ? { ok: true, data: { enabled: true, jobs: [{ id: original.id, state: 'ended' }] } } : undefined;
+  await vi.waitFor(() => expect(tab.alone.runs.read()).toMatchObject({ value: [] }));
+  expect(tab.alone.begun(ASK.test)).toBeNull();
+  expect(browser.asks).toEqual([]);
+  expect(tab.signs).toEqual([]);
+});
+
 it('shows in every tab at once what was begun in one of them, and asks what trades now', async () => {
   vi.stubGlobal('window', new EventTarget());
   try {
