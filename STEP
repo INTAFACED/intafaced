@@ -1,3 +1,9 @@
-const f=page.locator('.orderForm').first();
-print(await f.locator('button').evaluateAll(x=>x.map(i=>[i.textContent, i.getAttribute('aria-label'), i.getAttribute('aria-haspopup')].join('~'))));
-print(await f.locator('select').evaluateAll(x=>x.map(i=>[i.getAttribute('aria-label'), i.value, [...i.options].map(o=>o.textContent)])));
+const f=()=>page.locator('.orderForm').first();
+const vals=()=>f().locator('input:not([type=checkbox])').evaluateAll(x=>x.map(i=>i.value));
+const txt=async()=>(await f().innerText()).replace(/\n+/g,' ').slice(0,230);
+const opts=page.locator('[data-unit-menu] [role=option]');
+const pick=async n=>{ await f().locator('[aria-label="Size in"]').click(); await page.waitForTimeout(700); print(await opts.allInnerTexts()); if(n!=null){await opts.nth(n).click(); await page.waitForTimeout(900);} };
+await f().locator('input:not([type=checkbox])').first().fill('');
+await pick(1); print('second unit', await vals(), await txt());
+await page.reload(); await page.waitForTimeout(6000); print('reload', await vals(), await txt()); await t.snap('unit-second');
+await pick(null); await page.keyboard.press('Escape');
