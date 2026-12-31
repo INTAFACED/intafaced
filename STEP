@@ -1,0 +1,91 @@
+{
+const {begin}=await import(process.cwd()+'/tooling/life/parts.mjs');
+const {start,sum}=await import(process.cwd()+'/tooling/life/sum.mjs');
+const {until,transfersRun}=await import(process.cwd()+'/tooling/life/world.mjs');
+if(t.w)throw Error('Already started');
+const w=t.w=await begin(t,kit);w.life=await start(w.me);
+t.books=async(label,free,aside)=>{
+ const s=await sum(w.me,w.life);
+ print(label,'free cents',Number(s.parts['Spending, free']/10000n),'set aside cents',Number(s.parts['Spending, set aside']/10000n));
+ if(s.off!==0n||s.parts['Spending, free']!==BigInt(free)*10000n||s.parts['Spending, set aside']!==BigInt(aside)*10000n||s.parts['paid by the bank']!==0n)throw Error('Check totals');
+};
+await t.books('Start',100,0);
+const status=t.statusBill=async()=> (await t.w.me.read('payYourself.summary')).bills;
+if((await status()).length || transfersRun())throw Error('Expected fresh simulated bills');
+await page.goto('/money'); await page.waitForTimeout(3000);
+const button=page.locator('.pd-start:visible').first();
+if(!await button.count()){
+ const back=page.getByRole('button',{name:'Back',exact:true}).first();
+ if(await back.count())await back.click();
+}
+await button.click({timeout:8000});
+const plan=t.plan=page.locator('.pd-plan:visible').first();await plan.waitFor({timeout:15000});
+const form=t.form=plan.locator('details').filter({hasText:'Set aside a bill'}).first();
+if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+await form.getByLabel('Bill name').fill('Water');
+await form.getByLabel('Bill in dollars').fill('2.25');
+await form.getByLabel('Due date (UTC)').fill(date);
+const press=async word=>form.getByRole('button',{name:word,exact:true}).click({timeout:10000});
+await press('Review bill');
+await form.getByText(/isn’t enough free in Spending/).waitFor({timeout:12000});
+const summary=await form.locator('summary').innerText();
+if(!/Check when it can leave/.test(summary))throw Error('No timing reminder');
+print('Timing on review', (await form.innerText()).split('Review bill').at(-1).slice(-380));
+await t.snap('01-short');await t.books('Reviewed',100,0);
+if((await status()).length)throw Error('A review created a bill');
+await press('Back');
+await form.getByLabel('Bill in dollars').fill('0.60');
+await press('Review bill');
+await press('Confirm');
+await until('Set aside',async()=>(await status())[0]?.stage==='reserved',{seconds:30});
+await t.books('Held',40,60);
+const cancel=plan.getByRole('button',{name:'Cancel bill',exact:true});
+await cancel.waitFor();await t.snap('02-held');await cancel.click();
+await plan.getByRole('button',{name:'Confirm',exact:true}).click();
+await until('Released',async()=>(await status())[0]?.stage==='cancelled',{seconds:35});
+await t.books('Back',100,0);
+await t.snap('03-back');
+
+}
+{
+const {until,tool}=await import(process.cwd()+'/tooling/life/world.mjs');
+const {me}=t.w;
+const plan=t.plan,form=t.form;
+const status=async()=> (await t.statusBill()).filter(b=>b.stage!=='cancelled');
+if((await status()).length)throw Error("Expected no open bills");
+const fund=await tool('/fund',{owner:me.id,fundId:'life:rent-review',assetId:'USDC',amount:'1300'});
+if(fund.status!==200)throw Error("Test bank was unavailable");
+const check=async label=> {
+ const active=await status();
+ const free=(await tool('/standing',{owner:me.id})).body.free;
+ if(String(free)!==(label==='Released'?'1301':'700.99'))throw Error('Incorrect free amount');
+ if(label==='Released'?active.length!==0:active.length!==1||active[0].name!=='Rent'||active[0].amount!=='600.01'||active[0].stage!=='reserved')throw Error('Unexpected reserved bills');
+ print(label,active.map(b=>[b.name,b.amount,b.stage]),free);
+};
+const date=new Date(Date.now()+86400000).toISOString().slice(0,10);
+const press=async word=>form.getByRole('button',{name:word,exact:true}).click({timeout:10000});
+const review=async(name)=>{
+ if(!await form.evaluate(e=>e.open))await form.locator('summary').click();
+ await form.getByLabel('Bill name').fill(name);
+ await form.getByLabel('Bill in dollars').fill('600.01');
+ await form.getByLabel('Due date (UTC)').fill(date);
+ await press('Review bill');
+};
+await review('Rent');
+await press('Confirm');
+await until('Set aside',async()=>(await status())[0]?.stage==='reserved',{seconds:30});
+await check('First held');
+await review('School');
+await form.getByText(/recipient is new/).waitFor({timeout:12000});
+await check('Second reviewed');
+if((await status()).length!==1)throw Error('Unexpected number of bills');
+print('Second review',(await form.innerText()).split('Review bill').at(-1).slice(-380));
+await t.snap('04-new-recipient');
+await press('Back');
+await plan.getByRole('button',{name:'Cancel bill',exact:true}).click();
+await plan.getByRole('button',{name:'Confirm',exact:true}).click();
+await until('Released',async()=>!(await status()).length,{seconds:30});
+await check('Released');
+
+}
