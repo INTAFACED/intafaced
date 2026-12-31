@@ -1,8 +1,9 @@
 const out=[]; const p=(...a)=>out.push(a.join(' '));
 t = await home(); page=t.page;
-const txt=(pg)=>pg.evaluate(()=>{const all=[...document.querySelectorAll('dialog[open], .found, .palette, [role=dialog]')].map(x=>x.innerText.trim().replace(/\s*\n\s*/g,' | ')).filter(Boolean); return (all.at(-1)??'').slice(0,330)});
-await t.go('/home'); await t.ask('buy $200 of ethereum'); await page.waitForTimeout(1800);
-await page.keyboard.press('Enter'); await page.waitForTimeout(2500); p('REVIEW', await txt(page));
-const btns=await page.evaluate(()=>[...document.querySelectorAll('dialog[open] button, [role=dialog] button')].filter(b=>b.offsetParent).map(b=>b.innerText.trim().replace(/\s+/g,' ')).slice(0,14)); p('BTNS', btns.join(' ; '));
-await t.snap('review');
+await t.go('/home'); await t.ask('buy $200 of ethereum'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(2000);
+const b=page.getByRole('button',{name:/Hold to buy ETH/}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox();
+await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(5000);
+p('AFTER', (await page.evaluate(()=>[...document.querySelectorAll('dialog[open]')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ')).join(' || '))).slice(-400));
+p('MONEY', JSON.stringify(await kit.venueMoney(t.user)).slice(0,500));
 return out.join('\n');
