@@ -290,7 +290,9 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
     }
     // A busy pool can outlive a permission. Ask again outside the transaction.
     // A post with an uncertain answer is reconciled by its original key.
-    for attempt in 0..3 {
+    let started = std::time::Instant::now();
+    let may_refresh = || started.elapsed() < std::time::Duration::from_secs(12);
+    loop {
         let checks = dated::Checks::read(
             d,
             user,
@@ -314,8 +316,26 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
                 }
                 return Ok(bill);
             }
+            // Do not start a move or update retry_at on an expired reading.
+            // On the final attempt still persist a requested cancellation.
+            if !cancel && !checks.observed.current() && may_refresh() {
+                return Ok(bill);
+            }
             let now = d.now();
             let _pending = bill.advance(&checks, &bank, now, cancel, tx);
+            #[cfg(debug_assertions)]
+            if let Err(e) = &_pending {
+                eprintln!(
+                    "bill decision: {}, expired={}, waited={:?}",
+                    match e {
+                        Refusal::Bank(b) => b.row.code,
+                        Refusal::Trpc(_) => "service",
+                        Refusal::Other(_) => "storage",
+                    },
+                    !checks.observed.current(),
+                    started.elapsed()
+                );
+            }
             // A lost reply is recovered by the same partner key. Back off to give the next bill its turn.
             let next = if bill.stage == "reserved" && bill.due.0 > now.0 {
                 bill.due.0
@@ -334,11 +354,10 @@ fn step(d: &Deps<'_>, id: &str, user: &str, cancel: bool) -> Result<Bill, Refusa
             tx.execute(&format!("UPDATE bank.dated_bills SET stage=$2,receipt=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&bill.stage,&bill.receipt,&next]).map_err(|e|pg(&e))?;
             Ok(bill)
         })?;
-        if attempt == 2 || checks.observed.current() || bill != before {
+        if !may_refresh() || checks.observed.current() || bill != before {
             return Ok(bill);
         }
     }
-    Err(super::unset())
 }
 
 pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {

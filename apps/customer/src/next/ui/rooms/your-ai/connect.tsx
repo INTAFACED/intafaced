@@ -71,11 +71,21 @@ export function Connect({
       keep(null);
       done?.();
     });
-  const never = (id: string): void => {
-    turn(id);
-    keep(null);
-    tell('Not connected. Something else answered with that file, so throw it away and begin with a new one.');
-  };
+  /** Ends this one invitation where it stands, so that no other device offers it any more. Nothing is called over before the service said so. */
+  const cancel = (id: string, after: string): void =>
+    void one.run('cancel', async () => {
+      tell('');
+      const r = await inbox.decide({ action: 'cancel_invite', id });
+      if (!r.ok)
+        throw new Error(
+          r.reason === 'changed'
+            ? 'It was connected meanwhile, maybe on another device of yours. If that wasn’t you, disconnect it on this page.'
+            : `We couldn’t confirm that this connection is off. Don’t connect it, and press again. ${open ? `It ends by itself at ${hour(Date.parse(open.until))}.` : 'It ends by itself within five minutes.'}`,
+        );
+      turn(id);
+      keep(null);
+      tell(after);
+    });
   return (
     <div className="ai-connect">
       {open && code ? (
@@ -95,20 +105,13 @@ export function Connect({
             <button type="button" className="press" disabled={!!one.busy} onClick={() => pair(open.id, code)}>
               {one.busy === 'pair' ? 'Connecting' : `They match. Connect for ${HOURS.find(([key]) => key === hours)![1]}`}
             </button>
-            <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => never(open.id)}>
-              They don’t
+            <button type="button" className="press quiet" disabled={!!one.busy} onClick={() => cancel(open.id, WRONG)}>
+              {one.busy === 'cancel' ? 'Ending it' : 'They don’t'}
             </button>
           </div>
         </>
       ) : waits ? (
-        <Steps
-          {...waits}
-          until={open ? Date.parse(open.until) : null}
-          back={() => {
-            turn(waits.invitation.id);
-            keep(null);
-          }}
-        />
+        <Steps {...waits} until={open ? Date.parse(open.until) : null} busy={!!one.busy} back={() => cancel(waits.invitation.id, '')} />
       ) : phone ? (
         <p className="rk-note" role="status">
           {open
@@ -140,7 +143,7 @@ export function Connect({
     </div>
   );
 }
-function Steps({ invitation, until, back }: Mine & { until: number | null; back(): void }): JSX.Element {
+function Steps({ invitation, until, busy, back }: Mine & { until: number | null; busy: boolean; back(): void }): JSX.Element {
   const words = askFor(invitation.file),
     line = commandOf(invitation.file);
   return (
@@ -173,10 +176,11 @@ function Steps({ invitation, until, back }: Mine & { until: number | null; back(
           </span>
         </li>
       </ol>
-      <button type="button" className="m-copy" onClick={back}>
+      <button type="button" className="m-copy" disabled={busy} onClick={back}>
         Begin again
       </button>
     </>
   );
 }
+const WRONG = 'Not connected. Something else answered with that file, so throw it away and begin with a new one.';
 const LIMIT = 'That was the last new connection for today. Tomorrow there are more.';
