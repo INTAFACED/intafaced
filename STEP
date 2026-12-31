@@ -1,9 +1,8 @@
-await page.getByRole('button', { name: 'Open the desk' }).click().catch(() => {});
 await page.waitForTimeout(4000);
 const btn = (n) => page.getByRole('button', { name: n, exact: true });
 const unit = page.locator('button.unitNow:visible').first();
 await unit.click(); await page.getByRole('option', { name: 'USDC' }).first().click();
 const form = page.locator('.ticket:visible, form:visible').first();
-console.log((await form.innerText()).slice(0, 900));
-console.log(await page.locator('input:visible').evaluateAll((a) => a.map((i) => [i.ariaLabel, i.name, i.id, i.placeholder, i.value])));
+print((await form.innerText()).slice(0, 900));
+print(await page.locator('input:visible').evaluateAll((a) => a.map((i) => [i.ariaLabel, i.name, i.id, i.placeholder, i.value])));
 await t.snap('desk-start');
