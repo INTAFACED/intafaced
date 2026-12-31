@@ -44,7 +44,7 @@ import { idempotencyHeaders } from './idempotency-headers.js';
 import { advisoriesFor, advisoryReplyHeaders, negotiateApiVersion, versionReplyHeaders } from './api-version.js';
 import { readyUpstreamHonesty } from './ready-honesty.js';
 import { edgeS2sFromEnv } from './s2s.js';
-import { isS2sPath, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
+import { isS2sPath, opensToAnybody, resolve, resolveUpstreamBase, UPSTREAMS } from './routes.js';
 import { withEdgeSpan } from './tracing.js';
 import { userCopy } from './user-copy.js';
 import { closeWhenAnswered, openWrites, registerProcessHooks, startTelemetry } from '@intafaced/telemetry';
@@ -300,7 +300,7 @@ await app.register(async (api) => {
       return finish ? reply.send(finish) : reply.code(404).send({ code: 'edge.no_route', error: userCopy('edge.no_route') });
     }
 
-    if (target.upstream.room && !exchanged.principal) {
+    if (!opensToAnybody(target) && !exchanged.principal) {
       return reply.code(401).send({ error: userCopy('edge.sign_in_required'), code: 'edge.sign_in_required' });
     }
     if (target.upstream.room && exchanged.principal?.kid) {

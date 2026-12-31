@@ -9,7 +9,7 @@ import {
   type UserVenueFill,
   type UserVenue,
 } from '@intafaced/venue-contracts';
-import { bookedNet } from './profit-lock-net.js';
+import { settledNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
 const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
@@ -27,7 +27,7 @@ export interface RealisedRead {
   readonly accounts: readonly { readonly owner: string; readonly realised: string; readonly asOf: string }[];
 }
 
-export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments'> {
+export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments' | 'practiceEarnings'> {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
   fills(
@@ -49,37 +49,36 @@ export async function readRealised(
   const venue = await deps.venue();
   const venueId = venue.venue.id;
   if (net && venueId !== PRACTICE_VENUE_ID) throw new Error('Practice accounts only');
-  const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);
+  const signed = await deps.store.ownerSignedAccounts(userId, venueId);
+  const accounts = net
+    ? [...new Set(signed.map((a) => a.owner.toLowerCase()))].map((owner) => ({ owner }))
+    : signed.filter((a) => a.subAccount === null);
+  if (net && !accounts.length) throw new Error('The week is still being read');
   const quoteOf = new Map<string, string>();
-  if (accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
+  if (!net && accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
   let total: Amount = ZERO;
   let oldest: Date | null = null;
   const lines: { owner: string; realised: string; asOf: string }[] = [];
   for (const { owner } of accounts) {
-    const read = await venue.fills({ venueId, owner, subAccount: null }, since);
+    const account = { venueId, owner, subAccount: null };
     let realised: Amount = ZERO;
+    let asOf: Date;
     if (net) {
-      const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
-      if (
-        !funding?.reportedAt ||
-        !read.account ||
-        funding.account !== read.account ||
-        funding.reportedAt < until ||
-        funding.asOf < until ||
-        read.asOf < until
-      )
-        throw new Error('The week is still being read');
-      if (!oldest || funding.reportedAt < oldest) oldest = funding.reportedAt;
-      realised = bookedNet(read.value, funding.value, { quoteOf, asset, from: since, until });
-    } else
+      const result = await settledNet(venue, account, { since, until, asset });
+      asOf = result.asOf;
+      realised = result.profit;
+    } else {
+      const read = await venue.fills(account, since);
+      asOf = read.asOf;
       for (const f of read.value) {
         if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
         if (quoteOf.get(f.symbol) !== asset) continue;
         realised = add(realised, f.realisedPnl);
       }
+    }
     total = add(total, realised);
-    if (!oldest || read.asOf < oldest) oldest = read.asOf;
-    lines.push({ owner: owner.toLowerCase(), realised: formatAmount(realised), asOf: read.asOf.toISOString() });
+    if (!oldest || asOf < oldest) oldest = asOf;
+    lines.push({ owner: owner.toLowerCase(), realised: formatAmount(realised), asOf: asOf.toISOString() });
   }
   lines.sort((a, b) => a.owner.localeCompare(b.owner));
   return {
@@ -169,7 +168,11 @@ export function registerInternalRealised(
       const userId = (req.query.userId ?? '').trim();
       if (req.query.payday !== undefined) {
         const key = req.query.payday;
-        if (!USER_ID.test(userId) || typeof key !== 'string' || !/^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/.test(key))
+        if (
+          !USER_ID.test(userId) ||
+          typeof key !== 'string' ||
+          !/^pay-yourself:(?:rule:[0-9a-f-]{36}:[0-9]{1,16}|manual:[a-zA-Z0-9:._-]{1,133})$/.test(key)
+        )
           return reply.code(400).send({ error: 'Check the account and week.' });
         if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
         try {

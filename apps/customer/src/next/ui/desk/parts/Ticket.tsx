@@ -404,7 +404,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
-  const { accepted, limit, instruction } = useDeskEvents(seat ?? ''),
+  const { limit, instruction } = useDeskEvents(seat ?? ''),
     waiting = useFeed(t.p.orders),
     allPositions = useFeed(t.p.positions),
     allBills = useFeed(t.p.bills ?? NO_BILLS),
@@ -455,10 +455,10 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           return { ...o, stop };
         })
       : null;
-  const fresh = tabbed?.market !== m.id || tabbed.after !== accepted;
+  const fresh = tabbed?.market !== m.id || tabbed.after !== t.emptied;
   function takeUsual() {
     if (!usual) return;
-    tab({ market: m.id, after: accepted });
+    tab({ market: m.id, after: t.emptied });
     t.protectTo(true);
     t.stopTo(usual.price);
     requestAnimationFrame(() =>

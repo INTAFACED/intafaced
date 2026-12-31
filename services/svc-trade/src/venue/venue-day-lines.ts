@@ -536,16 +536,21 @@ export class VenueDayLines implements DayLinesReader {
       const tried = this.tried.get(symbol) ?? 0;
       const closed = closedAt.get(symbol);
       const first = line === undefined || (closed !== undefined && line.atClose?.at !== closed.toISOString());
-      const readAt = first ? 0 : Date.parse(line.readAt);
-      const round = near.has(symbol) ? soon : later;
+      const readAt = first ? 0 : readAtMsOf(line);
+      // A read after the hour can still predate its first trade. Look again on the short
+      // round until there is a real opening bar, then return to the market's usual pace.
+      const open = line?.openAt.at(-1);
+      const missingOpen = this.practice && readAt >= hour && (!open || Date.parse(open) < hour);
+      const round = near.has(symbol) || missingOpen ? soon : later;
       // The practice reader needs a turn to queue each repair. Waiting until the next round before asking for the first
       // time can waste nearly half an hour. A later visit still respects both the retry delay and the normal rounds.
       const queueRepair = this.practice && tried === 0 && readAt < this.startedMs;
-      if (now - tried < RETRY_MS || (!queueRepair && Math.floor(now / round) === Math.floor(readAt / round))) continue;
-      // Until the close is known, give every market the same round. Otherwise forty busy markets
-      // with gaps can take every retry while hundreds of completed repairs wait to be picked up.
+      const last = missingOpen ? Math.max(tried, readAt) : readAt;
+      if (now - tried < RETRY_MS || (!queueRepair && Math.floor(now / round) === Math.floor(last / round))) continue;
+      // Give the first pass after restart and the missing closes the same round. Otherwise
+      // refreshing busy markets that already have a close can precede hundreds still waiting for it.
       const age = now - Math.max(tried, readAt);
-      const waits = this.practice && readAt < hour ? age / soon : (age / round) * (near.has(symbol) ? 2 : 1);
+      const waits = queueRepair || (this.practice && readAt < hour) ? age / soon : (age / round) * (near.has(symbol) ? 2 : 1);
       if (best === null || waits > best.waits) best = { symbol, waits };
     }
     return best?.symbol ?? null;

@@ -1,0 +1,44 @@
+import {
+  BANK_PAY_RECEIVE,
+  BANK_PAY_HOME,
+  BANK_PAY_ORDERS,
+  BANK_PAY_SAVE,
+  BANK_PAY_QUOTE,
+  BANK_PAY_CANCEL,
+  BANK_PAY_SCHEDULE,
+} from '@intafaced/contracts/bank-pay-procedures';
+import type { CheckoutDeps } from '../checkout-deps.ts';
+import type { BankPart } from '../../../plug/rooms/bank.ts';
+export function bankPay({ api, userId, moved }: CheckoutDeps): BankPart {
+  async function request<T>(run: () => Promise<{ ok: false } | { ok: true; data: T }>) {
+    const user = userId.read();
+    if (!user) throw new Error('Sign in to open your payments.');
+    const answer = await run();
+    if (userId.read() !== user) throw new Error('Open payments again for this account.');
+    if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
+    return answer.data;
+  }
+  return {
+    receive: () => request(() => api().call(BANK_PAY_RECEIVE, undefined)),
+    async home() {
+      try {
+        return await request(() => api().call(BANK_PAY_HOME, undefined));
+      } catch {
+        return null;
+      }
+    },
+    save: (details) => request(() => api().call(BANK_PAY_SAVE, details)),
+    quote: (payee, minor) => request(() => api().call(BANK_PAY_QUOTE, { payee, minor })),
+    async schedule(plan) {
+      const receipt = await request(() => api().call(BANK_PAY_SCHEDULE, plan));
+      moved();
+      return receipt;
+    },
+    async cancel(id) {
+      const orders = await request(() => api().call(BANK_PAY_CANCEL, { id }));
+      moved();
+      return orders;
+    },
+    orders: () => request(() => api().call(BANK_PAY_ORDERS, undefined)),
+  };
+}
