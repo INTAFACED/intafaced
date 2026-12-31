@@ -209,7 +209,9 @@ export class FreezeLeft {
       const gone = of(ended, (one) => one.closes).toSorted(
         (x, y) => (x.closes === 'sell' ? compare(y.price, x.price) : compare(x.price, y.price)) || (x.id < y.id ? -1 : 1),
       );
-      const { symbol, closes } = gone[0]!;
+      const [first] = gone;
+      if (!first) continue;
+      const { symbol, closes } = first;
       const endedAt = new Date(Math.min(...gone.map((one) => one.endedAt.getTime())));
       const market = markets.get(symbol);
       const base = isCoin(symbol) ? (market?.baseAsset ?? null) : null;
