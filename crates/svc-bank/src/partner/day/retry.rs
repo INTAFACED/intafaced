@@ -149,10 +149,7 @@ impl TestPartner {
                         (p.tries, p.attempt),
                         p.amount,
                         now,
-                    ) =>
-                {
-                    ()
-                }
+                    ) => {}
                 _ => day.later(p),
             }
         }
