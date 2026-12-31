@@ -488,11 +488,11 @@ export class GetPaid implements Part {
     const [mine, theirs, body] = dice.one(tries);
     const record: Procedure = by.key === null ? mine : theirs;
     const heard = await this.front.ask(by, record, { at: { id: b.id }, body });
-    this.book.must('7 private', heard.is !== 'yes', () => `${who.key} could ${record.name} what ${b.who.key} bought`);
+    this.book.must('6 private', heard.is !== 'yes', () => `${who.key} could ${record.name} what ${b.who.key} bought`);
     if (paid === undefined || who === b.offer.by) return;
     const body2 = { id: randomUUID(), amount: '0.01', left: usd(b.parts.get(paid)?.deal.units ?? 1n) };
     const back = await this.front.ask(this.me(who), call.BACKS_CREATE, { at: { id: paid }, body: body2 });
-    this.book.must('7 private', back.is !== 'yes', () => `${who.key} could give back what ${b.who.key} paid to ${b.offer.by.key}`);
+    this.book.must('6 private', back.is !== 'yes', () => `${who.key} could give back what ${b.who.key} paid to ${b.offer.by.key}`);
   }
 
   // ------------------------------------------------------------------ what they are told
@@ -550,7 +550,7 @@ export class GetPaid implements Part {
     if (state === 'arrived' || state === 'paid') this.arrived(p);
     const isOver = deal.validBefore <= BigInt(secondOf(book.world.final));
     book.must(
-      '9 a no is a no',
+      '8 a no is a no',
       state !== 'missed' || !p.final || p.why === 'ours' || isOver,
       () => `${name}: missed for good, and it can still go until ${deal.validBefore}`,
     );
@@ -603,7 +603,7 @@ export class GetPaid implements Part {
     this.came(who, seen.came);
     for (const p of seen.buys) {
       const buy = this.buys.find((b) => b.id === p.id);
-      if (buy === undefined || buy.who !== who) book.complain('7 private', `${who.key} reads a purchase ${p.id} that isn't theirs`);
+      if (buy === undefined || buy.who !== who) book.complain('6 private', `${who.key} reads a purchase ${p.id} that isn't theirs`);
       else this.purchase(buy, p);
     }
     const { parts, arrived } = seen;
@@ -633,7 +633,7 @@ export class GetPaid implements Part {
     if (heard.is !== 'yes') return;
     for (const m of call.MEMBERS_READ.output.parse(heard.json).members)
       this.book.must(
-        '7 private',
+        '6 private',
         m.state !== 'paused' && m.payments.every((p) => p.why !== 'paused'),
         () => `${o.by.key} reads that the payments of ${m.name} are held back`,
       );
@@ -661,7 +661,7 @@ export class GetPaid implements Part {
   private holds(): void {
     const { book } = this;
     const paid = (deal: Deal): bigint => book.paidBy(deal) ?? 0n;
-    for (const deal of this.never) book.must('6 off', paid(deal) === 0n, () => `${deal.name} left, and ${deal.who.key} had stopped it`);
+    for (const deal of this.never) book.must('5 off', paid(deal) === 0n, () => `${deal.name} left, and ${deal.who.key} had stopped it`);
     for (const [deal, most] of this.most)
       book.must('2 as signed', paid(deal) <= most, () => `${usd(paid(deal))} left for ${deal.name}, and it cost ${usd(most)} by then`);
     for (const deal of new Set(this.backs.map((b) => b.of))) {
@@ -730,7 +730,7 @@ export class GetPaid implements Part {
       if (o.code === null) continue;
       const heard = await this.front.ask(this.me(o.by), call.SALE_READ, { at: { code: o.code } });
       if (heard.is !== 'yes') {
-        book.complain('8 settles', `${o.by.key} can't read ${o.marker} in the end: ${JSON.stringify(heard)}`);
+        book.complain('7 settles', `${o.by.key} can't read ${o.marker} in the end: ${JSON.stringify(heard)}`);
         continue;
       }
       const { came } = call.SALE_READ.output.parse(heard.json);

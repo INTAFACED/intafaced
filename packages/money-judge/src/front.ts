@@ -87,7 +87,7 @@ export class Front<Who> {
       });
       [status, text] = [answer.status, await answer.text()];
     } catch (err) {
-      if (err instanceof Error && err.name === 'TimeoutError') book.complain('8 settles', `${record.name} hung for 30 seconds`);
+      if (err instanceof Error && err.name === 'TimeoutError') book.complain('7 settles', `${record.name} hung for 30 seconds`);
       return NOTHING;
     }
     // Whoever asks about an id by its name gets it back: they learn nothing by that.
