@@ -1,10 +1,14 @@
 globalThis.P = print;
 {
-globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
-/** This person freezes everything from their account, and signs in again. */
-globalThis.freeze = async (t, tag) => { const p = t.page; await acc(p).catch(()=>p.goto(U+'/uc/account')); await p.waitForTimeout(4000);
-  const add = p.getByRole('button',{name:/Add a passkey/}); if (await add.count()) { await add.last().click(); await p.waitForTimeout(2500); const pw = dl(p).locator('input[type=password]'); if (await pw.count()) await pw.fill(t.who.password); await dl(p).getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000); if (await pw.count()) { await pw.fill(t.who.password); await dl(p).getByRole('button').last().click(); await p.waitForTimeout(6000); } }
-  await acc(p); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(2500); P('BEFORE THE FREEZE', (await dl(p).innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap(tag+'-before'); await hold(p, dl(p), /Hold to freeze/); await p.waitForTimeout(8000); P('FROZEN, at', p.url().slice(0,80), 'in again', await kit.comeIn(t, t.who)); };
-globalThis.emptyKey = async () => { const o = await ownerOf(); await ask('anvil_setBalance',[o,'0xe8d4a51000']); P('main key has', await eth(o)); };
+P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei());
+
+}
+{
+globalThis.txs = async (a=HEIR.address) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
+globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
+const r = O.page; await mine(r); await row(r,'Heir').click(); await r.waitForTimeout(1500); await r.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__links.push(x); }; }); await box(r).locator('button').first().click(); await r.waitForTimeout(1500); const l = (await r.evaluate(()=>window.__links)).at(-1).match(/https?:\S+/)[0];
+const h = HEIR.page; await h.goto(l); await h.waitForTimeout(7000); await h.locator('.k-set, [role=dialog]').last().locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'Keep it here'}).last().click(); await h.waitForTimeout(7000);
+for (let i=0;i<20 && !(await h.getByRole('button',{name:'Ask for the account'}).count());i++) { await h.waitForTimeout(8000); if (i%3===2) { await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(6000);} }
+await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(14000); globalThis.tS = Date.now(); print('ASKED', await fs(HEIR,400));
 
 }
