@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod incoming;
 mod orders;
 mod wire;
 use crate::{
@@ -115,6 +116,7 @@ impl Bank {
             ),
             ("payees", payees),
             ("orders", orders::list(d, user)?),
+            ("receiving", incoming::view(d, user)?),
         ]))
     }
     fn price(&self, d: &Deps<'_>, user: &str, payee: &str, minor: &str) -> Result<Json, Refusal> {
@@ -155,6 +157,10 @@ impl Bank {
         }
         let v = |k| text(&ctx.input, k);
         match ctx.call.path {
+            "bankPay.receive" => {
+                may_pay(d, user)?;
+                incoming::open(self, d, user)
+            }
             "bankPay.home" => self.home(d, user),
             "bankPay.orders" => orders::list(d, user),
             "bankPay.quote" => self.price(d, user, v("payee"), v("minor")),
@@ -241,7 +247,8 @@ impl Bank {
         orders::first(self, d, user, id)
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        orders::run(self, d)
+        let outgoing = orders::run(self, d);
+        outgoing.and(incoming::run(self, d))
     }
 }
 fn positive_ms(s: &str) -> Result<i64, Refusal> {
