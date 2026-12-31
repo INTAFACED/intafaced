@@ -171,7 +171,12 @@ describe.each([
     });
     const rows = [at('a', '793', '897', null), at('b', '1094', '1101', '0.0005'), at('c', '1324', '1330', '0.004')],
       look = { ...own('b', lookOf(EXAMPLES.holder)), address: rows[1]!.address, isDrawn: true },
-      { at: page, press, ask, says } = open(phone, { looks: [look], drawn: { from: 885, of: 50, rows } });
+      {
+        at: page,
+        press,
+        ask,
+        says,
+      } = open(phone, { looks: [look], drawn: { from: 885, of: 50, rows, lot: rows.map(({ address }) => address) } });
     const title = [...page.querySelectorAll('h2')].find((one) => one.textContent === DRAWN),
       lines = [...page.querySelectorAll('.fo-both')].map((one) => one.textContent);
     expect(title).toBeDefined();
@@ -180,7 +185,7 @@ describe.each([
       '$1,094 to $1,101the gain is gone at 0.05% worse',
       '$1,324 to $1,330the gain is gone at 0.4% worse',
     ]);
-    if (phone) await press(DRAWN);
+    if (phone) await press('All 50');
     await press('0xbbbb');
     const buttons = [...page.querySelectorAll('button')].map((one) => (one.textContent ?? '').trim());
     expect(buttons.filter((one) => /^(follow|copy trad|begin|start|delete|forget|yes)/i.test(one))).toEqual([]);
@@ -188,8 +193,29 @@ describe.each([
     expect(ask).not.toHaveBeenCalled();
     act(() => root?.unmount());
     document.body.replaceChildren();
-    // Where none are read, nothing speaks of them.
-    expect(open(phone, { drawn: { from: 0, of: 0, rows: [] } }).says()).not.toContain(DRAWN);
+    // Where nobody was drawn, nothing speaks of them.
+    expect(open(phone, { drawn: { from: 0, of: 0, rows: [], lot: [] } }).says()).not.toContain(DRAWN);
+  });
+
+  // Catches: an empty room for somebody who knows no address, because none of them is read yet or nobody answers (beta, 1 Jan 2027).
+  it('real traders stand there before anybody has read one, and a press reads them', async () => {
+    const lot = Array.from({ length: 50 }, (_one, n) => `0x${String(n + 10).repeat(20)}`),
+      drawn = { from: 885, of: 50, rows: [], lot };
+    const { at, ask, press, says } = open(phone, { drawn });
+    expect(says()).toContain('We recommend nobody.');
+    expect(says()).toContain('0x1010');
+    expect(says()).toContain('Press one, and it is read for you.');
+    if (phone) expect(at.querySelector('.fo-top')!.textContent).toMatch(/0x1010.*0x1111.*0x1212.*All 50/);
+    await press('Show all 50');
+    expect(says()).toContain('0x5959');
+    await press('0x1111');
+    expect(ask.mock.calls).toEqual([[lot[1], expect.objectContaining({ money: '1000' }), false]]);
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+    // Whoever isn't signed in finds the address in the field afterwards.
+    const visitor = open(phone, { as: 'visitor', drawn });
+    await visitor.press('0x1111');
+    expect([visitor.door.mock.calls.length, visitor.ask.mock.calls.length]).toEqual([1, 0]);
   });
 
   // Catches: the lower end smaller, paler or further down than the upper one.
