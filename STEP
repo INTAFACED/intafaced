@@ -2,9 +2,9 @@ const p = t.ph1;
 const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
 for (const [q, n] of [[p, 'phone'], [t, 'laptop']]) {
   const now = await q.page.evaluate(async () => (await fetch('/api/rooms')).json());
-  const json = { ...now, rooms: now.rooms.filter((x) => x.name !== 'savings') };
-  await q.page.route('**/api/rooms', (r) => r.fulfill({ json }));
-  await q.page.goto(base + '/my/savings'); await q.page.waitForTimeout(5000); await q.snap('l5-' + n + '-savings');
-  print(n, (await q.page.locator('main.rm').innerText()).replace(/\n+/g, ' / ').slice(0, 330));
+  await q.page.route('**/api/rooms', (r) => r.fulfill({ json: { ...now, rooms: now.rooms.filter((x) => x.name !== 'savings') } }));
+  await q.page.goto(base + '/my/savings'); await q.page.waitForTimeout(4000);
+  await q.page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, "/* A room that isn't open: its name, why, and the way on, on one edge. */\n.rm > .rm-words {\n  display: grid;\n  gap: 12px;\n  align-self: start;\n  justify-items: start;\n  padding: 18px;\n  & > .title,\n  & > .words {\n    height: auto;\n    margin: 0;\n    padding: 0;\n  }\n  & > .press {\n    width: auto;\n    margin: 4px 0 0;\n    padding-inline: 16px;\n  }\n}\n.glass .rm > .rm-words {\n  justify-self: start;\n  width: min(440px, 100%);\n}\n");
+  await q.page.waitForTimeout(900); await q.snap('l6-' + n + '-savings');
   await q.page.unrouteAll();
 }
