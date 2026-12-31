@@ -72,6 +72,11 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       return n.full ?? id;
     };
     const down = (e: PointerEvent) => touch((e.target as Element).closest<HTMLElement>('[data-box]')?.dataset.box ?? null);
+    // Tab can leave the panel Search selected without a pointer press. Move its ring and layout keys together.
+    const focused = (e: FocusEvent) => {
+      const id = (e.target as Element).closest<HTMLElement>('[data-box]')?.dataset.box;
+      if (id && id !== here && here && hand.slots.get(here)?.hasAttribute('data-here')) touch(id, true);
+    };
     const go = (id: string | null, ring = true) => {
       if (id) {
         touch(id, ring);
@@ -154,6 +159,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
       }
     };
     root.addEventListener('pointerdown', down, true);
+    root.addEventListener('focusin', focused, true);
     const before = (e: KeyboardEvent) => {
       if (!historyKey(e)) key(e);
     };
@@ -164,6 +170,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
     window.addEventListener('keydown', after);
     return () => {
       root.removeEventListener('pointerdown', down, true);
+      root.removeEventListener('focusin', focused, true);
       window.removeEventListener('keydown', before, true);
       window.removeEventListener('keydown', after);
     };

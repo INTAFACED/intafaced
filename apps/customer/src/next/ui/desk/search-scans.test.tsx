@@ -247,6 +247,15 @@ it.each([false, true])('a Scanner still loading takes focus and respects a later
   await act(async () => ready());
   await settle();
   expect(document.activeElement === (move ? chart : panel.querySelector('.scanFace'))).toBe(true);
+  // Alt+Enter must expand the panel reached by Tab, even if Scanner finished loading since.
+  const target = document.activeElement!.closest<HTMLElement>('[data-box]')!;
+  await act(async () => {
+    const event = new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', altKey: true, bubbles: true, cancelable: true });
+    event.getModifierState = () => false;
+    document.activeElement!.dispatchEvent(event);
+  });
+  expect(bench.store.read().full).toBe(target.dataset.box);
+  expect(target.hasAttribute('data-here')).toBe(true);
 });
 
 // Catches: a scan opened from Search that takes the market, the size or the group of a half-written order away, or leaves the cursor in the order's field.
