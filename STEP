@@ -1,10 +1,5 @@
 const p = t.page;
-await p.getByRole('button',{name:/^Review/}).click(); await p.waitForTimeout(2500);
-await t.snap('move-sure');
-const b = p.getByRole('button',{name:/Hold to/}).first();
-print(await b.innerText());
-await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-await p.waitForTimeout(15000);
-await t.snap('after-move');
-print(await kit.pressable(p));
+await p.waitForTimeout(30000);
+await t.snap('after-move-later');
+print(await kit.pressable(p).then(s=>s.slice(-1200)));
+print((await p.locator('body').innerText()).match(/(On its way|any moment|arrived|Review|in your wallet)[^\n]*/g));
