@@ -1963,18 +1963,24 @@ class Builder {
   private rewards(): void {
     const { reward } = this.t;
     if (reward === null) return;
+    const stop = this.stop ?? this.beside;
     if (this.t.stopAt !== null) {
       for (const long of this.entries.keys()) {
         const entry: Expr = { held: 'entry' };
-        const level = this.stopLevel(long);
+        const atLine = this.stopLevel(long);
+        // Whichever of the two stops is closer at the entry is what the trade risks.
+        const level: Expr = stop === null ? atLine : { fn: long ? 'max' : 'min', args: [atLine, line.times(entry, share(stop, !long))] };
         const goal = long
           ? line.plus(entry, line.times(line.minus(entry, level), reward))
           : line.minus(entry, line.times(line.minus(level, entry), reward));
         this.exit(long, { op: long ? '>=' : '<=', a: line.CLOSE, b: goal });
       }
+      if (stop !== null)
+        this.note(
+          `The target is ${reward} times what is risked: the way from the entry to your stop line, or ${stop}% where the line is further away than that.`,
+        );
       return;
     }
-    const stop = this.stop ?? this.beside;
     // Without any stop nothing is tested, and that is what is asked for first.
     if (stop === null) return;
     const n = formatAmount(mul(parseAmount(stop), parseAmount(reward)));
