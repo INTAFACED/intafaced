@@ -23,7 +23,7 @@ fn cents(n: i64) -> Amount {
 fn previous(d: &Deps<'_>, e: &Event<'_>) -> Result<Option<Purchase>, Refusal> {
     with(d.store(), |c| {
         Ok(c.query_opt(
-            "SELECT held,charged,returned,excess,disputed,deadline,closed FROM bank.card_notices
+            "SELECT held,charged,returned,excess,disputed,deadline,closed,standby FROM bank.card_notices
             WHERE card_id=$1::text::uuid AND purchase=$2 AND done ORDER BY seq DESC LIMIT 1",
             &[&e.card, &e.purchase],
         )
@@ -35,7 +35,7 @@ fn previous(d: &Deps<'_>, e: &Event<'_>) -> Result<Option<Purchase>, Refusal> {
             excess: r.get(3),
             disputed: r.get(4),
             deadline: r.get(5),
-            closed: r.get(6),
+            closed: r.get(6), standby:r.get(7),
         }))
     })
 }
@@ -44,8 +44,8 @@ fn insert(d: &Deps<'_>, e: &Event<'_>, p: Plan, reason: Option<&str>) -> Result<
     with(d.store(), |c| {
         Ok(c.execute(
             "INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,reason,at_ms,
-          hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
-          VALUES($1,$2::text::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+          hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,standby)
+          VALUES($1,$2::text::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
           ON CONFLICT (event_id) DO NOTHING",
             &[
                 &e.id,
@@ -66,7 +66,7 @@ fn insert(d: &Deps<'_>, e: &Event<'_>, p: Plan, reason: Option<&str>) -> Result<
                 &a.excess,
                 &a.disputed,
                 &a.deadline,
-                &a.closed,
+                &a.closed, &a.standby,
             ],
         )
         .map_err(|x| pg(&x))?
@@ -222,6 +222,15 @@ fn decide(
     let Some(free) = free else {
         return Ok(Some("unknown"));
     };
+    if !card.abroad
+        && !card
+            .residence_country
+            .as_deref()
+            .zip(e.country)
+            .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
+    {
+        return Ok(Some("bank.card_channel_off"));
+    }
     let channel = if e.online { "online" } else { "contactless" };
     if partner.switches(&card.user_id).card_decline == "unlisted" {
         return Ok(Some("unlisted"));
@@ -240,10 +249,24 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
     if d.issuer().sim_partner().is_none() {
         return Ok(None);
     }
-    let id = crate::cards::read_card(d, e.card)?.id;
-    if id != e.card {
+    let Some(requested) = with(d.store(), |c| crate::cards::card_or_none(c, e.card))? else {
+        return Ok(None);
+    };
+    if requested.id != e.card {
         return Ok(None);
     }
+    // Only a refund can follow a replacement, and only back through
+    // cards held by the same owner. Serialize on the original purchase.
+    let id = if matches!(e.event, Notice::Refund) && requested.replaces_card_id.is_some() {
+        with(d.store(),|c|c.query_opt("WITH RECURSIVE family AS (
+        SELECT id,replaces_card_id FROM bank.cards WHERE id=$1::text::uuid AND user_id=$2
+        UNION SELECT c.id,c.replaces_card_id FROM bank.cards c JOIN family f ON c.id=f.replaces_card_id WHERE c.user_id=$2)
+        SELECT f.id::text FROM family f JOIN bank.purchase_status p ON p.card_id=f.id WHERE p.purchase=$3 ORDER BY p.seq LIMIT 1",
+        &[&e.card,&requested.user_id,&e.purchase]).map_err(|x|pg(&x)))?.map_or(requested.id,|r|r.get(0))
+    } else {
+        requested.id
+    };
+    let e = &Event { card: &id, ..*e };
     with_lock(d.store(), "card-notice", &id, || {
         let card = crate::cards::read_card(d, &id)?;
         if !card.simulated

@@ -40,11 +40,14 @@ pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) 
         })
         .collect();
     for (key, open) in backing::open(book, user, ASSET) {
+        let expires = book
+            .by_key(&key)
+            .map_or(0, |entry| entry.moved_at.0.saturating_add(7 * 86_400_000));
         cards.push(Json::Array(vec![
             Json::str(key),
             dollars(open),
             dollars(Amount::ZERO),
-            Json::int(0),
+            Json::int(expires),
             Json::str("issuer"),
         ]));
     }
@@ -322,6 +325,7 @@ mod tests {
             )
             .unwrap();
         let saved = save(&state.book, &CardHoldBook::default(), "a", &orders);
+        assert_eq!(saved.compact().matches("604800010").count(), 2);
         let mut saved = saved;
         if let Json::Object(ref mut fields) = saved {
             fields.push(("amount".into(), Json::str("47")));

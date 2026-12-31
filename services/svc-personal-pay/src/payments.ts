@@ -8,6 +8,7 @@ import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
+import { begunAnew, dropped, paymentKey } from './promises.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
 import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
@@ -65,6 +66,7 @@ interface Making {
 export async function addPayment(tx: Db, m: Making): Promise<void> {
   // Two accounts with one wallet would pay themselves.
   if (m.from.wallet === m.to.wallet) throw new Refusal('personal_pay.yourself', 'This is your own wallet.');
+  await begunAnew(tx, paymentKey(m.id));
   await tx`
     INSERT INTO payments (id, given, kind, creator, from_user, to_user, from_wallet, to_wallet, from_handle, to_handle, units, note, bill_id, repeat_id, place,
       valid_after, valid_before, nonce, request_hash)
@@ -158,7 +160,7 @@ export async function wordsFor(
   if (row.signature !== null || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
   await lookedAt(app, [row], saw);
-  await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units)));
+  await withMoney(app, { id: who.id, wallet: row.from_wallet, but: row }, (_, enough) => enough(BigInt(row.units)));
   return { payment, paidTo, toSign: [{ id: payment.id, typedData: app.network.payData(termsOf(row)) }] };
 }
 /** Nobody gets the words for paying somebody else than they think: who has the name now is shown first, whoever typed or asked. */
@@ -203,7 +205,8 @@ export async function takeSignatures(
   const fresh = [first, ...others];
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
-  await withMoney(app, { id: who.id, wallet: first.from_wallet }, async (tx, enough) => {
+  await app.promises?.take({ id: who.id, wallet: first.from_wallet }, { payments: fresh });
+  await withMoney(app, { id: who.id, wallet: first.from_wallet, asked: true }, async (tx, enough) => {
     // All of it is looked at again in here: whoever was a moment faster may have signed the very same, or something else, or taken this back.
     const left = (await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).filter((p) => p.signature === null);
     if (left.length === 0) return;
@@ -382,9 +385,13 @@ const signedAlready = () => new Refusal('personal_pay.signed_already', 'It is si
 /** Ends a request that nobody signed, in one step: a signature that comes at the same moment finds it over, or this finds the signature. */
 async function endRequest(app: App, row: PaymentRow, how: 'declined' | 'withdrawn'): Promise<void> {
   if (row.kind !== 'ask' && row.kind !== 'share') throw notFound();
-  const [done] = await app.sql`
-    UPDATE payments SET outcome = ${how} WHERE id = ${row.id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING id`;
-  if (done) return;
+  const ended = await transact(app.sql, async (tx) => {
+    const [done] = await tx<{ promised_at: Date | null }[]>`
+      UPDATE payments SET outcome = ${how} WHERE id = ${row.id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING promised_at`;
+    if (done && done.promised_at !== null) await dropped(tx, [paymentKey(row.id)]);
+    return done !== undefined;
+  });
+  if (ended) return;
   // Looked at anew, because it may have changed at this very moment. What it says is what happened, not what is likely.
   const [now] = await app.sql<PaymentRow[]>`SELECT * FROM payments WHERE id = ${row.id}`;
   if (now?.outcome === how) return;

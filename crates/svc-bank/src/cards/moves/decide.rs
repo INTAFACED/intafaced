@@ -40,9 +40,9 @@ pub(crate) fn approved_spend(
     let now_ms = m.now().0;
     let total: String = with(m.store(), |c| {
         Ok(c.query_one(
-            "SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.hold) * 0.01 FROM bank.card_notices n \
+            "SELECT (COALESCE(SUM(a.amount), 0) + COALESCE((SELECT sum(n.held::numeric+n.charged+n.excess+n.standby) * 0.01 FROM bank.purchase_status n \
                 WHERE n.card_id = $1::text::uuid AND $4::text IS NULL \
-                AND n.recorded_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')),0))::text \
+                AND n.started_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')),0))::text \
                FROM bank.card_authorizations a \
               WHERE card_id = $1::text::uuid AND decision = 'approved' AND status <> 'rejected' \
                 AND decided_at >= (date_trunc($2, to_timestamp($3::int8 / 1000.0) AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') \
