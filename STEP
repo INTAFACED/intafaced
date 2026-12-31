@@ -1,11 +1,3 @@
-const set = async (coin) => {
-  const b = page.getByRole('button',{name:`${coin}, change market or group`,exact:true});
-  const id = await b.getAttribute('popovertarget');
-  if (!(await page.evaluate(id=>document.getElementById(id)?.matches(':popover-open'), id))) await b.click();
-  await t.draws(20);
-  await page.locator(`[id="${id}"]`).getByRole('button',{name:/^ETH/}).or(page.locator(`[id="${id}"]`).getByRole('option',{name:/^ETH/})).first().click();
-  await t.draws(20);
-};
-await set('BTC'); await set('ZEC');
 print(JSON.stringify(await page.getByRole('application',{name:/chart/}).evaluateAll(e=>e.map(a=>a.getAttribute('aria-label').slice(0,10)))));
-await t.snap('three-eth2');
+print(JSON.stringify(await page.locator('button[data-pick]').evaluateAll(e=>e.map(b=>b.getAttribute('data-pick')+' '+b.getAttribute('aria-label')))));
+await t.snap('after-set');
