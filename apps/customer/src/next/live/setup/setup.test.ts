@@ -328,7 +328,7 @@ it('leaves the desk under a hand alone, and shows what changed elsewhere to whoe
     // Another computer turns this chart to a day.
     const row = there.rows.get('ann trade.desk.layouts')!,
       part = 'desk:boxes#at/laptop/first',
-      was = row.value![part] as { is: { desk: { boxes: Record<string, object> } } },
+      was = JSON.parse(JSON.stringify(row.value![part])) as { is: { desk: { boxes: Record<string, object> } } },
       { boxes } = was.is.desk,
       desk = { ...was.is.desk, boxes: { ...boxes, chart1: { ...boxes['chart1'], chosen: { step: '1d' } } } };
     there.rows.set('ann trade.desk.layouts', {
