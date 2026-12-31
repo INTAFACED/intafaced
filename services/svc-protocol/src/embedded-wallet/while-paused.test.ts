@@ -17,6 +17,7 @@ const [BEGAN, BEFORE, SINCE] = ['12:00', '11:59', '12:01'].map((at) => new Date(
 let pause: Pause | 'nobody can say';
 let signIn: { userId: string; isOpen: boolean; since: string } | null | 'nobody can say';
 let now: number;
+const tightens = vi.fn(async ({ data }: { data: string }) => data === '0x57');
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
 const pays = vi.fn(async (): Promise<'off' | 'over day' | null> => null);
 const deps = {
@@ -34,6 +35,7 @@ const deps = {
   },
   now: () => now,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
+  tightens,
   keptBack,
   pays,
 };
@@ -351,11 +353,28 @@ describe('protected money', () => {
     for (const now of [{ now: true, changedAt: BEGAN }, 'nobody can say'] as const) {
       pause = now;
       keptBack.mockResolvedValueOnce(null);
-      expect(await asks(stop)).toBeNull();
+      expect(await asks(stop, null)).toBeNull();
       keptBack.mockResolvedValueOnce('frozen');
-      expect(await asks(stop)).toBe('frozen');
+      expect(await asks(stop, null)).toBe('frozen');
     }
     expect(keptBack).toHaveBeenLastCalledWith(ME, stop);
+  });
+  // Catches: protected money that somebody takes out with a ticket from before a freeze, or after its person signed out, because nobody could say so just then.
+  it('goes with a ticket only while somebody can say that it still holds, and a stop goes all the same', async () => {
+    const away = [() => (pause = 'nobody can say'), () => (signIn = 'nobody can say')];
+    for (const none of away) {
+      [pause, signIn] = [
+        { now: false, changedAt: null },
+        { userId: ME, isOpen: true, since: BEGAN.toISOString() },
+      ];
+      none();
+      expect(await asks(stop)).toBe('unanswered');
+      expect(await asks(goes({ to: KEEPER, data: '0x57' }))).toBeNull();
+      tightens.mockRejectedValueOnce(new Error('no answer'));
+      expect(await asks(goes({ to: KEEPER, data: '0x57' }))).toBe('unanswered');
+      // With the passkey itself there is no ticket to ask about.
+      expect(await asks(stop, null)).toBeNull();
+    }
   });
   // Catches: protected money that pays a stranger while its person stopped payments.
   it('is asked about payments as well, after its own rule and only when that lets it go', async () => {
