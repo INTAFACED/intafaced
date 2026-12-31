@@ -348,7 +348,7 @@ function stand(
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_getTransactionCount')
       return `0x${(chain.nonce + (params[1] === 'pending' ? (chain.waiting ?? 0) : 0)).toString(16)}`;
-    if (method === 'eth_getBlockByNumber' && params[0] !== 'latest' && Number(params[0]) > knows()) return null;
+    if (method === 'eth_getBlockByNumber' && params[0] !== 'latest' && Number(params[0]) > Math.min(knows(), Number(newest()))) return null;
     if (method === 'eth_getBlockByNumber') return blockOf(params[0] === 'latest' ? Number(newest()) : Number(params[0]));
     if (method === 'eth_getTransactionReceipt')
       return chain.waiting || chain.lost ? null : { status: '0x1', transactionHash: params[0], blockNumber: newest(), logs: [] };
@@ -2143,8 +2143,9 @@ describe('a transaction that goes in while it is looked for', () => {
   // Catches: a card that never goes away, because a used number alone is taken for the order.
   it('hears that nothing was ordered once another one has its number for good', async () => {
     for (const at of [1, 2]) {
-      const { said, s } = await story(desk.contracts.accounts, at, { away: true, fate: 'another one takes its number' });
-      expect(said).toMatchObject({ refused: 'next.put_away' });
+      const { said, r, s, after } = await story(desk.contracts.accounts, at, { away: true, fate: 'another one takes its number' });
+      // Right between two readings nobody can tell yet, and then the next press does.
+      expect('refused' in said ? said : await after.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.put_away' });
       expect(known(s.goings.read())).toEqual([]);
     }
   });
@@ -3226,7 +3227,7 @@ describe(`${SEEDS.length} random rounds, the last from seed ${SEEDS.at(-ROUNDS)}
       const user = box<string | null>('sam'),
         off = watchPayLinks(user),
         ask = r.next() < 0.3 ? swap() : weekly,
-        leaves = r.whole(1, 45),
+        leaves = r.whole(1, 80),
         chain = { nonce: 5, there: new Set<string>(), gas: 10n ** 18n, waiting: 0, block: 100 },
         after: string[] = [];
       let [moment, placedAt] = [0, null as number | null];

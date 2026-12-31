@@ -582,11 +582,27 @@ describe('one confirmation puts money in once', () => {
     expect(told(list([]), list([arrival('0xother')]))).toMatchObject({ state: 'moving', late: true });
   });
 
+  // Catches: "no answer" for an hour, or "it is in your wallet", about a payment that stands in a block for everybody to see.
+  it.each([
+    ['the same one', false, { is: 'left', why: null }],
+    ['another one of theirs', true, { is: 'over', ended: 'replaced', why: expect.stringContaining('went in instead of it') }],
+  ] as const)('looks up what has the number of a lost one, in a wallet that they brought: %s', async (_what, isOther, then) => {
+    const w = world({ wallet: '200' });
+    w.state.ours = false;
+    w.state.wallet_ = 'lost after';
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, into()));
+    if (isOther) Object.assign(w.chain.sent[0]!, { units: 1n, data: `${w.chain.sent[0]!.data}00` });
+    await tab.look();
+    expect(w.kept()).toMatchObject([then]);
+    if (isOther) expect(rowOf(w.kept()[0]!, {}, Date.now()).move.now).toMatchObject({ where: 'not known' });
+  });
+
   it('holds a second one back until the first is found, or the network knows of none after ten minutes', async () => {
     const w = world({ wallet: '200' });
     // One that they brought: only what the network shows can tell.
     w.state.ours = false;
-    w.state.wallet_ = 'lost after';
+    Object.assign(w.state, { wallet_: 'lost after', keepsBlocks: false });
     const tab = w.tab();
     expect(await tab.send(await reviewed(tab, into()))).toMatchObject({ result: 'unanswered' });
     const again = w.tab();

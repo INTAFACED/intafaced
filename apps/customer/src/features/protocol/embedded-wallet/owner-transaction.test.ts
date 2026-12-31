@@ -124,6 +124,14 @@ function person() {
   };
 }
 const MINUTE = 60_000;
+/** The number that the next one takes, whether anything can go in beside that one, and whether anything can beside an order that is only signed. */
+const leavesAs = async (page: {
+  next(chainId: number): Promise<number | null>;
+  waits(chainId: number, taking: number | null): Promise<boolean | null>;
+}) => {
+  const next = await page.next(CHAIN);
+  return [next, await page.waits(CHAIN, next), await page.waits(CHAIN, null)];
+};
 const LOST = { ok: false, failure: 'down' };
 /** It was sent, so nobody says that nothing was, and it is over. */
 const NEVER_COMES = { ok: false, failure: 'replaced', neverComes: true };
@@ -311,15 +319,15 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       p.chain.at.price = 9n * 10n ** 9n;
       p.chain.mine();
       const pending = (page: typeof first) => page.read('eth_getTransactionCount', [p.wallet.address, 'pending'], CHAIN);
-      expect([await first.next(CHAIN), await first.waits(CHAIN)]).toEqual([1, true]);
+      expect(await leavesAs(first)).toEqual([1, true, true]);
       p.clock.now += 5 * MINUTE;
       // Catches: the number of one that this page called sent, given to the next one, which would push it out.
-      expect([await first.next(CHAIN), await first.waits(CHAIN)], 'what comes next stands behind it').toEqual([1, true]);
+      expect(await leavesAs(first), 'what comes next stands behind it').toEqual([1, true, true]);
       const page = await p.page();
       p.clock.now -= 1;
-      expect([await page.next(CHAIN), await page.waits(CHAIN)], 'nobody gets its number while it is waited for').toEqual([1, true]);
+      expect(await leavesAs(page), 'nobody gets its number while it is waited for').toEqual([1, true, true]);
       p.clock.now += 1;
-      expect([await page.next(CHAIN), await page.waits(CHAIN)], 'the next one takes its number').toEqual([0, false]);
+      expect(await leavesAs(page), 'the next one takes its number, and one that is only signed doesn’t').toEqual([0, false, true]);
       // Catches: "nothing waits" read out of a number that was given back.
       expect([await pending(first), await pending(page)], 'and whoever only looks reads what the network says').toEqual(['0x1', '0x1']);
       expect(await page.became(p.wants({ nonce: 0 })), 'it is still on its way').toMatchObject({
@@ -396,9 +404,9 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     // Catches: "nothing waits" about one that the network doesn't show, but that our service handed in.
     it('what our service handed in still waits, also when the network has forgotten it', async () => {
       const { p, page } = await doubt();
-      expect([await page.next(CHAIN), await page.waits(CHAIN)]).toEqual([0, true]);
+      expect(await leavesAs(page), 'whoever takes its number is asked once more when they send').toEqual([0, false, true]);
       p.clock.now += 5 * MINUTE;
-      expect([await page.next(CHAIN), await page.waits(CHAIN)], 'the next one takes its number').toEqual([0, false]);
+      expect(await leavesAs(page), 'the next one takes its number, and one that is only signed doesn’t').toEqual([0, false, true]);
     });
 
     // Catches: the same signature handed in for ever, and another one paid for that offers no more than the one that got nowhere.

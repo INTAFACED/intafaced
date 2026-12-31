@@ -137,7 +137,7 @@ describe('sending to somebody out of the wallet', () => {
     const w = world({ wallet: '80' });
     // One that they brought: only what the network shows can tell.
     w.state.ours = false;
-    Object.assign(w.state, { wallet_: 'lost after', lists: false });
+    Object.assign(w.state, { wallet_: 'lost after', lists: false, keepsBlocks: false });
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
     vi.setSystemTime(T0 + 30 * MINUTE);

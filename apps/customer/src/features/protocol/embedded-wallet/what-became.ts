@@ -53,7 +53,7 @@ export interface Asked {
   readonly soon?: boolean;
 }
 
-const waits = (hash: string | null, words: string | null = null): Fate => ({ is: 'waits', hash, words });
+const waits = (hash: string | null, words: string | null = null): Extract<Fate, { is: 'waits' }> => ({ is: 'waits', hash, words });
 const TAKEN = 'The network took a payment from your wallet at that moment, so it most likely went out.';
 
 const told = (at: Exclude<Landed, { is: 'unseen' }>, hash: string): Fate =>

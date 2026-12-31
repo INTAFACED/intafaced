@@ -93,8 +93,3 @@ export function checkDeposit(input: {
     return { ok: false, stop: { kind: 'gas_short', fee: input.fee, balance: input.funds.gas.amount } };
   return { ok: true, units };
 }
-
-export async function readNonce(read: ChainRead, owner: string): Promise<number | null> {
-  const n = word(await read('eth_getTransactionCount', [owner, 'pending']).catch(() => null));
-  return n === null || n > BigInt(Number.MAX_SAFE_INTEGER) ? null : Number(n);
-}
