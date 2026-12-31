@@ -1,17 +1,2 @@
-print(await t.long('BTC', 1000, {stop:55000}));
 await page.goto(page.url().replace(/(https:\/\/[^/]+).*/, '$1/')); await page.waitForTimeout(2500);
-const names=[['Ethereum','0.01'],['Bitcoin Cash','0.01234'],['Ethereum Classic','1,234.5'],['Artificial Superintelligence Alliance','1,234.5']];
-const out=[];
-for (const [w,h] of [[1024,768],[1280,800],[1366,768],[1401,900],[1440,900],[1561,900],[1600,900],[1700,980],[1710,980],[1801,1000],[1920,1080],[2560,1440],[2599,900],[2600,900],[2720,900],[2800,1400],[3000,1440],[5120,1440]]) {
-  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(400);
-  let line='';
-  for (const [a,b] of names) {
-    await page.evaluate(([a,b])=>{const n=document.querySelector('.home .own .coins .have .name'); n.querySelector('.fits>span').firstChild.data=a; n.querySelector('small').textContent=b;},[a,b]);
-    await page.waitForTimeout(120);
-    line+=await page.evaluate(()=>{const n=document.querySelector('.home .own .coins .have .name'), f=n.querySelector('.fits'), s=[...f.children].at(-1); const nb=n.getBoundingClientRect(), sb=s.getBoundingClientRect(), fb=f.getBoundingClientRect(), am=n.querySelector('small').getBoundingClientRect();
-     return ` | ${s.textContent.slice(0,16)} ${sb.right>fb.right+.6||am.right>nb.right+.6?'CUT':'ok'}(${Math.round(nb.width-am.right+nb.left)} left)`});
-  }
-  out.push(await page.evaluate(()=>{const r=document.querySelector('.home .own .coins .have'); return `${innerWidth} own=${r.closest('.own').clientWidth} `+[...r.children].slice(1).map(c=>(c.className?.baseVal??c.className).toString().replace(/ (up|down|small|row)/g,'')+':'+Math.round(c.getBoundingClientRect().width)).join(' ')
-   + ' offers:'+[...document.querySelectorAll('.offer .have .name')].filter(n=>n.scrollWidth>n.clientWidth).length+'/'+document.querySelectorAll('.offer .have').length+' dollars:'+[...document.querySelectorAll('.coins .have .name')].filter(n=>n.scrollWidth>n.clientWidth).length})+line);
-}
-print(out.join('\n'));
+for (const [w,h] of [[1024,768],[1440,900],[1561,900],[1710,980],[2720,900]]) { await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(900); await t.snap('fix-'+w); }
