@@ -95,6 +95,8 @@ const itIsTheirs = (tx: Db, { userId, wallet }: Whose) => tx`
 const waiting = (app: App, rows: readonly PromiseRow[], { gone }: Look): Kept[] =>
   rows.filter((row) => !gone.has(nameOf(row))).map((row) => ({ ...keptOf(row, app.network.chainId), end: null, fact: null }));
 
+/** So often a wallet is looked at again before somebody hears a no that more money would change. */
+const LOOKS = 2;
 const ANSWER_LASTS_MS = 3_000;
 /** Whether they have frozen everything, by whoever alone knows it, and since when we know. Without an answer nothing new leaves. */
 async function frozenNow(app: App, userId: string): Promise<{ frozen: boolean; asked: number }> {
@@ -123,7 +125,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
   const underKeys = (db: Db) => db<PromiseRow[]>`SELECT * FROM promises WHERE room = ${room} AND key IN ${db(keys)}`;
   const kept = (rows: readonly PromiseRow[]) => rows.map((row) => keptOf(row, network.chainId));
 
-  for (let left = 2; ; left--) {
+  for (let left = LOOKS; ; left--) {
     const seen = await look(
       app,
       wallet,
@@ -179,8 +181,11 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
         return { no: code, ward };
       };
       if ('no' in said) {
-        // Something that was promised a moment ago may have moved by that block already, and then it has counted twice. So this no is said after another look.
-        const sure = said.no !== 'money.not_enough' || left === 0 || open.every((row) => seen.looked.has(nameOf(row)));
+        // Something that was promised a moment ago may have moved by that block already, and then it has counted twice. It also has when a node answers in
+        // the middle of a new block, the balance from after a payment and its number from before it. So this no is said after another look, if anything
+        // is still on its way.
+        const sameTwice = open.every((row) => seen.gone.has(nameOf(row)) || (left < LOOKS && seen.looked.has(nameOf(row))));
+        const sure = said.no !== 'money.not_enough' || left === 0 || sameTwice;
         return sure ? refuse(said.no) : null;
       }
       // Whoever waited here for long may have frozen everything in the meantime.
