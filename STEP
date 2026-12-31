@@ -1,0 +1,27 @@
+const {begin}=await import(process.cwd()+'/tooling/life/parts.mjs');
+const {start,sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
+if(t.w)throw Error('World already exists');
+const w=t.w=await begin(t,kit);
+w.life=await start(w.me);
+const plan=page.locator('.pd-plan:visible').first();
+t.publicText=s=>s?.replace(/0x[0-9a-f]+/ig,'address').replace(/@?trader_\w+/ig,'friend');
+t.books=async (label)=>{
+ const s=await sum(w.me,w.life);
+ print('BALANCE '+label,line(s),String(s.off));
+};
+t.sayPlan=async()=>print('PAYDAY',t.publicText(await plan.innerText({timeout:8000})).slice(0,850));
+t.openPlan=async()=>{
+ await page.goto('/money');await page.waitForTimeout(3500);
+ const button=page.locator('.pd-start:visible').first();await button.click({timeout:10000});await plan.waitFor({timeout:13500});await page.waitForTimeout(1000);
+};
+const summary=await w.me.read('payYourself.summary');print('RESULT weekly',summary.weekly,'clock',new Date().toISOString());await t.books('opening');
+await page.goto('/money');await page.waitForTimeout(4200);await t.snap('10-before');
+print('MONEY',t.publicText(await page.locator('body').innerText()).split('\n').filter(l=>/Spending|spend|trading|wallet|set aside|Kept back|\$[\d,.]+/.test(l)).slice(0,26));
+await page.locator('.pd-start:visible').first().click({timeout:8500});await plan.waitFor({timeout:10000});await t.sayPlan();await t.snap('11-new');
+await plan.getByText('Choose my Friday',{exact:true}).click();await plan.getByRole('button',{name:'Fixed amount',exact:true}).click();
+await plan.getByLabel('Dollars to receive').fill('950');await page.waitForTimeout(750);await t.snap('12-friday');
+await plan.getByText('Set my Friday',{exact:true}).click();await page.waitForTimeout(560);await t.snap('13-confirm');
+if(!(await plan.locator('.pd-check').innerText()).includes('$950'))throw Error('Unexpected rule');
+const first=Date.now();await plan.getByRole('button',{name:'Confirm',exact:true}).click();
+await plan.getByText('Change my Friday',{exact:true}).waitFor({timeout:19000});print('TIME saved rule',(Date.now()-first)/1000);
+await t.snap('14-saved');await t.sayPlan();await t.books('after Friday setup');
