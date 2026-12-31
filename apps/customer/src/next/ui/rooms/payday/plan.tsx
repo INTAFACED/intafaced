@@ -1,10 +1,10 @@
 import { useRef, useState, type JSX } from 'react';
-import { cmp, isDec } from '../../../base/dec.ts';
+import { cmp, isDec, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Live } from '../../../plug.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
-import { paydayLimit } from '../../../base/payday-bills.ts';
+import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { usePlug } from '../../columns/kit.tsx';
 import { Money } from './report.tsx';
@@ -53,7 +53,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       return;
     }
     review(null);
-    tell('Saved. Checking the test bank for the latest amounts.');
+    tell('Saved. Checking the bank for the latest amounts.');
     if (change.kind === 'bill' && change.action === 'reserve') {
       label('');
       setAmount('');
@@ -234,9 +234,11 @@ function Ready({
 }): JSX.Element {
   const plug = usePlug();
   const trading = useLive(spend.trading);
-  const usable =
-    trading.is === 'known' && trading.value?.to === 'spending' && trading.value.most !== null && cmp(amount, trading.value.most) <= 0;
+  const current = payable(amount, trading);
   const [review, show] = useState<MoneyReviewed | null>(null);
+  // A rising limit cannot enlarge a review. A falling one must be reviewed again.
+  const selected = review?.preview.amount ?? current;
+  const usable = current !== null && selected !== null && cmp(selected, current) <= 0;
   const [words, tell] = useState('');
   const [busy, wait] = useState(false);
   const [sent, done] = useState(false);
@@ -246,13 +248,20 @@ function Ready({
     active.current = true;
     wait(true);
     try {
-      if (!usable || !spend.mayLeave(amount)) {
+      if (!usable || selected === null || !spend.mayLeave(selected)) {
         show(null);
         tell('This much can’t safely leave trading right now. Check your open trades.');
         return;
       }
       if (!review) {
-        const r = await plug.money!.review({ do: 'move', from: 'trading', to: 'spending', asset: 'USDC', amount, payday: moveKey });
+        const r = await plug.money!.review({
+          do: 'move',
+          from: 'trading',
+          to: 'spending',
+          asset: 'USDC',
+          amount: selected,
+          payday: moveKey,
+        });
         if ('refused' in r) {
           tell(r.words);
           return;
@@ -282,9 +291,26 @@ function Ready({
       <p>
         This week · <Money n={amount} /> including fees
       </p>
+      {usable && selected !== null && cmp(selected, amount) < 0 && !sent ? (
+        <p>
+          Review <Money n={selected} /> now. The other <Money n={sub(amount, selected)} /> stays in trading. This closes the week.
+        </p>
+      ) : null}
+      {review && review.preview.fee !== null ? (
+        <p>
+          Fee included · <Money n={review.preview.fee} />
+        </p>
+      ) : null}
       <p role="status">{shown}</p>
       {!usable && !sent ? (
-        <p>{(trading.is === 'known' && trading.value?.words) || 'Waiting until the full amount can safely reach Spending.'}</p>
+        <>
+          <p>{(trading.is === 'known' && trading.value?.words) || 'Check what can safely leave trading now.'}</p>
+          {review ? (
+            <button type="button" onClick={() => show(null)}>
+              Check again
+            </button>
+          ) : null}
+        </>
       ) : null}
       {!sent && usable ? (
         <div className="pd-grid">
