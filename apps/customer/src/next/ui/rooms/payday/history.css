@@ -464,6 +464,11 @@ dialog.pd-sheet {
     gap: 0 10px;
   }
 }
+/* What is on its way, with its press on the same line where there is room. */
+dialog.pd-sheet .pd-way .pd-row {
+  grid-template-columns: 18px minmax(0, 1fr) auto auto;
+  align-items: center;
+}
 .pd-row.lit {
   & .pd-what p:first-of-type {
     color: var(--warn);
