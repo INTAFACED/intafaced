@@ -1,4 +1,7 @@
-await t.go('/money').catch(()=>{}); await page.goto('https://app.local-test.invalid/trade').catch(()=>{}); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:'Desk'}).first().click({timeout:5000}).catch(()=>{}); await page.waitForTimeout(3000);
-await t.snap('s1');
-return (await kit.pressable(page)).slice(0,300);
+const boxes = await page.getByRole('checkbox').all();
+await page.mouse.click(1280,133); await page.keyboard.type('1000');
+await page.waitForTimeout(500);
+await page.getByText('Spread over time').first().click({timeout:5000}); await page.waitForTimeout(2000);
+await t.snap('s2');
+const txt = await page.locator('body').innerText(); const i = txt.indexOf('Spread over time');
+return txt.slice(i-200, i+900);
