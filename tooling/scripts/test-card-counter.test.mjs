@@ -23,7 +23,8 @@ test('only the named practice services in the beta checkout can use its separate
   const { root, state, checkout: repo } = paths;
   for (const dir of [repo, state]) fs.mkdirSync(dir, { recursive: true });
   const file = path.join(root, 'test-card-counter');
-  assert.equal(stackSettings(paths).LOCAL_STACK_BETA_CARD_COUNTER, 'off');
+  assert.equal(counterSwitch(root), 'off');
+  assert.equal(stackSettings(paths).LOCAL_STACK_BETA_CARD_COUNTER, undefined);
   fs.writeFileSync(file, 'on', { mode: 0o600 });
   assert.equal(counterSwitch(root), 'off');
   fs.writeFileSync(file, COUNTER + '\n');

@@ -169,11 +169,12 @@ function walkerEmail(raw) {
 }
 
 export function stackSettings(paths, ceiling = BETA_PAID_SIGNATURES_PER_MONTH) {
+  const counter = counterSwitch(paths.root);
   const settings = {
     ...betaStackSettings(ceiling),
     ...partSettings('on'),
     LOCAL_STACK_USER_VENUE: betaUserVenue(paths),
-    LOCAL_STACK_BETA_CARD_COUNTER: counterSwitch(paths.root),
+    ...(counter === 'off' ? {} : { LOCAL_STACK_BETA_CARD_COUNTER: counter }),
     ...(PARTNER_DESK && leadersPartOn(paths) ? { LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${PARTNER_DESK.port}` } : {}),
   };
   const email = ownerWalkEmail(paths);
