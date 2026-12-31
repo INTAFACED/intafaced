@@ -1,2 +1,8 @@
-let out; try { await t4.page.reload(); await t4.page.waitForTimeout(6000); await t4.page.getByRole('button',{name:'Close this page'}).click().catch(()=>{}); await t4.page.waitForTimeout(1500); out = JSON.stringify(await t4.out(500)).slice(0,500); } catch(e) { out = String(e.message).slice(0,900) }
-return { out };
+const p = p4;
+await p.waitForTimeout(30000);
+await p.reload(); await p.waitForTimeout(10000);
+const acct = p.getByRole('dialog',{name:'Your account'});
+if (!(await acct.count())) { await p.getByRole('button',{name:/^Your account/}).first().click(); await p.waitForTimeout(4000); }
+await p.getByRole('dialog',{name:'Your account'}).getByRole('button',{name:/^(Protect your money|Protected money|Your protected money)/}).first().click(); await p.waitForTimeout(12000);
+const s = p.getByRole('dialog').last();
+return { txt:(await s.innerText()).slice(0,1500), press:(await kit.pressable(p)).slice(0,1000) };
