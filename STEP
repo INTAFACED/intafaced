@@ -1,10 +1,4 @@
 const p = await home('phone');
-if (!(await p.page.getByText('Tell me at a price').count())) print('no title yet');
-const btn = p.page.getByRole('button', { name: 'Indicator, funding, more' });
-if (!(await btn.count())) await p.page.getByRole('button', { name: /^(Alert|Tell me at a price)$/ }).last().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 300)));
-await p.page.waitForTimeout(1500);
-await p.snap('phone-price');
-await btn.last().click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 300)));
-await p.page.waitForTimeout(2000);
-await p.snap('phone-more');
-return p.page.evaluate(() => document.querySelector('.cond')?.innerText.slice(-300) ?? 'none');
+const b = await p.page.evaluate(() => [location.pathname, ...[...document.querySelectorAll('button')].filter((x) => x.checkVisibility?.()).map((b) => (b.getAttribute('aria-label') || b.innerText || '').replace(/\n/g, ' ').slice(0, 30)).filter(Boolean)]);
+await p.snap('phone-now');
+return b.slice(0, 60);
