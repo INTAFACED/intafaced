@@ -1,2 +1,2 @@
 globalThis.P = print;
-const h = HEIR.page; await h.waitForTimeout(3000); print('STILL', (await fs(HEIR, 200))); await h.getByRole('button',{name:'I help them'}).last().click(); await h.waitForTimeout(6000); print('HEIR', await fs(HEIR, 1500)); print((await h.locator('button:visible').allInnerTexts()).slice(-5)); await HEIR.snap('4-heir');
+const h = HEIR.page; const box_ = h.locator('.k-set, [role=dialog]').last(); await box_.locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'I help them'}).last().click(); await h.waitForTimeout(7000); print('HEIR', await fs(HEIR, 1500)); print((await h.locator('button:visible').allInnerTexts()).slice(-5)); await HEIR.snap('4-heir');
