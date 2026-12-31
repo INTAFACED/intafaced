@@ -1,7 +1,12 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await t.go('/home');
-const d = await t.ask('what did I really make');
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const a = await t.long('BTC', 1000, {stop: 48000});
-const b = await t.long('ETH', 500, {stop: 1550});
-return {d, a, b};
+const list = ["breakeven", "close half", "stop loss 49000", "take 25% at 60000, 25% at 62000 and 30% at 65000 on btc", "take 25% at 60000, 25% at 62000 and 30% at 65000 on btc stop 48500", "take half at 60000 and the rest at 65000", "targets 60k and 65k on btc", "take 60% at 60000 and 60% at 65000 on btc", "double my position", "double my position on btc", "double my short", "add $500 to my eth long", "cut my btc in half", "change leverage to 5x on eth", "switch to isolated", "scale in to btc between 58000 and 60000", "add 20 margin to my eth long", "add $300 to my btc short", "how do I close my trade", "how do I get out", "how to close my position", "close my account", "trail my eth stop by 2%", "trailing stop $3 on sol", "trail my btc stop by $500", "lock in my profit", "what's my pnl today", "move my stop to 49000", "is the market up today"];
+await page.keyboard.press('Escape'); await t.go('/home');
+const out = [];
+for (const s of list) {
+  try {
+    let a = await t.ask(s);
+    a = String(a).replace(/\s+/g,' ');
+    out.push(`» ${s}\n  ${a.slice(0,600)}`);
+  } catch (e) { out.push(`» ${s}\n  ERR ${String(e.message).replace(/\s+/g,' ').slice(0,300)}`); }
+  await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+}
+return out.join('\n');
