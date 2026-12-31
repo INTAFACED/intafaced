@@ -1,9 +1,13 @@
-await t.snap('gp-full');
-const main = await page.locator('.gr').first().innerText();
-const month = await page.locator('.gr-month').count();
-const bars = await page.locator('.gr-month i').count();
-const lit = await page.locator('.gr-month i:not(.none)').count();
-let hover = null;
-if (month) { const i = page.locator('.gr-month i:not(.none)').first(); await i.hover(); await page.waitForTimeout(500); hover = await page.locator('.gr-month p').innerText(); await t.snap('gp-hover'); }
-const b = await globalThis.m.locator('body').innerText();
-return 'MAIN ' + main.slice(0,700) + '\nmonth ' + month + ' bars ' + bars + ' lit ' + lit + ' hover ' + hover + '\nMEMBER ' + b.slice(b.indexOf('Network fee'), b.indexOf('What happens'));
+const before = await page.locator('.gr-list.last .gr-row:not(.gr-way)').count();
+await page.locator('.gr-ideas').getByText('One hour with me 120').click();
+await page.waitForTimeout(1500);
+const val = await page.locator('.gr-sell input').inputValue();
+const focused = await page.evaluate(() => document.activeElement?.tagName);
+await t.snap('gp-idea');
+const mid = await page.locator('.gr-main').innerText();
+await page.locator('.gr-sell input').fill('');
+await page.locator('.gr-list').getByRole('button', { name: /Morning calls/ }).click();
+await page.waitForTimeout(3000);
+const offer = await page.locator('.gr').first().innerText();
+await page.getByRole('button', { name: /Open the group|Open Discord|the chat|See the group/i }).first().click().catch(e=>console.log('nochat'));
+return { before, val, focused, mid: mid.slice(-400), offer: offer.slice(0,900), btns: JSON.stringify(await kit.pressable(page)).slice(-600) };
