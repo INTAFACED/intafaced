@@ -1,10 +1,9 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
-const FRIEND = '0x' + 'ab'.repeat(19) + '01';
 const text = async (n) => (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-n);
-print('FORM ' + (await text(700)));
-for (const much of ['300', '60']) {
-  await q.getByPlaceholder('0', { exact: true }).filter({ visible: true }).last().fill(much); await kit.wait(3000);
-  const go = vis(q.locator('button.m-go')); print('GO ' + (await go.innerText())); await go.click(); await kit.wait(6000);
-  print(`${much}: ` + (await text(900))); await t.snap(`trade-${much}-laptop`);
-  if (much === '300') { await vis(q.getByRole('button', { name: 'Back' })).click(); await kit.wait(1200); }
-}
+await q.locator('input[data-main]').filter({ visible: true }).last().fill('ab01'); await kit.wait(500);
+const box = q.locator('input[type=checkbox]').last(); if (await box.count()) await box.check({ force: true }).catch(() => undefined);
+const h = vis(q.getByRole('button', { name: /Hold to send/ })); const b = await h.boundingBox();
+await q.mouse.move(b.x + 40, b.y + 12); await q.mouse.down(); await kit.wait(3500); await q.mouse.up(); await kit.wait(25000);
+print('SENT ' + (await text(1300))); await t.snap('trade-sent-laptop');
+await t.go('/'); await vis(q.getByText('Everything you can do')).click(); await kit.wait(2500); await vis(q.getByText('What can leave')).click(); await kit.wait(4000);
+print('ROOM ' + (await q.evaluate(() => document.body.innerText.replace(/^[\s\S]*?Desk\n/, '').replace(/\n+/g, ' | ').slice(0, 260))));
