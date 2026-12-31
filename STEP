@@ -1,9 +1,0 @@
-const {sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
-const {transferBank}=await import(process.cwd()+'/tooling/life/world.mjs');
-const orders=await t.w.me.read('bankPay.orders'),journal=(await transferBank()).transfers;
-const s=await sum(t.w.me,t.w.life);print(line(s));
-for(const o of orders) {
- const entries=s.book.filter(m=>m.key?.includes(o.id)).map(m=>[m.key.split(':').at(-1),m.amount]);
- print('ledger',o.billLabel,o.stage,entries,'outside',journal.filter(x=>x.ref===o.id).map(x=>[x.debit,x.state]));
-}
-if(orders.length!==2||journal.length!==1||s.off!==0n||s.parts['Spending, free']!==88660000n||s.parts['Spending, set aside']!==0n||s.parts['paid by the bank']!==12340000n)throw Error('Books differ');
