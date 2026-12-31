@@ -21,7 +21,7 @@ const signedIn: Context = {
   requestId: 'fee',
 };
 const log: string[] = [];
-const used = vi.fn(async (_: string): Promise<void> => undefined);
+const used = vi.fn<(userId: string) => Promise<void>>();
 const { use } = NO_PROTECTED_ACCOUNTS;
 const caller = createProtectedAccountRouter({
   ...NO_PROTECTED_ACCOUNTS,
