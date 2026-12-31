@@ -514,7 +514,7 @@ const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.te
 /** It sends them to where the order stands, or to press the same once more. */
 const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered/i;
+const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was sent/i;
 /** These send nobody to order again: they say where to look first. */
@@ -589,7 +589,13 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const run = page.run;
       const press = owns.get(id);
       if (!run || !press) return;
-      const other = sent.find((one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press);
+      // One that comes after a number which nobody has any more waits for good, and no network counts it.
+      const numbers = new Set([...chain.waiting.values()].map(nonceOf));
+      const isCounted = (n: number): boolean =>
+        n < chain.usedBelow(0) || (numbers.has(n) && (n === chain.usedBelow(0) || isCounted(n - 1)));
+      const other = sent.find(
+        (one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press && isCounted(one.nonce),
+      );
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
     /** `data`: what the transaction does. */
