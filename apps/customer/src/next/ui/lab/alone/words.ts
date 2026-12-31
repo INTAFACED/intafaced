@@ -148,22 +148,25 @@ export function dayOver(rules: Rules | null, runs: readonly AloneRun[] | null, n
   return runs?.some((one) => one.ownLimit && one.ended !== null && one.ended >= until - DAY_MS) ? until : null;
 }
 const amountIn = (typed: string): Dec | null => (isDec(typed) && cmp(typed, '0') > 0 ? plain(typed) : null);
+/** What they have, where that is less than an idea gets. Null: it is enough, or nobody can say. */
+export function shortOf(money: Dec, room: Pick<Room, 'leaves' | 'held' | 'lies'>): string | null {
+  if (room.leaves === null) return null;
+  const there = liesNext(money, room.lies) ?? '0',
+    more = sub(money, there);
+  if (cmp(more, LEAST_MOVE) < 0 || cmp(more, room.leaves) <= 0) return null;
+  // `more` goes up to the next cent, so that it never reads as something they have.
+  return cmp(there, '0.01') < 0
+    ? haveWords(room)
+    : `${exact(round(there, 2, 'floor'), false)} is in its account from an earlier idea, so ${exact(round(more, 2, 'ceil'), false)} more has to go in. ${room.held ?? `You have ${cut(room.leaves)} free.`}`;
+}
 /** What stands wrong in a field, said beside it. An empty one is no fault: it only isn't filled in yet. */
 export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<Field, string>> {
   const is = Object.fromEntries((Object.keys(form.typed) as Field[]).map((k) => [k, amountIn(form.typed[k])])) as Record<Field, Dec | null>,
     { money, each, day, total } = is,
     wrong: Partial<Record<Field, string>> = {};
   for (const k of Object.keys(is) as Field[]) if (form.typed[k].trim() && is[k] === null) wrong[k] = 'An amount in dollars, above zero.';
-  if (money && room.leaves !== null) {
-    const there = liesNext(money, room.lies) ?? '0',
-      more = sub(money, there);
-    if (cmp(more, LEAST_MOVE) >= 0 && cmp(more, room.leaves) > 0)
-      // `more` goes up to the next cent, so that it never reads as something they have.
-      wrong.money =
-        cmp(there, '0.01') < 0
-          ? haveWords(room)
-          : `${exact(round(there, 2, 'floor'), false)} is in its account from an earlier idea, so ${exact(round(more, 2, 'ceil'), false)} more has to go in. ${room.held ?? `You have ${cut(room.leaves)} free.`}`;
-  }
+  const short = money && shortOf(money, room);
+  if (short) wrong.money = short;
   if (each) {
     if (room.mostEach !== null && cmp(each, room.mostEach) > 0) wrong.each = `One trade can be ${exact(room.mostEach, false)} at most.`;
     // The size is rounded down to what the exchange counts in, so a trade of exactly its smallest order can fall under it.
