@@ -298,12 +298,16 @@
 .pd-sheet .pd-answer .pd-verdict h3 {
   margin-bottom: 8px;
 }
-.pd-answer > .pd-pic {
+.pd-answer > .pd-step {
   order: 1;
+  margin: 2px 0 6px;
+}
+.pd-answer > .pd-pic {
+  order: 2;
   margin: 0;
 }
 .pd-answer .pd-verdict p {
-  order: 2;
+  order: 3;
 }
 .pd-inline .pd-sheet {
   backdrop-filter: none;

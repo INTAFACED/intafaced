@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { endAccess } from '../auth/end-access.js';
 import type { PayloadOf } from '@intafaced/events';
 import { createPublicKey, verify } from 'node:crypto';
@@ -13,6 +14,7 @@ import {
   type AssistantReview,
   type AssistantResult,
 } from '@intafaced/contracts/identity-assistant-procedures';
+import { normalized, fits } from './assistant-terms.js';
 import { guidance } from './assistant-progress.js';
 import { securityLockHolds } from '../auth/security-lock.js';
 
@@ -38,6 +40,7 @@ type Row = {
   ends_at: Date;
   ended_at: Date | null;
   control_version: string;
+  owner_checks: unknown;
   proposals: unknown;
   last_stamp: string;
   reviewed_test: string | null;
@@ -48,7 +51,7 @@ type Row = {
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
-  return assistantJob.parse({
+  const job = assistantJob.parse({
     id: row.id,
     pairing: row.pairing,
     until: row.ends_at.toISOString(),
@@ -60,6 +63,13 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
+  const seen = job.stopped?.exposure;
+  if (seen?.state === 'closing' && now - Date.parse(seen.at) > 30000) seen.state = 'unknown';
+  return { ...job, proposals: job.proposals.map(normalized) };
+}
+function ownerView(row: Row, version: string | null, now: number): AssistantJob {
+  const job = view(row, version, now);
+  return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 async function owner(tx: TransactionSql, userId: string) {
   const [user] = await tx<
@@ -79,17 +89,22 @@ async function clock(tx: TransactionSql) {
 export function propose(job: AssistantJob, call: AssistantCall, now: number): AssistantReply {
   if (job.state !== 'open' || call.tool === 'hello') return unavailable;
   if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
-  const old = job.proposals.find((p) => p.tool === call.tool);
-  if (old) return JSON.stringify(old) === JSON.stringify(call) ? { ok: true, job } : { ok: false, reason: 'changed' };
+  if (call.tool !== 'test' && call.tool !== 'prepare_run' && call.tool !== 'prepare_payment') return invalid;
+  const proposal = normalized(call);
+  const old = job.proposals.find((p) => p.tool === proposal.tool);
+  if (old) return JSON.stringify(normalized(old)) === JSON.stringify(proposal) ? { ok: true, job } : { ok: false, reason: 'changed' };
   if (call.tool === 'test') {
     const minute = call.interval === '1m';
-    if (call.fast >= call.slow || minute !== (call.days === 2) || minute !== (call.rule === 'sma_above_hold')) return invalid;
+    if (!fits(call) || call.fast >= call.slow || minute !== (call.days === 2) || minute !== (call.rule === 'sma_above_hold'))
+      return invalid;
   }
   if (call.tool === 'prepare_run') {
-    if (!job.proposals.some((p) => p.tool === 'test')) return { ok: false, reason: 'wrong_order' };
+    const idea = job.proposals.find((p) => p.tool === 'test');
+    if (!idea) return { ok: false, reason: 'wrong_order' };
+    if (!fits(idea, call)) return invalid;
     if (Date.parse(call.until) <= now || Date.parse(call.until) > Date.parse(job.until)) return { ok: false, reason: 'expired' };
   }
-  return { ok: true, job: assistantJob.parse({ ...job, proposals: [...job.proposals, call] }) };
+  return { ok: true, job: assistantJob.parse({ ...job, proposals: [...job.proposals, proposal] }) };
 }
 
 async function waiting(tx: TransactionSql, userId: string, version: string | null) {
@@ -105,11 +120,22 @@ export class AssistantJobs {
     private readonly enabled: boolean,
     private readonly canStart = false,
   ) {}
-  async stopped({ userId, runId, reason, endedAt, exposure }: PayloadOf<'strategyRunEnded'>): Promise<void> {
+  async stopped({
+    userId,
+    runId,
+    reason,
+    endedAt,
+    exposure,
+  }: PayloadOf<'strategyRunEnded'> | PayloadOf<'assistantRunObserved'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
+      AND reviewed_test IS NOT NULL AND ended_at IS NULL AND ends_at>clock_timestamp()
+      AND (run_stopped IS NULL OR (
+        run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
+        AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'
+        AND coalesce((run_stopped#>>'{exposure,at}')::timestamptz,'-infinity') < ${exposure?.at ?? null}::timestamptz
+      ))`;
   }
   /** Trading needs only the identifiers, never proposals or their contents. A stop works even if pairing is disabled. */
   async connections(userId: string, stop: boolean): Promise<string[]> {
@@ -132,7 +158,7 @@ export class AssistantJobs {
         enabled: true,
         invite: await waiting(tx, userId, version),
         canStart: this.canStart,
-        jobs: jobs.map((row) => view(row, version, now)),
+        jobs: jobs.map((row) => ownerView(row, version, now)),
       };
     });
   }
@@ -144,28 +170,35 @@ export class AssistantJobs {
       const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${id}`;
       if (!row || !version) return null;
       const now = await clock(tx);
-      const job = view(row, version, now);
+      const job = ownerView(row, version, now);
       const idea = job.proposals.find((p) => p.tool === 'test');
       const limits = job.proposals.find((p) => p.tool === 'prepare_run');
-      if (job.stopped || !job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
-      return { testId: job.reviewedTest, idea, limits };
+      if (job.stopped || !job.reviewedTest || !idea || !limits || !fits(idea, limits) || Date.parse(limits.until) <= now) return null;
+      if (!job.checked || job.checked[0]?.testId !== job.reviewedTest) return null;
+      if (job.results?.some((shared, i) => shared.testId !== job.checked?.[i]?.testId)) return null;
+      return { testId: job.reviewedTest, idea, limits, checks: job.checked };
     });
   }
   async decide(
     userId: string,
     input: AssistantDecision,
-    read?: (idea: AssistantReview['idea']) => Promise<AssistantResult | null>,
+    read?: (idea: AssistantReview['idea']) => Promise<AssistantResult | AssistantResult[] | null>,
   ): Promise<AssistantReply> {
     if (!this.enabled && input.action === 'pair') return unavailable;
     // Read as the person, outside the lock. Check the same job again after the network round trip.
     let result: AssistantResult | null = null;
-    if (input.action === 'share_test' || input.action === 'review_run') {
+    let checks: AssistantResult[] = [];
+    if (input.action === 'share_test' || input.action === 'check_run' || input.action === 'review_run') {
       if (!this.enabled || !read) return unavailable;
       const job = (await this.list(userId)).jobs.find((j) => j.id === input.id && j.state === 'open');
       const idea = job?.proposals.find((p) => p.tool === 'test');
       if (!idea) return unavailable;
-      result = await read(idea);
-      if (!result) return unavailable;
+      const answer = await read(idea);
+      if (!answer) return unavailable;
+      checks = Array.isArray(answer) ? answer : [answer];
+      result = checks[0] ?? null;
+      if (!result || checks.length > 2 || checks.some((c) => !c.realCosts || c.trades < 1 || c.verdict === 'broken')) return unavailable;
+      if (checks[1] && (checks[1].kind !== 'final' || result.to !== checks[1].from)) return unavailable;
       if (input.action === 'review_run') {
         if (result.kind !== 'try' || result.testId !== input.review.testId) return unavailable;
       } else if (result.testId !== input.testId) return unavailable;
@@ -193,12 +226,35 @@ export class AssistantJobs {
         await tx`UPDATE assistant_jobs SET test_progress=${input.stage} WHERE id=${job.id}`;
         return { ok: true, job: { ...job, testProgress: input.stage } };
       }
+      if (input.action === 'check_run') {
+        if (!version || !this.canStart || !result || result.kind !== 'try') return unavailable;
+        const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
+        if (!row) return unavailable;
+        const job = ownerView(row, version, await clock(tx));
+        if (job.state !== 'open' || job.stopped || !job.proposals.some((p) => p.tool === 'prepare_run')) return unavailable;
+        if (
+          job.results?.some((previous, i) => previous.testId !== checks[i]?.testId) ||
+          (job.checked?.[0]?.testId && job.checked[0].testId !== result.testId)
+        )
+          return { ok: false, reason: 'changed' };
+        if (!isDeepStrictEqual(job.checked, checks)) {
+          await tx`UPDATE assistant_jobs SET owner_checks=${tx.json(checks)},reviewed_test=NULL WHERE id=${job.id}`;
+        }
+        return {
+          ok: true,
+          job: { ...job, checked: checks, ...(!isDeepStrictEqual(job.checked, checks) ? { reviewedTest: undefined } : {}) },
+        };
+      }
       if (input.action === 'share_test') {
         if (!result || !version) return unavailable;
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
         if (!row) return unavailable;
         const job = view(row, version, await clock(tx));
         if (job.state !== 'open') return unavailable;
+        if (row.owner_checks) {
+          const seen = ownerView(row, version, await clock(tx)).checked?.find((c) => c.kind === result.kind);
+          if (seen && seen.testId !== result.testId) return { ok: false, reason: 'changed' };
+        }
         const results = job.results ?? [];
         const current = results.find((r) => r.kind === result.kind);
         if (current) return current.testId === result.testId ? { ok: true, job } : { ok: false, reason: 'changed' };
@@ -213,11 +269,17 @@ export class AssistantJobs {
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
         if (!row) return unavailable;
         const now = await clock(tx);
-        const job = view(row, version, now);
+        const job = ownerView(row, version, now);
         const { idea, limits, testId } = input.review;
-        if (job.stopped || job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
+        if (job.stopped || job.state !== 'open' || !fits(idea, limits) || Date.parse(limits.until) <= now) return unavailable;
         if (
-          (job.results?.[0] && job.results[0].testId !== testId) ||
+          !isDeepStrictEqual(job.checked, checks) ||
+          !isDeepStrictEqual(input.review.checks, checks) ||
+          !isDeepStrictEqual(
+            input.acknowledged ?? [],
+            checks.filter((c) => c.verdict !== 'nothing_against_it' || c.net.startsWith('-')).map((c) => c.testId),
+          ) ||
+          job.results?.some((old, i) => old.testId !== checks[i]?.testId) ||
           (job.reviewedTest && job.reviewedTest !== testId) ||
           ![idea, limits].every((slot) => job.proposals.some((old) => JSON.stringify(old) === JSON.stringify(slot)))
         )
