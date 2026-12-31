@@ -11,8 +11,8 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='d6746713'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const page=me.t.page; await page.getByRole('button',{name:'Get this card'}).click(); await kit.wait(4000); lap((await S.text(page.locator('body'))).slice(0,900)); await t.snap('card-mine');
-const cards=await me.read('cards.list'); lap(cards.length, cards[0]); globalThis.U={c:cards[0]?.id}; if(U.c&&!life.cards.includes(U.c)) life.cards.push(U.c);
+const page=me.t.page;
+const cards=await me.read('cards.list',{limit:50}); lap(cards.length, cards[0]); globalThis.U={c:cards[0]?.id}; if(U.c&&!life.cards.includes(U.c)) life.cards.push(U.c);
 // what the till accepts against what the app says
 const st=(await W.tool('/standing',{owner:me.id})).body; lap('free',st.free);
 const shop={name:'Cafe',category:'5812',country:'US',online:true}; const askp=async(id,minor)=>{const r=await W.terminal({is:'ask',id,card:U.c,minor:String(minor),currency:'USD',shop}); lap('ask',minor,r.body); return r.body;};
