@@ -34,9 +34,15 @@ export const usePool = (): Pool => useContext(PoolIs);
 /** The liquid that stands on the page, for glass that lies on a room without being a part of it: the door, and the card with the wallets. */
 let stands: Pool | null = null;
 const hear = new Set<() => void>();
-export function stand(pool: Pool | null): void {
+function show(pool: Pool | null): void {
   stands = pool;
   for (const f of hear) f();
+}
+export function stand(pool: Pool): () => void {
+  show(pool);
+  return () => {
+    if (stands === pool) show(null);
+  };
 }
 const watchStanding = (f: () => void): (() => void) => {
   hear.add(f);

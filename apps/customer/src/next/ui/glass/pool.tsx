@@ -58,7 +58,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
   const flow = useEffectEvent((l: Liquid): ((keep: boolean) => void) => {
     made.current = l;
     l.calm = calmNow.current;
-    stand(pool);
+    const leave = stand(pool);
     l.tone(look.read());
     const seed = new URLSearchParams(location.search).get('t');
     if (seed) l.seed = Number(seed);
@@ -169,7 +169,7 @@ export function Pool({ calm = 0, long, children }: { calm?: number; long?: boole
         l.close();
       }
       made.current = null;
-      if (stands === pool) stand(null);
+      leave();
     };
   });
   useEffect(() => {
