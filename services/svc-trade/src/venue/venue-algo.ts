@@ -209,6 +209,11 @@ export class VenueAlgoOrders {
     );
   }
 
+  async settleSpread(principal: Principal, owner: string, clientKey: string) {
+    await this.practice();
+    return this.deps.store.settleSpread(principal.userId, owner, clientKey);
+  }
+
   async spreads(principal: Principal, owner: string) {
     const venue = await this.practice();
     const rows = (await this.deps.store.listForUser(principal.userId)).filter(
@@ -516,13 +521,15 @@ export class VenueAlgoOrders {
     }
   }
 
-  async applySelfFreeze(userId: string): Promise<void> {
+  /** Nothing more is sent from here on. The key they share with the stops of open trades ends once those are handed over. */
+  async applySelfFreeze(userId: string, stopsAreOver: Promise<unknown> = Promise.resolve()): Promise<void> {
     const rows = await this.deps.store.listForUser(userId);
     for (const row of rows) {
       if (row.status !== 'active' && row.status !== 'sending') continue;
       await this.cancelRow(row, 'account_frozen');
     }
     if (this.deps.agent.freezeOwners) {
+      await stopsAreOver;
       await this.deps.agent.freezeOwners(
         userId,
         rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),

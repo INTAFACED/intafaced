@@ -1,9 +1,8 @@
-import { FreezeUnanswered } from '@intafaced/feature-kit';
+import { FreezeUnanswered, patiently } from '@intafaced/feature-kit';
 import { afterAll, beforeAll, beforeEach, describe, expect, inject, it, vi } from 'vitest';
 import type { Address, Hex } from 'viem';
 import { actingOf, endActing } from '../../src/domain/acting.js';
 import { begin } from '../../src/domain/begun.js';
-import { patiently } from '../../src/domain/freeze.js';
 import { readOrder } from '../../src/domain/orders.js';
 import type { Sql } from '../../src/store/db.js';
 import { answer, eth, MemoryDesk, migrated, PERSON, USDC, usdc, WETH } from './desk.js';

@@ -57,13 +57,14 @@ function losingClose(f: UserVenueFill): boolean {
   return result !== null && compare(result, ZERO) < 0;
 }
 
-function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
+/** The last loss that still holds new trades back, if there is one. */
+export function coolingSince(fills: readonly UserVenueFill[], minutes: number, now: Date): UserVenueFill | null {
   const from = now.getTime() - minutes * 60_000;
   const losses = fills.filter((f) => losingClose(f) && f.filledAt.getTime() > from && f.filledAt.getTime() <= now.getTime());
   return losses.sort((a, b) => b.filledAt.getTime() - a.filledAt.getTime())[0] ?? null;
 }
 
-const endOf = (loss: UserVenueFill, minutes: number) => new Date(loss.filledAt.getTime() + minutes * 60_000);
+export const endOf = (loss: UserVenueFill, minutes: number) => new Date(loss.filledAt.getTime() + minutes * 60_000);
 
 function minutesField(raw: number): number {
   if (!Number.isInteger(raw) || raw < 1 || raw > COOL_DOWN_MAX_MINUTES)

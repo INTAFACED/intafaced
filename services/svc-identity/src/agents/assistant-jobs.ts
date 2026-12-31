@@ -238,6 +238,14 @@ export class AssistantJobs {
     }
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
+      if (input.action === 'cancel_invite') {
+        // Pair and cancel hold the same owner row. A delayed press on another
+        // device must never dismiss a new invitation or disconnect a job.
+        const [accepted] = await tx`SELECT id FROM assistant_jobs WHERE user_id=${userId} AND invite_id=${input.id} LIMIT 1`;
+        if (accepted) return { ok: false, reason: 'changed' };
+        await tx`DELETE FROM assistant_invites WHERE user_id=${userId} AND id=${input.id}`;
+        return { ok: true, job: null };
+      }
       if (input.action === 'invite') {
         if (!this.enabled || !version) return unavailable;
         await tx`INSERT INTO assistant_invites(user_id,control_version,claim) VALUES(${userId},${version},${input.claim})
@@ -357,8 +365,8 @@ export class AssistantJobs {
       const [cap] =
         await tx`SELECT count(*) AS n FROM assistant_jobs WHERE user_id=${userId} AND created_at>clock_timestamp()-interval '24 hours'`;
       if (!cap || BigInt(cap.n) >= 20n) return { ok: false, reason: 'limit' };
-      const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at)
-        VALUES(${userId},${input.pairing},${version},${new Date(until)}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
+      const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at,invite_id)
+        VALUES(${userId},${input.pairing},${version},${new Date(until)},${pending.id}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
       if (job) await tx`DELETE FROM assistant_invites WHERE user_id=${userId}`;
       return job ? { ok: true, job: view(job, version, now) } : unavailable;
     });

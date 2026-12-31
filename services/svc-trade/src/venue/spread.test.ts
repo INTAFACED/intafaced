@@ -86,6 +86,17 @@ function desk() {
   };
 }
 describe('spreading a market order', () => {
+  it('answers a missing reply once and bars late starts only for that person and key', async () => {
+    const { engine, restart, store } = desk();
+    expect(await engine.settleSpread(person, order.owner, order.clientAlgoId)).toBeNull();
+    await expect(restart().startSpread(person, order, 'DE')).rejects.toThrow('never started');
+    expect(store.rows.size).toBe(0);
+    const next = { ...order, clientAlgoId: 'spread-2' };
+    const id = await engine.startSpread(person, next, 'DE');
+    expect(await restart().settleSpread(person, next.owner, next.clientAlgoId)).toBe(id);
+    expect(await engine.settleSpread({ ...person, userId: 'other' }, next.owner, next.clientAlgoId)).toBeNull();
+    expect(await engine.startSpread(person, next, 'DE')).toBe(id);
+  });
   it('keeps every lot, including an uneven remainder, and the minimum on every piece', () => {
     for (const vary of [true, false])
       for (const total of ['0.012', '0.01201', '5.00001']) {
