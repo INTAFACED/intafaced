@@ -185,6 +185,7 @@ it('while nobody can say whether it is frozen nothing goes out, and stopping wor
   const [first, second, third] = [await words(ina, 'jon', '5'), await words(ina, 'jon', '6'), await words(ina, 'jon', '7')];
   after(2, ina, () => (w.freezeSilent = true));
   await w.ok(ina, call.PAYMENT_SIGN, first);
+  await until('nobody to say it any more', () => w.freezeSilent, { good: (is) => is, everyMs: 5 });
   expect(await w.no(ina, call.PAYMENT_SIGN, third)).toBe('503 personal_pay.freeze_unknown');
   await until('it to wait for us', () => w.payment(ina, first.id), { good: (p) => p.waitsFor === 'service' });
   w.freezeAsked = null;
