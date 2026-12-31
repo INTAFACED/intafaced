@@ -1,1 +1,2 @@
-return page.url()
+await page.getByRole('button',{name:'Desk'}).first().click(); await page.waitForTimeout(4000); await t.snap('a1');
+return (await kit.pressable(page));
