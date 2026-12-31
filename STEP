@@ -1,3 +1,13 @@
-globalThis.x=1;
-print(await page.evaluate(()=>{ let e=document.querySelector('[aria-label^="BTC chart"]'); const out=[]; while(e&&!e.querySelector('.intervals')) e=e.parentElement; out.push(e.tagName+' '+e.className+' '+[...e.attributes].map(a=>a.name).join(',')); out.push(e.querySelector('.intervals').innerHTML.slice(0,600)); out.push(e.innerText.slice(0,300)); return out; }));
-for (const p of page.context().pages()) if (p!==page) await p.close();
+const sec = 'section.chart[data-market="BTC-PERP"]';
+const chart = p => p.locator(sec).first();
+const open = async () => { const p = await page.context().newPage(); await p.setViewportSize({width:1440,height:900}); await p.goto(page.url()); await chart(p).waitFor(); await p.waitForTimeout(3000); return p; };
+const state = p => chart(p).evaluate(c => 'time '+(c.querySelector('.intervals [aria-pressed=true]')?.textContent)+', RSI '+/RSI/.test(c.innerText));
+const X = await open(); await page.bringToFront(); print('start: this tab', await state(page), '/ other', await state(X));
+await X.bringToFront(); await chart(X).getByRole('button',{name:'Indicators'}).click(); await X.getByLabel('Find an indicator or a market').fill('RSI'); await X.waitForTimeout(500); await X.keyboard.press('Enter'); await X.waitForTimeout(800); await X.keyboard.press('Escape'); await X.waitForTimeout(500);
+print('other after adding', await state(X));
+await page.bringToFront(); await page.waitForTimeout(500); print('this tab before the time change', await state(page));
+await chart(page).locator('.intervals').getByRole('button',{name:'5m',exact:true}).click(); await page.waitForTimeout(1500);
+print('this tab after 5m', await state(page));
+await X.reload(); await chart(X).waitFor(); await X.waitForTimeout(3000); print('other reloaded', await state(X));
+await page.bringToFront(); await page.reload(); await chart(page).waitFor(); await page.waitForTimeout(4000); print('this tab reloaded', await state(page)); print(await t.snap('rsi-kept'));
+await X.close();
