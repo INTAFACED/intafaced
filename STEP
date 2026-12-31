@@ -1,5 +1,7 @@
 const b = page.getByRole('button',{name:'BTC, change market or group',exact:true});
-print(await b.count(), JSON.stringify(await b.boundingBox()), await b.getAttribute('aria-expanded'));
-await b.click(); await t.draws(40);
-print(await b.getAttribute('aria-expanded'), JSON.stringify(await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.placeholder||i.getAttribute('aria-label')))));
-await t.snap('picker2');
+await b.click(); await t.draws(20); await b.click(); await t.draws(20);
+print('second', await b.getAttribute('aria-expanded'), JSON.stringify(await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.type+':'+(i.placeholder||i.getAttribute('aria-label'))))));
+print(await b.evaluate(e=>e.outerHTML.slice(0,500)));
+const r = await b.boundingBox();
+print(await page.evaluate(([x,y])=>document.elementFromPoint(x,y)?.outerHTML.slice(0,300),[r.x+r.width/2,r.y+r.height/2]));
+await t.snap('picker3');
