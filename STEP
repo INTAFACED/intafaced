@@ -1,8 +1,10 @@
 page.setDefaultTimeout(20000);
 globalThis.D=()=>page.getByRole('dialog').filter({visible:true}).last();
 globalThis.S=async()=>(await D().innerText().catch(async()=>page.locator('body').innerText())).replace(/\s+/g,' ').slice(0,2600);
-await page.goto(kit.PUBLIC+'/coin/ETH',{waitUntil:'domcontentloaded'}).catch(()=>{});
-await D().getByRole('button',{name:'Sell',exact:true}).first().click(); await kit.wait(1500);
-await D().getByText('From my wallet').first().click(); await kit.wait(2500);
-await D().getByText('If it falls',{exact:true}).last().click(); await kit.wait(1500);
-print(await S()); print(await page.locator('input').filter({visible:true}).evaluateAll((l)=>l.map((x)=>[x.placeholder,x.getAttribute('aria-label'),x.value]))); await t.snap('sell');
+globalThis.hold=async()=>{ const h=page.getByRole('button',{name:/^Hold to/}).filter({visible:true}); if(await h.count()) { await h.last().click({delay:1700}); return true;} return false; };
+globalThis.said=async(re,ms)=>{ const s0=Date.now(); while(Date.now()-s0<ms){ const x=await S(); if(re.test(x)) return true; await hold(); await kit.wait(2000);} return false; };
+await D().getByRole('button',{name:'Buy',exact:true}).first().click(); await D().getByText('From my wallet').first().click(); await kit.wait(3000);
+print((await S()).slice(300,1500));
+await page.locator('input[placeholder="0"]').filter({visible:true}).first().fill('100'); await kit.wait(2000);
+await D().getByRole('button',{name:/^Review/}).last().click(); await D().getByRole('button',{name:/^Hold to/}).last().waitFor(); await hold();
+print('done', await said(/Traded|You got|came/i, 35000)); print((await S()).slice(300,1700)); await t.snap('bought');
