@@ -3800,7 +3800,7 @@ body {
     color: var(--w3);
   }
 }
-/* The sheet has no padding of its own: each part of it stands in by itself, also before the rest of this one has loaded. */
+/* The sheet has no padding of its own: each part of it keeps its own distance from the edge. */
 .ph .spreadField {
   padding: 6px var(--pad);
 }
