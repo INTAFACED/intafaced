@@ -1,11 +1,4 @@
-print(JSON.stringify(Object.keys(p2.who)), p2.who.handle);
-await page.getByRole('textbox',{name:/^They get/}).fill('20');
-await page.getByRole('textbox',{name:'To',exact:true}).fill(p2.who.handle);
-await kit.wait(2500);
-print(await kit.pressable(page));
-const hit = page.getByRole('button',{name:new RegExp(p2.who.handle)}).last(); if(await kit.vis(hit)) await hit.click();
-await page.getByRole('button',{name:'Every week',exact:true}).click();
-await kit.wait(1200);
-print(await kit.pressable(page));
-const rv=page.getByRole('button',{name:/^Review/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(3000);}
+const to=page.getByRole('textbox',{name:'To',exact:true});
+await to.fill(''); await to.pressSequentially(p2.who.handle,{delay:20}); await kit.wait(2500); await to.press('Enter'); await kit.wait(2000);
 print(await kit.pressable(page)); await t.snap('weekly');
+const rv=page.getByRole('button',{name:/^(Review|Look)/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(3000); print(await kit.pressable(page)); await t.snap('weekly2');}
