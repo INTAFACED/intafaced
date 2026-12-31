@@ -16,6 +16,8 @@ const tryIt = async (name, open) => {
 };
 const hit = (n, o={}) => page.locator('.summit').getByRole('button',{name:n, ...o}).first().click({timeout:4000});
 page.setDefaultTimeout(5000);
-await tryIt('real', async () => { await hit('Account details'); await hit('What my real trades made and lost'); });
-await tryIt('oneclick', async () => { await hit('Search',{exact:true}); await page.keyboard.type('one click trading'); await page.waitForTimeout(700); print(await page.evaluate(()=>[...document.querySelectorAll('.summit [role=option]')].slice(0,6).map(x=>x.textContent.slice(0,60)).join(' ; '))); await page.keyboard.press('Enter'); });
-await tryIt('swap', async () => { await page.locator('.summit .marketLink').first().click(); });
+await page.keyboard.press('Escape');
+await tryIt('edit-order', () => page.locator('.summit button',{hasText:/^40,000/}).first().click());
+await tryIt('share', async () => { await hit('Edit exits',{exact:true}); await hit('Share this trade'); });
+await tryIt('receipt', () => page.locator('.summit button',{hasText:/^Receipt$/}).first().click());
+await tryIt('price-from', async () => { await page.locator('.summit .level').nth(25).click(); });
