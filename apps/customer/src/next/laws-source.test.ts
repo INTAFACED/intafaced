@@ -2864,7 +2864,7 @@ live/orders/rules.ts
   .price → price
   .restIfStop → rest | makes
   .restIfTarget → rest | makes
-  .size → size.amount | size ×3 | sub#0:size
+  .size → size.amount | size ×3 | sub#0:size | remaining
   .slippage → slippage
   .stop → stop | trigger.price | trigger
   .target → target
@@ -4572,7 +4572,7 @@ ui/columns/coin.tsx
   , # of it → size
   .a → price
   .at → price | trigger
-  .price → entry | stop.trigger ×2 | stop ×2 | target.trigger | target | price ×3
+  .price → entry | stop.trigger ×2 | stop ×2 | target.trigger | target | price ×3 | trigger
   .size → size
   .stop → stop
   =About → about ×2
@@ -4580,7 +4580,7 @@ ui/columns/coin.tsx
   =brings → open
   =coinMark → stop.trigger | stop ×2 | stop.covers | size
   =fromWallet → price
-  =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target
+  =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target | trigger
   =sold → sold
   =stop → stop
   =waiting → price | size | filled
@@ -5783,7 +5783,7 @@ ui/desk/chart/Chart.tsx
   =proposed → price
   =q → mark
   =refused → no
-  =result → preview.ifStop
+  =result → preview.ifStop | makes
   =room → div·half-up | sub#0:price | sub#1:liquidation | div#1:price
   =set → price ×2
   =setup → volume
@@ -8536,7 +8536,7 @@ ui/glass/stage-forms.tsx
   =name → size
   =near → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =other → gets | gives
-  =price → price
+  =price → price | target
   =safeOn → safeMoney ×2
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
@@ -8548,7 +8548,7 @@ ui/glass/stage-forms.tsx
   =stopAt → stop.trigger | stop
   =sum → amount ×2 | many·8
   =swapSizingPx → worst | price ×2 | mark ×2
-  =targetAt → target.trigger | target
+  =targetAt → target.trigger | target | draft.target
   =then → after
   =toCent → toStep#0:x | toStep#2:way
   =usual → usual
@@ -9734,7 +9734,7 @@ ui/phone/forms.tsx
   =sum → amount ×2 | many·8 ×2 | x ×2
   =swapSizingPx → worst | price ×2
   =t → target.value | target
-  =targetAt → target.trigger | target
+  =targetAt → target.trigger | target | draft.target
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
