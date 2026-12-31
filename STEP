@@ -1,15 +1,5 @@
-const P=page;const P2=ph.page;
-await P.goto('/money');await P.waitForTimeout(4000);
-let run=true;const t0=Date.now(),seen=[];let was='',opens=0;
-const at=()=>((Date.now()-t0)/1000).toFixed(1);
-const pick=(a)=>[(a.match(/Everything you have (\$[\d,.]+)/)??[])[1],(a.match(/Your wallet (\$[\d,.]+)/)??[])[1],(a.match(/Savings (\$[\d,.]+)/)??[])[1]].join(' ');
-const look=(async()=>{while(run){const n=pick(await txt(P).catch(()=>''));if(n!==was){was=n;seen.push(at()+' OPEN '+n);}await new Promise(r=>setTimeout(r,250));}})();
-const fresh=(async()=>{while(run){try{await P2.goto('/money');opens++;let first=null;const s=Date.now();while(Date.now()-s<9000&&run){const b=await txt(P2).catch(()=>'');const v=(b.match(/(?:Everything you have|What could be read) ?(\$[\d,. ]+)/)??[])[1];if(v&&v!==first){first=v;seen.push(at()+' NEW page '+opens+' '+v);}if(first&&Date.now()-s>4500)break;await new Promise(r=>setTimeout(r,150));}}catch(e){seen.push('new err '+e.message.slice(0,80));}}})();
-try{for(const n of ['70','30']){
- await P.getByRole('button',{name:/^Pay somebody/}).first().click();await P.waitForTimeout(900);
- await P.getByRole('button',{name:'By link',exact:true}).last().click();await P.waitForTimeout(500);
- await P.locator('input[data-main]').first().fill(n);await P.waitForTimeout(700);
- await P.getByRole('button',{name:/^Review/}).click();const h=P.getByRole('button',{name:/^Hold/}).last();await h.waitFor();await P.waitForTimeout(400);seen.push(at()+' HOLD '+n);await h.click({delay:1800});await P.waitForTimeout(6000);
- await P.keyboard.press('Escape');await P.waitForTimeout(600);if(!(await P.getByRole('button',{name:/^Pay somebody/}).count())){await P.goto('/money');await P.waitForTimeout(3000);}
-}}catch(e){seen.push('ERR '+e.message.slice(0,300));}
-await P.waitForTimeout(18000);run=false;await look;await fresh;print('opens '+opens);print(seen.join('\n'));print(await t.snap('after'));
+await page.route('**/api/rooms',async(r)=>{const a=await r.fetch();const j=await a.json();const s=(j.rooms||[]).filter(x=>x.name==='savings');await r.fulfill({response:a,json:{...j,rooms:j.rooms.filter(x=>x.name!=='savings'),away:[...(j.away||[]),'savings']}});});
+await page.goto('/money');await page.waitForTimeout(7000);print('AWAY',(await txt(page,'.m-total')));
+await page.getByRole('button',{name:/^(Pay somebody|Send to somebody)/}).first().click();await page.waitForTimeout(1500);print('PAY',(await txt(page)).match(/People Add money.{0,500}/)?.[0]);print(await t.snap('away'));
+await page.goto('/my/pay');await page.waitForTimeout(4500);print('ROOM',await txt(page,'.py-can').catch(()=>'-'));
+print('ROOMS',JSON.stringify(await page.evaluate(async()=>(await (await fetch('/api/rooms')).text()).slice(0,700))));
