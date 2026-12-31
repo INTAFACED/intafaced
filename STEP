@@ -1,41 +1,13 @@
-const WORDS = 'third test of the high';
-const shift = async (minutes) => {
-  await page.addInitScript((off) => {
-    const Real = Date;
-    const now = () => Real.now() + off;
-    window.Date = new Proxy(Real, {
-      construct: (T, a) => (a.length ? new T(...a) : new T(now())),
-      apply: (T) => new T(now()).toString(),
-      get: (T, k) => (k === 'now' ? now : Reflect.get(T, k)),
-    });
-  }, minutes * 60_000);
-  await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-  await kit.settlePage(page);
-  print('device clock minus real clock, s:', Math.round(((await page.evaluate(() => Date.now())) - Date.now()) / 1000));
-};
-const beside = page.locator('button.orderNote').filter({ visible: true }).first();
-const says = async (want) => {
-  await beside.waitFor({ timeout: 20_000 });
-  for (let i = 0; i < 40 && want && !(await beside.getAttribute('aria-label')).includes(want); i++) await kit.wait(250);
-  return beside.getAttribute('aria-label');
-};
-const write = async () => {
-  await beside.click();
-  await page.getByLabel('Why this trade').fill(WORDS);
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
-  await page.getByLabel('Why this trade').waitFor({ state: 'detached' });
-  print('beside the order after saving:', await says(WORDS));
-};
-await shift(2.5);
-await write();
-const since = Date.now();
-await t.snap('fast-1-note-waits');
-print(await t.long('BTC', 1000));
-print('FAST first trade, its own, says:', await says(WORDS));
-await t.snap('fast-2-first-trade');
-print(await t.close('BTC'));
-await kit.wait(Math.max(0, since + 2.5 * 60_000 + 8_000 - Date.now()));
-print(await t.long('BTC', 1000));
-await kit.wait(4_000);
-print('FAST later trade, another, says:', await says());
-await t.snap('fast-3-later-trade');
+page.setDefaultTimeout(10000);
+await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href);
+const form = page.getByRole('form', { name: 'Order for ETH-PERP', exact: true });
+await form.waitFor();
+const d = form.getByRole('button', { name: /Details$/ });
+await d.or(form.getByRole('checkbox', { name: 'Spread over time' })).first().waitFor();
+if (await d.isVisible()) await d.click();
+const box = form.getByRole('checkbox', { name: 'Spread over time' });
+const pic=async()=>print(await box.evaluate((e)=>{const f=e.closest('.spreadField'),c=getComputedStyle(f);return c.padding+' '+c.fontSize+' '+c.lineHeight+' | '+[...f.children].map(x=>x.tagName+' '+x.getBoundingClientRect().height+' '+getComputedStyle(x).fontSize+' '+(x.textContent||'').slice(0,60)).join(' | ')}));
+const say = async (n) => print(n + ' ' + await box.evaluate((e) => { const f = e.closest('.spreadField'), l = e.closest('label'), r = f.getBoundingClientRect(), p = f.parentElement.getBoundingClientRect(), c = getComputedStyle(l); return `${r.left - p.left}..${p.right - r.right} h ${r.height} label ${l.getBoundingClientRect().height} ${c.display} gap ${c.columnGap} parent scroll ${f.parentElement.scrollWidth - f.parentElement.clientWidth}`; }));
+await say('before'); await t.snap('desk-1-unticked');
+await box.click(); await form.getByRole('spinbutton', { name: 'Minutes' }).waitFor();
+await say('after'); await pic(); await t.snap('desk-2-ticked');
