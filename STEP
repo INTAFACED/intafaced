@@ -1,3 +1,5 @@
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,900));
-print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
+await t.go('/'); await page.waitForTimeout(2000);
+await page.getByText('Ethereum', { exact: true }).first().click(); await page.waitForTimeout(5000);
+print(page.url());
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500));
 await t.snap('eth');
