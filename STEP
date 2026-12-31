@@ -1,29 +1,18 @@
-const w=t.w,a=w.me,b=w.friend;
-const {rows,until}=await import(process.cwd()+'/tooling/life/world.mjs');
-const {sum,line}=await import(process.cwd()+'/tooling/life/sum.mjs');
-const {cents}=await import(process.cwd()+'/tooling/life/adds.mjs');
-t.billsFor=async (p)=> (await p.read('payYourself.summary')).bills.map(x=>[x.name,x.stage,x.amount,!!x.receipt,x.dueAt,x.leavesAt]);
-t.bookFor=async(p)=>{
- const s=await sum(p,p===a?w.life:b.life);
- const pays=await rows(sql=>sql`select amount::text,moved_at_ms::text from bank.partner_moves where from_user=${p.id} and from_space like 'bill:%' and to_user='partner:outbound-payments' and asset='USDC' order by seq`);
- const paid=pays.reduce((n,r)=>n+cents(r.amount),0n);
- return [line({...s,parts:{...s.parts,'paid to biller':paid},off:s.off+paid}),pays.map(r=>[r.amount,new Date(+r.moved_at_ms).toISOString()])];
-};
-t.seeBills=async (p,label)=>{
- const z=p.t.page;
- await z.goto('/money');await z.waitForTimeout(3100);await p.t.snap(label+'-money');
- await z.locator('.pd-start:visible').first().click({timeout:8000});
- const plan=z.locator('.pd-plan:visible').first();await plan.waitFor({timeout:15000});await z.waitForTimeout(1300);
- await p.t.snap(label+'-plan');return t.publicText(await plan.innerText()).replace(/simulated biller · .+/g,'simulated biller · receipt').slice(-550);
-};
-const A=await t.billsFor(a),B=await t.billsFor(b);print('BILL before',A,B,Date.now());
-const hold=B.find(r=>r[0]==='Studio');t.leaveTime=Date.parse(hold?.[5]);
-if(!(t.rentDue>Date.now()&&t.leaveTime>t.rentDue&&hold[1]==='reserved'&&A.some(x=>x[0]==='Rent'&&x[1]==='reserved')))throw Error('Check bill times before moving clock');
-print('BALANCE before',await t.bookFor(a),await t.bookFor(b));
-await t.openPlan();await kit.clock(new Date(t.rentDue+3000).toISOString());const ms=Date.now();
-await until('paid',async()=> (await t.billsFor(a)).some(x=>x[0]==='Rent'&&x[1]==='paid'),{seconds:75,every:750});
-print('TIME paid',(Date.now()-ms)/1000,await t.billsFor(a),await t.billsFor(b));
-const paid=page.locator('.pd-plan:visible').first().getByText(/Paid to simulated biller/).first();
-print('RESULT live',await paid.waitFor({timeout:34000}).then(()=>true,()=>false),(Date.now()-ms)/1000);
-await t.snap('34-due');print('BILL first',await t.seeBills(a,'35'));print('BILL second',await t.seeBills(b,'36'));
-print('BALANCE due',await t.bookFor(a),await t.bookFor(b));
+const a=t.w.me,b=t.w.friend;
+const {until}=await import(process.cwd()+'/tooling/life/world.mjs');
+const bills=await t.billsFor(b),row=bills.find(r=>r[0]==='Studio');
+const stamp=t.leaveTime;
+if(!(stamp>Date.now()+45000&&row?.[1]==='reserved'&&(await t.billsFor(a)).some(x=>x[0]==='Rent'&&x[1]==='paid')))throw Error('Check payment times first');
+await kit.clock(new Date(stamp-44000).toISOString());
+await page.waitForTimeout(5000);
+print('BILL before',await t.billsFor(b),new Date().toISOString());print('BALANCE before',await t.bookFor(b));
+await b.t.snap('37-hold');
+if(Date.now()>=stamp||!(await t.billsFor(b)).some(x=>x[1]==='reserved'))throw Error('Check pending at cutoff');
+await kit.clock(new Date(stamp+1000).toISOString());const ms=Date.now();
+await until('paid',async()=>(await t.billsFor(b)).some(x=>x[0]==='Studio'&&x[1]==='paid'),{seconds:80,every:600});
+print('TIME paid',(Date.now()-ms)/1000,await t.billsFor(b));
+print('BILL after',await t.seeBills(b,'38'));await b.t.go('/my/pay');await b.t.page.waitForTimeout(4000);await b.t.snap('39-pay');
+print('MONEY second',await b.t.page.locator('.py-can').allInnerTexts());await t.go('/my/pay');await page.waitForTimeout(4000);await t.snap('40-pay');print('MONEY first',await page.locator('.py-can').allInnerTexts());
+for(const p of [a,b]){await p.t.go('/money/activity');await p.t.page.waitForTimeout(3300);await p.t.snap('41-activity');print('RESULT activity',(await p.t.page.locator('.dayof .told:visible').allInnerTexts()).map(x=>x.match(/Rent|Laundry|Studio|\$[\d,.]+/ig)));}
+await page.waitForTimeout(32000);
+print('BALANCE after',await t.bookFor(a),await t.bookFor(b));print('BILL last',await t.billsFor(a),await t.billsFor(b));
