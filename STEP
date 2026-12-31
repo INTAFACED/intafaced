@@ -1,27 +1,10 @@
-const phone = await home('phone'), p=phone.page;
+const phone=await home('phone'),p=phone.page;
 await phone.go('/my');
-await p.getByText('Pay',{exact:true}).first().click({timeout:15000});
-const counter=p.locator('button.py-shop:visible').first();
-await counter.waitFor({timeout:12000});
-const item=await counter.innerText();
-print('PAY', {atShop:item.includes('At a shop'), field:await p.getByLabel('Who or what you pay').first().isVisible()});
-await counter.click();
-const room=p.locator('[data-room=card]:visible').first();
-await room.waitFor({timeout:10000});
-const issue=room.getByRole('button',{name:'Get this card',exact:true});
-const trial=room.getByRole('button',{name:/Try it at our own till/});
-await issue.or(trial).first().waitFor({timeout:11000}).catch(()=>{});
-print('CARD',{offer:await issue.isVisible(), ready:await trial.isVisible(),state:(await room.locator('.cd-shut,.cd-can,.rk-note').allInnerTexts()).slice(0,4)});
-if(await issue.isVisible() && await issue.isEnabled())await issue.click();
-await trial.waitFor({timeout:12000}).catch(()=>{});
-print('TILL',{card:await room.locator('.cd-can').allInnerTexts(),offer:await trial.allInnerTexts(),blocked:await room.locator('[role=alert],.cd-shut').allInnerTexts()});
-if(await trial.isVisible()&&await trial.isEnabled()&&(await trial.innerText()).includes('$4.50')){
- await trial.click();
- const line=room.getByRole('button',{name:/Corner Cafe/}).first();
- await line.waitFor({timeout:15000}).catch(()=>{});
- if(await line.isVisible()){
- print('PURCHASE',await line.innerText());
- await line.click();
- print('RECEIPT',await room.locator('.cd-body,.cd-can,.cd-no').allInnerTexts());
- }else print('RESULT',await room.locator('.cd-no,[role=alert],.cd-can,.cd-none').allInnerTexts());
-}
+await p.getByText('Pay',{exact:true}).first().click({timeout:12000});
+const room=p.locator('[data-room=pay]:visible').first();
+await room.locator('button.py-shop').waitFor({timeout:12000});
+await p.waitForTimeout(3000);
+print('PAY', {wallet: await room.locator('.py-can').allInnerTexts(),ways:await room.locator('.py-ways b').allInnerTexts(),notes:await room.locator('.rk-note').allInnerTexts()});
+await phone.go('/money');
+await p.waitForTimeout(2600);
+print('CARD funding',await p.getByText(/Spending|Add money|Withdraw|Pay yourself/).filter({visible:true}).allInnerTexts().then(l=>l.filter(x=>x.length<120).slice(0,16)));
