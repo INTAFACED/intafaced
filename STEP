@@ -1,0 +1,14 @@
+const a = globalThis.A = await kit.another('laptop', 'orders'), p = a.page;
+print((await a.long('BTC', 1000, { stop: 46000 })).slice(-110));
+print((await a.long('BTC', 300, { limit: 40000, stop: false })).slice(-150));
+print((await a.long('ETH', 300, { limit: 1200, stop: 1100 })).slice(-200));
+print((await a.long('SOL', 300, { limit: 40, stop: false })).slice(-260));
+await a.go('/uc/account');
+await kit.btn(p, 'Freeze everything', false).first().click();
+await p.getByRole('textbox', { name: /^Your password/ }).last().fill(a.who.password);
+await kit.btn(p, 'Hold to freeze').click({ delay: 1500 });
+await p.waitForTimeout(4000);
+await kit.signIn(a, a.who).catch(() => {});
+if (await kit.vis(kit.btn(p, 'Go on'))) await kit.btn(p, 'Go on').click();
+await a.go('/trade/futures');
+print('book', await a.book());
