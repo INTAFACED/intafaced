@@ -1,0 +1,108 @@
+import { z } from 'zod';
+import { defineProcedure, NO_INPUT } from './procedure.js';
+
+const base = { service: 'svc-identity', module: 'identity', transport: 'trpc' } as const;
+const pairing = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+const amount = z
+  .string()
+  .regex(/^(?:0|[1-9]\d{0,14})(?:\.\d{1,6})?$/)
+  .refine((v) => /[1-9]/.test(v));
+const market = z.enum(['BTC', 'ETH', 'SOL', 'HYPE']);
+const test = z.strictObject({
+  tool: z.literal('test'),
+  market,
+  interval: z.literal('1h'),
+  days: z.literal(90),
+  rule: z.enum(['ema_cross', 'sma_cross']),
+  fast: z.int().min(2).max(100),
+  slow: z.int().min(3).max(200),
+  money: amount,
+  order: amount,
+  stopPercent: amount,
+});
+const run = z.strictObject({
+  tool: z.literal('prepare_run'),
+  maxOpen: amount,
+  maxLeverage: amount,
+  dailyLoss: amount,
+  totalLoss: amount,
+  ordersPerMinute: z.int().min(1).max(60),
+  until: z.iso.datetime(),
+});
+const pay = z.strictObject({
+  tool: z.literal('prepare_payment'),
+  handle: z.string().regex(/^[a-zA-Z0-9_]{3,30}$/),
+  amount,
+  asset: z.literal('USDC'),
+});
+export const assistantProposal = z.discriminatedUnion('tool', [test, run, pay]);
+export const assistantCall = z.union([assistantProposal, z.strictObject({ tool: z.enum(['access', 'status', 'watch']) })]);
+export type AssistantCall = z.infer<typeof assistantCall>;
+export type AssistantProposal = z.infer<typeof assistantProposal>;
+export const assistantProof = z.strictObject({
+  pairing,
+  at: z.int().positive(),
+  body: z.string().min(1).max(1024),
+  signature: z.string().regex(/^[A-Za-z0-9_-]{86}$/),
+});
+export type AssistantProof = z.infer<typeof assistantProof>;
+export const assistantJob = z.strictObject({
+  id: z.uuid(),
+  pairing,
+  until: z.iso.datetime(),
+  state: z.enum(['open', 'ended', 'expired', 'locked']),
+  proposals: z.array(assistantProposal).max(3),
+});
+export type AssistantJob = z.infer<typeof assistantJob>;
+const decision = z.discriminatedUnion('action', [
+  z.strictObject({ action: z.literal('pair'), pairing, until: z.iso.datetime() }),
+  z.strictObject({ action: z.literal('end'), id: z.uuid() }),
+  z.strictObject({ action: z.literal('stop') }),
+]);
+export type AssistantDecision = z.infer<typeof decision>;
+const refusal = z.strictObject({
+  ok: z.literal(false),
+  reason: z.enum(['unavailable', 'expired', 'changed', 'limit', 'wrong_order', 'invalid']),
+});
+export const assistantReply = z.union([refusal, z.strictObject({ ok: z.literal(true), job: assistantJob.nullable() })]);
+export type AssistantReply = z.infer<typeof assistantReply>;
+export const IDENTITY_ASSISTANT_LIST = defineProcedure({
+  ...base,
+  name: 'identity.assistant.list',
+  kind: 'query',
+  path: 'assistant.list',
+  access: { caller: 'person', scope: 'identity:read' },
+  refusals: {},
+  input: NO_INPUT,
+  output: z.strictObject({ enabled: z.boolean(), jobs: z.array(assistantJob) }),
+  samples: [{ verdict: 'accept' }, { verdict: 'refuse', input: 42 }],
+});
+export const IDENTITY_ASSISTANT_DECIDE = defineProcedure({
+  ...base,
+  name: 'identity.assistant.decide',
+  kind: 'mutation',
+  path: 'assistant.decide',
+  access: { caller: 'person', scope: 'identity:write' },
+  refusals: {},
+  input: decision,
+  output: assistantReply,
+  samples: [
+    { verdict: 'accept', input: { action: 'stop' } },
+    { verdict: 'refuse', input: { action: 'pair' } },
+  ],
+});
+/** The local connector has no customer session. Only a fresh proof under the paired public key can post a proposal. */
+export const IDENTITY_ASSISTANT_ASK = defineProcedure({
+  ...base,
+  name: 'identity.assistant.ask',
+  kind: 'mutation',
+  path: 'assistant.ask',
+  access: { caller: 'public' },
+  refusals: {},
+  input: assistantProof,
+  output: assistantReply,
+  samples: [
+    { verdict: 'accept', input: { pairing: 'a'.repeat(43), at: 1, body: '{}', signature: 'b'.repeat(86) } },
+    { verdict: 'refuse', input: { tool: 'pay' } },
+  ],
+});
