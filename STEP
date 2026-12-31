@@ -1,0 +1,27 @@
+t = await home('laptop');
+const p = t.page;
+globalThis.laptopOpen = null; let hits = 0;
+const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+const run = () => { const open = globalThis.laptopOpen; return { runId: '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d', name: 'Averages cross', trades: true, isOnItsWay: false, isClosing: false, open,
+  state: 'running', ended: null, symbol: 'BTC-PERP', intervalMs: 3600000, orderValue: '500', stopPercent: '1.5', source: 'strategy', testId: null,
+  alertKeySince: null, account: '0x' + '2'.repeat(40),
+  limits: { maxOrder: '1000', maxOpen: '1000', maxLeverage: '3', dailyLoss: '50', totalLoss: '200', ordersPerMinute: 6, markets: ['BTC-PERP'] },
+  limitsWaiting: null, made: open && { today: '0', total: '0', worth: '1000', asOf: ago(0) }, worth: '1000', madeInAll: '0',
+  permission: { until: ago(-80000), isOver: false, mayRenew: false }, startedAt: ago(600), stoppedAt: null, signals: [], log: [], test: true }; };
+await p.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  if (url.pathname.endsWith('/strategyRuns.list')) { hits++; return route.fulfill({ json: { result: { data: { runs: [run()], asOf: ago(0) } } } }); }
+  if (!url.pathname.endsWith('/together')) return route.fallback();
+  const asks = url.searchParams.getAll('ask');
+  if (!asks.some((one) => one.split('?')[0].endsWith('/strategyRuns.list'))) return route.fallback();
+  const response = await route.fetch(), json = await response.json();
+  asks.forEach((one, i) => { if (one.split('?')[0].endsWith('/strategyRuns.list')) json.answers[i] = null; });
+  return route.fulfill({ response, json });
+});
+await p.waitForTimeout(12000);
+const box = p.getByRole('combobox').filter({ visible: true }).last();
+if ('laptop' === 'laptop') await p.keyboard.press('Control+k');
+await box.fill(''); await box.pressSequentially('what if everything falls 10%');
+await p.waitForTimeout(8000);
+print('laptop asked ' + hits + ': ' + (await p.locator('.price-total').filter({ visible: true }).first().innerText({ timeout: 4000 }).catch((e) => 'none')).replace(/\s+/g, ' '));
+await t.snap('laptop-everything');
