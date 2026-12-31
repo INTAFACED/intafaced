@@ -1,7 +1,7 @@
 /** Above the indicators: the sets somebody saved, each one press away, and a name for what stands on this chart now. */
 import { useState } from 'react';
 import { Icon, useStored } from '../core';
-import { alike, called, KEY, MOST, nameOf, NAME_LENGTH, onto, saved, setsOf, without, words, type ChartSet } from './chart-sets';
+import { alike, called, MOST, nameOf, NAME_LENGTH, onto, saved, setsOf, without, words, type ChartSet } from './chart-sets';
 import type { Used } from './studies';
 import './chart-sets.css';
 
@@ -11,7 +11,7 @@ export interface SetsProps {
   put(studies: readonly Used[]): void;
 }
 export function Sets({ studies, put }: SetsProps) {
-  const [raw, keep] = useStored<readonly unknown[]>(KEY, NONE),
+  const [raw, keep] = useStored<readonly unknown[]>('chart-sets', NONE),
     [name, call] = useState(''),
     [gone, went] = useState<ChartSet | null>(null),
     sets = setsOf(raw),

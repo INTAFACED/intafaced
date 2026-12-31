@@ -6,7 +6,6 @@ import { isRecord } from '@intafaced/contracts/guards';
 import { chartSettings } from '../parts/scan-charts';
 import { nameOf as wordsOf, type Used } from './studies';
 
-export const KEY = 'chart-sets';
 export const NAME_LENGTH = 40;
 /** As many as somebody can still tell apart. */
 export const MOST = 50;
