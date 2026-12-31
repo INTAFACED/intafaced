@@ -1,7 +1,14 @@
 const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: /Buy 0\.2 ETH|Buy ETH|ETH.*1,500/ }).first().click().catch((e) => out.push('no order row ' + String(e.message).slice(0, 200)));
-await page.waitForTimeout(2000); await t.snap('f7-order');
-out.push('press: ' + JSON.stringify(await kit.pressable(page)).slice(0, 2600));
+await tried('cancel', async () => { const b = page.getByRole('button', { name: 'Cancel this order' }); await b.click(); await page.waitForTimeout(4000); return kit.bookLine(await kit.venueBook(user)); });
+await tried('out', () => t.out(200));
+await t.snap('f8-out');
+await tried('pay form', async () => {
+  await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(6000);
+  const line = page.getByPlaceholder('Name, address or link');
+  await line.fill(globalThis.her + ' 5 cleaning'); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Every week' }).click(); await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Review' }).click(); await page.waitForTimeout(3000); await t.snap('f8-review');
+  return JSON.stringify(await kit.pressable(page)).slice(300, 1500) + ' || ' + (await kit.squash(page.locator('main').last())).slice(0, 700);
+});
 return out.join('\n');
