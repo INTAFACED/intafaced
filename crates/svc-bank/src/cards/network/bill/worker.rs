@@ -14,9 +14,10 @@ impl Bill {
         issuer: &Receiver,
         card: &str,
         attempt: &str,
+        medium: &str,
     ) -> Result<(), Refusal> {
         let key = format!("bill-{attempt}");
-        let answer = issuer.send(Json::obj([
+        let mut ask = Json::obj([
             ("is", Json::str("ask")),
             ("id", Json::str(&key)),
             ("card", Json::str(card)),
@@ -31,7 +32,13 @@ impl Bill {
                     ("online", Json::Bool(false)),
                 ]),
             ),
-        ]));
+        ]);
+        if medium == "metal"
+            && let Json::Object(fields) = &mut ask
+        {
+            fields.push(("medium".into(), Json::str(medium)));
+        }
+        let answer = issuer.send(ask);
         if answer.as_ref().and_then(|v| v.get("approved")) == Some(&Json::Bool(true))
             && eligible(d, &self.id, attempt)?
         {
@@ -53,7 +60,7 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
         c.query("WITH due AS (
     SELECT id FROM bank.test_bills WHERE next_try<=now() ORDER BY next_try,id LIMIT 16 FOR UPDATE SKIP LOCKED)
     UPDATE bank.test_bills b SET next_try=now()+interval '15 seconds' FROM due WHERE b.id=due.id
-    RETURNING b.id::text,b.payer_id,b.card_id::text,b.attempt::text",&[]).map_err(|e|pg(&e))
+    RETURNING b.id::text,b.payer_id,b.card_id::text,b.attempt::text,b.medium",&[]).map_err(|e|pg(&e))
     })?;
     for row in rows {
         let id: &str = row.get(0);
@@ -78,7 +85,7 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
         if eligible(d, id, attempt)? {
             let bill = Bill::read(d, id, user)?;
             if bill.attempt.as_deref() == Some(attempt) && !bill.expired {
-                bill.dispatch(d, issuer, card, attempt)?;
+                bill.dispatch(d, issuer, card, attempt, row.get(4))?;
             }
         }
         with(d.store(), |c| {

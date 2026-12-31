@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, request, type Server } from 'node:http';
 import { connect, createServer as createLine } from 'node:net';
@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import { hexOf } from '@intafaced/feature-kit';
 import {
   freePort,
@@ -62,6 +63,14 @@ export class World {
   /** Whoever has a name now, by the name in small letters. */
   readonly names = new Map<string, Card>();
   running: Running | null = null;
+  /** Whose account is frozen, by their id, as svc-identity knows it. */
+  readonly frozen = new Set<string>();
+  /** What it knows our services by. A copy that was started before svc-money stood beside it still has the first one. */
+  private readonly secrets: string[] = [];
+  /** It doesn't say whether an account is frozen. */
+  freezeSilent = false;
+  /** Runs once it has made up its mind and before anybody hears it. */
+  freezeAsked: ((id: string) => void) | null = null;
   /** Null: people-pay is alone, and asks nobody. */
   money: Money | null = null;
   private count = 0;
@@ -97,6 +106,7 @@ export class World {
     chmodSync(keyFile, 0o600);
     const people = createServer();
     const at = `http://127.0.0.1:${peoplePort}`;
+    const word = randomBytes(32).toString('hex');
     const world = new World(chain, server, database, people, dir, {
       APP_ENV: 'test',
       NODE_ENV: 'test',
@@ -110,9 +120,12 @@ export class World {
       PERSONAL_PAY_POLL_MS: '40',
       PERSONAL_PAY_RETRY_SECONDS: '1',
       IDENTITY_URL: at,
+      INTERNAL_SERVICE_SECRET: word,
+      INTERNAL_SERVICE_BODY_BIND: 'require',
       PROTOCOL_URL: at,
     });
     Object.assign(world.env, world.door.settings);
+    world.secrets.push(word);
     world.answerForPeople();
     await new Promise<void>((ready) => people.listen(peoplePort, '127.0.0.1', ready));
     // Every test here holds with the other parts of the app beside it as well: `BESIDE_MONEY=1`.
@@ -121,7 +134,10 @@ export class World {
   }
   /** From the next start on it promises its payments at svc-money. */
   async withMoney(): Promise<Money> {
-    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, this.door.settings);
+    // Both ask the same svc-identity whether somebody froze their account.
+    const front = { ...this.door.settings, IDENTITY_URL: this.env.IDENTITY_URL ?? '' };
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, front);
+    this.secrets.push(this.money.secret);
     Object.assign(this.env, this.money.settings);
     return this.money;
   }
@@ -140,6 +156,16 @@ export class World {
     this.people.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const [, about] = /^\/internal\/self-freeze\/([^/]+)$/.exec(req.url ?? '') ?? [];
+      if (about !== undefined) {
+        const signed = { rawBody: { retained: true, bytes: Buffer.alloc(0) }, mode: 'require' } as const;
+        const [service] = this.secrets.flatMap((one) => verifyServiceHeaders(req.headers, one, signed).service ?? []);
+        if (service !== 'svc-personal-pay' && service !== 'svc-money') return void say(401, {});
+        if (this.freezeSilent) return void res.destroy();
+        const frozen = this.frozen.has(about);
+        if (service === 'svc-personal-pay') this.freezeAsked?.(about);
+        return void say(200, { userId: about, frozen, since: frozen ? '2026-12-31T00:00:00.000Z' : null });
+      }
       const me = read({ headers: req.headers }).principal?.userId;
       const card = [...this.names.values()].find((c) => c.human.id === me);
       if (me === undefined || card === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });

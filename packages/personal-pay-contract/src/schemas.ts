@@ -105,8 +105,13 @@ export const paymentStateSchema = z.enum([
 ]);
 export type PaymentState = z.infer<typeof paymentStateSchema>;
 
-/** Why it isn't on its way although it is signed. It goes on by itself once that is over, until `payBefore`. */
-export const waitsForSchema = z.enum(['money', 'service']);
+/**
+ * Why it isn't on its way although it is signed. It goes on by itself once that is over, until `payBefore`.
+ *
+ * - `frozen`: whoever pays froze their account, and it was never handed to the network. Nothing was sent.
+ * - `left_before_freeze`: they froze it after it had been handed to the network. It can't be called back and can still arrive.
+ */
+export const waitsForSchema = z.enum(['money', 'service', 'frozen', 'left_before_freeze']);
 
 export const paymentSchema = z.object({
   id: idSchema,

@@ -4,6 +4,7 @@ import type { Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
+import { awake, FROZEN } from './freeze.js';
 import { hashOf, idFrom, nonceOf, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { signedBy } from './network.js';
@@ -107,7 +108,7 @@ async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
   if (row.from_user !== who.id || row.repeat_id !== null) throw notFound();
   return row;
 }
-const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), who.id);
+const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), { me: who.id });
 
 type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
@@ -123,6 +124,7 @@ export async function createSend(
   };
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
+    await awake(app, who.id);
     const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
@@ -153,10 +155,11 @@ export async function wordsFor(
   { id, again = false, saw, savingsFirst }: { id: string; again?: boolean; saw?: string | undefined; savingsFirst?: boolean | undefined },
 ): Promise<Words> {
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
-  const [payment, paidTo] = [paymentOf(app, row, who.id), row.to_wallet];
+  const [payment, paidTo] = [paymentOf(app, row, { me: who.id }), row.to_wallet];
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
   if (row.is_signed || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
+  await awake(app, who.id);
   await lookedAt(app, [row], saw);
   if (!savingsFirst) await withMoney(app, { id: who.id, wallet: row.from_wallet }, (_, enough) => enough(BigInt(row.units)));
   return { payment, paidTo, toSign: [{ id: payment.id, typedData: app.network.payData(termsOf(row)) }] };
@@ -216,6 +219,7 @@ async function writeDown(
   const { promises } = app;
   for (const row of fresh) open(app, row);
   const good = await fitting(who, fresh, { signatures, data: (p) => app.network.payData(termsOf(p)) });
+  await awake(app, who.id);
   return withMoney(app, { id: who.id, wallet: first.from_wallet }, async (tx, enough) => {
     // All of it is looked at again in here: whoever was a moment faster may have signed the very same, or something else, or taken this back.
     const now = new Map((await paymentsWhere(tx, tx`p.id IN ${tx(fresh.map((p) => p.id))}`)).map((p) => [p.id, p]));
@@ -263,7 +267,8 @@ export const stopWords = (app: App, who: Who, rows: readonly PaymentRow[]): ToSi
 export async function takeStops(tx: Db, rows: readonly PaymentRow[], good: ReadonlyMap<string, string>): Promise<void> {
   for (const { id } of rows)
     await tx`
-      UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(id) ?? null}), stop_asked_at = coalesce(stop_asked_at, now()), sent_at = NULL
+      UPDATE payments SET stop_signature = coalesce(stop_signature, ${good.get(id) ?? null}), stop_asked_at = coalesce(stop_asked_at, now()), sent_at = NULL,
+        problem = nullif(problem, ${FROZEN})
       WHERE id = ${id} AND outcome IS NULL`;
 }
 export async function stopPayment(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Payment> {

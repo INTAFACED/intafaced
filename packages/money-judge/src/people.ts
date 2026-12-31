@@ -1,9 +1,11 @@
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createEdgeContext } from '@intafaced/contracts/edge';
+import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
 import { pretendFrontDoor } from '@intafaced/feature-test-kit';
 import type { Dice } from '@intafaced/pretend-chain';
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import { privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { Setting } from './bank/past.js';
 
 /** Somebody with an account and a wallet. Their key is made from the seed of the day, and is worth nothing anywhere. */
 export interface Human {
@@ -14,6 +16,8 @@ export interface Human {
   handle: string;
   /** Everything they were ever called. */
   readonly names: Set<string>;
+  /** They have frozen everything of theirs. */
+  readonly frozen: Setting<boolean>;
 }
 
 const lower = (address: string): Address => `0x${address.slice(2).toLowerCase()}`;
@@ -27,12 +31,27 @@ export class People {
   readonly all: Human[] = [];
   private server: Server | null = null;
   url = '';
+  /** How whoever knows about a freeze answers. `silent`: not at all. `broken`: nothing that helps. */
+  freezes: 'fine' | 'silent' | 'broken' = 'fine';
+  /** What one of our services was told last about somebody. */
+  readonly told = new Map<string, boolean>();
 
-  constructor(private readonly seed: string) {}
+  constructor(
+    private readonly seed: string,
+    private readonly secret: string,
+  ) {}
 
   add(key: string): Human {
     const wallet = privateKeyToAccount(pretendKey(`${this.seed} ${key}`));
-    const human = { key, id: this.door.account(key), wallet, address: lower(wallet.address), handle: key, names: new Set([key]) };
+    const human = {
+      key,
+      id: this.door.account(key),
+      wallet,
+      address: lower(wallet.address),
+      handle: key,
+      names: new Set([key]),
+      frozen: new Setting(false),
+    };
     this.all.push(human);
     return human;
   }
@@ -50,6 +69,26 @@ export class People {
     return `${old} is called ${one.handle} now${other === null ? '' : `, and ${other.key} is called ${old}`}`;
   }
 
+  /** Somebody freezes everything of theirs, or thaws it: that is one moment. */
+  freeze(who: Human, is: boolean): void {
+    const now = Date.now();
+    who.frozen.begins(is, now).over(now);
+  }
+  /** Only a service of ours is told whether somebody has. */
+  private isFrozen(req: IncomingMessage, res: ServerResponse, id: string): void {
+    const say = (status: number, body: unknown) =>
+      void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+    if (this.freezes === 'silent') return;
+    if (this.freezes === 'broken') return say(503, { error: 'not now' });
+    // What a question without a body has signed is that there is none.
+    const { service } = verifyServiceRequest(Object.assign(req, { body: '' }), { legacySecret: this.secret });
+    const who = this.all.find((h) => h.id === id);
+    if (service === null || who === undefined) return say(service === null ? 401 : 404, { error: 'no' });
+    const frozen = who.frozen.now;
+    this.told.set(`${service} ${who.key}`, frozen);
+    say(200, { userId: id, frozen, since: frozen ? new Date().toISOString() : null });
+  }
+
   async listen(): Promise<void> {
     const { settings } = this.door;
     const read = createEdgeContext({
@@ -64,6 +103,8 @@ export class People {
       const say = (status: number, body: unknown) =>
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
+      const [, asksFor] = /^\/internal\/self-freeze\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
+      if (asksFor !== undefined) return this.isFrozen(req, res, asksFor);
       const id = read({ headers: req.headers }).principal?.userId;
       const me = this.all.find((h) => h.id === id);
       if (me === undefined) return say(401, { error: { data: { code: 'UNAUTHORIZED' } } });

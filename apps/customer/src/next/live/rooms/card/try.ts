@@ -38,10 +38,10 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
   return {
     tillReady,
     trial: cafeOffer,
-    async tryOut(cardId: string) {
+    async tryOut(cardId: string, medium?: 'metal') {
       const user = userId.read();
       if (!user || !(await tillReady()) || user !== userId.read()) throw new Error('The test till isn’t available.');
-      const terms = cafeBill(user);
+      const terms = medium ? cafeBill(user, 'metal/' + cardId) : cafeBill(user);
       const opened = await api().call(BANK_CARDS_OPEN_BILL, terms);
       if (
         userId.read() !== user ||
@@ -58,7 +58,7 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
         moved();
         return;
       }
-      const receipt = await payAndFollow({ api, userId, moved }, terms, cardId);
+      const receipt = await payAndFollow({ api, userId, moved }, terms, cardId, medium);
       if (receipt.state === 'declined') throw new Error('The test purchase was declined. Check your card activity before trying again.');
       if (receipt.state !== 'paid') throw new Error('The till is still checking. See your card activity before trying again.');
     },

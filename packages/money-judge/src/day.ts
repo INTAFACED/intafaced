@@ -7,8 +7,9 @@ import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, Usdc, World, type Provi
 import { messageOf } from '@intafaced/feature-kit';
 import { Book, usd, type Complaint } from './book.js';
 import { LinkVault } from './link-vault.js';
+import { whoPays } from './leaves.js';
 import type { Act, Part, PartKind, Town } from './part.js';
-import { People, type Human } from './people.js';
+import { betweenServices, People, type Human } from './people.js';
 import { Station, type Cut } from './power.js';
 
 export interface DayOptions {
@@ -58,7 +59,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
   const book = new Book(world, usdc, vault);
   book.live = options.live ?? null;
-  const people = new People(String(seed));
+  const people = new People(String(seed), betweenServices(seed));
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
@@ -90,6 +91,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
       heads.push(0);
       provider.onQuestion = ({ method, params }) => {
         if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
+        // With two of them the other one can have been told something newer.
+        const pays = method === 'eth_sendRawTransaction' && own.length === 1 ? whoPays(params[0], book) : undefined;
+        if (pays !== undefined)
+          book.must(
+            '6 off',
+            people.told.get(`${part.service} ${pays.who.key}`) === false,
+            () => `${pays.name} was sent, and nobody had just said that ${pays.who.key} hasn't frozen everything`,
+          );
         if (!station.asks(method === 'eth_sendRawTransaction')) throw new RpcError(-32000, 'nobody is there to hear it');
       };
       providers.push(provider);
@@ -138,6 +147,22 @@ export async function playDay(options: DayOptions): Promise<Day> {
       },
     },
     { weight: 2, does: async () => usdc.give(who().address, BigInt(dice.whole(1, 50_000_000))) },
+    {
+      weight: 3,
+      does: async () => {
+        const frozen = all.filter((h) => h.frozen.now);
+        const one = frozen.length > 0 && dice.chance(0.75) ? dice.one(frozen) : who();
+        people.freeze(one, !one.frozen.now);
+        book.say(`${one.key} ${one.frozen.now ? 'freezes' : 'thaws'} everything`);
+      },
+    },
+    {
+      weight: 2,
+      does: async () => {
+        people.freezes = people.freezes !== 'fine' ? 'fine' : dice.chance(0.75) ? 'broken' : 'silent';
+        book.say(`whoever knows about a freeze is ${people.freezes}`);
+      },
+    },
   ];
   const act = () => dice.byWeight(acts, ({ weight }) => weight).does();
   const network = async (): Promise<void> => {
@@ -192,6 +217,8 @@ export async function playDay(options: DayOptions): Promise<Day> {
     book.say('nothing goes wrong any more');
     for (const part of parts) part.front.faults = false;
     world.full = false;
+    people.freezes = 'fine';
+    for (const one of all) if (one.frozen.now) people.freeze(one, false);
     for (const provider of providers) provider.calm = true;
     for (const s of stations) s.plan(null);
     for (const s of stations) await starts(s);

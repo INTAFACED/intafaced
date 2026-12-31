@@ -2,6 +2,7 @@ import { hexOf, messageOf, Refusal } from '@intafaced/feature-kit';
 import { MoneyUnanswered, toInstant, type Carry, type MoneyDoor, type Purse, type TakeNo, type Terms } from '@intafaced/money-contract';
 import type { Address } from 'viem';
 import type { Db, Sql } from './db.js';
+import { frozen } from './freeze.js';
 import { toAmount, toUnits } from './money.js';
 import type { LinkRow, PaymentRow } from './rows.js';
 
@@ -53,6 +54,8 @@ const saidNo = (code: TakeNo): Error => {
       return new Refusal('personal_pay.wallet_off', 'You turned payments from your wallet off. Nothing was sent.');
     case 'money.over_day':
       return new Refusal('personal_pay.over_day', 'That is more than can leave in 24 hours. Nothing was sent.');
+    case 'money.frozen':
+      return frozen();
     case 'money.wallet_held':
       return unseen();
     default:

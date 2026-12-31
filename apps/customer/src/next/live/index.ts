@@ -1236,6 +1236,7 @@ const plug: Plug = {
     read: tradeNotes.live((now) => now.read),
     write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
   },
+  measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
   events: account.events,
   dangers: liveDangers,
