@@ -1,5 +1,4 @@
-await t.go('/home').catch(()=>{}); await t.out(500); await t.draws(60);
-await page.getByRole('button',{name:/Everything you can do/}).first().click(); await t.draws(15); await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(60);
+await page.getByRole('button',{name:/^Savings/}).first().click(); await t.draws(60);
 await page.getByRole('textbox',{name:/Stays ready/}).fill('50'); await t.draws(20); await t.snap('savings-before');
-await page.getByRole('button',{name:'Switch on'}).click(); await t.draws(200); await page.waitForTimeout(25000); await t.snap('savings-on');
-return (await page.locator('main, body').first().innerText()).slice(0,1500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500);
+await page.getByRole('button',{name:'Switch on'}).click(); await t.draws(100); await page.waitForTimeout(30000); await t.snap('savings-on');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1500);
