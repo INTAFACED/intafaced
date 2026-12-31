@@ -1,5 +1,7 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/ai'); await new Promise(r=>setTimeout(r,8000));
-const hit=new Set(); globalThis.blocker = async (route) => { hit.add(new URL(route.request().url()).pathname); await route.fulfill({status:503, contentType:'application/json', body:'{}'}); };
-await page.route(/runs/i, blocker);
-await new Promise(r=>setTimeout(r,45000)); await t.draws(30); await t.snap('g-old');
-return [...hit].join(' ')+'\n'+(await page.locator('body').innerText()).slice(80,700)+'\n'+JSON.stringify(await kit.pressable(page)).slice(150,900)
+await page.getByRole('button',{name:'Disconnect', exact:true}).click(); await new Promise(r=>setTimeout(r,4000));
+const yes = page.getByRole('button',{name:/^(Disconnect it|Yes)/}); if (await yes.count()) await yes.first().click();
+await new Promise(r=>setTimeout(r,25000)); await t.draws(30); await t.snap('g-disc-old');
+const a = (await page.locator('body').innerText()).slice(80,600);
+await page.unroute(/runs/i, blocker); await new Promise(r=>setTimeout(r,15000)); await t.draws(30);
+const b = (await page.locator('body').innerText()).slice(80,500);
+return 'BLOCKED\n'+a+'\nBUTTONS '+JSON.stringify(await kit.pressable(page)).slice(150,900)+'\nUNBLOCKED\n'+b
