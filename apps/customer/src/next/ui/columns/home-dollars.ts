@@ -7,15 +7,14 @@ import type { Dec, Holding, Plug } from '../../plug.ts';
 import { useWould } from '../glass/would.ts';
 import { useAt } from './times.tsx';
 
-type SpendingRow = { name: 'Dollars to spend' | 'Set aside'; amount: Dec };
-type Dollar = { where: Holding['where']; part?: SpendingRow };
+type Dollar = { where: Holding['where'] } | { where: 'spending'; name: 'Dollars to spend' | 'Set aside'; value: Dec };
 
 /** The same cents as Pay. If either side is missing or they disagree, name only what is owned. */
 function spendingRows(total: Dec | null, free: Dec | null): Dollar[] {
   const where = 'spending';
   if (total === null || free === null || cmp(free, '0') < 0 || cmp(free, total) > 0) return [{ where }];
-  const rows: Dollar[] = [{ where, part: { name: 'Dollars to spend', amount: free } }];
-  if (cmp(total, free) > 0) rows.push({ where, part: { name: 'Set aside', amount: sub(total, free) } });
+  const rows: Dollar[] = [{ where, name: 'Dollars to spend', value: free }];
+  if (cmp(total, free) > 0) rows.push({ where, name: 'Set aside', value: sub(total, free) });
   return rows;
 }
 

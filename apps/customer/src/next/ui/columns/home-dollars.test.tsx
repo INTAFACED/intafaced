@@ -41,8 +41,8 @@ it('only free Spending can be spent, even when the owned total never changes', (
     ),
   );
   try {
-    const amounts = () => shown.map((row) => row.part?.amount);
-    expect(shown.map((row) => row.part?.name)).toEqual(['Dollars to spend', 'Set aside']);
+    const amounts = () => shown.map((row) => ('value' in row ? row.value : null));
+    expect(shown.map((row) => ('name' in row ? row.name : null))).toEqual(['Dollars to spend', 'Set aside']);
     expect(amounts()).toEqual(['151', '800']);
     act(() => now.set(fresh(pay('0'))));
     expect(amounts()).toEqual(['0', '951']);

@@ -624,15 +624,8 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
             <Others of={coins.slice(FIRST).map((h) => [h.asset, h.name ?? h.asset] as const)} open={all} turn={() => show(!all)} />
           ) : null}
           {dollars.map((h) =>
-            h.part ? (
-              <Line
-                key={h.part.name}
-                className="thin"
-                to={placePage(h.where)}
-                face={<Face of="USDC" />}
-                name={h.part.name}
-                b={cash(h.part.amount)}
-              />
+            'name' in h ? (
+              <Line key={h.name} className="thin" to={placePage(h.where)} face={<Face of="USDC" />} name={h.name} b={cash(h.value)} />
             ) : (
               <Have key={'USDC' + h.where} asset="USDC" where={h.where} name={PLACE[h.where]} />
             ),

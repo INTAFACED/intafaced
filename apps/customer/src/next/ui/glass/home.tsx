@@ -479,11 +479,11 @@ function GlassBody({
                 <Have key={h.asset} asset={h.asset} name={h.name ?? h.asset} />
               ))}
               {dollars.map((h) =>
-                h.part ? (
-                  <Item key={h.part.name} to={placePage(h.where)} className="have">
+                'name' in h ? (
+                  <Item key={h.name} to={placePage(h.where)} className="have">
                     <Face of="USDC" />
-                    <span className="name">{h.part.name}</span>
-                    <span className="n">{cash(h.part.amount)}</span>
+                    <span className="name">{h.name}</span>
+                    <span className="n">{cash(h.value)}</span>
                     <span className="n far" />
                   </Item>
                 ) : (
