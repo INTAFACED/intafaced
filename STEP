@@ -1,9 +1,13 @@
+await kit.price('ETH', 3050);
+await new Promise(r=>setTimeout(r,5000));
+await kit.price('ETH', 3120);
 const h = await home('phone');
-await h.page.context().grantPermissions(['notifications']);
-await h.page.getByRole('button', { name: 'Your account' }).click();
-await h.page.getByRole('button', { name: /^What we tell you/ }).click();
-await h.page.locator('span.name', { hasText: 'Alerts on this device' }).click();
-await h.page.waitForTimeout(6000);
-await h.snap('p-tell2');
-const b = await h.page.locator('body').innerText();
-return { dev: b.slice(b.indexOf('On this device'), b.indexOf('In the app')), press: (await kit.pressable(h.page)).slice(-600) };
+let n = null;
+for (let i = 0; i < 24; i++) {
+  await h.page.waitForTimeout(5000);
+  const b = await h.page.locator('body').innerText();
+  n = b.match(/(One thing needs you|\w+ things need you)[\s\S]{0,300}/)?.[0] ?? null;
+  if (n && /order is ready/.test(n)) break;
+}
+await h.snap('p-home-ready');
+return { need: n, phone: await kit.phone() };
