@@ -1,5 +1,7 @@
 import { flushSync } from 'react-dom';
 import { beside } from '../../base/windows';
+// A replay brings the desk directly, without the page change in Front.
+import '../../desk-way';
 import { ticketChoice, visibleTickets, type TicketChoice } from './ticket-target';
 import { MovingStop } from './parts/StopKeys';
 import type { RowHold } from './parts/RowExit';

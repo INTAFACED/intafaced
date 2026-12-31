@@ -241,6 +241,12 @@ describe('whoever has frozen everything and pays without having signed in', () =
     const human = await w.person('sam', dollars);
     return { human, open: { browser: newKey(), wallet: human.wallet } satisfies Stranger };
   };
+  /** Somebody signed without an account, and only then it turns out whose the wallet is. */
+  const turnsOut = async ({ wallet }: Stranger): Promise<Human> => {
+    const human = { ...(await w.person('sam')), wallet };
+    w.people.set(human.id, human);
+    return human;
+  };
 
   it('signs nothing away, and neither does anybody whose account we can’t ask for', async () => {
     const maya = await w.person('maya');
@@ -257,15 +263,17 @@ describe('whoever has frozen everything and pays without having signed in', () =
     w.unowned = true;
     expect(await w.no(open, call.OPEN_BUY_SIGN, says)).toBe('503 get_paid.account_unseen');
     w.unowned = false;
-    await w.ok(open, call.OPEN_BUY_SIGN, says);
-    await w.until('it to arrive', open, id, (p) => p.state === 'on');
+    // It is their account's wallet, so they pay from there, where they see it and can stop it.
+    expect(await w.no(open, call.OPEN_BUY_SIGN, says)).toBe('409 get_paid.account_wallet');
+    expect((await w.read(open, id)).state).toBe('to_sign');
   });
 
   it('is asked to wait, called neither short of money nor out, and charged once they have thawed it', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week' });
-    const { human, open } = await guest(100);
+    const open = await w.stranger(100);
     const id = await w.buy(open, offer.code);
+    const human = await turnsOut(open);
     w.frozen.add(human.id);
     // They come in on the promise of the first payment. A freeze isn't an empty wallet, so the short trust for one doesn't run.
     await w.join(open, id);

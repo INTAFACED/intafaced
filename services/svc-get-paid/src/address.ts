@@ -12,7 +12,7 @@ import { transact, type Db } from './db.js';
 import { nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
 import { toAmount } from './money.js';
-import { DAY } from './months.js';
+import { DAY, LASTS } from './months.js';
 import type { Head } from './network.js';
 import { positive } from './offers.js';
 import type { Buyer } from './people.js';
@@ -29,7 +29,8 @@ const MOST_RESTS = 20;
 
 /**
  * The money is there, or was taken by the very payment that waited for it: from now on this is a purchase like any other. Whoever pays from an exchange
- * waits hours sometimes, so the time they pay for begins only now. The days on which later months can be taken are signed and stay as they are.
+ * waits hours sometimes, so the time they pay for begins only now, and every later month with it. What is signed for those lasts so much longer from the
+ * start (`months`), and what isn't signed yet gets the new days.
  */
 export async function fund(app: App, id: string, { has, head, came }: { has: bigint; head: Head; came: boolean }): Promise<void> {
   const [before] = await wholes(app.sql, app.sql`m.id = ${id}`, 1);
@@ -52,7 +53,12 @@ export async function fund(app: App, id: string, { has, head, came }: { has: big
     }
     const late = first.covers_from === null || first.covers_from > head.time ? 0n : head.time - first.covers_from;
     await tx`UPDATE members SET funded_at = now() WHERE id = ${id}`;
-    await tx`UPDATE payments SET waits = false, covers_from = covers_from + ${late}, covers_until = covers_until + ${late} WHERE member_id = ${id} AND kind = 'pay'`;
+    const { grace } = LASTS[now.offer.every ?? 'month'];
+    await tx`
+      UPDATE payments SET waits = false, covers_from = covers_from + ${late}, covers_until = covers_until + ${late},
+        valid_after = CASE WHEN signature IS NULL AND n > 1 THEN covers_from + ${late} - 1 ELSE valid_after END,
+        valid_before = CASE WHEN signature IS NULL AND n > 1 THEN covers_from + ${late} + ${grace} ELSE valid_before END
+      WHERE member_id = ${id} AND kind = 'pay'`;
   });
 }
 /**
