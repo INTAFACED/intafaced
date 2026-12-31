@@ -1,2 +1,11 @@
-const g = L.page; const f = g.locator('form:visible').first(); print((await f.innerText()).slice(0, 700));
-print(await f.locator('button:visible,summary:visible,label:visible').evaluateAll((x) => x.map((e) => [e.tagName, (e.getAttribute('aria-label') || e.innerText).slice(0, 30)].join('|'))));
+const g = L.page; const f = g.locator('form:visible').first(); await kit.price('ETH', 1640);
+await f.getByRole('button', { name: 'Details' }).click(); await g.waitForTimeout(1500);
+print((await f.innerText()).slice(0, 500).replace(/\n/g, ' | '));
+const texts = f.locator('input:visible:not([type=checkbox])'); print(await texts.count());
+await texts.first().fill('20'); await g.waitForTimeout(500);
+await g.getByLabel('Trailing').first().check(); await g.waitForTimeout(500);
+const add = f.getByRole('button', { name: '+ Target' }).first(); if (await add.count()) await add.click(); await g.waitForTimeout(500);
+await f.getByRole('button', { name: /Another target/ }).first().click(); await kit.price('ETH', 1640); await g.waitForTimeout(2000);
+await L.snap('ticket');
+await f.getByRole('button', { name: /^(Review|Allow|Agree)/ }).first().click(); await g.waitForTimeout(5000);
+print((await g.getByRole('dialog').first().innerText().catch(() => 'none')).slice(0, 1000));
