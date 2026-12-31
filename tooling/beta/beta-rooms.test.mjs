@@ -479,7 +479,10 @@ test('what a room asks of another one is blank where that one waits, and its add
 test('the keeper of promises waits only for those that run beside it', () => {
   const real = roomsIn(everyService());
   const heard = (rooms) => rooms.find((one) => one.name === 'money').settings.MONEY_ROOMS;
-  const opened = (...names) => onBeta(real.map((one) => (names.includes(one.name) ? { ...one, waitsOnBeta: undefined } : one)));
+  // Whichever of them is open by now, each stands here as waiting unless it is named.
+  const each = ['money', 'get-paid', 'savings'];
+  const opened = (...names) =>
+    onBeta(real.map((one) => (each.includes(one.name) ? { ...one, waitsOnBeta: names.includes(one.name) ? undefined : 'why' } : one)));
   assert.equal(heard(real), 'people-pay,get-paid,save');
   assert.equal(heard(opened('money')), 'people-pay');
   assert.equal(heard(opened('money', 'savings')), 'people-pay,save');
