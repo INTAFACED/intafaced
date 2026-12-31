@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type RefObject } from 'react';
 import { backOf, clearBack, NO_YES } from '../../../get-paid/back.ts';
 import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
-import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
+import { sellSaid, type Reading, type Said } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Ahead, Arrived as Let, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
@@ -15,6 +15,7 @@ import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
 import { Month } from './month.tsx';
+import { TheySee } from './they-see.tsx';
 import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
@@ -112,6 +113,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
     { offers, came, buys, needs, short, ahead } = morning,
     sells = offers.length > 0 || came.length > 0,
     [line, type] = useState(''),
+    [reading, read] = useState<Chosen>(null),
     asks = useRef<HTMLInputElement>(null),
     way = useWays(morning),
     calls = needs.length + short.length > 0,
@@ -145,7 +147,7 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
               <Link url={engine.urlOf(shown.code)} />
             </div>
           ) : null}
-          <Sell first={!sells} text={line} type={type} asks={asks} />
+          <Sell first={!sells} text={line} type={type} asks={asks} chosen={reading} choose={read} />
           {sells && way.till ? <div className="gr-ways">{way.till}</div> : null}
         </Box>
         {sells ? null : [way.till, way.example].map((one, i) => (one ? <Box key={i}>{one}</Box> : null))}
@@ -164,6 +166,11 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
       ) : calls ? (
         <Needs morning={morning} />
       ) : null}
+      {sells || calls || buys.length > 0 ? null : (
+        <div className="gr-col">
+          <TheySee typed={line.trim() === '' ? null : saidOf(line, reading)} />
+        </div>
+      )}
       {sells || buys.length > 0 ? (
         <div className="gr-col">
           {ahead ? <Next ahead={ahead} offers={offers} to={to} /> : null}
@@ -346,25 +353,30 @@ function Example(): JSX.Element {
     </>
   );
 }
+/** What they pressed holds for the line as it stood then: another letter, and it is read anew. */
+type Chosen = { readonly of: string; readonly is: Reading } | null;
+const saidOf = (text: string, chosen: Chosen): Said => (chosen?.of === text ? { ...chosen.is, no: null, readings: [] } : sellSaid(text));
 /** What somebody sells, in one line. What was understood stands under it, and only the press makes the link. */
 function Sell({
   first,
   text,
   type,
   asks,
+  chosen,
+  choose,
 }: {
   first: boolean;
   text: string;
   type(line: string): void;
   asks: RefObject<HTMLInputElement | null>;
+  chosen: Chosen;
+  choose(is: Chosen): void;
 }): JSX.Element {
   const { engine, to } = useHere(),
     // One line is one link, however often it is pressed and whatever happens to the answer.
     [opened, open] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
-    // What they pressed holds for the line as it stood then: another letter, and it is read anew.
-    [chosen, choose] = useState<{ of: string; is: Reading } | null>(null),
-    said = chosen?.of === text ? { ...chosen.is, no: null, readings: [] } : sellSaid(text),
+    said = saidOf(text, chosen),
     { title, amount, every } = said,
     ready = said.no === null && title !== '' && amount !== null,
     make = (): void => {
