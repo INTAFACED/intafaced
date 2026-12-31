@@ -337,6 +337,7 @@ export class Command {
       ...(plug.copy ? [plug.copy.now] : []),
       ...(plug.nextDoor ? [plug.nextDoor] : []),
       ...(plug.more ? [plug.more.rooms] : []),
+      ...(plug.also ? [plug.also] : []),
       plug.markets,
       plug.positions,
       plug.orders,

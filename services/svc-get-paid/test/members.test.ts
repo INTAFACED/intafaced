@@ -136,6 +136,54 @@ describe('a member', () => {
     expect(done.next).toBeNull();
   });
 
+  // Catches: a place for nothing until the second week, for whoever reads what to sign and signs it when the first one can't be paid any more.
+  it('whoever signs when the time of their first payment is over has bought nothing, and is in nowhere', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const [sam, tom] = await Promise.all([w.stranger(500), w.stranger(500)]);
+    const looks = async (who: Stranger) => {
+      const id = randomUUID();
+      const body = { id, wallet: who.wallet.address };
+      return { id, ...(await w.ok(who, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body })) };
+    };
+    // One signs when the hour is over, the other when it is certain as well that the first payment never came.
+    const [soon, late] = [await looks(sam), await looks(tom)];
+    await w.wait(3_700n);
+    expect(await w.no(sam, call.OPEN_BUY_SIGN, { params: { id: soon.id }, body: await w.signed(sam.wallet, soon.toSign) })).toBe(
+      '409 get_paid.over',
+    );
+    await w.finish();
+    await w.until('the first payment to be over', tom, late.id, (p) => p.payments[0]?.state === 'missed');
+    const words = await w.ok(tom, call.OPEN_BUY_WORDS, { params: { id: late.id }, body: {} });
+    expect([words.purchase.state, words.toSign]).toEqual(['over', []]);
+    for (const toSign of [late.toSign, late.toSign.slice(1)])
+      expect(await w.no(tom, call.OPEN_BUY_SIGN, { params: { id: late.id }, body: await w.signed(tom.wallet, toSign) })).toBe(
+        '409 get_paid.over',
+      );
+    const now = await w.read(tom, late.id);
+    expect([now.state, now.paidUntil, now.can]).toEqual(['over', null, []]);
+    // Whoever comes back opens it again, and pays from the first day on. This time only for one week.
+    const id = randomUUID();
+    const body = { id, wallet: tom.wallet.address };
+    const again = await w.ok(tom, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body });
+    await w.sign(tom, id, again.toSign.slice(0, 1));
+    await w.join(tom, id);
+    await w.until('the first week', tom, id, (p) => p.state === 'on');
+    expect(await w.balance(tom)).toBe(usd(450));
+    // They read the next weeks, and sign them only when they have been out for long.
+    const next = await w.ok(tom, call.OPEN_BUY_WORDS, { params: { id }, body: {} });
+    expect(next.toSign).toHaveLength(call.MOST_MONTHS - 1);
+    await w.wait(8n * 86_400n + 60n);
+    await w.until('them to be out', tom, id, (p) => p.state === 'over');
+    expect(await w.no(tom, call.OPEN_BUY_SIGN, { params: { id }, body: await w.signed(tom.wallet, next.toSign) })).toBe(
+      '409 get_paid.over',
+    );
+    expect((await w.ok(tom, call.OPEN_BUY_WORDS, { params: { id }, body: {} })).toSign).toEqual([]);
+    await w.wait(7n * 86_400n);
+    await w.rounds(4);
+    expect(await w.balance(tom)).toBe(usd(450));
+  });
+
   it('whoever is short can take the lower price for this very week', async () => {
     const maya = await w.person('maya');
     const { offer } = await w.club(maya, { every: 'week' });

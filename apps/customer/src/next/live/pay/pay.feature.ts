@@ -9,7 +9,7 @@ export default {
     'One form is one payment, however often it is pressed.',
     'A link’s secret stays behind the # and in no request.',
   ],
-  note: 'A repeating payment goes on without the app: it stands in plug.also.',
+  note: 'A repeating payment goes on without the app: it stands in plug.also. Whoever has a link can collect it, so no picture or note shows a working one.',
   reads: ['spendable', 'account'],
   changes: ['transfer', 'balance'],
   rooms: ['my/pay'],

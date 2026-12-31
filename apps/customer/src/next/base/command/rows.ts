@@ -1,4 +1,5 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
+import { alsoNow, doubtsOf, heldWords, holdsNone } from '../also.ts';
 import { dayOf } from '../day.ts';
 import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';
@@ -1015,7 +1016,17 @@ function ownTrades(s: Seen, names: Shelf, text: string): Group | null {
   if (host.owns || !who || !open) return null;
   return open.length
     ? { title: open.length === 1 ? 'Your open trade' : 'Your open trades', rows: open.map((p) => positionRow(s, p, names.by)) }
-    : answer('You have no open trade.', 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
+    : answer(noTrade(plug), 'no trades', [{ id: 'past', title: 'See what happened', do: room(s, 'activity') }]);
+}
+
+/** That none is open is said of the account alone while an idea holds one, or while nobody can say whether it does. */
+function noTrade(plug: Plug): string {
+  const also = alsoNow(plug.also?.read());
+  return holdsNone(also)
+    ? 'You have no open trade.'
+    : ['You have no open trade of your own.', ...heldWords(also), ...doubtsOf(also)]
+        .filter((one, at, all) => all.indexOf(one) === at)
+        .join(' ');
 }
 
 /** "scan btc", "open my scan long eth": who says the word means a scan, whatever else its name could be read as. */
