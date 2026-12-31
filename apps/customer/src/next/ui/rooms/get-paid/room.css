@@ -46,6 +46,29 @@
     overflow: hidden auto;
   }
 }
+/* What whoever pays will see. */
+.gr-page {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+  margin: 2px 14px 14px;
+  padding: 16px;
+  border-radius: 11px;
+  background: rgba(var(--t3), 0.05);
+  transition: opacity 0.2s;
+  &.idea {
+    opacity: 0.62;
+  }
+}
+.gr-hold {
+  display: grid;
+  place-items: center;
+  height: 40px;
+  border-radius: 8px;
+  font-weight: 560;
+  color: var(--w2);
+  box-shadow: inset 0 0 0 var(--hl) rgba(var(--t3), 0.22);
+}
 /* Nothing came yet: the link itself and what else to sell, two panes as tall as what is in them. */
 .glass .gr.calm {
   grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 1fr);
@@ -57,6 +80,12 @@
   }
   & .gr-main {
     gap: 20px;
+  }
+}
+/* A tall screen holds what is short in its middle, as it does Pay and the card. */
+@media (min-height: 1100px) {
+  .glass .gr:is(.fresh, .calm) {
+    align-content: center;
   }
 }
 .gr-share {
