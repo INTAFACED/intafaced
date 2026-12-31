@@ -363,7 +363,7 @@ const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
     { does: 'no blocks', for: 900_000, after: 100 },
     { ...losesIt(is, 40_000), after: 100 },
     { does: 'pay', tab: 0, amount: '20', after: 500 },
-    { does: 'load anew', tab: 0, for: of([480_000, 560_000]), after: of([9_000, 14_000]) },
+    { does: 'load anew', tab: 0, for: 800_000, after: of([9_000, 14_000]) },
     ...['30', '45', '30', '45'].map((amount, n): Move => ({ does: 'pay', tab: 2, amount, after: n === 0 ? 420_000 : 22_000 })),
     ...[0, 1, 2, 3, 4].map((n): Move => ({ does: 'a block', after: n === 0 ? 40_000 : 2_000 })),
   ],
@@ -511,10 +511,10 @@ export interface Fault {
 const isTransfer = (data: string): boolean => data.startsWith('0xa9059cbb');
 /** Every permission is taken away, which belongs to no order. */
 const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.test(data);
-/** It sends them to where the order stands. */
-const TO_LOOK = /look at it again in a moment/i;
+/** It sends them to where the order stands, or to press the same once more. */
+const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered/i;
+const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was sent/i;
 /** These send nobody to order again: they say where to look first. */
@@ -550,6 +550,8 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
   const accepted: { readonly press: Press; readonly id: string }[] = [];
   let presses = 0;
   const bad = new Set<string>();
+  /** Payments of which it was true to say that their money is in the wallet. */
+  const wasSo = new Set<string>();
   const nonceOf = (raw: Raw) => readsTx(raw).nonce ?? 0;
   /** In a block and it did what it says. */
   const works = (hash: string): boolean => chain.mined.has(hash) && !bad.has(hash);
@@ -579,19 +581,20 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const run = page.run;
       if (run && !owns.has(id.toLowerCase())) owns.set(id.toLowerCase(), run.press);
     },
-    /** An order leaves, whether as a transaction or signed only. Nothing else of this wallet that orders may still be on its way then. */
-    leaves(page: Page, id: string, nonce: number | null): void {
+    /**
+     * An order leaves that is only signed. It takes nobody's number, so it can't rule out anything that is still on its way, and spends the same money at any
+     * moment.
+     */
+    leaves(page: Page, id: string): void {
       const run = page.run;
       const press = owns.get(id);
       if (!run || !press) return;
+      // One that comes after a number which nobody has any more waits for good, and no network counts it.
+      const numbers = new Set([...chain.waiting.values()].map(nonceOf));
+      const isCounted = (n: number): boolean =>
+        n < chain.usedBelow(0) || (numbers.has(n) && (n === chain.usedBelow(0) || isCounted(n - 1)));
       const other = sent.find(
-        (one) =>
-          run.beside.has(one.hash) &&
-          chain.waiting.has(one.hash) &&
-          one.nonce !== nonce &&
-          one.press !== press &&
-          // A payment that waits is in the way only of what is signed, because that spends the same money at any moment.
-          (nonce === null || one.press.ask.do !== 'pay'),
+        (one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press && isCounted(one.nonce),
       );
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
@@ -602,7 +605,6 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (places) this.names(page, places);
       const press = places ? owns.get(places) : page.run?.press;
       if (!press || takesAway(data)) return;
-      if (order) this.leaves(page, order, nonce);
       if (!sent.some((one) => one.hash === hash && one.page === page && one.at === clock.now()))
         sent.push({ hash, nonce, press, page, at: clock.now(), places, data, own, got: false });
     },
@@ -616,7 +618,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const press = owns.get(id);
       if (press && !posted.some((one) => one.id === id)) {
         posted.push({ id, press, page, at: clock.now() });
-        this.leaves(page, id, null);
+        this.leaves(page, id);
       }
     },
     /** How often what was pressed once is there. */
@@ -673,7 +675,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (page.isOver || page.user.read() === null) return;
       for (const entry of page.book.list()) {
         const press = owns.get(entry.id);
-        if (!press || entry.count === null || entry.is !== 'over') continue;
+        if (!press || entry.count === null || entry.is !== 'over' || wasSo.has(entry.id)) continue;
         const { now, words } = rowOf(entry, {}, clock.now()).move;
         if (now.where !== 'wallet') continue;
         const its = sent.filter((one) => one.press === press && one.page.device === page.device);
@@ -684,7 +686,10 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
             `${short(press)} stands there as “${now.words}”, and its transaction ${one.nonce} is ${works(one.hash) ? 'in a block' : 'on its way'}`,
           );
         // The very money that it names went out as another payment under the same number.
-        const other = sent.find((x) => x.press !== press && x.nonce === entry.count && x.press.ask.do === 'pay' && works(x.hash));
+        const those = sent.filter((x) => x.press !== press && x.nonce === entry.count && x.press.ask.do === 'pay');
+        // The network had forgotten it, and nothing else had its number yet: that was true, and stays so.
+        if (!one && !those.some((x) => chain.waiting.has(x.hash) || works(x.hash))) wasSo.add(entry.id);
+        const other = those.find((x) => works(x.hash));
         if (other && its.some((x) => x.nonce === entry.count && x.hash !== other.hash && gotThere(x)))
           wrong(
             'told it is in the wallet',
@@ -1277,6 +1282,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     };
     const request = (async (lock: string, opts: LockOptions, work: (lock: object | null) => Promise<unknown>) => {
       const page = pageNow();
+      if (page.isOver) return never();
       const runs = async () => {
         const mine = { page, free: () => next(lock) };
         held.set(lock, mine);
@@ -1436,7 +1442,15 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const looks = (): void =>
       void clock.later(4_000, () => {
         if (page.isOver) return;
-        if (page.walletNow.read().address !== null) turn.run(page, () => void page.pays.look().catch(() => undefined));
+        if (page.walletNow.read().address !== null)
+          turn.run(
+            page,
+            () =>
+              void page.pays.look().then(
+                () => judge.rows(page),
+                () => undefined,
+              ),
+          );
         looks();
       });
     looks();
