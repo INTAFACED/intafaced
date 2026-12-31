@@ -1,5 +1,7 @@
-await page.getByText('My main key is on this device').click();
-await page.waitForTimeout(4000);
-await t.snap('g-mainkey');
-print((await page.locator('body').innerText()).split('Your account').slice(1).join('|').slice(-1500));
-print(await page.locator('button:visible').allInnerTexts());
+t = await home('phone');
+const p = t.page;
+await p.getByText('Protect your money').first().click().catch(e=>print('no link: '+e.message.slice(0,200)));
+await p.waitForTimeout(4000);
+await t.snap('g-protect');
+print((await p.locator('body').innerText()).slice(-1500));
+print(await p.locator('button:visible').allInnerTexts());
