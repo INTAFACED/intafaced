@@ -491,6 +491,64 @@
     transform: translateY(-5px);
   }
 }
+/* Beside a lost card: the phone that may have gone with it. */
+.cd-too {
+  display: grid;
+  gap: 3px;
+  margin-top: 3px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(var(--t3), 0.1);
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-top: 8px;
+  }
+}
+.cd-back-form {
+  display: grid;
+  gap: 9px;
+  font-size: var(--rk-read);
+  color: var(--w2);
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+  & label {
+    display: grid;
+    gap: 7px;
+  }
+  & textarea {
+    width: 100%;
+    min-height: 58px;
+    padding: 9px 11px;
+    border-radius: 9px;
+    resize: vertical;
+    background: rgba(var(--t3), 0.06);
+    color: var(--w1);
+  }
+  & > div {
+    display: flex;
+    gap: 7px;
+    --bh: 32px;
+    & > * {
+      flex: none;
+      height: var(--bh);
+    }
+    & > .press {
+      width: auto;
+      padding-inline: 16px;
+    }
+  }
+}
+.ph .rm .cd-back-form > div > * {
+  --bh: 40px;
+  --bf: 14px;
+}
 .cd-most {
   display: flex;
   flex-wrap: wrap;

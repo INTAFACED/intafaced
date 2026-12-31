@@ -17,6 +17,8 @@ it('hands over what only the desk has', () => {
     'rsi below 30',
     'breakouts',
     'show me markets with rising open interest',
+    'show me markets with falling open interest',
+    'falling open interest',
     'which coins are oversold right now',
     'outperforming btc',
     'biggest trades on btc',

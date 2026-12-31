@@ -839,6 +839,13 @@ fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_mo
         )
         .unwrap();
     k.money().fund(HOLDER, None, "USDC", "50");
+    let day = || {
+        let holds = call(&k, HOLDER, CUSTOMER, "partnerHolds", &Json::Null).ok();
+        let day = holds.get("day").unwrap();
+        assert_eq!(day.get("everything"), Some(&Json::Bool(false)));
+        crate::card_ops_kit::amt(&text(day, "left")).scaled()
+    };
+    let before = day();
     for round in 0..4 {
         let approved = std::thread::scope(|shops| {
             let all: Vec<_> = (0..8)
@@ -854,6 +861,12 @@ fn a_purchase_takes_exactly_what_the_card_says_it_can_take_and_refuses_a_cent_mo
         });
         assert_eq!(approved, 8, "{round}");
     }
+    let went = crate::card_ops_kit::amt("32").scaled();
+    assert_eq!(
+        before - day(),
+        went,
+        "what a card holds is gone from the day"
+    );
 }
 
 #[test]

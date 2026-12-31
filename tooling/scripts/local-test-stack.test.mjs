@@ -643,7 +643,11 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
     assert.deepEqual(asks(undefined), [undefined, undefined], 'an ordinary stack runs no count');
     assert.deepEqual(asks('all'), [address, PLAN_SECRETS.moneyRooms]);
     const opened = onBeta().some((room) => room.name === 'money');
-    assert.deepEqual(asks('on'), opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined], 'on the beta it opens with its room');
+    assert.deepEqual(
+      asks('on'),
+      opened ? [address, PLAN_SECRETS.moneyRooms] : [undefined, undefined],
+      'on the beta it opens with its room',
+    );
   } finally {
     if (prior === undefined) delete process.env.LOCAL_STACK_ROOMS;
     else process.env.LOCAL_STACK_ROOMS = prior;

@@ -5,6 +5,7 @@ import { lowerHex, Refusal, writtenCalls, type Serve } from '@intafaced/feature-
 import * as call from '@intafaced/get-paid-contract';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import type { App } from './app.js';
+import type { Doorman } from './doorman.js';
 import type { Example } from './example.js';
 import * as backs from './backs.js';
 import * as buys from './buys.js';
@@ -23,7 +24,11 @@ const LONGEST_MS = 366 * DAY_MS;
  * What isn't somebody's own is not found, whatever it is. A refusal is only for what is certain: whoever reads that nothing was sent pays again. What
  * broke in the middle is `get_paid.internal`, and then the purchase itself says what became of it.
  */
-export function registerRoutes(server: FastifyInstance, app: App, example: Pick<Example, 'looked'>): void {
+export function registerRoutes(
+  server: FastifyInstance,
+  app: App,
+  { example, arrive }: { example: Pick<Example, 'looked'>; arrive: Doorman['arrive'] },
+): void {
   const { who, settings } = app;
   retainRawBody(server);
   const written = writtenCalls(server, 'get_paid');
@@ -70,6 +75,8 @@ export function registerRoutes(server: FastifyInstance, app: App, example: Pick<
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
   serve(call.BACK_SIGN, ({ req, params, input }) => backs.signBack(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.GROUPS_CREATE, ({ req, input }) => offers.createGroup(app, who(req.headers), input));
+  serve(call.GROUP_ARRIVE, ({ req, input }) => arrive(input.chat, { ...input, owner: who(req.headers).id }));
+  serve(call.OPEN_ARRIVE, ({ input }) => arrive(input.chat, { ...input, owner: null }));
   serve(call.GROUP_READ, ({ req, params }) => offers.readGroup(app, who(req.headers), idOf(params)));
 
   serve(call.PAGE_READ, async ({ params }) => {

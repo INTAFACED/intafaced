@@ -3398,10 +3398,8 @@ describe('dollars in savings', () => {
     if (where === 'here') savings.maybeSavings('ann');
     said.set({ is: 'loading' });
     expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'loading' });
-    if (where === 'here') {
-      said.set({ is: 'unknown', why: 'away' });
-      expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'unread' });
-    }
+    said.set({ is: 'unknown', why: 'away' });
+    expect(savings.inSavings((one) => one.read())).toMatchObject({ missing: 'unread' });
     said.set(says('800'));
     expect(all()).toBe('2000');
   });
@@ -3421,17 +3419,27 @@ describe('dollars in savings', () => {
     expect(value<Row[]>((await load('./index')).gaps).map((one) => one.id)).toEqual(gaps);
   });
   // Catches: "Your savings couldn't be read" at every visit of somebody who trades from a wallet of another app, and so can't have any.
-  it.each([
-    ['had none', overviews.off],
-    ['has no wallet of ours', overviews.noWallet],
-  ])('says nothing about savings that can’t be read to somebody who %s', async (_who, now) => {
-    const off = { ...says('0'), value: now };
+  it('says nothing about savings that can’t be read to somebody who has no wallet of ours', async () => {
+    const off = { ...says('0'), value: overviews.noWallet };
     const { said, all, money } = await opens(off, '1000');
     expect(all()).toBe('2000');
     said.set({ is: 'unknown', why: 'away' });
     expect(all()).toBe('2000');
     expect(value(money.gaps)).toEqual([]);
     expect(value<Row[]>(money.places).map((one) => one.where)).not.toContain('savings');
+  });
+  // Catches: $800 less and not a word about it, on a phone that remembers "no savings" from before they were switched on at the laptop.
+  it('says "none" only while the savings answer', async () => {
+    const off = { ...says('0'), value: overviews.off };
+    const { said, all, money } = await opens(off, '1000');
+    expect(all()).toBe('2000');
+    expect(value(money.gaps)).toEqual([]);
+    said.set({ is: 'unknown', why: 'away' });
+    expect(value<Row[]>(money.gaps).map((one) => one.id)).toEqual(['savings']);
+    said.set({ ...off, is: 'old', at: Date.now() - 60_000 });
+    expect(value<Row[]>(money.gaps).map((one) => one.id)).toEqual(['savings']);
+    said.set({ ...off, at: Date.now() });
+    expect(value(money.gaps)).toEqual([]);
   });
 });
 

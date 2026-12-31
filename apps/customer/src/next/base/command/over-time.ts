@@ -15,6 +15,9 @@ const UNIT = '(m|mins?|minutes?|h|hrs?|hours?)',
   TWAP = new RegExp(
     String.raw`\b(?:as )?(?:(?:an?|with|using|by) )*(?:twap|time[- ]weighted)(?: (?:order|for|over|in|of|across))*(?: ${FOR})?(?![\w%])`,
   ),
+  /** "A 30m twap": the time can stand in front of the word. */ AHEAD = new RegExp(
+    String.raw`(?<![\w$.,])(${FOR}) (?:twap|time[- ]weighted)(?![\w%])`,
+  ),
   /** Its size and its coin are said, so it is an order and no question. */ ORDER =
     /^(?:(?:please|pls|i want to|i'd like to|can you|let's|go) )*(?:buy|long|short|sell|open|spread|split|work|twap|get|put|enter|close|exit)\b/,
   /** Where it ends, which such an order can carry: one price, or how far from the price. */ STOP =
@@ -30,12 +33,14 @@ export interface OverTime {
   readonly said: string;
 }
 export function overTime(typed: string): OverTime | null {
-  const text = typed
-    .trim()
-    .toLowerCase()
-    .replace(/[’]/g, "'")
-    .replace(/\s+/g, ' ')
-    .replace(/[.!]+$/, '');
+  const plain = typed
+      .trim()
+      .toLowerCase()
+      .replace(/[’]/g, "'")
+      .replace(/\s+/g, ' ')
+      .replace(/[.!]+$/, ''),
+    // Two times in one line stay as they were typed, and the reader of trades refuses them.
+    text = OVER.test(plain) ? plain : plain.replace(AHEAD, 'twap $1').replace(/^an? (?=twap\b)/, '');
   if (!ORDER.test(text)) return null;
   const hit = [OVER, TWAP].map((re) => re.exec(text)).find((x) => x !== null);
   if (!hit) return null;
