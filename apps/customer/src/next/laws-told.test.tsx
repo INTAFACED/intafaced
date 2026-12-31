@@ -4576,7 +4576,9 @@ const TRUE_LATER = `
 , # went out → $146.25
 , for → 40%
 , or press on the chart → 1 | 2 | 3 | 5 | 10 | 20 | 40
+, paydays would have added @ phone money → $0
 , since you got in → +$592.50 | −$793.63 | −$137.10
+. Another @ phone money → $96.78
 . Only dollars can leave → $1,202.34
 A calm day: none of # moves twice as far as usual @ glass markets → 5
 AAVE @ glass place → $46.10
@@ -5349,6 +5351,7 @@ cross @ phone trade → 1× | 2× | 3× | 5× | 8× | 10× | 20× | 40×
 ending not known @ glass activity → +$83.94 | −$279.64 | −$66.22 | −$51.48 | +$137.80 | +$127.30 | +$116.80 | +$106.30 | +$95.80 | +$85.30 | +$74.80 | +$59.30 | +$54.80 | +$50.30 | +$45.80 | +$41.30 | +$36.80 | +$32.30 | −$107.20 | −$98.20 | −$89.20 | −$80.20 | −$71.20 | −$62.20 | −$53.20
 ending not known @ glass home → +$83.94 | −$279.64
 fell in ~. Median move @ glass markets → +1.8% | $1.46B
+gained @ phone money → $404.82
 held ~ → +$83.94 | −$51.48
 in #h @ glass home → 6.25
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
@@ -5399,6 +5402,7 @@ won → 3
 worst → −$116
 worth @ glass trade → $5,942.06 | $4,539.00
 worth @ phone trade → $4,590.00
+would have been @ phone money → $800
 ~ should receive → $146.25
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
@@ -6473,9 +6477,7 @@ const TRUE_PART = `
 #d @ desk history → $6.27
 , # of equity from now if it fills at the auto-sell. From its entry it → 4.4% $280.59
 , or press on the chart → 40
-, paydays would have added @ phone money → $0
 , since you got in → −$306.00 | −$272.00 | −$762.85 | −$307.50 | −$58.00
-. Another @ phone money → $96.78
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 After reserve → $7,432.10
 Alert → 8.7%
@@ -6638,7 +6640,6 @@ at least @ desk whole → 2.0%
 best → +$138
 checking… → $0.00 | 14 | −$64.53 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 15 | +$80.05 | 16 | −$334.08
 fell in ~. Median move @ glass markets → +2.0%
-gained @ phone money → $404.82
 in #h @ glass money → $1.20
 of what you trade with → −$137.93
 on the SOL you sold, fees inside → −$42.42
@@ -6646,7 +6647,6 @@ only you hold it → $717.17
 perpetual @ glass markets → 50,250 | +2.53%
 rose and @ glass markets → 1
 worst → −$116
-would have been @ phone money → $800
 `;
 const TWICE = `
 column worth: at the end → $0.00
