@@ -1,0 +1,6 @@
+print(await t.long('BTC', 1000, { stop: false }));
+await page.goto('https://app.local-test.invalid/lab');
+await page.locator('.lab textarea').first().waitFor();
+await page.locator('.lab textarea').first().fill('Buy BTC on the 1 hour chart when the 14 RSI falls below 30, sell when it rises above 55, stop at 6%');
+print((await page.getByRole('button').filter({ visible: true }).allInnerTexts()).join(' | ').slice(0, 1500));
+await t.snap('lab-words');
