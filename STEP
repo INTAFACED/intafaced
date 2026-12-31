@@ -1,8 +1,8 @@
 const p = t4.page;
-const cdp = await p.context().newCDPSession(p);
-globalThis.cdp4 = cdp;
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
-await p.getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(12000);
+const got = [];
+for (const transport of ['usb','nfc','ble']) {
+  try { await cdp4.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport, hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } }); got.push(transport); break; } catch (e) { got.push(String(e.message).slice(0,100)); }
+}
+await p.getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(15000);
 await t4.snap('key');
-return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,2500), press:(await kit.pressable(p)).slice(0,1500) };
+return { got, txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,2500), press:(await kit.pressable(p)).slice(0,1500) };
