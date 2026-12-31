@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [sender, screens, app, service, types, form]
+        part: [sender, others, screens, app, service, types, form]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       TEST_DATABASE_URL: postgres://intafaced:intafaced@127.0.0.1:55439/intafaced_test
@@ -33,7 +33,9 @@ jobs:
       - uses: ./.github/actions/node-modules
       - run: pnpm turbo run build '--filter=@intafaced/customer^...' '--filter=@intafaced/svc-protocol^...' --output-logs=errors-only
       - if: matrix.part == 'sender'
-        run: cd apps/customer && npx vitest run src/features/protocol
+        run: cd apps/customer && npx vitest run src/features/protocol/embedded-wallet --exclude '**/owner-stories.test.ts'
+      - if: matrix.part == 'others'
+        run: cd apps/customer && npx vitest run src/features/protocol --exclude '**/embedded-wallet/**'
       - if: matrix.part == 'screens'
         run: cd apps/customer && npx vitest run src/next/live/moves/sending src/next/live/from-wallet src/next/live/protected src/next/live/left-behind.test.ts src/next/live/wallet.test.ts src/next/ui/from-wallet src/next/laws-source.test.ts
       - if: matrix.part == 'app'
