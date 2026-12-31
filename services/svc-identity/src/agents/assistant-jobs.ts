@@ -51,11 +51,8 @@ type Row = {
   test_progress: string | null;
   owner_saw_start: boolean;
 };
-function view(row: Row, version: string | null, now: number, audience: 'connector' | 'owner' = 'connector'): AssistantJob {
+function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
-  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
-  const showStop =
-    state === 'open' || (audience === 'owner' && version === row.control_version && (state === 'ended' || state === 'expired'));
   const job = assistantJob.parse({
     id: row.id,
     pairing: row.pairing,
@@ -66,15 +63,21 @@ function view(row: Row, version: string | null, now: number, audience: 'connecto
     ...(state === 'open' && row.owner_saw_start ? { ownerSawStart: true } : {}),
     ...(state === 'open' && row.shared_receipt ? { receipt: row.shared_receipt } : {}),
     ...(state === 'open' && row.lab_results ? { results: row.lab_results } : {}),
-    ...(showStop && row.run_stopped ? { stopped: row.run_stopped } : {}),
+    ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
+  return withCurrentExposure({ ...job, proposals: job.proposals.map(normalized) }, now);
+}
+function withCurrentExposure(job: AssistantJob, now: number): AssistantJob {
   const seen = job.stopped?.exposure;
   if (seen?.state === 'closing' && now - Date.parse(seen.at) > 30000) seen.state = 'unknown';
-  return { ...job, proposals: job.proposals.map(normalized) };
+  return job;
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
-  const job = view(row, version, now, 'owner');
+  const job = view(row, version, now);
+  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
+  if (version === row.control_version && (job.state === 'ended' || job.state === 'expired') && row.run_stopped)
+    return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
   return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 /** The account's version while it may act, or null. */
