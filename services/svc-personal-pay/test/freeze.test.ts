@@ -325,6 +325,26 @@ it.each(['arrives', 'is left alone'])('what was handed in and forgotten by a nod
   expect(await w.balance(ria)).toBe(usd(60));
 });
 
+// Catches: a freeze that never was, told to somebody whose payment the network lost, and a payment that nobody sends again then.
+it('what the network lost of somebody who froze nothing since goes in again, and says nothing of a freeze', async () => {
+  const [vera, will] = [await w.person('vera', { dollars: 20 }), await w.person('will')];
+  // Long over before they paid.
+  w.thawed.set(vera.id, new Date(Date.now() - 60_000));
+  const pay = await words(vera, 'will', '5');
+  await w.chain.automine(false);
+  await w.ok(vera, call.PAYMENT_SIGN, pay);
+  const out = () => w.app.sql<{ sent_tx: Hex | null }[]>`SELECT sent_tx FROM payments WHERE given = ${pay.id}`;
+  await until('it to be handed in', out, { good: ([p]) => !!p?.sent_tx });
+  await w.chain.forget();
+  const said = await w.payment(vera, pay.id);
+  expect(said).toMatchObject({ state: 'sending', can: ['stop'] });
+  expect([said.waitsFor, 'heldBack' in said]).toEqual([null, false]);
+  await w.chain.automine(true);
+  await until('it to arrive', () => got(vera, will), { good: (all) => all.length === 1 });
+  await both();
+  expect(await got(vera, will)).toEqual([usd(5)]);
+});
+
 // Catches: a link that neither of the two can do anything with, because its money was on its way when its sender froze the account.
 it('what somebody was collecting goes on once its sender is back', async () => {
   const [tia, uwe] = [await w.person('tia', { dollars: 20 }), await w.person('uwe')];

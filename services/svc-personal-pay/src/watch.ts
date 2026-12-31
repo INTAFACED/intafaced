@@ -239,9 +239,11 @@ export class Watch {
       const pause = silent ? null : await pauseNow(app, owner);
       silent = pause === null;
       if (pause === null) return (await say(UNASKED), false);
+      // Never frozen, or not since this could have gone: it goes, and again whenever the network lost it or didn't take it.
       if (!isOverdue(pause, due)) return true;
       if (tx === null && (await keep()).length === 1) return false;
-      // It may have left before. We do nothing more for it, and it can still arrive until its time is over.
+      // From here on they did freeze it after this could have gone, also when they are back by now (`pause.now` false). It may have left before that, and whoever
+      // saw it can hand it in, also when it failed once. A new yes now could pay twice, so none is asked for: until its time is over it can still arrive.
       return !pause.now && goesOn ? true : (await say(FROZEN), false);
     };
     /** When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, and one that stands still wasn't later. */
