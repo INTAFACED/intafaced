@@ -281,8 +281,15 @@ it('says whether the money is real, and shows how a trade is closed', () => {
 it('makes a trade that goes out over time', () => {
   const who: Plug = { ...with_(), spreads: partial<NonNullable<Plug['spreads']>>({}) };
   for (const phone of [false, true]) {
-    for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m', 'twap long btc $5000 over half an hour'])
+    for (const typed of [
+      'buy $5000 of btc over 30 minutes no stop',
+      'long btc $5000 no stop twap 30m',
+      'twap long btc $5000 no stop over half an hour',
+    ])
       expect(first(phone, typed, who), typed).toMatch(/^Trade: Long BTC, 5,000 USDC over 30 minutes · in pieces · no stop/);
+    // A trade without a stop is never made up: where it ends is asked.
+    for (const typed of ['buy $5000 of btc over 30 minutes', 'long btc $5000 twap 30m'])
+      expect(first(phone, typed, who), typed).toMatch(/^Trade: .*Where is the stop\? Or say “no stop”/);
     expect(first(phone, 'long btc over 30 minutes', who)).toMatch(/^Trade: .*How much/);
     expect(first(phone, 'split my order', who)).toMatch(/^Trade: /);
     expect(first(phone, 'twap 10000 btc', who)).toMatch(/Long or short\?/);
