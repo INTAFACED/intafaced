@@ -34,3 +34,5 @@ export interface Rail {
   look(order: RailOrder): Promise<Outcome>;
   readNotice(headers: Headers, raw: Uint8Array): Notice | null;
 }
+
+export { compareWays, type Bill, type Quote } from './quote.js';
