@@ -18,14 +18,19 @@ import './room.css';
 export function Room({ at, ...here }: Here & Pick<ScreenProps, 'at'>): JSX.Element {
   const { user } = here.engine,
     who = useSyncExternalStore(user.watch, user.read, user.read);
-  return <HereIs.Provider value={here}>{who === null ? <Outside /> : <Yours key={who} at={at} />}</HereIs.Provider>;
+  return (
+    <HereIs.Provider value={here}>{who === null ? <Outside buys={at.startsWith('buy-')} /> : <Yours key={who} at={at} />}</HereIs.Provider>
+  );
 }
 function Yours({ at }: { at: string }): JSX.Element {
   const { engine, Box, to } = useHere(),
     now = useLive(engine.morning),
     morning = known(now),
     [kind = '', id = ''] = at.split(/-(.*)/s);
-  if (kind === 'buy' && id) return <Buying key={id} code={id} />;
+  if (kind === 'buy' && id) {
+    const [code = '', invite] = id.split('.');
+    return <Buying key={id} code={code} {...(invite ? { invite } : {})} />;
+  }
   if (!morning)
     return (
       <div className="gr one">
@@ -310,8 +315,20 @@ function OfferRow({ offer: o, press }: { offer: Offer; press(): void }): JSX.Ele
     </button>
   );
 }
-function Outside(): JSX.Element {
+function Outside({ buys }: { buys: boolean }): JSX.Element {
   const { Box, door } = useHere();
+  if (buys)
+    return (
+      <div className="gr one">
+        <Box className="gr-main">
+          <h2 className="gr-asks">Sign in, and pay from your wallet here.</h2>
+          <p className="rk-note">Nothing leaves before you have seen what it is and what it costs.</p>
+          <button type="button" className="press" onClick={door}>
+            Sign in
+          </button>
+        </Box>
+      </div>
+    );
   return (
     <div className="gr one">
       <Box className="gr-main">

@@ -19,6 +19,7 @@ const /** Right behind the price: "a month of calls 80" is paid once. */ EVERY =
   /** What only joins the two. */
   JOINS = /(?:(?:^|\s)(?:for|at|costs?|is|only|just)|[-–—:,;])\s*$/iu;
 const MOST = 80;
+const TIMES: Readonly<Record<string, Every>> = { month: 'month', week: 'week', minute: 'minute' };
 
 export function sellSaid(text: string): Said {
   const line = text.trim().replace(/\s+/g, ' ');
@@ -26,8 +27,7 @@ export function sellSaid(text: string): Said {
   const price = [...line.matchAll(SUM)].at(-1),
     behind = price ? line.slice(price.index + price[0].length) : '',
     often = EVERY.exec(behind),
-    word = (often?.[1] ?? often?.[2])?.toLowerCase(),
-    every = word === 'month' || word === 'week' || word === 'minute' ? word : null,
+    every = TIMES[(often?.[1] ?? often?.[2] ?? '').toLowerCase()] ?? null,
     cents = price?.[2] ?? '',
     whole = price?.[1]?.replaceAll(',', '').replace(/^0+(?=\d)/, '');
   let title = price ? `${line.slice(0, price.index).trim()} ${behind.slice(often?.[0].length ?? 0)}` : line;
