@@ -1,6 +1,4 @@
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-for (let n = 0; n < 1; n++) {
-  await page.goto(new URL('/follow', page.url()).href); await page.waitForSelector('main.fo'); await wait(4000);
-}
-print((await page.locator('main.fo').innerText()).slice(0, 1500));
-await t.snap('shown-empty-laptop');
+let n = 0; for (; n < 100; n++) { if (await page.locator('.fo-both').count()) break; await wait(5000); if (n % 12 === 11) await page.reload(), await page.waitForSelector('main.fo'); }
+print('waited', n, await page.locator('.fo-both').count());
+if (await page.locator('.fo-both').count()) { print((await page.locator('.fo-drawn').innerText())); await t.snap('shown-first-laptop'); const ph = await home('phone'); await ph.page.goto(new URL('/follow', page.url()).href); await ph.page.waitForSelector('.fo-both'); await ph.page.locator('.fo-both').first().scrollIntoViewIfNeeded(); await wait(1500); await ph.snap('shown-first-phone'); }
