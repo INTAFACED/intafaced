@@ -1,28 +1,14 @@
-const l = await home(); const a = l.page;
-const f = await globalThis.__ticket(a);
-await a.getByText('Regularly',{exact:true}).click(); await a.waitForTimeout(500);
-await f.getByRole('textbox').first().fill('14'); await a.waitForTimeout(3000);
-await a.getByRole('button',{name:/^Review/}).last().click(); await a.waitForTimeout(5000);
-await a.evaluate(()=>new Promise(ok=>{ addEventListener('eip6963:announceProvider',e=>{ if(e.detail.info.name!=='TEST Wallet') return; const p=e.detail.provider; if(p.__patched) return; const real=p.request.bind(p); let n=0; window.__txAsked=()=>n; p.request=(q)=>{ if(q.method==='eth_sendTransaction' && window.__hangFrom && ++n>=window.__hangFrom) return new Promise((yes,no)=>{ window.__letGo=()=>no({code:4001,message:'User rejected the request.'}); window.__sayYes=()=>real(q).then(yes,no); }); return real(q); }; p.__patched=true; }); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(ok,500); }));
-await a.evaluate(()=>{ window.__hangFrom=2; });
-await a.getByRole('button',{name:'Hold to buy'}).click({delay:1700});
-for (let i=0;i<40 && (await a.evaluate(()=>window.__txAsked?.()??-1))<2;i++) await a.waitForTimeout(1000);
-print('laptop: the wallet was asked', await a.evaluate(()=>window.__txAsked?.()), 'times, sent', globalThis.__w.sends.length);
-await a.waitForTimeout(1500); await l.snap('3-laptop-wallet-open');
-print('laptop says:', (await a.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,500));
+const a = page;
+await a.evaluate(()=>window.__letGo()); await a.waitForTimeout(6000);
+print('laptop after no:', (await a.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').match(/Buy ETH for \$14.{0,80}|.{0,300}$/g)?.slice(-1)[0]);
+await t.snap('6-laptop-let-go');
 const p = await home('phone'); const g = p.page;
-globalThis.__phoneMoney = async () => {
-  await g.goto(new URL('/coin/ETH', g.url()).href); await g.waitForTimeout(5000);
-  await g.getByRole('button',{name:'Buy',exact:true}).last().click(); await g.waitForTimeout(1500);
-  await g.getByText('From my wallet').click(); await g.waitForTimeout(3000);
-  for (let i=0;i<3 && await g.getByRole('dialog').count();i++){ await g.keyboard.press('Escape'); await g.waitForTimeout(700); }
-  await g.getByRole('button',{name:'Money',exact:true}).or(g.getByRole('tab',{name:'Money',exact:true})).or(g.getByRole('link',{name:'Money',exact:true})).last().click({timeout:8000}); await g.waitForTimeout(5000);
-  return (await g.locator('body').innerText()).replace(/\s+/g,' ').match(/From your wallet On.{0,400}/)?.[0];
-};
-print('phone money:', await globalThis.__phoneMoney());
-await p.snap('4-phone-money');
-const row = g.getByRole('button',{name:/Buy ETH for \$14/}).first();
-print('row', await row.count()); if (await row.count()) { await row.click(); await g.waitForTimeout(3500); }
-print('phone card:', (await g.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,700));
-print(JSON.stringify(await g.getByRole('dialog').last().getByRole('button').allInnerTexts()));
-await p.snap('5-phone-card');
+const card = async (what) => { print(what, 'phone money:', await globalThis.__phoneMoney()); const row = g.getByRole('button',{name:/Buy ETH for \$14/}).first(); await row.click(); await g.waitForTimeout(3500); const d = g.getByRole('dialog').last(); print('card:', (await d.innerText()).replace(/\s+/g,' ').slice(0,500), JSON.stringify(await d.getByRole('button').allInnerTexts())); return d; };
+await card('after the no');
+await p.snap('7-phone-after-no');
+const on = g.getByRole('button',{name:/Hold to go on/});
+print('go on offered', await on.count());
+if (await on.count()) { await on.click({delay:1700}); for (let i=0;i<60 && globalThis.__w2.sends.length<1;i++) await g.waitForTimeout(500); await g.waitForTimeout(9000); }
+print('phone sent', globalThis.__w2.sends.length, 'laptop sent', globalThis.__w.sends.length);
+print('phone says:', (await g.getByRole('dialog').last().innerText().catch(()=>'no dialog')).replace(/\s+/g,' ').slice(0,500));
+await p.snap('8-phone-signed');
