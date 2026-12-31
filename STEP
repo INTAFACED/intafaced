@@ -1,5 +1,2 @@
-await t.go('/money'); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/^Freeze everything/}).click(); await page.waitForTimeout(6000);
-await t.snap('freeze-form');
-return { txt:(await page.locator('body').innerText()).slice(0,3500), press:(await kit.pressable(page)).slice(0,1500) };
+const keys = o => o && Object.keys(o);
+return { t: keys(t), kit: keys(kit), user: keys(t.user ?? t.who ?? {}), scope: typeof user };
