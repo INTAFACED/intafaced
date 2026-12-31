@@ -1,0 +1,15 @@
+globalThis.PG=page; page.setDefaultTimeout(20000);
+globalThis.B=async(p=PG)=>(await p.locator('body').innerText()).replace(/\s+/g,' ');
+globalThis.press=async(re)=>PG.getByRole('button',{name:re}).filter({visible:true}).first().click();
+globalThis.idea=async(coin,day,more)=>{
+  await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(2500);
+  await PG.locator('textarea').filter({visible:true}).first().fill(`Buy ${coin} when the 14 RSI is above 20. On the 1 minute chart. Stop at 0.4%. Take profit at 0.4%.`);
+  await press(/Read it back/); await PG.getByRole('button',{name:/^Yes, test this/}).waitFor(); await press(/^Half$/); await kit.wait(400); await press(/^Yes, test this/);
+  await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).first().click({timeout:40000}); await kit.wait(2000);
+  const f=PG.locator('form.alone-start'), inp=f.locator('input').filter({visible:true}), say=async()=>(await f.innerText()).replace(/\s+/g,' ');
+  for (const [i,v] of [[0,'1000'],[1,'500'],[2,'1'],[3,'100']]) await inp.nth(i).fill(v); await kit.wait(1200);
+  const m=(await say()).match(/One trade can lose \$([\d.]+)/)?.[1]; await inp.nth(2).fill(day ?? m); const kn=f.getByRole('button',{name:/^I know|^Yes/}).filter({visible:true}); if(await kn.count()) await kn.first().click(); await kit.wait(1000);
+  const form=await say(); if(more) return {least:m, form};
+  await f.getByRole('button',{name:/^Let it trade$|^Start another one$/}).click(); const s0=Date.now(); let x=''; while(Date.now()-s0<45000){ await kit.wait(1500); x=await B(); if(/It trades by itself/.test(x)) break; }
+  return {least:m, form:form.slice(0,1100), after:x.slice(60,700)}; };
+print(await idea('ZEC')); await t.snap('zec-started');
