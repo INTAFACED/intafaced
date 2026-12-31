@@ -1033,6 +1033,8 @@ export interface DraftImpact {
     readonly shortfallAfter: Dec | null;
     readonly beforeLiquidation: boolean;
   }[];
+  /** Every bill due next, also those this order changes nothing about. `after`: whether what can leave reaches it while the trades are open. Left out: nobody worked it out. */
+  readonly bills?: readonly (DraftImpact['billsInDanger'][number] & { readonly after: 'covered' | 'breached' | 'unknown' })[];
   readonly smallestCut: {
     readonly is: 'none_needed' | 'cut' | 'skip_order' | 'unknown';
     readonly maxSafeSize: Dec | null;

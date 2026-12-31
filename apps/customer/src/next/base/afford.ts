@@ -1,12 +1,15 @@
 /**
  * "Can I afford this?", in one sentence before a trade opens: what it loses at its stop, what all open trades could lose together, and what that leaves for
- * the bills due next. No figure is worked out here that a screen shows already: the losses are the preview's and the dangers' own, and the money outside
- * trading is `plug.spend`. A loss is rounded up and what is left is rounded down. What nobody knows is said, and never guessed.
+ * the bills due next. No figure is worked out here that a screen shows already: the losses are the preview's and the dangers' own, the money outside
+ * trading is `plug.spend`, and whether a bill is reached while the trades are open is the order's own `impact`. A loss is rounded up and what is left is
+ * rounded down. What nobody knows is said, and never guessed.
  */
-import type { Bill, Danger, Dec, Draft, MarketId, Position, Preview } from '../plug.ts';
+import type { Bill, Danger, Dec, Draft, DraftImpact, MarketId, Position, Preview } from '../plug.ts';
 import type { SpendNow } from '../plug/spend.ts';
 import { add, cmp, isDec, neg, round, sign, sub } from './dec.ts';
+import { firstShort } from './draft-impact-words.ts';
 import { stopOf, wholeAhead } from './exits.ts';
+import { owedTo } from './owed-to.ts';
 import { stopNoun } from './stop-words.ts';
 
 export interface AffordFacts {
@@ -19,6 +22,12 @@ export interface AffordFacts {
   readonly equity: Dec | null;
   readonly spend: SpendNow | null;
   readonly bills: readonly Bill[] | null;
+  /** What the order does to the bills while the trades are open. What they hold can't go to a bill. Null: nobody knows it. */
+  readonly impact: DraftImpact | null;
+  /** `Available after`, as the screen shows it and to the last digit: the missing dollars are counted from it. */
+  readonly free: { readonly shown: Dec | null; readonly exact: Dec | null };
+  /** The warning beside it already names the bill that falls short. */
+  readonly told?: boolean;
   readonly name: (market: MarketId) => string;
   readonly now: number;
 }
@@ -29,7 +38,8 @@ export interface Afford {
 }
 
 const DAY = 86_400_000,
-  AHEAD = 45;
+  /** By the calendar. `live/risk/bills.ts` counts 45 begun days, so each of these is among them at any hour. */
+  AHEAD = 44;
 const dollars = (x: Dec, way: 'ceil' | 'floor'): string => {
   const places = cmp(x, '100') >= 0 ? 0 : 2,
     [full = '0', cents = ''] = round(x, places, way).split('.');
@@ -42,6 +52,17 @@ const dueIn = (days: number): string =>
 const daysTo = (b: Bill, now: number): number =>
   b.dueAt === undefined ? Math.trunc(b.dueDays) : Math.floor(b.dueAt / DAY) - Math.floor(now / DAY);
 
+const missingWords = (
+  f: AffordFacts,
+  impact: DraftImpact,
+  { bill, missing }: NonNullable<ReturnType<typeof firstShort>>,
+  open: string,
+): string => {
+  const { names, together } = owedTo(impact, bill),
+    own = together ? undefined : f.bills?.find((b) => b.id === bill.id);
+  return `With ${open} open, ${missing ?? 'something'} is missing for ${names}${own ? `, ${dueIn(daysTo(own, f.now))}` : ''}.`;
+};
+
 /** Null: it opens nothing. A coin that is bought to own never gets here (`useAfford`). */
 export function afford(f: AffordFacts): Afford | null {
   const { draft, preview: v } = f;
@@ -50,13 +71,17 @@ export function afford(f: AffordFacts): Afford | null {
   const guard = stopNoun(draft.side),
     held = f.positions?.find((p) => p.market === draft.market) ?? null,
     adds = v.effect === 'adds',
-    stop = stopOf(v);
-  if (!stop.at) return { words: `Without an ${guard} nobody can say what this trade can cost you.`, short: false };
-  // At the stop something is left over: there is nothing to afford.
-  if (stop.makes === null || sign(stop.makes) >= 0) return null;
+    stop = stopOf(v),
+    heldOpen = f.positions?.some((p) => p.market !== draft.market) ? 'your trades' : 'this trade',
+    lacks = f.impact && firstShort(f.impact, { availableAfter: f.free.shown, exactAfterFree: f.free.exact }),
+    // One shortfall on a screen, and it is the one that counts only what can leave.
+    missing = lacks && !f.told ? ` ${missingWords(f, f.impact!, lacks, heldOpen)}` : '',
+    say = (words: string, short = false): Afford => ({ words: words + missing, short: short || missing !== '' });
+  if (!stop.at) return say(`Without an ${guard} nobody can say what this trade can cost you.`);
+  // At the stop something is left over: there is nothing to lose.
+  if (stop.makes === null || sign(stop.makes) >= 0) return missing ? { words: missing.trim(), short: true } : null;
   const own = neg(stop.makes),
-    first = `At its ${guard} this trade loses about ${dollars(own, 'ceil')}`,
-    say = (words: string, short = false): Afford => ({ words, short });
+    first = `At its ${guard} this trade loses about ${dollars(own, 'ceil')}`;
   if (!f.positions || !f.dangers) return say(`${first}. What your other trades could lose can’t be read right now.`);
   const mine = adds ? wholeAhead(v, held?.stop) : stop.makes;
   if (mine === null) return say(`${first}. What the whole trade could lose isn’t known right now.`);
@@ -85,8 +110,15 @@ export function afford(f: AffordFacts): Afford | null {
   const rest = sub(add(f.equity, f.spend.now), all),
     left = sign(rest) < 0 ? '0' : rest,
     /** A place that couldn't be read holds more, so what is left is a part of it. */
-    part = f.spend.parts.some((p) => p.amount === null),
-    ends = `${so}, and ${others.length || adds ? 'that leaves you' : 'leaves you'} ${part ? 'at least ' : ''}${dollars(left, 'floor')}`;
+    part = f.spend.parts.some((p) => p.amount === null);
+  if (lacks) {
+    // What the trades leave once they are closed is another sum than what can go to the bill now: both side by side would contradict each other.
+    const later = sub(lacks.bill.cumulativeNeeded ?? lacks.bill.amount, left),
+      more = !part && lacks.exact !== null && cmp(later, lacks.exact) > 0;
+    const { words, short } = say(`${so}.`);
+    return { words: more ? `${words} After such a loss even more is missing.` : words, short };
+  }
+  const ends = `${so}, and ${others.length || adds ? 'that leaves you' : 'leaves you'} ${part ? 'at least ' : ''}${dollars(left, 'floor')}`;
   if (!f.bills) return say(`${ends}. Your bills can’t be read right now.`);
   const bills = f.bills
     .filter((b) => !b.locked && isDec(b.amount) && sign(b.amount) > 0)
@@ -102,6 +134,15 @@ export function afford(f: AffordFacts): Afford | null {
   }
   const [next] = bills;
   if (!next) return say(`${ends}.`);
+  // The other trades keep money back that no bill can have, so without that reading nothing is called covered.
+  if (
+    !f.impact ||
+    f.impact.unknownReasons.length ||
+    !bills.every((b) => f.impact!.bills?.some((x) => x.id === b.id && x.after === 'covered'))
+  )
+    return say(
+      `${ends}. Whether enough of it can go to ${bills.length === 1 ? next.name : `your next ${bills.length} bills`} while ${heldOpen} ${heldOpen === 'this trade' ? 'is' : 'are'} open nobody can say here.`,
+    );
   return say(
     bills.length === 1
       ? `${ends}. ${next.name}, ${dollars(next.amount, 'ceil')} ${dueIn(next.days)}, is covered.`

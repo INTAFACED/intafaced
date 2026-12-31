@@ -1,6 +1,6 @@
 /** "Can I afford this?": every figure is TEST money. */
 import { expect, it } from 'vitest';
-import type { Bill, Danger, Draft, Position, Preview } from '../plug.ts';
+import type { Bill, Danger, Draft, DraftImpact, Position, Preview } from '../plug.ts';
 import { afford, type AffordFacts } from './afford.ts';
 
 const partial = <T>(some: Partial<T>): T => some as T,
@@ -19,6 +19,26 @@ const partial = <T>(some: Partial<T>): T => some as T,
     dueDays: days,
     locked,
   }),
+  /** What the order does to the bills while the trades are open: `missing` for the first of them, or whether they are reached. */
+  held = (bills: readonly Bill[], after: 'covered' | 'unknown' | { missing: string; can: string }): DraftImpact => {
+    const short = typeof after !== 'string',
+      rows = bills.map((b) => ({
+        ...b,
+        cumulativeNeeded: b.amount,
+        availableAfter: short ? after.can : null,
+        shortfallBefore: null,
+        shortfallAfter: short ? after.missing : null,
+        beforeLiquidation: false,
+        after: short ? ('breached' as const) : after,
+      }));
+    return partial<DraftImpact>({
+      status: short ? 'danger' : after === 'unknown' ? 'unknown' : 'safe',
+      unknownReasons: after === 'unknown' ? ['Open orders could not be read.'] : [],
+      withdrawableAfter: short ? after.can : null,
+      billsInDanger: short ? rows : [],
+      bills: rows,
+    });
+  },
   says = (some: Partial<AffordFacts>) =>
     afford({
       draft: long,
@@ -28,6 +48,8 @@ const partial = <T>(some: Partial<T>): T => some as T,
       equity: '10000',
       spend: { now: '500', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '500' }] },
       bills: [],
+      impact: held(some.bills ?? [], 'covered'),
+      free: { shown: null, exact: null },
       name: (m) => m.replace('-PERP', ''),
       now: NOW,
       ...some,
@@ -91,6 +113,38 @@ it('counts the whole trade once where an order adds to it', () => {
   expect(says({ preview: adds, positions: [trade('BTC-PERP')], dangers: [costs('BTC-PERP', '100')] })?.words).toBe(
     'At its auto-sell this trade loses about $50, the whole trade $150, and that leaves you $10,350.',
   );
+});
+// Catches: two different answers about one bill on the same screen.
+it('calls no bill covered that the money able to leave doesn’t reach', () => {
+  const rent = [bill('Rent', '9600', 4)],
+    two = { equity: '10091', positions: [trade('BTC-PERP'), trade('ETH-PERP')], dangers: [costs('ETH-PERP', '64.9')], bills: rent },
+    short = held(rent, { missing: '620.13', can: '8979.87' });
+  expect(says({ ...two, spend: { now: '0', atShop: null, stillComing: '0', bills: null, parts: [] }, impact: short })).toEqual({
+    words:
+      'At its auto-sell this trade loses about $99.20, both your trades together $165. With your trades open, $620.13 is missing for Rent, due in 4 days.',
+    short: true,
+  });
+  // The warning beside it has the figure already: one shortfall on a screen.
+  expect(says({ ...two, impact: short, told: true })).toEqual({
+    words: 'At its auto-sell this trade loses about $99.20, both your trades together $165.',
+    short: false,
+  });
+  // It was short before this order too, so no warning speaks of it: the card does.
+  expect(says({ bills: rent, impact: { ...short, billsInDanger: [] } })?.words).toMatch(
+    / With this trade open, \$620\.13 is missing for Rent, /,
+  );
+  // Lost at the stops, more is missing than now. That is said without a second sum.
+  expect(says({ ...two, equity: '8000', impact: short })?.words).toMatch(
+    /\$620\.13 is missing [^$]* After such a loss even more is missing\.$/,
+  );
+  // Also where the losses can't be added up.
+  expect(says({ ...two, dangers: null, impact: short })?.words).toMatch(
+    /can’t be read right now\. With your trades open, \$620\.13 is missing /,
+  );
+  for (const impact of [null, held(rent, 'unknown'), held([], 'covered')])
+    expect(says({ ...two, impact })?.words).toMatch(
+      /that leaves you \$10,426\. Whether enough of it can go to Rent while your trades are open nobody can say here\.$/,
+    );
 });
 it('says nothing of what opens nothing', () => {
   expect(says({ draft: partial<Draft>({ do: 'close', market: 'BTC-PERP' }) })).toBeNull();

@@ -7,9 +7,10 @@ export default {
   never: [
     'Losses are rounded up and what is left down.',
     'Where one trade has no full stop, or money can’t be read, it says so instead of a sum.',
+    'A bill is called covered only when the money that can leave reaches it while the trades are open.',
     'It is shown before sending and stops nobody.',
   ],
-  note: 'It works out no figure of its own: preview, dangers and plug.spend do.',
+  note: 'It works out no figure of its own: preview, its impact, dangers and plug.spend do.',
   reads: ['position', 'protection', 'balance', 'spendable', 'account'],
   changes: [],
   code: ['apps/customer/src/next/base/afford.ts#afford', 'apps/customer/src/next/ui/columns/afford.tsx#Affords'],
