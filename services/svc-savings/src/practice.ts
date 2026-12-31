@@ -59,21 +59,25 @@ export class Practice {
       to: token,
       data: encodeFunctionData({ abi: TOKEN, functionName: 'mint', args: [this.borrower.address, amount] }),
     });
-    if (!(await network.isThere(at))) {
-      const place = practicePoolPlace(token, this.borrower.address, person.user_id);
-      await this.send([
-        network.making(place),
-        make(HOUSE),
-        { to: token, data: encodeFunctionData({ abi: TOKEN, functionName: 'approve', args: [at, maxUint256] }) },
-        { to: at, data: encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'deposit', args: [HOUSE, this.borrower.address] }) },
-        { to: at, data: pool('setBorrowRate', BORROW_RATE) },
-      ]);
-    } else if (!person.made) {
-      // Made before our books began, so what happened in it isn't in them. Then everything is counted from the start.
-      await sql`DELETE FROM counted`;
-    }
     const ask = { address: at, abi: PRACTICE_POOL_ABI } as const;
     const read = network.client;
+    const toBegin: Call[] = [
+      make(HOUSE),
+      { to: token, data: encodeFunctionData({ abi: TOKEN, functionName: 'approve', args: [at, maxUint256] }) },
+      { to: at, data: encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName: 'deposit', args: [HOUSE, this.borrower.address] }) },
+      { to: at, data: pool('setBorrowRate', BORROW_RATE) },
+    ];
+    if (await network.isThere(at)) {
+      // Made before our books began, so what happened in it isn't in them. Then everything is counted from the start.
+      if (!person.made) await sql`DELETE FROM counted`;
+      // The network can have kept the pool and forgotten the rest. Then nobody else's money is in it, and what is lent out of it is the person's own.
+      const [house, rate] = await Promise.all([
+        read.readContract({ ...ask, functionName: 'balanceOf', args: [this.borrower.address] }),
+        read.readContract({ ...ask, functionName: 'borrowRateBps' }),
+      ]);
+      const missing = house === 0n ? toBegin : rate === 0n ? toBegin.slice(-1) : [];
+      if (missing.length > 0) await this.send(missing);
+    } else await this.send([network.making(practicePoolPlace(token, this.borrower.address, person.user_id)), ...toBegin]);
     const [cash, lent, owed] = await Promise.all([
       read.readContract({ ...ask, functionName: 'cash' }),
       read.readContract({ ...ask, functionName: 'lent' }),
