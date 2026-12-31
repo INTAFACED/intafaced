@@ -31,7 +31,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { createRuns } from './copy/runs';
-import { later } from './later';
+import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
 import { aloneLater } from './alone/later';
@@ -1111,6 +1111,7 @@ const oneLine = createLines({
 const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const goingTests = kept<readonly LabGoing[]>('lab-going', []);
+const tradeNotes = later(() => import('./notes').then(({ notes }) => notes));
 const labEngine = later(async () => {
   const { createLab } = await import('./lab');
   return createLab({
@@ -1209,6 +1210,10 @@ const plug: Plug = {
   trades,
   records,
   deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
+  notes: {
+    read: tradeNotes.live((now) => now.read),
+    write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
+  },
   past: account.past,
   events: account.events,
   dangers: liveDangers,

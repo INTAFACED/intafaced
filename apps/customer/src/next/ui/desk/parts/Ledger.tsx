@@ -18,7 +18,7 @@ import { later } from '../../columns/later.tsx';
 import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protection';
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
-import { AfterLine } from '../after';
+import { AfterLine, Note } from '../after';
 import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
@@ -174,6 +174,7 @@ const PositionRow = memo(function PositionRow({
           )}
           {!watching && (
             <div className="rowActions">
+              <Note of={r} icon />
               <button
                 className="reverse"
                 title="Reverse position"

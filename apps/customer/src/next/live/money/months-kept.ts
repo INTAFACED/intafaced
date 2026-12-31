@@ -15,7 +15,7 @@ const TWICE_MS = 60_000;
 const AGAIN_MS = 60_000;
 
 /** Which of the person's accounts: another copy of an account is another one, and begins with months of its own. */
-const accountOf = (get: Get, address: string): string | null => {
+export const accountOf = (get: Get, address: string): string | null => {
   const { up } = get(venueStatus);
   const stands = get(account.standing(address));
   // only play money can have more than one behind an address, and its exchange says which with its first answer

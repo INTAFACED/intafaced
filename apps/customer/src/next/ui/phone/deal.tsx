@@ -9,6 +9,7 @@ import { nameOf } from '../columns/deal-words.ts';
 import { Face, Fact, Part, Row, Sign, Words, day, many, tone, usePlug } from '../columns/kit.tsx';
 import type { DealPage } from '../columns/landed.ts';
 import { timeWords } from '../columns/locale.ts';
+import { TradeNote } from '../columns/note.tsx';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
 import { coinOf, idOf, type Page } from '../columns/trail.ts';
@@ -81,6 +82,12 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                     {x.whole ? <b className={tone(x.value, 6)}>{x.says}</b> : x.says}
                   </Fact>
                 ))}
+              </>
+            ) : null}
+            {plug.notes && d.openedAt !== null ? (
+              <>
+                <Part name="Your note" />
+                <TradeNote key={d.openedAt} of={{ market, openedAt: d.openedAt }} />
               </>
             ) : null}
             {t.asked.length ? (

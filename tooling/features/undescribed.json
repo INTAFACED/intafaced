@@ -21,20 +21,7 @@
     "relative",
     "strip"
   ],
-  "desks": [
-    "pro",
-    "execution",
-    "scan",
-    "portfolio",
-    "trading",
-    "open",
-    "focus",
-    "scalp",
-    "frames",
-    "majors",
-    "manage",
-    "flow"
-  ],
+  "desks": ["pro", "execution", "scan", "portfolio", "trading", "open", "focus", "scalp", "frames", "majors", "manage", "flow"],
   "rooms": [
     "desk",
     "home",
@@ -178,7 +165,6 @@
     "protected:move key",
     "protected:accept",
     "protected:inherit",
-    "rest:note",
     "rest:rule",
     "rest:done",
     "rest:make agent",
