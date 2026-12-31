@@ -10,6 +10,6 @@ const startHere = async (p) => {
   await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
 };
 const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
-await startHere(page); print(await runText(page));
-print(await kit.clock('2026-12-31 06:00:30'));
-await page.waitForTimeout(60000); print(await runText(page));
+await page.waitForTimeout(200000); print(await runText(page));
+print(await kit.clock('2026-12-31 07:00:20'));
+await page.waitForTimeout(90000); print(await runText(page));
