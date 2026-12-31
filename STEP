@@ -1,18 +1,11 @@
 const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join(' / '));
 const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 15000 }).catch(() => print('no answer in 15 s'));
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-const size = form.getByRole('textbox', { name: 'Size' }), key = form.locator('.cta').last();
-const free = async () => (await page.evaluate(() => document.body.innerText.match(/Available\s+\$[\d,.]+/)?.[0]));
-await page.keyboard.press('Escape'); await size.fill('300'); await page.waitForTimeout(900);
-print('ready: ' + (await key.innerText()) + ' | ' + (await free()));
-// an order that fills at once, with its stop
+await page.waitForTimeout(500); await log('before');
+const asks = page.locator('.ladder .level[data-price]'); const n = await asks.count(); 
+const ask = asks.nth(Math.floor(n / 2) - 1); print('ask row ' + (await ask.getAttribute('data-price')));
+await ask.hover(); await page.waitForTimeout(400); print(await page.evaluate(() => document.querySelector('.oneClick.book').innerText.replace(/\s+/g, ' ')));
+await ask.click(); await wait('placed|done|no'); await log('ask');
+print('notes: ' + (await form.innerText()).replace(/\s+/g, ' ').slice(-500));
 await form.getByRole('textbox', { name: /Limit price/ }).fill('51500'); await page.waitForTimeout(900);
-print('crossing: ' + (await form.locator('.oneClick').innerText()).replace(/\s+/g, ' ') + ' | ' + (await key.innerText()));
-if (/now/.test(await key.innerText())) { await key.click(); await wait('placed|done|no'); await log('crossing'); }
-// slow answer: hold the order's way back
-const h = await t.holdBack('execute').catch((e) => (print('hold: ' + e), null));
-await form.getByRole('textbox', { name: /Limit price/ }).fill('50000'); await page.waitForTimeout(900);
-if (/now/.test(await key.innerText())) { await key.click(); await page.waitForTimeout(900); await key.click(); await page.waitForTimeout(900); await key.click(); await page.waitForTimeout(500); await log('three presses, held'); if (h) { h.letGo(); } await wait('placed|done|no'); await log('let go'); }
-await t.snap('held');
-print('orders at 50,000: ' + (await page.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /^Open orders/.test(b.innerText))?.click(); return ''; })));
-await page.waitForTimeout(900); print(await page.evaluate(() => [...document.querySelectorAll('.stage ~ *, body')].slice(-1)[0].innerText.split('\n').join(' ').match(/Open orders \d+/)?.[0])); await t.snap('orders');
+print('at 51500: ' + (await form.innerText()).replace(/\s+/g, ' ').slice(200, 900));
