@@ -211,6 +211,7 @@ impl Order {
             reviewed: self.reviewed,
             sent: self.sent,
             transfer: self.goes_now,
+            monthly: self.zone.is_some(),
             turn: self.turn,
         }
         .explain(d, history, room, &mut view)?;
