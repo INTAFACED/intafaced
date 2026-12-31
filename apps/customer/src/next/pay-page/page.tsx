@@ -1,7 +1,8 @@
 /** The page behind a link. Whoever opens it sees who is paid, how much and when, pays from a wallet of their own, and gets into the group. No account. */
-import type { Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
-import { FIRST_MINUTES } from '@intafaced/get-paid-contract';
+import type { Arrived, Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
+import { FIRST_MINUTES, OPEN_ARRIVE } from '@intafaced/get-paid-contract';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
+import { NO_YES, takeBack } from '../get-paid/back';
 import { ChatWindow } from '../get-paid/chat';
 import {
   askStop,
@@ -23,6 +24,7 @@ import {
   who,
 } from '../get-paid/words';
 import { Pane, Pool } from '../ui/glass/pool';
+import { ask } from './calls';
 import { codeOf, inOurApp, playSum, usePayPage, type PayPage } from './use-page';
 import { hasMade, MAY_MAKE } from './wallets';
 
@@ -33,6 +35,49 @@ const Money = (): JSX.Element | null =>
 const AT_FIRST = 3;
 
 export function PayPage(): JSX.Element {
+  return location.pathname.replace(/\/$/, '') === '/pay/discord' ? <FromDiscord /> : <ByLink />;
+}
+
+/** Whoever said yes in Discord comes back here, in whichever browser it opened. */
+function FromDiscord(): JSX.Element {
+  const [back] = useState(takeBack),
+    [came, set] = useState<Arrived | string | null>(back === null ? NO_YES : null),
+    asked = useRef(false);
+  useEffect(() => {
+    if (back === null || asked.current) return;
+    asked.current = true;
+    void ask(OPEN_ARRIVE, { body: { chat: 'discord', ...back } }).then((said) => set(said.ok ? said.value : said.words));
+  }, [back]);
+  const done = came !== null && typeof came !== 'string' ? came : null;
+  return (
+    <Pool calm={0.8}>
+      <div className="glass surfaceControls gp-page" data-rolls="">
+        <header>
+          <img src="/brand/lockup-topbar.svg" alt="INTAFACED" height="20" />
+        </header>
+        <main className="alone">
+          <Pane className="gp-act" r={12}>
+            <h1>{came === null ? 'Opening the door' : done ? 'Back from Discord' : 'That didn’t work'}</h1>
+            <p role="status">{done?.says ?? (typeof came === 'string' ? came : ' ')}</p>
+            {done?.link ? (
+              <a className="press" href={done.link}>
+                Open Discord
+              </a>
+            ) : null}
+            {done?.code ? (
+              <a className="press quiet" href={`/pay/${done.code}`}>
+                What you pay for
+              </a>
+            ) : null}
+            <Money />
+          </Pane>
+        </main>
+      </div>
+    </Pool>
+  );
+}
+
+function ByLink(): JSX.Element {
   const p = usePayPage(codeOf(location.pathname)),
     { page, nothing, unread, bought } = p.now,
     [chat, open] = useState<string | null>(null),
@@ -566,7 +611,10 @@ function stepsOf(page: Sold, { bought, months, place, invited }: StepsProps): re
     ? [
         {
           name: `You join ${page.group.title ?? 'the group'}`,
-          says: `The group’s bot on ${CHAT[page.group.chat]} asks who you are and lets you in.`,
+          says:
+            page.group.chat === 'discord'
+              ? 'You say yes in Discord, and the group’s bot lets you in.'
+              : `The group’s bot on ${CHAT[page.group.chat]} asks who you are and lets you in.`,
           is: at(isIn, true),
         },
       ]

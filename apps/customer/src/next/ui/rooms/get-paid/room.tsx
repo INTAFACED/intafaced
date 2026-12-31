@@ -1,10 +1,11 @@
 /** The Get paid room, once for the laptop and the phone. Each brings its own panes (`Box`) and says how a payment opens another room. */
-import { useLayoutEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX } from 'react';
+import { NO_YES, takeBack } from '../../../get-paid/back.ts';
 import { inviteFor, takeInviteOf } from '../../../get-paid/invite.ts';
 import { sellSaid, type Reading } from '../../../get-paid/sell-said.ts';
 import { dayOf, PER, sum } from '../../../get-paid/words.ts';
 import { useLive } from '../../../base/use-live.ts';
-import type { Ahead, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
+import type { Ahead, Arrived as Let, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
 import { Sign } from '../../columns/kit.tsx';
 import { known } from '../../columns/trail.ts';
 import { Letter, Sum } from '../family.tsx';
@@ -51,6 +52,7 @@ function Yours({ at }: { at: string }): JSX.Element {
         </Box>
       </div>
     );
+  if (at === 'discord') return <FromDiscord />;
   if (kind === 'link') {
     const offer = morning.offers.find((o) => o.id === id);
     if (offer) return <OfferPage key={id} offer={offer} morning={morning} />;
@@ -77,6 +79,30 @@ function Yours({ at }: { at: string }): JSX.Element {
   return <Home morning={morning} late={now.is === 'old'} />;
 }
 
+/** A leader comes back from Discord, where they let our bot into their server. */
+function FromDiscord(): JSX.Element {
+  const { engine, Box, to } = useHere(),
+    [back] = useState(takeBack),
+    { busy, no, run } = useGo(),
+    [came, set] = useState<Let | null>(null),
+    asked = useRef(false);
+  useEffect(() => {
+    if (back === null || asked.current) return;
+    asked.current = true;
+    void run(() => engine.arrive('discord', back)).then((done) => done && set(done));
+  }, [back, engine, run]);
+  return (
+    <div className="gr one">
+      <Box>
+        <p className="rk-note">{came?.says ?? (busy ? 'Our bot takes its place' : back === null ? NO_YES : ' ')}</p>
+        <No words={no} />
+        <button type="button" className="press" onClick={() => to('')}>
+          Get paid
+        </button>
+      </Box>
+    </div>
+  );
+}
 function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
   const { Box, has, go, to } = useHere(),
     { offers, came, buys, needs, short } = morning,
@@ -354,7 +380,7 @@ function Sell({ first }: { first: boolean }): JSX.Element {
   );
 }
 const TRY: readonly (readonly [string, string])[] = [
-  ['Trading group 50 a month', 'Members, with a place in your Telegram group'],
+  ['Trading group 50 a month', 'Members, with a place in your Telegram group or Discord server'],
   ['One hour with me 120', 'Paid once by each'],
   ['Weekly calls 15 a week', 'Goes on until they stop'],
 ];
