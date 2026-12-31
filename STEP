@@ -1,5 +1,5 @@
-await page.getByRole('button',{name:/Get paid$/}).first().click().catch(()=>{}); await t.draws(60);
-await page.getByRole('textbox',{name:'What you sell, and for how much'}).fill('Invoice Sam 3 for logo, due Friday'); await t.draws(40);
-print((await page.locator('body').innerText()).replace(/\n/g,' ').match(/What do you sell.{0,400}|for how much.{0,400}/)?.[0]);
-print(JSON.stringify(await page.locator('button:visible').allInnerTexts()).replace(/\\n/g,' ').slice(-400));
-await t.snap('invoice-typed');
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await t.draws(100);
+print((await kit.pressable(page)).toString().slice(0,900));
+const tb = page.getByRole('textbox',{name:'What you sell, and for how much'});
+if (await tb.count()) { await tb.fill('Invoice Sam 3 for logo, due Friday'); await t.draws(40); }
+print((await page.locator('body').innerText()).replace(/\n/g,' ').match(/What do you sell.{0,500}/)?.[0]);
