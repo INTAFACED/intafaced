@@ -96,7 +96,7 @@ test('no name on a Home tile is cut, down to the narrowest tile', async () => {
     expect(least).toHaveLength(all.length);
     expect(least.filter((name) => wide(name) > 34)).toEqual([]);
     expect(least).toEqual(expect.arrayContaining(['S&P', 'Tech', 'Silver', 'MSFT']));
-    // The row keeps this much room free (`.who` in glass.css), also beside a longer change.
+    // The row keeps this much room free (`.t-name` in glass.css), also beside a longer change.
     const kept = [...host.querySelectorAll<HTMLElement>('.t-top b')].map((b) => b.dataset.least);
     expect(kept.sort()).toEqual(['AAPL', 'GOOGL', 'MSFT', 'MSTR', 'Oil', 'S&P', 'Silver', 'Tech']);
   } finally {

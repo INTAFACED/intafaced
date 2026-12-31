@@ -271,7 +271,7 @@ function One({
     <Pane as="div" className="tile" r={8} edge={13} lift={14}>
       <Item to={{ k: 'coin', id }}>
         <span className="t-top">
-          <span className="who">
+          <span className="t-name">
             <Face of={a.symbol} share={a.group === 'stock'} />
             <b data-least={name.least}>
               <Fits {...name} />

@@ -1663,7 +1663,7 @@ body {
     line-height: 16px;
   }
   /* Read from its end, so that what has no room and falls out of its one line is the sign. As narrow as the name's shortest form, never narrower. */
-  & .who {
+  & .t-name {
     flex: 1 0 min-content;
     display: flex;
     flex-flow: row-reverse wrap;
