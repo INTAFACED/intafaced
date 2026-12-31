@@ -135,7 +135,7 @@ export function createRoomCommand({
     title: 'My scans',
     whole: ['saved scans'],
     kind: 'room',
-    now: () => 'Open desk Search for scans saved in this browser.',
+    now: () => 'Open desk Search for your saved scans.',
     go: () => visit({ room: 'desk', deskSearch: 'my scans' }, to, looking),
   };
   const options = ticketOptions(plug);
