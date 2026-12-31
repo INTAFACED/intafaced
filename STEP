@@ -1,8 +1,4 @@
 const scans = async () => (await kit.phone()).filter(m=>m.kind==='alert.scan.matched').map(m=>[m.title, m.body.replace(/^TEST.*?sent\. /,'')]);
-await kit.price('SOL', 150);
-await page.waitForTimeout(80000);
-const out = await scans();
-await kit.price('SOL', 180);
-await kit.price('ADA', 0.85);
-await page.waitForTimeout(95000);
-return { afterLeaving: out, afterReentryAndNew: await scans() };
+await kit.price('SOL', 150); await kit.price('ADA', 0.7);
+await t.go('/money').catch(()=>{});
+return (await scans()).length;
