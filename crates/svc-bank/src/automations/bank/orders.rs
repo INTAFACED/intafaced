@@ -14,9 +14,9 @@ use crate::{
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
-/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. What is kept for a later
-/// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
-pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
+/// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
+/// this rule even on a repeating plan. Later occurrences have the bill allowance.
+pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND o.occurrence=0 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
     format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
@@ -210,7 +210,19 @@ impl Order {
         held: &Held<'_>,
     ) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
-        let pot = self.pot();
+        let mut pot = self.pot();
+        if self.goes_now && self.times > 1 {
+            let old = AccountRef {
+                space_id: Some(format!("{BILL}{}", self.id)),
+                ..main.clone()
+            };
+            if held
+                .move_by_key(&format!("dated-bill:{}:reserve", self.id))
+                .is_some_and(|m| m.to == old)
+            {
+                pot = old;
+            }
+        }
         let reserve = self.leg("reserve", main.clone(), pot.clone());
         let dispatch = self.leg("pay", pot.clone(), payouts_account("USDC"));
         let cancel = self.leg("cancel", pot, main.clone());
