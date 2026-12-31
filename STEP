@@ -1,3 +1,5 @@
 const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
-const day=new Date(Date.now()+30*3600e3).toISOString().slice(0,19)+'Z';print('to',day);print(await kit.clock(day).catch(e=>'clock: '+String(e).slice(0,300)));
-await page.waitForTimeout(8000);await page.goto('/my/borrow');await page.waitForTimeout(8000);print((await txt(page)).slice(0,700));print(await t.snap('aday'));
+await page.getByRole('tab',{name:'Activity'}).click();await page.waitForTimeout(6000);print('ACT',(await txt(page)).slice(0,900));print(await t.snap('activity'));
+await page.goto('/money');await page.waitForTimeout(7000);const m=await txt(page);print('MONTH',m.slice(m.indexOf('Month by month'),m.indexOf('Month by month')+260),m.slice(0,140));
+const room=page.locator('main[data-room=borrow]');await page.goto('/my/borrow');await page.waitForTimeout(7000);
+await room.getByRole('button',{name:'Pay all of it back'}).click();await page.waitForTimeout(7000);print('ALL',(await txt(page,'main[data-room=borrow]')).slice(-260));
