@@ -14,10 +14,11 @@ export const keptBack = (body) => {
   const from = Math.max(0, body.indexOf('Everything you have')),
     to = body.indexOf('Trading Kept by', from);
   const head = body.slice(from, to < 0 ? from + 900 : to);
-  return [...head.matchAll(/(?:Set aside for [^$]+|Held for card purchases|Kept back)\s*(\$[\d,.]+)/g)].reduce(
-    (n, [, x]) => n + amount(x, ''),
-    0n,
-  );
+  return [
+    ...head.matchAll(
+      /(?:Set aside for [^$]+|Held for card purchases|Dollars in trading(?=\s*\$[\d,.]+\s*<?[\d.]+%, held)|Kept back)\s*(\$[\d,.]+)/g,
+    ),
+  ].reduce((n, [, x]) => n + amount(x, ''), 0n);
 };
 /** Money's own figures. `coins`: what the test coins in the wallet are worth, which no sum of dollars knows. */
 export async function moneySays(p) {
