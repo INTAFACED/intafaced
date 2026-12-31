@@ -18,6 +18,7 @@ let pause: Pause | 'nobody can say';
 let signIn: { userId: string; isOpen: boolean; since: string } | null | 'nobody can say';
 let now: number;
 const keptBack = vi.fn(async (): Promise<'frozen' | null> => null);
+const pays = vi.fn(async (): Promise<'off' | 'over day' | null> => null);
 const deps = {
   pauses: {
     paused: async () => {
@@ -34,6 +35,7 @@ const deps = {
   now: () => now,
   keeperOn: (chainId: number) => (chainId === 84_532 ? KEEPER : undefined),
   keptBack,
+  pays,
 };
 const asks = (act: Act, ticketAt: Date | null = SINCE) => whilePaused(deps)(ME, act, ticketAt && { at: ticketAt, sessionId: SESSION });
 beforeEach(() => {
@@ -41,6 +43,7 @@ beforeEach(() => {
   signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
   now = SINCE.getTime();
   keptBack.mockReset().mockResolvedValue(null);
+  pays.mockReset().mockResolvedValue(null);
 });
 
 const abi = parseAbi([
@@ -55,6 +58,7 @@ const goes = (more: Partial<Transaction>): Act => ({
   to: COIN,
   value: '0x0',
   data: '0x',
+  nonce: 7,
   ...more,
 });
 const field = (all: string) => all.split(',').map((one) => ({ type: one.split(' ')[0]!, name: one.split(' ')[1]! }));
@@ -178,6 +182,22 @@ it.each<[string, Act]>([
 ])('something that looks like taking back, %s, stays', async (_, act) => {
   pause = { now: true, changedAt: BEGAN };
   expect(await asks(act)).toBe('frozen');
+});
+
+// Catches: a payment that counts for the day although it was never signed, and one that is signed without the count being asked.
+it('asks last what its person said about payments, and only for what would be signed otherwise', async () => {
+  const payment = goes({ to: SHOP, value: '0x1' });
+  pays.mockResolvedValueOnce('over day');
+  expect(await asks(payment)).toBe('over day');
+  expect(pays).toHaveBeenLastCalledWith(ME, payment);
+  pays.mockClear();
+  pause = { now: true, changedAt: BEGAN };
+  expect(await asks(payment)).toBe('frozen');
+  pause = { now: false, changedAt: null };
+  expect(await asks(goes({ data: approve(0n) }))).toBeNull();
+  signIn = null;
+  expect(await asks(payment)).toBe('signed out');
+  expect(pays).not.toHaveBeenCalled();
 });
 
 describe('protected money', () => {

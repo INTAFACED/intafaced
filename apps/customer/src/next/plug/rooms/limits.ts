@@ -11,7 +11,7 @@ export interface Ward {
   readonly wentOut: Dec;
   /** So much can still leave now, by the same rule that refuses. Null: there is no limit. */
   readonly left: Dec | null;
-  /** When each part of it stops counting, the first one first. */
+  /** When more can go again, the first one first, and how much more than before. */
   readonly frees: readonly { readonly from: Time; readonly amount: Dec }[];
   /** A higher one that was asked for, and from when on it holds. `day` null: the app's own. */
   readonly next: { readonly day: Dec | null; readonly from: Time } | null;

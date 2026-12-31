@@ -27,6 +27,7 @@ import { createProtocolHotDoorsHttpInterceptor } from './venue-wallet/hot-doors-
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting, noPasskeyProvider } from './embedded-wallet/provider.js';
 import { registerSigningDoor } from './embedded-wallet/signing-door.js';
+import { leavesFromSetting, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
 import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
@@ -378,7 +379,20 @@ registerWalletOwners(app, {
 registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { s2s: doorS2s } : {}),
-  staysHere: whilePaused({ pauses, signIns: pauses, keeperOn: (chainId) => keepers.get(chainId), keptBack: protectedAccountUses.keptBack }),
+  staysHere: whilePaused({
+    pauses,
+    signIns: pauses,
+    keeperOn: (chainId) => keepers.get(chainId),
+    keptBack: protectedAccountUses.keptBack,
+    pays: whatLeaves(
+      leavesFromSetting({
+        url: env.PROTOCOL_MONEY_URL,
+        secret: env.PROTOCOL_MONEY_SECRET,
+        dollars: env.PROTOCOL_DOLLARS,
+        s2s: s2s.signer && s2s.s2sMode ? { signer: s2s.signer, mode: s2s.s2sMode } : undefined,
+      }),
+    ),
+  }),
 });
 
 await app.register(fastifyTRPCPlugin, {

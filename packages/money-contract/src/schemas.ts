@@ -160,6 +160,24 @@ export const purseSchema = z.object({
 });
 export type Purse = z.infer<typeof purseSchema>;
 
+/** Something that a wallet is about to sign, and that pays somebody by itself: a transaction with its own number, or a signature that others hand in. */
+export const leavesSchema = z
+  .object({
+    userId: userSchema,
+    send: z
+      .object({
+        wallet: walletSchema,
+        nonce: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+        to: walletSchema,
+        /** In dollars. Null: it is another coin. */
+        amount: payAmountSchema.nullable(),
+      })
+      .strict()
+      .nullable(),
+  })
+  .strict();
+export type Leaves = z.infer<typeof leavesSchema>;
+
 /** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
 const transferSchema = promiseSchema.shape.fact.unwrap();
 /** What somebody paid out of their wallet, for themselves to read. */
@@ -188,8 +206,8 @@ export const wardSchema = z.object({
   used: sumSchema,
   /** So much can still be agreed to now, and not a cent more. What is agreed to for tonight is kept free. Null: there is no limit. */
   left: sumSchema.nullable(),
-  /** When each part of it stops counting, the first one first. */
-  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+  /** When more fits again, the first one first, and how much more than before. */
+  frees: dayLeftSchema.shape.frees,
   /** A higher one, or none at all, that was asked for and doesn't hold yet. */
   next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
 });

@@ -279,6 +279,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
     for (const no of [
       [200, '{"held":"frozen"}'],
       [200, '{"held":"unanswered"}'],
+      [200, '{"held":"over day"}'],
       [200, '{}'],
       [200, 'null'],
       [500, '{"held":null}'],
@@ -287,7 +288,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       answer = no;
       for (const [sign] of no === null ? roads.slice(0, 1) : roads) {
         const said = await sign();
-        const why = no?.[1].includes('frozen') ? 'frozen' : 'unanswered';
+        const why = ['frozen', 'over day'].find((one) => no?.[1].includes(one)) ?? 'unanswered';
         assert.deepEqual(said, { status: 409, body: { error: 'kept_back', why } });
       }
     }
@@ -301,7 +302,8 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       const [by, person] = [{ at: '/internal/embedded-wallet/stays-here', by: 'local-test-stack' }, act.is === 'key' ? 'q' : null];
       assert.equal(asked.length, 1, 'once, right before');
       const { userId, ticket, ...rest } = asked[0];
-      assert.deepEqual(rest, { ...by, act });
+      // Its number goes along, so that the same transaction asked for twice counts once.
+      assert.deepEqual(rest, { ...by, act: act.is === 'transaction' ? { ...act, nonce } : act });
       assert.deepEqual(ticket, userId === 'p' || act.is === 'key' ? { at: time, sessionId: SESSION } : null);
       if (person) assert.equal(userId, person);
     }
