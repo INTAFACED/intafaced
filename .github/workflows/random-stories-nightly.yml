@@ -1,9 +1,9 @@
-# Random stories of the wallet orders, of protected accounts and of ideas that trade by themselves, new ones each night on main: 3,000 of the orders'
-# service, 24,000 rounds of the app, 800 of protected accounts and thousands of ideas, for half an hour on each machine. The orders' stories play
-# against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts against a chain of their own that is
-# thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change to that code plays
-# new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in the checks of
-# somebody who has nothing to do with it. A red night opens one issue with the numbers that failed, or adds to it; the next green one closes it.
+# Random stories of the wallet orders, of protected accounts, of savings and of ideas that trade by themselves, new ones each night on main: 3,000 of the
+# orders' service, 24,000 rounds of the app, 800 of protected accounts, 72 of savings and thousands of ideas, for half an hour on each machine. The orders'
+# stories play against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts and of savings against a
+# chain of their own that is thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change
+# to that code plays new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in
+# the checks of somebody who has nothing to do with it. A red night opens one issue with the numbers that failed, or adds to it; the next green one closes it.
 name: Random stories nightly
 
 on:
@@ -58,6 +58,12 @@ jobs:
           - { of: ideas, part: 41 }
           - { of: ideas, part: 42 }
           - { of: ideas, part: 43 }
+          - { of: savings, part: 44 }
+          - { of: savings, part: 45 }
+          - { of: savings, part: 46 }
+          - { of: savings, part: 47 }
+          - { of: savings, part: 48 }
+          - { of: savings, part: 49 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -65,8 +71,8 @@ jobs:
       - uses: ./.github/actions/node-modules
       - name: Build what they need
         env:
-          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || '@intafaced/customer^...' }}
-          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || '' }}
+          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || '@intafaced/customer^...' }}
+          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || '' }}
         run: node_modules/.bin/turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
       # As in .github/actions/test-infra. The port answers on this machine alone.
       - name: A chain to throw away
@@ -75,6 +81,9 @@ jobs:
           docker run -d -p 127.0.0.1:8545:8545 ghcr.io/foundry-rs/foundry:v1.5.1 \
             "anvil --host 0.0.0.0 --port 8545 --chain-id 31337 --accounts 10 --balance 10000 --block-base-fee-per-gas 0 --silent"
           timeout 60 bash -c 'until curl -sf -X POST -H "content-type: application/json" --data "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}" http://127.0.0.1:8545; do sleep 0.2; done'
+      - name: The chain that each story of savings starts for itself
+        if: matrix.of == 'savings'
+        run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1
       - name: A database to throw away, in memory
         if: matrix.of == 'ideas'
         run: |
@@ -102,6 +111,9 @@ jobs:
           elif [ "$OF" = ideas ]; then
             export RUNS=800 MOST_MS=1800000 TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5432/intafaced_trade_test
             cd services/svc-trade && test=(src/quant/live-run/random-runs.pg.test.ts)
+          elif [ "$OF" = savings ]; then
+            export RUNS=12
+            cd services/svc-savings && test=(test/stories.test.ts)
           else
             export RUNS=150
             cd services/svc-onchain-desk && test=(test/memory/random.test.ts -t 'random runs')
@@ -112,7 +124,8 @@ jobs:
         env:
           OF: ${{ matrix.of }}
           PART: ${{ matrix.part }}
-          SEED: ${{ steps.first.outputs.number }}
+          # The orders' and the ideas' tests say it as a heading too. For savings it is a story like the others.
+          SEED: ${{ matrix.of != 'savings' && steps.first.outputs.number || 'none' }}
         run: |
           mkdir -p "$RUNNER_TEMP/failed"
           grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+' | sort -u | grep -vx "seed $SEED" \
@@ -159,6 +172,7 @@ jobs:
           The service's one again: \`cd services/svc-onchain-desk && SEED=<number> RUNS=1 pnpm exec vitest run test/memory/random.test.ts\`
           One of ideas that trade by themselves, beside a test database: \`cd services/svc-trade && SEED=<number> RUNS=1 pnpm exec vitest run src/quant/live-run/random-runs.pg.test.ts\`
           One of protected accounts again, beside a local anvil: \`cd services/svc-protocol && SEED=<number> RUNS=1 REQUIRE_EVM_CHAIN=1 pnpm exec vitest run src/keeper/random.test.ts\`
+          One of savings again, with anvil at hand: \`cd services/svc-savings && SEED=<number> RUNS=1 pnpm exec vitest run test/stories.test.ts\`
           The app's one again: \`cd apps/customer && SEED=<number> ROUNDS=1 pnpm exec vitest run src/next/live/from-wallet/from-wallet.test.ts\`
           Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the test itself)."
           if [ -n "$open" ]; then
