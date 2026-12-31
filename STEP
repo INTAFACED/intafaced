@@ -1,11 +1,4 @@
-const url = t4.page.url();
-const p = await t4.ctx.newPage();
-globalThis.p4 = p;
-const cdp = await t4.ctx.newCDPSession(p);
-await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, hasPrf: true, automaticPresenceSimulation: true } });
-await p.goto(url); await p.waitForTimeout(8000);
-await p.getByRole('button',{name:/^Your account/}).first().click(); await p.waitForTimeout(5000);
+const p = p4;
 await p.getByRole('dialog').getByRole('button',{name:/^Protect your money/}).click(); await p.waitForTimeout(6000);
 await p.getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(15000);
 await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-key.png' });
