@@ -103,7 +103,7 @@ function inSpending(place: Place, holdings: Have['holdings']): Scaled {
 function fromSavings(place: Place | undefined, pay: Known<PayNow>): Scaled | null | undefined {
   if (pay.is === 'loading') return undefined;
   const now = pay.is === 'old' && Date.now() - pay.at >= LATE_MS ? null : valueOf(pay);
-  if (now?.off) return place && ZERO;
+  if (now?.off && !now.keeps?.stop) return place && ZERO;
   if (now?.saved) return dec(now.saved);
   if (now?.saved === null) return place && null;
   return place && (now && now.most !== null && place.read !== 'unknown' ? ZERO : null);
@@ -161,8 +161,12 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
         ? null
         : !spending || spending.day?.everything
           ? now - least(now - over(now, room), now - over(now, paid))
-          : over(card ?? ZERO, room) + over(now - (card ?? ZERO), paid);
-  const today = now !== null && out !== null && out >= CENT ? written(now - out) : null;
+          : over(card ?? ZERO, room) + over(now - (card ?? ZERO), paid),
+    // A stop of their own holds the wallet and what comes back into it from the savings, and never Spending.
+    keeps = valueOf(pay)?.keeps,
+    halted = keeps?.stop && now !== null ? now - (card ?? ZERO) : ZERO,
+    stays = out !== null && out > halted ? out : halted;
+  const today = now !== null && stays >= CENT ? written(now - stays) : null;
   // Somebody without Spending has none that could be unread.
   const theirs = parts.filter(({ pocket }) => spending || pocket !== 'spending');
   return now === null
@@ -170,6 +174,7 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
     : {
         now: written(now),
         ...(today === null ? {} : { today }),
+        ...(keeps && halted >= CENT ? { stopped: keeps.words } : {}),
         atShop: spending && card !== null ? written(room === null ? card : least(card, room)) : null,
         stillComing: written(stillComing),
         ...(own !== null && left !== null && promised > ZERO ? { promised: str(promised) } : {}),

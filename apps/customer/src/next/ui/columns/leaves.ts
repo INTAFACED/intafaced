@@ -61,13 +61,13 @@ export function useByName(p: Place | undefined): ByName | null {
  * What holds so much back from everybody else: their limit for 24 hours, or that they stopped payments, in the words Pay says it in. Between their own places
  * it moves all the same, so a figure over it says that and not that it can leave. Null: nothing does.
  */
-export function keptFrom(pay: Known<PayNow> | undefined, amount: Dec | null): { left: Dec; words: string } | null {
+export function keptFrom(pay: Known<PayNow> | undefined, amount: Dec | null): NonNullable<PayNow['keeps']> | null {
   const keeps = pay && 'value' in pay ? pay.value.keeps : undefined;
   return keeps && amount !== null && cmp(keeps.left, amount) < 0 ? keeps : null;
 }
 const usePayNow = (plug: Plug): Known<PayNow> => useLive<PayNow>(plug.pay?.now ?? NOT_YET);
 /** The same for all places together. Null: nobody has said it yet. `kept`: it can move between their own places, and only so much of it can go to others. */
-export function useAllLeaves(): { label: string; amount: Dec; now: boolean; kept?: { left: Dec; words: string } } | null {
+export function useAllLeaves(): { label: string; amount: Dec; now: boolean; kept?: NonNullable<PayNow['keeps']> } | null {
   const plug = usePlug(),
     all = plug.money?.mayLeave,
     frozen = useFrozen(plug),

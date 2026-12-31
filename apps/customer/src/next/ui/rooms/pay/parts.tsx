@@ -2,11 +2,14 @@
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { useFrozen } from '../../../base/frozen.ts';
+import { NOT_YET } from '../../../base/known.ts';
 import { limitSays } from '../../../base/spend-day.ts';
+import { useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
+import { keptFrom } from '../../columns/leaves.ts';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
@@ -34,10 +37,15 @@ export function Can(): JSX.Element {
     day = useKnown(plug.pay?.now)?.today,
     frozen = useFrozen(plug);
   if (!all) return <CanSend />;
-  const { now, today } = all,
+  const { now, today, stopped } = all,
     // The wallet's limit knows when more fits. Where Spending has one of its own, nobody here does.
     more = today !== undefined && day && canUse(day.left) === canUse(today) ? day.more : null,
-    limit = frozen || today === undefined ? null : limitSays({ all: now, now: today, more }, canUse);
+    limit =
+      frozen || today === undefined
+        ? null
+        : stopped
+          ? `${canUse(now)} is there in all. ${stopped}`
+          : limitSays({ all: now, now: today, more }, canUse);
   return (
     <div className="py-can" aria-live="polite">
       <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>
@@ -54,15 +62,16 @@ export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
     besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
     { leave } = useContext(HouseIs),
     /** Only where it is what holds them back. */
-    today = !frozen && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+    held = keptFrom(useLive<PayNow>(plug.pay?.now ?? NOT_YET), now?.most ?? null),
+    kept = frozen ? null : held;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(frozen ? '0' : today ? today.left : now.most) : '…'}</Sum>
+      <Sum>{now ? canUse(frozen ? '0' : kept ? kept.left : now.most) : '…'}</Sum>
       <p className="rk-note">{frozen ? FROZEN : (after ?? canSay(now, besides))}</p>
-      {today ? (
+      {kept ? (
         <button type="button" className="m-copy py-add" onClick={() => leave?.({ room: 'more', part: 'limits' })}>
-          Your limit for a day
+          {kept.stop ? 'What can leave' : 'Your limit for a day'}
         </button>
       ) : null}
     </div>

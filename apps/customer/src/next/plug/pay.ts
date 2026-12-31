@@ -185,7 +185,7 @@ export interface PayNow {
    * What holds money back from everybody else, in the words the form uses: that limit, or that they stopped payments. No more than `left` goes to others.
    * Between their own places it moves all the same: that is counted by nothing and stopped by neither. Left out: nothing does.
    */
-  keeps?: { left: Dec; words: string };
+  keeps?: { left: Dec; words: string; /** They stopped payments themselves. */ stop?: true };
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
   /** Why nothing can go now. Null: it can. */

@@ -504,7 +504,9 @@ export function createPay(deps: PayDeps): Pay {
         most: withSavings(get),
         ...asSaved(joins(get)),
         ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
-        ...(today ? { today, keeps: stopped ? { left: '0', words: STOPPED } : { left: today.left, words: limitSays(today) } } : {}),
+        ...(today
+          ? { today, keeps: stopped ? { left: '0', words: STOPPED, stop: true } : { left: today.left, words: limitSays(today) } }
+          : {}),
         chainId: s.chainId,
         off: !get(deps.runs)
           ? AWAY

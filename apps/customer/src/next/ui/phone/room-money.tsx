@@ -585,7 +585,7 @@ export function MoneyRoom(): JSX.Element {
         {lost ? (
           <span>It can’t be read right now</span>
         ) : left?.kept ? (
-          <span>{left.kept.words}</span>
+          <span className="kept">{left.kept.words}</span>
         ) : ready.length || byName || held.length || unread.length || unsaid.length ? (
           <>
             {ready.map((x) => (

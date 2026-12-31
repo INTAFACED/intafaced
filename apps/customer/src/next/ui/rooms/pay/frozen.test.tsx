@@ -37,7 +37,15 @@ const plugOf = (is: Standing['is']): Plug =>
       ),
     }),
     pay: partial<NonNullable<Plug['pay']>>({
-      now: still(known(partial<PayNow>({ most: '564', today: { left: '100', more: { from: Date.now() + 3_600_000, amount: '900' } } }))),
+      now: still(
+        known(
+          partial<PayNow>({
+            most: '564',
+            today: { left: '100', more: { from: Date.now() + 3_600_000, amount: '900' } },
+            keeps: { left: '100', words: 'Your limit' },
+          }),
+        ),
+      ),
     }),
     money: partial<NonNullable<Plug['money']>>({ mayLeave: still(known('7008.69')), gaps: still(known([])) }),
   });
@@ -89,7 +97,7 @@ it('leads with what can go now while it is open, and names under it what there i
   expect(open).toMatch(/^You can spend now\$100\.00\$981\.51 is there in all\. Your limit for 24 hours keeps the rest until /);
   expect(open).toContain('$417.51 is in Spending and $564.00 in your wallet.');
   expect(await says('open', <CanSend />)).toContain('$100.00');
-  expect(await says('open', <Leaves />)).toBe('Can leave now: 7008.69. Can leave now: 564. true');
+  expect(await says('open', <Leaves />)).toBe('Can move between your own places: 7008.69. Can move now: 564. true');
 });
 
 const weekly = partial<PayItem>({

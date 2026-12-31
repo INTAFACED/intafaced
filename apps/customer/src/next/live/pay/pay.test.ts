@@ -658,7 +658,7 @@ describe('paying somebody', () => {
     expect(now()).toMatchObject({ off: null });
     expect(now().keeps).toBeUndefined();
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day });
-    expect(now()).toMatchObject({ off: STOPPED, keeps: { left: '0', words: STOPPED } });
+    expect(now()).toMatchObject({ off: STOPPED, keeps: { left: '0', words: STOPPED, stop: true } });
     expect(s.pay.look(draft({ amount: '1' }))[0]).toEqual({ field: 'account', words: STOPPED, weight: 'stops' });
     s.ward.set({ ward: { offSince: null } });
     expect(now()).toMatchObject({ off: null, keeps: { left: '0', words: s.pay.look(draft({ amount: '1' }))[0]!.words } });
