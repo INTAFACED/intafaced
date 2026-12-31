@@ -1,10 +1,40 @@
 const cp = await import('node:child_process');
-const child = cp.spawn(process.execPath, ['/tmp/assistant.mjs'], { stdio: ['pipe','pipe','pipe'] });
+const said = async (p) => (await p.locator('body').innerText()).split('Desk\n').pop().slice(0,700);
+// The test address only the browser knows, so the file's requests go out through the page, unchanged.
+const relay = 'data:text/javascript,' + encodeURIComponent(`let n=0;const w=new Map();process.on('message',m=>{w.get(m.id)(m);w.delete(m.id)});process.channel.unref?.();
+globalThis.fetch=(u,o)=>new Promise(res=>{const id=++n;w.set(id,m=>res({ok:m.ok,json:async()=>JSON.parse(m.text)}));process.send({id,url:String(u),method:o.method,headers:o.headers,body:o.body})});`);
+const ph = await home('phone');
+const api = await page.context().newPage();
+await api.goto(page.url()); await api.waitForTimeout(4000);
+const child = cp.spawn(process.execPath, ['--import', relay, '/tmp/assistant.mjs'], { stdio: ['pipe','pipe','pipe','ipc'] });
+child.on('message', async (m) => { const r = await api.evaluate(async (m) => { const x = await fetch(m.url, { method: m.method, headers: m.headers, body: m.body, credentials: 'omit' }); return { ok: x.ok, text: await x.text() }; }, m); child.send({ id: m.id, ...r }); });
 let out = '';
-child.stdout.on('data', d => out += d); child.stderr.on('data', d => out += d);
+child.stdout.on('data', d => out += d);
 const send = (m) => child.stdin.write(JSON.stringify(m)+'\n');
 send({jsonrpc:'2.0',id:3,method:'tools/call',params:{name:'access',arguments:{}}});
-await page.waitForTimeout(5000);
-child.kill();
-await t.snap('ai-probe');
-return { out: out.replace(/Your connection words:.*\n/,'').replace(/[A-Za-z0-9_\-+\/=]{24,}/g,'[cut]').slice(0,900), screen: (await page.locator('body').innerText()).split('Desk\n').pop().slice(0,400), origin: new URL(page.url()).protocol + '//' + new URL(page.url()).hostname };
+await page.waitForTimeout(6000);
+const first = out.includes('"error') ? 'error' : out.includes('match') ? 'words' : out.slice(0,100);
+await page.bringToFront();
+const words = await page.locator('.ai-words li').count();
+await t.snap('ai-six-words');
+await ph.page.goto(page.url()); await ph.page.waitForTimeout(6000);
+const phoneWords = await ph.page.locator('.ai-words li').count();
+await ph.snap('ai-phone-six-words');
+let after, phoneAfter, phoneWordsAfter, reload, reloadWords, assistant;
+if (words === 6) {
+  await page.getByRole('button',{name:'They don’t'}).click();
+  await page.waitForTimeout(3000);
+  await t.snap('ai-they-dont');
+  after = await said(page);
+  await ph.page.waitForTimeout(3000);
+  phoneAfter = (await said(ph.page)).slice(0,250); phoneWordsAfter = await ph.page.locator('.ai-words li').count();
+  await ph.page.reload(); await ph.page.waitForTimeout(6000);
+  await ph.snap('ai-phone-after-they-dont');
+  reload = (await said(ph.page)).slice(0,250); reloadWords = await ph.page.locator('.ai-words li').count();
+  out = '';
+  send({jsonrpc:'2.0',id:4,method:'tools/call',params:{name:'access',arguments:{}}});
+  await page.waitForTimeout(4000);
+  assistant = out.replace(/"text":"[^}]*match[^}]*}/,'WORDS').replace(/[A-Za-z0-9_\-+\/=]{24,}/g,'[cut]').slice(0,300);
+}
+child.kill(); await api.close();
+return { first, words, phoneWords, after, phoneAfter, phoneWordsAfter, reload, reloadWords, assistant };
