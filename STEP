@@ -1,5 +1,0 @@
-t = await home('phone'); page = t.page;
-await page.unrouteAll({ behavior: 'ignoreErrors' }).catch(() => {});
-await page.reload();
-await page.getByRole('button', { name: /^ETH.*Long/ }).first().waitFor({ timeout: 20000 });
-print(await t.close('ETH'));
