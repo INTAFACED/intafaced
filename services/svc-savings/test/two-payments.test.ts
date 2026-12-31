@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { sleep } from '@intafaced/contracts/sleep';
 import * as call from '@intafaced/savings-contract';
 import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
@@ -158,4 +159,33 @@ it.each([
   expect(await w.has(eva)).toBe(usd(690));
   expect(await w.runs(eva, 'out')).toBe(1);
   expect(await w.pay(eva, '600')).toBe(true);
+});
+
+// Catches: money that a payment is told is still coming, when it has come and is in what the wallet has free already.
+it('what was paid and what comes back for it land in one block, and a node’s clock is wrong: the next payment brings its own', async () => {
+  const ivy = await w.saver(1_000);
+  await w.chain.automine(false);
+  const paid = await w.promise(ivy, '150');
+  if (paid === null) throw new Error('the payment was refused');
+  const isPaid = w.collect(ivy, '150', paid);
+  await until('both to wait for a block', () => w.chain.waiting(), { good: (count) => count === 2 });
+  line.ahead = 60n;
+  await w.look(ivy, 'the wrong time to be believed', (seen) => Date.parse(seen.asOf?.at ?? '') > Date.now() + 30_000);
+  await w.roundsByHand(async (round) => {
+    line.ahead = 0n;
+    await w.chain.automine(true);
+    await w.chain.mine(1);
+    await isPaid;
+    // As much as before: 150 went, and 150 came.
+    expect(await w.has(ivy)).toBe(usd(200));
+    const id = asks(ivy, '230');
+    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- it has to look once before our books know of the new block, and nothing shows that it did
+    await sleep(400);
+    await round();
+    const its = await id;
+    await round();
+    await round();
+    expect(await w.ok(ivy, call.SAVINGS_FILL_READ, { at: { id: its } })).toMatchObject({ state: 'there' });
+    expect(await w.pay(ivy, '230')).toBe(true);
+  });
 });

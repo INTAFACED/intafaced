@@ -355,6 +355,18 @@ export class World {
     });
     return overviewOf({ ...app, sql }, row);
   }
+  /** Our own rounds stand still while `work` goes on, and each one happens when it is asked for. */
+  async roundsByHand(work: (round: () => Promise<void>) => Promise<void>): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { watch } = this.running;
+    await watch.stop();
+    try {
+      await work(() => watch.look());
+    } finally {
+      await this.pause();
+      await this.start();
+    }
+  }
   /** As if so many seconds had passed since everything that this person did and that was done for them. */
   async waited(who: Human, seconds: number): Promise<void> {
     if (this.running === null) throw new Error('nothing runs');
