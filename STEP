@@ -1,10 +1,4 @@
-const net = []; page.on('request', r => { if (r.url().includes('journal')) net.push(decodeURIComponent(r.url()+(r.postData()??'')).replace(/0x\w+/g,'').slice(-160)); });
-await page.setViewportSize({width:1710,height:980});
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
-await page.getByRole('button',{name:'History',exact:true}).or(page.getByRole('tab',{name:'History',exact:true})).first().click();
-await page.getByText('Closed trades',{exact:true}).first().click(); await page.waitForTimeout(12000);
-print(await page.locator('.resultsPick small').innerText(), (await page.locator('.historyTable tbody tr').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')), net);
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(4000);
-await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(4000); await t.snap('mac-activity');
-await page.getByText('Closed trades').first().count().then(n=>print('n',n));
-const id = await page.evaluate(() => [...document.querySelectorAll('[data-goes]')].map(x=>x.dataset.goes).filter(x=>/deal/.test(x)).slice(0,3)); print(id);
+const row = page.getByRole('button').filter({hasText:/SOL/}).filter({hasText:/09:0/}).first();
+print(await page.getByRole('button').filter({hasText:/SOL/}).count());
+await (await row.count() ? row : page.getByRole('button').filter({hasText:/SOL/}).last()).click(); await page.waitForTimeout(3500); await t.snap('mac-one');
+print(page.url(), await page.getByText('What it risked').count());
