@@ -1,6 +1,33 @@
+const IDEAS = [
+ 'ape into SOL when RSI is under 30, sell when RSI is over 70, stop 5%',
+ 'put 25% in SUI when RSI is under 30, sell when it is over 60, stop 5%',
+ 'get me into SOL after a 6% crash in a day, get me out 4% higher, stop 3%',
+ 'load up on BTC when it closes 7% below this week\'s high, only on Fridays, sell at the close on Thursday, stop 5%',
+ 'Buy ETH Monday morning at 9, sell after 6 hours, stop 4%',
+ 'Buy BTC every evening at 8, sell after 6 hours, stop 3%',
+ 'Buy BTC between 9 and 11 in the morning if RSI is below 40, sell after 6 hours, stop 3%',
+ 'Buy BTC when it breaks out of its 10 day range to the upside, sell after 3 days, stop 4%',
+ 'Buy DOGE when it is cheaper than 50 cents, sell after 1 day, stop 20 basis points',
+ 'Buy BTC when it is down for the third day in a row, sell after 1 day, stop half a percent',
+ 'Buy BTC when it drops 5% in 4 hours and is above the 50 day average, sell after 1 day, stop 4%',
+ 'Buy BTC every night at 2, sell after 6 hours, stop 3%',
+ 'Buy BTC between 1 and 4 at night if RSI is below 40, sell after 6 hours, stop 3%',
+];
+const out = [];
 const box = page.locator('textarea').first();
-await box.fill('grab ETH when it drops 5% since yesterday, sell when it\'s up 4, stop 3');
-await page.getByRole('button', { name: 'Read it back to me' }).click();
-await page.waitForTimeout(4000);
-await t.snap('gh-read1');
-return (await page.locator('main').innerText().catch(async()=>page.locator('body').innerText())).slice(0,2500);
+for (const [i, idea] of IDEAS.entries()) {
+  const no = page.getByRole('button', { name: 'No, change the words' });
+  if (await no.isVisible().catch(() => false)) { await no.click(); await page.waitForTimeout(600); }
+  await box.fill(idea);
+  const before = await page.locator('body').innerText();
+  await page.getByRole('button', { name: 'Read it back to me' }).click();
+  await page.getByRole('button', { name: 'No, change the words' }).waitFor({ timeout: 15000 }).catch(() => {});
+  await page.waitForTimeout(800);
+  const all = await page.locator('body').innerText();
+  const a = all.indexOf('This is what will be tested');
+  const part = a >= 0 ? all.slice(a, all.indexOf('With what', a)) : all.slice(all.indexOf('Your idea, in your own words'), all.indexOf('Your idea, in your own words') + 900);
+  out.push('>> ' + idea + '\n' + part.split('\n').filter((l) => !/^Not all past|^This is what|^One position|^Market:.*$^/.test(l)).join(' | '));
+  if (i === 11) await t.snap('gh-night');
+  if (i === 1) await t.snap('gh-sui');
+}
+return out.join('\n');
