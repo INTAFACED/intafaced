@@ -51,8 +51,8 @@ export function useLive<T>(live: Live<T>): Known<T> {
 }
 const LOADING = { is: 'loading' } as const;
 
-/** One part of a live value: `usePart(plug.quote(id), (q) => q.mark)`. Draws again only when that part changed. */
-export function usePart<T, P extends string | number | boolean | null>(live: Live<T>, part: (value: T) => P): Known<P> {
+/** One part of a live value: `usePart(plug.quote(id), (q) => q.mark)`. A whole immutable value can also be picked by reference when a new timestamp alone changes nothing on screen. */
+export function usePart<T, P extends string | number | boolean | null | T>(live: Live<T>, part: (value: T) => P): Known<P> {
   const kept = useRef<Known<P>>({ is: 'loading' });
   const pick = useRef(part);
   pick.current = part;

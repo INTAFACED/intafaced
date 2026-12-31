@@ -432,3 +432,40 @@ test('What fits reacts to a pause and recovery with a quiet ticket and quote', a
     expect(disabled()).toBe(false);
   }
 });
+
+// Catches: a BTC tick formatting every unchanged price in the watchlist while somebody types in Search.
+test('a watch row follows its quote and freshness without redrawing for the list timestamp alone', async () => {
+  const priceStep = vi.fn(() => '1');
+  const market = partial<Market>({ id: 'ETH-PERP', base: 'ETH', kind: 'perp', open: true, priceStep });
+  const value = partial<Quote>({ mark: '100', change24h: '0' });
+  const quote = cell<Quote>({ is: 'known', at: 1, value });
+  const plug = partial<Plug>({
+    mode: 'watching',
+    watchlist: Object.assign(known([market.id]), { set: vi.fn() }),
+    markets: known([market]),
+    quotes: known({}),
+    quote: () => quote,
+    candles: () => ({ ...known([]), older: async () => false }),
+    lately: known({}),
+  });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ market: market.id, go: () => {} } as never}>
+          <Watch />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const row = () => document.querySelector('button.watchrow')!;
+  expect(row().textContent).toContain('100');
+  priceStep.mockClear();
+  await act(async () => quote.set({ is: 'known', at: 2, value }));
+  expect(priceStep).not.toHaveBeenCalled();
+  await act(async () => quote.set({ is: 'old', at: 2, value }));
+  expect(row().querySelector('.past')).not.toBeNull();
+  await act(async () => quote.set({ is: 'known', at: 3, value }));
+  expect(row().querySelector('.past')).toBeNull();
+  await act(async () => quote.set({ is: 'known', at: 4, value: { ...value, mark: '103' } }));
+  expect(row().textContent).toContain('103');
+});

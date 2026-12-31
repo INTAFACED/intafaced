@@ -21,6 +21,7 @@ import {
   useMarket,
   usePlug,
   useQuote,
+  useRowQuote,
   useShell,
   units,
   val,
@@ -358,7 +359,7 @@ const SHORT: Record<string, string> = { stop: 'Stop too late', size: 'Not this s
 function FitRow({ m, amount, side, leverage }: { m: Market; amount: Dec; side: Side; leverage: Dec }) {
   const p = usePlug(),
     { market, prepare } = useShell(),
-    feed = useQuote(m.id),
+    feed = useRowQuote(m.id),
     q = val(feed);
   const fit = p.fits?.([m.id], leverage, side)[0];
   const stop = q && stopPrice(m, q.mark, side);

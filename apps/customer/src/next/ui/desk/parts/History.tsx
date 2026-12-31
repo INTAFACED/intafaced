@@ -6,6 +6,7 @@ import { NOT_YET, still } from '../../../base/known';
 import { show } from '../../../base/format';
 import {
   useQuote,
+  useRowQuote,
   pct,
   base,
   called,
@@ -272,7 +273,7 @@ function Day({ id, hours }: { id: MarketId; hours: readonly Candle[] | undefined
   ) : null;
 }
 function Rate({ id }: { id: MarketId }) {
-  const s = useQuote(id),
+  const s = useRowQuote(id),
     f = val(s)?.funding;
   return f ? (
     <tr>

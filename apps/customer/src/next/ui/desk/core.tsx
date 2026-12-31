@@ -2,7 +2,7 @@ import { keptOnce, type Stored } from '../../base/kept';
 import { clockTime, dayDate, numberFormatter, shownZone } from '../../base/shared.ts';
 import { useRef, useLayoutEffect, useState, createContext, useContext, useSyncExternalStore, useMemo, type ReactNode } from 'react';
 import { NOT_YET } from '../../base/known';
-import { useLive, useNow } from '../../base/use-live';
+import { useLive, useNow, usePart } from '../../base/use-live';
 import { aged } from './protection';
 import { isWaking, onAwake } from './waking';
 import { price as stepped, age, money, percent, short } from '../../base/format';
@@ -200,6 +200,14 @@ export function useMarket(id: MarketId) {
 export function useQuote(id: MarketId) {
   const p = usePlug();
   return useFeed(useMemo(() => p.quote(id), [p, id]));
+}
+// A tick on one market stamps the whole listing. Rows show the time only for an old quote.
+export function useRowQuote(id: MarketId) {
+  const p = usePlug();
+  return usePart(
+    useMemo(() => p.quote(id), [p, id]),
+    (quote) => quote,
+  );
 }
 export function usePosition(id: MarketId) {
   const feed = useFeed(usePlug().positions),

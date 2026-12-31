@@ -32,6 +32,7 @@ import {
   useOnline,
   usePlug,
   useQuote,
+  useRowQuote,
   useShell,
   useDisplay,
   useOpening,
@@ -328,7 +329,7 @@ const WatchRow = memo(function WatchRow({
   hide: () => void;
 }) {
   const p = usePlug(),
-    s = useDisplay(useQuote(id)),
+    s = useDisplay(useRowQuote(id)),
     q = val(s),
     { move, closed } = dayOf(q),
     m = useMarket(id);

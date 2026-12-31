@@ -34,6 +34,7 @@ import {
   useFeed,
   usePlug,
   useQuote,
+  useRowQuote,
   useShell,
   val,
 } from './core';
@@ -61,7 +62,7 @@ import mark from './mark.svg';
 import { cap } from '../../base/keys.ts';
 
 function PriceCard({ m, open }: { m: Market; open: () => void }) {
-  const quote = useQuote(m.id),
+  const quote = useRowQuote(m.id),
     q = val(quote),
     { move, closed } = dayOf(q);
   const [range, set] = useState('1D');
