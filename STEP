@@ -1,25 +1,4 @@
 t = await home('laptop');
-const p = t.page;
-const body = () => p.locator('body').innerText();
-const openPay = async () => { await t.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).click(); await p.waitForTimeout(3000); };
-const pick = async (amount, every) => {
-  await openPay();
-  await p.getByRole('textbox', { name: 'They get $' }).fill(amount);
-  if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) {
-    await p.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
-    await p.getByRole('button', { name: /@trader_d5a895b22f0e/ }).last().click();
-  }
-  await p.getByRole('button', { name: every, exact: true }).click();
-  await p.waitForTimeout(1500);
-  await p.getByRole('button', { name: /^Review/ }).click();
-  await p.waitForTimeout(6000);
-  const r = (await body()); return r.slice(r.lastIndexOf('Save it as a file'));
-};
-await t.go('/money'); await p.waitForTimeout(6000);
-await t.snap('laptop-list-before-confirm');
-const b0 = await body();
-const before = b0.slice(b0.indexOf('Between you and others'), b0.indexOf('Pay yourself'));
-const monthly = await pick('5', 'Every month');
-await t.snap('review-monthly');
-const agreeButtons = (await kit.pressable(p)).split('button "Save it as a file",')[1];
-return { before, monthly, agreeButtons };
+await t.snap('laptop-state');
+const b = await t.page.locator('body').innerText();
+return b.slice(-900);
