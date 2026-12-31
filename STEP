@@ -1,1 +1,8 @@
-const s0=Date.now(); let x=''; while(Date.now()-s0<30000){ x=await B(); if(/Let it trade/.test(x)) break; await kit.wait(1500);} print(new Date().toISOString(), x.slice(30,900));
+globalThis.letit=async(day,only)=>{ await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).first().click(); await kit.wait(2000);
+  const f=PG.locator('form.alone-start'), inp=f.locator('input').filter({visible:true}), say=async()=>(await f.innerText()).replace(/\s+/g,' ');
+  for (const [i,v] of [[0,'1000'],[1,'500'],[2,'1'],[3,'100']]) await inp.nth(i).fill(v); await kit.wait(1200);
+  const m=(await say()).match(/One trade can lose \$([\d.]+)/)?.[1]; await inp.nth(2).fill(day ?? m); const kn=f.getByRole('button',{name:/^I know|^Yes|^I still/}).filter({visible:true}); if(await kn.count()) await kn.first().click(); await kit.wait(1000);
+  const form=await say(); if(only) return {least:m, form};
+  await f.getByRole('button',{name:/^Let it trade$|^Start another one$/}).click(); const s0=Date.now(); let x=''; while(Date.now()-s0<30000){ await kit.wait(1500); x=await B(); if(/It trades by itself/.test(x)) break; }
+  return {least:m, form:form.slice(0,1200), after:x.slice(60,800)}; };
+print(await letit()); print(new Date().toISOString());
