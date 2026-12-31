@@ -1,5 +1,5 @@
-await t.go('/desk/BTC-PERP').catch((e) => print(String(e).slice(0, 300)));
-await page.waitForTimeout(4000);
+await page.goto(new URL('/trade', page.url()).href);
+await page.waitForTimeout(12000);
 print(page.url());
 print(await page.evaluate(() => [...document.querySelectorAll('.depth .level')].map((r) => r.dataset.price + ' ' + r.className + ' ' + r.parentElement.className)));
 await t.snap('book');
