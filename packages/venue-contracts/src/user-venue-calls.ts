@@ -29,6 +29,7 @@ export const USER_VENUE_READS = {
   trades: { path: '/trades', args: ['symbol', 'limit'] },
   candles: { path: '/candles', args: ['symbol', 'interval', 'query'] },
   pastPrices: { path: '/past-prices', args: ['symbols', 'interval', 'limit'] },
+  openInterestChanges: { path: '/open-interest-changes', args: ['hours'] },
   prepare: { path: '/prepare', args: ['account', 'signer', 'intent', 'landBy'] },
   balances: { path: '/balances', args: ['account'] },
   balanceGlance: { path: '/balance-glance', args: ['account'] },

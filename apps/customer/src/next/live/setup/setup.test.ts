@@ -348,3 +348,62 @@ it('leaves the desk under a hand alone, and shows what changed elsewhere to whoe
     stop();
   });
 });
+
+// Catches: a desk that somebody arranged before they had an account and that is gone the moment they make one, or that the next person gets as well.
+it('brings along what a visitor arranged when they make an account, once, and never above what somebody has', async () => {
+  const there = account(),
+    shop = computer(there, null);
+  await shop.set('desk:keys', { Buy: 'Y' });
+  await shop.set('command', { uses: {}, recent: ['typed by a visitor'], words: [{ word: 'mine', row: 'x', title: '' }] });
+  await shop.be('ann');
+  await shop.look();
+  expect(await shop.get('desk:keys', {})).toEqual({ Buy: 'Y' });
+  expect(await shop.get('command', null)).toBeNull();
+  const home = computer(there);
+  await home.look();
+  expect(await home.get('desk:keys', {})).toEqual({ Buy: 'Y' });
+
+  await shop.be('bob');
+  await shop.look();
+  expect(await shop.get('desk:keys', {})).toEqual({});
+
+  // Somebody else tries other keys there, and then Ann, who has her own, comes back to a computer of hers and to a new one.
+  for (const one of [shop, computer(there, null)]) {
+    await one.be(null);
+    await one.set('desk:keys', { Buy: 'Z' });
+    await one.be('ann');
+    await one.look();
+    expect(await one.get('desk:keys', {})).toEqual({ Buy: 'Y' });
+  }
+});
+
+// Catches: a 100 that somebody typed in dollars and that turns into 100 coins because another computer counts in coins, and the leverage of a trade
+// they thought of elsewhere that comes with the first order here.
+it('never changes a ticket on a page that somebody works on, and leaves the leverage picked for a trade where it was picked', async () => {
+  const there = account(),
+    [desktop, laptop] = [computer(there), computer(there)];
+  await desktop.set('desk:order-unit', 'quote');
+  await desktop.set('order-margins', { 'ETH-PERP': { leverage: '7' } });
+  await desktop.look();
+  await laptop.look();
+  expect(await laptop.get('desk:order-unit', 'none')).toBe('quote');
+  expect(await laptop.get('order-margins', {})).toEqual({});
+  expect(JSON.stringify([...there.rows])).not.toContain('ETH-PERP');
+  await laptop.open(async (kept, settled) => {
+    const unit = kept('desk:order-unit', 'none');
+    expect(unit.read()).toMatchObject({ value: 'quote' });
+    window.dispatchEvent(new Event('pointerdown'));
+    const row = there.rows.get('ann trade.desk.settings')!;
+    there.rows.set('ann trade.desk.settings', {
+      version: row.version + 1,
+      value: { ...row.value, 'desk:order-unit#': { at: clock * 2, is: 'base' } },
+    });
+    clock += 60_000;
+    window.dispatchEvent(new Event('focus'));
+    await settled();
+    expect(localStorage.getItem('intafaced.next.ann.desk:order-unit')).toBe('"base"');
+    expect(unit.read()).toMatchObject({ value: 'quote' });
+  });
+  laptop.reload();
+  expect(await laptop.get('desk:order-unit', 'none')).toBe('base');
+});

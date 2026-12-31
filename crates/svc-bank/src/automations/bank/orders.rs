@@ -8,7 +8,7 @@ use crate::{
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
-const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL
+const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
  FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id";
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 const RETRY_MS: i64 = 15_000;
@@ -30,6 +30,7 @@ struct Order {
     retry: i64,
     set_up: Instant,
     sent: bool,
+    reference: Option<String>,
 }
 impl Order {
     fn row(r: &postgres::Row) -> Self {
@@ -50,6 +51,7 @@ impl Order {
             retry: r.get(13),
             set_up: Instant(r.get(14)),
             sent: r.get(15),
+            reference: r.get(16),
         }
     }
     fn amount(&self) -> Amount {
@@ -71,6 +73,11 @@ impl Order {
             ("times", Json::str(self.times.to_string())),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
+        if let Some(reference) = &self.reference
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("reference".to_owned(), Json::str(reference)));
+        }
         // A later date of a repeating payment has not been tried yet.
         if self.stage == "waiting"
             && self.retry <= d.now().0.saturating_add(RETRY_MS)
@@ -198,7 +205,7 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
-            answer = bank.ask(Json::obj([
+            let mut request = Json::obj([
                 ("op", Json::str("submit")),
                 ("ref", Json::str(&self.id)),
                 ("token", Json::str(&self.token)),
@@ -206,7 +213,13 @@ impl Order {
                 ("minor", Json::str(self.minor.to_string())),
                 ("debit", Json::str(self.debit.to_string())),
                 ("fee", Json::str("0")),
-            ]))?;
+            ]);
+            if let Some(reference) = &self.reference
+                && let Json::Object(fields) = &mut request
+            {
+                fields.push(("reference".to_owned(), Json::str(reference)));
+            }
+            answer = bank.ask(request)?;
         }
         let next = field(&answer, "state")?;
         if !matches!(
@@ -218,6 +231,8 @@ impl Order {
             || field(&answer, "minor")? != self.minor.to_string()
             || field(&answer, "debit")? != self.debit.to_string()
             || field(&answer, "fee")? != "0"
+            || (self.reference.is_some()
+                && field(&answer, "reference").ok() != self.reference.as_deref())
             || (self.stage == "arrived" && !matches!(next, "arrived" | "returned"))
             || (self.stage == "on_way" && next == "accepted")
         {

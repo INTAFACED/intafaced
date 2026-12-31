@@ -12,6 +12,7 @@ export default {
   reads: ['account', 'permission', 'spendable'],
   changes: ['permission', 'transfer', 'message'],
   code: [
+    'services/svc-identity/src/agents/assistant-receipt.ts#readReceipt',
     'apps/customer/src/next/live/rooms/your-ai/index.ts',
     'apps/customer/src/next/ui/you/your-ai.tsx',
     'apps/customer/src/next/ui/you/assistant-review.tsx',
@@ -19,6 +20,7 @@ export default {
     'services/svc-identity/src/agents/assistant-router.ts',
   ],
   proof: [
+    'services/svc-identity/src/agents/assistant-receipt.test.ts',
     'apps/customer/src/next/ui/you/assistant-review.test.tsx',
     'services/svc-identity/src/agents/assistant-terms.test.ts',
     'services/svc-identity/src/agents/assistant-results.test.ts',

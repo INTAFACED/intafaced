@@ -234,6 +234,7 @@ const GLASS = [
   'my liquidation',
   'when is the next funding',
   'what is my leverage',
+  'what needs me',
 ] as const;
 const LINE = [
   'am i safe',
@@ -274,7 +275,7 @@ function everywhere(also: Known<Also>, positions: readonly Position[] = []): Rec
 }
 const NONE =
     /Nothing of yours is open|Nothing is invested|Nothing is open|You have no open trades?(?: or orders)?(?!s| or| of your own)|nothing can be liquidated/i,
-  LEAVE = /You can go|You can leave it alone|Nothing needs you now|^Yes\b/,
+  LEAVE = /You can go|You can leave it alone|Nothing (?:of yours )?needs you now|Only what your auto|^Yes\b/,
   AMOUNT = /can lose about \$[\d.,]+(?!.*(?:without (?:your|what)|not counted|isn’t known))/i;
 
 describe.each([
@@ -297,6 +298,7 @@ it('says each of them where it is so', () => {
     'can i walk away': expect.stringContaining('You can go'),
     'how much can i lose': expect.stringContaining('You have no open trade that can lose'),
     'my liquidation': expect.stringContaining('nothing can be liquidated'),
+    'what needs me': expect.stringContaining('Nothing of yours needs you now'),
     'close btc': expect.stringContaining('You have no open trade in Bitcoin'),
     'am i safe?': 'Yes. Nothing is invested now, so price drops can’t lower your dollars.',
     'do all my trades have a stop?': 'You have no open trades.',

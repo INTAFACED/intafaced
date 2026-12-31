@@ -24,6 +24,7 @@ export const STAYS: readonly string[] = [
   'desk:keys-enabled',
   'desk:order-preferences',
   'desk:order-unit',
+  'desk:tape-from',
   'phone:order-unit',
   'order-margins',
   'had-trades',

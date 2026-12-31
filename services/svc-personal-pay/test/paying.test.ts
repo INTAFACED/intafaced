@@ -331,6 +331,20 @@ it('refuses what can’t work before anything is signed', async () => {
   await until('it to arrive', () => w.balance(sue), { good: (x) => x === usd(8) });
 });
 
+// Catches: money that isn't there, promised to somebody because savings were meant to bring it.
+it('gives the words before savings have brought what the wallet lacks, and takes the signature only after', async () => {
+  const [kai, lea] = [await w.person('kai', { dollars: 10 }), await w.person('lea')];
+  const body = { id: randomUUID(), to: 'lea', amount: '12', note: '', savingsFirst: true };
+  const { toSign } = await w.ok(kai, call.SENDS_CREATE, { body });
+  const signed = { at: { id: body.id }, body: await w.sign(kai, toSign) };
+  expect(await w.no(kai, call.PAYMENT_SIGN, signed)).toBe('409 personal_pay.not_enough');
+  expect(await w.balance(lea)).toBe(0n);
+  await w.chain.mint(kai.wallet.address, usd(2));
+  await until('the money to be seen', () => w.ok(kai, call.OVERVIEW_READ).then((seen) => seen.free), { good: (free) => free === '12' });
+  await w.ok(kai, call.PAYMENT_SIGN, signed);
+  await until('it to arrive', () => w.balance(lea), { good: (x) => x === usd(12) });
+});
+
 it('a wallet that signs the same number for something else has paid nothing', async () => {
   const [una, val, wes] = [await w.person('una', { dollars: 20 }), await w.person('val'), await w.person('wes')];
   const id = randomUUID();

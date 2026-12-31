@@ -64,6 +64,28 @@ export const job: Connector['job'] = (job, now) => ({
   limits: job.proposals.find((p) => p.tool === 'prepare_run'),
   payment: job.proposals.find((p) => p.tool === 'prepare_payment'),
 });
+export const paid: Connector['paid'] = (job, items) => {
+  const draft = job.proposals.find((p) => p.tool === 'prepare_payment');
+  if (!draft || draft.membership) return null;
+  return (
+    items.find(
+      (i) =>
+        i.id === job.id &&
+        i.kind === 'payment' &&
+        i.way === 'out' &&
+        i.state === 'arrived' &&
+        i.final &&
+        (i.who?.was ?? i.who?.handle ?? i.once)?.toLowerCase() === draft.handle.toLowerCase() &&
+        i.amount === draft.amount &&
+        (i.note ?? '') === (draft.note ?? ''),
+    ) ?? null
+  );
+};
+export const shareReceipt: Connector['shareReceipt'] = async (inbox, id, itemId) => {
+  if (id !== itemId) return false;
+  const r = await inbox.decide({ action: 'share_receipt', id, itemId });
+  return r.ok && r.job?.id === id && r.job.receipt?.id === itemId;
+};
 export const share: Connector['share'] = async (inbox, id, testId) => {
   const r = await inbox.decide({ action: 'share_test', id, testId });
   return r.ok && r.job?.id === id && r.job.results?.some((t) => t.testId === testId) === true;

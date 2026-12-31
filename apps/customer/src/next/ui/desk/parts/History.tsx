@@ -31,7 +31,7 @@ import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import type { Closed } from '../../../base/trade-results';
 import { booked, listed } from '../../columns/cents.ts';
-import { usePlayed, Picture, Why } from '../after';
+import { Note, usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
@@ -438,7 +438,20 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
         <Table
           source={p.trades}
           empty="No closed trades"
-          cols={['Market', 'Side', 'Size', 'Entry', 'Exit', 'Said at stop', 'Was', 'Between them', 'Closed by', 'Time', '']}
+          cols={[
+            'Market',
+            'Side',
+            'Size',
+            'Entry',
+            'Exit',
+            'Said at stop',
+            'Was',
+            'Between them',
+            'Closed by',
+            'Time',
+            ...(p.notes ? ['Setup and note'] : []),
+            '',
+          ]}
           row={(r) => (
             <tr key={r.id}>
               <td>
@@ -459,6 +472,11 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
               <td>
                 {day(r.closedAt)} · {clock(r.closedAt)}
               </td>
+              {p.notes && (
+                <td>
+                  <Note of={r} />
+                </td>
+              )}
               <td>
                 <Picture trade={r} short />
               </td>

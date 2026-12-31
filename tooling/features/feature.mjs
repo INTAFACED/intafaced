@@ -2,7 +2,7 @@
 // `pnpm feature "trailing stop"` prints one feature: what it is for, what it must never change, where it stands in the code now, and what shares a state with it.
 // `pnpm feature <a file>` prints which features that file belongs to. `pnpm feature --check` is the gate. It needs no packages. How to write a record: docs/agents/features.md.
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { stripTypeScriptTypes } from 'node:module';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -162,9 +162,19 @@ export async function load(root = HERE) {
     states: STATES,
     waysIn: WAYS_IN,
     lists: listsOf(read, files),
+    // A retired service keeps its folder for its migrations, without `src`.
+    services: ['services', 'crates'].flatMap((d) =>
+      readdirSync(join(root, d))
+        .filter((s) => s.startsWith('svc-') && exists(`${d}/${s}/src`))
+        .map((s) => `${d}/${s}`),
+    ),
     waiting: JSON.parse(read(WAITING) || '{}'),
   };
 }
+
+/** A place in a way in: its file, and what that file has to say about the new thing. */
+const both = (it) => (typeof it === 'string' ? [it, ''] : it);
+const places = (way) => way.touches.map(both).map(([ref, why]) => `  ${ref.replace(`${NEXT}/`, '')}${why ? `: ${why}` : ''}`);
 
 /** Null when the reference stands, else what is wrong with it. */
 export function wrongRef({ root, exists, read }, ref) {
@@ -224,7 +234,7 @@ export function check(world) {
   for (const [name, { places }] of Object.entries(states))
     for (const ref of places) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
   for (const [name, { touches }] of Object.entries(waysIn))
-    for (const ref of touches) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
+    for (const [ref] of touches.map(both)) if (wrongRef(world, ref)) say(MAP, `${name}: ${wrongRef(world, ref)}`);
 
   for (const l of LISTS) {
     const { one, least, from, has } = lists[l],
@@ -242,6 +252,13 @@ export function check(world) {
       if (held[l].has(it) || !has.includes(it))
         say(WAITING, `the ${one} "${it}" ${held[l].has(it) ? 'has a record now' : 'is gone'}, so take it off`);
   }
+
+  for (const service of world.services)
+    if (!features.some((f) => f.code?.some((ref) => ref.startsWith(`${service}/`))))
+      say(
+        service,
+        `no record names it. Add where it starts to the \`code\` of the feature it serves, or write ${service}/<name>.feature.ts (${GUIDE})`,
+      );
 
   // A record or the map in the app would be downloaded by everybody.
   let importers = '';
@@ -302,7 +319,7 @@ const stems = (text) =>
 const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
-export function find({ features }, asked) {
+export function find({ features }, asked, onlyNames = false) {
   const q = stems(asked).join(' '),
     said = (f) => [f.name, ...(f.called ?? [])].map(stems);
   const whole = features.filter((f) => said(f).some((name) => name.join(' ') === q));
@@ -311,6 +328,7 @@ export function find({ features }, asked) {
     all = (has) => words.length > 0 && words.every((w) => has.some((x) => x === w || (w.length > 3 && x.startsWith(w))));
   const near = features.filter((f) => said(f).some(all));
   if (near.length) return near;
+  if (onlyNames) return [];
   return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
 }
 
@@ -396,20 +414,24 @@ export function answer(world, f, sha) {
     const does = f.changes?.includes(s) ? 'CHANGES' : 'READS';
     out.push(`${does} ${s}: ${states[s].is}${states[s].never ? ` ${states[s].never}` : ''}`);
     if (does === 'CHANGES') out.push('  every place that has to agree:', ...states[s].places.map((x) => `    ${short(x)}`));
+    else out.push(`  worked out in: ${states[s].places.map(short).join(', ')}`);
   }
   const after = others(f.changes ?? [], 'reads'),
     before = others(f.reads ?? [], 'changes').filter((o) => !after.includes(o));
   if (after.length) out.push(`A CHANGE HERE REACHES: ${after.map((o) => o.name).join(', ')}`);
   if (before.length) out.push(`IT FOLLOWS: ${before.map((o) => o.name).join(', ')}`);
+  for (const way of Object.values(world.waysIn))
+    if (way.with?.some((s) => f.changes?.includes(s))) out.push(`${way.is.toUpperCase()} has to agree with these too`, ...places(way));
   list('PROOF THAT EXISTS (whether it ran on your commit is another question: node tooling/ci/journey-run.mjs)', f.proof);
+  out.push('IN A PLAN: name every file above that the change meets, with what changes there, or that it stays as it is and why.');
   return out.join('\n');
 }
 
 const wayWords = (name, way) =>
   [
     `${way.is.toUpperCase()} touches all of these (pnpm feature --new ${name})`,
-    ...way.touches.map((x) => `  ${short(x)}`),
-    '  its own <name>.feature.ts',
+    ...places(way),
+    ...(way.with ? [] : ['  its own <name>.feature.ts']),
   ].join('\n');
 
 function none(world, asked) {
@@ -455,7 +477,7 @@ async function main(args) {
     } else {
       const left = Object.values(world.waiting).flat().length;
       console.log(
-        `${world.features.length} features have a record, ${left ? `${left} listed things still wait for one` : 'and every panel, desk, room, key and action stands in one'}`,
+        `${world.features.length} features have a record, ${left ? `${left} listed things still wait for one` : 'and every panel, desk, room, key, action and service stands in one'}`,
       );
     }
     return;
@@ -521,6 +543,10 @@ async function main(args) {
     return void console.log(fileWords(world, world.isFile(path) ? path : `${NEXT}/${path}`));
   const hits = find(world, asked);
   if (!hits.length) return void console.log(none(world, asked));
+  if (!find(world, asked, true).length)
+    console.log(
+      `No record is called "${asked}". What follows only holds these words, so it may be another feature, or "${asked}" isn’t built.\n`,
+    );
   if (hits.length > 3) return void console.log(`${hits.length} features fit:\n${hits.map((f) => `  ${f.name}: ${f.for}`).join('\n')}`);
   console.log(hits.map((f) => answer(world, f, sha)).join('\n\n'));
 }
