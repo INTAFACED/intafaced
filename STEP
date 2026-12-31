@@ -1,2 +1,7 @@
-const list = () => page.evaluate(()=>[...document.querySelectorAll('section.chart')].map((c,i)=>(i+1)+': '+c.dataset.market));
-print('before', await list()); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); print('after', await list()); print(await t.snap('green-opened'));
+const list = () => page.evaluate(()=>[...document.querySelectorAll('section.chart')].map((c,i)=>(i+1)+': '+c.dataset.market+(/RSI 14/.test(c.innerText)?' +RSI':'')));
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500); print('after second Enter', await list(), 'search open', await page.getByRole('option').count());
+// give chart 2 a study, save the scan again, then preview and open
+await page.keyboard.press('Escape');
+const two = page.locator('section.chart').nth(1); await two.getByRole('button',{name:'Indicators'}).click().catch(async()=>{ await two.locator('canvas').first().click(); });
+await page.waitForTimeout(500); print((await two.locator('button').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.textContent))).join(' | '));
+print(await t.snap('chart-two'));
