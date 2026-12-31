@@ -1,0 +1,6 @@
+await t.go('/follow').catch(async e => { print('go', String(e).slice(0,200)); });
+print(page.url());
+if (!/follow/.test(page.url())) await page.goto(new URL('/follow', page.url()).href);
+await page.waitForTimeout(6000);
+print((await page.locator('main').first().innerText()).slice(0,3500));
+print(await t.snap('list-laptop'));
