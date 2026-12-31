@@ -22,6 +22,11 @@ export function isApiKeyPrincipal(principal: Principal): boolean {
   return typeof principal.kid === 'string' && principal.kid.length > 0;
 }
 
+/** For what only the person does themselves, whichever door it comes through: what they limited, and what our service does with a permission of theirs. */
+export function refuseKeys(principal: Principal): void {
+  if (isApiKeyPrincipal(principal)) throw new AuthError('An API key cannot do this. Change this in the app.', 'scope.interactive_only');
+}
+
 export function requireMfa(principal: Principal): void {
   if (!principal.mfa) throw new AuthError('This action requires two-factor authentication', 'mfa.required');
 }

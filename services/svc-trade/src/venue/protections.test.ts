@@ -436,6 +436,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     const made = await p.create(person, base({ kind: 'trailing_stop', trailingDistance: '50' }), REGION);
     if (made.restsOn !== 'engine') throw new Error('expected the engine');
     expect(made.protection).toMatchObject({ restsOn: 'engine', label: ENGINE_LABEL, status: 'armed', currentTrigger: '2950' });
+    // Catches: a "no" to a program or a sub-account that comes after the stops have ended and the permission is gone.
+    const no = { code: 'scope.interactive_only' };
+    const program = { ...person, kid: 'key-1' } as Principal;
+    await expect(p.create(program, base({ kind: 'trailing_stop', trailingDistance: '900' }), REGION)).rejects.toMatchObject(no);
+    await expect(p.cancel(program, made.protection.id)).rejects.toMatchObject(no);
+    for (const other of [program, { ...person, sub_account: 'sub-1' } as Principal])
+      await expect(p.revokeAgent(other, owner)).rejects.toMatchObject(no);
+    expect(await p.agent(person, owner)).toMatchObject({ approved: true });
+    expect((await p.list(person, owner)).find((v) => v.id === made.protection.id)).toMatchObject({ status: 'armed' });
     sim.setMark(ETH, a('3100'));
     await p.tick();
     expect((await p.list(person, owner)).find((v) => v.id === made.protection.id)).toMatchObject({ currentTrigger: '3050' });
@@ -886,6 +895,16 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       const below = { ...person, tier: 'none' } as Principal;
       await expect(p.move(below, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' })).rejects.toMatchObject({
         code: 'tier.insufficient',
+      });
+      // Catches: a stop that somebody else's program moves away from the price.
+      const program = { ...person, kid: 'key-1' } as Principal;
+      const slId = sl.prepared.venueClientOrderId!;
+      await expect(p.move(program, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2899' })).rejects.toMatchObject({
+        cause: { code: 'scope.interactive_only' },
+      });
+      expect(await p.move(program, { owner, symbol: ETH, venueClientOrderId: slId, triggerPrice: '2950' })).toMatchObject({
+        role: 'stop_loss',
+        triggerPrice: '2950',
       });
       const moved = await p.move(person, { owner, symbol: ETH, venueClientOrderId: tpId, triggerPrice: '3150' });
       expect(moved).toMatchObject({ role: 'take_profit', from: '3100', triggerPrice: '3150', price: '2835', does: 'move', next: 'done' });
