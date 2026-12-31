@@ -73,7 +73,10 @@ impl Bill {
                     &self.state
                 }),
             ),
-            ("heldMinor", Json::str(self.held.to_string())),
+            (
+                "heldMinor",
+                Json::str(if self.mine { self.held } else { 0 }.to_string()),
+            ),
             ("mine", Json::Bool(self.mine)),
             ("seller", Json::Bool(self.seller)),
             ("cardId", self.card.clone().map_or(Json::Null, Json::str)),
@@ -107,6 +110,9 @@ pub(crate) fn answer(
     };
     let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(offline)?;
     if ctx.call.path == "cards.sample" {
+        if !issuer.ready() {
+            return Err(offline());
+        }
         let action = field("action");
         let proof = field("proof");
         if action.starts_with("metal") {
@@ -138,17 +144,19 @@ pub(crate) fn answer(
             return Err(unavailable());
         }
         with(d.store(), |c| {
-            // Renew the account's sample only before its first claim or after
-            // a final refusal. A missing reply never creates a second bill.
+            // Renew an expired sample after a refusal or an attempt with no
+            // bank notice. Keep its old attempt id so the next one is fresh.
             c.execute("INSERT INTO bank.test_bills AS b(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5)
-                ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes'
+                ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes',payer_id=NULL,card_id=NULL,next_try=NULL
                 WHERE b.owner_id=excluded.owner_id AND b.shop=excluded.shop AND b.category=excluded.category AND b.minor=excluded.minor
                   AND ((b.shop='Corner Cafe' AND b.category='5812' AND b.minor=450)
                     OR (b.shop='Station Books' AND b.category='5942' AND b.minor=1265)) AND b.expires_at<=now()
-                  AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND EXISTS (
+                  AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND (NOT EXISTS (
+                    SELECT 1 FROM bank.card_notices n WHERE n.card_id=b.card_id AND n.purchase='bill-'||b.attempt::text)
+                    OR EXISTS (
                     SELECT 1 FROM bank.purchase_status s WHERE s.card_id=b.card_id AND s.purchase='bill-'||b.attempt::text
                     AND s.closed AND s.deadline=0 AND s.held=0 AND s.charged=0 AND s.excess=0 AND s.standby=0
-                    AND NOT EXISTS (SELECT 1 FROM bank.card_notices n WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND NOT n.done))))",
+                    AND NOT EXISTS (SELECT 1 FROM bank.card_notices n WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND NOT n.done)))))",
                 &[&id,user,&shop,&category,&cents]).map(|_|()).map_err(|e|pg(&e))
         })?;
     }
@@ -231,7 +239,7 @@ pub(crate) fn answer(
         }
         _ => return Err(unavailable()),
     };
-    let attempt = if bill.started {
+    let attempt = if bill.attempt.is_some() {
         service_kit::approvals::random_uuid().map_err(|_| unavailable())?
     } else {
         id.to_owned()
