@@ -33,10 +33,13 @@ const own = (at: number, spending: string, other: string, fee: [string, 'trading
     ],
     fee: fee && { where: fee[1], asset: 'USDC', amount: dec(fee[0])! },
   }) as unknown as Moved;
-const said = (...of: [number, string, string][]) => ({
-  held: true as const,
-  moments: of.map(([at, came, left]) => ({ at: new Date(at).toISOString(), assets: [{ assetId: 'USDC', came, left }] })),
-});
+type Said = Parameters<typeof withSpendingOf>[0]['said'];
+const inside = (assetId: string, ...of: [number, string, string][]) =>
+  ({
+    held: true,
+    moments: of.map(([at, came, left]) => ({ at: new Date(at).toISOString(), assets: [{ assetId, came, left }] })),
+  }) as unknown as Said;
+const said = (...of: [number, string, string][]) => inside('USDC', ...of);
 const lies = (amount: string, asset = 'USDC') => [{ where: 'spending', asset, amount, value: amount }] as unknown as Holding[];
 const LINES = ['start', 'in', 'out', 'apart', 'trading', 'coins', 'funding', 'fees', 'rounding', 'corrected'] as const;
 const whole = (...of: Parameters<typeof withSpendingOf>) => {
@@ -108,9 +111,7 @@ describe('Spending in a month', () => {
 
   it('leaves the months as they are kept where the past of Spending isn’t known in dollars', () => {
     const all = { months: [payday], at: [FEB, JAN], moved: [], holdings: lies('5') };
-    const euros = said([JAN, '0', '0'], [FEB, '5', '0']);
-    euros.moments[1]!.assets[0]!.assetId = 'EUR';
-    expect(withSpendingOf({ ...all, said: euros })).toBe(all.months);
+    expect(withSpendingOf({ ...all, said: inside('EUR', [JAN, '0', '0'], [FEB, '5', '0']) })).toBe(all.months);
     expect(withSpendingOf({ ...all, said: said([JAN, '0', '0']) })).toBe(all.months);
     expect(withSpendingOf({ ...all, said: said([JAN, '0', '0'], [FEB, '5', '0']), holdings: lies('5', 'EUR') })).toBe(all.months);
   });

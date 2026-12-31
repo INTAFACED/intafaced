@@ -2225,6 +2225,10 @@ describe('whose money it is', () => {
     expect('value' in worth && worth.value.map((one) => one.v)).toEqual([300, 1300, 1320.5]);
     expect(then.change('1W', 'trading').read()).toMatchObject({ value: { to: '1020.5' } });
     const { statements } = moneyWith();
+    // the bank is asked what lay there when each month began, and doesn't say
+    expect(statements.read().is).toBe('loading');
+    const [asked] = [...w.readings.keys()].filter((key) => key.startsWith('next-money-spending-past:'));
+    w.readings.get(asked!)!.set(no);
     const now = statements.read();
     if (!('value' in now)) throw new Error(now.is);
     expect(now.value[0]).toMatchObject({ end: '1020.5', note: expect.stringContaining('Spending isn’t in here') });
@@ -2234,17 +2238,11 @@ describe('whose money it is', () => {
     expect(now.value.at(-1)!.start).toBe('0');
 
     // Catches: a month that ends on another sum than "Everything you have", though the bank knows what lay in Spending.
-    const month = new Date(`${now.value[0]!.id}-01T00:00:00Z`);
-    const ends = [month.setUTCMonth(month.getUTCMonth() + 1), ...now.value.map((one) => one.from)];
-    const at = (moment: number, came: string) => ({
-      at: new Date(moment).toISOString(),
-      assets: [{ assetId: 'USDC', came, left: '0' }],
-    });
-    const moments = ends.map((moment, i) => at(moment, i === ends.length - 1 ? '0' : '300'));
-    w.answers.set(`next-money-spending-past:${ends.join(' ')}:ann`, ok({ held: true, moments }));
-    w.readings.clear();
-    reload();
-    const again = (await load('./rooms')).moneyWith().statements.read();
+    const moments = asked!.split(':')[1]!.split(' ').map(Number);
+    const came = (at: number) => (at === Math.min(...moments) ? '0' : '300');
+    const said = moments.map((at) => ({ at: new Date(at).toISOString(), assets: [{ assetId: 'USDC', came: came(at), left: '0' }] }));
+    w.readings.get(asked!)!.set(ok({ held: true, moments: said }));
+    const again = statements.read();
     if (!('value' in again)) throw new Error(again.is);
     expect(again.value[0]).toMatchObject({ end: '1320.5' });
     expect(again.value[0]!.note ?? '').not.toContain('Spending');
