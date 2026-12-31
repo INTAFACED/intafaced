@@ -1,4 +1,4 @@
-await page.getByRole('button', { name: 'Make the link' }).click();
+await page.getByRole('button', { name: 'Connect Telegram' }).click();
 await page.waitForTimeout(3500);
-await t.snap('link-laptop');
-return (await page.locator('body').innerText()).split('Desk')[1].slice(0,1800) + '\nURL ' + page.url().replace(/https?:\/\/[^/]+/,'') + '\nBUTTONS ' + (await page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ');
+await t.snap('tg-laptop');
+return (await page.locator('body').innerText()).split('The group it opens')[1]?.slice(0,900) + '\nLINKS ' + JSON.stringify(await page.locator('a:visible').evaluateAll(es=>es.map(e=>[e.innerText, e.getAttribute('href')?.replace(/[A-Za-z0-9_-]{16,}/g,'…')]))) + '\npages ' + page.context().pages().map(p=>p.url().replace(/[A-Za-z0-9_-]{16,}/g,'…'));
