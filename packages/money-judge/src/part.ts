@@ -50,6 +50,8 @@ export interface Part {
   last(): Promise<void>;
 }
 export interface PartKind {
+  /** What it is called in a round, and what its payments carry. */
+  readonly name: string;
   /** The folder in `services`. */
   readonly service: string;
   /** Services that it asks, if they are part of the day. They begin before it. */
@@ -58,7 +60,9 @@ export interface PartKind {
    * It refuses a network that is ahead of the clock on the wall. In a story months go by within seconds, so the network of its days begins so many seconds
    * before today, and stays behind. The service itself is played as it is built.
    */
-  readonly begins?: number;
+  readonly begins?: (dice: Dice) => number;
+  /** Money goes back by it too, and a round in which none did says nothing. */
+  readonly givesBack?: boolean;
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

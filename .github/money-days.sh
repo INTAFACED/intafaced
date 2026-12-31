@@ -22,6 +22,6 @@ JNYDwEN6Jl83
 -----END CERTIFICATE-----
 PEM
 cd packages/money-judge
-timeout 420 node dist/play.js --part get-paid,wallet-promises --from $((76000 + MACHINE * 100)) --days 12 --at-once 4 --steps 50 --log --out "$O/e" > "$O/more.txt" 2>&1
+timeout 400 node dist/play.js --part $([ $MACHINE -le 3 ] && echo get-paid,wallet-promises || echo get-paid,wallet-promises,people-pay) --from $((81000 + MACHINE * 100)) --days 32 --at-once 4 --steps 50 --log --out "$O/l" > "$O/logged.txt" 2>&1
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

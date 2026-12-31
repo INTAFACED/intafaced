@@ -48,6 +48,7 @@ interface LinkOrder extends Order {
 const RUNNING = new Set<call.PaymentState>(['to_sign', 'asked', 'planned', 'sending', 'arrived', 'stopping', 'unclear']);
 
 export const PEOPLE_PAY: PartKind = {
+  name: PART,
   service: 'svc-personal-pay',
   asks: ['svc-money'],
   settings: ({ seed, people, usdc, folder, services }, node) => {
