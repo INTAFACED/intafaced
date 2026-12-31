@@ -1,4 +1,1 @@
-await t.go('/pay');
-await page.waitForTimeout(3000);
-console.log(await kit.squash(page.locator('main').first()));
-await t.snap('pay-laptop');
+console.log('at', page.url()); console.log(String(await kit.squash(page.locator('body'))).slice(0,2500));
