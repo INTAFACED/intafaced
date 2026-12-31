@@ -1,8 +1,8 @@
+import { later } from '../../columns/later';
 import { recordedOffered } from '../../../base/recorded';
 import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
 // Any box can be anything, and it stays where I put it.
-import { Window } from '../look';
 import { useFinish } from '../look/finish';
 import {
   Activity,
@@ -38,9 +38,9 @@ import { Hand } from './hand';
 import { roomOf, sharpOf } from '../../../base/size';
 import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
+import { type KeysAsk, MainAsks, type OrderAt, useOrderAsk, useUnasked } from './order-ask';
 import { Pop } from './Pop';
 import { useKeys } from './keys';
-import { WindowKeys } from './WindowKeys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
@@ -76,6 +76,7 @@ export type Bench = {
   windows: Map<Id, Window>;
   homes: Map<Id, () => void>;
   separate: boolean;
+  /** The order panels of every window that follow the order. */ orders: Set<OrderAt>;
   second: (on: string) => Bench;
   room: (id: string) => void;
 };
@@ -91,7 +92,7 @@ function useSome<T>(pick: (n: Now) => T): T {
 }
 
 /** Around the whole desk, so that the bar above, ⌘K and the boxes speak of the same thing. */
-export function Bench({ children, bolder }: { children: ReactNode; bolder?: boolean }) {
+export function Bench({ children, bolder, keys }: { children: ReactNode; bolder?: boolean; keys?: KeysAsk }) {
   const p = usePlug(),
     came = useContext(DeskSeat),
     size = useContext(DeskSize),
@@ -122,8 +123,10 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       ];
     };
     const kept = p.kept?.<unknown>('desk:boxes', null) ?? null;
+    const orders = new Set<OrderAt>();
     const make = (store: Store, separate = false): Bench => ({
       separate,
+      orders,
       store,
       hand: new Hand(store),
       windows: new Map(),
@@ -182,12 +185,22 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
     },
     [bench],
   );
-  return <BenchContext.Provider value={bench}>{children}</BenchContext.Provider>;
+  return (
+    <BenchContext.Provider value={bench}>
+      <MainAsks keys={keys}>{children}</MainAsks>
+    </BenchContext.Provider>
+  );
 }
 /** The market a box shows, worked out through its link. */
 export const marketOf = (b: Box | undefined, n: Now, main: string) =>
   !b || b.link === 1 ? main : b.link === 0 ? (b.market ?? main) : (n.desks.links[b.link] ?? main);
 
+const Keys = later(() => import('./WindowKeys').then((m) => m.WindowKeys));
+/** What explains the trading keys in another window. It comes with the first such window, and until then nothing is missing there. */
+export function KeysThere({ win }: { win: Window }) {
+  const { is: It } = Keys.useWay(true);
+  return It ? <It win={win} /> : null;
+}
 class Guard extends Component<{ name: string; close: () => void; children: ReactNode }, { broken: boolean }> {
   override state = { broken: false };
   private last = 0;
@@ -467,12 +480,29 @@ const Content = memo(function Content({
     return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
-  // Group 1 is shared even when the other window looks like a self-contained desk.
+  // The order is shared even when the other window looks like a self-contained desk. Whatever would move it from there asks first.
   const outside = bench.separate || at !== id,
-    ask = outside && sends(box.kind) && box.link === 1,
-    [pending, request] = useState<{ from: string; to: string; at: Id } | null>(null);
-  // A switch is only valid while the same sender and order are still in front.
-  if (pending && (!ask || !shown || pending.at !== at || pending.from !== main)) request(null);
+    where = (at !== id && bench.windows.get(id)) || bench,
+    { ask, asks, question } = useOrderAsk(
+      where,
+      outside
+        ? {
+            lead: box.kind === 'ticket' ? 'Every order panel shares one market.' : `${name} is linked to the order.`,
+            hint: (from, to) =>
+              part?.market || sends(box.kind)
+                ? `To explore separately, keep ${base(from)} and choose another group in the ${name} header.`
+                : `To look at ${base(to)} separately, keep ${base(from)} and use a chart in another group.`,
+          }
+        : null,
+      shown && box.link,
+    ),
+    follows = box.kind === 'ticket' && box.link === 1;
+  useLayoutEffect(() => {
+    if (!follows) return;
+    const one = { seat, where };
+    bench.orders.add(one);
+    return () => void bench.orders.delete(one);
+  }, [follows, seat, where, bench]);
   const frame = useMemo(
     () => ({
       tabs: tabs ? <TabRow g={g} /> : null,
@@ -484,13 +514,8 @@ const Content = memo(function Content({
   const here = useMemo<typeof shell>(
     () => ({
       ...shell,
-      // Rows and the market picker in the list head must ask the same question.
-      go: ask
-        ? (page, to, detail) => {
-            if (page === 'desk' && to && to !== main) request({ from: main, to, at });
-            else shell.go(page, to, detail);
-          }
-        : shell.go,
+      // Rows and the market picker in the head must ask the same question.
+      ...asks,
       // In a box that has a market of its own, "find a market" means this box.
       popup: (what: Parameters<typeof shell.popup>[0], text?: string) => {
         if (what === 'search' && !text && box.link !== 1)
@@ -502,15 +527,17 @@ const Content = memo(function Content({
       workspace: full ? ('Chart focus' as const) : ('Trading' as const),
       layout: () => store.fill(id),
     }),
-    [shell, box.link, id, full, store, hand, ask, main, at],
+    [shell, box.link, id, full, store, hand, asks],
   );
   const toTrade = useToTrade();
   if (!part || !seen.current) return null;
   const View = part.view;
   // One press on a position turns the desk to that trade; the same press again brings back what stood there.
   const go = (m: string) => {
-    if (box.kind === 'positions') toTrade(m);
-    else if (box.link === 1) here.go('desk', m);
+    if (box.kind === 'positions') {
+      const { turned } = store.read();
+      ask(turned?.to === m ? turned.from : m, () => toTrade(m));
+    } else if (box.link === 1) here.go('desk', m);
     else {
       store.market(at, m);
       if (sends(box.kind) && box.link && !store.joined(box.link, null, true))
@@ -543,29 +570,7 @@ const Content = memo(function Content({
             )}
           </Guard>
         </Shell.Provider>
-        {pending && (
-          <Window title="Change the order market?" close={() => request(null)}>
-            <p className="statement">
-              {name} is linked to the order. Group 1 will switch from {pending.from} to {pending.to} in every linked window.
-            </p>
-            <p>
-              To explore separately, keep {base(main)} and choose another group in the {name} header.
-            </p>
-            <button type="button" data-start onClick={() => request(null)}>
-              Keep {pending.from} <kbd>Esc</kbd>
-            </button>
-            <button
-              type="button"
-              className="primary"
-              onClick={() => {
-                request(null);
-                shell.go('desk', pending.to);
-              }}
-            >
-              Change order to {pending.to}
-            </button>
-          </Window>
-        )}
+        {question}
       </FrameContext.Provider>
     </Activity>
   );
@@ -590,7 +595,7 @@ const stepFor = (since: number | null) => {
 export function useToTrade() {
   const { store } = useBench(),
     p = usePlug(),
-    shell = useShell();
+    shell = useUnasked();
   return (m: string) => {
     const turned = store.read().turned;
     if (turned?.to === m) {
@@ -683,7 +688,7 @@ function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, 
     };
   }, [host, id, store, windows, homes, sized]);
   const win = windows.get(id);
-  return win && !win.closed ? <WindowKeys win={win} /> : null;
+  return win && !win.closed ? <KeysThere win={win} /> : null;
 }
 
 /** The extra of round one: the same desk with what is open beside it. */

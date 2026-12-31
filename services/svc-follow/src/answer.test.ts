@@ -32,6 +32,8 @@ const gotWith = (theirTrades: string) =>
     untilMs: sum.untilMs,
     follower: { left: $('1300'), closed: 40, stoppedAtMs: null, forcedAtMs: null, worstFall: $('0.2'), worstFallInside: $('0.2') },
     between: { least: $('1290'), most: $('1310') },
+    atTheirs: { least: $('1295'), most: $('1315'), bearsBps: $('73.4') },
+    later: null,
     guessed: null,
     theyMade: $('1.2'),
     theirTrades: $(theirTrades),

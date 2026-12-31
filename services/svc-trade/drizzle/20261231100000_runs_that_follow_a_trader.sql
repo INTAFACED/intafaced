@@ -21,7 +21,7 @@ ALTER TABLE trade.quant_signal_runs
   ADD CONSTRAINT quant_signal_runs_source_check CHECK (
     CASE source
       WHEN 'trader' THEN follow_id IS NOT NULL AND trader IS NOT NULL AND money IS NOT NULL AND per_market IS NOT NULL AND strategy IS NOT NULL
-        AND symbol IS NULL AND interval_ms IS NULL AND order_value IS NULL
+        AND symbol IS NULL AND interval_ms IS NULL AND order_value IS NULL AND ends_at IS NULL
       ELSE source IN ('strategy', 'alert') AND follow_id IS NULL AND trader IS NULL AND money IS NULL AND per_market IS NULL
         AND symbol IS NOT NULL AND interval_ms IS NOT NULL AND order_value IS NOT NULL
     END);
@@ -42,4 +42,4 @@ CREATE TABLE trade.quant_run_copied (
 ALTER TABLE trade.quant_live_runs DROP CONSTRAINT quant_live_runs_reason_ck;
 ALTER TABLE trade.quant_live_runs ADD CONSTRAINT quant_live_runs_reason_ck CHECK (end_reason IS NULL OR end_reason IN (
   'user_stop', 'liquidated', 'attempts_exhausted', 'account_frozen', 'daily_loss', 'total_loss', 'person_daily_loss', 'unprotected',
-  'strategy_failed', 'day_unread', 'service_away', 'trader_over', 'trader_unread'));
+  'strategy_failed', 'day_unread', 'service_away', 'end_time', 'trader_over', 'trader_unread'));

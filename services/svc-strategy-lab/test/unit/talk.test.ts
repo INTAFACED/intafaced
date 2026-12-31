@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { parseAmount } from '@intafaced/money-math';
 import { describe, expect, it } from 'vitest';
 import type { DraftRequest } from '@intafaced/strategy-lab-contract';
 import { readBack } from '../../src/format/read-back.js';
@@ -9,6 +10,7 @@ import { Unclear } from '../../src/intake/talk/phrases.js';
 import { readTalk } from '../../src/intake/talk/talk.js';
 import { Refusal } from '../../src/refusal.js';
 import { rulesSignal } from '../../src/signal/rules.js';
+import type { Candle } from '../../src/fx.js';
 import { randomCandles } from '../support/candles.js';
 import { randomSentence } from '../support/sentences.js';
 
@@ -380,6 +382,211 @@ describe('a sentence read wrongly is worse than one not read', () => {
     'Short ETH when price drops to the 50 EMA, stop 5%',
   ])('asked about, and not guessed: %s', (say) => expect(why(say)).not.toContain('it was read as'));
 
+  // The reader's own tests on 31 December 2026: "momentum" was left out as small talk, and the price or the RSI stood in its place (#20891).
+  describe('momentum is never left out', () => {
+    it.each([
+      'momentum is above 5',
+      'momentum is at its lowest in 20 candles',
+      'momentum is at a 20 candle low',
+      'momentum drops to its lowest in 20 candles',
+      'the momentum crosses above 0',
+      'price momentum > 5',
+      'SOL momentum is above 5%',
+      'momentum on the 4 hour chart is above 5',
+      'momentum is positive',
+      'momentum is falling for 3 candles',
+      'momentum is above the 20 EMA',
+      'momentum has been above 5 for 3 candles',
+      'the 20 candle low of momentum is hit',
+      'it has momentum above 5',
+      'momentum: above 5',
+      'RSI is below 30 and momentum is above 5',
+      'momentum is above 5 and RSI is below 30',
+      'RSI is below 30, sell when momentum is below 0',
+      'daily momentum is above 5%',
+      'mom is above 5',
+      // Taken for a remark, it became "and the RSI is above 0".
+      'the RSI is above 50 so momentum is positive',
+      'momentum trades above 5',
+      'momentum is above 5, sell when 10 day momentum is below 0',
+    ])('%s: asked over how many candles', (rule) => {
+      const said = why(`Buy SOL when ${rule}, stop 3%`);
+      expect(said).toContain('Say over how many, as "10 candle momentum"');
+    });
+    it('a person sees the word they wrote', () => {
+      let problems: readonly { readonly text: string }[] = [];
+      try {
+        words('Buy SOL when Momentum turns positive, stop 3%');
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        problems = error.more.problems ?? [];
+      }
+      expect(problems).toEqual([expect.objectContaining({ text: 'Momentum' })]);
+    });
+    // The answers to that question.
+    it.each([
+      ['10 candle momentum is above 5', 'is above 5'],
+      ['momentum (10) is above 5', 'is above 5'],
+      ['momentum over 10 candles is above 5%', 'is above 5'],
+      ['momentum on 10 candles is above 5', 'is above 5'],
+      ['momentum with a length of 10 is above 5', 'is above 5'],
+      ['mom(10) is above 5', 'is above 5'],
+      ['momentum of the last 10 candles is above 5%', 'is above 5'],
+      ['momentum is above 5% over the last 10 candles', 'is above 5'],
+      // Once read as 10 green candles in a row.
+      ['10 candle momentum is positive', 'is above 0'],
+      ['10 candle momentum turns negative', 'crosses below 0'],
+      [
+        '10 candle momentum is at its lowest in 20 candles',
+        'is at or below the lowest of the change of the close over 10 candles in percent over 20 candles',
+      ],
+    ])('%s: the change over 10 candles', (rule, is) => {
+      expect(meaning(`Buy SOL when ${rule}, stop 3%`)).toContain(
+        `Buy (go long) when the change of the close over 10 candles in percent ${is}.`,
+      );
+    });
+    it('named again without its length, it is the same one', () => {
+      const said = meaning('Buy SOL when 10 candle momentum is above 5, sell when momentum turns negative, stop 3%');
+      expect(said).toContain('Leave the long position when the change of the close over 10 candles in percent crosses below 0.');
+      // Two lengths were named, so it can be either.
+      expect(
+        why('Buy SOL when 10 candle momentum is above 5 and 20 candle momentum is above 5, sell when momentum is below 0, stop 3%'),
+      ).toContain('Say over how many');
+    });
+    it('the rate of change is asked about by the name they gave it', () => {
+      expect(why('Buy SOL when ROC is above 5, stop 3%')).toContain('"10 candle ROC"');
+      expect(() => words('Buy SOL when the rate of change is above 5, stop 3%')).toThrow(Refusal);
+    });
+    it('"momentum is above 5% over a day" is the change of a day', () => {
+      const said = meaning('Buy SOL when momentum is above 5% over 1 day, stop 3%');
+      expect(meaning('Buy SOL when momentum is above 5% over a day, stop 3%')).toBe(said);
+      expect(said).toContain('the change of the close over');
+    });
+    it.each([
+      ['Momentum strategy: buy SOL when RSI crosses above 50, stop 3%', 'the RSI of the closing price over 14 candles crosses above 50'],
+      ['Momentum: buy SOL when RSI crosses above 50, stop 3%', 'the RSI of the closing price over 14 candles crosses above 50'],
+      ['Buy SOL on a momentum breakout above 150, stop 3%', 'the closing price crosses above 150'],
+      ['Buy SOL with momentum when price is above 150, stop 3%', 'the closing price is above 150'],
+      ['Buy SOL on momentum at the 20 candle high, stop 3%', 'the closing price is above the highest high of the 20 candles before'],
+      ['I like momentum, buy SOL when it is above 150, stop 3%', 'the closing price is above 150'],
+      ['I trade momentum. Buy SOL when price is above 150, stop 3%', 'the closing price is above 150'],
+    ])('beside a rule it still changes nothing: %s', (say, means) => expect(meaning(say)).toContain(`Buy (go long) when ${means}.`));
+  });
+
+  // Found beside #20910: small talk was left out where it is what the rule is about, and the price or the RSI stood in its place (#20911).
+  describe('a word that is no line is never read as the price or as the line before it', () => {
+    it.each([
+      ['performance is above 5', 'performance'],
+      ['winrate is above 50', 'winrate'],
+      ['results are above 5', 'results'],
+      ['RSI is below 30 and the trend is above 5', 'trend'],
+      ['RSI is below 30 and performance is above 5', 'performance'],
+      ['RSI is below 30 or performance is above 5', 'performance'],
+      ['RSI is below 30 with the trend above 5', 'trend'],
+      ['RSI is below 30 plus the trend above 5', 'trend'],
+      ['RSI is below 30 and crypto is above 5', 'crypto'],
+      ['performance beats 5', 'performance'],
+      ['RSI is below 30, sell when performance is above 5', 'performance'],
+      ['RSI is below 30, sell when winrate hits 70', 'winrate'],
+      ['RSI is below 30, sell when the trade is above 5', 'trade'],
+      ['performance is above 5 and RSI is below 30', 'performance'],
+      ['performance > 5', 'performance'],
+      ['performance: above 5', 'performance'],
+      ['above 5 performance', 'performance'],
+      ['performance of SOL is above 5%', 'performance'],
+      ['performance today is above 5', 'performance'],
+      ['performance has been well above 5', 'performance'],
+      ['performance will be above 5', 'performance'],
+      ['performance rises 5% in a day', 'performance'],
+      ['performance is at its lowest in 20 candles', 'performance'],
+      ['performance falls below the 20 EMA', 'performance'],
+      ['the trend is above the 200 EMA', 'trend'],
+    ])('%s: asked about "%s"', (rule, word) => {
+      let problems: readonly { readonly text: string; readonly why: string }[] = [];
+      try {
+        words(`Buy SOL when ${rule}, stop 3%`);
+      } catch (error) {
+        if (!(error instanceof Refusal)) throw error;
+        problems = error.more.problems ?? [];
+      }
+      expect(problems).toEqual([expect.objectContaining({ text: word, why: expect.stringContaining('no line by this name') })]);
+    });
+    // Words that really say nothing, and the same small talk where no rule is about it.
+    it.each([
+      ['Buy SOL when it is now above 5, stop 3%', 'the closing price is above 5'],
+      ['Buy SOL when the market is above 5, stop 3%', 'the closing price is above 5'],
+      ['Buy SOL when it honestly is above 5, stop 3%', 'the closing price is above 5'],
+      ['Buy SOL when SOL is above 5, stop 3%', 'the closing price is above 5'],
+      ['Trend strategy: buy SOL when price is above 5, stop 3%', 'the closing price is above 5'],
+      ['I like the trend, buy SOL when it is above 5, stop 3%', 'the closing price is above 5'],
+      ['My friend says buy SOL when it is above 5, stop 3%', 'the closing price is above 5'],
+      ['Buy SOL on a breakout above 150, stop 3%', 'the closing price crosses above 150'],
+      [
+        'Buy SOL when the swing falls below the 20 EMA, stop 3%',
+        'the closing price crosses below the exponential average of the closing price over 20 candles',
+      ],
+    ])('still read: %s', (say, means) => expect(meaning(say)).toContain(`Buy (go long) when ${means}.`));
+    it('"it" and "the trade is up" still speak of what they did', () => {
+      const RSI = 'the RSI of the closing price over 14 candles';
+      expect(meaning('Buy SOL when RSI is below 30, sell when it is above 70, stop 3%')).toContain(`when ${RSI} is above 70.`);
+      expect(meaning('Buy SOL when RSI is below 30, sell when the trade is up 5%, stop 3%')).toContain(
+        'Target: it leaves at the first close that is 5% or more in profit.',
+      );
+      expect(meaning('Buy SOL when the MACD is above 0 and the signal is above 0, stop 3%')).toContain("the MACD's signal line");
+    });
+  });
+
+  // A beta walk on 31 December 2026: "at its lowest" was taken for the price, whoever stood before it (#20876).
+  describe('what stands at its lowest is what was named', () => {
+    const RSI = 'the RSI of the closing price over 14 candles';
+    const low = (n: number) => `${RSI} is at or below the lowest of ${RSI} over ${n} candles`;
+    const high = (n: number) => `${RSI} is at or above the highest of ${RSI} over ${n} candles`;
+    const priceLow = (n: number) => `the closing price is below the lowest low of the ${n} candles before`;
+    const priceHigh = (n: number) => `the closing price is above the highest high of the ${n} candles before`;
+    it.each([
+      ['RSI is at its lowest in 20 candles', low(20)],
+      ['the 14 RSI is at its lowest of the last 30 candles', low(30)],
+      ['RSI (14) is at its lowest level in the last 20 candles', low(20)],
+      ['RSI is at its lowest since 20 candles', low(20)],
+      ['RSI drops to its lowest in 20 candles', low(20)],
+      ['RSI is at its highest in 20 candles', high(20)],
+      ['RSI is below 30 and at its lowest in 20 candles', `(${RSI} is below 30) and (${low(20)})`],
+      ['RSI is at its lowest in 20 candles or price is at its lowest in 50 candles', `(${low(20)}) or (${priceLow(50)})`],
+      ['RSI is at its lowest in 20 candles or the close is at its lowest in 50 candles', `(${low(20)}) or (${priceLow(50)})`],
+      ['RSI is below 30 and price is at its lowest in 20 candles', `(${RSI} is below 30) and (${priceLow(20)})`],
+      ['RSI crosses above 30 with price at its lowest in 20 candles', `(${RSI} crosses above 30) and (${priceLow(20)})`],
+      ['it is at its lowest in 20 candles', priceLow(20)],
+      ['CCI is at a 20 candle low', 'the CCI over 20 candles is at or below the lowest of the CCI over 20 candles over 20 candles'],
+      ['volume is at its highest in 20 candles', 'the volume is at or above the highest of the volume over 20 candles'],
+      [
+        'volume is above average and at its highest in 20 candles',
+        '(the volume is above the simple average of the volume over 20 candles) and (the volume is at or above the highest of the volume over 20 candles)',
+      ],
+    ])('%s', (when, means) => expect(meaning(`Buy SOL when ${when}, stop 3%`)).toContain(`Buy (go long) when ${means}. `));
+    it.each([
+      ['it is at its highest in 20 candles', high(20)],
+      ['it is the highest in 20 candles', high(20)],
+      ['it makes a 20 candle high', high(20)],
+      ['price is at its highest in 20 candles', priceHigh(20)],
+    ])('and sell when %s', (when, means) =>
+      expect(meaning(`Buy SOL when RSI is at its lowest in 20 candles, sell when ${when}, stop 3%`)).toContain(
+        `Leave the long position when ${means}.`,
+      ),
+    );
+    it('an average has a lowest of its own, and "above it" is above the average', () => {
+      const average = 'the exponential average of the closing price over 20 candles';
+      expect(meaning('Buy SOL when the 20 EMA is at its highest in 50 candles and price is above it, stop 3%')).toContain(
+        `(${average} is at or above the highest of ${average} over 50 candles) and (the closing price is above ${average})`,
+      );
+    });
+    it.each(['VWAP', 'the lower Bollinger band', 'the 50 SMA'])('%s is no price', (line) => {
+      const said = meaning(`Buy SOL when ${line} is at its lowest in 20 candles, stop 3%`);
+      expect(said).toMatch(/Buy \(go long\) when (.+) is at or below the lowest of \1 over 20 candles\./);
+      expect(said).not.toContain('the lowest low');
+    });
+    it('one candle is always at its own lowest, so that is asked about', () =>
+      expect(why('Buy SOL when RSI is at its lowest in 1 candle, stop 3%')).toContain('Say of how many candles'));
+  });
   it('the price at the open, the highest low and a closing high are not the usual ones', () => {
     expect(meaning('Buy BTC when the open is above the 6 EMA, stop 5%')).toContain('the opening price is above');
     expect(meaning('Buy BTC when price crosses above the highest low of the last 5 candles, stop 5%')).toContain('the highest low of');
@@ -431,6 +638,42 @@ describe('what was not said is filled in openly, or asked for', () => {
     const { strategy } = words('SOL: buy when the 20 ema crosses over the 50 ema, stop 4%, risk 2% per trade, target 2R');
     expect(strategy).toMatchObject({ stopPercent: '4', takeProfitPercent: '8', size: { percentOfMoney: '50' } });
     expect(why('SOL: buy when the 20 ema crosses over the 50 ema, stop 1%, risk 2% per trade')).toContain('does not borrow');
+  });
+  // Catches: a target in R worked out from a stop line further away than the stop in percent, so more than R (#20877). No type or schema sees it.
+  it.each([
+    // The line is 20% away and the stop in percent 5%: 2R is 10%. At 3% the line is closer: 2R is 6%.
+    ['Buy SOL when price crosses above 150, stop at the 10 candle low or 5% max, take profit at 2R', true, 20, 10],
+    ['Buy SOL when price crosses above 150, stop at the 10 candle low or 5% max, take profit at 2R', true, 3, 6],
+    ['Buy SOL when price crosses above 150, stop at the 10 candle low, at most 5% away, take profit at 2R', true, 20, 10],
+    ['Short SOL when price crosses below 150, stop at the 10 candle high or 5% max, whichever is tighter. Target 2.5R', false, 20, 12.5],
+    ['Short SOL when price crosses below 150, stop at the 10 candle high or 5% max, whichever is tighter. Target 2.5R', false, 3, 7.5],
+  ])('%s (long: %s): with the line %d percent away the target is at %d percent', (text, long, line, target) => {
+    const { strategy, notes } = words(text);
+    expect(strategy.stopPercent).toBe('5');
+    expect(notes.map((n) => n.why).join(' ')).toContain('or 5% where the line is further away than that');
+    if (strategy.signal.kind !== 'rules') throw new Error('no rules');
+    const signal = rulesSignal(strategy.signal);
+    const way = long ? 1 : -1;
+    let hour = 0;
+    const at = (price: number, far = price): Candle => {
+      const [o, h, l, c] = [price, Math.max(price, far), Math.min(price, far), price].map((n) => parseAmount(String(n))) as [
+        bigint,
+        bigint,
+        bigint,
+        bigint,
+      ];
+      return { t: (hour += 3_600_000), o, h, l, c, v: parseAmount('1') };
+    };
+    const entry = long ? 151 : 149;
+    const before = Array.from({ length: 12 }, () => at(entry - way * 2, entry * (1 - (way * line) / 100)));
+    const wishes = [...before, at(entry)].map((bar) => signal.next(bar, 'flat') as Wish);
+    const side = long ? 'long' : 'short';
+    expect(wishes.at(-1)?.[long ? 'enterLong' : 'enterShort']).toBe(true);
+    const leaves = (percent: number): boolean =>
+      (signal.next({ ...at(entry * (1 + (way * percent) / 100)), o: parseAmount(String(entry)) }, side) as Wish)[
+        long ? 'exitLong' : 'exitShort'
+      ];
+    expect([leaves(target - 0.1), leaves(target + 0.1)]).toEqual([false, true]);
   });
   it.each([
     ["Buy SOL when price breaks today's high, stop 5%", 'the high of the day so far (UTC) 1 candle earlier'],

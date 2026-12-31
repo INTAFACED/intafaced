@@ -23,6 +23,7 @@ import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { ANY_COINS } from '../../base/total';
 import type { Coin, Network, Spending } from './have';
+import { withPlace } from './place-dollars';
 import { answered, api, madeWallet, owner, probably, read, userId, venueSays, walletNow } from '../services';
 import { has, LOADING, perKey, type Answer, type Get } from '../store';
 
@@ -209,7 +210,7 @@ export function walletReads(
     if (get(probably)) pools(get);
     return null;
   }
-  const up = has(says) ? says.value : null;
+  const up = has(says) && says.value ? withPlace(get, says.value) : null;
   const here = up?.chainId ?? APP_CHAIN_ID;
   const route = up?.deposit ?? null;
   // Asked for beside what the exchange says of itself, and not after it: neither needs the other.

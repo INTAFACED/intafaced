@@ -2,7 +2,16 @@ import type { Sql, TransactionSql } from 'postgres';
 import { z } from 'zod';
 import { claimRow } from '@intafaced/db';
 import { add, formatAmount, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import { accountName, aloneWith, movesOf, usesOf, type AccountBeside, type AccountMove, type AccountUse } from '../../venue/account-use.js';
+import {
+  accountName,
+  aloneWith,
+  mayStillSend,
+  movesOf,
+  usesOf,
+  type AccountBeside,
+  type AccountMove,
+  type AccountUse,
+} from '../../venue/account-use.js';
 import { limitHeldBy, type DailyLossRecord } from '../../venue/daily-loss-limit-store.js';
 import { raises, sameLimits, tighter, type Exposure, type LimitRefusal, type Reserved, type RunLimits } from './run-limits.js';
 import type { LiveOrderKind, LiveOrderState, LiveRunEndReason, LiveRunState } from './store.js';
@@ -35,6 +44,7 @@ interface OfAnIdea {
   readonly orderValue: Amount;
   readonly stopPercent: Amount;
   readonly testId: string | null;
+  readonly endsAt?: Date | undefined;
 }
 /** Every market and every size that a trader has, cut to its person's part by svc-follow. */
 interface OfATrader {
@@ -130,6 +140,7 @@ const TermsRow = z.object({
   user_id: z.string(),
   run_id: z.string(),
   stop_percent: Money,
+  ends_at: z.date().nullable(),
   baseline: Money.nullable(),
   wants_flat: z.boolean(),
   created_at: z.date(),
@@ -203,7 +214,15 @@ const termsOf = ({ of, ...r }: z.infer<typeof TermsRow>): SignalTerms => {
   };
   return of.source === 'trader'
     ? { ...every, source: of.source, followId: of.follow_id, trader: of.trader, money: of.money, perMarket: of.per_market }
-    : { ...every, source: of.source, symbol: of.symbol, intervalMs: of.interval_ms, orderValue: of.order_value, testId: of.test_id };
+    : {
+        ...every,
+        source: of.source,
+        symbol: of.symbol,
+        intervalMs: of.interval_ms,
+        orderValue: of.order_value,
+        testId: of.test_id,
+        ...(r.ends_at && { endsAt: r.ends_at }),
+      };
 };
 const sameTerms = (one: NewTerms, other: SignalTerms): boolean => {
   if (one.stopPercent !== other.stopPercent) return false;
@@ -220,7 +239,8 @@ const sameTerms = (one: NewTerms, other: SignalTerms): boolean => {
     other.symbol === one.symbol &&
     other.intervalMs === one.intervalMs &&
     other.orderValue === one.orderValue &&
-    other.testId === one.testId
+    other.testId === one.testId &&
+    other.endsAt?.getTime() === one.endsAt?.getTime()
   );
 };
 const limitsOf = (r: z.infer<typeof LimitsRow>): RunLimits => ({
@@ -299,6 +319,12 @@ type Wish =
   | { readonly source: 'strategy' | 'alert'; readonly testId: string | null };
 const wishOf = (one: Wish): string | null => (one.source === 'trader' ? (one.trader ?? one.followId.toLowerCase()) : one.testId);
 
+/** `isOver`: it was ended, and still closes something or waits to hear what became of an order. */
+export interface SameRun {
+  readonly runId: string;
+  readonly isOver: boolean;
+}
+
 export class SignalStore {
   constructor(private readonly sql: Sql) {}
 
@@ -314,7 +340,7 @@ export class SignalStore {
     terms: NewTerms & RunKey & { readonly createdAt: Date },
     limits: RunLimits,
     { beside = [], ...account }: AccountBeside & { readonly beside?: readonly string[] },
-  ): Promise<'stored' | 'different' | 'in_use' | 'over' | { readonly stands: string }> {
+  ): Promise<'stored' | 'different' | 'in_use' | 'over' | 'closing' | { readonly stands: string }> {
     const { userId, runId, createdAt } = terms;
     const holds = accountName(account);
     const agreed = terms.source === 'trader' ? JSON.stringify(terms.agreed) : null;
@@ -323,7 +349,7 @@ export class SignalStore {
         if (wishOf(terms) !== null) {
           await tx`SELECT pg_advisory_xact_lock(hashtextextended(${`trade.same_test:${userId}:${wishOf(terms)}`}, 0))`;
           const stands = await this.ofSame({ ...terms, beside }, tx);
-          if (stands !== null) return { stands };
+          if (stands) return stands.isOver ? 'closing' : { stands: stands.runId };
         }
         await aloneWith(tx, account);
         const [its] = await tx<{ is_over: boolean }[]>`
@@ -339,7 +365,7 @@ export class SignalStore {
         // From here on the run itself keeps it. Nobody uses it, so whichever run had it before is over.
         await tx`DELETE FROM trade.quant_account_holds WHERE account = ${holds}`;
         await tx`UPDATE trade.quant_signal_runs SET holds_account = NULL WHERE holds_account = ${holds}`;
-        // None of theirs that stands follows this trader, so whichever run still says so is over.
+        // None of theirs that can still send anything follows this trader, so whichever run says so is over and has closed what it was to close.
         if (terms.source === 'trader')
           await tx`UPDATE trade.quant_signal_runs SET holds_trader = NULL WHERE user_id = ${userId} AND holds_trader = ${terms.trader}`;
         const made = await tx`
@@ -347,12 +373,12 @@ export class SignalStore {
             (user_id, run_id, source, stop_percent, created_at, holds_account, ${
               terms.source === 'trader'
                 ? tx`follow_id, trader, holds_trader, money, per_market, strategy`
-                : tx`symbol, interval_ms, order_value, test_id`
+                : tx`symbol, interval_ms, order_value, test_id, ends_at`
             })
           VALUES (${userId}, ${runId}, ${terms.source}, ${formatAmount(terms.stopPercent)}, ${createdAt}, ${holds}, ${
             terms.source === 'trader'
               ? tx`${terms.followId}, ${terms.trader}, ${terms.trader}, ${formatAmount(terms.money)}, ${formatAmount(terms.perMarket)}, ${agreed}::text::jsonb`
-              : tx`${terms.symbol}, ${terms.intervalMs}, ${formatAmount(terms.orderValue)}, ${terms.testId}`
+              : tx`${terms.symbol}, ${terms.intervalMs}, ${formatAmount(terms.orderValue)}, ${terms.testId}, ${terms.endsAt ?? null}`
           })
           ON CONFLICT DO NOTHING RETURNING run_id`;
         if (made.length > 0) await this.addLimits(tx, terms, { version: 1, limits, setAt: createdAt, effectiveAt: createdAt });
@@ -374,25 +400,27 @@ export class SignalStore {
 
   /**
    * The run of this person that takes over the same test, or follows the same trader, isn't over and isn't one of `beside`: the first of them.
-   * Nobody follows one trader twice, so a copy has nothing beside it.
+   * Nobody follows one trader twice, so a copy has nothing beside it, and one that was ended counts until it closed what it holds and no order of its
+   * is on the way any more: until then both would hold the same trades.
    */
   async ofSame(
     { userId, runId, beside = [], ...wish }: RunKey & Wish & { readonly beside?: readonly string[] },
     db: Sql | TransactionSql = this.sql,
-  ): Promise<string | null> {
+  ): Promise<SameRun | null> {
     const id = wishOf(wish);
     if (id === null) return null;
     const seen = wish.source === 'trader' ? [runId] : [runId, ...beside];
-    const rows = await db<{ run_id: string }[]>`
-      SELECT s.run_id::text FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
+    const goesOn = db`r.state IN ('signing', 'running', 'unknown')`;
+    const rows = await db<{ run_id: string; is_over: boolean }[]>`
+      SELECT s.run_id::text, NOT ${goesOn} AS is_over FROM trade.quant_signal_runs s JOIN trade.quant_live_runs r USING (user_id, run_id)
       WHERE s.user_id = ${userId} AND ${
         wish.source === 'trader'
           ? db`(s.follow_id::text = ${wish.followId.toLowerCase()} OR s.trader = ${wish.trader ?? null})`
           : db`s.test_id = ${id}`
       }
-        AND s.run_id <> ALL(${seen}::uuid[]) AND r.state IN ('signing', 'running', 'unknown')
-      ORDER BY s.created_at, s.run_id LIMIT 1`;
-    return rows[0]?.run_id ?? null;
+        AND s.run_id <> ALL(${seen}::uuid[]) AND ${wish.source === 'trader' ? mayStillSend(db) : goesOn}
+      ORDER BY is_over, s.created_at, s.run_id LIMIT 1`;
+    return rows[0] ? { runId: rows[0].run_id, isOver: rows[0].is_over } : null;
   }
 
   /** Who uses an account, or the accounts of a person, right now. */
@@ -425,7 +453,7 @@ export class SignalStore {
   async terms({ userId, runId }: RunKey): Promise<SignalTerms | null> {
     const rows = TermsRow.array().parse(
       await this.sql`
-        SELECT user_id, run_id, stop_percent::text, baseline::text, wants_flat, created_at, jsonb_build_object('source', source, 'symbol', symbol,
+        SELECT user_id, run_id, stop_percent::text, ends_at, baseline::text, wants_flat, created_at, jsonb_build_object('source', source, 'symbol', symbol,
           'interval_ms', interval_ms, 'order_value', order_value::text, 'test_id', test_id, 'follow_id', follow_id, 'trader', trader, 'money', money::text,
           'per_market', per_market::text) AS of
         FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId}`,
@@ -864,6 +892,9 @@ export class SignalStore {
       // The figures come from the exchange, which can take its time to say them. Up to here nothing is kept or sent.
       const why = read.late?.() ?? null;
       if (why !== null) return { is: 'late', why };
+      const [active] = await tx`SELECT 1 FROM trade.quant_signal_runs
+        WHERE user_id=${order.userId} AND run_id=${order.runId} AND (ends_at IS NULL OR ends_at > clock_timestamp())`;
+      if (!active) return { is: 'not_running' };
       if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
       if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
       if (!read.isStill({ rule: await limitHeldBy(tx, person), reachedAt: reached_at })) return { is: 'stale' };
@@ -1004,6 +1035,8 @@ export class SignalStore {
       UPDATE trade.quant_live_run_orders o SET state = 'unknown'
       WHERE o.user_id = ${userId} AND o.run_id = ${runId} AND o.seq = ${seq} AND o.state = 'admitted' AND (o.reduce_only OR EXISTS (
         SELECT 1 FROM trade.quant_live_runs r WHERE r.user_id = o.user_id AND r.run_id = o.run_id AND r.state IN ('running', 'unknown'))
+        AND EXISTS (SELECT 1 FROM trade.quant_signal_runs t WHERE t.user_id = o.user_id AND t.run_id = o.run_id
+          AND (t.ends_at IS NULL OR t.ends_at > clock_timestamp()))
         AND NOT EXISTS (SELECT 1 FROM trade.quant_run_signals s
           WHERE s.user_id = o.user_id AND s.run_id = o.run_id AND ${entryOf(this.sql)} = o.action_key AND ${hasNewer(this.sql)})
         AND NOT EXISTS (SELECT 1 FROM trade.quant_live_halts h JOIN trade.quant_live_runs r USING (user_id, strategy_id)

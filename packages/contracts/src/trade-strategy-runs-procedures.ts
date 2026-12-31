@@ -92,6 +92,7 @@ export const STRATEGY_RUN_ENDS = [
   /** The trader it followed can't be followed any more, or nobody could see for minutes what they do. */
   'trader_over',
   'trader_unread',
+  'end_time',
 ] as const;
 
 /** How somebody follows a trader, exactly as svc-follow told it to them (`shown.terms`). */
@@ -133,6 +134,7 @@ export const strategyRunSchema = z.object({
   sees: z.object({ upTo: time, opens: z.boolean() }).nullable().optional(),
   /** The test in the lab that it came from. */
   testId: z.string().nullable(),
+  endsAt: z.iso.datetime().optional(),
   /** Since when a key lets alerts in. Null: no alert reaches this run. The key itself is never told again. */
   alertKeySince: time.nullable(),
   /** The account beside their own on which it trades. */
@@ -405,6 +407,7 @@ const ideaStart = z.object({
   source: z.enum(['strategy', 'alert']),
   /** The finished test in the lab that it takes over. A strategy of ours needs one. */
   testId: z.string().max(100).nullable(),
+  endsAt: z.iso.datetime().optional(),
   /** What they chose themselves when they were asked for this run. Whatever the lab says they never named has to be in here. */
   named: z
     .array(z.enum(['interval', 'size']))

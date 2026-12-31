@@ -14,6 +14,8 @@ import { spelled } from '../spelling.js';
 import { asWritten, plainText } from './plain-text.js';
 import { Asked, Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
+import { momentumWithoutLength } from './momentum.js';
+import { noLine } from './subject.js';
 
 /**
  * Reads an idea the way people talk about one: the coin, the candles, the stop and the size wherever they stand, and around them who buys and
@@ -1963,18 +1965,24 @@ class Builder {
   private rewards(): void {
     const { reward } = this.t;
     if (reward === null) return;
+    const stop = this.stop ?? this.beside;
     if (this.t.stopAt !== null) {
       for (const long of this.entries.keys()) {
         const entry: Expr = { held: 'entry' };
-        const level = this.stopLevel(long);
+        const atLine = this.stopLevel(long);
+        // Whichever of the two stops is closer at the entry is what the trade risks.
+        const level: Expr = stop === null ? atLine : { fn: long ? 'max' : 'min', args: [atLine, line.times(entry, share(stop, !long))] };
         const goal = long
           ? line.plus(entry, line.times(line.minus(entry, level), reward))
           : line.minus(entry, line.times(line.minus(level, entry), reward));
         this.exit(long, { op: long ? '>=' : '<=', a: line.CLOSE, b: goal });
       }
+      if (stop !== null)
+        this.note(
+          `The target is ${reward} times what is risked: the way from the entry to your stop line, or ${stop}% where the line is further away than that.`,
+        );
       return;
     }
-    const stop = this.stop ?? this.beside;
     // Without any stop nothing is tested, and that is what is asked for first.
     if (stop === null) return;
     const n = formatAmount(mul(parseAmount(stop), parseAmount(reward)));
@@ -2259,7 +2267,7 @@ function readOnce(
     )
   )
     throw new Doubt('0%', 'a move of 0% is no move. Say by how much');
-  askedAtOnce(heard);
+  askedAtOnce(heard, text);
   // "Buy when it crosses above 9 or below the": the end was never said.
   const [, cut] = /(?:^| )((?:\S+ )?(?:and|or|when|if|the|an|than|of|but|unless|until)) (?:[.|])/.exec(s) ?? [];
   if (cut !== undefined) throw new Doubt(cut, 'a sentence stops in the middle. Say it to the end');
@@ -2472,6 +2480,15 @@ const OR_LESS =
 /** "Buy an hour after the RSI falls below 30", and not "an hour after the New York open". */
 const WAITS_AFTER =
   /(?<!\b(?:sell(?! (?:\S+ )?short)|exit|out|cover|close|leave|hold|held|sold|stop|profit|target)\b[^.;|,]*)\b(?:a|an|one|\d+) (?:candle|minute|hour|day|week) after (?:when )?(?:it|price|(?:the |its )?(?:price|rsi|macd|\d+ (?:day |hour |candle )?(?:ema|sma|ma|average)|stochastic|volume|histogram)|a (?:drop|fall|rise|pump|dump|red|green|new)) /;
+/** "Sell 2 candles after it closes below the 20 EMA". What was bought or opened a while ago is the entry itself. */
+const SELLS_AFTER =
+  /\b(?:sell|exit|out|cover|close|leave|sold)(?: (?:it|out|all|everything))? (?:a|an|one|\d+) (?:candle|minute|hour|day|week) after (?:when )?(?:it|price|(?:the |its )?(?:price|rsi|macd|\d+ (?:day |hour |candle )?(?:ema|sma|ma|average)|stochastic|volume|histogram)) (?:closes|falls|drops|dips|crosses|rises|goes|breaks|hits|touches|reaches|gets|moves|loses|turns)\b/;
+/** "Drops 5% from where I sold", "5% below my last buy". */
+const LAST_TRADE =
+  /\b(?:where|what|(?:the )?price(?: that)?|when|since|after) (?:i|we) (?:have )?(?:last )?(?:sold|exited|got out|closed out|closed it|left)\b|\b(?:my|the) (?:last|previous) (?:exit|sale|sell|trade|buy|entry|purchase|short|cover)\b(?! day)/;
+/** "Hold 3 candles above the 20 EMA": how long it is held, or what has to be so while it is. */
+const HOLDS_BEYOND =
+  /\b(?:hold|holding|keep)(?: (?:it|on))?(?: for)? (?:a|an|one|\d+) (?:candle|hour|day|week) (?:above|below|over|under) (?:the |its )?\d/;
 /** "Buy when the RSI is below 30, stop 4% if it closes under the 50 EMA": it belongs to buying or to getting out. */
 const STOP_IF =
   /\b(?:when|if|whenever|once|each time|every time)\b[^.;|]*\b(?:(?:stop|stop loss|take profit|target)(?: (?:at|of|is|:))*|(?:sell|exit|out|cover) (?:at|with|on)) \d[\d.]* %(?: (?:profit|gain|up))? (?:if|when|once|whenever) (?![^.;|,]*\b(?:buy|sell|exit|short|long|out|cover|close|leave|get|go)\b)/;
@@ -2497,12 +2514,30 @@ const TWO_HOURS = /\bat \d{1,2}(?: ,)? (?:and|or) (?:at )?\d{1,2}(?::\d\d)?(?! ?
 const WHICH_WAY =
   /\b(?:rsi|stochastic|stoch|mfi|cci)\b(?: (?:line|value|just))? (?:crosses|crossing|crossed) (?:the )?\d+(?! (?:up|down|from|to the|and (?:goes|moves|turns)))\b/;
 /** What cannot be read one way, whatever else stands in the sentence. */
-function askedAtOnce(heard: string): void {
+function askedAtOnce(heard: string, typed: string): void {
   const [waits] = WAITS_AFTER.exec(heard) ?? [];
   if (waits !== undefined)
     throw new Asked(
       waits,
       'the lab acts as soon as a rule is so, and does not wait from there. It counts time from when you got in, or in a row up to now',
+    );
+  const [sells] = SELLS_AFTER.exec(heard) ?? [];
+  if (sells !== undefined)
+    throw new Asked(
+      sells,
+      'the lab gets out as soon as a rule is so, and does not wait from there. It counts time from when you got in, or in a row up to now',
+    );
+  const [lastTrade] = LAST_TRADE.exec(heard) ?? [];
+  if (lastTrade !== undefined)
+    throw new Asked(
+      lastTrade,
+      'every trade in a test begins anew and knows nothing of the one before. Say how far it falls and in what time, as "falls 5% in a day"',
+    );
+  const [holds] = HOLDS_BEYOND.exec(heard) ?? [];
+  if (holds !== undefined)
+    throw new Asked(
+      holds,
+      'say each by itself: how long you hold it, as "hold 3 days", and what ends it, as "sell when it closes below the 20 EMA"',
     );
   const [whose] = STOP_IF.exec(heard) ?? [];
   if (whose !== undefined)
@@ -2555,6 +2590,18 @@ function askedAtOnce(heard: string): void {
   if (twoHours !== undefined) throw new Asked(twoHours, 'say each time in full, as "at 9:00 UTC or at 15:00 UTC"');
   const [whichWay] = WHICH_WAY.exec(heard) ?? [];
   if (whichWay !== undefined) throw new Asked(whichWay, 'say from which side, as "crosses above 30" or "crosses below 30"');
+  const howLong = momentumWithoutLength(heard);
+  if (howLong !== null)
+    throw new Asked(
+      howLong === 'roc' && !/\broc\b/i.test(typed) ? 'rate of change' : howLong,
+      `this is how far the price has moved over so many candles. Say over how many, as "10 candle ${howLong === 'roc' ? 'ROC' : 'momentum'}"`,
+    );
+  const unknown = noLine(heard);
+  if (unknown !== null)
+    throw new Asked(
+      unknown,
+      'the lab knows no line by this name. Say what has to be there, as "the price is above 150" or "the RSI is above 50"',
+    );
 }
 /** "Buy each time it drops another 5%". */
 const ANOTHER = /\b(?:falls|drops|dips|rises|gains|climbs|loses|pumps|dumps|goes up|goes down) (?:by )?(?:another|a further) \d[\d.]* %/;

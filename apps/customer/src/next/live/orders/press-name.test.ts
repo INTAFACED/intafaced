@@ -53,6 +53,8 @@ describe('a press without an answer', () => {
     x.faults.set(BTC, 'cut after');
     const first = await press(tab, { do: 'cancel', market: BTC, orders: [one] });
     expect(first.answer).toMatchObject({ result: 'unanswered', presses: [first.made.id] });
+    // The desk gives back what was typed for exactly this press by that name.
+    expect(tab.holds.read()).toMatchObject({ value: [{ market: BTC, review: first.made.id }] });
     const early = await heard(tab);
     expect(answersTo([first.made.id], early)).toMatchObject([{ market: BTC, review: first.made.id, reached: true }]);
 

@@ -106,6 +106,25 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     lossAtStop: a(loss),
     createdAt: T0,
   });
+  it('keeps the chosen end on retry and checks it again between admission and dispatch, without blocking exits', async () => {
+    const person = newPerson();
+    const subAccount = address();
+    const run = await newRow(person, { state: 'running', subAccount });
+    const terms = { ...termsFor(run), endsAt: new Date(Date.now() + 3600000) };
+    const account = { venueId: person.venueId, subAccount };
+    expect(await first.begin(terms, LIMITS, account)).toBe('stored');
+    expect(await second.begin(termsFor(run), LIMITS, account)).toBe('different');
+    expect(await second.terms(run)).toMatchObject({ endsAt: terms.endsAt });
+    const before = await ask(first, opening(run, '1', '1'), person);
+    if (before.is !== 'admitted') throw new Error(before.is);
+    await db.sql`UPDATE trade.quant_signal_runs SET ends_at=clock_timestamp() WHERE user_id=${run.userId} AND run_id=${run.runId}`;
+    expect(await second.mayLeave(before.order)).toBe(false);
+    expect((await ask(first, opening(run, '2', '1'), person)).is).toBe('not_running');
+    const out = await second.admitClosing(closing(run, '3'), person);
+    if (out.is !== 'admitted') throw new Error(out.is);
+    expect(await first.mayLeave(out.order)).toBe(true);
+  });
+
   const closing = (run: RunKey, step: string): NewOrder => ({
     ...opening(run, step, '1'),
     actionKey: `algo:order:${run.runId}:${step}:close`,

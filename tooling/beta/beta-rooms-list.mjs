@@ -301,6 +301,8 @@ const EVERY_ROOM = [
       // The practice exchange of the beta (`test-venue` of its stack), which holds the one line to the real one and reads for this room.
       FOLLOW_SOURCE_URL: here(stack['test-venue']),
       FOLLOW_APP_FEE_BPS: appFeeBps,
+      // The traders that were drawn by lot are read while nobody else waits.
+      FOLLOW_READS_DRAWN: 'on',
       // Where svc-notify hears that somebody's answer is ready (`tooling/scripts/local-test-stack.mjs`).
       NATS_URL: `nats://127.0.0.1:${stack.nats}`,
       NATS_STREAM_PREFIX: 'LOCAL_TEST',

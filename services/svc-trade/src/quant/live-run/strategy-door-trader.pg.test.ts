@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
@@ -192,6 +192,38 @@ describe('the door to following a trader', () => {
     await caller.stop({ runId: run.runId, positions: 'close' });
     await looks(w, 2);
     expect((await begin(w, caller, asked(w, randomUUID()))).run.state).toBe('running');
+  });
+
+  // Catches: two copies that hold the same trades at once, because the first one was ended and hadn't closed them yet or had an order on its way.
+  it.each(['close', 'keep'] as const)('starts none beside one that is ended and isn’t done (%s)', async (positions) => {
+    const { w, trader, follows } = world();
+    const caller = callerOf(w, follows);
+    const { run } = await begin(w, caller, asked(w, randomUUID()));
+    trader.holds('BTC', '0.03');
+    await looks(w);
+    // The answer to the next order gets lost, and nobody can ask what became of it.
+    const { door } = w.first;
+    const really = door.orderByKey.bind(door);
+    const asks = vi.spyOn(door, 'orderByKey').mockImplementation(async (...of) => ({ ...(await really(...of)), state: 'unknown' }));
+    w.wire.submit = async () => ({ definite: false, reason: 'timeout' });
+    trader.holds('ETH', '0.02');
+    await looks(w);
+    await caller.stop({ runId: run.runId, positions });
+    const [money, sent] = [(await w.look(null)).equity, w.sent.length];
+    const refused = { cause: expect.objectContaining({ code: 'quant.copy_still_closing' }) };
+    const start = asked(w, randomUUID());
+    expect(await caller.get({ runId: run.runId })).toMatchObject({ state: 'over', isOnItsWay: true });
+    await expect(caller.start(start)).rejects.toMatchObject(refused);
+    await looks(w);
+    await expect(caller.start(start)).rejects.toMatchObject(refused);
+    expect([(await w.look(null)).equity, w.sent.filter(({ intent }) => intent.kind !== 'place_order').length]).toEqual([money, sent]);
+    w.wire.submit = null;
+    asks.mockRestore();
+    // As soon as nothing of it is under way the same press goes through, also beside what they chose to keep.
+    for (let n = 0; n < 40 && (await caller.get({ runId: run.runId })).trades; n += 1) await looks(w);
+    for (let n = 0; n < 5 && (await caller.get({ runId: run.runId })).open?.length !== (positions === 'keep' ? 1 : 0); n += 1)
+      await looks(w);
+    expect((await begin(w, caller, start)).run).toMatchObject({ runId: start.runId, state: 'running' });
   });
 
   // Catches: the same when both devices press before either copy stands, whichever of them comes first with each signature.

@@ -1734,8 +1734,8 @@ export function Review({
   draft: Draft;
   close: () => void;
   accepted: (draft: Draft) => void;
-  /** Nothing of it went out. */
-  refused?: ((draft: Draft) => void) | undefined;
+  /** Nothing of it went out. `press`: the name its hold went by (`Hold.review`). */
+  refused?: ((draft: Draft, press: string) => void) | undefined;
 }) {
   const [options] = useTicketOptions();
   const p = usePlug(),
@@ -1957,7 +1957,7 @@ export function Review({
     try {
       const answer = await p.send(read, { stop: quit.current.signal, left: () => leaves(true) });
       if (answer.result === 'refused' && answer.code === 'next.stopped') {
-        declined?.(d);
+        declined?.(d, read.id);
         close();
         tell(answer.words, true);
         return;
@@ -1965,7 +1965,7 @@ export function Review({
       result(answer);
       if (options.sounds && answer.result === 'refused') chime('refused');
       if (answer.result === 'accepted') accepted(d);
-      else if (answer.result === 'refused') declined?.(d);
+      else if (answer.result === 'refused') declined?.(d, read.id);
     } catch {
       result({ result: 'unanswered', words: 'Order unconfirmed. Don’t send it again. Check Positions and Open orders.' });
     } finally {
@@ -1992,7 +1992,7 @@ export function Review({
     waited = useRef(false);
   // `accepted` is new at every draw and must never ask again by itself.
   const took = useEffectEvent((draft: Draft) => accepted(draft)),
-    tookNo = useEffectEvent((draft: Draft) => declined?.(draft));
+    tookNo = useEffectEvent((draft: Draft, press: string) => declined?.(draft, press));
   useEffect(() => {
     // Only whoever sent it knows this press: anybody else would say that nothing was sent.
     if (out?.result !== 'unanswered' || !sealed || 'refused' in sealed || p !== sentBy.current) return;
@@ -2008,7 +2008,7 @@ export function Review({
         if (!alive) return;
         result(answer);
         if (answer.result === 'accepted') took(sealed.draft);
-        else if (answer.result === 'refused') tookNo(sealed.draft);
+        else if (answer.result === 'refused') tookNo(sealed.draft, sealed.id);
       },
       () => {},
     );

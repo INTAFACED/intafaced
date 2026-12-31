@@ -44,6 +44,7 @@ import * as m_identity_api_limit_requests_procedures from './identity-api-limit-
 import * as m_identity_api_rate_tiers_procedures from './identity-api-rate-tiers-procedures.js';
 import * as m_identity_api_version_procedures from './identity-api-version-procedures.js';
 import * as m_identity_approval_policy_procedures from './identity-approval-policy-procedures.js';
+import * as m_identity_assistant_procedures from './identity-assistant-procedures.js';
 import * as m_identity_auth_keys_procedures from './identity-auth-keys-procedures.js';
 import * as m_identity_auth_procedures from './identity-auth-procedures.js';
 import * as m_identity_compliance_procedures from './identity-compliance-procedures.js';
@@ -426,6 +427,12 @@ const part_identity_api_version_procedures: readonly ProcedureRecord[] = [
 const part_identity_approval_policy_procedures: readonly ProcedureRecord[] = [
   m_identity_approval_policy_procedures.IDENTITY_APPROVAL_POLICY_ROWS,
   m_identity_approval_policy_procedures.IDENTITY_APPROVAL_POLICY_SET,
+];
+
+const part_identity_assistant_procedures: readonly ProcedureRecord[] = [
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_LIST,
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_DECIDE,
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_ASK,
 ];
 
 const part_identity_auth_keys_procedures: readonly ProcedureRecord[] = [
@@ -928,6 +935,7 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
 
 const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_WHERE,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FILL,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,
@@ -1348,6 +1356,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_api_rate_tiers_procedures,
   ...part_identity_api_version_procedures,
   ...part_identity_approval_policy_procedures,
+  ...part_identity_assistant_procedures,
   ...part_identity_auth_keys_procedures,
   ...part_identity_auth_procedures,
   ...part_identity_compliance_procedures,

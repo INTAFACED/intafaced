@@ -70,7 +70,16 @@ export interface Place {
   whole?: readonly string[];
   /** A whole phrase with a dynamic preview. If the preview changes Enter must wait for another choice. */
   matches?(whole: string): boolean;
-  notify?: { title: string; run(): void };
+  notify?: { on?: boolean; title: string; run(): void };
+  /** Repeat must show today's targets before changing a research workspace. */
+  previewOnRepeat?: string;
+  /** Refresh only a visible preview. Its targets, not a count of unrelated gaps, decide whether Enter still means the same thing. */
+  updates?: Pick<Live<unknown>, 'watch'>;
+  previewKey?(): string;
+  openScan?(): void;
+  chartPreview?: { text: string; select: string };
+  /** A scan with no saved chart setup offers its chart action by full name, Actions or short word only. */
+  exactScan?: boolean;
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -179,7 +188,7 @@ export interface Row {
   /** The markets its figure follows. The box keeps it fresh by itself. */
   of?: readonly MarketId[];
   /** What its figure is read from, when it is only read while somebody watches it: the box does so for as long as the row stands. */
-  from?: Live<unknown>;
+  from?: Pick<Live<unknown>, 'watch'>;
   /** Quiet teen/ten sound-alike offer (e.g. "or $15?") for spoken inputs only; never blocks and never set for typed text. */
   soundAlike?: SoundAlike;
   /** For an answer about the whole account: what a screen draws under the sentence. */
@@ -215,7 +224,7 @@ export interface Ask {
 /** There is no "send" here. Whatever moves money can only become a draft for the one review. */
 export type Do =
   | { to: 'review'; draft: Draft }
-  | { to: 'line'; text: string }
+  | { to: 'line'; text: string; select?: string }
   | { to: 'go'; run(): void }
   /** Shows at once. What is only refused later comes out of `run`, and is said then. */
   | { to: 'stay'; run(): void | Promise<Refused | null>; undo?: Undo; said?: string }
@@ -453,7 +462,12 @@ const placeRow = (s: Seen, p: Place): Row => {
     note = p.now?.() ?? '';
   if (p.kind !== 'scan' && !p.matches) return row(s, id, p.title, note, { is: 'place', place: p }, id, p.off ?? null);
   // Under the same id it may have been given another name or other conditions since it was drawn, and then the press doesn't count.
-  return { ...row(s, id, p.title, note, { is: 'place', place: p }, `${id}|${p.title}|${note}`, p.off ?? null), exact: true };
+  const means = JSON.stringify([id, p.title, p.previewKey?.() ?? note, p.off, p.notify?.title]);
+  return {
+    ...row(s, id, p.title, note, { is: 'place', place: p }, means, p.off ?? null),
+    ...(p.updates ? { from: p.updates } : {}),
+    exact: true,
+  };
 };
 const wordRow = (s: Seen, w: Word): Row => ({
   ...row(s, `word:${w.word}`, w.word, 'line' in w ? w.line.replace(/\{(\w+)\}/g, (_, b: string) => w.first[b] ?? '…') : w.title, {
@@ -1015,7 +1029,9 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .places()
     .flatMap((p): Hit[] => {
       const f = p.kind === 'scan' ? fits(q, namedOnce(p.title)) : null;
-      return f === null || f > atMost ? [] : [{ part: 'scans', row: placeRow(s, p), tier: f, weight: s.mine.points(`place:${p.id}`) }];
+      return f === null || f > atMost || (p.exactScan && f !== EXACT)
+        ? []
+        : [{ part: 'scans', row: placeRow(s, p), tier: f, weight: s.mine.points(`place:${p.id}`) }];
     })
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
@@ -1024,7 +1040,7 @@ export function find(s: Seen, words: string): readonly Group[] {
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
   if (meant.length) return [{ title: TITLES.scans, rows: meant.map((h) => h.row) }];
-  const every = SCANS.test(text) ? s.places().filter((p) => p.kind === 'scan') : [];
+  const every = SCANS.test(text) ? s.places().filter((p) => p.kind === 'scan' && !p.exactScan) : [];
   if (every.length) return [{ title: TITLES.scans, rows: every.map((p) => placeRow(s, p)) }];
   const found = search(s, words),
     there = new Set(found.flatMap((g) => g.rows.map((r) => r.id))),
@@ -1359,7 +1375,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
-    if (f !== null || all || wanted(`place:${p.id}`)) hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
+    if ((f !== null && (!p.exactScan || f === EXACT)) || all || wanted(`place:${p.id}`))
+      hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);
@@ -1713,17 +1730,19 @@ export function lastRow(s: Seen): Row | null {
     at = l.here ? { ...s, here: l.here } : s,
     said = l.text && reads(s, l.text),
     r = said ? (typedRow(at, names, said) ?? lineRow(at, said, names)) : byId(s, names, l.row),
-    a = r && !r.off && actsOf(s, r).find((x) => x.id === l.act);
-  if (!r || !a || a.off) return null;
+    preview = l.act === 'go' && r?.thing.is === 'place' && r.thing.place.previewOnRepeat,
+    a = r && (preview || !r.off) && actsOf(s, r).find((x) => x.id === l.act);
+  // An unavailable chart result can still explain what it is waiting for. Only open its preview.
+  if (!r || !a || (a.off && !preview)) return null;
   return {
     id: 'step:again',
-    title: `Again: ${l.text ? r.title : `${r.title}, ${a.title.toLowerCase()}`}`,
+    title: preview ? `Check again: ${r.title}` : `Again: ${l.text ? r.title : `${r.title}, ${a.title.toLowerCase()}`}`,
     note: r.note,
     word: null,
     thing: { is: 'step' },
     off: null,
     means: `again|${r.means}|${a.id}`,
-    do: a.do,
+    do: preview ? { to: 'line', text: preview, select: r.id } : a.do,
   };
 }
 function marketIn(t: Line, names: Shelf): MarketId | null {
@@ -2088,7 +2107,13 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         { to: t.place.stays ? 'stay' : 'go', run: () => t.place.go() },
         r.off ? { off: r.off } : {},
       );
-      if (t.place.notify) act('notify', t.place.notify.title, { to: 'go', run: t.place.notify.run });
+      // The same menu position can now mean the opposite. Never replay a toggle by position.
+      if (t.place.notify) {
+        const watch = t.place.notify;
+        act(watch.on ? 'stop-watch' : 'start-watch', watch.title, { to: 'go', run: watch.run }, { also: 'watch alert notify' });
+      }
+      if (t.place.chartPreview) act('charts', 'Check matches for charts', { to: 'line', ...t.place.chartPreview });
+      if (t.place.openScan) act('rules', 'Open scan rules', { to: 'go', run: t.place.openScan }, { also: 'scanner edit conditions' });
       break;
     case 'look':
       act('look', 'See this account', seeAccount(s, t.address));

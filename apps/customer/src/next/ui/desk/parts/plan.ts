@@ -1,5 +1,6 @@
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
+import { isTestMoneyPage } from '../../../base/one-line.ts';
 import { leastOf } from '../../../base/smaller-next.ts';
 import { sentBeside, useSmallerNext } from '../../../base/use-smaller-next.ts';
 import { readSize } from '../look/number';
@@ -258,6 +259,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       !anyFree || pos || m.kind !== 'perp'
         ? anyFree
         : freeAt(anyFree, m.id, { orders, set: setting?.leverage ?? null, picked: lev, side, adds: p.mode === 'practice' });
+  const testMoney = useMemo(() => isTestMoneyPage(), []);
   // Only a proposal to begin with, a small part of the account: it also stands while nobody can say yet what its leverage leaves free.
   const proposed = free ?? anyFree,
     usual = useSmallerNext(p, m.quote, a?.equity, m.kind === 'perp' && !laddered && !reduce),
@@ -268,7 +270,11 @@ export function usePlan(m: Market, seat: Seat = '') {
       proposed && smaller && cmp(smaller.next, mul(mul(proposed, lev, 'floor'), '0.96', 'floor')) <= 0
         ? smaller.next
         : proposed && suggested(proposed, m),
-    sizeText = size ?? (first && unit === 'quote' && !usual.waits ? first : '');
+    // A new page has no draft. A suggestion must not become a new order when the default unit changes after the first trade.
+    chooseSize =
+      testMoney && p.mode === 'practice' && p.replayAt === undefined && m.kind === 'perp' && !reduce && val(who)?.as !== 'visitor',
+    offer = unit === 'quote' && !usual.waits ? first : null,
+    sizeText = size ?? (chooseSize ? '' : (offer ?? ''));
   const sizeStep = !reduce && unit === 'base' ? m.sizeStep : '1';
   const sizeValue = readSize(sizeText, sizeStep === '1' && unit !== 'base' ? '0.01' : sizeStep) ?? '';
   // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
@@ -720,6 +726,8 @@ export function usePlan(m: Market, seat: Seat = '') {
     /** Something stands in it that they typed or picked, and not only what is suggested. */
     typed: !!(size || limit || stop || target || from0 || to0),
     sizeText,
+    suggestedSize:
+      chooseSize && size === null && !smaller && offer && free && cmp(offer, m.minValue) >= 0 && cmp(offer, free) <= 0 ? offer : null,
     /** Under a size in dollars: the smaller one, and whether its line has its place. */
     smaller:
       unit === 'quote' && usual.place ? { of: smaller, on: !!smaller && valid(sizeValue) && cmp(sizeValue, smaller.next) === 0 } : null,
@@ -753,7 +761,10 @@ export function usePlan(m: Market, seat: Seat = '') {
     fits,
     warning,
     submit: () => {
-      if (draft && !issue && preview) shell.review(draft);
+      if (!draft || issue || !preview) return;
+      if (typedKey)
+        drafts?.asks(draft, m.id, seat, { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } });
+      shell.review(draft);
     },
     /** The finger is down on that button: what the review asks goes out now. */
     begins: () => {

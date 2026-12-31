@@ -6,16 +6,20 @@ import { addressIn } from '../../base/follow-of.ts';
 import { answerOf, lookOf } from '../../live/follow/shape.ts';
 import type { FollowAnswer } from '../../plug/follow.ts';
 import {
+  allDrawnWords,
   apartWords,
+  atTheirsWords,
   cannotWords,
   elsewhereWords,
   certainWords,
+  drawnWords,
   endedWords,
   factsOf,
   gainWords,
   headOf,
   heldWords,
   knownOf,
+  laterWords,
   partWords,
   rangeWords,
   reasonsOf,
@@ -42,6 +46,8 @@ const strange: FollowAnswer = {
   ...holder,
   verdict: 'more',
   left: '1067.261',
+  atTheirs: null,
+  later: null,
   between: { least: '1014.034', most: '1067.261' },
   trader: { made: '-0.423', onYourMoney: '-423' },
   began: '577',
@@ -68,6 +74,97 @@ describe('both ends', () => {
     expect(said).not.toContain('1,109');
     expect(said).not.toContain('109.29');
     expect(rest.between).toEqual({ least: expect.stringMatching(/^1026\.29/), most: expect.stringMatching(/^1255\.42/) });
+  });
+  // Catches: "$1,064 to $1,079" alone in the first line, at prices that nobody gets, and a gain that is told larger than the bad news beside it.
+  it('at their exact prices are told in one breath with how little worse ones leave', () => {
+    const open: FollowAnswer = {
+      ...holder,
+      verdict: 'unclear',
+      unsure: ['stop'],
+      few: false,
+      between: { least: '730.918', most: '1409.893' },
+      atTheirs: { least: '1064.129', most: '1079.99', bears: { worse: '0.002099', more: false } },
+      later: { orders: 40, from: Date.UTC(2026, 11, 28), seconds: 31, worse: '0.000501' },
+    };
+    expect(headOf(open)).toEqual({
+      begins: 'At their exact prices your $1,000 would have become',
+      lit: '$1,064.12 to $1,079.99',
+      ends: 'That gain is gone if your prices, in and out, are 0.2% worse on average.',
+      tone: '',
+      isWhole: true,
+    });
+    expect(laterWords(open)).toBe(
+      'In their last 40 trades, since 28 Dec, the price 31 seconds later was 0.06% worse for you on average. That is less than the gain can bear.',
+    );
+    const later = { ...open.later!, worse: '0.0031', seconds: 151 };
+    expect(laterWords({ ...open, later })).toContain(
+      'about 3 minutes later was 0.31% worse for you on average. That is more than the gain can bear.',
+    );
+    expect(laterWords({ ...open, later: { ...later, worse: '-0.0004' } })).toMatch(/was 0\.04% better for you on average\.$/);
+    expect(laterWords({ ...open, later: null })).toBe('');
+    expect(headOf({ ...open, atTheirs: { least: '1400', most: '1500', bears: { worse: '0.05', more: true } } }).ends).toBe(
+      'Some of that gain is left even if your prices, in and out, are 5% worse on average.',
+    );
+    expect(headOf({ ...open, atTheirs: { least: '1000.02', most: '1001', bears: { worse: '0.00004', more: false } } }).ends).toBe(
+      'That gain is gone if your prices, in and out, are less than 0.01% worse on average.',
+    );
+    // Who lost with the trader's own prices isn't told that better ones would have saved it.
+    expect(headOf({ ...open, atTheirs: { least: '880', most: '905.5', bears: null } })).toMatchObject({
+      begins: 'Already a loss at their exact prices: your $1,000 would have become',
+      lit: '$880 to $905.50',
+      ends: 'Being quicker wouldn’t have saved it.',
+      tone: '',
+    });
+    expect(headOf({ ...open, atTheirs: { least: '940', most: '1080', bears: null } }).ends).toBe(
+      'Not even that says whether it was a gain.',
+    );
+    // Few trades make a gain at their prices luck as well, and an answer from before says what it said.
+    expect(headOf({ ...open, few: true }).lit).toBe('Too few trades to tell');
+    expect(headOf({ ...open, atTheirs: null }).lit).toBe('$730.91 to $1,409.89');
+    // In a row of the list there is room for one half only, so the wide range stays there.
+    expect(headOf(scalper).isWhole).toBeUndefined();
+    expect(atTheirsWords(scalper)).toBe(
+      'Already a loss at their exact prices: your $1,000 would have become $827.95. Being quicker wouldn’t have saved it.',
+    );
+  });
+  // Catches: a line of the list with a gain and nothing about how little it bears, and a count of gains that stands without what became of them.
+  it('stand in both halves in every line about a trader who was drawn, and in the count of them all', () => {
+    const at = (least: string, most: string, bears: { worse: string; more: boolean } | null, few = false) =>
+      ({ ...holder, verdict: 'unclear', few, between: { least: '700', most: '1400' }, atTheirs: { least, most, bears } }) as const;
+    const gone = at('1094', '1101', { worse: '0.000586', more: false }),
+      bears = at('1324', '1330', { worse: '0.0044', more: false }),
+      lost = at('793', '897', null),
+      open = at('940', '1080', null),
+      lucky = at('1200', '1210', { worse: '0.05', more: true }, true);
+    expect(drawnWords(gone)).toEqual({ says: '$1,094 to $1,101', more: 'the gain is gone at 0.05% worse', tone: '' });
+    expect(drawnWords(at('1400', '1500', { worse: '0.05', more: true })).more).toBe('some is left even at 5% worse');
+    expect(drawnWords(lost)).toEqual({ says: '$793 to $897', more: 'a loss even at their prices', tone: 'down' });
+    expect(drawnWords(open).more).toBe('not sure even at their prices');
+    expect(drawnWords(lucky).says).toBe('Too few trades');
+    expect(drawnWords(machine)).toEqual({ says: 'Nobody can say', more: '', tone: '' });
+    expect(drawnWords({ ...lost, atTheirs: null }).more).toBe('by the worst and the best price');
+    const row = (one: Parameters<typeof drawnWords>[0], n: number) => ({
+        ...one,
+        id: `${n}`,
+        address: `0x${n}`,
+        readAt: 0,
+        later: null,
+        made: n % 3 === 0 ? null : n === 1 ? '0.2' : '-0.4',
+      }),
+      all = [gone, lost, bears, open, machine, lucky, lost, lost, lost, lost].map(row);
+    const [rule, counts] = allDrawnWords({ from: 885, of: 50, rows: all });
+    expect(rule).toBe(
+      '885 traders were drawn by lot. These 50 can be followed with $1,000: enough trades and not too many, in markets that are here, and large enough to copy. How it went played no part. 10 are read so far.',
+    );
+    expect(counts).toBe(
+      '5 would have lost you money even at their exact prices. 2 would have made some there, and for 1 of those it is gone if your prices are 0.1% worse. For 3 nobody can say which. They themselves: 5 of the 6 whose own result is known lost money.',
+    );
+    // A share of nine is told to nobody, and once all are read nobody says how many.
+    expect(allDrawnWords({ from: 885, of: 50, rows: all.slice(1) })).toEqual([expect.stringMatching(/ 9 are read so far\.$/)]);
+    expect(allDrawnWords({ from: 9, of: 1, rows: all.slice(1, 2) })).toEqual([
+      expect.stringMatching(/ played no part\.$/),
+      '1 would have lost you money even at its exact prices. None would have made any. They themselves: 0 of the 1 whose own result is known lost money.',
+    ]);
   });
   // Catches: a cent or a tenth of a percent more than it was, and a range that says one thing twice.
   it('are cut toward less, also below nothing', () => {

@@ -4,7 +4,7 @@ import type { CopyNow } from '../../plug/copy';
 import type { Wallets } from '../../plug/person';
 import type { RunsNow } from '../../plug/runs';
 import type { TicketUnit } from '../../base/use-loss-unit';
-import type { Dec, MarketId, Side } from '../../plug';
+import type { Dec, Draft, MarketId, Side } from '../../plug';
 import { useDeskEvents, useFeed, usePlug, val, type DeskEventState } from './core';
 
 /** What a hand put into the ticket of one market. No price that was only proposed, no answer of a review and nothing that could send it. */
@@ -59,8 +59,8 @@ export type Seat = string;
  */
 export function makeDrafts() {
   const all = new Map<MarketId, Map<Seat, KeptDraft>>(),
-    /** What stood there as an order left for that market. */
-    away = new Map<MarketId, Map<Seat, KeptDraft>>(),
+    /** What stood there as an order left for that market, by the name of its press (`Hold.review`): only that one's refusal brings it back. */
+    away = new Map<MarketId, Map<string, Map<Seat, KeptDraft>>>(),
     tickets = new Map<MarketId, Map<Seat, number>>(),
     hiddenTickets = new Map<MarketId, Map<Seat, number>>(),
     watchers = new Set<() => void>();
@@ -70,7 +70,9 @@ export function makeDrafts() {
     },
     remove = (market: MarketId, seat: Seat) => void all.get(market)?.delete(seat);
   let whose: Whose = {},
-    epoch = 0;
+    epoch = 0,
+    /** The last order a ticket asked a review for, and what was typed for it. */
+    asked: { of: Draft; market: MarketId; seat: Seat; draft: KeptDraft } | null = null;
   return {
     read: (market: MarketId, seat: Seat): KeptDraft | null => all.get(market)?.get(seat) ?? null,
     /** What was typed for `market` in the tickets that show `on` now, or in any where none can be seen. */
@@ -95,17 +97,30 @@ export function makeDrafts() {
     drop: (market: MarketId) => {
       all.delete(market);
       away.delete(market);
+      if (asked?.market === market) asked = null;
     },
-    /** An order in that market is on its way, and it may be this one: it is out of reach until the exchange has said no. */
-    leaves: (market: MarketId) => {
-      for (const [seat, was] of all.get(market) ?? []) away.set(market, (away.get(market) ?? new Map<Seat, KeptDraft>()).set(seat, was));
+    /** A ticket asks for the review of `of`. It isn't kept as unsent by that, and is only there for when this very order is refused. */
+    asks: (of: Draft, market: MarketId, seat: Seat, draft: Omit<KeptDraft, 'at'>) => {
+      asked = { of, market, seat, draft: { ...draft, at: Date.now() } };
+    },
+    /** The order of that press is on its way, and what stands here may be it: it is out of reach until the exchange has said no to it. */
+    leaves: (market: MarketId, press: string) => {
+      const here = all.get(market);
+      if (!here?.size) return;
+      const presses = away.get(market) ?? new Map<string, Map<Seat, KeptDraft>>();
+      away.set(market, presses.set(press, new Map([...(presses.get(press) ?? []), ...here])));
       all.delete(market);
     },
-    /** The exchange said no: nothing went out, so what was typed is still unsent. */
-    refused: (market: MarketId) => {
-      const was = away.get(market);
-      away.delete(market);
-      for (const [seat, draft] of was ?? []) if (!all.get(market)?.has(seat)) put(market, seat, draft);
+    /**
+     * The exchange said no to the order of that press, which was asked for as `of`: nothing of it went out, so what was typed for it is still unsent.
+     * What left with another order stays away: that one may have arrived.
+     */
+    refused: (market: MarketId, press: string, of: Draft) => {
+      const back = new Map(away.get(market)?.get(press));
+      away.get(market)?.delete(press);
+      // A second order from a ticket that stood as it was: nothing was typed anew, so nothing was kept for it.
+      if (asked?.of === of && asked.market === market && !back.has(asked.seat)) back.set(asked.seat, asked.draft);
+      for (const [seat, draft] of back) if (!all.get(market)?.has(seat)) put(market, seat, draft);
     },
     /** The order book and its ticket can be tabs of the same panel. */
     stands: (market: MarketId, seat: Seat, hidden = false) => {
@@ -132,6 +147,7 @@ export function makeDrafts() {
       if (!other) return;
       all.clear();
       away.clear();
+      asked = null;
       epoch++;
       for (const run of watchers) run();
     },
@@ -169,7 +185,7 @@ export function DraftKeeper() {
   useEffect(() => {
     if (!drafts) return;
     // Only an order: a change of the leverage or a cancel leaves an unsent order unsent.
-    const look = () => val(p.holds.read())?.forEach((h) => h.orderId && drafts.leaves(h.market));
+    const look = () => val(p.holds.read())?.forEach((h) => h.orderId && drafts.leaves(h.market, h.review ?? h.orderId));
     look();
     return p.holds.watch(look);
   }, [p, drafts]);

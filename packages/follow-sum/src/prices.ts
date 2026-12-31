@@ -145,6 +145,15 @@ export class Prices {
     return inside;
   }
 
+  /** The shortest bar that has a moment inside, if it isn't longer than `mostMs` and has ended. */
+  barAt(atMs: number, mostMs: number): Closed | null {
+    for (const { barMs, rows } of this.lengths) {
+      const bar = barMs <= mostMs ? at(rows, atMs) : undefined;
+      if (bar && bar.openMs + barMs > atMs) return { ...bar, endMs: bar.openMs + barMs };
+    }
+    return null;
+  }
+
   /**
    * What somebody got who came `delayMs` after a trade at `price`.
    *

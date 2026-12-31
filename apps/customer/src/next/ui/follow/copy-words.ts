@@ -86,9 +86,9 @@ export function copyHead(c: FollowCopy): {
   if (c.state === 'waiting') return { begins: 'It waits for', lit: 'your wallet', tone: '', ends: '.' };
   if (c.began === null) return { begins: '', lit: 'It never traded', tone: '', ends: '.' };
   if (!c.made) return { begins: 'What it made', lit: 'can’t be read right now', tone: '', ends: '.' };
-  const { total } = c.made,
-    // By what is written, so that nothing reads as a gain of $0.
-    is = cmp(abs(total), '0.01') < 0 ? 0 : sign(total);
+  // Cut toward less, as the money it brings back is: a loss never reads smaller than it is, and the two add up to what it got.
+  const total = round(c.made.total, 2, 'floor'),
+    is = sign(total);
   if (is === 0)
     return { begins: 'It made', lit: c.state === 'over' ? 'nothing' : 'nothing yet', tone: '', ends: ` on ${dollars(c.terms.money)}.` };
   return {

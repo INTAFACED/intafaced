@@ -7,7 +7,7 @@ import type { RowHold } from './parts/RowExit';
 import { recordOf, sharedAtStart, useCame } from './parts/shared-link';
 import { useMeant } from './asked';
 import { useSuggestion } from '../../base/command/use-suggestion.ts';
-import { Accounts, AccountGlance } from './parts/Glance';
+import { Accounts, AccountGlance } from './parts/public-accounts';
 import { ActivityNotice } from './parts/ActivityNotice';
 import { useNoticeAccount } from '../columns/left';
 import { LateNews } from './LateNews';
@@ -52,6 +52,7 @@ import {
   Shell,
   State,
   Tool,
+  useAccountScope,
   useFeed,
   useMarket,
   useOnline,
@@ -75,6 +76,7 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
+import type { KeysAsk } from './boxes/order-ask';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
@@ -639,6 +641,11 @@ const useSharp = () => {
   return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
 };
 type TicketQuestion = NonNullable<DeskEventState['limit']> | Intent;
+/** The press that chose a result may still be down. Held Enter belongs to Search, never to the order it returns to. */
+const heldEnter = (e: KeyboardEvent) => {
+  if (e.repeat && e.key === 'Enter') e.preventDefault();
+};
+/** The way back to a field of the ticket, or null where nobody was writing. */
 function ticketOpener(on: Element | null) {
   if (!(on instanceof HTMLInputElement) || on.readOnly || on.selectionStart === null || on.selectionEnd === null) return null;
   const ticket = on.closest<HTMLElement>('.summit .workArea .ticket'),
@@ -646,20 +653,19 @@ function ticketOpener(on: Element | null) {
     market = ticket?.dataset.market;
   if (!ticket || !market || !label) return null;
   const { value, selectionStart, selectionEnd, selectionDirection } = on;
-  return {
-    escape: false,
-    restore() {
-      if (
-        !document.contains(on) ||
-        !ticket.contains(on) ||
-        ticket.dataset.market !== market ||
-        on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
-      )
-        return;
-      if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
-      on.focus({ preventScroll: true });
-      if (document.activeElement === on) on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
-    },
+  return () => {
+    if (
+      !document.contains(on) ||
+      !ticket.contains(on) ||
+      ticket.dataset.market !== market ||
+      on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
+    )
+      return;
+    if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
+    on.focus({ preventScroll: true });
+    if (document.activeElement !== on) return;
+    on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
+    on.addEventListener('keydown', heldEnter);
   };
 }
 function purpose(intent: Intent) {
@@ -717,7 +723,10 @@ function WorkspaceApp({
   });
   // The desk leads here; what the address says is read in the effect above.
   useEffect(() => follow(), [place.market]);
-  const noticeAccount = useNoticeAccount(p);
+  const noticeAccount = useNoticeAccount(p),
+    scope = useAccountScope();
+  const [match, showMatch] = useState<{ account: typeof noticeAccount; scope: typeof scope; words: string } | null>(null);
+  if (match && (match.account !== noticeAccount || match.scope !== scope)) showMatch(null);
   const [notice, say] = useState<{
       account: typeof noticeAccount;
       words: string;
@@ -731,10 +740,11 @@ function WorkspaceApp({
       good: false,
     }),
     tell = useCallback(
-      (words: string, good = false, hint?: 'ticket', asks?: TicketQuestion) => {
+      (words: string, good = false, hint?: 'ticket' | 'scan', asks?: TicketQuestion) => {
+        if (hint === 'scan') return showMatch({ account: noticeAccount, scope, words });
         say((now) => (now.account === noticeAccount ? { account: noticeAccount, words, good, hint, asks } : now));
       },
-      [noticeAccount],
+      [noticeAccount, scope],
     );
   // A passing message belongs to the account that received it, even while the desk stays mounted.
   if (notice.account !== noticeAccount) say({ account: noticeAccount, words: '', good: false });
@@ -810,6 +820,12 @@ function WorkspaceApp({
       if (ended) return;
       if (event.type === 'keydown' && ((event as KeyboardEvent).repeat || (event as KeyboardEvent).isComposing)) return;
       if (event.type === 'focusin' && !(event.target as Partial<Element> | null)?.closest?.('.orderForm')) return;
+      // Dismissing a background match says nothing about the ticket still waiting for an answer.
+      if (
+        (event.type === 'pointerdown' || (event.type === 'keydown' && ['Enter', ' '].includes((event as KeyboardEvent).key))) &&
+        (event.target as Element | null)?.closest?.('[data-scan-note] button')
+      )
+        return;
       if (!answers(event)) end();
     };
     const changes = [
@@ -1010,7 +1026,8 @@ function WorkspaceApp({
     if (next === 'search') {
       const chart = searchChart(),
         on = document.activeElement;
-      beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
+      // Asked for again from a window it opened, the way back is still the one from before.
+      if (typeof beforeSearch.current !== 'function') beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
       seed({ text, chart });
     }
     show(next);
@@ -1018,14 +1035,14 @@ function WorkspaceApp({
   useLayoutEffect(() => {
     if (modal === 'search') return;
     const to = beforeSearch.current;
+    // A window that Search opened over the ticket has the keys until it is put away. Then the amount goes on. An order's review ends that.
+    if (typeof modal === 'string' && typeof to === 'function') return;
     beforeSearch.current = null;
-    // A new dialog, a chosen destination or a replaced chart owns its own keys.
+    // A new dialog, a chosen destination or a replaced chart owns its own keys. A destination that opens a moment later takes them then.
     const chart = command.chart;
     if (modal || under || !to || document.activeElement !== document.body) return;
-    if (!(to instanceof HTMLElement)) {
-      if (to.escape) to.restore();
-      return;
-    }
+    // Left on the page, the next digit of an amount would be a trading key and set another size.
+    if (!(to instanceof HTMLElement)) return to();
     if (!chart || !document.contains(to)) return;
     if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
     if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
@@ -1126,6 +1143,8 @@ function WorkspaceApp({
     // The mode is read when a price is pressed. Volatile ticket/review state flows through DeskEvents.
     [p, tell, connected, place, go, signOut, popup, compared, choose, recompare, review, settings, setSettings, prepare, take, drafts],
   );
+  /** An order begun in another window goes to another market only after a yes, also for a key. */
+  const keysAsk: KeysAsk = useRef(null);
   useEffect(() => {
     if (under) return;
     function keys(e: KeyboardEvent) {
@@ -1172,7 +1191,7 @@ function WorkspaceApp({
         !(e.target instanceof Element && e.target.closest('canvas,select,[contenteditable=true],dialog'))
       ) {
         e.preventDefault();
-        recompare();
+        (keysAsk.current?.recompare ?? recompare)();
         return;
       }
       if (
@@ -1226,7 +1245,7 @@ function WorkspaceApp({
         const ids = val(p.watchlist.read());
         if (ids?.length) {
           e.preventDefault();
-          go('desk', ids[next(ids.indexOf(place.market), ids.length)]);
+          (keysAsk.current?.go ?? go)('desk', ids[next(ids.indexOf(place.market), ids.length)]);
         }
       }
     }
@@ -1268,18 +1287,10 @@ function WorkspaceApp({
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
-        <Bench bolder={!!bolder}>
+        <Bench bolder={!!bolder} keys={keysAsk}>
           <Bolder on={!!bolder} />
           <div
             className="summit"
-            onKeyDownCapture={(e) => {
-              const to = beforeSearch.current;
-              if (to && !(to instanceof HTMLElement)) to.escape = e.key === 'Escape' && !e.nativeEvent.isComposing;
-            }}
-            onClickCapture={() => {
-              const to = beforeSearch.current;
-              if (to && !(to instanceof HTMLElement)) to.escape = false;
-            }}
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
@@ -1288,6 +1299,12 @@ function WorkspaceApp({
             </div>
             {/* One below the other: what was just pressed never takes the place of an answer nobody has read yet. */}
             <div className="notices">
+              {match && (
+                <div role="status" className="notice good" data-scan-note>
+                  <span>{match.words}</span>
+                  <Tool name="close" label="Dismiss scan notification" click={() => showMatch(null)} />
+                </div>
+              )}
               {notice.words && (
                 <div role={notice.good ? 'status' : 'alert'} className={'notice' + (notice.good ? ' good' : '')}>
                   <span>{dollars(notice.words)}</span>
@@ -1358,8 +1375,8 @@ function WorkspaceApp({
                     limitTo(null);
                     instruct(null);
                   }}
-                  refused={(draft) => {
-                    if ('market' in draft && draft.market) drafts.refused(draft.market);
+                  refused={(draft, press) => {
+                    if ('market' in draft && draft.market) drafts.refused(draft.market, press, modal.draft);
                   }}
                   draft={modal.draft}
                   close={shutModal}

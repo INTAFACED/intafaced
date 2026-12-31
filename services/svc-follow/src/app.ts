@@ -1,6 +1,7 @@
 import type { SignedInOf } from '@intafaced/feature-kit';
 import { person, Refusal, writtenCalls } from '@intafaced/feature-kit';
 import {
+  DRAWN_LIST,
   FOLLOW_BESIDE,
   FOLLOW_GET,
   FOLLOW_MAKE,
@@ -16,10 +17,11 @@ import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Besides } from './beside.js';
+import { DRAWN_FROM } from './drawn.js';
 import { Follows, FULL, isFew, NoSuchFollow, Unread } from './follows.js';
 import type { Looks } from './looks.js';
 import { FRESH_MS } from './looks.js';
-import type { Store } from './store.js';
+import { FOR_ALL, type Store } from './store.js';
 
 export interface AppOptions {
   readonly store: Store;
@@ -31,6 +33,8 @@ export interface AppOptions {
   readonly unset: 'follow.app_fee_unset' | 'follow.source_unset' | null;
   readonly signedIn: SignedInOf;
   readonly perHour: number;
+  /** The traders that were drawn by lot. None: nobody reads them here. */
+  readonly drawn: readonly string[];
   readonly logLevel: string;
   /** Tests read the log. */
   readonly logTo?: { write(line: string): void };
@@ -50,7 +54,19 @@ const isFromHere = ({ socket, headers }: FastifyRequest['raw']): boolean =>
   HERE.has(socket.remoteAddress ?? '') && CAME_THROUGH_A_DOOR.every((name) => headers[name] === undefined);
 const standsAsked = z.strictObject({ followId: z.string().uuid(), userId: z.string().uuid() });
 
-export function buildApp({ store, looks, follows, besides, unset, signedIn, perHour, logLevel, logTo, isUp }: AppOptions): FastifyInstance {
+export function buildApp({
+  store,
+  looks,
+  follows,
+  besides,
+  unset,
+  signedIn,
+  perHour,
+  drawn,
+  logLevel,
+  logTo,
+  isUp,
+}: AppOptions): FastifyInstance {
   const app = Fastify({
     bodyLimit: 16 * 1024,
     trustProxy: false,
@@ -100,9 +116,24 @@ export function buildApp({ store, looks, follows, besides, unset, signedIn, perH
     })),
   }));
   serve(LOOK_READ, async ({ params, req }) => {
-    const look = await store.read(who(req), idOf(params));
+    const [me, id] = [who(req), idOf(params)];
+    const own = await store.read(me, id);
+    const look = own ?? (await store.read(FOR_ALL, id));
     if (look === null) throw notFound();
-    return told(look);
+    return own ? told(look) : { ...told(look), isDrawn: true };
+  });
+  serve(DRAWN_LIST, async ({ req }) => {
+    who(req);
+    const looks = await store.drawn(drawn);
+    return {
+      from: drawn.length === 0 ? 0 : DRAWN_FROM,
+      of: drawn.length,
+      looks: looks.flatMap(({ id, address, readAt, answer }) => {
+        if (!answer) return [];
+        const { verdict, cannot, money, between, atTheirs, later, trader } = answer;
+        return [{ id, address, readAt, verdict, cannot, money, between, atTheirs, later, made: trader.made, few: isFew({ answer }) }];
+      }),
+    };
   });
   serve(LOOK_FORGET, async ({ params, req }) => {
     const forgotten = await store.forget(who(req), idOf(params));

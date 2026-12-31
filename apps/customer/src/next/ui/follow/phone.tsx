@@ -1,5 +1,5 @@
 /** Follow a trader, on the phone: the field, the two ends, why, and only then what it is made of. */
-import type { JSX, ReactNode } from 'react';
+import { useRef, type JSX, type ReactNode } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { FollowPart } from '../../plug/follow.ts';
 import { FOLLOW_TITLE } from '../../base/follow-of.ts';
@@ -13,6 +13,7 @@ import {
   Ask,
   Bridge,
   Costs,
+  Drawn,
   Examples,
   Facts,
   Failed,
@@ -23,6 +24,7 @@ import {
   Quiet,
   Reading,
   Starts,
+  useDrawn,
   useTop,
   Whose,
 } from './parts.tsx';
@@ -30,7 +32,7 @@ import { Begin, Offer, Runs } from './copy.tsx';
 import { useCopy } from './copy-state.ts';
 import { COPY_TITLE } from './copy-words.ts';
 import { useFollow } from './state.ts';
-import { AHEAD, factsOf, slowerWords } from './words.ts';
+import { AHEAD, DRAWN, factsOf, slowerWords } from './words.ts';
 import './follow.css';
 
 export interface FollowPhoneProps {
@@ -76,13 +78,15 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
     whole = a?.between ? a : null,
     anyway = s?.is === 'ready' ? s.anyway : null,
     c = useCopy(part, f),
+    drawn = useDrawn(part),
+    list = useRef<HTMLDivElement>(null),
     top = useTop(f.at ?? f.example);
   return (
     <main className="fo" data-open ref={top}>
       <Way back={back} />
       <Pane className="fo-top">
         <Ask follow={f} phone />
-        <NoAddress follow={f} picks />
+        <NoAddress follow={f} picks toDrawn={drawn ? () => list.current?.scrollIntoView({ block: 'start' }) : undefined} />
       </Pane>
       {/* What trades for them now comes before the days that are over. */}
       {c?.view === 'copy' && c.copy ? (
@@ -144,6 +148,13 @@ function Room({ plug, part, back, door }: { plug: Plug; part: FollowPart; back: 
       <Part name="Whom you looked at">
         <Looks follow={f} copies={part.copies} />
       </Part>
+      {drawn ? (
+        <div ref={list}>
+          <Part name={DRAWN}>
+            <Drawn follow={f} of={drawn} />
+          </Part>
+        </div>
+      ) : null}
       {f.rows.length < 3 && !f.example ? (
         <Part name="What you get, on made-up traders">
           <Examples follow={f} />

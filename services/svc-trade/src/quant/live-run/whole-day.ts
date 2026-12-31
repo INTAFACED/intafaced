@@ -19,8 +19,9 @@ export interface OpenPosition extends Exposure {
   readonly stops: readonly UserVenueOrder[];
   readonly covered: boolean;
 }
-/** What was set aside for a position, where nothing else stands behind it. That money stands behind no other one. */
-const setAside = ({ marginMode, margin }: UserVenuePosition) => (marginMode === 'isolated' ? { setAside: margin } : {});
+/** What was set aside for a position and what that one made since, where nothing else stands behind it. That money stands behind no other one. */
+const setAside = ({ marginMode, margin, unrealisedPnl }: UserVenuePosition) =>
+  marginMode === 'isolated' ? { setAside: add(margin, unrealisedPnl) } : {};
 
 export interface AccountStands {
   readonly equity: Amount;

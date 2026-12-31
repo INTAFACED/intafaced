@@ -5,10 +5,9 @@ import type { MarketId } from '../../../plug';
 import { base, Icon, pct, price, tone, useFeed, usePlug, useQuote, useShell, val } from '../core';
 import { marketOf, partOf, parts, useBench, useDesk, useName } from './Boxes';
 import type { Link } from './desks';
-import { boxOf } from './store';
+import { boxOf, withWindows } from './store';
 import type { Id } from './layout';
 import { Pop } from './Pop';
-import { away } from './window';
 import { sends } from './kinds';
 import { keys } from '../../../base/keys';
 
@@ -241,7 +240,7 @@ function Menu({ id, name, close }: { id: Id; name: string; close: () => void }) 
                 <Icon name="plus" size={13} />
                 Duplicate<kbd>{keys('alt D')}</kbd>
               </button>
-              <button onClick={act(() => away(bench, id, name))}>
+              <button onClick={act(() => withWindows(store, (it) => it.away(bench, id, name)))}>
                 <Icon name="north" size={13} />
                 Own window<kbd>{keys('alt O')}</kbd>
               </button>

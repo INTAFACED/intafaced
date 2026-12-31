@@ -32,6 +32,8 @@ export interface Visit {
   market?: MarketId;
   /** A part of that room: "withdraw" in Money, "security" in the account. */
   part?: string;
+  /** Open a list on arrival. Only this query crosses rooms, never a saved name or an action. */
+  deskSearch?: 'my scans';
 }
 
 export interface ProductProps {

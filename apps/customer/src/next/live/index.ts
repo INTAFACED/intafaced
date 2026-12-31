@@ -2,7 +2,6 @@
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
  */
-import { PROTOCOL_PROTECTED_ACCOUNT_WHERE } from '@intafaced/contracts/protocol-protected-account-procedures';
 import { listAlerts, listAlertTriggers, readAlertQuota, type AlertList } from '../../features/notifications/screen/notify-api';
 import { browserHost, readPermission } from '../../features/notifications/screen/push-device';
 import { pageSession } from '../../features/session/page-session';
@@ -60,7 +59,8 @@ import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
-import { askWallet, depositRoute, intoSpending } from './money/reads';
+import { placeDollars, protectedWhere } from './money/place-dollars';
+import { askWallet, depositRoute, intoSpending, takenName } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
@@ -507,6 +507,13 @@ const coinsKnown = derive((get): readonly Token[] => {
     ...('value' in into && into.value
       ? [{ chainId: into.value.chainId, coin: into.value.asset, token: into.value.token, decimals: into.value.decimals }]
       : []),
+    // by the name they have in the wallet too
+    ...placeDollars(get).map(({ chainId, token, tokenDecimals: decimals }) => ({
+      chainId,
+      coin: takenName('value' in route ? route.value : null),
+      token,
+      decimals,
+    })),
   ];
 });
 /** Money behind two keys. While the service has no contract for a network it answers so, and nobody is shown any of it. */
@@ -527,6 +534,7 @@ const protectedEngine = later(() =>
       alone: (address, work) => alone(navigator.locks, address, work, true),
       read,
       again: reloadVenueReads,
+      filled: askWallet,
       tokens: coinsKnown,
       price: derive((get) => {
         const now = get(market.quotes);
@@ -548,13 +556,11 @@ const protectedMoney = protectedLater(
   protectedEngine,
   derive((get) => get(userId) !== null),
 );
-const PROTECTED_WHERE_MS = 300_000;
 /** Whether there is any here, by the read its engine begins with too. Only then is that engine fetched for the total of whoever is signed in. */
 const protectedHere = derive((get): Answer<boolean> => {
   const user = get(userId);
   if (user === null) return { value: false, at: 0 };
-  const load = (signal: AbortSignal) => api.read().call(PROTOCOL_PROTECTED_ACCOUNT_WHERE, undefined, { signal });
-  const now = told(get(read(`next-protected-where:${user}`, load, PROTECTED_WHERE_MS)), 'Your protected money can’t be read right now.');
+  const now = told(get(protectedWhere(user)), 'Your protected money can’t be read right now.');
   return map(now, ({ places }) => places.some((one) => one.state === 'ready'));
 });
 const protectedPaying = protectedEngine.live((now) => now.paying);

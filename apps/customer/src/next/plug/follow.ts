@@ -75,6 +75,13 @@ export interface FollowAnswer {
   readonly money: Dec;
   /** What would be left. Null: nobody can say. */
   readonly between: FollowRange | null;
+  /**
+   * The same at the trader's own prices, which nobody gets: never shown without `bears`, the part by which each price may be worse until the gain is gone.
+   * `more`: it bears that and more. Null there: at the lower end it is no gain. Null: an older answer.
+   */
+  readonly atTheirs: (FollowRange & { readonly bears: { readonly worse: Dec; readonly more: boolean } | null }) | null;
+  /** Measured on their newest trades: by what part the price was worse so many seconds later, on average. Below zero: better. Null: too few to say. */
+  readonly later: { readonly orders: number; readonly from: Time; readonly seconds: number; readonly worse: Dec } | null;
   readonly trader: FollowTrader;
   readonly inBitcoin: Dec | null;
   /** From `began` down to what is left. */
@@ -148,6 +155,8 @@ export interface FollowLook {
   readonly readAt: Time | null;
   /** Why nobody can follow them, whatever the terms, in the service's words. Null: somebody can, or nobody knows yet. */
   readonly never: string | null;
+  /** One that was drawn by lot and stands here for everybody: no look of their own, so nothing starts from it. */
+  readonly isDrawn?: boolean;
   readonly state: FollowState;
 }
 /** One line of their list. Its result is two ends, and never one likely figure. */
@@ -164,6 +173,20 @@ export interface FollowRow {
     readonly cannot: FollowCannot | null;
     readonly few: boolean;
   } | null;
+}
+/** Real traders drawn by lot among those who can be followed, in the order of the lot. Nobody is chosen or put first for how it went. */
+export interface FollowDrawn {
+  /** So many of everybody were drawn, until `of` of them could be followed. `rows` has those whose answer is there already. */
+  readonly from: number;
+  readonly of: number;
+  readonly rows: readonly FollowDrawnRow[];
+}
+export interface FollowDrawnRow extends Pick<FollowAnswer, 'verdict' | 'cannot' | 'money' | 'between' | 'atTheirs' | 'later' | 'few'> {
+  readonly id: string;
+  readonly address: string;
+  readonly readAt: Time;
+  /** What they made themselves, as a part of what they had. Null: the exchange doesn't say. */
+  readonly made: Dec | null;
 }
 /** A refusal in words for a person. `door`: signing in comes first. */
 export interface FollowNo {
@@ -182,6 +205,8 @@ export interface FollowPart {
   /** What they looked at, the newest first. */
   readonly looks: Live<readonly FollowRow[]>;
   readonly look: (id: string) => Live<FollowLook>;
+  /** Absent: none are read here. */
+  readonly drawn?: Live<FollowDrawn>;
   /** What somebody gets, on a trader that doesn't exist. */
   readonly example: (one: FollowExample) => Live<FollowLook>;
   /** Asks, and answers at once with the look, which is then read. The same question again is the same look. `again`: reads the trader anew. */

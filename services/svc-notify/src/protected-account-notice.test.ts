@@ -27,7 +27,8 @@ it('every warning about a protected account reaches the person once, in words, a
     expect(one.severity).toBe('critical');
     expect([one.titleKey, one.bodyKey].every(isMessageKey), one.kind).toBe(true);
     const words = String(en[one.bodyKey as keyof typeof en]);
-    expect(words).toContain('{account}');
+    // Somebody who isn't shown it any more finds it again by its whole address, which the page takes. A short one it refuses.
+    expect(words).toContain(one.kind.endsWith('.left_out') ? '{address}' : '{account}');
     expect(words.includes('{from}'), one.kind).toBe(one.params.from !== '');
     expect([one.params.account, one.params.address]).toEqual(['0x0000…11cE', ACCOUNT]);
     if (one.params.from !== '') expect(one.params.from).toBe('16 January 2027 at 08:00 UTC');
