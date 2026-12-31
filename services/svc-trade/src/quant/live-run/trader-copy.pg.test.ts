@@ -379,7 +379,7 @@ describe('a run that follows a trader', () => {
     { name: 'all of them', over: { mostLeverage: '0.5' }, wants: '0.3', holds: '0.04985' },
     { name: 'its own money', over: { mostLoss: '0.5' }, wants: '0.3', holds: '0.0996' },
     { name: 'what it may lose', over: { mostLoss: '0.1' }, wants: '0.3', holds: '0.0961' },
-  ])('makes an opening smaller to fit ($name), says so, and goes on', async ({ over, wants, holds }) => {
+  ])('makes an opening smaller until it fits ($name), says so, and goes on', async ({ over, wants, holds }) => {
     const { w, trader, looks, words, run } = await follows(over);
     trader.holds('BTC', wants);
     const now = await looks(2);
