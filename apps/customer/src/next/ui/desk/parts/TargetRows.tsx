@@ -11,7 +11,7 @@ export function TargetRow({ i, targets, step }: { i: number; targets: Targets; s
     name = `Target ${i + 1}`;
   return (
     <div className="targetRow">
-      <Field label={`${name} price`} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} />
+      <Field label={name} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} />
       <Field label="Closes" unit="%" step="5" range={['0', '100']} value={percent} change={(to) => targets.set(i, { percent: to })} />
       <button type="button" className="minor" aria-label={`Take off ${name.toLowerCase()}`} onClick={() => targets.drop(i)}>
         ×

@@ -74,6 +74,12 @@ describe('several targets on one entry', () => {
     expect(x.held(BTC)).toBe('0');
   });
 
+  it('counts each part of a limit order that fills at once from its limit, like the figure for all of it', async () => {
+    const { preview } = await reviewed(world().tab, buy({ kind: 'limit', price: '51000' }));
+    const sum = preview.targets!.reduce((all, one) => all + Number(one.makes), 0);
+    expect(Number(preview.ifTarget)).toBeCloseTo(sum, 9);
+  });
+
   it('leaves the rest to the stop where they close less than all, and says so', async () => {
     const { tab, targets } = world();
     const some = buy({ targets: [{ at: '55000', share: '0.25' }] });

@@ -850,8 +850,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    // Counted from the price that is shown, as the sum of them is.
-    ...(several && aimed.length > 0 ? { targets: aimed.map((one, i) => ({ ...one, makes: own(eachThere[i] ?? null) })) } : {}),
+    // Counted from the same price as the sum of them: for a market order the likely one, else the limit.
+    ...(several && aimed.length > 0
+      ? { targets: aimed.map((one, i) => ({ ...one, makes: own((draft.kind === 'market' ? eachThere : eachTarget)[i] ?? null) })) }
+      : {}),
     ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,
