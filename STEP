@@ -1,12 +1,3 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
 const text = async (n) => (await q.evaluate(() => document.body.innerText.replace(/\n+/g, ' | '))).slice(-n);
-const hold = async (name) => { const h = vis(q.getByRole('button', { name })); const b = await h.boundingBox(); await q.mouse.move(b.x + 40, b.y + 12); await q.mouse.down(); await kit.wait(3500); await q.mouse.up(); };
-print(await q.evaluate(() => [...document.querySelectorAll('input')].filter((e) => e.offsetParent).slice(-3).map((e) => e.outerHTML.slice(0, 200)).join('\n')));
-const ins = q.locator('input:not([type=checkbox])').filter({ visible: true });
-await ins.last().fill('ab01'); await kit.wait(500);
-const box = q.locator('input[type=checkbox]').last(); if (await box.count()) await box.check({ force: true }); 
-await kit.wait(800);
-print('READY ' + (await text(330)));
-await hold(/Hold to send/); await kit.wait(20000);
-print('SENT ' + (await text(700)));
-await t.snap('gate-60-sent-laptop');
+print('HOW ' + (await q.evaluate(async () => { const r = await fetch('/api/money/v1/open'); return r.status + ' ' + (await r.text()).slice(0, 700); })));
