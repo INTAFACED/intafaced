@@ -10,7 +10,7 @@ import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
-import { OnItsWay, useFollowed } from './on-its-way.tsx';
+import { OnItsWay, underWay, useFollowed } from './on-its-way.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
@@ -98,6 +98,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const followed = useFollowed();
+  const going = underWay(followed);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
     name.trim() !== '' &&
@@ -230,7 +231,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     <section className="pd-plan" aria-label="Weekly payday">
       <Three
         of={[
-          ['Comes in', comesIn(plan, money)],
+          ['Comes in', comesIn(plan, money, going)],
           ['Promised', promised(plan.bills)],
           ['Left for you', leftOver(money, plan.bills)],
         ]}
@@ -251,6 +252,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               key={pending.moveKey}
               moveKey={pending.moveKey}
               amount={pending.amount}
+              going={!!going}
               follows={(move) => !!followed?.some((m) => m.id === move)}
             >
               <SkipWeek week={pending} rule={rule} />
@@ -558,12 +560,15 @@ function Ready({
   moveKey,
   amount,
   spend,
+  going,
   follows,
   children,
 }: {
   moveKey: string;
   amount: string;
   spend: NonNullable<ReturnType<typeof paydayLimit>>;
+  /** Money is on its way to Spending already. A review that is open stays, but nobody is asked for a second yes. */
+  going: boolean;
   /** Does its own line, just above, follow this move already? */
   follows(move: string): boolean;
   /** What else can be done with this week. */
@@ -623,7 +628,7 @@ function Ready({
     }
   }
   const shown = useCovered(review?.words ?? words);
-  if (sent && follows(sent)) return null;
+  if (sent ? follows(sent) : going && !review && !busy) return null;
   const back = (
     <button type="button" className="press quiet" disabled={busy} onClick={() => show(null)}>
       {usable ? 'Back' : 'Check again'}
