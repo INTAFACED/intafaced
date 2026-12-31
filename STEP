@@ -1,5 +1,8 @@
+t = await home('phone');
 const p = t.page;
-await p.getByRole('button',{name:'Make my main key'}).click();
-await p.waitForTimeout(6000);
+const make = p.getByRole('button',{name:'Make my main key'});
+if (!(await make.isVisible())) { await p.getByText('Protect your money').first().click(); await p.waitForTimeout(3000); }
+await make.click();
+await p.waitForTimeout(8000);
 await t.snap('g-key');
-const s = (await p.locator('body').innerText()); const i = s.lastIndexOf('Protect your money'); print(s.slice(i));
+const s = (await p.locator('body').innerText()); print(s.slice(s.lastIndexOf('Protect your money')));
