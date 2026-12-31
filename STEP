@@ -1,15 +1,1 @@
-const book=async()=>kit.bookLine(await kit.venueBook(user));const start=async(coin,protectedTrade)=>{
-print(await book());
-await t.long(coin,3000,{send:false,stop:protectedTrade? (coin==='BTC'?'59000':'2940'):false});
-await page.keyboard.press('Escape');
-const f=page.getByRole('form',{name:'Order for '+coin+'-PERP'});
-await f.getByRole('textbox',{name:'Size'}).fill('3000');
-await f.getByRole('checkbox',{name:'Spread over time'}).check({timeout:7000});
-await f.getByRole('spinbutton',{name:'Minutes'}).fill('5');await page.waitForTimeout(850);
-const allow=f.getByRole('button',{name:/^Allow stops/});if(await allow.isVisible())await allow.click();
-await f.locator('button[type="submit"]').click({timeout:12000});const d=page.locator('dialog.review');
-await d.getByText(/10 market orders/).first().waitFor({timeout:8000});const words=await d.innerText();print(words.slice(0,400));
-if(words.includes('At full size')!==protectedTrade)throw Error('Review did not match expected terms');
-await d.getByRole('button',{name:/^Confirm/i}).click({timeout:8000});await page.getByText(/Spread order received/).first().waitFor({timeout:9500});await page.keyboard.press('Escape');
-await page.getByText('Positions',{exact:true}).filter({visible:true}).first().click({timeout:6000});await page.waitForTimeout(5100);print(await book());print(await page.locator('.openPositions .spreadLine').allInnerTexts());await t.snap('spread-position-'+coin);
-};await start('BTC',false);const phone=await kit.here.open('phone'); const p=phone.page;await p.goto(new URL('/coin/BTC',page.url()).href);await p.locator('.spreadLine').first().waitFor({timeout:12000});print(await p.locator('.spreadLine').allInnerTexts());await phone.snap('spread-coin');await p.getByRole('button',{name:'Close',exact:true}).last().click({timeout:6000});await p.waitForTimeout(1400);print((await p.locator('body').innerText()).slice(-750));const hold=p.getByRole('button',{name:/Hold to close/i}).last();if(!await hold.isVisible()){print((await kit.pressable(p)).slice(-320));throw Error('Close not ready')};await hold.click({delay:1500,timeout:7500});await p.waitForTimeout(3900);print('Closed '+await book());print((await p.locator('body').innerText()).slice(-300));await new Promise(r=>setTimeout(r,90500));print('After 90s '+await book());print(await page.locator('.spreadLine').allInnerTexts())
+const book=async()=>kit.bookLine(await kit.venueBook(user));const phone=await kit.here.open('phone'); const p=phone.page;await p.goto(new URL('/coin/BTC',page.url()).href);await p.locator('.spreadLine').first().waitFor({timeout:12000});print(await book());print(await phone.close('BTC',{send:false}));await phone.snap('spread-review-close');const hold=p.getByRole('button',{name:/Hold to close/i}).last();if(!await hold.isVisible()){print((await kit.pressable(p)).slice(-320));throw Error('Close not ready')};await hold.click({delay:1500,timeout:7500});await p.waitForTimeout(3900);print('Closed '+await book());print((await p.locator('body').innerText()).slice(-300));await new Promise(r=>setTimeout(r,90500));print('After 90s '+await book());print(await page.locator('.spreadLine').allInnerTexts())
