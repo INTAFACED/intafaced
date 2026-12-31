@@ -332,7 +332,7 @@ function useSlices(): readonly Slice[] {
     for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck)
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x.why) ?? ALL[p.where],
+        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where],
         amount: x.amount,
         is: 'held',
         ...(p.where === 'orders' ? { stays: true as const } : {}),

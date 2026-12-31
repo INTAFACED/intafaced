@@ -177,6 +177,18 @@ export function usePlan(m: Market, seat: Seat = '') {
     /** Where its untouched ends stand: worked out when it is asked for, and forgotten with it. */
     [band, bandTo] = useState<{ side: Side; from: Dec; to: Dec } | null>(null);
   const unit = pickedUnit ?? (preference.preferred === 'loss' && (laddered || when != null) ? 'quote' : preference.preferred);
+  const [schedule, scheduleTo] = useState<import('../../../plug').SpreadTerms | null>(was?.spread ?? null);
+  const canSpread =
+    !!p.spreads &&
+    p.mode === 'practice' &&
+    p.replayAt === undefined &&
+    m.kind === 'perp' &&
+    kind === 'market' &&
+    when === null &&
+    !reduce &&
+    unit !== 'risk' &&
+    unit !== 'loss';
+  const spread = canSpread ? schedule : null;
   const byLoss = unit === 'loss';
   const leaveLoss = () => {
     if (!byLoss) return;
@@ -346,9 +358,10 @@ export function usePlan(m: Market, seat: Seat = '') {
   const theirStop = pos?.side === side ? coverage(pos) : null;
   // Where the stop there is for a part, a new part gets one only from somebody who says so: here, or in the review, which offers it.
   const protect =
-    byLoss ||
-    (protected0 ??
-      (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all)));
+    !spread &&
+    (byLoss ||
+      (protected0 ??
+        (m.kind === 'perp' && !theirStop?.status.startsWith('Partial') && (p.replayAt === undefined || !pos || !!theirStop?.all))));
   const oldStop = theirStop?.status === 'After liquidation' ? null : (theirStop?.trigger ?? (theirStop?.all ? pos?.stop?.trigger : null));
   // It may lie before the price this order waits for, or between the orders of a ladder, where it would fire before all of them filled.
   const nextStop = stopFor(oldStop, side, (kind === 'limit' || when != null) && reference && valid(reference) ? reference : null);
@@ -379,7 +392,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   };
   const pullStop = useCallback((to: Dec) => pulls.current(to), []);
   const targets = useTargets({
-    offered: severalTargets && targetEnabled && m.kind === 'perp' && !ladder && when == null,
+    offered: !spread && severalTargets && targetEnabled && m.kind === 'perp' && !ladder && when == null,
     side,
     from: starts,
     step: (x) => m.priceStep(x),
@@ -393,7 +406,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     else targetTo(to);
   };
   const pullTarget = useCallback((to: Dec) => pullsTarget.current(to), []);
-  const targetValue = targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
+  const targetValue = !spread && targetEnabled ? (target ?? (pos?.side === side ? coverage(pos, 'target').trigger : null) ?? '') : '';
   // The position took its target with it: the ticket doesn't go on asking for one.
   const theirs = !!pos && pos.side === side && coverage(pos, 'target').full;
   const letGo = useEffectEvent(() => {
@@ -508,6 +521,7 @@ export function usePlan(m: Market, seat: Seat = '') {
       expires('');
       keepOpening(undefined);
       enableTarget(false);
+      scheduleTo(null);
       kinds(options.kind);
       ladders(false);
       fromTo(null);
@@ -592,7 +606,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     stop: trailAt ?? (protect ? stopValue : 'none'),
     ...(trail ? { trail } : {}),
     target: targetValue || 'none',
-    ...targets.draft,
+    ...(spread ? { spread, cover: 'no' as const } : targets.draft),
     ...(!byLoss && protected0 === false && m.kind === 'perp' ? { cover: 'no' } : {}),
   });
   const asks = (size: Size): Draft =>
@@ -629,9 +643,11 @@ export function usePlan(m: Market, seat: Seat = '') {
       lasts !== 'rests' ||
       protected0 !== null ||
       reduce ||
-      laddered;
+      laddered ||
+      !!spread;
   const typedNow: TicketDraft = {
     ...(opening && { opening }),
+    ...(spread ? { spread } : {}),
     side,
     sided,
     kind,
@@ -671,6 +687,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     keptTo(null);
     sideTo(pos?.side ?? 'long');
     sides(false);
+    scheduleTo(null);
     kinds(options.kind);
     sizeTo(null);
     unitTo(null);
@@ -758,6 +775,9 @@ export function usePlan(m: Market, seat: Seat = '') {
     sideChange,
     kind,
     kindTo,
+    canSpread,
+    spread,
+    scheduleTo,
     unit,
     unitTo,
     offerLoss: preference.enabled && !ladder && when == null,

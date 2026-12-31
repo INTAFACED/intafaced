@@ -1,3 +1,4 @@
+import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
@@ -462,6 +463,7 @@ function View({
         )}
         <More />
       </div>
+      <SpreadRows plug={plug} market={m.id} />
       <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />

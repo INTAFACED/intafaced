@@ -3,11 +3,12 @@ import { useEffect, useState, type JSX } from 'react';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import type { AssistantInbox } from '../../../plug/person.ts';
 import type { Connector, Invitation } from '../../../plug/rooms/ai.ts';
-import { commandOf } from '../../you/your-ai-connect.tsx';
 import { Copy } from '../../you/kept/copy.tsx';
 import { hour } from '../../columns/kit.tsx';
 import { Chips, useOne } from '../family.tsx';
 
+/** The line that starts the file that was saved. Any assistant with local tools can start it. */
+export const commandOf = (file: string): string => 'node "$HOME/Downloads/' + file + '"';
 /** What they paste to their assistant, which can set the file up for itself. Any that starts tools on this computer understands it. */
 export const askFor = (file: string): string =>
   `Add a local MCP server called ${file.replace(/\.mjs$/, '')} that runs over stdio. It starts with: ${commandOf(file)}. Then ask it for its connection words and show me all six.`;
