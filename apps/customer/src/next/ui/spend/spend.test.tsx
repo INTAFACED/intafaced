@@ -187,7 +187,13 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
     expect(draw(known({ ...NOW, today: '312.4', stopped: true }), known(TRADING), phone)).toMatch(
       /^You can spend now\$312\.40.*You stopped payments from your wallet, so only Spending pays\./,
     );
-    expect(draw(known(NOW), known(TRADING), phone)).not.toContain('limit');
+    // Catches: "Trading can add $1,021.00" under "$0.00", where bringing it over lets nobody spend more.
+    expect(draw(known({ ...NOW, today: '0' }), known(TRADING), phone)).not.toMatch(/Trading|Bring it over/);
+    const one = { ...NOW, parts: NOW.parts.filter(({ pocket }) => pocket === 'wallet') };
+    expect(draw(known({ ...one, today: '0' }), known(TRADING), phone)).toMatch(/is used up\. ?All of it is in your wallet/);
+    const free = draw(known(one), known(TRADING), phone);
+    expect(free).not.toContain('limit');
+    expect(free).toMatch(/\$1,516\.40 ?In your wallet.*Trading can add/);
   }
   // What could go an hour ago says nothing about now.
   const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
@@ -204,7 +210,7 @@ it('promises nothing while the account is frozen, and still says where the money
         seen();
         await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
         const text = host.textContent ?? '';
-        if (is === 'open') expect(text).toMatch(/^You can spend now\$100\.00.*Your limit for 24 hours .*Bring it over/);
+        if (is === 'open') expect(text).toMatch(/^You can spend now\$100\.00.*Your limit for 24 hours /);
         else
           expect(text).toMatch(
             /^You can spend\$0\.00Your account is frozen, so nothing goes out\. ?\$312\.40 in Spending(, )?\$1,204\.00 in your wallet$/,

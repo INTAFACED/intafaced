@@ -1,4 +1,6 @@
 /** Keeps the figures beside the timeline current and draws the account history when a header is mounted. */
+import { alsoNow } from '../../base/also.ts';
+import { noneOpen } from '../../base/also-said.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isWithout } from '../../base/fired.ts';
 import { toPixel } from '../../base/dec.ts';
@@ -156,7 +158,7 @@ export class Engine {
     };
     for (const range of ['3M', '1D'] as const) this.headOffs.push(this.plug.worth(range, 'everything').watch(redraw));
     // It answers after the trades do, and the words under the line rest on it.
-    if (this.plug.leaving) this.headOffs.push(this.plug.leaving.watch(() => this.go(true)));
+    for (const l of [this.plug.leaving, this.plug.also]) if (l) this.headOffs.push(l.watch(() => this.go(true)));
   }
   private detachHead(): void {
     for (const off of this.headOffs.splice(0)) off();
@@ -396,7 +398,7 @@ export class Engine {
     if (!trades.length && !all) return { words: '' };
     if (positionsRead !== 'known')
       return { words: positionsRead === 'loading' ? 'Reading your trades…' : 'Your trades can’t be read right now.' };
-    if (!trades.length) return { words: 'No trade is open.' };
+    if (!trades.length) return { words: noneOpen(alsoNow(this.plug.also?.read()), 'No trade is open.', 'No trade of your own is open.') };
     const guard = trades.some((q) => q.side === 'short') ? 'auto-close' : 'auto-sell',
       unread = { words: `Your ${guard}s can’t be read right now.` },
       l = this.plug.leaving?.read();

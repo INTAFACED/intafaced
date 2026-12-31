@@ -38,7 +38,8 @@ export interface FromSaid {
   /** The one stop that would let more come, and its review. */
   readonly free: { readonly words: string; readonly page: Page } | null;
 }
-function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: SpendNow): readonly string[] {
+/** `isKept`: a sentence of the limit stands before it, and then the one place is told in a sentence too, as Pay does. */
+function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: SpendNow, isKept: boolean): readonly string[] {
   const there = parts.filter(({ amount }) => amount !== null && cmp(amount, '0') > 0),
     unread = parts.flatMap(({ pocket, amount }) => (amount === null ? [`${IN[pocket][1]} can’t be read right now`] : []));
   const only = there.length === 1 && !unread.length ? there[0]! : null;
@@ -49,7 +50,7 @@ function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere }: Spen
   if (elsewhere) aside.push(`${cash(elsewhere)} in your wallet is another coin or on another network, so it can’t pay by name`);
   if (noFee) aside.push(`${cash(noFee)} in your wallet waits for the network’s fee`);
   const soon = cmp(stillComing, '0') > 0 ? [`${cash(stillComing)} is on its way`] : [];
-  if (only) return [IN[only.pocket][0].replace(/^i/, 'I'), ...aside, ...soon];
+  if (only) return [isKept ? `All of it is ${IN[only.pocket][0]}` : IN[only.pocket][0].replace(/^i/, 'I'), ...aside, ...soon];
   return [...there.map(({ pocket, amount }) => `${cash(amount)} ${IN[pocket][0]}`), ...unread, ...aside, ...soon];
 }
 const LABEL = 'You can spend';
@@ -64,7 +65,7 @@ function nowSaid(now: Known<SpendNow | null>, day: PayNow['today'] | undefined):
     label: late ? hadWords(now.at, 'You could spend') : limit ? `${LABEL} now` : LABEL,
     figure: cash((limit === null ? undefined : now.value.today) ?? now.value.now),
     limit,
-    parts: partsOf(now.value),
+    parts: partsOf(now.value, limit !== null),
   };
 }
 /** Null: whoever looks has no account of their own here, and the room stays as it is for them. */
@@ -82,8 +83,8 @@ export function useSpend(): Said | null {
   if (!plug.spend || !now) return null;
   // Nothing goes out and nothing comes over from trading. Where the money is stays said.
   if (frozen) return { ...now, label: LABEL, figure: cash('0'), limit: 'Your account is frozen, so nothing goes out.', trading: null };
-  // Whoever has nothing in trading hears nothing about it.
-  if (!lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
+  // Whoever has nothing in trading hears nothing about it. While the limit or a stop keeps some here, more from there lets nobody spend more.
+  if (now.limit !== null || !lies || cmp(lies.value, '0') <= 0) return { ...now, trading: null };
   const parts = now.parts.length ? now.parts : now.figure === cash('0') ? ['Nothing to pay with outside trading yet'] : now.parts;
   if (told.is === 'loading') return { ...now, parts, trading: { words: 'Reading what trading can add…', bring: null, free: null } };
   if (!from) return { ...now, parts, trading: null };

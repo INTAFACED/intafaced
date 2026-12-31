@@ -174,6 +174,8 @@ class Story {
   private isUp = true;
   /** Nothing at the exchange answers, and nothing gets there. */
   private isAway = false;
+  /** What they laid with their own hand beside what trades by itself, until it is gone again. */
+  private hands: { readonly place: string; readonly key: string }[] = [];
   /** Who had a permission before the last change, for an answer from a moment ago. */
   private readonly agentsBefore = new Map<string, { readonly value: readonly UserVenueAgent[]; readonly at: number }>();
   private isStale = false;
@@ -965,6 +967,10 @@ class Story {
     () => this.losesItsDay(),
     () => this.moneyIsLate(),
     () => this.freezesWhileItTrades(),
+    () => this.freezesWhileItCloses(),
+    () => this.withoutTrouble(() => this.freezesWhileItCloses()),
+    () => this.handWhileItStarts(),
+    () => this.withoutTrouble(() => this.handWhileItStarts()),
     () => this.startComesBack(),
     () => this.stopsAtOnce(),
     () => this.oneMoreOnTwoDevices(),
@@ -1519,6 +1525,100 @@ class Story {
     await this.tick();
   }
 
+  /** It was told to close and hasn't yet when they freeze their account, also in the middle of a look. From then on only they can close it, and they can. */
+  private async freezesWhileItCloses() {
+    const run = await this.holder();
+    if (!run || this.isFrozen) return;
+    const { runId } = run.asked;
+    const { place } = (await this.judge.stored()).find((one) => one.run_id === runId)!;
+    await this.stop(run, 'close');
+    if (this.r.is(0.5)) await this.freezes();
+    else
+      await this.meanwhileHeld(
+        (on) => this.looksIn(on),
+        () => this.freezes(),
+      );
+    await this.tick(this.r.whole(1, 2));
+    if (await this.holds(run)) this.count('frozen while it still closes');
+    for (let tries = 2; tries > 0 && (await this.holds(run)); tries -= 1) {
+      const { caller } = this;
+      const mayWait = await this.judge.isCloseOnItsWay(place);
+      const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
+      if (!('no' in answer) && answer.is.sign) await this.sendsHome({ runId, sign: answer.is.sign });
+      else if ('no' in answer && !this.isShaky && !mayWait && (await this.holds(run)))
+        this.must(false, `the account is frozen, and they can't close what ${short(runId)} holds: ${answer.no}`);
+      await this.pass(20 * SECOND);
+    }
+    if (this.isFrozen) await this.freezes();
+  }
+
+  /** They trade by hand on an account beside their own in the moment in which a start takes it. One of the two has it, never both. */
+  private async handWhileItStarts() {
+    const { r } = this;
+    const rest = async (place: string) => (await this.exchange.openOrders(this.judge.at(place))).value.filter(({ trigger }) => !trigger);
+    const empty = async (place: string) =>
+      (await this.judge.holders(place)).length + (await this.judge.open(place)).length + (await rest(place)).length === 0 &&
+      compare(await this.judge.equity(place), ZERO) > 0;
+    let place: string | undefined;
+    for (const one of await this.judge.places()) if (await empty(one)) place = one;
+    if (place === undefined) return this.count('by hand while it starts: no account');
+    // One can have begun there without a word to its person, because their account was frozen in that moment. It traded nothing until now.
+    for (const one of await this.judge.stored()) {
+      const run = this.runs.find(({ asked, began }) => asked.runId === one.run_id && !began);
+      if (!run || one.started_at === null || one.place !== place) continue;
+      run.began = { made: await this.judge.made(place), at: one.started_at.getTime() };
+      this.judge.began.set(one.run_id, run.began);
+    }
+    const rests = r.is(0.5);
+    const far = String(Math.round(this.mark * 0.9));
+    const order = this.w.byHand('buy', '0.002', rests ? { type: 'limit', timeInForce: 'GTC', price: a(far) } : {});
+    this.judge.handLays(order.clientOrderKey);
+    this.hands.push({ place, key: order.clientOrderKey });
+    const hand = () => {
+      const { on } = this;
+      return this.asks(`by hand on ${place.slice(0, 6)}: ${rests ? 'an order that rests' : 'buys'}`, () => this.w.press(order, place, on));
+    };
+    const starts = () => this.startWhole(ROOMY);
+    const [does, others] = r.is(0.5) ? [hand, starts] : [starts, hand];
+    if (await this.meanwhileHeld(does, others, { most: 16, admits: 0.5 })) this.count('by hand while it starts');
+    this.judge.theirHand(place);
+    await this.handsOff();
+  }
+  /**
+   * What they laid there goes again, with their own wallet at the exchange itself, so that the account can serve the next one. Our service has no part in
+   * it: whether it lets them do that is what other scenes are about. An idea that trades never has any of it beside its own.
+   */
+  private async handsOff() {
+    if (this.hands.length === 0) return;
+    const { isAway } = this;
+    this.isAway = false;
+    await this.withoutTrouble(async () => {
+      for (const { place, key } of this.hands) {
+        const resting = (await this.exchange.openOrders(this.judge.at(place))).value.some((one) =>
+          this.judge.isByHand(one.venueClientOrderId),
+        );
+        const [open] = await this.judge.open(place);
+        const held = open ? await this.judge.heldByHand(place) : ZERO;
+        const trades = (await this.judge.stored()).filter((one) => one.place === place && one.state === 'running');
+        const isBeside = trades.length > 0 && (resting || compare(held, ZERO) !== 0);
+        this.must(!isBeside, `${trades.map((one) => short(one.run_id)).join()} trades beside what they laid there by hand`);
+        if (resting) {
+          this.count('by hand while it starts: it rests');
+          await this.w.atTheExchange({ kind: 'cancel_order', symbol: 'BTC-PERP', clientOrderKey: key }, place);
+        }
+        if (compare(held, ZERO) <= 0) continue;
+        this.count('by hand while it starts: it has it');
+        const sells = this.w.byHand('sell', formatAmount(held), { reduceOnly: true });
+        this.judge.handLays(sells.clientOrderKey);
+        await this.w.atTheExchange(sells, place);
+        this.judge.theirHand(place);
+      }
+    });
+    this.isAway = isAway;
+    // One that the exchange has not answered yet can still arrive.
+    this.hands = this.hands.filter(({ key }) => this.late.some(({ prepared }) => keyOf(prepared) === key));
+  }
+
   /** The price jumps over its stop, so one trade loses more than it may on a day. Then the price comes back, and it is told to open. */
   private async losesItsDay() {
     const { r } = this;
@@ -1734,6 +1834,7 @@ class Story {
   // The judge
 
   private async judged() {
+    await this.handsOff();
     const places = await this.judge.places();
     await this.judge.stands();
     await this.moneyIsWhole(places);

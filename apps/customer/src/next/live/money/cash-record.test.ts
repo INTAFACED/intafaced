@@ -153,6 +153,27 @@ it('requires a confirmed empty Spending day even if the other balances add up wi
   expect(cashRecord(day, emptySpending, untouched, [], 'Base')).toMatchObject({ statement: { openingCash: '0', closingCash: '0' } });
 });
 
+it('counts wallet and savings alone only when the bank confirms there is no account and Activity agrees', () => {
+  const absent = { held: false, noAccount: true } as const;
+  const wallet = { ...chain, opens: { ...chain.opens, wallet: '100', worth: '396.66' } };
+  const sale = [move('guide', '5', 'Field guide')];
+  expect(cashRecord(day, absent, wallet, sale, 'Base')).toMatchObject({
+    statement: {
+      openingCash: '496.66',
+      closingCash: '501.69',
+      spendingCash: '0',
+      walletCash: '105',
+      savingsCash: '396.69',
+      changes: [{ amount: '5' }, { words: 'Savings earned', amount: '0.03' }],
+    },
+  });
+  for (const missing of [null, { held: false } as const])
+    expect(cashRecord(day, missing, wallet, sale, 'Base')).toEqual({ why: 'Spending history is unavailable.' });
+  expect(cashRecord(day, absent, wallet, [rows[0]!, ...sale], 'Base')).toEqual({ why: 'Waiting for Spending and Activity to agree.' });
+  expect(cashRecord(day, absent, null, sale, 'Base')).toHaveProperty('why');
+  expect(cashRecord(day, absent, wallet, [], 'Base')).toHaveProperty('why');
+});
+
 it('counts a late withdrawal when the wallet receives it even across midnight', () => {
   const start = Date.parse(day + 'T00:00:00Z');
   const request: Movement = {

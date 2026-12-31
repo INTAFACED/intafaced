@@ -1,6 +1,6 @@
 /** The limit for 24 hours, where it lets less go than somebody has. The figure is then what can go now, and this stands under it. */
 import { cmp, isZero, sub } from './dec.ts';
-import { moment } from './moment.ts';
+import { fromWhen, untilWhen } from './from-when.ts';
 import { STOPPED } from './stopped.ts';
 import type { Dec, Time } from '../plug.ts';
 import type { PayNow } from '../plug/pay.ts';
@@ -16,11 +16,11 @@ export interface Limited {
 /** `shown`: an amount as the screen writes it. */
 export function limitSays({ all, now, more }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
   const isUsed = isZero(now),
-    from = more && moment(more.from, at),
+    from = more && fromWhen(more.from, at),
     begins = `${shown(all)} is there in all. Your limit for 24 hours ${isUsed ? 'is used up' : 'keeps the rest'}`;
   if (more === null) return `${begins}${isUsed ? '' : ' for now'}.`;
-  if (cmp(more.amount, sub(all, now)) < 0) return `${begins}. ${shown(more.amount)}${isUsed ? '' : ' more'} can go from ${from}.`;
-  return isUsed ? `${begins}. All of it can go from ${from}.` : `${begins} until ${from}.`;
+  if (cmp(more.amount, sub(all, now)) < 0) return `${begins}. ${shown(more.amount)}${isUsed ? '' : ' more'} can go ${from}.`;
+  return isUsed ? `${begins}. All of it can go ${from}.` : `${begins} ${untilWhen(more.from, at)}.`;
 }
 /**
  * What keeps some of it here now, in the same words on Money and in Pay: that they stopped payments, or their limit. Null: nothing does.

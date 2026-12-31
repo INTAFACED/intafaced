@@ -59,6 +59,8 @@ export function billGoes(b: BillLike, now = Date.now(), frozen = false): BillGoe
     case 'review':
       return { is: 'going' };
     case 'cancelling':
+      // A cancellation request can cross a payment already on its way to the bank.
+      if (wait?.reason === 'bank') return { is: 'going' };
       return { is: 'ending', held: frozen || ('dueAt' in b && !!b.releaseFrozen) };
     case 'draft':
     case 'waiting':
