@@ -103,4 +103,10 @@ it('asks for a new yes for the same amount and recipient within one minute', () 
   expect(recentPayment([{ ...one, stage: 'returned' }], one, 60001)).toBeUndefined();
   const second = { ...one, id: 'second', repeatedFrom: one.id };
   expect(recentPayment([one, second], one, 60001)).toBe(second);
+  const later = { ...second, dueMs: '120000' };
+  expect(recentPayment([later, one], one, 0)).toBe(later);
+  expect(recentPayment([later, one], one, 180000)).toBe(later);
+  const cancelled = { ...later, stage: 'cancelled' as const };
+  const third = { ...one, id: 'third', dueMs: '0', repeatedFrom: later.id };
+  expect(recentPayment([third, cancelled, one], one, 60000)).toBe(one);
 });

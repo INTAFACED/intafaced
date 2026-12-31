@@ -51,7 +51,8 @@ export interface Held {
 /**
  * What a part of the app asks about promises. The service answers it, and `memory.ts` does in tests, by the same laws (`laws.ts`).
  *
- * A promise stands for a signature that exists, so nobody can let it go: it ends when the network says so. Store the signature first, as one that has no yes
+ * A promise stands for a signature that exists, so it ends when the network says so. Only a savings run can be let go, because nobody but our own runner can
+ * hand it in. Store the signature first, as one that has no yes
  * yet, then `take`, and send it only after the yes.
  */
 export interface MoneyDoor {
@@ -67,6 +68,11 @@ export interface MoneyDoor {
   carry(what: Carry): Promise<readonly Held[]>;
   /** Null: there is no such promise of theirs in this part of the app. */
   read(whose: Whose & { readonly key: string }): Promise<MoneyPromise | null>;
+  /**
+   * For savings alone, and only for a run that nobody had yet: not written down as sent, and with nobody left who could send it. Its money is free from the
+   * answer on. Where its number is taken already, it stays as it is. Go by what the answer says of it.
+   */
+  letGo(whose: Whose & { readonly key: string }): Promise<MoneyPromise | null>;
   purse(whose: Whose): Promise<Purse>;
 }
 

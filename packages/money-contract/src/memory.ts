@@ -185,8 +185,8 @@ export class MemoryMoney {
     return row && this.look(row);
   };
   private readonly all = (): Kept[] => [...this.rows.values()].map((row) => this.look(row));
-  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact' | 'signed'>): void {
-    this.rows.set(`${room} ${row.terms.key}`, { ...row, room, signed: [toUnits(row.terms.amount)], end: null, fact: null });
+  private write(room: Room, row: Omit<Kept, 'room' | 'end' | 'fact' | 'letGo' | 'signed'>): void {
+    this.rows.set(`${room} ${row.terms.key}`, { ...row, room, signed: [toUnits(row.terms.amount)], end: null, letGo: false, fact: null });
   }
   private add(room: Room, terms: Terms): void {
     const [row, units] = [this.rows.get(`${room} ${terms.key}`), toUnits(terms.amount)];
@@ -359,6 +359,16 @@ export class MemoryMoney {
       read: async ({ key, ...whose }): Promise<MoneyPromise | null> => {
         const one = this.at(room, key);
         return this.answered(one && one.userId === whose.userId && one.wallet === whose.wallet ? promiseOf(one, this.time) : null);
+      },
+      letGo: async ({ key, ...whose }): Promise<MoneyPromise | null> => {
+        if (room !== 'save') throw new Error('money.service_only');
+        if (!this.sees) throw new MoneyUnanswered('the network can’t be seen');
+        const row = this.rows.get(`${room} ${key}`);
+        if (row === undefined || row.userId !== whose.userId || row.wallet !== whose.wallet) return this.answered(null);
+        if (row.end === null && !this.used.has(`${row.wallet} ${row.terms.nonce}`))
+          this.rows.set(`${room} ${key}`, { ...row, letGo: true });
+        const one = this.at(room, key);
+        return this.answered(one ? promiseOf(one, this.time) : null);
       },
       purse: async ({ userId, wallet }): Promise<Purse> => {
         if (!this.isTheirs({ userId, wallet })) throw new Error('money.other_owner');

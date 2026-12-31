@@ -113,7 +113,16 @@
     color: var(--w2);
   }
   & summary {
+    width: fit-content;
+    margin-inline: auto;
     cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &:hover {
+      color: var(--w1);
+    }
   }
   & details p {
     margin-top: 6px;
