@@ -1,3 +1,4 @@
-await page.keyboard.press('Escape');
-try{ const r=await t.long('ETH',100,{stop:1560,send:false}); print('review',r);}catch(e){print('E '+e.message.slice(0,700))}
-await t.snap('long-review');
+await page.keyboard.press('Escape');await page.keyboard.press('Escape');
+print(await t.long('ETH',100,{stop:1560}));
+const b=await kit.venueBook(user); print(JSON.stringify(b,(k,v)=>typeof v==='bigint'?String(v):v).slice(0,1800));
+const p = await home('phone'); await p.ask('if sol rises above 63, buy $100 stop 2%'); await p.page.waitForTimeout(1500); await p.snap('phone-wait'); print((await p.page.locator('body').innerText()).slice(0,700));
