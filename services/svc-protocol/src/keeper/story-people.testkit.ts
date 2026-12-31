@@ -41,6 +41,7 @@ export interface Shown {
   readonly waiting: readonly { id: string; deed: { what: string }; from: number; until: number }[];
   readonly happened: readonly { what: string; at: number; tx: string }[];
   readonly whole: boolean;
+  readonly unwarned?: true;
 }
 export interface Request {
   readonly chainId: number;
@@ -160,6 +161,8 @@ export class Person {
   tabs: Tab[] = [];
   /** The wallet in their browser: it sends, it only signs, or it isn't open. */
   readonly has = box<'sends' | 'only signs' | 'closed'>('sends');
+  /** For now our service doesn't take that they want to be warned. */
+  unheard = false;
   constructor(
     readonly name: string,
     at: number,
@@ -361,6 +364,8 @@ export class Tab {
       const { signed } = signedIn.parse(JSON.parse(body));
       if (isHex(signed)) doing.getStore()?.press?.hashes.add(keccak256(signed));
     }
+    if (this.person.unheard && url.includes('protectedAccount.follow') && !url.includes('followed'))
+      throw new TypeError('our service is away');
     const luck = net.luck();
     if (luck < 0.03) throw new TypeError('the question was lost');
     const context: Context = { principal: principalOf(this.person.user), service: null, region: 'DE', requestId: 'story' };

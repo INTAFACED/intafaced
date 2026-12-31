@@ -15,7 +15,7 @@ import { Refusal } from '../refusal.js';
 import { readPine } from './pine.js';
 import { CoinNames } from './coins.js';
 import { STOP } from './fixes.js';
-import { offersFor, type Lacks, type Tried } from './offers.js';
+import { offersFor, type Held, type Lacks, type Tried } from './offers.js';
 import { Asked, Doubt, Unclear } from './talk/phrases.js';
 import { asTheyWrote } from './quote.js';
 import { startIn } from './start-money.js';
@@ -138,25 +138,32 @@ function heard(
     if (error instanceof Unclear) {
       const [first = ''] = error.words.split('|');
       const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
-      return { why: error.message, words, doubts: error instanceof Doubt, asks: error instanceof Asked };
+      return { why: error.message, words, doubts: error instanceof Doubt, asks: error instanceof Asked || error.guess !== null };
     }
     throw error;
   }
 }
-/** Whether what the first reader made of the words holds against them, seen from the outside. */
-function isSound(text: string, { rules, settings, notes }: FromWords, names: CoinNames): boolean {
-  if (rules === null || text.length > MOST_TALK) return true;
+/** What the first reader made of the words, seen from the outside: each guess in it, and whether it holds against them beside those. */
+function heldTo(text: string, { rules, settings, notes }: FromWords, names: CoinNames): Held {
+  const guesses: Unclear[] = [];
+  if (rules === null || text.length > MOST_TALK) return { guesses, holds: true };
   const s = `${withCoins(plainText(text, names), names, [])} `;
-  if (rules.enterShort !== undefined && rules.enterLong !== undefined && !/\bshort/.test(s)) return false;
+  if (rules.enterShort !== undefined && rules.enterLong !== undefined && !/\bshort/.test(s)) return { guesses, holds: false };
   if (/\bdaily (?:candle|chart|coin|btc|eth|bitcoin|\uE000)|(?:\uE000|coin_)\w+ daily\b/.test(s) && settings.interval !== '1d')
-    return false;
+    return { guesses, holds: false };
   try {
-    heldAgainst(s, { rules, settings, notes: notes.map((n) => `${n.text} ${n.why}`), lacksFurthest: false });
+    heldAgainst(s, { rules, settings, notes: notes.map((n) => `${n.text} ${n.why}`), lacksFurthest: false }, (guess) =>
+      guesses.push(guess),
+    );
   } catch (error) {
-    if (error instanceof Unclear) return false;
+    if (error instanceof Unclear) return { guesses, holds: false };
     throw error;
   }
-  return true;
+  return { guesses, holds: true };
+}
+function isSound(text: string, read: FromWords, names: CoinNames): boolean {
+  const { guesses, holds } = heldTo(text, read, names);
+  return holds && guesses.length === 0;
 }
 /** Whether both readers understood the same: the same rules, and the same settings where one of them stands in the words. */
 const isSame = (said: Said, read: FromWords, form: Settings): boolean => {
@@ -300,7 +307,14 @@ function offersNear(request: DraftRequest, listed: readonly string[]): ReturnTyp
     const lacks = (['entry', 'coin', 'stop'] as const).filter((what) => isMissing[what]);
     if (lacks.length > 0) return { lacks };
     try {
-      return { draft: fromRead(got, { form, isByDay }) };
+      return {
+        draft: fromRead(got, { form, isByDay }),
+        // What refuses their words refuses an offer made of them too, unless it can say what it took them for.
+        heldTo: (text) => {
+          const [held, talk] = [heldTo(text, got, names), heard(text, form, listed)];
+          return talk !== null && 'why' in talk && talk.doubts ? { ...held, holds: false } : held;
+        },
+      };
     } catch (error) {
       if (error instanceof Refusal) return null;
       throw error;
@@ -385,6 +399,7 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     if (
       talk !== null &&
       'why' in talk &&
+      // Read to the end, with only one thing in it that can be meant in two ways: that question is nearer than where the other one stopped.
       (talk.asks ||
         (talk.doubts && got.problems.length === 0) ||
         (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))

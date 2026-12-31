@@ -1,20 +1,13 @@
 /** The same contract while its file is still on the way. Whoever watches whether it is here fetches it; nobody who isn't signed in does. */
 import type { Pay, PayCame } from '../../plug/pay';
 import type { Known, Live, Refused } from '../../plug';
-import type { Later } from '../later';
+import { asks, UNSENT, type Later } from '../later';
 import { cameLink, forgetLink, letLinkGo } from './link';
 import { derive, type Store } from '../store';
 
-const LOST: Refused = {
-  refused: 'next.not_loaded',
-  words: 'A part of the app didn’t load, so nothing was sent. Reload the page and try again.',
-};
 /** `may`: somebody is signed in, and the front door says that the service runs. */
 export function payLater(pay: Later<Pay>, may: Store<boolean>): Pay {
-  const work = async <T>(go: (now: Pay) => Promise<T>): Promise<T | Refused> => {
-    const now = pay.here() ?? (await pay.get().catch(() => null));
-    return now ? go(now) : LOST;
-  };
+  const work = asks<Pay, Refused>(pay, UNSENT);
   const outcome = async (go: (now: Pay) => ReturnType<Pay['ask']>): ReturnType<Pay['ask']> => {
     const o = await work(go);
     return 'refused' in o ? { result: 'refused', code: o.refused, words: o.words } : o;
