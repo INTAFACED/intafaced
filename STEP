@@ -1,7 +1,7 @@
 t = await home('phone'); const p = t.page;
-const btn = p.getByRole('button', { name: /^0x111111…111111/ });
-if (await btn.count() === 0) { await t.go('/money'); await p.getByRole('button', { name: 'To an address', exact: true }).click(); await p.waitForTimeout(1500); }
-await btn.first().click();
+await p.getByRole('textbox', { name: 'Amount', exact: true }).fill('5');
 await p.waitForTimeout(2000);
-await t.snap('phone-amount');
+await p.getByRole('button', { name: /^Review/ }).click();
+await p.waitForTimeout(5000);
+await t.snap('phone-review');
 return (await kit.pressable(p)).slice(0, 900);
