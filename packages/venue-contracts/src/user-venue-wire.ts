@@ -148,6 +148,8 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'apartResult',
   'fundingApart',
   'heldPaid',
+  // what one trade may need behind it
+  'upTo',
 ]);
 
 const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -209,6 +211,7 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'start',
   'made',
   'fundingApart',
+  'upTo',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([

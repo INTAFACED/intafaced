@@ -14,6 +14,13 @@ function customer(name: string) {
   return { ...who, account: { ...who.account, venueId } };
 }
 
+/** As the service reads it: over the wire, where a field that can't be empty breaks the whole answer. */
+const overWire = <T>(answer: T): T => {
+  const read = decodeVenueWire(JSON.parse(JSON.stringify(encodeVenueWire(answer)))) as T;
+  expect(read).toEqual(answer);
+  return read;
+};
+
 it('rechecks a signed withdrawal on the same state as the debit and lets it through after the position closes', async () => {
   const w = world({ start: '2000', venueId });
   const who = customer('money-out');
@@ -43,6 +50,8 @@ it('rechecks a signed withdrawal on the same state as the debit and lets it thro
   expect(denied?.allowed).toBe(false);
   expect(denied?.most).toBeLessThan(amount);
   expect((await w.venue.accountSummary(who.account)).value.withdrawable).toBe(denied?.most);
+  // Its auto-sell comes after the forced close, so nothing may leave and no amount says how much it needs.
+  expect(overWire((await w.venue.accountSummary(who.account)).value).heldBack).toMatchObject([{ what: 'trade', symbol: BTC, upTo: null }]);
   expect(await w.venue.submit(ready.prepared, ready.signature)).toMatchObject({
     definite: true,
     accepted: false,
@@ -167,17 +176,17 @@ it('quotes a protected trade down to a payable amount and stops quoting when its
   expect((await w.venue.practiceWithdrawal(who.account, limit)).value?.allowed).toBe(true);
   w.book('BTC', { bid: '100000', ask: '100010', size: '0.001' });
   expect(await quote()).toBeUndefined();
-  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toMatchObject({ allowed: false, most: null });
+  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toMatchObject({ allowed: false });
   w.live('BTC', { bid: '100000', ask: '100010' });
   expect(await quote()).toBe(limit);
   w.now += 61_000;
   expect(await quote()).toBeUndefined();
-  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toMatchObject({
-    allowed: false,
-    most: null,
-    why: 'The BTC price is old.',
-  });
-  expect((await w.venue.accountSummary(who.account)).value.heldBack).toMatchObject([{ what: 'unread', words: 'The BTC price is old.' }]);
+  const old = overWire((await w.venue.practiceWithdrawal(who.account, limit)).value);
+  expect(old).toMatchObject({ allowed: false, why: 'The BTC price is old.' });
+  expect(old).not.toHaveProperty('most');
+  expect(overWire((await w.venue.accountSummary(who.account)).value).heldBack).toMatchObject([
+    { what: 'unread', words: 'The BTC price is old.' },
+  ]);
   w.live('BTC', { bid: '100000', ask: '100010' });
   const take = (amount: bigint) =>
     send(w, who, {
@@ -318,7 +327,7 @@ it('lets all the free money leave beside a small trade and a waiting order, and 
   const ok = { accepted: true, definite: true };
   w.live('BTC', { bid: '50902', ask: '50902' });
   w.live('HYPE', { bid: '60', ask: '60' });
-  const summary = async () => (await w.venue.accountSummary(who.account)).value;
+  const summary = async () => overWire((await w.venue.accountSummary(who.account)).value);
   expect(await send(w, who, { kind: 'update_leverage', symbol: BTC, leverageBps: 10000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, { kind: 'update_leverage', symbol: 'HYPE-PERP', leverageBps: 10000, marginMode: 'cross' })).toMatchObject(ok);
   expect(await send(w, who, market('buy', { amount: '0.01172', price: '50902' }))).toMatchObject(ok);
@@ -344,9 +353,7 @@ it('lets all the free money leave beside a small trade and a waiting order, and 
   ]);
   const most = bare.withdrawable ?? a('0');
   expect(most).toBeLessThan(bare.free);
-  expect(most + (bare.heldBack ?? []).reduce((all, { amount }) => all + (amount ?? a('0')), a('0'))).toBeGreaterThan(
-    bare.equity - a('0.05'),
-  );
+  expect(most + (bare.heldBack ?? []).reduce((all, { upTo }) => all + (upTo ?? a('0')), a('0'))).toBeGreaterThan(bare.equity - a('0.05'));
   const take = (amount: bigint) =>
     send(w, who, {
       kind: 'withdraw',

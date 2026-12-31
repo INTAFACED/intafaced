@@ -653,7 +653,7 @@ export const venueAccountSummarySchema = z.object({
         what: z.enum(['trade', 'order', 'unread']),
         symbol: z.string().nullable(),
         /** The most it may need. Null: it holds back everything, or nobody can tell. */
-        amount: decimalSchema.nullable(),
+        upTo: decimalSchema.nullable(),
         words: z.string(),
       }),
     )

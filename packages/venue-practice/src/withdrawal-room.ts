@@ -80,16 +80,16 @@ const NAMES: Readonly<Record<string, UserVenueHeldBack['what']>> = {
 /** What keeps the rest back, each part apart, the largest first. */
 function heldBackBy({ kept, reason }: Pick<Leaves, 'kept' | 'reason'>): UserVenueHeldBack[] {
   const said = (words: string): string => words.replaceAll('-PERP', '');
-  if (kept.length > 0) return kept.map(({ what, market, amount, words }) => ({ what, symbol: market, amount, words: said(words) }));
-  return reason === null ? [] : [{ what: NAMES[reason.what] ?? 'trade', symbol: reason.market, amount: null, words: said(reason.words) }];
+  if (kept.length > 0) return kept.map(({ what, market, amount, words }) => ({ what, symbol: market, upTo: amount, words: said(words) }));
+  return reason === null ? [] : [{ what: NAMES[reason.what] ?? 'trade', symbol: reason.market, upTo: null, words: said(reason.words) }];
 }
 /** For whoever says it in one line. Null: nothing is known to say. */
 const wordsOf = (by: readonly UserVenueHeldBack[]): string | null => by.map(({ words }) => words).join(' ') || null;
 
 export interface Room {
   readonly allowed: boolean;
-  /** Null: nobody can tell. */
-  readonly most?: Amount | null;
+  /** Not there: nobody can tell, or all of it may. */
+  readonly most?: Amount;
   readonly why?: string | null;
   readonly by?: readonly UserVenueHeldBack[];
 }
@@ -143,6 +143,6 @@ export function withdrawalRoom(read: Reading, { out, fee: costs }: { readonly ou
   if (mayLeave(sight, way, out)) return { allowed: true };
   const answer = leaves(sight, way);
   const by = heldBackBy(answer);
-  // Null: nobody can tell how much, and `why` says what couldn't be read.
-  return { allowed: false, most: answer.amount, why: wordsOf(by), by };
+  // Without `most` nobody can tell how much, and `why` says what couldn't be read.
+  return { allowed: false, ...(answer.amount === null ? {} : { most: answer.amount }), why: wordsOf(by), by };
 }
