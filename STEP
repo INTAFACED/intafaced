@@ -1,3 +1,4 @@
-await page.getByRole('button',{name:/^\$5 once/}).click(); await t.draws(60);
-print((await kit.pressable(page)).toString().slice(0,1000));
-await t.snap('offer5');
+await page.getByRole('button',{name:'Make the link'}).click(); await t.draws(100); await page.waitForTimeout(8000);
+await t.snap('link-made');
+print((await kit.pressable(page)).toString().slice(0,1500));
+print((await page.locator('body').innerText()).replace(/\n/g,' ').replace(/https?:\/\/\S{20,}/g,'[link]').slice(0,1200));
