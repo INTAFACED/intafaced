@@ -715,7 +715,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. What is too small waits until it is large enough.',
+            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
         },
         {
           what: 'share',
@@ -1497,7 +1497,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
           what: 'smallest_order',
           value: '10',
           words:
-            'The exchange takes no order below $10, unless it closes the whole position. What is too small waits until it is large enough.',
+            'The exchange takes no order below $10, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.',
         },
         {
           what: 'share',
