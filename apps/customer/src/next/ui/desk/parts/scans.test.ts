@@ -334,7 +334,7 @@ test('reopening a scan ranks every match but only previews and opens the first t
     quote: () => live(quote()),
     candles,
   });
-  const panels = ['a', 'b', 'c', 'd'];
+  const panels = ['chart4', 'chart5', 'chart6', 'chart7'];
   const saved = scansOf(
     JSON.parse(JSON.stringify([{ id: 'top', name: 'Leaders', set: BTC_LEADERS, charts: panels.map(() => ({ step: '1h', studies: [] })) }])),
   )[0]!;
@@ -345,12 +345,13 @@ test('reopening a scan ranks every match but only previews and opens the first t
     missed: ['BTC-PERP', 'FLAT-PERP'],
     unknown: 1,
   });
-  const store = new Store(kinds, null, undefined, () => ids, undefined, 'scan', { w: 5120, h: 1300 });
-  vi.spyOn(store, 'beside').mockReturnValue(panels);
+  const store = new Store(kinds, null, undefined, () => ids, undefined, 'pro', { w: 5120, h: 1300 });
+  expect(store.beside().slice(0, 4)).toEqual(panels);
   const research = vi.spyOn(store, 'research').mockImplementation(() => {}),
     tell = vi.spyOn(store, 'tell');
   const place = scanCharts(plug, store, saved, 'Leaders');
   expect(place.now?.()).toContain('First 3 independent charts');
+  expect(place.now?.()).toMatch(/Chart 4 → D .*Chart 5 → C .*Chart 6 → B /);
   expect(place.now?.()).toContain('1 unknown');
   place.go();
   expect(research).toHaveBeenCalledExactlyOnceWith(

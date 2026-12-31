@@ -545,6 +545,7 @@ it('re-runs a named scan into independent charts with the saved times and studie
   expect(said()).toContain('Morning Breakouts charts [scan]');
   await asks('scan Morning Breakouts charts');
   expect(rows()[0]?.textContent).toContain('ETH 45m EMA 21');
+  expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH .*Chart 3 → SOL /);
   await enter();
   const check = (markets: string[]) => {
     const now = store.read();
