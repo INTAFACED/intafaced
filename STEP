@@ -1,11 +1,22 @@
-const pick = async () => { const s = await page.locator('body').innerText(); return JSON.stringify({ all: s.match(/Everything you have\s*\$[\d,]+\s*\.\s*\d\d|Everything you have\s*\$[\d,.]+/)?.[0], month: s.match(/It began with[\s\S]{0,200}?You have now\s*\$[\d,.]+/)?.[0] }); };
-const out = {};
-t = await home('phone'); await t.go('/money'); await page.waitForTimeout(8000); await t.snap('phone40'); out.phone40 = await pick();
-const w = await import(process.cwd() + '/tooling/life/world.mjs');
-const me = w.person(t, 'me');
-await page.reload(); for (let i = 0; i < 30 && !me.id; i++) await page.waitForTimeout(1000);
-const c = await w.tool('/fund', { owner: me.id, fundId: 'look:second', assetId: 'USDC', amount: '300' });
-out.fund = c.status; await page.waitForTimeout(6000); await page.reload(); await page.waitForTimeout(10000);
-await t.snap('phone300'); out.phone300 = await pick();
-t = await home('laptop'); await t.go('/money'); await page.reload(); await page.waitForTimeout(10000); await t.snap('laptop300'); out.laptop300 = await pick();
-return JSON.stringify(out, null, 1);
+t = await home('laptop'); const p = t.page;
+let open = null, asked = 0; const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+const run = () => ({ runId: '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d', name: 'Averages cross', trades: true, isOnItsWay: false, isClosing: false, open,
+  state: 'running', ended: null, symbol: 'BTC-PERP', intervalMs: 3600000, orderValue: '500', stopPercent: '1.5', source: 'strategy', testId: null,
+  alertKeySince: null, account: '0x' + '2'.repeat(40),
+  limits: { maxOrder: '1000', maxOpen: '1000', maxLeverage: '3', dailyLoss: '50', totalLoss: '200', ordersPerMinute: 6, markets: ['BTC-PERP'] },
+  limitsWaiting: null, made: open && { today: '0', total: '0', worth: '1000', asOf: ago(0) }, worth: '1000', madeInAll: '0',
+  permission: { until: ago(-80000), isOver: false, mayRenew: false }, startedAt: ago(600), stoppedAt: null, signals: [], log: [], test: true });
+await p.route('**/api/**', async (route) => {
+  const url = new URL(route.request().url());
+  if (url.pathname.endsWith('/strategyRuns.list')) { asked++; return route.fulfill({ json: { result: { data: { runs: [run()], asOf: ago(0) } } } }); }
+  if (!url.pathname.endsWith('/together') || !url.search.includes('strategyRuns.list')) return route.fallback();
+  const response = await route.fetch(), json = await response.json();
+  url.searchParams.getAll('ask').forEach((one, i) => { if (one.split('?')[0].endsWith('/strategyRuns.list')) json.answers[i] = null; });
+  return route.fulfill({ response, json });
+});
+await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(12000);
+const main = async () => (await p.locator('.home').first().innerText({ timeout: 3000 }).catch(() => 'none')).replace(/\s+/g, ' ');
+const state = async () => { const x = await main(); return (/as it was at [\d:]+/.exec(x) ?? /Your (trading )?account[^.]*\./.exec(x) ?? ['settled'])[0]; };
+let last = '';
+for (let i = 0; i < 75; i++) { const now = await state() + ' | ' + (await p.locator('.price-total p').filter({ visible: true }).first().innerText({ timeout: 300 }).catch(() => '-')); if (now !== last) print(i + 's: ' + now); last = now; await p.waitForTimeout(1000); }
+print((await main()).slice(0, 700));
