@@ -1452,4 +1452,6 @@ export interface Plug {
   stopSold?: Live<import('./plug/lines.ts').StopSoldNow>;
   /** Safe-money protection unified with upcoming bills, behind the `one-line` switch: `plug/safe-money.ts`. */
   safeMoney?: import('./plug/safe-money.ts').SafeMoneyPart;
+  /** "You can spend", and what trading could add: `plug/spend.ts`. */
+  spend?: import('./plug/spend.ts').SpendPart;
 }
