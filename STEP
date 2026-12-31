@@ -1,9 +1,1 @@
-// how wide the names of coins are, and what else uses these rows
-await page.setViewportSize({width:2720,height:1400}); await page.waitForTimeout(800);
-print(await page.evaluate(()=>{
-  const n=document.querySelector('.coins .have .name'); const p=n.cloneNode(true); p.style.cssText='position:absolute;visibility:hidden;flex:none;width:max-content;overflow:visible'; n.parentNode.append(p);
-  const out=[]; for(const [a,b] of [['Bitcoin','0.01658'],['Bitcoin Cash','0.01234'],['Ethereum Classic','12.345'],['Hyperliquid','1,234.5'],['Avalanche','123.45'],['Artificial Superintelligence Alliance','1,234.5'],['Dollars in trading','']]){p.firstChild.textContent=a;p.lastChild.textContent=b;out.push(a+' '+p.firstChild.offsetWidth+' all '+p.offsetWidth)}
-  p.remove();
-  const c=[...document.querySelectorAll('.coins .have .n')].map(e=>{const r=document.createRange();r.selectNodeContents(e);return e.className+' '+e.textContent+' '+Math.round(r.getBoundingClientRect().width)});
-  return out.join('\n')+'\n'+c.join(' ; ')+'\noffers '+document.querySelectorAll('.offer .have').length+' movers '+document.querySelectorAll('.movers .have').length;
-}));
+print("me", await page.evaluate(()=>location.href))
