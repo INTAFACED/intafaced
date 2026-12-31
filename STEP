@@ -1,0 +1,5 @@
+await t.go('/lab').catch(e=>print(String(e).slice(0,200)));
+await page.waitForTimeout(4000);
+print(page.url());
+print((await page.locator('main').innerText().catch(async()=>await page.locator('body').innerText())).slice(0,2000));
+await t.snap('lab-start');
