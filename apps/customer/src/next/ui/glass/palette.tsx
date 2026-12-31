@@ -29,7 +29,7 @@ import { useOnLayout } from '../columns/kept.ts';
 import { later, type Way } from '../columns/later.tsx';
 import { coinOf, known, nowherePage, pageAt, type Page } from '../columns/trail.ts';
 import { useExample, useFirstLine } from '../first/entry.ts';
-import { labMarket } from '../../base/lab-of.ts';
+import { labLeads } from '../../base/lab-of.ts';
 import { toOwnTrades } from '../replay/own-trades.ts';
 import type { FoundProps, Hands, Shown } from './found.tsx';
 import { HeldLine } from './held-line.ts';
@@ -70,7 +70,7 @@ export function useCommand({ plug, go, room, here }: Props): { c: HeldLine } {
           if (v.room === 'deal') to(pageAt(v) ?? { k: 'activity' });
           else if (v.room === 'lab') {
             if (looking) return;
-            labMarket.set(v.market);
+            labLeads(v);
             now.current.room('lab');
           } else if (v.market) to(coinOf(plug, v.market));
           else if (looking) return;

@@ -12,6 +12,7 @@ beforeEach(() => {
   call.mockResolvedValue({ ok: true });
 });
 it.each(['reserve', 'cancel'] as const)('refreshes free Spending and the bill together on %s', async (action) => {
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: action === 'reserve' ? 'reserved' : 'cancelled', receipt: null } });
   expect(await edit('ann', { ...bill, action })).toBe(true);
   expect(reload.mock.calls.flat()).toEqual(keys);
 });
@@ -32,4 +33,35 @@ it('never asks from the next account or confirms a previous account’s bill', a
   expect(await edit('ann', bill)).toBe(false);
   expect(call).toHaveBeenCalledTimes(1);
   expect(reload).not.toHaveBeenCalled();
+});
+it('returns the payment receipt when a cancellation reached the bank too late', async () => {
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: 'paid', receipt: 'payment-17' } });
+  expect(await edit('ann', { ...bill, action: 'cancel' })).toEqual({ paid: 'payment-17' });
+  expect(reload.mock.calls.flat()).toEqual(keys);
+});
+it('does not treat a pending release as a completed cancellation', async () => {
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: 'cancelling', receipt: null } });
+  expect(await edit('ann', { ...bill, action: 'cancel' })).toBe('releasing');
+});
+it('distinguishes a duplicate review from a bill above the extra allowance', async () => {
+  call.mockResolvedValueOnce({ ok: false, code: 'bank.partner_move_conflict' });
+  expect(await edit('ann', bill)).toBe('duplicate');
+  call.mockResolvedValueOnce({ ok: false, code: 'bank.extra_controls_pending' });
+  expect(await edit('ann', bill)).toBe('controls');
+});
+it('cannot use a different bill’s answer or claim a payment without a receipt', async () => {
+  const cancel = { ...bill, action: 'cancel' as const };
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, id: 'other', stage: 'cancelled', receipt: null } });
+  expect(await edit('ann', cancel)).toBe(false);
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: 'paid', receipt: null } });
+  expect(await edit('ann', cancel)).toBe(false);
+});
+it('tells the owner which stop took effect and refuses unreadable or separate security locks', async () => {
+  const cancel = { ...bill, action: 'cancel' as const };
+  call.mockResolvedValueOnce({ ok: true, data: { ...bill, stage: 'cancelling', releaseFrozen: true, receipt: null } });
+  expect(await edit('ann', cancel)).toBe('frozen');
+  call.mockResolvedValueOnce({ ok: false, code: 'bank.security_locked' });
+  expect(await edit('ann', cancel)).toBe('locked');
+  call.mockResolvedValueOnce({ ok: false, code: 'bank.security_lock_unavailable' });
+  expect(await edit('ann', cancel)).toBe('unread');
 });

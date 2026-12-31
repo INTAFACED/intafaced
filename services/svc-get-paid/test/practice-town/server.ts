@@ -89,7 +89,7 @@ async function visit({ door, account, do: what }: z.infer<typeof chatAsk>): Prom
   if (chat) act(what, chat, me);
   return {
     chat: 'telegram',
-    title: chat?.title ?? 'Doorman',
+    title: chat?.title ?? 'Group bot',
     people: chat ? peopleOf(chat, me) : [],
     said: words.slice(-6).map((text) => ({ from: `@${telegram.bot.username}`, words: text })),
     faults: {

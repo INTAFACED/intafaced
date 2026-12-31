@@ -67,7 +67,7 @@ export const SLOW_MS = 6_000;
 const right = { invite: 'can_invite_users', restrict: 'can_restrict_members' } as const;
 
 export class PretendTelegram {
-  readonly bot = { id: 7_000_001, first_name: 'Doorman', username: 'the_doorman_bot' };
+  readonly bot = { id: 7_000_001, first_name: 'Group bot', username: 'the_group_bot' };
   /** Ends the call that waits for news, when another one comes. */
   private poller: AbortController | null = null;
   private readonly news = new EventEmitter();

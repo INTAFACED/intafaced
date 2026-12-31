@@ -1,5 +1,5 @@
-import type { TakeNo } from './door.js';
-import type { MoneyPromise, Purse, Room, Terms } from './schemas.js';
+import type { DayAnswer, DayLeft, TakeNo } from './door.js';
+import type { MoneyPromise, Purse, Receipt, Room, Terms, Ward } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
 /** THE ONE PLACE THAT DECIDES whether a promise can be taken. No network, no database and no clock: whoever asks brings what they saw. */
@@ -61,6 +61,129 @@ export function again(kept: Kept, asked: { userId: string; wallet: string; terms
   return kept.end === null && kept.fact === null ? 'lower' : 'money.over';
 }
 
+/** What the payer has said about everything that leaves their wallet. */
+export interface Said {
+  readonly offSince: string | null;
+  /** The most in 24 hours. Null: nobody has set one. */
+  readonly day: bigint | null;
+  /** Another one that holds from then on. */
+  readonly next: { readonly day: bigint | null; readonly from: string } | null;
+}
+export const NOTHING_SAID: Said = { offSince: null, day: null, next: null };
+export const DAY_MS = 86_400_000;
+/** What the app lets go for anybody. Null: it says nothing about it. */
+export interface Most {
+  readonly day: bigint | null;
+  /** Money that is set aside for a bill counts for itself. */
+  readonly bills: bigint | null;
+}
+export const ANY: Most = { day: null, bills: null };
+/** When something is asked, and what the app lets go at most. */
+export interface When {
+  readonly now: number;
+  readonly most: Most;
+}
+const lowest = (a: bigint | null, b: bigint | null): bigint | null => (a === null ? b : b === null || a < b ? a : b);
+const own = ({ day, next }: Said, now: number): bigint | null => (next !== null && Date.parse(next.from) <= now ? next.day : day);
+/** The limit that holds now: theirs or the app's, whichever is lower. */
+export const dayNow = (said: Said, { now, most }: When): bigint | null => lowest(own(said, now), most.day);
+/** Another limit: less holds at once, and more, or none, a day later. Nobody gets above the app's own. */
+export function withDay(said: Said, asked: bigint | null, { now, most }: When): Said {
+  const day = asked !== null && most.day !== null && asked >= most.day ? null : asked;
+  const holds = own(said, now);
+  if (day === holds || (day !== null && (holds === null || day < holds))) return { ...said, day, next: null };
+  // Asked for again it doesn't begin to wait anew.
+  if (said.next !== null && said.next.day === day && Date.parse(said.next.from) > now) return said;
+  return { ...said, day: holds, next: { day, from: new Date(now + DAY_MS).toISOString() } };
+}
+
+/** Money that left somebody's Spending, by the key of the move there. `back`: all of it that has come back so far. */
+export interface Elsewhere {
+  readonly counts: 'day' | 'bill';
+  readonly units: bigint;
+  readonly back: bigint;
+  readonly at: string;
+}
+/** Something of the last 24 hours. It stops counting a day after `at`. There is no midnight: around one, twice the limit could leave in a minute. */
+export interface Counted {
+  readonly at: number;
+  readonly units: bigint;
+}
+const lastDay = (all: readonly Counted[], now: number): Counted[] =>
+  all.filter(({ at, units }) => at <= now && at > now - DAY_MS && units > 0n).sort((a, b) => a.at - b.at);
+const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Counted[] =>
+  elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
+/** What left, or can, from the wallet and from Spending. A payment for a later day counts from that day on. What gives money back
+ * doesn't count, and what goes into their own savings doesn't either: it is still theirs. */
+export function countedOf(kept: readonly Kept[], elsewhere: readonly Elsewhere[], now: number): Counted[] {
+  const wallet = kept
+    .filter((one) => !released(one) && one.terms.refunds === null && one.room !== 'save')
+    .map((one) => ({
+      at: Math.max(Date.parse(one.takenAt), one.terms.validFrom === null ? 0 : Date.parse(one.terms.validFrom)),
+      units: one.fact?.units ?? most(one),
+    }));
+  return lastDay([...wallet, ...beside(elsewhere, 'day')], now);
+}
+export const billsOf = (elsewhere: readonly Elsewhere[], now: number): Counted[] => lastDay(beside(elsewhere, 'bill'), now);
+export const usedOf = (counted: readonly Counted[]): bigint => sum(counted.map(({ units }) => units));
+/** Something that is about to count. `limit` null: there is none. `counted`: what the last 24 hours hold already. */
+export interface Asking {
+  readonly limit: bigint | null;
+  readonly counted: readonly Counted[];
+  readonly units: bigint;
+  /** It has left already. */
+  readonly happened: boolean;
+  readonly now: number;
+}
+/** From when on so much more fits, if nothing else leaves until then. Null: never, it is more than a whole day. */
+function fitsFrom(limit: bigint, { counted, units, now }: Asking): string | null {
+  if (units > limit) return null;
+  let [used, at] = [usedOf(counted), now];
+  for (const one of counted) {
+    if (used + units <= limit) break;
+    [used, at] = [used - one.units, one.at + DAY_MS];
+  }
+  return new Date(at).toISOString();
+}
+
+/** Whether so much more may leave Spending. */
+export function takeElsewhere(asking: Asking): DayAnswer {
+  const { limit, counted, units, happened } = asking;
+  if (limit === null) return { ok: true, limited: false, left: null, again: null };
+  const used = usedOf(counted);
+  const ok = happened || used + units <= limit;
+  const after = limit - used - (ok ? units : 0n);
+  return { ok, limited: true, left: toAmount(after > 0n ? after : 0n), again: ok ? null : fitsFrom(limit, asking) };
+}
+/** What fits now, and how much more later. Whoever used more than their limit, because they lowered it since, waits until enough of it is a day old. */
+export function leftIn(limit: bigint | null, counted: readonly Counted[]): DayLeft {
+  if (limit === null) return { limited: false, left: null, frees: [] };
+  const fits = (used: bigint): bigint => (used < limit ? limit - used : 0n);
+  let used = usedOf(counted);
+  const left = fits(used);
+  const frees: { from: string; amount: string }[] = [];
+  for (const { at, units } of counted) {
+    const more = fits(used - units) - fits(used);
+    used -= units;
+    if (more > 0n) frees.push({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(more) });
+  }
+  return { limited: true, left: toAmount(left), frees };
+}
+export const wardOf = (said: Said, counted: readonly Counted[], when: When): Ward => {
+  const { now, most } = when;
+  const [day, waits] = [dayNow(said, when), said.next !== null && Date.parse(said.next.from) > now ? said.next : null];
+  const next = waits && lowest(waits.day, most.day);
+  return {
+    off: said.offSince !== null,
+    offSince: said.offSince,
+    day: day === null ? null : toAmount(day),
+    most: most.day === null ? null : toAmount(most.day),
+    used: toAmount(usedOf(counted)),
+    frees: counted.map(({ at, units }) => ({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(units) })),
+    next: waits && { day: next === null ? null : toAmount(next), from: waits.from },
+  };
+};
+
 export interface Asked {
   readonly room: Room;
   readonly userId: string;
@@ -75,10 +198,12 @@ export interface Asked {
   /** For each key that something here gives back: that payment, and all that was given back of it before. */
   readonly refunded: ReadonlyMap<string, { readonly paid: Kept; readonly back: readonly Kept[] }>;
   readonly seen: Seen;
+  /** What the payer allows at all, and what of the day is used. */
+  readonly ward: { readonly off: boolean; readonly day: bigint | null; readonly used: bigint };
 }
 /** `fresh`: the ones to write down. `lower`: those that stand already, and are for less from now on. */
 export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readonly lower: readonly Terms[] } | { readonly no: TakeNo } {
-  const { room, userId, wallet, takes, open, known, numbers, refunded, seen } = asked;
+  const { room, userId, wallet, takes, open, known, numbers, refunded, seen, ward } = asked;
   const [fresh, lower]: [Terms[], Terms[]] = [[], []];
   const back = new Map<string, bigint>();
   for (const terms of takes) {
@@ -104,6 +229,15 @@ export function decide(asked: Asked): { readonly fresh: readonly Terms[]; readon
       back.set(terms.refunds, all);
     }
     fresh.push(terms);
+  }
+  if (fresh.length > 0 && ward.off) return { no: 'money.off' };
+  // What gives money back goes only to whoever paid it, and never more than that, so no limit stands in its way.
+  const paying = room === 'save' ? [] : fresh.filter((terms) => terms.refunds === null);
+  if (ward.day !== null) {
+    const { day, used } = ward;
+    const today = sum(paying.filter((terms) => counts(terms, seen.time)).map((terms) => toUnits(terms.amount)));
+    // One for a later day counts on that day, and alone it has to fit.
+    if ((today > 0n && used + today > day) || paying.some((terms) => toUnits(terms.amount) > day)) return { no: 'money.over_day' };
   }
   const now = sum(fresh.filter((terms) => counts(terms, seen.time)).map((terms) => toUnits(terms.amount)));
   // What only goes on a later day is agreed to whatever the wallet has today.
@@ -141,5 +275,29 @@ export function purseOf(open: readonly Kept[], seen: Seen): Purse {
     promised: toAmount(promised),
     free: toAmount(seen.has > promised ? seen.has - promised : 0n),
     later,
+  };
+}
+
+/** `back`: everything that gives back something of it. */
+export function receiptOf(one: Kept, back: readonly Kept[], time: bigint): Receipt {
+  const { room, wallet, amount, to, nonce, validFrom, diesAt, what, state, why, fact, takenAt } = promiseOf(one, time);
+  const came = back.filter((it) => !released(it)).flatMap((it) => (it.fact === null ? [] : [it.fact]));
+  return {
+    id: `${room}/${one.terms.key}`,
+    room,
+    wallet,
+    amount,
+    to,
+    nonce,
+    validFrom,
+    diesAt,
+    what,
+    state,
+    why,
+    fact,
+    takenAt,
+    refunded: toAmount(sum(came.map(({ units }) => units))),
+    refundedBy: came.map(({ id, at, units }) => ({ id, at: toInstant(at), amount: toAmount(units) })),
+    isRefund: one.terms.refunds !== null,
   };
 }

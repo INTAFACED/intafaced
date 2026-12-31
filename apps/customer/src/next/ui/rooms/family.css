@@ -1,0 +1,110 @@
+/* What Pay, Card, Get paid and Your AI share. Sizes and colours are those of the glass; the phone writes a little larger. */
+:is(.glass, .ph) .rm {
+  --rk-read: 12.5px;
+  --rk-small: 11.5px;
+}
+.ph .rm {
+  --rk-read: 15px;
+  --rk-small: 13px;
+}
+.rm .rk-sum {
+  display: block;
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 570;
+  letter-spacing: -0.026em;
+  color: var(--w1);
+  & i {
+    font-style: normal;
+    color: var(--w3);
+  }
+}
+.rm .rk-dot {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 600;
+  font-style: normal;
+  color: var(--w1);
+  background: rgba(var(--t3), 0.12);
+  &.dim {
+    color: var(--w3);
+    background: rgba(var(--t3), 0.06);
+  }
+  & svg {
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.4;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+.rm .rk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.rm .rk-note {
+  font-size: var(--rk-small);
+  line-height: 1.45;
+  color: var(--w3);
+  text-wrap: pretty;
+}
+.rm .rk-warn {
+  font-size: var(--rk-small);
+  line-height: 1.45;
+  color: var(--warn);
+  text-wrap: pretty;
+}
+.rm .rk-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: var(--r);
+  background: rgba(var(--g0), 0.34);
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.17);
+  transition: box-shadow 0.08s linear;
+  &:focus-within {
+    box-shadow: 0 0 0 1.2px rgba(var(--t1), 0.6);
+  }
+  & > span {
+    flex: none;
+    color: var(--w3);
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    color: var(--w1);
+    user-select: text;
+    cursor: text;
+    background: none;
+    outline: 0;
+    &::placeholder {
+      color: var(--w4);
+    }
+  }
+}
+.ph .rm .rk-field {
+  height: 48px;
+  & input {
+    font-size: 16px;
+  }
+}
+.ph .rm .rk-chips > * {
+  --bh: 36px;
+  --bf: 14px;
+  --bp: 14px;
+}
+.ph .rm .press:not(em) {
+  --bh: 48px;
+  --bf: 16px;
+}

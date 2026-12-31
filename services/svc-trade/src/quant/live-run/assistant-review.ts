@@ -24,6 +24,27 @@ export function createReviewRead(
     return data.userId === userId && data.id === id ? data.review : null;
   };
 }
+const connectionsReply = z.strictObject({ userId: z.uuid(), stop: z.boolean(), connections: z.array(z.uuid()) });
+export function createConnectionControl(base: string, secret: string, s2s: { signer: ServiceSigner; mode: ServiceAuthMode } | undefined) {
+  const sign = serviceCallSigner({ service: 'svc-trade', audience: 'svc-identity', legacySecret: secret, s2s });
+  return async (userId: string, stop: boolean) => {
+    const url = new URL('/internal/assistant-connections', base);
+    const body = JSON.stringify({ userId, stop });
+    const contentType = 'application/json';
+    const response = await fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      body,
+      headers: { 'content-type': contentType, ...sign(body, { method: 'POST', url, contentType }) },
+      signal: AbortSignal.timeout(3000),
+    });
+    if (!response.ok) throw new Error('No answer for the connected assistants');
+    const data = connectionsReply.parse(await response.json());
+    if (data.userId !== userId || data.stop !== stop) throw new Error('Could not confirm connected assistants');
+    return data.connections;
+  };
+}
+
 type Start = z.output<typeof STRATEGY_RUNS_START.input>;
 /** Lab owns the immutable test version. The run ID is the job ID across retries, tabs and devices. */
 export function matchesReview({ testId, idea, limits }: AssistantReview, input: Omit<Start, 'signed'>): boolean {

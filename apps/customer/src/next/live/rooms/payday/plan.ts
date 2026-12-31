@@ -1,27 +1,56 @@
 import {
+  WEEKDAYS,
   BANK_PAY_YOURSELF_BILL,
   BANK_PAY_YOURSELF_SET_RULE,
   BANK_PAY_YOURSELF_RECORD,
 } from '@intafaced/contracts/bank-pay-yourself-procedures';
 import { reloadVenueReads } from '../../../../features/trade/venue/shared-read';
-import type { PaydayEdit } from '../../../plug/payday.ts';
+import type { PaydayEdit, PaydayReply } from '../../../plug/payday.ts';
 import { api, userId } from '../../services';
 
-export async function edit(who: string, change: PaydayEdit): Promise<boolean | 'day'> {
+export async function edit(who: string, change: PaydayEdit): Promise<PaydayReply> {
   if (userId.read() !== who) return false;
   try {
-    const result =
-      change.kind === 'rule'
-        ? await api.read().call(BANK_PAY_YOURSELF_SET_RULE, { weekday: change.weekday, earnings: change.earnings, cap: change.cap })
-        : await api.read().call(BANK_PAY_YOURSELF_BILL, {
-            action: change.action,
-            id: change.id,
-            name: change.name,
-            amount: change.amount,
-            dueAt: change.dueAt,
-          });
-    if (!result.ok && result.code === 'bank.personal_transfer_daily_limit_exceeded') return 'day';
-    return result.ok && userId.read() === who;
+    if (change.kind === 'wallet') {
+      const weekday = WEEKDAYS.find((w) => w === change.weekday);
+      const { earnings, owner, cap } = change;
+      if (!weekday || (earnings !== 'legacy' && earnings !== 'fixed' && earnings !== 'share')) return false;
+      const answer = await api
+        .read()
+        .call(BANK_PAY_YOURSELF_SET_RULE, { owner, weekday, cap, ...(earnings === 'legacy' ? {} : { earnings }) });
+      return answer.ok && userId.read() === who;
+    }
+    if (change.kind === 'rule') {
+      const result = await api
+        .read()
+        .call(BANK_PAY_YOURSELF_SET_RULE, { weekday: change.weekday, earnings: change.earnings, cap: change.cap });
+      return result.ok && userId.read() === who;
+    }
+    const result = await api.read().call(BANK_PAY_YOURSELF_BILL, {
+      action: change.action,
+      id: change.id,
+      name: change.name,
+      amount: change.amount,
+      dueAt: change.dueAt,
+    });
+    if (userId.read() !== who) return false;
+    if (!result.ok) {
+      if (result.code === 'bank.personal_transfer_daily_limit_exceeded') return 'day';
+      if (change.action === 'cancel') {
+        if (result.code === 'bank.security_locked' || result.code === 'bank.account_frozen_self') return 'locked';
+        if (result.code === 'bank.security_lock_unavailable' || result.code === 'bank.security_lock_unset') return 'unread';
+      }
+      if (change.action === 'reserve' && result.code === 'bank.partner_move_conflict') return 'duplicate';
+      return result.code === 'bank.extra_controls_pending' ? 'controls' : false;
+    }
+    const row = result.data;
+    if (!row || row.id !== change.id) return false;
+    if (row.stage === 'paid') return row.receipt ? { paid: row.receipt } : false;
+    if (change.action === 'cancel') {
+      if (row.stage === 'cancelling') return row.releaseFrozen ? 'frozen' : 'releasing';
+      return row.stage === 'cancelled';
+    }
+    return row.stage === 'reserved' || row.stage === 'waiting';
   } finally {
     // Even a lost reply can mean the bank held or released the money. Read its free balance, never subtract locally.
     if (userId.read() === who) {
