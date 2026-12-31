@@ -6,6 +6,7 @@ import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
 import { toAmount, toUnits } from '../../src/money.js';
+import type { Person, PretendDiscord } from './discord.js';
 import type { PretendTelegram, User } from './telegram.js';
 
 /**
@@ -55,7 +56,7 @@ export const linkIn = (words: readonly string[]): string | null => /https?:\/\/\
 export class People {
   constructor(
     private readonly service: string,
-    private readonly telegram: PretendTelegram,
+    private readonly chats: { readonly telegram: PretendTelegram; readonly discord: PretendDiscord },
     private readonly say: (words: string) => void,
   ) {}
 
@@ -82,10 +83,16 @@ export class People {
     await askOpen(service, call.PRACTICE_DOLLARS, {
       body: { wallet: wallet.address, amount: toAmount(units) },
     });
-    const user = this.telegram.user(name);
+    const { telegram, discord } = this.chats;
+    const user = telegram.user(name);
+    const inDiscord = page.group?.chat === 'discord' ? discord.person(name) : null;
     const id = await this.buy(page, { key, wallet, name });
     const read = () => askOpen(service, call.OPEN_BUY_READ, { key, params: { id } });
-    if (page.group !== null) await this.join(read, user);
+    if (page.group !== null)
+      await this.join(read, {
+        telegram: (door) => this.ask(user, door),
+        discord: (door) => (inDiscord ? this.sayYes(inDiscord, door) : null),
+      });
     if (plan === 'twice') {
       await seen(read, (p) => p.state === 'on');
       await this.buy(page, { key, wallet, name });
@@ -93,8 +100,10 @@ export class People {
     if (plan === 'leaves') {
       // Not before their payment is certain, so their leader has seen them come.
       const paid = await seen(read, (p) => p.payments[0]?.final === true);
-      const chat = paid === null ? undefined : this.telegram.keep().chats.find((c) => c.members[user.id]?.status === 'member');
-      if (chat) this.telegram.leave(user, chat);
+      const server = paid === null ? undefined : discord.keep().guilds.find((g) => inDiscord && g.members[inDiscord.id] !== undefined);
+      if (server && inDiscord) discord.leave(inDiscord, server);
+      const chat = paid === null ? undefined : telegram.keep().chats.find((c) => c.members[user.id]?.status === 'member');
+      if (chat) telegram.leave(user, chat);
     }
   }
   private async buy(page: call.Page, { key, wallet, name }: { key: string; wallet: PrivateKeyAccount; name: string }): Promise<string> {
@@ -108,10 +117,16 @@ export class People {
     await askOpen(this.service, call.OPEN_BUY_SIGN, { key, params: { id }, body: { signatures } });
     return id;
   }
-  private async join(read: () => Promise<call.Purchase>, user: User): Promise<void> {
-    const { telegram } = this;
+  private async join(
+    read: () => Promise<call.Purchase>,
+    opens: { telegram(door: string): Promise<void> | null; discord(door: string): Promise<void> | null },
+  ): Promise<void> {
     const at = await seen(read, (p) => p.seat?.door != null);
-    const code = at?.seat?.door ? new URL(at.seat.door).searchParams.get('start') : null;
+    if (at?.seat?.door) await opens[at.seat.chat](at.seat.door);
+  }
+  private async ask(user: User, door: string): Promise<void> {
+    const { telegram } = this.chats;
+    const code = new URL(door).searchParams.get('start');
     if (code === null) return;
     telegram.start(user, code);
     const words = await seen(
@@ -121,5 +136,10 @@ export class People {
     const link = words === null ? null : linkIn(words);
     const chat = link === null ? undefined : telegram.chatOfLink(link);
     if (chat) telegram.ask(user, chat);
+  }
+  /** Says yes there, and is sent back to our page with a code, which hands it on. */
+  private async sayYes(who: Person, door: string): Promise<void> {
+    const yes = this.chats.discord.sayYes(who, door);
+    if (yes) await askOpen(this.service, call.OPEN_ARRIVE, { body: { chat: 'discord', code: yes.code, state: yes.state } });
   }
 }

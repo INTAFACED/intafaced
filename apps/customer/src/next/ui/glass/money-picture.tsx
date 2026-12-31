@@ -311,7 +311,11 @@ const Coin = memo(function Coin({ asset, where, size }: { asset: string; where: 
   );
 });
 
-const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = { positions: 'Behind trades', orders: 'Behind orders' };
+const HELD: Partial<Record<Place['stuck'][number]['why'], string>> = {
+  positions: 'Behind trades',
+  orders: 'Behind orders',
+  loan: 'Borrowed',
+};
 /** Its coins on one side, and on the other what holds its dollars: every trade and every order with what stands behind it. */
 function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: string }): JSX.Element {
   const plug = usePlug(),

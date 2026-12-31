@@ -877,6 +877,14 @@ export function While(): JSX.Element {
   const trades = !!is && hasTrades(plug, is, blank, did),
     sum = (v: Dec, at = ''): JSX.Element =>
       blank ? <span className={`${at} dim`}>–</span> : <span className={`${at} ${tone(v)}`}>{cash(v, true)}</span>;
+  // They stand there also when nobody can say what the day came to: that they happened is known.
+  const happened = did.map((e) => (
+    <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
+      <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
+      <span className="name dim">{swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}</span>
+      <span className="n far">{when(e.at)}</span>
+    </Item>
+  ));
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -895,11 +903,10 @@ export function While(): JSX.Element {
       </Title>
       <div className="list">
         {!is || !t ? (
-          why ? (
-            <p className="words">{notYet(why)}.</p>
-          ) : (
-            <WhatChanged of={[plug.account, of]} />
-          )
+          <>
+            {happened}
+            {why ? <p className="words">{notYet(why)}.</p> : <WhatChanged of={[plug.account, of]} />}
+          </>
         ) : (
           <>
             {t.each.map((x) => (
@@ -934,13 +941,7 @@ export function While(): JSX.Element {
                 <span className="n far" />
               </Item>
             ) : null}
-            {did.map((e) => (
-              <Item key={e.id} to={{ k: 'line', id: e.id }} className="soon">
-                <Face of={baseOf(plug, e.market!)} share={share(plug, e.market!)} />
-                <span className="name dim">{swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}</span>
-                <span className="n far">{when(e.at)}</span>
-              </Item>
-            ))}
+            {happened}
             {without ? (
               <p className="words">{without}</p>
             ) : !t.each.length && !Number(t.rest) && !trades && !did.length ? (

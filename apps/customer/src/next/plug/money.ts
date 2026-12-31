@@ -31,7 +31,8 @@ export type Where = Holding['where'];
 
 /** Why some of the money in a place can't leave now. */
 export interface Stuck {
-  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'other';
+  /** `loan`: what they borrowed on their coins, below zero. It is in what may leave, and no money of theirs. */
+  why: 'positions' | 'orders' | 'coins' | 'check' | 'too little' | 'bills' | 'card' | 'loan' | 'other';
   /** "Behind your open positions". */
   words: string;
   amount: Dec; // in dollars
@@ -105,6 +106,8 @@ export interface Gap {
   since: Time;
   /** It lies beside a copied account, so the total is whole without it. */
   aside?: true;
+  /** The wallet was never connected for trading. Asking again changes nothing: only the person can. */
+  unconnected?: true;
 }
 
 /**
@@ -299,6 +302,8 @@ export interface Move {
   returned?: true;
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
+  /** The payday it carries out, by the key of its week (`PaydayPlan.moves`). Missing: no payday, or it was sent on another device. */
+  payday?: string;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
@@ -471,6 +476,8 @@ export interface Activity {
   gaps: readonly string[];
   /** What is still being asked for, by name. Every line here is right, and some may still come. Left out: nothing. */
   coming?: readonly string[];
+  /** The wallet isn't connected for trading: what its trading account did is not here, and `gaps` says so. No lines then don't mean that nothing happened. */
+  unconnected?: true;
   more: boolean;
 }
 /** The whole page of what happened, from one reading, so that its days, weeks, trades and lines say the same. */
@@ -488,7 +495,8 @@ export interface Drawn {
   gaps: readonly string[];
 }
 /**
- * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` = `end`.
+ * One month on paper, in whole cents: `start` + `in` + `out` + `apart` + `trading` + `coins` + `funding` + `fees` + `rounding` + `corrected` + `unlisted` =
+ * `end`.
  * What came in, went out or was paid is always what it was: the cents that rounding leaves over are never put on it. It begins at midnight UTC on the 1st and ends where the next one begins. Where nobody knows what was there then, `from` and `to` say which moment it is instead.
  * One that is over never changes.
  */
@@ -512,6 +520,8 @@ export interface Statement {
   rounding?: Dec;
   /** What a later count found of the time before `from`. Left out: nothing. */
   corrected?: Dec;
+  /** What lies there already, or is gone, and stands in no list yet, as for some seconds after a payment. Only in the month that runs. Left out: nothing. */
+  unlisted?: Dec;
   end: Dec;
   /** What a reader has to know about these sums, such as a place they leave out. */
   note?: string;

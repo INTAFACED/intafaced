@@ -43,8 +43,10 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   sent: 'It went out just before the stop, and can still arrive',
   ours: 'Not charged. We couldn’t in time, so this one is free',
   stray: 'Sent without buying here, so it bought nothing',
+  funds: 'Waits for your money',
 };
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
+  if (state === 'planned' && why === 'paused') return 'Still being checked. Nothing leaves before that';
   if (why !== null) return WHY[why];
   const say: Record<Payment['state'], string> = {
     to_sign: 'Not signed',
@@ -59,6 +61,11 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
     unclear: 'We can’t see it right now',
   };
   return say[state];
+}
+/** What the next one does on its day. While nobody has agreed to it, it isn't said to go. */
+export function nextSays({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
+  const waits = payments.find(({ state, why }) => state === 'planned' && why === 'paused');
+  return waits ? paymentSays(waits) : 'Goes by itself';
 }
 /** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
 export const isShort = ({ why }: Pick<Payment, 'why'>): boolean => why === 'money';
@@ -83,11 +90,13 @@ export function standing(p: Purchase): string {
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every);
   // What a freeze keeps back isn't on its way.
-  switch (p.state === 'going' && p.payments.some(({ why }) => why === 'paused') ? 'paused' : p.state) {
+  switch (p.state === 'going' && p.payments.some(({ state, why }) => state === 'held' && why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
-      return 'Nothing is signed yet.';
+      return p.refused ?? 'Nothing is signed yet.';
+    case 'to_fund':
+      return `It goes by itself once ${sum(p.amount)} is there.`;
     case 'door':
-      return `Signed. ${sum(p.amount)} leaves your wallet once you are in ${group ?? 'the group'}.`;
+      return `Signed. ${sum(p.amount)} ${p.address ? 'goes' : 'leaves your wallet'} once you are in ${group ?? 'the group'}.`;
     case 'going':
       return p.payments.some(isShort)
         ? `This hasn’t gone. The wallet hasn’t got ${sum(p.amount)} any more: something else was paid from it first. Put it back, and it goes by itself.`
@@ -116,7 +125,11 @@ export function standing(p: Purchase): string {
       if (p.payments.some(({ why }) => why === 'stray'))
         return `This money came without your yes here, so it bought nothing. Ask ${who(p.leader.handle)} to give it back.`;
       if (sent !== null) return `Stopped. ${sent} Nothing after it is charged.`;
-      return p.kind === 'member' ? 'Your membership is over. Nothing more is charged.' : 'It wasn’t paid. Nothing left your wallet.';
+      return p.kind === 'member'
+        ? 'Your membership is over. Nothing more is charged.'
+        : p.address
+          ? 'It wasn’t paid.'
+          : 'It wasn’t paid. Nothing left your wallet.';
     }
     case 'unclear':
       return 'We can’t see the network right now, so we can’t say. Nothing is lost.';

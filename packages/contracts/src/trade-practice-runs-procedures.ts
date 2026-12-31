@@ -15,6 +15,8 @@ export const PRACTICE_RUNS_REFUSALS = [
   'still_open',
   /** Money is on its way to the account or from it, or an hour of funding isn't paid yet. */
   'money_on_its_way',
+  /** Something borrowed on it isn't paid back. */
+  'still_owed',
   /** Something of theirs still trades by itself: a stop we watch, an order in parts, a recurring buy or an agent. It would go on, on the next account. */
   'still_working',
   'not_an_amount',
@@ -63,7 +65,7 @@ export const practiceRunsViewSchema = z.object({
   /** More dollars for the account that stands here, while it goes on. `nth` is how many times it got some, and a press names it. */
   add: z.object({ nth: z.number().int(), least: amount, most: amount }),
   /** Why the account can't be left right now. Null: it can. */
-  holds: z.enum(['still_open', 'money_on_its_way', 'still_working']).nullable(),
+  holds: z.enum(['still_open', 'money_on_its_way', 'still_owed', 'still_working']).nullable(),
   /** Why what was asked for just now wasn't done. */
   refused: z.enum(PRACTICE_RUNS_REFUSALS).nullable(),
 });

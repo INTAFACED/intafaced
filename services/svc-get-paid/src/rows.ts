@@ -4,7 +4,7 @@ import type { App } from './app.js';
 import { nowOf, staleSeconds } from './app.js';
 import type { Db } from './db.js';
 import { judge, type Case, type Paying, type SeatIs, type Verdict } from './judge.js';
-import { LASTS } from './months.js';
+import { addressWaits, LASTS } from './months.js';
 import type { Terms } from './network.js';
 
 export interface GroupRow {
@@ -59,14 +59,19 @@ export interface MemberRow {
   readonly seat: SeatIs;
   readonly seat_at: bigint | null;
   readonly chat_asked_at: Date | null;
+  readonly seen_in_at: Date | null;
   readonly stop_asked_at: Date | null;
+  /** It is paid from an exchange, to a wallet that their page made for it. */
+  readonly by_address: boolean;
+  /** When there was enough for the first payment. Whatever is never funded was never a purchase. */
+  readonly funded_at: Date | null;
   readonly request_hash: string;
   readonly created_at: Date;
 }
 export interface PaymentRow {
   readonly id: string;
   readonly given: string | null;
-  readonly kind: 'pay' | 'back';
+  readonly kind: 'pay' | 'back' | 'rest';
   readonly member_id: string;
   readonly offer_id: string;
   readonly owner: string;
@@ -90,6 +95,8 @@ export interface PaymentRow {
   readonly stop_signature: Hex | null;
   readonly stop_asked_at: Date | null;
   readonly dead_at: Date | null;
+  /** The money hasn't come to its address yet, so nothing of it is sent and nobody else has to wait for it. */
+  readonly waits: boolean;
   readonly short_since: bigint | null;
   readonly seen: 'paid' | 'stopped' | null;
   readonly seen_units: string | null;
@@ -103,6 +110,14 @@ export interface PaymentRow {
   readonly excused_at: Date | null;
   readonly left_units: string | null;
   readonly problem: string | null;
+  /** Whose wallet it is that pays. Null: nobody's here, or nobody has signed. */
+  readonly by_user: string | null;
+  /** Signed, and svc-money hasn't said yes to it yet (`promises.ts`). Nothing of it is sent until then. */
+  readonly asks: boolean;
+  /** The question to svc-money that is open, and the one that had its yes. */
+  readonly take_no: bigint | null;
+  readonly promise_no: bigint | null;
+  readonly no_code: string | null;
   readonly created_at: Date;
 }
 
@@ -162,7 +177,9 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     stopAsked: p.stop_asked_at !== null,
     dead: p.dead_at !== null,
     shortSince: p.short_since,
-    paused: p.problem === 'paused' || p.problem === 'unasked',
+    // Whoever had their yes before, for more than it costs now, keeps what they have while it is asked for less.
+    asks: p.asks && p.promise_no === null,
+    paused: (p.asks && p.problem === null) || p.problem === 'paused' || p.problem === 'unasked',
     willing: OURS.has(p.problem),
     wasSent: p.was_sent,
     excused: p.excused_at !== null,
@@ -179,7 +196,14 @@ export interface Whole {
   /** In order. */
   readonly payments: readonly PaymentRow[];
   readonly backs: readonly PaymentRow[];
+  /** What went on from the address that their page made. */
+  readonly rests: readonly PaymentRow[];
 }
+/** Somebody has signed for an address, or only opened one, and nothing has come to it. Anybody can do that for nothing, so a seller never sees it. */
+export const isUnfunded = ({ member }: Pick<Whole, 'member'>): boolean => member.by_address && member.funded_at === null;
+/** The wallet has shown that it is theirs: every signature that is written down was checked against it. Before that they only named it. */
+export const isProven = ({ payments }: Pick<Whole, 'payments'>): boolean => payments.some((p) => p.signature !== null);
+export const unfunded = (db: Db) => db`(m.by_address AND m.funded_at IS NULL)`;
 /** What it costs this buyer. A lower price reaches everybody. A higher one holds for whoever comes from then on, and not for those who have signed a lower one. */
 export const priceOf = ({ offer, payments }: Pick<Whole, 'offer' | 'payments'>): bigint =>
   payments
@@ -201,6 +225,7 @@ export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Ca
     freeUntil: member.free_until,
     stopAsked: member.stop_asked_at !== null,
     payments: payments.map((p) => payingOf(p, backs)),
+    waitsUntil: isUnfunded(whole) && payments[0] ? payments[0].valid_before - addressWaits(offer.every).more : null,
     grace,
     trust,
     now,
@@ -265,6 +290,7 @@ export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise
       group: offer.group_id === null ? null : (groupOf.get(offer.group_id) ?? null),
       payments: mine.filter((p) => p.kind === 'pay'),
       backs: mine.filter((p) => p.kind === 'back'),
+      rests: mine.filter((p) => p.kind === 'rest'),
     };
   });
 }

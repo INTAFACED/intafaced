@@ -6,7 +6,7 @@ import { useEffect, useId, useRef, useState, type JSX, type ReactNode } from 're
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { Every, Payee, PayDraft, PayItem } from '../../plug/pay.ts';
-import { Sign, useKnown, usePlug, useStep } from '../columns/kit.tsx';
+import { Sign, useCol, useKnown, usePlug, useStep } from '../columns/kit.tsx';
 import { plainly } from '../columns/number.ts';
 import { Anew } from '../columns/sure.tsx';
 import { Hold } from '../glass/hold.tsx';
@@ -151,7 +151,9 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
           />
         </label>
         {f.way === 'pay' && !f.link ? <Often f={f} /> : null}
-        {f.bad && f.bad.field !== 'amount' && !f.who[0]?.noWallet ? <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p> : null}
+        {f.bad && f.bad.field !== 'amount' && (f.stopped || !f.who[0]?.noWallet) ? (
+          <p className={`f-say${stops ? ' warn' : ''}`}>{f.bad.words}</p>
+        ) : null}
         {refused ? (
           <p className="f-say warn" role="alert">
             {refused}
@@ -174,6 +176,8 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
 }
 function noteOf(f: Form, lack: Dec | null): ReactNode {
   if (f.way !== 'pay') return `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`;
+  // The form says it already.
+  if (f.stopped) return null;
   if (f.now?.off) return <span className="warn">{f.now.off}</span>;
   if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
   // Too little is said at the amount, with the same figure.
@@ -427,6 +431,22 @@ function Often({ f }: { f: Form }): JSX.Element {
   );
 }
 
+/** Money that comes over for a payment: the payment waits filled in under this sheet, and here is the way back to it. */
+export function GoOnPaying({ id, at }: { id: string; at: number }): JSX.Element | null {
+  const { from } = useCol(),
+    open = useOpens(),
+    moved = useKnown(usePlug().money?.moves)?.find((m) => m.id === id);
+  if (from !== 'surepay' && from !== 'pay') return null;
+  const here = moved?.state === 'arrived';
+  return (
+    <div className="pay-on nodrag">
+      <button type="button" className={here ? 'go' : 'go quiet'} onClick={() => open(null, at - 1)}>
+        {here ? 'Go on with your payment' : 'Back to your payment'}
+      </button>
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- the review
 export const PhoneSurePay = (p: { draft: PayDraft; at: number }): JSX.Element => (
   <Anew>
@@ -473,7 +493,7 @@ function Sure({ draft, at }: { draft: PayDraft; at: number }): JSX.Element {
       {r && tooLittle(r) ? <p className="note warn">{tooLittle(r)}</p> : null}
       {r?.runs?.map((x) => (
         <p key={x.id} className="note warn">
-          {runsSay(x)}
+          {runsSay(x, r.id)}
         </p>
       ))}
       {r && r.asks > 1 ? <p className="note">Your wallet asks {r.asks} times, once for each payment.</p> : null}

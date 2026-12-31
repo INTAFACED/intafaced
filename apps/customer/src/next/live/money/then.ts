@@ -287,7 +287,7 @@ const positive = (one: Scaled) => (one < ZERO ? -one : one);
 const PROTECTED_AS_NOW = 'Not everything that came into protected money or left it is listed, so the rest of it counts here as it is now.';
 const IDEAS_AS_NOW = 'Not everything your ideas made is listed, so the rest of it counts here as it is now.';
 const SAVINGS_AS_NOW = 'What your savings earned counts here as it is now, and not on the day it came.';
-const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now: what was in it before isn’t recorded.';
+const ORDERS_AS_NOW = 'Your wallet for orders counts here as it is now, except for its trades: what else was in it before isn’t recorded.';
 const SPENDING_AS_NOW = 'Spending counts here as it is now: what was in it before isn’t recorded.';
 /** What is no part of the total, though it is theirs or owed by them, for whoever ever moved something there. */
 const NOT_COUNTED: Readonly<Record<string, readonly NonNullable<Moved['beside']>[]>> = {
@@ -362,6 +362,8 @@ interface Ground {
   /** What it counts: while a copy stands, everything is what lies in the trading account. */
   readonly of: Of;
   readonly in: Pick<PastIn, 'now' | 'has' | 'unpriced' | 'worth' | 'drift' | 'moved' | 'only' | 'notes'>;
+  /** What lies there now, while the rest is what was known before something moved. */
+  readonly lies?: Scaled;
 }
 /** Nearer together than this, a price moves by cents between two reads. */
 const AT_ONCE = 1_000;
@@ -612,7 +614,10 @@ function groundFor(key: string, firstOnly = false) {
     const isSilent = has(seen) && isOld(seen.value);
     // what was known before something moved is still true of every moment before it
     if (waits && last?.whose !== whose) return isSilent ? { missing: 'unread', why: SILENT } : LOADING;
-    if (waits) return coins === 'late' || isSilent ? { ...last!.is, late: true } : last!.is;
+    if (waits) {
+      const was = last!.is;
+      return { ...was, value: { ...was.value, lies: is.value.in.worth }, ...(coins === 'late' || isSilent ? { late: true } : {}) };
+    }
     last = has(is) ? { whose, is } : null;
     return is;
   });
@@ -662,7 +667,7 @@ export const pastFor = perKey((key) => {
       if (on.missing === 'loading' && key !== `${range} trading`) askCoins(get, range);
       return on;
     }
-    const { time, lists, records, dense, trades, together, end, of, in: all } = on.value;
+    const { time, lists, records, dense, trades, together, end, of, lies, in: all } = on.value;
     const { drift, has: counts, moved } = all;
     const coins = [...new Set([...counts.map((one) => one.asset), ...assetsIn(moved)])].filter((one) => !isDollar(one));
     const price = pricesAt(get, coins, STEPS[range], true, steady);
@@ -690,6 +695,7 @@ export const pastFor = perKey((key) => {
         price: costs,
         paid,
         ...(paper ? { end } : {}),
+        ...(pinned ? { keptAt: [...pinned.made.keys()] } : {}),
       },
       way,
     );
@@ -706,6 +712,7 @@ export const pastFor = perKey((key) => {
         ...(older ? { older } : {}),
         ...(left ? { partial: true } : {}),
         ...(paper ? { costs: { coins, price: costs } } : {}),
+        ...(lies === undefined ? {} : { lies }),
       },
     };
   });
@@ -866,7 +873,7 @@ const isOver = perKey((at): Store<boolean> => {
 /** Where the last 24 hours surely begin: what lies in the hole before it is of yesterday. */
 const dayFrom = (now: Time): Time => now - LONG['1D'] + HOLE['1D'];
 const tradesUntil = (moved: readonly Moved[], until: Time): readonly Moved[] =>
-  moved.filter(({ kind, at }) => (kind === 'perp' || kind === 'spot') && at <= until);
+  moved.filter(({ kind, where, at }) => (kind === 'perp' || kind === 'spot') && where !== 'orders' && at <= until);
 /** What stays out for good of a sum that begins at `first`. `gone`: the trades before it. `before`: they had traded earlier still. */
 function missedOf(gone: readonly Moved[], before: boolean, first: Moment, last: Moment): Missed {
   const from = first.t < last.t ? first.t : null;

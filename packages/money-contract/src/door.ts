@@ -1,4 +1,4 @@
-import type { Carry, Left, MoneyPromise, Purse, Take } from './schemas.js';
+import type { Carry, Leaves, Left, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
@@ -106,4 +106,10 @@ export interface DayDoor {
   back(what: Left): Promise<void>;
   /** For the words on a page and nothing else: it counts and holds nothing, so only `take` decides. */
   read(what: { readonly userId: string; readonly asset: Left['asset'] }): Promise<{ readonly day: DayLeft; readonly bill: DayLeft }>;
+}
+
+/** What a wallet that we made asks right before it signs something that pays somebody by itself. */
+export interface LeavesDoor {
+  /** `no` null: it may be signed, and it counts. Without an answer nothing is signed. */
+  ask(what: Leaves): Promise<{ readonly no: 'off' | 'over_day' | null; readonly left: string | null; readonly again: string | null }>;
 }

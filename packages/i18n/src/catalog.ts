@@ -252,6 +252,9 @@ export const en = {
   'notify.protocol.protected_account.left_out.title': 'An account doesn’t name you any more',
   'notify.protocol.protected_account.left_out.body':
     'The protected account {address} names no key and no wallet of yours that we know, so you get no more warnings about it. If it isn’t yours, there is nothing to do. If it is, open “Protect your money” in your account on the device with its main key and press “My main key is on this device”. Without that key, give this address under “I lost my main key”.',
+  'notify.protocol.protected_account.own_account.title': 'A protected account counts as yours',
+  'notify.protocol.protected_account.own_account.body':
+    'From {from}, money that goes from your wallet to protected account {account} no longer counts toward your limit, because you showed that its main key is yours. If that wasn’t you, somebody else is in your INTAFACED account: change your password, open “Protect your money” in your account and take this one off your list. That ends it at once.',
   'notify.trade.profit_lock.ready.title': 'Profit lock ready',
   'notify.trade.profit_lock.ready.body':
     'This week’s realised profit on your venue account is {profit} {asset}, as the venue reports it, past your target of {target} {asset}. Your {share}% share, {amount} {asset}, is ready to withdraw to your cold wallet {address}. Open it to sign, or close it and nothing moves.',
@@ -533,6 +536,9 @@ export const en = {
   'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
   'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
   'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
+  'notify.alert.scan.matched.title': '{scan}: {markets}',
+  'notify.alert.scan.matched.one.body': 'It matches now: {reading}.',
+  'notify.alert.scan.matched.many.body': '{count} markets match now: {condition}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',

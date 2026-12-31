@@ -22,6 +22,7 @@ import {
   tone,
   useAsset,
   useKnown,
+  useDraftMarket,
   useMarket,
   usePlug,
   useStep,
@@ -102,8 +103,9 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
     first = useStep('wallet'),
     open = useOpens(),
     market = 'market' in draft && draft.market ? draft.market : null,
-    m = useMarket(market),
-    b = market ? baseOf(plug, market) : '',
+    about = useDraftMarket(draft),
+    m = useMarket(about),
+    b = about ? baseOf(plug, about) : '',
     buys = m?.kind === 'spot' && draft.do === 'open' && draft.side === 'long';
   const [state, put] = useState<Going>('read'),
     sent = useRef<string | null>(null),
@@ -184,7 +186,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
           take={state === 'read' ? cutTo : undefined}
         />
       ) : null}
-      <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} className="f-say" />
+      <Affords plug={plug} draft={draft} v={v} still={state !== 'read'} beside={danger} className="f-say" />
       {v ? (
         <div className="facts">
           {v.size && draft.do !== 'cancel' && (draft.do !== 'protect' || m?.kind === 'spot')

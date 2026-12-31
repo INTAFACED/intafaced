@@ -209,6 +209,7 @@ class Story {
           this.say(`   this round of warnings broke off: ${String(err).split('\n')[0]}`);
         },
         behind: 3n,
+        own: null,
         // A story has some sixty blocks, and a node here lags five.
         again: 8n,
       });
@@ -218,7 +219,8 @@ class Story {
       places,
       open: () => keeperClient(SERVICE_NODE),
       since: (chainId, account) => this.store.since(chainId, account),
-      whileFrozen: { heldFor: async () => null, isHeld: async () => false },
+      whileFrozen: { heldFor: async () => null, isHeld: async () => false, protects: async () => false },
+      paysNobody: async () => false,
       whichWallet: { against: async () => null },
       sends: memorySendNotes(),
       vouches: this.vouches,
@@ -1122,9 +1124,12 @@ class Followers extends MemoryFollowStore {
   }
   override async remove(row: Parameters<MemoryFollowStore['remove']>[0]): Promise<void> {
     await super.remove(row);
-    // Whoever follows nothing any more has shown nothing.
-    if (!this.rows.some((one) => one.userId === row.userId))
-      for (let i = this.shown.length - 1; i >= 0; i -= 1) if (this.shown[i]!.userId === row.userId) this.shown.splice(i, 1);
+    // What stands with none of the accounts they still follow is shown no more.
+    const kept = this.rows.filter((one) => one.userId === row.userId).flatMap((one) => one.keys);
+    for (let i = this.shown.length - 1; i >= 0; i -= 1) {
+      const { userId, key } = this.shown[i]!;
+      if (userId === row.userId && !kept.some((one) => one === key)) this.shown.splice(i, 1);
+    }
   }
   override async add(row: Parameters<MemoryFollowStore['add']>[0], most: number): Promise<boolean> {
     const before = this.rows.length;

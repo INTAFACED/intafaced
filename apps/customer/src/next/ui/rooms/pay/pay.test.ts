@@ -66,7 +66,7 @@ describe('what a frozen account says', () => {
     ...some,
   });
   const KEPT = 'Not paid: your account was frozen',
-    each = [{ at: Date.now() + 86_400_000, state: 'planned' as const, waits: 'frozen' as const }],
+    each = [{ id: 'c', at: Date.now() + 86_400_000, state: 'planned' as const, waits: 'frozen' as const }],
     weekly = pays({ kind: 'repeat', state: 'runs', every: 'week', waits: 'frozen', may: ['stop'], each });
   delete weekly.heldBack;
   it('says what fell due meanwhile was not paid, and that it goes only when they say so', () => {
@@ -90,7 +90,11 @@ describe('what a frozen account says', () => {
     expect(meansOf(weekly)).toBe('Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.');
     const due = {
       ...weekly,
-      each: [{ at: 0, state: 'arrived' as const }, { at: 1, state: 'not paid' as const, heldBack: true as const }, ...each],
+      each: [
+        { id: 'a', at: 0, state: 'arrived' as const },
+        { id: 'b', at: 1, state: 'not paid' as const, heldBack: true as const },
+        ...each,
+      ],
     };
     expect(due.each.map((e) => stateOf(e)[0])).toEqual(['Arrived', KEPT, 'Paused']);
     // Before they pay the same person again it is the one that went that counts.
@@ -200,7 +204,7 @@ describe('what goes out in the next days', () => {
     ends: null,
     may: [],
     proof: null,
-    each: [-3, 4, 11, 45].map((d) => ({ at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
+    each: [-3, 4, 11, 45].map((d) => ({ id: `${d}`, at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
   };
   const bill = (id: string, days: number, stage: 'reserved' | 'waiting' | 'paid' | 'cancelled') => ({
     id,
@@ -235,14 +239,140 @@ describe('what goes out in the next days', () => {
     ).toHaveLength(0);
   });
 });
+// Catches: "Goes out in the next 30 days, $110.20" under "Your account is frozen, so nothing goes out".
+describe('what goes out in the next days while the account is frozen', () => {
+  const now = Date.parse('2026-12-01T10:00:00Z'),
+    day = 86_400_000;
+  const weekly = (...each: NonNullable<PayItem['each']>): PayItem => ({
+    id: 'r',
+    kind: 'repeat',
+    way: 'out',
+    state: 'runs',
+    amount: '55.10',
+    note: 'Cleaning',
+    who: { handle: 'wayan', was: null, lastPaid: null },
+    at: now - 3 * day,
+    final: false,
+    waits: 'frozen',
+    ends: null,
+    may: [],
+    proof: null,
+    each,
+  });
+  const at = (ms: number, waits?: 'frozen') => ({ id: `${ms}`, at: now + ms, state: 'planned' as const, ...(waits && { waits }) });
+  const rent = (pause?: string) => ({
+    is: 'known' as const,
+    value: {
+      rule: null,
+      moves: [],
+      bills: [
+        {
+          id: 'b',
+          name: 'Rent',
+          amount: '800',
+          dueAt: new Date(now + 9 * day).toISOString(),
+          stage: 'reserved' as const,
+          receipt: null,
+          pause,
+        },
+      ],
+    },
+    at: now,
+  });
+  const PAUSED = 'Paused while your account is frozen';
+  it('says that all of it is paused, and counts none of it, as soon as either the payments or the account say so', () => {
+    for (const due of [
+      dueOf([weekly(at(4 * day, 'frozen'), at(11 * day, 'frozen'))], rent('paused'), now),
+      dueOf([weekly(at(4 * day), at(11 * day))], rent(), now, true),
+    ]) {
+      expect(due).toMatchObject({ title: PAUSED, sum: null, unread: false });
+      expect(due.all.map((x) => [x.name, x.amount, x.paused])).toEqual([
+        ['@wayan', '110.2', true],
+        ['Rent', '800', true],
+      ]);
+    }
+  });
+  it('still counts one that may be going this very minute, and only that one', () => {
+    const due = dueOf([weekly(at(30_000), at(7 * day, 'frozen'))], rent('paused'), now, true);
+    expect(due).toMatchObject({ title: 'Goes out in the next 30 days', sum: '55.1' });
+    expect(due.all.map((x) => [x.name, x.amount, x.paused])).toEqual([
+      ['@wayan', '55.1', false],
+      ['@wayan', '55.1', true],
+      ['Rent', '800', true],
+    ]);
+    expect(new Set(due.all.map((x) => x.key)).size).toBe(3);
+  });
+  it('counts all of it again once the account is open', () => {
+    expect(dueOf([weekly(at(4 * day))], rent(), now)).toMatchObject({ title: 'Goes out in the next 30 days', sum: '855.1' });
+  });
+  it('says that the bills can’t be read, also while the rest is paused', () => {
+    const due = dueOf([weekly(at(4 * day, 'frozen'))], { is: 'unknown', why: 'No answer' }, now, true);
+    expect(due).toMatchObject({ title: PAUSED, sum: null, unread: true });
+  });
+});
 // Catches: a weekly payment that went out twice and was then stopped, struck out as if nobody had been paid.
 it('strikes an amount only where nothing went out', () => {
-  const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ at, state }));
+  const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ id: `${at}`, at, state }));
   expect(nothingMoved({ state: 'never left' })).toBe(true);
   expect(nothingMoved({ state: 'stopped', each: each('stopped', 'never left') })).toBe(true);
   for (const went of ['arrived', 'on its way', 'unsure'] as const)
     expect(nothingMoved({ state: 'stopped', each: each(went, 'stopped') })).toBe(false);
   expect(nothingMoved({ state: 'arrived' })).toBe(false);
+});
+// Catches: "nothing was taken" over a repeat of which some times had gone out, and a time that nobody can speak for yet told as not taken.
+describe('a repeat that is stopped, or over', () => {
+  const NOTHING = /nothing was taken/i,
+    weekly = (state: PayItem['state'], amount: string, ...each: PayItem['state'][]): PayItem => ({
+      id: 'r',
+      kind: 'repeat',
+      way: 'out',
+      who: { handle: 'test_ana', was: null, lastPaid: null },
+      amount,
+      note: null,
+      at: 0,
+      state,
+      final: state !== 'stopping',
+      waits: null,
+      ends: null,
+      may: [],
+      proof: null,
+      every: 'week',
+      each: each.map((one, at) => ({ id: `${at}`, at, state: one })),
+    });
+  it('says how many of its times went out and what they came to, to the last digit', () => {
+    const one = weekly('stopped', '20', 'arrived', 'stopped', 'stopped', 'stopped');
+    expect(stateOf(one)).toEqual(['Stopped, 1 of 4 went out: $20.00', 'over']);
+    expect(saysOf(one).under).toBe('Stopped, 1 of 4 went out: $20.00');
+    expect(stateOf(weekly('stopped', '0.1', 'arrived', 'never left', 'arrived', 'arrived', 'stopped'))[0]).toBe(
+      'Stopped, 3 of 5 went out: $0.30',
+    );
+    expect(stateOf(weekly('stopped', '1333.335', 'arrived', 'arrived', 'arrived', 'stopped'))[0]).toBe(
+      'Stopped, 3 of 4 went out: $4,000.005',
+    );
+  });
+  it('says that nothing was taken only where nothing was', () => {
+    expect(stateOf(weekly('stopped', '20', 'stopped', 'never left', 'said no'))[0]).toBe('Stopped, nothing was taken');
+    expect(meansOf(weekly('ended', '20', 'never left', 'never left'))).toBe('None of it went out, so nothing was taken.');
+    expect(meansOf(weekly('ended', '20', 'arrived', 'never left'))).toBe('1 of 2 went out, $20.00 in all.');
+  });
+  it('never counts a time as not taken while nobody knows', () => {
+    for (const open of ['on its way', 'unsure', 'stopping'] as const) {
+      const some = weekly('stopped', '20', 'arrived', open, 'stopped'),
+        none = weekly('stopped', '20', open, 'stopped');
+      for (const x of [some, none]) {
+        expect(stateOf(x)).toEqual(['Stopped, not certain yet', 'doubt']);
+        expect(meansOf(x)).toContain('Of 1 nobody can say yet whether it went out.');
+        expect(`${stateOf(x)[0]} ${meansOf(x)}`).not.toMatch(NOTHING);
+      }
+      expect(meansOf(some)).toContain('1 of 3 went out, $20.00 in all.');
+    }
+  });
+  it('says what went out while the rest is being stopped', () => {
+    expect(meansOf({ ...weekly('stopping', '20', 'arrived', 'stopping', 'stopping'), settles: 15 })).toBe(
+      '1 of 3 went out, $20.00 in all. Usually settled within 15 minutes. Until the network confirms the stop, what hasn’t gone out can still be paid.',
+    );
+    expect(meansOf(weekly('stopping', '20', 'stopping', 'stopping'))).toBe('Until the network confirms the stop, it can still be paid.');
+  });
 });
 it('says where the money lies, and names what couldn’t be read', () => {
   const say = (wallet: string | null, spending: string | null, bills: SpendNow['bills'] = null) =>

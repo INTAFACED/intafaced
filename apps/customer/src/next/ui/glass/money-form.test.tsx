@@ -234,6 +234,7 @@ test('pasting a complete address moves Send to Amount and the stranger can still
       money,
       markets: live([]),
       holdings: live([]),
+      positions: live([]),
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     }),
     box = document.body.appendChild(document.createElement('div')),
@@ -324,6 +325,7 @@ test('a send from an empty wallet offers the move that is missing, and only wher
       who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings: live([]),
+      positions: live([]),
       account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
     });
   };

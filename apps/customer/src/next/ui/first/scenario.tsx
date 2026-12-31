@@ -5,10 +5,11 @@ import { stopCap, type ExitSide } from '../../base/stop-words.ts';
 import { centsOf, splitCents } from './parts.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Dec, Plug, Time } from '../../plug.ts';
+import { usePart } from '../../base/use-live.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
-import { cash, marketsBy, priced, tone, useKnown, usePlug, seenOf, when } from '../columns/kit.tsx';
+import { cash, marketsBy, NEVER, priced, tone, useKnown, usePlug, seenOf, when } from '../columns/kit.tsx';
 import type { Ask, Line } from '../sheet/moment.ts';
-import { countedOf, projectAll, readNow } from '../sheet/rows.ts';
+import { countedOf, projectAll, readNow, uncountedWords } from '../sheet/rows.ts';
 import './scenario.css';
 
 const idle = () => () => {};
@@ -174,7 +175,30 @@ function forecast(plug: Plug, { move, only }: Ask) {
   places.forEach((h, i) => dollars.set(h.where, values[coinRows.length + i]!));
   return { at, parts: cents, answer, total, ends, profit, coins, dollars };
 }
-type View = Ask & { back(): void; result: ReturnType<typeof forecast> };
+/** Why there is no answer. `reading`: it is still coming. Otherwise nobody can say it now, and it says so as the chart beside it does. */
+interface Missing {
+  readonly reading: boolean;
+  readonly words: string;
+}
+function missingOf(plug: Plug): Missing {
+  const counted = countedOf(plug);
+  if (counted === 'unread') return { reading: false, words: uncountedWords(plug) };
+  // The chart does without these, and the total here doesn't. It isn't there either while another place is still being read, and then no gap says why.
+  const seen = seenOf(plug);
+  const parts = [plug.orders, seen.account, seen.holdings].map((one) => one.read());
+  const account = seen.account.read();
+  const gaps = plug.money?.gaps.read();
+  const waits =
+    counted === 'reading' ||
+    parts.some((one) => one.is === 'loading') ||
+    ('value' in account && account.value.everything == null && !(gaps && 'value' in gaps && gaps.value.some((one) => !one.aside)));
+  return waits
+    ? { reading: true, words: 'Reading your prices and trades…' }
+    : { reading: false, words: 'That can’t be counted right now.' };
+}
+type View = Ask & { back(): void } & (
+    { result: NonNullable<ReturnType<typeof forecast>>; missing: null } | { result: null; missing: Missing }
+  );
 const Projection = createContext<View | null>(null);
 export const useScenario = () => useContext(Projection);
 
@@ -189,7 +213,11 @@ export function Scenario({ plug, ask, back, children }: { plug: Plug; ask: Ask |
   useKnown(source?.owned);
   useKnown(source?.money?.gaps);
   useKnown(source?.also);
-  const value = ask === null ? null : { move: ask.move, ...(ask.only ? { only: ask.only } : {}), back, result: forecast(plug, ask) };
+  // An idea's price can come after everything else. Only then this draws again, and not with every price.
+  usePart<unknown, string>(source?.quotes ?? NEVER, () => (source ? countedOf(source) : ''));
+  const asked = ask && { move: ask.move, ...(ask.only ? { only: ask.only } : {}), back };
+  const result = ask && forecast(plug, ask);
+  const value: View | null = asked && (result ? { ...asked, result, missing: null } : { ...asked, result: null, missing: missingOf(plug) });
   return <Projection.Provider value={value}>{children}</Projection.Provider>;
 }
 
@@ -233,8 +261,8 @@ function Opened({ result }: { result: NonNullable<View['result']> }): ReactNode 
 
 export function PriceTotal({ phone = false }: { phone?: boolean }) {
   const view = useScenario()!;
-  const { result } = view;
-  const [whole, cents] = result ? cash(result.total).split('.') : ['…'];
+  const { result, missing } = view;
+  const [whole, cents] = result ? cash(result.total).split('.') : [missing!.reading ? '…' : 'Not known'];
   return (
     <div className="hero-sum price-total">
       {phone ? <h2>Projected account value</h2> : <PriceNotice />}
@@ -242,7 +270,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
         {whole}
         {cents ? <i>.{cents}</i> : null}
       </strong>
-      <p className={phone ? 't-more' : undefined}>
+      <p className={phone ? `t-more${missing ? ' says' : ''}` : undefined}>
         {result ? (
           <>
             <span className={tone(result.parts.change)}>{cash(result.parts.change, true)}</span>
@@ -267,7 +295,7 @@ export function PriceTotal({ phone = false }: { phone?: boolean }) {
             {asOf(result.at) ? <span>{asOf(result.at)}</span> : null}
           </>
         ) : (
-          <span>Reading your prices and trades…</span>
+          <span>{missing!.words}</span>
         )}
       </p>
     </div>

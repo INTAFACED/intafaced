@@ -188,7 +188,7 @@ const DAY0_EPS = '0.005';
 function billDetail(
   impact: DraftImpact,
   b: DraftImpact['billsInDanger'][number],
-  opts: ImpactWordOptions,
+  opts: Pick<ImpactWordOptions, 'availableAfter' | 'exactAfterFree'>,
 ): { readonly shortfall: Dec | null; readonly note: string } {
   if (b.availableAfter == null) {
     return { shortfall: b.shortfallAfter, note: '' };
@@ -271,6 +271,17 @@ function billParts(
     { text: names, red: true },
     { text: `${detail.note}${extraBills}.` },
   ];
+}
+
+/** The first bill that the money able to leave doesn't reach while the trades are open, with the very figure `impactLine` says. */
+export function firstShort(
+  impact: DraftImpact,
+  opts: Pick<ImpactWordOptions, 'availableAfter' | 'exactAfterFree'>,
+): { readonly bill: DraftImpact['billsInDanger'][number]; readonly missing: string | null; readonly exact: Dec | null } | null {
+  const bill = impact.billsInDanger[0] ?? impact.bills?.find((b) => b.after === 'breached');
+  if (!bill) return null;
+  const { shortfall } = billDetail(impact, bill, opts);
+  return { bill, exact: shortfall, missing: shortfall && cmp(shortfall, '0') > 0 ? shortUsd(shortfall) : null };
 }
 
 const joinParts = (parts: readonly ImpactPart[]): string => parts.map((p) => p.text).join('');

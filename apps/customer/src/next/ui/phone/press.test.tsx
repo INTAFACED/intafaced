@@ -1,17 +1,20 @@
 // @vitest-environment happy-dom
-import { act, useContext, type ReactNode } from 'react';
+import { act, useContext, type JSX, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
-import type { Plug } from '../../plug.ts';
+import type { Draft, Plug } from '../../plug.ts';
+import { tellPressed } from '../columns/landed.ts';
 import Phone from './index.tsx';
-import { Opens } from './opens.ts';
+import { Opens, type Open } from './opens.ts';
 import type { Sheet } from './sheet.tsx';
 
 vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+let opens: Open;
 vi.mock('./home.tsx', () => ({
   PhoneHome: () => {
     const open = useContext(Opens);
+    opens = open;
     return (
       <>
         <button onClick={() => open({ k: 'swap', id: 'BTC', way: 'buy' })}>Buy</button>
@@ -32,7 +35,7 @@ vi.mock('../columns/times.tsx', () => ({
   },
 }));
 
-let box: HTMLDivElement, root: Root;
+let box: HTMLDivElement, root: Root, phone: JSX.Element;
 beforeEach(async () => {
   vi.useFakeTimers();
   history.replaceState(null, '', '/home');
@@ -42,7 +45,8 @@ beforeEach(async () => {
   await sheetsHere();
   const who = still({ is: 'known', value: { as: 'visitor', name: null, blocked: null }, at: 0 } as const),
     plug: Partial<Plug> = { mode: 'test', who, markets: NOT_YET, holdings: NOT_YET, account: NOT_YET };
-  await act(async () => root.render(<Phone plug={plug as Plug} />));
+  phone = <Phone plug={plug as Plug} />;
+  await act(async () => root.render(phone));
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -92,4 +96,34 @@ it('opens the sheet also where no picture comes', async () => {
 it('opens at once for a press that no finger made', async () => {
   await act(async () => button('Buy').click());
   expect(sheets()).toEqual(['swap']);
+});
+
+// Catches: a reload right as the answer comes, while the browser still goes back over the form, that says nothing about the trade (#21533).
+it('lands on the trade also when the page is loaded again in the moment of its answer', async () => {
+  const market = 'BTC-PERP',
+    draft: Draft = {
+      do: 'open',
+      market,
+      side: 'long',
+      kind: 'market',
+      size: { in: 'base', amount: '0.01' },
+      stop: '57000',
+      target: '63000',
+    },
+    opened = (page: Parameters<Open>[0], at: number) => act(async () => opens(page, at));
+  await opened({ k: 'coin', id: 'BTC' }, -1);
+  await opened({ k: 'trade', id: 'BTC', market, side: 'long' }, 0);
+  await opened({ k: 'sure', draft }, 1);
+  // The browser goes back a moment later than it is asked to.
+  const back = vi.spyOn(history, 'go').mockImplementation(() => undefined);
+  tellPressed(draft);
+  await act(async () => {
+    tellPressed(null);
+    opens({ k: 'done', draft, out: { result: 'unanswered', words: '' }, words: '' }, 2);
+  });
+  expect(back).toHaveBeenCalledWith(-1);
+  await act(async () => root.unmount());
+  root = createRoot(box);
+  await act(async () => root.render(phone));
+  expect(sheets()).toEqual(['deal']);
 });

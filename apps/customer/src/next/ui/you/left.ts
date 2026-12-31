@@ -1,9 +1,11 @@
 /** What a freeze stopped, what still runs and why, what the person has to decide, and what waits. It adds nothing up and guesses nothing: what couldn't be read is named. */
 import type { Dec, Known, Position } from '../../plug.ts';
+import { clockTime } from '../../../shared/time.ts';
 import { coverOf } from '../../base/cover.ts';
 import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import type { AloneNow } from '../../plug/alone.ts';
+import type { WalletOrder } from '../../plug/from-wallet.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayItem } from '../../plug/pay.ts';
 import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
@@ -21,6 +23,7 @@ import { div, isZero, plain, round } from '../../base/dec.ts';
 export type Stop =
   | { readonly of: 'bill'; readonly edit: PaydayEdit }
   | { readonly of: 'bank'; readonly plan: string }
+  | { readonly of: 'wallet'; readonly order: string }
   | { readonly of: 'paid'; readonly item: string; readonly what: Extract<PayAct, 'stop' | 'take back'> };
 /** A bill that wasn't paid because of the freeze: exactly this one is paid or let go, to the account it was saved for. */
 export interface Missed {
@@ -56,8 +59,11 @@ export interface LeftFrom {
   readonly standing?: Known<LeftStanding> | undefined;
   readonly trades?: Known<readonly Position[]> | undefined;
   readonly alone?: Known<AloneNow> | undefined;
+  /** Of the wallet that is open. */ readonly orders?: Known<readonly WalletOrder[]> | undefined;
   readonly kept?: Known<readonly Account[]> | undefined;
   readonly savings?: Known<Pick<SavingsNow, 'state' | 'savings'>> | undefined;
+  /** What they borrowed on their coins, where they did. */
+  readonly loan?: Known<Dec> | undefined;
 }
 const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   card: 'your card purchases',
@@ -68,13 +74,16 @@ const NAMES: Readonly<Record<keyof LeftFrom, string>> = {
   standing: 'what waits at the exchange',
   trades: 'your open trades',
   alone: 'what trades by itself',
+  orders: 'the orders from your wallet',
   kept: 'your protected money',
   savings: 'your savings',
+  loan: 'what you borrowed',
 };
 const LEAVES = ['withdraw', 'move', 'send'];
-const [CARD, SAVINGS, PAY, MONEY, HOME, LAB, ACTIVITY] = [
+const [CARD, SAVINGS, BORROW, PAY, MONEY, HOME, LAB, ACTIVITY] = [
   { room: 'more', part: 'card' },
   { room: 'more', part: 'savings' },
+  { room: 'more', part: 'borrow' },
   { room: 'more', part: 'pay' },
   { room: 'money' },
   { room: 'home' },
@@ -206,6 +215,17 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       at: CARD,
     });
   for (const x of of(from.paid) ?? []) {
+    // It fell due while the account was frozen. What somebody asked them for goes the other way than the money.
+    if (x.heldBack && !x.final && x.way === (x.kind === 'ask' ? 'in' : 'out') && (x.state === 'not paid' || x.state === 'asked')) {
+      decide.push({
+        id: `paid ${x.id}`,
+        face: 'alarm',
+        name: `${short(x.amount)} to ${withOf(x)}${x.note ? ` · ${x.note}` : ''}`,
+        more: `Not paid: your account was frozen. ${frozen ? 'Once your account is open, pay it or leave it.' : 'Pay it now or leave it.'} Nothing happens by itself.`,
+        at: PAY,
+      });
+      continue;
+    }
     // What they asked somebody for brings money, and never takes any.
     if (x.way !== 'out' || x.cut || x.final || x.kind === 'ask' || x.kind === 'bill') continue;
     const to = x.kind === 'link' && !x.who ? 'whoever has your link' : withOf(x),
@@ -379,6 +399,36 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       more: `It lies at the exchange. ${o.stopCannotFollow ? `What it opens would have no ${stopNoun(o.side === 'buy' ? 'long' : 'short')}. ` : ''}You can take it back.`,
       at: HOME,
     });
+  const listedHere = new Set<string>();
+  for (const o of frozen ? (of(from.orders) ?? []) : []) {
+    const back = o.may.includes('rule out');
+    // A repeated one and a stop are said below, by what they do. One that was called back is left only while somebody could still trade it.
+    if (
+      o.do === 'repeat' ||
+      o.do === 'stop' ||
+      !(back || (!o.final && ['getting ready', 'waits', 'unsure', 'not there'].includes(o.state)))
+    )
+      continue;
+    listedHere.add(o.id.toLowerCase());
+    const gives = o.gives.asset === 'USDC' ? `for ${sum(o.gives.amount)}` : exactly(o.gives.amount),
+      what = `${o.side === 'buy' ? `buy ${o.coin} ${gives}` : `sell ${gives} ${o.coin}`}${o.price === null ? '' : ` at ${exactly(o.price)}`}`,
+      out = o.state === 'waits' && !o.unsent,
+      until = `until ${fullDay(o.ends)}, ${clockTime(o.ends)}. What it trades for goes to your own wallet.`;
+    decide.push({
+      id: `wallet ${o.id}`,
+      face: 'alarm',
+      name: `Your order to ${what} ${back || out ? 'can' : 'may'} still trade`,
+      more: back
+        ? `It was ${o.turnedDown || o.state === 'refused' ? 'turned down' : 'called back'}, but whoever has it can still trade it ${until}`
+        : out
+          ? `It left before the freeze. Whoever has it can trade it ${until}`
+          : o.unsent
+            ? `We hand it to nobody while your account is frozen. If it got out before that, it can trade ${until}`
+            : `Nobody can say right now whether it has left. If it has, it can trade ${until}`,
+      at: ACTIVITY,
+      ...(o.may.includes('stop') && { stop: { of: 'wallet', order: o.id } }),
+    });
+  }
   const now = of(from.alone);
   if (now && frozen) {
     for (const one of namedOf(now, [])) {
@@ -409,7 +459,9 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           at: LAB,
         });
       else runs.push({ id: one.kind, face: 'out', name: one.words, more: `${one.state[0]!.toUpperCase()}${one.state.slice(1)}.`, at: LAB });
-    for (const words of now.stays)
+    // Those of another wallet of theirs have no name here, so they keep the line for all of them.
+    const nameless = !now.priced?.length || now.priced.some((id) => !listedHere.has(id.toLowerCase()));
+    for (const words of now.stays.filter((one) => one === PROTECTS || nameless))
       runs.push({
         id: words,
         face: 'out',
@@ -438,6 +490,15 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           ? 'It’s off. Nothing goes in any more, and what is in it still comes back to your wallet by itself, as soon as the pool can pay.'
           : `It stays yours and goes on earning. Nothing goes in and nothing comes back by itself.${saved!.state === 'on' || saved!.state === 'starting' ? ' Switch savings off, and it comes back to your wallet.' : ''}`,
       at: SAVINGS,
+    });
+  const loan = of(from.loan);
+  if (loan !== null)
+    runs.push({
+      id: 'loan',
+      face: 'clock',
+      name: `${short(loan)} you borrowed on your coins`,
+      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells of them. You can only pay it back while your account is open.',
+      at: BORROW,
     });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
   for (const key of all)

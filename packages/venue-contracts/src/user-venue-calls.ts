@@ -88,6 +88,7 @@ export const USER_VENUE_READS = {
   forgetCopied: { path: '/forget-copied', args: ['account', 'forget'] },
   practiceEarnings: { path: '/practice-earnings', args: ['account', 'range'] },
   practiceWithdrawal: { path: '/practice-withdrawal', args: ['account', 'amount'] },
+  loan: { path: '/loan', args: ['account'] },
   practiceRuns: { path: '/practice-runs', args: ['account'] },
   startRun: { path: '/start-run', args: ['account', 'wanted'] },
   addToRun: { path: '/add-to-run', args: ['account', 'wanted'] },

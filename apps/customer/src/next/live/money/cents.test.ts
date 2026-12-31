@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { usd } from '@intafaced/spendable';
 import { add, dec, roundScaled, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Account, Dec } from '../../plug';
 import type { Place, Way, Where } from '../../plug/money';
@@ -216,7 +217,7 @@ describe('what a person has, as it is written', () => {
 });
 
 describe('what the exchange or a partner keeps back', () => {
-  const placeOf = (where: 'trading' | 'spending', value: Dec, leaves: Dec, behind: Dec = '0'): Place =>
+  const placeOf = (where: 'trading' | 'spending', value: Dec, leaves: Dec, behind: Dec = '0', words?: string): Place =>
     written(
       haveOf(
         {
@@ -236,6 +237,7 @@ describe('what the exchange or a partner keeps back', () => {
               apart: [],
               positions: [{ id: 'BTC', words: 'BTC', market: 'BTC-PERP', amount: behind, free: { words: '', draft: {} as never } }],
               orders: [],
+              ...(words ? { because: [{ what: 'trade' as const, market: 'BTC-PERP', words }] } : {}),
             },
             at: 1_000,
           },
@@ -254,6 +256,25 @@ describe('what the exchange or a partner keeps back', () => {
     expect(lines(placeOf('trading', '16518.710001', '14548.554', '1970.156'))).toEqual([['Behind your open positions', '1970.16']]);
     const card = placeOf('spending', '100.006', '100.004');
     expect([card.value, card.mayLeave, lines(card)]).toEqual(['100.01', '100', []]);
+  });
+  // Catches: "Your BTC trade needs $6,135.52 more behind it" beside "Kept back $6,135.53" (#21518), because that line took the cent the others miss.
+  it('is the very cent that the exchange’s own sentence names, and the lines still come to the sum', () => {
+    const [worth, margin] = [dec('9966.4')!, dec('1119.38')!];
+    let moved = 0;
+    for (let a = 0; a < 20; a++)
+      for (let b = 0; b < 20; b++) {
+        const [value, behind] = [add(worth, BigInt(a) * 10n ** 15n), add(margin, BigInt(b) * 10n ** 15n)];
+        const rest = sub(sub(value, dec('2711.5')!), behind);
+        const says = usd(rest);
+        const place = placeOf('trading', str(value), '2711.5', str(behind), `Your BTC trade needs ${says} more behind it.`);
+        const [trades, kept] = place.stuck.map(({ amount }) => dec(amount)!);
+        const at = `${str(value)} with ${str(behind)} behind the trade`;
+        expect(usd(kept!), at).toBe(says);
+        expect(add(add(dec(place.mayLeave)!, trades!), kept!), at).toBe(dec(place.value));
+        expect(apartBy(str(trades!), str(behind)) <= dec('0.01')!, at).toBe(true);
+        if (trades !== cents(behind)) moved++;
+      }
+    expect(moved).toBeGreaterThan(40);
   });
   // Catches: rent of $800 that reads $800.01, because a part of a cent beside it had nowhere else to go.
   it('never changes what was set aside for a bill by a cent', () => {

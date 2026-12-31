@@ -14,6 +14,7 @@ import { answered, api, owner, read, userId, venueSays } from '../services';
 import { later } from '../later';
 import { all, derive, has, kept, LOADING, map, perKey, perObject, type Answer, type Get, type Store } from '../store';
 import { paidElsewhere } from './copied';
+import { ordersTraded } from './orders-wallet';
 import { between } from '../pay/whose-payment';
 import {
   betweenIn,
@@ -309,12 +310,18 @@ export interface Listed {
   /** The lists that couldn't be read, by name. */
   /** `came`: only what was paid in is missing, so what each day made is still known. `chainId`: the one network of the wallet it is about. */
   readonly gaps: readonly {
-    readonly of: 'trading' | 'wallet' | 'spending';
+    readonly of: 'trading' | 'wallet' | 'spending' | 'orders';
     readonly words: string;
     readonly came?: true;
     readonly chainId?: number;
+    /** Nobody asks again: the wallet isn't connected for trading, and until it is no list of its trading account can be read. */
+    readonly unconnected?: true;
   }[];
+  /** Of the orders from their own wallet, on a network of its own. `unread`: what is missing. `note`: what isn't listed there at all. */
+  readonly orders?: { readonly unread: string | null; readonly note: string };
 }
+/** Six lists of the exchange said each for itself that it couldn't be read, and that we keep asking (#21397). It is one thing, and only the person can change it. */
+const NOT_CONNECTED = 'This wallet isn’t connected for trading, so nothing that its trading account did is listed';
 const NONE: readonly never[] = [];
 /** Two ask: with only what answers now, and with what was said before (`listedWith`). Most of the time it is the same, and is made once. */
 const SIDES = 2;
@@ -369,7 +376,8 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
       return one.value;
     }
     if (one.missing === 'loading') waits = true;
-    else gaps.push({ of, words, ...more });
+    else if (!one.unconnected) gaps.push({ of, words, ...more });
+    else if (!gaps.some((gap) => gap.unconnected)) gaps.push({ of, words: NOT_CONNECTED, unconnected: true });
     return null;
   };
   const trading = 'at the exchange couldn’t be read';
@@ -390,6 +398,12 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
   const own = !bank ? NONE : take(ownMoves(get), 'spending', 'What moved between Spending and your wallet couldn’t be read');
   const spent = bank ? take(paidFrom(get), 'spending', 'What you paid by card and by bank couldn’t be read') : null;
   if (spent?.more) gaps.push({ of: 'spending', words: `Only your last ${spent.rows.length} payments by card and by bank are here` });
+  // where the wallet's own list has that network, its trades stand there already
+  const asked = ordersTraded(get, (chainId) =>
+    wallets.some((one) => one.chainId === chainId && !(has(one.now) && one.now.value.from === null)),
+  );
+  const ordered = asked && recall(asked, 'What orders from your wallet traded');
+  if (ordered && !has(ordered) && ordered.missing === 'loading') waits = true;
   // without it money that only went to a protected account would read as sent to a stranger
   if (waits || asksWhere(get) || readsIdeas(get)) return LOADING;
   const says = get(venueSays);
@@ -415,6 +429,7 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     costs: paidThere(passed.map((one) => one.costs)),
     own: own ?? NONE,
     spent: spent?.rows ?? NONE,
+    ordered: ordered && has(ordered) ? ordered.value.rows : NONE,
     door: has(says) ? (says.value?.deposit?.address ?? null) : null,
     till: into?.address ?? null,
     credits: filled && has(filled) ? filled.value : NONE,
@@ -425,8 +440,13 @@ function listing(get: Get, recall: Recall, drawn = false): Answer<Listed> {
     ...(came && coming && elsewhere ? {} : { unread: true as const }),
     ...(newer && walletTo !== null ? { walletTo } : {}),
   });
+  const ofOrders: Pick<Listed, 'orders'> = !ordered
+    ? {}
+    : has(ordered)
+      ? { orders: { unread: ordered.value.unread, note: ordered.value.note } }
+      : { orders: { unread: 'What orders from your wallet traded couldn’t be read', note: '' } };
   return {
-    value: { moved: named({ moved, called: names(get), paid: get(between) }), fills: traded, funding, passages: passed, gaps },
+    value: { moved: named({ moved, called: names(get), paid: get(between) }), fills: traded, funding, passages: passed, gaps, ...ofOrders },
     at: Number.isFinite(at) ? at : Date.now(),
     ...(late ? { late } : {}),
   };

@@ -7,9 +7,9 @@ import type { Payee, PayNow } from '../../../plug/pay.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
-import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
+import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { receiptLine } from './received-invoice.ts';
+import { canStartInvoice, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
@@ -26,7 +26,6 @@ export interface Begins {
   bring(page: Page): void;
 }
 /** Said instead of a figure that a freeze makes untrue. The card says the same. */
-const FROZEN = 'Your account is frozen, so nothing goes out.';
 /** The first figure of the room: all they can pay with, and what of it goes to a person. */
 export function Can(): JSX.Element {
   const plug = usePlug(),
@@ -37,7 +36,7 @@ export function Can(): JSX.Element {
     <div className="py-can" aria-live="polite">
       <h2>You can spend</h2>
       <Sum>{canUse(frozen ? '0' : all.now)}</Sum>
-      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all)}` : splitSays(all)}</p>
+      <p className="rk-note">{frozen ? `${FROZEN} ${splitSays(all, true)}` : splitSays(all)}</p>
     </div>
   );
 }
@@ -375,7 +374,7 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
             ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
           </Go>
         ))}
-      {home?.directory.length && home.invoices ? (
+      {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Check the bank account and pay now or on the due day.
         </Go>

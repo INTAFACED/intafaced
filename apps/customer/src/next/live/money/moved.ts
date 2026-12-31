@@ -147,6 +147,8 @@ export interface Apart {
   readonly place: string;
   readonly movedAt: string;
   readonly accountFee?: string | undefined;
+  /** What it added to the debt that is taken off what lies in trading, or took off it, below zero. */
+  readonly debt?: string | undefined;
 }
 /** One coin that moved in or out of the wallet. `sure`: known by its contract, so it counts in the total. */
 export interface Passed {
@@ -201,6 +203,8 @@ export interface Lists {
   readonly own: readonly Own[];
   /** What was paid from Spending by card, as a bill or by bank, and what came in there by bank. */
   readonly spent?: readonly Moved[];
+  /** What orders from their own wallet traded, on a network of its own that no other list here has (`orders-wallet.ts`). */
+  readonly ordered?: readonly Moved[];
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
@@ -417,6 +421,7 @@ export function movedOf(all: Lists): Moved[] {
     ...all.funding.map(fundingOf),
     ...(all.ideas?.made ?? []).map(ideaOf),
     ...(all.spent ?? []),
+    ...(all.ordered ?? []),
   ];
   const used = new Set<string>();
   const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;
@@ -742,6 +747,29 @@ export function movedOf(all: Lists): Moved[] {
         fee: null,
         // External: Hyperliquid counts it for nothing at that moment too, and all that it is worth later as what it made
         ...(one.with === 'airdrop' && !isDollar(asset) ? { each: { asset, price: ZERO } } : {}),
+      });
+      continue;
+    }
+    if (one.with === 'interest' || (one.with === 'loan' && one.debt !== undefined)) {
+      const owes = -of(one.debt);
+      const isCost = one.with === 'interest';
+      const isDollars = isDollar(asset);
+      out.push({
+        ...line,
+        // Borrowed dollars are owed in the same moment, so the total stays, and interest is a cost like a fee. A coin that was sold for the debt became
+        // dollars that are owed no more.
+        kind: isDollars ? 'apart' : 'swap',
+        what: isCost ? 'fee' : 'transfer',
+        words: isCost
+          ? 'Interest on what you borrowed'
+          : isDollars
+            ? besideWords('loan', back, asset)
+            : `${asset} sold to pay back your loan`,
+        more: isCost ? 'Added to what you owe' : isDollars ? null : 'Its price had fallen too far, and the exchange pays less than that',
+        legs: isDollars
+          ? legs({ where: 'trading', asset, amount: isCost ? owes : add(did, owes) })
+          : legs({ where: 'trading', asset, amount: did }, { where: 'trading', asset: 'USDC', amount: owes }),
+        fee: isCost ? { where: 'trading', asset, amount } : null,
       });
       continue;
     }

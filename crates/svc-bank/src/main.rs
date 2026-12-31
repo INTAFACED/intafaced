@@ -23,7 +23,7 @@ use svc_bank::kyc_gates;
 use svc_bank::migrate;
 use svc_bank::partner::custody::LedgerFreeze;
 use svc_bank::partner::day::MoneyHttp;
-use svc_bank::partner::journal::Postgres;
+use svc_bank::partner::journal::{Postgres, SinceBlock};
 use svc_bank::partner::router::Wiring;
 use svc_bank::partner::{TestPartner, cash_leg, pay_in};
 use svc_bank::ramps;
@@ -165,13 +165,25 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
         },
         None => None,
     };
-    let pay_in = pay_in::for_stack(
+    let pay_in = match pay_in::for_stack(
         partner.is_some(),
         env.str("BANK_TEST_PAY_IN_RPC_URL"),
         env.str("BANK_TEST_PAY_IN_CHAIN_ID"),
         env.str("BANK_TEST_PAY_IN_TOKEN"),
         Box::new(UreqFetch::new()),
-    )?;
+    )? {
+        // Asked once at a start, so it takes no connection from anybody.
+        Some(rail) => match db::open(
+            env.str("DATABASE_URL").unwrap_or_default(),
+            env.str("SERVICE_NAME").unwrap_or_default(),
+            1,
+            env.flag("DATABASE_SSL").unwrap_or(false),
+        )? {
+            Store::Pool(pool) => Some(rail.keeping(Box::new(SinceBlock(pool)))),
+            Store::Down(why) => return Err(why),
+        },
+        None => None,
+    };
     let cash_legs = cash_leg::for_stack(
         env.str("BANK_TEST_CASH_LEG_RATES"),
         env.str("BANK_TEST_CASH_LEG_VENUE_URL"),

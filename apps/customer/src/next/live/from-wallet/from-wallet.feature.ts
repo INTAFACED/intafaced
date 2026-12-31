@@ -8,6 +8,7 @@ export default {
     'The money stays in the wallet until it trades.',
     'Each signature is held against what was reviewed.',
     'After a lost answer the same order goes on; no new one is made.',
+    'What traded stands in Activity once, also when the wallet isn’t connected for trading.',
   ],
   reads: ['balance', 'price', 'account'],
   changes: ['order', 'transfer', 'permission'],

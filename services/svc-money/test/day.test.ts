@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { serviceAuthHeadersForBody } from '@intafaced/contracts/service-auth';
 import { dayDoor, toUnits, type DayAnswer, type TakeAnswer, type Terms } from '@intafaced/money-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { Service } from './support/world.js';
@@ -34,7 +35,9 @@ const rich = () => {
 const age = async (me: string, by: string) => {
   const { sql } = s.running.app;
   await sql`UPDATE elsewhere SET at = at - ${by}::interval WHERE user_id = ${me}`;
+  await sql`UPDATE sends SET at = at - ${by}::interval WHERE user_id = ${me}`;
   await sql`UPDATE promises SET taken_at = taken_at - ${by}::interval WHERE user_id = ${me}`;
+  await sql`UPDATE signatures SET at = at - ${by}::interval WHERE user_id = ${me}`;
 };
 
 it('of two purchases of 600 in the same moment, one by card and one from the wallet, exactly one goes through', async () => {
@@ -81,6 +84,26 @@ it('what is agreed to for tonight leaves the card only the rest of the day', asy
   expect(await hold(card(me, '300'))).toMatchObject({ ok: true, left: '0' });
 });
 
+it('names what can still go as it will go: what can go now, and then the nearest month first', async () => {
+  const { pay, asks } = rich();
+  // The network's clock, which runs ahead of ours here.
+  const start = Math.ceil(Number(s.network.newest.ms) / 1000);
+  for (const [title, months] of [
+    ['March', 3],
+    ['January', 1],
+    ['before', null],
+    ['February', 2],
+    ['now', null],
+  ] as const) {
+    const at = (seconds: number) => new Date((start + seconds) * 1000).toISOString();
+    const begins = (months ?? 0) * 30 * 86_400;
+    const what = { kind: 'membership', title, payee: 'Gym' } as const;
+    const terms = { ...payment('10'), what, validFrom: months === null ? null : at(begins), diesAt: at(begins + 3_600) };
+    expect(await pay(terms)).toMatchObject({ ok: true });
+  }
+  expect((await asks.open()).open.map(({ what }) => what.title)).toEqual(['now', 'before', 'January', 'February', 'March']);
+});
+
 it('what is left before anybody asks goes through to the last cent, and not one more', async () => {
   const { me, pay, asks } = rich();
   const read = () => s.spending().read({ userId: me, asset: 'USDC' });
@@ -104,6 +127,8 @@ it('what is left before anybody asks goes through to the last cent, and not one 
   await asks.day('600');
   const lowered = (await read()).day;
   expect([lowered.left, lowered.frees.map(({ amount }) => amount)]).toEqual(['0', ['33.333333', '566.666667']]);
+  // Catches: "It lets $1,000 from tomorrow" with a limit of 600. The room and the review of a payment to an address read this one.
+  expect((await asks.open()).ward).toMatchObject({ day: '600', left: '0', frees: lowered.frees });
 });
 
 it('a bill counts for itself, and nobody lifts their limit above ours or within the day', async () => {
@@ -195,3 +220,350 @@ it('receipts come in pages, the newest first, each once', async () => {
   const seen = (await asks.receipts()).map(({ id }) => id);
   expect(seen).toEqual(rows.map(({ key }) => `people-pay/${key}`).reverse());
 });
+
+const SHOP = `0x${'5e'.repeat(20)}`;
+const sends = (userId: string, wallet: string, nonce: number, amount: string | null) =>
+  s.leaves().ask({ userId, send: { from: 'wallet', wallet, nonce, to: SHOP, amount } });
+const used = async (asks: ReturnType<typeof rich>['asks']) => (await asks.open()).ward.used;
+
+// Catches: a limit for a day that whoever holds the phone gets around by sending to an address.
+it('counts what a wallet sends to an address by itself, together with everything else', async () => {
+  const { me, wallet, pay, asks } = rich();
+  expect(await sends(me, wallet, 0, '600')).toMatchObject({ no: null, left: '400' });
+  expect((await hold(card(me, '401'))).ok).toBe(false);
+  expect(await pay(payment('401'))).toEqual({ ok: false, code: 'money.over_day' });
+  const no = await sends(me, wallet, 1, '401');
+  expect(no).toMatchObject({ no: 'over_day', left: '400' });
+  expect(Date.parse(no.again ?? '')).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+  expect(await used(asks)).toBe('600');
+  s.transfer(wallet, SHOP, '600');
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('600');
+  await age(me, '25 hours');
+  expect(await sends(me, wallet, 1, '1000')).toMatchObject({ no: null, left: '0' });
+});
+
+it('counts the same transaction once, however often it is asked for, and at the highest that was asked for under its number', async () => {
+  const { me, wallet, asks } = rich();
+  for (const amount of ['300', '300', '500', '200']) expect((await sends(me, wallet, 0, amount)).no).toBeNull();
+  expect(await used(asks)).toBe('500');
+  await Promise.all(Array.from({ length: 10 }, () => sends(me, wallet, 0, '500')));
+  expect(await used(asks)).toBe('500');
+  expect((await sends(me, wallet, 0, '1000.01')).no).toBe('over_day');
+  expect(await used(asks)).toBe('500');
+});
+
+it('of two sends of 600 at the same moment exactly one goes', async () => {
+  const { me, wallet } = rich();
+  const both = await Promise.all([sends(me, wallet, 0, '600'), sends(me, wallet, 1, '600')]);
+  expect(both.map((one) => one.no).sort()).toEqual([null, 'over_day'].sort());
+});
+
+// Catches: a day's limit that whoever holds the phone gets around by paying out of trading.
+it('counts what trading pays somebody with everything else, and the same number once', async () => {
+  const { me, wallet, asks } = rich();
+  const pays = (nonce: number, amount: string | null, to = SHOP) =>
+    s.leaves().ask({ userId: me, send: { from: 'trading', wallet, nonce, to, amount } });
+  const both = await Promise.all([pays(1798726750251, '600'), pays(1798726750252, '600')]);
+  expect(both.map(({ no }) => no).sort()).toEqual([null, 'over_day'].sort());
+  const went = both[0]?.no === null ? 1798726750251 : 1798726750252;
+  for (let i = 0; i < 3; i++) expect(await pays(went, '600')).toMatchObject({ no: null, left: '400' });
+  expect(await used(asks)).toBe('600');
+  // The exchange takes a number once. Another payment under it is another payment.
+  await expect(pays(went, '601')).rejects.toThrow();
+  await expect(pays(went, '600', `0x${'ee'.repeat(20)}`)).rejects.toThrow();
+  expect((await sends(me, wallet, 0, '400.01')).no).toBe('over_day');
+  expect((await sends(me, wallet, 0, '400')).no).toBeNull();
+  // Another coin isn't counted, and "off" stops that too.
+  expect((await pays(5, null)).no).toBeNull();
+  await asks.off();
+  for (const amount of ['1', null]) expect((await pays(6, amount)).no).toBe('off');
+});
+
+// Catches: money that never left and eats up their day, and money that counts no more while it can still go.
+it('frees what never left, once the network shows that its number went on something else, and not before', async () => {
+  const { me, wallet, asks } = rich();
+  expect((await sends(me, wallet, 0, '900')).no).toBeNull();
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('900');
+  s.transfer(wallet, SHOP, '20');
+  await s.network.blocks(1);
+  await s.look();
+  // It is in a block that can still be taken back.
+  expect(await used(asks)).toBe('900');
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('20');
+  // And its number says nothing any more: whatever is asked for under it goes nowhere.
+  expect((await sends(me, wallet, 0, '900')).no).toBeNull();
+  expect(await used(asks)).toBe('20');
+});
+
+it('says exactly what left under each number, also where several went in one block and others paid from the wallet beside it', async () => {
+  const { me, wallet, pay, asks } = rich();
+  for (const [nonce, amount] of [
+    ['0', '10'],
+    ['1', '20'],
+    ['2', '30'],
+  ] as const)
+    await sends(me, wallet, Number(nonce), amount);
+  const byName = payment('5');
+  expect((await pay(byName)).ok).toBe(true);
+  s.transfer(wallet, SHOP, '10');
+  s.transfer(wallet, SHOP, '7');
+  await s.send(wallet, byName);
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('52');
+  const rows = await s.running.app.sql<{ went: string | null }[]>`SELECT went FROM sends WHERE user_id = ${me} ORDER BY number`;
+  expect(rows.map((row) => row.went)).toEqual(['10000000', '7000000', null]);
+});
+
+it('lets nothing go once its person stopped payments, in dollars or not, and goes on when they turn them on again', async () => {
+  const { me, wallet, asks } = rich();
+  await asks.off();
+  for (const amount of ['1', null]) expect((await sends(me, wallet, 0, amount)).no).toBe('off');
+  expect((await s.leaves().ask({ userId: me, send: null })).no).toBe('off');
+  await asks.on();
+  for (const amount of [null, '1']) expect((await sends(me, wallet, 0, amount)).no).toBeNull();
+  expect((await s.leaves().ask({ userId: me, send: null })).no).toBeNull();
+  expect(await used(asks)).toBe('1');
+});
+
+it('only whoever keeps the wallets may ask, and a wallet stays with the person who asked for its number', async () => {
+  const [mine, other] = [rich(), rich()];
+  expect((await sends(mine.me, mine.wallet, 0, '1')).no).toBeNull();
+  await expect(sends(other.me, mine.wallet, 0, '1')).rejects.toThrow('money.input_invalid');
+  const body = JSON.stringify({ userId: mine.me, send: null });
+  const said = await fetch(`${s.url}/s2s/v1/leaves`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-bank', s.secret, body) },
+    body,
+  });
+  expect(said.status).toBe(401);
+});
+
+const signs = (userId: string, wallet: string, terms: Terms, more: { amount?: string; to?: string } = {}) => {
+  const { nonce, to, amount, validFrom, diesAt } = terms;
+  return s.leaves().ask({ userId, send: { from: 'signature', wallet, nonce, to, amount, validFrom, diesAt, ...more } });
+};
+// Catches: a limit for a day that whoever holds the phone gets around by signing payments and handing them in alone, and one payment that counts twice.
+it('counts a signed payment from the moment it may be signed, and once, whoever hands it in', async () => {
+  const { me, wallet, pay, asks } = rich();
+  const one = payment('600');
+  for (let i = 0; i < 3; i++) expect(await signs(me, wallet, one)).toMatchObject({ no: null, left: '400' });
+  expect(await used(asks)).toBe('600');
+  expect(await signs(me, wallet, payment('400.01'))).toMatchObject({ no: 'over_day', left: '400' });
+  expect((await hold(card(me, '401'))).ok).toBe(false);
+  // The part of the app that it was signed for says the same number, and has room for exactly this one.
+  expect((await pay(one)).ok).toBe(true);
+  expect(await used(asks)).toBe('600');
+  expect((await pay(payment('401'))).ok).toBe(false);
+  expect(await signs(me, wallet, one)).toMatchObject({ no: null, left: '400' });
+  await s.send(wallet, one);
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('600');
+  // One that never came to us and went all the same.
+  const alone = payment('300');
+  expect(await signs(me, wallet, alone)).toMatchObject({ no: null, left: '100' });
+  await s.send(wallet, alone);
+  await s.pass(200);
+  await s.pass(4_000);
+  await s.look();
+  expect(await used(asks)).toBe('900');
+});
+
+it('of ten signed payments of 300 at the same moment exactly three may be signed', async () => {
+  const { me, wallet, asks } = rich();
+  const all = await Promise.all(Array.from({ length: 10 }, () => signs(me, wallet, payment('300'))));
+  expect(all.filter(({ no }) => no === null)).toHaveLength(3);
+  expect(await used(asks)).toBe('900');
+});
+
+it('counts the highest that was signed under one number, also beside a promise for less', async () => {
+  const { me, wallet, pay, asks } = rich();
+  const one = payment('100');
+  expect((await signs(me, wallet, one)).no).toBeNull();
+  expect((await pay(one)).ok).toBe(true);
+  // Only one of the two can go, and it can be the dearer one.
+  expect((await signs(me, wallet, one, { amount: '700' })).no).toBeNull();
+  expect(await used(asks)).toBe('700');
+  expect((await signs(me, wallet, one, { amount: '50' })).no).toBeNull();
+  expect(await used(asks)).toBe('700');
+  await s.send(wallet, { ...one, amount: '700' });
+  await s.pass(200);
+  await s.look();
+  expect(await used(asks)).toBe('700');
+  // What goes into their own savings has numbers of another contract. The same one at the token is another payment.
+  const [saver, saving] = [rich(), payment('500')];
+  const run = { ...saving, to: s.savings.address, what: { ...saving.what, kind: 'saving' as const } };
+  expect((await s.door('save').take({ userId: saver.me, wallet: saver.wallet, takes: [run] })).ok).toBe(true);
+  expect((await signs(saver.me, saver.wallet, saving)).no).toBeNull();
+  expect(await used(saver.asks)).toBe('500');
+});
+
+// Catches: a day that is used up by something that nobody handed in, and one that is free again while it can still go.
+it('frees what was signed and not handed in, once it is too late for it for good', async () => {
+  const { me, wallet, asks } = rich();
+  const one = payment('900');
+  expect((await signs(me, wallet, one)).no).toBeNull();
+  await s.pass(1_000);
+  await s.look();
+  expect(await used(asks)).toBe('900');
+  await s.pass(3_000);
+  await s.look();
+  expect(await used(asks)).toBe('0');
+  expect((await signs(me, wallet, payment('1000'))).no).toBeNull();
+});
+
+it('a signed payment for a later day counts on that day', async () => {
+  const { me, wallet, asks } = rich();
+  const in_ = (days: number) => new Date(Math.floor(Date.now() / 1000 + days * 86_400) * 1000).toISOString();
+  const later = (days: number, amount: string) => ({ ...payment(amount), validFrom: in_(days), diesAt: in_(days + 1) });
+  for (const days of [30, 60, 90]) expect((await signs(me, wallet, later(days, '900'))).no).toBeNull();
+  expect((await signs(me, wallet, later(30, '200'))).no).toBe('over_day');
+  expect(await used(asks)).toBe('0');
+  expect((await signs(me, wallet, payment('1000'))).no).toBeNull();
+});
+
+// Catches: somebody who can't give money back because of the limit on what they pay.
+it('lets go what gives back no more than was paid, above any limit, and once', async () => {
+  const [buyer, shop] = [rich(), rich()];
+  for (const amount of ['1000', '500']) {
+    const paid = { ...payment(amount), to: shop.wallet, toUser: shop.me };
+    expect((await buyer.pay(paid)).ok).toBe(true);
+    await s.send(buyer.wallet, paid);
+    await s.pass(200);
+    await s.look();
+    await age(buyer.me, '25 hours');
+  }
+  const back = (amount: string) => ({ ...payment(amount), to: buyer.wallet });
+  expect((await signs(shop.me, shop.wallet, back('1500.01'))).no).toBe('over_day');
+  expect((await signs(shop.me, shop.wallet, back('1400'))).no).toBeNull();
+  expect(await used(shop.asks)).toBe('0');
+  expect((await signs(shop.me, shop.wallet, back('101'))).no).toBeNull();
+  expect(await used(shop.asks)).toBe('101');
+  expect((await signs(shop.me, shop.wallet, back('900'))).no).toBe('over_day');
+});
+
+it('signs nothing for a payment once its person stopped them, nor for somebody else’s wallet', async () => {
+  const [mine, other] = [rich(), rich()];
+  const one = payment('5');
+  expect((await signs(mine.me, mine.wallet, one)).no).toBeNull();
+  await expect(signs(other.me, mine.wallet, one)).rejects.toThrow('money.input_invalid');
+  await mine.asks.off();
+  expect((await signs(mine.me, mine.wallet, payment('5'))).no).toBe('off');
+});
+
+/** Somebody who paid this wallet 1000 for good. */
+const paidBy = async (shop: ReturnType<typeof rich>) => {
+  const buyer = rich();
+  const paid = { ...payment('1000'), to: shop.wallet, toUser: shop.me };
+  expect((await buyer.pay(paid)).ok).toBe(true);
+  await s.send(buyer.wallet, paid);
+  await s.pass(200);
+  await s.look();
+  return { ...buyer, paid };
+};
+const inDays = (days: number): string => new Date(Math.floor(Date.now() / 1000 + days * 86_400) * 1000).toISOString();
+
+// Catches: more than the limit that can go because one number was signed twice, or because a promise beside it is for less, for later or for somebody else.
+it('one number counts for the dearest that anybody could hand in with it, whatever else was signed or promised under it', async () => {
+  const [shop, later] = [rich(), rich()];
+  const buyer = await paidBy(shop);
+  const back = { ...payment('1000'), to: buyer.wallet, toUser: buyer.me };
+  // First to a stranger, and then as if it gave money back.
+  const one = payment('1000');
+  expect((await signs(shop.me, shop.wallet, one)).no).toBeNull();
+  expect((await signs(shop.me, shop.wallet, one, { to: buyer.wallet })).no).toBeNull();
+  expect(await used(shop.asks)).toBe('1000');
+  expect((await signs(shop.me, shop.wallet, payment('1'))).no).toBe('over_day');
+  // What may go back is used up by what was signed, also beside a promise for a cent.
+  const cent = { ...payment('0.01'), to: buyer.wallet };
+  await age(shop.me, '25 hours');
+  expect((await shop.pay(cent)).ok).toBe(true);
+  expect((await signs(shop.me, shop.wallet, cent, { amount: '1000' })).no).toBeNull();
+  expect((await signs(shop.me, shop.wallet, back)).no).toBe('over_day');
+  // Promised for another month, and signed so that it can go now.
+  const month = { ...payment('1000'), validFrom: inDays(31), diesAt: inDays(32) };
+  expect((await later.pay(month)).ok).toBe(true);
+  expect((await signs(later.me, later.wallet, { ...month, validFrom: null })).no).toBeNull();
+  expect((await signs(later.me, later.wallet, payment('1'))).no).toBe('over_day');
+});
+
+it('a promise that gives money back speaks for nothing else, and holds up nothing itself', async () => {
+  const [shop, honest] = [rich(), rich()];
+  const [buyer, guest] = [await paidBy(shop), await paidBy(honest)];
+  const refund = (of: typeof buyer): Terms => ({ ...payment('1000'), to: of.wallet, toUser: of.me, refunds: of.paid.key });
+  const one = refund(buyer);
+  expect((await shop.pay(one)).ok).toBe(true);
+  expect((await signs(shop.me, shop.wallet, one, { to: payment('1').to })).no).toBeNull();
+  expect(await used(shop.asks)).toBe('1000');
+  const real = refund(guest);
+  expect((await signs(honest.me, honest.wallet, payment('1000'))).no).toBeNull();
+  expect((await honest.pay(real)).ok).toBe(true);
+  expect((await signs(honest.me, honest.wallet, real)).no).toBeNull();
+  expect(await used(honest.asks)).toBe('1000');
+  // A second time it is a payment.
+  expect((await signs(honest.me, honest.wallet, { ...payment('1'), to: guest.wallet })).no).toBe('over_day');
+});
+
+// Catches: whatever nobody thought of here. The judge knows no rule of ours, only what somebody with all these signatures could take at once.
+it.each(Array.from({ length: 24 }, (_, i) => i + 1))(
+  'seed %i: nobody can ever hand in more than the limit and what goes back',
+  async (seed) => {
+    let state = seed * 2_654_435_761;
+    const roll = (many: number): number => {
+      state = Math.imul(state ^ (state >>> 15), 2_246_822_519) + 0x9e3779b9;
+      return ((state ^ (state >>> 13)) >>> 0) % many;
+    };
+    const pick = <T>(all: readonly T[]): T => all[roll(all.length)] ?? all[0]!;
+    const shop = rich();
+    const buyers = [await paidBy(shop), await paidBy(shop)];
+    const said: string[] = [];
+    const signed = new Map<string, { to: string; amount: number; isLater: boolean }[]>();
+    const numbers = Array.from({ length: 5 }, () => payment('1').nonce);
+    let nonce = pick(numbers);
+    for (let i = 0; i < 24; i++) {
+      // Mostly one more thing with the number that was just used.
+      if (roll(5) < 2) nonce = pick(numbers);
+      const buyer = pick([null, ...buyers]);
+      const isLater = roll(6) === 0;
+      const isBack = buyer !== null && !isLater && roll(3) > 0;
+      const terms: Terms = {
+        ...payment(pick(['0.01', '600', '1000', '1000', '1000'])),
+        nonce,
+        ...(buyer && { to: buyer.wallet, toUser: buyer.me }),
+        ...(isLater && { validFrom: inDays(31), diesAt: inDays(31.5) }),
+      };
+      const isPromise = roll(5) < 2;
+      const no = isPromise
+        ? await shop.pay({ ...terms, refunds: isBack ? buyer.paid.key : null }).then((it) => (it.ok ? null : it.code))
+        : (await signs(shop.me, shop.wallet, terms)).no;
+      if (!isPromise && no === null)
+        signed.set(nonce, [...(signed.get(nonce) ?? []), { to: terms.to, amount: Number(terms.amount), isLater }]);
+      const to = buyer ? `buyer ${buyers.indexOf(buyer) + 1}` : 'a stranger';
+      said.push(
+        `${isPromise ? 'promised' : 'signed'} number ${numbers.indexOf(nonce)}, ${terms.amount} to ${to}${isPromise && isBack ? ', back' : ''}${isLater ? ', next month' : ''}: ${no ?? 'yes'}`,
+      );
+    }
+    const paid = (to: string): number => (buyers.some((one) => one.wallet === to) ? 1_000 : 0);
+    // What can go today counts today, also when somebody waits with it. So by next month it is two days’ worth at the most.
+    for (const [most, times] of [
+      [1_000, [false]],
+      [2_000, [false, true]],
+    ] as const) {
+      // Each number goes once. What a buyer gets beyond what they paid is as gone as what a stranger gets.
+      let ways: Record<string, number>[] = [{}];
+      for (const all of signed.values()) {
+        const some = all.filter((one) => times.some((it) => it === one.isLater));
+        ways = [...ways, ...some.flatMap(({ to, amount }) => ways.map((way) => ({ ...way, [to]: (way[to] ?? 0) + amount })))];
+      }
+      const lost = ways.map((way) => Object.entries(way).reduce((sum, [to, got]) => sum + Math.max(0, got - paid(to)), 0));
+      expect(Math.max(...lost), said.join('\n')).toBeLessThanOrEqual(most);
+    }
+  },
+);

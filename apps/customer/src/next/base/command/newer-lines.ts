@@ -171,6 +171,10 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
     .replace(/\bmoving averages?\b/g, 'ma')
     .replace(/\bstoch\w*(?: |-)?rsi\b/g, 'srsi')
     .replace(/\bstoch(?:astics?)?\b/g, 'stoch')
+    .replace(/\b(?:(?:goes|gets|turns?|flips?|becomes?) )?(negative|positive)\b(?! [\d$])/g, (_, is) =>
+      is === 'negative' ? 'below 0' : 'above 0',
+    )
+    .replace(/\bzero\b/g, '0')
     .replace(/(\d)\/(\d+) (ema|sma|ma)s?\b/g, '$3 $1 $3 $2')} `;
   const take = (re: RegExp): RegExpExecArray | null => {
       const hit = re.exec(left);
@@ -289,7 +293,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
       return off('Funding is counted by the hour here.', [
         `alert ${coin} funding ${way === 'below' ? 'below' : 'above'} ${div(typed, '8', 'half-up')}%`,
       ]);
-    if (fact === 'funding' && !number![4])
+    if (fact === 'funding' && !number![4] && Number(typed) !== 0)
       return off('Percent an hour?', [`alert ${coin} funding ${way === 'below' ? 'below' : 'above'} ${typed}%`]);
     if (fact === 'interest' && number![4])
       return off('Open interest is counted in dollars here.', [`alert ${coin} open interest above 1b`]);

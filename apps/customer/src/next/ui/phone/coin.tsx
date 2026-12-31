@@ -41,8 +41,9 @@ import {
 } from '../columns/kit.tsx';
 import { LateHere } from '../columns/late-here.tsx';
 import { ReadyHere } from '../columns/ready-here.tsx';
+import { ScanHere } from '../columns/scan-here.tsx';
 import { mayLeave, useLeft } from '../columns/left.ts';
-import { useOnce, useSellUnread, Why } from '../columns/state.tsx';
+import { useOnce, useSellUnread, useUnconnected, Why } from '../columns/state.tsx';
 import { coinRisks, known, type Page, leadsTo } from '../columns/trail.ts';
 import { Lens, Track } from '../glass/parts.tsx';
 import { Aged } from './aged.tsx';
@@ -94,6 +95,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     }),
     p = known(mine),
     blind = mine.is === 'unknown',
+    unconnected = useUnconnected(),
     // Nobody is signed in: then nothing of theirs is missing here, and the line below says how to see it.
     visitor = useKnown(plug.who)?.as === 'visitor',
     // Then nothing of theirs is on its way: it waits for them, and the button that opens the wallet is behind these.
@@ -237,6 +239,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         {future && <SpreadRows plug={plug} market={future} />}
         <Aged id={a.main} told />
         <LateHere markets={a.markets} />
+        <ScanHere markets={a.markets} />
         <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
@@ -265,7 +268,11 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         {market ? (
           <Mine a={a} market={market} go={go} />
         ) : blind && !visitor ? (
-          <p className="words">Your trades can’t be read right now. One may be open here.</p>
+          <p className="words">
+            {unconnected
+              ? 'This wallet isn’t connected for trading, so an open trade can’t be seen here.'
+              : 'Your trades can’t be read right now. One may be open here.'}
+          </p>
         ) : null}
         {stays ? <p className="words">{stays}</p> : null}
         <Yours a={a} rows={40} />

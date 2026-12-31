@@ -61,13 +61,17 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       frozen ? 15_000 : null,
     ),
     approved = useLive(card.part?.approved ?? (card.lost ? LOST : NOT_YET)),
-    paid = useLive((all && plug.pay?.items) || NOT_YET),
+    paid = useLive(plug.pay?.items ?? NOT_YET),
     moves = useLive((all && plug.money?.moves) || NOT_YET),
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
+    places = useLive((all && plug.money?.places) || NOT_YET),
+    owes = 'value' in places ? places.value.flatMap((p) => p.stuck).find((s) => s.why === 'loan') : undefined,
     here = useLive((all && plug.protected?.here) || NOT_YET),
     kept = useLive((all && plug.protected?.accounts) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
+    sells = useLive((frozen && plug.fromWallet?.here) || NOT_YET),
+    orders = useLive((frozen && plug.fromWallet?.items) || NOT_YET),
     ask = when === 'before' ? undefined : plug.person?.leftStanding,
     at = useAsked(
       useCallback(async () => (ask ? ask() : null), [ask]),
@@ -88,16 +92,18 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
   const left = leftOf(
     {
       card: card.offered === false || none ? undefined : cards.lost === null ? approved : unsure(approved),
-      paid: all && plug.pay ? paid : undefined,
+      paid: plug.pay ? paid : undefined,
       moves: all && plug.money ? moves : undefined,
       bills: plug.payPlan ? bills : undefined,
       bank: room.offered === false ? undefined : room.lost ? { is: 'unknown', why: '' } : readOf(bank),
       standing: ask ? readOf(at) : undefined,
       trades: all ? trades : undefined,
       alone: frozen && plug.alone ? alone : undefined,
+      orders: frozen && 'value' in sells && sells.value ? orders : undefined,
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
       savings: frozen && savings.offered !== false ? saved : undefined,
+      loan: owes && { is: 'known', value: owes.amount.replace(/^-/, ''), at: 0 },
     },
     frozen,
   );
@@ -114,6 +120,9 @@ function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element 
       if (how.of === 'paid') {
         const answer = await plug.pay?.act(how.item, how.what);
         if (!answer || !('ok' in answer)) throw new Error(answer?.words ?? 'It isn’t stopped yet. Try again in a moment.');
+      } else if (how.of === 'wallet') {
+        const answer = await plug.fromWallet?.act(how.order, 'stop');
+        if (!answer || !('ok' in answer)) throw new Error(answer?.words ?? 'It isn’t stopped yet. Try again in a moment.');
       } else if (how.of === 'bill') {
         const answer = await plug.editPayday?.(how.edit);
         if (answer && typeof answer === 'object') return tell('It was paid before this.');
@@ -125,7 +134,7 @@ function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element 
         if (left.some((o) => o.plan === how.plan && (o.stage === 'waiting' || o.stage === 'reserved')))
           throw new Error('It isn’t stopped yet. Try again in a moment.');
       }
-      tell(how.of === 'paid' ? 'Asked to stop' : 'Stopped');
+      tell(how.of === 'paid' || how.of === 'wallet' ? 'Asked to stop' : 'Stopped');
       again();
     });
   if (done)
@@ -213,8 +222,10 @@ const Lines = ({
   of,
   under,
   again,
+  stops = again,
   phone = false,
 }: {
+  /** The same for one that can only be stopped, not paid. */ stops?: (() => void) | undefined;
   title: string;
   of: readonly LeftLine[];
   under?: string;
@@ -233,8 +244,8 @@ const Lines = ({
               face={one.face}
               name={one.name}
               more={one.more}
-              {...(one.stop && again
-                ? { end: <StopOne how={one.stop} again={again} /> }
+              {...(one.stop && stops
+                ? { end: <StopOne how={one.stop} again={stops} /> }
                 : one.missed && again
                   ? { end: <PayOrNot of={one.missed} again={again} /> }
                   : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
@@ -297,7 +308,7 @@ export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?:
         </p>
       </section>
       <Lines title="Still going on" of={left.runs} />
-      <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} phone={phone} />
+      <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} stops={left.again} phone={phone} />
       <Waits of={left} />
       <Unread of={left.unread} />
       {left.loading ? (
@@ -313,7 +324,7 @@ export function BeforeOpening(): JSX.Element | null {
   const left = useLeft('frozen');
   return left.waits.length || left.decide.length || left.unread.length ? (
     <div className="y-left-over">
-      <Lines title={left.decide.length === 1 ? 'You decide this' : 'You decide these'} of={left.decide} />
+      <Lines title={left.decide.length === 1 ? 'You decide this' : 'You decide these'} of={left.decide} stops={left.again} />
       <Waits of={left} />
       <Unread of={left.unread} />
     </div>

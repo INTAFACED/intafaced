@@ -22,7 +22,7 @@ const THINGS: readonly RegExp[] = [
 ];
 /** The trades they made elsewhere, read from a public address: a window of the desk, and a pane of Activity on the phone. */
 export const asksRealTrades = (text: string): boolean =>
-  /^(?:(?:show|see|open|read)(?: me)? )?(?:my )?(?:real|past) trades$|^what did i really (?:make|lose|earn)$|^import my (?:real )?trades$|^connect my (?:real )?address$/i.test(
+  /^(?:(?:show|see|open|read|find)(?: me)? )?(?:(?:all )?(?:of )?my )?(?:real|past) trades$|^what did i really (?:make|lose|earn)$|^import my (?:real )?trades$|^connect my (?:real )?address$/i.test(
     text.trim().replace(/[?!.]+$/, ''),
   );
 export function onDesk(text: string): boolean {

@@ -1,4 +1,4 @@
-import { FIRST_MINUTES, type Every } from '@intafaced/get-paid-contract';
+import { ADDRESS_WAITS_SECONDS, FIRST_MINUTES, type Every } from '@intafaced/get-paid-contract';
 
 export const HOUR = 3_600n;
 export const DAY = 86_400n;
@@ -24,6 +24,22 @@ export const LASTS = {
   week: { hold: HOUR, grace: DAY, trust: 180n, soon: DAY },
   minute: { hold: 60n * BigInt(FIRST_MINUTES), grace: 30n, trust: 20n, soon: 30n },
 } as const satisfies Record<Every, { hold: bigint; grace: bigint; trust: bigint; soon: bigint }>;
+
+/**
+ * How long a first payment waits for money that comes from an exchange, and how much longer it can be taken: once the money is there, a membership has as
+ * long as ever for the door of the group.
+ */
+export const addressWaits = (every: Every | null): { readonly waits: bigint; readonly more: bigint } => ({
+  waits: BigInt(ADDRESS_WAITS_SECONDS[every ?? 'once']),
+  more: every === null ? 60n : LASTS[every].hold,
+});
+
+/**
+ * Whether a first payment was made out for a day to come, after free days or a time that was paid for before. Its own dates say so: two services of ours,
+ * or two branches of the network, can be some seconds apart, and somebody who pays now has no free days for that.
+ */
+export const isForLater = (every: Every, { covers_from, valid_before }: { covers_from: bigint; valid_before: bigint }): boolean =>
+  valid_before - covers_from === LASTS[every].grace;
 
 export interface Month {
   readonly from: bigint;

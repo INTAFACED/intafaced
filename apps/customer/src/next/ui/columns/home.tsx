@@ -609,10 +609,15 @@ export function swapOf(plug: Plug, x: Moved): Swap | null {
     came: x.arrives ? arrived(x.arrives) : null,
   };
 }
-/** The same in one line, what went and what came after the fee, in no colour, because it is never a win or a loss: "$474.15 → 0.009993 BTC". */
+/**
+ * The same in one line, what went and what came after the fee, in no colour, because it is never a win or a loss: "$474.15 → 0.009993 BTC". A network
+ * counts a coin in up to 18 digits. They would push its name off the line, so a long amount ends in "…" here, and its page has all of it.
+ */
 export function swapped(plug: Plug, x: Moved): string | null {
   const s = swapOf(plug, x);
-  return s?.came ? `${s.bought ? cash(s.usd) : s.coin} → ${s.came}` : null;
+  if (!s?.came || !x.arrives) return null;
+  const { amount, asset } = x.arrives;
+  return `${s.bought ? cash(s.usd) : s.coin} → ${s.bought ? `${many(amount, 8)} ${asset}` : s.came}`;
 }
 /** What something brought. An order that only opened has cost its fee and lost nothing: it stays quiet. */
 export function Made({

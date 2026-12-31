@@ -6,10 +6,12 @@ import { still } from '../../../base/still.ts';
 import type { Account, Known, Plug } from '../../../plug.ts';
 import type { Place } from '../../../plug/money.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
-import type { PayNow } from '../../../plug/pay.ts';
+import type { PayItem, PayNow } from '../../../plug/pay.ts';
 import type { Standing } from '../../../plug/person.ts';
 import { HouseIs } from '../../columns/kit.tsx';
 import { useAllLeaves, useLeaves } from '../../columns/leaves.ts';
+import { GoesOut, useDue } from './next.tsx';
+import { OpenOnes } from './open.tsx';
 import { Can, CanSend } from './parts.tsx';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
@@ -25,6 +27,7 @@ const plugOf = (is: Standing['is']): Plug =>
         known(
           partial<SpendNow>({
             now: '981.51',
+            today: '100',
             parts: [
               { pocket: 'spending', amount: '417.51' },
               { pocket: 'wallet', amount: '564' },
@@ -71,13 +74,55 @@ it('promises nothing to spend, to send or to move while the account is frozen, a
   expect(spend).toContain('Your account is frozen, so nothing goes out.');
   expect(spend).toContain('$417.51 is in Spending and $564.00 in your wallet.');
   expect(spend).not.toContain('981.51');
+  // Catches: "nothing goes out" and "$100.00 of it can be paid now" in one breath.
+  expect(spend).not.toContain('can be paid now');
   const send = await says('frozen', <CanSend />);
   expect(send).toContain('$0.00');
   expect(send).toContain('Your account is frozen');
   expect(await says('frozen', <Leaves />)).toBe('Can leave once your account is open: 7008.69. Could leave: 564. false');
 });
 it('says the same sums as before while it is open', async () => {
-  expect(await says('open', <Can />)).toContain('$981.51');
+  const open = await says('open', <Can />);
+  expect(open).toContain('$981.51');
+  expect(open).toContain('$100.00 of it can be paid now.');
   expect(await says('open', <CanSend />)).toContain('$564.00');
   expect(await says('open', <Leaves />)).toBe('Can leave now: 7008.69. Can leave now: 564. true');
+});
+
+const weekly = partial<PayItem>({
+  id: 'r',
+  kind: 'repeat',
+  way: 'out',
+  state: 'runs',
+  amount: '25',
+  note: 'Cleaning',
+  who: { handle: 'wayan', was: null, lastPaid: null },
+});
+function Soon(): JSX.Element | null {
+  const due = useDue([{ ...weekly, each: [1, 8].map((d) => ({ id: `${d}`, at: Date.now() + d * 86_400_000, state: 'planned' })) }]);
+  return due ? (
+    <section>
+      {due.title}. {due.sum ?? 'No sum'}. <GoesOut due={due} opens={() => {}} />
+    </section>
+  ) : null;
+}
+// Catches: the account just froze, the payments were read a moment before, and the list still counts them as going out.
+it('lists what repeats as paused and without a sum while the account is frozen, and as going out while it is open', async () => {
+  const frozen = await says('frozen', <Soon />);
+  expect(frozen).toContain('Paused while your account is frozen. No sum.');
+  expect(frozen).toContain('What comes due while your account is frozen isn’t paid later by itself.');
+  expect(frozen).toContain('Cleaning · 2 times $25');
+  expect(frozen).not.toContain('Goes out');
+  const open = await says('open', <Soon />);
+  expect(open).toContain('Goes out in the next 30 days. 50.');
+  expect(open).not.toMatch(/paused|frozen/i);
+});
+// Catches: "Next Thu 7 Jan" over the list that says the same payment is paused. The phone's line said it right.
+it('names no next day for what repeats while it is paused', async () => {
+  const each = [{ id: '1', at: Date.now() + 86_400_000, state: 'planned' as const }],
+    line = (some: Partial<PayItem>): JSX.Element => <OpenOnes of={[{ ...weekly, may: [], each, ...some }]} answer={() => {}} />;
+  const frozen = await says('frozen', line({ waits: 'frozen' }));
+  expect(frozen).toContain('Paused · Cleaning');
+  expect(frozen).not.toContain('Next');
+  expect(await says('open', line({ waits: null }))).toMatch(/Next .+ · Cleaning/);
 });

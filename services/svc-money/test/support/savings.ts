@@ -13,6 +13,7 @@ const SOMEBODY: Address = '0x00000000000000000000000000000000005a7e00';
 export class PretendSavings implements Contract<Set<string>> {
   readonly code: Hex = '0x60806040';
   readonly address: Address;
+  since?: number;
   constructor(
     private readonly world: World,
     private readonly usdc: Usdc,

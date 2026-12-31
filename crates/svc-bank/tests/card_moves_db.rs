@@ -250,13 +250,8 @@ fn every_other_staff_door_for_card_money_wants_a_second_person_and_moves_nothing
     assert_eq!(k.held("USDT"), "100");
 }
 
-#[test]
-fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
-    use hmac::{Hmac, Mac};
-    use service_kit::server::Request;
-    use sha2::Sha256;
+fn signed_issuer(opts: Opts) -> Option<(Kit, [u8; 32])> {
     use std::collections::BTreeMap;
-    use svc_bank::door::system_now;
     let mut key = [0u8; 32];
     getrandom::fill(&mut key).unwrap();
     let path = std::env::temp_dir().join(service_kit::approvals::random_uuid().unwrap());
@@ -275,9 +270,139 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         ("RAIL_ISSUER".into(), "stand-in".into()),
         ("RAIL_ISSUER_SECRET_FILE".into(), path.display().to_string()),
     ]);
-    let built = crate::card_ops_kit::with_settings(Opts::default(), settings);
+    let built = crate::card_ops_kit::with_settings(opts, settings);
     std::fs::remove_file(path).unwrap();
-    let Some(k) = built else { return };
+    built.map(|k| (k, key))
+}
+
+fn send_notice(k: &Kit, key: &[u8; 32], body: &str, peer: &str) -> service_kit::server::Response {
+    use hmac::{Hmac, Mac};
+    use service_kit::server::Request;
+    use sha2::Sha256;
+    use svc_bank::door::system_now;
+    let t = system_now().0 / 1000;
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).unwrap();
+    mac.update(format!("{t}.{body}").as_bytes());
+    let signature = format!("t={t},v1={:x}", mac.finalize().into_bytes());
+    k.door.handle_from(
+        &Request {
+            url: "/test-issuer/notice",
+            method: "POST",
+            headers: &[("issuer-signature".into(), signature)],
+            body,
+        },
+        "event",
+        peer,
+    )
+}
+
+#[test]
+fn advice_waits_for_the_book_then_releases_once() {
+    use service_kit::pg::Pool;
+    use svc_bank::door::system_now;
+    use svc_bank::partner::{
+        Funding, TestPartner,
+        journal::{Entry, Journal, Postgres, Unwritten},
+        router::Wiring,
+    };
+
+    #[derive(Debug)]
+    struct Restart {
+        book: Postgres,
+        first: bool,
+    }
+    impl Journal for Restart {
+        fn write(&mut self, next: i64, entries: &[Entry]) -> Result<(), Unwritten> {
+            self.book.write(next, entries)
+        }
+        fn from(&mut self, next: i64) -> Result<Vec<Entry>, String> {
+            if std::mem::take(&mut self.first) {
+                return Err("reading the book".into());
+            }
+            self.book.from(next)
+        }
+    }
+    let Some((mut k, key)) = signed_issuer(Opts {
+        lasts: true,
+        ..Default::default()
+    }) else {
+        return;
+    };
+    let c = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    k.money()
+        .0
+        .lock()
+        .fund(
+            HOLDER,
+            &Funding {
+                fund_id: "start".into(),
+                asset_id: "USDC".into(),
+                amount: crate::card_ops_kit::amt("5"),
+            },
+            system_now(),
+        )
+        .unwrap();
+    let at = system_now().0;
+    let ask = format!(
+        r#"{{"is":"ask","id":"A","card":"{c}","minor":"100","currency":"USD","shop":{{"name":"Cafe","category":"5812","country":"GB","online":true}},"at":{at},"answerBy":{}}}"#,
+        at + 2000
+    );
+    let advice = format!(
+        r#"{{"is":"advice","id":"advice:A","ask":"A","approved":false,"card":"{c}","minor":"100","currency":"USD","at":{at},"answerBy":{}}}"#,
+        at + 2000
+    );
+    let send = |bank: &Kit, body: &str| send_notice(bank, &key, body, "127.0.0.1");
+    assert_eq!(send(&k, &ask).body, r#"{"approved":true}"#);
+    assert_eq!(k.held("USDC"), "1");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "4");
+
+    let receipts = |bank: &Kit| {
+        count(
+            bank,
+            "SELECT count(*) FROM bank.card_notices WHERE event_id='advice:A'",
+        )
+    };
+    let wiring = |partner| Wiring {
+        partner: Some(partner),
+        freeze: Box::new(k.posting.clone()),
+        ..Wiring::none()
+    };
+    // A readable book that doesn't hold this account gives a final refusal.
+    k.door = k.door.with_partner(wiring(TestPartner::new().unwrap()));
+    assert_eq!(send(&k, &advice).status, 409);
+    assert_eq!(receipts(&k), 0);
+
+    let book = Restart {
+        book: Postgres(Pool::new(&k.db.url, 1)),
+        first: true,
+    };
+    k.door = k.door.with_partner(wiring(
+        TestPartner::new().unwrap().with_journal(Box::new(book)),
+    ));
+    assert_eq!(send(&k, &advice).status, 503);
+    assert_eq!(receipts(&k), 0);
+    // The partner waits one second before reading its book again.
+    std::thread::sleep(std::time::Duration::from_secs(1));
+    for _ in 0..2 {
+        assert_eq!(send(&k, &advice).status, 200);
+        assert_eq!(receipts(&k), 1);
+        assert_eq!(k.held("USDC"), "0");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "5");
+    }
+}
+
+#[test]
+fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
+    use svc_bank::door::system_now;
+    let Some((k, key)) = signed_issuer(Opts::default()) else {
+        return;
+    };
     let c = issue(
         &k,
         CardAsk {
@@ -292,22 +417,7 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
             &[&c],
         )
         .unwrap();
-    let send = |body: &str, peer: &str| {
-        let t = system_now().0 / 1000;
-        let mut mac = Hmac::<Sha256>::new_from_slice(&key).unwrap();
-        mac.update(format!("{t}.{body}").as_bytes());
-        let signature = format!("t={t},v1={:x}", mac.finalize().into_bytes());
-        k.door.handle_from(
-            &Request {
-                url: "/test-issuer/notice",
-                method: "POST",
-                headers: &[("issuer-signature".into(), signature)],
-                body,
-            },
-            "event",
-            peer,
-        )
-    };
+    let send = |body: &str, peer: &str| send_notice(&k, &key, body, peer);
     let event = |kind: &str, id: &str, amount: &str, last: bool| {
         let at = system_now().0;
         format!(

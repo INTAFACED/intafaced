@@ -655,7 +655,7 @@ async function accountOf(app: App, wallet: Address): Promise<Address> {
 }
 
 /** The same, when no node can be asked. */
-async function storedAccount(app: App, wallet: Address): Promise<Address | null> {
+export async function storedAccount(app: App, wallet: Address): Promise<Address | null> {
   const [kept] = await app.sql<{ account: Address }[]>`SELECT account FROM wallet_owners WHERE wallet = ${wallet} AND account IS NOT NULL`;
   if (kept !== undefined) return kept.account;
   const rows = await app.sql<{ account: Address; handler: Address; salt: Hex; static_input: Hex }[]>`

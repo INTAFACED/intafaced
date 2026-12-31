@@ -532,6 +532,21 @@ export const REVIEW_LEAVE = defineProcedure({
   output: outcomeSchema,
 });
 
+/**
+ * They pressed, and their wallet is asked for its signature next. Until this is noted nobody asks it, so whatever was made and has no such note can't come in
+ * any more by itself, and stands in no overview. The answer is the overview after the note, so that whoever pays sees what another device of theirs is at.
+ */
+export const REVIEW_PRESSED = defineProcedure({
+  ...base,
+  name: 'personal_pay.reviews.pressed',
+  method: 'POST',
+  path: '/v1/reviews/:id/pressed',
+  params: byId,
+  access,
+  refusals: CALL,
+  output: overviewSchema,
+});
+
 export const OVERVIEW_READ = defineProcedure({
   ...base,
   name: 'personal_pay.overview.read',

@@ -108,17 +108,27 @@ export function createAlone(deps: AloneDeps): AlonePart {
     deps.read(key(user, 'now'), (signal) => api().call(STRATEGY_RUNS_NOW, {}, { signal }), RUNS_MS, RETRY_MS),
   );
   const listRead = perKey((user) =>
+    deps.read(key(user, 'runs'), (signal) => api().call(STRATEGY_RUNS_LIST, {}, { signal }), RUNS_MS, RETRY_MS),
+  );
+  /**
+   * Whether a start that waits here still can go on. It has a name of its own: the total on every page asks for the same list, whoever asks for one
+   * first brings its reader, and then nothing would look after these.
+   */
+  const waitingRead = perKey((user) =>
     deps.read(
-      key(user, 'runs'),
-      async (signal) => {
+      key(user, 'waiting'),
+      async (signal): Promise<ApiResult<{ readonly ended: number }>> => {
         // Read the tab's snapshot before the network request. A later write in a
         // different tab is delivered by its own storage event.
         deps.asks.look();
+        if (!asks().some((one) => one.assistant)) return { ok: true, data: { ended: 0 } };
         const runs = await api().call(STRATEGY_RUNS_LIST, {}, { signal });
-        if (!runs.ok || userId.read() !== user) return runs;
-        return (await clearEnded(runs.data.runs)).size > 0 ? api().call(STRATEGY_RUNS_LIST, {}, { signal }) : runs;
+        if (!runs.ok) return runs;
+        const ended = userId.read() === user ? (await clearEnded(runs.data.runs)).size : 0;
+        if (ended > 0) refresh();
+        return { ok: true, data: { ended } };
       },
-      RUNS_MS,
+      LOOK_MS,
       RETRY_MS,
     ),
   );
@@ -274,7 +284,10 @@ export function createAlone(deps: AloneDeps): AlonePart {
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
     if (!ask.assistant && (ask.id[14] === '8' || asks().some((one) => one.id === ask.id && one.assistant)))
-      return no('Continue in Your AI to keep the end time and limits you chose.', true);
+      return no(
+        'You chose the limits and end time in Your AI. If you can’t continue there, choose “Take it back” beside the test in Lab.',
+        true,
+      );
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
     // That they want another one beside those that stand was said with the first press, and it goes for the whole start.
     const beside = ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [],
@@ -613,11 +626,12 @@ export function createAlone(deps: AloneDeps): AlonePart {
         at: Math.min(has(ours) ? ours.at : Date.now(), has(theirs) ? theirs.at : Date.now()),
       };
     }),
-    runs: mine((get, user) =>
-      map(kept(get(listRead(user))), ({ runs }) =>
+    runs: mine((get, user) => {
+      get(waitingRead(user));
+      return map(kept(get(listRead(user))), ({ runs }) =>
         runs.map((one) => runOf(one, runs)).sort((a, b) => (b.began ?? Infinity) - (a.began ?? Infinity)),
-      ),
-    ),
+      );
+    }),
     money: live(
       (get) => get(userId) ?? '',
       (get) => {

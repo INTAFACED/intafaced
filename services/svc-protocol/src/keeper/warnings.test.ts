@@ -55,6 +55,7 @@ function setup() {
     errors: [] as number[],
     reads: [] as string[],
     wallets: { [ALICE]: [at(21)], [BOB]: [at(22)] } as Record<string, Address[]>,
+    /** Whether any account counts as somebody's own. */ own: false,
   };
   stood.push({
     from: 0n,
@@ -104,6 +105,7 @@ function setup() {
         await world.onSay?.();
       },
       onError: (_, chainId) => world.errors.push(chainId),
+      own: world.own ? store : null,
       behind: world.behind,
       again: world.again,
     });
@@ -452,6 +454,134 @@ describe('who may hear of an account', () => {
     // Their other device asks without the key, and what was shown once stays.
     expect(await code(w.follow(BOB, { chainId: CHAIN, account: MINE }))).toBe('followed');
     expect((await w.followed(BOB)).accounts[0]?.keys).toEqual([main.address]);
+  });
+
+  // Catches: an account that somebody else put onto a person's list and that counts as theirs without their knowing.
+  it('tells whoever shows the main key that the account counts as theirs now, before it does, and tells nobody else', async () => {
+    const { world, store, warnings } = setup();
+    const main = privateKeyToAccount(generatePrivateKey());
+    const own = async () => (await store.of(ALICE)).flatMap((one) => (one.own ? [[one.account, one.own.key]] : []));
+    world.own = true;
+    world.state = { ...world.state, owner: main.address };
+    const shown = {
+      key: main.address,
+      signature: await main.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE })),
+    };
+    const w = warnings();
+    // A friend of whose account it is.
+    await w.follow(BOB, { chainId: CHAIN, account: MINE });
+    await w.tick();
+    expect(world.said).toEqual([]);
+    // Nobody takes the word: they follow it all the same, and it doesn't count.
+    world.refuse = true;
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown });
+    expect([(await w.followed(ALICE)).accounts.length, await own()]).toEqual([1, []]);
+    world.refuse = false;
+    world.now += 3_601;
+    world.onSay = async () => void expect(await own()).toEqual([]);
+    await w.tick();
+    expect(world.said).toMatchObject([{ userId: ALICE, account: MINE, warning: 'own_account' }]);
+    const wait = Date.parse(world.said[0]!.from!) - Date.now();
+    expect(wait).toBeGreaterThan(23 * 3_600_000);
+    expect(wait).toBeLessThanOrEqual(24 * 3_600_000);
+    expect(await own()).toEqual([[MINE, main.address]]);
+    // Once, however often it is shown and looked at.
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown });
+    world.now += 3_601;
+    await w.tick();
+    expect(world.said).toHaveLength(1);
+  });
+
+  // Catches: a key that somebody else showed in front of an open app. It stood with the person's real account for good, and made another account count as
+  // theirs that their page showed nowhere, so nothing took it off their list (1 Jan 2027).
+  it('leaves no key of an account that they took off their list with one that doesn’t name it', async () => {
+    const { world, store, warnings } = setup();
+    const [main, other] = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())],
+      shown = async (key: typeof main) => ({
+        key: key.address,
+        signature: await key.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE })),
+      }),
+      THIRD = at(5),
+      keys = async () => Object.fromEntries((await store.of(ALICE)).map((one) => [one.account, one.keys]));
+    world.own = true;
+    world.others = {
+      [MINE]: { ...world.state, owner: main.address, daily: at(21), guardians: [] },
+      [THIRD]: { ...world.state, owner: other.address, guardians: [] },
+    };
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: await shown(main) });
+    // Theirs names their wallet, and that key has nothing to do with it.
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: await shown(other) });
+    // This one names them as a friend.
+    await w.follow(ALICE, { chainId: CHAIN, account: THEIRS });
+    await w.follow(ALICE, { chainId: CHAIN, account: THIRD, shown: await shown(other) });
+    expect(await keys()).toEqual({ [MINE]: [main.address], [THEIRS]: [], [THIRD]: [other.address] });
+    // Friends named that key as the next owner of theirs, and that alone makes it nobody's.
+    world.others[MINE] = { ...world.others[MINE]!, next: other.address };
+    await w.unfollow(ALICE, CHAIN, THIRD);
+    expect(await keys()).toEqual({ [MINE]: [main.address], [THEIRS]: [] });
+    world.said.length = 0;
+    world.others[THEIRS] = { ...world.state, owner: other.address, guardians: [] };
+    world.now += 3_601;
+    world.logs.push({ name: 'OwnerChanged', args: { safe: THEIRS }, block: 101n, key: '0x101:0' });
+    world.block = 101n;
+    await w.tick();
+    expect(world.said.map((one) => [one.account, one.warning])).toEqual([[THEIRS, 'left_out']]);
+    expect(await keys()).toEqual({ [MINE]: [main.address] });
+  });
+
+  // Catches: the same while the other one is still on the list: it counts as theirs, and their page has to know by which key.
+  it('keeps the key with every account that listens to it, and says so before one counts as theirs', async () => {
+    const { world, store, warnings } = setup();
+    const main = privateKeyToAccount(generatePrivateKey()),
+      typed = keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE });
+    world.own = true;
+    world.others[MINE] = { ...world.state, owner: main.address };
+    const w = warnings();
+    await w.follow(ALICE, { chainId: CHAIN, account: THEIRS });
+    await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: main.address, signature: await main.signTypedData(typed) } });
+    world.said.length = 0;
+    world.others[THEIRS] = { ...world.state, owner: main.address, guardians: [] };
+    world.now += 3_601;
+    await w.tick();
+    expect(world.said.map((one) => [one.account, one.warning])).toEqual([[THEIRS, 'own_account']]);
+    expect((await w.followed(ALICE)).accounts).toEqual([
+      { chainId: CHAIN, account: THEIRS, keys: [main.address] },
+      { chainId: CHAIN, account: MINE, keys: [main.address] },
+    ]);
+    // Two that they take off at the same moment both stay off, though each hands its key on to the others.
+    const third = { ...store.rows[0]!, account: at(5), keys: [], own: null };
+    world.others[third.account] = { ...world.state, owner: main.address };
+    const of = store.of.bind(store);
+    store.of = async (userId) => [...(await of(userId)), third];
+    await w.unfollow(ALICE, CHAIN, MINE);
+    expect(store.rows.map((one) => [one.account, one.keys])).toEqual([[THEIRS, [main.address]]]);
+  });
+
+  // Catches: an account that counts as theirs by a key which newer ones pushed out, and that their page therefore shows nowhere.
+  it('names the key by which an account counts as theirs, however many came after it', async () => {
+    const { world, store, warnings } = setup();
+    await store.add({ userId: ALICE, chainId: CHAIN, account: MINE, seenBlock: 1n, sinceBlock: 1n, key: at(31) }, 9);
+    await store.note({ userId: ALICE, chainId: CHAIN, account: MINE }, at(31));
+    for (const n of [32, 33, 34, 35, 36])
+      await store.add({ userId: ALICE, chainId: CHAIN, account: MINE, seenBlock: 1n, sinceBlock: 1n, key: at(n) }, 9);
+    expect(world.said).toEqual([]);
+    expect((await warnings().followed(ALICE)).accounts[0]!.keys).toEqual([31, 32, 33, 34, 35, 36].map(at));
+  });
+
+  // Catches: a word that nobody hears, because it goes out under the name of an old one, while the account counts as theirs again.
+  it('tells them again when an account goes back to a key it had before', async () => {
+    const { world, warnings } = setup();
+    const [one, two] = [privateKeyToAccount(generatePrivateKey()), privateKeyToAccount(generatePrivateKey())];
+    world.own = true;
+    const w = warnings();
+    for (const key of [one, two, one, two]) {
+      world.state = { ...world.state, owner: key.address };
+      const signature = await key.signTypedData(keyIsTyped({ chainId: CHAIN, keeper: KEEPER, person: ALICE }));
+      await w.follow(ALICE, { chainId: CHAIN, account: MINE, shown: { key: key.address, signature } });
+    }
+    expect(world.said.map((said) => said.warning)).toEqual(Array(4).fill('own_account'));
+    expect(new Set(world.said.map((said) => said.warningKey)).size).toBe(4);
   });
 
   // Catches: a thief who has the everyday wallet switched off, or the main key, after which the owner hears nothing more.

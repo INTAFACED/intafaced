@@ -135,7 +135,7 @@ const beside = (elsewhere: readonly Elsewhere[], which: Elsewhere['counts']): Co
   elsewhere.filter(({ counts }) => counts === which).map(({ at, units, back }) => ({ at: Date.parse(at), units: units - back }));
 const HOUR_MS = 3_600_000;
 /** When a payment that is agreed to at `from` begins. The first of one a day begins when it was made, and signing takes a while: the next is a day after that. */
-const startsAt = (validFrom: string | null, from: number): number => {
+export const startsAt = (validFrom: string | null, from: number): number => {
   const says = validFrom === null ? 0 : Date.parse(validFrom);
   return says > from - HOUR_MS ? says : from;
 };
@@ -211,15 +211,15 @@ export const wardOf = (said: Said, counted: readonly Counted[], when: When): War
   const { now, most } = when;
   const [day, waits] = [dayNow(said, when), said.next !== null && Date.parse(said.next.from) > now ? said.next : null];
   const next = waits && lowest(waits.day, most.day);
-  const today = counted.filter(({ at }) => at <= now);
+  const { left, frees } = leftIn(day, counted, now);
   return {
     off: said.offSince !== null,
     offSince: said.offSince,
     day: day === null ? null : toAmount(day),
     most: most.day === null ? null : toAmount(most.day),
     used: toAmount(usedBy(counted, now)),
-    left: leftIn(day, counted, now).left,
-    frees: today.map(({ at, units }) => ({ from: new Date(at + DAY_MS).toISOString(), amount: toAmount(units) })),
+    left,
+    frees,
     next: waits && { day: next === null ? null : toAmount(next), from: waits.from },
   };
 };

@@ -98,6 +98,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'vaultValue',
   'creditedAmount',
   'accountFee',
+  'debt',
   'leaderShare',
   'delegated',
   'unstaking',
@@ -150,6 +151,15 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'heldPaid',
   // what one trade may need behind it
   'upTo',
+  // a loan on coins somebody keeps
+  'owed',
+  'charged',
+  'pledged',
+  'soldBelow',
+  'sellsAt',
+  'yearly',
+  'room',
+  'fall',
 ]);
 
 const AMOUNT_OR_OBJECT_FIELDS: ReadonlySet<string> = new Set([
@@ -212,6 +222,10 @@ const NULLABLE_AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'made',
   'fundingApart',
   'upTo',
+  // a loan whose price or rate isn't known right now
+  'yearly',
+  'room',
+  'fall',
 ]);
 
 const DATE_FIELDS: ReadonlySet<string> = new Set([

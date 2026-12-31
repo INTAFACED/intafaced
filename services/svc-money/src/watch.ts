@@ -1,4 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
+import type { Address, Hex } from 'viem';
 import type { App } from './app.js';
 import { paymentOf, type PromiseRow } from './db.js';
 import { proven, proveOn } from './network-state.js';
@@ -72,6 +73,8 @@ export class Watch {
       );
     }
     await this.held(head.final);
+    await this.signatures(head.final);
+    missed += await this.sends(head.final);
     [app.head, app.sawAt] = [head, asked];
     return missed;
   }
@@ -135,6 +138,48 @@ export class Watch {
     await this.app.sql`
       UPDATE promises SET seen = NULL, seen_tx = NULL, seen_log = NULL, seen_units = NULL, seen_block = NULL, seen_block_hash = NULL, seen_at = NULL, ended = ${late ? 'ran_out' : null}
       WHERE id = ${row.id} AND ended IS NULL`;
+  }
+
+  /** What became of a wallet's own transactions: once its number is gone for good, exactly what left under it counts. Later than a day nothing of it counts. */
+  private async sends(final: Block): Promise<number> {
+    const { sql, network, log } = this.app;
+    const open = await sql<{ wallet: Address; number: bigint; after_block: bigint }[]>`
+      SELECT wallet, number, after_block FROM sends WHERE went IS NULL AND at > now() - interval '2 days' ORDER BY at`;
+    let missed = 0;
+    // All of them in each round: one that never goes out holds up nobody else's.
+    for (let i = 0; i < open.length; i += AT_ONCE)
+      await Promise.all(
+        open.slice(i, i + AT_ONCE).map(async ({ wallet, number, after_block }) => {
+          try {
+            const went = await network.wentUnder({ wallet, number }, after_block, final);
+            if (went !== null)
+              await sql`UPDATE sends SET went = ${went.toString()} WHERE wallet = ${wallet} AND number = ${number} AND went IS NULL`;
+          } catch (err) {
+            missed++;
+            log.warn({ err }, 'what a wallet sent could not be read');
+          }
+        }),
+      );
+    return missed;
+  }
+
+  /**
+   * What a wallet signed and nobody handed in while it was good. One whose number was taken counts on: only its promise knows for what.
+   * What gives money back is asked about for two days after its end, because until then it uses up what may go back.
+   */
+  private async signatures(final: Block): Promise<void> {
+    const { sql, network } = this.app;
+    const late = await sql<{ wallet: Address; nonce: Hex; dies_at: bigint }[]>`
+      SELECT wallet, nonce, dies_at FROM signatures WHERE over_at IS NULL AND dies_at <= ${final.time}
+        AND (at > now() - interval '2 days' OR to_timestamp(GREATEST(valid_from, CASE WHEN gives_back THEN dies_at END)) > now() - interval '2 days')
+      ORDER BY dies_at`;
+    for (let i = 0; i < late.length; i += AT_ONCE) {
+      const some = late.slice(i, i + AT_ONCE).map((one) => ({ ...one, room: 'people-pay' as const }));
+      const taken = await network.taken(some, final);
+      for (const one of some)
+        if (!taken.has(nameOf(one)))
+          await sql`UPDATE signatures SET over_at = now() WHERE wallet = ${one.wallet} AND nonce = ${one.nonce} AND dies_at = ${one.dies_at} AND over_at IS NULL`;
+    }
   }
 
   /** What contradicts something here holds up its wallet for as long as it can still go. */

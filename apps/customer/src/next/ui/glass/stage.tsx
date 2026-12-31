@@ -29,7 +29,7 @@ import { goBack, nowhere, openedFrom } from '../columns/later.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { Why } from '../columns/state.tsx';
 import { takenIn, useTakenIn } from '../columns/taken.ts';
-import { idOf, keyOf, known, largest, whereOf, type Page } from '../columns/trail.ts';
+import { idOf, keyOf, known, largest, paysOf, whereOf, type Page } from '../columns/trail.ts';
 import { comparedIn } from './way-back.ts';
 import { Candles, FITS, LENGTHS, type Length } from './candles.tsx';
 import { Lens } from './parts.tsx';
@@ -40,7 +40,7 @@ import { AlertForm, ExitForm, MarginForm, OrderForm, TradeForm } from './stage-f
 import { GlassSwap, GlassWalletOrder, GlassWalletPlace } from '../from-wallet/glass.tsx';
 import { LinesAt, type Line, type Shown } from './stage-lines.ts';
 import { AwayIs, Buy, Everything, LineIs, NextIs, PlaceIs, ToldIs } from './stage-lists.tsx';
-import { MoneyIn, isMoney } from './stage-money.tsx';
+import { MoneyIn, TO_PAYMENT, isMoney, moneyFrom } from './stage-money.tsx';
 import { Own } from './stage-own.tsx';
 import { brief, useStageKeys, type RoomProps } from './stage-keys.ts';
 import { ShareTrade, TakenForm } from './stage-taken.tsx';
@@ -178,12 +178,14 @@ function Inside({ trail, back, id }: Props & { id: string | null }): JSX.Element
     // Chosen from a comparison by the keyboard: the next Tab begins beside the coin, at what can be done with it.
     if (compared && nowhere()) box.current?.focus({ preventScroll: true });
   }, [key, compared]);
-  const up =
-    trail.length > 1
-      ? { word: titleOf(plug, trail.at(-2)!), go: () => back(trail.length - 2) }
-      : id && side
-        ? { word: titleOf(plug, { k: 'coin', id }), go: () => house.open('home', 0, '', { k: 'coin', id }) }
-        : null;
+  const pays = paysOf(last),
+    up = pays
+      ? { word: TO_PAYMENT, go: () => house.open('stage', moneyFrom(trail) - 1, '', pays) }
+      : trail.length > 1
+        ? { word: titleOf(plug, trail.at(-2)!), go: () => back(trail.length - 2) }
+        : id && side
+          ? { word: titleOf(plug, { k: 'coin', id }), go: () => house.open('home', 0, '', { k: 'coin', id }) }
+          : null;
   return (
     <>
       {id ? (

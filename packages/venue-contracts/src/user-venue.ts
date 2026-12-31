@@ -374,6 +374,27 @@ export interface StakingDelegateIntent {
   readonly moveKey: string;
 }
 
+/**
+ * Dollars borrowed at the venue against a coin the person keeps, signed by the owner's wallet on the main account. The venue puts as much of `behind` in
+ * front of the loan as it needs at its own price, and never more than `most`: a price that ran away refuses the loan and takes no more of the coin.
+ * External: Hyperliquid calls the two steps of it `supply` and `borrow` (its page on manual borrows, read 31 Dec 2026).
+ */
+export interface BorrowIntent {
+  readonly kind: 'borrow';
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly behind: { readonly asset: string; readonly most: Amount };
+  readonly moveKey: string;
+}
+
+/** Pays back up to `amount` of what is owed, never more than that, and frees the coins the rest no longer needs. */
+export interface RepayIntent {
+  readonly kind: 'repay';
+  readonly asset: string;
+  readonly amount: Amount;
+  readonly moveKey: string;
+}
+
 export type VenueIntent =
   | PlaceUserOrderIntent
   | PlaceUserOrdersIntent
@@ -399,7 +420,9 @@ export type VenueIntent =
   | MovePositionIntent
   | VaultTransferIntent
   | StakingTransferIntent
-  | StakingDelegateIntent;
+  | StakingDelegateIntent
+  | BorrowIntent
+  | RepayIntent;
 
 export type VenueIntentKind = VenueIntent['kind'];
 
@@ -419,6 +442,8 @@ export const OWNER_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueInt
   'vault_transfer',
   'staking_transfer',
   'staking_delegate',
+  'borrow',
+  'repay',
 ]);
 
 export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<VenueIntentKind>([
@@ -430,6 +455,8 @@ export const MAIN_ACCOUNT_ONLY_INTENTS: ReadonlySet<VenueIntentKind> = new Set<V
   'vault_transfer',
   'staking_transfer',
   'staking_delegate',
+  'borrow',
+  'repay',
 ]);
 
 export type VenueMarginMode = 'cross' | 'isolated';
@@ -611,6 +638,8 @@ export interface UserVenueBalance {
   readonly total: Amount;
   readonly lockedBy?: UserVenueLockSplit;
   readonly marginFor?: UserVenuePositionMargin;
+  /** What of it is borrowed and has to go back, with its interest. It lies in `total`, and is no money of theirs. Absent: the venue doesn't say it. */
+  readonly owed?: Amount;
 }
 
 /**
@@ -1170,10 +1199,11 @@ export interface UserVenueDeparture {
  * Between the account and a sub-account of its owner, a vault, its owner's stake or what they lend and borrow at the exchange: it left or reached
  * the account, and nobody else got it or sent it. And between the account and the exchange itself: a `reward` that was claimed, an `airdrop` (what
  * a new coin gives out before anybody can trade it; `out`: what was put into one), what `opening` the account cost, and what an `auction` did.
+ * `interest`: what a loan cost in a day. It moved nothing, and is owed from then on (`debt`).
  */
 export interface UserVenueOwnMove {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'reward' | 'airdrop' | 'opening' | 'auction';
+  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'interest' | 'reward' | 'airdrop' | 'opening' | 'auction';
   /** `in`: it reached the account that was asked about. */
   readonly direction: 'in' | 'out';
   readonly asset: string;
@@ -1183,6 +1213,42 @@ export interface UserVenueOwnMove {
   readonly movedAt: Date;
   /** What the venue kept on top of `amount`, in `asset`. */
   readonly accountFee?: Amount;
+  /** What it added to the debt that the balances name (`owed`), or took off it, below zero, in the asset that is owed. */
+  readonly debt?: Amount;
+}
+
+/** A coin that can stand behind a loan. */
+export interface UserVenueLoanCoin {
+  readonly asset: string;
+  /** What of it no order and no loan holds. */
+  readonly free: Amount;
+  /** What of it stands behind the loan now. */
+  readonly pledged: Amount;
+  /** The price the loan is counted at. Null: it isn't known right now. */
+  readonly price: Amount | null;
+  /** How much more can be borrowed with all that is free of it put behind. Null: not known without a price or this year's rate. */
+  readonly room: Amount | null;
+  /** When the venue sells of it for the debt, it may pay so much less than its price, as a share of one. The most it can be. */
+  readonly soldBelow: Amount;
+  /** The venue sells of the coins once the debt is more than this share of their worth, each coin counted at its own. */
+  readonly sellsAt: Amount;
+}
+export interface UserVenueLoan {
+  readonly asset: string;
+  readonly owed: Amount;
+  /** What the loans of this account have cost so far, in `asset`. */
+  readonly charged: Amount;
+  /** A year's interest as a share of one: 0.05 is 5%. Null: not known, and then nothing is charged and nothing new is lent. */
+  readonly yearly: Amount | null;
+  /** The most that is lent, as a share of what stands behind it, and the least amount of one loan. */
+  readonly most: Amount;
+  readonly least: Amount;
+  readonly coins: readonly UserVenueLoanCoin[];
+  /**
+   * When the venue sells of the coins behind it. `fall`: how far they have to fall together until then, as a share of one, and zero while it sells. `price`:
+   * where that is, while a single coin stands behind it. Null inside: a price isn't known. Null: nothing is owed.
+   */
+  readonly sells: { readonly fall: Amount | null; readonly price: Amount | null } | null;
 }
 
 export function venueDepositRef(chainId: number, txHash: string, logIndex: number): string {
@@ -1986,6 +2052,8 @@ export interface UserVenue {
   /** Settled trading result across this owner's accounts, including prior runs. Excludes money transfers and imported history. */
   practiceEarnings?(account: UserVenueAccount, range: { since: Date; until: Date; asset: string }): Promise<AsOf<Amount>>;
   /** Checked again on the account being debited. Null when there is no reliable reading. */
+  /** What somebody owes the venue on the coins they keep, and what they could still borrow. Absent: it lends nothing here. */
+  loan?(account: UserVenueAccount): Promise<AsOf<UserVenueLoan>>;
   practiceWithdrawal?(
     account: UserVenueAccount,
     amount: Amount,
@@ -2088,6 +2156,16 @@ export function assertSignerMaySign(account: UserVenueAccount, signer: VenueSign
     }
     if (typeof intent.amount !== 'bigint' || compare(intent.amount, ZERO) <= 0) {
       throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a transfer must be positive' });
+    }
+    assertBusinessKey(venueId, intent.moveKey, 'move key');
+  }
+  if (intent.kind === 'borrow' || intent.kind === 'repay') {
+    if (typeof intent.amount !== 'bigint' || compare(intent.amount, ZERO) <= 0)
+      throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: `a ${intent.kind} must be positive` });
+    if (intent.kind === 'borrow') {
+      const { asset, most } = intent.behind ?? {};
+      if (typeof asset !== 'string' || typeof most !== 'bigint' || compare(most, ZERO) < 0)
+        throw new VenueRefusalError({ venueId, code: 'venue_rejected', detail: 'a loan names the coin behind it, and the most of it' });
     }
     assertBusinessKey(venueId, intent.moveKey, 'move key');
   }

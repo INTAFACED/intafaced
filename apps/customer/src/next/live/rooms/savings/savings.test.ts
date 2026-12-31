@@ -4,7 +4,7 @@ import { permitTypedData, planTypedData, savingsPlace, stopTypedData } from '@in
 import { describe, expect, it } from 'vitest';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import { wrongPlan, wrongStop } from './may-sign';
-import { asksSavings } from './reading';
+import { asksSavings, since } from './reading';
 
 const TOKEN = '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
   ME = '0x1111111111111111111111111111111111111111',
@@ -147,6 +147,33 @@ describe('money that comes back for a payment', () => {
     expect(savings.canCome({ data: since(6_000), failure }, free200)).toBe(saved.canLeaveNow);
     expect(come({ ...overviews.on, free: null })).toBeNull();
   });
+  // Catches: $150 too much in all for a second on the device that pays: its wallet shows what came before the savings are read again.
+  it('is out of the savings as soon as this device hears that it landed, once', () => {
+    const out = (state: 'sending' | 'arrived', block: string | null): Overview['moves'][number] => ({
+      ...overviews.on.moves[0]!,
+      id: 'back',
+      way: 'out',
+      state,
+      amount: '150',
+      transaction: block === null ? null : { hash: `0x${'a'.repeat(64)}`, url: null, block },
+    });
+    const at = (block: string, worth: string, canLeaveNow: string, ...moves: Overview['moves']): Overview => ({
+      ...overviews.on,
+      asOf: { block, at: new Date().toISOString() },
+      savings: { ...saved, worth, canLeaveNow },
+      moves,
+    });
+    const of = ({ asOf, savings, moves }: Overview) => [asOf?.block, savings?.worth, savings?.canLeaveNow, moves.map((one) => one.state)];
+    const landed = out('arrived', '11'),
+      then = ['11', '249', '249', ['arrived']];
+    expect(of(since(at('10', '399', '399'), landed))).toEqual(then);
+    expect(of(since(at('10', '399', '249', out('sending', null)), landed))).toEqual(then);
+    // Read at that block, or before anything is known of it.
+    expect(of(since(at('11', '249', '249', landed), landed))).toEqual(then);
+    const before = at('10', '399', '249', out('sending', null));
+    expect(since(before, out('sending', null))).toBe(before);
+    expect(since(before, undefined)).toBe(before);
+  });
   // Catches: $900 to spend on $600, because $300 had just moved and stood in both answers (red team, 31 Dec 2026).
   it('counts money that moves between the wallet and savings once, whichever of the two is read first', () => {
     const { savings } = service();
@@ -158,6 +185,24 @@ describe('money that comes back for a payment', () => {
     const both = (mine: string, one: Overview): number => Number(mine) + Number(savings.canCome({ data: one, failure: null }, mine));
     const [before, after] = [at('100', '500'), at('400', '200')];
     expect([both('100', before), both('400', before), both('400', after), both('100', after)]).toEqual([600, 600, 600, 300]);
+    // Read before it came back, the wallet's figure lacks it. A later answer of the savings says how much, and an earlier one nothing.
+    const [then, late] = ['2026-12-31T10:00:00.000Z', '2026-12-31T10:00:04.000Z'],
+      later: Overview & { asOf: { block: string; at: string } } = { ...after, asOf: { block: '2', at: late }, freeAt: undefined };
+    const rise = (one: Overview | null, free: string | null, freeAt: string | null) => savings.cameSince(one, { free, freeAt });
+    expect(rise(later, '100', then)).toBe('300');
+    // Its own figure of the wallet can be of a later moment than the rest, and that moment counts.
+    expect(rise({ ...later, asOf: { block: '1', at: then }, freeAt: late }, '100', then)).toBe('300');
+    expect(rise({ ...later, freeAt: then }, '100', then)).toBe('0');
+    expect([
+      rise(later, '100', later.asOf.at),
+      rise({ ...later, asOf: { block: '1', at: '2026-12-31T09:59:58.000Z' } }, '100', then),
+      rise(later, '500', then),
+      rise(later, '100', null),
+      rise(later, null, then),
+      rise({ ...later, free: null }, '100', then),
+      rise({ ...later, asOf: null }, '100', then),
+      rise(null, '100', then),
+    ]).toEqual(Array(8).fill('0'));
     // The other way round, into savings.
     expect([both('400', after), both('100', before), both('400', before)]).toEqual([600, 600, 600]);
     // They paid it all a moment ago: what is left in savings stays theirs to pay with, and nothing is below zero.

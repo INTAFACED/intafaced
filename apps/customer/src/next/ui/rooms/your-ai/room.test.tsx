@@ -9,11 +9,11 @@ import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
-import { HouseIs, type House } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
-import { Accounts, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
+import { Accounts, Others, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
@@ -176,7 +176,7 @@ function trading() {
       </>
     );
   };
-  return { list, runs, start, stop, bringBack, decide, open: () => device(Page, plug) };
+  return { list, runs, plug, start, stop, bringBack, decide, open: () => device(Page, plug) };
 }
 
 it('finds the money on a new device after the transfer but before the final signature, and lets the owner return it', async () => {
@@ -276,14 +276,15 @@ it('stops saying that it begins once the list had time to show it', async () => 
 });
 
 // Catches: "Test the first day" a second time over a test that runs already, or is done, after the page was loaded anew.
-it('finds a test again that was begun before the page was loaded, and starts it once', async () => {
+function testing(testProgress: NonNullable<AssistantJob['testProgress']>, going: boolean) {
   const { checked: _, ...fresh } = job,
-    begun: AssistantJob = { ...fresh, testProgress: 'waiting_for_lab' },
+    begun: AssistantJob = { ...fresh, testProgress },
+    now = said(begun),
     from = NOW - 90 * 86_400_000,
     ideas = said<readonly LabIdea[]>([]),
-    goes = said(true),
+    goes = said(going),
     decide = vi.fn<AssistantInbox['decide']>(async () => ({ ok: true, job: begun })),
-    confirm = vi.fn(),
+    confirm = vi.fn<LabPart['confirm']>(() => new Promise(() => undefined)),
     reads = still<never>({ is: 'loading' }),
     rows = still({
       is: 'known' as const,
@@ -328,35 +329,100 @@ it('finds a test again that was begun before the page was loaded, and starts it 
     inbox = partial<AssistantInbox>({ decide }),
     prices = partial<ReturnType<Plug['candles']>>({ ...reads, older: async () => false }),
     Page = (): JSX.Element => {
-      const tests = useTests(begun);
-      return <Idea {...{ engine, inbox, lab, idea, tests }} job={begun} run="not_started" phone={false} />;
+      const one = useKnown(now) ?? begun,
+        tests = useTests(one);
+      return <Idea {...{ engine, inbox, lab, idea, tests }} job={one} run="not_started" phone={false} />;
     },
     laptop = device(Page, partial<Plug>({ candles: () => prices })),
     start = (): HTMLButtonElement | undefined =>
-      [...laptop.host.querySelectorAll('button')].find((one) => one.textContent?.startsWith('Test the first'));
+      [...laptop.host.querySelectorAll('button')].find((one) => one.textContent?.startsWith('Test the first')),
+    /** The Lab's list as it is read now, with its idea in it. */
+    made = () =>
+      act(async () =>
+        ideas.now([
+          partial<LabIdea>({
+            id: 'i1',
+            name: 'Its words',
+            coin: 'BTC',
+            step: '1h',
+            from,
+            until: NOW - 9,
+            kept: partial<LabIdea['kept']>({ until: NOW }),
+          }),
+        ]),
+      ),
+    stage = (to: NonNullable<AssistantJob['testProgress']>) => act(async () => now.now({ ...begun, testProgress: to }));
+  return { begun, ideas, goes, decide, confirm, laptop, start, made, stage };
+}
+it('finds a test again that was begun before the page was loaded, and starts it once', async () => {
+  const { begun, goes, decide, confirm, laptop, start, made } = testing('waiting_for_lab', true);
   await laptop.draw();
   expect(laptop.says()).toContain('The Lab is starting this test.');
   expect(start()?.disabled).toBe(true);
   // It didn't go on, and there is nothing of it: only then it may begin anew.
   await act(async () => goes.now(false));
+  // Its test may have begun in that moment, and the lists are being read.
+  expect(laptop.says()).not.toContain('no answer');
+  expect(start()?.disabled).toBe(true);
+  await later(5_000);
+  expect(laptop.says()).toContain('the Lab has no answer from it');
   expect(start()?.disabled).toBe(false);
-  await act(async () =>
-    ideas.now([
-      partial<LabIdea>({
-        id: 'i1',
-        name: 'Its words',
-        coin: 'BTC',
-        step: '1h',
-        from,
-        until: NOW - 9,
-        kept: partial<LabIdea['kept']>({ until: NOW }),
-      }),
-    ]),
-  );
+  await made();
   expect(laptop.says()).toContain('This page shows the answer by itself.');
   expect(start()).toBeUndefined();
   expect(decide).toHaveBeenCalledExactlyOnceWith({ action: 'progress', id: begun.id, stage: 'awaiting_share' });
   expect(confirm).not.toHaveBeenCalled();
+});
+
+// Catches: "the Lab has no answer from it", with a button that starts it again, on a second device while the first still waits for its prices (#21551).
+it('says on another device that the test still waits, and shows its answer there by itself', async () => {
+  const { ideas, decide, confirm, laptop, start, made, stage } = testing('waiting_for_lab', false);
+  await laptop.draw();
+  for (const read of [0, 60_000]) {
+    await later(read);
+    await act(async () => ideas.now([]));
+    expect(laptop.says()).toContain('This test still waits for the Lab where you started it.');
+    expect(laptop.says()).not.toContain('no answer');
+    expect(start()).toBeUndefined();
+  }
+  // It has its test now, and the list of ideas here is from before that.
+  await later(5_000);
+  await stage('awaiting_share');
+  expect(laptop.says()).toContain('Looking for it in the Lab.');
+  expect(start()?.disabled).toBe(true);
+  await later(50_000);
+  expect(laptop.says()).toContain('Looking for it in the Lab.');
+  await made();
+  expect(laptop.says()).toContain('This page shows the answer by itself.');
+  expect(decide).not.toHaveBeenCalled();
+  expect(confirm).not.toHaveBeenCalled();
+});
+it('offers a new start on another device only once the Lab refused it, or after a second press', async () => {
+  const { confirm, laptop, start, stage } = testing('waiting_for_lab', false);
+  await laptop.draw();
+  // The page that waited may be closed for good.
+  await laptop.press('Start it here instead');
+  expect(laptop.says()).toContain('can count as one more try');
+  expect(confirm).not.toHaveBeenCalled();
+  await laptop.press('Cancel');
+  expect(laptop.says()).not.toContain('one more try');
+  await stage('needs_owner');
+  expect(laptop.says()).toContain('You can start it again.');
+  expect(start()?.disabled).toBe(false);
+  await stage('waiting_for_lab');
+  await laptop.press('Start it here instead');
+  await laptop.press('Start it here now');
+  expect(confirm).toHaveBeenCalledTimes(1);
+});
+
+// Catches: "Looking for it in the Lab" for as long as the page stands, where the idea was put away in the Lab.
+it('stops looking for a test that the Lab doesn’t have, once its lists were read again', async () => {
+  const { laptop, start } = testing('awaiting_share', false);
+  await laptop.draw();
+  expect(start()?.disabled).toBe(true);
+  await later(65_000);
+  expect(laptop.says()).toContain('the Lab has no answer from it');
+  expect(start()?.disabled).toBe(false);
 });
 
 // Catches: an empty "Before" after a disconnected assistant's run was stopped, so nobody finds how it ended.
@@ -367,6 +433,34 @@ it('keeps a job that traded in the list after it was disconnected, and nothing o
   expect(of({ ...over, stopped })).toBe(1);
   expect(of({ ...over, ownerSawStart: true })).toBe(1);
   expect(of(over)).toBe(0);
+});
+
+// Catches: "Whether it trades can't be read" under Before, for good, about a start that was taken back before it could trade (#21554).
+it('says under Before that a start which never traded is over, also when only its assistant was disconnected', async () => {
+  const { list, runs, plug } = trading(),
+    ended: AssistantJob = { id: ID, pairing: CODE, state: 'ended', until: job.until, proposals: [] },
+    never = ran({ state: 'over', began: null, ended: NOW, worth: '100' }),
+    to = vi.fn();
+  list.now({ enabled: true, canStart: true, jobs: [ended] });
+  runs.now([never]);
+  const laptop = device(() => {
+    const room = useRoom(plug, '');
+    return (
+      <>
+        <output>{room.job?.id ?? 'none'}</output>
+        <Others room={room} to={to} />
+      </>
+    );
+  }, plug);
+  await laptop.draw();
+  expect(laptop.host.querySelector('output')?.textContent).toBe('none');
+  expect(laptop.says()).toContain('Average cross');
+  expect(laptop.says()).toContain('Over. It never traded, and $100 is still in its account');
+  await act(async () => runs.now([{ ...never, worth: '0' }]));
+  expect(laptop.says()).toContain('Over. It never traded and holds no money');
+  expect(laptop.says()).not.toContain('can’t be read');
+  await laptop.press('A');
+  expect(to).toHaveBeenCalledWith(ID);
 });
 
 function connecting() {

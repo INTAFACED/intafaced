@@ -41,7 +41,8 @@ export interface Connector extends Pairing {
   sentence(idea: TestIdea): string;
 }
 
-export type AssistantRunState = 'not_started'|'waiting'|'running'|'stopping'|'open'|'closed'|'unknown';
+/** `never`: its start ended before it could trade. The service keeps when one began, so that needs nothing from the exchange. */
+export type AssistantRunState = 'not_started'|'waiting'|'running'|'stopping'|'open'|'closed'|'never'|'unknown';
 /** A completed owner review grants no evidence that an order was sent or a position closed. */
 export function runState(job:AssistantJob,runs:import('../../plug.ts').Known<readonly import('../alone.ts').AloneRun[]>,now:number):AssistantRunState {
   if(runs.is!=='known'||now-runs.at>15000) return 'unknown';
@@ -49,6 +50,8 @@ export function runState(job:AssistantJob,runs:import('../../plug.ts').Known<rea
   const seen=job.stopped?.exposure;
   if(!run) return job.stopped || job.ownerSawStart || job.reviewedTest ? 'unknown':'not_started';
   if(run.state!=='over') return job.stopped?'unknown':run.state;
+  // Nobody confirms its end at the exchange: that is only asked about one that began.
+  if(run.began===null && !run.leaving && !run.closing && !run.holds?.length) return 'never';
   if(run.leaving || !run.holds) return 'unknown';
   if(run.holds.length) return run.closing&&!run.needsThem?'stopping':'open';
   if(run.needsThem || run.closing || seen?.state!=='closed') return 'unknown';

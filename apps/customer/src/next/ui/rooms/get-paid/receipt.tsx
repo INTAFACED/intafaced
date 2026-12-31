@@ -1,13 +1,13 @@
 /** One payment that came in: what is certain about it, what can go back, and the way of the money to trading. */
 import { useState, type JSX } from 'react';
-import { cmp, sub } from '../../../base/dec.ts';
+import { cmp } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { sum } from '../../../get-paid/words.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
 import { Sum } from '../family.tsx';
 import { No, useGo, useHere } from './kit.tsx';
-import { timeOf } from './says.ts';
+import { keepSays, leavesSays, timeOf } from './says.ts';
 
 /** Only money that nothing can take back, and of which nothing went back, is offered for trading. What was paid by card isn't in the wallet at all. */
 export const canTrade = (c: Pick<Came, 'final' | 'back' | 'backComing' | 'wallet'>): boolean =>
@@ -45,6 +45,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
       </div>
     );
   const gone = came.left === '0' && came.backComing === '0';
+  const keep = keepSays(came);
   return (
     <div className="gr two">
       <div className="gr-col">
@@ -68,12 +69,13 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
                 {came.backAt ? `, ${timeOf(came.backAt)}` : ''}
               </Fact>
             ) : null}
-            {came.backComing !== '0' ? <Fact name="On its way back">{sum(came.backComing)}</Fact> : null}
+            {came.backComing !== '0' ? <Fact name={came.final ? 'On its way back' : 'Goes back'}>{sum(came.backComing)}</Fact> : null}
             {came.wallet === null ? null : <Fact name="From the wallet">{`${came.wallet.slice(0, 6)}…${came.wallet.slice(-4)}`}</Fact>}
             <Fact name="Receipt">
               <code>{came.id}</code>
             </Fact>
           </dl>
+          {keep === null ? null : <p className="rk-note">{keep}</p>}
           {came.transaction?.url ? (
             <a className="m-copy" href={came.transaction.url} target="_blank" rel="noreferrer">
               See it on the network
@@ -136,13 +138,7 @@ function GiveBack({ came }: { came: Came }): JSX.Element {
           <input value={text} inputMode="decimal" aria-label="How much goes back" onChange={(e) => type(e.target.value.trim())} />
         </label>
         <p className={valid || text === '' ? 'rk-note' : 'rk-warn'}>
-          {!valid && text !== ''
-            ? `At most ${sum(left)} can go back.`
-            : valid && cmp(text, left) < 0
-              ? `${sum(sub(left, text))} of it stays with you.`
-              : came.final
-                ? 'It leaves your wallet at once.'
-                : 'It leaves your wallet as soon as the payment is certain.'}
+          {!valid && text !== '' ? `At most ${sum(left)} can go back.` : leavesSays(came, valid ? text : left)}
         </p>
         <Hold off={!valid || busy} go={() => void run(() => engine.giveBack(came, text)).then((done) => done && open(false))}>
           {busy ? 'One moment' : valid ? `Hold to give back ${sum(text)}` : 'How much?'}

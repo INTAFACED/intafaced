@@ -1,6 +1,8 @@
 /** "Move my buy order to 60,000" and "double my position": sentences about what stands there already, which must never become a second order. TEST figures. */
 import { expect, it } from 'vitest';
 import type { Known, Live, Market, Order, Plug, Position, Preview } from '../../plug.ts';
+import { waitingOrder } from '../../../features/trade/risk/__fixtures__/hurt-fixture';
+import { orderOf } from '../../live/account.ts';
 import { marketsOf, type Seen } from './rows.ts';
 import { tradersWords } from './traders-words.ts';
 import { addLine, addsTo, changesOrder, orderLine } from './what-is-there.ts';
@@ -31,7 +33,8 @@ const order = (id: string, base: string, side: 'buy' | 'sell', more: Partial<Ord
     price: '50000',
     size: '1',
     filled: '0',
-
+    // As the account calls every order that isn't a stop or a target.
+    role: 'entry',
     ...more,
   });
 const held = (base: string, side: 'long' | 'short', size: string): Position => partial<Position>({ market: `${base}-PERP`, side, size });
@@ -60,6 +63,27 @@ it.each([
     off: null,
     acts: [{ do: { to: 'review', draft: { do: 'change order', orderId, price: '60000' } } }],
   });
+});
+// Catches: "You have no buy order that waits" beside a real one, because the account gives it a mark the orders of this test hadn't (seen on a tester, 31 Dec 2026).
+it('knows a waiting order as the account itself writes it down', () => {
+  const at = (more: Parameters<typeof waitingOrder>[0]) => orderOf(waitingOrder(more), 0),
+    buy = at({ symbol: 'BTC-PERP', side: 'buy', price: '48000', amount: '0.01041', remaining: '0.01041' }),
+    s: Seen = { ...seenOf([buy], [held('ETH', 'long', '0.6')]), here: 'ETH-PERP' };
+  for (const text of ['move my buy order to 47500', 'move my btc buy order to 47500', 'move my order to 47500'])
+    expect(asked(s, text), text).toMatchObject({
+      off: null,
+      acts: [{ do: { to: 'review', draft: { do: 'change order', orderId: buy.id, price: '47500' } } }],
+    });
+});
+// Catches: "you have none" while nobody knows yet.
+it.each([
+  [{ is: 'loading' }, 'Your orders are still being read.'],
+  [{ is: 'unknown', why: '' }, 'Your orders can’t be read right now.'],
+  [{ is: 'old', value: [], at: 0 }, 'Your orders are being checked. Try again in a moment.'],
+] as [Known<readonly Order[]>, string][])('never says that none waits while they aren’t read: %o', (now, off) => {
+  const s = seenOf([]);
+  const plug = { ...s.plug, orders: { read: () => now, watch: () => () => {} } };
+  expect(asked({ ...s, plug }, 'move my buy order to 60000')).toMatchObject({ off, acts: [] });
 });
 it('asks which one, or says that there is none', () => {
   const two = seenOf([order('a', 'BTC', 'buy'), order('c', 'ETH', 'buy')]);

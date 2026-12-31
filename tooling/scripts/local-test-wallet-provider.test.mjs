@@ -167,8 +167,10 @@ test('#11353: a read goes to the node of the chain it names, and to no other', a
 
 test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
   const sentRaw = [];
+  let has = '0xde0b6b3a7640000';
   const rpc = async (method, params) => {
     if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_getBalance') return has;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_maxPriorityFeePerGas') return '0x1';
@@ -202,11 +204,17 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   const parsed = viem.parseTransaction(sentRaw[0]);
   assert.equal(parsed.chainId, 84532);
   assert.equal(parsed.nonce, 0);
+  // Catches: a stop that is undone because something else went into the block before it and made it dearer.
+  assert.equal(parsed.gas, 75_000n);
   assert.equal((await viem.recoverTransactionAddress({ serializedTransaction: sentRaw[0] })).toLowerCase(), wallet.address.toLowerCase());
   const again = await send({ transaction });
   assert.deepEqual([again.status, again.body.hash, again.body.again, sentRaw.length], [200, first.body.hash, true, 1]);
   assert.equal((await send({ transaction: { ...transaction, chainId: 1, nonce: 1 } })).body.error, 'wrong_chain');
   assert.equal(sentRaw.length, 1);
+  // Catches: a wallet with just enough for the fee that can send nothing any more.
+  has = `0x${(50_000n * parsed.maxFeePerGas).toString(16)}`;
+  assert.equal((await send({ transaction: { ...transaction, data: '0x', nonce: 1 } })).status, 200);
+  assert.equal(viem.parseTransaction(sentRaw[1]).gas, 50_000n);
 });
 
 // Catches: money, a right or the key itself out of a wallet that signs by itself, although its person's account is paused.
@@ -270,7 +278,10 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       { is: 'transaction', chainId: 84532, from: address, to: SHOP, value: '0x5', data: '0x1234' },
     ],
     [() => byTicket('sign', { message: 'hello' }), { is: 'message' }],
-    [() => byTicket('signtyped', { typedData }), { is: 'typed', primaryType: 'TakeBack', types }],
+    [
+      () => byTicket('signtyped', { typedData }),
+      { is: 'typed', from: address, primaryType: 'TakeBack', types, domain: typedData.domain, message: typedData.message },
+    ],
     [() => byPasskey('sign', { message: 'hello' }), { is: 'message' }],
     [() => byPasskey('recovery', { passkey: passkey('another').wire }), { is: 'key' }],
     [() => byPasskey('export'), { is: 'key' }],
@@ -279,6 +290,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
     for (const no of [
       [200, '{"held":"frozen"}'],
       [200, '{"held":"unanswered"}'],
+      [200, '{"held":"over day"}'],
       [200, '{}'],
       [200, 'null'],
       [500, '{"held":null}'],
@@ -287,7 +299,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       answer = no;
       for (const [sign] of no === null ? roads.slice(0, 1) : roads) {
         const said = await sign();
-        const why = no?.[1].includes('frozen') ? 'frozen' : 'unanswered';
+        const why = ['frozen', 'over day'].find((one) => no?.[1].includes(one)) ?? 'unanswered';
         assert.deepEqual(said, { status: 409, body: { error: 'kept_back', why } });
       }
     }
@@ -301,7 +313,8 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
       const [by, person] = [{ at: '/internal/embedded-wallet/stays-here', by: 'local-test-stack' }, act.is === 'key' ? 'q' : null];
       assert.equal(asked.length, 1, 'once, right before');
       const { userId, ticket, ...rest } = asked[0];
-      assert.deepEqual(rest, { ...by, act });
+      // Its number goes along, so that the same transaction asked for twice counts once.
+      assert.deepEqual(rest, { ...by, act: act.is === 'transaction' ? { ...act, nonce } : act });
       assert.deepEqual(ticket, userId === 'p' || act.is === 'key' ? { at: time, sessionId: SESSION } : null);
       if (person) assert.equal(userId, person);
     }
@@ -625,6 +638,19 @@ test('an urgent one is asked about like every other', async () => {
   assert.equal((await pay(0, 'cc', true)).status, 200);
 });
 
+// Catches: one payment that counts twice in somebody's day, because its second press is asked about under a number that nobody signs.
+test('one that goes in again is asked about under its own number', async () => {
+  const line = waitingLine();
+  const asked = [];
+  const { pay } = walletAt({ rpc: line.rpc, staysHere: async ({ act }) => (asked.push(act.nonce), null) });
+  line.does('nothing');
+  await pay(0, 'aa');
+  line.does('yes');
+  assert.equal((await pay(1, 'aa')).body.error, 'already_waiting');
+  assert.deepEqual([...new Set(asked)], [0]);
+  assert.equal(line.pool.size, 1);
+});
+
 const transfer = (net) => ({ message: { hyperliquidChain: net } });
 const TYPED = {
   domain: { name: 'HyperliquidSignTransaction', version: '1', chainId: 421614 },
@@ -681,6 +707,15 @@ test('without a passkey a wallet signs only for its owner, and never for the rea
     await refused('the real exchange', 'signtyped', { payload: { typedData: { ...TYPED, ...transfer('Mainnet') } } }),
     'mainnet_refused',
   );
+  // Also with its passkey.
+  const { provider: strict, pk, wallet } = setup();
+  const typed = async (net) => {
+    const payload = { typedData: { ...TYPED, ...transfer(net) } };
+    const { challenge } = strict.challenge({ walletId: wallet.walletId, action: 'signtyped', payload }).body;
+    return strict.act('signtyped', { walletId: wallet.walletId, payload, challenge, assertion: assertion(pk, challenge) });
+  };
+  assert.deepEqual(await typed('Mainnet'), { status: 403, body: { error: 'mainnet_refused' } });
+  assert.equal((await typed('Testnet')).status, 200);
   const kept = ticketFor(provider, me, 'sign', hello);
   time += 60_000;
   await refused('a ticket that is over', 'sign', { ticket: kept });

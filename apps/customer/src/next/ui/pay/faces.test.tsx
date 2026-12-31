@@ -3,11 +3,13 @@
 import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { repeats } from '@intafaced/personal-pay-contract/examples';
+import { ofRepeat } from '../../live/pay/items.ts';
 import type { Known, Live, Plug } from '../../plug.ts';
 import type { Money, Move } from '../../plug/money.ts';
 import type { Me } from '../../plug/person.ts';
 import type { AskDraft, Pay, PayCame, Payee, PayItem, PayOutcome, PayReviewed } from '../../plug/pay.ts';
-import { HouseIs, type House } from '../columns/kit.tsx';
+import { ColIs, HouseIs, type House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { formsOf } from '../glass/stage-ask.ts';
@@ -18,9 +20,9 @@ import { useGlassStand } from '../glass/way-back.ts';
 import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
-import { PhoneAsks } from './lines.tsx';
+import { PayLine, PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
-import { PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
+import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(some: Partial<T>): T => some as T,
@@ -46,6 +48,9 @@ const partial = <T,>(some: Partial<T>): T => some as T,
     proof: null,
     ...some,
   });
+
+/** As the service says it: its first time was paid, and the other two were stopped. */
+const stoppedAfterOne = ofRepeat(repeats.find((r) => r.state === 'stopped')!)!;
 
 let box: HTMLElement, root: Root, opened: (Page | null)[];
 beforeEach(() => {
@@ -549,13 +554,35 @@ test.each([
         state: 'runs',
         every: 'week',
         each: [
-          { at: now - week, state: 'arrived' },
-          { at: now - 1000, state },
-          { at: now + week, state: 'planned' },
+          { id: 'a', at: now - week, state: 'arrived' },
+          { id: 'b', at: now - 1000, state },
+          { id: 'c', at: now + week, state: 'planned' },
         ],
       }),
     ),
   ).toBe(words);
+});
+
+// Catches: "may still go out" about a payment that is there, because the repeat it belongs to was stopped right after it.
+test.each(['stopping', 'stopped', 'ended'] as const)('what went a moment ago by a repeat that is %s is told as there', (state) => {
+  const now = Date.now(),
+    rest = state === 'ended' ? 'arrived' : state;
+  expect(
+    openSays(
+      item({
+        kind: 'repeat',
+        way: 'out',
+        amount: '20',
+        note: null,
+        state,
+        every: 'week',
+        each: [
+          { id: 'a', at: now - 1000, state: 'arrived' },
+          { id: 'b', at: now - 500, state: rest },
+        ],
+      }),
+    ),
+  ).toBe('$20.00 reached @test_ana just now. It was part of what you paid them every week.');
 });
 
 // Catches: 20 more to somebody who gets the same 20 every week by itself, and no word about it. And a press more for what is only good to know.
@@ -585,8 +612,8 @@ test.each([
             state: 'runs',
             every: 'week',
             each: [
-              { at: Date.now() - 4 * 86_400_000, state: 'arrived' },
-              { at: next, state: 'planned' },
+              { id: 'a', at: Date.now() - 4 * 86_400_000, state: 'arrived' },
+              { id: 'b', at: next, state: 'planned' },
             ],
           }),
         ],
@@ -604,6 +631,49 @@ test.each([
   },
 );
 
+// Catches: the missed time of a repeat, paid by hand, called a payment on top of that repeat.
+test.each([
+  ['the phone', PhoneSurePay, true],
+  ['the phone', PhoneSurePay, false],
+  ['the Mac', GlassSurePay, true],
+  ['the Mac', GlassSurePay, false],
+] as const)('a time of a repeat that was kept back is named as that one, and as no payment beside it, on %s', async (_face, Sure, more) => {
+  const [missed, next] = [Date.now() - 86_400_000, Date.now() + 6 * 86_400_000],
+    draft = { do: 'answer', item: 'p1' } as const,
+    r = partial<PayReviewed>({
+      id: 'p1',
+      draft,
+      to: ana,
+      amount: '20',
+      note: null,
+      fee: '0',
+      have: null,
+      must: [],
+      open: [],
+      runs: [
+        item({
+          id: 'r1',
+          kind: 'repeat',
+          way: 'out',
+          amount: '20',
+          state: 'runs',
+          every: 'week',
+          each: [
+            { id: 'p1', at: missed, state: 'not paid', heldBack: true },
+            ...(more ? [{ id: 'p2', at: next, state: 'planned' as const }] : []),
+          ],
+        }),
+      ],
+      ends: Date.now() + 1e6,
+      asks: 0,
+      until: Date.now() + 60_000,
+    });
+  await show(plugOf(payOf({ review: async () => r })), <Sure draft={draft} at={0} />);
+  const after = more ? `The next one goes by itself on ${fullDay(next)}.` : 'No other one follows.';
+  await vi.waitFor(() => expect(box.textContent).toContain(`This is the payment of ${fullDay(missed)} that wasn’t made. ${after}`));
+  expect(box.textContent).not.toContain('on top of that');
+});
+
 // Catches: "you opened it on another device" to somebody who only signed out and in, and "try it again" where nothing can be tried again.
 test.each([
   ['the phone', PhonePaid],
@@ -619,6 +689,20 @@ test.each([
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
   expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
+});
+
+// Catches: "nothing was taken" over a repeat whose first time had arrived, on its own page and in the lists.
+test.each([
+  ['the phone', PhonePaid, () => <PayLine x={stoppedAfterOne} />],
+  ['the Mac', GlassPaid, () => <BetweenYou />],
+] as const)('a repeat stopped after one of its times says what went out, on %s', async (_face, Paid, List) => {
+  const plug = plugOf(payOf({ items: live([stoppedAfterOne]) }));
+  for (const face of [<Paid key="page" id={stoppedAfterOne.id} at={0} />, <List key="list" />]) {
+    await show(plug, face);
+    expect(box.textContent).toContain('Stopped, 1 of 3 went out: $10.00');
+    // Each time that was stopped still says it of itself on the page, and nothing says it of all of them.
+    expect(box.textContent!.split('Stopped, nothing was taken')).toHaveLength(face.key === 'page' ? 3 : 1);
+  }
 });
 
 // Catches: the same 20 paid twice, because they asked twice and the first one was there at once. And "First: Now" over days that begin another time.
@@ -824,7 +908,7 @@ test.each([
   };
   await show(plug, form({ who: [ana], amount: '900' }));
   await press('Bring $70 from Spending first');
-  expect(opened).toEqual([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
+  expect(opened).toMatchObject([{ k: 'shift', from: 'spending', to: 'wallet', amount: '70' }]);
 });
 
 // Catches: somebody with all their dollars in trading, as everybody begins, who is asked for money and finds a dead button.
@@ -863,7 +947,7 @@ test.each([
   await show(plug(false), <Sure draft={draft} at={0} />);
   await vi.waitFor(() => expect(box.textContent).toContain('Your wallet has $12.50, and this needs $40.00.'));
   await press('Bring $28.50 from trading first');
-  expect(opened).toEqual([{ k: 'shift', from: 'trading', to: 'wallet', amount: '28.5' }]);
+  expect(opened).toMatchObject([{ k: 'shift', from: 'trading', to: 'wallet', amount: '28.5' }]);
   expect(send).not.toHaveBeenCalled();
   // Trading hasn't got it either: it says what is missing and offers nothing that can't be done.
   await show(plug(true), <Sure draft={draft} at={0} />);
@@ -900,7 +984,7 @@ test.each([
   // A button that has just changed takes no press for a moment.
   await vi.waitFor(async () => {
     await press('See it on its way');
-    expect(opened.at(-1)).toEqual({ k: 'move', id: 'w1' });
+    expect(opened.at(-1)).toMatchObject({ k: 'move', id: 'w1' });
   });
   has = { ...has, value: { ...has.value, most: '41' } };
   await act(async () => hears.forEach((f) => f()));
@@ -966,4 +1050,24 @@ test('what the wallet keeps for a payment is enough for that one', async () => {
       else expect(box.textContent).not.toMatch(/Your wallet has/);
     }
   }
+});
+// Catches: money that was brought over for a payment, and nothing that says how to get back to it.
+test.each([
+  ['surepay', 'arrived', 'Go on with your payment'],
+  ['pay', 'moving', 'Back to your payment'],
+  ['place', 'arrived', null],
+] as const)('under a move opened from %s that has %s stands the way back: %s', async (from, state, words) => {
+  const plug = plugOf(undefined);
+  await show(
+    { ...plug, money: partial<Money>({ moves: live([partial<Move>({ id: 'm', state })]) }) },
+    <ColIs.Provider value={{ lane: 'sheet', at: 2, pick: null, span: 1, rows: 34, next: null, from }}>
+      <GoOnPaying id="m" at={2} />
+    </ColIs.Provider>,
+  );
+  if (words === null) {
+    expect(box.querySelector('button')).toBeNull();
+    return;
+  }
+  await press(words);
+  expect(opened).toEqual([null]);
 });

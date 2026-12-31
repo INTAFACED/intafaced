@@ -128,7 +128,7 @@ export function billsOf(plan: Known<PaydayPlan>, places: Have['places'] = []): S
   return amount > ZERO ? { amount: str(amount), many: there.length, name: there[0]!.name, due: Date.parse(there[0]!.dueAt) } : null;
 }
 
-type Seen = Pick<Have, 'places' | 'holdings'> & { readonly networks?: readonly Network[] | undefined };
+type Seen = Pick<Have, 'places' | 'holdings' | 'refill'> & { readonly networks?: readonly Network[] | undefined };
 /** Spending as its own partner tells it, and the dollars in the own wallet. */
 export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills'] = null, signs = false): SpendNow | null {
   const { places, holdings } = seen;
@@ -137,7 +137,7 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
     one.read === 'unknown' || (one.read === 'old' && Date.now() - one.at >= LATE_MS) || one.stuck.some(({ why }) => why === 'check');
   const at = (where: Pocket) => places.find((one) => one.where === where && !one.aside);
   const [spending, wallet] = [at('spending'), at('wallet')];
-  const stillComing = holdings
+  const onItsWay = holdings
     .filter((one) => (one.where === 'wallet' || one.where === 'spending') && one.onItsWay && isDollar(one.asset))
     .reduce((sum, { amount }) => sum + (dec(amount) ?? ZERO), ZERO);
   const saved = fromSavings(at('savings'), pay);
@@ -146,7 +146,12 @@ export function pocketsOf(seen: Seen, pay: Known<PayNow>, bills: SpendNow['bills
   const inIt = !wallet || silent(wallet) || (left === null && signs) ? null : inWallet(wallet, holdings, pay);
   // Where payments go by name, the figure is what such a payment takes. The rest is named, and never lost without a word.
   const beside = inIt === null || left === null ? ZERO : least(elsewhere(seen, pay), inIt.goes);
-  const own = inIt === null ? null : inIt.goes - beside;
+  const read = inIt === null ? null : inIt.goes - beside;
+  // Savings brought it back after the wallet was read. The service that pays knows of it, so it counts as far as that says so.
+  const back = dec(seen.refill) ?? ZERO,
+    here = read === null || left === null || left <= read ? ZERO : least(back, left - read);
+  const own = read === null ? null : read + here;
+  const stillComing = onItsWay - here;
   const { now, card, parts } = spendable({
     // What waits for a shop or a check already stands apart from what may leave.
     spending: !spending || silent(spending) ? null : { balance: inSpending(spending, holdings), held: ZERO, bills: ZERO },
