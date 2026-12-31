@@ -1255,7 +1255,27 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             ]),
         )
     };
+    let seller_balances = || {
+        let Json::Array(rows) = call(
+            &k,
+            OTHER,
+            CUSTOMER,
+            "spaces.list",
+            &Json::obj([("limit", Json::int(50))]),
+        )
+        .ok() else {
+            panic!("seller spaces")
+        };
+        let mut amounts: Vec<String> = rows
+            .iter()
+            .filter(|r| text(r, "assetId") == "USDC")
+            .map(|r| text(r, "balance"))
+            .collect();
+        amounts.sort();
+        amounts
+    };
     k.money().fund(OTHER, None, "USDC", "5");
+    assert_eq!(seller_balances(), ["5"]);
     assert_ne!(checkout(OTHER, "pay", &books_card).0, 200);
     assert_eq!(
         text(&checkout(HOLDER, "pay", &books_card).ok(), "state"),
@@ -1321,6 +1341,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         "paid"
     );
     assert_eq!(k.money().holds(OTHER, None, "USDC"), "9.5");
+    assert_eq!(seller_balances(), ["9.5"]);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "22.51");
     assert_ne!(checkout(HOLDER, "back", &sale).0, 200);
     assert_eq!(
@@ -1331,6 +1352,7 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         text(&checkout(OTHER, "back", &sale).ok(), "state"),
         "checking"
     );
+    assert_eq!(seller_balances(), ["4.5", "5"]);
     std::thread::scope(|scope| {
         scope.spawn(|| callbacks(None, 1));
         scope.spawn(|| counter_reply("back", "paid"));
@@ -1341,6 +1363,12 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         "refunded"
     );
     assert_eq!(k.money().holds(OTHER, None, "USDC"), "5");
+    assert_eq!(seller_balances(), ["5"]);
+    assert_eq!(
+        text(&checkout(OTHER, "back", &sale).ok(), "state"),
+        "refunded"
+    );
+    assert_eq!(seller_balances(), ["5"]);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
     // A prepared instruction is not a confirmed hold in customer activity.
     k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)

@@ -66,11 +66,22 @@ impl Sale {
             c.execute("UPDATE bank.sale_attempts SET stage=$2,next_try=CASE WHEN $2 IN ('paid','declined','refunded') THEN NULL ELSE now() END WHERE id=$1::text::uuid AND stage=$3",&[&self.id,&stage,&self.stage]).map(|_|()).map_err(|e|pg(&e))
         })
     }
-    fn shop_step(&self, d: &Deps<'_>, step: CardStep, kind: &str) -> Result<(), Refusal> {
+    fn shop_key(&self, step: CardStep) -> String {
+        // A seller return is a purchase in the other direction. The partner
+        // attributes its capture to the owner of this exact hold, also on replay.
+        let purchase = format!("shop-return-{}", self.id);
+        match step {
+            CardStep::Hold => super::journal::move_key(&purchase, &purchase, "card_hold"),
+            CardStep::Capture => super::journal::move_key(&purchase, "take", "card_capture"),
+            CardStep::Release => super::journal::move_key(&purchase, "release", "card_release"),
+            CardStep::Refund => format!("shop:{}:credit", self.id),
+        }
+    }
+    fn shop_step(&self, d: &Deps<'_>, step: CardStep) -> Result<(), Refusal> {
         let who = self.seller.as_deref().ok_or_else(unavailable)?;
         let bank = d.t.custody.bank_for(who).ok_or_else(unavailable)?;
         bank.card_move(
-            &format!("shop:{}:{kind}", self.id),
+            &self.shop_key(step),
             step,
             who,
             "USDC",
@@ -129,7 +140,7 @@ impl Sale {
             "pay" | "decline" => {
                 let outcome = if self.stage == "pay" {
                     // The buyer's capture funded the network account. Pay out once, before issuing the receipt.
-                    self.shop_step(d, CardStep::Refund, "credit")?;
+                    self.shop_step(d, CardStep::Refund)?;
                     "paid"
                 } else {
                     "declined"
@@ -147,12 +158,12 @@ impl Sale {
                 let held = {
                     let p = d.t.partner.partner.as_ref().ok_or_else(unavailable)?.lock();
                     p.sure()?;
-                    p.book.by_key(&format!("shop:{}:hold", self.id)).is_some()
+                    p.book.by_key(&self.shop_key(CardStep::Hold)).is_some()
                 };
                 self.advance(d, if held { "return" } else { "paid" })
             }
             "return" => {
-                self.shop_step(d, CardStep::Capture, "take")?;
+                self.shop_step(d, CardStep::Capture)?;
                 issuer.send(Json::obj([
                     ("is", Json::str("refund")),
                     ("id", Json::str(format!("shop-back-{}", self.id))),
@@ -279,7 +290,7 @@ pub(super) fn answer(
                     return Err(unavailable());
                 }
                 sale.advance(d, "reserve")?;
-                sale.shop_step(d, CardStep::Hold, "hold")?;
+                sale.shop_step(d, CardStep::Hold)?;
                 Sale::read(d, id)?.advance(d, "return")?;
             }
             Ok(Sale::read(d, id)?.stage)
