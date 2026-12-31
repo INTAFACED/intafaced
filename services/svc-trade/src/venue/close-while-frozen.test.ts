@@ -345,7 +345,11 @@ describe('taking an order back in a frozen account', () => {
     const before = [await back(ids, { removesStop: true }), await back(ids, { removesStop: true, signer: byKey })];
     restriction.selfFrozenUsers.add(USER);
     sent = [];
-    for (const one of before) await expect(one.send()).rejects.toMatchObject(STAYS);
+    for (const one of before) {
+      await expect(one.send()).rejects.toMatchObject(STAYS);
+      // Not even kept as signed, so nothing is left that could go later.
+      expect((await actions.find(USER, one.actionKey))?.signature).toBeNull();
+    }
     for (const signer of [byWallet, byKey]) await expect(back(ids, { removesStop: true, signer })).rejects.toMatchObject(STAYS);
     const more = { intent: { kind: 'cancel_order', symbol: ETH, clientOrderKey: (await actions.placedOrder(USER, ids[0]!))!.businessKey } };
     await expect(back(ids, { removesStop: true, ...more })).rejects.toMatchObject(STAYS);
