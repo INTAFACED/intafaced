@@ -1,7 +1,5 @@
 const p = p4;
-await p.getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(3000);
-const f = p.getByRole('dialog').getByRole('button',{name:/^Freeze everything/});
-if (!(await f.count())) { await p.getByRole('button',{name:/^Your account/}).first().click(); await p.waitForTimeout(4000); }
-await p.getByRole('dialog').getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(12000);
+await p.getByRole('dialog',{name:'Protect your money'}).getByRole('button',{name:'Close this page'}).click(); await p.waitForTimeout(3000);
+await p.getByRole('dialog',{name:'Your account'}).getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(14000);
 await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-form.png' });
 return { txt:(await p.getByRole('dialog').last().innerText().catch(()=>p.locator('body').innerText())).slice(0,3000) };
