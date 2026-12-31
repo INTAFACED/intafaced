@@ -1,3 +1,7 @@
-print(page.url()); print((await page.evaluate(()=>document.body.innerText)).replace(/\s+/g,' ').slice(0,700));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.ariaLabel||'').replace(/\s+/g,' ').slice(0,50)).slice(0,50).join(' ; ')));
-await t.snap('start');
+await t.go('/home').catch(()=>{});
+const b = page.getByRole('button',{name:/Borrow a public account/});
+await b.first().waitFor({timeout:12000}).catch(()=>{});
+print('offers', await b.count());
+if (await b.count()) { await b.first().click(); await page.waitForTimeout(8000);
+ const c=page.getByRole('button',{name:'Copy it here'}).first(); if(await c.count()){await c.click();await page.waitForTimeout(5000);} }
+print((await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900)); await t.snap('first-copy');
