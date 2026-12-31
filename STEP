@@ -1,4 +1,5 @@
-t = await home('phone'); page = t.page;
-await page.getByRole('button', { name: /^Ethereum 0\.01/ }).first().tap(); await page.waitForTimeout(2500);
-print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).join(' | ').slice(0,600));
-await t.snap('send');
+t = await home(); page = t.page;
+await page.keyboard.press('Escape'); await t.go('/'); await page.waitForTimeout(2000);
+const s = page.getByRole('combobox').first(); await s.click(); await s.fill('send 0.009 eth to 0x000000000000000000000000000000000000dEaD'); await page.waitForTimeout(3000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
+await t.snap('search-send');
