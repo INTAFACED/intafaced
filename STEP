@@ -1,4 +1,2 @@
-const l = await home(); await l.page.goto(new URL('/money', l.page.url()).href);
-const m = async () => (await globalThis.__txt(l.page)).match(/Month by month.{0,160}/)?.[0];
-for (let i=0;i<9;i++){ await l.page.waitForTimeout(6000); if(i%4===0) print(i*6, await m()); }
-await l.snap('6-laptop-money');
+print(new Date().toISOString()); const l = await home();
+for (const at of ['/results','/trade/journal','/money/pnl','/taxes']) { await l.page.goto(new URL(at, l.page.url()).href); await l.page.waitForTimeout(9000); const s = await globalThis.__txt(l.page); print(at, l.page.url(), (s.match(/.{60}[Rr]eading.{60}/g) ?? []).join(' || '), s.slice(60, 700)); }
