@@ -1,1 +1,2 @@
-console.log("x"); return page.url();
+await t.ask('test an idea'); await page.keyboard.press('Enter'); await t.draws(60); await t.snap('lab');
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,1500)+'\n'+await kit.pressable(page);
