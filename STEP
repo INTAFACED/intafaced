@@ -1,15 +1,10 @@
-globalThis.pr=[];
-if (!globalThis.logged) { globalThis.logged=1; page.on('request', r => { if (/strategyRuns\.|client\/sign/.test(r.url())) globalThis.pr.push('> '+new Date().toISOString().slice(14,19)+' '+r.method()+' '+new URL(r.url()).pathname.split('/').pop()); });
-page.on('response', async r => { if (/strategyRuns\.(start|cancel)|client\/sign/.test(r.url())) { let b=''; try{b=await r.text()}catch{} const m=b.match(/"message":"[^"]{0,200}"|"code":"[^"]*"|"state":"[^"]*"|"actionKey":"algo:[^:]*/g); globalThis.pr.push('< '+new Date().toISOString().slice(14,19)+' '+new URL(r.url()).pathname.split('/').pop()+' '+r.status()+' '+(m||[]).slice(0,4).join(' ')); } }); }
-await t.out(9650);
-await t.go('/lab'); await page.waitForTimeout(2000);
-await page.locator('main button', { hasText: /Waits for your wallet/ }).first().click(); await page.waitForTimeout(8000);
-const go = page.getByRole('button',{name:'Go on'}).first();
-const off = await go.isDisabled();
+const go = page.getByRole('button',{name:'Go on'});
+const n = await go.count();
+await page.evaluate(()=>{ window.__ev=[]; for (const k of ['pointerdown','click','submit']) document.addEventListener(k, e=>{ const el=e.target; window.__ev.push(k+' '+el.tagName+' "'+(el.innerText||'').slice(0,30)+'" prevented='+e.defaultPrevented+' trusted='+e.isTrusted+' connected='+el.isConnected); }, true); });
+const form = await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim()==='Go on'); return b? {dis:b.disabled, type:b.type, inForm:!!b.closest('form'), aria:b.getAttribute('aria-disabled')}:null});
 globalThis.pr.length=0;
-await t.snap('before-first-goon');
-await go.click();
-await page.waitForTimeout(15000);
-await t.snap('after-first-goon');
+await go.first().click();
+await page.waitForTimeout(6000);
+const ev = await page.evaluate(()=>window.__ev);
 const x = await page.locator('main, body').first().innerText(); const k=x.indexOf('What your wallet');
-return 'disabled:'+off+'\n'+JSON.stringify(globalThis.pr,null,1)+'\n'+x.slice(k,k+500);
+return JSON.stringify({n, form, ev, pr:globalThis.pr},null,1)+'\n'+x.slice(k,k+600);
