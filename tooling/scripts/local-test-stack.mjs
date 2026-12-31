@@ -910,6 +910,8 @@ async function stopProc(name, rec) {
   process.kill(rec.pid, 'SIGTERM');
   for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) return 'stopped';
   if (ownedAlive(rec)) process.kill(rec.pid, 'SIGKILL');
+  // It holds its port and its files until it is gone, and whoever takes its place asks for them at once.
+  for (const until = Date.now() + 10_000; Date.now() < until; await sleep(50)) if (!stillRuns(rec)) break;
   return 'killed after 10s';
 }
 
@@ -1973,7 +1975,8 @@ function commonEnv(secrets, name, port) {
     LOG_LEVEL: 'info',
     OTEL_ENABLED: 'false',
     DATABASE_SSL: 'false',
-    DATABASE_POOL_MAX: pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
+    // A personal freeze and a balance read have room beside a bank transaction on the durable stack.
+    DATABASE_POOL_MAX: pgDurable() && name === 'svc-bank' ? '4' : pgDurable() || TWO_CONN_SERVICES.has(name) ? '2' : '1',
     NATS_URL: `nats://${HOST}:${PORTS.nats}`,
     NATS_STREAM_PREFIX: STREAM_PREFIX,
     ...edgeTrust(secrets.edgePrincipalPrivateKey),

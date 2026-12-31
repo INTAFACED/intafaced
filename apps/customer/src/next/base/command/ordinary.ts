@@ -91,7 +91,12 @@ const FAR = String.raw`(${N})\s*(%|percent|per cent)?(?![\w%])`,
   OUT = new RegExp(
     String.raw`^(?:(?:get|take|pull) me out|(?:get )?out|stop me out|(?:close|sell|cut|end)(?: (?:it|that|the trade|all of it))?|i['’]?m out)\s+(?:if|when|once|as soon as)\s+(?:(?:it|that|the price|price)(?:\s+is|['’]s)?\s+)?(?:(drops?|falls?|goes down|dips?|sinks?|loses|down|(?:goes |is )?(?:below|under))|(rises?|climbs?|goes up|gains?|jumps?|up|(?:goes |is )?(?:above|over))|(?:hits?|reach(?:es)?|touch(?:es)?|gets to|is at))\s+(?:(by|to|below|under|above|over)\s+)?${FAR}`,
     'i',
-  );
+  ),
+  /** "And sell at 110": profit or not, it wasn't said. */ OUT_AT = new RegExp(
+    String.raw`^(?:(?:get|take|pull) me out|get out|(?:close|sell|exit)(?: (?:it|that|the trade|all of it))?)\s+at\s+(${N})(?![\w%])`,
+    'i',
+  ),
+  /** Says that it ends, whatever it says about when. */ ENDS = /^[\s,;.]*(?:and|but|then)\b.*\b(?:sell|close|exit|cut|stop|out)\b/i;
 
 /** Null: a word in it says something else. */
 function tailOf(text: string): Tail | null {
@@ -118,7 +123,8 @@ function tailOf(text: string): Tail | null {
         where = (!down && !up) || Boolean(word && word.toLowerCase() !== 'by') || /below|under|above|over/i.test(down ?? up ?? '');
       if (where === Boolean(percent)) return null;
       ends.push({ way: down ? 'down' : up ? 'up' : 'there', to: far(n!, percent) });
-    } else if ((hit = OWN.exec(left))) {
+    } else if ((hit = OUT_AT.exec(left))) ends.push({ way: 'there', to: hit[1]! });
+    else if ((hit = OWN.exec(left))) {
       if (own ?? sum) return null;
       own = dollars(hit[1]!, 'dollars');
     } else if ((hit = AT.exec(left))) {
@@ -260,13 +266,26 @@ export function ordinary(typed: string, isCoin: (word: string) => boolean): Ordi
     });
     return ask('market', `Should ${hit[3]!} go up or down?`, next);
   }
-  if (/\b(?:if|when|once|as soon as)\b/i.test(text) && (hit = UNTIL.exec(text))) {
+  if (
+    /\b(?:if|when|once|as soon as|(?:and|then|but) (?:then )?(?:sell|close|exit|cut|get (?:me )?out))\b/i.test(text) &&
+    (hit = UNTIL.exec(text))
+  ) {
     const coin = known(hit[5]),
       side: Side = hit[1]!.toLowerCase() === 'short' ? 'short' : 'long',
       tail = tailOf(hit[6]!),
       sum = hit[2] ? dollars(hit[2], hit[3]) : tail?.sum;
+    if (coin && !tail && hit[2] && ENDS.test(hit[6]!) && !hit[6]!.split(/[^a-z0-9]+/i).some((w) => known(w))) {
+      // The end was said in words nobody can work out. The trade is never offered as if it hadn't been.
+      const much = hit[4] ? `${coin} ${dollars(hit[2], hit[3])}` : counted(coin, dollars(hit[2], hit[3]));
+      return ask(
+        'stop',
+        'When should it end? Say a price, or how far it may go against you.',
+        ['2%', '5%', '10%'].map((x) => `${side} ${much} stop ${x}`),
+      );
+    }
     if (!coin || !tail || !tail.ends.length || tail.own || (hit[2] && tail.sum)) return null;
-    const front = `${hit[1]!.toLowerCase()} ${hit[2] && !hit[4] ? counted(coin, sum!) : `${coin}${sum ? ` ${sum}` : ''}`}`,
+    // A coin that is bought to own takes no exit with it, and one that was said is never left out. So this is the trade that can carry it.
+    const front = `${side} ${hit[2] && !hit[4] ? counted(coin, sum!) : `${coin}${sum ? ` ${sum}` : ''}`}`,
       made = (t: Tail): string | null => together(front, behind(side, t)),
       open = there(tail, made),
       whole = made(tail);

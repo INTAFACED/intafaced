@@ -11,7 +11,7 @@ export function TargetRow({ i, targets, step }: { i: number; targets: Targets; s
     name = `Target ${i + 1}`;
   return (
     <div className="targetRow">
-      <Field label={`${name} price`} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} />
+      <Field label={name} step={step(at)} value={at} change={(to) => targets.set(i, { at: to })} />
       <Field label="Closes" unit="%" step="5" range={['0', '100']} value={percent} change={(to) => targets.set(i, { percent: to })} />
       <button type="button" className="minor" aria-label={`Take off ${name.toLowerCase()}`} onClick={() => targets.drop(i)}>
         ×
@@ -21,13 +21,13 @@ export function TargetRow({ i, targets, step }: { i: number; targets: Targets; s
 }
 /** What none of them closes. More than all of it is for the engine to refuse in words. */
 export function TargetsLeft({ targets }: { targets: Targets }): JSX.Element | null {
-  const left = round(targets.left, 2, 'half-up').replace(/\.?0+$/, '');
-  return targets.fields.length > 0 && cmp(targets.left, '0') > 0 && left !== '' ? <small>{left}% has no target</small> : null;
+  const left = round(targets.left, 2, 'half-up');
+  return targets.fields.length > 0 && cmp(left, '0') > 0 ? <small>{left}% has no target</small> : null;
 }
 /** Each with what it makes by itself. */
 export function TargetResults({ list, m }: { list: NonNullable<Preview['targets']>; m: Market | undefined }) {
   const each = list.map((one) => (
-    <Pair key={one.at} name={`${units(one.size)} at target ${price(one.at, m)}`}>
+    <Pair key={one.at} name={`${units(one.size)} at target ${price(one.at, m)}${one.ahead ? ' · from now' : ''}`}>
       <span className={one.makes === null ? '' : tone(one.makes)}>{one.makes === null ? 'Unknown' : makes(one.makes)}</span>
     </Pair>
   ));
