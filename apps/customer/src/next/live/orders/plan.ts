@@ -615,6 +615,7 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
+const andOf = (all: readonly string[]): string => (all.length > 2 ? `${all.slice(0, -1).join(', ')} and ${all.at(-1)}` : all.join(' and '));
 /** Every old one that goes is named, so that nobody finds out afterwards. */
 function sayGone(all: readonly ExitChange[], side?: Side): string[] {
   return (['stop_loss', 'take_profit'] as const).flatMap((role) => {
@@ -624,12 +625,11 @@ function sayGone(all: readonly ExitChange[], side?: Side): string[] {
     const old = all.some((one) => one.kind === 'place' && one.role === role && one.size !== undefined) ? 'old ' : '';
     const [name, are] = gone.length > 1 ? [`${old}${nameOf(role, side)}s`, 'are'] : [old + nameOf(role, side), 'is'];
     if (gone.length === 0) return [];
-    const prices = where.length > 2 ? `${where.slice(0, -1).join(', ')} and ${where.at(-1)}` : where.join(' and ');
     // Whoever takes a fixed price for one that followed reads that it stays there now.
     const stays = gone.some(trailOf) && !all.some((one) => one.kind === 'place' && one.role === role && one.trail);
     return [
       ...(stays ? [`Your ${nameOf(role, side)} no longer follows the price.`] : []),
-      `After that the ${name} at ${prices} ${are} cancelled.`,
+      `After that the ${name} at ${andOf(where)} ${are} cancelled.`,
     ];
   });
 }
@@ -710,6 +710,7 @@ function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: Retu
   const coin = coinOf(f.market.symbol);
   const entries = new Set<string>();
   const items: string[] = [];
+  let ends = 0;
   for (const order of wanted) {
     const id = order.venueClientOrderId;
     if (isExit(order) || !id || rested.has(id.toLowerCase())) continue;
@@ -718,20 +719,19 @@ function attachedEndedWords(f: Facts, wanted: readonly VenueOrder[], rests: Retu
     entries.add(id.toLowerCase());
     const side: Side = order.side === 'buy' ? 'long' : 'short';
     for (const role of ['stop_loss', 'take_profit'] as const) {
-      for (const exit of waits) {
-        if (exit.trigger?.role === role) {
-          const what = namedMarket ? `${coin} ${nameOf(role, side)}` : nameOf(role, side);
-          items.push(`${what} at ${shown(exit.trigger.price)}`);
-        }
-      }
+      const prices = waits.flatMap((exit) => (exit.trigger?.role === role ? [shown(exit.trigger.price)] : []));
+      if (prices.length === 0) continue;
+      const what = `${namedMarket ? `${coin} ` : ''}${nameOf(role, side)}${prices.length > 1 ? 's' : ''}`;
+      items.push(`${what} at ${andOf(prices)}`);
+      ends += prices.length;
     }
   }
   if (items.length === 0) return [];
-  if (!namedMarket && wanted.length === 1) return [`Its waiting ${items.join(' and ')} also ${items.length > 1 ? 'end' : 'ends'}.`];
-  if (items.length === 1) return [`The waiting ${items[0]} on a cancelled entry also ends.`];
+  if (!namedMarket && wanted.length === 1) return [`Its waiting ${items.join(' and ')} also ${ends > 1 ? 'end' : 'ends'}.`];
+  if (items.length === 1) return [`The waiting ${items[0]} on a cancelled entry also ${ends > 1 ? 'end' : 'ends'}.`];
   if (items.length === 2)
     return [`The waiting ${items[0]} and ${items[1]} on ${entries.size === 1 ? 'that entry' : 'cancelled entries'} also end.`];
-  return [`${items.length} waiting${namedMarket ? ` ${coin}` : ''} exits attached to cancelled entries also end.`];
+  return [`${ends} waiting${namedMarket ? ` ${coin}` : ''} exits attached to cancelled entries also end.`];
 }
 
 /** Resting entries left without a stop or target when a waiting exit is cancelled on its own. */

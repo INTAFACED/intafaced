@@ -144,6 +144,7 @@ const PriceFromModal = modalLater<ComponentProps<typeof import('./PriceFrom').Pr
 const RiskModal = modalLater<Record<string, never>>(() => import('./Review').then((m) => m.Risk));
 const SettingsModal = modalLater<Record<string, never>>(() => import('./Settings').then((m) => m.Settings));
 const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace').then((m) => m.Shortcuts));
+const MorningModal = modalLater<ComponentProps<typeof import('./Morning').Morning>>(() => import('./Morning').then((m) => m.Morning));
 const NO_PROPS = {};
 const OneClickModal = modalLater(() => import('./one-click-go').then((m) => m.OneClickAsk));
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
@@ -1369,6 +1370,8 @@ function WorkspaceApp({
                 <EditModal shut={shutModal} props={{ item: modal.edit, ...(modal.stop ? { stop: modal.stop } : {}) }} />
               ) : 'margin' in modal ? (
                 <EditMarginModal shut={shutModal} props={{ r: modal.margin }} />
+              ) : 'morning' in modal ? (
+                <MorningModal shut={shutModal} props={{ open: modal.morning }} />
               ) : 'pressed' in modal ? (
                 <PriceFromModal
                   shut={shutModal}

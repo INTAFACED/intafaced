@@ -6,7 +6,7 @@ import { money as fmtMoney } from '../../base/format.ts';
 import { isMoneyMove, oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { useCovered } from '../../base/veil.ts';
-import { countedIn } from '../../base/total.ts';
+import { countedIn, gapLine } from '../../base/total.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Bill, Dec, Live } from '../../plug.ts';
@@ -686,7 +686,7 @@ export function MoneyRoom(): JSX.Element {
         ) : null}
         {beyond.map((g) => (
           <p key={g.id} className="words warn">
-            {g.words}
+            {gapLine(g)}
           </p>
         ))}
         <Beside />

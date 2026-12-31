@@ -113,6 +113,16 @@ describe('several targets on one entry', () => {
   });
 
   // Catches: a change of the order that keeps only one of its targets, or gives each of them all of it.
+  it('end with the order that waits for its price, and the review names them once', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ kind: 'limit', price: '45000', stop: '44000' }));
+    const waits = x.resting(BTC).find((o) => !o.trigger)!;
+    const cancel: Draft = { do: 'cancel', orders: [waits.venueClientOrderId!] };
+    expect((await reviewed(tab, cancel)).words).toContain('Its waiting auto-sell at 44,000 and targets at 55,000 and 60,000 also end.');
+    expect(await press(tab, cancel)).toMatchObject({ result: 'accepted' });
+    expect(x.resting(BTC)).toEqual([]);
+  });
+
   it('come along in their shares when the order that waits is changed', async () => {
     const { x, tab, targets } = world();
     await press(tab, buy({ kind: 'limit', price: '49500' }));

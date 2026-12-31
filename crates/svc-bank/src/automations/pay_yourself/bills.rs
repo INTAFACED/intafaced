@@ -162,6 +162,68 @@ impl Bill {
         }
         Ok(receipt.id)
     }
+    /// Commit the exact move that consumes today's allowance while the
+    /// owner is still looking at the decision. A retry uses the same key.
+    fn pay_now(
+        &mut self,
+        tx: &mut postgres::Transaction<'_>,
+        bank: &Held<'_>,
+        checks: &dated::Checks,
+        transfer: bool,
+    ) -> Result<(), Refusal> {
+        let now = checks.now;
+        let main = AccountRef::main(&self.user, ASSET);
+        let bill = self.pot();
+        let mut pot = bill.clone();
+        if transfer {
+            pot.space_id = Some(format!("{}{}", crate::partner::door::TRANSFER, self.id));
+        }
+        if let Some(reserve) = bank.move_by_key(&self.key("reserve")) {
+            if reserve.from != main
+                || reserve.amount != self.amount
+                || (reserve.to != pot && reserve.to != bill)
+            {
+                return Err(validation("Check the original reservation."));
+            }
+            pot = reserve.to;
+        } else if transfer && bank.balance(&bill, now).amount == Some(self.amount) {
+            pot = bill;
+        }
+        let payment = self.request("pay", pot.clone(), payouts_account(ASSET));
+        if bank.move_by_key(&payment.key).is_none()
+            && self.stage == "waiting"
+            && !self.held(bank, now)
+        {
+            let reserve = self.request("reserve", main, pot);
+            bank.pay_dated(tx, &reserve, now, crate::partner::door::Allowance::Daily)?;
+        }
+        let Some(receipt) = dated::dispatch(
+            tx,
+            checks,
+            bank,
+            &self.id,
+            &payment,
+            self.due.0,
+            Some(now.0),
+        )?
+        else {
+            let history = checks.history.as_ref().map_err(Clone::clone)?;
+            let ready = Instant(dated::first_day(self.set_up.0, history));
+            return Err(crate::partner::refuse(
+                crate::partner::door::OVER_THE_DAY,
+                format!("The recipient is still new. Try again at {}.", ready.iso()),
+            ));
+        };
+        self.reviewed = Some(now.0);
+        self.sent = true;
+        if self.routed {
+            self.stage = "reserved".into();
+        } else {
+            self.stage = "paid".into();
+            self.receipt = Some(receipt);
+        }
+        Ok(())
+    }
     fn advance(
         &mut self,
         checks: &dated::Checks,
@@ -382,6 +444,9 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         let plan: Option<String> = with(d.store(), |c| {
             c.query_opt("SELECT o.plan::text FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan WHERE o.id::text=$1 AND p.user_id=$2",&[&id,&user]).map(|r|r.map(|r|r.get(0))).map_err(|e|pg(&e))
         })?;
+        if plan.is_some() && action == "resume" {
+            crate::automations::bank::may_pay(d, user)?;
+        }
         let checks = dated::Checks::read(d, user, amount, action == "resume");
         let review = || {
             in_tx(d.store(), |tx| {
@@ -393,33 +458,39 @@ pub(super) fn save(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                     || b.amount != amount
                     || b.routed != plan.is_some()
                     || b.sent
-                    || b.reviewed.is_some()
                     || !matches!(b.stage.as_str(), "reserved" | "waiting")
                 {
                     return Err(changed());
                 }
                 assert_security_lock_open(&checks.observed, user, "reviewing a payment")?;
                 let now = d.now();
-                let Decision::Missed(end) = checks.status(b.set_up.0, due.0, None, now.0) else {
+                let Decision::Missed(end) = checks.status(b.set_up.0, due.0, b.reviewed, now.0)
+                else {
                     return Err(changed());
                 };
                 if end.to_string() != expected || end > now.0 {
                     return Err(changed());
                 }
                 if action == "resume" {
-                    if b.routed && tx.query_opt("SELECT 1 FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id JOIN bank.dated_bills b ON b.id=o.id WHERE o.id=$1::text::uuid AND p.user_id=$2 AND p.payee::text=$3 AND b.payee=t.token AND b.amount=p.debit::numeric/100 AND o.due_ms=$4",&[&id,&user,&text(input,"account"),&due.0]).map_err(|e|pg(&e))?.is_none(){return Err(changed());}
-                    if !b.routed && !text(input, "account").is_empty() {
-                        return Err(changed());
-                    }
+                    let transfer = if b.routed {
+                        let goes_now = crate::automations::bank::orders::goes_now();
+                        tx.query_opt(&format!("SELECT {goes_now} FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id JOIN bank.dated_bills b ON b.id=o.id WHERE o.id=$1::text::uuid AND p.user_id=$2 AND p.payee::text=$3 AND b.payee=t.token AND b.amount=p.debit::numeric/100 AND o.due_ms=$4 AND o.stage IN ('waiting','reserved') FOR UPDATE OF o"),&[&id,&user,&text(input,"account"),&due.0]).map_err(|e|pg(&e))?.ok_or_else(changed)?.get(0)
+                    } else {
+                        if !text(input, "account").is_empty() {
+                            return Err(changed());
+                        }
+                        false
+                    };
                     checks.send.clone()?;
-                    let bank = d.t.custody.bank_for(user).ok_or_else(super::unset)?;
-                    bank.fits_review(user, id, amount, now)?;
-                    b.reviewed = Some(now.0);
+                    let custody = d.t.custody.observed(&checks.observed);
+                    let bank = custody.bank_for(user).ok_or_else(super::unset)?;
+                    b.pay_now(tx, &bank, &checks, transfer)?;
                 } else {
                     b.stage = "cancelling".into();
                 }
-                tx.execute(&format!("UPDATE bank.dated_bills SET reviewed_ms=$2,stage=$3,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&b.reviewed,&b.stage,&now.0]).map_err(|e|pg(&e))?;
-                if b.routed && tx.execute("UPDATE bank.bank_orders SET stage=$2,retry_ms=0 WHERE id=$1::text::uuid AND stage IN ('waiting','reserved')",&[&id,&b.stage]).map_err(|e|pg(&e))?!=1 {
+                tx.execute(&format!("UPDATE bank.dated_bills SET reviewed_ms=$2,stage=$3,receipt=$5,retry_at={} WHERE id=$1::text::uuid",at("$4")),&[&id,&b.reviewed,&b.stage,&now.0,&b.receipt]).map_err(|e|pg(&e))?;
+                let next = if b.sent { "submitting" } else { "cancelling" };
+                if b.routed && tx.execute("UPDATE bank.bank_orders SET stage=$2,retry_ms=0 WHERE id=$1::text::uuid AND stage IN ('waiting','reserved')",&[&id,&next]).map_err(|e|pg(&e))?!=1 {
                 return Err(changed());
             }
                 Ok(b)

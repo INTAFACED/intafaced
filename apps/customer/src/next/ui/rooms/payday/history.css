@@ -289,15 +289,23 @@ dialog.pd-sheet {
   }
 }
 .pd-spread {
+  position: relative;
   display: flex;
   gap: 2px;
   height: 5px;
   margin-top: 14px;
   & i {
+    position: relative;
     flex: 1 1 0;
     min-width: 3px;
     border-radius: 1.5px;
     background: rgba(var(--t2), 0.82);
+  }
+  /* A line is thin, and a finger isn't. */
+  & i::after {
+    content: '';
+    position: absolute;
+    inset: -9px -1px;
   }
   & .held {
     background: rgba(var(--t3), 0.3);
@@ -305,10 +313,34 @@ dialog.pd-sheet {
   & .waits {
     background: repeating-linear-gradient(115deg, rgba(var(--t3), 0.5) 0 1.5px, rgba(var(--t3), 0.12) 1.5px 4px);
   }
-  /* What isn't there is an empty place. */
-  & .short {
+  /* What isn't there yet has only its outline: striped where a bill will take it, clear where it stays, empty where nothing comes. */
+  & :is(.comes, .short, .later) {
     background: none;
     box-shadow: inset 0 0 0 1px rgba(var(--t3), 0.5);
+  }
+  & .comes {
+    background: repeating-linear-gradient(115deg, rgba(var(--t3), 0.42) 0 1.5px, transparent 1.5px 4px);
+  }
+  & .later {
+    background: rgba(var(--t2), 0.34);
+  }
+  & .near {
+    filter: brightness(1.7);
+  }
+  & > span {
+    position: absolute;
+    right: 0;
+    bottom: 11px;
+    z-index: 1;
+    padding: 3px 8px;
+    border-radius: 5px;
+    background: rgb(var(--g1));
+    box-shadow: inset 0 0 0 0.7px rgba(var(--t3), 0.24);
+    font-size: var(--pd-small);
+    line-height: 16px;
+    color: var(--w1);
+    white-space: nowrap;
+    pointer-events: none;
   }
 }
 /* ---- a line: its day, its name, its amount */

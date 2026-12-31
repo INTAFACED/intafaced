@@ -8,7 +8,8 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
-import { Letter, Sum, canUse, useAsked } from '../family.tsx';
+import { receiptLine } from './received-invoice.ts';
+import { Letter, Sum, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
@@ -319,14 +320,12 @@ export const Examples = ({ press }: { press?: (line: string) => void }): JSX.Ele
     })}
   </div>
 );
-export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: () => void }): JSX.Element {
+export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart['bank']; invoice: (id: string) => void }): JSX.Element {
   const invoices = useAsked(
-    useCallback(async () => {
-      const home = await bank.home();
-      return Boolean(home?.directory.length && home.invoices);
-    }, [bank]),
-    null,
+    useCallback(() => bank.home(), [bank]),
+    8000,
   );
+  const home = invoices.is;
   const plug = usePlug(),
     links = useKnown(plug.pay?.now)?.links,
     hasTill = useKnown(plug.more?.rooms)?.some((one) => one.name === 'till'),
@@ -343,8 +342,28 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
           {why}
         </Go>
       ))}
-      {invoices.is ? (
-        <Go press={invoice} face={mark('out')} title="Pay an invoice">
+      {home?.orders
+        .filter(
+          (o) =>
+            o.reference &&
+            (o.stage === 'waiting' ||
+              o.stage === 'reserved' ||
+              o.stage === 'cancelling' ||
+              o.stage === 'review' ||
+              o.stage === 'submitting'),
+        )
+        .map((o) => (
+          <Go
+            key={o.id}
+            press={() => invoice(o.plan)}
+            face={mark('out')}
+            title={`${home.payees.find((p) => p.id === o.payee)?.name ?? 'Invoice'} · ${o.reference}`}
+          >
+            ${fromMinor(o.debit)} · {o.missing ? `$${fromMinor(o.missing)} missing` : receiptLine(o)}
+          </Go>
+        ))}
+      {home?.directory.length && home.invoices ? (
+        <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Check the bank account and pay now or on the due day.
         </Go>
       ) : null}

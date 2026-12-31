@@ -188,6 +188,8 @@ impl Directory for NoPeople {
 
 pub struct Opts {
     pub partner: Option<TestPartner>,
+    /// The bank writes its book to the database, as it does on the beta.
+    pub lasts: bool,
     pub issuer: Issuer,
     pub rank: Box<dyn RankTier>,
     pub settings: Settings,
@@ -197,6 +199,7 @@ impl Default for Opts {
     fn default() -> Opts {
         Opts {
             partner: Some(support::partner_of(&[HOLDER, OTHER])),
+            lasts: false,
             issuer: Issuer::Sim(Box::new(partner_terms())),
             rank: Box::new(NoRankTier),
             settings: Settings::default(),
@@ -274,7 +277,13 @@ pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit>
     })
     .unwrap()
     .with_partner(PartnerWiring {
-        partner: o.partner,
+        partner: if o.lasts {
+            let pool = service_kit::pg::Pool::new(&db.url, 1);
+            let book = svc_bank::partner::journal::Postgres(pool);
+            o.partner.map(|p| p.with_journal(Box::new(book)))
+        } else {
+            o.partner
+        },
         freeze: Box::new(posting.clone()),
         cash_legs: None,
         pay_in: None,
