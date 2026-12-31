@@ -223,7 +223,7 @@ it('requires a current trading limit both before signature and again before send
   check.mockResolvedValueOnce({ ...read, asOf: new Date(NOW - 61_000) });
   await expect(prepare(2)).rejects.toThrow('not known');
   const { actionKey, prepared } = await prepare(3);
-  check.mockResolvedValueOnce({ ...read, value: { allowed: false, most: a('17.25') } });
+  check.mockResolvedValueOnce({ ...read, value: { allowed: false, most: a('17.25'), why: null } });
   await expect(door.submit(person, actionKey, await sign(prepared))).rejects.toThrow('17.25 USDC');
   expect(sends).not.toHaveBeenCalled();
   const next = await prepare(4);

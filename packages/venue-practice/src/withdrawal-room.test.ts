@@ -134,6 +134,11 @@ it('quotes a protected trade down to a payable amount and stops quoting when its
   if (limit === undefined) throw new Error('No withdrawal quote');
   expect((await w.venue.practiceWithdrawal(who.account, limit + a('0.01'))).value?.allowed).toBe(false);
   expect((await w.venue.practiceWithdrawal(who.account, limit)).value?.allowed).toBe(true);
+  w.book('BTC', { bid: '100000', ask: '100010', size: '0.001' });
+  expect(await quote()).toBeUndefined();
+  expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toBeNull();
+  w.live('BTC', { bid: '100000', ask: '100010' });
+  expect(await quote()).toBe(limit);
   w.now += 61_000;
   expect(await quote()).toBeUndefined();
   expect((await w.venue.practiceWithdrawal(who.account, limit)).value).toBeNull();
