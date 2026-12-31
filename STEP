@@ -1,0 +1,14 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1600)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
+const sq = async (p) => (await kit.squash(p.locator('.gr').first())).slice(0, 1500);
+const ph = globalThis.ph ??= await home('phone');
+const both = async (n) => { await page.goto(kit.PUBLIC + '/my/get-paid'); await page.waitForTimeout(5000); await page.setViewportSize({ width: 1710, height: 980 }); await page.waitForTimeout(500); await t.snap(n); await ph.page.goto(kit.PUBLIC + '/my/get-paid'); await ph.page.waitForTimeout(6000); await ph.snap(n); return await sq(page); };
+await tried('fresh', () => both('g3-fresh'));
+await tried('link', async () => { const box = page.getByLabel('What you sell, and for how much'); await box.click(); await box.fill('Morning calls 50 a month'); await page.waitForTimeout(400); await t.snap('g3-typed'); await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); });
+await tried('one link', () => both('g3-one'));
+await tried('idea', async () => { const i = page.locator('.gr-ideas button').first(); const w = await i.innerText(); await i.click(); await page.waitForTimeout(400); await t.snap('g3-idea'); return w + ' -> ' + await page.getByLabel('What you sell, and for how much').inputValue(); });
+await tried('example', async () => { await page.goto(kit.PUBLIC + '/my/get-paid'); await page.waitForTimeout(3000); await page.getByRole('button', { name: /See it with an example/ }).click(); await page.waitForURL(/link-/, { timeout: 30000 }); await page.waitForTimeout(1500); await page.getByRole('button', { name: /Let them in/ }).click(); await page.waitForTimeout(14000); });
+await tried('members', () => both('g3-members'));
+await tried('bar', async () => { const i = page.locator('.gr-month i:not(.none)').first(); await i.hover(); await page.waitForTimeout(300); await t.snap('g3-bar'); return await kit.squash(page.locator('.gr-ahead')); });
+await tried('wide', async () => { await page.setViewportSize({ width: 2560, height: 720 }); await page.waitForTimeout(900); await t.snap('g3-wide'); await page.setViewportSize({ width: 1710, height: 980 }); });
+return out.join('\n');
