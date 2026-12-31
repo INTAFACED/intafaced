@@ -177,7 +177,9 @@ export function usePayPage(code: string | null) {
   /** The day of the first payment is known once the place is theirs, and they read it before they sign. Nobody is in by it yet. */
   const openPlace = async (page: Page, payer: Payer): Promise<string | null> => {
     const invite = inviteFor(page.code);
-    if (!latest.current.invited || invite === undefined || latest.current.bought !== null) return null;
+    // One that is over is no reason not to come back by a new place.
+    const { invited, bought } = latest.current;
+    if (!invited || invite === undefined || (bought !== null && bought.state !== 'over')) return null;
     put({ doing: 'Looking for your place' });
     const { own, made } = await make(page, payer, { invite });
     if (made.ok) {

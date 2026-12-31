@@ -270,14 +270,14 @@ it('the same part of what was left goes back once, on however many devices, and 
   const tries = async (left: string, answers: Answers = () => ok({ back: { id: 'b', state: 'to_sign' }, toSign: words })) => {
     const { part, asked } = room(answers, { morning });
     expect(await part.giveBack({ ...payment, left }, '50')).toMatchObject({ done: {} });
-    return asked.flatMap(({ path, body }) => (path.endsWith('/backs') ? [body as { id: string; left: string }] : []));
+    return asked.flatMap(({ path, body }) => (path.endsWith('/back') ? [body as { id: string; left: string }] : []));
   };
   const [laptop, phone, later] = [await tries('50'), await tries('50'), await tries('80')];
   expect(laptop).toEqual(phone);
   expect([laptop[0]?.left, laptop[0]?.id === later[0]?.id]).toEqual(['50', false]);
   let ranOut = true;
   const again = await tries('50', (path) => {
-    if (!path.endsWith('/backs')) return ok({ id: 'b' });
+    if (!path.endsWith('/back')) return ok({ id: 'b' });
     const is = ranOut ? { back: { id: 'b', state: 'missed' }, toSign: [] } : { back: { id: 'b', state: 'to_sign' }, toSign: words };
     ranOut = false;
     return ok(is);

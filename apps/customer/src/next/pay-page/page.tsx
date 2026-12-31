@@ -186,12 +186,12 @@ function Buy({
   if (payer === null)
     return (
       <>
-        <h2>{was !== null ? 'Come back' : invited ? 'Your place is kept' : 'Pay from your own wallet'}</h2>
+        <h2>{invited ? 'Your place is kept' : was !== null ? 'Come back' : 'Pay from your own wallet'}</h2>
         <p>
-          {was !== null
-            ? standing(was)
-            : invited
-              ? `${who(page.leader.handle)} has brought you along. Open your wallet, and you see the day of your first payment before you sign anything.`
+          {invited
+            ? `${who(page.leader.handle)} has brought you along. Open your wallet, and you see the day of your first payment before you sign anything.`
+            : was !== null
+              ? standing(was)
               : 'You need no account. You see what you sign, and nothing leaves before that.'}
         </p>
         <div className="gp-wallets">

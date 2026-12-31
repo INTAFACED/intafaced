@@ -307,6 +307,9 @@ test.each([
 ])('whoever comes by a link of their own finds %s', async (_, used) => {
   const calls: { path: string; body: { invite?: string; signatures?: unknown[] } }[] = [];
   const month = page({ every: 'month', freeDays: 7, shut: 'closed' });
+  // They were a member here before, and that is over.
+  rememberBought(CODE, { id: ID, key: KEY });
+  let signed = false;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
@@ -314,6 +317,9 @@ test.each([
       if (method === 'POST') calls.push({ path, body: says });
       if (path.includes('/pages/') && method === 'GET') return new Response(JSON.stringify(month));
       if (path.endsWith('/dollars')) return new Response(JSON.stringify({ has: '600' }));
+      if (method === 'GET')
+        return new Response(JSON.stringify(purchase({ every: 'month', state: signed ? 'on' : 'over', payments: [], can: [] })));
+      signed ||= path.endsWith('/sign');
       if (used)
         return new Response(JSON.stringify({ error: { code: 'get_paid.not_found', message: 'There is nothing here.' } }), { status: 404 });
       const all = await toSign(says.wallet ?? WALLET, 9);

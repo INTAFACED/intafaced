@@ -95,7 +95,7 @@ it('shows the seller everything that came for a sale, and the buyer why nothing 
     sold = partial<Came>({ ...paid, at, left: amount, stray: false }),
     other = partial<Came>({ ...paid, id: id.replace('7b', '8c'), at, left: amount, stray: true });
   const shop = open('sale', { sale: { offer: { ...offer, paid: true }, came: [other, sold] } });
-  expect(shop?.match(/Hold to refund/g)).toHaveLength(2);
+  expect(host.querySelectorAll('.till-return')).toHaveLength(2);
   expect(shop).toContain('It didn’t pay for this sale. Give it back.');
   expect(shop?.indexOf(id)).toBeLessThan(shop?.indexOf(other.id) ?? 0);
   // What nobody asked for doesn't take the code away from whoever stands there.
