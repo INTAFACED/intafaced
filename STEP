@@ -1,6 +1,5 @@
-await page.getByRole('button', { name: 'Open it', exact: true }).click();
-await page.waitForTimeout(7000);
+await page.getByRole('button', { name: 'Confirm with my passkey' }).click();
+await page.waitForTimeout(8000);
 let s = await page.locator('body').innerText();
 await t.snap('opened-again');
-const a = s.indexOf('What happened');
-return (await page.getByRole('button', { name: /Your account/ }).first().innerText()) + '\n' + s.slice(-600) + '\nfrozen still: ' + /Everything is frozen\n/.test(s);
+return JSON.stringify(await page.getByRole('button', { name: /Your account/ }).first().innerText()) + '\n' + s.slice(-400) + '\nfrozen still: ' + /Everything is frozen\n/.test(s) + '\n' + s.slice(s.indexOf('Sign-ins and changes'), s.indexOf('Sign-ins and changes')+200);
