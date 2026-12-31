@@ -1,1 +1,3 @@
-await t.go('/more'); await t.draws(30); console.log('== MORE', page.url(), (await page.locator('body').innerText()).slice(0,3500)); await t.snap('more');
+const out=[];
+for (const r of ['/pay','/more']) { try { await t.go(r); } catch(e) { out.push(e.message.slice(0,700)); } await t.draws(30); out.push('== '+r+' '+page.url()+'\n'+(await page.locator('body').innerText()).slice(0,3000)); await t.snap('r'+r.slice(1)); }
+return out.join('\n');
