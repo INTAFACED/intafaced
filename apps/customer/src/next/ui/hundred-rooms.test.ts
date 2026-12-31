@@ -223,6 +223,39 @@ it('never offers a trade without the exit that was said', () => {
       expect(said, typed).not.toMatch(/without/);
     }
 });
+// Catches: "I don't know that" to whoever uses the name another app has for something that is here.
+it('knows what the rooms are called elsewhere', () => {
+  const rooms = ['card', 'get-paid', 'savings', 'ai', 'pay', 'till'].map((name) => ({
+      name,
+      title: `Room ${name}`,
+      called: [name],
+      also: '',
+      tells: name,
+    })),
+    who: Plug = { ...plug, more: partial<NonNullable<Plug['more']>>({ rooms: live(rooms) as never }) },
+    missed: string[] = [];
+  for (const [typed, want] of [
+    ['debit card', 'Room card'],
+    ['freeze my card', 'Room card'],
+    ['invoice', 'Room get-paid'],
+    ['subscription', 'Room get-paid'],
+    ['split a bill', 'Room pay'],
+    ['iban', 'Room pay'],
+    ['staking', 'Room savings'],
+    ['interest on dollars', 'Room savings'],
+    ['developers', 'Room ai'],
+    ['merchant', 'Room till'],
+    ['capital gains', 'For your taxes'],
+    ['forgot password', 'Make new recovery codes'],
+    ['sessions', 'Your account'],
+    ['kyc', 'Your account'],
+  ] as const)
+    for (const phone of [false, true]) {
+      const said = first(phone, typed, who);
+      if (!said.includes(`: ${want}`)) missed.push(`“${typed}” → ${said}`);
+    }
+  expect(missed).toEqual([]);
+});
 // Catches: an alert at a price of $30, offered to whoever asked for one at an RSI of 30 (seen on a tester, 31 Dec 2026).
 it('makes no price out of an indicator', () => {
   for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {

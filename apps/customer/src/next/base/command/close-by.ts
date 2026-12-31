@@ -6,6 +6,7 @@ import { deeds } from './deeds.ts';
 import { marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
 import { plain } from './match.ts';
 import { notYet } from './not-yet.ts';
+import { placesNamed } from './room-names.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 
 /** Words traders use for the same thing. A word finds everything its line finds. */
@@ -129,15 +130,20 @@ export function closeBy(s: Seen, typed: string): Group[] {
     }),
     /** While they look at somebody else's account no order can be written there. */
     may = (text: string): boolean => (trades && !question) || !/^(?:long|short|stop|alert|scale)\b/.test(text),
-    found: { row: Row; score: number }[] = [];
+    found: { row: Row; score: number }[] = [],
+    /** What a name from elsewhere leads to here: "metamask", "debit card". */
+    called = missing || elsewhere ? [] : placesNamed(typed),
+    leads: Row[] = [];
   const add = (row: Row, score: number): void => {
+    if (called.includes(row.id) && !row.off && !TAKES.test(row.id) && !leads.some((r) => r.id === row.id)) leads.push(row);
     if (score > 0 && !row.off && !TAKES.test(row.id) && !found.some((x) => x.row.id === row.id)) found.push({ row, score });
   };
   for (const [text, note, words] of LINES) if (may(text)) add(line(text.replace('{coin}', coin), note), near(asked, '', words));
   for (const p of s.places()) if (!p.exactScan) add(placeRow(s, p), near(asked, p.title, `${p.also ?? ''} ${(p.called ?? []).join(' ')}`));
   for (const x of steps(s)) add(x.row, near(asked, x.row.title, x.also));
   for (const x of deeds(s, names)) if (!x.about) add(x.row, near(asked, x.row.title, x.names.words.join(' ')));
-  const first = (missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')),
+  leads.sort((a, b) => called.indexOf(a.id) - called.indexOf(b.id));
+  const first = [...(missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')), ...leads],
     best = found.sort((a, b) => b.score - a.score || a.row.title.length - b.row.title.length).map((x) => x.row),
     /** Nothing of it is known at all: where most things begin. */
     start = (['long {coin} ', 'alert {coin} '] as const)
