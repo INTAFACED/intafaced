@@ -1,9 +1,7 @@
-await page.getByRole('button',{name:'Bring its $100.00 back'}).click(); await page.waitForTimeout(8000);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Back'), b.indexOf('Back')+600));
 await t.go('/lab'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Trades by itself since/}).first().click(); await page.waitForTimeout(3000);
-b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Back'), b.indexOf('Back')+600));
-await page.getByRole('button',{name:'Stop it'}).click(); await page.waitForTimeout(15000);
-await page.getByRole('button',{name:/Bring its .* back/}).click(); await page.waitForTimeout(8000);
-await t.go('/money'); await page.waitForTimeout(4000);
-b = await page.locator('body').innerText(); print(b.slice(0,600));
+const nw = page.getByRole('button',{name:'New idea'}); if (await nw.isVisible().catch(()=>false)) await nw.click();
+await page.getByRole('textbox').first().fill('Buy BTC on the 1 hour chart when the price is above 1000, sell when the price is below 500, stop at 5%');
+await page.getByRole('button',{name:'Read it back to me'}).first().click(); await page.waitForTimeout(5000);
+await page.getByRole('button',{name:'Yes, test this'}).first().click(); await page.waitForTimeout(45000);
+let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('New idea'), b.indexOf('New idea')+600));
+print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
