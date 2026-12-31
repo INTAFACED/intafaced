@@ -426,6 +426,8 @@ async function sendAlone(
         here.instead = other[0].hash;
         return { ...LOST, waits: waitsFor(other, true) };
       }
+      // What was signed before that one offers less than it does.
+      here.signed.delete(what);
     }
   } else if (isSome(waits)) {
     // Its receipt can be there a moment before it counts.

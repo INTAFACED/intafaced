@@ -276,7 +276,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     });
 
     // Catches: a wallet that never sends again, because a transaction that never comes is waited for without an end.
-    it('after five minutes something else may take its number, dearer, never the next, and that is said first', async () => {
+    it('after five minutes something else may take its number, never the next, and that is said first', async () => {
       const { p } = await doubt();
       const page = await p.page();
       const since = p.clock.now;
@@ -294,7 +294,8 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect(await page.send(other)).toMatchObject({ ok: true });
       const [old, instead] = [p.handed[0], p.handed.at(-1)].map((raw) => viem.parseTransaction(raw as Raw));
       expect(instead!.nonce).toBe(old!.nonce);
-      expect(instead!.maxFeePerGas! * 10n).toBeGreaterThanOrEqual(old!.maxFeePerGas! * 11n);
+      // Catches: a price that goes up with each one that the network has long forgotten, until nobody can pay it.
+      expect(instead!.maxFeePerGas).toBe(old!.maxFeePerGas);
       // Both are remembered, and only one of them can be in a block.
       expect(p.notes()).toHaveLength(2);
       p.settle();
@@ -318,7 +319,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect([await page.next(CHAIN), await page.waits(CHAIN)], 'the next one takes its number').toEqual([0, false]);
       // Catches: "nothing waits" read out of a number that was given back.
       expect([await pending(first), await pending(page)], 'and whoever only looks reads what the network says').toEqual(['0x1', '0x1']);
-      expect(await page.became({ chainId: CHAIN, to: TO, value: '0x7', data: '0x', nonce: 0 }), 'it is still on its way').toMatchObject({
+      expect(await page.became(p.wants({ nonce: 0 })), 'it is still on its way').toMatchObject({
         ok: true,
       });
       expect(await page.send({ value: '0x8' })).toMatchObject({ failure: 'in_doubt', waits: { instead: true } });
@@ -362,18 +363,18 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       });
       expect(p.chain.take(await theirs)).toBeNull();
       expect(await page.send()).toEqual(LOST);
-      p.settle();
-      // Nobody can show that one, and a node that is behind would look just the same.
-      expect(await page.send({ nonce: 0 })).toEqual(LOST);
-      for (let n = 0; n < 200; n += 1) p.chain.mine();
-      expect(await page.send({ nonce: 0 }), 'so there is only where to look').toEqual({ ...LOST, look: p.wallet.address });
+      // Nobody can show that one, and a node that is behind would look just the same. So there is only where to look, however long ago it was.
+      for (const blocks of [4, 200]) {
+        for (let n = 0; n < blocks; n += 1) p.chain.mine();
+        expect(await page.send({ nonce: 0 })).toEqual({ ...LOST, look: p.wallet.address });
+      }
     });
 
     // Catches: a tab that hands in the same stale one for ever.
     it('when the fee rose, that press is over, and the next one signs the same thing once more under the same number', async () => {
       const { p, page } = await doubt();
       p.chain.at.price = 5n * 10n ** 9n;
-      expect(await page.send()).toEqual({ ok: false, failure: 'fee_rose', nothingSent: true });
+      expect(await page.send(), 'our service had it before, so nobody can say that it isn’t out').toEqual(LOST);
       expect(p.passkey.asked()).toBe(1);
       expect(await page.send()).toMatchObject({ ok: true });
       expect([p.passkey.asked(), new Set(p.handed).size, p.chain.waiting.size]).toEqual([2, 2, 1]);
@@ -398,7 +399,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       await other.send({ value: '0x8' });
       await other.send({ value: '0x8' });
       p.chain.mine();
-      expect(await page.send({ nonce: 0 })).toEqual(LOST);
+      expect(await page.send({ nonce: 0 })).toEqual({ ...LOST, look: p.wallet.address });
       p.settle();
       expect(await page.send({ nonce: 0 })).toEqual(NEVER_COMES);
     });
@@ -543,11 +544,11 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
         expect(await page.send()).toEqual(LOST);
         p.arrives();
         p.service.does = 'takes';
-        const { handedIn } = p.door;
+        const { open } = p.door;
         for (const over of [{ value: '0x8' }, {}]) {
-          p.door.handedIn = handedIn;
+          p.door.open = open;
           expect(await page.send({ value: '0x9' })).toMatchObject({ failure: 'in_doubt' });
-          p.door.handedIn = (...one) => (page.walletOf(null), page.walletOf('alice'), handedIn(...one));
+          p.door.open = (...one) => (page.walletOf(null), page.walletOf('alice'), open(...one));
           expect(await page.send(over)).toEqual(LOST);
         }
         expect(new Set(p.handed).size).toBe(1);
@@ -566,7 +567,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
           const { handedIn } = p.door;
           p.chain.read = (...one) => (leaves(), read(...one));
           p.door.handedIn = (...one) => (leaves(), handedIn(...one));
-          expect(await page.read('eth_getTransactionCount', [p.wallet.address, 'pending'], CHAIN)).toBeUndefined();
+          expect(await page.next(CHAIN)).toBeNull();
           expect(asked, `after the ${at}. question`).toBe(at);
         }
       });
@@ -700,7 +701,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
     // It signed, and each answer is lost on the way.
     lost.provider.faults.spoil = () => ({ status: 'ACTIVITY_STATUS_PENDING' });
     expect(await (await lost.page()).sendTransaction(lost.wallet.providerWalletId, lost.wants())).toEqual({ ...LOST, nothingSent: true });
-    expect([lost.provider.signatures(), lost.handed.length, lost.rows()]).toEqual([1, 0, []]);
+    expect([lost.provider.signatures(), lost.handed.length, lost.rows().map(({ is }) => is)]).toEqual([1, 0, ['closed']]);
   });
 
   it('says plainly why it can’t send, and that nothing left', async () => {
@@ -954,7 +955,7 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       expect(await page.send()).toMatchObject({ ok: true });
       p.settle();
       p.chain.at.lies = null;
-      expect(await page.send({ nonce: 0 })).toEqual(LOST);
+      expect(await page.send({ nonce: 0 })).toEqual({ ...LOST, look: p.wallet.address });
       p.chain.at.lies = undefined;
       expect(await page.send({ nonce: 0 })).toMatchObject({ ok: true });
 
@@ -963,14 +964,15 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       p.chain.at.lies = null;
       const { read } = p.chain;
       p.chain.read = async (method, ...more) => {
-        if (method === 'eth_blockNumber') p.chain.at.lies = undefined;
-        return read(method, ...more);
+        const said = await read(method, ...more);
+        if (method === 'eth_getTransactionReceipt') p.chain.at.lies = undefined;
+        return said;
       };
-      expect(await page.send({ nonce: 0 })).toEqual(LOST);
+      expect(await page.send({ nonce: 0 })).toEqual({ ...LOST, look: p.wallet.address });
     });
 
     // Catches: "another one went in instead of it" from two looks, between which the last blocks were replaced and this very one went in.
-    it('that another one took its number is read of one block, and of everything that ever went in for this payment', async () => {
+    it('that another one took its number is read of blocks that lie on each other, and of everything that ever went in for this payment', async () => {
       const taken = async () => {
         const p = person();
         const page = await p.page();
@@ -987,27 +989,31 @@ describe('the wallet that opens with a passkey sends exactly what was confirmed,
       plain.p.settle();
       expect(await plain.page.send({ nonce: 0 })).toEqual(NEVER_COMES);
 
-      // Read once more at the end, that block is another one.
-      const moved = await taken();
-      moved.p.settle();
-      const { read: before } = moved.p.chain;
-      let looks = 0;
-      moved.p.chain.read = async (method, ...more) =>
-        method === 'eth_getBlockByNumber' && (looks += 1) > 1 ? { hash: `0x${'ee'.repeat(32)}` } : before(method, ...more);
-      expect(await moved.page.send({ nonce: 0 })).toEqual(LOST);
+      // Whichever of the blocks on it is another one than the one below says, nobody can be certain.
+      for (const at of [1, 2, 3]) {
+        const moved = await taken();
+        moved.p.settle();
+        const { read: before } = moved.p.chain;
+        let looks = 0;
+        moved.p.chain.read = async (method, ...more) =>
+          method === 'eth_getBlockByNumber' && (looks += 1) === at
+            ? { hash: `0x${'ee'.repeat(32)}`, parentHash: `0x${'dd'.repeat(32)}` }
+            : before(method, ...more);
+        expect(await moved.page.send({ nonce: 0 })).toEqual({ ...LOST, look: moved.p.wallet.address });
+      }
 
       const { p, page } = await taken();
       const { read } = p.chain;
       let turned = false;
       p.chain.read = async (method, ...more) => {
-        if (method === 'eth_blockNumber' && !turned) {
+        if (method === 'eth_getBlockByNumber' && !turned) {
           turned = true;
           p.chain.turns();
           p.settle();
         }
         return read(method, ...more);
       };
-      expect(await page.send({ nonce: 0 })).toEqual(LOST);
+      expect(await page.send({ nonce: 0 })).toEqual({ ...LOST, look: p.wallet.address });
       expect(viem.parseTransaction([...p.chain.mined.values()][0]!).value).toBe(7n);
       expect(await page.send({ nonce: 0 })).toMatchObject({ ok: true });
     });
