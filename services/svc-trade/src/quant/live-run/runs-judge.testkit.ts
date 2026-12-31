@@ -1,6 +1,6 @@
 import type { Sql } from 'postgres';
 import { add, compare, formatAmount, isNegative, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
-import type { PreparedVenueAction, UserVenuePosition } from '@intafaced/venue-contracts';
+import { venueClientOrderId, type PreparedVenueAction, type UserVenuePosition } from '@intafaced/venue-contracts';
 import type { SignalWorld } from './signal-runs.testkit.js';
 
 /**
@@ -129,6 +129,8 @@ export class RunsJudge {
   /** Where the stop of what is open on an account last stood. */
   private readonly guards = new Map<string, { readonly isLong: boolean; readonly stop: Amount }>();
   private readonly forced = new Set<string>();
+  /** Orders that the person laid with their own hand on an account beside their own. What those made is no idea's. */
+  private readonly hands = new Set<string>();
   private madeBefore = new Map<string, Amount>();
   private night: Night | null = null;
   private reachedOn = 0;
@@ -175,18 +177,49 @@ export class RunsJudge {
     const { equity, withdrawable } = (await this.of.exchange.accountSummary(this.at(subAccount))).value;
     return withdrawable !== undefined && compare(withdrawable, equity) < 0 ? withdrawable : equity;
   }
-  /** What an account made since it was opened. */
-  async made(subAccount: string | null): Promise<Amount> {
+  /** What an account made since it was opened, whoever traded there. */
+  private async madeByAll(subAccount: string | null): Promise<Amount> {
     const [worth, given] = [await this.equity(subAccount), await this.moved(subAccount)];
     return sub(sub(worth, given), subAccount === null ? a('10000') : ZERO);
   }
+  /** What the ideas made there: all of it but what the person's own hand did. */
+  async made(subAccount: string | null): Promise<Amount> {
+    return sub(await this.madeByAll(subAccount), await this.madeByHand(subAccount));
+  }
   private async today(subAccount: string | null): Promise<Amount> {
-    return sub(await this.made(subAccount), this.madeBefore.get(subAccount ?? '') ?? ZERO);
+    return sub(await this.madeByAll(subAccount), this.madeBefore.get(subAccount ?? '') ?? ZERO);
+  }
+
+  /** They lay this order with their own hand on an account beside their own. */
+  handLays(clientOrderKey: string): void {
+    this.hands.add(venueClientOrderId('practice', clientOrderKey));
+  }
+  isByHand(venueClientOrderId: string | null): boolean {
+    return venueClientOrderId !== null && this.hands.has(venueClientOrderId);
+  }
+  private async tradesByHand(subAccount: string | null, since = new Date(0)) {
+    if (this.hands.size === 0) return [];
+    return (await this.of.exchange.fills(this.at(subAccount), since)).value.filter((one) => this.isByHand(one.venueClientOrderId));
+  }
+  /** How much of what is open there their own hand opened and hasn't closed. */
+  async heldByHand(subAccount: string | null): Promise<Amount> {
+    const trades = await this.tradesByHand(subAccount);
+    return trades.reduce((sum, one) => (one.side === 'buy' ? add(sum, one.amount) : sub(sum, one.amount)), ZERO);
+  }
+  private async madeByHand(subAccount: string | null, since?: Date): Promise<Amount> {
+    const trades = await this.tradesByHand(subAccount, since);
+    if (trades.length === 0) return ZERO;
+    const paid = trades.reduce((sum, one) => {
+      const money = mul(one.price, one.amount);
+      return sub(one.side === 'buy' ? sub(sum, money) : add(sum, money), add(one.venueFee, one.builderFee));
+    }, ZERO);
+    const [open] = await this.open(subAccount);
+    return open ? add(paid, mul(await this.heldByHand(subAccount), open.markPrice)) : paid;
   }
   /** The day of one idea: of its account, and on the day it began only what it made itself. */
   async todayOf(run: string, place: string): Promise<Amount> {
     const began = this.began.get(run);
-    if (!began || began.at < dayOf(this.now)) return this.today(place);
+    if (!began || began.at < dayOf(this.now)) return sub(await this.today(place), await this.madeByHand(place, new Date(dayOf(this.now))));
     return sub(await this.made(place), began.made);
   }
   private async todayOfAll(): Promise<Amount> {
@@ -217,7 +250,7 @@ export class RunsJudge {
     const held = new Set<string>();
     this.madeBefore = new Map();
     for (const one of [null, ...(await this.places())]) {
-      this.madeBefore.set(one ?? '', await this.made(one));
+      this.madeBefore.set(one ?? '', await this.madeByAll(one));
       if ((await this.open(one)).length > 0) held.add(one ?? '');
     }
     this.night = { at, isPriceKnown: night.isPriceKnown, held: night.isUnsure ? null : held };
