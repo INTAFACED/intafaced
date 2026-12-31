@@ -1,6 +1,0 @@
-const p = await home('phone');
-await p.page.waitForTimeout(3000);
-await p.page.goto(new URL('/coin/ETH', p.page.url()).href).catch((e) => print(String(e).slice(0, 200)));
-await p.page.waitForTimeout(3000);
-await p.snap('phone-1');
-return { url: p.page.url(), b: await p.page.evaluate(() => [...document.querySelectorAll('button,a')].map((b) => (b.getAttribute('aria-label') || b.innerText || '').replace(/\n/g, ' ').slice(0, 40)).filter(Boolean).slice(0, 60)) };
