@@ -1,9 +1,5 @@
-const o = new URL(page.url()).origin; globalThis.o = o;
-const b = await kit.another(); globalThis.b = b; globalThis.p = b.page;
-globalThis.words = async (q) => (await q.locator('body').innerText()).replace(/\n+/g, ' | ');
-globalThis.make = async (line) => { await t.go('/my/get-paid'); const box = page.getByLabel('What you sell, and for how much'); await box.waitFor(); await box.fill(line); await kit.wait(500); print('LINE', (await words(page)).slice(0, 700)); await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); const a = page.getByRole('link', { name: 'See what they see' }); await a.waitFor(); return { code: (await a.getAttribute('href')).split('/').pop(), url: page.url() }; };
-globalThis.press = async (q, name) => { const el = q.getByRole('button', { name }).first(); await el.waitFor({ timeout: 30000 }); await kit.wait(900); const bb = await el.boundingBox(); await q.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await q.mouse.down(); await kit.wait(2600); await q.mouse.up(); };
-print(await b.out(100));
-globalThis.free = await make('Coaching 10 a week, 7 days free'); print(JSON.stringify(free));
-globalThis.fast = await make('Morning notes 5 a minute'); print(JSON.stringify(fast));
-await p.goto(o + '/my/get-paid/buy-' + free.code); await kit.wait(3500); print('FREE PAGE', (await words(p)).slice(0, 1500)); await b.snap('free-page');
+await page.getByRole('button', { name: /^\$10 a week/ }).click(); await kit.wait(500); print('AFTER PRESS', (await words(page)).slice(45, 700)); await t.snap('sell-after-press');
+print('LINE', await page.getByLabel('What you sell, and for how much').inputValue());
+globalThis.free = await make('Coaching $10 a week, 7 days free'); print(JSON.stringify(free));
+globalThis.fast = await make('Morning notes $5 a minute'); print(JSON.stringify(fast));
+await p.goto(o + '/my/get-paid/buy-' + free.code); await kit.wait(3500); print('FREE PAGE', (await words(p)).slice(45, 1500)); await b.snap('free-page');
