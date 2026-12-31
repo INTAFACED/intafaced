@@ -1,2 +1,10 @@
-const lines = async () => (await page.evaluate(() => document.body.innerText)).split('\n').filter(l=>/needs? .*behind|auto-sell|auto-close|crash|exchange|Kept back|^\$[\d,]+\.\d\d$/i.test(l)).join(' | ');
-return await lines();
+const lines = async () => (await page.evaluate(() => document.body.innerText)).split('\n').filter(l=>/needs? .*behind|auto-sell|auto-close|crash|exchange|Kept back|^\$[\d,]+\.\d\d$|^Behind trades/i.test(l)).join(' | ');
+const out=[];
+const seen = async (tag) => { await t.go('/'); await t.go('/money'); await page.waitForTimeout(2500); out.push(tag+': '+await lines()); };
+await t.go('/money'); await t.close('ETH'); await t.close('BTC');
+await t.long('BTC', 40000, { leverage: 40, stop: 47000 });
+await t.long('ETH', 20000, { leverage: 25, stop: 1540 });
+await seen('two-a'); await t.snap('gh-two-a');
+await t.long('SOL', 600, { leverage: 2, stop: false });
+await seen('loose-a'); await t.snap('gh-loose-a');
+return out.join('\n');
