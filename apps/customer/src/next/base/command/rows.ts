@@ -100,6 +100,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** These words name something this screen hasn't, and where that is: "That is on the desk, on a computer". */
+  elsewhere?(text: string): string | null;
   /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
   beside?(markets: readonly Market[]): Place;
   /** Goes to a room, also to a part of it. Without it only the rooms in `places` open, and only as a whole. */

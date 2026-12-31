@@ -13,7 +13,7 @@ const SAME = `
 book orderbook dom level2 l2 bids asks depth liquidity
 tape prints trades sales flow cvd delta orderflow
 chart graph candles candle timeframe tradingview plot screen split layout
-indicator indicators study studies ema sma ma average rsi macd bollinger vwap oscillator overlay
+indicator indicators study studies ema sma ma rsi macd bollinger vwap oscillator overlay chart
 scanner screener scan filter movers gainers losers hot trending momentum pump pumping oversold overbought funding volume breakout
 watchlist favorites favourites favs star list
 position positions trade open exposure bag bags
@@ -41,7 +41,7 @@ help support how what guide learn tutorial tour
   .split('\n')
   .map((line) => new Set(line.split(' ')));
 const EMPTY = new Set(
-  'a an the my me i you your of in on at to for from with and or is it be do can could would will want need please show open give get go see find put set make let now today all this that some any btc'.split(
+  'a an the my me i you your of in on at to for from with and or is it be do can could would will want need please show open give get go see find put set make let now today all this that some any btc add save reset use turn'.split(
     ' ',
   ),
 );
@@ -69,6 +69,7 @@ const TOGETHER: readonly (readonly [RegExp, string])[] = [
   [/\bmy (?:phone|mobile)\b|\b(?:push|telegram|sms)\b/g, 'notifications notices alert'],
   [/\b(?:font|text|letter|writing) ?(?:size)?\b/g, 'bigger letters'],
   [/\brent\b/g, 'pay bill send'],
+  [/\b(?:log|linear|logarithmic) scale\b|\b(?:draw )?(?:an? )?trend ?lines?\b|\b(?:\d{1,2}[mhdw]|[1-9] charts?)\b/g, 'chart'],
 ];
 function wordsIn(text: string): string[] {
   const said = plain(TOGETHER.reduce((t, [is, means]) => t.replace(is, means), text.toLowerCase()))
@@ -102,14 +103,15 @@ export function closeBy(s: Seen, typed: string): Group[] {
     here = s.here ? names.by.get(s.here) : undefined,
     missing = notYet(typed),
     /** Who asks something wants to know it. No trade is offered as an answer. */
-    question = !missing && soundsLikeQuestion(typed.trim().toLowerCase()),
+    elsewhere = missing ? null : (s.host.elsewhere?.(typed) ?? null),
+    question = !missing && !elsewhere && soundsLikeQuestion(typed.trim().toLowerCase()),
     /** A coin that was named stays the coin of the lines below. */
     named = plain(typed)
       .split(' ')
       .flatMap((w) => names.calls.get(w) ?? [])
       .find((m) => m.kind === 'perp'),
     coin = (named?.base ?? (here?.kind === 'perp' ? here.base : 'btc')).toLowerCase(),
-    asked = wordsIn(missing ? missing.like : typed),
+    asked = wordsIn(missing ? missing.like : elsewhere ? 'markets chart' : typed),
     trades = s.plug.mode !== 'watching',
     line = (text: string, note: string): Row => ({
       id: `more:${text}`,
@@ -147,11 +149,13 @@ export function closeBy(s: Seen, typed: string): Group[] {
         {
           title: missing
             ? missing.title
-            : question
-              ? 'I can’t answer that yet. Closest to it'
-              : rows.length
-                ? 'Closest to that'
-                : 'I don’t know that yet. You can',
+            : elsewhere
+              ? elsewhere
+              : question
+                ? 'I can’t answer that yet. Closest to it'
+                : rows.length
+                  ? 'Closest to that'
+                  : 'I don’t know that yet. You can',
           rows: all,
         },
       ]

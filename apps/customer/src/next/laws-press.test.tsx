@@ -6536,7 +6536,7 @@ it.each(SEARCHES)('%s: whatever the search offers does what it is called', async
       if (!(await press(b)) && !opened.length) wrong.push(`“${says}” does nothing`);
       await settle();
       const over = `${field.value} ${wordsOf((name === 'desk' ? modal() : lies()) ?? document.createElement('b'))}`;
-      if (b.matches('.idea') || line === says) {
+      if (b.matches('.idea') || (line === says && b.getAttribute('role') !== 'option')) {
         if (field.value !== line) wrong.push(`“${says}” asks “${field.value}”`);
       } else if (says.endsWith('Close search')) {
         if (modal()) wrong.push(`“${says}” keeps it open`);

@@ -7,6 +7,7 @@ import { closedIn, FEW, periodSaid, periodStart, tradeResults, type Period, type
 import { money, percent } from '../format.ts';
 import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
+import { room } from './deeds.ts';
 import { val, type Seen } from './rows.ts';
 import { cash } from './words.ts';
 
@@ -61,10 +62,12 @@ export function myResults(s: Seen, names: Shelf, t: string) {
     period = when?.[1] ?? 'All',
     said = [name, periodSaid[period], market && `in ${market.base}`, side && `${side}s only`].filter(Boolean).join(' '),
     whose = besideTheirs(plug) ? 'Your own account · ' : '';
-  if (!all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: whose + said, from: feed };
+  // Every answer leads on: where none does, Home and the phone don't show it at all.
+  const more = [{ id: 'past', title: 'See your closed trades', do: room(s, 'activity') }];
+  if (!all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: whose + said, from: feed, more };
   const r = tradeResults(closedIn(all, { from: periodStart(period, s.now()), market: market?.id ?? null, side })),
     v: Dec | null = r[of];
-  if (!r.count) return { title: 'No closed trade', note: whose + said, from: feed };
+  if (!r.count) return { title: 'No closed trade', note: whose + said, from: feed, more };
   const missing = val(plug.money?.untold?.read())?.length ?? 0;
   return {
     title: titleOf(of, v, r),
@@ -77,6 +80,7 @@ export function myResults(s: Seen, names: Shelf, t: string) {
       .filter(Boolean)
       .join(' · '),
     from: feed,
+    more,
     ...(v === null ? {} : { copy: v }),
   };
 }

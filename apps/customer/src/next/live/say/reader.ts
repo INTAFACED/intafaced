@@ -431,6 +431,18 @@ function saySingle(s: Mine, look: Look, every: readonly Market[], typedLine: str
     },
   );
   if (several) return several;
+  // "Close all longs" of whoever has nothing open is about their trades all the same.
+  const none =
+    !how0.pasted && !s.pos.length && !s.unread && !s.old
+      ? /^(?:please )?(?:close|exit|sell) (?:all |every )?(?:of )?(?:my |the )?(longs|shorts)(?: (?:positions|trades))?$/i.exec(line.trim())
+      : null;
+  if (none)
+    return {
+      draft: null,
+      parts: [],
+      problems: [{ field: 'market', words: `You have no ${none[1]!.toLowerCase()} to close.`, weight: 'stops' }],
+      next: [],
+    };
   const all = meantIn(every, line);
   const trimmed = line.trim();
   if (!trimmed) return sayCore(s, look, all, line, here0, how0);
@@ -1669,6 +1681,7 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       }
       m = look.market(s.pos[0]!.market);
     }
+    if (ends && !m && !how0.pasted && !everything && !s.unread && !s.old && !s.pos.length) return no('market', 'You have no open trade.');
     if (!m || everything) {
       stop('market', 'Which market?');
       if (/\s$/.test(line) || tk.at(-1)!.means !== null)

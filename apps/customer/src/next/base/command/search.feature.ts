@@ -18,6 +18,7 @@ export default {
     'apps/customer/src/next/base/command/typed.ts',
     'apps/customer/src/next/base/command/deeds.ts',
     'apps/customer/src/next/base/command/close-by.ts',
+    'apps/customer/src/next/base/command/desk-things.ts',
     'apps/customer/src/next/base/command/unanswered.ts',
     'apps/customer/src/next/live/say/index.ts',
     'apps/customer/src/next/ui/desk/wishes.ts',
@@ -28,6 +29,7 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/ui/desk/hundred.test.tsx',
+    'apps/customer/src/next/ui/hundred-rooms.test.ts',
     'apps/customer/src/next/base/command/unanswered.test.ts',
     'apps/customer/src/next/live/say/ladder-line.test.ts',
     'apps/customer/src/next/base/command/rows.test.ts',

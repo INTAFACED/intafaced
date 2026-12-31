@@ -1,0 +1,64 @@
+// @vitest-environment happy-dom
+/** The same hundred requests on Home and on the phone: what each of the two would show first. */
+import { expect, it, vi } from 'vitest';
+import { onDesk } from '../base/command/desk-things.ts';
+import type { Row } from '../base/command/index.ts';
+import type { Plug } from '../plug.ts';
+import { plug } from './desk/hundred-person.testkit.ts';
+import { HUNDRED } from './desk/hundred.testkit.ts';
+import { asked, endsHere, titleOf, understood } from './glass/asked.tsx';
+import { formsOf } from './glass/stage-ask.ts';
+import { createRoomCommand } from './room-command.ts';
+
+await import('./glass/stage-told.ts');
+function first(phone: boolean, text: string, who: Plug = plug): string {
+  const { c } = createRoomCommand({ plug: who, here: () => null, go: () => {}, visit: () => {}, onColours: () => {}, phone });
+  c.open();
+  c.type(text);
+  const seen = (): readonly Row[] => c.read().rows.filter((r) => !endsHere(r)),
+    told = asked(who, text, understood(c.read().rows), c.read().rows[0]);
+  if (told) return `told: ${titleOf(told)}`;
+  const form = understood(c.read().rows) ? undefined : formsOf(who, text)[0];
+  if (form) return `form: ${form.title}`;
+  if (!seen().length) c.near(text);
+  const row = seen()[0],
+    group = c.read().groups.find((g) => row && g.rows.includes(row));
+  const said = row ? `${group?.title}: ${row.title} · ${row.off ?? row.note}` : 'NOTHING';
+  c.close();
+  return said;
+}
+/** What needs a list of markets that this made-up person hasn't got. */
+const UNREAD = ['what moved most today', 'biggest losers today', 'buy eth', 'short sol 1000 10x', 'limit buy btc 500 at 90'];
+// Catches: a request that Home or the phone answers with nothing, or with something that only shares a word ("highest funding", and it offers to add money).
+it.each([
+  ['Home', false],
+  ['the phone', true],
+] as const)('has something for each of them on %s, and names every miss', (_, phone) => {
+  const missed: string[] = [];
+  for (const [typed] of Object.values(HUNDRED).flat()) {
+    if (UNREAD.includes(typed)) continue;
+    const said = first(phone, typed),
+      want = !onDesk(typed)
+        ? /^(?!NOTHING|I don’t know that yet|(?:told|form): I (?:can’t|don’t))/
+        : phone
+          ? /^That is on the desk, on a computer\. Here: (?:Markets|Trade on the phone)/
+          : /^Your desk: Go on with “.+” on the desk · It opens there/;
+    if (!want.test(said)) missed.push(`“${typed}” → ${said}`);
+  }
+  expect(missed).toEqual([]);
+});
+// Catches: "I don't understand that" to whoever asks for their win rate before the first trade is closed (seen on a tester, 31 Dec 2026).
+it('says that no trade is closed yet', () => {
+  const none = { read: () => ({ is: 'known', value: [], at: 0 }) as const, watch: () => () => {} },
+    fresh = { ...plug, trades: none, money: { ...plug.money!, trades: none } };
+  for (const phone of [false, true])
+    for (const typed of ['win rate', 'average win', 'profit factor'])
+      expect(first(phone, typed, fresh)).toMatch(/^Answer: No closed trade/);
+});
+// Catches: an alert at a price of $30, offered to whoever asked for one at an RSI of 30 (seen on a tester, 31 Dec 2026).
+it('makes no price out of an indicator', () => {
+  for (const typed of ['alert me when eth rsi below 30', 'tell me when btc funding is above 0.01']) {
+    expect(formsOf(plug, typed)).toEqual([]);
+    expect(first(false, typed)).toMatch(/^Alerts follow prices here, not indicators yet: /);
+  }
+});
