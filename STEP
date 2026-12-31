@@ -1,1 +1,4 @@
-await PG.keyboard.press('Escape'); const s0=Date.now(); let x='',f=0; while(Date.now()-s0<35000){ x=await B(); if(/It is over/.test(x)) { if(++f>3) break; } await kit.wait(1200);} print(new Date().toISOString(), PG.url(), x.slice(40,2700)); await t.snap('own-limit-run');
+await PG.goto(kit.PUBLIC+'/lab',{waitUntil:'domcontentloaded'}).catch(()=>{}); await PG.getByText('What traded by itself',{exact:true}).waitFor(); await kit.wait(2500);
+let x=await B(); print('LIST', x.match(/What traded by itself.{0,420}/)?.[0]); await t.snap('own-limit-list');
+await PG.getByText('Over since 04:06').first().click(); await kit.wait(3500); x=await B(); print('FIRST IDEA NOW', x.slice(40,620)); print(x.match(/What it did 04.{0,300}/)?.[0]); print(await PG.locator('button').filter({visible:true}).evaluateAll((l)=>l.map((b)=>b.innerText.replace(/\s+/g,' ')).filter((s)=>/back|Bring/i.test(s)))); await t.snap('first-idea-after');
+await PG.goto(kit.PUBLIC+'/money',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(5000); x=await B(); print('MONEY', x.slice(30,330), x.match(/What moved lately.{0,330}/)?.[0]);
