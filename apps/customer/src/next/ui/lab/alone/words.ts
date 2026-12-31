@@ -443,7 +443,14 @@ export const testedOf = (r: LabResult): readonly Dec[] =>
 const sum = (all: readonly Dec[]): Dec => (all.length ? add(...all) : '0');
 export const meanOf = (all: readonly Dec[]): Dec | null => (all.length ? div(sum(all), String(all.length), 'half-up') : null);
 
-/** After as many trades, where nine of ten ways to draw them from the test's own trades end, and its usual pace. */
+/** What each closed trade made, in dollars, in the same order. */
+export const madeWith = (r: AloneResult): readonly Dec[] =>
+  r.trades
+    .filter((t) => t.outAt !== null && t.net !== null)
+    .sort((a, b) => a.outAt! - b.outAt!)
+    .map((t) => t.net!);
+
+/** After as many trades, where nine of ten runs end that its test speaks for, and the pace of that test. */
 export interface Lane {
   readonly n: number;
   readonly low: Dec;
@@ -468,7 +475,9 @@ function draws(): () => number {
 }
 /**
  * The trades of the test in any order and any mix, a thousand times. Its real stretches alone would not do: thirteen trades have only a handful of
- * them, and all look alike. Counted in whole ten-thousandths of a percent, so nothing is rounded on the way.
+ * them, and all look alike. Each play first draws the test itself anew, because the test was one try as well: nine trades that came out well may have
+ * been luck, and whoever takes their average for certain says that even a bad run wins. Counted in whole ten-thousandths of a percent, so nothing is
+ * rounded on the way.
  */
 export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   const mean = meanOf(test),
@@ -476,10 +485,11 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
   if (mean === null) return lanes;
   const each = test.map((one) => inUnits(one, 4, 'half-up')),
     next = draws(),
-    stands = Array.from({ length: PLAYS }, () => 0n),
+    tests = Array.from({ length: PLAYS }, () => each.map(() => each[Math.floor(next() * each.length)]!)),
+    stands = tests.map(() => 0n),
     back = (units: bigint): Dec => div(String(units), '10000', 'half-up');
   for (let n = 1; n <= most; n++) {
-    for (let i = 0; i < PLAYS; i++) stands[i]! += each[Math.floor(next() * each.length)]!;
+    for (let i = 0; i < PLAYS; i++) stands[i]! += tests[i]![Math.floor(next() * each.length)]!;
     const inOrder = stands.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
     lanes.push({
       n,
@@ -489,6 +499,17 @@ export function laneOf(test: readonly Dec[], most: number): readonly Lane[] {
     });
   }
   return lanes;
+}
+/** With fewer trades than this, a test says nothing about where a run of it ends. */
+const CARRIES = 8;
+/** Why nothing is drawn beside a run. Null: its test can carry it, or it never traded. */
+export function noLane(test: readonly Dec[]): string | null {
+  if (!test.length) return null;
+  if (test.length < CARRIES)
+    return `Its test closed only ${countOf(test.length, 'trade')}. That is too few to say where a run like this usually ends.`;
+  return test.some((one) => sign(one) < 0)
+    ? null
+    : `None of the ${test.length} trades in its test lost, so it can’t show what a bad run looks like. One can still come.`;
 }
 /** From this many trades on it is said whether it is ahead or behind. Before that one trade decides it. */
 export const ENOUGH = 5;
