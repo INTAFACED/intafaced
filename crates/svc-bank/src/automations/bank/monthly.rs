@@ -133,6 +133,10 @@ pub(super) fn cancel(
     ctx: &Ctx<'_>,
 ) -> Option<Result<Json, Refusal>> {
     let skip = ctx.input.get("skip").as_str().map(str::to_ascii_lowercase);
+    // A skip also starts the next month. Stopping the whole plan remains available.
+    if skip.is_some() && !d.monthly_bills {
+        return Some(Err(unavailable()));
+    }
     let plan = text(
         &ctx.input,
         if skip.is_some() { "monthlyPlan" } else { "id" },

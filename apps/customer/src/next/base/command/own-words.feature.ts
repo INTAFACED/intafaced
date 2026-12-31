@@ -9,5 +9,5 @@ export default {
   changes: ['setup', 'ticket'],
   on: { desktop: 'apps/customer/src/next/ui/desk/Commands.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: ['apps/customer/src/next/base/command/mine.ts', 'apps/customer/src/next/base/command/lines.ts'],
-  proof: ['apps/customer/src/next/base/command/named.test.ts', 'apps/customer/src/next/base/command/own-money.test.ts'],
+  proof: ['apps/customer/src/next/base/command/command.test.ts'],
 } satisfies Feature;
