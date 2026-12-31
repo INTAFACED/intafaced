@@ -1,3 +1,0 @@
-try{
-const w=t.sm.getByText('Dollars in your wallet',{exact:true}).filter({visible:true}).first();if(await w.isVisible()){await w.evaluate(e=>e.scrollIntoView({block:'center'}));await t.sm.waitForTimeout(700);await t.ss('120-wallet-dollars')};print('wallet',await t.lines('M',/Dollars in your wallet|No USDC|Spending/i,1));print('recovered receipt',await t.lines('L',/refunded|back in Spending|paid by card/i,1));const seller=(await t.s.locator('body').innerText()).match(/Receipt\s*\n+([^\n]+)/)?.[1],buyer=(await page.locator('body').innerText()).match(/Receipt number\s*\n+([^\n]+)/)?.[1];print('same number on reopening',!!seller&&buyer===seller);await t.sm.close();
-}catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
