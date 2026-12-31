@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Draft, Known, Live, Order, Plug, Position } from '../plug.ts';
+import type { Draft, Known, Live, Order, Plug, Position, Trail } from '../plug.ts';
 import { undoOf } from './command/did.ts';
 import { coverAll } from './cover.ts';
 
@@ -7,22 +7,34 @@ const live = <T>(value: T): Live<T> => ({
   read: (): Known<T> => ({ is: 'known', value, at: 0 }),
   watch: () => () => undefined,
 });
-const TWO = { by: 'percent', away: '2' } as const;
-const held = {
+/** Only the fields these tests read, each of them checked against its type. */
+const some = <T extends object>(fields: Partial<T>): T => fields as T;
+const TWO: Trail = { by: 'percent', away: '2' };
+const held = some<Position>({
   market: 'BTC-PERP',
   side: 'long',
   size: '1',
   guardsRead: 'known',
   stop: { orderId: 's', trigger: '98', trail: TWO, result: null, open: null, covers: '0.5', bare: '0.5' },
   guards: [{ orderId: 's', kind: 'stop', trigger: '98', trail: TWO, covers: '0.5', state: 'armed', rests: 'exchange' }],
-} as unknown as Position;
-const entry = { id: 'e', market: 'BTC-PERP', side: 'buy', kind: 'limit', size: '1', filled: '0', price: '90', trigger: null, stop: '88' };
-const stop = { ...entry, id: 's', side: 'sell', kind: 'stop', price: null, trigger: '88', trail: TWO, role: 'stop', waitsFor: 'e' };
-const plug = {
+});
+const entry = some<Order>({
+  id: 'e',
+  market: 'BTC-PERP',
+  side: 'buy',
+  kind: 'limit',
+  size: '1',
+  filled: '0',
+  price: '90',
+  trigger: null,
+  stop: '88',
+});
+const stop: Order = { ...entry, id: 's', side: 'sell', kind: 'stop', price: null, trigger: '88', trail: TWO, role: 'stop', waitsFor: 'e' };
+const plug = some<Plug>({
   markets: live([]),
   positions: live([held]),
-  orders: live([entry, stop] as unknown as Order[]),
-} as unknown as Plug;
+  orders: live([entry, stop]),
+});
 const back = (d: Draft) => {
   const it = undoOf(plug, d)?.do;
   return it && 'draft' in it ? it.draft : null;
@@ -39,7 +51,7 @@ describe('what puts a stop back lets it follow again', () => {
   });
   it('and no press covers the rest at a price that would stay behind', () => {
     expect(coverAll(held)).toBeNull();
-    const still = { ...held, stop: { ...held.stop!, trail: undefined } } as unknown as Position;
+    const still: Position = { ...held, stop: held.stop && { ...held.stop, trail: undefined } };
     expect(coverAll(still)).toMatchObject({ do: 'protect', stop: '98' });
   });
 });
