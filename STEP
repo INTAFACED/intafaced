@@ -1,2 +1,2 @@
-console.log('hi', page.url());
-await t.snap('l00');
+console.log('URL', page.url());
+return { a: 1, text: (await page.locator('body').innerText()).slice(0, 800) };
