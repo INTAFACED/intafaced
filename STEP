@@ -1,12 +1,9 @@
 t = await home('laptop'); const p = t.page;
 await p.goto(new URL('/lab', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 }); await p.waitForTimeout(12000);
 await p.getByRole('button', { name: /Lost money/ }).first().click();
-await p.waitForTimeout(12000);
-await t.snap('laptop-after-take');
+await p.waitForTimeout(10000);
+await p.getByRole('button', { name: /Let it trade anyway/ }).first().click();
+await p.waitForTimeout(8000);
+await t.snap('new-start');
 const m = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-const draft = await p.evaluate(() => Object.keys(localStorage).filter(k=>k.endsWith('.alone-asks')).map(k=>localStorage.getItem(k).length).join());
-const a = m.slice(m.indexOf('New idea'), m.indexOf('This idea'));
-await p.goto(new URL('/my/ai', p.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 }); await p.waitForTimeout(12000);
-await t.snap('laptop-ai-after');
-const ai_ = (await p.locator('body').innerText()).replace(/\n+/g, ' | ');
-return a + '\nDRAFT ' + draft + '\nBUTTONS ' + (await p.locator('main button').allInnerTexts()).join(' / ').slice(0,100) + '\n--- AI ' + ai_.slice(40, 800);
+return m.slice(m.indexOf('On new days?'), m.indexOf('On new days?') + 900);
