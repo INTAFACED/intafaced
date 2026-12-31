@@ -1,4 +1,6 @@
-await page.getByRole('button', { name: 'Let it trade anyway' }).click();
-await page.waitForTimeout(3000);
-await t.snap('offer');
-return (await page.locator('body').innerText()).slice(0,2500);
+await page.getByText('I know it lost money').click();
+await page.waitForTimeout(500);
+const inputs = page.locator('input').filter({ visible: true });
+const info = [];
+for (let i = 0; i < await inputs.count(); i++) info.push([i, await inputs.nth(i).evaluate(e => [e.type, e.getAttribute('aria-label') || (e.labels && e.labels[0]?.innerText), e.value])]);
+return JSON.stringify(info);
