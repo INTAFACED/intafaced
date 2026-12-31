@@ -1,5 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('frozen-money');
-const m=await page.evaluate(()=>document.body.innerText);
-await page.getByRole('button',{name:/^Savings/}).click(); await page.waitForTimeout(4000); await t.snap('frozen-savings');
+const k=page.getByRole('textbox').filter({visible:true}).last(); await k.fill('100'); await page.waitForTimeout(2000);
+const b=(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,500);
+await t.snap('frozen-change');
 const s=await page.evaluate(()=>document.body.innerText);
-return m.slice(m.indexOf('Everything'),m.indexOf('Everything')+200)+'\n...'+m.slice(m.indexOf('Savings'),m.indexOf('Savings')+200)+'\n====\n'+s.slice(0,1400)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(0,900);
+return b+'\n'+s.slice(s.indexOf('Stays ready'),s.indexOf('Stays ready')+300);
