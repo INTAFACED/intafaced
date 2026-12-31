@@ -5,7 +5,12 @@ await p.page.getByRole('button',{name:'From my wallet'}).click(); await p.draws(
 await p.page.getByRole('button',{name:'If it falls'}).click(); await p.draws(40);
 await p.page.getByRole('textbox',{name:'You sell'}).fill('1');
 await p.draws(30);
-let b = await p.page.locator('body').innerText(); print(b.slice(-600).replace(/\n+/g,' · '));
-const names=[]; for (const x of await p.page.getByRole('textbox').all()) names.push(await x.getAttribute('aria-label')); print(names.join(' | '));
-print((await p.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(-400));
-await p.snap('stop-form');
+await p.page.getByRole('button',{name:'Review'}).click(); await p.draws(60);
+await p.page.getByRole('button',{name:/^Hold to/}).waitFor({timeout:60000}); await p.page.waitForTimeout(5000);
+let b = await p.page.locator('body').innerText(); print(b.slice(-1300).replace(/\n+/g,' · '));
+await p.snap('stop-review');
+const h = p.page.getByRole('button',{name:/^Hold to/});
+await h.scrollIntoViewIfNeeded(); await h.hover(); await p.page.mouse.down(); await p.draws(100); await p.page.waitForTimeout(2500); await p.page.mouse.up();
+await p.page.waitForTimeout(40000); await p.draws(30);
+b = await p.page.locator('body').innerText(); print('--- after'); print(b.slice(-700).replace(/\n+/g,' · '));
+await p.snap('stop-placed');
