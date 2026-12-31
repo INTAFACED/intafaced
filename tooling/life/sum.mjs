@@ -39,7 +39,20 @@ export async function sum(p, life) {
   if (!life.payer && book.some((m) => m.from_user === id && m.to_user === 'partner:chain-out'))
     for (const { deliveryTx } of await p.read('ownMoves.list', { limit: 100 })) life.payer ??= senderOf(deliveryTx);
   return adds(
-    { summary, fills, funding, departures, wallet, mine, routed, standing: standing.body, firm, landlord: landlord.transfers ?? [], savings, book },
+    {
+      summary,
+      fills,
+      funding,
+      departures,
+      wallet,
+      mine,
+      routed,
+      standing: standing.body,
+      firm,
+      landlord: landlord.transfers ?? [],
+      savings,
+      book,
+    },
     life,
   );
 }

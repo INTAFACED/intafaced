@@ -62,7 +62,8 @@ export function adds(out, life) {
   };
   // What savings earned nobody can say but the pool itself, so what is there may be more than what went in by a little and no more: `earns` says how much.
   // What is above or below it is a dollar that somebody made up or lost.
-  const grew = parts.savings + some(net, (x) => x.to === me && pool.includes(x.from)) - some(net, (x) => x.from === me && pool.includes(x.to));
+  const grew =
+    parts.savings + some(net, (x) => x.to === me && pool.includes(x.from)) - some(net, (x) => x.from === me && pool.includes(x.to));
   const { least = -20n, most = 10_000n } = life.earns ?? {};
   const came_in = {
     'at the start': life.begun,

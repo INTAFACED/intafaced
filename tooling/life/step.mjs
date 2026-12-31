@@ -14,7 +14,8 @@ if (!days[goes]?.includes(bad)) {
   console.error('well | rush | limit | savings | lost, twice or restart with first or second');
   process.exit(1);
 }
-const [file, name, more] = goes === 'savings' ? ['life', goes, {}] : ['rush', 'limit'].includes(goes) ? [goes, goes, {}] : ['life', 'live', { goes, bad }];
+const [file, name, more] =
+  goes === 'savings' ? ['life', goes, {}] : ['rush', 'limit'].includes(goes) ? [goes, goes, {}] : ['life', 'live', { goes, bad }];
 console.log(`const { ${name} } = await import(\`\${process.cwd()}/tooling/life/${file}.mjs\`);
 const { faults } = await ${name}({ t, kit, print, ...${JSON.stringify(more)} });
 if (faults.length) throw new Error(\`\${faults.length} things don't hold\`);`);
