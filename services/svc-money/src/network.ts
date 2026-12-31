@@ -166,16 +166,8 @@ export class Network {
   }
 
   /** How many transactions of its own a wallet had sent, up to and with this block. */
-  private async sent(wallet: Address, hash: Hex): Promise<bigint> {
-    const said: unknown = await this.client.request({
-      method: 'eth_getTransactionCount',
-      // A block by its hash, which the types of viem don't know for this question.
-      params: [wallet, { blockHash: hash, requireCanonical: true } as never],
-    });
-    if (typeof said !== 'string' || !/^0x[0-9a-f]+$/i.test(said))
-      throw new Error('the node doesn’t say how many transactions a wallet has sent');
-    return BigInt(said);
-  }
+  private sent = async (wallet: Address, hash: Hex): Promise<bigint> =>
+    BigInt(await this.client.getTransactionCount({ address: wallet, blockHash: hash, requireCanonical: true }));
   /**
    * How many dollars left a wallet in its transaction of this number. Null: as of this block it has sent none under it yet. The very block where the count
    * goes past the number is looked for, and there both sides of it are proven by hash, so a node that is behind can't make it a zero.

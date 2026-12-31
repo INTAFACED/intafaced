@@ -65,7 +65,8 @@ interface Now {
   readonly now: number;
 }
 /** By the clock of the database, which is one for all of us. */
-async function read(db: Db, app: App, userId: string, but?: { wallet: string; nonce: number }): Promise<Now> {
+async function read(db: Db, app: App, who: string | { userId: string; but: Leaves['send'] }): Promise<Now> {
+  const { userId, but } = typeof who === 'string' ? { userId: who, but: null } : who;
   const [payers, recent, elsewhere, sends, [clock]] = await Promise.all([
     db<PayerRow[]>`SELECT * FROM payers WHERE user_id = ${userId}`,
     // `countedOf` decides. These are all that it can count: what was agreed to in the last two days, and what began in them or begins later.
@@ -239,7 +240,7 @@ export async function leaves(app: App, { userId, send }: Leaves) {
   const goes = { no: null, left: null, again: null };
   return app.sql.begin(async (tx) => {
     await onePerson(tx, userId);
-    const { said, counted, now } = await read(tx, app, userId, send ?? undefined);
+    const { said, counted, now } = await read(tx, app, { userId, but: send });
     if (said.offSince !== null) return { ...goes, no: 'off' as const };
     if (send === null || send.amount === null) return goes;
     const known = await proven(tx);

@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
+import { hexOf } from '@intafaced/feature-kit';
 import { leavesDoor, toAmount, type LeavesDoor } from '@intafaced/money-contract';
-import { decodeFunctionData, erc20Abi, type Hex } from 'viem';
+import { decodeFunctionData, erc20Abi } from 'viem';
 import { z } from 'zod';
 import type { Act, Transaction } from './while-paused.js';
 
@@ -31,7 +32,7 @@ function paid({ to, value, data }: Transaction): { readonly to: string; readonly
   const own = value === '0x' ? 0n : BigInt(value);
   if (own > 0n) return { to: to.toLowerCase(), token: null, units: own };
   try {
-    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: data as Hex });
+    const { functionName, args } = decodeFunctionData({ abi: erc20Abi, data: hexOf(data) });
     const [who, units] = functionName === 'transfer' ? args : functionName === 'transferFrom' ? [args[1], args[2]] : [null, 0n];
     return who === null || units === 0n ? null : { to: who.toLowerCase(), token: to.toLowerCase(), units };
   } catch {
