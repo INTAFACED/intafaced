@@ -1,10 +1,9 @@
-await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
-globalThis.size = () => page.locator('.ticket input').first();
-globalThis.state = async () => page.evaluate(()=>{const i=document.querySelector('.ticket input'); const a=document.activeElement; return `Size=${i?.value} on=${a===i} sel=${i?.selectionStart} mk=${document.querySelector('.ticket')?.dataset.market} active=${a.tagName}:${(a.getAttribute('aria-label')||a.textContent||'').trim().slice(0,30)}`;});
-globalThis.open_ = () => page.getByRole('combobox').first().isVisible().catch(()=>false);
-globalThis.search = async (words) => { await page.keyboard.press('Control+k'); await page.waitForTimeout(900); await page.keyboard.type(words); await page.waitForTimeout(1500); };
-globalThis.close_ = async () => { for (let i=0;i<3 && await open_();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(700);} };
-globalThis.set = async (v='37') => { await close_(); await size().fill(v); await size().click(); await page.keyboard.press('End'); };
-globalThis.opts = async () => (await page.getByRole('option').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')).join(' | ');
-for (const w of ['undo layout','link panels','undo','leaders','watch','add a panel','add watchlist','add scanner','hurt','shortcuts']) { await set(); await search(w); print(w,'->', await opts()); }
+const run = async (words, name) => { await set(); await search(words); const o = page.getByRole('option').filter({hasText:name}).first(); await o.click(); await page.waitForTimeout(2500); };
+const five = async () => { await page.keyboard.type('5'); await page.waitForTimeout(400); return await size().inputValue(); };
+await run('link panels','Link panels'); print('Link panels:', await state(), '-> 5 gives', await five());
+await run('MACD', /MACD/); await run('undo layout','Undo layout change'); print('Undo layout change:', await state(), '-> 5 gives', await five());
+await run('watch','Watch BTC leaders for new matches'); print('Watch scan:', await state(), '-> 5 gives', await five());
+for (const [w,n] of [['shortcuts','Shortcuts'],['hurt','What can hurt me']]) { await run(w,n); print(w,'window:', (await page.getByRole('dialog').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').slice(0,40)).join('/'), await state()); await page.keyboard.press('5'); print(' key 5 while open: Size', await size().inputValue()); await page.keyboard.press('Escape'); await page.waitForTimeout(1500); print(' put away:', await state(), '-> 5 gives', await five()); }
+await t.snap('after-window');
+await set(); await search('undo layout'); await page.getByRole('option').filter({hasText:'Undo layout change'}).count();
 await close_();
