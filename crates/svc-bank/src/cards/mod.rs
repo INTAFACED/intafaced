@@ -84,19 +84,35 @@ impl Deps<'_> {
     fn with_card_lock<T>(
         &self,
         card: &Card,
-        f: impl FnOnce(&Deps<'_>) -> Result<T, Refusal>,
+        mut f: impl FnMut(&Deps<'_>) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        let observed = self.t.custody.observe(&card.user_id);
-        let custody = self.t.custody.observed(&observed);
-        let transfers = crate::transfers::Deps {
-            custody: &custody,
-            ..*self.t
-        };
-        let local = Deps {
-            t: &transfers,
-            w: self.w,
-        };
-        crate::locks::with_lock(self.store(), "card-notice", &card.id, || f(&local))
+        let started = std::time::Instant::now();
+        loop {
+            let observed = self.t.custody.observe(&card.user_id);
+            let custody = self.t.custody.observed(&observed);
+            let transfers = crate::transfers::Deps {
+                custody: &custody,
+                ..*self.t
+            };
+            let local = Deps {
+                t: &transfers,
+                w: self.w,
+            };
+            let result = crate::locks::with_lock(self.store(), "card-notice", &card.id, || {
+                if !observed.current() {
+                    return Err(crate::partner::partner_down());
+                }
+                f(&local)
+            });
+            // Both callers have durable, uniquely keyed instructions. A long queue
+            // can require fresh readings even to finish returning a late hold.
+            if result.is_ok()
+                || observed.current()
+                || started.elapsed() >= std::time::Duration::from_secs(8)
+            {
+                return result;
+            }
+        }
     }
 
     pub fn store(&self) -> &crate::db::Store {
