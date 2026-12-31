@@ -1,5 +1,5 @@
-t = await open('phone'); const p = t.page; const c = p.context();
-await p.goto('/home'); await c.clearCookies(); await p.evaluate(()=>{localStorage.clear();sessionStorage.clear()});
-const w = kit.freshTester(); globalThis.who3 = w;
-await kit.signUp(t, w); await kit.wait(2500);
-for (let i=0;i<12;i++){ const x=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print(i*5+'s', /Your trades, copied here/.test(x)?'start block THERE':'start block gone', /0\.01 ETH/.test(x)?'ETH came':'no ETH', /Your money \| [^|]+/.exec(x)?.[0]??/Everything you have \| [^|]+/.exec(x)?.[0]??''); if(i===2||i===11) print(await t.snap('30-new-home-'+i)); await kit.wait(4000); }
+const w = kit.freshTester(); globalThis.W = w;
+const f = await kit.openTester({ out:'/tmp/gap-newcomer/b', hidden:[], size:'phone', shotName:x=>'fresh-'+x.replace(/\.png$/,'')+'.png' }); globalThis.F = f; const p = f.page;
+await kit.signUp(f, w); const t0=Date.now();
+for (let i=0;i<9;i++){ await kit.wait(4000); const x=(await p.locator('body').innerText()).replace(/\n+/g,' | '); print(Math.round((Date.now()-t0)/1000)+'s', /Your trades, copied here/.test(x)?'start block THERE':'start block gone', /0\.01 ETH/.test(x)?'ETH in wallet':'no ETH', /(Your money|Everything you have) \| [^|]+/.exec(x)?.[0]??x.slice(0,200)); if(i===0||i===8) print(await f.snap('home-'+i)); }
+print(String(await kit.pressable(p)).slice(0,500));
