@@ -17,12 +17,13 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='5639022a'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-globalThis.lostB=new Set(); seen.length=0;
-await t.page.unroute(/\/api\/(bank|people-pay|trade)\//);
-await t.page.route(/\/api\/(bank|people-pay|trade)\//, async (route)=>{const one=route.request();const at=new URL(one.url()).pathname; if(one.method()!=='POST'||lostB.has(at)) return route.fallback(); lostB.add(at); const r=await route.fetch().catch(e=>({status:()=>String(e.message).slice(0,80)})); seen.push('LOST '+at+' '+r.status()); return route.abort('connectionreset');});
-await S.toMoney(me); await t.page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait(500);
-const pane=()=>S.text(t.page.getByRole('region',{name:'Move, send, add',exact:true})); lap('form',(await pane()).slice(0,300));
-await t.go('/money');
-lap(await S.payFriend(me,w.handle,'25','Dinner').then(x=>'HELD '+x.slice(0,300)).catch(e=>'ERR '+e.message.slice(0,300)));
-for(const s of [1,3,6,10,15,15]){ await kit.wait(s*1000); lap('screen', (await pane()).slice(0,700)); }
-await t.snap('friend-lost'); lap('friend has', W.said(await W.onChain(w.friend.address)), 'me', W.said(await W.onChain(me.address))); lap(seen);
+const p=t.page; const cdp=await p.context().newCDPSession(p); 
+await p.unroute(/\/api\/(bank|people-pay|trade)\//); const lostC=new Set(); globalThis.cut=[];
+await cdp.send('Fetch.enable',{patterns:[{urlPattern:'*/api/people-pay/*',requestStage:'Response'}]});
+cdp.on('Fetch.requestPaused',async(e)=>{ const at=new URL(e.request.url).pathname; if(e.request.method==='POST'&&!lostC.has(at)){lostC.add(at);cut.push('LOST '+at+' '+e.responseStatusCode); await cdp.send('Fetch.failRequest',{requestId:e.requestId,errorReason:'ConnectionReset'});} else await cdp.send('Fetch.continueRequest',{requestId:e.requestId}).catch(()=>{});});
+const pane=()=>S.text(p.getByRole('region',{name:'Move, send, add',exact:true}));
+lap('before',(await pane()).slice(0,300));
+lap(await S.payFriend(me,w.handle,'20','Lunch').then(x=>'HELD '+x.slice(0,300)).catch(e=>'ERR '+e.message.slice(0,300)));
+for(const s of [1,3,6,8]){ await kit.wait(s*1000); lap('screen', (await pane()).slice(0,500)); }
+lap('friend has', W.said(await W.onChain(w.friend.address)), 'me', W.said(await W.onChain(me.address)), cut);
+await S.toMoney(me); lap('money', (await S.text(p.getByRole('main').first())).slice(0,1800));
