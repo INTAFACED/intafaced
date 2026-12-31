@@ -400,12 +400,12 @@ export class World {
     if (!(await this.pay(who, amountOf(await this.has(who))))) throw new Error('the payment was refused');
   }
   /** What stands in our own table about their moves, the oldest first. */
-  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx' | 'gave_up' | 'created_at'>[]> {
+  async moves(who: Human): Promise<Pick<MoveRow, 'way' | 'over' | 'sent_tx' | 'gave_up'>[]> {
     if (this.running === null) throw new Error('nothing runs');
     const rows = await this.running.app.sql<
       MoveRow[]
-    >`SELECT way, over, sent_tx, gave_up, created_at FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
-    return rows.map(({ way, over, sent_tx, gave_up, created_at }) => ({ way, over, sent_tx, gave_up, created_at }));
+    >`SELECT way, over, sent_tx, gave_up FROM moves WHERE user_id = ${who.id} ORDER BY created_at`;
+    return rows.map(({ way, over, sent_tx, gave_up }) => ({ way, over, sent_tx, gave_up }));
   }
   /** What our own table says of them. */
   async own(who: Human): Promise<PersonRow> {

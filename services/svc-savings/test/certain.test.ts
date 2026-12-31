@@ -74,11 +74,15 @@ it('the pool runs dry in the very moment it is sent: it says so at once, and the
 it('switched off while something is about to go in: it stays in the wallet, free at once, and all the rest comes back', async () => {
   const cid = await w.saver(1_000);
   const stop = line.stopAt('eth_estimateGas', beginOf('putIn'));
+  const began = Date.now();
   await w.chain.mint(cid.wallet.address, usd(400));
   await stop.here;
+  const isLaidAside = async () => (await w.money.forSavings(cid.key)).some((at) => at >= began);
+  expect(await isLaidAside()).toBe(true);
   const { overview } = await w.ok(cid, call.SAVINGS_OFF);
   expect(overview.moves.some((move) => move.way === 'in' && move.state === 'sending')).toBe(false);
   expect(overview.free).toBe('600');
+  expect(await isLaidAside()).toBe(false);
   stop.goOn();
   await w.look(cid, 'all of it to be back', (seen) => seen.state === 'off');
   expect(await w.has(cid)).toBeGreaterThanOrEqual(usd(1_400) - 1n);
