@@ -348,3 +348,31 @@ it('leaves the desk under a hand alone, and shows what changed elsewhere to whoe
     stop();
   });
 });
+
+// Catches: a desk that somebody arranged before they had an account and that is gone the moment they make one, or that the next person gets as well.
+it('brings along what a visitor arranged when they make an account, once, and never above what somebody has', async () => {
+  const there = account(),
+    shop = computer(there, null);
+  await shop.set('desk:keys', { Buy: 'Y' });
+  await shop.set('command', { uses: {}, recent: ['typed by a visitor'], words: [{ word: 'mine', row: 'x', title: '' }] });
+  await shop.be('ann');
+  await shop.look();
+  expect(await shop.get('desk:keys', {})).toEqual({ Buy: 'Y' });
+  expect(await shop.get('command', null)).toBeNull();
+  const home = computer(there);
+  await home.look();
+  expect(await home.get('desk:keys', {})).toEqual({ Buy: 'Y' });
+
+  await shop.be('bob');
+  await shop.look();
+  expect(await shop.get('desk:keys', {})).toEqual({});
+
+  // Somebody else tries other keys there, and then Ann, who has her own, comes back to a computer of hers and to a new one.
+  for (const one of [shop, computer(there, null)]) {
+    await one.be(null);
+    await one.set('desk:keys', { Buy: 'Z' });
+    await one.be('ann');
+    await one.look();
+    expect(await one.get('desk:keys', {})).toEqual({ Buy: 'Y' });
+  }
+});
