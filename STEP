@@ -1,4 +1,25 @@
-const box = page.getByRole('textbox', { name: /Your idea, in your own words/ });
-await box.fill("stop 3%: buy LINK when it falls 5% in a day, sell when it's up 4%");
-await page.getByRole('button', { name: 'Read it back to me' }).click(); await t.draws(90); await page.waitForTimeout(2500); await t.snap('s1');
-return (await page.locator('main').innerText().catch(async()=>page.locator('body').innerText())).slice(0,2500)+'\n'+await kit.pressable(page);
+const read = async (s, pic) => {
+  const no = page.getByRole('button', { name: 'No, change the words' });
+  if (await no.count()) { await no.first().click(); await page.waitForTimeout(400); }
+  const box = page.getByRole('textbox', { name: /Your idea, in your own words/ });
+  await box.fill(s);
+  const go = page.getByRole('button', { name: 'Read it back to me' });
+  if (await go.count()) await go.click(); else await box.press('Enter');
+  await t.draws(60); await page.waitForTimeout(2500);
+  if (pic) await t.snap(pic);
+  const all = await page.locator('body').innerText();
+  let a = all.indexOf('as Pine code'); let b = all.indexOf('With what', a); if (b < 0) b = all.indexOf('day by day', a) - 20;
+  return '>>> ' + s + '\n' + all.slice(a + 12, b > 0 ? b : a + 1500).replace(/\n{2,}/g, '\n').slice(0, 1400);
+};
+const out = [];
+for (const [s,p] of [
+ ["Buy LINK when it falls 5% in a day, sell when it's up 4%, stop 3%, 200 dollars each time","s2"],
+ ["Buy when it falls 5% in a day, sell when it's up 4%, stop 3%. On SOL.","s3"],
+ ["buy ETH when it falls 4% in a day, stop at 3 and take 4","s4"],
+ ["buy SOL when it drops 4% in a day, get out when it is up 3 percent or down 2","s5"],
+ ["buy BTC when it falls below 40000, stop at 3","s6"],
+ ["Buy BTC at the open of New York and sell at the close, stop 2%","s7"],
+ ["Buy BTC at the open of London and sell at the close, stop 2%","s8"],
+ ["Only trade when ADX is above 25. Buy ETH when it falls 3% in a day, sell when it's up 5%, stop 4%","s9"],
+]) out.push(await read(s,p));
+return out.join('\n\n');
