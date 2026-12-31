@@ -1,0 +1,378 @@
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { createServer, request, type Server } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+import { createEdgeContext } from '@intafaced/contracts/edge';
+import { lowerHex } from '@intafaced/feature-kit';
+import {
+  freePort,
+  pretendFrontDoor,
+  type PretendFrontDoor,
+  startPostgres,
+  until as untilThen,
+  type LocalPostgres,
+  type Patience,
+} from '@intafaced/feature-test-kit';
+import { toUnits } from '@intafaced/money-contract';
+import * as call from '@intafaced/savings-contract';
+import type { Fill, Overview, SignPart, ToSign } from '@intafaced/savings-contract';
+import postgres from 'postgres';
+import { encodeFunctionData, parseAbi, toHex, type Address, type Hex } from 'viem';
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import type { z } from 'zod';
+import type { PersonRow } from '../../src/db.js';
+import { readSettings } from '../../src/env.js';
+import { fill } from '../../src/fills.js';
+import { pictureOf } from '../../src/holding.js';
+import { level, write } from '../../src/moves.js';
+import type { StopPoint } from '../../src/sender.js';
+import { build, type Running } from '../../src/server.js';
+import { startChain, USD, type Chain } from './chain.js';
+import { Money } from './money.js';
+
+const HERE = fileURLToPath(new URL('../..', import.meta.url));
+export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
+/** From the text of an answer to whole millionths, below zero too. */
+export const units = (amount: string): bigint => (amount.startsWith('-') ? -toUnits(amount.slice(1)) : toUnits(amount));
+/** It ends a test that waits for something that never comes. */
+export const until = <T>(what: string, read: () => T | Promise<T>, how: Patience & { readonly good: (value: T) => boolean }): Promise<T> =>
+  untilThen<T>(what, read, { seconds: 45, ...how });
+
+export interface Human {
+  readonly key: string;
+  readonly id: string;
+  readonly wallet: PrivateKeyAccount;
+}
+const PAY = parseAbi([
+  'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
+]);
+const SHOP: Address = `0x${'5e'.repeat(20)}`;
+
+/** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
+async function itsOwn(url: string): Promise<string> {
+  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  await sql`CREATE ROLE svc_savings LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
+  await sql`CREATE SCHEMA savings AUTHORIZATION svc_savings`;
+  await sql.end();
+  return Object.assign(new URL(url), { username: 'svc_savings', password: 'test' }).href;
+}
+
+/** A real Postgres, a real chain, the real service and the real svc-money, and a stand-in for the one who knows whose wallet is whose. */
+export class World {
+  readonly humans = new Map<string, Human & { hasWallet: boolean }>();
+  running: Running | null = null;
+  private count = 0;
+  private readonly lines: Server[] = [];
+  private constructor(
+    readonly chain: Chain,
+    private readonly postgres: LocalPostgres,
+    private readonly wallets: Server,
+    readonly money: Money,
+    readonly door: PretendFrontDoor,
+    readonly env: Record<string, string>,
+  ) {}
+
+  static async create(more: Record<string, string> = {}): Promise<World> {
+    const [chain, server, port, walletsPort] = await Promise.all([startChain(), startPostgres('savings'), freePort(), freePort()]);
+    const [database, moneyDatabase] = [await itsOwn(await server.database('savings_test')), await server.database('money_test')];
+    const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+      cwd: HERE,
+      encoding: 'utf8',
+      env: { ...process.env, DATABASE_URL: database },
+    });
+    if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
+    const door = pretendFrontDoor();
+    const money = await Money.on(moneyDatabase, { url: chain.url, token: USD }, door);
+    const wallets = createServer();
+    const world = new World(chain, server, wallets, money, door, {
+      APP_ENV: 'test',
+      NODE_ENV: 'test',
+      LOG_LEVEL: process.env.SAVINGS_TEST_LOG ?? 'fatal',
+      HTTP_PORT: String(port),
+      DATABASE_URL: database,
+      SAVINGS_RPC_URL: chain.url,
+      SAVINGS_TOKEN: USD,
+      SAVINGS_PRACTICE: 'on',
+      SAVINGS_POLL_MS: '40',
+      SAVINGS_RETRY_SECONDS: '1',
+      SAVINGS_SETTLE_SECONDS: '1',
+      PROTOCOL_URL: `http://127.0.0.1:${walletsPort}`,
+      ...money.settings,
+      ...door.settings,
+      ...more,
+    });
+    world.answerForWallets();
+    await new Promise<void>((ready) => wallets.listen(walletsPort, '127.0.0.1', ready));
+    return world;
+  }
+  /** svc-protocol, as far as this service asks it. */
+  private answerForWallets(): void {
+    const { settings } = this.door;
+    const read = createEdgeContext({
+      edgePublicKey: settings.EDGE_PRINCIPAL_PUBLIC_KEY,
+      principalLimits: {
+        maxLifetimeSeconds: Number(settings.EDGE_PRINCIPAL_MAX_LIFETIME_SECONDS),
+        clockSkewSeconds: Number(settings.EDGE_PRINCIPAL_CLOCK_SKEW_SECONDS),
+      },
+      serviceName: 'svc-test',
+    });
+    this.wallets.on('request', (req, res) => {
+      const me = this.humans.get(read({ headers: req.headers }).principal?.userId ?? '');
+      const say = (status: number, body: unknown) =>
+        res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      if (me === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
+      return void say(200, {
+        result: { data: { ...WALLET_STATUS, wallet: me.hasWallet ? { ...WALLET, address: me.wallet.address } : null } },
+      });
+    });
+  }
+
+  get url(): string {
+    return `http://127.0.0.1:${this.env.HTTP_PORT}`;
+  }
+  private async serve(port: string): Promise<Running> {
+    const old = { ...process.env };
+    Object.assign(process.env, this.env, { HTTP_PORT: port });
+    const running = await build(readSettings());
+    process.env = old;
+    await running.server.listen({ host: '127.0.0.1', port: Number(port) });
+    running.watch.start();
+    await this.ready(`http://127.0.0.1:${port}`);
+    return running;
+  }
+  ready = (url = this.url) =>
+    until(
+      'the service to be ready',
+      () =>
+        fetch(`${url}/ready`, { signal: AbortSignal.timeout(5_000) }).then(
+          (r) => r.status,
+          () => 0,
+        ),
+      { good: (status) => status === 200, seconds: 90 },
+    );
+  async start(): Promise<void> {
+    this.running = await this.serve(this.env.HTTP_PORT ?? '');
+  }
+  /** It ends in good order, and everything else stays. */
+  async pause(): Promise<void> {
+    await this.running?.close();
+    this.running = null;
+  }
+  /** The same service in a process of its own, which a power cut ends the first time it gets to this point. `gone` says when. */
+  async untilPowerCut(point: StopPoint): Promise<{ gone: Promise<unknown> }> {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'test/support/killed-at.ts', point], {
+      cwd: HERE,
+      env: { ...process.env, ...this.env },
+      stdio: 'ignore',
+    });
+    const gone = new Promise((ready) => child.once('exit', (_code, signal) => ready(signal)));
+    process.once('exit', () => child.kill('SIGKILL'));
+    // It may be gone before anybody could ask it.
+    await Promise.race([this.ready(), gone]);
+    return { gone };
+  }
+  async another(): Promise<{ running: Running; url: string }> {
+    const port = String(await freePort());
+    return { running: await this.serve(port), url: `http://127.0.0.1:${port}` };
+  }
+  async stop(): Promise<void> {
+    await this.running?.close();
+    for (const server of [this.wallets, ...this.lines]) {
+      server.close();
+      server.closeAllConnections();
+    }
+    await this.money.kill();
+    this.chain.stop();
+    await this.postgres.stop();
+  }
+
+  async person({ dollars = 0, wallet = true } = {}): Promise<Human> {
+    const key = `person-${++this.count}`;
+    const human = { key, id: this.door.account(key), wallet: privateKeyToAccount(generatePrivateKey()) };
+    this.humans.set(human.id, { ...human, hasWallet: wallet });
+    if (dollars > 0) await this.chain.mint(human.wallet.address, usd(dollars));
+    return human;
+  }
+
+  /** One call as this person, straight to the service, in the front door's name. */
+  async ask(
+    who: Human | null,
+    record: ProcedureRecord,
+    { at = {}, body, by = this.url }: { at?: Record<string, string>; body?: unknown; by?: string } = {},
+  ) {
+    if (record.transport !== 'http') throw new Error('not an http call');
+    const path = record.path.replace(/:(\w+)/g, (_, name: string) => at[name] ?? '');
+    const answer = await fetch(`${by}${path}`, {
+      method: record.method,
+      signal: AbortSignal.timeout(60_000),
+      headers: {
+        ...(who === null ? {} : this.door.says(who.key)),
+        ...(record.method === 'POST' ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(record.method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
+    });
+    const json: unknown = await answer.json();
+    return { status: answer.status, json };
+  }
+  async ok<T>(
+    who: Human,
+    record: ProcedureRecord & { readonly output: z.ZodType<T> },
+    more: { at?: Record<string, string>; body?: unknown; by?: string } = {},
+  ): Promise<T> {
+    const { status, json } = await this.ask(who, record, more);
+    if (status !== 200) throw new Error(`${record.name} answered ${status}: ${JSON.stringify(json)}`);
+    return record.output.parse(json);
+  }
+  /** The name of the no. */
+  async no(who: Human | null, record: ProcedureRecord, more: Parameters<World['ask']>[2] = {}): Promise<string> {
+    const { status, json } = await this.ask(who, record, more);
+    const code = typeof json === 'object' && json !== null && 'code' in json ? String(json.code) : JSON.stringify(json);
+    return `${status} ${code}`;
+  }
+  /** Asks as `ask` does, by a line that is cut once the service has answered: whoever asked never hears it. */
+  async losingAnswers(): Promise<string> {
+    const line = createServer((req, res) => {
+      const on = request(`${this.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
+        answer.resume().once('end', () => res.destroy());
+      });
+      req.pipe(on);
+    });
+    this.lines.push(line);
+    const port = await freePort();
+    await new Promise<void>((ready) => line.listen(port, '127.0.0.1', ready));
+    return `http://127.0.0.1:${port}`;
+  }
+
+  // ---------------------------------------------------------------- what people do
+
+  see = (who: Human): Promise<Overview> => this.ok(who, call.SAVINGS_READ);
+  has = (who: Human): Promise<bigint> => this.chain.has(who.wallet.address);
+  async signed(who: Human, all: readonly ToSign[]): Promise<{ part: SignPart; signature: Hex }[]> {
+    return Promise.all(
+      all.map(async ({ part, typedData }) => {
+        const { EIP712Domain: _, ...types } = typedData.types;
+        const { domain, primaryType, message } = typedData;
+        const at = { ...domain, verifyingContract: lowerHex(domain.verifyingContract) };
+        return { part, signature: await who.wallet.signTypedData({ domain: at, types, primaryType, message }) };
+      }),
+    );
+  }
+  /** Reads what there is to sign, signs it with the wallet, and waits until it is on. */
+  async switchOn(who: Human, how: { keep: string; most?: string }): Promise<void> {
+    await this.look(who, 'the network to be seen', (seen) => seen.asOf !== null && seen.savings !== null);
+    const { id, toSign } = await this.ok(who, call.SAVINGS_WORDS, { body: { id: randomUUID(), ...how } });
+    await this.ok(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures: await this.signed(who, toSign) } });
+    await this.look(who, 'savings to be on', (seen) => seen.state === 'on');
+  }
+  look = (who: Human, what: string, good: (seen: Overview) => boolean, seconds = 45): Promise<Overview> =>
+    until(what, () => this.see(who), { good, seconds });
+  /** Until something is in savings and nothing is on its way. */
+  settled = (who: Human, worth: (inside: bigint) => boolean = (inside) => inside > 0n): Promise<Overview> =>
+    this.look(
+      who,
+      'it to settle',
+      (seen) => seen.savings !== null && worth(units(seen.savings.worth)) && !seen.moves.some((m) => m.state === 'sending'),
+    );
+  /** Somebody whose savings are on, with everything above `keep` in them. */
+  async saver(dollars: number, keep = '200'): Promise<Human> {
+    const who = await this.person({ dollars });
+    await this.switchOn(who, { keep });
+    await this.settled(who);
+    return who;
+  }
+  /** How often our contract moved their money, on the network itself. */
+  async runs(who: Human, way: 'in' | 'out'): Promise<number> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { network } = this.running.app;
+    const logs = await network.happened([], { fromBlock: 0n, toBlock: (await network.head()).newest.number });
+    return logs.filter((one) => one.kind === 'run' && one.way === way && one.wallet === lowerHex(who.wallet.address)).length;
+  }
+  /** Asks for money to pay with in the moment between the decision that some goes into savings and the promise that it does. */
+  async fillAsItGoesIn(who: Human, { into, need }: { into: bigint; need: string }): Promise<Fill> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+    const picture = row && (await pictureOf(app, row));
+    if (!picture) throw new Error('nobody is there');
+    const id = randomUUID();
+    await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
+    await fill(app, { id: who.id, said: {} }, { id, need });
+    return this.fill(who, need, { id });
+  }
+  /** Looks after this person's level as often as it takes to begin a wait and to end it. Whatever could move by itself has moved after that. */
+  async rounds(who: Human): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { app } = this.running;
+    for (let i = 0; i < 4; i++) {
+      const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${who.id}`;
+      if (row === undefined) throw new Error('nobody is there');
+      await level(app, row);
+    }
+    await this.look(who, 'nothing to be on its way', (seen) => !seen.moves.some((move) => move.state === 'sending'));
+  }
+  practice = (who: Human, what: 'month' | 'dry' | 'calm' | 'loss'): Promise<Overview> => this.ok(who, call.SAVINGS_TRY, { body: { what } });
+
+  /** As the app does before a payment that needs more than the wallet has free. */
+  async fill(who: Human, need: string, { id = randomUUID(), by }: { id?: string; by?: string } = {}): Promise<Fill> {
+    await this.ok(who, call.SAVINGS_FILL, { body: { id, need }, ...(by === undefined ? {} : { by }) });
+    return until('the money to be there', () => this.ok(who, call.SAVINGS_FILL_READ, { at: { id } }), {
+      good: (fill) => fill.state !== 'coming',
+    });
+  }
+  /** Another part of the app promises a payment out of the wallet. Null: it was refused. */
+  async promise(who: Human, amount: string): Promise<{ nonce: Hex; diesAt: bigint } | null> {
+    const nonce = toHex(randomUUID().replaceAll('-', ''), { size: 32 });
+    const now = (await this.chain.read.getBlock()).timestamp;
+    const diesAt = now + 3_600n;
+    const take = {
+      key: `order:${nonce}`,
+      amount,
+      to: SHOP,
+      toUser: null,
+      nonce,
+      validFrom: null,
+      diesAt: new Date(Number(diesAt) * 1_000).toISOString(),
+      what: { kind: 'purchase' as const, title: 'Groceries', payee: 'shop' },
+      refunds: null,
+    };
+    const said = await this.money.shop.take({ userId: who.id, wallet: lowerHex(who.wallet.address), takes: [take] });
+    return said.ok ? { nonce, diesAt } : null;
+  }
+  /** Promised, then signed by the wallet and sent by somebody. False: it was refused. */
+  async pay(who: Human, amount: string): Promise<boolean> {
+    const promised = await this.promise(who, amount);
+    if (promised === null) return false;
+    const { nonce, diesAt } = promised;
+    const message = { from: who.wallet.address, to: SHOP, value: units(amount), validAfter: 0n, validBefore: diesAt, nonce };
+    const signature = await who.wallet.signTypedData({
+      domain: { name: 'TEST USD', version: '1', chainId: 84532, verifyingContract: USD },
+      types: {
+        TransferWithAuthorization: [
+          { name: 'from', type: 'address' },
+          { name: 'to', type: 'address' },
+          { name: 'value', type: 'uint256' },
+          { name: 'validAfter', type: 'uint256' },
+          { name: 'validBefore', type: 'uint256' },
+          { name: 'nonce', type: 'bytes32' },
+        ],
+      },
+      primaryType: 'TransferWithAuthorization',
+      message,
+    });
+    const args = [message.from, message.to, message.value, message.validAfter, message.validBefore, nonce, signature] as const;
+    await this.chain.stranger(USD, encodeFunctionData({ abi: PAY, functionName: 'transferWithAuthorization', args }));
+    return true;
+  }
+}
+
+const TEST_PROVIDER = { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } };
+const WALLET = {
+  providerWalletId: 'w',
+  provider: 'test',
+  idempotencyKey: 'k',
+  createdAt: '2026-12-30T00:00:00.000Z',
+  test: true,
+  holdsKey: false,
+};
+const WALLET_STATUS = { provider: TEST_PROVIDER, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } };

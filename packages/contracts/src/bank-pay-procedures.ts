@@ -35,6 +35,7 @@ const order = price.extend({
     'review',
   ]),
   why: z.literal('day').optional(),
+  leavesMs: z.string().optional(),
 });
 const testId = '11111111-1111-4111-8111-111111111111';
 const receiving = z.object({

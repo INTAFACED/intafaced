@@ -58,6 +58,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
 import { useLeft } from '../columns/left.ts';
@@ -364,6 +365,7 @@ function GlassBody({
                     <Balance />
                   </Pane>
                 ) : null}
+                {reading ? null : <EndedIdeas Pane={Pane} Title={Title} />}
                 <Received />
                 <While />
                 {reading ? (
@@ -393,6 +395,7 @@ function GlassBody({
                 {!reading?.snapshot ? (
                   <>
                     {need.length || (!first.visible && (calm || calmBefore)) ? <Needs all={need} /> : null}
+                    {reading ? null : <EndedIdeas Pane={Pane} Title={Title} />}
                     <Received />
                     <While />
                   </>

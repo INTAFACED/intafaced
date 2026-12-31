@@ -46,7 +46,13 @@ fn named(setting: Option<&str>) -> Option<String> {
 /// The most moves the book keeps (`MAX_MOVES`); past it a move refuses `bank.partner_unavailable`.
 pub const MAX_MOVES: usize = 200_000;
 pub const STALE_AFTER_MS: i64 = 60_000;
+/// TEST values, all of them here. What may leave Spending in a day to people, shops and banks.
 pub const DAILY_SEND: &str = "1000";
+/// What may be set aside for bills in a day, counted by itself.
+pub const DAILY_BILLS: &str = "5000";
+/// What of it may go at once to somebody never paid before, all of them together in a day. The rest waits `NEW_PAYEE_WAIT_MS`.
+pub const NEW_PAYEE_FREE: &str = "1000";
+pub const NEW_PAYEE_WAIT_MS: i64 = 86_400_000;
 pub const SEND_FEE: &str = "0";
 pub const SEND_OUT_FEE: &str = "1";
 pub const MERCHANT: &str = "partner:test-merchant";
@@ -933,7 +939,7 @@ impl State {
             ));
         }
         self.known(&person)?;
-        self.within_today(&req.from, total, now)?;
+        self.within_today(&req.from, door::Way::Away, total, now)?;
         let fees = fees_account(&req.from.asset_id);
         let mut m = self.book.made(&req.key, &req.from, &to, req.amount, now);
         m.sent_to = Some(req.sent_to.clone());
@@ -1020,7 +1026,7 @@ impl State {
         Ok(SendLimits {
             asset_id: asset_id.to_owned(),
             daily_send: fixed(DAILY_SEND),
-            used_today: self.left_today(user_id, asset_id, now)?,
+            used_today: self.left_today(user_id, asset_id, door::Way::Away, now)?,
             send_fee: self
                 .board
                 .read(user_id, |s| s.fee == "known")
@@ -1059,7 +1065,7 @@ impl State {
         }
         if !booked && !self.down(&req.from.user_id) {
             self.known(&req.from.user_id)?;
-            self.within_today(&req.from, req.amount, now)?;
+            self.within_today(&req.from, door::Way::Away, req.amount, now)?;
         }
         if self.payments.len() >= MAX_MOVES {
             return Err(partner_down());

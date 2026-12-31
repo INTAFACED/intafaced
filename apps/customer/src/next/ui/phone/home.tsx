@@ -43,6 +43,7 @@ import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
 import {
@@ -433,6 +434,23 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     others = more.length > 0,
     /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
     quiet = !need.length && !first.visible && !reading && (trades.length > 0 || coins.length > 0 || expected);
+  const ended = reading ? null : <EndedIdeas key="ended" Pane={Pane} Title={Title} />,
+    /** An all-clear stands under the idea that ended, because it says that nothing else needs them. With a name of its own neither begins anew when they change places. */
+    asks = (
+      <Fragment key="asks">
+        {oneLineMode ? (
+          !phoneOneLine && !pushOffer.open && !room && others ? (
+            <Needs all={more} trades={trades.length > 0} />
+          ) : quiet && !phoneOneLine && !pushOffer.open && !room ? (
+            <Quiet trades={trades.length > 0} calm={calm} />
+          ) : null
+        ) : quiet && trades.length && !who?.next?.wallet ? (
+          <Quiet trades calm={calm} />
+        ) : need.length || (!first.visible && (calm || calmBefore)) ? (
+          <Needs all={need} trades={trades.length > 0} />
+        ) : null}
+      </Fragment>
+    );
   const mine = new Set([...coins.map((h) => h.asset), ...trades.map((p) => idOf(plug, p.market))]);
   const start =
     visits || (holdings && positions && !coins.length && !trades.length)
@@ -548,17 +566,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       ) : null}
       {!visits && !reading?.snapshot && !first.previewing ? (
         <>
-          {oneLineMode ? (
-            !phoneOneLine && !pushOffer.open && !room && others ? (
-              <Needs all={more} trades={trades.length > 0} />
-            ) : quiet && !phoneOneLine && !pushOffer.open && !room ? (
-              <Quiet trades={trades.length > 0} calm={calm} />
-            ) : null
-          ) : quiet && trades.length && !who?.next?.wallet ? (
-            <Quiet trades calm={calm} />
-          ) : need.length || (!first.visible && (calm || calmBefore)) ? (
-            <Needs all={need} trades={trades.length > 0} />
-          ) : null}
+          {need.length ? [asks, ended] : [ended, asks]}
           <Received />
         </>
       ) : null}
