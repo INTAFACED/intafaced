@@ -1,7 +1,14 @@
 const l = await open('laptop'); const p = l.page;
-await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(7000);
-await p.getByRole('button',{name:/^Test an idea/}).first().click().catch(e=>print('no card')); await p.waitForTimeout(6000);
-print(p.url().replace(/^https:\/\/[^/]+/,''));
-print((await p.locator('body').innerText()).slice(0,900));
+t.read = async (pg, text) => {
+  await pg.goto('https://app.local-test.invalid/lab'); await pg.waitForTimeout(3500);
+  const box = pg.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'});
+  await box.waitFor({timeout:40000}); await box.fill(text);
+  await pg.getByRole('button',{name:'Read it back to me'}).click();
+  await pg.waitForFunction(()=>/Is this what you|do not know|don’t know|don't know|not understood|cannot|can’t|Test it|Taken as|I read|read back|quoted/i.test(document.body.innerText) && !/Reading…/.test(document.body.innerText), null, {timeout:45000}).catch(()=>{});
+  await pg.waitForTimeout(3500);
+  const s = await pg.locator('main, body').first().innerText();
+  const a = s.indexOf('Test an idea'); return s.slice(a, a+900).split('Or begin with')[0].replace(/\n+/g,' | ');
+};
+print(await t.read(p, 'Buy SOL when the RSI is below 30 and everyone is long, stop 4%'));
+await l.snap('lab-refused');
 print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)));
-print(await p.locator('input:visible:not([inert] input), textarea:visible:not([inert] textarea)').evaluateAll(es => es.map(e => [e.tagName, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
