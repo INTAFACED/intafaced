@@ -308,33 +308,41 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     .ok();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 
-    let invoice_with_repeat =
-        |plan: &str, reference: &str, previous: &str, due_at: i64, repeat: Option<&str>| {
-            let mut draft = Json::obj([
-                ("id", Json::str(plan)),
-                ("payee", Json::str(&payee)),
-                ("minor", Json::str("1001")),
-                ("currency", Json::str("GBP")),
-                ("fee", Json::str("0")),
-                ("debit", Json::str("1252")),
-                ("cadence", Json::str("once")),
-                ("times", Json::str("1")),
-                ("source", Json::str("new")),
-                ("firstMs", Json::str(due_at.to_string())),
-                ("reference", Json::str(reference)),
-                ("previousInvoice", Json::str(previous)),
-            ]);
-            if let (Some(id), Json::Object(fields)) = (repeat, &mut draft) {
-                fields.push(("previousPayment".to_owned(), Json::str(id)));
-            }
-            call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &draft)
-        };
+    let invoice_with_repeat = |plan: &str,
+                               reference: &str,
+                               previous: &str,
+                               due_at: i64,
+                               repeat: Option<&str>,
+                               invoice_day: Option<&str>| {
+        let mut draft = Json::obj([
+            ("id", Json::str(plan)),
+            ("payee", Json::str(&payee)),
+            ("minor", Json::str("1001")),
+            ("currency", Json::str("GBP")),
+            ("fee", Json::str("0")),
+            ("debit", Json::str("1252")),
+            ("cadence", Json::str("once")),
+            ("times", Json::str("1")),
+            ("source", Json::str("new")),
+            ("firstMs", Json::str(due_at.to_string())),
+            ("reference", Json::str(reference)),
+            ("previousInvoice", Json::str(previous)),
+        ]);
+        if let (Some(day), Json::Object(fields)) = (invoice_day, &mut draft) {
+            fields.push(("invoiceDueDay".to_owned(), Json::str(day)));
+        }
+        if let (Some(id), Json::Object(fields)) = (repeat, &mut draft) {
+            fields.push(("previousPayment".to_owned(), Json::str(id)));
+        }
+        call(&k, HOLDER, CUSTOMER, "bankPay.schedule", &draft)
+    };
     let invoice = |plan: &str, reference: &str, previous: &str, due_at: i64| {
-        invoice_with_repeat(plan, reference, previous, due_at, None)
+        invoice_with_repeat(plan, reference, previous, due_at, None, None)
     };
     let first_invoice = uuid();
     let received = invoice(&first_invoice, "C-42", "first", now + 86400000).ok();
     assert_eq!(text(&received, "reference"), "C-42");
+    assert!(received.get("invoiceDueDay").is_none());
     assert_eq!(
         text(
             &invoice(&first_invoice, "C-42", "first", now + 86400000).ok(),
@@ -363,7 +371,8 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
                 "C-43",
                 &first_invoice,
                 now + 86400000,
-                Some(&first_invoice)
+                Some(&first_invoice),
+                None
             )
             .ok(),
             "reference"
@@ -376,7 +385,8 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             "C-44",
             &second_invoice,
             now + 86400001,
-            Some(&first_invoice)
+            Some(&first_invoice),
+            None
         )
         .code(),
         "bank.partner_move_conflict"
@@ -395,8 +405,15 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
 
     // One immediate invoice goes through the real service and the test bank's independent book.
     let plan = uuid();
-    let paid = || invoice(&plan, "C-44", &second_invoice, now).ok();
+    let reviewed =
+        |day: &str| invoice_with_repeat(&plan, "C-44", &second_invoice, now, None, Some(day));
+    assert_ne!(reviewed("2027-02-29").0, 200);
+    let paid = || reviewed("2028-02-29").ok();
     assert_eq!(text(&paid(), "stage"), "accepted");
+    assert_eq!(text(&paid(), "invoiceDueDay"), "2028-02-29");
+    assert_eq!(text(&paid(), "dueMs"), now.to_string());
+    assert_ne!(reviewed("2028-03-01").0, 200);
+    assert_ne!(invoice(&plan, "C-44", &second_invoice, now).0, 200);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
     for (advance, state) in [("31000", "arrived"), ("345600000", "returned")] {
         let clock=Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).prepare('UPDATE clock SET offset=offset+?').run(Number(process.argv[2]))").arg(&file).arg(advance).status().unwrap();
@@ -411,6 +428,7 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
         let receipt = paid();
         assert_eq!(text(&receipt, "stage"), state);
         assert_eq!(text(&receipt, "reference"), "C-44");
+        assert_eq!(text(&receipt, "invoiceDueDay"), "2028-02-29");
         let left = text(&receipt, "leftMs").parse::<i64>().unwrap();
         let arrived = text(&receipt, "arrivedMs").parse::<i64>().unwrap();
         assert_eq!(arrived - left, 20_000);

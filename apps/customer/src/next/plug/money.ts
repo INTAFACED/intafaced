@@ -628,6 +628,8 @@ export interface Money {
   /** The same ask gives the same live value, so call it as often as you draw. */
   activity(ask?: ActivityAsk): Live<Activity> & { older(): Promise<boolean> };
   statements: Live<readonly Statement[]>; // newest first
+  /** A hidden Money room can draw months already loaded by another view without asking for the statement file. */
+  preparedStatements?: Live<readonly Statement[]>;
   /** The same for whole calendar years, for a tax form. Its file has every closed trade of the year. */
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */

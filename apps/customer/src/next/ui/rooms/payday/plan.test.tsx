@@ -223,3 +223,38 @@ it('reviews only the missed occurrence and confirms the choice once', async () =
     el.remove();
   }
 });
+
+it('keeps a question that is about to be answered while the bank is asked again, and sends nothing until it answers', async () => {
+  const el = document.body.appendChild(document.createElement('div')),
+    root = createRoot(el);
+  const editPayday = vi.fn<NonNullable<Plug['editPayday']>>(async () => true);
+  const value: PaydayPlan = { weekly: true, rule: null, moves: [], bills: [rent] };
+  const draw = async (is: 'known' | 'old') =>
+    act(async () =>
+      root.render(
+        <HouseIs.Provider
+          value={partial<House>({
+            plug: partial<Plug>({ mode: 'practice', editPayday, payPlan: still({ is, value, at: Date.now() }) }),
+          })}
+        >
+          <PracticePlan />
+        </HouseIs.Provider>,
+      ),
+    );
+  const button = (words: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === words);
+  try {
+    await draw('known');
+    await act(async () => button('Cancel bill')!.click());
+    await draw('old');
+    expect(el.textContent).toContain('Cancel Rent, $50');
+    expect(button('Confirm')).toBeUndefined();
+    await act(async () => button('Checking…')!.click());
+    expect(editPayday).not.toHaveBeenCalled();
+    await draw('known');
+    await act(async () => button('Confirm')!.click());
+    expect(editPayday).toHaveBeenCalledTimes(1);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+  }
+});

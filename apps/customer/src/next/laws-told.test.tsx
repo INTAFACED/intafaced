@@ -7910,8 +7910,9 @@ beforeAll(async () => {
       }
       if (!turn.length) break;
       await act(async () => turn.forEach(({ one }) => one.click()));
-      // A page behind a press may still be on its way, and how long that takes is the machine's: nobody looks before it is there.
-      for (let i = 0; i < 5 && turn.some(({ box }) => box.textContent!.includes('Opening…')); i++)
+      // A page behind a press, or the answer to it, may still be on its way, and how long that takes is the machine's: nobody looks before it is there, or
+      // the next press would be taken for what this one did.
+      for (let i = 0; i < 5 && (i === 0 || turn.some(({ box }) => box.textContent!.includes('Opening…'))); i++)
         await act(async () => vi.dynamicImportSettled());
       for (const { name, box, said, id, was } of turn)
         // What does nothing here does nothing on the next page either.
