@@ -1,3 +1,12 @@
-await page.getByRole('button',{name:/USDC sent to your link/}).click(); await page.waitForTimeout(7000); await t.snap('c-act-link');
-const all = (await page.locator('body').innerText()).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…');
-return {around: all.slice(all.indexOf('USDC sent to your link'), all.indexOf('USDC sent to your link')+700)};
+await page.getByRole('tab',{name:'Home'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'To an address'}).click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'New address'}).click(); await page.waitForTimeout(800);
+await page.getByRole('textbox',{name:'To',exact:true}).fill(globalThis.other);
+await page.getByRole('textbox',{name:/Amount/}).last().fill('5'); await page.waitForTimeout(3500);
+const r=page.getByRole('button',{name:/^Review/});
+if(await r.count() && await r.isEnabled()){ await r.click(); await page.waitForTimeout(4000); }
+await t.snap('c-send-stopped');
+const a=await words('Everything you can do\nEvery part', 800);
+const h=page.getByRole('button',{name:/^Hold to send/});
+return {a, hold: await h.count() ? await h.isEnabled() : null};
