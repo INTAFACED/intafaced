@@ -667,7 +667,9 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (said.ok || page.user.read() !== run.visit || LOOKS_FIRST.includes(said.code ?? '') || !DENIES.test(said.words)) return;
       // What another device sent nobody can know here. They see it there, and the words speak of what happened here.
       const near = sent.filter((one) => one.press === press && one.page.device === page.device);
-      const orders = near.filter((one) => one.places !== null);
+      // "Nothing more was sent" speaks of what this page did since they went on with it. What had gone out before stands on its card, and they know of it.
+      const isNew = (one: Sent): boolean => !NO_MORE.test(said.words) || (one.page === page && one.at >= run.began);
+      const orders = near.filter((one) => one.places !== null && isNew(one));
       // A permission counts only for the press that gave it, and only the last thing which that one sent.
       const last = near.filter((one) => one.at >= run.began).at(-1);
       if (TO_LOOK.test(said.words) && !last) return;

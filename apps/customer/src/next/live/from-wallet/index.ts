@@ -1906,7 +1906,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
     const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });
-    return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
+    return o.result === 'refused' ? nothingMore(no(o.code, o.words)) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
   }
   const allow = (to: 'needed' | 'nothing') =>
     alone<{ ok: true } | Refused>(
