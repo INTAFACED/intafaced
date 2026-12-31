@@ -656,6 +656,28 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
     expect((await store.get(USER, second.protection.id))!.status).toBe('fired');
   });
 
+  // Catches: whoever got in taking off a stop that our engine watches, in a frozen account or while nobody can say whether it is frozen.
+  it('a stop that our engine watches can’t be taken off while the account is frozen, nor where nobody can say', async () => {
+    await flat();
+    await long('1');
+    await send(await p.prepareAgent(person, owner)).catch(() => undefined);
+    const stop = await p.create(person, base({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' }), REGION);
+    if (stop.restsOn !== 'engine') throw new Error('expected the engine');
+    const { id: one } = stop.protection;
+    freeze.frozenUsers.add(USER);
+    await expect(p.cancel(person, one)).rejects.toMatchObject({ code: 'trade.account_frozen_self', status: 423 });
+    freeze.frozenUsers.clear();
+    freeze.down = true;
+    await expect(p.cancel(person, one)).rejects.toMatchObject({ code: 'trade.freeze_unavailable', status: 503 });
+    expect((await store.get(USER, one))!.status).toBe('armed');
+    freeze.down = false;
+    expect(await p.cancel(person, one)).toMatchObject({ status: 'cancelled' });
+    // What is over is told as before, whoever asks.
+    freeze.down = true;
+    expect(await p.cancel(person, one)).toMatchObject({ status: 'cancelled' });
+    freeze.down = false;
+  });
+
   it('a stop still closes while the account is frozen, and in a region where trading has closed our engine sends nothing', async () => {
     await flat();
     await long('1');

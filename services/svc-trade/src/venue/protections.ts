@@ -74,7 +74,9 @@ export type ProtectionErrorCode =
   | 'trade.breakeven_history_short'
   | 'trade.breakeven_foreign_stop'
   | 'trade.trigger_move_not_offered'
-  | 'trade.trigger_not_resting';
+  | 'trade.trigger_not_resting'
+  | 'trade.account_frozen_self'
+  | 'trade.freeze_unavailable';
 
 export class ProtectionError extends Error {
   constructor(
@@ -1168,12 +1170,26 @@ export class VenueProtections implements AgentUse {
   async cancel(principal: Principal, id: string): Promise<ProtectionView> {
     const row = await this.deps.store.get(principal.userId, id);
     if (!row) throw new ProtectionError('trade.protection_unknown', 'no engine protection with that id on your account', 404);
+    if (row.status === 'armed') await this.assertMayGo(principal.userId);
     if (!(await this.deps.store.move(row.id, 'armed', 'cancelled', this.deps.now()))) {
       const now = await this.deps.store.get(principal.userId, id);
       if (now?.status === 'cancelled') return engineView(now, null);
       throw new ProtectionError('trade.protection_final', `that protection is already ${now?.status ?? 'gone'}`, 409);
     }
     return engineView((await this.deps.store.get(principal.userId, id))!, null);
+  }
+
+  /** In a frozen account no stop is taken off a trade, whoever asks, and without an answer about that it stays too. */
+  private async assertMayGo(userId: string): Promise<void> {
+    const frozen = this.deps.freeze ? await this.deps.freeze.frozen(userId).catch(() => null) : false;
+    if (frozen === false) return;
+    throw frozen
+      ? new ProtectionError('trade.account_frozen_self', 'your account is frozen, so this stop stays. You can still close the trade', 423)
+      : new ProtectionError(
+          'trade.freeze_unavailable',
+          'whether your account is frozen could not be read just now, so this stop stays. Try again in a minute',
+          503,
+        );
   }
 
   private priceOf(market: UserVenueMarket, source: ProtectionSource): Amount | null {
