@@ -241,6 +241,44 @@ it('what becomes final after a wallet was looked at still counts for whoever loo
   }
 });
 
+// Catches: a receipt that names a block which the network has left, because nobody looked whether it still stands.
+it('a payment that comes again in another block is told as it stands now', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  s.give(wallet, '10');
+  const [door, one] = [s.door('people-pay'), terms(s, '9')];
+  expect((await door.take({ userId: USER, wallet, takes: [one] })).ok).toBe(true);
+  const { watch } = s.running;
+  await s.pay(wallet, one);
+  const first = s.now;
+  await watch.look();
+  expect((await door.read({ userId: USER, wallet, key: one.key }))?.fact?.at).toBe(first);
+  await s.takeBack(1);
+  await s.network.blocks(3);
+  await s.pay(wallet, one);
+  const then = s.now;
+  expect(then).not.toBe(first);
+  await watch.look();
+  expect(await door.read({ userId: USER, wallet, key: one.key })).toMatchObject({ state: 'arrived', fact: { at: then, amount: '9' } });
+});
+
+// Catches: a no for good, though there is enough, because the node answered the balance and the number in the middle of a new block.
+it('a balance from after a payment beside its number from before it is no reason for a no', async () => {
+  const s = await world();
+  const wallet = s.wallet();
+  s.give(wallet, '10');
+  const door = s.door('people-pay');
+  expect((await door.take({ userId: USER, wallet, takes: [terms(s, '4')] })).ok).toBe(true);
+  const { network } = s.running.app;
+  const real = network.has;
+  let looks = 0;
+  network.has = async (...of) => (await real(...of)) - (looks++ === 0 ? toUnits('4') : 0n);
+  expect((await door.take({ userId: USER, wallet, takes: [terms(s, '6')] })).ok).toBe(true);
+  expect(looks).toBe(2);
+  // What really isn't there gets its no all the same.
+  expect(await door.take({ userId: USER, wallet, takes: [terms(s, '0.000001')] })).toEqual({ ok: false, code: 'money.not_enough' });
+});
+
 // Catches: money that stays laid aside after somebody switched their savings off, a run that is given up although it went, and one that hides that it did.
 it('a savings run that nobody had yet is given up at once, and if it went after all that is what stands there', async () => {
   const s = await world();
@@ -313,23 +351,6 @@ it('a node that is behind can’t say that there isn’t enough', async () => {
 });
 
 // Catches: a no that somebody acted on, and a yes to the same question that was on its way for longer.
-// Catches: a no for good, though there is enough, because the node answered the balance and the number in the middle of a new block.
-it('a balance from after a payment beside its number from before it is no reason for a no', async () => {
-  const s = await world();
-  const wallet = s.wallet();
-  s.give(wallet, '10');
-  const door = s.door('people-pay');
-  expect((await door.take({ userId: USER, wallet, takes: [terms(s, '4')] })).ok).toBe(true);
-  const { network } = s.running.app;
-  const real = network.has;
-  let looks = 0;
-  network.has = async (...of) => (await real(...of)) - (looks++ === 0 ? toUnits('4') : 0n);
-  expect((await door.take({ userId: USER, wallet, takes: [terms(s, '6')] })).ok).toBe(true);
-  expect(looks).toBe(2);
-  // What really isn't there gets its no all the same.
-  expect(await door.take({ userId: USER, wallet, takes: [terms(s, '0.000001')] })).toEqual({ ok: false, code: 'money.not_enough' });
-});
-
 it('the same question at two copies at once, with lines that are cut, has one answer for good', async () => {
   const s = await world({ copies: 2 });
   const { url } = sure(s.others[0]);
