@@ -650,7 +650,16 @@ const sayShares = ({ aims, parts }: KeptShares, coin: string): string =>
 function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePosition, f: Facts): Step[] {
   const coin = coinOf(f.market.symbol);
   const side = position.side === 'long' ? 'sell' : 'buy';
-  const [name, stay] = old.length > 1 ? ['targets', 'stay as they were'] : ['target', 'stays as it was'];
+  // The exchange takes only so many in one signed action. Whatever stops on the way, these still rest there, and the words say so: also when
+  // some of the new ones stand beside them by then.
+  const goes = batches(old, f).map((some): Step => {
+    const several = some.length > 1;
+    const where = `at ${andOf(some.map((one) => shown(one.trigger!.price)))}`;
+    return {
+      ...cancelStep(f, namesOf(some), `The old ${several ? 'targets' : 'target'} ${where} ${several ? 'are' : 'is'} cancelled.`, false),
+      without: `Your ${several ? 'targets' : 'target'} from before, ${where}, ${several ? 'stay' : 'stays'}.`,
+    };
+  });
   return [
     ...aims.map(({ at }, i): Step => ({
       do: 'exit',
@@ -661,14 +670,8 @@ function shareSteps({ aims, parts, old, of }: KeptShares, position: VenuePositio
       after: position.size,
       share: { at: i, of: aims, lot: f.market.lotSize },
       words: `Set a target on ${shown(parts[i]!)} of your ${shown(of)} ${coin} ${position.side} at a mark price of ${shown(at)}.`,
-      ...(i === 0 ? { without: `Your ${name} ${stay}.` } : {}),
     })),
-    cancelStep(
-      f,
-      namesOf(old),
-      `The old ${name} at ${andOf(old.map((one) => shown(one.trigger!.price)))} ${old.length > 1 ? 'are' : 'is'} cancelled.`,
-      false,
-    ),
+    ...goes,
   ];
 }
 /** `after`: only once less than this is open. */
@@ -725,7 +728,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
 }
 
 /** What the exchange takes in one signed action. */
-export function batches(ids: readonly string[], { status }: Pick<Facts, 'status'>): readonly (readonly string[])[] {
+export function batches<T>(ids: readonly T[], { status }: Pick<Facts, 'status'>): readonly (readonly T[])[] {
   const most = Math.max(1, status.cancelsPerAction ?? ids.length);
   return ids.length === 0 ? [] : [ids.slice(0, most), ...batches(ids.slice(most), { status })];
 }

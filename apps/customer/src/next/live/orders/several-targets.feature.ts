@@ -6,11 +6,11 @@ export default {
   for: 'Take the profit of one trade in parts: each target closes its own share at its own price, and the stop guards what is left.',
   never: [
     'Together they never close more than the trade.',
-    'The exchange holds each as its own order (severalTargets). Refused in words where it takes one.',
+    'The exchange holds each as its own order. Refused where it takes one.',
     'Moving one never touches the others.',
-    'When a part of the trade closes at the market, each goes on closing the same share of what is left, and the review says so.',
+    'After a market close of a part, each closes the same share of the rest.',
   ],
-  note: 'Shares are of the size known then, in whole steps. The last takes what rounding leaves, only where they close all.',
+  note: 'Shares are in whole steps. The last takes what rounding leaves.',
   reads: ['position', 'price', 'permission'],
   changes: ['protection', 'order'],
   code: [

@@ -279,6 +279,7 @@ export function together(
       waitingExits: plans.flatMap((one) => one.preview.waitingExits ?? []),
       removes: partial ? [] : [...new Set(plans.flatMap((one) => one.preview.removes ?? []))],
       // Clear single-market fields inherited from `first.preview` so one leg's exits never stand for all of them.
+      targets: undefined,
       restIfStop: undefined,
       restIfTarget: undefined,
       carriedByRest: undefined,

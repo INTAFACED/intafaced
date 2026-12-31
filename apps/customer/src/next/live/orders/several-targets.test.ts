@@ -272,11 +272,52 @@ describe('closing a part of a trade with several targets', () => {
     x.faults.set(BTC, fault);
     const answer = await press(tab, half);
     expect(answer).toMatchObject({ result: 'refused' });
-    expect(JSON.stringify(answer)).toContain('Your targets stay as they were.');
+    expect(JSON.stringify(answer)).toContain('Your targets from before, at 55,000 and 60,000, stay.');
     expect(targets()).toEqual([
       ['55000', '0.2'],
       ['60000', '0.2'],
     ]);
+  });
+
+  // Catches: new targets beside the old ones with not a word about it. Together they would close more than the person chose.
+  it('says that the old ones stay when a later new one is refused, or when none of them can be cancelled', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy());
+    x.faults.get = () => (targets().length > 2 ? 'stops' : undefined);
+    const second = await press(tab, half);
+    expect(JSON.stringify(second)).toContain('No stop today. Your targets from before, at 55,000 and 60,000, stay.');
+    expect(targets()).toEqual([
+      ['55000', '0.2'],
+      ['60000', '0.2'],
+      ['55000', '0.1'],
+    ]);
+    const other = world();
+    await press(other.tab, buy());
+    other.x.faults.set(BTC, 'cancels');
+    expect(JSON.stringify(await press(other.tab, half))).toContain('Your targets from before, at 55,000 and 60,000, stay.');
+    expect(other.targets()).toHaveLength(4);
+  });
+
+  it('cancels the old ones in as many actions as the exchange asks for', async () => {
+    const { x, tab, targets } = world();
+    x.state.cancelsPerAction = 1;
+    await press(tab, buy());
+    await press(tab, half);
+    expect(targets()).toEqual([
+      ['55000', '0.1'],
+      ['60000', '0.1'],
+    ]);
+  });
+
+  // Catches: the first market's targets, listed as if they stood for every trade in the review.
+  it('says it for each market when several trades are halved at once', async () => {
+    const { tab } = world();
+    await press(tab, buy());
+    await press(tab, buy({ market: 'ETH-PERP', stop: 'none', target: 'none', targets: undefined }));
+    const made = await reviewed(tab, { do: 'close all', share: '0.5' });
+    expect(made.words).toContain('Your targets keep their shares: 0.1 BTC at 55,000 and 0.1 BTC at 60,000.');
+    expect(made.preview.targets).toBeUndefined();
+    expect(made.preview.closes).toHaveLength(2);
   });
 
   it('touches neither one target for all of it nor any when all of it closes', async () => {
