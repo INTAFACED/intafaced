@@ -1,0 +1,7 @@
+await t.go('/lab').catch(async()=>{ await page.goto('https://app.local-test.invalid/lab'); }); await page.waitForTimeout(1500);
+const say = page.getByRole('textbox').filter({visible:true}).last(); await say.waitFor({timeout:12000});
+await say.fill('Buy BTC on the 1 minute chart when the 14 RSI is above 1, sell when it falls below 1, take profit at 0.1%, stop at 0.1%, each trade $500, start with $1000');
+await page.getByRole('button',{name:'Read it back to me'}).click({timeout:8000});
+await page.getByRole('button',{name:'Yes, test this'}).click({timeout:15000});
+await page.getByRole('button',{name:/Let it trade/}).first().waitFor({timeout:70000}).catch(()=>print('no offer yet'));
+print((await page.locator('main.lab').innerText()).replace(/\n+/g,' | ').slice(0,500));
