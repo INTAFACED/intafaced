@@ -360,3 +360,105 @@ fn monthly_is_opt_in_and_the_calendar_keeps_its_local_time_across_clock_changes(
         assert_eq!(due, at(utc));
     }
 }
+
+#[test]
+fn a_locked_calendar_cannot_be_skipped_or_stopped() {
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "200");
+    let id = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&id, &payee, "4900"),
+    )
+    .ok();
+    let lock = MemoryIdentity::default();
+    lock.set_lock(
+        HOLDER,
+        LockState {
+            locked: true,
+            ..LockState::default()
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        lock: Box::new(lock),
+        recipients: Box::<MemoryIdentity>::default(),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    let before = orders(&k);
+    for request in [
+        Json::obj([("monthlyPlan", Json::str(&id)), ("skip", Json::str(&id))]),
+        Json::obj([("id", Json::str(&id))]),
+    ] {
+        assert_ne!(
+            call(&k, HOLDER, CUSTOMER, "bankPay.cancel", &request).0,
+            200
+        );
+        assert_eq!(orders(&k), before);
+    }
+}
+
+#[test]
+fn stopping_rent_preserves_the_month_already_sent() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    k.money().fund(HOLDER, None, "USDC", "200");
+    let id = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&id, &payee, "4900"),
+    )
+    .ok();
+    run(&k, "2027-01-30T23:10:00Z");
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='review' WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap();
+    drop(bank);
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.cancel",
+        &Json::obj([("id", Json::str(&id))]),
+    )
+    .ok();
+    let rows = orders(&k);
+    assert_eq!(text(&rows[1], "stage"), "review");
+    assert_eq!(text(&rows[0], "stage"), "cancelled");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "151");
+}
+
+#[test]
+fn arrival_receipts_are_local_while_the_calendar_is_offline() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    let details = call(&k, HOLDER, CUSTOMER, "bankPay.receive", &Json::Null).ok();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&uuid(), &payee, "4900"),
+    )
+    .ok();
+    drop(bank);
+    let home = call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("receiving"), Some(&details));
+}
