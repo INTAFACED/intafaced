@@ -1,12 +1,21 @@
-const T0=Date.now(); const el=()=>((Date.now()-T0)/1000).toFixed(1)+'s'; const book=async()=>kit.bookLine(await kit.venueBook(user));
-const step=async(n,f)=>{const a=Date.now();try{const r=await f();print(el(),'OK ',n,Date.now()-a+'ms',String(r??'').replace(/\s*\n\s*/g,' | ').slice(0,260));}catch(e){print(el(),'BAD',n,String(e).replace(/\s*\n\s*/g,' | ').slice(0,420));}};
-const D=t; const hit=async(re,ms=6000)=>{const a=Date.now();for(;;){const r=await D.page.evaluate((s)=>{const b=[...document.querySelectorAll('button')].find(x=>x.offsetParent&&!x.disabled&&new RegExp(s).test((x.textContent||'').trim()));b?.click();return b?.textContent??null;},re);if(r)return r;if(Date.now()-a>ms)throw Error('no button '+re);await D.page.waitForTimeout(150);}};
-await step('alert by sentence',()=>t.ask('alert me when eth rsi below 30'));
-await step('BTC long',()=>t.long('BTC',2000)); await step('ETH long',()=>t.long('ETH',1000)); await step('SOL short',()=>t.short('SOL',800)); print(await book());
-await step('half BTC',()=>t.close('BTC',{half:true})); print(await book());
-await t.go('/trade/futures'); await D.page.waitForTimeout(1500); await D.snap('desk-three');
-await step('am I safe',()=>t.ask('Am I safe?'));
-await t.go('/trade/futures'); await D.page.waitForTimeout(1000);
-await step('Close all: open',()=>hit('^Close all$')); await D.page.waitForTimeout(1500); await D.snap('close-all');
-print(el(), await D.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].map(x=>x.innerText.replace(/\s*\n\s*/g,' | ').slice(0,700)).join(' || ')));
-await step('Close all: confirm',()=>hit('^(Confirm|Close all .*|Close \\d)')); await D.page.waitForTimeout(3500); print(await book()); await D.snap('closed-all');
+const p = await open('phone');
+await p.go('/money/activity');
+const box = p.page.locator('.real-ask input');
+await box.waitFor({ state: 'visible', timeout: 15000 });
+await box.scrollIntoViewIfNeeded();
+const tell = async (width) => {
+  await p.page.setViewportSize({ width, height: 844 });
+  await box.scrollIntoViewIfNeeded();
+  return box.evaluate((e) => {
+    const s = getComputedStyle(e);
+    const c = document.createElement('canvas').getContext('2d');
+    c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+    const gives = e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);
+    const was = [e.value, e.scrollWidth, e.clientWidth];
+    return JSON.stringify({ at: innerWidth, hint: e.placeholder, name: e.getAttribute('aria-label'), needs: Math.ceil(c.measureText(e.placeholder).width), gives, scroll: was });
+  });
+};
+print(await tell(390));
+print(await p.snap('real-390'));
+print(await tell(360));
+print(await tell(320));
