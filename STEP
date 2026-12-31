@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', {name:'Close'}).first().click(); await page.waitForTimeout(500);
 await page.getByRole('button', {name:/Somebody new/}).first().click(); await page.waitForTimeout(2500);
 await t.snap('somebody');
 return await kit.pressable(page);
