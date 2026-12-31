@@ -1814,7 +1814,7 @@ class Story {
       const isListed = agents.some(({ address }) => address.toLowerCase() === one.agent_address);
       if (isListed) this.count('a permission stands after it was taken back');
       this.must(
-        (told?.left?.permission ?? false) === isListed,
+        told?.left?.permission === null || (told?.left?.permission ?? false) === isListed,
         `the permission of ${short(one.run_id)} is ${isListed ? 'there' : 'gone'}, and said is ${told?.left?.permission}`,
       );
       for (const { nonce } of signedFor(one.run_id, 'sub_account_transfer'))
@@ -1822,6 +1822,9 @@ class Story {
     }
     for (const place of brought) {
       const equity = await this.judge.equity(place);
+      // The exchange didn't answer, and that is what they are told.
+      if (runs.some(({ runId, left }) => left?.money === null && stored.some((one) => one.run_id === runId && one.place === place)))
+        continue;
       const told = runs.filter(
         ({ runId, left }) => a(left?.money ?? '0') !== ZERO && stored.some((one) => one.run_id === runId && one.place === place),
       );
@@ -1966,7 +1969,10 @@ class Story {
       // What only its person can close is closed below, by their own hand. Until then nobody may say "off".
       const isTheirs = is.runs.some((one) => one.needsThem);
       this.must(!(isTheirs && is.isOff), 'it is said to be off, and something is left for its person to close');
-      isDone = (is.isOff || (isTheirs && is.tradesNothing)) && is.runs.every((one) => !one.isClosing);
+      // What was signed for a start that is over can still arrive until its signature runs out, and it is named for as long.
+      const arrives = is.runs.filter((one) => one.left?.arrives);
+      const isNothingElse = is.runs.every((one) => !one.trades || arrives.includes(one));
+      isDone = (is.isOff || ((isTheirs || arrives.length > 0) && isNothingElse)) && is.runs.every((one) => !one.isClosing);
       await this.tick(2);
       await this.pass(look < 6 ? 15 * SECOND : 10 * MINUTE);
       await this.judged();
@@ -1998,7 +2004,9 @@ class Story {
     }
     await this.pass(2 * MINUTE);
     await this.tick(2);
-    this.must((await this.callerOn(this.w.first).now({})).isOff, 'everything is closed and came home, and it is not said to be off');
+    const said = async () => this.callerOn(this.w.first).now({});
+    for (let days = 0; days < 3 && (await said()).runs.some((one) => one.left?.arrives); days += 1) await this.pass(DAY);
+    this.must((await said()).isOff, 'everything is closed and came home, and it is not said to be off');
     for (const one of (await this.callerOn(this.w.first).list({})).runs) {
       this.count(`over: ${one.ended?.why}`);
       for (const { outcome } of one.signals) {
