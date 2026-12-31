@@ -528,7 +528,9 @@ function MoveForm({ t, set, go }: Forms): JSX.Element {
         <small>
           {side === 'from'
             ? most
-              ? `${gets(most)}${frozen ? ', frozen' : ' can go'}`
+              ? frozen
+                ? `${gets(most)}, frozen`
+                : `${gets(most)} can go`
               : ''
             : p
               ? p.read === 'unknown'
