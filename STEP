@@ -1,3 +1,5 @@
-await page.goto('/money');await page.waitForTimeout(5000);await page.getByRole('button',{name:/Your account/}).first().click();await page.waitForTimeout(2500);
-const b=page.getByRole('button',{name:/Freeze/});print(await b.count(),await b.allInnerTexts());await b.first().click();await page.waitForTimeout(4000);
-const s=await txt(page);const i=s.search(/you borrowed|loan/i);print('FREEZE',i<0?s.slice(-1200):s.slice(Math.max(0,i-600),i+400));print(await t.snap('freeze'));await page.keyboard.press('Escape');
+await page.goto('/my/borrow');await page.waitForTimeout(6000);const w=await txt(page,B);print('BEFORE',w.slice(0,330));const at=Number(w.match(/below \$([\d,]+)/)[1].replace(/,/g,''));
+await kit.price('BTC',at+30);await page.waitForTimeout(6000);print('JUST ABOVE',(await txt(page,B)).slice(0,330));
+await kit.price('BTC',at-10);await page.waitForTimeout(8000);print('BELOW',at,(await txt(page,B)).slice(0,600));print(await t.snap('sold'));
+await page.goto('/money');await page.waitForTimeout(7000);const m=await txt(page);print('MONEY',m.slice(0,900));print(m.slice(m.indexOf('What moved lately'),m.indexOf('What moved lately')+500));print(await t.snap('money-sold'));
+print('BOOK',JSON.stringify(await kit.venueMoney(t.user??'').catch(e=>String(e).slice(0,100))).slice(0,500));
