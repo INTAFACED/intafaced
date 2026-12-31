@@ -1,3 +1,3 @@
 try{
-print(await Promise.all([t.steady(t),t.steady(t.mobile)]));await Promise.all([t.snap('first-day'),t.mobile.snap('first-day')]);page.off('response',t.observe);
+if(t.failedRead)throw Error('Check prior step');t.failedRead=true;const h=await t.holdBack('days/2027-01-01',{fail:503});try{await page.reload();const box=page.locator('.cash-day:visible').first();await box.waitFor({timeout:20000});if(!await box.evaluate(el=>el.open))await box.locator('summary').click();await box.filter({hasText:/history is unavailable/}).waitFor({timeout:24000}).catch(()=>{});print('source absent',await t.words(t));await t.snap('history-away')}finally{await h.letGo()}print('recovered',await t.steady(t))
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
