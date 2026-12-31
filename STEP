@@ -1,30 +1,6 @@
-const ph = await home('phone'); const pg = ph.page;
-const say = async (s, name) => {
-  await pg.goto(page.url().split('/').slice(0,3).join('/') + '/lab');
-  const box = pg.getByRole('textbox', { name: /Your idea/ });
-  await box.waitFor({ timeout: 20000 });
-  await box.fill(s);
-  await pg.getByRole('button', { name: 'Read it back to me' }).first().click();
-  await pg.waitForTimeout(3000);
-  if (name) await ph.snap(name);
-  const body = await pg.locator('body').innerText();
-  const i = body.indexOf('Test an idea'), j = body.indexOf('Or begin with');
-  const wide = await pg.evaluate(() => document.documentElement.scrollWidth);
-  return { s, wide, out: body.slice(i + 12, j > i ? j : i + 1500).replace(/\n+/g, ' | ').split(' | With what')[0].slice(0, 420) };
-};
-const out = [];
-for (const [s,n] of [
- ['buy btc on the first green candle after it falls 5% in a day, stop 2%','ph-first'],
- ['buy btc when rsi was below 30 and now the candle is green, stop 2%','ph-rsi'],
- ['buy bnb if monday closes red, sell wednesday morning, stop 4%','ph-monday'],
- ['buy bnb on tuesday if monday was red, stop 4%','ph-tuesday'],
- ['buy avax at support 40, stop at 38, target 45','ph-support'],
- ['buy sol on a move past $60 stop 45','ph-amb'],
- ['buy bnb if price dips under the low of the previous 4h candle, tp 2, sl 1','ph-4h'],
- ['buy ada after it lost a fifth of its value in a month, stop 20%','ph-fifth'],
- ["buy doge when it's cheaper than 0.2 and sell once it's 0.25, stop 15%",'ph-cheap'],
- ['buy sol when price was above the 50 ema yesterday and is below it today, stop 5%','ph-ema'],
- ['buy btc when it is down for the day, stop 3%','ph-day'],
- ['buy sol when it is above 20, stop 15, take 30','ph-take'],
-]) out.push(await say(s, n));
-return out;
+await page.goto(page.url().split('/').slice(0,3).join('/') + '/home');
+await page.getByRole('button', { name: /^Order from your own wallet/ }).click({ timeout: 20000 });
+await page.waitForTimeout(3000);
+await t.snap('wallet-order');
+const body = await page.locator('body').innerText();
+return { url: page.url(), text: body.replace(/\n+/g,' | ').slice(0, 1500), press: (await kit.pressable(page)).slice(0,1500) };
