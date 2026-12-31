@@ -1,0 +1,14 @@
+await t.go('/my/get-paid'); await kit.wait(2500);
+const o = new URL(page.url()).origin; globalThis.o = o;
+const box = page.getByLabel('What you sell, and for how much'); await box.click(); await box.fill('One hour $6000'); await kit.wait(500);
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
+globalThis.dear = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname;
+await t.go('/my/get-paid'); await kit.wait(1500);
+await page.getByLabel('What you sell, and for how much').fill('Morning calls $8 a month'); await kit.wait(500);
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); await kit.wait(1500);
+globalThis.month = new URL(await page.getByRole('link', { name: 'See what they see' }).getAttribute('href'), o).pathname;
+print(globalThis.dear, globalThis.month);
+const b = await kit.another(); globalThis.b = b; const p = b.page; globalThis.p = p;
+const code = globalThis.month.split('/').pop();
+await p.goto(o + '/my/get-paid/buy-' + code); await kit.wait(6000);
+await b.snap('op-buy'); print((await p.locator('body').innerText()).slice(0, 1200));
