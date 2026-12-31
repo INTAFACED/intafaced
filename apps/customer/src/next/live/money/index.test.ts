@@ -3970,7 +3970,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
       failure: { message: 'This wallet is not connected to your account. Connect it first.', code: UNCONNECTED },
       at: 0,
     };
-    for (const key of [...w.answers.keys()]) if (key.includes('0xann')) w.answers.set(key, refused);
+    for (const key of w.answers.keys()) if (key.includes('0xann')) w.answers.set(key, refused);
     for (const key of ['f:0xann:origins', 'funding:0xann']) w.answers.set(key, refused);
     const up = { venue: { id: 'v', displayName: 'Hyperliquid', practice: true }, chainId: 84532, deposit: null };
     w.venueStatus.set({ up, closed: null });
