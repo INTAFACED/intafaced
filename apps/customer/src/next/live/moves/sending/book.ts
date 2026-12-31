@@ -70,6 +70,8 @@ const entrySchema = z.object({
   tx: z.string().nullable(),
   /** What the wallet was asked for under that number, to the letter: only by this can anybody say what became of it. */
   call: z.object({ chainId: z.number(), to: z.string(), value: z.string(), data: z.string() }).nullable().default(null),
+  /** Dollars of the wallet we made, which our service hands in: the id that People pay knows it by. Then it has no number of the wallet, and no fee. */
+  by: z.string().nullable().default(null),
   /** Why it is over, or what the last try said. */
   why: z.string().nullable(),
   /** It left and came back, which is another thing than never having left. */

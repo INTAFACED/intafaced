@@ -661,6 +661,12 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),
     paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
+    /** One where our service hands in dollars out of the wallet. */
+    byUsTab: (by: Omit<NonNullable<SendingDeps['byUs']>, 'takes'>) => {
+      const all = deps();
+      const takes = (_: string, { token }: { token: string | null }) => token === DOLLAR;
+      return createSending({ ...all, byUs: { ...by, takes: async (...one) => takes(...one) }, glance: { ...all.glance, byUs: takes } });
+    },
     /** The newest move as a screen shows it. */
     row() {
       const one = kept()[0]!;

@@ -190,6 +190,7 @@ const NEEDED_MS = 15 * 60_000,
 const move = (id: string, more: Partial<Entry>): Entry => ({
   id,
   call: null,
+  by: null,
   kind: 'deposit',
   to: null,
   into: null,
