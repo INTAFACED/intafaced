@@ -26,6 +26,7 @@ import { DOING } from './lines.ts';
 import { besideTheirs } from './looked-at.ts';
 import { label, type Shelf } from './markets.ts';
 import { BEGUN, NEAR, fits, plain, typedOf } from './match.ts';
+import { myNotes } from './my-notes.ts';
 import { myResults } from './my-results.ts';
 import { trailLine, watchLine } from './newer-lines.ts';
 import { realMoney } from './plain-questions.ts';
@@ -884,6 +885,7 @@ export function answer(s: Seen, names: Shelf, text: string): Row | null {
       : (realMoney(s, t) ??
         mine(s, t) ??
         myResults(s, names, t) ??
+        myNotes(s, names, t) ??
         shareOf(s, t) ??
         slip(s, names, t) ??
         howBig(s, names, t) ??

@@ -63,7 +63,7 @@ import { everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { placeDollars, protectedWhere } from './money/place-dollars';
-import { askWallet, depositRoute, intoSpending, takenName } from './money/reads';
+import { askWallet, depositRoute, intoSpending, takenName, wallet as walletOn } from './money/reads';
 import { pastComes, standsAnew } from './money/settled';
 import * as called from './money/named';
 import * as then from './money/then';
@@ -946,6 +946,8 @@ const spend = later(() =>
     createSpend({
       mine: safeMoneyUser,
       pay: pay.now,
+      signs: pay.here,
+      networks: walletOn,
       plan: payPlan,
       have: money.have,
       ways: liveMoney.ways,
