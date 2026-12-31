@@ -64,6 +64,8 @@ test('bank keeps its own reference, name match, clock, statement and return afte
     assert.equal(quoted.currency, profile.currency);
     terms.push({ ...quoted, op: 'submit', ref: 'rent-' + result.token });
   }
+  const cancelled = { ...terms[0], ref: 'cancel-before-submit' };
+  assert.equal((await ask({ op: 'cancel', ref: cancelled.ref })).state, 'cancelled');
   terms[1].reference = 'GB-105';
   assert.equal((await ask(terms[1])).reference, 'GB-105');
   assert.equal((await ask({ ...terms[1], reference: 'GB-106' })).state, 'conflict');
@@ -75,6 +77,8 @@ test('bank keeps its own reference, name match, clock, statement and return afte
   child.kill();
   await once(child, 'exit');
   await start();
+  assert.equal((await ask(cancelled)).state, 'cancelled');
+  assert.equal((await ask({ op: 'cancel', ref: returned.ref })).state, 'accepted');
   assert.equal((await ask({ op: 'lookup', ref: returned.ref })).state, 'accepted');
   assert.equal((await ask({ ...terms[0], ref: returned.ref })).state, 'conflict');
   for (const term of terms) assert.equal((await ask(term)).state, 'accepted');
