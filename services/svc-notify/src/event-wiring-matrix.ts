@@ -105,7 +105,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   {
     event: 'billToNewPayee',
     durable: 'notify-bill-new-payee',
-    subject: 'intafaced.bank.bill.new_payee',
+    subject: 'intafaced.bank.new_payee_bill.created',
     effect: 'Inbox row bank.bill.new_payee for the owner of a larger bill to somebody they never paid before, at once when it is set up',
   },
   {
