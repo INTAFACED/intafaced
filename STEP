@@ -1,0 +1,5 @@
+await t.go('/money');
+await page.waitForTimeout(6000);
+await t.snap('gh-money-laptop');
+console.log((await page.locator('body').innerText()).slice(0, 3500));
+console.log('PRESSABLE', JSON.stringify(await kit.pressable(page)).slice(0, 2500));
