@@ -178,10 +178,13 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             panic!("no rows")
         };
         assert_eq!(rows.len(), 1);
-        ["id", "kind", "cents", "gone", "stage"].map(|key| text(&rows[0], key))
+        ["id", "kind", "cents", "gone", "waits", "stage"].map(|key| text(&rows[0], key))
     };
     let line = format!("bill:{id}");
-    assert_eq!(listed(), [line.as_str(), "bank", "1252", "1252", "on_way"]);
+    assert_eq!(
+        listed(),
+        [line.as_str(), "bank", "1252", "1252", "0", "on_way"]
+    );
     let advance=Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec('UPDATE clock SET offset=345600000')").arg(&file).status().unwrap();
     assert!(advance.success());
     for _ in 0..2 {
@@ -194,13 +197,19 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             "returned"
         );
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
-        assert_eq!(listed(), [line.as_str(), "bank", "1252", "0", "returned"]);
+        assert_eq!(
+            listed(),
+            [line.as_str(), "bank", "1252", "0", "0", "returned"]
+        );
     }
     // One that the bank stops never leaves the list either.
     k.db.client()
         .execute("UPDATE bank.bank_orders SET stage='stopped'", &[])
         .unwrap();
-    assert_eq!(listed(), [line.as_str(), "bank", "1252", "0", "released"]);
+    assert_eq!(
+        listed(),
+        [line.as_str(), "bank", "1252", "0", "0", "released"]
+    );
     let plan = uuid();
     let rent = submit(&plan, now + 86400000, "1252", "monthly", "3").ok();
     assert_eq!(text(&rent, "stage"), "reserved");

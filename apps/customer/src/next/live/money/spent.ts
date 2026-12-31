@@ -1,7 +1,7 @@
 /** What somebody paid from Spending by card, as a bill or by bank, and what came in there by bank: one payment, one line, however far it is. */
 import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures';
 import { coinName } from '@intafaced/contracts/coin-name';
-import { dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
+import { add, dec, str, sub, ZERO, type Scaled } from '../../../data/decimal';
 import type { Move, MoveStep } from '../../plug/money';
 import { perObject } from '../store';
 import type { Leg, Moved } from './moved';
@@ -25,6 +25,8 @@ interface Told {
   /** What it is about, and what of it came back, both as they are read. */
   readonly sum: string;
   readonly back: string;
+  /** What left Spending or waits there to leave. */
+  readonly taken: Scaled;
 }
 const toldOf = perObject((row: SpendingRow): Told => {
   const asset = coinName(row.asset);
@@ -34,7 +36,8 @@ const toldOf = perObject((row: SpendingRow): Told => {
     who: row.name ?? (row.kind === 'card' ? 'a shop' : 'somebody'),
     asset,
     sum: said(row.cents),
-    back: said(String(BigInt(row.cents) - BigInt(row.gone))),
+    back: said(String(BigInt(row.cents) - BigInt(row.gone) - BigInt(row.waits))),
+    taken: add(inUnits(row.gone), inUnits(row.waits)),
   };
 });
 
@@ -67,7 +70,7 @@ function moreOf({ row, back }: Told): string {
   return [HOW[row.kind], row.reference && `reference ${row.reference}`, also[row.stage]].filter(Boolean).join(', ');
 }
 
-/** Its amount is what isn't in Spending because of it, so that the lines and the balance say the same. */
+/** Its amount is what the payment takes. A leg has only what left already: what is held or set aside still stands in Spending's balance. */
 export const spentOf = perObject((row: SpendingRow): Moved => {
   const told = toldOf(row);
   const left = sub(ZERO, inUnits(row.gone));
@@ -88,7 +91,7 @@ export const spentOf = perObject((row: SpendingRow): Moved => {
     more: moreOf(told),
     market: null,
     asset: told.asset,
-    amount: legs.length === 0 ? null : str(left),
+    amount: told.taken === ZERO ? null : str(sub(ZERO, told.taken)),
     where: 'spending',
     legs,
     fee: null,
@@ -106,7 +109,7 @@ const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
 /** The same as the screens tell one move. No network and no address is in it. */
 export function spentMove(one: Moved, row: SpendingRow): Move {
   const told = toldOf(row);
-  const { who, back } = told;
+  const { who, back, taken } = told;
   const isIn = row.kind === 'arrival';
   const began = done(isIn ? 'Seen by the bank' : row.kind === 'card' ? 'Approved' : 'Set aside in Spending', one.at);
   const by: Record<Stage, readonly [Move['state'], Move['now']['where'], string, readonly MoveStep[]]> = {
@@ -126,7 +129,7 @@ export function spentMove(one: Moved, row: SpendingRow): Move {
       : ['asking', 'not known', 'The bank is looking into it', [began, next('The bank answers')]],
   };
   const [state, where, words, steps] = by[row.stage];
-  const amount = str(inUnits(row.stage === 'partly_returned' ? row.gone : row.cents));
+  const amount = str(row.stage === 'partly_returned' ? taken : inUnits(row.cents));
   return {
     id: one.id,
     kind: isIn ? 'receive' : 'send',

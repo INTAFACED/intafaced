@@ -2240,9 +2240,19 @@ describe('whose money it is', () => {
     history('0xann');
     const heldAt = { label: 'Partner', asOf: new Date().toISOString() };
     const minutes = (ago: number) => String(Date.now() - ago * 60_000);
-    const paid = { asset: 'USDC', reference: null };
+    const paid = { asset: 'USDC', waits: '0', reference: null };
     const rows = [
-      { ...paid, id: 'card:1:a', kind: 'card', atMs: minutes(1), name: 'Corner Café', cents: '450', gone: '450', stage: 'held' },
+      {
+        ...paid,
+        id: 'card:1:a',
+        kind: 'card',
+        atMs: minutes(1),
+        name: 'Corner Café',
+        cents: '450',
+        gone: '0',
+        waits: '450',
+        stage: 'held',
+      },
       {
         ...paid,
         id: 'bill:7',

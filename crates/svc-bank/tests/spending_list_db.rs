@@ -19,9 +19,9 @@ fn rows(k: &Kit, user: &str) -> Vec<Json> {
         other => panic!("no rows: {other:?}"),
     }
 }
-/// Its kind, name, cents, what of it isn't in Spending, and how far it is.
-fn line(row: &Json) -> [String; 5] {
-    ["kind", "name", "cents", "gone", "stage"].map(|key| text(row, key))
+/// Its kind, name, cents, what of it left, what waits in Spending for it, and how far it is.
+fn line(row: &Json) -> [String; 6] {
+    ["kind", "name", "cents", "gone", "waits", "stage"].map(|key| text(row, key))
 }
 struct Notice<'a> {
     purchase: &'a str,
@@ -64,23 +64,23 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
     ask("a", [450, 0, 0], "ask", 450, 0);
     assert_eq!(
         rows(&k, HOLDER).iter().map(line).collect::<Vec<_>>(),
-        [["card", "Corner Café", "450", "450", "held"]]
+        [["card", "Corner Café", "450", "0", "450", "held"]]
     );
     let id = text(&rows(&k, HOLDER)[0], "id");
     ask("a", [0, 450, 0], "cleared", 0, 450);
     assert_eq!(
         line(&rows(&k, HOLDER)[0]),
-        ["card", "Corner Café", "450", "450", "paid"]
+        ["card", "Corner Café", "450", "450", "0", "paid"]
     );
     ask("a", [0, 450, 150], "refund", 0, 0);
     assert_eq!(
         line(&rows(&k, HOLDER)[0]),
-        ["card", "Corner Café", "450", "300", "partly_returned"]
+        ["card", "Corner Café", "450", "300", "0", "partly_returned"]
     );
     ask("a", [0, 450, 450], "refund", 0, 0);
     assert_eq!(
         line(&rows(&k, HOLDER)[0]),
-        ["card", "Corner Café", "450", "0", "returned"]
+        ["card", "Corner Café", "450", "0", "0", "returned"]
     );
     assert_eq!(rows(&k, HOLDER).len(), 1);
     assert_eq!(text(&rows(&k, HOLDER)[0], "id"), id);
@@ -93,8 +93,8 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
     assert_eq!(
         stages,
         [
-            ["card", "Corner Café", "200", "0", "released"],
-            ["card", "Corner Café", "450", "0", "returned"]
+            ["card", "Corner Café", "200", "0", "0", "released"],
+            ["card", "Corner Café", "450", "0", "0", "returned"]
         ]
     );
 
@@ -126,17 +126,17 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
     assert_eq!(
         all,
         [
-            ["arrival", "null", "10000", "-10000", "paid"],
-            ["arrival", "null", "500", "0", "returned"],
+            ["arrival", "null", "10000", "-10000", "0", "paid"],
+            ["arrival", "null", "500", "0", "0", "returned"],
             // Asked for back, and still there.
-            ["arrival", "null", "700", "-700", "review"],
-            ["arrival", "null", "800", "0", "review"],
-            ["bill", "Rent", "21005", "21005", "set_aside"],
-            ["bill", "Water", "21005", "21005", "paid"],
+            ["arrival", "null", "700", "-700", "0", "review"],
+            ["arrival", "null", "800", "0", "0", "review"],
+            ["bill", "Rent", "21005", "0", "21005", "set_aside"],
+            ["bill", "Water", "21005", "21005", "0", "paid"],
         ]
     );
     assert_eq!(
         rows(&k, OTHER).iter().map(line).collect::<Vec<_>>(),
-        [["bill", "Somebody’s rent", "21005", "21005", "paid"]]
+        [["bill", "Somebody’s rent", "21005", "21005", "0", "paid"]]
     );
 }
