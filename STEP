@@ -20,14 +20,14 @@ const list = ["Buy BTC on the 1 hour chart when the RSI is below 30, sell when i
 "Buy BTC on the 1 hour chart on weekdays when RSI is below 30, stop 3%."]
 ;
 let n = 0;
-for (const s of list.slice(0, 4)) {
-  const i = 0 + n++;
+for (const s of list.slice(4, 18)) {
+  const i = 4 + n++;
   const box = page.locator('textarea').first();
   if (!(await box.count())) { for (const name of ['New idea','Change the words','Back','← Back']) { const b = page.getByRole('button',{name,exact:true}); if (await b.count()) { await b.first().click(); break; } } await page.waitForTimeout(800); }
   await box.fill(''); await box.fill(s);
   await page.getByRole('button',{name:'Read it back to me'}).first().click();
   await page.waitForTimeout(3500);
   const x = (await page.locator('body').innerText()).replace(/\s+/g,' ');
-  print(i+1, s); print('  ->', x.slice(x.indexOf('Test an idea'), x.indexOf('Test an idea')+900));
-  if (i < 2) print(await t.snap('read-'+(i+1)));
+  print(i+1, s); print('  ->', x.slice(x.indexOf('Test an idea'), x.indexOf('Test an idea')+650));
+  if (i < 0) print(await t.snap('read-'+(i+1)));
 }
