@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(2000);
-let x = await page.locator('body').innerText();
-const go = page.getByRole('button',{name:/Sign in with|Use my passkey|Continue/}); if (await go.count()) await go.first().click();
-await page.waitForTimeout(8000);
+await page.getByRole('textbox').first().fill('trader_3ac51d862c30');
+await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(9000);
 await t.snap('after-passkey');
-x = await page.locator('body').innerText();
-return new URL(page.url()).pathname+'\n'+x.slice(0,1200)+'\n'+(await page.locator('button:visible').allInnerTexts()).join(' | ').slice(0,600);
+const x = await page.locator('body').innerText();
+return new URL(page.url()).pathname+'\n'+x.slice(0,900);
