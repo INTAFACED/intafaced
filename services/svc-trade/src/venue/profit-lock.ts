@@ -20,12 +20,14 @@ import type { Principal } from '@intafaced/auth';
 import type { profitLockViewSchema } from '@intafaced/contracts/trade-profit-lock-procedures';
 import {
   isTestVenue,
+  PRACTICE_VENUE_ID,
   VenueRefusalError,
   type MaybeKnown,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
 } from '@intafaced/venue-contracts';
+import { settledNet } from './profit-lock-net.js';
 import type { ProfitLock, ProfitLockOffer, ProfitLockStore } from './profit-lock-store.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 import type { UserVenueDoor } from './user-venue-door.js';
@@ -304,9 +306,19 @@ export class VenueProfitLocks {
   private async profit(venue: UserVenue, lock: ProfitLock, week: Date) {
     const account: UserVenueAccount = { venueId: lock.venueId, owner: lock.owner, subAccount: null };
     const from = countsFrom(lock, week);
+    const until = this.deps.now();
     const fills = await venue.fills(account, from);
+    const result =
+      venue.venue.id === PRACTICE_VENUE_ID
+        ? settledNet(fills, await venue.fundingPayments?.(account, from), {
+            quoteOf: new Map((await venue.markets(null)).value.map((m) => [m.symbol, m.quoteAsset])),
+            asset: lock.asset,
+            from,
+            until,
+          })
+        : { profit: realisedSince(fills.value, from), asOf: fills.asOf };
     await this.deps.store.markRead(lock.id, this.deps.now());
-    return { profit: realisedSince(fills.value, from), asOf: fills.asOf };
+    return result;
   }
 
   private async pass(lock: ProfitLock): Promise<boolean> {
