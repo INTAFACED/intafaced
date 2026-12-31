@@ -1,4 +1,8 @@
 const s = globalThis.__third, p = s.page;
-await p.getByRole('button',{name:'Pay somebody'}).first().click(); await p.waitForTimeout(3000);
-await s.snap('between');
-print((await p.locator('body').innerText()).match(/[^\n]*(Not paid|every week|To @|\$1\.00|\$5\.00)[^\n]*/g));
+const items = p.getByRole('button',{name:/Not paid: your/});
+const n = await items.count(); print('items', n);
+for (let i=0;i<n;i++) print(await items.nth(i).innerText());
+await items.filter({hasText:'$1.00'}).first().click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:/^Pay (now|\$1)/}).first().click(); await p.waitForTimeout(3500);
+await s.snap('last-missed-review');
+print((await p.locator('body').innerText()).match(/[^\n]*(This is the payment|goes on top|No other|You pay|You allow)[^\n]*/g));
