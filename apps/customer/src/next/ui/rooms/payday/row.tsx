@@ -1,16 +1,14 @@
 /** The parts of the sheet: the three answers with the money they are made of, one dated line, and a line that opens. */
-import type { JSX, ReactNode, Ref } from 'react';
+import { useState, type JSX, type ReactNode, type Ref } from 'react';
 import { dayDate, weekdayShort, yearOf } from '../../../../shared/time.ts';
-import { add, round, toPixel } from '../../../base/dec.ts';
+import { add, isZero, max, min, round, sub, toPixel } from '../../../base/dec.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec } from '../../../plug.ts';
 import type { DueBill } from '../../../plug/payday.ts';
 import { cash } from '../../columns/kit.tsx';
-import type { Told } from './first.ts';
+import { figureOf, type Money, type Told } from './first.ts';
 import { ReviewMoney } from './report.tsx';
 
-/** What is there to the cent below, what is missing to the cent above. */
-export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash(round(sum, 2, missing ? 'ceil' : 'floor')));
 function Big({ of }: { of: Told }): JSX.Element {
   const text = useCovered(figureOf(of));
   if (of.sum === null) return <b className={of.figure ? 'pd-big' : 'pd-big says'}>{of.words}</b>;
@@ -22,7 +20,7 @@ function Big({ of }: { of: Told }): JSX.Element {
     </b>
   );
 }
-const Some = ({ n }: { n: Dec }): JSX.Element => <>{useCovered(cash(n))}</>;
+const Some = ({ n, up }: { n: Dec; up?: boolean }): JSX.Element => <>{useCovered(cash(round(n, 2, up ? 'ceil' : 'floor')))}</>;
 
 export function Three({ of }: { of: readonly (readonly [name: string, told: Told])[] }): JSX.Element {
   return (
@@ -39,23 +37,46 @@ export function Three({ of }: { of: readonly (readonly [name: string, told: Told
     </dl>
   );
 }
-/** Spending as one line: what lies there for each bill, what another one still needs of it, what is missing, and what is free. Not drawn where a part of it isn't known. */
-export function Spread({ free, bills }: { free: Dec | null | undefined; bills: readonly DueBill[] | undefined }): JSX.Element | null {
-  if (free == null || !bills || bills.some((b) => b.stage === 'checking' || b.stage === 'cancelling')) return null;
+/**
+ * Spending as one line: what lies there for each bill, what another one still needs of it, what this week's payday would add, what is missing, and what
+ * is free. Each part says its name to whoever points at it. Not drawn where a part of it isn't known.
+ */
+export function Spread({ of, bills }: { of: Money; bills: readonly DueBill[] | undefined }): JSX.Element | null {
+  const [near, point] = useState<number | null>(null),
+    { inHand, fromPayday } = of;
+  if (inHand == null || !bills || bills.some((b) => b.stage === 'checking' || b.stage === 'cancelling')) return null;
   const held = bills.filter((b) => b.stage === 'reserved'),
     waits = bills.filter((b) => b.stage === 'waiting');
   if (!held.length && !waits.length) return null;
-  const need = toPixel(add('0', ...waits.map((b) => b.amount))),
-    there = toPixel(free),
-    parts: readonly (readonly [string, number])[] = [
-      ...held.map((b) => ['held', toPixel(b.amount)] as const),
-      ['waits', Math.min(need, there)],
-      ['short', Math.max(0, need - there)],
-      ['', Math.max(0, there - need)],
-    ];
+  const need = add('0', ...waits.map((b) => b.amount)),
+    gap = max('0', sub(need, inHand)),
+    comes = isZero(gap) ? '0' : (fromPayday ?? '0'),
+    who = waits.length === 1 ? waits[0]!.name : 'the other bills',
+    parts = [
+      ...held.map((b) => ({ is: 'held', name: b.name + ', set aside', n: b.amount })),
+      { is: 'waits', name: 'Free, needed for ' + who, n: min(need, inHand) },
+      { is: 'comes', name: 'From this week’s payday, for ' + who, n: min(gap, comes) },
+      { is: 'short', name: 'Missing', n: max('0', sub(gap, comes)) },
+      { is: 'later', name: 'Left of this week’s payday', n: max('0', sub(comes, gap)) },
+      { is: 'free', name: 'Free', n: max('0', sub(inHand, need)) },
+    ].filter((x) => !isZero(x.n));
+  const on = near === null ? undefined : parts[near];
   return (
-    <div className="pd-spread" aria-hidden="true">
-      {parts.map(([is, wide], i) => (wide > 0 ? <i key={i} className={is} style={{ flexGrow: wide }} /> : null))}
+    <div className="pd-spread" aria-hidden="true" onPointerLeave={() => point(null)}>
+      {parts.map((x, i) => (
+        <i
+          key={i}
+          className={i === near ? x.is + ' near' : x.is}
+          style={{ flexGrow: toPixel(x.n) }}
+          onPointerEnter={() => point(i)}
+          onPointerDown={() => point(i)}
+        />
+      ))}
+      {on ? (
+        <span>
+          {on.name} <Some n={on.n} up={on.is === 'short'} />
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -70,6 +91,7 @@ export function Row({
   act,
   children,
   lit,
+  brief,
 }: {
   at?: string | number | undefined;
   when?: ReactNode;
@@ -78,6 +100,8 @@ export function Row({
   act?: ReactNode;
   children?: ReactNode;
   lit?: boolean;
+  /** In cents, where the whole of it is signed later. */
+  brief?: boolean;
 }): JSX.Element {
   return (
     <div className={lit ? 'pd-row lit' : 'pd-row'}>
@@ -97,7 +121,13 @@ export function Row({
       </div>
       {amount === undefined ? null : (
         <div className="pd-much">
-          <ReviewMoney n={amount} />
+          {brief ? (
+            <strong>
+              <Some n={amount} />
+            </strong>
+          ) : (
+            <ReviewMoney n={amount} />
+          )}
         </div>
       )}
       {act ? <div className="pd-act">{act}</div> : null}

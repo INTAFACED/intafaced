@@ -9,7 +9,7 @@ import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
-import { comesIn, dayOf, leftOver, promised, readyOf } from './first.ts';
+import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
 import { Dollars, ReviewMoney as Money } from './report.tsx';
@@ -88,9 +88,8 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
   const { rule } = plan;
   const { move: pending, may: ready } = readyOf(plan);
   const spending = useLive(plug.spend?.now ?? NOT_YET);
-  // Null: it can't be read. Undefined: there is no Spending yet.
-  const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null;
-  const free = pocket ? pocket.amount : pocket;
+  const trading = useLive(plug.spend?.trading ?? NOT_YET);
+  const money = moneyOf(plan, spending, trading);
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
@@ -225,12 +224,12 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     <section className="pd-plan" aria-label="Weekly payday">
       <Three
         of={[
-          ['Comes in', comesIn(plan)],
+          ['Comes in', comesIn(plan, money.fromPayday)],
           ['Promised', promised(plan.bills)],
-          ['Left for you', leftOver(free, plan.bills)],
+          ['Left for you', leftOver(money, plan.bills)],
         ]}
       />
-      <Spread free={free} bills={plan.bills} />
+      <Spread of={money} bills={plan.bills} />
       {spend && plug.money ? (
         <>
           {pending && rule && ready ? (
@@ -598,7 +597,7 @@ function Ready({
   );
   return (
     <div className="pd-check pd-ready">
-      <Row name="This week’s payday" when={<Sign of="in" />} amount={amount}>
+      <Row name="This week’s payday" when={<Sign of="in" />} amount={amount} brief={!review}>
         {review || sent ? null : <p>Including fees. It moves from trading to Spending once you say yes.</p>}
         {usable && selected !== null && cmp(selected, amount) < 0 && !sent ? (
           <p>

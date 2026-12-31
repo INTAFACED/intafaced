@@ -1,8 +1,11 @@
 /** The three things somebody opens this sheet for: what comes in, what is promised, and what is left. Nothing is added up that wasn't read. */
 import { dayDate, weekdayShort } from '../../../../shared/time.ts';
-import { add, cmp, isZero, sub } from '../../../base/dec.ts';
-import type { Dec } from '../../../plug.ts';
+import { add, cmp, isZero, round, sub } from '../../../base/dec.ts';
+import { payable } from '../../../base/payday-bills.ts';
+import type { Dec, Known } from '../../../plug.ts';
 import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
+import type { FromTrading, SpendNow } from '../../../plug/spend.ts';
+import { cash } from '../../columns/kit.tsx';
 
 export interface Told {
   /** An amount, or null where `words` answers instead. */
@@ -15,9 +18,13 @@ export interface Told {
   readonly name?: string;
   /** What is missing is told to the cent above: with a cent less the bill would still wait. */
   readonly missing?: true;
+  /** The bills this week's payday pays for, once it has its yes. */
+  readonly covers?: string;
   /** Under it. `[amount]` parts are written by the one who draws, so that hiding amounts hides them too. */
   readonly under: readonly (string | { readonly of: Dec })[];
 }
+/** What is there to the cent below, what is missing to the cent above. */
+export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash(round(sum, 2, missing ? 'ceil' : 'floor')));
 export const dayOf = (at: string | number): string => `${weekdayShort(at)} ${dayDate(at)}`;
 
 /** The payday that waits for a yes. An older one that was never checked against the losses isn't one. */
@@ -32,10 +39,33 @@ export function readyOf({ moves, rule }: PaydayPlan): { readonly move: PaydayPla
         (rule?.earnings === 'legacy' && !!rule.earningOwner && rule.earningOwner.toLowerCase() === move.owner?.toLowerCase())),
   };
 }
-export function comesIn(plan: PaydayPlan): Told {
+/** What lies free in Spending, and what this week's payday brings there. Null: it can't be read. Undefined: there is none. */
+export interface Money {
+  readonly inHand: Dec | null | undefined;
+  /** After the exchange's fee, and no more than may leave trading now. */
+  readonly fromPayday: Dec | null | undefined;
+  /** Dollars that have left and haven't arrived yet. */
+  readonly enRoute: Dec;
+}
+export function moneyOf(plan: PaydayPlan, spending: Known<SpendNow | null>, trading: Known<FromTrading | null>): Money {
+  const pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
+    { move, may } = readyOf(plan),
+    out = move && may ? payable(move.amount, trading) : undefined,
+    fee = trading.is === 'known' ? (trading.value?.fee ?? null) : null,
+    net = out && fee !== null ? sub(out, fee) : null;
+  return {
+    inHand: pocket ? pocket.amount : pocket,
+    fromPayday: out === undefined ? undefined : net !== null && cmp(net, '0') > 0 ? net : null,
+    enRoute: spending.is === 'known' ? (spending.value?.stillComing ?? '0') : '0',
+  };
+}
+export function comesIn(plan: PaydayPlan, arriving?: Dec | null): Told {
   const { rule } = plan,
     { move, may } = readyOf(plan);
-  if (move && may) return { sum: move.amount, words: '', under: ['waiting for your yes, its fee included'] };
+  if (move && may)
+    return arriving
+      ? { sum: arriving, words: '', under: ['once you say yes, after the fee'] }
+      : { sum: move.amount, words: '', under: ['waiting for your yes, its fee included'] };
   if (move && rule?.earnings !== 'paused')
     return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
   if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };
@@ -68,20 +98,33 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
 }
 /**
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
- * `inSpending` null: it can't be read. Undefined: this person has no Spending yet.
+ * Where that isn't enough, this week's payday counts too, as much of it as arrives. The words say that it still needs a yes.
  */
-export function leftOver(inSpending: Dec | null | undefined, bills: readonly DueBill[] | undefined): Told {
-  if (inSpending === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
-  if (inSpending === undefined && !bills?.some((b) => b.stage === 'waiting'))
+export function leftOver({ inHand, fromPayday, enRoute }: Money, bills: readonly DueBill[] | undefined): Told {
+  if (inHand === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
+  if (inHand === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
-  const free = inSpending ?? '0';
+  const free = inHand ?? '0';
   if (!bills) return { sum: free, words: '', under: ['Free in Spending, without knowing your bills'] };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),
     need = total(waits),
     after = sub(free, need);
-  if (cmp(after, '0') < 0)
-    return { sum: sub(need, free), name: 'Still missing', missing: true, words: '', under: [`in Spending, for ${named(waits)}`] };
+  if (cmp(after, '0') < 0) {
+    const gap = sub(need, free),
+      then = fromPayday ? sub(fromPayday, gap) : null,
+      who = named(waits);
+    if (then !== null && cmp(then, '0') >= 0)
+      return { sum: then, words: '', covers: who, under: [`once you say yes. That covers ${who} too`] };
+    const lacks = { name: 'Still missing', missing: true as const, words: '' };
+    if (then !== null) return { ...lacks, sum: sub(gap, fromPayday!), under: [`for ${who}, even with this week’s payday`] };
+    if (fromPayday === null) return { ...lacks, sum: gap, under: [`for ${who}, before this week’s payday`] };
+    return {
+      ...lacks,
+      sum: gap,
+      under: isZero(enRoute) ? [`in Spending, for ${who}`] : [`in Spending, for ${who}. `, { of: enRoute }, ' is on its way'],
+    };
+  }
   if (asked.length)
     return { sum: after, words: '', under: [`in Spending, while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
   return {
