@@ -1,4 +1,13 @@
-const size = page.locator('.ticket input').first();
-await size.fill('37'); print('draft', await size.inputValue(), await page.locator('.ticket').first().getAttribute('data-market'));
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu+'='+(e.getAttribute('aria-label')||e.textContent).slice(0,30)).join(', ')));
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-panel]')].map(e=>e.dataset.panel).join(', ')));
+const out = page.context().waitForEvent('page', {timeout:20000});
+await page.locator('[data-menu=positions1]').click(); await page.getByRole('button',{name:/Own window/}).first().click();
+const win = await out; await win.waitForTimeout(3000);
+globalThis.pos = win;
+print((await win.locator('body').innerText()).replace(/\s+/g,' ').slice(0,900));
+await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-positions.png'});
+// press the ETH position row
+await win.getByText('ETH',{exact:true}).first().click(); await win.waitForTimeout(1500);
+const q = win.getByRole('dialog').first();
+print('Q:', (await q.count()) ? (await q.innerText()).replace(/\s+/g,' ') : 'no dialog');
+print('focus:', await win.evaluate(()=>document.activeElement?.textContent?.slice(0,40)));
+await win.screenshot({path:'/tmp/walk-20901-20908/gh/pop-positions-q.png'});
+print('ticket:', await page.locator('.ticket').first().getAttribute('data-market'), await page.locator('.ticket input').first().inputValue());
