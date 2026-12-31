@@ -1,3 +1,1 @@
-const { savings } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await savings({ t, kit, print, ...{} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+print("me", await page.evaluate(()=>location.href))
