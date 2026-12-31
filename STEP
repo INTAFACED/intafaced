@@ -1,5 +1,4 @@
-const p = t.page;
-await t.snap('p-home');
+const ph = await home('phone'); const p = ph.page;
 await p.getByRole('button', { name: /^Order from your own wallet/ }).click();
-await p.waitForTimeout(5000); await t.snap('p-order');
+await p.waitForTimeout(5000); await ph.snap('order');
 return { press: await kit.pressable(p) };
