@@ -1,5 +1,7 @@
 /** The room of their assistant, once for the laptop and the phone: which job stands in it, how its run does, what it may do and what came before. */
 import { useEffect, useState, type JSX, type ReactNode } from 'react';
+import { sign } from '../../../base/dec.ts';
+import { short } from '../../pay/words.ts';
 import { useLive, useNow } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { Plug } from '../../../plug.ts';
@@ -100,9 +102,67 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
     </div>
   );
 }
+/** The trading account outlives the connection and the page of recent jobs. */
+export function Accounts({ room }: { room: Room }): JSX.Element | null {
+  const rows = known(room.alone.runs);
+  if (!rows)
+    return room.alone.runs.is === 'unknown' ? (
+      <p role="status" className="rk-warn">
+        Can’t read the trading accounts. Check again before starting.
+      </p>
+    ) : null;
+  return (
+    <>
+      {rows
+        .filter(
+          (run) =>
+            run.id[14] === '8' &&
+            run.id !== room.entry?.id &&
+            (run.state !== 'over' ||
+              run.closing ||
+              run.leaving ||
+              !run.holds ||
+              run.holds.length ||
+              run.unread ||
+              (run.worth && sign(run.worth) > 0)),
+        )
+        .map((run) => (
+          <div className="ai-answer" key={run.id}>
+            <strong>{run.name}</strong>
+            <p>
+              {run.state === 'waiting' ? 'It waits for your wallet.' : run.state === 'running' ? 'It trades by itself.' : 'It stopped.'}
+              {run.state !== 'waiting'
+                ? run.worth === null
+                  ? ' Its balance can’t be read.'
+                  : ' ' + short(run.worth) + ' in its account.'
+                : null}
+            </p>
+            {isOld(room.alone.runs, room.now) ? (
+              <p className="rk-warn">The latest balance can’t be read. These figures are from the last check.</p>
+            ) : null}
+            <Stops alone={room.alone} entry={run} />
+            <RunSaid alone={room.alone} run={run} />
+          </div>
+        ))}
+    </>
+  );
+}
 export function Stops({ alone, entry }: { alone: Alone; entry: Room['entry'] }): JSX.Element | null {
+  if (entry?.state === 'waiting' && entry.holds?.length === 0 && entry.worth !== null && sign(entry.worth) > 0) {
+    return (
+      <div className="ai-presses">
+        <strong>{short(entry.worth)} in its account</strong>
+        <button type="button" className="press" disabled={alone.busy !== null} onClick={() => alone.returnWaiting(entry.id)}>
+          {alone.busy === `back:${entry.id}` ? 'Waiting for your wallet' : 'Take it back'}
+        </button>
+      </div>
+    );
+  }
   return entry ? (
     <div className="ai-presses">
+      {entry.state === 'waiting' ? (
+        <p>{entry.worth === null ? 'Its balance can’t be read.' : short(entry.worth) + ' in its account'}</p>
+      ) : null}
       <StopIt alone={alone} run={entry} />
     </div>
   ) : null;
