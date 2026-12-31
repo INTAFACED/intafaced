@@ -1,3 +1,6 @@
-t = await open('phone'); const p = t.page; const say = async (n,k=800) => { print('\n##', n, p.url().replace(/^https:..[^/]+/,''), await t.snap(n)); print((await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-k)); };
-await p.goto('/lab'); await kit.wait(1500); await p.getByText('Buy the dip').first().click(); await kit.wait(1500); await kit.btn(p,'Read it back to me').click(); await kit.wait(2500); await kit.btn(p,'Yes, test this').click(); await kit.wait(9000); await say('80-lab-result',1500);
-await p.goto('/my/pay'); await kit.wait(1500); await kit.btn(p,'Bring $100 here').click(); await kit.wait(3000); await say('81-bring',700); print(String(await kit.pressable(p)).slice(0,500));
+t = await open('phone'); const p = t.page; const c = p.context();
+// as an iPhone in Safari, not installed
+const f = await kit.openTester({ out:'/tmp/gap-newcomer/a', hidden:[], size:'phone', shotName:x=>'iph-'+x.replace(/\.png$/,'')+'.png' });
+await f.page.addInitScript(()=>{ const ua='Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1'; Object.defineProperty(navigator,'userAgent',{get:()=>ua}); Object.defineProperty(navigator,'platform',{get:()=>'iPhone'}); });
+const w = kit.freshTester(); await kit.signUp(f, w); await kit.wait(2500); const q=f.page; print(await f.snap('home')); print('home names install?', /home screen|install/i.test(await q.locator('body').innerText()));
+await q.goto('/uc/account'); await kit.wait(2000); await q.getByText('What we tell you').first().click(); await kit.wait(1500); print(await f.snap('tell')); print((await q.locator('body').innerText()).replace(/\n+/g,' | ').split('What we tell you').at(-1).slice(0,700));
