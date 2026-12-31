@@ -1,4 +1,5 @@
 import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
+import { useFrozen } from '../../../base/frozen.ts';
 import { cmp } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
 import { useContext, useCallback, useEffect, useRef, useState, type JSX } from 'react';
@@ -68,7 +69,8 @@ function Receipt({
 }) {
   const [confirming, confirm] = useState(false),
     action = useOne();
-  const { leave } = useContext(HouseIs);
+  const { leave } = useContext(HouseIs),
+    frozen = useFrozen(usePlug());
   const recipient = home.payees.find((p) => p.id === order.payee),
     dates = datesOf(order);
   return (
@@ -78,9 +80,8 @@ function Receipt({
       {recipient ? <p>Account •••• {recipient.tail}</p> : null}
       {dates ? <p>{dates}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
-      <strong>{receiptLine(order)}</strong>
+      <strong>{receiptLine(order, frozen)}</strong>
       <p>From Spending · ${fromMinor(order.debit)}</p>
-      {order.leavesMs ? <p className="rk-warn">Leaves {dateOf(order.leavesMs)}. This is a new recipient.</p> : null}
       {order.stage === 'waiting' && order.missing ? <Missing cents={order.missing} due={order.dueMs} /> : null}
       {order.stage === 'waiting' || order.stage === 'reserved' ? (
         <button
@@ -270,7 +271,7 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
       {fields.name && fields.account && reading && !reading.destination ? (
         <div className="inv-danger" role="alert">
           <strong>Check this bank account</strong>
-          <p>The name and account don’t match a verified test bank record. Contact the supplier using a number you already know.</p>
+          <p>The name and account don’t match a verified bank record. Contact the supplier using a number you already know.</p>
         </div>
       ) : null}
       <strong>What we read</strong>

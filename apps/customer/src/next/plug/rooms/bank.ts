@@ -1,3 +1,4 @@
+import type { BillWait } from '../payday.ts';
 export interface Destination {
  country:'DE'|'GB'|'US'|'ID';
  bank:string;
@@ -37,6 +38,7 @@ export interface BankPlan extends BankPrice,Repeat {
  billLabel?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
+ wait?:BillWait|undefined;
  id:string;
  plan:string;
  dueMs:string;
