@@ -94,6 +94,22 @@ impl Bank {
         let saved = with(d.store(), |c| {
             c.query("SELECT id::text,name,country,tail,currency FROM bank.test_payees WHERE user_id=$1 ORDER BY name,id",&[&user]).map_err(|e|pg(&e))
         })?;
+        // The last accepted invoice per verified name is independent of due day and the recent-orders window.
+        let heads = with(d.store(), |c| {
+            c.query("SELECT i.plan::text,p.payee::text FROM bank.received_invoices i JOIN bank.bank_plans p ON p.id=i.plan AND p.user_id=i.user_id
+             WHERE i.user_id=$1 AND NOT EXISTS (SELECT 1 FROM bank.received_invoices n WHERE n.user_id=i.user_id AND n.name=i.name AND n.previous=i.plan::text)",&[&user]).map_err(|e|pg(&e))
+        })?;
+        let invoices = Json::Array(
+            heads
+                .iter()
+                .map(|r| {
+                    Json::obj([
+                        ("plan", Json::str(r.get::<_, String>(0))),
+                        ("payee", Json::str(r.get::<_, String>(1))),
+                    ])
+                })
+                .collect(),
+        );
         let payees = Json::Array(
             saved
                 .iter()
@@ -115,6 +131,7 @@ impl Bank {
                 directory.get("accounts").cloned().ok_or_else(unavailable)?,
             ),
             ("payees", payees),
+            ("invoices", invoices),
             ("orders", orders::list(d, user)?),
             ("receiving", incoming::view(d, user)?),
         ]))
@@ -191,6 +208,20 @@ impl Bank {
         if !matches!(source, "new" | "bill") || (source == "bill" && times != 1) {
             return Err(invalid());
         }
+        let reference = v("reference");
+        let previous = v("previousInvoice");
+        if reference.is_empty() != previous.is_empty()
+            || (!reference.is_empty()
+                && (source != "new"
+                    || times != 1
+                    || reference.len() > 48
+                    || !reference.starts_with(|c: char| c.is_ascii_alphanumeric())
+                    || !reference.bytes().all(|b| {
+                        b.is_ascii_uppercase() || b.is_ascii_digit() || b"-_./".contains(&b)
+                    })))
+        {
+            return Err(invalid());
+        }
         let first = positive_ms(v("firstMs"))?;
         let cadence = Cadence::parse(v("cadence")).ok_or_else(invalid)?;
         if times > 12
@@ -215,6 +246,16 @@ impl Bank {
             if (now - 300000..=now + 366 * DAY).contains(&first) {
                 let created=tx.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source) VALUES($1::text::uuid,$2,$3::text::uuid,$4,$5,$6,$7::bigint::smallint,$8,$9) ON CONFLICT DO NOTHING",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?;
                 if created == 1 {
+                    if !reference.is_empty() {
+                        // The unique predecessor also handles two devices confirming different invoices at once.
+                        let recorded=tx.execute("INSERT INTO bank.received_invoices(plan,user_id,name,reference,previous)
+                          SELECT $1::text::uuid,$2,t.name,$4,$5 FROM bank.test_payees t WHERE t.user_id=$2 AND t.id=$3::text::uuid
+                          AND ($5='first' OR EXISTS (SELECT 1 FROM bank.received_invoices i WHERE i.user_id=$2 AND i.name=t.name AND i.plan::text=$5))
+                          ON CONFLICT DO NOTHING",&[&id,&user,&payee,&reference,&previous]).map_err(|e|pg(&e))?;
+                        if recorded != 1 {
+                            return Err(invalid());
+                        }
+                    }
                     let mut eligible = now;
                     for n in 0..times {
                         let due = occurrence_start(Instant(first), cadence, n)
@@ -246,7 +287,9 @@ impl Bank {
                     }
                 }
             }
-            if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
+            if tx.query_opt("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND payee=$3::text::uuid AND minor=$4 AND debit=$5 AND cadence=$6 AND times=$7::bigint AND first_ms=$8 AND source=$9
+            AND COALESCE((SELECT reference FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$10
+            AND COALESCE((SELECT previous FROM bank.received_invoices WHERE plan=bank.bank_plans.id),'')=$11",&[&id,&user,&payee,&minor,&debit,&cadence.name(),&times,&first,&source,&reference,&previous]).map_err(|e|pg(&e))?.is_none(){return Err(invalid())}
             Ok(())
         })?;
         let _told = new_payee::tell(d, Some(id));

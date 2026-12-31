@@ -27,11 +27,16 @@ export interface BankPlan extends BankPrice,Repeat {
  id:string;
  source:'new'|'bill';
  firstMs:string;
+ reference?:string;
+ previousInvoice?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
  id:string;
  plan:string;
  dueMs:string;
+ reference?:string|undefined;
+ leavesMs?:string|undefined;
+ why?:'day'|undefined;
  number:string;
  stage:'waiting'|'reserved'|'cancelling'|'cancelled'|'submitting'|'accepted'|'on_way'|'arrived'|'stopped'|'returned'|'review';
 }
@@ -44,6 +49,7 @@ export interface BankHome {
  receiving:Receiving|null;
  directory:(Destination&Pick<BankPayee,'name'|'currency'>)[];
  payees:BankPayee[];
+ invoices?:{payee:string;plan:string}[]|undefined;
  orders:BankOrder[];
 }
 export interface BankPart {

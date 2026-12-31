@@ -4,6 +4,7 @@ import { incomingBook } from './incoming.mjs';
 const directory = [
   ['de', 'DE', 'Test House', '', 'DE09000000000000000001', 'EUR', 90n],
   ['gb', 'GB', 'Test Cottage', '000000', '00000001', 'GBP', 80n],
+  ['gb_second', 'GB', 'Test Cottage', '000000', '00000003', 'GBP', 80n],
   ['us', 'US', 'Test Apartment', '000000000', '0000000001', 'USD', 100n],
   ['id', 'ID', 'Test Villa', '000', '0000000001', 'IDR', 16000n],
   ['returned', 'GB', 'Test Return', '000000', '00000002', 'GBP', 80n],
@@ -84,6 +85,10 @@ export function bankBook(db, clock) {
       }));
     if (q?.op !== 'submit' || !valid(q.ref)) return null;
     const terms = quote(q);
+    if (terms && q.reference !== undefined) {
+      if (typeof q.reference !== 'string' || !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(q.reference)) return null;
+      terms.reference = q.reference;
+    }
     if (!terms || terms.currency !== q.currency || terms.debit !== q.debit || terms.fee !== q.fee) return null;
     return atomic(() => {
       const existing = read.get(q.ref);

@@ -231,6 +231,57 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
     .ok();
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
 
+    let invoice = |plan: &str, reference: &str, previous: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(plan)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str("1001")),
+                ("currency", Json::str("GBP")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str("1252")),
+                ("cadence", Json::str("once")),
+                ("times", Json::str("1")),
+                ("source", Json::str("new")),
+                ("firstMs", Json::str((now + 86400000).to_string())),
+                ("reference", Json::str(reference)),
+                ("previousInvoice", Json::str(previous)),
+            ]),
+        )
+    };
+    let first_invoice = uuid();
+    let received = invoice(&first_invoice, "C-42", "first").ok();
+    assert_eq!(text(&received, "reference"), "C-42");
+    assert_eq!(
+        text(&invoice(&first_invoice, "C-42", "first").ok(), "id"),
+        first_invoice
+    );
+    assert_ne!(invoice(&first_invoice, "C-43", "first").0, 200);
+    assert_ne!(invoice(&uuid(), "C-42", &first_invoice).0, 200);
+    assert_ne!(invoice(&uuid(), "C-43", "first").0, 200);
+    let second_invoice = uuid();
+    assert_eq!(
+        text(
+            &invoice(&second_invoice, "C-43", &first_invoice).ok(),
+            "reference"
+        ),
+        "C-43"
+    );
+    for plan in [first_invoice, second_invoice] {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(plan))]),
+        )
+        .ok();
+    }
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     let open = |user: &str| call(&k, user, CUSTOMER, "bankPay.receive", &Json::Null).ok();
     let account = open(HOLDER);
     assert_eq!(open(HOLDER), account);

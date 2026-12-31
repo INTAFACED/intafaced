@@ -20,6 +20,7 @@ const order = price.extend({
   id,
   plan: id,
   dueMs: z.string(),
+  reference: z.string().optional(),
   number: z.string(),
   stage: z.enum([
     'waiting',
@@ -51,6 +52,7 @@ export const BANK_PAY_HOME = defineProcedure({
   output: z.object({
     directory: z.array(destination.extend({ currency })),
     payees: z.array(payee),
+    invoices: z.array(z.object({ plan: id, payee: id })).optional(),
     orders: z.array(order),
     receiving: receiving.nullable(),
   }),
@@ -82,7 +84,17 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
   ...write,
   name: 'bank.bankPay.schedule',
   path: 'bankPay.schedule',
-  input: price.extend({ ...repeats.shape, source: z.enum(['new', 'bill']), id, firstMs: z.string().regex(/^[1-9]\d{0,12}$/) }),
+  input: price.extend({
+    ...repeats.shape,
+    reference: z
+      .string()
+      .regex(/^[A-Z0-9][A-Z0-9_./-]{0,47}$/)
+      .optional(),
+    previousInvoice: z.union([id, z.literal('first')]).optional(),
+    source: z.enum(['new', 'bill']),
+    id,
+    firstMs: z.string().regex(/^[1-9]\d{0,12}$/),
+  }),
   output: order,
   samples: [
     {

@@ -55,6 +55,10 @@ pub const FILES: [(&str, &str); 13] = [
         "20261231150000_bill_payee.sql",
         include_str!("../migrations/20261231150000_bill_payee.sql"),
     ),
+    (
+        "20261231152500_received_invoices.sql",
+        include_str!("../migrations/20261231152500_received_invoices.sql"),
+    ),
 ];
 
 pub const DEFAULT_URL: &str = "postgres://svc_bank:svc_bank@localhost:5433/intafaced";
