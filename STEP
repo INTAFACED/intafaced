@@ -4,9 +4,10 @@ const txt = async () => (await pg.locator('body').innerText()).split('US Oil').p
 await pg.locator('button:visible', {hasText:/^Send back/}).first().click(); await pg.waitForTimeout(3000);
 await pg.locator('input[aria-label^="How much"]:visible').fill('600'); await pg.waitForTimeout(1500);
 await pg.locator('button:visible', {hasText:'Look at it once more'}).last().click(); await pg.waitForTimeout(8000);
-await p.snap('p-back-review'); const rv = await txt();
-const box = pg.locator('input[type=checkbox]:visible, [role=checkbox]:visible'); if (await box.count()) await box.first().click({force:true});
-await pg.waitForTimeout(800); await hold(pg, /Hold to/); await pg.waitForTimeout(12000); await p.snap('p-back-waits'); const waits = await txt();
-await pg.locator('button:visible', {hasText:/Stop it/}).first().click(); await pg.waitForTimeout(6000); await p.snap('p-stop-review'); const sr = await txt();
-await hold(pg, /Hold to/); await pg.waitForTimeout(30000); await p.snap('p-stopped');
-return ['REVIEW', rv.slice(-900), 'WAITS', waits.slice(0,900), 'STOPREVIEW', sr.slice(0,900), 'AFTER', (await txt()).slice(0,800)].join('\n---\n')
+await hold(pg, /Hold to/); await pg.waitForTimeout(75000); await p.snap('p-ripe'); const ripe = await txt();
+await pg.locator('button:visible', {hasText:/do it now/}).first().click(); await pg.waitForTimeout(6000); const rv = await txt(); await p.snap('p-donow-review');
+await hold(pg, /Hold to/);
+const again = pg.locator('button:visible', {hasText:/Hold to/}); let second = 'no second button';
+if (await again.count()) { try { await hold(pg, /Hold to/); second = 'held again'; } catch (e) { second = 'second hold not possible'; } }
+await pg.waitForTimeout(35000); await p.snap('p-done-now');
+return ['RIPE', ripe.slice(ripe.indexOf('Protected money'), ripe.indexOf('Protected money')+400), 'REVIEW', rv.slice(rv.indexOf('Protected money'), rv.indexOf('Protected money')+500), second, 'AFTER', (await txt()).slice(-900)].join('\n---\n')
