@@ -1,4 +1,4 @@
-await t.go('/my/pay');
+await page.keyboard.press('Escape'); await page.waitForTimeout(1500); await t.go('/money'); await t.go('/my/pay');
 await page.waitForTimeout(3000);
 const box = page.getByPlaceholder('Name, address or link');
 await box.fill(globalThis.fname + ' 12.34 lunch');
