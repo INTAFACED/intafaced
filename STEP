@@ -1,10 +1,18 @@
-const L = await home('laptop'); const pg = L.page;
-const cdp = await pg.context().newCDPSession(pg); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}});
-globalThis.lcdp = cdp;
-await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(9000);
-const lost = pg.getByRole('button',{name:'I lost my main key'});
-if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|wait/i}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); }
-await lost.filter({visible:true}).last().click(); await pg.waitForTimeout(5000);
-await L.snap('lost');
-return (await kit.pressable(pg)).slice(0,900) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').slice(0,1200);
+const prf = async (pg) => { const c = await pg.context().newCDPSession(pg); await c.send('WebAuthn.enable'); await c.send('WebAuthn.disable'); await c.send('WebAuthn.enable');
+  await c.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,hasPrf:true,automaticPresenceSimulation:true}}); };
+const live = (pg, name) => pg.getByRole('button',{name}).filter({visible:true}).last();
+const room = async (pg) => { await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000);
+  if (!(await pg.getByRole('button',{name:'Send in',exact:true}).count())) { await pg.locator('button:not([inert] *):not([inert])').filter({hasText:/Nothing is protected yet|Protect your money|Protected money|Something waits/}).filter({visible:true}).last().click(); await pg.waitForTimeout(8000); } };
+const words = async (pg) => (await kit.pressable(pg)).slice(0,1100) + ' || ' + (await pg.locator('.k-set:visible').allInnerTexts()).join(' | ').replace(/\n+/g,' / ').slice(0,1300);
+globalThis.o ??= await kit.another('phone','o');
+const o = globalThis.o, pg = o.page; await prf(pg);
+await pg.goto('https://app.local-test.invalid/uc/account'); await pg.waitForTimeout(8000);
+await live(pg, /^Protect your money/).click(); await pg.waitForTimeout(7000);
+await live(pg,'Make my main key').click(); await pg.waitForTimeout(12000);
+const box = pg.getByRole('textbox',{name:/^A friend/});
+for (const [n,a] of [['Friend 1',globalThis.f1.user],['Friend 2',globalThis.f2.user],['Friend 3','0x'+'5a'.repeat(20)]]) {
+  await box.fill(a); await pg.getByRole('textbox',{name:'What you call them'}).fill(n); await box.press('Enter'); await pg.waitForTimeout(4000); }
+await live(pg,'Look at it once more').click(); await pg.waitForTimeout(4000);
+await live(pg,'Hold to protect').click({delay:2500}); await pg.waitForTimeout(25000);
+await o.snap('o-protected');
+return await words(pg);
