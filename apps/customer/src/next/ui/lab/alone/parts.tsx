@@ -152,6 +152,7 @@ export function Start({
       waits,
       wrong,
       means,
+      goes,
       far,
       wants,
       ready,
@@ -360,7 +361,7 @@ export function Start({
               className={busy && i < now ? 'done' : busy && i === now ? 'on' : ''}
               aria-current={busy && i === now ? 'step' : undefined}
             >
-              {signWords(step, means ? exact(means.money, false) : null)}
+              {signWords(step, means ? exact(means.money, false) : null, goes)}
             </li>
           ))}
         </ol>
@@ -653,8 +654,9 @@ export function Limits({ run }: { run: AloneRun }): JSX.Element {
   );
 }
 const SHOWN = 40;
-export function Did({ run }: { run: AloneRun }): JSX.Element {
-  const all = didOf(run);
+/** `money`: what it started with. Null: not known. */
+export function Did({ run, money }: { run: AloneRun; money: Dec | null }): JSX.Element {
+  const all = didOf(run, money);
   if (!all.length) return <p className="words">Nothing yet. It looks for the first time when a candle ends.</p>;
   return (
     <ul className="alone-did">

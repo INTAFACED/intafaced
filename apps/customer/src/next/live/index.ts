@@ -605,8 +605,9 @@ asksIdeas(ideaReads);
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
-      const { createAlone } = await import('./alone');
+      const [{ createAlone }, { walletAccounts }] = await Promise.all([import('./alone'), import('./alone/accounts')]);
       return createAlone({
+        accounts: walletAccounts,
         api: () => api.read(),
         userId,
         address: derive((get) => get(walletNow).address?.toLowerCase() ?? null),

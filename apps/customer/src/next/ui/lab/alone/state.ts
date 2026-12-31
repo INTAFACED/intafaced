@@ -1,7 +1,7 @@
 /** What somebody does with an idea that trades by itself, the same on the desktop and on the phone. Only a press starts, stops or moves anything. */
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { aloneAsked } from '../../../base/alone-of.ts';
-import { round } from '../../../base/dec.ts';
+import { round, sub } from '../../../base/dec.ts';
 import { NOT_YET, still } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Dec, Plug } from '../../../plug.ts';
@@ -15,6 +15,9 @@ import {
   askOf,
   dayOver,
   formOf,
+  goesNext,
+  goesOf,
+  goesOn,
   isAsBig,
   isFar,
   knowNow,
@@ -24,6 +27,7 @@ import {
   wrongIn,
   type Field,
   type Form,
+  type Goes,
   type Know,
   type Room,
 } from './words.ts';
@@ -71,6 +75,8 @@ export function useAlone(plug: Plug) {
     /** The ones that stood already for a test when they said that they want another beside them. One more of them is asked about again. */
     [another, setAnother] = useState<Readonly<Record<string, string>>>({}),
     [step, setStep] = useState<AloneStep | null>(null),
+    /** What the wallet was asked to move for a start, by its number: from then on nobody has to work it out. */
+    [moves, setMoves] = useState<Readonly<Record<string, Dec>>>({}),
     [busy, setBusy] = useState<string | null>(null),
     /** The last one that began to trade here. */ [trades, setTrades] = useState<string | null>(null),
     /** What came of the last press, where it was pressed. Only the next one takes it away: their list also changes because of this one. */
@@ -91,6 +97,7 @@ export function useAlone(plug: Plug) {
       known(runs)?.map((one): AloneRun => (one.state === 'waiting' && one.id === trades ? { ...one, state: 'running' } : one)) ?? null,
     // Their own limits are asked for only while the form stands there.
     rules = known(useLive((view?.is === 'start' ? plug.rest?.rules : null) ?? NOT_YET)),
+    free = known(useLive((view?.is === 'start' ? part?.free : null) ?? NOT_YET)),
     run: AloneRun | null = view?.is === 'run' ? (list?.find((one) => one.id === view.id) ?? null) : null,
     result = useLive(
       useKept([part, run?.id], () => (part && run ? part.result(run.id) : (LOADING as ReturnType<NonNullable<typeof part>['result']>))),
@@ -133,6 +140,16 @@ export function useAlone(plug: Plug) {
     if (onForm === null) was.current = null;
     if (tradesNow && !busy) setView({ is: 'run', id: was.current!.id });
   }, [onForm, begunHere, tradesNow, busy]);
+  /** How much of its money lies in its account already. Null: nobody can say. */
+  const goes = (ask: Pick<AloneAsk, 'id' | 'money'>): Goes | null => {
+    const asked = moves[ask.id],
+      stands = list?.find((one) => one.id === ask.id);
+    return asked !== undefined
+      ? goesOf(ask.money, sub(ask.money, asked))
+      : stands
+        ? goesOn(ask.money, stands)
+        : goesNext(ask.money, list && free);
+  };
   const room = (coin: string): Room => {
     const m = markets?.find((one) => one.id === `${coin}-PERP`),
       m0 = known(may);
@@ -162,6 +179,12 @@ export function useAlone(plug: Plug) {
       return all.find((one) => one.state !== 'over') ?? all[0] ?? null;
     },
     begun: (test: string): boolean => begunOf(test) !== null,
+    /** What one started with. Null: that can't be said right now. */
+    startedWith(one: AloneRun): Dec | null {
+      if (one.began !== null) return one.id === run?.id ? (known(result)?.money ?? null) : null;
+      const ask = one.test === null ? null : part?.begun(one.test);
+      return ask?.id === one.id ? ask.money : null;
+    },
     inAssistant: (test: string): boolean => !!part?.begun(test)?.assistant && begunOf(test) !== null,
     /** The form of a test: what was begun and has no end yet, or what they typed. `know`: what the lab holds against it. */
     form(test: LabTest, held: Know | null, money: Dec) {
@@ -198,6 +221,7 @@ export function useAlone(plug: Plug) {
         /** They reached their own limit today: until then it opens nothing. */ waits: dayOver(rules, list, Date.now()),
         wrong: form ? wrongIn(form, test, of) : {},
         /** What the amounts come to, as soon as they are right. */ means,
+        /** What of its money lies in its account, and what goes in. */ goes: means && goes(means),
         /** What would be signed now. */ ready,
         missing: asksMore
           ? 'One of this idea stands already. Say that you want another one.'
@@ -221,7 +245,11 @@ export function useAlone(plug: Plug) {
           if (!ask || !part) return;
           void press(
             at,
-            () => part.start(ask, setStep),
+            () =>
+              part.start(ask, (now, much) => {
+                setStep(now);
+                if (much !== undefined) setMoves((all) => ({ ...all, [ask.id]: much }));
+              }),
             (a) => {
               if (a.is === 'trades') {
                 setTrades(a.id);
