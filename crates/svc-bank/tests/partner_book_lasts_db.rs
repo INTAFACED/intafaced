@@ -81,7 +81,9 @@ fn the_block_a_chain_was_first_looked_at_outlives_the_bank() {
     // It started anew: nobody has looked at any of it yet. The old one keeps its own block.
     assert_eq!(ask(84532, "0x02", 40), 0);
     assert_eq!(ask(84532, "0x02", 90), 0);
-    assert_eq!(ask(84532, "0x01", 90), 3_000_000_000);
+    // Put back from an older copy, it is shorter than the kept block. From then on that is where the bank began.
+    assert_eq!(ask(84532, "0x01", 90), 90);
+    assert_eq!(ask(84532, "0x01", 500), 90);
     assert_eq!(ask(31337, "0x03", 7), 7);
 }
 
