@@ -965,6 +965,10 @@ class Story {
     () => this.losesItsDay(),
     () => this.moneyIsLate(),
     () => this.freezesWhileItTrades(),
+    () => this.freezesWhileItCloses(),
+    () => this.withoutTrouble(() => this.freezesWhileItCloses()),
+    () => this.handWhileItStarts(),
+    () => this.withoutTrouble(() => this.handWhileItStarts()),
     () => this.startComesBack(),
     () => this.stopsAtOnce(),
     () => this.oneMoreOnTwoDevices(),
@@ -1517,6 +1521,65 @@ class Story {
     this.isAway = false;
     await this.hears(run, way());
     await this.tick();
+  }
+
+  /** It was told to close and hasn't yet when they freeze their account, also in the middle of a look. From then on only they can close it, and they can. */
+  private async freezesWhileItCloses() {
+    const run = await this.holder();
+    if (!run || this.isFrozen) return;
+    const { runId } = run.asked;
+    const { place } = (await this.judge.stored()).find((one) => one.run_id === runId)!;
+    await this.stop(run, 'close');
+    if (this.r.is(0.5)) await this.freezes();
+    else
+      await this.meanwhileHeld(
+        (on) => this.looksIn(on),
+        () => this.freezes(),
+      );
+    await this.tick(this.r.whole(1, 2));
+    if (await this.holds(run)) this.count('frozen while it still closes');
+    for (let tries = 2; tries > 0 && (await this.holds(run)); tries -= 1) {
+      const { caller } = this;
+      const mayWait = await this.judge.isCloseOnItsWay(place);
+      const answer = await this.asks(`close ${short(runId)} themselves`, () => caller.bringBack({ runId, closes: true }));
+      if (!('no' in answer) && answer.is.sign) await this.sendsHome({ runId, sign: answer.is.sign });
+      else if ('no' in answer && !this.isShaky && !mayWait && (await this.holds(run)))
+        this.must(false, `the account is frozen, and they can't close what ${short(runId)} holds: ${answer.no}`);
+      await this.pass(20 * SECOND);
+    }
+    if (this.isFrozen) await this.freezes();
+  }
+
+  /** They trade by hand on an account beside their own in the moment in which a start takes it. One of the two has it, never both. */
+  private async handWhileItStarts() {
+    const { r } = this;
+    const rest = async (place: string) => (await this.exchange.openOrders(this.judge.at(place))).value.filter(({ trigger }) => !trigger);
+    const empty = async (place: string) =>
+      (await this.judge.holders(place)).length + (await this.judge.open(place)).length + (await rest(place)).length === 0 &&
+      compare(await this.judge.equity(place), ZERO) > 0;
+    let place: string | undefined;
+    for (const one of await this.judge.places()) if (await empty(one)) place = one;
+    if (place === undefined) return this.count('by hand while it starts: no account');
+    const rests = r.is(0.5);
+    const far = String(Math.round(this.mark * 0.9));
+    const order = this.w.byHand('buy', '0.002', rests ? { type: 'limit', timeInForce: 'GTC', price: a(far) } : {});
+    const hand = () => {
+      const { on } = this;
+      return this.asks(`by hand on ${place.slice(0, 6)}: ${rests ? 'an order that rests' : 'buys'}`, () => this.w.press(order, place, on));
+    };
+    const starts = () => this.startWhole(ROOMY);
+    const [does, others] = r.is(0.5) ? [hand, starts] : [starts, hand];
+    if (await this.meanwhileHeld(does, others, { most: 16, admits: 0.5 })) this.count('by hand while it starts');
+    this.judge.theirHand(place);
+    // What they laid there goes again, so that the account can serve the next one.
+    const held = (await this.judge.open(place)).length > 0 && (await this.judge.holders(place)).length === 0;
+    if (held)
+      await this.asks('by hand: sells it', () => this.w.press(this.w.byHand('sell', '0.002', { reduceOnly: true }), place, this.on));
+    if ((await rest(place)).length > 0) {
+      this.count('by hand while it starts: it rests');
+      const cancel = { kind: 'cancel_order' as const, symbol: 'BTC-PERP', clientOrderKey: order.clientOrderKey };
+      await this.asks('by hand: takes it back', () => this.w.press(cancel, place, this.on));
+    }
   }
 
   /** The price jumps over its stop, so one trade loses more than it may on a day. Then the price comes back, and it is told to open. */

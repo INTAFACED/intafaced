@@ -458,8 +458,13 @@ export class RunsJudge {
     const permitted = await this.permittedBy(prepared);
     const holders = place && permitted ? await this.holders(place) : [];
     const isNew = permitted !== null && (await this.stored()).some((one) => one.run_id === permitted && one.started_at === null);
-    if (place && isNew)
-      this.must((await this.open(place)).length === 0, `${short(permitted)} is given an account on which something is open`);
+    if (place && isNew) {
+      const rests = (await this.of.exchange.openOrders(this.at(place))).value.length;
+      this.must(
+        (await this.open(place)).length + rests === 0,
+        `${short(permitted)} is given an account on which something is open or ordered`,
+      );
+    }
     return async () => {
       const others = holders.filter((one) => one !== permitted);
       this.must(

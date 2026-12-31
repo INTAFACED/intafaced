@@ -624,7 +624,10 @@ export class LiveRuns {
     { venueId, owner, subAccount }: Pick<LiveRunRecord, 'venueId' | 'owner' | 'subAccount'>,
     { ends }: { readonly ends?: LiveRunRecord } = {},
   ): Promise<void> {
-    if (!(await venue.positions({ venueId, owner, subAccount })).value.some((p) => compare(p.size, ZERO) > 0)) return;
+    const account = { venueId, owner, subAccount };
+    // An order that rests there counts as well: it would open something beside what the run holds.
+    const [positions, orders] = await Promise.all([venue.positions(account), venue.openOrders(account)]);
+    if (orders.value.length === 0 && !positions.value.some((p) => compare(p.size, ZERO) > 0)) return;
     if (ends) await this.deps.store.move(ends.userId, ends.runId, ['signing'], { state: 'abandoned' });
     fail('quant.signal_account_in_use', 'something is still open on this account; nothing was started', 409);
   }
@@ -1635,9 +1638,11 @@ export class LiveRuns {
   async finishOne({ userId, runId }: Pick<LiveRunRecord, 'userId' | 'runId'>): Promise<void> {
     const { freeze, liveTier } = this.deps;
     await this.locked({ userId, runId }, async () => {
-      const run = await this.deps.store.find(userId, runId);
+      let run = await this.deps.store.find(userId, runId);
       if (!run || run.state !== 'stopped' || !freeze || !liveTier) return;
-      if (await freeze.frozen(run.userId)) return;
+      // A freeze takes its permission, also where the word of it never came here. Without one it sends nothing new: it only hears what became of its
+      // orders and lets its account go, so its person can close there.
+      if (holdsPermission(run, this.deps.now()) && (await freeze.frozen(run.userId))) run = await this.revokePermission(run);
       await this.stepSignals(run, await liveTier(run.userId), false);
     });
   }
@@ -1728,6 +1733,9 @@ export class LiveRuns {
     const run = await this.run(userId, runId);
     if (!STOPPABLE.includes(run.state)) {
       if (run.permission === 'active') await this.revokePermission(run);
+      // It was closing, and from here on only its person can. Said at once, or the account would stay the run's for as long as the freeze lasts.
+      if (run.state === 'stopped' && (await this.isSignals(run)) && (await this.deps.signals?.store.terms(run))?.wantsFlat)
+        await this.finishOne(run);
       return 'done';
     }
     if (await this.isSignals(run)) {

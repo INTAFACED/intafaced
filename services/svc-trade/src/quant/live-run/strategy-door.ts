@@ -177,6 +177,11 @@ const OTHER_MONEY = [
   'the money on the account for this start changed meanwhile, so it would get more or less than you said. Nothing moved. Start it again as a new one',
   409,
 ] as const;
+const OPEN_THERE = [
+  IS_OVER,
+  'something is open or ordered on the account for this start that isn’t its own, so it ended and trades nothing. Start it again as a new one',
+  409,
+] as const;
 const OTHER_MONEY_THERE = [
   IS_OVER,
   'the money on the account for this start isn’t what you said any more, so it is over and nothing trades. You can bring home what lies there. Start it again as a new one',
@@ -453,7 +458,7 @@ export class StrategyDoor {
     principal: Principal,
     run: LiveRunRecord,
     { venue, money }: { readonly venue: UserVenue; readonly money: Amount },
-  ): Promise<{ readonly is: 'exactly'; readonly movesSeen: number } | { readonly is: 'unknown' | 'different' }> {
+  ): Promise<{ readonly is: 'exactly'; readonly movesSeen: number } | { readonly is: 'unknown' | 'different' | 'open' }> {
     const { door, signals, now } = this.deps;
     if (!venue.accountSummary || !signals) return { is: 'unknown' };
     const key = liveFundKey(STRATEGY, run.runId);
@@ -465,7 +470,15 @@ export class StrategyDoor {
       uses.filter(({ is }) => is !== 'run'),
     );
     if (answer === 'open' || (await signals.store.uses(run, now())).some(movesMoney)) return { is: 'unknown' };
-    const read = await venue.accountSummary({ venueId: run.venueId, owner: run.owner, subAccount: run.subAccount });
+    const account = { venueId: run.venueId, owner: run.owner, subAccount: run.subAccount };
+    // Nobody trades there by hand from the moment this start stood. What was signed right before that has its answer first, and then it is seen here.
+    if (await signals.store.isTradedByHand(run, now())) return { is: 'unknown' };
+    const [read, positions, orders] = await Promise.all([
+      venue.accountSummary(account),
+      venue.positions(account),
+      venue.openOrders(account),
+    ]);
+    if (positions.value.length > 0 || orders.value.length > 0) return { is: 'open' };
     const moves = await signals.store.movesOf(run);
     const move = await door.stored(principal, key);
     // Another press signed it while this one was reading.
@@ -522,6 +535,7 @@ export class StrategyDoor {
     if (there.is === 'unknown') return refuse(...MONEY_UNREAD);
     // Over, and with it its account is nobody's: what lies there can come home, and the next start gets just what was said.
     const { moved } = await this.deps.runs.move(principal.userId, runId, ['signing'], { state: 'abandoned' });
+    if (moved && there.is === 'open') refuse(...OPEN_THERE);
     if (moved && step === 'move_money') refuse(...OTHER_MONEY);
     if (moved) refuse(...OTHER_MONEY_THERE);
     return undefined;
