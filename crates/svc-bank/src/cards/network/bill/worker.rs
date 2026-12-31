@@ -33,7 +33,7 @@ impl Bill {
                 ]),
             ),
         ]);
-        if medium == "metal"
+        if matches!(medium, "metal" | "pass")
             && let Json::Object(fields) = &mut ask
         {
             fields.push(("medium".into(), Json::str(medium)));
@@ -44,7 +44,14 @@ impl Bill {
         {
             issuer.send(Json::obj([
                 ("is", Json::str("cleared")),
-                ("id", Json::str(format!("paid-{attempt}"))),
+                (
+                    "id",
+                    Json::str(if medium == "pass" {
+                        format!("paid-bill-{attempt}")
+                    } else {
+                        format!("paid-{attempt}")
+                    }),
+                ),
                 ("ask", Json::str(key)),
                 ("card", Json::str(card)),
                 ("minor", Json::str(&self.minor)),
@@ -75,7 +82,14 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
         if let Some(r) = expired {
             issuer.send(Json::obj([
                 ("is", Json::str("released")),
-                ("id", Json::str(format!("void-{attempt}"))),
+                (
+                    "id",
+                    Json::str(if row.get::<_, &str>(4) == "pass" {
+                        format!("paid-bill-{attempt}")
+                    } else {
+                        format!("void-{attempt}")
+                    }),
+                ),
                 ("ask", Json::str(format!("bill-{attempt}"))),
                 ("card", Json::str(card)),
                 ("minor", Json::str(r.get::<_, String>(0))),

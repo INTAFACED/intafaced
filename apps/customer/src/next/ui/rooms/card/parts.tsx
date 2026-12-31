@@ -6,6 +6,7 @@ import type { CardPart, PocketCard } from '../../../plug/rooms/card.ts';
 import { HouseIs, Sign, cash } from '../../columns/kit.tsx';
 import { useNumber } from '../../columns/number.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
+import { ShopPass } from './shop-pass.tsx';
 import { Collect, useCollection } from './collect.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
 import {
@@ -414,7 +415,7 @@ export function WhereIt({
 export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(at: string): void }): JSX.Element {
   const card = now.card!,
     collection = useCollection(engine, now.makes === true && card.status === 'active' ? card.id : null),
-    [open, turn] = useState<'most' | 'where' | 'name' | 'lost' | 'collect' | null>(null),
+    [open, turn] = useState<'most' | 'where' | 'name' | 'lost' | 'collect' | 'pass' | null>(null),
     [most, setMost] = useState(card.perAuthorizationLimit),
     [where, setWhere] = useState(() => whereOf(card)),
     [name, setName] = useState(nameOf(card)),
@@ -488,6 +489,9 @@ export function May({ now, engine, to }: { now: CardsNow; engine: CardPart; to(a
           <b>Spending, never a trade</b>
         </div>
       </div>
+      {now.makes === true && engine.shopPass && card.status === 'active'
+        ? row('pass', 'Shop pass', 'Station Books', <ShopPass cardId={card.id} engine={engine} />)
+        : null}
       {now.makes === true && engine.collection && card.status === 'active'
         ? row('collect', 'Metal card', collection.label, <Collect engine={engine} cardId={card.id} order={collection} />)
         : null}

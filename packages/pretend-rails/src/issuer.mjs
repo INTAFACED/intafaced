@@ -1,3 +1,4 @@
+import { supplier } from './supplier.mjs';
 import { recovery } from './issuer-recovery.mjs';
 import { maker, collection } from './maker.mjs';
 /** Independent TEST issuer. Only its parent can arrange a fault or advance the test clock.
@@ -45,6 +46,7 @@ function signed(req, raw) {
 const faults = new Map();
 const running = new Map();
 const lookup = (id) => db.prepare('SELECT * FROM events WHERE id=?').get(id);
+const fulfill = supplier(db, lookup);
 const save = db.prepare('UPDATE events SET result=?,advice=? WHERE id=? AND result IS NULL');
 async function post(raw, ms) {
   const res = await fetch(new URL('/test-issuer/notice', bank), {
@@ -174,17 +176,21 @@ async function handle(req, res) {
   if (event.is === 'ask' && event.medium === 'metal' && !lookup(id) && metal({ card: event.card, action: 'metalRead' })?.state !== 'active')
     return reply(res, 409, { state: 'inactive' });
   const at = now();
-  const payload = JSON.stringify({ ...event, at, answerBy: Date.now() + 2000 });
-  db.prepare('INSERT OR IGNORE INTO events(id,request,day,payload) VALUES(?,?,?,?)').run(
-    id,
-    raw,
-    new Date(at).toISOString().slice(0, 10),
-    payload,
-  );
-  const row = lookup(id);
-  if (row.request !== raw) return reply(res, 409, {});
   const fault = faults.get(id);
   faults.delete(id);
+  const record = (step) => {
+    const payload = JSON.stringify({ ...step, at, answerBy: Date.now() + 2000 });
+    db.prepare('INSERT OR IGNORE INTO events(id,request,day,payload) VALUES(?,?,?,?)').run(
+      id,
+      raw,
+      new Date(at).toISOString().slice(0, 10),
+      payload,
+    );
+    return true;
+  };
+  if (!fulfill(event, fault, record)) return reply(res, 503, { state: 'pending' });
+  const row = lookup(id);
+  if (row.request !== raw) return reply(res, 409, {});
   await run(id, fault);
   const done = lookup(id);
   if (done.delivered === -1) return reply(res, 409, { state: 'refused' });

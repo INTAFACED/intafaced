@@ -141,7 +141,8 @@ pub(crate) fn answer(
             c.execute("INSERT INTO bank.test_bills AS b(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5)
                 ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes'
                 WHERE b.owner_id=excluded.owner_id AND b.shop=excluded.shop AND b.category=excluded.category AND b.minor=excluded.minor
-                  AND b.shop='Corner Cafe' AND b.category='5812' AND b.minor=450 AND b.expires_at<=now()
+                  AND ((b.shop='Corner Cafe' AND b.category='5812' AND b.minor=450)
+                    OR (b.shop='Station Books' AND b.category='5942' AND b.minor=1265)) AND b.expires_at<=now()
                   AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND EXISTS (
                     SELECT 1 FROM bank.purchase_status s WHERE s.card_id=b.card_id AND s.purchase='bill-'||b.attempt::text
                     AND s.closed AND s.deadline=0 AND s.held=0 AND s.charged=0 AND s.excess=0 AND s.standby=0
@@ -177,6 +178,32 @@ pub(crate) fn answer(
     {
         return Err(unavailable());
     }
+    let books = bill.shop == "Station Books" && bill.category == "5942" && bill.minor == "1265";
+    if books && (!bill.seller || !matches!(field("medium"), "pass" | "passReturn")) {
+        return Err(unavailable());
+    }
+    if field("medium") == "passReturn" {
+        if !books
+            || !bill.mine
+            || bill.card.as_deref() != Some(&card.id)
+            || !matches!(bill.state.as_str(), "paid" | "refunded")
+        {
+            return Err(unavailable());
+        }
+        let attempt = bill.attempt.as_deref().ok_or_else(unavailable)?;
+        if bill.state == "paid" {
+            // The original issuer verifies redemption. One refund, always to the original purchase.
+            issuer.send(Json::obj([
+                ("is", Json::str("refund")),
+                ("ask", Json::str(format!("bill-{attempt}"))),
+                ("id", Json::str(format!("return-bill-{attempt}"))),
+                ("card", Json::str(&card.id)),
+                ("minor", Json::str(&bill.minor)),
+                ("currency", Json::str("USD")),
+            ]));
+        }
+        return Ok(Bill::read(d, id, user)?.view());
+    }
     if bill.started && bill.state != "declined" {
         if !bill.mine || bill.card.as_deref() != Some(&card.id) {
             return Err(unavailable());
@@ -191,6 +218,7 @@ pub(crate) fn answer(
     }
     let medium = match field("medium") {
         "" => "virtual",
+        "pass" if books => "pass",
         "metal"
             if collection(d, issuer, user, &card.id, "metalRead", "")?.get("state")
                 == Some(&Json::str("active")) =>
