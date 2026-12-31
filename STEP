@@ -1,7 +1,7 @@
 const p = t.kp; await p.bringToFront();
-const hold = async (name) => { const b = p.getByRole('button',{name}).last(); await b.scrollIntoViewIfNeeded(); const bb = await b.boundingBox(); await p.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up(); };
-t.hold = hold;
-await hold('Hold to protect'); await p.waitForTimeout(25000);
-const s = await p.locator('body').innerText(); print(s.slice(s.lastIndexOf('Protect your money')).slice(0,1500));
-print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean)));
-await p.screenshot().then(()=>0);
+await p.getByRole('button',{name:/^Send in/}).click(); await p.waitForTimeout(3000);
+const dump = async () => { const s = await p.locator('body').innerText(); print(s.slice(-900)); print(await p.locator('button:visible:not([inert] button)').allInnerTexts().then(a=>a.filter(Boolean))); };
+await dump();
+const f = p.getByRole('button',{name:'Fill my wallet'});
+if (await f.isVisible().catch(()=>false)) { await f.click(); await p.waitForTimeout(12000); await dump(); }
+print(await p.locator('input:visible, textarea:visible').evaluateAll(es => es.map(e => [e.type, e.getAttribute('aria-label'), e.placeholder, e.labels?.[0]?.innerText])));
