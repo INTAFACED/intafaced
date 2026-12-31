@@ -1,10 +1,11 @@
 const p = t2.page;
-await t2.go('/money'); await p.waitForTimeout(3000);
-let a,b; try { a = await t2.long('BTC', 200, { stop: false }); } catch(e) { a = String(e.message).slice(0,300) }
-try { b = await t2.long('ETH', 150, { limit: 1000, stop: false }); } catch(e) { b = String(e.message).slice(0,300) }
-await t2.go('/money'); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(4000);
-await p.getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(8000);
-await t2.snap('form');
-const txt = await p.locator('body').innerText();
-return { a: a && JSON.stringify(a).slice(0,300), b: b && JSON.stringify(b).slice(0,300), form: txt.slice(txt.indexOf('Every device is signed out')-40) };
+await kit.field(p,'Your password').fill(who.password);
+const hold = p.getByRole('button',{name:/Hold to freeze/});
+await hold.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
+await p.waitForTimeout(8000);
+await t2.snap('after-freeze');
+const after = (await p.locator('body').innerText()).slice(0,1200);
+let si; try { await kit.signIn(t2, who); si = 'in'; } catch(e) { si = String(e.message).slice(0,400) }
+await p.waitForTimeout(5000);
+await t2.snap('signed-in-frozen');
+return { after, si, now:(await p.locator('body').innerText()).slice(0,2500), press:(await kit.pressable(p)).slice(0,1500) };
