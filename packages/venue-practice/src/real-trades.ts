@@ -58,6 +58,7 @@ const NOTHING: Told = {
   apartResult: ZERO,
   fundingApart: null,
   coinFills: 0,
+  olderUnread: false,
 };
 
 /** What these fills come to, with nothing left out unsaid: all trades and `apartResult` together are every fill after its dollar fee. */
@@ -215,6 +216,7 @@ export class RealTrades {
           // What the first answer told is right without them. So when they don't come, it says from which day on it is whole.
           const older = await this.older(address, fromMs).catch((error: unknown) => this.missed('older trades', error));
           if (older) all = [...older, ...lines];
+          else job.told = { ...job.told, olderUnread: true };
           if (!wanted()) return;
         }
         const closed = this.show(job, { lines: all, coins }, 'funding');

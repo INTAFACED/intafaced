@@ -425,6 +425,8 @@ export const accountTradesSchema = z.object({
   fundingApart: amount.nullable(),
   /** Times a coin itself was bought or sold. */
   coinFills: z.number().int(),
+  /** The exchange lists trades from before `from`, and they couldn't be read. */
+  olderUnread: z.boolean(),
 });
 
 /**

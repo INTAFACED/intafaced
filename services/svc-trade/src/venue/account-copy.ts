@@ -159,6 +159,7 @@ const tradesOf = ({ value }: AsOf<AccountTrades | null>) => ({
     apart: formatAmount(value.apartResult),
     fundingApart: some(value.fundingApart),
     coinFills: value.coinFills,
+    olderUnread: value.olderUnread,
     trades:
       value.trades &&
       value.trades.map(({ symbol, side, filledAt, liquidated, trade, held }) => {
@@ -339,6 +340,7 @@ const TRADES_TOO_OFTEN = {
   apart: '0',
   fundingApart: null,
   coinFills: 0,
+  olderUnread: false,
 } as const;
 const TOO_OFTEN = { id: '', book: null, state: 'failed', ahead: 0, failure: 'too_often', byKey: false, others: [], found: null } as const;
 

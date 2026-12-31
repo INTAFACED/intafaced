@@ -133,7 +133,7 @@ describe('reading a public address', () => {
     expect(all.tell(YOU, { address: null, seen: soon.version })!.trades).toBeNull();
     go();
     const end = await until(YOU, over);
-    expect(end).toMatchObject({ tradesFrom: new Date(AT), cut: 0, open: 0, apartResult: ZERO, fundingApart: ZERO });
+    expect(end).toMatchObject({ tradesFrom: new Date(AT), olderUnread: false, cut: 0, open: 0, apartResult: ZERO, fundingApart: ZERO });
     expect(end.trades!.map(({ side, held }) => [side, held])).toEqual([
       ['long', { heldPaid: a('-1.5'), whole: true }],
       // three hours, and the exchange tells of none
@@ -150,7 +150,7 @@ describe('reading a public address', () => {
     });
     all.tell(YOU, { address: ADDRESS, seen: null });
     const end = await until(YOU, over);
-    expect(end).toMatchObject({ state: 'here', tradesFrom: new Date(newest[0]!.atMs), fundingApart: null });
+    expect(end).toMatchObject({ state: 'here', tradesFrom: new Date(newest[0]!.atMs), olderUnread: true, fundingApart: null });
     expect(end.trades).toHaveLength(1);
     expect(warned.join()).not.toContain('0x');
   });
