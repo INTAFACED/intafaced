@@ -1,0 +1,167 @@
+import { expect, it } from 'vitest';
+import { judge, landed, type Case, type Paying, type SeatIs } from '../src/judge.js';
+import { LASTS, monthsFrom } from '../src/months.js';
+
+/** The same numbers every time, so whatever goes wrong goes wrong again. */
+function dice(seed: number) {
+  let a = seed >>> 0;
+  const next = (): number => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
+  };
+  return { chance: (p: number) => next() < p, to: (n: number) => Math.floor(next() * n) };
+}
+/** `expect` takes longer than all the rest of a history. */
+function must(good: boolean, why: string): void {
+  if (!good) throw new Error(why);
+}
+const START = 1_800_000_000n;
+const PRICE = 50_000_000n;
+
+interface World {
+  now: bigint;
+  units: bigint;
+  door: boolean | null;
+  seat: SeatIs;
+  has: bigint;
+  stopAsked: boolean;
+  offer: Case['offer'];
+  payments: Paying[];
+}
+/** What the network has for good, whatever we thought of it. */
+type Taken = { readonly n: number; readonly at: bigint };
+
+function live(seed: number): readonly Taken[] {
+  const { chance, to } = dice(seed);
+  const every = chance(0.5) ? 'week' : 'month';
+  const { grace, trust, hold } = LASTS[every];
+  const group = chance(0.8);
+  const signed = 1 + to(6);
+  const freeUntil = chance(0.2) ? START + BigInt(1 + to(9)) * 86_400n : 0n;
+  const months = monthsFrom(freeUntil > 0n ? freeUntil : START, every, { count: 6, first: freeUntil === 0n });
+  const w: World = {
+    now: START + 1n,
+    units: PRICE,
+    door: group ? true : null,
+    seat: 'none',
+    has: PRICE * BigInt(to(8)),
+    stopAsked: false,
+    offer: 'open',
+    payments: months.map((m, i) => ({
+      id: String(i + 1),
+      n: i + 1,
+      units: PRICE,
+      covers: { from: m.from, until: m.until },
+      validAfter: m.validAfter,
+      validBefore: m.validBefore,
+      signed: i < signed,
+      stopAsked: false,
+      dead: false,
+      shortSince: null,
+      seen: null,
+      outcome: null,
+    })),
+  };
+  const taken: Taken[] = [];
+  const steps = 25 + to(35);
+  for (let step = 0; step < steps; step++) {
+    // Something happens.
+    const jump = to(10);
+    // They come within the hour or they don't. After that days go by.
+    w.now +=
+      step < 6 ? BigInt(1 + to(300)) : jump < 3 ? BigInt(1 + to(120)) : jump < 9 ? BigInt(to(Number(grace))) : BigInt(to(9 * 86_400));
+    if (chance(0.1)) w.has = PRICE * BigInt(to(8));
+    if (chance(0.02)) w.units = chance(0.4) ? PRICE / 2n : PRICE * 2n;
+    if (group && chance(0.1)) w.door = chance(0.75);
+    if (chance(0.01)) w.offer = chance(0.5) ? 'closed' : 'ended';
+    if (group && chance(0.35)) w.seat = w.seat === 'in' ? (chance(0.1) ? 'left' : 'in') : 'asked';
+    if (chance(0.01)) {
+      w.stopAsked = true;
+      w.payments = w.payments.map((p) => (p.outcome === null && p.seen === null ? { ...p, stopAsked: true } : p));
+    }
+    // The network takes back its newest block.
+    if (chance(0.04)) w.payments = w.payments.map((p) => (p.outcome === null && p.seen === 'paid' ? { ...p, seen: null } : p));
+
+    const it: Case = { ...w, kind: 'member', seatAt: null, freeUntil, grace, trust };
+    const v = judge(it);
+    const known = w.payments.filter(landed);
+    const paid = known.flatMap((p) => p.covers ?? []);
+
+    // Nobody who has paid stands outside, and nobody stays in for longer than the grace.
+    if (paid.some((c) => c.from <= w.now && w.now < c.until)) must(v.mayBeIn, `seed ${seed}: paid and locked out`);
+    const latest = paid.reduce((a, c) => (c.until > a ? c.until : a), freeUntil);
+    const promised = known.length === 0 && w.now < START + hold + trust;
+    if (w.now >= latest + grace && !promised && freeUntil === 0n) must(!v.mayBeIn, `seed ${seed}: in for nothing`);
+
+    for (const id of v.send) {
+      const p = w.payments.find((x) => x.id === id)!;
+      const says = `seed ${seed}, step ${step}, payment ${id}`;
+      must(p.signed && !p.dead && !p.stopAsked && p.seen === null && p.outcome === null, says);
+      must(p.validAfter < w.now && w.now < p.validBefore, says);
+      must(p.units <= w.units, `${says}: more than it costs`);
+      must(v.mayBeIn && !v.dies.has(id) && !v.held.has(id), says);
+      must(!group || (w.seat === 'in' && w.door === true), `${says}: charged outside`);
+      must(!paid.some((c) => c.from < p.covers!.until && p.covers!.from < c.until), `${says}: the same month twice`);
+    }
+    // While the network can't be seen, nothing is sent, nothing dies and nobody is judged.
+    const blind = judge({ ...it, now: null });
+    must(blind.send.size + blind.dies.size === 0 && !blind.mayBeIn && blind.state === 'unclear', `seed ${seed}: judged blind`);
+
+    // The service writes down what it was told before anything else.
+    w.payments = w.payments.map((p) => (v.dies.has(p.id) ? { ...p, dead: true } : p));
+    if (!v.mayBeIn && w.seat === 'in') w.seat = 'out';
+    else if (v.mayBeIn && w.seat === 'asked' && w.door === true) w.seat = 'in';
+    for (const id of v.send) {
+      if (chance(0.3)) continue; // it got lost, or the service was killed
+      w.payments = w.payments.map((p) => {
+        if (p.id !== id) return p;
+        if (w.has < p.units) return { ...p, shortSince: p.shortSince ?? w.now };
+        w.has -= p.units;
+        taken.push({ n: p.n, at: w.now });
+        return { ...p, seen: 'paid', outcome: chance(0.7) ? 'paid' : null, shortSince: null };
+      });
+    }
+  }
+  must(new Set(taken.map((t) => t.n)).size <= signed, `seed ${seed}: more months than were signed`);
+  return taken;
+}
+
+// Catches: a month charged twice, somebody charged outside or after they were put out, more taken than it costs, and somebody who paid and can't get in.
+it('ten thousand histories with empty wallets, lost answers, blocks that are taken back and a doorman who can’t work keep every rule', () => {
+  let charged = 0;
+  for (let seed = 1; seed <= 10_000; seed++) charged += live(seed).length;
+  // It proves nothing if hardly anything happens in them.
+  expect(charged).toBeGreaterThan(5_000);
+});
+
+it('a payment that is dead is never sent again, however much money comes', () => {
+  const [month] = monthsFrom(START, 'week', { count: 1, first: true });
+  const dead: Paying = {
+    ...{
+      id: '1',
+      n: 1,
+      units: PRICE,
+      covers: { from: month!.from, until: month!.until },
+      validAfter: month!.validAfter,
+      validBefore: month!.validBefore,
+    },
+    ...{ signed: true, stopAsked: false, dead: true, shortSince: null, seen: null, outcome: null },
+  };
+  const v = judge({
+    ...{
+      kind: 'member',
+      units: PRICE,
+      offer: 'open',
+      door: true,
+      seat: 'in',
+      seatAt: null,
+      freeUntil: 0n,
+      stopAsked: false,
+      payments: [dead],
+    },
+    ...{ grace: 86_400n, trust: 180n, now: START + 5n },
+  });
+  expect([v.send.size, v.mayBeIn, v.state]).toEqual([0, false, 'over']);
+});

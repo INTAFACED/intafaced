@@ -1,0 +1,94 @@
+import Fastify, { type FastifyInstance } from 'fastify';
+import { overSafeLine } from '@intafaced/db';
+import type { Chat } from '@intafaced/get-paid-contract';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import type { App } from './app.js';
+import { sees } from './app.js';
+import { Telegram } from './chat/telegram.js';
+import type { ChatAdapter } from './chat/types.js';
+import { openDatabase } from './db.js';
+import { Doorman } from './doorman.js';
+import type { Settings } from './env.js';
+import { Network } from './network.js';
+import { Directory, People, whoReader } from './people.js';
+import { Practice } from './practice.js';
+import { registerRoutes } from './routes.js';
+import { Watch, type StopPoint } from './watch.js';
+
+export interface Running {
+  readonly app: App;
+  readonly server: FastifyInstance;
+  readonly watch: Watch;
+  readonly doorman: Doorman;
+  start(): void;
+  close(): Promise<void>;
+}
+
+/** Who can stand at a door. The practice town takes any key, because its doorman is made up too. */
+function chatsOf({ env, keys, practice }: Settings): Map<Chat, ChatAdapter> {
+  const chats = new Map<Chat, ChatAdapter>();
+  const telegram = keys.telegram ?? (practice ? '1:practice' : null);
+  if (env.GET_PAID_TELEGRAM_API && env.GET_PAID_TELEGRAM_LINK && telegram !== null)
+    chats.set('telegram', new Telegram({ api: env.GET_PAID_TELEGRAM_API, link: env.GET_PAID_TELEGRAM_LINK, token: telegram }));
+  return chats;
+}
+
+export async function build(settings: Settings, stopAt?: (point: StopPoint) => void): Promise<Running> {
+  const { env } = settings;
+  const server = Fastify({
+    bodyLimit: 64 * 1024,
+    // Ids, codes and a buyer's key are in the address and the headers, and a log doesn't need them.
+    logger: { level: env.LOG_LEVEL, serializers: { req: (req) => ({ method: req.method, route: req.routeOptions?.url }) } },
+  });
+  const network = await Network.open(settings.network);
+  // In practice nobody has to keep a key: a new one gets its coins from the network at each start.
+  const key = settings.keys.relayer ?? (settings.practice ? generatePrivateKey() : null);
+  const relayer = key === null ? null : privateKeyToAccount(key);
+  let practice: Practice | null = null;
+  if (settings.practice) {
+    // Not the one that sends: two that count the same account's numbers would take one twice.
+    const giver = privateKeyToAccount(generatePrivateKey());
+    await network.practise(giver.address);
+    if (relayer !== null) await network.practise(relayer.address);
+    practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
+  }
+  const parts = {
+    sql: overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX)),
+    network,
+    directory: new Directory(settings),
+    who: whoReader(settings.trust, env.SERVICE_NAME),
+    settings: env,
+    log: server.log,
+    chats: chatsOf(settings),
+    practice,
+    head: null,
+    sawAt: 0,
+    sends: relayer === null ? null : ('on' as const),
+  };
+  const app: App = Object.assign(parts, { people: new People(parts) });
+  registerRoutes(server, app);
+  const alive = { status: 'ok', service: env.SERVICE_NAME };
+  server.get('/health', () => alive);
+  // The front door asks this one, and offers this part only while it says yes.
+  server.get('/ready', async (_req, reply) => {
+    await app.sql`SELECT 1 FROM people LIMIT 1`;
+    return sees(app) ? alive : reply.status(503).send({ status: 'waiting', service: env.SERVICE_NAME, why: 'the network can’t be seen' });
+  });
+  const watch = new Watch(app, relayer, { stopAt });
+  const doorman = new Doorman(app);
+  return {
+    app,
+    server,
+    watch,
+    doorman,
+    start: () => {
+      watch.start();
+      doorman.start();
+    },
+    close: async () => {
+      await Promise.all([watch.stop(), doorman.stop()]);
+      await server.close();
+      await app.sql.end({ timeout: 5 });
+    },
+  };
+}

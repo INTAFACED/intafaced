@@ -1,0 +1,161 @@
+import type { PaymentState, Purchase, Why } from '@intafaced/get-paid-contract';
+
+/**
+ * The one place that says what everything is. It looks only at what was signed, at what the network shows now and at where somebody stands at the
+ * door, never at what we said before. So a new block, one that is taken back and a restart are the same thing to it, and nothing has to be undone.
+ *
+ * No database, no network and no clock of its own: every time is the network's, in seconds.
+ */
+export interface Paying {
+  readonly id: string;
+  readonly n: number;
+  readonly units: bigint;
+  /** Null: it buys a thing and not a time. */
+  readonly covers: { readonly from: bigint; readonly until: bigint } | null;
+  readonly validAfter: bigint;
+  readonly validBefore: bigint;
+  readonly signed: boolean;
+  readonly stopAsked: boolean;
+  readonly dead: boolean;
+  readonly shortSince: bigint | null;
+  readonly seen: 'paid' | 'stopped' | null;
+  readonly outcome: 'paid' | 'stopped' | 'missed' | null;
+}
+export type SeatIs = 'none' | 'asked' | 'in' | 'out' | 'left' | 'refused';
+export interface Case {
+  readonly kind: 'once' | 'invoice' | 'member';
+  /** What it costs now. */
+  readonly units: bigint;
+  readonly offer: 'open' | 'closed' | 'ended';
+  /** Null: there is no group. False: the doorman can't work there. */
+  readonly door: boolean | null;
+  readonly seat: SeatIs;
+  /** Since when they are where they are. */
+  readonly seatAt: bigint | null;
+  /** Until when it costs nothing. */
+  readonly freeUntil: bigint;
+  readonly stopAsked: boolean;
+  /** In order. */
+  readonly payments: readonly Paying[];
+  /** So long after the paid time somebody stays, and so long a payment for the next one can still go. */
+  readonly grace: bigint;
+  /** So long somebody may be in while a wallet that was emptied can't pay for the first time. */
+  readonly trust: bigint;
+  /** Null: we can't see the network, so nothing is concluded. */
+  readonly now: bigint | null;
+}
+export interface Verdict {
+  readonly paidUntil: bigint | null;
+  /** They are in until then at the latest, if nothing more is paid. Null: they aren't to be in at all. */
+  readonly inUntil: bigint | null;
+  readonly mayBeIn: boolean;
+  /** To be sent now. */
+  readonly send: ReadonlySet<string>;
+  /** Signed, due and kept back, and why. */
+  readonly held: ReadonlyMap<string, Why>;
+  /** Will never be sent any more: whoever it was for has been put out. */
+  readonly dies: ReadonlySet<string>;
+  /** The next one that goes by itself. */
+  readonly next: Paying | null;
+  readonly state: Purchase['state'];
+}
+
+export const landed = (p: Paying): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');
+/** Signed, and we may still send it one day. */
+const alive = (p: Paying): boolean => p.signed && !p.stopAsked && !p.dead && p.outcome === null && p.seen === null;
+
+export function judge(c: Case): Verdict {
+  const { payments, now } = c;
+  const paid = payments.filter(landed);
+  const ends = paid.flatMap((p) => p.covers?.until ?? []);
+  const last = ends.reduce((a, b) => (a > b ? a : b), c.freeUntil);
+  const paidUntil = last > 0n ? last : null;
+  if (now === null)
+    return { paidUntil, inUntil: null, mayBeIn: false, send: new Set(), held: new Map(), dies: new Set(), next: null, state: 'unclear' };
+
+  // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
+  // the money isn't let in, and charged, by a later month that they signed at the same time.
+  const [first] = payments;
+  const isNew = paid.length === 0 && c.freeUntil <= now;
+  const promise = isNew && first && alive(first) && first.validAfter < now && now < first.validBefore ? first : undefined;
+  const never = isNew && first !== undefined && first.signed && promise === undefined && first.validAfter < now;
+  const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
+  const member = c.kind === 'member';
+  const over = c.offer === 'ended';
+
+  const stays: bigint[] = [];
+  if (paidUntil !== null && paidUntil + (c.stopAsked || over ? 0n : c.grace) > now)
+    stays.push(paidUntil + (c.stopAsked || over ? 0n : c.grace));
+  if (promise && !cheated && !over && !c.stopAsked)
+    stays.push(promise.shortSince === null ? promise.validBefore : promise.shortSince + c.trust);
+  const inUntil = member && stays.length > 0 ? stays.reduce((a, b) => (a > b ? a : b)) : null;
+  const mayBeIn = inUntil !== null;
+
+  const send = new Set<string>();
+  const held = new Map<string, Why>();
+  const dies = new Set<string>();
+  for (const p of payments) {
+    if (!alive(p) || p.validAfter >= now) continue;
+    // Its time is over, or whoever it was for is out: nobody is charged for a door that is shut to them, not even when they have money again.
+    if (now >= p.validBefore || over || (member && !mayBeIn)) {
+      dies.add(p.id);
+      continue;
+    }
+    // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
+    if (p.covers !== null && paid.some((q) => q.covers !== null && q.covers.from < p.covers!.until && p.covers!.from < q.covers.until)) {
+      dies.add(p.id);
+      continue;
+    }
+    const why: Why | null = !member
+      ? null
+      : p.units > c.units
+        ? 'price'
+        : c.door === null
+          ? null
+          : !c.door
+            ? 'door'
+            : c.seat === 'left'
+              ? 'left'
+              : c.seat === 'in'
+                ? null
+                : 'seat';
+    if (why === null) send.add(p.id);
+    else held.set(p.id, why);
+  }
+
+  const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
+  return { paidUntil, inUntil, mayBeIn, send, held, dies, next, state: stateOf() };
+
+  function stateOf(): Purchase['state'] {
+    const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
+    if (!signed && c.freeUntil <= now!)
+      return first === undefined || (first.outcome === null && now! < first.validBefore && !over) ? 'to_sign' : 'over';
+    if (!member) return paid.length > 0 ? 'on' : payments.some((p) => send.has(p.id)) ? 'going' : 'over';
+    if (paidUntil !== null && paidUntil > now!) return c.stopAsked || over ? 'ends' : 'on';
+    if (promise && mayBeIn) return held.has(promise.id) ? 'door' : 'going';
+    // Between two months the next one is on its way, and only a wallet that is short or a payment kept back makes it late.
+    if (mayBeIn) {
+      const due = payments.find((p) => send.has(p.id));
+      return due && due.shortSince === null ? 'going' : 'short';
+    }
+    return 'over';
+  }
+}
+
+/** What one payment is, for whoever may see it. */
+export function stateOfPayment(
+  p: Paying,
+  { verdict, now, sends }: { verdict: Pick<Verdict, 'held' | 'dies' | 'send'>; now: bigint | null; sends: boolean },
+): { readonly state: PaymentState; readonly why: Why | null } {
+  const say = (state: PaymentState, why: Why | null = null) => ({ state, why });
+  if (p.outcome !== null) return say(p.outcome);
+  if (!p.signed && p.seen === null) return say(p.stopAsked ? 'stopping' : 'to_sign');
+  if (now === null) return say('unclear');
+  if (p.seen === 'paid') return say('arrived');
+  if (p.seen === 'stopped' || p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping');
+  if (p.validAfter >= now) return say('planned');
+  const why = verdict.held.get(p.id);
+  if (why !== undefined) return say('held', why);
+  if (p.shortSince !== null) return say('held', 'money');
+  return sends ? say('sending') : say('held', 'service');
+}

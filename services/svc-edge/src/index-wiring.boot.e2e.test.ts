@@ -292,6 +292,7 @@ beforeAll(async () => {
     PAY_URL: pay.url,
     PROTOCOL_URL: protocol.url,
     LAB_URL: lab.url,
+    GET_PAID_URL: lab.url,
     FOLLOW_URL: '',
     PERSONAL_PAY_URL: `http://127.0.0.1:${await freePort()}`,
     ONCHAIN_DESK_URL: undefined,
@@ -431,6 +432,30 @@ describe('index.ts: the services beside the app', () => {
     expect(failed.text).not.toMatch(/ECONNREFUSED|5432|stack|services/);
   });
 
+  // Catches: somebody who pays by a link and has no account turned away, or everything else of that room opened with it.
+  it('what a room opens to anybody needs no account, and nothing beside it is open', async () => {
+    const before = lab.seen.length;
+    const headers = { 'x-get-paid-key': 'the-key-of-their-browser', ...forged(OTHER_USER) };
+    const open = await call(edge, '/api/get-paid/v1/open/pages/abc', { headers });
+    expect(open.status, open.text).toBe(200);
+    const [seen] = lab.seen.slice(before);
+    expect(seen?.url).toBe('/v1/open/pages/abc');
+    expect(seen?.headers['x-get-paid-key']).toBe('the-key-of-their-browser');
+    expect(who(seen!), 'nobody is somebody by saying so').toBeNull();
+    for (const path of [
+      '/api/get-paid/v1/morning',
+      '/api/get-paid/v1/open',
+      '/api/get-paid/v1/open/../morning',
+      '/api/get-paid/v1/open/%2e%2e/morning',
+      '/api/get-paid//v1/open/pages/abc',
+      '/api/lab/v1/open/pages/abc',
+    ]) {
+      const shut = await call(edge, path, { headers });
+      expect(shut.status, path).toBeGreaterThanOrEqual(400);
+    }
+    expect(lab.seen).toHaveLength(before + 1);
+  });
+
   it('one that is off and one that is down say so, and tell nothing of inside', async () => {
     const authorization = await bearer(SESSION);
     for (const path of ['/api/follow/v1/x', '/api/onchain/v1/x']) {
@@ -504,7 +529,7 @@ describe('index.ts: the services beside the app', () => {
   it('the list of what runs names nothing else, and no address of inside', async () => {
     const all = await call(edge, '/api/rooms');
     expect(all.status, all.text).toBe(200);
-    expect(all.body.rooms).toEqual([{ name: 'record', page: 'https://record.test' }, { name: 'lab' }]);
+    expect(all.body.rooms).toEqual([{ name: 'record', page: 'https://record.test' }, { name: 'lab' }, { name: 'get-paid' }]);
     expect(all.text).not.toContain('127.0.0.1');
   });
 });
