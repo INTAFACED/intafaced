@@ -1,5 +1,6 @@
 const m = page.locator('main.fo');
-print((await m.innerText()).slice(0, 900));
-print('where', await page.locator('.fo-where').allInnerTexts(), 'ph', await page.locator('.fo-top input').getAttribute('placeholder'));
-for (const n of ['One that gained, and so would you','One that gained, and you would have lost','One nobody can say anything about']) { await page.getByRole('button', { name: n }).first().click(); await page.waitForTimeout(700); print(n, '=>', (await m.locator('.fo-hero').innerText()).replace(/\n+/g,' | ').slice(0, 220), '| where', await page.locator('.fo-where').count()); }
-print(await t.snap('follow-laptop'));
+for (const n of ['One that gained, and so would you','One that gained, and you would have lost','One nobody can say anything about']) { await page.getByRole('button', { name: n }).first().click(); await page.waitForTimeout(700); print(n, '=>', (await m.locator('.fo-hero').innerText()).replace(/\n+/g,' | ').slice(0, 200), '| where', await page.locator('.fo-where').count()); }
+print('ph', await page.locator('.fo-top input').first().getAttribute('placeholder'));
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(800);
+print('wide where', await page.locator('.fo-where').allInnerTexts()); print(await t.snap('follow-wide'));
+await page.setViewportSize({ width: 1440, height: 900 }); await page.waitForTimeout(500); print(await t.snap('follow-laptop'));
