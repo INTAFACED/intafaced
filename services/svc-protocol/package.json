@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@intafaced/ledger-client": "workspace:*",
+    "@intafaced/venue-contracts": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",
     "@noble/post-quantum": "0.8.0",
     "@types/node": "^22.20.8",

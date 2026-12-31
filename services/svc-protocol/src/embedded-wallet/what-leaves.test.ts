@@ -1,6 +1,7 @@
 import type { LeavesDoor } from '@intafaced/money-contract';
 import { practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { parseAmount } from '@intafaced/ledger-client/money';
+import { withdrawalAssetOf } from '@intafaced/venue-contracts';
 import { TestVenueSimulator } from '@intafaced/venue-sim';
 import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
@@ -273,17 +274,19 @@ it.each<[string, (to: string) => Act, string | null]>([
 
 // Catches: a limit that reads the numbers of the practice exchange as days far ahead, because a test made them up instead of asking the exchange.
 it('says of what the real practice exchange prepares until when that same exchange would take it', async () => {
-  const sim = new TestVenueSimulator({ markets: [] });
+  const sim = new TestVenueSimulator({ clock: () => new Date(), markets: [] });
   const account = { venueId: sim.venue.id, owner: MINE, subAccount: null };
   sim.deposit(account, 'USDC', parseAmount('10000'), 'seed');
   for (const intent of [
-    { kind: 'withdraw', asset: 'USDC', amount: parseAmount('1000'), destination: SHOP, withdrawalKey: 'one' },
-    { kind: 'usd_send', asset: 'USDC', amount: parseAmount('1000'), destination: SHOP },
+    { kind: 'withdraw', asset: withdrawalAssetOf({}, 'USDC'), amount: parseAmount('1000'), destination: SHOP, withdrawalKey: 'one' },
+    { kind: 'usd_send', asset: 'USDC', amount: parseAmount('1000'), destination: SHOP, sendKey: 'two' },
   ] as const) {
     const before = Date.now();
     const { typedData, expiresAtMs, nonce } = await sim.prepare(account, { address: MINE, role: 'owner' }, intent);
+    if (expiresAtMs === undefined || nonce === undefined)
+      throw new Error('the practice exchange has to say its number and until when it takes it');
     ask.mockClear();
-    expect(await pays({ is: 'typed', from: MINE, ...typedData } as Act)).toBeNull();
+    expect(await pays({ is: 'typed', from: MINE, ...(typedData as object) } as Act)).toBeNull();
     const send = ask.mock.calls[0]?.[0].send;
     expect(send).toMatchObject({ from: 'trading', nonce: Number(nonce), to: SHOP, amount: '1000', validFrom: null });
     const last = Date.parse(send !== null && send !== undefined && send.from === 'trading' ? send.diesAt : '');
