@@ -19,10 +19,13 @@ const ask = async (who: Human, need: string) => {
       return one.slice(0, 120);
     }
     if (one.state !== 'coming') return one.state;
-    await new Promise((r) => setTimeout(r, 40));
+    await aWhile(40);
   }
   return 'never';
 };
+/** Real time between the presses of two windows is what this search varies. */
+// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the search is about what the service does in these very milliseconds
+const aWhile = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const str = (n: bigint) => `${n / 1000000n}.${(n % 1000000n).toString().padStart(6, '0')}`;
 it('explores', async () => {
   const end = Date.now() + Number(process.env.MS ?? 55000);
@@ -38,7 +41,10 @@ it('explores', async () => {
       const pay = async (amount: string, wait = 0) => {
         const terms = await w.order();
         const no = await w.takes(who, amount, terms).catch(String);
-        if (no === null) void new Promise((r) => setTimeout(r, wait)).then(() => w.collect(who, amount, terms)).catch(() => 0);
+        if (no === null)
+          void aWhile(wait)
+            .then(() => w.collect(who, amount, terms))
+            .catch(() => 0);
         return no ?? 'promised';
       };
       const R = Math.random;
@@ -54,7 +60,7 @@ it('explores', async () => {
       const p2 = p2a ? await p2a : R() < 0.5 ? await pay('219.748319') : null;
       if (R() < 0.3) {
         w.identity.frozen.add(who.id);
-        await new Promise((r) => setTimeout(r, R() * 200));
+        await aWhile(R() * 200);
         w.identity.frozen.delete(who.id);
       }
       const again = R() < 0.4;
@@ -62,7 +68,7 @@ it('explores', async () => {
         await w.pause();
         await w.start();
       }
-      if (R() < 0.4) await new Promise((r) => setTimeout(r, R() * 700));
+      if (R() < 0.4) await aWhile(R() * 700);
       const seen = await until('to be seen', () => w.see(who), { good: (s) => s.free !== null && s.savings !== null });
       const all = units(seen.free ?? '0') + units(seen.savings?.canLeaveNow ?? '0') - 10000n;
       const one = (all * BigInt(n % 3 ? 57 : 20 + Math.floor(Math.random() * 61))) / 100n;
@@ -92,7 +98,8 @@ it('explores', async () => {
       );
       if (paid.some((x) => x !== 'promised' && x !== '-')) {
         bad++;
-        const sql = (w as any).running.app.sql;
+        const sql = w.running?.app.sql;
+        if (sql === undefined) throw new Error('nothing runs');
         log.push(
           'fills ' +
             JSON.stringify(
