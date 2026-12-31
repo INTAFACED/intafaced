@@ -280,13 +280,13 @@ describe('a member', () => {
       const { toSign } = await w.ok(maya, call.BACKS_CREATE, back);
       await w.ok(maya, call.BACK_SIGN, { params: { id: back.body.id }, body: await w.signed(maya.wallet, toSign) });
       const looks = () => w.ask(maya, call.BUYS_CREATE, { params: { code: other.code }, body: { id: randomUUID() } });
-      expect((await looks()).status).toBe(409);
       await w.ok(sam, call.BUY_STOP, { params: { id }, body: {} });
       const [row] = await w.app.sql<{ seen_block: bigint }[]>`SELECT seen_block FROM payments WHERE id = ${back.params.id}`;
       await w.chain.replace(Number((await w.chain.read.getBlockNumber()) - (row?.seen_block ?? 0n)) + 1);
       const gone = await until('what to take back', () => w.ok(sam, call.BUY_STOP, { params: { id }, body: {} }), {
         good: (s) => s.toSign.length > 0,
       });
+      expect((await looks()).status).toBe(409);
       if (how.startsWith('takes')) await w.ok(sam, call.BUY_STOP_SIGN, { params: { id }, body: await w.signed(sam.wallet, gone.toSign) });
       else await w.wait(2n * 3_600n);
       await until(

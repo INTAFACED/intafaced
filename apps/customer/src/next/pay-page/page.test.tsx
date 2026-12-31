@@ -114,6 +114,8 @@ const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('butt
 
 beforeEach(() => {
   keepInvite(CODE, null);
+  // The page also keeps it in memory, for a browser that keeps nothing.
+  rememberBought(CODE, null);
   localStorage.clear();
   localStorage.setItem('if.getpaid.addresses', '[]');
   asked.length = 0;

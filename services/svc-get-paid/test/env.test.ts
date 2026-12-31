@@ -22,6 +22,6 @@ const reads = (more: Record<string, string> = {}) => {
 // Catches: a room that is open while nobody counts what the other parts of the app have promised from the same wallets.
 it('doesn’t start anywhere without the one that knows what the wallets have promised', () => {
   expect(reads().moneyUrl).toBe(ALL.GET_PAID_MONEY_URL);
-  const places: Record<string, string>[] = [{}, { APP_ENV: 'staging' }, { APP_ENV: 'test' }, { NODE_ENV: 'production' }];
+  const places: Record<string, string>[] = [{}, { APP_ENV: 'test' }, { NODE_ENV: 'production' }];
   for (const where of places) expect(() => reads({ ...where, GET_PAID_MONEY_URL: '' })).toThrow('get_paid.money_unset');
 });

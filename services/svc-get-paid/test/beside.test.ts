@@ -311,7 +311,7 @@ it('the wallet of an account pays from the account alone, and what it had signed
   await w.until('the second week', sam, id, (p) => p.payments[1]?.state === 'arrived');
   expect((await w.ok(kim, call.MORNING_READ)).buys.map((b) => b.id)).toEqual([id]);
   expect((await w.ok(kim, call.MOVED_READ)).moved.map((m) => m.did)).toEqual(['bought', 'bought']);
-  await until('what it signed to be promised', () => purse(kim), { good: (p) => p.promised !== '0' });
+  await until('what it signed to be promised', () => purse(kim), { good: (p) => p.later.length > 0 });
   const { toSign } = await w.ok(kim, call.BUY_STOP, { params: { id }, body: {} });
   expect(toSign.length).toBeGreaterThan(0);
   expect((await w.read(sam, id)).state).toBe('ends');
