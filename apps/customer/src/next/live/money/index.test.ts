@@ -3840,9 +3840,7 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     account('0xann', 'ann', '1000');
     const { on } = await orders({ missing: 'unread', why: '' });
     const money = await load('./index');
-    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual([
-      'Your wallet for orders couldn’t be read. Our service for it doesn’t answer right now. Its money is still in your wallet, and it shows here again by itself',
-    ]);
+    expect(value<{ words: string }[]>(money.gaps).map((one) => one.words)).toEqual(['Your wallet for orders couldn’t be read']);
     on.set({ value: false, at: 1 });
     expect(value(money.gaps)).toEqual([]);
   });
@@ -3860,11 +3858,12 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect((await load('./index')).ownAccount.read()).toMatchObject({ value: { everything: '1300' } });
     // the page opens anew, as after signing in again: nothing in it has an earlier answer
     reload();
-    const again = await orders(desk({ have: {}, fuel: undefined, late: 'It is reading what happened since.' }));
+    const again = await orders(desk({ have: {}, fuel: undefined, late: 'Our service was away for a while.' }));
     const money = await load('./index');
-    const said = () => value<{ words: string }[]>(money.gaps).map((one) => one.words);
+    const { gapLine } = await load('../../base/total');
+    const said = () => value<Parameters<typeof gapLine>[0][]>(money.gaps).map(gapLine);
     expect(said()).toEqual([
-      'Your wallet for orders couldn’t be read. Our service for it was away and is still reading what happened since. Its money is still in your wallet, and it shows here again by itself',
+      'Your wallet for orders couldn’t be read. Our service was away for a while. Its money is still in your wallet, and shows here again by itself.',
     ]);
     expect(value<unknown[]>(money.places)).toContainEqual(expect.objectContaining({ where: 'orders', read: 'unknown' }));
     again.on.set({ value: false, at: 1 });
