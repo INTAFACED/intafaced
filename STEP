@@ -1,6 +1,5 @@
-await page.getByRole('button',{name:/^Bitcoin\s*BTC/}).last().click().catch(async()=>{await page.getByText('BitcoinBTC').last().click()});
+await page.getByRole('button',{name:'At a price'}).or(page.getByRole('radio',{name:'At a price'})).or(page.getByRole('tab',{name:'At a price'})).first().click();
+await page.getByRole('button',{name:'$100', exact:true}).first().click();
 await page.waitForTimeout(3000);
-const d = page.getByRole('dialog').last();
-print((await d.innerText().catch(async()=>(await page.locator('body').innerText()).slice(-1500))));
-print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.getAttribute('aria-label'),e.placeholder,e.value])));
-await t.snap('buy-btc');
+print((await page.locator('body').innerText()).split('Buy a coin').pop());
+await t.snap('buy-review');
