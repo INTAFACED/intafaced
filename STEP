@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:'Show that it’s your wallet'}).click();
-await t.draws(150);
+await page.getByRole('tab',{name:'Regularly'}).click();
+const box = page.locator('input').locator('visible=true').last();
+await box.fill('200');
+await t.draws(60);
+print((await page.locator('input').locator('visible=true').count())+' inputs');
+const b = await page.locator('body').innerText(); print(b.slice(b.indexOf('It lands in your own wallet')-100));
 print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | '));
-print((await page.locator('body').innerText()).slice(-900));
-await t.snap('wallet-shown');
+await t.snap('repeat-form');
