@@ -1,5 +1,7 @@
-t = await home('phone'); const ph = t.page;
-await t.ask('your ai'); await ph.getByText('It finds the idea, you see it tested').first().click().catch(()=>{});
-await ph.waitForTimeout(6000); await t.snap('g-words');
-const shown = await ph.locator('.ai-words li').allInnerTexts(), lap = await page.locator('.ai-words li').allInnerTexts();
-return { url: ph.url().replace(/^https?:\/\/[^/]+/,''), sameAsLaptop: shown.join(' ') === lap.join(' '), n: shown.length, text: await ph.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,700)) };
+t = await home('laptop');
+await page.getByText('4 hours', { exact: true }).click(); await page.getByRole('button', { name: /They match/ }).click();
+await page.waitForTimeout(5000);
+const a = await globalThis.ai('access');
+const made = await globalThis.ai('test', { market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross', fast: 12, slow: 26, money: '500', order: '100', stopPercent: '2' });
+await page.waitForTimeout(8000); await t.snap('g-idea');
+return { access: a.ok ?? a.error, made: made.ok ?? made.error, text: await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,2000)) };
