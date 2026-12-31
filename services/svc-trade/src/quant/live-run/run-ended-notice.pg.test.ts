@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { observePositions } from './assistant-positions.js';
 import { busRunEnded, tellEnded } from './run-ended-notice.js';
 import { signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 
@@ -117,7 +118,7 @@ it('says that nothing is open where an idea reached its limit between two trades
 it('keeps checking after a manual stop until the practice exchange confirms the close, then rests', async () => {
   const w = world();
   const start = w.asked(await w.account('1000'));
-  const run = await w.begin({ ...start, runId: start.runId.slice(0, 14) + '8' + start.runId.slice(15) });
+  const run = await w.begin({ ...start, runId: '11111111-0000-8000-8000-000000000001' });
   await w.signal(run, 'long');
   await w.first.runs.tick();
   const live = await w.first.live.find(run.userId, run.runId);
