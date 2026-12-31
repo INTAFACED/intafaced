@@ -1,3 +1,4 @@
+await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(60);
 await page.getByRole('button',{name:/^Take a payment/}).click(); await t.draws(80);
-print(JSON.stringify(await page.locator('button:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type).slice(0,40)))));
 await t.snap('till');
+print(JSON.stringify(await page.locator('button:visible, input:visible').evaluateAll(e=>e.map(b=>(b.getAttribute('aria-label')||b.textContent||b.type).slice(0,40)))));
