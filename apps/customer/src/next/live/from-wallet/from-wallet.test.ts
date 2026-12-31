@@ -1898,8 +1898,16 @@ describe('an order whose owner signs out before its last step', () => {
   it('stays when the wallet is turned down, and can be gone on with again', async () => {
     const { b, r, back, card } = await leaves(weekly);
     const real = back.pay.getMockImplementation()!;
-    back.pay.mockImplementationOnce(async () => ({ is: 'no', refused: 'next.wallet_rejected', words: 'You turned it down.' }));
-    expect(await back.it.act(r.id, 'go on')).toMatchObject({ refused: 'next.wallet_rejected' });
+    back.pay.mockImplementationOnce(async () => ({
+      is: 'no',
+      refused: 'next.wallet_rejected',
+      words: 'You turned it down. Nothing was sent.',
+    }));
+    // Something of it had gone out before they signed out.
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({
+      refused: 'next.wallet_rejected',
+      words: 'You turned it down. Nothing more was sent.',
+    });
     expect(card()).toMatchObject([{ state: 'half way', may: ['go on', 'drop'] }]);
     back.pay.mockImplementation(real);
     expect(await back.it.act(card()[0]!.id, 'go on')).toEqual({ ok: true });
