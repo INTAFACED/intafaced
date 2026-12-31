@@ -3804,6 +3804,9 @@ body {
 .ph .spreadField {
   padding: 6px var(--pad);
 }
+.ph .spreadRows > .spreadLine {
+  padding-inline: var(--pad);
+}
 .ph .f-say {
   padding: 6px var(--pad) 0;
   font-size: 12px;
