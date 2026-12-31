@@ -1,12 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import { saleCards } from './sale.ts';
 
-function till() {
+function till(services = ['bank', 'get-paid']) {
   let user = 'buyer';
   const call = vi.fn().mockResolvedValueOnce({ ok: true, data: { ready: true, checkout: true } });
   const again = vi.fn(),
     moved = vi.fn();
   const engine = saleCards({
+    running: { read: () => ({ is: 'known', value: services.map((name) => ({ name })), at: 1 }), watch: vi.fn() },
     userId: { read: () => user, watch: vi.fn() },
     address: { read: () => null },
     api: vi.fn().mockReturnValue({ call }),
@@ -57,4 +58,11 @@ it('an answer belongs only to the signed-in seller who asked for the return', as
   });
   await expect(engine.send('ref', 'shop', '4.5', 'back')).rejects.toThrow(/account changed/);
   expect(again).not.toHaveBeenCalled();
+});
+
+it.each(['bank', 'get-paid'])('offers no card at a till with only %s running', async (one) => {
+  const { engine, call } = till([one]);
+  expect(await engine.offer('4.50', 'Corner')).toBeNull();
+  await expect(engine.send('one', 'shop', '4.50', 'pay')).rejects.toThrow();
+  expect(call).not.toHaveBeenCalled();
 });

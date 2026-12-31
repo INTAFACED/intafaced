@@ -1,6 +1,7 @@
 import { BANK_CARDS_SALE, BANK_CARDS_TILL_READY } from '@intafaced/contracts/bank-cards-2-procedures';
 import { plain, cmp } from '../../../base/dec.ts';
 import type { TillCards } from '../../../plug/rooms/till.ts';
+import type { RoomDeps } from '../index.ts';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import { createCard } from './index.ts';
 
@@ -11,14 +12,18 @@ function minor(amount: string) {
   return (whole + fraction.padEnd(2, '0')).replace(/^0+/, '');
 }
 
-export function saleCards(deps: CheckoutDeps): TillCards {
+export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillCards {
   const { api, userId } = deps;
   const cards = createCard(deps);
+  const open = () => {
+    const now = deps.running.read();
+    return now.is === 'known' && ['get-paid', 'bank'].every((name) => now.value.some((one) => one.name === name));
+  };
   const check = async () => {
     const owner = userId.read();
-    if (!owner) return null;
+    if (!owner || !open()) return null;
     const answer = await api().call(BANK_CARDS_TILL_READY, undefined);
-    return userId.read() === owner && answer.ok && answer.data.ready && answer.data.checkout ? owner : null;
+    return userId.read() === owner && open() && answer.ok && answer.data.ready && answer.data.checkout ? owner : null;
   };
   return {
     async offer(amount, shop) {
@@ -38,7 +43,8 @@ export function saleCards(deps: CheckoutDeps): TillCards {
           )
             continue;
           const report = await cards.report(card.id);
-          if (owner === userId.read() && report.available && cmp(report.available, amount) >= 0) return { id: card.id, tail: card.panTail };
+          if (owner === userId.read() && open() && report.available && cmp(report.available, amount) >= 0)
+            return { id: card.id, tail: card.panTail };
         }
       } catch {
         /* The wallet remains available on its own. */

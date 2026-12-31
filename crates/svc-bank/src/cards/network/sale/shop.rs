@@ -30,6 +30,26 @@ impl Shop {
             sign: CallSigner::new("svc-bank", "svc-get-paid", secret, None),
         })
     }
+    // The wallet till may be open before this version of card checkout is there.
+    pub(crate) fn ready(&self) -> bool {
+        UreqFetch::new()
+            .fetch(&HttpRequest {
+                method: "GET".into(),
+                url: format!("http://127.0.0.1:{}/ready", self.port),
+                headers: vec![],
+                body: None,
+                timeout_ms: Some(800),
+                refuse_redirect: true,
+            })
+            .ok()
+            .filter(|r| r.ok())
+            .and_then(|r| service_kit::json::parse(&r.body).ok())
+            .is_some_and(|v| {
+                field(&v, "status") == "ok"
+                    && field(&v, "service") == "svc-get-paid"
+                    && v.get("cardCheckout") == Some(&Json::Bool(true))
+            })
+    }
     pub(super) fn send(&self, s: &Sale, action: &str) -> Reply {
         let id = Json::str(&s.id);
         let amount = Json::str(format_amount(s.amount()));

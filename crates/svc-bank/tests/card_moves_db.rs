@@ -839,6 +839,28 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
         server
     };
     let mut issuer = Issuer(start(), dir.clone());
+    let ready = || call(&k, HOLDER, CUSTOMER, "cards.tillReady", &Json::obj([])).ok();
+    let shop_ready = |status: u16, body: &str, enabled: bool| {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let req = counter
+                    .recv_timeout(Duration::from_secs(10))
+                    .unwrap()
+                    .unwrap();
+                assert_eq!(req.url(), "/ready");
+                assert_eq!(req.method(), &tiny_http::Method::Get);
+                req.respond(tiny_http::Response::from_string(body).with_status_code(status))
+                    .unwrap();
+            });
+            let response = ready();
+            assert_eq!(response.get("ready"), Some(&Json::Bool(true)));
+            assert_eq!(response.get("checkout") == Some(&Json::Bool(true)), enabled);
+        });
+    };
+    let available = r#"{"status":"ok","service":"svc-get-paid","cardCheckout":true}"#;
+    shop_ready(503, available, false);
+    shop_ready(200, r#"{"status":"ok","service":"svc-get-paid"}"#, false);
+    shop_ready(200, available, true);
     let card = issue(
         &k,
         CardAsk {
@@ -917,6 +939,9 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     let pay = |user, minor| call(&k, user, CUSTOMER, "cards.payBill", &request(minor, true));
     issuer.0.kill().unwrap();
     issuer.0.wait().unwrap();
+    let no_issuer = ready();
+    assert_eq!(no_issuer.get("ready"), Some(&Json::Bool(false)));
+    assert!(no_issuer.get("checkout").is_none());
     assert_ne!(
         call(
             &k,

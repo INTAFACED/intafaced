@@ -40,7 +40,7 @@ impl Receiver {
     }
 
     pub(crate) fn checkout(&self) -> bool {
-        self.2.is_some()
+        self.2.as_ref().is_some_and(|shop| shop.ready())
     }
     fn verified(&self, signature: &str, raw: &str, now: Instant) -> Option<()> {
         let (stamp, digest) = signature.strip_prefix("t=")?.split_once(",v1=")?;
