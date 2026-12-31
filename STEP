@@ -1,15 +1,5 @@
-const p = await home('phone'); const g = p.page; let s='';
-for (let i=0;i<12;i++) { s = await globalThis.__phoneMoney() ?? ''; if (/1 of 12/.test(s)) break; await g.waitForTimeout(12000); }
-print('phone money:', s.slice(0,200), new Date().toISOString());
-await g.getByRole('button',{name:/Buy ETH for \$14/}).first().click(); await g.waitForTimeout(3500);
-print('phone card:', (await g.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,420)); await p.snap('20-phone-traded');
 const l = await home(); const a = l.page;
-await a.goto(new URL('/money', a.url()).href); await a.waitForTimeout(8000);
-let m = (await a.locator('body').innerText()).replace(/\s+/g,' ');
-print('laptop money:', m.match(/From your wallet On.{0,200}/)?.[0]);
-const all = a.getByRole('button',{name:/^(Activity|All activity|Everything that happened|See all)/}).or(a.getByRole('link',{name:/Activity/})); print('activity ways', await all.count());
-if (await all.count()) { await all.first().click(); await a.waitForTimeout(6000); }
-m = (await a.locator('body').innerText()).replace(/\s+/g,' ');
-print('activity at', new URL(a.url()).pathname, [...m.matchAll(/.{60}(Buy ETH|Bought|ETH for \$14).{120}/g)].map(x=>x[0]).slice(0,5));
-await l.snap('21-laptop-activity');
-print('laptop sent', globalThis.__w.sends.length, 'phone sent', globalThis.__w2.sends.length);
+await l.go('/activity').catch(e=>print('go', String(e).slice(0,200))); await a.waitForTimeout(6000);
+const m = (await a.locator('body').innerText()).replace(/\s+/g,' ');
+print('at', new URL(a.url()).pathname, 'lines with ETH for $14 or $14:', [...m.matchAll(/.{50}\$14.{90}/g)].map(x=>x[0]), 'bought:', [...m.matchAll(/Bought.{100}/g)].map(x=>x[0]).slice(0,4));
+await l.snap('22-laptop-activity');
