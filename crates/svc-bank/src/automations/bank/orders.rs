@@ -497,10 +497,11 @@ impl Order {
                 if decision == Decision::Unknown {
                     return Err(unavailable());
                 }
-                if self.zone.is_some() && (!d.monthly_bills || self.stopped) {
-                    return Err(unavailable());
-                }
-                if decision != Decision::Ready {
+                // A stopped plan can still have a handoff that never reached
+                // this book. Only its confirmed cancel can release that debit.
+                if decision != Decision::Ready
+                    || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
+                {
                     self.save(d, "cancelling")?;
                 } else if let Err(reason) = allowed.and(checks.send.clone()) {
                     // Only a definite refusal ends this instruction. Keep the

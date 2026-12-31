@@ -462,3 +462,67 @@ fn arrival_receipts_are_local_while_the_calendar_is_offline() {
     let home = call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
     assert_eq!(home.get("receiving"), Some(&details));
 }
+
+#[test]
+fn a_stopped_plan_confirms_an_unsubmitted_month_before_returning_it() {
+    use svc_bank::partner::{MoveRequest, payouts_account};
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank, true) else {
+        return;
+    };
+    let id = uuid();
+    k.money().fund(HOLDER, None, "USDC", "200");
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &rent(&id, &payee, "4900"),
+    )
+    .ok();
+    CLOCK.set(at("2027-01-30T23:10:00Z"));
+    let reserve = k
+        .money()
+        .moves(&format!("dated-bill:{id}:reserve"))
+        .remove(0);
+    k.money()
+        .0
+        .lock()
+        .move_raw(
+            &MoveRequest {
+                key: format!("dated-bill:{id}:pay"),
+                from: reserve.to,
+                to: payouts_account("USDC"),
+                amount: reserve.amount,
+                payees: None,
+            },
+            clock(),
+        )
+        .unwrap();
+    let mut db = k.db.client();
+    db.execute(
+        "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
+        &[&id],
+    )
+    .unwrap();
+    db.execute(
+        "UPDATE bank.dated_bills SET sent_at=due_at WHERE id=$1::text::uuid",
+        &[&id],
+    )
+    .unwrap();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.cancel",
+        &Json::obj([("id", Json::str(&id))]),
+    )
+    .ok();
+    assert_eq!(text(&orders(&k)[0], "stage"), "submitting");
+    for _ in 0..2 {
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(text(&orders(&k)[0], "stage"), "cancelled");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "200");
+        assert_eq!(k.money().moves(&format!("dated-bill:{id}:return")).len(), 1);
+    }
+}
