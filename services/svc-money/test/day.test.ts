@@ -280,14 +280,16 @@ it('counts what a wallet sends to an address by itself, together with everything
   expect(await sends(me, wallet, 0, '600')).toMatchObject({ no: null, left: '400' });
   expect((await hold(card(me, '401'))).ok).toBe(false);
   expect(await pay(payment('401'))).toEqual({ ok: false, code: 'money.over_day' });
-  const no = await sends(me, wallet, 1, '401');
-  expect(no).toMatchObject({ no: 'over_day', left: '400' });
-  expect(Date.parse(no.again ?? '')).toBeGreaterThan(Date.now() + 23 * 3_600_000);
+  // As long as it can still go at any moment, nobody can say from when on there is room again.
+  expect(await sends(me, wallet, 1, '401')).toMatchObject({ no: 'over_day', left: '400', again: null });
   expect(await used(asks)).toBe('600');
   s.transfer(wallet, SHOP, '600');
   await s.pass(200);
   await s.look();
   expect(await used(asks)).toBe('600');
+  const no = await sends(me, wallet, 1, '401');
+  expect(no).toMatchObject({ no: 'over_day', left: '400' });
+  expect(Date.parse(no.again ?? '')).toBeGreaterThan(Date.now() + 23 * 3_600_000);
   await age(me, '25 hours');
   expect(await sends(me, wallet, 1, '1000')).toMatchObject({ no: null, left: '0' });
 });

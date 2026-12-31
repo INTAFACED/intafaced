@@ -55,6 +55,17 @@ const goes = async (wallet: string, terms: Terms) => {
   await final();
 };
 
+// The first of all: every other one here moves the network's clock on.
+// Catches: "nothing can go any more" by our own clock while the token would still take it.
+it('names a signature for as long as the network’s clock lets it go, and not ours', async () => {
+  const mine = rich();
+  const one = payment('900', { diesAt: later(100) });
+  expect(Date.parse(one.diesAt)).toBeLessThan(Date.now());
+  expect((await mine.signs(one)).no).toBeNull();
+  expect((await mine.asks.open()).signed).toHaveLength(1);
+  expect(await mine.used()).toBe('900');
+});
+
 // Catches: a page that names Bob, or nobody, while somebody else can still take the money.
 it('names everybody who can still hand in a number, each with what they can take, whatever was signed or promised after it', async () => {
   const mine = rich();
@@ -88,16 +99,6 @@ it('names everybody who can still hand in a number, each with what they can take
   // The same person for less says nothing new.
   expect((await other.signs({ ...long, amount: '5' })).no).toBeNull();
   expect(await named(other)).toHaveLength(2);
-});
-
-// Catches: "nothing can go any more" by our own clock while the token would still take it.
-it('names a signature for as long as the network’s clock lets it go, and not ours', async () => {
-  const mine = rich();
-  const one = payment('900', { diesAt: later(100) });
-  expect(Date.parse(one.diesAt)).toBeLessThan(Date.now());
-  expect((await mine.signs(one)).no).toBeNull();
-  expect((await mine.asks.open()).signed).toHaveLength(1);
-  expect(await mine.used()).toBe('900');
 });
 
 // Catches: a day that is used up for good, with "free again tomorrow" said anew every day, because no node ever took what was signed.
