@@ -1,5 +1,6 @@
 const p = t.page ?? page;
-await p.getByText('One link for what you sell').first().click();
-await p.waitForTimeout(3000);
 print((await p.locator('body').innerText()).slice(0,3000));
 await t.snap('p01-lower');
+await p.getByText('Whose time ends').scrollIntoViewIfNeeded();
+await p.waitForTimeout(500);
+await t.snap('p02-lower-ends');
