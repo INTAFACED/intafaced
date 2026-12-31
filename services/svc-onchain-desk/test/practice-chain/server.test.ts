@@ -9,7 +9,6 @@ import { size, toHex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { chainClient, localAccount, USDC, WETH } from '../support/local-chain.js';
 import { FEED_ABI, TOKEN_ABI } from '../../src/cow/abi.js';
-import { FINAL_AFTER } from './pace.js';
 
 const ROOT = fileURLToPath(new URL('../..', import.meta.url));
 const wallet = localAccount(5).address;
@@ -118,18 +117,20 @@ it('still knows after a cut what stood at the final block, and what was done bef
   const { blockNumber: done } = await client.waitForTransactionReceipt({ hash });
   const was = await atFinal();
   expect(was.balance).toBe(before);
+  // A cut may lose empty blocks, and never one in which somebody did something. With this one written down, so is every block that `was` stands on.
+  const later = await client.sendTransaction({ to: localAccount(7).address, value: 1n });
+  const { blockNumber: written } = await client.waitForTransactionReceipt({ hash: later });
   // What somebody did is written down with its block. Thousands of times faster than in life, a cut in that moment would take minutes along.
   await expect
     .poll(() => (JSON.parse(readFileSync(join(folder, 'kept'), 'utf8')) as { block: number }).block, { timeout: 60_000 })
-    .toBeGreaterThanOrEqual(Number(done));
+    .toBeGreaterThanOrEqual(Number(written));
   // The last thing it wrote down may be cut off in the middle.
   await end({ cut: true });
   appendFileSync(join(folder, 'kept.past'), '{"block":"0x');
 
   await start({ everyMs: 5 });
   const is = await atFinal();
-  // The empty blocks after that one may be lost with a cut, so it counts from there and not from the last block that was made.
-  expect(is.number).toBeGreaterThanOrEqual(done - BigInt(FINAL_AFTER));
+  expect(is.number).toBeGreaterThanOrEqual(was.number);
   expect(is.balance).toBe(before);
   await goesOnTo(done);
   expect((await atFinal()).balance).toBe(before + 7n);
