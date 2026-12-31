@@ -9,6 +9,7 @@ import {
   type UserVenueFill,
   type UserVenue,
 } from '@intafaced/venue-contracts';
+import { paydayAttempt, paydayState } from './payday-attempt.js';
 import { settledNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
@@ -183,22 +184,19 @@ export function registerInternalRealised(
           return reply.code(400).send({ error: 'Check the account and week.' });
         if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
         try {
-          let saved = await deps.realised.store.find(userId, key);
-          if (
-            key.startsWith('pay-yourself:rule:') &&
-            saved &&
-            !saved.signature &&
-            saved.lastOutcome?.definite &&
-            !saved.lastOutcome.accepted
-          ) {
-            const attempts = await deps.realised.store.listByPrefix(userId, key + ':retry:');
-            const signed = attempts.filter(
-              (a) => a.signature && a.prepared.intent.kind === 'withdraw' && a.prepared.intent.withdrawalKey === key,
-            );
-            saved = signed.length === 1 ? (signed[0] ?? null) : null;
-          }
-          const proof = await completedPayday(saved, await deps.realised.venue(), { userId, key });
-          return { proof };
+          const first = await deps.realised.store.find(userId, key);
+          const later = key.startsWith('pay-yourself:rule:') ? await deps.realised.store.listByPrefix(userId, key + ':retry:') : [];
+          const venue = await deps.realised.venue();
+          const attempts = await Promise.all(
+            [...(first ? [first] : []), ...later]
+              .filter(({ prepared: { intent } }) => intent.kind === 'withdraw' && intent.withdrawalKey === key)
+              .map(async (row) => ({ row, is: await paydayAttempt(row, venue) })),
+          );
+          const paid = attempts.filter(({ is }) => is === 'done');
+          const proof = paid.length === 1 ? await completedPayday(paid[0]?.row ?? null, venue, { userId, key }) : null;
+          const is = paydayState(attempts.map((one) => one.is));
+          // What arrived and can't be shown to be this week's isn't told as anything else than still open.
+          return { proof, state: is === 'done' && !proof ? 'on_its_way' : is };
         } catch {
           return reply.code(503).send({ error: 'The withdrawal could not be checked.' });
         }

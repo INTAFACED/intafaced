@@ -20,6 +20,7 @@ Amounts are decimal strings.
 - Fee versions (`admin.fees.set`) take two people.
 
 - `notes.*` keeps why a person took a trade and the name of its setup, one row for each trade (`src/venue/trade-notes.ts`). It is a record beside the trades and no setting. A write says which note it saw, and one that was changed elsewhere meanwhile is refused, never replaced.
+- `venueFreeze.left` says what a freeze leaves standing (`src/venue/freeze-left.ts`): trades and coins whose stop it ended, as long as they are held and have no other one, and orders at the exchange that could still open something. An account nobody could read is named in `unread`, so an empty list is never a guess.
 
 ### User-venue door (B1)
 

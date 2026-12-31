@@ -21,5 +21,6 @@ export const WHY: Record<string, string> = {
   pulse: '1m, 15m, 4h indicators',
   turnover: '24 closed hours',
   relative: 'Returns · up to 24h',
+  alerts: 'Prices, indicators, lines',
   strip: 'Price, 24h, volume',
 } satisfies Record<Kind, string>;
