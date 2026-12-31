@@ -1,0 +1,5 @@
+await t.long('ETH', 1000, { stop: false });
+await t.go('/trade/futures').catch(e=>console.log(String(e).slice(0,200)));
+await t.snap('desk-start');
+console.log(page.url().replace(/\?.*/,''), page.viewportSize());
+console.log(await kit.pressable(page));
