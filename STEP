@@ -1,5 +1,9 @@
-globalThis.p2=await kit.another('laptop','second'); const q=p2.page; page.setDefaultTimeout(8000); q.setDefaultTimeout(8000);
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
-globalThis.nm=(await q.locator('body').innerText()).match(/trader_\w+/)[0];
-await p2.go('/home'); await q.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1000);
-print(await t.out(300)); await t.go('/home');
+const l=page; 
+globalThis.form=async(amount,every)=>{ const l=page; await l.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1200); await l.getByRole('textbox',{name:/^They get/}).fill(amount);
+ const to=l.getByRole('textbox',{name:'To',exact:true}); if(await kit.vis(to)){ await to.pressSequentially(nm,{delay:15}); await kit.wait(1500); await to.press('Enter'); await kit.wait(1000);}
+ const e=l.getByRole('button',{name:every,exact:true}); if(await kit.vis(e)) await e.click(); await kit.wait(500); await l.getByRole('button',{name:/^Review/}).last().click(); await kit.wait(2500);};
+await form('7','Every week'); await l.getByRole('button',{name:/^Hold to pay/}).click({delay:1500}); await kit.wait(14000);
+await l.getByRole('button',{name:'Stop',exact:true}).last().click(); await kit.wait(4000);
+await l.getByRole('button',{name:'Close',exact:true}).first().click().catch(()=>{}); await kit.wait(500);
+await form('7','Once'); print('SECOND',(await l.locator('body').innerText()).slice(-420)); await t.snap('stopped');
+await l.getByRole('button',{name:/^Check it/}).click(); await kit.wait(1500); print('CHECK',(await l.locator('body').innerText()).slice(-250));
