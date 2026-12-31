@@ -1,6 +1,4 @@
 globalThis.P = print;
 {
-const p = O.page; print('THIEF one cent over', await thief(keys.get(O.address.toLowerCase()), '0x'+'bad0'.repeat(10), 0.01));
-await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(6000); print('STOP', await say(p,700)); await hold(p, k(p), /^Hold/); await p.waitForTimeout(16000); await mine(p); print('STOPPED', await say(p,900)); 
-await row(p,'Everyday wallet').click(); await p.waitForTimeout(3000); print('EVERYDAY', (await say(p,1500)).slice(300)); 
+globalThis.creds = (await O.keep()).credentials; print('keys', creds.length);
 }
