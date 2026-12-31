@@ -173,3 +173,95 @@ fn a_second_replica_skips_the_recovery_pass_while_the_first_holds_its_lock() {
     first.0.end();
     second.0.end();
 }
+
+#[test]
+fn thirty_five_callers_share_two_sessions_and_each_keeps_its_lock() {
+    use std::sync::{Arc, Barrier, mpsc};
+    use std::time::Duration;
+    use svc_bank::{locks::with_lock, spaces::space};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = Arc::new(db.store());
+    assert_eq!(store.pool().unwrap().max(), 2);
+    let together = Arc::new(Barrier::new(35));
+    let (tx, rx) = mpsc::channel();
+    let (start, entered) = mpsc::channel();
+    let release = Arc::new((std::sync::Mutex::new(false), std::sync::Condvar::new()));
+    let mut threads = vec![];
+    for i in 0..35 {
+        let (s, together, tx, start, release) = (
+            store.clone(),
+            together.clone(),
+            tx.clone(),
+            start.clone(),
+            release.clone(),
+        );
+        threads.push(std::thread::spawn(move || {
+            together.wait();
+            let pid = with_lock(&s, "payment", &i.to_string(), || {
+                let first: i32 = space::with(&s, |c| {
+                    Ok(c.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0))
+                })?;
+                start.send(first).unwrap();
+                let (_go, wait) = release
+                    .1
+                    .wait_timeout_while(release.0.lock().unwrap(), Duration::from_secs(10), |go| {
+                        !*go
+                    })
+                    .unwrap();
+                assert!(!wait.timed_out());
+                let second: i32 = space::in_tx(&s, |tx| {
+                    Ok(tx.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0))
+                })?;
+                assert_eq!(first, second);
+                let third: i32 = with_client(s.pool().unwrap(), |c| {
+                    Ok(c.query_one("SELECT pg_backend_pid()", &[])?.get(0))
+                })
+                .unwrap();
+                assert_eq!(first, third);
+                Ok(first)
+            })
+            .unwrap();
+            tx.send(pid).unwrap();
+        }));
+    }
+    let one = entered.recv_timeout(Duration::from_secs(8)).unwrap();
+    let two = entered.recv_timeout(Duration::from_secs(8)).unwrap();
+    assert_ne!(one, two);
+    *release.0.lock().unwrap() = true;
+    release.1.notify_all();
+    for _ in 0..35 {
+        let pid = rx.recv_timeout(Duration::from_secs(8)).unwrap();
+        assert!(pid == one || pid == two);
+    }
+    for thread in threads {
+        thread.join().unwrap();
+    }
+}
+
+#[test]
+fn a_broken_lock_session_is_replaced_before_the_next_payment() {
+    use svc_bank::{locks::with_lock, spaces::space};
+    let Some(db) = TestDb::new_migrated() else {
+        return;
+    };
+    let store = db.store();
+    let mut old = 0i32;
+    let failed = with_lock(&store, "payment", "first", || {
+        space::with(&store, |c| {
+            old = c.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0);
+            // End this test's own session halfway through the operation.
+            let _lost = c.simple_query("SELECT pg_terminate_backend(pg_backend_pid())");
+            Ok(())
+        })
+    });
+    assert!(failed.is_err());
+    let fresh: i32 = with_lock(&store, "payment", "first", || {
+        space::with(&store, |c| {
+            Ok(c.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0))
+        })
+    })
+    .unwrap();
+    assert_ne!(old, fresh);
+}

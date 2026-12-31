@@ -1,5 +1,5 @@
 /** A draft in a few words, as a row and as what it means. */
-import type { Dec, Draft, Market, MarketId, Outcome, Size } from '../../plug.ts';
+import type { Dec, Draft, Market, MarketId, Outcome, Size, Trail } from '../../plug.ts';
 import { abs, cmp, isDec, mul, plain as short, round, sign } from '../dec.ts';
 import { assertNever } from '../exhaustive.ts';
 import { percent, price, size } from '../format.ts';
@@ -39,6 +39,9 @@ export function moveTitle(d: Extract<Draft, { do: 'move orders' }>, name: string
   return `Move the ${name} ${which} ${sign(d.by.amount) > 0 ? 'up' : 'down'}`;
 }
 
+/** A stop that follows the price says by how much, beside where it begins. */
+const behind = (trail: Trail | undefined): string =>
+  trail ? `, follows ${trail.by === 'percent' ? `${short(trail.away)}%` : `$${comma(trail.away)}`} behind` : '';
 export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m: Market) => string): { title: string; note: string } {
   const m = 'market' in d && d.market ? by.get(d.market) : undefined,
     name = m ? label(m) : 'market' in d ? (d.market ?? '') : '';
@@ -47,10 +50,10 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
     case 'open': {
       const verb = m?.kind === 'spot' ? (d.side === 'long' ? 'Buy' : 'Sell') : cap(d.side);
       return {
-        title: `${verb} ${name}, ${sizeWords(d.size, m)}`,
+        title: `${verb} ${name}, ${sizeWords(d.size, m)}${d.spread ? ` over ${d.spread.minutes} minutes` : ''}`,
         note: [
-          d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
-          d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}`,
+          d.spread ? 'in pieces' : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
+          d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
           d.target !== 'none' && `target ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
@@ -114,7 +117,8 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
       return {
         title: `Protect ${name}`,
         note: [
-          d.stop !== 'keep' && (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}`),
+          d.stop !== 'keep' &&
+            (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}${behind(d.trail)}`),
           d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
         ]
           .filter(Boolean)

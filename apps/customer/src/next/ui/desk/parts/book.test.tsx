@@ -3,7 +3,7 @@ import '../no-owner-stacks.testkit.ts';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import type { Book as Depth, Live, Market, Plug, Quote } from '../../../plug';
+import type { Book as Depth, Live, Market, Plug, Quote, Who } from '../../../plug';
 import { Engine, Shell } from '../core';
 import { Book, BookBox, Tape } from './Book';
 
@@ -47,6 +47,7 @@ const rows = async (wide: number): Promise<(string | null)[][]> => {
   width = wide;
   const plug = partial<Plug>({
     mode: 'test',
+    who: known(partial<Who>({ as: 'visitor' })),
     orders: known([]),
     markets: known([eth]),
     quote: () => known(partial<Quote>({ mark: '1575.3', last: '1575.3' })),
@@ -102,6 +103,7 @@ const pepe = partial<Market>({
 });
 const cheap = partial<Plug>({
   mode: 'test',
+  who: known(partial<Who>({ as: 'visitor' })),
   orders: known([]),
   markets: known([pepe]),
   quote: () => known(partial<Quote>({ mark: '0.003815', last: '0.003815' })),

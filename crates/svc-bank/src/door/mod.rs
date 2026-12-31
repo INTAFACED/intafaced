@@ -88,6 +88,11 @@ pub fn not_ported(slice: Slice) -> TrpcError {
     )
 }
 
+/// Without a transfer bank nobody can have a bank payment, and none can leave. A screen has to tell that apart from one that doesn't answer.
+fn no_transfer_bank() -> TrpcError {
+    TrpcError::plain("NOT_IMPLEMENTED", "Bank payments aren't open here.")
+}
+
 pub struct ServiceAuth {
     pub secret: Option<String>,
     pub keys: Option<(ServiceVerifier, Mode)>,
@@ -339,18 +344,27 @@ impl BankDoor {
         self
     }
 
+    // During a temporary outage finish the bank's own journal without
+    // presenting bills or retiring approvals that have time left.
+    pub fn recover_card_receipts(&self) -> Result<(), crate::errors::Refusal> {
+        self.cards_deps(self.now(), |d| crate::cards::network::recover(d, false))
+    }
+
     pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
-        self.cards_deps(self.now(), |d| match self.issuer_notices.as_ref() {
-            Some(receiver) => crate::cards::network::bill::run(d, receiver),
-            None => crate::cards::network::retire(d),
+        self.cards_deps(self.now(), |d| {
+            let recovery = crate::cards::network::recover(d, self.issuer_notices.is_none());
+            if let Some(receiver) = self.issuer_notices.as_ref() {
+                crate::cards::network::bill::run(d, receiver)?;
+            }
+            recovery
         })
     }
 
     pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {
-        if let Some(bank) = self.transfer_bank.as_ref() {
-            self.automations_deps(self.now(), |d| bank.run(d))?;
-        }
-        Ok(())
+        self.automations_deps(self.now(), |d| match self.transfer_bank.as_ref() {
+            Some(bank) => bank.run(d),
+            None => crate::automations::bank::orders::run(None, d),
+        })
     }
 
     pub fn automations_deps<T>(
@@ -485,12 +499,23 @@ impl BankDoor {
                         && d.issuer().sim_partner().is_some()
                         && !crate::cards::step_up::enforced(d)
                 }) && self.issuer_notices.as_ref().is_some_and(|r| r.ready());
-                Ok(Some(Json::obj([("ready", Json::Bool(ready))])))
+                let mut value = Json::obj([("ready", Json::Bool(ready))]);
+                if ready
+                    && self.issuer_notices.as_ref().is_some_and(|r| r.checkout())
+                    && let Json::Object(fields) = &mut value
+                {
+                    fields.push(("checkout".into(), Json::Bool(true)));
+                }
+                Ok(Some(value))
             }
             Slice::Cards
                 if matches!(
                     ctx.call.path,
-                    "cards.bill" | "cards.openBill" | "cards.payBill" | "cards.sample"
+                    "cards.bill"
+                        | "cards.openBill"
+                        | "cards.payBill"
+                        | "cards.sample"
+                        | "cards.sale"
                 ) =>
             {
                 self.cards_deps(ctx.now, |d| {
@@ -521,7 +546,7 @@ impl BankDoor {
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
             Slice::Automations if ctx.call.path.starts_with("bankPay.") => {
                 let Some(bank) = self.transfer_bank.as_ref() else {
-                    return Err(not_ported(Slice::Automations));
+                    return Err(no_transfer_bank());
                 };
                 self.automations_deps(ctx.now, |d| bank.answer(d, ctx))
                     .map(Some)
@@ -584,9 +609,14 @@ impl BankDoor {
         }
         if let Some(partner) = self.partner.partner.as_ref() {
             let path = req.url.split_once('?').map_or(req.url, |(p, _)| p);
-            if let Some(res) = crate::partner::record::door(partner, req.method, path, peer, || {
-                rest::read_body(req)
-            }) {
+            if let Some(res) = crate::partner::record::door(
+                partner,
+                req.method,
+                path,
+                peer,
+                || self.service(req, BodyBind::Require),
+                || rest::read_body(req),
+            ) {
                 return res;
             }
         }

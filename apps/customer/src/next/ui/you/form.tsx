@@ -12,6 +12,7 @@ import { useWhy } from '../columns/state.tsx';
 import type { Act } from '../columns/trail.ts';
 import { Hold } from '../glass/hold.tsx';
 import { Mark, Press } from './bits.tsx';
+import { BeforeOpening, CantStop } from './left.tsx';
 import { squareCode } from './qr.ts';
 import { deedOf, midway, type Deed, type Field } from './words.ts';
 
@@ -173,6 +174,8 @@ function Doing({ p, deed, phone, back, go }: FormProps & { p: PersonHere; deed: 
           ))}
         </ul>
       ) : null}
+      {order.do === 'freeze' || order.do === 'someone got in' ? <CantStop /> : null}
+      {order.do === 'unfreeze' && phone ? <BeforeOpening /> : null}
       {before.refused ? <p className="y-wrong">{before.refused}</p> : null}
       {ask ? (
         <Prove

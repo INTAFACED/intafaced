@@ -68,6 +68,8 @@ test.each([
     field.dispatchEvent(new Event('input', { bubbles: true }));
   });
   expect(field.value).toBe(typed);
+  // The files of the review came with the press on the size.
+  await act(async () => vi.dynamicImportSettled());
   await act(async () => document.querySelector<HTMLButtonElement>('#review')!.click());
   const sent = review.mock.lastCall?.[0];
   expect(sent?.do === 'close' ? sent.share : undefined).toBe(share);

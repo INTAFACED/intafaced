@@ -10,28 +10,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false, fetch-depth: 0 }
       - run: |
-          git checkout -q 08978e1b3ce43a20a178d43daeae911b4fc43c46; [ '${{ matrix.name }}' = now ] || git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit 6163cb8c60
-          [ '${{ matrix.name }}' = nofetch ] && git checkout -q 08978e1b3ce43a20a178d43daeae911b4fc43c46 -- apps/customer/src/next/ui/glass/ahead.ts; git log -1 --oneline; git diff --stat 08978e1b3ce43a20a178d43daeae911b4fc43c46 | tail -3
+          git checkout -q bd7bac5bbd24fea357ce56ac7b249b6371e0a4b9; [ '${{ matrix.name }}' = now ] || git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit aa9e38b69936a37d40305cc1be52ec801bb10e80
+          [ '${{ matrix.name }}' = nofetch ] && git checkout -q bd7bac5bbd24fea357ce56ac7b249b6371e0a4b9 -- apps/customer/src/next/ui/glass/ahead.ts; git log -1 --oneline; git diff --stat bd7bac5bbd24fea357ce56ac7b249b6371e0a4b9 | tail -3
       - uses: ./.github/actions/node-modules
       - run: pnpm turbo run build --filter=@intafaced/customer
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with: { name: 'dist-${{ matrix.name }}', path: apps/customer/dist, retention-days: 2 }
-  test:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { persist-credentials: false, fetch-depth: 0 }
-      - run: git checkout -q 08978e1b3ce43a20a178d43daeae911b4fc43c46; git -c user.name=t -c user.email=t@example.invalid merge -q --no-edit 6163cb8c60
-      - uses: ./.github/actions/node-modules
-      - run: |
-          node_modules/.bin/tsc --noEmit -p apps/customer & P=$!
-          (cd apps/customer && node_modules/.bin/vitest run src/next/ui/glass src/next/base src/next/enter src/next/desk-way.test.ts src/next/front.test.tsx 2>&1 | tail -30); wait $P; echo "tsc exit $?"
   time:
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 15
-    strategy: { fail-fast: false, matrix: { kind: [official-a, official-b, official-c, official-d, search-own-150, search-own-400, search-keys-150, ways-own, ways-keys, ways-wide] } }
+    strategy: { fail-fast: false, matrix: { kind: [look, search-own-150, search-own-400, search-keys-150, search-own-800] } }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -43,6 +32,10 @@ jobs:
           lscpu | grep 'Model name'; for d in now nofetch fix; do mv /tmp/d/dist-$d /tmp/$d; done; IFS=- read -r A K G <<< '${{ matrix.kind }}'
           case "$A" in
             official) for i in 1 2 3; do o="now fix"; [ $i = 2 ] && o="fix now"; for d in $o; do echo "== round $i $d"; node apps/customer/speed/time.mjs --dist /tmp/$d --only 'laptop desk' --presses --unlit --runs 3 | grep -E 'Home|FAIL|settled'; done; done ;;
+            look) node apps/customer/speed/zz-look.mjs ;;
             search) node apps/customer/speed/zz-fair.mjs --dists /tmp/now,/tmp/nofetch,/tmp/fix --kind $K --gaps $G --runs 8 --search ;;
             ways) node apps/customer/speed/zz-fair.mjs --dists /tmp/now,/tmp/fix --kind $K --runs 10 ;;
           esac
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: 'pics-${{ matrix.kind }}', path: /tmp/pics, if-no-files-found: ignore, retention-days: 2 }

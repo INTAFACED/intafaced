@@ -1,3 +1,4 @@
+import { rarerNow } from './rarer-later';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { stopNoun } from '../../base/stop-words';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
@@ -378,6 +379,14 @@ function oldStop(
  * stand there, the order stays as it was written, and the reason is said. Where the old stop follows the price, the added part gets one that follows too.
  */
 export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  if (asked.spread) {
+    const bare = judgeAmount({ ...asked, cover: 'no' }, f, null);
+    const extra = rarerNow();
+    const reason = extra ? extra.checkSpread(asked, f, bare.preview.size) : 'Waiting for spread order terms.';
+    if (!reason) return bare;
+    const problems: Found[] = [{ field: 'size', weight: 'stops', code: 'next.spread', words: reason }, ...bare.problems];
+    return { problems, order: null, preview: { ...bare.preview, problems } };
+  }
   const { trail } = asked;
   if (!trail) return judgeStill(asked, f, depth);
   // Until it fills, a limit order has seen no other price than its own. The exchange starts there too, or at the price of now where that is less good.
@@ -690,6 +699,14 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     );
   const asks = (field: Problem['field'], allow: Offered, code: string, words: string) =>
     void problems.push({ field, code, words, weight: 'stops', allow });
+  if (draft.spread && f.stopsAllowed === null) stops('account', 'next.stops_unread', 'Waiting for trading permission for each piece.');
+  if (draft.spread && f.stopsAllowed === false)
+    asks(
+      'account',
+      f.feeAllowed === false ? 'stops and fee' : 'stops',
+      'next.stops_not_allowed',
+      'Allow INTAFACED to place each piece while you are away. The same permission lets it set stops.',
+    );
   const asksStops = exits.length > 0 && rests && f.stopsAllowed === false;
   if (exits.length > 0 && rests && f.stopsAllowed === null)
     stops(
@@ -723,7 +740,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     return { problems, order: null, preview: { ...preview, problems, worst: draft.kind === 'market' ? price : null } };
 
   const split = planSplitOrders(size, price, market);
-  if (split)
+  if (split && !draft.spread)
     stops(
       'size',
       'trade.venue.order_above_venue_max',
@@ -824,9 +841,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   const filled = draft.kind === 'market' ? taken(depth, side, size) : null;
   const likely = filled?.average ?? fillAt ?? price;
   const stopThere = exitAt('stop_loss');
+  const eachThere = madeAt(likely);
   const ifThere = {
     ifStop: stopThere === null ? null : own(exitResultAt(stopThere, { ...basis, entry: likely })),
-    ifTarget: own(added(madeAt(likely))),
+    ifTarget: own(added(eachThere)),
   };
   const feeParts = figures?.venueFee && (builderBps === null || figures.builderFee) ? figures : null;
   const plain: Preview = {
@@ -840,7 +858,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     price: likely,
     ...(draft.kind === 'market' ? { filled: ifThere } : {}),
     slippage: filled?.slippage ?? null,
-    worst: draft.kind === 'market' ? price : null,
+    worst: draft.kind === 'market' && !draft.spread ? price : null,
     fee,
     ...(feeParts?.venueFee ? { feeParts: { venue: feeParts.venueFee.amount, platform: feeParts.builderFee?.amount ?? '0' } } : {}),
     inAndOut: inAndOut(depth, size, taker === null ? null : sumDecimals([taker, builderBps ?? '0'])),
@@ -849,7 +867,10 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     ...(held || rests ? { ownAt: { stop: exitAt('stop_loss'), target: exitAt('take_profit') } } : {}),
     ...(held && atStop ? { ownIfStop: own(atStop) } : {}),
     ...(held && atTarget ? { ownIfTarget: own(atTarget) } : {}),
-    ...(several && aimed.length > 0 ? { targets: aimed.map((one, i) => ({ ...one, makes: own(eachTarget[i] ?? null) })) } : {}),
+    // Counted from the same price as the sum of them: for a market order the likely one, else the limit.
+    ...(several && aimed.length > 0
+      ? { targets: aimed.map((one, i) => ({ ...one, makes: own((draft.kind === 'market' ? eachThere : eachTarget)[i] ?? null) })) }
+      : {}),
     ...(targets?.rest != null ? { restIfTarget: str(targets.rest), carriedByRest: targets.carriedByRest } : {}),
     after: afterOpen(set, {
       side,
@@ -1656,6 +1677,12 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   const reach = draft.stop === 'keep' || !stop.at || stop.makes === null ? null : reachOf(closingSide(position.side), stop.at, f);
   const atReach = reach === null || bps === null ? null : leaves(position, position.size, reach, bps);
   const ahead = (makes: Scaled | null) => fromNow(position, makes);
+  /** What one part makes, from the same price as the figure for all of them: from now, or from the entry where the price of now isn't known. */
+  const partThere = (at: string, size: string): { makes: string | null; ahead?: true } => {
+    const made = bps === null ? null : leaves(position, size, at, bps);
+    const now = fromNow({ ...position, size }, made);
+    return now === null ? { makes: made === null ? null : str(made) } : { makes: now, ahead: true };
+  };
   /** Counted from now like the stop itself. */
   const makesThere = ahead(atReach);
   /** The one exit that is asked for, by itself. */
@@ -1672,9 +1699,7 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
-      ...(each.length > 0
-        ? { targets: each.map(({ at, size }) => ({ at, size, makes: bps === null ? null : str(leaves(position, size, at, bps)) })) }
-        : {}),
+      ...(each.length > 0 ? { targets: each.map(({ at, size }) => ({ at, size, ...partThere(at, size) })) } : {}),
       ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),

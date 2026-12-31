@@ -207,6 +207,18 @@ test.each([
   expect(pair(s)).toEqual(before);
 });
 
+// Catches (#21134): the chart in its own window came home to the market of the one that was closed meanwhile.
+test('a small chart that is out while the other one is closed comes home with its market, also after a crash', () => {
+  const s = page(scope('ann'), 'open');
+  s.leave('chart3');
+  s.close(['chart2'], 'Chart');
+  const back = crash();
+  back.open('open');
+  expect(pair(back)).toEqual([undefined, 'SOL']);
+  s.home('chart3');
+  expect(pair(s)).toEqual([undefined, 'SOL']);
+});
+
 test('another market in front while a small chart is out changes only the chart that showed it', () => {
   const s = page(scope('ann'), 'open');
   s.leave('chart2');

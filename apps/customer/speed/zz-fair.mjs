@@ -21,7 +21,7 @@ function watch() {
     let was = ''; new MutationObserver(() => { const now = c.hidden ? 'gone' : c.style.pointerEvents; if (now !== was) window.__gate.push([Math.round(performance.now()), (was = now)]); }).observe(c, { attributes: true, attributeFilter: ['style', 'hidden'] }); };
   seek();
   // From Ctrl+K until Search takes letters, and until what it offers stands under the line.
-  window.__search = null; addEventListener('keydown', (e) => { if (e.key !== 'k' || !e.ctrlKey || window.__search) return; const o = (window.__search = { at: Math.round(e.timeStamp), line: null, rows: null });
+  window.__search = null; addEventListener('keydown', (e) => { if (e.key.toLowerCase() !== 'k' || !e.ctrlKey || window.__search) return; const o = (window.__search = { at: Math.round(e.timeStamp), line: null, rows: null });
     const look = () => { const i = document.querySelector('input[role=combobox]:focus'), f = [...document.querySelectorAll('.fline')].find((x) => x.checkVisibility()); setTimeout(() => { const ms = Math.round(performance.now() - o.at); if (i?.hasAttribute('data-open')) o.line ??= ms; if (f) o.rows ??= ms; if (o.rows === null && ms < 4000) requestAnimationFrame(look); }, 0); }; requestAnimationFrame(look); }, true);
   window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true });
 }
