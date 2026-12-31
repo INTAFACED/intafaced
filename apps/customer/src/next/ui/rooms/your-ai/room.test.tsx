@@ -494,11 +494,14 @@ it('says under Before that a start which never traded is over, also when only it
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
+    way = vi.fn<Connector['way']>(async () => 'open'),
+    begin = vi.fn<Connector['begin']>(async () => ({ id: ID, file: 'intafaced-7a1c8a52.mjs', save })),
     decide = vi.fn<AssistantInbox['decide']>(async () => ({ ok: true, job: null })),
     inbox: AssistantInbox = { owner: 'u1', now: list, decide },
     engine = partial<Connector>({
       matching: (invite, pairing) => (invite === ID && pairing === CODE ? 'abacus ember fjord gravel lagoon otter' : 'wrong'),
-      begin: async () => ({ id: ID, file: 'intafaced-7a1c8a52.mjs', save }),
+      way,
+      begin,
     }),
     done = vi.fn(),
     more: Pick<ComponentProps<typeof Connect>, 'inbox' | 'engine' | 'refuse' | 'done'> = { inbox, engine, refuse: vi.fn(), done },
@@ -513,6 +516,8 @@ function connecting() {
   return {
     list,
     save,
+    way,
+    begin,
     decide,
     done,
     waits: (pairing: string | null = null) =>
@@ -542,6 +547,37 @@ it('saves a file, gives the line that starts it, and connects only what shows th
   await laptop.press('They match');
   expect(decide).toHaveBeenCalledWith({ action: 'pair', pairing: CODE, invite: ID, until: new Date(NOW + 3_600_000).toISOString() });
   expect(done).toHaveBeenCalledTimes(1);
+});
+// Catches: a file for an assistant that can never get through, because a sign-in only a browser passes stands in front of this address (#21597).
+it('says that no assistant gets through to this address, and makes no file for one', async () => {
+  for (const phone of [false, true]) {
+    const { way, begin, open } = connecting();
+    way.mockResolvedValue('shut');
+    const one = open(phone);
+    await one.draw();
+    expect(one.says()).toContain('An assistant can’t connect here');
+    expect(one.says()).not.toContain('Open this page on the computer');
+    expect(one.names()).toEqual([]);
+    expect(begin).not.toHaveBeenCalled();
+  }
+});
+it('asks again at the press where nobody could say, and goes on unless the way is shut', async () => {
+  const { way, begin, save, open } = connecting(),
+    laptop = open();
+  way.mockResolvedValue('unread');
+  await laptop.draw();
+  expect(laptop.names()).toContain('Connect your assistant');
+  way.mockResolvedValue('shut');
+  await laptop.press('Connect your assistant');
+  expect(begin).not.toHaveBeenCalled();
+  expect(laptop.says()).toContain('An assistant can’t connect here');
+  const other = connecting(),
+    unread = other.open();
+  other.way.mockResolvedValue('unread');
+  await unread.draw();
+  await unread.press('Connect your assistant');
+  expect(other.save).toHaveBeenCalledTimes(1);
+  expect(save).not.toHaveBeenCalled();
 });
 it('shows the same six words on the phone', async () => {
   const { waits, open } = connecting(),
