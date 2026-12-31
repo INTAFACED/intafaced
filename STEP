@@ -1,3 +1,10 @@
-const s=await t.me.module('identity','read')('assistant.list');
-print('can start',s.canStart,'checked',s.jobs.map(j=>[j.state,j.proposals.map(x=>x.tool),j.checked?.length,!!j.reviewedTest,j.stage]));
-print('laptop',(await page.locator('.ai-main').innerText()).slice(0,350),'phone',(await globalThis.ph.page.locator('.ai').first().innerText()).slice(0,220));
+for (const text of ['Buy ETH when the RSI is under 30, dump it at +4, bail at -5']) {
+  await kit.go(page, '/lab');
+  const box = page.locator('textarea').first();
+  await box.waitFor({ timeout: 30000 });
+  await box.fill(text);
+  await box.press('Enter');
+  await page.waitForTimeout(6000);
+  const all = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+  print('--- ' + text + '\n' + all.slice(all.indexOf('Pine code')).slice(0, 520));
+}
