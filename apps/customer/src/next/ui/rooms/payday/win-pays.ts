@@ -65,7 +65,7 @@ export function winPays(
     pocket = spending.is === 'known' ? spending.value?.parts.find((p) => p.pocket === 'spending') : null,
     free = pocket === undefined ? '0' : (pocket?.amount ?? null),
     next = bills?.filter((b) => b.stage === 'waiting').sort((a, b) => Date.parse(a.dueAt) - Date.parse(b.dueAt))[0],
-    plainly = `${down(arrives)} to Spending, after the ${booked(may.fee)} fee`;
+    plainly = `Into Spending, after the ${booked(may.fee)} fee`;
   let words = plainly;
   if (next && free !== null) {
     const needs = max('0', sub(next.amount, free)),

@@ -18,7 +18,7 @@ import { Why } from '../columns/state.tsx';
 import { coinOf } from '../columns/trail.ts';
 import { DealChart } from './deal-chart.tsx';
 import { useGo } from './stage-own.tsx';
-import { Group, Line, Say, Tell } from './stage-parts.tsx';
+import { Group, Line, Press, Say, Tell } from './stage-parts.tsx';
 import './deal.css';
 
 const PayMyself = lazy(() => import('../rooms/payday/win-row.tsx'));
@@ -153,10 +153,10 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
           <Suspense fallback={null}>
             <PayMyself
               of={d}
-              draw={(row, friday) => (
+              draw={(words, button, to) => (
                 <Group name="Pay yourself">
-                  <Line {...row} />
-                  {friday ? <Say>{friday}</Say> : null}
+                  <Say>{words}</Say>
+                  <Press press={() => go(to)}>{button}</Press>
                 </Group>
               )}
             />

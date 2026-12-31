@@ -42,16 +42,16 @@ it('says what the win covers of the next bill, after the fee and never a cent mo
   expect(winPays(won, seen(), now)).toEqual({
     out: '1085.18',
     arrives: '1084.18',
-    words: '$1,084.18 to Spending, after the $1.00 fee',
+    words: 'Into Spending, after the $1.00 fee',
     friday: null,
   });
   const says = (free: string, bills: DueBill[], net = won.net) => winPays({ ...won, net }, seen({ free, of: plan({ bills }) }), now)?.words;
   expect(says('0', [bill()])).toBe('Covers Rent, $800.00, and leaves you $284.18');
   expect(says('150', [bill()])).toBe('Covers the $650.00 Rent still needs, and leaves you $434.18');
   expect(says('0', [bill()], '301')).toBe('Covers $300.00 of Rent, $800.00');
-  expect(says('900', [bill()])).toBe('$1,084.18 to Spending, after the $1.00 fee. Rent is covered already');
+  expect(says('900', [bill()])).toBe('Into Spending, after the $1.00 fee. Rent is covered already');
   // What is set aside needs nothing, and the bill that is due first comes first.
-  expect(says('0', [bill({ stage: 'reserved' })])).toBe('$1,084.18 to Spending, after the $1.00 fee');
+  expect(says('0', [bill({ stage: 'reserved' })])).toBe('Into Spending, after the $1.00 fee');
   expect(says('0', [bill(), bill({ id: 's', name: 'Studio', amount: '40', dueAt: '2027-01-05T00:00:00.000Z' })])).toContain(
     'Studio, $40.00',
   );
@@ -74,7 +74,7 @@ it('stays silent about a loss, an old win, one too small to move, and whatever i
     expect(winPays(won, { ...seen(), [part]: { is: 'unknown', why: 'x' } } as Seen, now)).toBeNull();
   // Without Spending it says only what it brings, and nothing of the bill.
   const unread = { ...seen({ of: plan({ bills: [bill()] }) }), spending: { is: 'unknown', why: 'x' } } as Seen;
-  expect(winPays(won, unread, now)?.words).toBe('$1,084.18 to Spending, after the $1.00 fee');
+  expect(winPays(won, unread, now)?.words).toBe('Into Spending, after the $1.00 fee');
 });
 it('says what Friday still does with the same win', () => {
   const rule = (earnings: string, cap: string) => plan({ rule: { weekday: 'friday', cap, earnings, nextRunAt: '2027-01-08T00:00:00Z' } });
