@@ -7474,6 +7474,8 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = 
   [/^desk orders$/, /^No$/, /\{\}/],
   // The form of a trade that turns into one that makes theirs smaller, once theirs is read.
   [/ trade BTC .* short /, /^None$/, /"\*"|coin stops|positions/],
+  // The name of a place, over the words that it couldn't be read.
+  [/^(glass|phone|column) (money|worth)$/, /^Protected money$/, /^back now \{"\*":"failed",/],
 ];
 /** What a screen says of nothing, or of all being well, only while something isn't read. */
 function early({ seen, whole, missing }: (typeof partly)[number]): string[] {
