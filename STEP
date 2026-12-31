@@ -1,11 +1,6 @@
-const L = t.page;
-const origin = new URL(L.url()).origin;
-const path = globalThis.__link ? new URL(globalThis.__link).pathname + new URL(globalThis.__link).search : new URL(await L.evaluate(()=>navigator.clipboard.readText())).pathname + new URL(await L.evaluate(()=>navigator.clipboard.readText())).search;
-const ctx = await t.browser.newContext({viewport:{width:390,height:844}, ignoreHTTPSErrors:true, hasTouch:true, isMobile:true});
-const g = await ctx.newPage();
-await g.goto(origin + path); await g.waitForTimeout(8000);
-print('address now has ?for=', new URL(g.url()).search.includes('for='), new URL(g.url()).pathname.replace(/[A-Za-z0-9_-]{12,}/,'<id>'));
-await t.snap; await g.screenshot({path:'/tmp/claude-look-21334/gh/guest-place.png', fullPage:true});
+const g = globalThis.__g;
+print('has g', !!g);
+if (g) {
 print((await g.locator('body').innerText()).slice(0,1500));
 print('BUTTONS', await g.getByRole('button').allInnerTexts().then(a=>a.filter(Boolean).join(' | ').slice(0,500)));
-globalThis.__g = g; globalThis.__path = path; globalThis.__origin = origin;
+}
