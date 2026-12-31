@@ -1199,10 +1199,11 @@ export interface UserVenueDeparture {
  * Between the account and a sub-account of its owner, a vault, its owner's stake or what they lend and borrow at the exchange: it left or reached
  * the account, and nobody else got it or sent it. And between the account and the exchange itself: a `reward` that was claimed, an `airdrop` (what
  * a new coin gives out before anybody can trade it; `out`: what was put into one), what `opening` the account cost, and what an `auction` did.
+ * `interest`: what a loan cost in a day. It moved nothing, and is owed from then on (`debt`).
  */
 export interface UserVenueOwnMove {
   readonly moveId: string;
-  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'reward' | 'airdrop' | 'opening' | 'auction';
+  readonly with: 'sub_account' | 'vault' | 'staking' | 'lending' | 'loan' | 'interest' | 'reward' | 'airdrop' | 'opening' | 'auction';
   /** `in`: it reached the account that was asked about. */
   readonly direction: 'in' | 'out';
   readonly asset: string;
@@ -1212,6 +1213,8 @@ export interface UserVenueOwnMove {
   readonly movedAt: Date;
   /** What the venue kept on top of `amount`, in `asset`. */
   readonly accountFee?: Amount;
+  /** What it added to the debt that the balances name (`owed`), or took off it, below zero, in the asset that is owed. */
+  readonly debt?: Amount;
 }
 
 /** A coin that can stand behind a loan. */

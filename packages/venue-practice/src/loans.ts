@@ -110,7 +110,7 @@ export function lend(
   if (more !== ZERO) loan.pledged.set(coin, add(pledgedOf(loan, coin), more));
   tx.put('loan', `loan:${nonce}`, amount);
   tx.owe(`loan:${nonce}`, amount);
-  tell(tx, { moveId: `own-move:${nonce}`, asked, direction: 'in', asset, amount });
+  tell(tx, { moveId: `own-move:${nonce}`, asked, direction: 'in', asset, amount, debt: amount });
 }
 
 /** Pays back at most what is owed, and frees every coin the rest doesn't need any more. */
@@ -120,7 +120,7 @@ export function payBack(tx: AccountChange, { asset, amount, nonce, asked }: Loan
   const paid = min(amount, loan.owed);
   tx.put('loan', `repaid:${nonce}`, -paid);
   tx.owe(`repaid:${nonce}`, -paid);
-  tell(tx, { moveId: `own-move:${nonce}`, asked, direction: 'out', asset, amount: paid });
+  tell(tx, { moveId: `own-move:${nonce}`, asked, direction: 'out', asset, amount: paid, debt: -paid });
   if (loan.owed === ZERO) loan.pledged.clear();
   else {
     const [stands, needs] = [worthOf(loan, priceOf), neededFor(loan.owed)];
@@ -150,21 +150,27 @@ export function sellBehind(tx: AccountChange, priceOf: PriceOf): boolean {
     const part = compare(loan.owed, last) > 0 ? loan.owed : min(loan.owed, upTo(loan.owed / AT_A_TIME, MONEY_UNIT));
     const all = part === loan.owed;
     const ref = `sold:${tx.next()}`;
-    for (const [coin, amount] of loan.pledged) {
+    const takes = [...loan.pledged].flatMap(([coin, amount]) => {
       const price = priceOf(coin) ?? ZERO;
       // Each coin gives as much of the part as it is of what stands behind the loan.
       const share = worth === ZERO ? ZERO : div(mul(part, mul(amount, price, 'floor'), 'ceil'), worth, 'ceil');
       const each = mul(price, sub(ONE, belowPrice(coin)), 'floor');
       const taken = all || each <= ZERO ? amount : min(amount, upTo(div(share, each, 'ceil'), COIN_UNIT));
-      if (taken === ZERO) continue;
-      const left = sub(amount, taken);
+      return taken === ZERO ? [] : [{ coin, taken, left: sub(amount, taken), share }];
+    });
+    // With nothing left behind it, nothing is left of the debt either.
+    const paid = takes.every(({ left }) => left === ZERO) && takes.length === loan.pledged.size ? loan.owed : part;
+    let rest = paid;
+    for (const [i, { coin, taken, left, share }] of takes.entries()) {
       if (left === ZERO) loan.pledged.delete(coin);
       else loan.pledged.set(coin, left);
       tx.hold(coin, `${ref}:${coin}`, -taken);
+      const pays = i === takes.length - 1 ? rest : min(rest, share);
+      rest = sub(rest, pays);
       const id = `loan-sale:${tx.state.no}-${ref}:${coin}`;
-      tell(tx, { moveId: `own-move:${id}`, asked: id, direction: 'out', asset: coin, amount: taken });
+      tell(tx, { moveId: `own-move:${id}`, asked: id, direction: 'out', asset: coin, amount: taken, debt: -pays });
     }
-    tx.owe(ref, loan.pledged.size === 0 ? -loan.owed : -part);
+    tx.owe(ref, -paid);
     sold = true;
   }
   return sold;
@@ -185,6 +191,7 @@ function tell(
     readonly direction: 'in' | 'out';
     readonly asset: string;
     readonly amount: Amount;
+    readonly debt: Amount;
   },
 ): void {
   const { asked, ...move } = one;

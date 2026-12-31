@@ -98,6 +98,7 @@ const AMOUNT_FIELDS: ReadonlySet<string> = new Set([
   'vaultValue',
   'creditedAmount',
   'accountFee',
+  'debt',
   'leaderShare',
   'delegated',
   'unstaking',

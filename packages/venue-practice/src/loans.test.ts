@@ -156,6 +156,10 @@ it('charges each full hour once at the rate of the real exchange', async () => {
   w.venue.tick();
   const { charged } = await loan(w, who);
   expect(charged > mul(perHour, a('23')) && charged < mul(a('0.0286'), a('24'))).toBe(true);
+  // One line a day in the list of what moved, and none for a day that cost nothing.
+  const days = (await w.venue.ownMoves(who.account)).value.filter((m) => m.with === 'interest');
+  expect(days.map((m) => m.moveId.slice(-10))).toEqual(['2026-12-22', '2026-12-23']);
+  expect(days.reduce((sum, m) => add(sum, m.debt ?? ZERO), ZERO)).toBe(charged);
   w.close();
 });
 
