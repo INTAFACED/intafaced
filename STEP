@@ -1,6 +1,9 @@
 const p = p4;
-await p.getByRole('button',{name:/^Protected money/}).click(); await p.waitForTimeout(12000);
 const s = p.getByRole('dialog').last();
-await s.getByRole('button',{name:'Send in'}).click(); await p.waitForTimeout(3000);
-await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-sendin.png' });
-return { txt:(await p.getByRole('dialog').last().innerText()).slice(0,1500), press:(await kit.pressable(p)).slice(0,1000) };
+await s.getByRole('textbox',{name:'How much to send in'}).fill('200'); await p.waitForTimeout(2000);
+await s.getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(6000);
+const go = s.getByRole('button',{name:/^Hold/});
+let say = (await s.innerText()).slice(0,900);
+await go.scrollIntoViewIfNeeded(); await go.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
+await p.waitForTimeout(30000);
+return { say, after:(await p.getByRole('dialog').last().innerText()).slice(0,900) };
