@@ -1,8 +1,6 @@
-await globalThis.b.ctx.close();
-globalThis.c = await kit.another(); const c=globalThis.c, p=c.page;
-await c.out(500);
-await p.goto('https://app.local-test.invalid/pay/3dpbWcY29BfRalVq'); await p.waitForTimeout(6000);
-await p.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p.waitForTimeout(8000);
-await c.snap('c-account');
+const c=globalThis.c, p=c.page;
+await p.getByRole('button',{name:'3 months'}).click();
+const bt=p.getByRole('button',{name:'Hold to join'}); await bt.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(20000);
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return new Date().toISOString()+' '+p.url()+' '+txt.slice(0,1400)+'\n'+(await kit.pressable(p)).slice(0,900);
+await c.snap('c-signed');
+return new Date().toISOString()+' '+txt.slice(80,1200)+'\n'+(await kit.pressable(p)).slice(200,1000);
