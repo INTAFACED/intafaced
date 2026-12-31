@@ -577,7 +577,11 @@ const BUSY_PARTS = ['edge', 'trade', 'test-venue', 'test-venue-b'];
  * The TEST chain holds people's test coins, and in the shared process it ended with the services at every new version (#17396).
  */
 const runsInHost = (name) =>
-  useSingleHost() && name !== 'customer' && name !== ISSUER && !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
+  useSingleHost() &&
+  name !== 'customer' &&
+  name !== ISSUER &&
+  name !== TRANSFERS &&
+  !([...BUSY_PARTS, 'chain'].includes(name) && publicOrigin());
 const isHostedRec = (rec) => Boolean(rec?.hosted) || isHostArgv(rec?.argv, REPO, STATE);
 
 /**
@@ -2038,6 +2042,13 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
 
 // The issuer is another TEST adapter. Its address and files come only from this stack.
 const ISSUER = 'test-card-issuer';
+const TRANSFERS = 'test-transfer-bank';
+const transferUrl = urlOf(TRANSFERS);
+const transferSettings = () => ({
+  RAIL_BANK: 'stand-in',
+  RAIL_BANK_URL: transferUrl,
+  RAIL_BANK_SECRET_FILE: path.join(P.data, TRANSFERS + '.signing'),
+});
 const issuerFile = path.join(P.data, ISSUER + '.signing');
 const issuerUrl = urlOf(ISSUER);
 const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || origin === BETA_ORIGIN);
@@ -2067,6 +2078,9 @@ export function testCardBank(bank, origin) {
 // Check the entire path, including the private directory and SQLite side files.
 // Planning the stack never creates or opens a key.
 export function prepareCardFiles(state, create = true) {
+  prepareAdapterFiles(state, ISSUER, create);
+}
+function prepareAdapterFiles(state, name, create) {
   const data = path.join(state, 'data');
   for (const dir of [state, data]) {
     const st = fs.lstatSync(dir);
@@ -2074,11 +2088,11 @@ export function prepareCardFiles(state, create = true) {
       throw new Error('Use the stack’s own TEST state.');
   }
   for (const suffix of ['.signing', '.sqlite', '.sqlite-wal', '.sqlite-shm', '.sqlite-journal']) {
-    const file = path.join(data, ISSUER + suffix);
+    const file = path.join(data, name + suffix);
     const st = fs.lstatSync(file, { throwIfNoEntry: false });
     if (!st) {
       if (suffix === '.signing') {
-        if (!create || fs.existsSync(path.join(data, ISSUER + '.sqlite'))) throw new Error('No signing file for the TEST card company.');
+        if (!create || fs.existsSync(path.join(data, name + '.sqlite'))) throw new Error('No signing file for the TEST adapter.');
         fs.writeFileSync(file, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 });
       }
       continue;
@@ -2090,7 +2104,7 @@ export function prepareCardFiles(state, create = true) {
       st.mode & 0o022 ||
       (suffix === '.signing' && (st.mode & 0o077 || st.size !== 32))
     )
-      throw new Error('The TEST card files must belong to this stack.');
+      throw new Error('The TEST adapter files must belong to this stack.');
   }
 }
 
@@ -2107,6 +2121,49 @@ export function cardBankEnv(bank, origin, state) {
   }
 }
 
+export function transferBankEnv(bank, origin, state) {
+  const env = { ...bank };
+  const settings = transferSettings();
+  for (const key of Object.keys(settings)) delete env[key];
+  if (!issuerHere(origin)) return env;
+  const blocked = { ...env, RAIL_BANK_STATUS: 'unavailable' };
+  if (
+    bank.APP_ENV !== 'dev' ||
+    bank.NODE_ENV !== 'development' ||
+    bank.BANK_TEST_PARTNER !== 'test' ||
+    bank.HTTP_HOST !== '127.0.0.1' ||
+    bank.HTTP_PORT !== String(PORTS.bank) ||
+    bank.LOCAL_STACK_PUBLIC_ORIGIN ||
+    (origin ? bank.BANK_TEST_PARTNER_WRITES !== 'tools' : !!bank.BANK_TEST_PARTNER_WRITES) ||
+    Object.keys(settings).some((key) => bank[key] !== undefined) ||
+    bank.RAIL_BANK_STATUS !== undefined
+  )
+    return blocked;
+  try {
+    if (state) prepareAdapterFiles(state, TRANSFERS, true);
+    return { ...env, ...settings };
+  } catch {
+    return blocked;
+  }
+}
+
+export async function syncTransfers(
+  bank,
+  { start = () => startAdapter(transferPart()), stop = stopProc, rec = readProcs()[TRANSFERS] } = {},
+) {
+  if (bank?.RAIL_BANK_URL === transferUrl) return start();
+  if (rec) await stop(TRANSFERS, rec);
+  return false;
+}
+
+function transferPart() {
+  return paymentPart(TRANSFERS, { ...transferSettings(), TEST_BANK_FILE: path.join(P.data, TRANSFERS + '.sqlite') }, transferUrl, [
+    'bank',
+    'bank-book',
+    'incoming',
+  ]);
+}
+
 export async function syncIssuer(bank, { start = () => startAdapter(issuerPart()), stop = stopProc, rec = readProcs()[ISSUER] } = {}) {
   if (bank?.RAIL_ISSUER_URL === issuerUrl) return start();
   if (rec) await stop(ISSUER, rec);
@@ -2114,22 +2171,21 @@ export async function syncIssuer(bank, { start = () => startAdapter(issuerPart()
 }
 
 function issuerPart() {
-  const part = scriptPart(
+  return paymentPart(
     ISSUER,
-    {
-      ...baseEnv(),
-      ...issuerSettings(),
-      APP_ENV: 'test',
-      TEST_CARD_BANK_URL: urlOf('bank'),
-      TEST_ISSUER_FILE: path.join(P.data, ISSUER + '.sqlite'),
-    },
-    issuerUrl + '/health',
+    { ...issuerSettings(), TEST_CARD_BANK_URL: urlOf('bank'), TEST_ISSUER_FILE: path.join(P.data, ISSUER + '.sqlite') },
+    issuerUrl,
+    ['issuer', 'maker', 'issuer-recovery'],
   );
+}
+
+function paymentPart(name, settings, url, sources) {
+  const part = scriptPart(name, { ...baseEnv(), ...settings, APP_ENV: 'test' }, url + '/health');
   const src = path.join(REPO, 'packages/pretend-rails/src');
   part.extra.build = crypto
     .createHash('sha256')
     .update(part.extra.build)
-    .update(['issuer', 'maker', 'issuer-recovery'].map((x) => sha256File(path.join(src, x + '.mjs'))).join(''))
+    .update(sources.map((x) => sha256File(path.join(src, x + '.mjs'))).join(''))
     .digest('hex');
   return part;
 }
@@ -2162,7 +2218,9 @@ function serviceDefs(secrets) {
       ...def,
       env: () => {
         const env = { ...def.env(), ...testMoneyLimits(def.name, ctx.PUBLIC_ORIGIN) };
-        return def.name === 'bank' ? cardBankEnv(env, ctx.PUBLIC_ORIGIN, secrets === PLAN_SECRETS ? null : STATE) : env;
+        if (def.name !== 'bank') return env;
+        const state = secrets === PLAN_SECRETS ? null : STATE;
+        return transferBankEnv(cardBankEnv(env, ctx.PUBLIC_ORIGIN, state), ctx.PUBLIC_ORIGIN, state);
       },
     };
   });
@@ -2731,6 +2789,7 @@ function servicePart(def, env = def.env()) {
       build: markOf(def),
       settings: settingsMark(env),
       ...(env.RAIL_ISSUER_STATUS === 'unavailable' && { cardClosed: true }),
+      ...(env.RAIL_BANK_STATUS === 'unavailable' && { transfersClosed: true }),
       ...(from && { from }),
       ...(def.name === 'ops' ? { outreachConfig: env.OPS_OUTREACH_CONFIG ?? null } : {}),
     },
@@ -3349,7 +3408,9 @@ async function healthTable() {
         ])
       : Promise.resolve(null),
     ownHealth('rail-statements', procs, `${urlOf('rail-statements')}/health`),
-    Promise.all([ISSUER, 'test-venue', 'test-venue-b', 'test-wallet-provider'].map((name) => adapterHealthRow(name, { procs, wanted }))),
+    Promise.all(
+      [ISSUER, TRANSFERS, 'test-venue', 'test-venue-b', 'test-wallet-provider'].map((name) => adapterHealthRow(name, { procs, wanted })),
+    ),
     ownHealth('customer', procs, `${CUSTOMER_ORIGIN}/`),
     ownHealth('invitation', procs, `${INVITATION_ORIGIN}/`),
     ownHealth('apex', procs, `${APEX_ORIGIN}/`),
@@ -3428,6 +3489,7 @@ function adaptersWanted(env = process.env) {
   const venues = userVenueOn(env) ? userVenueCount(env.LOCAL_STACK_USER_VENUE) : 0;
   return {
     [ISSUER]: issuerHere(publicOrigin(env), env),
+    [TRANSFERS]: issuerHere(publicOrigin(env), env),
     'test-venue': venues >= 1,
     'test-venue-b': venues === 2,
     'test-wallet-provider': !profileOff('test-wallet-provider', env),
@@ -3439,6 +3501,14 @@ const PROFILE_OFF = 'off (not in this profile)';
 const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(name.split(' ')[0]) ? PROFILE_OFF : state];
 
 export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet, state = STATE }) {
+  if (name === TRANSFERS && wanted[name]) {
+    try {
+      prepareAdapterFiles(state, name, false);
+      if (procs.bank?.transfersClosed) return [name + ' (TEST)', PORTS[name], '-', 'off (transfers closed: check TEST settings)'];
+    } catch {
+      return [name + ' (TEST)', PORTS[name], '-', 'off (transfers closed: check TEST files)'];
+    }
+  }
   if (name === ISSUER && wanted[name]) {
     try {
       prepareCardFiles(state, false);
@@ -3514,6 +3584,7 @@ function onlyFlag(flags) {
     'test-venue',
     'test-wallet-provider',
     ISSUER,
+    TRANSFERS,
     'customer',
     'invitation',
     'apex',
@@ -3570,6 +3641,7 @@ async function cmdSwitch(flags) {
     ...(on('rail-statements') ? [railStatementsPart()] : []),
     ...(userVenueOn() ? [testVenuePart()] : []),
     ...(on('test-wallet-provider') ? [walletProviderPart()] : []),
+    ...(services.some((s) => s.name === 'bank' && s.env.RAIL_BANK_URL === transferUrl) ? [transferPart()] : []),
     ...(services.some((s) => s.name === 'bank' && s.env.RAIL_ISSUER_URL === issuerUrl) ? [issuerPart()] : []),
   ];
   const sites = [...(on('customer') ? [customerPart()] : []), ...(on('invitation') ? [invitationPart()] : [])];
@@ -3590,7 +3662,7 @@ async function cmdSwitch(flags) {
         !all.some((p) => p.name === name) &&
         !HOSTED_HELPERS.has(name) &&
         ownedAlive(rec) &&
-        (name === ISSUER || isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
+        (name === ISSUER || name === TRANSFERS || isHostedRec(rec) || rec.argv.some((a) => /\/(services|crates)\/svc-/.test(a))),
     )
     .map(([name]) => ({ name }));
   // The host's own reasons to start again count here too: left to the start after the switch, it took the sign-in and eight other
@@ -3981,12 +4053,12 @@ async function cmdStart(flags) {
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
 
-  if (has('bank') || has(ISSUER) || ownedAlive(readProcs().bank)) {
-    await syncIssuer(
-      serviceDefs(secrets)
-        .find((d) => d.name === 'bank')
-        ?.env(),
-    );
+  if (has('bank') || has(ISSUER) || has(TRANSFERS) || ownedAlive(readProcs().bank)) {
+    const bank = serviceDefs(secrets)
+      .find((d) => d.name === 'bank')
+      ?.env();
+    await syncIssuer(bank);
+    await syncTransfers(bank);
   }
 
   const printFooter = () => {
@@ -4224,6 +4296,7 @@ async function cmdStop(names = []) {
     'test-venue-b',
     'test-wallet-provider',
     ISSUER,
+    TRANSFERS,
     'nats',
   ];
   const only = names.length
@@ -4231,7 +4304,7 @@ async function cmdStop(names = []) {
         ...new Set([
           ...names,
           ...(names.includes('admin') ? ['team-tls'] : []),
-          ...(names.some((n) => n === 'bank' || n === ISSUER) ? ['bank-2', 'bank', ISSUER] : []),
+          ...(names.some((n) => n === 'bank' || n === ISSUER || n === TRANSFERS) ? ['bank-2', 'bank', ISSUER, TRANSFERS] : []),
         ]),
       ]
     : null;
@@ -4312,7 +4385,18 @@ function cmdPlan(flags) {
 }
 
 function restartNames() {
-  return [...serviceNames(), 'rail-statements', 'test-wallet-provider', ISSUER, 'customer', 'invitation', 'apex', 'admin', 'team-tls'];
+  return [
+    ...serviceNames(),
+    'rail-statements',
+    'test-wallet-provider',
+    ISSUER,
+    TRANSFERS,
+    'customer',
+    'invitation',
+    'apex',
+    'admin',
+    'team-tls',
+  ];
 }
 
 /**
@@ -4330,6 +4414,12 @@ export async function cmdRevive(
     defs = () => serviceDefs(readJson(P.secrets)),
     service = startNodeService,
     venue = startTestVenue,
+    transfers = () =>
+      syncTransfers(
+        defs()
+          .find((d) => d.name === 'bank')
+          ?.env(),
+      ),
     issuer = () =>
       syncIssuer(
         defs()
@@ -4349,13 +4439,21 @@ export async function cmdRevive(
   const start = (name) => {
     const def = known.find((d) => d.name === name);
     if (name === ISSUER && issuerHere(publicOrigin())) return issuer;
+    if (name === TRANSFERS && issuerHere(publicOrigin())) return transfers;
     if (/^test-venue(-b)?$/.test(name)) return () => venue(name);
     if (name === 'customer') return () => customer();
     return def && (def.rust || !hosted(name)) ? () => service(def) : null;
   };
-  const ordered = names.includes('bank') && issuerHere(publicOrigin()) ? [...new Set([ISSUER, ...names])] : names;
-  const closed = ordered.includes(ISSUER) && known.find((d) => d.name === 'bank')?.env?.().RAIL_ISSUER_STATUS === 'unavailable';
-  const ended = ordered.filter((name) => !alive(procs()[name]) || (closed && name === ISSUER));
+  const bank = known.find((d) => d.name === 'bank')?.env?.();
+  const first = [ISSUER];
+  if (bank?.RAIL_BANK || bank?.RAIL_BANK_STATUS) first.push(TRANSFERS);
+  const ordered = names.includes('bank') && issuerHere(publicOrigin()) ? [...new Set([...first, ...names])] : names;
+  const ended = ordered.filter(
+    (name) =>
+      !alive(procs()[name]) ||
+      (name === ISSUER && bank?.RAIL_ISSUER_STATUS === 'unavailable') ||
+      (name === TRANSFERS && bank?.RAIL_BANK_STATUS === 'unavailable'),
+  );
   const whole = ended.filter((name) => !start(name));
   if (whole.length) return refused(`${whole.join(', ')}: can't be started alone; run a whole start`, 2);
   for (const name of ended) {
@@ -4639,23 +4737,26 @@ async function runCli() {
   else if (cmd === '__serve-team-tls')
     await serveTeamTls({ host: HOST, port: PORTS['team-tls'], target: ADMIN_ORIGIN, ...ensureTestCert(P.tls) });
   else if (cmd === '__serve-rail-statements') serveRailStatements({ host: HOST, port: PORTS['rail-statements'], stateDir: STATE });
-  else if (cmd === '__serve-test-card-issuer') {
-    // A child left before the launcher recorded it must never open a listener.
-    for (let n = 0; n < 100 && readProcs()[ISSUER]?.pid !== process.pid; n++) await sleep(25);
-    if (readProcs()[ISSUER]?.pid !== process.pid) throw new Error('Unregistered TEST adapter.');
+  else if (cmd === '__serve-test-card-issuer' || cmd === '__serve-test-transfer-bank') {
+    const card = cmd === '__serve-test-card-issuer';
+    const name = card ? ISSUER : TRANSFERS;
+    for (let n = 0; n < 100 && readProcs()[name]?.pid !== process.pid; n++) await sleep(25);
+    if (readProcs()[name]?.pid !== process.pid) throw new Error('Unregistered TEST adapter.');
+    const settings = card ? issuerSettings() : transferSettings();
     if (
-      Object.entries(issuerSettings()).some(([k, v]) => process.env[k] !== v) ||
-      process.env.TEST_CARD_BANK_URL !== urlOf('bank') ||
-      process.env.TEST_ISSUER_FILE !== path.join(P.data, ISSUER + '.sqlite')
+      Object.entries(settings).some(([k, v]) => process.env[k] !== v) ||
+      (card && process.env.TEST_CARD_BANK_URL !== urlOf('bank')) ||
+      (card ? process.env.TEST_ISSUER_FILE : process.env.TEST_BANK_FILE) !== path.join(P.data, name + '.sqlite')
     )
       throw new Error('Use this stack’s TEST adapter.');
-    prepareCardFiles(STATE, false);
-    await import('../../packages/pretend-rails/src/issuer.mjs');
+    prepareAdapterFiles(STATE, name, false);
+    if (card) await import('../../packages/pretend-rails/src/issuer.mjs');
+    else await import('../../packages/pretend-rails/src/bank.mjs');
     setInterval(() => {
       try {
-        prepareCardFiles(STATE, false);
+        prepareAdapterFiles(STATE, name, false);
       } catch {
-        fail('The TEST card files have changed. Cards are closed.');
+        fail('The TEST adapter files have changed. Payments through it are closed.');
       }
     }, 1000).unref();
   } else if (cmd === '__serve-test-wallet-provider')
