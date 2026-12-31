@@ -1,0 +1,11 @@
+const seen=[]; const t0={v:Date.now()};
+const short=u=>decodeURIComponent(u.replace(/^https?:\/\/[^/]+/,'')).split('&ask=').filter(x=>/candle/i.test(x)).map(x=>x.replace(/.*candles\??symbol=/,'').replace(/&limit=240|&bars=.*$/g,'')).join(' + ');
+page.on('request',r=>{const u=r.url(); if(/candles/i.test(u)) seen.push([Date.now()-t0.v,short(u)])});
+for (const [name,w,h,url] of [['film-laptop',1440,900,'/trade/futures?from=film&layout=pro&place=positions'],['film-exec',1920,953,'/trade/futures?from=film&layout=execution&place=positions'],['plain-pro',1920,953,'/trade/futures?layout=pro&place=positions']]) {
+  await page.goto('about:blank'); await page.setViewportSize({width:w,height:h});
+  seen.length=0; t0.v=Date.now();
+  await page.goto(new URL(url,kit.PUBLIC).href);
+  await page.waitForTimeout(8000);
+  print(name, seen.filter(x=>/BTC/.test(x[1])).slice(0,8), await page.evaluate(()=>localStorage && Object.keys(localStorage).filter(k=>/desk:boxes/.test(k)).length));
+  await t.snap(name);
+}
