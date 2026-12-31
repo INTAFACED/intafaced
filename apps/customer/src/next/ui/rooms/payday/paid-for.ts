@@ -1,0 +1,148 @@
+/** Explain one payday with the same settled transfers and purchases that open from Activity. Nothing is saved. */
+import { add, cmp, isDec, min, round, sub } from '../../../base/dec.ts';
+import type { Dec } from '../../../plug.ts';
+import type { Move, Place, Sums } from '../../../plug/money.ts';
+import type { PaydayPlan } from '../../../plug/payday.ts';
+
+const WEEK = 7 * 86400000;
+const valid = (n: string | null | undefined): n is string => !!n && isDec(n) && cmp(n, '0') >= 0;
+const cents = (n: string) => valid(n) && cmp(n, round(n, 2, 'floor')) === 0;
+type Sent = PaydayPlan['moves'][number];
+export function lastFriday(plan: PaydayPlan) {
+  if (!plan.weekly || plan.paydayUnread) return null;
+  // The summary is newest first. Never fall back to an older, more flattering week.
+  const sent = plan.moves.find((m) => m.source === 'rule' && m.status !== 'skipped');
+  if (!sent?.venueNonce || sent.status !== 'sent' || !sent.owner || !sent.moveKey.startsWith('pay-yourself:rule:')) return null;
+  const to = Date.parse(sent.windowTo ?? '');
+  const from = Math.max(to - WEEK, Date.parse(sent.windowFrom ?? ''));
+  if (!(from < to) || new Date(to).getUTCDay() !== 5) return null;
+  return { sent, from, to };
+}
+
+export type Entry = { id: string; title: string; part: Dec; amount: Dec; kind: 'rent' | 'bill' | 'card' | 'transfer' };
+export type Story = { deposit: string; payday: Dec; free: Dec; lines: Entry[] };
+
+function depositFor(sent: Sent, moves: readonly Move[], plan: PaydayPlan) {
+  const matches = moves.filter((m) => m.id === 'withdrawal:' + sent.venueNonce);
+  const one = matches[0];
+  if (
+    matches.length !== 1 ||
+    !one?.proof ||
+    one.asset !== 'USDC' ||
+    one.from.where !== 'trading' ||
+    one.to.where !== 'spending' ||
+    one.state !== 'arrived' ||
+    one.unread ||
+    one.elsewhere ||
+    !valid(one.arrives) ||
+    !valid(one.fee) ||
+    !valid(sent.amount) ||
+    !valid(one.amount) ||
+    cmp(one.amount, sent.amount) !== 0 ||
+    cmp(add(one.arrives, one.fee), sent.amount) !== 0
+  )
+    return null;
+  const hash = one.proof.value.toLowerCase();
+  const credits = plan.credits?.filter((c) => c.txHash.toLowerCase() === hash);
+  const credit = credits?.[0];
+  if (
+    !hash ||
+    credits?.length !== 1 ||
+    !credit ||
+    credit.held ||
+    credit.status !== 'available' ||
+    !valid(credit.amount) ||
+    cmp(credit.amount, one.arrives) !== 0
+  )
+    return null;
+  const at = Date.parse(credit.availableAt ?? '');
+  if (!Number.isFinite(at) || at < one.startedAt) return null;
+  return { id: one.id, at, amount: one.arrives };
+}
+
+function entry(m: Move, part: Dec): Entry {
+  const title = m.to.where === 'outside' ? m.to.name?.trim() : null;
+  const bill = m.id.startsWith('spent:bill:');
+  const kind = m.id.startsWith('spent:card:')
+    ? 'card'
+    : bill && title?.toLowerCase() === 'rent' && !m.proof
+      ? 'rent'
+      : bill
+        ? 'bill'
+        : 'transfer';
+  return { id: m.id, kind, part, amount: m.amount, title: title || (kind === 'card' ? 'Card purchase' : 'Payment') };
+}
+
+/** Reverse posted changes out of today's total, including anything still reserved, to find the older
+ * dollars ahead of Friday in the queue. Only the net capture survives a refund. Transfers out consume
+ * their place in the queue too, but never count as purchases. Stop naming things at the next inflow. */
+export function paidFor(
+  plan: PaydayPlan,
+  moves: readonly Move[],
+  spending: Pick<Place, 'value' | 'read' | 'mayLeave'>,
+  sums: Pick<Sums, 'earned' | 'missingFees' | 'blind'>,
+): Story | null {
+  const week = lastFriday(plan);
+  if (
+    !week ||
+    spending.read !== 'known' ||
+    !cents(spending.value) ||
+    !cents(spending.mayLeave) ||
+    cmp(spending.mayLeave, spending.value) > 0 ||
+    sums.missingFees ||
+    sums.blind?.length ||
+    !valid(sums.earned) ||
+    !valid(week.sent.amount) ||
+    cmp(sums.earned, week.sent.amount) < 0
+  )
+    return null;
+  const pay = depositFor(week.sent, moves, plan);
+  if (!pay || pay.at < week.to || pay.at >= week.to + WEEK || !cents(pay.amount)) return null;
+  const ids = new Set<string>();
+  const debits: Move[] = [];
+  let stop = week.to + WEEK;
+  let older = sub(spending.value, pay.amount);
+  for (const m of moves) {
+    const incoming = m.to.where === 'spending';
+    if (m.id === pay.id || (!incoming && m.from.where !== 'spending')) continue;
+    if (m.state === 'came back' || m.state === 'stopped' || m.returned) continue;
+    const at = incoming ? m.endedAt : m.startedAt;
+    if (at !== null && at < pay.at) continue;
+    if (!incoming && m.state === 'moving' && valid(m.waits) && valid(m.amount) && cmp(m.waits, m.amount) === 0) continue;
+    if (
+      at === null ||
+      !Number.isFinite(at) ||
+      at === pay.at ||
+      ids.has(m.id) ||
+      m.state !== 'arrived' ||
+      m.asset !== 'USDC' ||
+      m.unread ||
+      !cents(m.amount)
+    )
+      return null;
+    ids.add(m.id);
+    if (incoming) {
+      if (!valid(m.arrives) || !cents(m.arrives)) return null;
+      older = sub(older, m.arrives);
+      stop = Math.min(stop, at);
+    } else {
+      older = add(older, m.amount);
+      debits.push(m);
+    }
+  }
+  if (cmp(older, '0') < 0) return null;
+  const lines: Entry[] = [];
+  let left = pay.amount,
+    previous = pay.at;
+  for (const m of debits.sort((a, b) => a.startedAt - b.startedAt)) {
+    if (m.startedAt >= stop) break;
+    if (m.startedAt === previous) return null;
+    previous = m.startedAt;
+    const first = min(older, m.amount);
+    older = sub(older, first);
+    const part = min(left, sub(m.amount, first));
+    left = sub(left, part);
+    if (cmp(part, '0') > 0 && m.id.startsWith('spent:') && m.to.where === 'outside') lines.push(entry(m, part));
+  }
+  return lines.length ? { deposit: pay.id, payday: pay.amount, free: spending.mayLeave, lines } : null;
+}

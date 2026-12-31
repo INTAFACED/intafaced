@@ -1,3 +1,4 @@
+import { Win } from '../rooms/payday/win.tsx';
 /**
  * Money: where it lies and how it flows. The picture stays all the time; the form beside it is always ready, and what is typed there is poured in
  * the picture at once. Money that waits for the person stands above the form and is answered there.
@@ -174,6 +175,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
           {form ? <Payday /> : null}
+          {form ? <Win /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (

@@ -1,0 +1,112 @@
+import { useState, useSyncExternalStore, type JSX } from 'react';
+import { cmp } from '../../../base/dec.ts';
+import { useLive } from '../../../base/use-live.ts';
+import { veil } from '../../../base/veil.ts';
+import type { Live } from '../../../plug.ts';
+import type { Money } from '../../../plug/money.ts';
+import type { PaydayPlan } from '../../../plug/payday.ts';
+import { cash, Sign } from '../../columns/kit.tsx';
+import { lastFriday, paidFor, type Story } from './paid-for.ts';
+import { sentence, drawSentence } from './win-picture.ts';
+import './win.css';
+
+type Room = { money: Money; open: (id: string) => void };
+export default function Receipt({ plan, ...room }: Room & { plan: Live<PaydayPlan> }): JSX.Element | null {
+  const read = useLive(plan);
+  const covered = useSyncExternalStore(veil.watch, veil.on);
+  if (covered || read.is !== 'known') return null;
+  const week = lastFriday(read.value);
+  if (!week || Date.now() >= week.to + 7 * 86400000) return null;
+  return <Week {...room} plan={read.value} from={week.from} to={week.to} />;
+}
+
+function Week({ money, plan, from, to, open }: Room & { plan: PaydayPlan; from: number; to: number }): JSX.Element | null {
+  const account = useLive(money.places);
+  const moves = useLive(money.moves);
+  const history = useLive(money.activity({ from, to }));
+  const gaps = useLive(money.gaps);
+  if (
+    account.is !== 'known' ||
+    moves.is !== 'known' ||
+    history.is !== 'known' ||
+    gaps.is !== 'known' ||
+    gaps.value.some((g) => g.where === 'spending')
+  )
+    return null;
+  const spending = account.value.find((p) => p.where === 'spending' && !p.aside);
+  const { sums, coming } = history.value;
+  if (!spending || !sums || coming?.length) return null;
+  const story = paidFor(plan, moves.value, spending, sums);
+  return story ? <Proof key={story.deposit} story={story} open={open} /> : null;
+}
+
+function Proof({ story, open }: { story: Story; open: Room['open'] }): JSX.Element {
+  const [share, show] = useState(false);
+  const [amounts, include] = useState(false);
+  const [image, preview] = useState<{ words: string; url: string } | null>(null);
+  const words = sentence(story.lines, amounts);
+  const picture = share && image?.words === words ? image.url : null;
+  const prepare = (withAmount: boolean) => {
+    const text = sentence(story.lines, withAmount);
+    include(withAmount);
+    preview({ words: text, url: drawSentence(text) });
+    show(true);
+  };
+  return (
+    <details
+      className="pd-win"
+      onToggle={(e) => {
+        if (!e.currentTarget.open) show(false);
+      }}
+    >
+      <summary>
+        <span>What this win paid for</span>
+        <span>{sentence(story.lines, false)}</span>
+        <Sign of="go" />
+      </summary>
+      <div className="pd-proof">
+        <button type="button" onClick={() => open(story.deposit)}>
+          <span>Friday, into Spending</span>
+          <b>{cash(story.payday)}</b>
+          <Sign of="go" />
+        </button>
+        {story.lines.map((line) => (
+          <button type="button" key={line.id} onClick={() => open(line.id)}>
+            <span>
+              <bdi>{line.title}</bdi>
+              {cmp(line.part, line.amount) < 0 ? <small>Part of {cash(line.amount)}</small> : null}
+            </span>
+            <b>{cash(line.part)}</b>
+            <Sign of="go" />
+          </button>
+        ))}
+        <p>Older dollars go first. Only Friday’s part of each payment is shown.</p>
+        <div className="pd-win-left">
+          <span>Free in Spending now</span>
+          <strong>{cash(story.free)}</strong>
+        </div>
+        <button type="button" className="pd-win-picture" aria-expanded={share} onClick={() => (share ? show(false) : prepare(false))}>
+          {share ? 'Close picture' : 'Preview a picture to share'}
+        </button>
+        {share ? (
+          <div className="pd-win-save">
+            {picture ? <img src={picture} alt={words} /> : <p role="status">The picture changed or couldn’t be drawn.</p>}
+            <label>
+              <input type="checkbox" checked={amounts} onChange={(e) => prepare(e.target.checked)} /> Include the amount paid
+            </label>
+            <p>Only this sentence. Saved on this device.</p>
+            {picture ? (
+              <a href={picture} download="friday.png">
+                Save picture
+              </a>
+            ) : (
+              <button type="button" onClick={() => prepare(false)}>
+                Refresh picture
+              </button>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </details>
+  );
+}
