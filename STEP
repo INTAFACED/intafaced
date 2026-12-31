@@ -1,20 +1,20 @@
+const p = await home('phone');
+const pg = p.page || p;
 const list = [
- 'buy BTC every Monday morning and sell Sunday evening, stop at 4%',
- 'buy BTC at 9 London time, sell after 3 hours, stop at 4%',
- 'buy BTC at 9am Tokyo time, sell after 3 hours, stop at 4%',
- 'buy BTC every Monday at 9:00 Berlin time and sell three hours later, stop at 4%',
- 'buy BTC at 8pm Bali time, sell after 3 hours, stop at 4%',
+ 'buy LINK at 8 in the morning New York time and sell four hours later, stop at 4%',
+ 'buy BTC at 8 my time and sell four hours later, stop at 4%',
  'buy BTC tonight at 8 and sell four hours later, stop at 4%',
+ 'buy BTC at 9 Berlin time, sell after 3 hours, stop at 4%',
+ 'buy BTC when volume doubles, sell four hours later, stop at 4%',
 ];
-const out = [];
+const out = [String(Object.keys(p)).slice(0,200)];
 for (let i = 0; i < list.length; i++) {
-  await page.goto(new URL('/lab', page.url()).href); await page.locator('textarea').first().waitFor(); await page.waitForTimeout(800);
-  await page.locator('textarea').first().fill(list[i]);
-  await page.getByRole('button', { name: 'Read it back to me' }).click();
-  await page.waitForTimeout(4500);
-  await t.snap('q' + i);
-  const s = await page.evaluate(() => document.body.innerText);
-  const a = s.indexOf('Pine code\n'); const b = s.search(/\n(Bitcoin|Ether|Chainlink|Ethereum), day by day|\nYour ideas/);
-  out.push('### ' + list[i] + '\n' + s.slice(a + 10, b > 0 ? b : a + 900));
+  await pg.goto(new URL('/lab', pg.url()).href); await pg.locator('textarea').first().waitFor(); await pg.waitForTimeout(800);
+  await pg.locator('textarea').first().fill(list[i]);
+  await pg.getByRole('button', { name: 'Read it back to me' }).click();
+  await pg.waitForTimeout(4500);
+  await p.snap('p' + i);
+  const s = await pg.evaluate(() => document.body.innerText);
+  out.push('### ' + list[i] + ' @' + JSON.stringify(pg.viewportSize()) + '\n' + s.slice(s.indexOf('Pine code\n') + 10).split('\nWith what')[0].split('\nOr begin with')[0].slice(0, 600));
 }
 return out.join('\n\n');
