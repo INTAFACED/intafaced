@@ -1,10 +1,7 @@
-const phone=await home('phone'),p=phone.page;
-await phone.go('/my');
-await p.getByText('Pay',{exact:true}).first().click({timeout:12000});
-const room=p.locator('[data-room=pay]:visible').first();
+const result=await t.out(25);print('RESULT', {sent:!!result});
+const ph=await home('phone');await ph.go('/my');
+await ph.page.getByText('Pay',{exact:true}).first().click({timeout:14000});
+const room=ph.page.locator('[data-room=pay]:visible').first();
 await room.locator('button.py-shop').waitFor({timeout:12000});
-await p.waitForTimeout(3000);
-print('PAY', {wallet: await room.locator('.py-can').allInnerTexts(),ways:await room.locator('.py-ways b').allInnerTexts(),notes:await room.locator('.rk-note').allInnerTexts()});
-await phone.go('/money');
-await p.waitForTimeout(2600);
-print('CARD funding',await p.getByText(/Spending|Add money|Withdraw|Pay yourself/).filter({visible:true}).allInnerTexts().then(l=>l.filter(x=>x.length<120).slice(0,16)));
+await ph.page.waitForTimeout(5000);
+print('PAY',await room.locator('.py-can').allInnerTexts());
