@@ -1,0 +1,81 @@
+/** The three things somebody opens this sheet for: what comes in, what is promised, and what is left. Nothing is added up that wasn't read. */
+import { clockTime, dayDate, weekdayShort } from '../../../../shared/time.ts';
+import { add, cmp, isZero, sub } from '../../../base/dec.ts';
+import type { Dec } from '../../../plug.ts';
+import type { DueBill, PaydayPlan } from '../../../plug/payday.ts';
+
+export interface Told {
+  /** An amount, or null where `words` answers instead. */
+  readonly sum: Dec | null;
+  /** Stands where the amount would. */
+  readonly words: string;
+  /** Stands before the amount. */
+  readonly before?: string;
+  /** Under it. `[amount]` parts are written by the one who draws, so that hiding amounts hides them too. */
+  readonly under: readonly (string | { readonly of: Dec })[];
+  readonly short?: boolean;
+}
+export const dayOf = (at: string | number): string => `${weekdayShort(at)} ${dayDate(at)}`;
+
+/** The payday that waits for a yes. An older one that was never checked against the losses isn't one. */
+export function readyOf({ moves, rule }: PaydayPlan): { readonly move: PaydayPlan['moves'][number] | undefined; readonly may: boolean } {
+  const move = moves.find((m) => m.status === 'prepared' && m.source === 'rule');
+  return {
+    move,
+    may:
+      !!move &&
+      (rule?.earnings === 'fixed' ||
+        rule?.earnings === 'share' ||
+        (rule?.earnings === 'legacy' && !!rule.earningOwner && rule.earningOwner.toLowerCase() === move.owner?.toLowerCase())),
+  };
+}
+export function comesIn(plan: PaydayPlan): Told {
+  const { rule } = plan,
+    { move, may } = readyOf(plan);
+  if (move && may) return { sum: move.amount, words: '', under: ['This week’s payday, waiting for your yes'] };
+  if (move) return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
+  if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };
+  if (rule.earnings === 'paused') return { sum: null, words: 'Paused', under: ['No Friday pays out until you choose one again'] };
+  if (plan.paydayUnread) return { sum: null, words: 'Can’t be checked', under: ['Not all of your trading results can be read'] };
+  const when = `${dayOf(rule.nextRunAt)}, ${clockTime(rule.nextRunAt)}`;
+  if (rule.earnings === 'share') return { sum: null, words: `${rule.cap}%`, under: [`of new wins, counted ${when}`] };
+  return { sum: rule.cap, before: 'Up to ', words: '', under: [`from new wins, counted ${when}`] };
+}
+
+const open = (b: DueBill): boolean => b.stage === 'waiting' || b.stage === 'reserved' || b.stage === 'checking';
+const total = (all: readonly DueBill[]): Dec => add('0', ...all.map((b) => b.amount));
+const named = (all: readonly DueBill[]): string => (all.length === 1 ? all[0]!.name : `${all.length} bills`);
+
+export function promised(bills: readonly DueBill[] | undefined): Told {
+  if (!bills) return { sum: null, words: 'Can’t be read', under: ['Your bills aren’t there right now'] };
+  const all = bills.filter(open),
+    waits = all.filter((b) => b.stage === 'waiting'),
+    asked = all.filter((b) => b.stage === 'checking');
+  if (!all.length) return { sum: '0', words: '', under: ['No bill is waiting to be paid'] };
+  return {
+    sum: total(all),
+    words: '',
+    under: waits.length
+      ? [{ of: total(waits) }, ' of it isn’t set aside yet']
+      : asked.length
+        ? [{ of: total(asked) }, ' of it is still being checked']
+        : [`Set aside for ${named(all)}`],
+  };
+}
+/** Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice. */
+export function leftOver(free: Dec | null | undefined, bills: readonly DueBill[] | undefined): Told {
+  if (free == null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
+  if (!bills) return { sum: free, words: '', under: ['Free in Spending, without knowing your bills'] };
+  const waits = bills.filter((b) => b.stage === 'waiting'),
+    asked = bills.filter((b) => b.stage === 'checking'),
+    need = total(waits),
+    after = sub(free, need);
+  if (cmp(after, '0') < 0)
+    return { sum: sub(need, free), before: 'Short ', words: '', under: [`in Spending, for ${named(waits)}`], short: true };
+  if (asked.length) return { sum: after, words: '', under: [`in Spending, while ${named(asked)} is being checked`] };
+  return {
+    sum: after,
+    words: '',
+    under: [isZero(need) ? 'to spend, your bills are already out of it' : `to spend, once ${named(waits)} is set aside`],
+  };
+}

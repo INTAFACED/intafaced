@@ -78,7 +78,7 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
           same.stage === 'reserved' && cmp(same.amount, choice.rent) === 0 ? (
             'already set aside in Spending.'
           ) : (
-            'A bill with this name and date already exists. Check it below.'
+            'A bill with this name and date already exists. Check it above.'
           )
         ) : free == null ? (
           'We can’t confirm free Spending.'
@@ -94,7 +94,7 @@ export function NextBill({ setup, day, ...choice }: Choice & { setup: Setup; day
         <>
           <Delay amount={choice.rent} date={date} />
           {aboveBillLimit(choice.rent) ? null : exact ? (
-            <button type="button" onClick={fill}>
+            <button type="button" className="press" onClick={fill}>
               Set up this bill and Friday
             </button>
           ) : (
