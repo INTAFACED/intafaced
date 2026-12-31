@@ -1,0 +1,5 @@
+await t.go('/money').catch(e=>console.log(String(e).slice(0,200)));
+await page.waitForTimeout(3000);
+await t.snap('money');
+console.log((await page.locator('body').innerText()).slice(0,2500));
+console.log(await kit.pressable(page));
