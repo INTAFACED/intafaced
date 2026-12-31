@@ -103,18 +103,26 @@ const told = (app: App, db: Db, userId: string): Promise<readonly FillRow[]> =>
 /** What was promised to others out of the wallet, without what goes into savings. */
 const laidOf = ({ going, left }: Picture, { has, free }: Purse): bigint =>
   has - free - [...going, ...left].reduce((all, one) => all + (one.promised_at === null || one.way === 'out' ? 0n : BigInt(one.units)), 0n);
-/** What those have not paid yet of what they were told is there: all that they need, less all that has left the wallet or been promised since. */
+/**
+ * What those have not paid yet of what they were told is there. From one to the next, what has left the wallet or been promised since pays for those before,
+ * and nothing is kept of it when it was more: somebody who was told later hasn't paid by it.
+ */
 async function unpaid(app: App, picture: Picture, { purse, all }: { purse: Purse; all: readonly FillRow[] }): Promise<bigint> {
-  const [first] = all;
-  if (first === undefined || first.block === null || first.laid === null) return 0n;
-  const needs = all.reduce((sum, one) => sum + BigInt(one.need), 0n);
-  const { number: toBlock } = picture.head.newest;
-  const spent =
-    toBlock > first.block
-      ? await app.network.spent(picture.person.wallet, { fromBlock: first.block + 1n, toBlock }).catch(() => needs)
-      : 0n;
-  const rest = needs - spent - (laidOf(picture, purse) - BigInt(first.laid));
-  return rest < 0n ? 0n : rest > needs ? needs : rest;
+  const now = { block: picture.head.newest.number, laid: laidOf(picture, purse) };
+  const told = all.map((one) => ({ need: BigInt(one.need), block: one.block ?? now.block, laid: BigInt(one.laid ?? now.laid) }));
+  const [first] = told;
+  if (first === undefined) return 0n;
+  const range = { fromBlock: first.block + 1n, toBlock: now.block };
+  const paid = now.block > first.block ? await app.network.payments(picture.person.wallet, range).catch(() => null) : [];
+  // Nobody can say it, so none of them has.
+  if (paid === null) return told.reduce((sum, one) => sum + one.need, 0n);
+  return told.reduce((before, one, i) => {
+    const next = told[i + 1] ?? now;
+    const spent = paid.reduce((sum, { units, block }) => (block > one.block && block <= next.block ? sum + units : sum), 0n);
+    const gone = spent + next.laid - one.laid;
+    const rest = before + one.need - (gone > 0n ? gone : 0n);
+    return rest > 0n ? rest : 0n;
+  }, 0n);
 }
 
 async function decide(app: App, person: PersonRow, { given, need }: { given: string; need: bigint }): Promise<Decided> {
@@ -126,8 +134,8 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   const outs = going.filter((move) => move.way === 'out');
   const out = comingOut(picture);
   const [before, had] = await Promise.all([waiting(app.sql, outs), told(app, app.sql, person.user_id)]);
-  // What is coming out may have landed since, and then it is in the wallet already. The same with what somebody pays.
-  if ((out > 0n || had.length > 0) && purse.at > picture.head.newest.time) return 'again';
+  // What is coming out may have landed since, and then it is in the wallet already. The same with what somebody pays. Two blocks can have the same time.
+  if (purse.has !== picture.has || ((out > 0n || had.length > 0) && purse.at > picture.head.newest.time)) return 'again';
   const inTurn = (work: (tx: Db) => Promise<Decided>) =>
     transact(app.sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
