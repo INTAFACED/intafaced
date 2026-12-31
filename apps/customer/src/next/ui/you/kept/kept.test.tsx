@@ -160,6 +160,8 @@ it('says what a freeze does here and what it can’t, and only while everything 
   expect(said).toContain('our app takes nothing out of your protected money and loosens nothing');
   expect(said).toContain('You can still stop something, switch the everyday wallet off');
   expect(said).toContain('without our app isn’t stopped by this');
+  // Catches: "send money in" while the wallet it would come from gives nothing away.
+  expect(said).not.toContain('send money in');
 });
 const CLOSED = 'While it is closed nothing reaches you yet';
 // Catches: somebody who protects their money, or whose friend does, and counts on a warning that reaches a closed app (31 Dec 2026).

@@ -74,6 +74,8 @@ function stand(
   made = keptOf<readonly { readonly id: string; readonly ends: number }[]>([]),
   /** Set: the app's own client, with this door behind it. */
   door: typeof fetch | null = null,
+  /** What the savings service answers when it is asked right then. Null: nothing. */
+  fresh: SavingsNow | null = null,
 ) {
   const calls: Call[] = [],
     user = box<string | null>('sam'),
@@ -115,9 +117,11 @@ function stand(
     api: () =>
       client ??
       partial<ReturnType<PayDeps['api']>>({
-        scopedRest: async <T>(_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
+        scopedRest: async <T>(module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) => {
           const call = { method: opts.method ?? 'GET', path, body: (opts.body ?? {}) as Record<string, unknown> };
           calls.push(call);
+          if (module === 'savings' && path === '/v1/overview')
+            return (fresh ? { ok: true, data: fresh } : { ok: false, reason: 'unreachable', message: '' }) as ApiResult<T>;
           return ((await answer(call, calls.filter((c) => c.path === path).length)) ?? usual(call)) as ApiResult<T>;
         },
       }),
@@ -167,12 +171,27 @@ const signs = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path.ends
 
 // Catches: a payment that takes more out of savings than it lacks, or goes out although nothing came back.
 describe('a payment that savings help with', () => {
-  const withSavings = (bring: unknown) => {
-    const s = stand((c) => (c.path === '/v1/fills' ? { ok: true, data: bring } : null), { ...emptyOverview, held: '0', free: '5' });
+  const withSavings = (bring: unknown, more: { wallet?: Partial<Overview>; fresh?: SavingsNow | null } = {}) => {
+    const s = stand(
+      (c) => (c.path === '/v1/fills' ? { ok: true, data: bring } : null),
+      { ...emptyOverview, held: '0', free: '5', ...more.wallet },
+      undefined,
+      undefined,
+      null,
+      more.fresh === undefined ? on('5') : more.fresh,
+    );
     s.saves.set(true);
-    s.saved.set({ ...savingsNow.on, asOf: { block: '1', at: new Date().toISOString() } });
+    s.saved.set(on('5'));
+    s.list.set({ ...emptyOverview, held: '0', free: '5' });
     return s;
   };
+  /** Savings as in the contract's example, with so much free beside them. */
+  const on = (free: string, more: Partial<SavingsNow> = {}): SavingsNow => ({
+    ...savingsNow.on,
+    asOf: { block: '1', at: new Date().toISOString() },
+    free,
+    ...more,
+  });
   const [, , there, notThere] = fills;
   const asked = (s: ReturnType<typeof stand>) => s.calls.filter((c) => c.path === '/v1/fills');
 
@@ -197,10 +216,41 @@ describe('a payment that savings help with', () => {
     expect(s.sign).not.toHaveBeenCalled();
     expect(signs(s)).toHaveLength(0);
   });
+  // Catches: a review that tells the split of a moment ago, or one that nobody could check (red team, 31 Dec 2026).
+  it('asks both anew for the review, and says what the yes does now', async () => {
+    const savings = savingsNow.on.savings!,
+      of = (worth: string, canLeaveNow = worth) => ({ savings: { ...savings, worth, canLeaveNow } });
+    // $300 has come out since the page read them: the wallet has 305, and the savings 300 less.
+    const came = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('305', of('500')) }), draft({ amount: '400' }));
+    expect(came).toMatchObject({ have: { before: '805', after: '405' }, saved: { out: '295', cash: '200', earning: '205' } });
+    // Only the wallet has heard of it. Together it is still what there is.
+    const early = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('5', of('800')) }), draft({ amount: '400' }));
+    expect(early).toMatchObject({ have: { before: '805', after: '405' }, saved: { out: '295', cash: '200', earning: '205' } });
+    // $200 comes out already, for something else, and is enough: nothing more leaves savings.
+    const leaving = [{ ...savingsNow.on.moves[0]!, way: 'out', state: 'sending', final: false, amount: '200' } as const];
+    const coming = await reviewed(
+      withSavings(there, { fresh: on('5', { ...of('500', '300'), moves: leaving }) }),
+      draft({ amount: '100' }),
+    );
+    expect(coming).toMatchObject({ have: { before: '505', after: '405' }, saved: { out: '200', cash: '105', earning: '300' } });
+    // The wallet has it all by now: what stands as in the wallet is what is in it, without the savings.
+    const enough = await reviewed(withSavings(there, { wallet: { free: '305' }, fresh: on('305', of('500')) }), draft({ amount: '100' }));
+    expect(enough).toMatchObject({ have: { before: '305', after: '205' } });
+    expect(enough).not.toHaveProperty('saved');
+  });
+  it('makes no review while the savings don’t answer, or when there is less by now', async () => {
+    const silent = await withSavings(there, { fresh: null }).pay.review(draft());
+    expect(silent).toMatchObject({ refused: 'next.savings_unread' });
+    const savings = savingsNow.on.savings!,
+      less = on('5', { savings: { ...savings, worth: '10', canLeaveNow: '10' } });
+    expect(await withSavings(there, { fresh: less }).pay.review(draft())).toMatchObject({ refused: 'next.pay_short' });
+  });
   it('leaves them alone when the wallet has enough', async () => {
     const s = withSavings(there);
     s.list.set({ ...emptyOverview, held: '0', free: '20' });
-    expect((await s.pay.send(await reviewed(s), [])).result).toBe('accepted');
+    const r = await reviewed(s);
+    expect(r.have).toMatchObject({ before: '20' });
+    expect((await s.pay.send(r, [])).result).toBe('accepted');
     expect(s.calls.find((c) => c.path === '/v1/sends')?.body).not.toHaveProperty('savingsFirst');
     expect(asked(s)).toHaveLength(0);
   });

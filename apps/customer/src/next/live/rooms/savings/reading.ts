@@ -1,6 +1,7 @@
 /** What the savings service says, and the money it brings back for a payment. Both the room and a payment ask here, so there is one answer. */
 import { fillSchema, overviewSchema, type Overview } from '@intafaced/savings-contract';
 import type { ZodType } from 'zod';
+import { dec, str, sub, sumOf, ZERO, type Scaled } from '../../../../data/decimal';
 import type { ApiClient, ApiResult } from '../../../../shared/api';
 import type { Dec, Refused } from '../../../plug';
 import { said } from '../../orders/words';
@@ -24,6 +25,8 @@ const LOOKS_MS = 5_000,
   LOOK_AGAIN_MS = 700,
   /** An older figure is no promise. */
   LATE_MS = 60_000,
+  /** One look that got lost changes no figure: the last answer still counts until the next two should have come. */
+  MISSED_MS = 15_000,
   TRIES_MS = [600, 1_500, 3_000];
 export const AWAY = 'Your savings can’t be reached right now. Try again in a moment.';
 export const no = (refused: string, words: string): Refused => ({ refused, words });
@@ -49,8 +52,8 @@ export function asksSavings(deps: SavingsDeps) {
     return last;
   }
   const keyOf = (user: string): string => `next-savings:${user}`;
-  const reading = (user: string): Store<Reading<Overview>> =>
-    deps.read(keyOf(user), (signal) => call(overviewSchema, '/v1/overview', undefined, signal), LOOKS_MS);
+  const ask = (signal?: AbortSignal): Promise<ApiResult<Overview>> => call(overviewSchema, '/v1/overview', undefined, signal);
+  const reading = (user: string): Store<Reading<Overview>> => deps.read(keyOf(user), ask, LOOKS_MS);
   const said = live(
     (get) => get(deps.userId) ?? '',
     (get): Answer<Overview> => {
@@ -67,11 +70,19 @@ export function asksSavings(deps: SavingsDeps) {
     if (user !== null) deps.again(keyOf(user));
     deps.moved?.();
   };
-  /** What can be back in the wallet this second. "0": nothing. Null: nobody can say, because it wasn't read or is too old to go by. */
-  function canCome(one: Overview | null): Dec | null {
+  /**
+   * What can be back in the wallet this second, beside the `mine` that the wallet's own service says is free there. "0": nothing. Null: nobody can say,
+   * because it wasn't read, not all of it, or too long ago to go by.
+   * The two services answer in turn, so money on its way between the wallet and savings could stand in both answers. The savings service knows both places
+   * at one moment. So together they are never more than it says, and whatever moves in between is counted once.
+   */
+  function canCome({ data: one, failure }: Pick<Reading<Overview>, 'data' | 'failure'>, mine: Dec): Dec | null {
     if (one && !one.wallet) return '0';
-    if (!one?.asOf || !one.savings || Date.now() - Date.parse(one.asOf.at) > LATE_MS) return null;
-    return one.savings.canLeaveNow;
+    if (!one?.asOf || !one.savings || one.free === null) return null;
+    if (Date.now() - Date.parse(one.asOf.at) > (failure ? MISSED_MS : LATE_MS)) return null;
+    const [can, free, there] = [one.savings.canLeaveNow, one.free, mine].map((x) => dec(x)!) as [Scaled, Scaled, Scaled];
+    const beside = sub(sumOf([free, can]), there);
+    return str(beside < ZERO ? ZERO : beside < can ? beside : can);
   }
   /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
   const asking = new Map<string, string>();
@@ -95,5 +106,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
   }
-  return { call, sure, reading, said, again, canCome, bring };
+  return { call, sure, ask, reading, said, again, canCome, bring };
 }

@@ -32,7 +32,7 @@ export interface InOrders {
   readonly unread: readonly string[];
 }
 const FUEL = 'ETH';
-/** The name of the network where this person's wallet last had something of its own. Empty: nothing lay on a network of its own. */
+/** The name of the network where this person's wallet last had something of its own. Empty: nothing lay on a network of its own. A sign-out leaves a yes. */
 const memory = createPlaceMemory('orders-at');
 /**
  * Only its owner's keys move it, so nothing that is wrong with our service touches it. Whoever misses it in their total has to read that. `late`: the
@@ -48,15 +48,15 @@ const AWAY = away();
 export function inOrders(get: Get, counted: readonly number[]): Answer<InOrders> | null {
   const [user, { address }] = [get(userId), get(owner)];
   if (!joined || user === null || address === null) return null;
-  const known = memory.last(user);
+  const had = memory.had(user);
   // whoever never had any doesn't wait for this read, nor hears that it failed
-  if (known?.length === 0) {
+  if (memory.last(user)?.length === 0) {
     const now = get(joined.now);
     if (!has(now) || now.value.wallet !== 'ready') return null;
   }
   const runs = get(joined.runs);
-  if (!has(runs)) return runs.missing === 'loading' ? LOADING : known?.length ? AWAY : null;
-  if (!runs.value) return known?.length ? AWAY : null;
+  if (!has(runs)) return runs.missing === 'loading' ? LOADING : had ? AWAY : null;
+  if (!runs.value) return had ? AWAY : null;
   const now = get(joined.now);
   if (!has(now)) return now.missing === 'loading' ? LOADING : AWAY;
   const { wallet, chainId, network, have, reading, late, fuel: told } = now.value;
