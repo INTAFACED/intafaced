@@ -56,8 +56,9 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
         <Reading why={now.is === 'unknown' ? now.why : null} />
       )}
       <p className="rk-note">
-        It counts the dollars you pay by card, by bank, to people, by link and to an address. What you buy from a seller isn’t counted yet,
-        and other coins aren’t either.
+        It counts the dollars you pay by card, by bank, to people, by link, and from the wallet we made for you to an address. Not counted
+        yet: other coins, what you buy from a seller, what goes from trading straight to an address, and what a wallet you brought yourself
+        sends to one.
       </p>
     </>
   );
@@ -225,7 +226,8 @@ export function Off({ engine, head }: LimitsNow): JSX.Element | null {
           : `Since ${said(offSince, Date.now())}. Nobody can send money from your wallet in this app. What you signed before still goes.`}
       </p>
       <p className="rk-note">
-        Your card goes on, and so does trading: freezing your account stops them too. A wallet you brought yourself can still pay a seller.
+        Your card goes on, and so does trading, also what you send from there: freezing your account stops them too. A wallet you brought
+        yourself can still pay a seller.
       </p>
       <button
         type="button"
