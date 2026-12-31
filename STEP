@@ -1,3 +1,1 @@
-const out = [], main = async (n = 420) => (await page.locator('.ai-main').innerText()).replace(/\n+/g, ' | ').slice(0, n);
-await page.locator('.ai-side').getByRole('button', { name: /^Stop it/ }).first().click(); await page.waitForTimeout(12000); await t.snap('v11-stopped'); out.push(await main()); out.push((await page.locator('.ai-side').innerText()).replace(/\n+/g, ' | ').slice(0, 420));
-return out.join('\n');
+await (await import(process.cwd() + '/apps/customer/speed/record.walk.mjs')).make({ t, page, home, kit, print });
