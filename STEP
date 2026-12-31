@@ -1,8 +1,9 @@
-await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
-await t.go('/activity'); await page.waitForTimeout(4000); await t.snap('activity');
-const a = (await page.locator('body').innerText()).slice(0, 1500);
-const p = JSON.stringify(await kit.pressable(page)).slice(0, 1200);
-await t.ask('close everything'); await page.waitForTimeout(5000); await t.snap('ask-close');
-const s = (await page.locator('body').innerText()).slice(0, 1200);
-await page.keyboard.press('Escape');
-return a + '\n=====PRESS ' + p + '\n=====ASK\n' + s;
+await t.go('/'); await page.waitForTimeout(2000);
+await page.getByText('1 idea is running.').first().click(); await page.waitForTimeout(3000);
+const l = page.getByRole('button', { name: /Buy BTC on the 1 minute/ }).first();
+await l.click(); await page.waitForTimeout(3000);
+if (!(await page.getByRole('button', { name: 'Stop it, keep the trade' }).count())) { await page.getByRole('button', { name: 'See how it does' }).first().click().catch(()=>{}); await page.waitForTimeout(3000); }
+await t.snap('before-keep');
+await page.getByRole('button', { name: 'Stop it, keep the trade' }).click(); await page.waitForTimeout(8000);
+await t.snap('kept');
+return (await page.locator('body').innerText()).slice(0, 1400) + '\n=====PRESS ' + JSON.stringify(await kit.pressable(page)).slice(0, 900);
