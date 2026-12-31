@@ -1,7 +1,6 @@
 page.setDefaultTimeout(6000);
-const { execSync } = await import('node:child_process');
-print(execSync("tr '\\0' '\\n' < /proc/4000/environ | grep PRACTICE_PRICE | sed 's/\\?.*//'").toString());
-execSync('kill -STOP 3122'); await page.waitForTimeout(1000); execSync('kill -CONT 4000');
+await t.snap('l-again');
+await kit.clock(new Date(Date.now() + 3 * 3600e3).toISOString());
 let y = '';
-for (let i = 0; i < 12; i++) { await page.waitForTimeout(5000); y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); if (/can’t sell right now/.test(y)) break; }
-await t.snap('l-mixed'); print('LAPTOP:', y.slice(y.lastIndexOf('On our own network') - 60).slice(0,900));
+for (let i = 0; i < 14; i++) { await page.waitForTimeout(5000); y = (await page.locator('body').innerText()).replace(/\n+/g,' | '); if (/can’t sell right now/.test(y)) break; }
+await t.snap('l-mixed'); print('LAPTOP:', y.slice(y.lastIndexOf('On our own network') - 60).slice(0,800));
