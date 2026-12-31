@@ -1,5 +1,5 @@
-await p2.page.goto('https://app.local-test.invalid/account'); await kit.wait(2500);
-const row=p2.page.getByText('Others can find me by it').locator('xpath=ancestor-or-self::*[self::button or self::label or @role="button"][1]');
-print(await row.count(), (await p2.page.getByText('Others can find me by it').locator('xpath=../../..').innerHTML()).slice(0,1200));
-await p2.page.getByText('Others can find me by it').scrollIntoViewIfNeeded(); await p2.snap('find');
-await t.snap('weekly3');
+const b=p2.page.getByRole('button',{name:/Others can find me by it/}); await b.click(); await kit.wait(1500); print(await b.innerHTML().then(x=>x.slice(-60)));
+const to=page.getByRole('textbox',{name:'To',exact:true});
+await to.fill(''); await kit.wait(300); await to.pressSequentially(nm,{delay:20}); await kit.wait(2500); await to.press('Enter'); await kit.wait(1500);
+print(await kit.pressable(page));
+const rv=page.getByRole('dialog').getByRole('button',{name:/^(Review|Look)/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(3000); print(await kit.pressable(page));} await t.snap('weekly2');
