@@ -1,5 +1,8 @@
-await page.getByRole('button',{name:'0x1111…1111 once'}).click().catch(e=>0); await page.waitForTimeout(3000);
-await t.snap('send-off-picked')
-const p = JSON.stringify(await kit.pressable(page)).slice(-450)
+await page.getByRole('button',{name:'Trading',exact:true}).last().click(); await page.waitForTimeout(3000);
+await page.getByRole('textbox',{name:'Amount $'}).last().fill('5'); await page.waitForTimeout(3000);
+await t.snap('send-off-trading-form')
+const rv = page.getByRole('button',{name:/^Review/}).last(); if (await rv.count() && await rv.isEnabled()) { await rv.click(); await page.waitForTimeout(6000); }
+await t.snap('send-off-trading-review')
 const main = await page.locator('body').innerText()
-return p+'\n----\n'+main.slice(main.indexOf('Your wallet\nTrading')-200, main.indexOf('Your wallet\nTrading')+600)
+const i = main.indexOf('To an address, on its network')
+return JSON.stringify(await kit.pressable(page)).slice(-250)+'\n----\n'+main.split('\n').filter(l=>/stopped|hold to|let payments|send \$5|nobody/i.test(l)).join('\n').slice(0,800) + '\n----\n' + main.slice(i, i+900)
