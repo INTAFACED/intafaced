@@ -1,4 +1,4 @@
 t = await open('phone'); page = t.page; page.setDefaultTimeout(5000);
-await page.getByRole('button', { name: /^Wallet orders/ }).click(); await page.waitForTimeout(3000);
-await t.snap('p-orders');
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900));
+await page.getByRole('button', { name: /^Sell 4 ETH if it falls/ }).click(); await page.waitForTimeout(2500);
+await t.snap('p-half');
+print(page.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{20,}/g,'x'), (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
