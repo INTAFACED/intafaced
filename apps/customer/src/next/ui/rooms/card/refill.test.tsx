@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Dec, Plug } from '../../../plug.ts';
-import type { MoneyDraft, MoneyPart, MoneyPreview, Move } from '../../../plug/money.ts';
+import type { MoneyDraft, MoneyPreview, Move } from '../../../plug/money.ts';
 import type { CardReport } from '../../../plug/rooms/card.ts';
 import type { SpendPart } from '../../../plug/spend.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
@@ -43,7 +43,7 @@ function draw({ spending, wallet = false, trading = true, spare = true, moves = 
       });
     },
     plug = partial<Plug>({
-      money: partial<MoneyPart>({ moves: known(moves), ways: known([]), preview }),
+      money: partial<NonNullable<Plug['money']>>({ moves: known(moves), ways: known([]), preview }),
       spend: partial<SpendPart>({ trading: known(null), mayLeave: () => spare }),
     }),
     now = partial<CardsNow>({
