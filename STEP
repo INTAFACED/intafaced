@@ -1,4 +1,3 @@
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await t.settle?.(); await page.waitForTimeout(3000);
-print((await page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(0,1500));
-print(await page.locator('.ticket').count(), await page.locator('form.orderForm').count());
-await t.snap('desk');
+await page.locator('[data-add]').first().click(); await page.waitForTimeout(800);
+print((await page.locator('[role=menu],[role=dialog],[popover]').filter({visible:true}).allInnerTexts()).join(' | ').slice(0,600));
+await t.snap('addmenu');
