@@ -14,13 +14,11 @@ const crash = async (A, w) => {
   print(`crashed: main ${main}, its window still answering ${popAlive}`);
   await A.close().catch(() => {}); await w.close().catch(() => {});
 };
-for (let i = 1; i <= 2; i++) {
-  await view(`o${i}-before`);
+for (const [sym, i] of [['ETH', 1], ['ZEC', 2], ['ETH', 3], ['ZEC', 4]]) {
   await leaveViewer(); let A = await openA();
-  const top = (await desk(A)).match(/(ETH|ZEC) 15m box@947,77/)[1];
-  print('popping the upper small chart', top);
-  let w = await popOut(A, `${top} 15m box`); print('while out:', await desk(A));
-  await w.close({ runBeforeUnload: true }); await sleep(2500); print('after its window closed:', await desk(A));
+  print(`${i}: popping ${sym}; before`, (await desk(A)).match(/(ETH|ZEC) 15m box@947,\d+/g).join(' '));
+  let w = await popOut(A, `${sym} 15m box`);
+  print(await w.locator('body').innerText().then((s) => s.replace(/\n/g, ' ').slice(0, 40)));
+  await w.close({ runBeforeUnload: true }); await sleep(2500); print(`${i}: after its window closed`, (await desk(A)).match(/(ETH|ZEC) 15m box@947,\d+/g).join(' '));
   await A.close();
 }
-await view('o-end');
