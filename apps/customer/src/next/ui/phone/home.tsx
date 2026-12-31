@@ -80,7 +80,7 @@ import { DOORS_TITLE, useDoors } from '../columns/doors.tsx';
 import { Brings, useShares, soon, swapped, useSoonLines } from '../columns/home.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { useLeft } from '../columns/left.ts';
-import { WhatChanged, Why, useListedThen, useWhy } from '../columns/state.tsx';
+import { WhatChanged, Why, useListedThen, useUnconnected, useWhy } from '../columns/state.tsx';
 import { At, coinWas, money, tradeMade, tradeShare, went } from '../columns/times.tsx';
 import {
   baseOf,
@@ -410,6 +410,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     /** Before the wallet is open nothing is lost: its one button stands above. */ shut = visits || !!who?.next?.wallet,
     noCoins = !shut && !holdings?.length && plug.holdings.read().is === 'unknown',
     noTrades = !shut && !last && plug.positions.read().is === 'unknown',
+    unconnected = useUnconnected(),
     expected = useExpected() || last !== null,
     unsure = useUnsure(plug);
   const coins = useKept([holdings?.map((h) => h.asset + h.where + h.amount).join()], () =>
@@ -577,7 +578,11 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {noTrades ? (
         <Pane label="Open trades">
           <Title>Open trades</Title>
-          <p className="words">They can’t be read right now. They may still be open.</p>
+          <p className="words">
+            {unconnected
+              ? 'This wallet isn’t connected for trading, so none can be seen here.'
+              : 'They can’t be read right now. They may still be open.'}
+          </p>
         </Pane>
       ) : null}
       {!reading?.snapshot && !first.previewing && holdings?.length ? <While quiet={!coins.length && !trades.length} /> : null}

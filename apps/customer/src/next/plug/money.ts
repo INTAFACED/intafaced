@@ -105,6 +105,8 @@ export interface Gap {
   since: Time;
   /** It lies beside a copied account, so the total is whole without it. */
   aside?: true;
+  /** The wallet was never connected for trading. Asking again changes nothing: only the person can. */
+  unconnected?: true;
 }
 
 /**

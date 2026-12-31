@@ -26,8 +26,6 @@ export default {
     'A month that is over never changes.',
     'A payment is one line from its hold to its refund.',
     'Money moved between somebody’s own places never went out.',
-    'What can’t be read is named, and the rest is still shown.',
-    'A trade of the own wallet stands there once, also when that wallet isn’t connected for trading.',
   ],
   note: 'The dollar value of today’s network fee can move until the day closes. The coin amount can’t.',
   reads: ['result', 'balance', 'transfer'],

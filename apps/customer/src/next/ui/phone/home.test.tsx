@@ -7,7 +7,7 @@ import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Hold, Holding, Known, Live, Plug, Position, Who } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
-import type { MoneyDraft } from '../../plug/money.ts';
+import type { Gap, Money, MoneyDraft } from '../../plug/money.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
@@ -317,4 +317,38 @@ test('the one sentence and its button have the same room in a card that asks for
   expect(sold.card).not.toContain('warm');
   expect(warm.room[0]).toBe('4px 16px 14px');
   expect({ ...sold, card: '' }).toEqual({ ...warm, card: '' });
+});
+
+// Catches: "They can’t be read right now. They may still be open." for somebody whose wallet was never connected for trading, where waiting changes nothing (#21397).
+test('says why no open trade is there: not connected, or not read', () => {
+  const { plug, times, open } = makePlug();
+  const gaps = cell<readonly Gap[]>(known([]));
+  const none = { ...cell<never>({ is: 'loading' }), older: async () => false };
+  const now = {
+    ...plug,
+    positions: cell<readonly Position[]>({ is: 'unknown', why: '' }),
+    money: partial<Money>({
+      gaps,
+      moves: cell(known([])),
+      ways: cell<never>({ is: 'loading' }),
+      mayLeave: cell<never>({ is: 'loading' }),
+      places: cell<never>({ is: 'loading' }),
+      activity: () => none,
+    }),
+  };
+  const draw = (): void =>
+    act(() => {
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug: now, times })}>
+          <Opens.Provider value={open}>
+            <PhoneHome under={false} />
+          </Opens.Provider>
+        </HouseIs.Provider>,
+      );
+    });
+  draw();
+  expect(box.textContent).toContain('They can’t be read right now. They may still be open.');
+  act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
+  expect(box.textContent).toContain('This wallet isn’t connected for trading, so none can be seen here.');
+  expect(box.textContent).not.toContain('They may still be open');
 });
