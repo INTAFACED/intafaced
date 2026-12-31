@@ -1,12 +1,22 @@
-const url = new URL('/trade/futures?layout=pro', page.url()).href;
-await page.setViewportSize({width:1440,height:900});
-await page.goto(url); await page.waitForTimeout(9000);
-const B = await page.context().newPage(); await B.setViewportSize({width:1440,height:900}); await B.goto(url); await B.waitForTimeout(12000);
-globalThis.__B = B;
-const dialogs = async (p) => (await p.evaluate(()=>[...document.querySelectorAll('[role=dialog], dialog[open]')].map(e=>e.innerText.replace(/\s+/g,' ').slice(0,140)).filter(Boolean))).join(' || ') || '(no window)';
-const press = async (p,k) => { await p.bringToFront(); await p.keyboard.press(k); await p.waitForTimeout(1500); return dialogs(p); };
-print('B baseline b:', await press(B,'b')); await B.screenshot({path:'/tmp/walk-2881/gh/two-baseline.png'});
-await B.keyboard.press('Escape'); await B.waitForTimeout(800);
-print('B after esc:', await dialogs(B));
-await page.bringToFront(); await page.keyboard.press('Control+/'); await page.waitForTimeout(2000);
-print('A keys window:', await dialogs(page));
+const B = globalThis.__B;
+const side = async (p) => p.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\s+/g,' ')).find(x=>/^Review · /.test(x))||'?');
+const press = async (p,k) => { await p.bringToFront(); await p.evaluate(()=>document.activeElement?.blur()); await p.keyboard.press(k); await p.waitForTimeout(1200); return side(p); };
+const A = page;
+const boxA = () => A.getByLabel('Enable trading keys');
+print('B s:', await press(B,'s'), '| B b:', await press(B,'b'));
+await A.bringToFront(); await boxA().click(); await A.waitForTimeout(800); print('A box checked now', await boxA().isChecked());
+print('B after OFF, s:', await press(B,'s'));
+await A.bringToFront(); await boxA().click(); await A.waitForTimeout(800); print('A box checked now', await boxA().isChecked());
+print('B after ON, s:', await press(B,'s'), '| b:', await press(B,'b'));
+// rebind Buy at market in A
+await A.bringToFront(); await A.locator('[role=dialog] button.shortcut, button.shortcut').first().click(); await A.keyboard.press('x'); await A.waitForTimeout(800);
+print('A first key now', await A.locator('button.shortcut').first().innerText());
+print('B s:', await press(B,'s'), '| b (old):', await press(B,'b'), '| x (new):', await press(B,'x'));
+// change another key in B
+await B.bringToFront(); await B.keyboard.press('Control+/'); await B.waitForTimeout(1500);
+print('B window keys', (await B.locator('button.shortcut').allInnerTexts()).slice(0,4));
+await B.locator('button.shortcut').nth(1).click(); await B.keyboard.press('y'); await B.waitForTimeout(800);
+print('B window keys after', (await B.locator('button.shortcut').allInnerTexts()).slice(0,4));
+await A.bringToFront(); print('A window now', (await A.locator('button.shortcut').allInnerTexts()).slice(0,4)); await A.screenshot({path:'/tmp/walk-2881/gh/two-A-keys.png'});
+await A.reload(); await A.waitForTimeout(10000); await A.keyboard.press('Control+/'); await A.waitForTimeout(1500);
+print('A after reload', (await A.locator('button.shortcut').allInnerTexts()).slice(0,4));
