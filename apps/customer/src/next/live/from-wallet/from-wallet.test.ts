@@ -1895,6 +1895,15 @@ describe('an order whose owner signs out before its last step', () => {
     expect(await back.it.act(card()[0]!.id, 'go on')).toEqual({ ok: true });
     expect(b.all()).toBe(1);
   });
+  // Catches: "Nothing was ordered" by whoever goes on with one that another tab got placed a second ago: only this try ordered nothing.
+  it('speaks only of this try where the wallet turns the new signature down', async () => {
+    const { r, back } = await leaves(dip);
+    back.sign.mockImplementationOnce(async () => ({ status: 'rejected' }));
+    expect(await back.it.act(r.id, 'go on')).toMatchObject({
+      refused: 'next.wallet_rejected',
+      words: 'You turned it down in your wallet. Nothing more was ordered.',
+    });
+  });
   // Catches: a swap from an hour ago that goes out at a price which nobody has seen.
   it('never goes on with a swap by itself', async () => {
     const { r, back, card } = await leaves(swap());
@@ -2139,15 +2148,6 @@ describe('an order that is gone on with on another device', () => {
     });
     expect(await s.it.act(second!.id, 'go on')).toMatchObject(CAME);
     expect([b.all(), known(s.goings.read())]).toEqual([1, []]);
-  });
-  // Catches: "Nothing was ordered" by whoever goes on with one that another tab got placed a second ago: only this try ordered nothing.
-  it('speaks only of this try where the wallet turns the new signature down', async () => {
-    const { r, back } = await leaves(dip);
-    back.sign.mockImplementationOnce(async () => ({ status: 'rejected' }));
-    expect(await back.it.act(r.id, 'go on')).toMatchObject({
-      refused: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing more was ordered.',
-    });
   });
   // Catches: "nothing was ordered here" beside the old one, which went in or still waits, because yet another device has its place already.
   it.each([

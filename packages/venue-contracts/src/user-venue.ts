@@ -1926,6 +1926,11 @@ export interface UserVenue {
 
   /** Settled trading result across this owner's accounts, including prior runs. Excludes money transfers and imported history. */
   practiceEarnings?(account: UserVenueAccount, range: { since: Date; until: Date; asset: string }): Promise<AsOf<Amount>>;
+  /** Checked again on the account being debited. Null when there is no reliable reading. */
+  practiceWithdrawal?(
+    account: UserVenueAccount,
+    amount: Amount,
+  ): Promise<AsOf<{ allowed: boolean; most?: Amount; why?: string | null } | null>>;
   /** The person's play-money accounts: the one that stands here, and those that are kept. */
   practiceRuns?(account: UserVenueAccount): Promise<AsOf<UserVenuePracticeRuns>>;
   /** Opens a fresh one with dollars of its own and keeps the one before. The same call twice opens one. */

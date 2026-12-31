@@ -401,7 +401,7 @@ fn run_at(b: &Bank, now: &str, limit: i64) -> Json {
     let partner = b.door.partner();
     let w = transfers_wiring(&b.identity, &b.owner);
     let store = b.store();
-    let custody = partner.custody(&store);
+    let custody = partner.custody(&store, w.lock.as_ref());
     let d = transfers::Deps {
         store: &store,
         ledger: &EmptyLedger,
@@ -429,7 +429,7 @@ fn run_with(
 ) -> schedules::RunReport {
     let w = transfers_wiring(&b.identity, &b.owner);
     let store = b.store();
-    let custody = partner.custody(&store);
+    let custody = partner.custody(&store, w.lock.as_ref());
     let d = transfers::Deps {
         store: &store,
         ledger: &EmptyLedger,
@@ -1658,7 +1658,7 @@ fn a_standing_order_to_another_person_stops_paying_once_compliance_switches_the_
     let mut w = transfers_wiring(&b.identity, &b.owner);
     w.kyc_gates = Some(Box::new(InactiveTransfer));
     let store = b.store();
-    let custody = partner.custody(&store);
+    let custody = partner.custody(&store, w.lock.as_ref());
     let d = transfers::Deps {
         store: &store,
         ledger: &EmptyLedger,

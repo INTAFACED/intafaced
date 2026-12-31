@@ -21,7 +21,7 @@ it('reads five merchant templates without assuming any can take a payment', () =
     ['PayNow', 'SG.PAYNOW', 'SG', '702', 'SGD'],
   ] as const) {
     const payload = sign(field('26', account(gui)) + field('53', iso) + field('54', '45.00') + field('58', country) + field('59', 'Cafe'));
-    expect(readShop(payload)).toEqual({ scheme, name: 'Cafe', currency, amount: '45.00', accepted: null });
+    expect(readShop(payload)).toEqual({ scheme, recipient: 'shop', name: 'Cafe', currency, amount: '45.00', accepted: null });
   }
   expect(readShop(sign(field('26', account('ID.ACQUIRER.WWW')) + id))).toMatchObject({ scheme: 'QRIS', amount: null });
 });
@@ -40,7 +40,14 @@ it('refuses corrupt, conflicting and ambiguous quotes', () => {
 });
 it('shows a UPI intent without opening links or accepting repeated values', () => {
   const upi = 'upi://pay?pa=store@bank&pn=Test%20Shop&cu=INR&am=25.01';
-  expect(readShop(upi)).toEqual({ scheme: 'UPI', name: 'Test Shop', currency: 'INR', amount: '25.01', accepted: null });
+  expect(readShop(upi)).toEqual({
+    scheme: 'UPI',
+    recipient: 'store@bank',
+    name: 'Test Shop',
+    currency: 'INR',
+    amount: '25.01',
+    accepted: null,
+  });
   for (const invalid of [
     upi + '&am=3',
     upi + '&pa=other@bank',
@@ -50,4 +57,21 @@ it('shows a UPI intent without opening links or accepting repeated values', () =
     upi.replace('upi:', 'https:'),
   ])
     expect(readShop(invalid)).toBeNull();
+});
+it('reads only simple, static, unambiguous merchant codes', () => {
+  for (const extra of [field('59', 'Café'), field('01', '12'), field('02', 'shop'), field('62', 'other')])
+    expect(readShop(sign(id + extra))).toBeNull();
+  const pix = field('00', 'br.gov.bcb.pix');
+  for (const suffix of [field('25', 'example.test'), field('01', '   '), field('01', 'store') + field('25', 'example.test')])
+    expect(readShop(sign(field('26', pix + suffix) + '53039865802BR'))).toBeNull();
+  for (const extra of ['&mam=5', '&pn=%FF', '&ref=other', '&%61m=3', '&pn=+'])
+    expect(readShop('upi://pay?pa=store@bank' + extra)).toBeNull();
+});
+it('retains the bank identifier even when names match', () => {
+  for (const key of ['one@bank', 'two@bank']) {
+    expect(readShop('upi://pay?pa=' + key + '&pn=Cafe')).toMatchObject({ recipient: key });
+    expect(readShop(sign(field('26', field('00', 'br.gov.bcb.pix') + field('01', key)) + '53039865802BR5904Cafe'))).toMatchObject({
+      recipient: key,
+    });
+  }
 });
