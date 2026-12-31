@@ -14,7 +14,7 @@ const priced = (w: World, btc = 60_000, hype = 40): void => {
 };
 /** Somebody with a tenth of a bitcoin and a hundred HYPE, less what buying them cost. */
 async function lender(
-  over: { readonly path?: string; readonly lends?: boolean } = {},
+  over: { readonly path?: string; readonly lends?: boolean; readonly onlyNeeded?: boolean } = {},
 ): Promise<{ readonly w: World; readonly who: Person }> {
   const w = worldIn({ path: freshFile(), start: '100000', lends: true, ...over });
   priced(w);
@@ -303,7 +303,7 @@ it('does nothing for whoever read the loan before it last changed', async () => 
 // Catches: dollars taken for a loan while every coin behind it stays locked, because nobody knew a price yet, and a loan on one coin that waits for the
 // price of the other.
 it('frees coins and lends on a second one right after a restart', async () => {
-  const { w, who } = await lender();
+  const { w, who } = await lender({ onlyNeeded: true });
   await buys(w, who, 'BTC', '0.1', '61000');
   await buys(w, who, 'HYPE', '100', '41');
   done(await send(w, who, borrow('600')));
