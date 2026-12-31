@@ -1,18 +1,8 @@
-const b = (n) => L.getByRole('button',{name:n, exact:true});
 const said = async (p) => (await p.locator('body').innerText()).replace(/\n+/g,' | ');
-const before = (s) => s.slice(s.lastIndexOf('Before |'), s.lastIndexOf('Before |')+200);
-await L.unroute(/strategyRuns\.start(\?|$)/);
-await b('Disconnect').click(); await b('Disconnect only').click(); await L.waitForTimeout(6000);
-const cutOff = (await said(L)).slice(60,500);
-const BB = /strategyRuns\.bringBack/;
-await L.route(BB, (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
-await b('Take it back').first().click(); await L.waitForTimeout(12000);
-await t.snap('2-over-money-there');
+await t.snap('2-money-there-laptop');
 const there = await said(L);
-await L.unroute(BB);
-const names = (await L.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,50));
-const back = L.getByRole('button',{name:/^(Bring|Take it back)/}).first();
-if (await back.count()) { await back.click(); await L.waitForTimeout(2500); const y = L.getByRole('button',{name:/^Bring/}).first(); }
-await L.waitForTimeout(12000);
-const after = await said(L);
-return { cutOff, there: there.slice(60,500), beforeThere: before(there), names, after: after.slice(60,500), beforeAfter: before(after) };
+globalThis.ph = await home('phone'); 
+await ph.page.goto(new URL('/my/ai', L.url()).href,{waitUntil:'domcontentloaded'}); await ph.page.waitForTimeout(6000);
+const last = ph.page.getByText(/^Over\. It never/).first(); if (await last.count()) await last.scrollIntoViewIfNeeded();
+await ph.snap('2-money-there-phone');
+return { there: there.slice(60,1700), phone: (await said(ph.page)).slice(0,1500) };
