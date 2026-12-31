@@ -1,5 +1,6 @@
-t = await home('laptop');
-await page.getByText('4 hours', { exact: true }).click(); await page.getByRole('button', { name: /They match/ }).click();
+globalThis.goAi = async (tt, pg) => { await tt.ask('your ai'); await pg.getByText('It finds the idea, you see it tested').first().click(); await pg.waitForTimeout(5000); };
+await goAi(t, page);
+await page.locator('button:visible', { hasText: /^4 hours$/ }).click(); await page.locator('button:visible', { hasText: /They match/ }).click();
 await page.waitForTimeout(5000);
 const a = await globalThis.ai('access');
 const made = await globalThis.ai('test', { market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross', fast: 12, slow: 26, money: '500', order: '100', stopPercent: '2' });
