@@ -8,6 +8,8 @@ import { toAmount } from './money.js';
 import type { Head } from './network.js';
 
 const LONGEST_MS = 8_000;
+/** Two services of ours can be so many seconds apart. What another one has just let somebody sign for now counts here too. */
+const APART = 15n;
 const STILL_SECONDS = 3;
 /** On the practice network time stands still while nothing happens, and whoever buys now begins now. So it is brought to the clock first. */
 export async function keepUp(app: App): Promise<void> {
@@ -86,7 +88,8 @@ export async function withMoney<T>(
     transact(app.sql, async (tx) => {
       await oneAtATime(tx, `wallet:${wallet}`);
       return work(tx, async (units) => {
-        if (units > 0n && has - (await heldBy(tx, wallet, { before: seenNow(app).time, after: block })) < units) throw new TooLittle(units);
+        if (units > 0n && has - (await heldBy(tx, wallet, { before: seenNow(app).time + APART, after: block })) < units)
+          throw new TooLittle(units);
       });
     });
   try {

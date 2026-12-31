@@ -131,9 +131,10 @@ export function judge(c: Case): Verdict {
 
   // The first payment is a promise while its time lasts: it is taken once they are in. Only the very first can be one: whoever never came or never had
   // the money isn't let in, and charged, by a later month that they signed at the same time.
+  // Without free days it was made out for now. Where that still seems to lie ahead, another service of ours was some seconds faster.
   const [first] = payments;
   const isNew = paid.length + excused.length === 0 && freeUntil <= now;
-  const promise = isNew && first && alive(first) && !first.asks && first.validAfter < now && now < first.validBefore ? first : undefined;
+  const promise = isNew && first && alive(first) && !first.asks && now < first.validBefore ? first : undefined;
   const never = isNew && first !== undefined && first.signed && promise === undefined && first.validAfter < now;
   const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
   const over = c.offer === 'ended';
