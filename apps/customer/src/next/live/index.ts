@@ -1315,8 +1315,11 @@ const plug: Plug = {
       return along === 'lasts' ? lasting.beside(draft, waiting.review(draft)) : waiting.review(draft);
     },
     send(reviewed, underway) {
-      if (coinStops.made(reviewed)) return lastPicture.sends(() => coinStops.send(reviewed, underway));
-      const coin = coins.made(reviewed);
+      const [coinStop, coin] = [coinStops.made(reviewed), coins.made(reviewed)];
+      // One press without a review is for perpetuals alone (`REVIEW_FIRST` in `base/at-once.ts`, which the start file doesn't carry).
+      if (underway?.atOnce && (coinStop || coin))
+        return Promise.resolve({ result: 'refused', code: 'next.review_first', words: 'Nothing was sent.' });
+      if (coinStop) return lastPicture.sends(() => coinStops.send(reviewed, underway));
       // A coin's own way out can't be stopped from here.
       if (coin) underway?.left();
       const sentFor = riskScope.read();
