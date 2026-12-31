@@ -1,8 +1,8 @@
 // The digits in a name are no amount, before it is known whether somebody can be paid by name.
-const lines = ['pay @trader_783165a38938 0.5 every day', 'pay @trader_783165a38938 0.5', 'send to @trader_783165a38938', 'send €20 to @ana9', 'send 20 to ana'];
+const lines = ['pay @trader_783165a38938 0.5 every day', 'pay @trader_783165a38938 0.5', 'send to @trader_783165a38938', 'pay @trader_783165a38938 $0.50 every day', 'send €20 to @ana9', 'send 20 to ana'];
 for (const size of ['laptop', 'phone']) {
   const w = await open(size);
-  const h = await w.holdBack('overview');
+  const h = await w.holdBack('rooms', { fail: 503 });
   await w.page.goto(new URL('/money', w.page.url()).href);
   await kit.settlePage?.(w.page);
   let i = 0;
