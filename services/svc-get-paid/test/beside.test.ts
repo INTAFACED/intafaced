@@ -1,0 +1,218 @@
+import { randomUUID } from 'node:crypto';
+import { createServer, request, type Server } from 'node:http';
+import * as call from '@intafaced/get-paid-contract';
+import { freePort } from '@intafaced/feature-test-kit';
+import { afterAll, beforeAll, expect, it } from 'vitest';
+import type { Money } from './support/money.js';
+import { until, usd, World, type Human } from './support/world.js';
+
+/** Get paid and another part of the app that pays from the same wallets, with svc-money between them, whose answers get lost and which goes away. */
+let w: World;
+let money: Money;
+let line: Server;
+/** Of these calls the next answer gets lost, after the work was done. */
+let loses: RegExp | null = null;
+beforeAll(async () => {
+  w = await World.create();
+  money = await w.withMoney();
+  line = createServer((req, res) => {
+    const on = request(`${money.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
+      if (loses?.test(req.url ?? '')) {
+        loses = null;
+        answer.resume();
+        return void res.destroy();
+      }
+      res.writeHead(answer.statusCode ?? 502, answer.headers);
+      answer.pipe(res);
+    });
+    on.on('error', () => res.destroy());
+    req.pipe(on);
+  });
+  const port = await freePort();
+  await new Promise<void>((ready) => line.listen(port, '127.0.0.1', ready));
+  w.env.GET_PAID_MONEY_URL = `http://127.0.0.1:${port}`;
+  await w.start();
+});
+afterAll(async () => {
+  await w?.stop();
+  line?.closeAllConnections();
+  line?.close();
+});
+
+const payerOf = (human: Human) => ({ userId: human.id, wallet: human.wallet.address.toLowerCase() });
+/** They send so much to a friend. */
+const friend = (human: Human, amount: string) => {
+  const nonce = `0x${randomUUID().replaceAll('-', '').padStart(64, '0')}`;
+  const diesAt = new Date((Number(w.app.head?.time ?? 0n) + 3_600) * 1000).toISOString();
+  const what = { kind: 'person' as const, title: 'A friend', payee: null };
+  const one = {
+    key: `send:${nonce}`,
+    amount,
+    to: `0x${'5e'.repeat(20)}`,
+    toUser: null,
+    nonce,
+    validFrom: null,
+    diesAt,
+    what,
+    refunds: null,
+  };
+  return money.people.take({ ...payerOf(human), takes: [one] });
+};
+const purse = (human: Human) => money.people.purse(payerOf(human));
+const opened = async (buyer: Human, code: string, id = randomUUID()) => {
+  const { toSign } = await w.ok(buyer, call.BUYS_CREATE, { params: { code }, body: { id } });
+  return { id, toSign };
+};
+const signs = async (who: Human, { id, toSign }: { id: string; toSign: readonly call.ToSign[] }) => ({
+  params: { id },
+  body: await w.signed(who.wallet, toSign),
+});
+/** Presses again until it is taken, as somebody would who is told to try again in a moment. */
+const taken = (who: Human, asked: Awaited<ReturnType<typeof signs>>) =>
+  until('it to take a signature', () => w.ask(who, call.BUY_SIGN, asked).then(({ status }) => status), { good: (s) => s === 200 });
+
+// Catches: a dollar promised to a friend and to a seller, and one promised to a seller that a friend gets.
+it('a dollar that another part of the app has promised buys nothing, and the other way round', async () => {
+  const maya = await w.person('maya');
+  const offer = await w.offer(maya, { amount: '5' });
+  const ada = await w.person('ada', 10);
+  const early = await opened(ada, offer.code);
+  expect(await friend(ada, '8')).toMatchObject({ ok: true });
+  // What to sign was given out before the friend came. It is still too late.
+  expect(await w.no(ada, call.BUY_SIGN, await signs(ada, early))).toBe('409 get_paid.not_enough');
+  expect(await w.no(ada, call.BUYS_CREATE, { params: { code: offer.code }, body: { id: randomUUID() } })).toBe('409 get_paid.not_enough');
+  const ben = await w.person('ben', 10);
+  const id = await w.buy(ben, offer.code);
+  expect(await friend(ben, '5.000001')).toEqual({ ok: false, code: 'money.not_enough' });
+  await w.until('it to arrive', ben, id, (p) => p.state === 'on');
+  expect(await w.balance(ben)).toBe(usd(5));
+  // Both at once: one of them, whichever comes first.
+  const cid = await w.person('cid', 5);
+  const asked = await signs(cid, await opened(cid, offer.code));
+  const [bought, sent] = await Promise.all([w.ask(cid, call.BUY_SIGN, asked), friend(cid, '5')]);
+  expect([bought.status === 200, sent.ok].filter(Boolean)).toHaveLength(1);
+});
+
+// Catches: a purchase that can never be signed again, or is taken twice, because the yes to it got lost on the way.
+it('a yes that got lost costs nothing: the same press again buys it, once', async () => {
+  const maya = await w.person('maya');
+  const offer = await w.offer(maya, { amount: '10' });
+  const dan = await w.person('dan', 10);
+  const asked = await signs(dan, await opened(dan, offer.code));
+  loses = /takes/;
+  expect(await w.no(dan, call.BUY_SIGN, asked)).toBe('503 get_paid.network_unseen');
+  expect(loses).toBeNull();
+  expect((await purse(dan)).promised).toBe('10');
+  await taken(dan, asked);
+  await w.ok(dan, call.BUY_SIGN, asked);
+  await w.until('it to arrive', dan, asked.params.id, (p) => p.state === 'on');
+  await w.rounds(3);
+  expect([await w.balance(dan), await w.balance(maya)]).toEqual([0n, usd(10)]);
+});
+
+// Catches: a member who can't use their money for a year, one whose next month is given away on its day, and a lower price that nobody hears of.
+it('a membership holds back only the month that is due, and a lower price holds back less', async () => {
+  const maya = await w.person('maya');
+  const { offer } = await w.club(maya, { every: 'week', amount: '10' });
+  const eve = await w.person('eve', 25);
+  const id = await w.buy(eve, offer.code);
+  await w.join(eve, id);
+  await w.until('the first week', eve, id, (p) => p.state === 'on');
+  expect(await until('the first one to be seen there', () => purse(eve), { good: (p) => p.free === '15' })).toMatchObject({
+    promised: '0',
+  });
+  await w.ok(maya, call.OFFER_CHANGE, { params: { id: offer.id }, body: { amount: '4' } });
+  const { toSign } = await w.ok(eve, call.BUY_WORDS, { params: { id }, body: {} });
+  await w.sign(eve, id, toSign);
+  await w.wait(7n * 86_400n + 60n);
+  await w.until('the second week', eve, id, (p) => p.payments[1]?.state === 'arrived');
+  expect(await w.chain.transfers(eve.wallet.address, maya.wallet.address)).toEqual([usd(10), usd(4)]);
+  await until('the second one to be seen there', () => purse(eve), { good: (p) => p.free === '11' });
+});
+
+// Catches: more given back than came, and a leader's dollars that stay promised to somebody who can never get them.
+it('giving back is promised there too, never more than came, and what is refused is free again', async () => {
+  const [maya, fay] = [await w.person('maya'), await w.person('fay', 10)];
+  const offer = await w.offer(maya, { amount: '10' });
+  await w.buy(fay, offer.code);
+  const payment = await until('it to stand in the list', () => w.ok(maya, call.MORNING_READ).then((m) => m.came[0]), {
+    good: (c) => c !== undefined && c.left === '10',
+  });
+  const back = async (amount: string) => {
+    const id = randomUUID();
+    const { toSign } = await w.ok(maya, call.BACKS_CREATE, { params: { id: payment?.id ?? '' }, body: { id, amount } });
+    return signs(maya, { id, toSign });
+  };
+  const [first, second] = [await back('7'), await back('6')];
+  await until('it to be given back', () => w.ask(maya, call.BACK_SIGN, first).then(({ status }) => status), { good: (s) => s === 200 });
+  expect(await w.no(maya, call.BACK_SIGN, second)).toBe('409 get_paid.more_than_came');
+  // It goes once the payment it came with can't be undone any more.
+  await w.chain.finish();
+  await until('it to arrive', () => w.balance(fay), { good: (has) => has === usd(7) });
+  await until('nothing to be promised any more', () => purse(maya), { good: (p) => p.free === '3' && p.promised === '0' });
+});
+
+// Catches: a purchase that is signed and never sent, or a service that has to be started again, because svc-money was away.
+it('while svc-money is away our own people sign nothing new, strangers buy as before, and what is on its way arrives', async () => {
+  const maya = await w.person('maya');
+  const offer = await w.offer(maya, { amount: '4' });
+  const [gus, sam] = [await w.person('gus', 10), await w.stranger(10)];
+  await w.chain.automine(false);
+  const going = await w.buy(gus, offer.code);
+  const hal = await w.person('hal', 10);
+  const next = await signs(hal, await opened(hal, offer.code));
+  await money.kill();
+  expect(await w.no(hal, call.BUY_SIGN, next)).toBe('503 get_paid.network_unseen');
+  const theirs = await w.buy(sam, offer.code);
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  await w.until('it to arrive', gus, going, (p) => p.state === 'on');
+  await w.until('it to arrive', sam, theirs, (p) => p.state === 'on');
+  await money.start();
+  await money.people.carry({ rows: [], last: true });
+  await taken(hal, next);
+  await w.until('it to arrive', hal, next.params.id, (p) => p.state === 'on');
+  expect(await w.balance(maya)).toBe(usd(12));
+});
+
+// Catches: what was signed while nobody was asked, and that svc-money then gives away again.
+it('what was signed before svc-money was there is told to it first', async () => {
+  const maya = await w.person('maya');
+  const { offer } = await w.club(maya, { every: 'week', amount: '10' });
+  const ida = await w.person('ida', 10);
+  const beside = w.env.GET_PAID_MONEY_URL ?? '';
+  await w.running?.close();
+  w.env.GET_PAID_MONEY_URL = '';
+  await w.start();
+  // Signed and kept back, because they haven't come to the group yet.
+  await w.buy(ida, offer.code);
+  expect((await purse(ida)).free).toBe('10');
+  await w.running?.close();
+  w.env.GET_PAID_MONEY_URL = beside;
+  await w.start();
+  expect(await purse(ida)).toMatchObject({ free: '0', promised: '10' });
+  expect(await friend(ida, '1')).toEqual({ ok: false, code: 'money.not_enough' });
+});
+
+// Catches: a limit or an "off" that holds for a friend and not for a seller, and a no that nobody can read.
+it('what somebody said about their wallet holds for a purchase as well, and the no says which it was', async () => {
+  const maya = await w.person('maya');
+  const joe = await w.person('joe', 100);
+  const say = async (what: 'off' | 'on' | 'day', body: object = {}) => {
+    const headers = { ...w.door.says(joe.key), 'content-type': 'application/json' };
+    const answer = await fetch(`${money.url}/v1/${what}`, { method: 'POST', headers, body: JSON.stringify(body) });
+    expect(answer.status).toBe(200);
+  };
+  await say('day', { day: '30' });
+  expect(await friend(joe, '20')).toMatchObject({ ok: true });
+  const dear = await opened(joe, (await w.offer(maya, { amount: '10.000001' })).code);
+  expect(await w.no(joe, call.BUY_SIGN, await signs(joe, dear))).toBe('409 get_paid.over_day');
+  const fits = await signs(joe, await opened(joe, (await w.offer(maya, { amount: '10' })).code));
+  await say('off');
+  expect(await w.no(joe, call.BUY_SIGN, fits)).toBe('409 get_paid.wallet_off');
+  expect(await w.balance(maya)).toBe(0n);
+  await say('on');
+  await w.ok(joe, call.BUY_SIGN, fits);
+  await w.until('it to arrive', joe, fits.params.id, (p) => p.state === 'on');
+  expect(await w.balance(maya)).toBe(usd(10));
+});

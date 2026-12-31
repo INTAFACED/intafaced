@@ -74,6 +74,7 @@ export class Watch {
   /** One round. */
   async look(): Promise<void> {
     const { app } = this;
+    app.promises?.round();
     if (app.practice !== null) await this.keepTime();
     const head = await app.network.head();
     const asked = Date.now();

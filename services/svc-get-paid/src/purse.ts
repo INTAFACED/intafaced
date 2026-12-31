@@ -44,11 +44,16 @@ class TooLittle extends Refusal {
     super('get_paid.not_enough', 'There isn’t enough in this wallet for it.');
   }
 }
+/** Before somebody is asked to sign: whether the wallet that the app gave them has this much left, whatever part of the app promised the rest of it. */
+export async function leftFor(app: App, { userId, wallet }: { userId: string | null; wallet: Address }, units: bigint): Promise<void> {
+  if (app.promises === null || userId === null) return;
+  if ((await app.promises.free({ userId, wallet })) < units) throw new TooLittle();
+}
 /**
  * One wallet's payments, one at a time, each against what is really left. What it has is asked of the network before the lock, at a block that is
  * written down with it, because the network can be slow. What is signed away is counted inside the lock. The token itself has the last word.
  *
- * These are the promises of this service alone. What other rooms have signed away from the same wallet comes from `svc-money` once that answers.
+ * These are the promises of this service alone. What other parts of the app have signed away from the same wallet, svc-money knows (`promises.ts`).
  */
 export async function withMoney<T>(
   app: App,

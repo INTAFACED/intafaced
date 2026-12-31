@@ -8,7 +8,7 @@ import { sumOf, toAmount } from './money.js';
 import { DAY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
 import { walletOf, type Who } from './people.js';
-import { oneAtATime, seenNow, withMoney } from './purse.js';
+import { leftFor, oneAtATime, seenNow, withMoney } from './purse.js';
 import { cameUnits, isGone, isIn, termsOf, type PaymentRow } from './rows.js';
 import { backOf } from './views.js';
 
@@ -46,7 +46,8 @@ export async function createBack(
     const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE given = ${asked.id} AND owner = ${who.id}`;
     return madeBefore(row, hash);
   };
-  if (!(await known(app.sql)))
+  if (!(await known(app.sql))) {
+    await leftFor(app, { userId: who.id, wallet: me.wallet }, units);
     await withMoney(app, me.wallet, async (tx, enough) => {
       const [pay] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
       if (!pay) throw notFound();
@@ -65,9 +66,17 @@ export async function createBack(
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
           ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash})`;
     });
+  }
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.outcome === null && back.seen === null;
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
+}
+
+/** Nobody signed it and it can't be done any more. Gone from here first, so that nobody can sign it, and then nothing is promised for it either. */
+async function drop({ sql, promises }: App, id: string): Promise<void> {
+  if (promises === null) return;
+  const gone = await sql`DELETE FROM payments WHERE id = ${id} AND signature IS NULL AND seen IS NULL AND outcome IS NULL RETURNING id`;
+  if (gone.length > 0) await promises.letGo(id).catch(() => undefined);
 }
 
 export async function signBack(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Back> {
@@ -75,7 +84,8 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   if (back.signature === null) {
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
-    await withMoney(app, back.from_wallet, async (tx, enough) => {
+    await app.promises?.take({ userId: who.id, wallet: back.from_wallet }, [back]);
+    const signed = withMoney(app, back.from_wallet, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);
       const now = await mine(tx, who, id);
       if (now.back.signature !== null) return;
@@ -88,6 +98,10 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
         UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now()
         WHERE id = ${back.id} AND outcome IS NULL AND seen IS NULL RETURNING id`;
       if (done.length === 0) throw over('It changed at this very moment. Look at it again.');
+    });
+    await signed.catch(async (err: unknown) => {
+      if (err instanceof Refusal && ['get_paid.more_than_came', 'get_paid.not_enough'].includes(err.code)) await drop(app, back.id);
+      throw err;
     });
   }
   const { back: now, pay } = await mine(app.sql, who, id);

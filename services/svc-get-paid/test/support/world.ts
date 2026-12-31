@@ -24,6 +24,7 @@ import { TOKEN_ABI } from '../../src/network.js';
 import { build, type Running } from '../../src/server.js';
 import { newKey, signWith } from '../practice-town/people.js';
 import { startChain, USD, type Chain } from './chain.js';
+import { Money } from './money.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const usd = (dollars: number): bigint => BigInt(Math.round(dollars * 100)) * 10_000n;
@@ -53,6 +54,7 @@ export interface Stranger {
   /** Who they are in the chat, where that isn't the same text. */
   readonly account?: string;
 }
+const accountOf = (who: Human | Stranger): string => ('browser' in who ? (who.account ?? who.browser) : newKey());
 type Asked = { params?: Record<string, string>; body?: unknown; query?: string };
 
 /** As the beta gives a room its database (`roleSql` in tooling/beta/beta-rooms.mjs): one schema, few connections, and no right to anything else. */
@@ -71,6 +73,7 @@ export class World {
   running: Running | null = null;
   url = '';
   private count = 0;
+  private money: Money | null = null;
   private town: ChildProcess | null = null;
   private apart: ChildProcess | null = null;
   /** Everything that the service as a program of its own has written. */
@@ -137,6 +140,13 @@ export class World {
     await new Promise<void>((ready) => who.listen(whoPort, '127.0.0.1', ready));
     if (town) await world.startTown();
     return world;
+  }
+
+  /** From the next start on it promises what our own people sign at svc-money. */
+  async withMoney(): Promise<Money> {
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, this.door.settings);
+    Object.assign(this.env, this.money.settings);
+    return this.money;
   }
 
   async startTown(): Promise<void> {
@@ -254,6 +264,7 @@ export class World {
     await this.killApart();
     await this.running?.close();
     await this.stopTown();
+    await this.money?.kill();
     this.who.close();
     this.who.closeAllConnections();
     this.chain.stop();
@@ -335,8 +346,11 @@ export class World {
   chat(account: string, door: string, what: string): Promise<call.PracticeChat> {
     return this.ok(null, call.PRACTICE_CHAT, { body: { door, account, do: what } });
   }
-  async buy(who: Human | Stranger, code: string, more: Record<string, unknown> = {}): Promise<string> {
-    const id = randomUUID();
+  async buy(
+    who: Human | Stranger,
+    code: string,
+    { id = randomUUID(), ...more }: { id?: string; [more: string]: unknown } = {},
+  ): Promise<string> {
     const open = 'browser' in who;
     const { toSign } = await this.ok(who, open ? call.OPEN_BUYS_CREATE : call.BUYS_CREATE, {
       params: { code },
@@ -354,8 +368,7 @@ export class World {
   read = (who: Human | Stranger, id: string): Promise<call.Purchase> =>
     this.ok(who, 'browser' in who ? call.OPEN_BUY_READ : call.BUY_READ, { params: { id } });
   /** Goes through the door of the chat as this buyer, who is `account` there. */
-  async join(who: Stranger, id: string): Promise<void> {
-    const { account = who.browser } = who;
+  async join(who: Human | Stranger, id: string, account = accountOf(who)): Promise<void> {
     const at = await this.read(who, id);
     const door = at.seat?.door ?? '';
     await this.chat(account, door, 'open');
