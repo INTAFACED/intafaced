@@ -1,2 +1,0 @@
-const p=await home('phone').catch(e=>{print(e.message.slice(0,200));}); const q=(p??await open('phone')).page; const s=(p??await open('phone'));
-await q.goto('/money'); await kit.wait(5000); print('PHONE MONEY',(await body(q)).slice(0,420)); await s.snap('money-frozen'); await q.goto('/my/pay'); await kit.wait(4500); print('PHONE PAY',(await body(q)).slice(0,300)); await s.snap('pay-frozen');
