@@ -19,6 +19,8 @@ export const HUNDRED: Readonly<Record<Part, readonly (readonly [typed: string, f
     ['rsi below 30', /^Your desk: RSI 14 · 1h below 30/],
     ['breakouts', /^Your desk: Breakouts/],
     ['show me markets with rising open interest', /^Your desk: Open interest that grew/],
+    ['show me markets with falling open interest', /^Your desk: Open interest that fell most/],
+    ['falling open interest', /^Your desk: Open interest that fell most/],
     ['which coins are oversold right now', /^Your desk: Oversold/],
     ['outperforming btc', /^Your desk: Stronger than Bitcoin/],
     ['is the market up today', /^2 of 3 coins rose in 24 hours/],

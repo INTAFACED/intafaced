@@ -108,6 +108,10 @@
   --bh: 48px;
   --bf: 16px;
 }
+/* What can't be pressed yet is a quiet outline, never a black block. */
+.rm .press:disabled {
+  --main-base: rgba(0, 0, 0, 0.18);
+}
 /* The one line somebody writes in, as in Pay. */
 .rm .rk-line {
   flex: none;

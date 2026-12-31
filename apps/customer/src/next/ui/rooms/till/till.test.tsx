@@ -3,7 +3,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
-import type { Plug } from '../../../plug.ts';
+import type { Known, Live, Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer, Page, Payment, Purchase, Sale } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import type { SpendNow } from '../../../plug/spend.ts';
@@ -215,4 +215,71 @@ it('adds up only what is there for good today, less what goes back, and never ca
   expect(day.strays).toHaveLength(1);
   expect(dayOf({ came, more: 2, since: old }, now).partly).toBe(true);
   expect(dayOf({ came, more: 0, since: new Date(now).toISOString() }, now).partly).toBe(true);
+});
+it('keeps what somebody is about to pay on the page while the sale is read again, and sends nothing until it is answered', () => {
+  const host = document.createElement('div'),
+    root = createRoot(host),
+    heard = new Set<() => void>();
+  let now: Known<Page> = { is: 'known', value: page, at: 1 };
+  const say = (next: Known<Page>): void =>
+    act(() => {
+      now = next;
+      for (const one of heard) one();
+    });
+  const engine: TillPart = {
+    owner: { read: () => 'alex', watch: () => () => {} },
+    sales: {
+      morning: live(partial<Morning>({ buys: [] })),
+      page: () => reading,
+      sale: () => live({ offer, came: [] }),
+      doing: live(null),
+      urlOf: (c) => c,
+      make: vi.fn(),
+      giveBack: vi.fn(),
+      buy: vi.fn(),
+    },
+  };
+  const reading: Live<Page> = { read: () => now, watch: (hear) => (heard.add(hear), () => void heard.delete(hear)) };
+  act(() => root.render(<Counter plug={partial<Plug>({})} at={'pay/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));
+  const button = (): HTMLButtonElement => [...host.querySelectorAll('button')].at(-1)!;
+  expect(button().textContent).toContain('Hold to pay $4.50');
+  say({ is: 'old', value: page, at: 1 });
+  expect(host.textContent).toContain('Flat white');
+  expect(host.textContent).toContain('Can’t check this sale right now. Last checked at');
+  expect(button().disabled || button().getAttribute('aria-disabled') === 'true').toBe(true);
+  say({ is: 'known', value: page, at: 2 });
+  expect(button().textContent).toContain('Hold to pay $4.50');
+  expect(host.textContent).not.toContain('Can’t check');
+  // Whatever else it said when it was last read isn't said as if it were so now.
+  say({ is: 'old', value: { ...page, shut: 'busy' }, at: 2 });
+  expect(host.textContent).not.toContain('Somebody is paying');
+  expect(host.textContent).toContain('Can’t check this sale right now');
+  act(() => root.unmount());
+});
+it('never tells a seller that a sale waits or has expired once it can’t be read any more, and offers no second payment for it', () => {
+  const show = (one: Partial<Offer>, is: 'known' | 'old'): string => {
+    const host = document.createElement('div'),
+      root = createRoot(host);
+    const engine = partial<TillPart>({
+      owner: { read: () => 'alex', watch: () => () => {} },
+      sales: partial<TillPart['sales']>({
+        morning: live(partial<Morning>({ buys: [] })),
+        sale: () => still({ is, value: { offer: { ...offer, ...one }, came: [] }, at: 1 }),
+        doing: live(null),
+        urlOf: (c) => c,
+      }),
+    });
+    act(() => root.render(<Counter plug={partial<Plug>({})} at={'sale/' + code} engine={engine} to={vi.fn()} door={vi.fn()} />));
+    const said = host.textContent;
+    act(() => root.unmount());
+    return said;
+  };
+  const past = { dueAt: new Date(Date.now() - 1000).toISOString() };
+  expect(show({}, 'known')).toContain('Waiting for payment');
+  expect(show(past, 'known')).toContain('Expired');
+  for (const one of [{}, past]) {
+    const said = show(one, 'old');
+    expect(said).toContain('It may have been paid since');
+    for (const word of ['Waiting for payment', 'Expired', 'Take another payment']) expect(said).not.toContain(word);
+  }
 });
