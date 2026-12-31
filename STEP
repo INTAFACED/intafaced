@@ -1,7 +1,6 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-const ph = await home('phone'); await ph.draws(30);
-const card = (await ph.ask('long btc 5000 stop 2%')).slice(-240); await ph.draws(30); await ph.snap('w-ph-afford-card');
-await ph.page.getByRole('button', { name: 'Review', exact: true }).click(); await ph.page.waitForTimeout(4000); await ph.snap('w-ph-afford-review');
-const txt = (await ph.page.locator('body').innerText()).replace(/\s+/g,' ');
-const i = txt.indexOf('At its auto-sell');
-return { card, review: txt.slice(Math.max(0,i-500), i+400) };
+await t.go('/'); await t.draws(20);
+await page.getByRole('button', { name: 'Open the desk' }).click(); await page.waitForTimeout(3000);
+const line = (await t.ask('long btc 5000 stop 2%')).slice(0,700); await t.draws(30); await t.snap('w-desk-line');
+await page.keyboard.press('Escape');
+return { line };
