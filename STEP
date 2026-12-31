@@ -1,12 +1,1 @@
-const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 600)); } };
-const d = page.locator('dialog.pd-sheet');
-const ph = globalThis.ph ??= await home('phone');
-const p = ph.page;
-await tried('phone room', async () => { await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(7000); });
-await tried('review', async () => { await openIt(); await d.getByRole('button', { name: 'Review payday' }).click({ timeout: 40000 }); await page.waitForTimeout(3000); await d.getByRole('button', { name: 'Move to Spending' }).click(); await page.waitForTimeout(1500); await t.snap('w4-moving'); });
-await tried('reopened', async () => { await openIt(); await t.snap('w4-reopened'); return (await d.innerText()).slice(0,300); });
-await tried('phone', async () => { const s = p.locator('.pd-start').first(); await s.scrollIntoViewIfNeeded(); await s.click(); await p.waitForTimeout(2500); await s.scrollIntoViewIfNeeded(); await ph.snap('w4-phone'); return (await p.locator('.pd-pane').first().innerText()).slice(0,300); });
-await tried('landed', async () => { for (let i = 0; i < 30; i++) { if ((await d.innerText()).includes('In Spending now')) break; await page.waitForTimeout(4000); } await t.snap('w4-landed'); await ph.snap('w4-phone-landed'); });
-await tried('wide', async () => { await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(1500); await t.snap('w4-wide-payday'); for (const r of ['your-ai', 'get-paid', 'card', 'pay']) { await page.goto(kit.PUBLIC + '/my/' + r); await page.waitForTimeout(7000); await t.snap('w4-wide-' + r); } });
-return out.join('\n');
+await page.setViewportSize({ width: 1440, height: 900 }); await page.goto(kit.PUBLIC + '/my/get-paid'); await page.waitForTimeout(6000); await t.snap('w5-fresh'); return 'ok';
