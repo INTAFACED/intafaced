@@ -1595,6 +1595,9 @@ importers:
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../../packages/money-contract
+      '@intafaced/savings-pool':
+        specifier: workspace:*
+        version: link:../../packages/savings-pool
       fastify:
         specifier: ^5.12.10
         version: 5.12.10

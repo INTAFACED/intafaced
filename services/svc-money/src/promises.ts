@@ -13,6 +13,7 @@ const WHY: Record<TakeNo, string> = {
   'money.number_used': 'This payment number stands for something else already.',
   'money.refund_unknown': 'What this gives back isn’t known here, or hasn’t arrived.',
   'money.refund_too_much': 'That is more than was paid.',
+  'money.not_there': 'Savings go only into the contract that brings them back.',
 };
 const no = (code: TakeNo) => new Refusal(code, WHY[code]);
 const unseen = (why: string) => new Refusal('money.unseen', `Nobody can say right now, and nothing was taken: ${why}.`);
@@ -37,19 +38,14 @@ interface Look extends Seen {
   readonly looked: ReadonlySet<Hex>;
   readonly gone: ReadonlySet<Hex>;
 }
-async function look(app: App, wallet: Address, numbers: readonly Hex[]): Promise<Look> {
+async function look(app: App, wallet: Address, numbers: readonly { readonly room: Room; readonly nonce: Hex }[]): Promise<Look> {
   try {
     const block: Block = await app.network.newest();
     const open = await openOf(app.sql, wallet, block.number);
-    const looked = new Set([...open.map((row) => row.nonce), ...numbers]);
-    const [has, gone] = await Promise.all([
-      app.network.has(wallet, block),
-      app.network.taken(
-        [...looked].map((nonce) => ({ wallet, nonce })),
-        block,
-      ),
-    ]);
-    return { has, block: block.number, time: block.time, looked, gone };
+    // A number is one part of the app's alone, so each is asked about once.
+    const looked = new Map([...open, ...numbers].map(({ room, nonce }) => [nonce, { room, wallet, nonce }]));
+    const [has, gone] = await Promise.all([app.network.has(wallet, block), app.network.taken([...looked.values()], block)]);
+    return { has, block: block.number, time: block.time, looked: new Set(looked.keys()), gone };
   } catch (err) {
     app.log.warn({ err }, 'a wallet could not be read');
     throw unseen('the network can’t be seen');
@@ -72,6 +68,7 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
   const { sql, network } = app;
   if (!app.rooms.includes(room)) throw unseen(`${room} isn’t on the list of those who pay from the wallets`);
   await everybodyHasCarried(app);
+  if (room === 'save' && takes.some((one) => one.to !== network.savings)) throw no('money.not_there');
   const wallet = lowerHex(given);
   const keys = takes.map((one) => one.key);
   const nonces = takes.map((one) => lowerHex(one.nonce));
@@ -79,7 +76,11 @@ export async function take(app: App, room: Room, { userId, wallet: given, takes 
   const kept = (rows: readonly PromiseRow[]) => rows.map((row) => keptOf(row, network.chainId));
 
   for (let left = 2; ; left--) {
-    const seen = await look(app, wallet, nonces);
+    const seen = await look(
+      app,
+      wallet,
+      nonces.map((nonce) => ({ room, nonce })),
+    );
     const said = await sql.begin(async (tx) => {
       await oneAtATime(tx, wallet);
       const [open, known, numbers] = await Promise.all([
