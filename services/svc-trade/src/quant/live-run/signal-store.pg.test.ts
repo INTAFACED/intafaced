@@ -149,10 +149,14 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
       at: readAt,
       now: () => now,
       isStill: () => true,
-      judge: (reserved) =>
+      judge: ({ ofRun, ...reserved }) =>
         openingRefusal(
           held.limits,
-          { run: { equity: a('1000'), day: ZERO, total: ZERO, open: [] }, person: whole, reserved },
+          {
+            run: { equity: a('1000'), day: ZERO, total: ZERO, open: [] },
+            person: whole,
+            reserved: { ...reserved, ofRun: ofRun.map((one) => ({ ...one, marketLeverage: a('40') })) },
+          },
           { symbol: order.symbol, notional: a('100'), lossAtStop: order.lossAtStop ?? ZERO, marketLeverage: a('40'), alone: null },
         ),
     });
