@@ -1,11 +1,6 @@
-const q = globalThis.q, m = globalThis.m; await q.bringToFront();
-await q.getByRole('button', { name: 'Stop it' }).click({ force: true }); await q.waitForTimeout(6000);
-const stopped = await q.locator('body').innerText();
-await kit.clock('2027-02-02T12:00:00Z');
-await q.waitForTimeout(25000);
-await q.reload(); await q.waitForTimeout(10000);
-const ended = await q.locator('body').innerText();
-await m.bringToFront(); await m.reload(); await m.waitForTimeout(10000);
+const m = globalThis.m;
 const other = await m.locator('body').innerText();
-const c = (s) => s.slice(s.indexOf('Network fee'), s.indexOf('What happens')).slice(0, 700);
-return { stopped: c(stopped), ended: c(ended), other: c(other) };
+await page.bringToFront(); await t.go('/my/get-paid').catch(()=>page.goto('https://app.local-test.invalid/my/get-paid')); await page.waitForTimeout(10000);
+const home = await page.locator('.gr').first().innerText().catch(()=>page.locator('body').innerText());
+await t.snap('gp-after');
+return { other: other.slice(0,900), home: home.slice(0,1500) };
