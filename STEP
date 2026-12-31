@@ -1,10 +1,21 @@
-globalThis.P = print;
-{
-const r = N.page; while (Date.now()-tR < 100000) await r.waitForTimeout(2000); await mine(r).catch(()=>{}); P('READY', await say(r, 700), await k(r).locator('button').allInnerTexts()); await N.snap('l3-ready');
-const go = k(r).getByRole('button',{name:'Take my account back'}); if (await go.count()) { await go.last().click(); await r.waitForTimeout(3000); }
-const f = k(r).locator('input[aria-label^="A friend"]'); if (await f.count()) for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) if (!(await k(r).innerText()).includes(a.slice(0,6))) { await f.fill(a); await k(r).getByRole('button',{name:'Add'}).first().click(); await r.waitForTimeout(1200); }
-const i = k(r).locator('input[aria-label^="Your heir"]'); if (await i.count()) { await i.fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500); }
-const l = k(r).getByRole('button',{name:/Look at it once more|Take it/}); if (await l.count()) { await l.last().click(); await r.waitForTimeout(8000); } P('LOOK', (await say(r, 3000)).slice(-900)); await tick(k(r)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); await mine(r); P('YOURS AGAIN', await say(r, 500)); await N.snap('l4-yours-again');
-await mine(O.page); P('OLD PHONE', await say(O.page,400)); await O.snap('l5-old-phone'); P('inside', await usd(safe));
-
-}
+const look = () => page.evaluate(() => {
+  const all = (s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length);
+  const said = all('.because span').map((x) => /needs? \$([\d,]+\.\d\d) more behind/.exec(x.textContent)?.[1]).find(Boolean) ?? null;
+  const row = all('.v-group').find((x) => x.querySelector('.name')?.textContent.trim() === 'Kept back');
+  return { said, kept: row?.querySelector('.n')?.textContent.replace('$', '').trim() ?? null };
+});
+const watch = async (name, from) => {
+  await page.goto(new URL('/money', page.url()).href);
+  for (let n = 0; n < 40 && !(await look()).kept; n++) await page.waitForTimeout(500);
+  const seen = [];
+  for (let n = 0; n < 30; n++) {
+    await kit.price('BTC', (from + n * 1.7).toFixed(1));
+    await page.waitForTimeout(1000);
+    seen.push(await look());
+  }
+  const whole = seen.filter((x) => x.said && x.kept);
+  const apart = whole.filter((x) => x.said !== x.kept);
+  print(`${name}: ${whole.length} readings, ${new Set(whole.map((x) => x.kept)).size} different amounts, ${apart.length} apart ${JSON.stringify(apart.slice(0, 6))} e.g. ${JSON.stringify(seen.slice(-2))}`);
+};
+print(await t.long('BTC', 45000, { leverage: 40, stop: 57000 }));
+await watch('one trade', 60000);
