@@ -76,14 +76,14 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'refused after it was taken',
     file: 'payments.js',
-    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures });',
-    by: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures }); if (Math.random() < 0.1) throw over();',
+    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes });',
+    by: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes }); if (Math.random() < 0.1) throw over();',
   },
   {
     name: 'yes before it is written down',
     file: 'payments.js',
-    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], signatures });',
-    by: 'const kept = [await iPay(app, who, id)]; setTimeout(() => void takeSignatures(app, who, { rows: kept, signatures }).catch(() => undefined), 20);',
+    from: 'await takeSignatures(app, who, { rows: [await iPay(app, who, id)], ...yes });',
+    by: 'const kept = [await iPay(app, who, id)]; setTimeout(() => void takeSignatures(app, who, { rows: kept, ...yes }).catch(() => undefined), 20);',
   },
   {
     name: 'what got lost is never sent again',
@@ -100,14 +100,14 @@ const PEOPLE_PAY: readonly Plant[] = [
   {
     name: 'it is sent while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => stops !== null || mayLeave(p.from_user, say)',
-    by: 'may: async () => true',
+    from: 'may: async () => stops !== null ||\n                    mayLeave(p.from_user,',
+    by: 'may: async () => true ||\n                    mayLeave(p.from_user,',
   },
   {
     name: 'a link goes in while everything is frozen',
     file: 'watch.js',
-    from: 'may: async () => !what.leaves || mayLeave(l.owner, say)',
-    by: 'may: async () => true',
+    from: 'may: async () => !what.leaves ||\n                    mayLeave(l.owner,',
+    by: 'may: async () => true ||\n                    mayLeave(l.owner,',
   },
   {
     name: 'one of a group is over, and none of it is sent',
@@ -154,8 +154,8 @@ const WALLET_PROMISES: readonly Plant[] = [
   {
     name: 'off names only what one part of the app can still send',
     file: 'payers.js',
-    from: 'AND ended IS NULL ORDER BY id DESC',
-    by: "AND ended IS NULL AND room = 'people-pay' ORDER BY id DESC",
+    from: 'AND ended IS NULL AND (let_go_at IS NULL',
+    by: "AND ended IS NULL AND room = 'people-pay' AND (let_go_at IS NULL",
   },
   {
     name: 'each payment has a day of its own',
@@ -346,7 +346,7 @@ const GET_PAID: readonly Plant[] = [
   {
     name: "what is signed and hasn't gone is forgotten",
     file: 'purse.js',
-    from: 'has - (await heldBy(tx, wallet, { before: seenNow(app).time, after: block })) < units',
+    from: 'has - (await heldBy(tx, wallet, { now: seenNow(app).time, ahead: APART, after: block })) < units',
     by: 'has < units',
   },
   {
@@ -453,7 +453,7 @@ const GET_PAID: readonly Plant[] = [
   {
     name: 'whoever has missed a month is charged for the ones after it',
     file: 'judge.js',
-    from: 'if (now >= p.validBefore || over || (member && !mayBeIn) || isPaid)',
+    from: 'if (now >= p.validBefore || over || c.stopAsked || (member && !mayBeIn) || isPaid)',
     by: 'if (now >= p.validBefore)',
   },
   {
