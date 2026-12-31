@@ -1,0 +1,2 @@
+await t.ask('test an idea'); await t.draws?.(5); await t.snap('search');
+print((await page.locator('body').innerText()).slice(0,1500))
