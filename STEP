@@ -1,4 +1,2 @@
-t = await home('phone'); await page.waitForTimeout(5000);
-await page.getByRole('button',{name:/Protect your money/}).click(); await page.waitForTimeout(8000);
 await t.snap('protect');
-return JSON.stringify(await kit.pressable(page)) + '\n' + (await page.locator('body').innerText()).slice(-700);
+return (await page.locator('body').innerText()).slice(-1200);
