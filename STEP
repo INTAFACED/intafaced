@@ -1,8 +1,6 @@
 globalThis.P = print;
 {
-P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei());
-
-}
-{
+P('answer', (await ask('eth_call',[{to:keeper,data:V.viem.encodeFunctionData({abi:V.viem.parseAbi(['function accountOf(address) view returns (uint256)']),functionName:'accountOf',args:[safe]})},'latest'])).slice(0,400));
+await hangs(O,'30'); await keepsHanging(O.address); await busy(60); await O.page.waitForTimeout(6000); P('BUSY', await gwei(), 'pending number', Number(await ask('eth_getTransactionCount',[O.address,'pending']))); await stopWatch(O,'gift2');
 
 }
