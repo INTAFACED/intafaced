@@ -305,6 +305,7 @@ const EVERY_ROOM = [
   {
     name: 'get-paid',
     is: 'Get paid',
+    // On the beta with test money since its answers to a check by somebody else (project-state decision PR #5925).
     edge: 'GET_PAID_URL',
     port: 4064,
     service: 'svc-get-paid',
@@ -312,7 +313,6 @@ const EVERY_ROOM = [
     connections: 4,
     heapMb: 384,
     reaches: [],
-    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
     settings: {
       GET_PAID_PRACTICE: 'on',
       GET_PAID_COIN: 'USDC',
