@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Pay somebody/}).first().click();await page.waitForTimeout(1500);
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(-500));
-print('INPUTS',await page.locator('input').evaluateAll(l=>l.map(e=>[e.placeholder,e.getAttribute('aria-label'),e.dataset.main].join('/')).join(' | ')));
-await ann.page.getByRole('button',{name:/^Pay somebody/}).first().click().catch(e=>print(e.message.slice(0,100)));await ann.page.waitForTimeout(1500);print((await txt(ann.page)).slice(-400));
+globalThis.name=(await txt(ann.page)).match(/You are (@\w+)/)[1];
+globalThis.pay=async(n)=>{await page.goto('/money');await page.waitForTimeout(3500);await page.getByRole('button',{name:/^Pay somebody/}).first().click();await page.waitForTimeout(1000);
+await page.locator('input[data-main]').first().fill(n);await page.getByPlaceholder('Their @handle').first().fill(name);await page.waitForTimeout(1800);
+await page.getByRole('button',{name:/^Review/}).click();const h=page.getByRole('button',{name:/^Hold/}).last();await h.waitFor();await page.waitForTimeout(500);await h.click({delay:1800});await page.waitForTimeout(12000);print(n,(await txt(page)).slice(-260));};
+await pay('600');await page.goto('/my/pay');await page.waitForTimeout(5000);print('PAY',(await txt(page,'.py-can')));print(await t.snap('pay-400'));
