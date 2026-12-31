@@ -14,9 +14,12 @@ for (;;) {
   if (up) break;
   await nap(100);
 }
-const [me, you] = await rpc('eth_accounts');
+const [me, ...others] = await rpc('eth_accounts');
+const people = [...others.slice(0, 8)];
 await rpc('anvil_mine', '0x14', '0x1');
 const isQuiet = process.env.HOW === 'quiet';
+const { HOW } = process.env;
+const pay = (from) => ({ jsonrpc: '2.0', id: 9, method: 'eth_sendTransaction', params: [{ from, to: me, value: '0x1' }] });
 const holes = [];
 let tries = 0;
 const end = Date.now() + 60_000;
@@ -24,20 +27,18 @@ while (Date.now() < end && holes.length < 20) {
   tries += 1;
   await rpc('anvil_mine', '0xc', '0x1');
   const depth = 1 + Math.floor(Math.random() * 4);
+  const early = HOW.startsWith('early') ? people.map((from) => post([pay(from), pay(from)]).catch(() => null)) : [];
   const back = post([
     { jsonrpc: '2.0', id: 1, method: 'anvil_reorg', params: [depth, []] },
     { jsonrpc: '2.0', id: 2, method: 'anvil_dropAllTransactions', params: [] },
   ]);
   if (isQuiet) await back;
   const sent = [];
-  for (let i = 0; i < 3; i++) {
-    await nap(Math.random() * 3);
-    sent.push(rpc('eth_sendTransaction', { from: me, to: you, value: '0x1' }).catch(() => null));
-  }
-  await Promise.all([back, ...sent]);
+  for (let i = 0; i < 8; i++) sent.push(post([pay(people[i]), pay(people[i])]).catch(() => null));
+  await Promise.all([back, ...early, ...sent]);
   await nap(20);
   let at = await rpc('eth_getBlockByNumber', 'latest', false);
-  for (let i = 0; i < 10; i++) {
+  for (let i = 0; i < 40; i++) {
     const before = await rpc('eth_getBlockByHash', at.parentHash, false);
     if (before === null) {
       const top = parseInt(await rpc('eth_blockNumber'));
