@@ -323,6 +323,36 @@ export const needsSchema = z.object({
 });
 export type Needs = z.infer<typeof needsSchema>;
 
+/** So many days ahead a leader sees: as long as the longest month, so that everybody who pays by the month stands in it. */
+export const AHEAD_DAYS = 31;
+/**
+ * What members have signed for the days ahead, and who goes. It is a promise and no money yet: a wallet can be empty by then, and anybody can stop before
+ * their day. Null: the network can't be seen, or there are too many to add up.
+ */
+export const aheadSchema = z.object({
+  until: instantSchema,
+  amount: sumSchema,
+  count: z.number().int(),
+  /** The same sum in quarters of an hour, so that a screen can put them together by the days of wherever somebody is. */
+  days: z.array(z.object({ at: instantSchema, amount: sumSchema, count: z.number().int() })),
+  /**
+   * The soonest first. `stopped`: they said so. `unsigned`: they have signed for nothing after that day, and are asked. `price`: what they signed is more
+   * than it costs now, and it isn't taken before they sign the lower one. `out`: they aren't in the group, and nobody is charged who isn't.
+   */
+  goes: z.array(
+    z.object({
+      member: idSchema,
+      offer: idSchema,
+      name: z.string(),
+      at: instantSchema,
+      why: z.enum(['stopped', 'unsigned', 'price', 'out']),
+    }),
+  ),
+  /** So many go besides those. */
+  more: z.number().int(),
+});
+export type Ahead = z.infer<typeof aheadSchema>;
+
 /** The leader's morning. Only what arrived is added up; what we can't see is null, never zero. */
 export const morningSchema = z.object({
   since: instantSchema,
@@ -334,6 +364,7 @@ export const morningSchema = z.object({
   more: z.number().int(),
   needs: z.array(needsSchema),
   short: z.array(z.object({ member: idSchema, name: z.string(), amount: sumSchema, until: instantSchema })),
+  ahead: aheadSchema.nullable(),
   members: z.object({ now: z.number().int(), fresh: z.number().int(), left: z.number().int(), endsSoon: z.number().int() }),
   offers: z.array(offerSchema),
   groups: z.array(groupSchema),

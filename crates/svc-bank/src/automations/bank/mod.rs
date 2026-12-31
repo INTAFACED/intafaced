@@ -286,7 +286,6 @@ impl Bank {
         }
         let now = d.now().0;
         if (source == "new" || named)
-            && times == 1
             && first <= now + DAY
             && let Err(full) =
                 d.t.custody
@@ -381,7 +380,7 @@ impl Bank {
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
+        let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
         outgoing.and(incoming::run(self, d))
     }
 }

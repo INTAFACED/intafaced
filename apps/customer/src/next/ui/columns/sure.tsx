@@ -61,6 +61,7 @@ import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';
+import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { leftFor, useHeard } from './left.ts';
@@ -118,7 +119,7 @@ export function Anew({ children }: { children: ReactNode }): JSX.Element {
  * while the review that stands there is still good. Once its time is over its figures stay, the button is off, and one sentence says why, until an answer is
  * there. Only somebody who says no takes it away. `none`: what hasn't happened yet, in the words of what was asked.
  */
-export function useReview<D, R extends { until: number; id: string }>(
+export function useReview<D, R extends { until: number; goesUntil?: number; id: string }>(
   draft: D,
   ask: (d: D) => Promise<R | Refused>,
   still: boolean,
@@ -217,7 +218,7 @@ export function useReview<D, R extends { until: number; id: string }>(
   useEffect(() => {
     if (!r) return;
     const t = asleepMs > 0 || needsWake.current ? setTimeout(() => wake(true), Math.max(0, asleepMs)) : undefined,
-      gone = setTimeout(() => over(true), Math.max(0, r.until - Date.now())),
+      gone = setTimeout(() => over(true), Math.max(0, goodUntil(r) - Date.now())),
       // never under a hand that is already holding: that hold would end and send nothing
       end = renew(r.until, () => next((n) => n + 1), undefined, soonEnough(took.current));
     return () => {
@@ -566,16 +567,21 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
               </Fact>
             ) : null}
             {v?.targets?.map((one) => (
-              <Fact key={one.at} name={`${many(one.size, 8)} ${b ?? ''} at ${priced(m, one.at)}`}>
+              <Fact key={one.at} name={`${many(one.size, 8)} ${b ?? ''} at ${priced(m, one.at)}${one.ahead ? ', from now' : ''}`}>
                 {one.makes === null ? 'Unknown' : <span className={tone(one.makes)}>{makes(one.makes)}</span>}
               </Fact>
             ))}
+            {v?.targets && target.makes !== null ? (
+              <Fact name={near ? 'At all targets, estimated from now' : 'At all targets'}>
+                <span className={tone(target.makes)}>{makes(target.makes)}</span>
+              </Fact>
+            ) : null}
             {target.at && !v?.targets ? (
               <Fact name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target at ${priced(m, target.at)}`}>
                 <span className={tone(target.makes)}>{makes(target.makes)}</span>
               </Fact>
             ) : null}
-            {target.limit && !v?.targets ? (
+            {target.limit ? (
               <Fact name={STOP_SAYS.limit(priced(m, target.limit.price))}>
                 <span className={tone(target.limit.makes)}>{makes(target.limit.makes)}</span>
               </Fact>

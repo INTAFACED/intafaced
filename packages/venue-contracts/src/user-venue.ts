@@ -102,6 +102,14 @@ export interface PlaceUserOrderIntent {
    * only to a venue that says `countsExitsByEntry`.
    */
   readonly closesEntryKey?: string | null;
+  /** Practice only. Sign the same reduce-only stop with every piece. The first installs it atomically. */
+  readonly practiceSpreadStop?: {
+    readonly key: string;
+    readonly first: boolean;
+    readonly total: Amount;
+    readonly trigger: Amount;
+    readonly price: Amount;
+  };
   readonly clientOrderKey: string;
   readonly builderFee: OrderBuilderFee | null;
 }

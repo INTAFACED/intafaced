@@ -146,6 +146,7 @@ export function ownOf(x: Exchange, more: Partial<Own> = {}): Own {
     subAccountsInUse: 0,
     loans: '0',
     onePot: false,
+    partTargets: false,
     full: x.full.map(symbolOf),
     sliced: [],
     silent: () => false,

@@ -1837,13 +1837,77 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     }
   }
 
+  /** Inside the signed action's rollback boundary. No fill can stand without its stop,
+   * even if it fired between the scheduler's last read and this piece arriving. */
+  private spreadPiece(
+    tx: AccountChange,
+    entry: PlaceUserOrderIntent,
+    guard: NonNullable<PlaceUserOrderIntent['practiceSpreadStop']>,
+  ): UserVenueOrder {
+    const { symbol, side } = entry;
+    const { mark } = this.openFor(this.market(symbol));
+    const held = tx.state.positions.get(symbol)?.size ?? ZERO;
+    const closing = side === 'buy' ? 'sell' : 'buy';
+    const stopId = venueClientOrderId(this.venue.id, guard.key);
+    const current = tx.state.orders.get(stopId)?.order;
+    if (
+      coinOf(symbol) !== null ||
+      entry.type !== 'market' ||
+      entry.reduceOnly ||
+      entry.trigger ||
+      guard.total < entry.amount ||
+      (side === 'buy' ? guard.trigger >= mark || guard.price > guard.trigger : guard.trigger <= mark || guard.price < guard.trigger)
+    )
+      return this.refuse('venue_rejected', 'The spread stop would fire now or cannot cover this piece.');
+    if (guard.first) {
+      if (held !== ZERO || [...tx.state.orders.values()].some((o) => o.order.symbol === symbol) || this.known(tx, stopId))
+        return this.refuse('venue_rejected', 'A protected spread needs a market with no open position or orders.');
+    } else if (
+      !current ||
+      current.symbol !== symbol ||
+      current.side !== closing ||
+      !current.reduceOnly ||
+      current.trigger?.role !== 'stop_loss' ||
+      current.trigger.state !== 'waiting' ||
+      current.trigger.price !== guard.trigger ||
+      current.price !== guard.price ||
+      current.remaining !== guard.total ||
+      (side === 'buy' ? held <= ZERO : held >= ZERO) ||
+      abs(held) + entry.amount > guard.total
+    ) {
+      return this.refuse('venue_rejected', 'The spread stop has fired, changed or can no longer cover this piece.');
+    }
+    const order = this.placeOrderDirect(tx, entry).order;
+    if (guard.first) {
+      if (order.filled === ZERO) return this.refuse('venue_rejected', 'No first fill to protect.');
+      this.placeOrderDirect(tx, {
+        kind: 'place_order',
+        symbol,
+        side: closing,
+        type: 'market',
+        timeInForce: 'IOC',
+        amount: guard.total,
+        price: guard.price,
+        reduceOnly: true,
+        trigger: { price: guard.trigger, source: 'mark', role: 'stop_loss' },
+        clientOrderKey: guard.key,
+        builderFee: entry.builderFee,
+      });
+    }
+    return order;
+  }
+
   private act(tx: AccountChange, intent: VenueIntent, nonce: string): VenueSubmitOutcome {
     this.checkIntent(tx.state, intent, true);
     if (!SETS_ONLY.has(intent.kind)) tx.state.used = true;
     const seen = (order: UserVenueOrder): UserVenueOrder => this.shown(order, this.holdsIn(tx.state));
     switch (intent.kind) {
       case 'place_order':
-        return this.accepted(seen(this.placeOrderDirect(tx, intent).order));
+        return this.accepted(
+          seen(
+            intent.practiceSpreadStop ? this.spreadPiece(tx, intent, intent.practiceSpreadStop) : this.placeOrderDirect(tx, intent).order,
+          ),
+        );
       case 'place_orders': {
         // An entry that is refused leaves its stop and target nothing to belong to: the whole is refused.
         const group = entryWithExitsOf(intent.orders);
