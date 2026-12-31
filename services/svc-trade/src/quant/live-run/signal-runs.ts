@@ -178,6 +178,7 @@ type Sent =
   | { readonly is: 'unknown' }
   | { readonly is: 'refused'; readonly why: string };
 
+const hasNoDay = ({ source }: Pick<SignalTerms, 'source'>): boolean => source === 'trader';
 const LIMIT_REACHED: Partial<Record<LimitRefusal['limit'], LiveRunEndReason>> = { daily_loss: 'daily_loss', total_loss: 'total_loss' };
 export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   user_stop: 'You stopped it.',
@@ -395,7 +396,7 @@ export class SignalRuns {
     for (const { followId, keeps, ...key } of await this.store.endedCopies()) {
       try {
         if (keeps && !(await this.letsGo(key))) continue;
-        if (await tellsEnded(followId)) await this.store.noteEndTold(key, this.deps.now());
+        if (await tellsEnded(followId)) await this.store.noteFollowTold(key, this.deps.now());
       } catch (error) {
         if (!(error instanceof VenueRefusalError) && !(error instanceof Unreadable)) throw error;
       }
@@ -524,7 +525,7 @@ export class SignalRuns {
     const [limits, stands, day] = await Promise.all([
       this.store.limits(r, now),
       read(() => accountStands(venue, account, this.feeBps(venue, account))),
-      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(now) }), !isNew),
+      read(() => this.days.count(venue, account, { asset: this.deps.asset, since: startOfUtcDay(now) }), !isNew && !hasNoDay(terms)),
     ]);
     if (!limits) throw new Error(`run ${r.runId} has no limits`);
     const gone = errors.find(isGone);
@@ -536,6 +537,7 @@ export class SignalRuns {
       [
         'daily_loss',
         async () => {
+          if (hasNoDay(terms)) return false;
           const made = isNew ? await this.totalOf(venue, r, terms) : (day?.result ?? null);
           return made !== null && compare(lost(made), dailyLoss) >= 0;
         },
@@ -883,7 +885,7 @@ export class SignalRuns {
     if (!held) throw new Error(`run ${r.runId} has no limits`);
     const onTheirWay = reserved.reduce((sum, one) => add(sum, one.lossAtStop ?? ZERO), ZERO);
     return roomLeft(held.limits, {
-      run: { day: this.beganToday(r, now) ? total : own.day, total, open: own.open },
+      run: { day: this.beganToday(r, now) ? total : own.day, total, open: own.open, hasNoDay: hasNoDay(terms) },
       person: { ...person, lossAtStops: add(person.lossAtStops, onTheirWay) },
     });
   }
@@ -952,7 +954,13 @@ export class SignalRuns {
         const each = behind(one);
         return money ? { ...each, notional: money.opened.get(one.symbol) ?? each.notional } : each;
       };
-      const run = { equity: money?.own ?? own.equity, day: isNew ? made : own.day, total: made, open: own.open.map(counted) };
+      const run = {
+        equity: money?.own ?? own.equity,
+        day: isNew ? made : own.day,
+        total: made,
+        open: own.open.map(counted),
+        hasNoDay: hasNoDay(terms),
+      };
       const mostInMarket = wish.inMarket ? mul(wish.inMarket.part, min(wish.inMarket.of, run.equity), 'floor') : undefined;
       const judge = (
         { ofRun, ...reserved }: Reserved,
@@ -1004,8 +1012,10 @@ export class SignalRuns {
         const { limit, message } = admitted.refusal;
         const { reserved } = seen;
         if ('size' in of && reserved !== null) {
-          cut ??= admitted.refusal;
           const lots = largestThat(plan.size / plan.lotSize, (count) => judge(reserved, plan.sized(count * plan.lotSize)) === null);
+          // What keeps it from being one lot more can be another limit than the one that all of it met first.
+          const holds = judge(reserved, plan.sized((lots + 1n) * plan.lotSize));
+          cut = holds && holds.limit !== limit ? holds : (cut ?? admitted.refusal);
           if (lots === 0n) return notEven(cut);
           of = { size: lots * plan.lotSize };
           continue;
@@ -1026,7 +1036,7 @@ export class SignalRuns {
       return sent.is === 'accepted'
         ? { is: 'opened', cut: cut?.message ?? null }
         : sent.is === 'refused'
-          ? not(sent.why)
+          ? not(wish.late() ?? sent.why)
           : { is: 'unsure' };
     }
     return { is: 'unsure' };

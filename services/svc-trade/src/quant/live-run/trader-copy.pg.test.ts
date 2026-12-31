@@ -1,7 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
-import { compare, formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
+import { compare, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
+import { subAccountTransferAssetOf, type VenueIntent } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { COPY_HAS_IT } from '../../venue/account-use.js';
 import { madeUpTrader, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
 import { exchangeOf, RunsJudge } from './runs-judge.testkit.js';
 import type { RunKey } from './signal-store.js';
@@ -264,7 +267,8 @@ describe('a run that follows a trader', () => {
 
   // Catches: what an open trade has made, spent on the next one as if it were money. It can be gone again a second later.
   it('opens nothing with what an open trade has made', async () => {
-    const { w, trader, looks } = await follows();
+    // It may lose nearly all of it, so that only its own money is what holds it back.
+    const { w, trader, looks } = await follows({ mostLoss: '0.95' });
     trader.holds('BTC', '0.08');
     await looks();
     w.price(20_000, 'BTC');
@@ -415,6 +419,27 @@ describe('a run that follows a trader', () => {
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'total_loss' });
     expect((await w.look(run.subAccount)).held).toEqual({});
     await isAdded(w, run);
+  });
+
+  // Catches: a copy that ends on a day on which it gives back what it had made, though nothing of its person's money is lost.
+  it('goes on when it loses in a day more than it may lose in all, as long as that was won before', async () => {
+    const { w, trader, looks, run } = await follows({ mostLoss: '0.1' });
+    trader.holds('BTC', '0.09');
+    expect((await looks()).held).toEqual({ BTC: '0.09' });
+    w.price(13_000);
+    const from = (await looks()).equity;
+    const px = a('13000');
+    vi.spyOn(w.venue, 'candles').mockImplementation(async (_symbol, _step, ask) => {
+      const openAt = new Date((typeof ask === 'object' && ask.openBefore ? ask.openBefore : w.now()).getTime() - 60 * 60_000);
+      const value = [{ openAt, openPrice: px, highPrice: px, lowPrice: px, closePrice: px, baseVolume: a('1') }];
+      return { venueId: 'practice', asOf: w.now(), value };
+    });
+    w.wait(DAY);
+    w.price(11_000);
+    const { equity, held } = await looks(2);
+    expect(Number(formatAmount(sub(from, equity)))).toBeGreaterThan(170);
+    expect(held).toEqual({ BTC: '0.09' });
+    expect(await w.state(run)).toEqual({ state: 'running', endReason: null });
   });
 
   // Catches: a trader nobody can see any more, whose way out is missed while the copy keeps holding.
@@ -768,6 +793,46 @@ describe('a run that follows a trader', () => {
     expect((await w.look(run.subAccount)).held).toEqual({});
   });
 
+  // Catches: a hand in the account of a copy, which makes the sum of its own money wrong between two looks: an order either way, a stop that is taken
+  // back, more leverage, money that comes or goes. And a person who can't get at their money after they stopped it.
+  it('leaves the account to the copy while it trades, and to its person as soon as it was stopped and is empty', async () => {
+    const { w, trader, looks, run } = await follows();
+    trader.holds('BTC', '0.03');
+    await looks();
+    const account = { ...w.main, subAccount: run.subAccount };
+    const move = (direction: 'into_sub_account' | 'out_of_sub_account'): VenueIntent => ({
+      kind: 'sub_account_transfer',
+      subAccount: run.subAccount,
+      direction,
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a('10'),
+      moveKey: `own:move:${randomUUID()}`,
+    });
+    const [stop] = (await w.venue.openOrders(account)).value;
+    const cancel: VenueIntent = { kind: 'cancel_orders', orders: [{ symbol: 'BTC-PERP', venueClientOrderId: stop!.venueClientOrderId! }] };
+    const within = (intent: VenueIntent) => w.press(intent, run.subAccount);
+    const BY_HAND: Record<string, () => Promise<unknown>> = {
+      'more of it': () => within(w.byHand('buy', '0.01')),
+      'less of it': () => within(w.byHand('sell', '0.01', { reduceOnly: true })),
+      'without its stop': () => w.press(cancel, run.subAccount, w.first, true),
+      'more leverage': () => within({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'cross' }),
+      'money out': () => w.press(move('out_of_sub_account')),
+      'money in': () => w.press(move('into_sub_account')),
+    };
+    const before = await looks();
+    for (const [what, press] of Object.entries(BY_HAND)) await expect(press(), what).rejects.toThrow(COPY_HAS_IT);
+    const after = await looks();
+    expect([after.held, after.stopsOf('BTC'), formatAmount(after.equity)]).toEqual([
+      before.held,
+      before.stopsOf('BTC'),
+      formatAmount(before.equity),
+    ]);
+
+    await w.first.signals.stop((await w.first.live.find(run.userId, run.runId))!, 'user_stop', true);
+    expect((await looks(2)).held).toEqual({});
+    for (const what of ['money in', 'more leverage', 'more of it', 'less of it', 'money out']) await BY_HAND[what]!();
+  });
+
   // Catches: a copy that goes on opening or closing without the permission of its person, or that ends because of it.
   it('does nothing at all once its permission is over, and keeps its stops', async () => {
     const { w, trader, looks, run } = await follows();
@@ -790,6 +855,12 @@ describe('a run that follows a trader', () => {
     expect([now.held, now.stopsOf('BTC')]).toEqual([{ BTC: '0.03' }, ['0.03 at 9000']]);
     expect(w.sent).toHaveLength(before);
     expect(await w.state(run)).toMatchObject({ endReason: null });
+    // It can't close what it holds either, so it keeps the place of its trader: a second copy would hold the same once more.
+    await w.first.signals.stop((await w.first.live.find(run.userId, run.runId))!, 'user_stop', true);
+    expect((await looks(2)).held).toEqual({ BTC: '0.03' });
+    const [{ keeps }] = await db.sql<[{ keeps: boolean }]>`
+      SELECT holds_trader IS NOT NULL AS keeps FROM trade.quant_signal_runs WHERE user_id = ${run.userId} AND run_id = ${run.runId}`;
+    expect(keeps).toBe(true);
   });
 
   // Catches: anything that a copy opens although strategies are switched off here.

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import type { Principal } from '@intafaced/auth';
 import type { Sql } from 'postgres';
-import { add, formatAmount, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import { add, formatAmount, max, min, mul, parseAmount as a, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
   subAccountTransferAssetOf,
   type PlaceUserOrderIntent,
@@ -147,6 +147,8 @@ const mortal = (sql: Sql, death: Steps): Sql =>
   });
 
 /** A trader who is made up, and what svc-follow would say about them: `holds` is what a copy should hold after their newest trade. */
+/** The smallest step of the made-up markets. */
+const LOT = a('0.00001');
 export function madeUpTrader(followId: string = randomUUID()) {
   let n = 0;
   let clock = () => new Date();
@@ -162,7 +164,11 @@ export function madeUpTrader(followId: string = randomUUID()) {
       asOfMs: (state.asOf ?? clock()).getTime(),
       wants: [...coins].map((coin) => {
         const one = wants.get(coin) ?? { size: ZERO, n: 0, until: 0 };
-        return { symbol: coin, size: one.size, id: `follow:${followId}:${one.n}`, opensUntilMs: one.until, why: null };
+        // Like the real answer, it says less of what is held where the copy's own money no longer carries all of it.
+        const held = question.held.get(coin)?.size ?? ZERO;
+        const kept = (mul(max(held, sub(ZERO, held)), question.stays, 'floor') / LOT) * LOT;
+        const size = question.stays >= a('1') ? one.size : one.size < ZERO ? max(one.size, sub(ZERO, kept)) : min(one.size, kept);
+        return { symbol: coin, size, id: `follow:${followId}:${one.n}`, opensUntilMs: one.until, why: null };
       }),
       over: state.over,
     };
@@ -386,7 +392,7 @@ export function signalWorld(
   const sign = (prepared: PreparedVenueAction) => hand.sign(wallet, prepared);
   let pressed = 0;
   /** The person's own hand, on their main account or on one beside it. */
-  const press = async (intent: VenueIntent, subAccount: string | null = null, on = first) => {
+  const press = async (intent: VenueIntent, subAccount: string | null = null, on = first, removesStop = false) => {
     const isNamed = 'subAccountKey' in intent || 'moveKey' in intent || 'clientOrderKey' in intent;
     const { actionKey, prepared } = await on.door.prepare(person, {
       owner,
@@ -397,6 +403,7 @@ export function signalWorld(
       },
       intent,
       actionKey: isNamed ? undefined : `test:press:${userId}:${++pressed}`,
+      removesStop,
     });
     const { outcome } = await on.door.submit(person, actionKey, await sign(prepared));
     if (!outcome.definite || !outcome.accepted) throw new Error(`the exchange did not take ${intent.kind}: ${JSON.stringify(outcome)}`);

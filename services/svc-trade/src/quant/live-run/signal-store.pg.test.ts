@@ -4,7 +4,15 @@ import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, parseAmount as a, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { openingRefusal, type PersonFigures, type RunLimits } from './run-limits.js';
-import { RAISE_WAITS_MS, SignalStore, type Admitted, type NewOrder, type PersonKey, type RunKey } from './signal-store.js';
+import {
+  RAISE_WAITS_MS,
+  SignalStore,
+  type Admitted,
+  type NewOrder,
+  type PersonKey,
+  type RunKey,
+  type SignalTerms,
+} from './signal-store.js';
 import { SqlLiveRunStore } from './sql-store.js';
 import type { LiveRunState } from './store.js';
 
@@ -106,6 +114,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     lossAtStop: a(loss),
     createdAt: T0,
   });
+  const endOf = (stored: SignalTerms | null) => (stored && stored.source !== 'trader' ? stored.endsAt : null);
   it.each([false, true])('answers both devices with one set of terms when both first reads saw no start (timed %s)', async (timed) => {
     const person = newPerson();
     const account = { venueId: person.venueId, subAccount: address() };
@@ -118,7 +127,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     expect(await Promise.all([a.begin(terms, LIMITS, account), b.begin(terms, LIMITS, account)])).toEqual(['stored', 'stored']);
     expect(await second.begin({ ...terms, endsAt: after(7200000) }, LIMITS, account)).toBe('different');
     expect(await second.begin(terms, { ...LIMITS, ordersPerMinute: 1 }, account)).toBe('different');
-    expect(await first.terms(run)).toMatchObject({ endsAt: terms.endsAt ?? null });
+    expect(endOf(await first.terms(run))).toEqual(terms.endsAt);
   });
 
   it('keeps the chosen end on retry and checks it again between admission and dispatch, without blocking exits', async () => {
@@ -129,7 +138,7 @@ describe('the orders of a run that trades on signals, on Postgres', () => {
     const account = { venueId: person.venueId, subAccount };
     expect(await first.begin(terms, LIMITS, account)).toBe('stored');
     expect(await second.begin(termsFor(run), LIMITS, account)).toBe('different');
-    expect(await second.terms(run)).toMatchObject({ endsAt: terms.endsAt });
+    expect(endOf(await second.terms(run))).toEqual(terms.endsAt);
     const before = await ask(first, opening(run, '1', '1'), person);
     if (before.is !== 'admitted') throw new Error(before.is);
     await db.sql`UPDATE trade.quant_signal_runs SET ends_at=clock_timestamp() WHERE user_id=${run.userId} AND run_id=${run.runId}`;

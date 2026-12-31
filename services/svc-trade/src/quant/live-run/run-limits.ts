@@ -76,6 +76,8 @@ export interface RunFigures {
   /** What it made today and since it began, with what is open at the price of now. Below zero: lost. */
   readonly day: Amount;
   readonly total: Amount;
+  /** A copied trader: its person named one amount for all of it, and heard beforehand how it would have gone by that one. So no single day ends it. */
+  readonly hasNoDay?: boolean;
   readonly open: readonly Exposure[];
 }
 
@@ -232,6 +234,7 @@ export function openingRefusal(
     ['daily_loss', limits.dailyLoss, run.day, 'today'],
     ['total_loss', limits.totalLoss, run.total, 'in total'],
   ] as const) {
+    if (code === 'daily_loss' && run.hasNoDay) continue;
     const used = add(lost(result), totalOf(open, 'lossAtStop'));
     if (compare(order.lossAtStop, room(limit, used)) > 0)
       return refuse(
@@ -257,10 +260,11 @@ export function openingRefusal(
  */
 export function roomLeft(
   limits: Pick<RunLimits, 'dailyLoss' | 'totalLoss'>,
-  { run, person }: { readonly run: Pick<RunFigures, 'day' | 'total' | 'open'>; readonly person: PersonFigures },
+  { run, person }: { readonly run: Pick<RunFigures, 'day' | 'total' | 'open' | 'hasNoDay'>; readonly person: PersonFigures },
 ): Amount {
   const atStops = totalOf(run.open, 'lossAtStop');
-  const own = least(room(limits.dailyLoss, add(lost(run.day), atStops)), room(limits.totalLoss, add(lost(run.total), atStops)));
+  const inAll = room(limits.totalLoss, add(lost(run.total), atStops));
+  const own = run.hasNoDay ? inAll : least(room(limits.dailyLoss, add(lost(run.day), atStops)), inAll);
   if (person.limit === null) return own;
   if (person.reached) return ZERO;
   return least(own, room(person.limit, add(most(lost(person.day), lost(run.day)), person.lossAtStops)));
