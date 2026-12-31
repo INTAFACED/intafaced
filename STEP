@@ -1,6 +1,6 @@
-await page.getByRole('button', { name: /You froze your account/ }).click();
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Bring its $500.00 back' }).click();
+await page.waitForTimeout(5000);
 let s = await page.locator('body').innerText();
-await t.snap('over-frozen');
+await t.snap('bring-back-frozen');
 const a = s.indexOf('Desk');
-return s.slice(a,a+1800) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,500);
+return s.slice(a,a+1200) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,500);
