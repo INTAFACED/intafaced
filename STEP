@@ -1,4 +1,5 @@
-await page.getByText('Reading the price and the rules…').waitFor({state:'hidden',timeout:60000}).catch(()=>print('still reading'));
-await t.draws(30);
-const c = await page.locator('body').innerText(); print(c.slice(c.lastIndexOf('Buy ETH for')));
-await t.snap('repeat-review2');
+const h = page.getByRole('button',{name:'Hold to buy'});
+await h.hover(); await page.mouse.down(); await t.draws(100); await page.waitForTimeout(2500); await page.mouse.up();
+for (let i=0;i<5;i++){ await page.waitForTimeout(8000);
+const c = await page.locator('body').innerText(); const k=c.lastIndexOf('Traded in 24h'); print('--- '+i); print(c.slice(k+25).replace(/\n+/g,' · ').slice(0,900)); }
+await t.snap('repeat-placed');
