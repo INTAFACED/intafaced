@@ -34,7 +34,7 @@ import { createBodyRefusal } from './create-body-refusal.js';
 import type { OrderHold } from './spot/order-holds.js';
 import { createRequestEdgeContext, type EdgeTrust } from './edge-trust.js';
 import type { OrderLink } from './spot/order-links.js';
-import { privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
+import { letsKeys, privateRead, privateWith, privateWrite, publicRead } from './route-inventory.js';
 import { attachRecurringRestRoutes } from './recurring/recurring-rest.js';
 import type { RecurringBuys } from './recurring/recurring-buys.js';
 import { attachUserVenueRoutes, type UserVenueRestDeps } from './venue/user-venue-rest.js';
@@ -1068,7 +1068,7 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
     }
   });
 
-  app.post('/api/v1/orders', privateWrite, async (req, reply) => {
+  app.post('/api/v1/orders', letsKeys('trades', privateWrite), async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
     if (!requireTradeJurisdiction(req, reply, principal)) return;
@@ -1136,25 +1136,29 @@ export function registerPrivateRest(app: FastifyInstance, deps: PrivateRestDeps)
       }
     });
 
-    app.delete<{ Params: { clientOrderId: string }; Querystring: { symbol?: string } }>(path, privateWrite, async (req, reply) => {
-      const principal = requirePrincipal(req, reply);
-      if (!principal) return;
-      if (!requireTradeJurisdiction(req, reply, principal)) return;
-      try {
-        requireScope(principal, 'trade:write');
-        const found = await orderByClientId(principal, req, reply);
-        if (!found) return reply;
-        const order = await deps.cancelOrder(principal, found.id);
-        return reply.code(200).send(await presentOrder(principal, order, req.log));
-      } catch (err) {
-        const sent = sendDomainError(reply, err);
-        if (sent) return sent;
-        throw err;
-      }
-    });
+    app.delete<{ Params: { clientOrderId: string }; Querystring: { symbol?: string } }>(
+      path,
+      letsKeys('trades', privateWrite),
+      async (req, reply) => {
+        const principal = requirePrincipal(req, reply);
+        if (!principal) return;
+        if (!requireTradeJurisdiction(req, reply, principal)) return;
+        try {
+          requireScope(principal, 'trade:write');
+          const found = await orderByClientId(principal, req, reply);
+          if (!found) return reply;
+          const order = await deps.cancelOrder(principal, found.id);
+          return reply.code(200).send(await presentOrder(principal, order, req.log));
+        } catch (err) {
+          const sent = sendDomainError(reply, err);
+          if (sent) return sent;
+          throw err;
+        }
+      },
+    );
   }
 
-  app.delete<{ Params: { id: string } }>('/api/v1/orders/:id', privateWrite, async (req, reply) => {
+  app.delete<{ Params: { id: string } }>('/api/v1/orders/:id', letsKeys('trades', privateWrite), async (req, reply) => {
     const principal = requirePrincipal(req, reply);
     if (!principal) return;
     if (!requireTradeJurisdiction(req, reply, principal)) return;
