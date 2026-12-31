@@ -1,2 +1,6 @@
-console.log('url', page.url());
-return (await page.locator('body').innerText()).slice(0,3000);
+const txt = async (n = 2500) => (await page.locator('main').innerText().catch(() => page.locator('body').innerText())).slice(0, n);
+await t.go('/');
+await page.getByRole('button', { name: 'Pay', exact: true }).or(page.getByRole('link', { name: 'Pay', exact: true })).first().click();
+await page.waitForTimeout(4000);
+await t.snap('pay-room');
+return { url: page.url(), text: await txt(), press: await kit.pressable(page) };
