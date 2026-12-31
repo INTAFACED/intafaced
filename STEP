@@ -1,9 +1,7 @@
-const g = t.browser.contexts().flatMap(c=>c.pages()).find(p=>/\/pay\//.test(p.url()) && true);
-const pages = t.browser.contexts().flatMap(c=>c.pages()).filter(p=>/\/pay\//.test(p.url()));
-let m; for (const p of pages) { if ((await p.locator('body').innerText()).includes('You’re a member')) m=p; }
-print('member page', !!m, pages.length);
-const body = async () => { const x = await m.locator('body').innerText(); const i=x.indexOf('Network fee'); return x.slice(i, i+900); };
-const btns = async () => (await m.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+let m; for (const p of t.browser.contexts().flatMap(c=>c.pages())) { if (/\/pay\//.test(p.url()) && (await p.locator('body').innerText()).includes('Stop it?')) m=p; }
 await m.bringToFront();
-await m.getByRole('button',{name:'Stop', exact:true}).click({force:true}); await m.waitForTimeout(4000);
-print('AFTER STOP PRESS:', await body()); print('BUTTONS', await btns());
+await m.getByRole('button',{name:'Stop it', exact:true}).click({force:true}); await m.waitForTimeout(20000);
+const x = await m.locator('body').innerText(); const i=x.indexOf('Network fee'); print('STOPPED:', x.slice(i, i+700));
+await t.page.bringToFront(); await t.page.waitForTimeout(8000);
+await t.snap('seller-after-stop');
+const y = await t.page.locator('body').innerText(); print('SELLER:', y.slice(y.indexOf('Members\n'), y.indexOf('Members\n')+500));
