@@ -1,2 +1,0 @@
-for (let i = 0; i < 200 && !(await page.locator('.waitReady').count()); i++) await page.waitForTimeout(1500);
-print(JSON.stringify(kit.phone().slice(2).map((x) => [x.kind, x.title, x.body.replace(/^TEST.*?sent\. /, '')]), null, 1)); print((await page.locator('.waitReady').innerText().catch(() => 'nothing ready')).replace(/\n+/g, ' | ')); await t.snap('ready'); print(await kit.bookLine(await kit.venueBook(user)));
