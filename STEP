@@ -1,1 +1,1 @@
-const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"watch","arguments":{}}});print('ANSWER '+JSON.stringify(msg.result));await t.snap('11-watch');
+print((await page.locator('.ai-job').innerText()).slice(-445));print(await kit.venueBook(user).then(b=>[b.orders.length,b.positions.length]));await page.getByText('This run stopped.',{exact:false}).scrollIntoViewIfNeeded({timeout:4500});await t.snap('12-end');
