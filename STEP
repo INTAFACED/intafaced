@@ -1,5 +1,17 @@
 page.setDefaultTimeout(10000);
-await page.getByRole('dialog',{name:'Add a box'}).getByRole('button',{name:/^Order Buy, sell/}).click(); await page.waitForTimeout(2500);
-const fs=page.getByRole('form',{name:/^Order for /});
-print('forms', await fs.count(), await fs.evaluateAll(e=>e.map(x=>x.getAttribute('aria-label')+' '+JSON.stringify(x.getBoundingClientRect()))));
-print(await t.snap('two'));
+const fs=page.getByRole('form',{name:'Order for BTC-PERP'});
+const fill=async(f,side,price,size)=>{
+  await f.getByRole('button',{name:side}).click();
+  await f.getByRole('button',{name:'limit'}).click();
+  const c=f.getByRole('combobox',{name:'Size in'}); if(!(await c.innerText()).includes('USDC')){ await c.click(); await page.getByRole('option',{name:'USDC'}).click(); }
+  await page.waitForTimeout(800);
+  const a=f.getByRole('checkbox',{name:/^Auto-/}); if(await a.count() && await a.first().isChecked()) await a.first().uncheck();
+  await f.getByRole('checkbox',{name:'Post only'}).check();
+  await f.getByRole('textbox',{name:'Limit price'}).fill(price);
+  await f.getByRole('textbox',{name:'Size'}).fill(size);
+};
+await fill(fs.nth(1),'Buy / Long','59111','41.5');
+await fill(fs.nth(0),'Sell / Short','60007','57.5');
+await page.waitForTimeout(2000);
+for(const i of [0,1]) print('ticket',i+1, (await fs.nth(i).ariaSnapshot()).split('- table')[0]);
+print(await t.snap('both-typed'));
