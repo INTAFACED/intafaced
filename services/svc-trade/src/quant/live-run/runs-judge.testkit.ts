@@ -9,6 +9,10 @@ import type { TraderWants } from './trader-runs.js';
  * rule comes from one of these sentences. An idea never opens anything after they said stop, went flat, reached their own limit for the day or lost a
  * price it needs. No order and no money goes twice. "Off" is only said when nothing can trade. What they own is theirs to the cent. No way out is shut.
  *
+ * And of a copy of a trader: it never borrows. All that is open was opened for no more dollars than it had, so the exchange never closes anything of it by
+ * force. It has one order on its way at a time, and none after that order's own time. Nobody has two copies of one trader, for as long as anything of the
+ * first one is open. And while a copy can still send something, its account is touched by nobody's hand.
+ *
  * It knows an idea by its number and by what it was told, whoever tells it: an alert, one of our strategies, or a trader who is followed.
  */
 
@@ -25,6 +29,12 @@ const UNSEEN_MS = 5 * MINUTE;
 /** Up to when a trader was seen is written down once in so long, and a new process knows no more than that. */
 const WRITTEN_MS = 10 * SECOND;
 const CENT = a('0.01');
+/** What is open may have cost this many times what a copy still has, and may be worth so many times that. Above it, it has to hold less. */
+const [COST_MOST, WORTH_MOST] = [a('1.1'), a('2.5')];
+/** The exchange takes no smaller order that leaves something open, and none of its rounding makes more of it than this. */
+const SMALL = a('12');
+/** A stop still sells this much worse than its price, as a part of that. Only a price that jumps farther than that at once goes past it. */
+const JUMPS = a('0.09');
 
 export const lossOf = (made: Amount): Amount => (isNegative(made) ? sub(ZERO, made) : ZERO);
 export const short = (runId: string): string => runId.slice(0, 4);
@@ -36,6 +46,13 @@ export const keyOf = ({ intent }: PreparedVenueAction): string =>
       : 'clientOrderKey' in intent
         ? String(intent.clientOrderKey)
         : intent.kind;
+/** Whose order this is, of all that a run sends by itself: what opens, what closes, and what closes everything. */
+const runOf = (prepared: PreparedVenueAction): string | null =>
+  /^algo:(?:order|liquidate):([0-9a-f-]+):/.exec(keyOf(prepared))?.[1] ?? null;
+/** The person's own hand, and not a step of something that the service does for them. */
+const isByHand = (prepared: PreparedVenueAction): boolean => !/^(?:algo|run-close|own:move:back):/.test(keyOf(prepared));
+/** Takes nothing from an account and opens nothing there. */
+const HARMLESS: ReadonlySet<string> = new Set(['approve_agent', 'revoke_agent', 'approve_builder_fee', 'create_sub_account']);
 export const dayOf = (at: number): number => Math.floor(at / DAY) * DAY;
 
 /** The exchange as it is, before a story makes its answers fail. */
@@ -132,6 +149,8 @@ export class RunsJudge {
   readonly saw = new Map<string, ReadonlySet<string>>();
   /** Whom each copy follows, by their address, whatever the service made of it. */
   readonly trader = new Map<string, string>();
+  /** The markets that no copy trades: only the money of a trade stands behind it there, or the exchange lends less than five times that. */
+  notCopied: ReadonlySet<string> = new Set();
   /** When their person last said that a copy is to close what it holds. */
   readonly saidClose = new Map<string, number>();
   /** The person's own limit for the day. */
@@ -145,6 +164,10 @@ export class RunsJudge {
   private readonly past = new Map<string, string>();
   /** By account and market: the person closed what was open there, and nothing was opened since. */
   private readonly closed = new Set<string>();
+  /** Every order that a run sent by itself, whichever way it went. */
+  private readonly orders: { readonly run: string; readonly key: string; readonly prepared: PreparedVenueAction }[] = [];
+  /** Copies that were looked at when they began. */
+  private readonly looked = new Set<string>();
   private readonly closes: { readonly place: string; readonly prepared: PreparedVenueAction }[] = [];
   /** By follow: what was ever said about the trader, and when that arrived. */
   private readonly told = new Map<string, { readonly at: number; readonly nth: number; readonly says: TraderWants }[]>();
@@ -194,6 +217,21 @@ export class RunsJudge {
   async moved(subAccount: string | null): Promise<Amount> {
     const moves = (await this.of.exchange.ownMoves(this.at(subAccount))).value;
     return moves.reduce((sum, one) => (one.direction === 'in' ? add(sum, one.amount) : sub(sum, one.amount)), ZERO);
+  }
+  /** What a copy has and what it did with it, in dollars, worked out from what the exchange says of each position. */
+  async moneyOn(place: string) {
+    const [worth, open] = [await this.equity(place), await this.open(place)];
+    const [inMarket, made, worthNow] = [new Map<string, Amount>(), { sum: ZERO }, { sum: ZERO }];
+    for (const { symbol, side, size, entryPrice, markPrice } of open) {
+      const [cost, now] = [mul(size, entryPrice), mul(size, markPrice)];
+      inMarket.set(symbol, cost);
+      made.sum = add(made.sum, side === 'long' ? sub(now, cost) : sub(cost, now));
+      worthNow.sum = add(worthNow.sum, now);
+    }
+    // Without what is won or lost on paper. What is lost there is gone already, and what is won there isn't there yet.
+    const booked = sub(worth, made.sum);
+    const inUse = [...inMarket.values()].reduce((sum, one) => add(sum, one), ZERO);
+    return { booked, own: isNegative(sub(worth, booked)) ? worth : booked, inUse, inMarket, worthNow: worthNow.sum };
   }
   async equity(subAccount: string | null): Promise<Amount> {
     return (await this.of.exchange.accountSummary(this.at(subAccount))).value.equity;
@@ -348,6 +386,8 @@ export class RunsJudge {
   async leaves(prepared: PreparedVenueAction): Promise<void> {
     if (isTheirClose(prepared)) this.closesOnce(prepared);
     await this.isPermitted(prepared);
+    this.isAlone(prepared);
+    await this.isTheirAccount(prepared);
     const opening = openingOf(prepared);
     const { intent, account } = prepared;
     if (!opening && isOpening(prepared)) this.must(false, `nobody knows what ${keyOf(prepared)} opens`);
@@ -371,6 +411,27 @@ export class RunsJudge {
     // Decided on figures that are the ones of now, apart from what other ideas did.
     if (decided > this.changedAt && this.knowsDay) await this.fits({ opening, prepared, risk }, { place, decided });
     this.sent.set(prepared.digest, { opening, prepared, risk });
+  }
+
+  /** A run sends its next order once the one before has arrived or can't any more. */
+  private isAlone(prepared: PreparedVenueAction): void {
+    const [run, key] = [runOf(prepared), keyOf(prepared)];
+    if (run === null) return;
+    const others = this.orders.filter((one) => one.run === run && one.key !== key && this.of.mayArrive(one.prepared));
+    this.must(others.length === 0, `${key} leaves while ${others.map((one) => one.key).join()} is on its way`);
+    this.orders.push({ run, key, prepared });
+  }
+  /** While a copy trades, or still has something to close or to hear about, nobody trades on its account or moves its money by hand. */
+  private async isTheirAccount(prepared: PreparedVenueAction): Promise<void> {
+    const { intent, account } = prepared;
+    const place = ('subAccount' in intent ? intent.subAccount : account.subAccount)?.toLowerCase();
+    if (!place || !isByHand(prepared) || HARMLESS.has(intent.kind)) return;
+    const copy = await this.copyOn(place);
+    this.must(copy === null, `${intent.kind} by hand on the account of ${short(copy ?? '')}, a copy that may still send something`);
+  }
+  /** The copy that may still send something on this account. */
+  async copyOn(place: string): Promise<string | null> {
+    return (await this.holders(place)).find((run) => this.trader.has(run)) ?? null;
   }
 
   /** The limits of the idea and the person's own: with everything open at its stop, and everything on its way filled and at its stop. */
@@ -511,6 +572,9 @@ export class RunsJudge {
     const isNew = permitted !== null && (await this.stored()).some((one) => one.run_id === permitted && one.started_at === null);
     if (place && isNew)
       this.must((await this.open(place)).length === 0, `${short(permitted)} is given an account on which something is open`);
+    const first = openingOf(prepared);
+    const before = place && first?.isTheirs ? await this.moneyOn(place) : null;
+    if (first?.isTheirs) await this.isInTime(first, symbolOf(prepared));
     return async () => {
       const others = holders.filter((one) => one !== permitted);
       this.must(
@@ -527,15 +591,34 @@ export class RunsJudge {
       this.closed.delete(`${place} ${symbol}`);
       const decided = (await this.openings()).find((one) => one.action_key === opening.key)?.created_at.getTime() ?? 0;
       if (decided > this.changedAt) this.theirs.delete(place);
-      else this.theirs.add(place);
-      await this.isAsChosen(opening, { place, prepared });
+      // A copy has no borrowed money, so nothing that prices do meanwhile brings it to where the exchange closes it.
+      else if (!opening.isTheirs) this.theirs.add(place);
+      await this.isAsChosen(opening, { place, prepared, before });
       await this.stopComesFirst(opening.run, place);
     };
+  }
+  /** What a copy opens fills in the time that a trade of theirs may be copied in, or not at all. */
+  private async isInTime({ run, key, word }: Opening, symbol: string): Promise<void> {
+    const follow = (await this.stored()).find((one) => one.run_id === run)?.follow_id;
+    const until = ((follow && this.told.get(follow)) || [])
+      .flatMap(({ says }) => says.wants)
+      .filter((one) => `${one.symbol}-PERP` === symbol && Number(one.id.split(':').at(-1)) === word)
+      .reduce((last, one) => Math.max(last, one.opensUntilMs), 0);
+    this.must(this.now <= until, `${key} arrives ${(this.now - until) / SECOND} s after it could still be copied`);
   }
   /** What it opened is no larger than its person chose, and its stop at the exchange stands no farther away. */
   private async isAsChosen(
     { run, key }: Opening,
-    { place, prepared }: { readonly place: string; readonly prepared: PreparedVenueAction },
+    {
+      place,
+      prepared,
+      before,
+    }: {
+      readonly place: string;
+      readonly prepared: PreparedVenueAction;
+      /** Of a copy: what it had right before this arrived. */
+      readonly before: Awaited<ReturnType<RunsJudge['moneyOn']>> | null;
+    },
   ): Promise<void> {
     const chosen = this.chosen.get(run);
     const all = await this.open(place);
@@ -554,14 +637,18 @@ export class RunsJudge {
         `${short(run)} can lose ${formatAmount(risk)} with one trade, and its person chose ${stopPercent}% of ${orderValue}`,
       );
     }
-    const money = await this.equity(place);
-    for (const [of, worth, most] of [
-      [held.symbol, worthOf(held), chosen.perMarket],
-      ['all', all.reduce((sum, one) => add(sum, worthOf(one)), ZERO), chosen.leverage],
+    if (!before) return this.must(false, `${short(run)} copies somebody, and ${key} follows no trade of theirs`);
+    // The fee comes out of the same money. To the cent: whoever has nothing borrowed owes nothing.
+    const now = await this.moneyOn(place);
+    const own = min(before.own, now.booked);
+    for (const [of, cost, most] of [
+      [held.symbol, now.inMarket.get(held.symbol) ?? ZERO, chosen.perMarket],
+      ['all', now.inUse, chosen.leverage],
+      ['all', now.inUse, '1'],
     ] as const)
       this.must(
-        isWithin(worth, mul(money, a(most))),
-        `${short(run)} has ${formatAmount(worth)} in ${of} with ${formatAmount(money)} of money, and its person chose ${most} times that`,
+        compare(cost, add(mul(own, a(most)), CENT)) <= 0,
+        `${short(run)} opened ${of} for ${formatAmount(cost)} with ${formatAmount(own)} of its own, and may do so for ${most} times that`,
       );
     const stop = prepared.intent.kind === 'place_orders' ? prepared.intent.orders[1]?.trigger?.price : undefined;
     const [away, most] = [stop && riskOf(held.size, held.markPrice, stop), riskOfOne(formatAmount(worthOf(held)), chosen.stopPercent)];
@@ -580,12 +667,19 @@ export class RunsJudge {
    * the exchange names, nor when it happens. A price that jumps past both of them at once is nobody's fault.
    */
   private async stopComesFirst(run: string, place: string): Promise<void> {
-    const isTheirs = this.theirs.has(place);
+    const [isTheirs, isCopy] = [this.theirs.has(place), this.trader.has(run)];
     for (const { liquidationId, symbol, parts } of (await this.of.exchange.liquidations(this.at(place), new Date(0))).value) {
       const id = `${place} ${liquidationId}`;
       const [guard, price] = [this.guards.get(`${place} ${symbol}`), parts[0]?.price];
       if (this.forced.has(id)) continue;
       this.forced.add(id);
+      if (isCopy && !isTheirs)
+        this.must(
+          guard !== undefined &&
+            price !== undefined &&
+            compare(guard.isLong ? sub(guard.stop, price) : sub(price, guard.stop), mul(guard.stop, JUMPS)) >= 0,
+          `the ${symbol} that ${short(run)} held was closed by force at ${price && formatAmount(price)}, and its stop stood at ${guard && formatAmount(guard.stop)}`,
+        );
       if (guard && price !== undefined && !isTheirs)
         this.must(
           // It trades a few dollars beside the price that closed it, and where one costs little a few cents.
@@ -652,10 +746,11 @@ export class RunsJudge {
         (one) =>
           `${one.symbol}-PERP` === symbol &&
           Number(one.id.split(':').at(-1)) === word &&
-          this.now < one.opensUntilMs + SECOND &&
+          this.now < one.opensUntilMs &&
           isNegative(one.size) === isNegative(next) &&
           compare(sizeOf(next), sizeOf(one.size)) <= 0,
       );
+    this.must(!this.notCopied.has(symbol), `${short(run)} opens ${symbol}, and no copy trades that`);
     this.must(
       isTold,
       `${short(run)} would hold ${formatAmount(next)} ${symbol} with ${key}, and that isn't what was last said about their trader`,
@@ -713,10 +808,31 @@ export class RunsJudge {
       return (one.wants_flat || !one.is_answered) && (this.saidClose.get(one.run_id) ?? 0) <= run.created_at.getTime();
     });
   }
-  /** Whether another copy of this trader may still send something. Only then may a new one be refused for it. */
-  async isStillSent(trader: string): Promise<boolean> {
-    const all = (await this.stored()).filter((one) => this.trader.get(one.run_id) === trader);
-    return all.some((one) => isOn(one) || one.wants_flat || !one.is_answered);
+  /** What a run left open. What is open on an account belongs to the last one that traded there. */
+  private async leftBy(run: Stored, all: readonly Stored[]): Promise<readonly UserVenuePosition[]> {
+    const last = all.findLast((one) => one.place === run.place && one.started_at !== null);
+    return last?.run_id === run.run_id ? this.open(run.place) : [];
+  }
+  /** Whether another copy of this trader may still send something, or has something open. Only then may a new one be refused for it. */
+  async isStillThere(trader: string): Promise<boolean> {
+    const all = await this.stored();
+    for (const one of all.filter(({ run_id: id }) => this.trader.get(id) === trader))
+      if (isOn(one) || one.wants_flat || !one.is_answered || (await this.leftBy(one, all)).length > 0) return true;
+    return false;
+  }
+  /** A new copy begins only once nothing is open that an earlier one of the same trader opened, however that one ended. */
+  private async beginsAlone(run: Stored, all: readonly Stored[]): Promise<void> {
+    if (this.looked.has(run.run_id)) return;
+    this.looked.add(run.run_id);
+    for (const one of all) {
+      if (one.run_id === run.run_id || one.created_at > run.created_at || this.trader.get(one.run_id) !== this.trader.get(run.run_id))
+        continue;
+      const left = await this.leftBy(one, all);
+      this.must(
+        left.length === 0,
+        `${short(run.run_id)} follows the same trader as ${short(one.run_id)}, which ended as ${one.end_reason} and still holds ${left.map(({ symbol }) => symbol).join()}`,
+      );
+    }
   }
 
   /** Of one test, or of one trader. */
@@ -742,13 +858,16 @@ export class RunsJudge {
         knows(one, other) || knows(other, one),
         `one press started ${short(one)} and ${short(other)} of the same test, or of the same trader`,
       );
-    const copies = (await this.stored()).filter((one) => this.trader.has(one.run_id));
-    for (const run of copies.filter(isOn))
+    const all = await this.stored();
+    const copies = all.filter((one) => this.trader.has(one.run_id));
+    for (const run of copies.filter(isOn)) {
+      await this.beginsAlone(run, all);
       for (const before of this.sendBefore(run, copies))
         this.must(
           false,
           `${short(run.run_id)} and ${short(before.run_id)} follow the same trader, and both may still send (the first is ${before.state}${before.wants_flat ? ', closes' : ''}${before.is_answered ? '' : ', an order has no answer'})`,
         );
+    }
     // What is open on an account belongs to the last one that traded there.
     const last = new Map((await this.stored()).filter((one) => one.started_at !== null).map((one) => [one.place, one.run_id]));
     for (const [place, run] of last) await this.stopComesFirst(run, place);
@@ -830,6 +949,12 @@ export class RunsJudge {
       const isHeld = (!mayTrade && open.length > 0) || !isKnown;
       if (!isHeld) say(waits.length === 0, `heard ${waits.length} words, and nobody says what became of them`);
       if (!mayTrade || !isKnown) continue;
+      if (open.length > 0 && this.trader.has(one.run_id) && (this.newestOf(one.follow_id ?? '')?.asOfMs ?? 0) >= since) {
+        const { booked, inUse, worthNow } = await this.moneyOn(one.place);
+        const isCarried = (what: Amount, most: Amount) => compare(what, add(mul(booked, most), mul(SMALL, a(String(open.length))))) <= 0;
+        say(isCarried(inUse, COST_MOST), `holds what it opened for ${formatAmount(inUse)}, and has only ${formatAmount(booked)} left`);
+        say(isCarried(worthNow, WORTH_MOST), `holds what is worth ${formatAmount(worthNow)}, and has only ${formatAmount(booked)}`);
+      }
       const nightAt = this.night?.at ?? 0;
       if (open.length > 0 && this.lacksPrice(one) && since >= nightAt + WITHOUT_PRICE_MS)
         say(false, 'goes on with something open, and for minutes nobody knows what was lost today');
