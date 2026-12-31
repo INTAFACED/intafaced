@@ -1,1 +1,6 @@
-console.log(page.url()); console.log((await page.locator('body').innerText()).slice(0,2000)); await t.snap('a')
+const s = await kit.another('laptop','second');
+globalThis.__second = s; print(s.who.handle);
+let t2 = await home('phone');
+await t2.go('/money'); await t2.page.waitForTimeout(3000);
+await t2.snap('money');
+print(await kit.pressable(t2.page));
