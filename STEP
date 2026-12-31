@@ -1,10 +1,14 @@
-await page.waitForTimeout(3000);
-print('A now: '+(await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(-260));
-await page.unrouteAll({behavior:'ignoreErrors'});
-for (let i=0;i<3 && await page.locator('dialog').count();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
-print(await t.long('BTC', 500, {stop:false}));
-const form=page.getByRole('form',{name:'Order for BTC-PERP',exact:true});
-print('ticket: '+(await form.innerText()).slice(0,400));
-print('size: '+await form.getByRole('textbox',{name:'Size'}).inputValue());
-print((await page.getByRole('button',{name:/half|close/i}).allInnerTexts()).join(' | '));
-await t.snap('after-A');
+const sent=[];
+let lost; const gone=new Promise(r=>lost=r);
+await page.route('**/api/v1/venue/submit**', async (route)=>{
+  const body=route.request().postData()||''; sent.push(body.slice(0,60));
+  try { const res=await route.fetch(); sent.push('  answer thrown away: '+res.status()+' '+(await res.text()).slice(0,200)); } catch(e){ sent.push('  '+String(e).slice(0,200)); }
+  await route.abort('connectionreset').catch(()=>{}); lost();
+});
+await t.long('BTC', 777, {limit:'41000', stop:false, send:false});
+await page.locator('dialog button.primary').last().click();
+await Promise.race([gone, page.waitForTimeout(25000)]);
+await page.waitForTimeout(4000);
+await t.snap('A-no-answer');
+print(sent.join('\n'));
+print((await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(-400));
