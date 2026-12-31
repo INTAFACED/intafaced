@@ -27,10 +27,10 @@
     & .lab-side {
       contain: size;
     }
-    & .lab-hero > .lab-chart {
-      min-height: 250px;
-    }
   }
+}
+.glass main.lab.answered .lab-hero > .lab-chart {
+  min-height: 250px;
 }
 /* Without an answer there is nothing to put beside it: no empty boxes with the names of what is missing. */
 @media (min-width: 1201px) {
@@ -183,7 +183,7 @@
   .glass main.lab.answered {
     overflow: hidden auto;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: 620px 262px max-content max-content;
+    grid-template-rows: minmax(620px, max-content) 262px max-content max-content;
     grid-template-areas: 'hero hero' 'again every' 'side side' 'other other';
     & .lab-side > * {
       flex: none;
