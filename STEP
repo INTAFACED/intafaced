@@ -1,3 +1,66 @@
-const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await live({ t, kit, print, ...{"goes":"well","bad":"all"} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+const { execFile } = await import('node:child_process');
+const { promisify } = await import('node:util');
+const os = await import('node:os');
+const BASE = 'a3e2b41e1e72068c028cfe63c25b3c2d4bba2fd4', FILE = 'apps/customer/src/next/ui/glass/parts.tsx';
+const sh = async (cmd) => (await promisify(execFile)('bash', ['-c', cmd], { maxBuffer: 1 << 28 }).catch((e) => { throw Error(`${cmd}\n${e.stdout?.slice(-1500)}\n${e.stderr?.slice(-1500)}`); })).stdout;
+print(os.cpus().length + ' cores', os.cpus()[0].model, (await sh('git rev-parse HEAD')).trim());
+await sh(`git fetch -q --depth 1 origin ${BASE} && git diff --name-only ${BASE} HEAD`).then((s) => print('differs from base in:', s.trim().replaceAll('\n', ', ')));
+await sh(`cd apps/customer && LOCAL_STACK_FAST_FRONT=1 node_modules/.bin/vite build --outDir /tmp/change --emptyOutDir > /tmp/b1.log 2>&1`);
+await sh(`git show ${BASE}:${FILE} > ${FILE} && cd apps/customer && LOCAL_STACK_FAST_FRONT=1 node_modules/.bin/vite build --outDir /tmp/base --emptyOutDir > /tmp/b2.log 2>&1; cd ../.. && git checkout -q -- ${FILE}`);
+print('built both', await sh('ls /tmp/base/index.html /tmp/change/index.html'));
+const { chromium } = await import('@playwright/test').catch(() => import(process.cwd() + '/apps/customer/node_modules/@playwright/test/index.js'));
+const { openBrowser, readRecording, replay, livePrices, believes } = await import(process.cwd() + '/apps/customer/speed/replay.mjs');
+const { SCREENS } = await import(process.cwd() + '/apps/customer/speed/screens.mjs');
+const recording = readRecording();
+const open = async (browser, dist, size, more = () => {}) => {
+  const server = await replay({ dist: `/tmp/${dist}`, recording, now: Date.now, wait: 40 });
+  const ctx = await browser.newContext({ ...size, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState: { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] } });
+  const pg = await ctx.newPage(); pg.setDefaultTimeout(12000);
+  await livePrices(pg, recording, Date.now).ready;
+  await more(pg, ctx);
+  return { server, ctx, pg, end: async () => { await ctx.close(); await server.close(); } };
+};
+const stands = (pg, kind, name) => pg.waitForFunction((all) => all.every((one) => new RegExp(one).test(document.body?.innerText ?? '')), SCREENS[kind].find((s) => s.name === name).stands.map((r) => r.source), { timeout: 30000 });
+
+const fs = await import('node:fs');
+// Where this file's code (Fits, Lens and what measures for them) lies in each build.
+const region = {};
+for (const dist of ['base', 'change']) for (const f of fs.readdirSync(`/tmp/${dist}/assets`).filter((f) => f.endsWith('.js'))) {
+  const lines = fs.readFileSync(`/tmp/${dist}/assets/${f}`, 'utf8').split('\n');
+  const at = (re) => lines.findIndex((l) => re.test(l));
+  const from = Math.min(...[at(/function watchFits\b/), at(/function measured\b/), at(/function Fits\b/)].filter((n) => n >= 0)), to = at(/function alike\b/);
+  if (at(/function Fits\b/) >= 0) { region[dist] = { f, from: from - 6, to }; print(dist, f, from, to, 'of', lines.length); }
+}
+const steps = [['Home opens', null], ['Markets', 'Markets'], ['Money', 'Money'], ['Activity', 'Activity'], ['Home again', 'Home'], ['Desk', 'desk']];
+const got = { base: steps.map(() => []), change: steps.map(() => []) };
+const visit = async (dist, size) => {
+  const browser = await openBrowser(chromium, { args: believes() });
+  const one = await open(browser, dist, size, async (p) => p.addInitScript(() => { window.__commits = 0; window.__REACT_DEVTOOLS_GLOBAL_HOOK__ = { renderers: new Map(), supportsFiber: true, checkDCE() {}, inject: () => 1, onScheduleFiberRoot() {}, onCommitFiberUnmount() {}, onPostCommitFiberRoot() {}, onCommitFiberRoot() { window.__commits++; } }; }));
+  try {
+    const { pg, ctx } = one, cdp = await ctx.newCDPSession(pg);
+    await cdp.send('Performance.enable');
+    for (const [i, [, press]] of steps.entries()) {
+      const events = [], on = ({ value }) => events.push(...value.filter((e) => e.name === 'Layout'));
+      cdp.on('Tracing.dataCollected', on);
+      await cdp.send('Tracing.start', { transferMode: 'ReportEvents', categories: 'devtools.timeline,disabled-by-default-devtools.timeline.stack' });
+      const m = async () => Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+      const before = i ? await m() : null, c0 = i ? await pg.evaluate(() => window.__commits) : 0;
+      if (!press) { await pg.goto('/home'); await stands(pg, 'laptop', 'home'); }
+      else if (press === 'desk') await pg.getByRole('button', { name: 'Open the desk' }).first().click();
+      else await pg.getByRole('tab', { name: press, exact: true }).first().click();
+      await pg.waitForTimeout(i ? 1500 : 2500);
+      const after = await m(), c1 = await pg.evaluate(() => window.__commits);
+      const over = new Promise((done) => cdp.once('Tracing.tracingComplete', done)); await cdp.send('Tracing.end'); await over; cdp.off('Tracing.dataCollected', on);
+      const r = region[dist];
+      const stack = (e) => e.args?.beginData?.stackTrace ?? [];
+      const forced = events.filter((e) => stack(e).length);
+      const ours = forced.filter((e) => { const t = stack(e).find((s) => s.url?.includes('/assets/')); return t && t.url.endsWith(r.f) && t.lineNumber >= r.from && t.lineNumber <= r.to; });
+      const ms = (all) => all.reduce((n, e) => n + (e.dur ?? 0), 0) / 1000;
+      got[dist][i].push({ layouts: after.LayoutCount - (before?.LayoutCount ?? 0), forced: forced.length, ours: ours.length, oursMs: +ms(ours).toFixed(2), allMs: +ms(events).toFixed(1), commits: c1 - c0 });
+    }
+  } finally { await one.end(); await browser.close(); }
+};
+const laptop = { viewport: { width: 1440, height: 900 } };
+for (const dist of ['base', 'change', 'change', 'base', 'base', 'change', 'change', 'base', 'base', 'change', 'change', 'base']) await visit(dist, laptop).catch((e) => print(dist, 'visit failed', String(e.message).slice(0, 300)));
+for (const [i, [name]] of steps.entries()) for (const k of ['layouts', 'forced', 'ours', 'oursMs', 'allMs', 'commits'])
+  print(name.padEnd(11), k.padEnd(8), ['base', 'change'].map((d) => `${d} ${got[d][i].map((x) => x[k]).join(' ')}`).join('   |   '));
