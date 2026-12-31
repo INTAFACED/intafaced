@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/Buy 0\.002/}).last().click(); await page.waitForTimeout(3000);
-let b = await page.locator('body').innerText(); print(b.slice(b.indexOf('Waits for its price')-200, b.indexOf('Waits for its price')+700));
-print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')).filter(x=>/cancel|take it back|remove|hold to/i.test(x))));
-await t.snap('order-cancel');
+await page.getByRole('button',{name:'Cancel this order'}).click(); await page.waitForTimeout(5000);
+let b = await page.locator('body').innerText(); print(b.slice(-700));
+await t.snap('order-cancelled');
+await t.go('/money'); await page.waitForTimeout(3000);
+b = await page.locator('body').innerText(); print(b.slice(0,700));
