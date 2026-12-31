@@ -337,6 +337,9 @@ export class Tab {
       sends: { read: () => person.has.read() === 'sends', watch: person.has.watch },
       // One they brought. It asks a node of its own, so the engine has to find out that both are on one network.
       made: () => false,
+      // Told as one that an account may go with already: these stories are about what becomes of the money then, with a stop right behind whatever hangs.
+      brought: box(false),
+      paysAhead: () => false,
       on: box(world.net.deps.chainId),
       node: () => (method: string, params: unknown[]) => this.node(method, params),
       sign: this.sign,
