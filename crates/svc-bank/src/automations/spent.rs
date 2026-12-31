@@ -11,6 +11,7 @@ use crate::spaces::space::{pg, with};
 const MOST: i64 = 500;
 
 /// `cents`: what it is about. `gone`: how much of it is not in Spending now, because it left, or is held or set aside for it.
+/// What came in and is asked for back stays in Spending for as long as nothing was taken (`review` in `bank/incoming.rs`).
 /// A purchase that was only ever refused moved nothing, and neither did a bill whose day hasn't come: they aren't here.
 const SQL: &str = "
 SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, cents::text, gone::text, stage, reference FROM (
@@ -37,9 +38,9 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
     (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
   FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON o.id=b.id
   WHERE b.user_id=$1 AND coalesce(o.stage,b.stage)<>'waiting' AND (coalesce(o.stage,b.stage) NOT IN ('cancelled','stopped') OR EXISTS (
-    SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space='bill:'||b.id))
+    SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
-  SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage='credited' THEN -a.cents ELSE 0 END,
+  SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END,
     CASE a.stage WHEN 'credited' THEN 'paid' WHEN 'recalled' THEN 'returned' ELSE 'review' END, NULL
   FROM bank.arrivals a WHERE a.user_id=$1
 ) all_of_it ORDER BY at DESC, id LIMIT $2";

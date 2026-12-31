@@ -139,6 +139,13 @@ export function outcomeOf(m: Move): Outcome {
       return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
     case 'came back':
     case 'stopped':
+      if (m.returned)
+        return {
+          lead: m.kind === 'receive' ? 'Taken back' : `${big(to)} gave it back`,
+          figure: left,
+          under: m.now.words.replace(/\.$/, ''),
+          line: m.kind === 'receive' ? `${left} was taken back` : `${left} back from ${to}`,
+        };
       return {
         lead: m.now.where === 'not known' ? 'It didn’t go through' : `Still in ${liesIn(m) ?? from}`,
         // all of it lies there, also what the fee would have been

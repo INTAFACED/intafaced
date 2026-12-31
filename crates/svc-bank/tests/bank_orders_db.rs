@@ -194,7 +194,13 @@ fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
             "returned"
         );
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+        assert_eq!(listed(), [line.as_str(), "bank", "1252", "0", "returned"]);
     }
+    // One that the bank stops never leaves the list either.
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET stage='stopped'", &[])
+        .unwrap();
+    assert_eq!(listed(), [line.as_str(), "bank", "1252", "0", "released"]);
     let plan = uuid();
     let rent = submit(&plan, now + 86400000, "1252", "monthly", "3").ok();
     assert_eq!(text(&rent, "stage"), "reserved");

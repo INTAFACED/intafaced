@@ -33,8 +33,8 @@ export interface Visit {
   market?: MarketId;
   /** A part of that room: "withdraw" in Money, "security" in the account. In `more` the later room and its part, as they stand in the address: "card/limits". */
   part?: string;
-  /** Open a list on arrival. Only this query crosses rooms, never a saved name or an action. */
-  deskSearch?: 'my scans';
+  /** Search is open on arrival with these words in it, as somebody typed them, and waits there. They stand in no address, and never are a saved name. */
+  deskSearch?: string;
 }
 
 export interface ProductProps {

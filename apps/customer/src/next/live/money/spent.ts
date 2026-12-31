@@ -15,6 +15,8 @@ const written = (cents: string): string => {
 const inUnits = (cents: string): Scaled => dec(written(cents)) ?? ZERO;
 type Stage = SpendingRow['stage'];
 const ON_ITS_WAY: ReadonlySet<Stage> = new Set(['held', 'set_aside', 'on_way', 'review']);
+/** The bank that sent it asks for it back, and it is still in Spending. */
+const isAskedBack = (row: SpendingRow): boolean => row.kind === 'arrival' && row.stage === 'review' && row.gone !== '0';
 
 interface Told {
   readonly row: SpendingRow;
@@ -38,7 +40,7 @@ const toldOf = perObject((row: SpendingRow): Told => {
 
 function wordsOf({ row, who, sum }: Told): string {
   if (row.kind === 'arrival')
-    return row.stage === 'paid'
+    return row.stage === 'paid' || isAskedBack(row)
       ? 'Received by bank'
       : row.stage === 'returned'
         ? `${sum} by bank was taken back`
@@ -54,6 +56,7 @@ function wordsOf({ row, who, sum }: Told): string {
 }
 const HOW = { card: 'By card', bill: 'A bill, from Spending', bank: 'By bank transfer', arrival: 'Into Spending' } as const;
 function moreOf({ row, back }: Told): string {
+  if (isAskedBack(row)) return 'Into Spending, and the bank it came from asks for it back';
   const also: Partial<Record<Stage, string>> = {
     held: 'held until the shop takes it',
     set_aside: 'it goes on its day',
@@ -75,7 +78,12 @@ export const spentOf = perObject((row: SpendingRow): Moved => {
     at: Number(row.atMs),
     kind: isIn ? 'in' : 'out',
     what: isIn ? 'deposit' : 'withdrawal',
-    state: ON_ITS_WAY.has(row.stage) ? 'on its way' : row.stage === 'released' || (isIn && row.stage === 'returned') ? 'failed' : 'done',
+    state:
+      ON_ITS_WAY.has(row.stage) && !isAskedBack(row)
+        ? 'on its way'
+        : row.stage === 'released' || (isIn && row.stage === 'returned')
+          ? 'failed'
+          : 'done',
     words: wordsOf(told),
     more: moreOf(told),
     market: null,
@@ -113,7 +121,9 @@ export function spentMove(one: Moved, row: SpendingRow): Move {
       ? ['came back', 'outside', 'The bank it came from took it back', [began, done('Taken back')]]
       : ['came back', 'spending', 'All of it is back in Spending', [began, done('Paid'), done('Came back')]],
     released: ['came back', 'spending', 'It never left Spending', [began, done('Free again')]],
-    review: ['asking', 'not known', 'The bank is looking into it', [began, next('The bank answers')]],
+    review: isAskedBack(row)
+      ? ['arrived', 'spending', 'In Spending. The bank it came from asks for it back', [began, done('Reached Spending', one.at)]]
+      : ['asking', 'not known', 'The bank is looking into it', [began, next('The bank answers')]],
   };
   const [state, where, words, steps] = by[row.stage];
   const amount = str(inUnits(row.stage === 'partly_returned' ? row.gone : row.cents));
@@ -131,6 +141,7 @@ export function spentMove(one: Moved, row: SpendingRow): Move {
     endedAt: state === 'moving' || state === 'asking' ? null : one.at,
     state,
     late: false,
+    ...(row.stage === 'returned' ? { returned: true as const } : {}),
     now: { where, words: `${words}.` },
     steps,
     expected: null,

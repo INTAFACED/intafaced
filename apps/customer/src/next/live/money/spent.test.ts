@@ -65,6 +65,22 @@ describe('what was paid from Spending', () => {
     ],
     [{ kind: 'arrival', name: null, cents: '10000', gone: '-10000' }, 'done', 'Received by bank', 'Into Spending', '100', 'arrived'],
     [
+      { kind: 'arrival', name: null, cents: '700', gone: '-700', stage: 'review' },
+      'done',
+      'Received by bank',
+      'Into Spending, and the bank it came from asks for it back',
+      '7',
+      'arrived',
+    ],
+    [
+      { kind: 'arrival', name: null, cents: '800', gone: '0', stage: 'review' },
+      'on its way',
+      'A payment by bank is being checked',
+      'Into Spending, the bank is looking into it',
+      null,
+      'asking',
+    ],
+    [
       { kind: 'arrival', name: null, cents: '500', gone: '0', stage: 'returned' },
       'failed',
       '$5.00 by bank was taken back',
@@ -98,6 +114,28 @@ describe('what was paid from Spending', () => {
       under: 'You paid $4.50, no fee',
     });
     expect(outcomeOf(line({ stage: 'held' }).move).lead).toBe('Corner Café should receive');
+  });
+  // Catches: a shop that was paid and gave the money back, told as one that never got it, and a payment nobody took told as given back.
+  it('tells a refund apart from money that never left', () => {
+    const page = (more: Partial<SpendingRow>) => {
+      const { lead, under, line: said } = outcomeOf(line(more).move);
+      return [lead, under, said];
+    };
+    expect(page({ stage: 'returned', gone: '0' })).toEqual([
+      'Corner Café gave it back',
+      'All of it is back in Spending',
+      '$4.50 back from Corner Café',
+    ]);
+    expect(page({ stage: 'released', gone: '0' })).toEqual([
+      'Still in Spending',
+      'Corner Café received nothing',
+      'Not sent: $4.50 to Corner Café',
+    ]);
+    expect(page({ kind: 'arrival', name: null, stage: 'returned', gone: '0' })).toEqual([
+      'Taken back',
+      'The bank it came from took it back',
+      '$4.50 was taken back',
+    ]);
   });
   it('stands beside everything else, the open ones first', () => {
     const all = movesOf(movedOf(lists([row({ id: 'a', stage: 'paid', atMs: String(AT + 5) }), row({ id: 'b', stage: 'held' })])), AT + 10);

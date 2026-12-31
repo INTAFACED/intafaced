@@ -274,6 +274,8 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
+  returned?: true;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */

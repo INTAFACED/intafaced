@@ -347,7 +347,7 @@ fn a_card_and_a_bill_are_reached_from_the_owners_own_account_alone() {
         .iter()
         .filter(|c| {
             c.slice == Slice::Cards
-                || ["cards.", "bankPay.", "payYourself."]
+                || ["cards.", "bankPay.", "payYourself.", "spending."]
                     .iter()
                     .any(|p| c.path.starts_with(p))
         })

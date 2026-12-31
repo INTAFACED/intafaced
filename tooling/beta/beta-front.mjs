@@ -58,6 +58,10 @@
  * address in them blanked) and the room it happened in. beta-testers.mjs reads that file and beta-reports.mjs files
  * what has to be repaired, in the private repository.
  *
+ * What people ask the app's search and it can't answer leaves one more file, asked.log, by ASKED_PATH: the words alone, no
+ * amount, address or name in them (the page takes those out, and so does this front), and not whose they were.
+ * beta-asked.mjs prints them as a list.
+ *
  * The tour (#14350): a viewer who only wants to click through the beta turns it on for their own browser with
  * TOUR_ON_PATH (a first-party cookie, TOUR_COOKIE) and off with TOUR_OFF_PATH. With it on, the app's page also gets
  * TOUR_SCRIPT_PATH, which types into empty, visible fields what a tester would: one of the viewer's own TEST addresses,
@@ -428,6 +432,7 @@ const STATE_PATH = '/__beta/state';
 export const OWN_CODE_PATH = '/__beta/code';
 const WATCH_PATH = '/__beta/watch.js';
 export const BEACON_PATH = '/__beta/error';
+export const ASKED_PATH = '/__beta/asked';
 const ANSWER_PATH = '/__beta/answer';
 const ANSWERS_FILE = path.join(LIVE_DIR, 'answers.json');
 export const MOVE_ANSWERS = Object.freeze(['yes', 'not-yet', 'no']);
@@ -463,6 +468,29 @@ const blanked = (text) =>
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, WORDS_MAX);
+
+const ASKED_MAX = 120;
+/** One request the search couldn't answer. The page already took out who, where to and how much; what still looks like it goes here. Null: nothing is left. */
+export function askedEvent(text) {
+  let words;
+  try {
+    words = JSON.parse(text)?.words;
+  } catch {
+    return null;
+  }
+  if (typeof words !== 'string' || words.length > 4 * ASKED_MAX) return null;
+  const said = words
+    .toLowerCase()
+    .replace(/https?:\S+|\S*@\S*|\b0x[0-9a-f]+/g, '(address)')
+    .replace(/[\p{L}\p{N}]{18,}/gu, '(address)')
+    .replace(/[$€£¥]?\d[\d.,:/-]*/g, '#')
+    .replace(/[^\p{L}#()%'’?+ -]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Twelve words can be the ones that open a wallet, and no request is that long.
+  if (said.split(' ').length > 11 || !/\p{L}{2}/u.test(said.replace(/\((?:name|address)\)/g, ''))) return null;
+  return { words: said.slice(0, ASKED_MAX) };
+}
 
 const roomOf = (where) =>
   `/${
@@ -697,6 +725,7 @@ export const WATCH_SCRIPT =
   `(()=>{if(typeof addEventListener!=='function')return;let sent=0;const report=(kind,message)=>{if(sent>=5)return;sent++;try{navigator.sendBeacon('${BEACON_PATH}',JSON.stringify({kind,message:String(message).slice(0,${WORDS_MAX}),where:location.pathname}))}catch{}};` +
   `addEventListener('error',(e)=>{const f=String(e.filename||'');if(f&&!f.startsWith(location.origin+'/'))return;if(/^ResizeObserver loop /.test(String(e.message)))return;report('error',e.message+(f?' ('+f.split('/').pop()+':'+e.lineno+':'+e.colno+')':''))});` +
   `addEventListener('unhandledrejection',(e)=>{const r=e.reason;report('rejection',r&&r.message!==undefined?(r.name||'Error')+': '+r.message:String(r))})})();\n` +
+  `(()=>{if(typeof addEventListener!=='function')return;let sent=0;addEventListener('intafaced:unanswered',(e)=>{if(sent>=40)return;sent++;try{navigator.sendBeacon('${ASKED_PATH}',JSON.stringify({words:String(e.detail).slice(0,${ASKED_MAX})}))}catch{}})})();\n` +
   `(()=>{if(typeof document==='undefined'||typeof addEventListener!=='function')return;const K='intafaced-own-address';let typed='';let used=[];try{typed=sessionStorage.getItem(K)||'';used=JSON.parse(sessionStorage.getItem(K+'-used')||'[]')}catch{}let asking=false;` +
   `addEventListener('input',(e)=>{const t=e.target;if(t&&(t.name==='identifier'||t.name==='codeIdentifier')){typed=String(t.value||'').trim();try{sessionStorage.setItem(K,typed)}catch{}}},true);` +
   `const tick=()=>{if(asking)return;const el=[...document.querySelectorAll('input[name="code"],input[name="loginCode"],input[name="deviceCode"],input[autocomplete="one-time-code"]')].find((x)=>!x.disabled&&!x.readOnly&&x.value===''&&x.getClientRects().length>0);if(!el)return;` +
@@ -1100,6 +1129,7 @@ export function frontApp({
    * Who opened a page, by viewer, once in ten minutes. Somebody who looks around signed out, at the film or a try link, leaves no other
    * trace. It has a file of its own: the other one is what the beta reports as trouble.
    */
+  const recordAsked = eventLogger(path.join(path.dirname(eventsFile), 'asked.log'));
   const recordVisit = eventLogger(path.join(path.dirname(eventsFile), 'front-visits.log'));
   const lastPage = new Map();
   const notePage = (who) => {
@@ -1271,7 +1301,7 @@ export function frontApp({
     const { tried, files } = triesOf(dir, req.headers, wanted);
     if (wanted && !tried) return send(res, 404, 'text/html; charset=utf-8', TRY_ENDED);
     if (asked && tried && tried.name !== files?.name) res.setHeader('set-cookie', tryCookie(tried.name));
-    if (tried && req.method === 'POST' && [BEACON_PATH, '/__csp-report'].includes(pathname)) {
+    if (tried && req.method === 'POST' && [BEACON_PATH, ASKED_PATH, '/__csp-report'].includes(pathname)) {
       req.resume();
       res.writeHead(204, { 'cache-control': 'no-store' });
       return res.end();
@@ -1345,7 +1375,7 @@ export function frontApp({
       up.on('error', () => (res.headersSent ? res.destroy() : refuse(res, 502, 'mailbox unreachable')));
       return void up.end();
     }
-    if (pathname === BEACON_PATH && req.method === 'POST') {
+    if ((pathname === BEACON_PATH || pathname === ASKED_PATH) && req.method === 'POST') {
       if (!who) return refuse(res, 403, 'no viewer');
       const minute = Math.floor(Date.now() / 60_000);
       const count = beacons.get(who)?.minute === minute ? beacons.get(who).count + 1 : 1;
@@ -1359,9 +1389,10 @@ export function frontApp({
       });
       return void req.on('end', () => {
         if (size > BEACON_MAX_BYTES) return refuse(res, 413, 'request too large');
-        const event = beaconEvent(Buffer.concat(chunks).toString('utf8'), who);
+        const text = Buffer.concat(chunks).toString('utf8');
+        const event = pathname === ASKED_PATH ? askedEvent(text) : beaconEvent(text, who);
         if (!event) return refuse(res, 400, 'not a report');
-        record(event);
+        (pathname === ASKED_PATH ? recordAsked : record)(event);
         res.writeHead(204, { 'cache-control': 'no-store' });
         res.end();
       });

@@ -1,6 +1,7 @@
 #![allow(
     clippy::unwrap_used,
     clippy::indexing_slicing,
+    clippy::panic,
     reason = "integration test"
 )]
 //! Every payment out of Spending or into it by bank is in the person's list once, says how far it is, and is nobody else's.
@@ -113,7 +114,7 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
     k.db.client()
         .batch_execute(&format!(
             "INSERT INTO bank.receiving_accounts(user_id,owner) VALUES('{HOLDER}',gen_random_uuid());
-             INSERT INTO bank.arrivals(bank_id,user_id,seq,cents,stage) VALUES('in-1','{HOLDER}',1,10000,'credited'),('in-2','{HOLDER}',2,500,'recalled')"
+             INSERT INTO bank.arrivals(bank_id,user_id,seq,cents,stage) VALUES('in-1','{HOLDER}',1,10000,'credited'),('in-2','{HOLDER}',2,500,'recalled'),('in-3','{HOLDER}',3,700,'review'),('in-4','{HOLDER}',4,800,'missing')"
         ))
         .unwrap();
     let mut all: Vec<_> = rows(&k, HOLDER)
@@ -125,8 +126,11 @@ fn each_payment_is_one_line_from_its_hold_to_its_refund_and_only_its_owner_sees_
     assert_eq!(
         all,
         [
-            ["arrival", "", "10000", "-10000", "paid"],
-            ["arrival", "", "500", "0", "returned"],
+            ["arrival", "null", "10000", "-10000", "paid"],
+            ["arrival", "null", "500", "0", "returned"],
+            // Asked for back, and still there.
+            ["arrival", "null", "700", "-700", "review"],
+            ["arrival", "null", "800", "0", "review"],
             ["bill", "Rent", "21005", "21005", "set_aside"],
             ["bill", "Water", "21005", "21005", "paid"],
         ]

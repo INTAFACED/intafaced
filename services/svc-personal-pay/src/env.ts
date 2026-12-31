@@ -41,7 +41,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     PROTOCOL_URL: blankable(z.string().url().optional()),
     /** Where every part of the app that pays from the same wallet promises its payments: svc-money. NO DEFAULT personal_pay.money_unset: blank asks nobody. */
     PERSONAL_PAY_MONEY_URL: blankable(z.string().url().optional()),
-    /** What it and this service say to each other. */
+    /** What our own services know us by: svc-identity, which says whether somebody froze their account, and svc-money. NO DEFAULT personal_pay.freeze_unset */
     INTERNAL_SERVICE_SECRET: blankable(z.string().min(32).optional()),
     INTERNAL_SERVICE_BODY_BIND: blankable(z.enum(['accept-both', 'require']).optional()),
     EDGE_PRINCIPAL_PUBLIC_KEY: blankable(edgeEnvSchema.shape.EDGE_PRINCIPAL_PUBLIC_KEY),
@@ -75,12 +75,15 @@ export function readSettings() {
     throw new Error('personal_pay.practice_refused: practice needs a network of ours on this machine');
   if (env.IDENTITY_URL === undefined || env.PROTOCOL_URL === undefined)
     throw new Error('personal_pay.people_unset: IDENTITY_URL and PROTOCOL_URL say who people are');
-  const { PERSONAL_PAY_MONEY_URL: url, INTERNAL_SERVICE_SECRET: secret } = env;
-  if (url !== undefined && secret === undefined)
-    throw new Error('personal_pay.money_unset: PERSONAL_PAY_MONEY_URL needs INTERNAL_SERVICE_SECRET, the word that svc-money knows us by');
+  const { PERSONAL_PAY_MONEY_URL: url, INTERNAL_SERVICE_SECRET: word } = env;
+  if (word === undefined)
+    throw new Error(
+      'personal_pay.freeze_unset: without INTERNAL_SERVICE_SECRET svc-identity can’t say whether somebody froze their account',
+    );
   return {
     env,
-    money: url === undefined || secret === undefined ? null : { url, secret },
+    word,
+    money: url === undefined ? null : { url, secret: word },
     trust: edgeTrustFromEnv(env),
     network: { node, token: hexOf(token.toLowerCase()), chainId, name: network, explorer: env.PERSONAL_PAY_EXPLORER ?? null },
     relayerKey: env.PERSONAL_PAY_RELAYER_KEY_FILE === undefined ? null : keyFrom(env.PERSONAL_PAY_RELAYER_KEY_FILE),

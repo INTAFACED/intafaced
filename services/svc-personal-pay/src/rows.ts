@@ -34,6 +34,8 @@ export interface PaymentRow {
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: Outcome | null;
+  /** The last time we handed it to the network. Null: we never did. */
+  readonly sent_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   /** What whoever pays had seen of a changed name when they got its words. */
@@ -77,6 +79,8 @@ export interface LinkRow {
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'collected' | 'returned' | 'missed' | null;
+  /** The last time we handed its next step to the network: putting it in, or, from the moment somebody signs for it, collecting it. Null: we never did. */
+  readonly sent_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   readonly collected_at: Date | null;
