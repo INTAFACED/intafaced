@@ -1,2 +1,10 @@
-const review = async (n) => { await t.go('/money'); await t.ask(`send ${n} to 0x1111111111111111111111111111111111111111`); await page.waitForTimeout(2000); await page.getByRole('button', { name: /^Review/ }).first().click(); await page.waitForTimeout(6000); await t.snap('gh-review-'+n); return (await page.evaluate(() => document.body.innerText)).split('\n').filter(l=>/limit|stopped|can.t|lets|Hold to send|Send to this|Nothing/i.test(l)).join(' | '); };
-return '150: ' + await review(150) + '\n60: ' + await review(60) + '\nPRESS ' + (await kit.pressable(page)).slice(-500);
+await page.getByRole('textbox', { name: /never sent/ }).first().fill('1111');
+await page.getByRole('textbox', { name: /I am not located/ }).first().click().catch(async()=>{});
+await page.waitForTimeout(1500);
+const b = page.getByRole('button', { name: /^Hold to send/ }).first();
+await b.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(1000);
+await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
+await page.waitForTimeout(12000);
+await t.snap('gh-sent-60');
+return (await page.evaluate(() => document.body.innerText)).split('\n').filter(l=>/limit|stopped|sent|arrived|Dollars|\$60|\$1,4|went|on its way|confirm/i.test(l)).join(' | ') + '\nPRESS ' + (await kit.pressable(page)).slice(-500);
