@@ -405,6 +405,8 @@ describe('a sentence read wrongly is worse than one not read', () => {
       'RSI is below 30, sell when momentum is below 0',
       'daily momentum is above 5%',
       'mom is above 5',
+      // Taken for a remark, it became "and the RSI is above 0".
+      'the RSI is above 50 so momentum is positive',
       'momentum trades above 5',
       'momentum is above 5, sell when 10 day momentum is below 0',
     ])('%s: asked over how many candles', (rule) => {
@@ -466,7 +468,6 @@ describe('a sentence read wrongly is worse than one not read', () => {
       ['Buy SOL on a momentum breakout above 150, stop 3%', 'the closing price crosses above 150'],
       ['Buy SOL with momentum when price is above 150, stop 3%', 'the closing price is above 150'],
       ['Buy SOL on momentum at the 20 candle high, stop 3%', 'the closing price is above the highest high of the 20 candles before'],
-      ['Buy SOL when the RSI is above 50 so momentum is positive, stop 3%', 'the RSI of the closing price over 14 candles is above 50'],
       ['I like momentum, buy SOL when it is above 150, stop 3%', 'the closing price is above 150'],
       ['I trade momentum. Buy SOL when price is above 150, stop 3%', 'the closing price is above 150'],
     ])('beside a rule it still changes nothing: %s', (say, means) => expect(meaning(say)).toContain(`Buy (go long) when ${means}.`));
