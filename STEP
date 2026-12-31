@@ -19,9 +19,9 @@ const rounds = async (name) => {
     print(`${name}, ${n} at once: ${all.filter((x) => x[0]).length} of ${all.length} yes, middle ${ms[ms.length >> 1]} ms, slowest ${ms.at(-1)} ms`);
   }
 };
-await rounds('with the count');
-env.BANK_MONEY_URL = '';
+const { BANK_MONEY_URL: _, ...alone } = env;
+globalThis.lifeRuns.bank.env = alone;
 await restartBank();
 await rounds('without it');
-env.BANK_MONEY_URL = url;
+globalThis.lifeRuns.bank.env = { ...alone, BANK_MONEY_URL: 'http://127.0.0.1:4062' };
 await restartBank();
