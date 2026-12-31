@@ -1,8 +1,12 @@
-const pg = p.page;
-const cdp = globalThis.cdp;
-await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol:'ctap2', ctap2Version:'ctap2_1', transport:'internal', hasResidentKey:true, hasUserVerification:true, isUserVerified:true, hasPrf:true, automaticPresenceSimulation:true } });
-await pg.getByRole('button',{name:'Make my main key'}).click(); await pg.waitForTimeout(8000);
-await p.snap('friends');
-const dlg = pg.getByRole('dialog').last();
-return (await dlg.innerText()).slice(0,900)+'\n---\n'+(await dlg.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.labels?.[0]?.innerText||e.type||'').replace(/\n/g,' ').slice(0,50)))).join(' | ').slice(0,700);
+const pg = p.page; const dlg = pg.getByRole('dialog').last();
+for (const d of ['1','2','3']) { await dlg.getByPlaceholder('@name, or 0x…').first().fill('0x'+d.repeat(40)); await dlg.getByRole('button',{name:'Add',exact:true}).first().click(); await pg.waitForTimeout(1200); }
+await dlg.getByRole('button',{name:'Look at it once more'}).click(); await pg.waitForTimeout(3000);
+await p.snap('review');
+const h = pg.getByRole('button',{name:/Hold to protect/});
+await h.scrollIntoViewIfNeeded(); await pg.waitForTimeout(800); await h.hover(); await pg.mouse.down(); await pg.waitForTimeout(4000); await pg.mouse.up();
+const t0 = Date.now(); const seen = [];
+let first = null;
+while (Date.now()-t0 < 45000) { const x = await pg.locator('body').innerText(); if (!first && x.includes('Our warnings about it aren’t on yet')) first = Math.round((Date.now()-t0)/1000); await pg.waitForTimeout(1500); }
+await p.snap('after-protect');
+const x = await pg.locator('body').innerText(); const i = x.indexOf('Our warnings');
+return 'refused='+globalThis.refused+' sentence first after '+first+'s, there at 45s: '+(i>=0)+'\n'+x.slice(Math.max(0,i-500), i>=0?i+700:900);
