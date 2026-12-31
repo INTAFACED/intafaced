@@ -44,7 +44,6 @@ pub struct Scoped {
     pub tier: Option<&'static str>,
     pub person: bool,
     pub region: Option<Region>,
-    pub own_session: Option<&'static str>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -66,6 +65,21 @@ pub struct Call {
     pub access: Access,
     pub slice: Slice,
     pub has_input: bool,
+}
+
+// The assistant offers no personal Spending reads. The programme describes
+// the card product only. Keep it available with bank:read on a main key.
+const KEY_READS: &[&str] = &["cards.programme"];
+
+fn require_owner(call: &Call, principal: &Principal, scope: &str) -> Result<(), TrpcError> {
+    if call.path.starts_with("ops.") && scope.starts_with("admin:") {
+        return Ok(());
+    }
+    let shared = call.kind == Kind::Query && scope == "bank:read" && KEY_READS.contains(&call.path);
+    if principal.sub_account.is_some() || (principal.kid.is_some() && !shared) {
+        return Err(forbidden(calls::OWN_ACCOUNT_ONLY));
+    }
+    Ok(())
 }
 
 pub fn call(path: &str) -> Option<&'static Call> {
@@ -693,12 +707,7 @@ impl BankDoor {
                     }
                     .map_err(TrpcError::guard)?;
                 }
-                if let Some(code) = g.own_session
-                    && (p.kid.is_some() || p.sub_account.is_some())
-                {
-                    return Err(forbidden(code));
-                }
-                Ok(())
+                require_owner(call, p, scope)
             }
             Access::AnyScope { scopes, person } => {
                 let Some(p) = principal else {
@@ -713,7 +722,7 @@ impl BankDoor {
                         continue;
                     }
                     match access::require_scope(p, scope) {
-                        Ok(()) => return Ok(()),
+                        Ok(()) => return require_owner(call, p, scope),
                         Err(r) if r.code == "mfa.required" => saw_mfa = true,
                         Err(_) => {}
                     }
