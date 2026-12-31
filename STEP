@@ -1,7 +1,7 @@
 const a = globalThis.A, p = a.page;
-await p.getByText(/^Open orders/).first().click();
-await p.waitForTimeout(1500);
-const names = (await p.getByRole('button', { name: /^Cancel/ }).evaluateAll((all) => all.map((x) => x.ariaLabel || x.innerText)));
-print(JSON.stringify(names));
-const say = async () => (await kit.squash(p.getByRole('dialog').last())).slice(0, 700);
-for (const [i, name] of names.entries()) if (/stop|sell/i.test(name)) { await p.getByRole('button', { name: /^Cancel/ }).nth(i).click(); await p.waitForTimeout(2500); print('STOP:', await say()); print(await a.snap('1-stop-stays')); await p.keyboard.press('Escape'); break; }
+const say = async () => (await kit.squash(p.getByRole('dialog').last())).slice(0, 800);
+const back = kit.btn(p, 'Go back'); if (await kit.vis(back)) await back.click();
+await p.getByRole('button', { name: 'Cancel BTC limit' }).first().click(); await p.waitForTimeout(2500);
+print('PLAIN:', await say()); print(await a.snap('2-plain'));
+await p.getByRole('dialog').last().getByRole('button', { name: /^Confirm|^Cancel/ }).last().dblclick(); await p.waitForTimeout(5000);
+print('THEN:', await say()); print('book', await a.book());
