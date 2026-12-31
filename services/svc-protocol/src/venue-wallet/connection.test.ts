@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, beforeEach, vi } from 'vitest';
 import type { Sql } from 'postgres';
-import { hashMessage, type Address } from 'viem';
+import type { Address } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { parseSiweMessage } from 'viem/siwe';
 import type { Principal } from '@intafaced/auth';
@@ -252,8 +252,7 @@ describe('venueWallet.* mounted', () => {
     await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
     const { message } = await alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN });
     expect(paid.rows.size).toBe(0);
-    const hash = hashMessage(message);
-    expect(await alice.embeddedWallet.maySign({ what: 'message', hash })).toEqual({ counted: true });
+    expect(await alice.embeddedWallet.maySign({ what: 'message', message })).toEqual({ counted: true });
     expect(await paid.count(monthOf(new Date()))).toBe(1);
     await expect(alice.venueWallet.challenge({ address: WALLET.address, origin: ORIGIN })).rejects.toMatchObject({
       code: 'TOO_MANY_REQUESTS',

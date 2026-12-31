@@ -1577,7 +1577,7 @@ describe('what our service answers, and what the wallet makes of it', () => {
   });
 
   it('has something signed only after a clear yes', async () => {
-    const may = (status: number, body: unknown) => answers(status, body).maySign({ what: 'message', hash: HASH });
+    const may = (status: number, body: unknown) => answers(status, body).maySign({ what: 'message', message: 'mine' });
     expect(await may(200, { result: { data: { counted: true } } })).toBeNull();
     expect(await may(429, refusal(429, 'TOO_MANY_REQUESTS', 'wallet.paid_signatures_spent'))).toBe('share_used');
     expect(await may(429, refusal(429, 'TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone'))).toBe('spent');

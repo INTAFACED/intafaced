@@ -3,7 +3,6 @@ import {
   encodeAbiParameters,
   encodeFunctionData,
   getAddress,
-  hashMessage,
   pad,
   parseAbi,
   serializeTransaction,
@@ -369,7 +368,7 @@ describe('a person whose share is used up can still get out', () => {
       }),
     ],
     'a friend’s word at another contract': [friend('StandWithOwner', [], {}, STRANGE)],
-    'a message': [{ what: 'message', hash: hashMessage('I stop everything') }],
+    'a message': [{ what: 'message', message: 'I stop everything' }],
   };
   for (const [what, [input, allowed]] of Object.entries(OTHERS))
     it(`and nothing else goes through there: ${what}`, async () => {
@@ -470,15 +469,14 @@ describe('what is paid for is counted', () => {
   // Catches: a signature that was made and never counted, because its answer or the word about it got lost, or because nobody waited for it.
   it('an order, a payment by name and a message, for good before it is signed, and each time that it is', async () => {
     const s = await stand({ spent: 0 });
-    for (const input of [order, cancelPay(), { what: 'message', hash: hashMessage('mine') }]) {
+    for (const input of [order, cancelPay(), { what: 'message', message: 'mine' }]) {
       expect(await s.maySign(input)).toEqual({ counted: true });
       expect(await s.maySign(input)).toEqual({ counted: true });
     }
     expect(await s.now()).toEqual({ share: 6, exits: 0 });
     const later = new Date(NOW.getTime() + 11 * 60_000);
-    for (let n = 6; n < 40; n += 1)
-      expect(await s.maySign({ what: 'message', hash: hashMessage(String(n)) }, later)).toEqual({ counted: true });
-    expect(await s.maySign({ what: 'message', hash: hashMessage('one more') }, new Date(later.getTime() + 11 * 60_000))).toBe(SPENT);
+    for (let n = 6; n < 40; n += 1) expect(await s.maySign({ what: 'message', message: String(n) }, later)).toEqual({ counted: true });
+    expect(await s.maySign({ what: 'message', message: 'one more' }, new Date(later.getTime() + 11 * 60_000))).toBe(SPENT);
   });
 
   it('what the exchange’s own service prepares counts here too: there it is only asked whether there is room', async () => {

@@ -51,7 +51,7 @@ export const PROTOCOL_EMBEDDED_WALLET_MAY_SIGN = defineProcedure({
   samples: [
     { verdict: 'accept', input: { what: 'transaction', chainId: 84532, unsigned: '0x02c0' } },
     { verdict: 'accept', input: { what: 'typed data', json: '{}' } },
-    { verdict: 'accept', input: { what: 'message', hash: `0x${'ab'.repeat(32)}` } },
+    { verdict: 'accept', input: { what: 'message', message: 'Sign in' } },
     { verdict: 'refuse', input: { what: 'transaction', chainId: 84532, unsigned: '0x12' } },
     { verdict: 'refuse', input: { what: 'transaction', chainId: 0, unsigned: '0x02c0' } },
     { verdict: 'refuse', input: { what: 'way out', chainId: 84532, unsigned: '0x02c0' } },

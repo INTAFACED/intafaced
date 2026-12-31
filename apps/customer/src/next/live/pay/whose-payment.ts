@@ -3,6 +3,8 @@ import type { Link, Overview, Payment } from '@intafaced/personal-pay-contract';
 import { cell } from '../cell';
 import { YOUR_LINK } from '../../base/pay-link-names';
 import type { Between } from '../money/moved';
+import { later } from '../later';
+import { nextDoor } from '../next-door';
 import { userId } from '../services';
 import { derive } from '../store';
 
@@ -56,9 +58,18 @@ export function tellLinksAt(address: string | undefined): void {
     // Known for as long as the page is open.
   }
 }
+/** What they sold and bought by a link. Its file comes only for somebody who is signed in where Get paid runs. */
+const sales = later(() => import('../rooms/get-paid/moved')),
+  sold = sales.live((now) => now.sold);
+const sells = derive((get): boolean => {
+  const rooms = get(nextDoor);
+  return get(userId) !== null && 'value' in rooms && rooms.value.some((one) => one.name === 'get-paid');
+});
 export const between = derive((get): Between => {
   const now = get(read),
     links = get(linksAt),
-    by = 'value' in now && now.value.user === get(userId) ? now.value.by : NONE;
+    people = 'value' in now && now.value.user === get(userId) ? now.value.by : NONE,
+    trade = get(sells) ? get(sold) : null,
+    by = trade && 'value' in trade ? { ...trade.value, ...people } : people;
   return 'value' in links && links.value ? { ...by, [links.value]: YOUR_LINK } : by;
 });

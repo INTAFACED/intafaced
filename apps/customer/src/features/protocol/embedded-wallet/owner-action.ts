@@ -67,7 +67,7 @@ const SIM_ACTION_FIELDS: readonly FieldDef[] = [
   { name: 'nonce', type: 'string' },
 ];
 
-function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
+export function exactKeys(record: Record<string, unknown>, allowed: readonly string[]): boolean {
   const keys = Object.keys(record);
   return keys.length === allowed.length && allowed.every((k) => Object.hasOwn(record, k));
 }
@@ -114,7 +114,7 @@ function parseUint64(value: unknown): bigint | null {
   return null;
 }
 
-function sameDecimal(a: string, b: string): boolean {
+export function sameDecimal(a: string, b: string): boolean {
   const x = scaleDecimal(a);
   const y = scaleDecimal(b.trim());
   return x !== null && y !== null && x === y;

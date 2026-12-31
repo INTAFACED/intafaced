@@ -547,7 +547,7 @@ describe('our service hands on what a made wallet signed', () => {
       const asks = [
         { what: 'transaction', chainId: CHAIN, unsigned: serializeTransaction(FIELDS) as string },
         { what: 'typed data', json: JSON.stringify(typedData) },
-        { what: 'message', hash: `0x${'1'.repeat(64)}` },
+        { what: 'message', message: 'mine' },
       ] as const;
       for (const [is, code] of [
         [true, 'wallet.send_frozen'],
@@ -576,6 +576,8 @@ describe('our service hands on what a made wallet signed', () => {
       const own = s.as(ALICE);
       expect(await said(own.maySign({ what: 'transaction', chainId: CHAIN, unsigned: serializeTransaction(FIELDS) }))).toBe(code);
       expect(await said(own.maySign({ what: 'typed data', json }))).toBe(code);
+      // How long a sentence is as it is signed, because it could be the short form of something that nobody can read.
+      expect(await said(own.maySign({ what: 'message', message: 'für €' }))).toBe(code);
       expect(await s.paid.count(monthOf(new Date()))).toBe(0);
       const signed = await alice.signTransaction(FIELDS);
       expect(await said(own.send({ chainId: CHAIN, signed }))).toBe(code);
@@ -583,9 +585,10 @@ describe('our service hands on what a made wallet signed', () => {
       // Its number goes along each time, so one payment counts once, however often it is asked about.
       const { to, value, data, nonce } = FIELDS;
       const payment = { is: 'transaction', chainId: CHAIN, from: alice.address, value: `0x${value.toString(16)}`, data, nonce };
-      const [first, typed, second] = s.limit.asked;
+      const [first, typed, sentence, second] = s.limit.asked;
       for (const one of [first, second]) expect(one).toEqual({ ...payment, to: expect.stringMatching(new RegExp(to, 'i')) });
-      expect(typed).toEqual({ is: 'typed', from: alice.address, primaryType: 'Permit', types, message });
+      expect(typed).toEqual({ is: 'typed', from: alice.address, primaryType: 'Permit', types, domain: { chainId: CHAIN }, message });
+      expect(sentence).toEqual({ is: 'message', bytes: 8 });
 
       s.limit.says = null;
       await own.send({ chainId: CHAIN, signed });

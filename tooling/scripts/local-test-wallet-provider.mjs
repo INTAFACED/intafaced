@@ -142,7 +142,7 @@ export function createTestWalletProvider({
     for (const [one, end] of used) if (end <= now()) used.delete(one);
     if (Number(at) + TICKET_TTL_MS <= now() || used.has(all)) return 'ticket_invalid';
     used.set(all, Number(at) + TICKET_TTL_MS);
-    return namesMainnet(payload?.typedData) ? 'mainnet_refused' : null;
+    return null;
   }
   const givenTo = (ticket) => {
     if (ticket === undefined) return null;
@@ -220,15 +220,21 @@ export function createTestWalletProvider({
     const refused =
       (isBoth || body?.ticket === undefined
         ? checkAssertion({ walletId, action, payload, challenge: body?.challenge, assertion: body?.assertion })
-        : null) ?? (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null);
+        : null) ??
+      (isBoth || body?.ticket !== undefined ? checkTicket({ walletId, action, payload, ticket: body?.ticket }) : null) ??
+      (action === 'signtyped' && namesMainnet(payload?.typedData) ? 'mainnet_refused' : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'signtx') return signTransaction(w, payload, body.ticket);
-    const { primaryType, types, message } = payload?.typedData ?? {};
+    const { primaryType, types, domain, message } = payload?.typedData ?? {};
     const held = await heldNow(
       w,
       body.ticket,
-      action === 'sign' ? { is: 'message' } : action === 'signtyped' ? { is: 'typed', from: w.address, primaryType, types, message } : { is: 'key' },
+      action === 'sign'
+        ? { is: 'message', bytes: Buffer.byteLength(String(payload?.message ?? '')) }
+        : action === 'signtyped'
+          ? { is: 'typed', from: w.address, primaryType, types, domain, message }
+          : { is: 'key' },
     );
     if (held !== null) return kept(held);
     if (action === 'sign') {

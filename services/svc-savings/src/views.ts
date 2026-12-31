@@ -7,12 +7,24 @@ import { countedTo } from './book.js';
 import type { Head } from './network.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
 import { heldFor } from './held.js';
-import { canBring, canLeave, canPut, comingOut, countedOnce, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
+import {
+  canBring,
+  canLeave,
+  canPut,
+  comingOut,
+  countedOnce,
+  earned,
+  hasEnded,
+  pictureOf,
+  purseOf,
+  type Picture,
+  type Purse,
+} from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
 import { spokenFor } from './spoken.js';
 
-const gain = (units: bigint): string => (units < 0n ? `-${toAmount(-units)}` : toAmount(units));
+export const gain = (units: bigint): string => (units < 0n ? `-${toAmount(-units)}` : toAmount(units));
 
 export function moveView(app: App, move: MoveRow, head: Head | null): Move {
   const final = head?.final.number ?? -1n;
@@ -42,15 +54,6 @@ export function moveView(app: App, move: MoveRow, head: Head | null): Move {
   };
 }
 
-/** Less than a cent that somebody sent by hand changes nothing worth saying, and must not hide what the rest has earned. */
-const CENT = 10_000n;
-function earned({ position, flows }: Picture): bigint | null {
-  // Our own books and the pool don't agree: then nobody can say.
-  if (flows.shares !== position.shares) return null;
-  const { byHand } = flows;
-  if (byHand > 0n && (position.shares === 0n || (byHand * position.worth) / position.shares > CENT)) return null;
-  return position.worth + flows.takenOut - flows.putIn;
-}
 function holdingOf(app: App, picture: Picture): Holding {
   const { position, flows, lostAt } = picture;
   const [now, out] = [canLeave(app, picture), comingOut(picture)];

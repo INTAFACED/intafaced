@@ -32,7 +32,7 @@ export const runOf = (r: RunView, all: readonly RunView[]): AloneRun => ({
   candleMs: r.intervalMs,
   state: r.state,
   closing: r.isClosing,
-  leaving: r.state === 'over' && r.isOnItsWay,
+  leaving: r.state === 'over' && r.isOnItsWay && !r.left,
   holds: r.open && r.open.map((one) => ({ side: one.side, size: one.size, coin: coinOf(one.symbol), stop: one.stop })),
   each: r.orderValue,
   stop: r.stopPercent,
@@ -42,11 +42,13 @@ export const runOf = (r: RunView, all: readonly RunView[]): AloneRun => ({
   inAll: r.made?.total ?? r.madeInAll ?? null,
   worth: worthOf(r),
   permission: r.permission ? { until: at(r.permission.until), over: r.permission.isOver, renews: r.permission.mayRenew } : null,
+  ends: atOf(r.endsAt ?? null),
   needsThem: r.needsThem === true,
   unread: isUnread(r, all),
   began: atOf(r.startedAt),
   ended: atOf(r.stoppedAt),
   why: r.ended?.words ?? null,
+  ...(r.left && { left: { arrives: r.left.arrives, permission: r.left.permission } }),
   ownLimit: r.ended?.why === 'person_daily_loss',
   byItself: r.state === 'over' && r.ended !== null && !BY_THEM.has(r.ended.why),
   signals: r.signals.map((one) => ({
@@ -114,7 +116,7 @@ export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null;
   for (const one of runs) if (!knows(newest.get(one.account)) && (knows(one) || !newest.has(one.account))) newest.set(one.account, one);
   // One that waits for its last signature can have its money already, so what can't be read of it isn't nothing either.
   const all = [...newest.values()]
-      .map((one) => ({ worth: worthOf(one), trades: one.trades, waits: one.state === 'waiting' }))
+      .map((one) => ({ worth: worthOf(one), trades: one.trades && !one.left, waits: one.state === 'waiting' }))
       .filter((one) => !one.waits || one.worth === null || sign(one.worth) !== 0),
     worths = all.flatMap((one) => (one.worth === null ? [] : [one.worth]));
   if (worths.length === all.length && worths.every((one) => sign(one) === 0)) return null;

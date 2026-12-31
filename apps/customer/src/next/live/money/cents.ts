@@ -96,8 +96,8 @@ function writtenOf({ holdings, places }: Written): Written {
     const around = sub(whole, coins);
     // beside something that can leave, what reads as $0.00 gets no cent: it would come and go as money that is held
     const takes = held.map((one) => leaves === ZERO || cents(exact(one.amount)) !== ZERO);
-    // a bill and a payment by card have an amount that somebody agreed to: another line takes the cent, or none does
-    const own = held.map((one) => (one.why === 'bills' || one.why === 'card' ? cents(exact(one.amount)) : null));
+    // a bill, a payment by card and a loan have an amount that somebody agreed to: another line takes the cent, or none does
+    const own = held.map((one) => (one.why === 'bills' || one.why === 'card' || one.why === 'loan' ? cents(exact(one.amount)) : null));
     // The exchange's own sentence beside it names what it keeps back, to the nearest cent. So that figure stays, and what stands behind the trades takes the cent.
     const named = place.because?.length ? 2 : 0;
     const others = shared(

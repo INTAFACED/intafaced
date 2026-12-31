@@ -226,6 +226,7 @@ export const VENUE_OWN_MOVE_WITH = [
   'staking',
   'lending',
   'loan',
+  'interest',
   'reward',
   'airdrop',
   'opening',
@@ -245,6 +246,7 @@ export const venueOwnMovesSchema = z.object({
       place: z.string(),
       movedAt: z.string(),
       accountFee: decimal.optional(),
+      debt: decimal.optional(),
     }),
   ),
 });

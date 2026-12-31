@@ -170,7 +170,7 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
 
   async function signHash(
     walletId: string,
-    what: (hash: `0x${string}`) => ProtocolEmbeddedWalletMaySignInput,
+    what: () => ProtocolEmbeddedWalletMaySignInput,
     makeHash: (viem: Viem) => `0x${string}` | null,
     recover: (viem: Viem, signature: `0x${string}`) => Promise<string>,
     visit: number,
@@ -201,7 +201,7 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
           hashFunction: 'HASH_FUNCTION_NO_OP',
         },
       },
-      { count: () => door.maySign(what(hash)), visit },
+      { count: () => door.maySign(what()), visit },
     );
     if (!answer.ok) return answer;
     const signature = joinSignature(answer.data.signRawPayloadResult);
@@ -222,7 +222,7 @@ export function ownerSigner(deps: OwnerSignerDeps & { readonly loadViem: () => P
     signMessage: (walletId: string, message: string, visit: number) =>
       signHash(
         walletId,
-        (hash) => ({ what: 'message', hash }),
+        () => ({ what: 'message', message }),
         (viem) => viem.hashMessage(message),
         (viem, signature) => viem.recoverMessageAddress({ message, signature }),
         visit,

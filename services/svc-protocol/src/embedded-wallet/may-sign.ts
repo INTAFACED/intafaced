@@ -1,7 +1,7 @@
 import { WALLET_NODE_NO_WALLET } from '@intafaced/contracts/protocol-embedded-wallet';
 import { WALLET_SEND_REFUSED, type ProtocolEmbeddedWalletMaySignInput } from '@intafaced/contracts/protocol-embedded-wallet-send';
 import { randomUUID } from 'node:crypto';
-import { hashTypedData, isHex, keccak256, toHex, type Address, type Hex, type TypedDataDefinition } from 'viem';
+import { hashMessage, hashTypedData, isHex, keccak256, toHex, type Address, type Hex, type TypedDataDefinition } from 'viem';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
 import { bornOut, exitOf, isExitTyped, unsignedCall, type ChainAsk } from './exits.js';
 import { askNode, nodePost } from './node-read.js';
@@ -97,8 +97,8 @@ export function signatureCounter({
       const { address } = await paidWallet(userId);
       const at = { userId, address, now };
       if (input.what === 'message') {
-        await leaves(staysHere, userId, { is: 'message' });
-        return spendPaidSignature(paid, { ...at, key: `sign:${input.hash}:${randomUUID()}` });
+        await leaves(staysHere, userId, { is: 'message', bytes: Buffer.byteLength(input.message) });
+        return spendPaidSignature(paid, { ...at, key: `sign:${hashMessage(input.message)}:${randomUUID()}` });
       }
       const { typed, digest } = typedOf(input.json);
       await leaves(staysHere, userId, {
@@ -106,6 +106,7 @@ export function signatureCounter({
         from: address,
         primaryType: typed.primaryType,
         types: { ...typed.types },
+        domain: { ...typed.domain },
         message: typed.message,
       });
       return spendPaidSignature(paid, {

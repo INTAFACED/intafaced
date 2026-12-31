@@ -27,12 +27,12 @@ const typeTwo = z
   .regex(/^0x02(?:[0-9a-fA-F]{2})+$/);
 /**
  * One of the month's paid signatures is used for exactly this. What is signed comes whole, so our service reads in it whether it only takes something away,
- * and nobody has to say so. Of a plain message only its hash comes: it never does that.
+ * and nobody has to say so.
  */
 export const protocolEmbeddedWalletMaySignInputSchema = z.discriminatedUnion('what', [
   z.object({ what: z.literal('transaction'), chainId: sendChainId, unsigned: typeTwo }).strict(),
   z.object({ what: z.literal('typed data'), json: typedDataJson }).strict(),
-  z.object({ what: z.literal('message'), hash: z.string().regex(/^0x[0-9a-f]{64}$/) }).strict(),
+  z.object({ what: z.literal('message'), message: z.string().max(10_000) }).strict(),
 ]);
 export type ProtocolEmbeddedWalletMaySignInput = z.infer<typeof protocolEmbeddedWalletMaySignInputSchema>;
 export const protocolEmbeddedWalletMaySignOutputSchema = z.object({

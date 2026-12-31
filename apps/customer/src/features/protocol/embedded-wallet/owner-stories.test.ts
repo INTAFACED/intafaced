@@ -436,7 +436,7 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
         await stops('the count');
         const said = ours ? await ours.door.maySign(what) : 'refused';
         if (said) return hears(said);
-        run?.may.add(what.what === 'transaction' ? what.unsigned : what.what === 'message' ? what.hash : '');
+        run?.may.add(what.what === 'transaction' ? what.unsigned : what.what === 'message' ? viem.hashMessage(what.message) : '');
         return null;
       },
       handedIn: (chainId, ...one) => lists(chainId, 'what is out was asked', (ours) => ours.handedIn(chainId, ...one)),

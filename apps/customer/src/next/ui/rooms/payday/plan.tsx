@@ -1,5 +1,6 @@
 import { Fragment, useImperativeHandle, useRef, useState, type JSX, type ReactNode } from 'react';
 import { clockTime } from '../../../../shared/time.ts';
+import { billGoes, billSays, billTime, sameMiss } from '../../../base/bill-goes.ts';
 import { cmp, isDec, sub } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { useCovered } from '../../../base/veil.ts';
@@ -8,7 +9,7 @@ import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
-import { BankLine, BillAccount, billTime, useBankDesk, type BillForm } from './bill-account.tsx';
+import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
 import { OnItsWay, underWay, useFollowed } from './on-its-way.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
@@ -177,7 +178,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   /** The question and its answer, beside what was pressed. */
   const asked = (here: string): JSX.Element | null => {
     // A line that is gone, or that has its own questions, leaves its answer at the end of the list.
-    const gone = !['friday', 'wallet', 'bill'].includes(spot) && !open.some((b) => b.id === spot && !b.bankRouted && !b.pause);
+    const gone =
+      !['friday', 'wallet', 'bill'].includes(spot) && !open.some((b) => b.id === spot && !b.bankRouted && billGoes(b).is !== 'asks');
     const mine = spot === here || (here === 'end' && gone);
     if (!mine || (!ask && !said)) return null;
     return (
@@ -329,15 +331,16 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
         {open.map((b) => {
           const order = desk.is?.home.orders.find((o) => o.id === b.id);
           const to = desk.is?.home.payees.find((p) => p.id === order?.payee);
-          if (b.pause && /^\d+$/.test(b.pause))
+          const goes = billGoes(b, Date.now(), halted);
+          if (goes.is === 'asks')
             return (
               <MissedPayment
-                key={b.id + b.pause}
+                key={b.id + goes.freeze}
                 bill={b}
                 account={b.bankRouted ? order?.payee : undefined}
                 recipient={
                   b.bankRouted
-                    ? order?.pause === b.pause && to
+                    ? to && order && sameMiss(b, order)
                       ? to.name + ' · •••• ' + to.tail + (order.reference ? ' · ' + order.reference : '')
                       : null
                     : 'Simulated biller'
@@ -354,6 +357,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
                     desk={desk.is}
                     order={order}
                     refresh={desk.again}
+                    frozen={halted}
                     again={
                       halted || open.some((x) => x.stage !== 'cancelled' && sameName(x, b) && Date.parse(x.dueAt) > Date.parse(b.dueAt))
                         ? undefined
@@ -397,10 +401,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
                     <>
                       Paid to simulated biller · <ReceiptNo of={b.receipt} name="receipt" />
                     </>
-                  ) : b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > Date.now() ? (
-                    'Set aside. New recipient, so it leaves ' + billTime(Date.parse(b.leavesAt)) + '. Cancel before it leaves.'
                   ) : (
-                    billWords(b)
+                    billWords(b, Date.now(), halted)
                   )}
                 </p>
               </Row>
@@ -440,7 +442,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           </p>
         ) : null}
         <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
-          {desk.is ? (
+          {desk.is?.open ? (
             <BillAccount
               key={generation}
               form={form}
@@ -451,7 +453,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               blocked={!!ask || busy || !!desk.lost}
             />
           ) : (desk.is === undefined && plug.more) || open.some((b) => b.bankRouted) ? (
-            <p>Checking your bank…</p>
+            <p>{desk.is ? 'The bank takes no new bills right now. Those on the list stay as they are.' : 'Checking your bank…'}</p>
           ) : (
             <>
               <div className="pd-grid bill">
@@ -550,31 +552,13 @@ function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
 }
 
 const FROZEN_BILL = 'This bill won’t be paid. The money stays set aside until you unfreeze.';
-export function billWords(b: DueBill, now = Date.now()): string {
-  const due = Date.parse(b.dueAt) <= now;
-  if (b.pause === 'unknown') return 'Checking the account before paying.';
-  if (b.pause === 'paused') return 'Paused while your account is frozen.';
-  if (b.pause) return 'Not paid: your account was frozen.';
-  if (b.stage === 'paid' && b.receipt) return 'Paid to simulated biller · ' + b.receipt;
-  if (b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > now)
-    return `Set aside · first larger bill to them, so it leaves on ${b.leavesAt.slice(0, 16).replace('T', ' at ')} UTC. Not you? Cancel it.`;
-  if (b.stage === 'cancelling' && b.releaseFrozen) return FROZEN_BILL;
-  if (b.stage !== 'paid' && b.stage !== 'cancelled' && Date.parse(b.dueAt) + 86_400_000 <= now)
-    return 'The due day has passed. Wait for the bank to confirm payment or release before paying another way.';
-  if (b.stage === 'reserved')
-    return due ? 'Set aside · due now. Waiting for the bank receipt.' : 'Set aside · already out of what you can spend.';
-  if (b.stage === 'waiting' && b.why === 'day' && !due)
-    return 'The bill limit is used up. We’ll set this aside as soon as there’s room under the limit. Keep the money free until then.';
-  if (b.stage === 'waiting')
-    return due
-      ? 'Past due and not set aside. Check free Spending. The bank will retry automatically.'
-      : 'Waiting for the full amount. Keep it free in Spending.';
-  if (b.stage === 'cancelled') return 'Cancelled · what was set aside is released';
-  if (b.stage === 'cancelling') return 'Cancelled · the release is being checked';
-  return due
-    ? 'Payment unconfirmed. The bank is checking. Don’t send a second payment.'
-    : 'Checking with the bank whether it is set aside.';
-}
+export const billWords = (b: DueBill, now = Date.now(), frozen = false): string =>
+  billSays(b, now, frozen) ??
+  (b.stage === 'cancelled'
+    ? 'Cancelled. What was set aside is back in Spending.'
+    : b.receipt
+      ? 'Paid. Receipt ' + b.receipt
+      : 'The bank is checking its receipt. Don’t pay it a second time.');
 
 function Ready({
   moveKey,

@@ -411,6 +411,41 @@ impl State {
         }
     }
 
+    /// First instant that fits if nothing else goes out. Shared by a
+    /// refusal and the read-only explanation on a waiting bill.
+    pub(super) fn room_from(
+        &self,
+        from: &AccountRef,
+        way: Way,
+        amount: Amount,
+        now: Instant,
+    ) -> Result<Instant, Refusal> {
+        let daily = way.daily().ok_or_else(partner_down)?;
+        if amount > daily {
+            return Err(partner_down());
+        }
+        if add(
+            self.left_lately(&from.user_id, &from.asset_id, way, now)?,
+            amount,
+        )? <= daily
+        {
+            return Ok(now);
+        }
+
+        let mut lo = now.0;
+        let mut hi = now.0.saturating_add(DAY_MS);
+        while hi - lo > 1 {
+            let mid = lo + (hi - lo) / 2;
+            let used = self.left_lately(&from.user_id, &from.asset_id, way, Instant(mid))?;
+            if add(used, amount)? <= daily {
+                hi = mid;
+            } else {
+                lo = mid;
+            }
+        }
+        Ok(Instant(hi))
+    }
+
     pub(super) fn within_today(
         &self,
         from: &AccountRef,
@@ -425,21 +460,9 @@ impl State {
         if add(left, amount)? <= daily {
             return Ok(());
         }
-        // With no further spending, used room only falls as charges age
-        // out. Search the rolling window, including partial returns.
         let retry = if amount <= daily {
-            let mut lo = now.0;
-            let mut hi = now.0.saturating_add(DAY_MS);
-            while hi - lo > 1 {
-                let mid = lo + (hi - lo) / 2;
-                let used = self.left_lately(&from.user_id, &from.asset_id, way, Instant(mid))?;
-                if add(used, amount)? <= daily {
-                    hi = mid;
-                } else {
-                    lo = mid;
-                }
-            }
-            format!(" Try again at {}.", Instant(hi).iso())
+            let from = self.room_from(from, way, amount, now)?;
+            format!(" Try again at {}.", from.iso())
         } else {
             String::new()
         };

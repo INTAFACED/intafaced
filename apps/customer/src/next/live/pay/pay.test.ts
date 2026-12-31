@@ -27,6 +27,7 @@ import { fills, overviews as savingsNow } from '@intafaced/savings-contract/exam
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApiClient, type ApiResult } from '../../../shared/api';
 import type { SignResult } from '../../../features/protocol/plain';
+import { STOPPED } from '../../base/stopped.ts';
 import type { Known } from '../../plug';
 import type { PayDraft, PayItem, PayReviewed } from '../../plug/pay';
 import { cell } from '../cell';
@@ -471,6 +472,37 @@ describe('paying somebody', () => {
     expect(new Set(signs(s).map((c) => JSON.stringify(c))).size).toBe(1);
   });
 
+  // Catches: "Not certain yet, don’t pay it a second time" for good about a payment that was turned down after the page had closed.
+  it('says why it was turned down when that comes later, and the same signature can go again or they pay something else', async () => {
+    let says: ApiResult<unknown> | null = null;
+    const s = stand((c) => (c.path.startsWith('/v1/outcomes/') ? says : null)),
+      r = await reviewed(s),
+      it = () => known(s.pay.items.read()).find((x) => x.id === r.id),
+      at = (ms: number, data: Outcome) => ({
+        ok: true as const,
+        data: { ...data, id: r.id, asOf: new Date(Date.now() + ms).toISOString() },
+      });
+    expect(await s.pay.send(r, [])).toEqual({ result: 'accepted', item: r.id });
+    expect(it()).toMatchObject({ state: 'on its way' });
+    // What was read before it had this signature is about an earlier one.
+    s.one.set(at(-1_000, outcomes.refused));
+    expect(it()).toMatchObject({ state: 'on its way' });
+    const no = at(1_000, outcomes.refused);
+    s.one.set(no);
+    says = no;
+    expect(it()).toMatchObject({ state: 'never left', may: ['again'], final: false, refused: expect.stringContaining('24 hours') });
+    s.list.set({ ...emptyOverview, sent: [payment(1, 'to_sign', { id: r.id })] });
+    expect(it()).toMatchObject({ state: 'never left', may: ['again'] });
+    // Nothing of it is open, so nobody is warned of it before they pay the same person less.
+    expect((await reviewed(s, draft({ amount: '5' }))).open).toEqual([]);
+    expect(await s.pay.again(r.id)).toEqual({ result: 'accepted', item: r.id });
+    expect(signs(s)).toHaveLength(2);
+    expect(s.sign).toHaveBeenCalledTimes(1);
+    // The no from before is still the last that was read.
+    s.one.set(at(-1_000, outcomes.refused));
+    expect(it()).not.toMatchObject({ state: 'never left' });
+  });
+
   // Catches: a second try that is a second payment, should the first request come in late after all.
   it('tries again with the very same request, also after a reload, and never signs or makes a new one', async () => {
     const s = stand((c) => (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/') ? LOST : null)),
@@ -624,6 +656,19 @@ describe('paying somebody', () => {
       expect(words('5000')).toEqual([]);
       expect(known(s.pay.now.read()).today).toBeUndefined();
     }
+  });
+
+  // Catches: "Your limit lets $600 go from tomorrow" to somebody who stopped payments, or a no about the amount before it.
+  it('says before any amount that they stopped payments, and nothing of a limit', () => {
+    const s = stand(),
+      frees = [{ from: new Date(Date.now() + 90 * 60_000).toISOString(), amount: '700' }];
+    s.list.set({ ...emptyOverview, held: '0', free: '50', day: { limited: true, left: '0', frees, off: true } });
+    for (const amount of ['1', '5000'])
+      expect(s.pay.look(draft({ amount }))).toEqual([{ field: 'account', words: STOPPED, weight: 'stops' }]);
+    expect(known(s.pay.now.read())).toMatchObject({ stopped: true });
+    expect(known(s.pay.now.read()).today).toBeUndefined();
+    s.list.set({ ...emptyOverview, held: '0', free: '50', day: { limited: true, left: '100', frees: [], off: false } });
+    expect(s.pay.look(draft({ amount: '1' }))).toEqual([]);
   });
 
   // Catches: a payment taken off twice, or not at all, because the wallet and what is signed away were read at two moments (#20440).
