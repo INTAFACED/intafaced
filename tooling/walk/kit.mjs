@@ -212,6 +212,16 @@ export async function price(coin, to) {
   if (!r.ok) fail(`the price of ${coin} can't be moved to ${to}: only a walk with --own-prices has prices of its own`);
   await wait(3000);
 }
+/** Moves what a long pays an hour in a walk with --own-prices: `kit.funding('ETH', '0.0002')` is 0.02 %. */
+export async function funding(coin, rate) {
+  const r = await fetch(`${here.exchange}/test/set-funding`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ symbol: `${coin}-PERP`, rate: String(rate) }),
+  });
+  if (!r.ok) fail(`the funding of ${coin} can't be ${rate}: only a walk with --own-prices has a market of its own`);
+  await wait(3000);
+}
 /** What the phones of this walk's people got, the oldest first. No message leaves the machine (services/svc-notify/src/channels/test-outbox.ts). */
 export function phone() {
   const file = path.join(here.state, 'push-outbox.log');

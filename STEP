@@ -1,27 +1,55 @@
-const charts = async () => page.evaluate(() => [...document.querySelectorAll('.desk.boxes [data-menu^="chart"]')].map((m) => m.dataset.menu).sort()
-  .map((id) => id + '=' + (document.querySelector('.desk.boxes [data-pick="' + id + '"] b')?.textContent ?? '?')).join(' '));
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP');
-await t.settle();
-await page.locator('[data-menu="chart3"]').waitFor({ timeout: 30000 });
-await page.waitForTimeout(4000);
-const first = await charts();
-print('before: ' + first);
-await t.snap('1-before');
-let wrong = 0;
-for (const id of ['chart2', 'chart3']) {
-  const was = await charts();
-  await page.locator('.desk.boxes [data-menu="' + id + '"]').click();
-  const [win] = await Promise.all([page.waitForEvent('popup', { timeout: 15000 }), page.getByRole('button', { name: /^Own window/ }).filter({ visible: true }).last().click()]);
-  await page.waitForFunction((x) => !document.querySelector('.desk.boxes [data-menu="' + x + '"]'), id, { timeout: 15000, polling: 100 });
-  await page.waitForTimeout(1500);
-  print(id + ' out, on the desk: ' + (await charts()) + ' | in its window: ' + (await win.title()));
-  await t.snap('2-' + id + '-out');
-  await win.evaluate(() => window.close()).catch(() => {});
-  await page.waitForFunction((x) => !!document.querySelector('.desk.boxes [data-menu="' + x + '"]'), id, { timeout: 15000, polling: 100 });
-  await page.waitForTimeout(1500);
-  const now = await charts();
-  print(id + ' home: ' + now + (now === was ? '  SAME AS BEFORE' : '  CHANGED'));
-  if (now !== was) wrong++;
-  await t.snap('3-' + id + '-home');
-}
-print(wrong ? 'RESULT: markets changed ' + wrong + ' of 2 times' : 'RESULT: both small charts kept their markets, 2 of 2');
+const p = await open('phone');
+const { page } = p;
+const see = (one) => one.filter({ visible: true }).last();
+print(await p.long('ETH', 2000, { leverage: 10, stop: false }));
+const sheetOpen = async () => {
+  await page.goto('https://app.local-test.invalid/coin/ETH');
+  const more = see(page.getByRole('button', { name: 'More', exact: true }));
+  await more.waitFor({ timeout: 30000 });
+  await more.tap();
+  const m = see(page.getByRole('button', { name: /^Margin/ }));
+  await m.waitFor({ timeout: 10000 });
+  await m.tap();
+  return page.getByRole('dialog').last();
+};
+let sheet = await sheetOpen();
+print(((await sheet.innerText()).replace(/\s+/g, ' ')).slice(0, 400));
+await sheet.getByRole('textbox', { name: 'Put into this trade' }).fill('150');
+await sheet.getByRole('textbox', { name: 'Put into this trade' }).blur();
+await sheet.getByRole('button', { name: 'Review', exact: true, disabled: false }).tap({ timeout: 20000 });
+const hold = see(page.getByRole('button', { name: /^Hold to/ }));
+await hold.waitFor({ timeout: 20000 });
+await hold.click({ delay: 1500 });
+await page.waitForTimeout(6000);
+sheet = await sheetOpen();
+await sheet.getByRole('button', { name: 'Take out', exact: true }).tap();
+const box = sheet.getByRole('textbox', { name: 'Take out of this trade' });
+await box.fill('50');
+await box.blur();
+await sheet.locator('.f-go .f-note').filter({ hasText: 'can come out' }).waitFor({ timeout: 20000 });
+await page.waitForTimeout(1500);
+const watch = async (name) => {
+  const back = await p.holdBack('positions');
+  const seen = new Map();
+  let shot = false;
+  for (let i = 0; i < 60; i++) {
+    const now = await sheet.evaluate((s) => {
+      const b = [...s.querySelectorAll('.f-go button')].at(-1);
+      return { off: b.getAttribute('aria-disabled') === 'true', bar: s.querySelector('.f-go .f-note')?.textContent ?? '', body: [...s.querySelectorAll('.sh-body p.f-say')].map((x) => x.textContent).join(' | ') };
+    });
+    const key = `${now.off ? 'OFF' : 'on '} bar: ${now.bar.replace(/[\d.,]+/g, '#')} body: ${now.body.replace(/[\d.,:]+/g, '#')}`;
+    seen.set(key, (seen.get(key) ?? 0) + 1);
+    if (!shot && /Checking/.test(now.bar + now.body)) { shot = true; print(await p.snap(name + '-checking')); }
+    await page.waitForTimeout(400);
+  }
+  print(name, [...seen].map(([k, n]) => `${n}x ${k}`).join('\n'));
+  print(await back.letGo());
+  await page.waitForTimeout(3000);
+};
+await watch('typed');
+await sheet.getByRole('button', { name: /^Most/ }).tap();
+await page.waitForTimeout(1500);
+await watch('most');
+await sheet.getByRole('button', { name: 'Review', exact: true, disabled: false }).tap({ timeout: 20000 });
+await see(page.getByRole('button', { name: /^Hold to/ })).waitFor({ timeout: 20000 });
+print(await p.snap('review'));
