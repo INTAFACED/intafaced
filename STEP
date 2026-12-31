@@ -1,12 +1,30 @@
-await page.getByRole('button', { name: /3 trades lost more/ }).click();
-await page.waitForTimeout(500);
-await t.snap('worst-first');
-print(await page.locator('.realList').innerText());
-await page.getByRole('button', { name: /shorts made/ }).click();
-await page.waitForTimeout(400);
-print(await page.locator('.realList .resultsPick').innerText());
-await page.getByLabel('Public address').fill('0x000000000000000000000000000000000000dEaD');
-await page.getByRole('button', { name: 'Show my trades' }).click();
-await page.locator('.realTrades [role=alert]').waitFor({ timeout: 30000 });
-print(await page.locator('.realTrades [role=alert]').innerText());
-await t.snap('none');
+await kit.room('get-paid');
+const T = async (l) => (await l.innerText()).replace(/\s+/g, ' ').trim();
+for (const size of ['laptop', 'phone']) {
+  const one = size === 'laptop' ? t : await home('phone');
+  const p = one.page;
+  await p.goto('/my/get-paid');
+  await one.settle();
+  const line = p.getByLabel('What you sell, and for how much');
+  await line.waitFor({ timeout: 60000 });
+  await line.fill('2 a week coaching 50');
+  await p.waitForTimeout(700);
+  print(`${size} ASKS ${await T(p.locator('.gr-sell'))}`);
+  await one.snap('asks');
+  await p.getByRole('button', { name: /^\$50 a week/ }).click();
+  await p.waitForTimeout(500);
+  print(`${size} PRESSED ${await T(p.locator('.gr-sell'))}`);
+  await one.snap('pressed');
+  for (const x of ['Coaching 100 AUD', 'Trading group 50']) {
+    await line.fill(x);
+    await p.waitForTimeout(400);
+    print(`${size} "${x}" ${await T(p.locator('.gr-said'))} | ${(await p.locator('.gr-lines button').allInnerTexts()).join(' / ').replace(/\s+/g, ' ')}`);
+  }
+  if (size === 'phone') {
+    await line.fill('Trading group $50/mo');
+    await p.getByRole('button', { name: 'Make the link' }).click();
+    await p.waitForTimeout(6000);
+    print(`LINK ${(await T(p.locator('body'))).slice(0, 600)}`);
+    await one.snap('link');
+  }
+}
