@@ -1,3 +1,5 @@
-await page.goto('/my/market/BTC-USDC').catch(()=>0);await page.waitForTimeout(3000);print(page.url());
-const x=async(q)=>{await t.ask(q);await page.waitForTimeout(2500);print(q,'=>',(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,700));};
-await x('buy $4000 of BTC coin');print(await t.snap('ask'));
+const says=async(sel='body')=>(await page.locator(sel).innerText()).replace(/\s+/g,' ');
+await page.keyboard.press('Enter');await page.waitForTimeout(2500);print((await says()).slice(0,900));print(await t.snap('review'));
+const send=page.getByRole('button',{name:/^(Buy|Hold|Yes|Send|Confirm)/}).last();print('button',await send.innerText().catch(()=>'-'));await send.click({delay:1600}).catch(e=>print(String(e).slice(0,200)));
+await page.waitForTimeout(4000);print((await says()).slice(0,500));
+await page.goto('/my/borrow');await page.waitForTimeout(6000);print((await says('main')).slice(0,1200));print(await t.snap('ready'));
