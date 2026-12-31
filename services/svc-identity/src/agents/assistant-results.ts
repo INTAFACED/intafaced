@@ -33,10 +33,7 @@ function matches(value: unknown, p: Idea) {
 }
 /** The owner asks Lab to share one result. No names, prose, other tests or credentials ever go to the connector. */
 export async function readResult(
-  base: string | undefined,
-  headers: Record<string, string>,
-  testId: string,
-  idea: Idea,
+  { base, headers, testId, idea }: { base: string | undefined; headers: Record<string, string>; testId: string; idea: Idea },
   send = fetch,
 ): Promise<AssistantResult | null> {
   if (!base || !Object.keys(headers).length) return null;

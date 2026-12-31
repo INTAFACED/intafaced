@@ -43,7 +43,7 @@ it('returns only the matching real Lab numbers, never the strategy name or outsi
   };
   const send: typeof fetch = async (url) =>
     Response.json(String(url).endsWith('strategies') ? { strategies: [{ strategyId, strategy }] } : report);
-  const read = () => readResult('https://lab.example.test', { 'x-test': 'owner' }, testId, idea, send);
+  const read = () => readResult({ base: 'https://lab.example.test', headers: { 'x-test': 'owner' }, testId, idea }, send);
   expect(await read()).toEqual({
     testId,
     kind: 'try',

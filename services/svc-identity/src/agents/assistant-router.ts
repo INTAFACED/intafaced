@@ -20,7 +20,9 @@ export function createAssistantRouter(jobs: AssistantJobs, lab?: string) {
           jobs.decide(
             ctx.principal.userId,
             input,
-            input.action === 'share_test' ? (idea) => readResult(lab, forwardedPrincipalHeaders(ctx), input.testId, idea) : undefined,
+            input.action === 'share_test'
+              ? (idea) => readResult({ base: lab, headers: forwardedPrincipalHeaders(ctx), testId: input.testId, idea })
+              : undefined,
           ),
         codedRefusal,
       ),
