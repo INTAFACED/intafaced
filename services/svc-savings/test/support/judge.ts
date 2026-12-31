@@ -1,0 +1,188 @@
+import { lowerHex } from '@intafaced/feature-kit';
+import { toUnits } from '@intafaced/money-contract';
+import type { Overview } from '@intafaced/savings-contract';
+import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
+import { parseAbi, parseAbiItem, type Address, type Hex } from 'viem';
+import { USD } from './chain.js';
+import { SHOP, units, type Human, type World } from './world.js';
+
+const MOVED = parseAbiItem('event Transfer(address indexed from, address indexed to, uint256 value)');
+const PUT_IN = parseAbiItem(
+  'event PutIn(address indexed person, bytes32 indexed run, address indexed pool, uint256 amount, uint256 shares)',
+);
+const BROUGHT = parseAbiItem(
+  'event BroughtBack(address indexed person, bytes32 indexed run, address indexed pool, uint256 amount, uint256 shares)',
+);
+const USED = parseAbi(['function authorizationState(address, bytes32) view returns (bool)']);
+const NOBODY = `0x${'0'.repeat(40)}`;
+
+/** One time that money went into savings or came back, as the network tells it. */
+export interface Went {
+  readonly way: 'in' | 'out';
+  readonly run: Hex;
+  readonly tx: Hex;
+  readonly units: bigint;
+  readonly block: bigint;
+}
+/** What one person was promised by us, kept while their story goes on. */
+export interface Told {
+  readonly who: Human;
+  /** Their account stands still from this block on. `may`: what was on its way in that very moment, which nobody can call back. */
+  readonly still: { from: bigint; to: bigint | null; may: ReadonlySet<string> }[];
+  /** Every id they asked money under, and how much. */
+  readonly asked: Map<string, bigint>;
+  /** Payments that were promised to somebody, by their number. */
+  readonly paid: Map<Hex, { readonly amount: string; readonly diesAt: bigint }>;
+}
+export const toldOf = (who: Human): Told => ({ who, still: [], asked: new Map(), paid: new Map() });
+
+/**
+ * Says what became of a person's money. It asks the network, and holds against it what the page said. None of it comes from how the service works: each rule
+ * is something a person would say of their own money.
+ */
+export class Judge {
+  constructor(
+    private readonly w: World,
+    /** The contract that moves what somebody signed for. */
+    private readonly savings: Address,
+  ) {}
+
+  async went({ who }: Told, toBlock?: bigint): Promise<Went[]> {
+    const { read } = this.w.chain;
+    const [ins, outs] = await Promise.all(
+      [PUT_IN, BROUGHT].map((event) =>
+        read.getLogs({
+          address: this.savings,
+          event,
+          args: { person: who.wallet.address },
+          strict: true,
+          fromBlock: 0n,
+          toBlock: toBlock ?? 'latest',
+        }),
+      ),
+    );
+    const of = (way: Went['way'], logs: typeof ins = []): Went[] =>
+      logs.map(({ args, transactionHash, blockNumber }) => ({
+        way,
+        run: lowerHex(args.run),
+        tx: lowerHex(transactionHash),
+        units: args.amount,
+        block: blockNumber,
+      }));
+    return [...of('in', ins), ...of('out', outs)].sort((a, b) => Number(a.block - b.block));
+  }
+
+  /** At any moment, whatever is on its way. */
+  async always(told: Told, seen: Overview): Promise<string[]> {
+    const wrong: string[] = [];
+    const { who } = told;
+    const { read } = this.w.chain;
+    const me = lowerHex(who.wallet.address);
+    const all = await this.went(told);
+    // "It went in once."
+    const runs = new Set(all.map((one) => `${one.way} ${one.run}`));
+    if (runs.size !== all.length) wrong.push('the same move went out twice');
+    const byTx = new Map(seen.moves.flatMap((move) => (move.transaction ? [[lowerHex(move.transaction.hash), move] as const] : [])));
+    // "I asked once, and it came once", however often the question had to be sent.
+    const forMe = all.filter((one) => one.way === 'out' && byTx.get(one.tx)?.because === 'payment').length;
+    if (forMe > told.asked.size) wrong.push(`money came back ${forMe} times for ${told.asked.size} payments`);
+    // "Nothing leaves my wallet but what I pay and what I save."
+    const left = await read.getLogs({ address: USD, event: MOVED, args: { from: who.wallet.address }, strict: true, fromBlock: 0n });
+    for (const { args, transactionHash } of left) {
+      const to = lowerHex(args.to);
+      if (to === SHOP) continue;
+      const mine = all.find((one) => one.tx === lowerHex(transactionHash) && one.way === 'in');
+      if (to !== this.savings || mine?.units !== args.value) wrong.push(`$${Number(args.value) / 1e6} left the wallet for ${to}`);
+    }
+    // "What comes out of my savings comes to me."
+    const back = await read.getLogs({ address: USD, event: MOVED, args: { from: this.savings }, strict: true, fromBlock: 0n });
+    for (const one of all.filter((x) => x.way === 'out')) {
+      const same = back.filter((x) => lowerHex(x.transactionHash) === one.tx);
+      if (same.length !== 1 || lowerHex(same[0]?.args.to ?? NOBODY) !== me || same[0]?.args.value !== one.units)
+        wrong.push(`${one.units} came out of savings, and didn't reach their wallet`);
+    }
+    // "I froze it, so nothing moves by itself."
+    for (const { from, to, may } of told.still)
+      for (const one of all) {
+        if (one.block <= from || (to !== null && one.block > to)) continue;
+        const move = byTx.get(one.tx);
+        // One in a block that is newer than what the page saw is judged the next time.
+        if (move === undefined || move.because !== 'level' || may.has(move.id)) continue;
+        wrong.push(`${one.units} went ${one.way} by itself in block ${one.block}, and everything was frozen from block ${from} on`);
+      }
+    return [...wrong, ...(await this.page(told, seen))];
+  }
+
+  /** "What the page says is what there is." At the block that the page itself names. */
+  private async page(told: Told, seen: Overview): Promise<string[]> {
+    if (seen.asOf === null || seen.savings === null) return [];
+    const wrong: string[] = [];
+    const { read } = this.w.chain;
+    const blockNumber = BigInt(seen.asOf.block);
+    const [, pool] = seen.at;
+    if (pool === undefined) return [];
+    const { address } = told.who.wallet;
+    const it = { address: lowerHex(pool), abi: PRACTICE_POOL_ABI, blockNumber } as const;
+    let is: { worth: bigint; pays: bigint };
+    try {
+      if ((await read.getCode({ address: it.address, blockNumber })) === undefined) is = { worth: 0n, pays: 0n };
+      else {
+        const shares = await read.readContract({ ...it, functionName: 'balanceOf', args: [address] });
+        const [worth, pays] = await Promise.all([
+          read.readContract({ ...it, functionName: 'convertToAssets', args: [shares] }),
+          read.readContract({ ...it, functionName: 'maxWithdraw', args: [address] }),
+        ]);
+        is = { worth, pays };
+      }
+    } catch {
+      // The network has replaced that block since.
+      return [];
+    }
+    const { worth, canLeaveNow, earned, putIn, takenOut } = seen.savings;
+    const all = await this.went(told, blockNumber);
+    // Blocks that were replaced meanwhile are of another story than the page's.
+    const { timestamp } = await read.getBlock({ blockNumber });
+    if (Number(timestamp) * 1_000 !== Date.parse(seen.asOf.at)) return [];
+    const sum = (way: Went['way']) => all.filter((one) => one.way === way).reduce((total, one) => total + one.units, 0n);
+    if (units(worth) !== is.worth) wrong.push(`the page says $${worth} in savings, and there is ${is.worth}`);
+    if (units(canLeaveNow) > is.pays) wrong.push(`the page says that $${canLeaveNow} can come back, and the pool pays ${is.pays}`);
+    if (units(putIn) !== sum('in')) wrong.push(`the page says that $${putIn} went in, and it was ${sum('in')}`);
+    if (units(takenOut) !== sum('out')) wrong.push(`the page says that $${takenOut} came out, and it was ${sum('out')}`);
+    if (earned !== null && units(earned) !== is.worth + sum('out') - sum('in'))
+      wrong.push(`the page says that it earned $${earned}, and it was ${is.worth + sum('out') - sum('in')}`);
+    return wrong;
+  }
+
+  /** Once the weather is calm and nothing is on its way. */
+  async atRest(told: Told, seen: Overview): Promise<string[]> {
+    const wrong = await this.always(told, seen);
+    const { who } = told;
+    const { chain } = this.w;
+    const has = await chain.has(who.wallet.address);
+    // Promised, and never collected: it stays laid aside until its time is over.
+    let promised = 0n;
+    for (const [nonce, { amount }] of told.paid)
+      if (
+        !(await chain.read.readContract({ address: USD, abi: USED, functionName: 'authorizationState', args: [who.wallet.address, nonce] }))
+      )
+        promised += toUnits(amount);
+    const free = has > promised ? has - promised : 0n;
+    if (seen.free === null || units(seen.free) !== free) wrong.push(`the page says $${seen.free} is free, and it is ${free}`);
+    if (seen.savings === null || seen.asOf === null) return [...wrong, 'nobody can say what is in savings, and the network is there'];
+    const inside = units(seen.savings.worth);
+    if (seen.state === 'off' && inside > 0n) wrong.push(`it is off, and ${inside} is still inside`);
+    if (seen.state === 'on' && seen.plan !== null) {
+      const [keep, most, least] = [toUnits(seen.plan.keep), toUnits(seen.plan.most), toUnits(seen.offers.leastMove)];
+      // "What I don't need for now earns", and "so much stays ready".
+      if (free >= keep + least && inside + inside / 1_000n + least <= most)
+        wrong.push(`${free} lies in the wallet, ${keep} should, and nothing goes in`);
+      // Only once it is well below, so that no small payment brings a move of its own.
+      if (free * 2n < keep && keep - free >= least && inside >= least)
+        wrong.push(`only ${free} lies in the wallet, ${keep} should, and ${inside} is inside`);
+    }
+    const all = await this.went(told);
+    const done = seen.moves.filter((move) => move.state === 'done' || move.state === 'arrived').length;
+    if (seen.moves.length < 50 && done !== all.length) wrong.push(`the page lists ${done} moves, and there were ${all.length}`);
+    return wrong;
+  }
+}

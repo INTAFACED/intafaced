@@ -9,6 +9,7 @@ import {
   createTestClient,
   createWalletClient,
   encodeDeployData,
+  encodeFunctionData,
   http,
   parseAbi,
   type Address,
@@ -29,6 +30,7 @@ const MINT = parseAbi([
   'constructor(string name, string symbol, uint8 decimals)',
   'function mint(address to, uint256 amount)',
   'function balanceOf(address) view returns (uint256)',
+  'function authorizationState(address, bytes32) view returns (bool)',
 ]);
 
 /** Anvil on this computer, or where only that is there, the container that our other chain tests use. */
@@ -60,6 +62,10 @@ export interface Chain {
   stranger: (to: Address, data: Hex) => Promise<unknown>;
   /** The network takes back its newest blocks, and everything that was in them is forgotten. */
   replace: (depth: number) => Promise<void>;
+  /** What the test itself had sent and the network took back is sent once more. What can't go any more stays out. */
+  again: () => Promise<void>;
+  /** Whether this number of a payment was used. */
+  used: (who: Address, nonce: Hex) => Promise<boolean>;
   automine: (on: boolean) => Promise<void>;
   stop: () => void;
 }
@@ -99,6 +105,13 @@ export async function startChain(): Promise<Chain> {
   const code = contractAddress ? await read.getCode({ address: contractAddress }) : undefined;
   if (code === undefined) throw new Error('the test dollars could not be put on the chain');
   await anvil.setCode({ address: USD, bytecode: code });
+  /** Everything that the test sent and that wasn't final when it was last looked at. */
+  let sent: { hash: Hex; to: Address; data: Hex }[] = [];
+  const send = async (to: Address, data: Hex) => {
+    const receipt = await landed(await rich.sendTransaction({ to, data }));
+    sent.push({ hash: receipt.transactionHash, to, data });
+    return receipt;
+  };
   const mine = (blocks: number) => anvil.mine({ blocks, interval: 1 });
   await mine(FINAL_AFTER + 2);
   return {
@@ -111,10 +124,20 @@ export async function startChain(): Promise<Chain> {
       return (await read.getBlock()).timestamp;
     },
     finish: () => mine(FINAL_AFTER + 1),
-    mint: async (to: Address, units: bigint) =>
-      landed(await rich.writeContract({ address: USD, abi: MINT, functionName: 'mint', args: [to, units] })),
+    mint: async (to: Address, units: bigint) => send(USD, encodeFunctionData({ abi: MINT, functionName: 'mint', args: [to, units] })),
     has: (who: Address) => read.readContract({ address: USD, abi: MINT, functionName: 'balanceOf', args: [who] }),
-    stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
+    used: (who, nonce) => read.readContract({ address: USD, abi: MINT, functionName: 'authorizationState', args: [who, nonce] }),
+    again: async () => {
+      const all = sent;
+      sent = [];
+      const { number: final } = await read.getBlock({ blockTag: 'finalized' });
+      for (const one of all) {
+        const receipt = await read.getTransactionReceipt({ hash: one.hash }).catch(() => null);
+        if (receipt === null) await send(one.to, one.data).catch(() => undefined);
+        else if (receipt.blockNumber > final) sent.push(one);
+      }
+    },
+    stranger: send,
     replace: async (depth: number) => {
       const answer = await fetch(url, {
         method: 'POST',

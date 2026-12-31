@@ -48,7 +48,7 @@ export interface Human {
 const PAY = parseAbi([
   'function transferWithAuthorization(address from, address to, uint256 value, uint256 validAfter, uint256 validBefore, bytes32 nonce, bytes signature)',
 ]);
-const SHOP: Address = `0x${'5e'.repeat(20)}`;
+export const SHOP: Address = `0x${'5e'.repeat(20)}`;
 
 /** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
 async function itsOwn(url: string, services: number): Promise<string> {
@@ -166,7 +166,7 @@ export class World {
     this.running = null;
   }
   /** The same service in a process of its own, which a power cut ends the first time it gets to this point. `gone` says when. */
-  async untilPowerCut(point: StopPoint): Promise<{ gone: Promise<unknown> }> {
+  async untilPowerCut(point: StopPoint): Promise<{ gone: Promise<unknown>; end: () => void }> {
     const child = spawn(process.execPath, ['--import', 'tsx', 'test/support/killed-at.ts', point], {
       cwd: HERE,
       env: { ...process.env, ...this.env },
@@ -176,7 +176,7 @@ export class World {
     process.once('exit', () => child.kill('SIGKILL'));
     // It may be gone before anybody could ask it.
     await Promise.race([this.ready(), gone]);
-    return { gone };
+    return { gone, end: () => void child.kill('SIGKILL') };
   }
   async another(): Promise<{ running: Running; url: string }> {
     const port = String(await freePort());
@@ -243,6 +243,8 @@ export class World {
       const on = request(`${this.url}${req.url}`, { method: req.method, headers: req.headers }, (answer) => {
         answer.resume().once('end', () => res.destroy());
       });
+      // The service may be away in that moment. Then nobody answers either.
+      on.once('error', () => res.destroy());
       req.pipe(on);
     });
     this.lines.push(line);
@@ -389,7 +391,11 @@ export class World {
   async pay(who: Human, amount: string): Promise<boolean> {
     const promised = await this.promise(who, amount);
     if (promised === null) return false;
-    const { nonce, diesAt } = promised;
+    await this.collect(who, amount, promised);
+    return true;
+  }
+  /** Somebody sends what was promised to them. It fails when the network refuses it. */
+  async collect(who: Human, amount: string, { nonce, diesAt }: { nonce: Hex; diesAt: bigint }): Promise<void> {
     const message = { from: who.wallet.address, to: SHOP, value: units(amount), validAfter: 0n, validBefore: diesAt, nonce };
     const signature = await who.wallet.signTypedData({
       domain: { name: 'TEST USD', version: '1', chainId: 84532, verifyingContract: USD },
@@ -408,7 +414,6 @@ export class World {
     });
     const args = [message.from, message.to, message.value, message.validAfter, message.validBefore, nonce, signature] as const;
     await this.chain.stranger(USD, encodeFunctionData({ abi: PAY, functionName: 'transferWithAuthorization', args }));
-    return true;
   }
 }
 
