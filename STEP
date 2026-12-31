@@ -1,1 +1,1 @@
-globalThis.p = await home('phone'); const pp = globalThis.p.page; await globalThis.p.ask('stop everything'); await pp.waitForTimeout(2000); return JSON.stringify(await kit.pressable(pp)).slice(0,900) + '\n' + (await pp.locator('body').innerText()).slice(0,500)
+const pp = globalThis.p.page; await globalThis.p.ask('stop everything'); await pp.waitForTimeout(1500); await pp.keyboard.press('Enter'); await pp.waitForTimeout(8000); await globalThis.p.snap('phone-stoppage'); return (await pp.locator('body').innerText()).slice(0,900)
