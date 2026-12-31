@@ -1,1 +1,5 @@
-const P = globalThis.phonePage; await globalThis.phone.snap('ai-group-phone'); return { path: new URL(P.url()).pathname, body: (await P.locator('body').innerText()).slice(0,1400) };
+const L = globalThis.laptop;
+await L.goto(new URL('/money', L.url()).href); await L.waitForTimeout(5000);
+await L.getByRole('button',{name:/^Pay somebody/}).click(); await L.waitForTimeout(5000);
+await t.snap('pay-laptop');
+return { path: new URL(L.url()).pathname, p: await kit.pressable(L), body: (await L.locator('body').innerText()).slice(60,1800).replace(/0x[0-9a-fA-F]+/g,'0x…') };
