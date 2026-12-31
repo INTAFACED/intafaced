@@ -1,12 +1,12 @@
-const W=1440,H=900;
-const c = await page.context().browser().newContext({ viewport:{width:W,height:H}, ignoreHTTPSErrors:true }); 
+const c = await page.context().browser().newContext({ viewport:{width:390,height:844}, isMobile:true, hasTouch:true, ignoreHTTPSErrors:true }); 
 const v = await c.newPage(); const origin = new URL(page.url()).origin;
 const body = async () => (await v.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600);
 try {
-  await v.goto(origin+'/lab', {waitUntil:'domcontentloaded'}); await v.waitForTimeout(6000);
-  await v.keyboard.press('Control+k'); await v.waitForTimeout(2000);
-  await v.keyboard.type('stop everything'); await v.waitForTimeout(2000);
-  print('SEARCH', await body());
-  await v.keyboard.press('Enter').then(async()=>{ await v.waitForTimeout(8000); print('PAGE', v.url().replace(origin,''), await body()); print(JSON.stringify((await v.getByRole('button').allInnerTexts()).filter(Boolean))); await v.screenshot({path:'/tmp/look-20702/gh/visitor-'+W+'.png'}); }).catch(e=>print('not offered', e.message.slice(0,100)));
+  await v.goto(origin+'/home', {waitUntil:'domcontentloaded'}); await v.waitForTimeout(8000);
+  print('HOME', v.url().replace(origin,''), await body());
+  print(JSON.stringify(await v.locator('input:visible, button:visible').evaluateAll(a=>a.map(e=>(e.innerText||e.placeholder||e.getAttribute('aria-label')||'').slice(0,40)))));
+  const box = v.locator('input[role=combobox]:visible, input[aria-label*=Search]:visible').first();
+  await box.click({timeout:8000}); await v.keyboard.type('stop everything'); await v.waitForTimeout(2000); await v.keyboard.press('Enter'); await v.waitForTimeout(9000);
+  print('PAGE', v.url().replace(origin,''), await body()); print('BUTTONS', JSON.stringify((await v.getByRole('button').allInnerTexts()).filter(Boolean)));
 } catch(e) { print('ERR', e.message.slice(0,300)); }
 await c.close();
