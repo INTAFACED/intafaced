@@ -108,6 +108,12 @@ it('told no, and it came after all: it is there for the next two, and both can b
   for (const need of ['500', '500']) expect(await w.fill(lea, need)).toMatchObject({ state: 'there' });
   expect([await w.pay(lea, '500'), await w.pay(lea, '500')]).toEqual([true, true]);
 });
+// Catches: the money of the first of two that is told to the second as well, because it was kept for one they had let be before.
+it('they let one be and begin two others that take all they have: both can be paid', async () => {
+  const max = await w.saver(1_000, '0');
+  for (const need of ['400', '500', '500']) expect(await w.fill(max, need)).toMatchObject({ state: 'there' });
+  expect([await w.pay(max, '500'), await w.pay(max, '500')]).toEqual([true, true]);
+});
 // Catches: a move for each payment where one brings enough for both.
 it('what comes back to stay ready in the wallet serves the second one, as far as it goes', async () => {
   const cid = await w.saver(1_000);

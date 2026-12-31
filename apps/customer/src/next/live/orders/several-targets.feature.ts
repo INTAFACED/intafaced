@@ -6,10 +6,11 @@ export default {
   for: 'Take the profit of one trade in parts: each target closes its own share at its own price, and the stop guards what is left.',
   never: [
     'Together they never close more than the trade.',
-    'The exchange holds each as its own order (severalTargets). Refused in words where it takes one.',
+    'The exchange holds each as its own order. Refused where it takes one.',
     'Moving one never touches the others.',
+    'After a market close of a part, each closes the same share of the rest.',
   ],
-  note: 'Shares are of the size known then, in whole steps. The last takes what rounding leaves, only where they close all.',
+  note: 'Shares are in whole steps. The last takes what rounding leaves.',
   reads: ['position', 'price', 'permission'],
   changes: ['protection', 'order'],
   code: [
@@ -17,6 +18,7 @@ export default {
     'apps/customer/src/next/base/use-targets.ts#useTargets',
     'apps/customer/src/next/live/orders/targets.ts#partsOf',
     'apps/customer/src/next/live/orders/rules.ts#targetsFor',
+    'apps/customer/src/next/live/orders/rules.ts#sharesAfter',
     'apps/customer/src/features/trade/screen/futures/exits-with-entry.ts#exitLegName',
     'apps/customer/src/next/ui/desk/parts/TargetRows.tsx#TargetRow',
     'apps/customer/src/next/ui/columns/target-list.tsx#TargetList',

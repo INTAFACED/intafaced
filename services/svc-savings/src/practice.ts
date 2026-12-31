@@ -1,3 +1,4 @@
+import { setTimeout as pause } from 'node:timers/promises';
 import { messageOf } from '@intafaced/feature-kit';
 import { PRACTICE_POOL_ABI, practicePoolPlace } from '@intafaced/savings-pool';
 import { encodeFunctionData, maxUint256, parseAbi, type Address, type Hex, type PrivateKeyAccount } from 'viem';
@@ -17,6 +18,8 @@ const MONTHS = 12n;
 const WORTH_PAYING = 1_000n;
 const LOOKED_AT_MS = 15 * 60_000;
 const GAS = 3_000_000n;
+/** Unknown to the network for so long, it isn't on its way any more. */
+const FORGOTTEN_MS = 2_000;
 
 const pool = (functionName: 'borrow' | 'repay' | 'payAhead' | 'loseLoan' | 'setBorrowRate', amount: bigint): Hex =>
   encodeFunctionData({ abi: PRACTICE_POOL_ABI, functionName, args: [amount] });
@@ -124,9 +127,18 @@ export class Practice {
       });
       hashes.push(await client.sendRawTransaction({ serializedTransaction: raw }));
     }
-    for (const hash of hashes) {
-      const { status } = await client.waitForTransactionReceipt({ hash, timeout: 30_000, pollingInterval: 100 });
-      if (status !== 'success') throw new Error('the practice borrower was refused');
+    for (const hash of hashes) if ((await this.landed(hash)) !== 'success') throw new Error('the practice borrower was refused');
+  }
+  /** One that the network has forgotten isn't waited for: the next round sends what is still to do, and everybody else's pool waits for this one. */
+  private async landed(hash: Hex): Promise<'success' | 'reverted'> {
+    const { network } = this.app;
+    const began = Date.now();
+    for (let known = began; ; await pause(100)) {
+      const receipt = await network.receipt(hash);
+      if (receipt !== null) return receipt.status;
+      const now = Date.now();
+      if (await network.client.getTransaction({ hash }).catch(() => null)) known = now;
+      if (now - known >= FORGOTTEN_MS || now - began >= 30_000) throw new Error('the network didn’t take what the practice borrower sent');
     }
   }
 }

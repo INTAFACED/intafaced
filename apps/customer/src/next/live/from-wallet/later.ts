@@ -1,8 +1,11 @@
 /** The same contract while its file is still on the way. Nobody fetches it before they are signed in and the front door says that the service runs. */
-import type { FromWallet, WalletOutcome } from '../../plug/from-wallet';
+import type { FromWallet, WalletOutcome, WalletTrades } from '../../plug/from-wallet';
 import type { Known, Live, Refused } from '../../plug';
+import { still } from '../../base/known';
 import { asks, UNSENT, type Later } from '../later';
 import { derive, type Store } from '../store';
+
+const NO_TRADES: Live<WalletTrades> = still({ is: 'known', value: { list: [], more: false }, at: 0 });
 
 /** `may`: somebody is signed in, and the service runs or something they confirmed waits for it. */
 export function fromWalletLater(part: Later<FromWallet>, may: Store<boolean>): FromWallet {
@@ -23,6 +26,7 @@ export function fromWalletLater(part: Later<FromWallet>, may: Store<boolean>): F
     items: once((now) => now.items),
     permits: once((now) => now.permits),
     aside: once((now) => now.aside),
+    trades: once((now) => now.trades ?? NO_TRADES),
     look: (ask) => part.here()?.look(ask) ?? [],
     prove: () => work((now) => now.prove()),
     gift: () => work((now) => now.gift()),

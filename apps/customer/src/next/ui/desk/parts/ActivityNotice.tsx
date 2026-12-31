@@ -4,8 +4,10 @@ import type { Live } from '../../../plug';
 import type { Alerts } from '../../../plug/markets.ts';
 import { base, price, useFeed, usePlug, useShell } from '../core';
 import { useTicketOptions, chime } from './Preferences';
+import type { WatchedScan } from '../../../plug/scans';
 
 const NOALERTS: Live<Pick<Alerts, 'list'>> = still({ is: 'known', value: { list: [] }, at: 0 });
+const NOSCANS: Live<readonly WatchedScan[]> = still({ is: 'known', value: [], at: 0 });
 /** The sound of a fill, an alert that rang, and what went wrong. What closed and what happened while nobody looked stands over the positions (`after/`). */
 export function ActivityNotice() {
   const p = usePlug(),
@@ -56,5 +58,22 @@ export function ActivityNotice() {
     );
     if (options.sounds && !document.hidden) chime('fill');
   }, [alerts, tell, options.sounds, p.mode]);
+  // What a watched scan found while this page stands open is said as an alert is.
+  const scans = useFeed(p.scanAlerts ?? NOSCANS);
+  useEffect(() => {
+    if (p.mode === 'watching' || scans.is !== 'known') return;
+    const fresh = scans.value.filter((s) => s.rang && s.rang.at >= first.current && !seen.current.has(`${s.id}@${s.rang.at}`));
+    if (!fresh.length) return;
+    for (const s of fresh) seen.current.add(`${s.id}@${s.rang!.at}`);
+    tell(
+      fresh
+        .map(
+          (s) =>
+            `Scan · ${s.name}: ${s.rang!.markets.slice(0, 4).map(base).join(', ')}${s.rang!.markets.length > 4 ? ` +${s.rang!.markets.length - 4}` : ''}`,
+        )
+        .join(' · '),
+    );
+    if (options.sounds && !document.hidden) chime('fill');
+  }, [scans, tell, options.sounds, p.mode]);
   return null;
 }

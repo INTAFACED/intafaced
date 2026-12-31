@@ -9,6 +9,7 @@ import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
+import { ReceiptNo } from '../family.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
 import { MissedPayment, SkipWeek } from './missed.tsx';
 import { Opens, Row, Spread, Three } from './row.tsx';
@@ -17,7 +18,7 @@ import { aboveBillLimit, Delay, type BillDraft, type Setup } from './setup.tsx';
 
 type SetupProps = { setup?: Setup | undefined };
 /** What this sheet can say about the week. `none`: there is no weekly payday for whoever looks. */
-export type Week = { is: 'none' } | { is: 'loading' | 'old' | 'unread' } | { is: 'known'; plan: PaydayPlan };
+export type Week = { is: 'none' } | { is: 'loading' | 'unread' } | { is: 'known' | 'old'; plan: PaydayPlan };
 export function useWeek(): Week {
   const plug = usePlug(),
     offered = plug.mode === 'practice' && !!plug.payPlan && !!plug.editPayday,
@@ -25,29 +26,32 @@ export function useWeek(): Week {
     who = useKnown(plug.who);
   if (!offered) return { is: 'none' };
   if ('value' in current)
-    return !current.value.weekly ? { is: 'none' } : current.is === 'old' ? { is: 'old' } : { is: 'known', plan: current.value };
+    return !current.value.weekly ? { is: 'none' } : { is: current.is === 'old' ? 'old' : 'known', plan: current.value };
   if (who?.as !== 'person') return { is: 'none' };
   return { is: current.is === 'loading' ? 'loading' : 'unread' };
 }
+/** While the account is frozen nothing leaves trading, so no payday is offered. */
+export const useHalted = (): boolean => useKnown(usePlug().person?.standing)?.is === 'frozen';
 const WAITS = {
   loading: 'Reading your Friday and your bills…',
-  old: 'Asking the bank again. Nothing can be changed until it answers.',
   unread: 'Your Friday and your bills can’t be read right now. What is set aside stays set aside.',
 };
 export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
   const week = useWeek();
   if (week.is === 'none') return null;
-  if (week.is !== 'known')
+  if (!('plan' in week))
     return (
       <p className="pd-waits" role="status">
         {WAITS[week.is]}
       </p>
     );
-  return <Plan plan={week.plan} setup={setup} />;
+  // The same sheet while the bank is asked again: what somebody has typed or is about to confirm stays where it is.
+  return <Plan plan={week.plan} setup={setup} asking={week.is === 'old'} />;
 }
 
-function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
+function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & SetupProps): JSX.Element {
   const plug = usePlug();
+  const halted = useHalted();
   const desk = useBankDesk();
   const reminders = useKnown(plug.bills);
   const reminderError = useKnown(plug.safeMoney?.saveError);
@@ -89,7 +93,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
   const { move: pending, may: ready } = readyOf(plan);
   const spending = useLive(plug.spend?.now ?? NOT_YET);
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
-  const money = moneyOf(plan, spending, trading);
+  const money = moneyOf(plan, spending, trading, halted);
   const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
@@ -101,7 +105,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     !aboveBillLimit(amount) &&
     Date.parse(day + 'T00:00:00Z') > Date.now();
   async function save(change: PaydayEdit) {
-    if (saving.current) return;
+    if (saving.current || asking) return;
     saving.current = true;
     wait(true);
     const saved = await plug.editPayday!(change).catch(() => false);
@@ -180,8 +184,8 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
               <button type="button" className="press quiet" disabled={busy} onClick={() => review(null)}>
                 Back
               </button>
-              <button type="button" className="press" disabled={busy} onClick={() => void save(ask)}>
-                {busy ? 'Checking…' : 'Confirm'}
+              <button type="button" className="press" disabled={busy || asking} onClick={() => void save(ask)}>
+                {busy || asking ? 'Checking…' : 'Confirm'}
               </button>
             </div>
           </>
@@ -224,7 +228,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
     <section className="pd-plan" aria-label="Weekly payday">
       <Three
         of={[
-          ['Comes in', comesIn(plan, money.fromPayday)],
+          ['Comes in', comesIn(plan, money)],
           ['Promised', promised(plan.bills)],
           ['Left for you', leftOver(money, plan.bills)],
         ]}
@@ -232,7 +236,13 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
       <Spread of={money} bills={plan.bills} />
       {spend && plug.money ? (
         <>
-          {pending && rule && ready ? (
+          {pending && rule && halted ? (
+            <div className="pd-check pd-ready">
+              <Row name="This week’s payday" when={<Sign of="in" />} amount={pending.amount} brief>
+                <p>Your account is frozen, so nothing leaves trading. It waits here until you open it.</p>
+              </Row>
+            </div>
+          ) : pending && rule && ready ? (
             <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount}>
               <SkipWeek week={pending} rule={rule} />
             </Ready>
@@ -325,7 +335,7 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
           if (b.bankRouted)
             return (
               <Row key={b.id} at={b.dueAt} name={b.name} amount={b.amount}>
-                <p>Due {clockTime(b.dueAt)}</p>
+                {order?.leftMs && Math.abs(Number(order.leftMs) - Date.parse(b.dueAt)) < 120_000 ? null : <p>Due {clockTime(b.dueAt)}</p>}
                 {order && desk.is ? (
                   <BankLine desk={desk.is} order={order} refresh={desk.again} />
                 ) : (
@@ -353,9 +363,15 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
                 }
               >
                 <p>
-                  {b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > Date.now()
-                    ? 'Set aside. New recipient, so it leaves ' + billTime(Date.parse(b.leavesAt)) + '. Cancel before it leaves.'
-                    : billWords(b)}
+                  {b.stage === 'paid' && b.receipt ? (
+                    <>
+                      Paid to simulated biller · <ReceiptNo of={b.receipt} name="receipt" />
+                    </>
+                  ) : b.stage === 'reserved' && b.leavesAt && Date.parse(b.leavesAt) > Date.now() ? (
+                    'Set aside. New recipient, so it leaves ' + billTime(Date.parse(b.leavesAt)) + '. Cancel before it leaves.'
+                  ) : (
+                    billWords(b)
+                  )}
                 </p>
               </Row>
               {asked(b.id)}
@@ -388,6 +404,11 @@ function Plan({ plan, setup }: { plan: PaydayPlan } & SetupProps): JSX.Element {
         ))}
         {reminderError ? <p role="alert">{reminderError}</p> : null}
         {asked('end')}
+        {asking ? (
+          <p className="pd-waits" role="status">
+            Asking the bank again. Nothing can be changed until it answers.
+          </p>
+        ) : null}
         <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
           {desk.is ? (
             <BillAccount

@@ -1,0 +1,65 @@
+# money-judge
+
+Plays random days over the services that promise and move money, and holds everything they say against what really happened. Nothing in the product may import it. All money in it is made up, on a chain or at a bank of its own.
+
+People pay each other, ask for money, send links, get cards, buy in shops, set rent aside, and shut everything off. Meanwhile answers get lost or come twice, two devices press at once, the network takes blocks back, and a service or its lines to the database lose their power between any two steps. After every step the judge looks. In the end nothing goes wrong any more, and then everything has to be settled.
+
+The judge keeps a book of its own. It is written only from what people meant and what is seen outside of our services: the token's own record, and what a shop or a bank's customer heard. Nothing that a service says goes into it. Where nobody outside can know which of two things is true, both are allowed, and nothing else.
+
+## Two kinds of day
+
+|                    | The services                                                    | What stands beside them                                                                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/play.ts`      | `svc-money` and `svc-personal-pay`, each alone or both together | the network from [pretend-chain](../pretend-chain/README.md)                                                                                                                                                               |
+| `src/bank/play.ts` | `svc-bank` with its Postgres                                    | the test card issuer from `packages/pretend-rails`, and the loop that gives people their test money back after a start; a practice exchange and a pretend network for paydays; with `--money` a real `svc-money` beside it |
+
+```sh
+pnpm turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-personal-pay
+cd packages/money-judge
+node dist/play.js --from 1 --days 20                                  # both services
+node dist/play.js --part wallet-promises --from 7 --days 1 --log      # one day of one service, told step by step
+node dist/bank/play.js --program ../../target/debug/svc-bank --days 5 # the bank (cargo build -p svc-bank, and a nats-server)
+node dist/bank/play.js --program ../../target/debug/svc-bank --scenes all
+node dist/bank/play.js --program ../../target/debug/svc-bank --money ../../services/svc-money --days 5 # one limit over Spending and the wallet
+```
+
+The same number is the same day as far as the dice go. What two requests do at the same moment is up to the machine, so a rare one can need a few tries.
+
+## What has to be true
+
+On the network (`src/book.ts`):
+
+1. Nothing moves twice.
+2. What moves is what was signed: that amount, to that person.
+3. What is called free is there, and isn't promised to anybody.
+4. What a receipt says is what happened.
+5. Once "off" is answered nothing new is agreed to, and in a day no more leaves than they said.
+6. Nobody reads what is somebody else's alone.
+7. When the faults are over, nothing stays unclear.
+8. Whoever was told that nothing moved can rely on it.
+
+At the bank (`src/bank/story.ts`):
+
+1. Every cent of every person is where it has to be, and all of them together are as many as came in.
+2. Nothing is paid twice.
+3. Nothing leaves an account that its owner shut.
+4. What the app says is so, also to somebody who looks right after a start.
+5. Nobody reads what is somebody else's alone.
+6. When the faults are over, everything gets settled, and whoever has money and a card can buy something.
+7. In any 24 hours no more leaves than the day allows, by card, bank transfer, link, bill and wallet together. Nobody sets more aside for bills than their own limit, and what goes to somebody never paid before stays within its own.
+
+Payday has two books: what the exchange really paid out, and what came in over the network. No week is offered on top of another, no dollar of profit twice, "sent" is only said of what the exchange finished, and each arrival is in Spending once and to the cent.
+
+## Whether it would notice
+
+A green day says something only if the judge would have seen a fault. `src/plants.ts` changes one line of a built service at a time, like a lock that is missing or a number that is new on every try, and the days have to turn red:
+
+```sh
+node dist/plants.js --of wallet-promises
+```
+
+`src/bank/scenes.ts` plays what once went wrong at the bank, without any dice. They were red on the bank that had those faults.
+
+## Another service
+
+A part is one file in `src/parts`: how its service is started, what people do with it, and what it says that can be held against the book. It gets the same people, network and book as the others, so whatever two services promise out of one wallet is counted together.

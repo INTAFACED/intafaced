@@ -46,6 +46,136 @@
     overflow: hidden auto;
   }
 }
+/* Nothing came yet: the link itself and what else to sell, two panes as tall as what is in them. */
+.glass .gr.calm {
+  grid-template-columns: minmax(400px, 1.15fr) minmax(320px, 1fr);
+  align-items: stretch;
+  align-content: start;
+  width: min(100%, 1240px);
+  & > .gr-col > :is(.gr-main, .last) {
+    flex: 1 1 auto;
+  }
+  & .gr-main {
+    gap: 20px;
+  }
+}
+.gr-share {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 11px;
+  background: rgba(var(--t3), 0.05);
+  & > p {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    color: var(--w2);
+  }
+  & > p > b {
+    font-weight: 560;
+    color: var(--w1);
+    overflow-wrap: anywhere;
+  }
+  & > p > span {
+    flex: none;
+  }
+}
+.glass .gr-share .gr-code {
+  width: 132px;
+  height: 132px;
+}
+.ph .gr-share a.m-copy {
+  padding-inline: 0;
+}
+/* On a phone the money that came stands above the fold: the code is one press away, on the link itself. */
+.ph .gr.full .gr-share {
+  display: none;
+}
+/* Somebody who sells sees the whole room: three panes down to its foot, and what is in them begins at the top. */
+.glass .gr.full > .gr-col > :is(.gr-main, .last) {
+  flex: 1 1 auto;
+}
+.glass .gr.full .gr-main {
+  gap: 20px;
+}
+.gr-ways {
+  display: grid;
+  gap: 2px;
+  margin: auto -12px -10px;
+  padding-top: 10px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.1);
+  & .gr-row.gr-way {
+    padding: 9px 12px;
+  }
+}
+.gr-list > .gr-ways {
+  margin: auto 0 0;
+  padding: 8px 8px;
+  & .gr-row.gr-way {
+    padding: 9px 10px;
+  }
+}
+.glass .gr .gr-list.last {
+  display: flex;
+  flex-direction: column;
+  & > * {
+    flex: none;
+  }
+}
+.gr-ahead {
+  display: grid;
+  gap: 10px;
+  & > p {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.gr-month {
+  & > div {
+    display: flex;
+    align-items: flex-end;
+    height: 64px;
+  }
+  & i {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 0 1.5px;
+    & b {
+      width: 100%;
+      border-radius: 3px 3px 1px 1px;
+      background: rgba(var(--t3), 0.42);
+    }
+    &.none b {
+      height: 2px !important;
+      background: rgba(var(--t3), 0.14);
+    }
+    &.on b {
+      background: var(--w1);
+    }
+  }
+  & p {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.gr-ideas {
+  display: grid;
+  gap: 4px;
+  margin: 6px 18px 14px;
+  padding-top: 12px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.1);
+}
 .gr-main {
   display: flex;
   flex-direction: column;
@@ -232,15 +362,21 @@
 .gr a.m-copy {
   display: inline-flex;
   align-items: center;
+  height: var(--bh, 28px);
+  padding: 0 8px;
+  color: var(--w2);
   text-decoration: none;
+  &:hover {
+    color: var(--w1);
+  }
 }
 .gr-code {
   flex: none;
   width: 104px;
   height: 104px;
   border-radius: 8px;
-  background: #f4f4f4;
-  fill: #101010;
+  background: #dfe5e2;
+  fill: #0b0f0d;
 }
 .gr-try {
   display: grid;

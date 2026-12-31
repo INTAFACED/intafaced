@@ -5,6 +5,8 @@ import { NOT_YET } from '../../base/known';
 import { useLive } from '../../base/use-live';
 import { FIRST_SPREAD } from '../../base/spread';
 import { later } from './later';
+// With the checkbox, not with the settings behind it: before the tick its words stood against the box.
+import '../../base/spread-field.css';
 
 // Back out the dollar budget from the preview's whole lots. Buys are sized at their
 // maximum price, sells at the bid used for the preview value. Never reuse the loss as dollars.

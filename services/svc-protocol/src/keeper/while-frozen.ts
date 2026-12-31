@@ -1,4 +1,11 @@
-import { freezeReader, FreezeUnanswered, type FreezeReader } from '@intafaced/feature-kit';
+import {
+  freezeReader,
+  FreezeUnanswered,
+  signInReader,
+  type FreezeReader,
+  type PauseReader,
+  type SignInReader,
+} from '@intafaced/feature-kit';
 import { decodeFunctionData, getAddress, zeroAddress, type Address, type Hex } from 'viem';
 import { z } from 'zod';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -39,13 +46,15 @@ export function freezeFromSetting({
   readonly url: string | undefined;
   readonly secret: string | undefined;
   readonly s2s?: Parameters<typeof freezeReader>[0]['s2s'];
-}): FreezeReader {
-  if (url && secret) return freezeReader({ url, secret, s2s, service: 'svc-protocol', timeoutMs: 2_000 });
+}): FreezeReader & PauseReader & SignInReader {
+  const at = { url: url ?? '', secret: secret ?? '', s2s, service: 'svc-protocol', timeoutMs: 2_000 } as const;
+  if (url && secret) return { ...freezeReader(at), ...signInReader(at) };
   if (needed)
     throw new Error(
       'protocol.identity_unset: with PROTOCOL_ACCOUNT_KEEPERS set IDENTITY_URL and INTERNAL_SERVICE_SECRET too, or nobody could say whether an account is frozen',
     );
-  return { frozen: () => Promise.reject(new FreezeUnanswered('svc-identity is not set')) };
+  const nobody = () => Promise.reject(new FreezeUnanswered('svc-identity is not set'));
+  return { frozen: nobody, paused: nobody, signInOf: nobody };
 }
 
 /** They take nothing out and loosen nothing, or they are what friends and an heir do from their own side. */

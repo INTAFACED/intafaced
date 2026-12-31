@@ -108,24 +108,26 @@ const laidOf = ({ going, left }: Picture, { has, free }: Purse): bigint =>
   has - free - [...going, ...left].reduce((all, one) => all + (one.promised_at === null || one.way === 'out' ? 0n : BigInt(one.units)), 0n);
 /**
  * What those have not paid yet of what they were told is there. From one to the next, what has left the wallet or been promised since pays for those before,
- * and nothing is kept of it when it was more: somebody who was told later hasn't paid by it.
+ * and nothing is kept of it when it was more: somebody who was told later hasn't paid by it. First for all of them, then without the one that was told first,
+ * and so on until nobody is left.
  */
-async function unpaid(app: App, picture: Picture, { purse, all }: { purse: Purse; all: readonly FillRow[] }): Promise<bigint> {
+async function unpaid(app: App, picture: Picture, { purse, all }: { purse: Purse; all: readonly FillRow[] }): Promise<readonly bigint[]> {
   const now = { block: picture.head.newest.number, laid: laidOf(picture, purse) };
   const told = all.map((one) => ({ need: BigInt(one.need), block: one.block ?? now.block, laid: BigInt(one.laid ?? now.laid) }));
   const [first] = told;
-  if (first === undefined) return 0n;
+  if (first === undefined) return [0n];
   const range = { fromBlock: first.block + 1n, toBlock: now.block };
   const paid = now.block > first.block ? await app.network.payments(picture.person.wallet, range).catch(() => null) : [];
-  // Nobody can say it, so none of them has.
-  if (paid === null) return told.reduce((sum, one) => sum + one.need, 0n);
-  return told.reduce((before, one, i) => {
-    const next = told[i + 1] ?? now;
-    const spent = paid.reduce((sum, { units, block }) => (block > one.block && block <= next.block ? sum + units : sum), 0n);
-    const gone = spent + next.laid - one.laid;
-    const rest = before + one.need - (gone > 0n ? gone : 0n);
-    return rest > 0n ? rest : 0n;
-  }, 0n);
+  const ofThose = (some: typeof told): bigint =>
+    some.reduce((before, one, i) => {
+      const next = some[i + 1] ?? now;
+      // Nobody can say it, so none of them has.
+      const spent = (paid ?? []).reduce((sum, { units, block }) => (block > one.block && block <= next.block ? sum + units : sum), 0n);
+      const gone = paid === null ? 0n : spent + next.laid - one.laid;
+      const rest = before + one.need - (gone > 0n ? gone : 0n);
+      return rest > 0n ? rest : 0n;
+    }, 0n);
+  return [...told.map((_, i) => ofThose(told.slice(i))), 0n];
 }
 
 async function decide(app: App, person: PersonRow, { given, need }: { given: string; need: bigint }): Promise<Decided> {
@@ -172,10 +174,9 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   // What those before them take from the wallet itself isn't there for this one.
   const theirs = before.reduce((all, one) => all + BigInt(one.need), 0n) - sharesOf(before);
   const has = purse.free - unpromised(picture) - theirs;
-  // Nor what somebody is about to pay with, as long as savings have enough for all. If not, whoever pays first has it, and the other is told no then.
-  const kept = await unpaid(app, picture, { purse, all: had });
-  const both = need - has + (kept < has ? kept : has > 0n ? has : 0n);
-  const share = both <= canLeave(app, picture) ? both : need - has;
+  // Nor what somebody is about to pay with, as long as savings have enough. If not, whoever was told longest ago and still hasn't paid gives way first.
+  const withKept = (kept: bigint): bigint => need - has + (kept < has ? kept : has > 0n ? has : 0n);
+  const share = (await unpaid(app, picture, { purse, all: had })).map(withKept).find((its) => its <= canLeave(app, picture)) ?? need - has;
   if (share <= 0n) return inTurn((tx) => put(tx, null));
   // Something that is coming out anyway brings more than those who wait for it need.
   const spare = (move: MoveRow): bigint => BigInt(move.units) - sharesOf(before.filter((one) => one.move_id === move.id));

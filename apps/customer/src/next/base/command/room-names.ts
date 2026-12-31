@@ -8,6 +8,12 @@ const NAMED: readonly (readonly [words: RegExp, ids: readonly string[]])[] = [
     /\b(?:forg[eo]t(?:ten)? (?:my )?password|reset (?:my )?password|locked out|lost (?:my )?(?:phone|device|passkey|2fa|password|keys?|wallet)|can.?t (?:log|sign) in)\b/,
     ['do:recovery', 'do:password', 'do:letters', 'place:account'],
   ],
+  [/\b(?:2fa|two[- ]?factor(?: auth\w*)?|authenticator(?: app)?)\b/, ['do:passkey', 'place:account']],
+  [
+    /\b(?:request (?:money|payment|a payment)|get paid|charge (?:someone|somebody|a customer))\b/,
+    ['place:my-get-paid', 'place:people', 'place:money'],
+  ],
+  [/\b(?:savings? rates?|savings)\b/, ['place:my-savings', 'place:money']],
   [
     /\b(?:sign ?up|create (?:an? )?account|new account|register|log ?in|open (?:an? )?account|allow trading|first trade)\b/,
     ['do:in', 'place:account', 'place:trading'],

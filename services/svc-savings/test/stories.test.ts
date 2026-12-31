@@ -59,7 +59,7 @@ async function looks(times: number): Promise<void> {
     if (now !== 0 && now !== seen) [seen, left] = [now, left - 1];
     return left;
   };
-  await until('the service to look at the network again', once, { good: (rest) => rest <= 0, seconds: 120, everyMs: 20 });
+  await until('the service to look at the network again', once, { good: (rest) => rest <= 0, seconds: 120 + 3 * times, everyMs: 20 });
 }
 
 type Rand = () => number;
@@ -88,6 +88,8 @@ class Story {
   readonly wrong: string[] = [];
   readonly log: string[] = [];
   private readonly alone = lane();
+  /** No service starts while the network makes no blocks: it waits for one. Always taken before `alone`. */
+  private readonly awake = lane();
   private readonly began = Date.now();
   /** How often the network has taken blocks back. */
   private replaced = 0;
@@ -298,7 +300,7 @@ class Story {
   private async freezesInBetween(told: Told): Promise<void> {
     const { who } = told;
     if (w.identity.frozen.has(who.id)) return this.freezes(told);
-    await this.alone(async () => {
+    const scene = async () => {
       await w.chain.mint(who.wallet.address, usd(300));
       await w.chain.automine(false);
       const isOnItsWay = async () => (await this.sees(who)).moves.some((move) => move.state === 'sending' && move.because === 'level');
@@ -307,10 +309,13 @@ class Story {
       await w.chain.forget();
       this.say(`${who.key} gets 300, and ${was ? 'the network forgets what was on its way' : 'nothing goes in'}`);
       await this.freezes(told);
+    };
+    const over = async () => {
       await w.chain.automine(true);
       await w.chain.mine(1);
-    });
-    await looks(80);
+    };
+    await this.awake(() => this.alone(() => scene().finally(over)));
+    await looks(40);
   }
   /** What the network says of this person's money, while nothing changes under it. */
   private async judged(told: Told): Promise<void> {
@@ -389,20 +394,24 @@ class Story {
         });
       } else if (x < 0.5) {
         this.say('the service starts again');
-        await w.pause();
-        await w.start();
+        await this.awake(async () => {
+          await w.pause();
+          await w.start();
+        });
       } else if (x < 0.65) {
         const point = this.among(['written', 'sent'] as const);
-        await w.pause();
-        const child = await w.untilPowerCut(point);
-        let isGone = false;
-        void child.gone.then(() => (isGone = true));
-        // Nobody may want anything just then.
-        const wasCut = await until('the power to be cut', () => isGone, { good: (is) => is, seconds: 6 }).catch(() => false);
-        child.end();
-        await child.gone;
-        this.say(wasCut ? `the power was cut once something was ${point}` : 'the service was ended at once');
-        await w.start();
+        await this.awake(async () => {
+          await w.pause();
+          const child = await w.untilPowerCut(point);
+          let isGone = false;
+          void child.gone.then(() => (isGone = true));
+          // Nobody may want anything just then.
+          const wasCut = await until('the power to be cut', () => isGone, { good: (is) => is, seconds: 6 }).catch(() => false);
+          child.end();
+          await child.gone;
+          this.say(wasCut ? `the power was cut once something was ${point}` : 'the service was ended at once');
+          await w.start();
+        });
       } else if (x < 0.72) {
         this.say(`the newest block says a wrong time for ${long} looks`);
         line.ahead = 60n;
@@ -415,15 +424,17 @@ class Story {
         w.identity.silent = false;
       } else if (x < 0.9) {
         this.say('two services side by side');
-        const { running, url } = await w.another();
+        const { running, url } = await this.awake(() => w.another());
         this.other = url;
         await looks(long);
         this.other = null;
         await running.close();
       } else {
         this.say('the power of svc-money is cut');
-        await w.money.kill();
-        await w.money.start();
+        await this.awake(async () => {
+          await w.money.kill();
+          await w.money.start();
+        });
       }
     }
   }
@@ -439,9 +450,8 @@ class Story {
       const seen = await this.sees(who);
       // Nothing is on its way for ever: it arrives, or its time is over.
       const isMoving = seen.moves.some((move) => move.state === 'sending') || seen.state === 'starting' || seen.state === 'stopping';
-      last = isMoving
-        ? [`something is still on its way, long after everything was calm: ${JSON.stringify({ ...seen, moves: seen.moves.slice(0, 4) })}`]
-        : await judge.atRest(told, seen);
+      const wrong = isMoving ? ['something is still on its way, long after everything was calm'] : await judge.atRest(told, seen);
+      last = wrong.map((words) => `${words}: ${JSON.stringify({ ...seen, moves: seen.moves.slice(0, 4) })}`);
       if (last.length > 0) await this.alone(() => w.chain.mine(1));
       return last.length === 0;
     };

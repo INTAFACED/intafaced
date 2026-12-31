@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { GAS_SPONSOR_UNSET, type ProtocolEmbeddedWalletProvider } from '@intafaced/contracts/protocol-embedded-wallet';
 import { embeddedWalletClient, ownerProviderClient, testProviderClient } from './provider-client';
@@ -106,6 +107,7 @@ describe('the TEST provider client', () => {
     expect(await down.signMessage('w1', 'm')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     const unreachable = testProviderClient({
       post: record(502, { error: 'provider_unreachable' }),
+      ticketFor: async () => 'TEST-ticket',
       assert: async () => ({ ok: true, data: ASSERTION }),
     });
     expect(await unreachable.exportKey('w1')).toEqual({ ok: false, failure: 'down' });
@@ -129,6 +131,7 @@ describe('the TEST provider client', () => {
     const atExport = testProviderClient({
       post: async (path) => (path === 'challenge' ? { status: 200, body: { challenge: 'Y2g', allowCredentials: [] } } : spent),
       assert,
+      ticketFor: async () => 'TEST-ticket',
     });
     expect(await atExport.exportKey('w1')).toEqual({ ok: false, failure: 'spent' });
     const other = testProviderClient({ post: async () => ({ status: 410, body: { error: 'gone' } }), assert });
@@ -184,23 +187,36 @@ describe('a TEST wallet that asks no passkey', () => {
       : { status: 200, body: { address: wallet.address, signature: '0x1' } };
   };
 
-  it('signs with its ticket and asks no passkey, but the key itself and a second passkey still ask for one', async () => {
+  // Catches: a page that keeps a ticket, which then works for anything and for whoever finds it.
+  it('asks for a ticket for each act and asks no passkey, but the key itself takes both', async () => {
     const calls: Array<{ action: string; body: unknown }> = [];
     const assert = vi.fn(async () => ({ ok: true as const, data: ASSERTION }));
-    const client = testProviderClient({ post: answering(calls), assert, ticket: 'TEST-ticket' });
+    let given = 0;
+    const ticketFor = vi.fn(async () => `TEST-ticket-${(given += 1)}`);
+    const client = testProviderClient({ post: answering(calls), assert, noPasskey: true, ticketFor });
     expect(await client.signMessage('w-1', 'hello')).toMatchObject({ ok: true });
-    expect(calls).toEqual([{ action: 'sign', body: { walletId: 'w-1', payload: { message: 'hello' }, ticket: 'TEST-ticket' } }]);
+    expect(calls).toEqual([{ action: 'sign', body: { walletId: 'w-1', payload: { message: 'hello' }, ticket: 'TEST-ticket-1' } }]);
+    const hash = createHash('sha256')
+      .update(JSON.stringify(['sign', { message: 'hello' }]))
+      .digest('base64url');
+    expect(ticketFor).toHaveBeenLastCalledWith('sign', hash);
+    await client.signMessage('w-1', 'hello');
+    expect(calls.at(-1)!.body).toMatchObject({ ticket: 'TEST-ticket-2' });
     expect(assert).not.toHaveBeenCalled();
     await client.exportKey('w-1');
     expect(assert).toHaveBeenCalledTimes(1);
-    expect(calls.at(-1)!.body).not.toHaveProperty('ticket');
+    expect(calls.at(-1)!.body).toMatchObject({ ticket: 'TEST-ticket-3', assertion: ASSERTION });
+    expect(ticketFor).toHaveBeenLastCalledWith('export', createHash('sha256').update('["export",null]').digest('base64url'));
   });
 
   it('says that nothing was signed while the provider gave no ticket', async () => {
     const calls: Array<{ action: string; body: unknown }> = [];
-    const client = testProviderClient({ post: answering(calls), ticket: null });
+    const client = testProviderClient({ post: answering(calls), noPasskey: true, ticketFor: async () => null });
     expect(await client.signMessage('w-1', 'hello')).toEqual({ ok: false, failure: 'down', nothingSent: true });
     expect(calls).toEqual([]);
+    const withPasskey = testProviderClient({ post: answering(calls), assert: async () => ({ ok: true, data: ASSERTION }) });
+    expect(await withPasskey.exportKey('w-1')).toEqual({ ok: false, failure: 'down', nothingSent: true });
+    expect(calls.map((one) => one.action)).toEqual(['challenge']);
   });
 
   it('is made without a passkey, and only where the server says so', async () => {

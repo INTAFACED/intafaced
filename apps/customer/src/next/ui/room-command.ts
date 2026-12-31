@@ -5,7 +5,7 @@ import type { Visit } from '../base/house.ts';
 import { feesPlace } from '../base/nowhere.ts';
 import { FOLLOW_ALSO, FOLLOW_CALLED, FOLLOW_TITLE, followRuns } from '../base/follow-of.ts';
 import { asTicket, marginStore, needsAccount, ticketOptions } from '../base/ticket-terms.ts';
-import { onDesk } from '../base/command/desk-things.ts';
+import { asksRealTrades, onDesk } from '../base/command/desk-things.ts';
 import { current } from '../base/command/suggestion.ts';
 import { borrowedNow } from '../base/borrowed.ts';
 import { placesNextDoor } from '../base/next-door.ts';
@@ -131,6 +131,24 @@ export function createRoomCommand({
   });
   places.push(feesPlace((it) => to(nowherePage(it))));
   // The desk alone reads the signed-in person's saved scans in this browser.
+  /** "My real trades", or the public address itself. The address goes to the one reader of it, and into no link. */
+  const real = (text: string): Place | null => {
+    const from = !plug.borrowed && plug.real,
+      address = /^0x[0-9a-f]{40}$/i.exec(text.trim())?.[0];
+    if (!from || (!address && !asksRealTrades(text))) return null;
+    return {
+      id: 'real',
+      title: address ? 'What this address made and lost' : 'My real trades',
+      now: () => (phone ? 'In Activity' : 'On the desk'),
+      kind: 'room',
+      go: () => {
+        // Only looked at where it leads: then nothing is read yet.
+        if (address && !looking) from.read(address);
+        if (phone) to({ k: 'activity' });
+        else visit({ room: 'desk', deskSearch: 'my real trades' }, to, looking);
+      },
+    };
+  };
   const scans: Place = {
     id: 'my-scans',
     title: 'My scans',
@@ -167,10 +185,11 @@ export function createRoomCommand({
       ...placesNextDoor(plug.nextDoor),
     ],
     ...(phone
-      ? { elsewhere: (text: string) => (onDesk(text) ? 'That is on the desk, on a computer. Here' : null) }
+      ? { says: real, elsewhere: (text: string) => (onDesk(text) ? 'That is on the desk, on a computer. Here' : null) }
       : {
           says: (text: string) =>
-            onDesk(text)
+            real(text) ??
+            (onDesk(text)
               ? {
                   id: 'on-desk',
                   title: `Go on with “${text.trim()}” on the desk`,
@@ -178,7 +197,7 @@ export function createRoomCommand({
                   kind: 'room' as const,
                   go: () => visit({ room: 'desk', deskSearch: text.trim() }, to, looking),
                 }
-              : null,
+              : null),
         }),
     prepareStop: (line) => {
       const page = pageForLine(plug, line);

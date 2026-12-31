@@ -367,10 +367,11 @@ export function perKeyLately<T extends Store<unknown>>(make: (key: string) => T,
 
 /**
  * What one reading of the services says. `late`: this is the last good answer, and the newest read failed. `over`: what was known before can't be true
- * any more, so it doesn't stay either.
+ * any more, so it doesn't stay either. `unconnected`: the wallet isn't connected for trading, so its trading account is nobody's to see here. That is an
+ * answer, and asking again brings no other one.
  */
 export type Answer<T> =
-  { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string; over?: boolean };
+  { value: T; at: Time; late?: boolean } | { missing: 'loading' } | { missing: 'unread'; why: string; over?: boolean; unconnected?: true };
 
 export const LOADING = { missing: 'loading' } as const;
 export const has = <T>(one: Answer<T>): one is { value: T; at: Time; late?: boolean } => 'value' in one;

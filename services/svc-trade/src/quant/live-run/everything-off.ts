@@ -103,7 +103,7 @@ export class EverythingOff {
     return {
       hasAssistantAccess,
       isOff: !hasAssistantAccess && hereIsOff && areOff(() => true) && !runs.some((one) => one.isLeft),
-      tradesNothing: hereIsOff && areOff((kind) => kind !== 'payment'),
+      tradesNothing: hereIsOff && areOff((kind) => kind !== 'payment' && kind !== 'signed'),
       runs,
       others: read,
       unread: [...notRead, ...still.flatMap(({ kind, known }) => (known ? [] : [kind]))],

@@ -11,12 +11,13 @@ import './payday.css';
 
 const History = lazy(() => import('./history.tsx'));
 
-const QUESTION = 'Would rent be covered?';
+/** Under its name as long as nothing is set. */
+const NOTHING_SET = 'What your wins can pay for';
 
 /** The bank lists open bills first, earliest due first. Read its reservation without taking it off Spending again. */
-export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told): string {
-  if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : QUESTION;
-  if (!current.value.weekly) return QUESTION;
+export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told, halted = false): string {
+  if (current.is !== 'known') return current.is === 'old' ? 'Checking payday…' : NOTHING_SET;
+  if (!current.value.weekly) return NOTHING_SET;
   const { bills = [], moves, rule } = current.value;
   const frozen = bills.find((b) => b.stage === 'cancelling' && b.releaseFrozen);
   if (frozen) return frozen.name + ' · stopped · held until you unfreeze';
@@ -40,7 +41,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told)
           (rule?.earnings === 'legacy' && !!m.owner && rule.earningOwner?.toLowerCase() === m.owner.toLowerCase())),
     )
   )
-    return left?.covers ? 'Covers ' + left.covers + ', once you say yes' : 'Review payday';
+    return halted ? 'Payday waits, account frozen' : left?.covers ? 'Covers ' + left.covers + ', once you say yes' : 'Review payday';
   // A bill without its money needs somebody. One that is set aside needs nobody.
   const waiting = bills.find((bill) => bill.stage === 'waiting');
   if (waiting) return waiting.name + (left?.missing ? ' · ' + figureOf(left) + ' still missing' : ' · not set aside yet');
@@ -48,7 +49,7 @@ export function paydayLine(current: Known<PaydayPlan>, now: number, left?: Told)
   if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
   const asked = bills.find((bill) => bill.stage === 'checking');
   if (asked) return asked.name + ' · being checked';
-  return QUESTION;
+  return NOTHING_SET;
 }
 
 export function useBillsInPayday() {
@@ -59,6 +60,7 @@ export function useBillsInPayday() {
 function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const current = useLive(from);
   const plug = usePlug();
+  const halted = useKnown(plug.person?.standing)?.is === 'frozen';
   const spending = useLive(plug.spend?.now ?? NOT_YET);
   const trading = useLive(plug.spend?.trading ?? NOT_YET);
   const left = current.is === 'known' ? leftOver(moneyOf(current.value, spending, trading), current.value.bills) : undefined;
@@ -71,7 +73,7 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
   const line =
     first?.stage === 'reserved' && !first.pause && at > now
       ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at)
-      : paydayLine(current, now, left);
+      : paydayLine(current, now, left, halted);
   return <span>{useCovered(line)} ›</span>;
 }
 
@@ -85,7 +87,7 @@ export function Payday({ inline = false, on: On }: { inline?: boolean; on: Glass
   const label = (
     <>
       <strong>Pay yourself</strong>
-      {plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Now from={plug.payPlan} /> : <span>{QUESTION} ›</span>}
+      {plug.mode === 'practice' && plug.payPlan && plug.editPayday ? <Now from={plug.payPlan} /> : <span>{NOTHING_SET} ›</span>}
     </>
   );
   if (inline)

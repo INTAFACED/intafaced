@@ -306,7 +306,8 @@ export class Network {
     const receipt = await this.receipt(tx);
     return receipt === null ? null : receipt.gasUsed * receipt.effectiveGasPrice;
   }
-  private async receipt(tx: Hex): Promise<TransactionReceipt | null> {
+  /** Of the block that a transaction is in. Null: it is in none. */
+  async receipt(tx: Hex): Promise<TransactionReceipt | null> {
     try {
       return await this.client.getTransactionReceipt({ hash: tx });
     } catch (err) {

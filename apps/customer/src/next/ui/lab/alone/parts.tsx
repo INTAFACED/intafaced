@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { holdingOf } from '../../../base/also.ts';
+import { holdingOf } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';
@@ -19,6 +19,7 @@ import {
   againWith,
   againWords,
   besideWords,
+  bigWords,
   closedOf,
   closedWon,
   dayOver,
@@ -26,41 +27,42 @@ import {
   endedBecause,
   everyOf,
   FIELDS,
-  headOf,
   firstLook,
   forcedWords,
+  haveWords,
+  headOf,
   isDone,
   isPicked,
   keptOf,
   kindsOf,
-  bigWords,
   knowOf,
   lossOf,
-  madeOf,
   madeCents,
-  madeZero,
+  madeOf,
   madeWith,
-  noLane,
+  madeZero,
   mayStop,
-  onlyLeaving,
-  openWords,
   meanOf,
   namedOf,
+  noLane,
+  onlyLeaving,
+  openWords,
   paceOf,
-  haveWords,
+  paySays,
+  stillPays,
   picksFor,
   roomWords,
   sentence,
-  signWords,
   SIGNS,
+  signWords,
   STEP_MS,
   testedOf,
   testedWon,
   tradesInCents,
+  type Field,
   typedAs,
   unexplainedWords,
   whyNot,
-  type Field,
 } from './words.ts';
 
 /** Where a press leaves no words behind, what came of it is the headline. */
@@ -1026,13 +1028,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
     // What couldn't be read may hold something as well.
     holds =
       now.unread.length > 0 || (alone.list?.some((one) => one.state === 'running' && (one.holds === null || one.holds.length > 0)) ?? true),
-    stays = [
-      ...now.pays.map(
-        (one) =>
-          `${exact(one.amount, false)} every ${one.every} to ${one.to ?? 'somebody'}. ${one.stopping ? 'You stopped it, and one last payment may still go out.' : 'It ends where you pay people.'}`,
-      ),
-      ...now.stays.map((one) => `${one}.`),
-    ];
+    stays = [...now.pays.map(paySays), ...now.stays.map((one) => `${one}.`)];
   return (
     <div className="alone-all">
       <div className="lab-answer">
@@ -1048,7 +1044,7 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               ? 'The permission to trade there is gone, so nobody can close it for you until you sign once. A stop at the exchange still works.'
               : now.tradesNothing
                 ? now.pays.length
-                  ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
+                  ? stillPays(now.pays)
                   : now.hasAssistantAccess && !now.unread.length
                     ? 'No orders are running on their own.'
                     : 'Whether a payment of yours repeats can’t be checked right now.'

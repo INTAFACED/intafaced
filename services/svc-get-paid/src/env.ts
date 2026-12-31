@@ -29,7 +29,7 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_COIN: blankable(z.string().default('USDC')),
     /** Where a transaction can be looked at: `<this>/tx/<hash>`. Blank: nowhere. */
     GET_PAID_EXPLORER: url,
-    /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there. Blank: nothing goes out. */
+    /** A JSON file outside the repository: `relayer` pays the network's fees, `telegram` and `discord` are the doorman's keys there, `discord_secret` shows Discord that a code came back to us. Blank: nothing goes out. */
     GET_PAID_KEY_FILE: blankable(z.string().optional()),
     /** `on`: the network is Anvil on this machine, so fees, practice dollars and one-minute months come from it. NO DEFAULT: blank is off. */
     GET_PAID_PRACTICE: blankable(z.enum(['on']).optional()),
@@ -40,6 +40,9 @@ const schema = baseEnvSchema.merge(httpEnvSchema).merge(
     GET_PAID_TELEGRAM_API: url,
     GET_PAID_TELEGRAM_LINK: url,
     GET_PAID_DISCORD_API: url,
+    GET_PAID_DISCORD_LINK: url,
+    /** Our own address, as people see it. Discord sends them back there. */
+    GET_PAID_DISCORD_BACK: url,
     /** Practice only: the program that plays the chats and the made-up people. */
     GET_PAID_TOWN_URL: url,
     /** Who somebody is, and which wallet the app gave them. Both are asked in the name of whoever is signed in. */
@@ -62,10 +65,11 @@ interface Keys {
   readonly relayer: `0x${string}` | null;
   readonly telegram: string | null;
   readonly discord: string | null;
+  readonly discordSecret: string | null;
 }
 /** Errors name the setting and never what is in the file. */
 function keysFrom(path: string | undefined): Keys {
-  if (path === undefined) return { relayer: null, telegram: null, discord: null };
+  if (path === undefined) return { relayer: null, telegram: null, discord: null, discordSecret: null };
   let file: unknown;
   try {
     file = JSON.parse(readFileSync(path, 'utf8'));
@@ -78,7 +82,12 @@ function keysFrom(path: string | undefined): Keys {
   };
   const relayer = text('relayer');
   if (relayer !== null && !/^0x[0-9a-f]{64}$/.test(relayer)) throw new Error('get_paid.key_file_field: "relayer" in that file is no key');
-  return { relayer: relayer === null ? null : hexOf(relayer), telegram: text('telegram'), discord: text('discord') };
+  return {
+    relayer: relayer === null ? null : hexOf(relayer),
+    telegram: text('telegram'),
+    discord: text('discord'),
+    discordSecret: text('discord_secret'),
+  };
 }
 const isHere = (at: string): boolean => ['127.0.0.1', 'localhost'].includes(new URL(at).hostname);
 

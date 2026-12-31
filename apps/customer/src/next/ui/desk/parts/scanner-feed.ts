@@ -3,7 +3,7 @@ import type { Candle, Known, Live, Market, MarketId, Plug, Quote, Time } from '.
 import { still } from '../../../base/known';
 import { onAway, unseen } from '../../../base/windows';
 import { NO_DAYS } from '../chart';
-import { HOUR, Interest } from './scanner-rules';
+import { HOUR, Interest, type Rsis } from './scanner-rules';
 
 const EVERY_MS = 3_000;
 
@@ -12,6 +12,7 @@ export interface Look {
   markets: Known<readonly Market[]>;
   quotes: Known<Readonly<Record<MarketId, Quote>>>;
   days: Known<Readonly<Record<MarketId, readonly Candle[]>>>;
+  rsis: Rsis | undefined;
 }
 export interface Feed {
   interest: Interest;
@@ -20,6 +21,11 @@ export interface Feed {
 }
 /** An exchange of which nobody notes it. */
 const NEVER: NonNullable<Plug['interestSince']> = still({ is: 'unknown', why: 'Nobody notes it.' });
+/** What our service worked out. Undefined where it doesn't: then the last day has to do. While it is still being read nothing is known yet. */
+export function rsisOf({ hourlyRsi }: Pick<Plug, 'hourlyRsi'>): Rsis | undefined {
+  const now = hourlyRsi?.read();
+  return !now || now.is === 'unknown' ? undefined : 'value' in now ? now.value : {};
+}
 /** The same markets. A new price makes a new list of the very same ones, and that is no news here. */
 function alike(a: Look['markets'], b: Look['markets']): boolean {
   if (a === b) return true;
@@ -27,13 +33,13 @@ function alike(a: Look['markets'], b: Look['markets']): boolean {
   return a.is === b.is && a.value.length === b.value.length && a.value.every((one, i) => one === b.value[i]);
 }
 
-export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately' | 'interestSince'>): Feed {
+export function feedOf(p: Pick<Plug, 'markets' | 'quotes' | 'lately' | 'interestSince' | 'hourlyRsi'>): Feed {
   const interest = new Interest(),
     lately: NonNullable<Plug['lately']> = p.lately ?? NO_DAYS,
     since: NonNullable<Plug['interestSince']> = p.interestSince ?? NEVER,
-    sources: readonly Live<unknown>[] = [p.markets, p.quotes, lately, since],
+    sources: readonly Live<unknown>[] = [p.markets, p.quotes, lately, since, ...(p.hourlyRsi ? [p.hourlyRsi] : [])],
     all = new Set<() => void>();
-  const look = (): Look => ({ at: Date.now(), markets: p.markets.read(), quotes: p.quotes.read(), days: lately.read() });
+  const look = (): Look => ({ at: Date.now(), markets: p.markets.read(), quotes: p.quotes.read(), days: lately.read(), rsis: rsisOf(p) });
   let now = look(),
     last = now,
     told = since.read().is,

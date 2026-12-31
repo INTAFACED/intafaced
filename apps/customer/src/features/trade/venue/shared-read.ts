@@ -652,10 +652,11 @@ export function reloadAccountReads(owner: string) {
 }
 
 /** A possible price alert is a hint only. Leave requests in progress, failed reads on backoff and hidden tabs alone. */
-export function refreshForAlert(user: string) {
+export const refreshForAlert = (user: string) => askQuietly(...['watched', 'rang', 'inbox'].map((name) => `next-${name}:${user}`));
+export function askQuietly(...keys: string[]) {
   if (pageAway()) return;
-  for (const name of ['watched', 'rang', 'inbox']) {
-    const entry = entries.get(`next-${name}:${user}`);
+  for (const key of keys) {
+    const entry = entries.get(key);
     if (entry && !entry.inFlight && entry.snapshot.failure === null) restart(entry);
   }
 }

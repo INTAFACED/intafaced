@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { units, usd, World } from './support/world.js';
+import { units, until, usd, World } from './support/world.js';
 
 /** The two days nobody hopes for: the pool has lent out everything, or a loan is lost. */
 let w: World;
@@ -32,6 +32,23 @@ it('when the pool runs short the number goes down at once and says why, and come
   await w.practice(ben, 'calm');
   await w.look(ben, 'it to come back', (seen) => seen.state === 'off');
   expect(await w.has(ben)).toBeGreaterThanOrEqual(usd(500) - 1n);
+});
+
+// Catches: money that nobody can bring back for minutes, because the pool's borrower waits for something that the network has forgotten.
+it('the network forgets what the borrower gave back: it gives it back again, and the money comes home', async () => {
+  const ida = await w.saver(500, '0');
+  await w.practice(ida, 'dry');
+  await w.look(ida, 'the pool to be dry', (seen) => seen.savings?.canLeaveNow === '0');
+  await w.chain.automine(false);
+  await w.practice(ida, 'calm');
+  await until('the borrower to give it back', () => w.chain.waiting(), { good: (count) => count >= 2 });
+  await w.chain.forget();
+  await w.chain.automine(true);
+  await w.chain.mine(1);
+  await until('the pool to have it again', () => w.see(ida), {
+    good: (seen) => units(seen.savings?.canLeaveNow ?? '0') >= usd(499),
+    seconds: 12,
+  });
 });
 
 // Catches: a loss that is hidden or called something else, and an account that stops adding up after one.
