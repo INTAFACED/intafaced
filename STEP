@@ -1,5 +1,6 @@
-await t.snap('g-hold');
-const btn = page.locator('button:visible', { hasText: 'Hold to pay' });
-const bx = await btn.boundingBox(); await page.mouse.move(bx.x+bx.width/2, bx.y+bx.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(25000); await t.snap('g-paid');
-return { url: page.url().replace(/^https?:\/\/[^/]+/,'').replace(/[0-9a-f-]{20,}/,'<job>'), text: (await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,600) };
+await page.goto(globalThis.payUrl); await page.waitForTimeout(12000); await t.snap('g-again');
+const a = (await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,500);
+const ph = await home('phone'); const p = ph.page; await p.goto(globalThis.payUrl); await p.waitForTimeout(12000); await ph.snap('g-again');
+const b = (await p.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,500);
+const o = globalThis.other; await o.page.goto(new URL('/home', globalThis.payUrl).href); await o.page.waitForTimeout(12000); await o.snap('g-got');
+return { a, b, other: (await o.page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '))).replace(/0x[0-9a-fA-F…]{4,}/g,'0x…').slice(0,700) };
