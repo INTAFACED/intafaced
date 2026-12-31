@@ -170,15 +170,14 @@ interface Page {
   n: number;
   /** `Store.others` as it was: the changes below are of that person alone. */
   whose: number;
-  /** Where the browser keeps their desks. */
-  key: string | null;
   last: { n: number; at: number; again(d: Desks): Desks }[];
 }
 const pages = new WeakMap<Store['rooms'], Page>();
 function pageOf(s: Store): Page {
   let page = pages.get(s.rooms);
-  if (!page) pages.set(s.rooms, (page = { id: Math.random().toString(36).slice(2, 10), n: 0, whose: s.others, key: null, last: [] }));
-  if (page.whose !== s.others) Object.assign(page, { whose: s.others, key: null, last: [] });
+  // Another person, another name: no two people's lists ever know one and the same tab.
+  if (page?.whose !== s.others)
+    pages.set(s.rooms, (page = { id: Math.random().toString(36).slice(2, 10), n: 0, whose: s.others, last: [] }));
   return page;
 }
 function byOf(raw: unknown): By {
@@ -208,20 +207,22 @@ const raw = (s: Store): unknown => {
   const now = s.kept?.read();
   return now && 'value' in now ? now.value : undefined;
 };
+/** The other windows of this page are told by `follow`. */
+function quietly(s: Store, does: () => void): void {
+  s.rooms.at = 'look';
+  try {
+    does();
+  } finally {
+    s.rooms.at = null;
+  }
+}
 function write(s: Store, page: Page, file: Desks, by: By): void {
   const { [page.id]: _mine, ...others } = by,
     all = { ...Object.fromEntries(Object.entries(others).slice(1 - TABS)), [page.id]: page.n },
     now = { ...(written(file) as object), by: all };
   parsed.set(now, file);
   for (const one of new Set([s, ...s.rooms.desks])) one.mine = now;
-  s.quietly('look', () => s.kept?.set(now));
-  if (page.key || typeof localStorage === 'undefined') return;
-  const text = JSON.stringify(now);
-  try {
-    page.key = Object.keys(localStorage).find((key) => key.endsWith('.desk:boxes') && localStorage.getItem(key) === text) ?? null;
-  } catch {
-    // The browser keeps nothing: then there is no other tab either.
-  }
+  quietly(s, () => s.kept?.set(now));
 }
 /** The steps back know nothing of the other tab yet: without this, one of them would take away what was saved there. */
 function rebase(s: Store, was: Desks, now: Desks): void {
@@ -229,12 +230,12 @@ function rebase(s: Store, was: Desks, now: Desks): void {
   const on = <T extends { desks: Desks }>(step: T): T => ({ ...step, desks: carry(was, now, step.desks) });
   s.past = s.past.map(on);
   s.later = s.later.map(on);
-  s.hold(on);
+  if (s.now.turned) s.now = { ...s.now, turned: on(s.now.turned) };
 }
 /** Writes what a hand changed in this window onto what the browser has by now, and says which desks the window has from then on. */
 export function keep(s: Store, next: Desks, byHand: boolean): Desks {
   const page = pageOf(s);
-  s.quietly('look', () => s.kept?.look?.());
+  quietly(s, () => s.kept?.look?.());
   const now = raw(s) ?? s.mine,
     by = byOf(now),
     heard = desksIn(now, s),
@@ -285,18 +286,20 @@ export function joins(s: Store): () => void {
   if (typeof window === 'undefined') return () => {};
   const hear = ({ key, newValue }: StorageEvent): void => {
     const page = pageOf(s);
-    if (!page.key || key !== page.key || !newValue) return;
+    if (!key?.endsWith('.desk:boxes') || !newValue || !page.last.length) return;
     let told: unknown;
     try {
       told = JSON.parse(newValue);
     } catch {
       return;
     }
-    s.quietly('look', () => s.kept?.look?.());
+    quietly(s, () => s.kept?.look?.());
     const now = raw(s),
       [mine, theirs] = [byOf(now), byOf(told)],
+      // Everybody's list lies in this browser. It is this person's when it is what lies there now, or when both know one tab.
+      ours = Object.keys(theirs).some((id) => id in mine) || JSON.stringify(now) === newValue,
       from = covers(mine, theirs) ? now : told,
-      lost = missing(page, byOf(from)),
+      lost = ours ? missing(page, byOf(from)) : [],
       desks = lost.length ? desksIn(from, s) : null;
     if (!desks) return;
     const by = Object.fromEntries(

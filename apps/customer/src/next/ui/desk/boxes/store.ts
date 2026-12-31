@@ -139,7 +139,7 @@ export class Store {
   /** How often somebody else's desks came. What was changed before is not theirs. */
   others = 0;
   private n = 0;
-  private now!: Now;
+  now!: Now;
   /** The market in front. The small charts show others. */
   private main: MarketId | null = null;
   /** The market of the order. What stands in a box hears its own group's from the shell, so a menu there asks here. */
@@ -370,8 +370,11 @@ export class Store {
   private keep(next: Desks, byHand = true): Desks {
     this.unsaid = false;
     if (tabs) return tabs.keep(this, next, byHand);
-    this.quietly('look', () => this.kept?.look?.());
-    if (this.unjoined || (this.kept && val(this.kept.read()) !== this.mine)) {
+    const { rooms, kept } = this;
+    rooms.at = 'look';
+    kept?.look?.();
+    rooms.at = null;
+    if (this.unjoined || (kept && val(kept.read()) !== this.mine)) {
       this.unjoined = true;
       withTabs().then(
         (it) => it.late(this),
@@ -383,20 +386,10 @@ export class Store {
     // Which writes of other tabs this one knows goes along (`between-tabs.ts`).
     const by = (this.mine as { by?: unknown } | null | undefined)?.by;
     this.mine = { ...(written({ ...next, on: this.front ?? this.left ?? next.on }) as object), ...(by ? { by } : {}) };
-    this.quietly('write', () => this.kept?.set(this.mine));
+    rooms.at = 'write';
+    kept?.set(this.mine);
+    rooms.at = null;
     return next;
-  }
-  /** The desk that stands turned to a trade remembers what stood before. */
-  hold(on: (was: NonNullable<Now['turned']>) => NonNullable<Now['turned']>): void {
-    if (this.now.turned) this.now = { ...this.now, turned: on(this.now.turned) };
-  }
-  quietly(at: 'look' | 'write', does: () => void): void {
-    this.rooms.at = at;
-    try {
-      does();
-    } finally {
-      this.rooms.at = null;
-    }
   }
   get know(): Know {
     return knows(this.now.desk.boxes, this.kinds);

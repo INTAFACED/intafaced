@@ -4,6 +4,7 @@ import { toPixel } from '../../../base/dec.ts';
 import { useMemo } from 'react';
 import { cash, inTrading, pct, price, tone, useFeed, useMarket, usePlug, useQuote, useShell, val } from '../core';
 import { Spark, useBars } from '../chart';
+import { WHY } from './why';
 
 /** Small bars from the middle: right and green for up, left and red for down. */
 const Bars = ({ of }: { of: readonly number[] }) => {
@@ -120,3 +121,6 @@ export function Glimpse({ kind }: { kind: string }) {
     </i>
   );
 }
+
+/** One kind of box: what it is for, or what it would show. */
+export const About = ({ kind, words }: { kind: string; words?: boolean }) => (words ? WHY[kind] : <Glimpse kind={kind} />);
