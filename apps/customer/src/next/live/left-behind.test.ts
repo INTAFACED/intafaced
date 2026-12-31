@@ -65,6 +65,7 @@ const WRITERS: Readonly<Record<string, string>> = {
   'enter/shown-ahead.ts': 'nobody’s',
   'frame/first.ts': 'nobody’s',
   'frame/index.ts': 'desk:stood',
+  'get-paid/invite.ts': 'stays until it is used: whoever comes by a link has no account yet, and it names nobody',
   'live/candles-kept.ts': 'nobody’s',
   'live/copy/kept.ts': 'this tab only',
   'live/door/guest-letter.ts': 'this tab only',

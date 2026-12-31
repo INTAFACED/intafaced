@@ -412,7 +412,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           </li>
         ) : null}
       </ul>
-      {bought.kind !== 'member' && bought.state === 'on' && first ? (
+      {bought.kind !== 'member' && bought.state === 'on' && first?.final ? (
         <p className="note">
           Receipt <code>{first.id}</code>
         </p>

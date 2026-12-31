@@ -82,7 +82,8 @@ export function standing(p: Purchase): string {
     sent = outBefore(p),
     group = seat === null ? null : (seat.title ?? 'the group'),
     until = p.paidUntil === null ? '' : when(p.paidUntil, every);
-  switch (p.state) {
+  // What a freeze keeps back isn't on its way.
+  switch (p.state === 'going' && p.payments.some(({ why }) => why === 'paused') ? 'paused' : p.state) {
     case 'to_sign':
       return 'Nothing is signed yet.';
     case 'door':
@@ -93,7 +94,7 @@ export function standing(p: Purchase): string {
         : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
       return p.kind === 'member'
-        ? `You’re a member. Paid until ${until}.`
+        ? `You’re a member. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? ', and certain in a moment' : ''}.`
         : p.payments[0]?.final === false
           ? `It has reached ${who(p.leader.handle)}, and is certain in a moment.`
           : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
