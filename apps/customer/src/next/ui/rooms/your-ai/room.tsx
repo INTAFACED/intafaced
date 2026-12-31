@@ -347,6 +347,7 @@ export function whatOf(
     limits,
     payment: open ? payment : undefined,
     again,
+    refused: room.run === 'not_started' ? job.refused : undefined,
     /** It wrote a run down, and nothing can start here. It is shown all the same, without a press. */
     shut: open && (!room.canStart || room.alone.runs.is === 'unknown') && !!idea && !!limits && room.run === 'not_started',
     asks:

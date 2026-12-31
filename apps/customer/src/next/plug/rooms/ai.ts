@@ -50,7 +50,8 @@ export function runState(job:AssistantJob,runs:import('../../plug.ts').Known<rea
   if(runs.is!=='known'||now-runs.at>15000) return 'unknown';
   const run=runs.value.find(r=>r.id===job.id);
   const seen=job.stopped?.exposure;
-  if(!run) return job.stopped || job.ownerSawStart || job.reviewedTest ? 'unknown':'not_started';
+  // A yes alone says nothing. With the refusal of its start beside it, a fresh list without that run does.
+  if(!run) return job.stopped || job.ownerSawStart || (job.reviewedTest && !job.refused) ? 'unknown':'not_started';
   if(run.state!=='over') return job.stopped?'unknown':run.state;
   // Nobody confirms its end at the exchange: that is only asked about one that began.
   if(run.began===null && !run.leaving && !run.closing && !run.holds?.length) return 'never';
