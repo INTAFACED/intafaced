@@ -169,6 +169,7 @@ const PLACE = {
   wallet: 'your wallet',
   trading: 'trading',
   spending: 'spending',
+  savings: 'savings',
   protected: 'protected money',
   ideas: 'your ideas',
   orders: 'your wallet for orders',

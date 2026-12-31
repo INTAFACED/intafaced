@@ -6,7 +6,7 @@ use super::Card;
 use super::moves::Moves;
 use super::moves::decide::{approved_spend, channel_open, has_a_rule_nobody_applies};
 use crate::errors::Refusal;
-use crate::partner::TestPartner;
+use crate::partner::{TestPartner, door::OVER_THE_DAY};
 
 const CENT: i128 = 10_000_000_000_000_000;
 
@@ -86,6 +86,14 @@ pub(crate) fn of_card(
         }
     }
     rules.push((free, "bank.card_partner_insufficient_funds"));
+    // And what may leave Spending in a day, by the card and every other way together.
+    if let Some(partner) = m.d.t.partner.partner.as_ref()
+        && let Some(left) = partner
+            .lock()
+            .day_left(&card.user_id, &card.asset_id, m.now())?
+    {
+        rules.push((left, OVER_THE_DAY));
+    }
     Ok(Room(rules))
 }
 

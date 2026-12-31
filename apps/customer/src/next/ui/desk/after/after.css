@@ -182,3 +182,50 @@
     color: var(--fg);
   }
 }
+.summit {
+  & .noteWord {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    max-width: 190px;
+    overflow: hidden;
+    white-space: nowrap;
+  }
+  & .noteWord > * {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  & .noteWord > b {
+    flex: 0 0 auto;
+    max-width: 120px;
+    color: var(--fg);
+    font-weight: 550;
+  }
+  & .ledger .rowActions .noteIcon {
+    color: var(--soft);
+    opacity: 0;
+  }
+  & .ledger .rowActions .noteIcon[data-has] {
+    color: var(--fg);
+    opacity: 1;
+  }
+  & .ledger .rowActions .noteIcon > b {
+    display: block;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 550;
+  }
+  & tr:is(:hover, :focus-within) .noteIcon {
+    opacity: 1;
+  }
+  & .orderNoteWindow {
+    display: contents;
+  }
+  & .orderNote {
+    max-width: 14ch;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

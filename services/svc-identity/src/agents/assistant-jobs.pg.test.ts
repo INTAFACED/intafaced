@@ -109,6 +109,50 @@ if (await postgresAvailable(url)) {
     { id: string }[]
   >`INSERT INTO users(handle,email,password_hash) VALUES('ctrl_ai','control@example.test','none') RETURNING id`;
   if (!control) throw new Error('missing control');
+  it('keeps a confirmed receipt private until its owner shares it and ends access during a pending check', async () => {
+    const [user] = await db.sql<
+      { id: string }[]
+    >`INSERT INTO users(handle,email,password_hash) VALUES('pay_ai','payai@example.test','none') RETURNING id`;
+    if (!user) throw new Error('missing payer');
+    const c = connector();
+    const join = await pair(user.id, c);
+    if (!join.ok || !join.job) throw new Error('missing job');
+    const { id } = join.job;
+    const draft = { tool: 'prepare_payment', handle: 'river', asset: 'USDC', amount: '8', note: 'Dinner' } as const;
+    expect((await jobs.ask(c.proof(draft))).ok).toBe(true);
+    const share = { action: 'share_receipt', id, itemId: id } as const;
+    const receipt = { id, asset: draft.asset, handle: draft.handle, amount: draft.amount, verifiedAt: new Date().toISOString() };
+    const read = async () => receipt;
+    expect((await jobs.decide(b.id, share, { receipt: read })).ok).toBe(false);
+    expect((await jobs.decide(user.id, { ...share, itemId: b.id }, { receipt: read })).ok).toBe(false);
+    expect((await jobs.decide(user.id, share, { receipt: async () => null })).ok).toBe(false);
+    const status = () => jobs.ask(c.proof({ tool: 'status' }));
+    expect(await status()).toMatchObject({ ok: true, job: { id } });
+    expect(await status()).not.toHaveProperty('job.receipt');
+    expect(await jobs.decide(user.id, share, { receipt: read })).toMatchObject({ ok: true, job: { receipt } });
+    expect(await status()).toMatchObject({ ok: true, job: { receipt } });
+    await jobs.decide(user.id, { action: 'end', id });
+    expect((await status()).ok).toBe(false);
+    const d = connector();
+    const next = await pair(user.id, d);
+    if (!next.ok || !next.job) throw new Error('missing second job');
+    const again = next.job.id;
+    expect((await jobs.ask(d.proof(draft))).ok).toBe(true);
+    expect(
+      (
+        await jobs.decide(
+          user.id,
+          { ...share, id: again, itemId: again },
+          {
+            receipt: async () => {
+              await jobs.decide(user.id, { action: 'end', id: again });
+              return { ...receipt, id: again };
+            },
+          },
+        )
+      ).ok,
+    ).toBe(false);
+  });
   it.each(['stop', 'keys', 'panic', 'freeze', 'mail', 'trading'] as const)(
     'completes the owner’s %s request for current and pending connections',
     async (action) => {

@@ -3,7 +3,7 @@ import type { Feature } from '../../../feature';
 export default {
   name: 'Indicator sets',
   called: ['chart templates', 'indicator template', 'save my indicators'],
-  for: 'Saves the indicators on a chart under a name, such as “breakout”, and puts them on any other chart in two presses.',
+  for: 'Saves the indicators on a chart under a name, such as “breakout”, and puts them on any other chart in two presses, or on every chart of the desk.',
   never: [
     'A chart holds its own copy: changing or removing a set changes no chart.',
     'A set this version can’t read in full isn’t shown smaller, and stays kept.',

@@ -7,6 +7,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.MORNING_READ,
   m_procedures.OFFERS_CREATE,
   m_procedures.OFFER_CHANGE,
+  m_procedures.SALE_READ,
   m_procedures.MEMBERS_READ,
   m_procedures.MEMBERS_BRING,
   m_procedures.BACKS_CREATE,

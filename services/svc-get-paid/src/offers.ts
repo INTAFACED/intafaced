@@ -1,17 +1,20 @@
 import { randomUUID } from 'node:crypto';
 import { Refusal } from '@intafaced/feature-kit';
-import type { Group, Member, Offer } from '@intafaced/get-paid-contract';
+import type { Group, Member, Offer, Sale } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { sumOf, toUnits } from './money.js';
 import { walletOf, type Who } from './people.js';
 import { oneAtATime } from './purse.js';
-import { wholes, type GroupRow, type OfferRow } from './rows.js';
-import { groupOf, memberOf, offerViews } from './views.js';
+import { isOnlyOnce, wholes, type GroupRow, type OfferRow } from './rows.js';
+import { cameOf, cameTo, groupOf, memberOf, offerViews } from './views.js';
 
 const MOST_OFFERS = 200;
 const MOST_GROUPS = 20;
+/** TEST: so long a sale at a till can be paid, and so many can wait for it at once. */
+const SALE_LASTS_MS = 15 * 60_000;
+const MOST_SALES = 100;
 export const notFound = () => new Refusal('get_paid.not_found', 'There is nothing of yours here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
 
@@ -54,6 +57,7 @@ interface OfferInput {
   readonly to?: string | undefined;
   readonly lines?: NonNullable<Offer['invoice']>['lines'] | undefined;
   readonly dueAt?: string | undefined;
+  readonly shop?: string | undefined;
 }
 export async function createOffer(app: App, who: Who, input: OfferInput): Promise<Offer> {
   const me = await walletOf(app, who);
@@ -62,6 +66,8 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
   const hash = hashOf(['offer', rest]);
   if (input.every === 'minute' && app.practice === null)
     throw new Refusal('get_paid.practice_only', 'A month of one minute is only for trying it.');
+  // A card counts in whole cents, and nothing is ever rounded on the way to it.
+  if (input.kind === 'sale' && units % 10_000n !== 0n) throw new Refusal('get_paid.whole_cents', 'Ask for whole cents.');
   // The lines are what whoever pays reads, so they are the amount to the last cent or nothing is made.
   if (input.lines && sumOf(input.lines.map((l) => toUnits(l.each) * BigInt(l.count))) !== units)
     throw new Refusal('get_paid.lines_do_not_add_up', 'The lines don’t come to the amount.');
@@ -69,15 +75,19 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
     await oneAtATime(tx, `leader:${who.id}`);
     const [known] = await tx<OfferRow[]>`SELECT * FROM offers WHERE given = ${id} AND owner = ${who.id}`;
     if (madeBefore(known, hash)) return;
+    const sale = input.kind === 'sale';
     const [{ n, bills } = { n: 0, bills: 0 }] = await tx<{ n: number; bills: number }[]>`
-      SELECT (count(*) FILTER (WHERE state = 'open'))::int AS n, (count(*) FILTER (WHERE kind = 'invoice'))::int AS bills FROM offers WHERE owner = ${who.id}`;
-    if (n >= MOST_OFFERS) throw new Refusal('get_paid.too_many', 'You have a lot of links open. Close some of them first.');
+      SELECT (count(*) FILTER (WHERE state = 'open' AND (kind = 'sale') = ${sale} AND (kind <> 'sale' OR due_at > now())))::int AS n,
+        (count(*) FILTER (WHERE kind = 'invoice'))::int AS bills FROM offers WHERE owner = ${who.id}`;
+    const dueAt = sale ? new Date(Date.now() + SALE_LASTS_MS) : (input.dueAt ?? null);
+    if (n >= (sale ? MOST_SALES : MOST_OFFERS))
+      throw new Refusal('get_paid.too_many', 'You have a lot of links open. Close some of them first.');
     const group = input.group === undefined ? null : await myGroup(tx, who, input.group);
     await tx`
-      INSERT INTO offers (id, given, owner, code, kind, title, units, every, free_days, group_id, to_wallet, number, bill_to, lines, due_at, request_hash)
+      INSERT INTO offers (id, given, owner, code, kind, title, units, every, free_days, group_id, to_wallet, number, bill_to, lines, due_at, shop, request_hash)
       VALUES (${ownId(who.id, id)}, ${id}, ${who.id}, ${newCode()}, ${input.kind}, ${input.title}, ${units.toString()}, ${input.every ?? null}, ${input.freeDays},
         ${group?.id ?? null}, ${me.wallet}, ${input.kind === 'invoice' ? `INV-${String(bills + 1).padStart(4, '0')}` : null}, ${input.to ?? null},
-        ${input.lines ? tx.json(input.lines.map((l) => ({ ...l }))) : null}, ${input.dueAt ?? null}, ${hash})`;
+        ${input.lines ? tx.json(input.lines.map((l) => ({ ...l }))) : null}, ${dueAt}, ${input.shop ?? null}, ${hash})`;
   });
   return oneOffer(app, who, id);
 }
@@ -89,7 +99,7 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
     await oneAtATime(tx, `offer:${offer.id}`);
     if (offer.state === 'ended') throw over('This one has ended.');
     if ('amount' in change) {
-      if (offer.kind === 'invoice') throw over('An invoice stays as it was sent. End it, and make a new one.');
+      if (isOnlyOnce(offer)) throw over('This stays as it was made. End it, and make a new one.');
       await tx`UPDATE offers SET units = ${positive(change.amount).toString()} WHERE id = ${offer.id}`;
     } else if ('state' in change) await tx`UPDATE offers SET state = ${change.state} WHERE id = ${offer.id} AND state <> 'ended'`;
     else {
@@ -103,6 +113,16 @@ export async function changeOffer(app: App, who: Who, { id, change }: { id: stri
     }
   });
   return oneOffer(app, who, id);
+}
+
+/** Whoever sells it finds it by its link, also when it has long left the list of the morning. */
+export async function readSale(app: App, who: Who, code: string): Promise<Sale> {
+  const [offer] = await app.sql<OfferRow[]>`SELECT * FROM offers WHERE code = ${code} AND owner = ${who.id}`;
+  if (!offer) throw notFound();
+  const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id}`, 5_000);
+  const [view] = await offerViews(app, [offer], all);
+  if (!view) throw notFound();
+  return { offer: view, came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))) };
 }
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {

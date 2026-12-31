@@ -2,10 +2,12 @@
 import { useMemo } from 'react';
 import { dayDate } from '../../../base/shared';
 import { age, money } from '../../../base/format';
-import { FEW, GROUPS, PERIODS, closedIn, groupsOf, periodStart, tradeResults } from '../../../base/trade-results';
+import { withSetups } from '../../../base/trade-notes';
+import { FEW, GROUPS, NO_SETUP, PERIODS, closedIn, groupsOf, periodStart, tradeResults } from '../../../base/trade-results';
 import type { Closed, GroupBy, Period, TradeGroup, TradeResults } from '../../../base/trade-results';
 import type { Known, Live, MarketId, Side } from '../../../plug';
 import { NOT_YET } from '../../../base/known';
+import { useNoted } from '../../../base/use-note';
 import { Buffered, Pair, Tabs, base, called, cash, pct, tone, useFeed, useNow, usePlug, useShell, useStored, val } from '../core';
 import { pressRow } from '../look/walk';
 import './results.css';
@@ -37,19 +39,31 @@ export function Results({
 }) {
   const p = usePlug(),
     known = useFeed(of),
-    [kept, keep] = useStored<View & { market?: MarketId; side?: Side }>('results', FIRST),
+    [kept, keep] = useStored<View & { market?: MarketId; side?: Side; setup?: string }>('results', FIRST),
     // Whatever an older page kept: only what is still offered counts.
     period = PERIODS.includes(kept.period) ? kept.period : FIRST.period,
-    all = val(known),
+    listed = val(known),
+    // A borrowed account's trades don't say when they opened, and none of them has a note.
+    noted = useNoted(p),
+    all = useMemo(
+      () =>
+        noted && listed?.every((one) => one.openedAt !== undefined)
+          ? withSetups(listed as readonly (Closed & { openedAt: number })[], noted)
+          : listed,
+      [listed, noted],
+    ),
     // Once a minute is enough for where "7d" begins.
     minute = useNow(60_000),
     from = periodStart(period, minute, utcDays),
     markets = useMemo(() => [...new Set((all ?? []).map((one) => one.market))].sort((a, b) => base(a).localeCompare(base(b))), [all]),
     market = kept.market && markets.includes(kept.market) ? kept.market : null,
     side = kept.side ?? null,
-    offered = all?.some((one) => one.openedAt !== undefined) ? GROUPS : GROUPS.slice(0, 2),
+    setups = useMemo(() => [...new Set((all ?? []).flatMap((one) => one.setup ?? []))].sort((a, b) => a.localeCompare(b)), [all]),
+    setup = kept.setup && (kept.setup === NO_SETUP || setups.includes(kept.setup)) && setups.length ? kept.setup : null,
+    whole = all?.some((one) => one.openedAt !== undefined),
+    offered = GROUPS.filter((one) => (one === 'Setup' ? !!p.notes && whole : whole || one === 'Market' || one === 'Side')),
     by = offered.includes(kept.by) ? kept.by : FIRST.by;
-  const shown = useMemo(() => closedIn(all ?? [], { from, market, side }), [all, from, market, side]),
+  const shown = useMemo(() => closedIn(all ?? [], { from, market, side, setup }), [all, from, market, side, setup]),
     sums = useMemo(() => tradeResults(shown), [shown]),
     groups = useMemo(() => groupsOf(shown, by), [shown, by]);
   const own = since === undefined && note === undefined;
@@ -84,6 +98,23 @@ export function Results({
           <option value="long">Long</option>
           <option value="short">Short</option>
         </select>
+        {!!setups.length && (
+          <select
+            aria-label="Setup"
+            value={setup ?? ''}
+            onChange={(e) => {
+              const { setup: _, ...rest } = kept;
+              keep(e.target.value ? { ...rest, setup: e.target.value } : rest);
+            }}
+          >
+            <option value="">All setups</option>
+            {[...setups, NO_SETUP].map((one) => (
+              <option key={one} value={one}>
+                {one}
+              </option>
+            ))}
+          </select>
+        )}
         <select aria-label="Compare by" value={by} onChange={(e) => keep({ ...kept, by: e.target.value as GroupBy })}>
           {offered.map((one) => (
             <option key={one} value={one}>
@@ -109,7 +140,13 @@ export function Results({
                 since={since ?? (own && !p.money?.trades ? 'Only trades that began in the last 7 days are read here' : undefined)}
                 note={note}
               />
-              {sums.count ? <Groups of={groups} by={by} /> : null}
+              {sums.count && by === 'Setup' && !setups.length ? (
+                <p className="resultsNotes muted">
+                  {noted ? 'No trade has a setup yet. Give it one with “Note” beside the trade' : 'Your notes aren’t read yet'}
+                </p>
+              ) : sums.count ? (
+                <Groups of={groups} by={by} />
+              ) : null}
             </>
           )}
         </Buffered>

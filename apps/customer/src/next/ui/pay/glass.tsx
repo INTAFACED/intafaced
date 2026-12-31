@@ -17,6 +17,7 @@ import {
   COLLECTS,
   DOES,
   factsOf,
+  holds,
   GOING,
   tooLittle,
   useAct,
@@ -53,6 +54,7 @@ import {
   withOf,
 } from './words.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -198,11 +200,12 @@ export function GlassPay({
             (f.now?.most === null ? (
               'What you can pay with couldn’t be read right now.'
             ) : f.now && lack === null ? (
-              <span className="has">{sum(f.now.most!)} in your wallet</span>
+              <span className="has">{holds(f.now)}</span>
             ) : (
               ''
             )))}
       </p>
+      {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open('me', to)} /> : null}
     </div>
   );
 }
