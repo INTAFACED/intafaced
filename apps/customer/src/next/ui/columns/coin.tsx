@@ -153,8 +153,12 @@ function CoinIdeas({ a }: { a: Asset }): JSX.Element | null {
           id={`idea:${x.id}`}
           {...(open ? { press: () => open(x.id) } : {})}
           face={<Sign of="chart" />}
-          name={x.name}
-          more={x.says}
+          name={
+            <>
+              {x.name}
+              <small className="under">{x.says}</small>
+            </>
+          }
         />
       ))}
       {unread ? <Words>{unread}</Words> : null}

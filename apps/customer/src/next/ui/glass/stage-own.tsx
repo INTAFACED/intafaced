@@ -175,7 +175,7 @@ function CoinIdeas({ a }: { a: Asset }): JSX.Element | null {
   const { all, unread, open } = useIdeasAt(a.markets);
   if (!all.length && !unread) return null;
   return (
-    <Group name={all.length > 1 ? 'Your ideas trade it' : all.length ? 'Your idea trades it' : 'Your ideas'}>
+    <Group className="ideas-here" name={all.length > 1 ? 'Your ideas trade it' : all.length ? 'Your idea trades it' : 'Your ideas'}>
       {all.map((x) => (
         <Line key={x.id} {...(open ? { press: () => open(x.id) } : {})} face={<Sign of="chart" />} name={x.name} more={x.says} />
       ))}
