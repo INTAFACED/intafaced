@@ -1,7 +1,3 @@
-await page.getByRole('button',{name:/See it with an example/}).click(); await kit.wait(2500);
-print(await page.locator('body').innerText().then(s=>s.slice(60,1200))); print(await kit.pressable(page));
-const b=page.getByRole('button',{name:/Let them in/}); if(await b.count()) { await b.first().click(); await kit.wait(15000);}
-print(await page.locator('body').innerText().then(s=>s.slice(60,2500)));
-await t.go('/my/get-paid'); await kit.wait(2500); await page.setViewportSize({width:1710,height:980}); await kit.wait(800);
-print('ROOM',await page.locator('body').innerText().then(s=>s.slice(60,2500))); await t.snap('ahead-laptop');
-const ph=await home('phone'); await ph.go('/my/get-paid'); await kit.wait(2500); await ph.snap('ahead-phone');
+const link=await page.evaluate(()=>location.href); print(link);
+await page.getByRole('button',{name:/Example group/}).last().click(); await kit.wait(1500);
+print(await kit.pressable(page));
