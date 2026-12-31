@@ -24,6 +24,8 @@ jobs:
             plant-twice,
             plant-kept,
             plant-level,
+            plant-paid,
+            plant-soon,
             clean-1,
             clean-2,
             clean-3,
