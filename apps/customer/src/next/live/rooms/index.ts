@@ -1,3 +1,4 @@
+import type { CardPart } from '../../plug/rooms/card.ts';
 /**
  * The rooms that came later. Each is one line in `ROOMS`, and its engine a file of its own, fetched when somebody opens it. This list comes with the first
  * open Search or signed-in Home, so it imports nothing that weighs. What a room needs of the app stands in `RoomDeps`.
@@ -45,7 +46,19 @@ export interface RoomOf<E = unknown> extends MoreRoom {
 export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
 
 /** One line for each, in the order in which they stand in Search and in "Everything you can do". */
-export const ROOMS: readonly RoomOf[] = [];
+export const ROOMS: readonly RoomOf[] = [
+  roomOf<CardPart>({
+    name: 'card',
+    title: 'Card',
+    called: ['my card', 'cards'],
+    also: 'freeze shop limit replace lost payment',
+    tells: 'Give each card a purpose and decide where it works.',
+    sign: 'card',
+    under: 'pay',
+    needs: ['bank'],
+    engine: (deps) => import('./card/index.ts').then((m) => m.createCard(deps)),
+  }),
+];
 
 /** So long Home waits for what goes on in a room before it draws the others. */
 const WAITS_MS = 4_000;

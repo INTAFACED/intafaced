@@ -1,0 +1,177 @@
+.pc-pane {
+  width: min(100%, 880px);
+  margin-inline: auto;
+}
+.pc-inner {
+  width: 100%;
+  padding: clamp(18px, 4vw, 42px);
+  box-sizing: border-box;
+  line-height: 1.5;
+}
+.pc-inner :is(h2, h3, p, small) {
+  margin: 0;
+}
+.pc-inner h2 {
+  font-size: clamp(22px, 2vw, 28px);
+  font-weight: 540;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.pc-inner h3 {
+  font-size: 17px;
+  font-weight: 550;
+  letter-spacing: -0.02em;
+}
+.pc-inner :is(p, small) {
+  color: inherit;
+  opacity: 0.73;
+}
+.pc-inner small {
+  display: block;
+  font-size: 13px;
+}
+.pc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: clamp(20px, 4vw, 48px);
+  align-items: start;
+}
+.pc-stack {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.pc-metal {
+  isolation: isolate;
+  position: relative;
+  aspect-ratio: 1800/1135;
+  overflow: hidden;
+  border-radius: 5.6% / 8.88%;
+  background:
+    repeating-linear-gradient(0deg, #fff1 0px, transparent 1px 3px), linear-gradient(115deg, #0e1012, #393b40 32%, #15161b 64%, #06070b);
+  box-shadow:
+    0 16px 26px -15px #0009,
+    inset 0 0 0 1px #ffffff2b;
+}
+.pc-metal.pc-wolf {
+  background:
+    repeating-linear-gradient(0deg, #fff2 0px, transparent 1px 2px), linear-gradient(108deg, #62686a, #babdbf, #747879 64%, #404249);
+}
+.pc-metal.pc-tiger {
+  background: linear-gradient(124deg, #454544, #898884 30%, #52514c 70%, #313132);
+}
+.pc-metal img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.pc-etch {
+  position: absolute;
+  left: 7%;
+  top: 10%;
+  display: flex;
+  align-items: center;
+  gap: 0.65em;
+  color: #101014;
+  filter: drop-shadow(0 1px 0 #ffffff45);
+}
+.pc-etch svg {
+  width: 29px;
+  height: 29px;
+  fill: currentColor;
+}
+.pc-etch span {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.pc-tail {
+  position: absolute;
+  right: 7%;
+  bottom: 10%;
+  font-size: 15px;
+  letter-spacing: 0.06em;
+  color: #e2e4e9;
+  text-shadow: 0 1px 4px #000;
+}
+.pc-line,
+.pc-event {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 14px;
+}
+.pc-line b,
+.pc-event b {
+  font-weight: 520;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.pc-inner button,
+.pc-inner select,
+.pc-inner input {
+  min-height: 44px;
+  padding: 9px 13px;
+  font: inherit;
+  line-height: 1.3;
+  background: color-mix(in srgb, currentColor 5%, transparent);
+  border: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+  border-radius: 12px;
+  color: inherit;
+  box-sizing: border-box;
+}
+.pc-inner :is(button, select) {
+  cursor: pointer;
+}
+.pc-inner button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.pc-inner button.pc-main {
+  background: #eef0f2;
+  color: #141519;
+  font-weight: 560;
+}
+.pc-inner label {
+  display: grid;
+  gap: 5px;
+  font-size: 14px;
+}
+.pc-inner input,
+.pc-inner select {
+  width: 100%;
+  min-width: 0;
+  font-size: 16px;
+}
+.pc-inner option {
+  background: Canvas;
+  color: CanvasText;
+}
+.pc-inner .pc-recent {
+  margin-top: 30px;
+  border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  padding-top: 20px;
+}
+.pc-recent h3,
+.pc-inner .pc-error {
+  margin-bottom: 14px;
+}
+.pc-event {
+  padding-block: 10px;
+  overflow-wrap: anywhere;
+}
+.pc-event b {
+  white-space: nowrap;
+}
+.pc-phone .pc-layout {
+  grid-template-columns: 1fr;
+}
+@media (max-width: 720px) {
+  .pc-layout {
+    grid-template-columns: 1fr;
+  }
+}
