@@ -56,12 +56,14 @@ const FirstSteps = later<{ orders: boolean; held?: string; age?: ReactNode; gues
 );
 const PositionRow = memo(function PositionRow({
   row: r,
+  spread,
   old,
   stopKeys,
   coming,
   against,
 }: {
   row: Position;
+  spread: boolean;
   /** Only on a borrowed account: what the trade makes if its price moves against it. Null: it can't be told. */ against?: string | null;
   old?: boolean;
   /** Waiting for the current position or its stop. */ coming: boolean;
@@ -197,6 +199,13 @@ const PositionRow = memo(function PositionRow({
           )}
         </td>
       </tr>
+      {spread && (
+        <tr>
+          <td colSpan={10}>
+            <SpreadRows plug={p} market={r.market} />
+          </td>
+        </tr>
+      )}
       {(usual || rest) && (
         <tr className="offerRow">
           {/* The same columns as the row above it, so it stands under the stop at every width. */}
@@ -464,7 +473,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
               extend((n) => Math.min(Math.max(n, ps?.length ?? 0, os?.length ?? 0), n + 32));
           }}
         >
-          {!isPositions && <SpreadRows plug={p} />}
+          {(!isPositions || (working && !ps?.length)) && <SpreadRows plug={p} />}
           {!online && !(type === 'Positions' ? ps : os) ? (
             <SavedHours orders={type === 'Open orders'} />
           ) : guest && isPositions && !ps ? (
@@ -519,6 +528,7 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                     <tbody>
                       {ps.slice(0, rows).map((r) => (
                         <PositionRow
+                          spread={!!val(spreads)?.some((s) => s.symbol === r.market && workingSpread(s))}
                           stopKeys={stopKeys}
                           key={r.market}
                           coming={visible.is !== 'known' || !os || (comingMarkets?.has(r.market) ?? false)}

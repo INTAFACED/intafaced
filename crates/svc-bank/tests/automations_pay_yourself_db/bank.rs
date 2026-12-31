@@ -68,6 +68,112 @@ fn stage(k: &Kit, id: &str) -> String {
 }
 
 #[test]
+fn a_payee_becomes_known_only_after_a_day_of_unfrozen_time() {
+    use svc_bank::transfers::ports::Pauses;
+    let bank = PretendBank::start();
+    let Some((mut k, payee)) = setup(&bank) else {
+        return;
+    };
+    let now = k.door.now().0;
+    let hour = 3_600_000;
+    let earlier = uuid();
+    k.db.client().execute("INSERT INTO bank.dated_bills (id,user_id,label,amount,due_at,stage,retry_at,receipt,sent_at,payee) VALUES ($1::text::uuid,$2,'Earlier',10,now(),'paid',now(),'earlier',timestamptz 'epoch'+$3::bigint*interval '1 millisecond','returned')",&[&earlier,&HOLDER,&(now-25*hour)]).unwrap();
+    let price = |k: &Kit| {
+        call(
+            k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.quote",
+            &Json::obj([("payee", Json::str(&payee)), ("minor", Json::str("96000"))]),
+        )
+        .ok()
+    };
+    assert!(price(&k).get("preview").unwrap().get("leavesMs").is_none());
+    let lock = MemoryIdentity::default();
+    lock.pauses.lock().unwrap().insert(
+        HOLDER.into(),
+        Pauses {
+            observed: now,
+            periods: vec![(now - 9 * hour, Some(now - 5 * hour))],
+        },
+    );
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    });
+    assert!(price(&k).get("preview").unwrap().get("leavesMs").is_some());
+    k.money().fund(HOLDER, None, "USDC", "2000");
+    let id = uuid();
+    call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "bankPay.schedule",
+        &Json::obj([
+            ("id", Json::str(&id)),
+            ("payee", Json::str(&payee)),
+            ("minor", Json::str("96000")),
+            ("currency", Json::str("GBP")),
+            ("fee", Json::str("0")),
+            ("debit", Json::str("120000")),
+            ("cadence", Json::str("once")),
+            ("times", Json::str("1")),
+            ("source", Json::str("new")),
+            ("firstMs", Json::str((now + 2 * DAY).to_string())),
+        ]),
+    )
+    .ok();
+    assert!(
+        k.bus
+            .sent()
+            .iter()
+            .any(|e| e.0 == "intafaced.bank.new_payee_bill.created")
+    );
+    k.db.client().execute("UPDATE bank.dated_bills SET sent_at=sent_at-interval '4 hours' WHERE id=$1::text::uuid",&[&earlier]).unwrap();
+    assert!(price(&k).get("preview").unwrap().get("leavesMs").is_none());
+}
+
+#[test]
+fn a_recovered_move_keeps_its_original_early_allowance() {
+    let bank = PretendBank::start();
+    let Some((k, payee)) = setup(&bank) else {
+        return;
+    };
+    let id = uuid();
+    let now = k.door.now().0;
+    k.money().fund(HOLDER, None, "USDC", "40");
+    assert_eq!(schedule(&k, &payee, &id, now, "new"), "accepted");
+    let early = || {
+        k.db.client()
+            .query_one(
+                "SELECT early FROM bank.dated_bills WHERE id=$1::text::uuid",
+                &[&id],
+            )
+            .unwrap()
+            .get::<_, bool>(0)
+    };
+    assert!(early());
+    k.db.client()
+        .execute(
+            "UPDATE bank.dated_bills SET sent_at=NULL,early=false WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap();
+    k.db.client()
+        .execute(
+            "UPDATE bank.bank_orders SET stage='submitting',retry_ms=0 WHERE id=$1::text::uuid",
+            &[&id],
+        )
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+    assert!(early());
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+}
+
+#[test]
 fn a_restored_payday_reservation_goes_back_once_on_cancellation() {
     restored(false);
 }

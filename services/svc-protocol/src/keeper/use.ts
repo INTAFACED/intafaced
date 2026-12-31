@@ -8,6 +8,7 @@ import { protectedAccountLook, type Keeper, type LookDeps } from './look.js';
 import { callOf, isUrgent, whatIsOver, type Of, type OneSend, type SendNotes } from './sends.js';
 import { vouching, type VouchStore } from './vouch.js';
 import { keyOf, refusal, type KeyShown } from './warnings.js';
+import type { NotWith, WhichWallet } from './which-wallet.js';
 import type { Held, WhileFrozen } from './while-frozen.js';
 
 const { abi } = loadArtifact('AccountKeeper');
@@ -24,6 +25,7 @@ export interface UseDeps extends LookDeps {
   /** `hash`: of the signed transaction, so that the same one again counts once. */
   readonly mayHandIn?: (userId: string, hash: string) => boolean;
   readonly whileFrozen: WhileFrozen;
+  readonly whichWallet: WhichWallet;
   readonly sends: SendNotes;
 }
 type On = { chainId: number };
@@ -46,6 +48,27 @@ const HELD: Readonly<Record<Held, () => ReturnType<typeof refusal>>> = {
     ),
 };
 
+const NOT_WITH: Readonly<Record<NotWith, () => ReturnType<typeof refusal>>> = {
+  'brought wallet': () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_brought_wallet',
+      'only a wallet that we made for this person can be the everyday one for now, so this wasn’t handed in.',
+    ),
+  heir: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_heir_later',
+      'no wallet can own a protected account yet, so this wasn’t handed in.',
+    ),
+  unread: () =>
+    refusal(
+      'PRECONDITION_FAILED',
+      'protocol.protected_account_wallet_unread',
+      'nobody could say whose wallet this is, so this wasn’t handed in.',
+    ),
+};
+
 const STAYS = {
   twin: () =>
     refusal(
@@ -62,7 +85,7 @@ const STAYS = {
 } as const;
 
 /** What somebody does with a protected account from the app. Every right is the contract’s: here is only reading, and handing on what was signed elsewhere. */
-export function protectedAccountUse({ places, open, since, vouches, whileFrozen, sends, mayHandIn = handInLimit() }: UseDeps) {
+export function protectedAccountUse({ places, open, since, vouches, whileFrozen, whichWallet, sends, mayHandIn = handInLimit() }: UseDeps) {
   const look = protectedAccountLook({ open, since });
   const guardians = vouching(vouches);
 
@@ -114,6 +137,8 @@ export function protectedAccountUse({ places, open, since, vouches, whileFrozen,
         const call = { by: userId, from: getAddress(from), data: hexOf(data) };
         const held = await whileFrozen.heldFor({ ...at, chainId }, call, userId);
         if (held) return { is: 'refused', why: held === 'frozen' ? 'frozen' : 'freeze unread' };
+        const not = await whichWallet.against(at, call);
+        if (not) return { is: 'refused', why: not === 'unread' ? 'wallet unread' : not };
         const of = { chainId, signer: call.from };
         const now = await checkCall(at, call, (nonce) => ofNumber(of, nonce));
         if (now.is !== 'good' || isUrgent(call.data)) return now;
@@ -125,7 +150,10 @@ export function protectedAccountUse({ places, open, since, vouches, whileFrozen,
 
     /** For a wallet of ours that signs and sends by itself: asked right before it does. */
     keptBack: (userId: string, { chainId, from, data }: On & { from: string; data: string }) =>
-      on(chainId, (at) => whileFrozen.heldFor({ ...at, chainId }, { by: userId, from: getAddress(from), data: hexOf(data) })),
+      on(chainId, async (at): Promise<Held | NotWith | null> => {
+        const call = { by: userId, from: getAddress(from), data: hexOf(data) };
+        return (await whileFrozen.heldFor({ ...at, chainId }, call)) ?? (await whichWallet.against(at, call));
+      }),
 
     send: (userId: string, { chainId, signed }: On & { signed: string }) =>
       on(chainId, async ({ client, keeper }) => {
@@ -146,6 +174,8 @@ export function protectedAccountUse({ places, open, since, vouches, whileFrozen,
         const of = { chainId, signer: from };
         let isNew = false;
         const sent = await handIn(client, raw, async () => {
+          const not = await whichWallet.against({ client, keeper }, { by: userId, from, data });
+          if (not) throw new Refused(NOT_WITH[not]());
           isNew = await noted({ client, keeper }, of, one);
           return whileFrozen.heldFor({ client, keeper, chainId }, { by: userId, from, data });
         }).catch(async (err: unknown) => {

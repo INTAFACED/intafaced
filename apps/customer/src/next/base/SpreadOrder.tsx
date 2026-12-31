@@ -1,4 +1,5 @@
 import { dayDate, clockTime } from './shared';
+import { useLive } from './use-live';
 import { useState } from 'react';
 import type { Market, Plug, Spread, SpreadTerms } from '../plug';
 import { workingSpread } from './spread';
@@ -76,6 +77,14 @@ function status(row: Spread, at: number) {
   return seconds > 60 ? `~${Math.ceil(seconds / 60)} min left` : seconds > 0 ? `~${seconds}s left` : 'Finishing';
 }
 function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: number; old: boolean; history: boolean }) {
+  const positions = useLive(plug.positions);
+  const still =
+    !history &&
+    row.sent > 0 &&
+    row.status === 'active' &&
+    !row.paused &&
+    positions.is === 'known' &&
+    !positions.value.some((p) => p.market === row.symbol);
   const [busy, start] = useState(false),
     [failed, warn] = useState(false);
   async function change(action: 'stop' | 'pause' | 'resume') {
@@ -105,6 +114,7 @@ function Line({ row, plug, at, old, history }: { row: Spread; plug: Plug; at: nu
         {old ? 'Last read · ' : ''}
         {status(row, at)}
       </span>
+      {still && <span role="alert">No open position. The spread is still {row.side === 'buy' ? 'buying' : 'selling'}.</span>}
       {history ? (
         <span>
           {row.fillIds.length} {row.fillIds.length === 1 ? 'fill' : 'fills'} · {dayDate(row.createdAt)}, {clockTime(row.createdAt)}

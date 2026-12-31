@@ -39,6 +39,7 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
     [said, say] = useState<string | null>(null),
     part = usePlug().protected,
     onlySigns = useKnown(part?.offer)?.onlySigns === true && account.key === 'wallet',
+    owns = account.key === 'wallet' ? 'wallet' : 'main key',
     canStop = account.key === 'main' || (account.key === 'wallet' && !onlySigns);
   if (!alarmed(account)) return null;
   const standing = next?.overrules && canStop;
@@ -69,8 +70,8 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
           <p>
             <b>{deedWords(one.deed)}</b>
             {account.now < one.from
-              ? `Your main key asked for it. It can be done from ${at(one.from)}. If it wasn’t you, stop it.`
-              : `Your main key asked for it, and the wait is over. Until ${at(one.until)} it can be done. If it wasn’t you, stop it.`}
+              ? `Your ${owns} asked for it. It can be done from ${at(one.from)}. If it wasn’t you, stop it.`
+              : `Your ${owns} asked for it, and the wait is over. Until ${at(one.until)} it can be done. If it wasn’t you, stop it.`}
           </p>
           {canStop && account.restsUntil === null && account.now >= one.from ? (
             <Order
@@ -521,7 +522,7 @@ function Change({
         {pays
           ? asked
             ? `${tooMuch ? 'That is more than today’s limit.' : account.everydayHere ? 'Your everyday wallet can’t send this yet.' : 'Your everyday wallet isn’t open here.'} Your main key asks for it, and after ${long(offer.waits.slow)} you confirm it here once more.`
-            : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs your main key and ${long(offer.waits.slow)}.`
+            : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `It goes to your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs ${account.key === 'wallet' ? '' : 'your main key and '}${long(offer.waits.slow)}.`
           : `Less counts at once. More counts after ${long(offer.waits.slow)}, so that there is time to stop a thief who raises it.`}
       </p>
     </>
