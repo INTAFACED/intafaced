@@ -11,6 +11,7 @@ const there = (one, what) =>
     .waitFor({ timeout: here.patience ?? 10_000 })
     .catch((e) => fail(`${what} ${/strict mode/.test(e) ? 'stands there more than once, so none was pressed' : 'is not there to press'}`));
 const HOLD_MS = 1200;
+const LONG_HOLD_MS = 6000;
 
 export function everyday(t, user) {
   const { page, size } = t;
@@ -93,7 +94,7 @@ export function everyday(t, user) {
     await press(one);
   }
   /** Holds the button that sends, after what the page still asks for once in this browser, until `done` says that the exchange has it. */
-  async function held(name, what, done, send = true) {
+  async function held(name, what, done, send = true, ms = HOLD_MS) {
     const hold = page.getByRole('button', { name }).last();
     if (phone) await there(hold.or(topSheet().getByRole('button', { name: /^(Allow|Agree)/ })).first(), `"Hold to …" for ${what}`);
     // Where money leaves beside an open trade the page asks for a tick first, and until then the button can't be held.
@@ -107,12 +108,13 @@ export function everyday(t, user) {
     await there(hold, `"Hold to …" for ${what}`);
     if (!send) return squash(phone ? topSheet() : hold.locator('xpath=ancestor::section[1]'));
     const has = await done();
-    await hold.click({ delay: HOLD_MS });
-    for (const end = performance.now() + 45_000; performance.now() < end; await wait(250)) {
+    await hold.click({ delay: ms });
+    const most = Math.max(45_000, here.patience ?? 0);
+    for (const end = performance.now() + most; performance.now() < end; await wait(250)) {
       const now = await has().catch(() => null);
       if (now) return now;
     }
-    return fail(`${what} was held, and 45 seconds later nothing had changed at the exchange`);
+    return fail(`${what} was held, and ${Math.round(most / 1000)} seconds later nothing had changed at the exchange`);
   }
   const otherBook = async () => {
     const before = await book();
@@ -165,7 +167,9 @@ export function everyday(t, user) {
     }
     const box = pane.getByRole('textbox', { name: /^Amount/ });
     await there(box, `"Amount" for ${what}`);
-    const review = pane.getByRole('button', { name: /^Review\b/, disabled: false });
+    // Money they keep apart, or took out themselves, the app asks about first, and then "Still move" stands where Review does.
+    const still = pane.getByRole('button', { name: 'Still move', exact: true });
+    const review = pane.getByRole('button', { name: /^Review\b/, disabled: false }).or(still);
     // What was just taken out is in the wallet after ten seconds or so, and only then can it go back.
     for (const end = performance.now() + (out ? 5_000 : 60_000); !(await vis(review)); await wait(700)) {
       if (performance.now() > end) fail(`no review of ${what}: ${await squash(pane)}`);
@@ -174,6 +178,7 @@ export function everyday(t, user) {
       await box.blur();
       await wait(300);
     }
+    const asked = await vis(still);
     if (phone) await reviewed(pane, review, what);
     else await press(review);
     // Next to an open trade the free dollars move with every price, so most of the amount has to have gone or come.
@@ -185,7 +190,9 @@ export function everyday(t, user) {
         return (out ? before - now : now - before) >= most ? `Trading has $${Number(now / 10n ** 14n) / 1e4} free` : null;
       };
     };
-    return held(/^Hold to (withdraw|move)/, what, there2, send);
+    // After that question the app wants a longer hold, after a loss five seconds.
+    const done = await held(/^Hold to (withdraw|move)/, what, there2, send, asked ? LONG_HOLD_MS : HOLD_MS);
+    return asked ? `${done}. The app asked first whether to move it` : done;
   }
 
   return {
