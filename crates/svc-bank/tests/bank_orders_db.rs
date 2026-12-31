@@ -1,0 +1,180 @@
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::too_many_lines,
+    reason = "integration test"
+)]
+use crate::card_ops_kit::{CUSTOMER, HOLDER, OTHER, Opts, call, text, uuid, with_settings};
+use service_kit::json::Json;
+use std::{
+    collections::BTreeMap,
+    io::Write,
+    net::{TcpListener, TcpStream},
+    os::unix::fs::OpenOptionsExt,
+    process::{Child, Command},
+    time::Duration,
+};
+use svc_bank::transfers::{Wiring, ports::MemoryIdentity};
+struct TestBank(Child, std::path::PathBuf);
+impl Drop for TestBank {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+        let _ = std::fs::remove_dir_all(&self.1);
+    }
+}
+#[test]
+fn a_verified_landlord_is_paid_once_and_a_late_return_credits_spending_once() {
+    let addr = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap();
+    let dir = std::env::temp_dir().join(uuid());
+    std::fs::create_dir(&dir).unwrap();
+    let path = dir.join("signing");
+    let file = dir.join("book.sqlite");
+    let mut key = [0u8; 32];
+    getrandom::fill(&mut key).unwrap();
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&path)
+        .unwrap()
+        .write_all(&key)
+        .unwrap();
+    let config = BTreeMap::from([
+        ("BANK_TEST_PARTNER".to_string(), "test".to_owned()),
+        ("RAIL_BANK".into(), "stand-in".into()),
+        ("RAIL_BANK_SECRET_FILE".into(), path.display().to_string()),
+        ("RAIL_BANK_URL".into(), format!("http://{addr}")),
+    ]);
+    let Some(mut k) = with_settings(Opts::default(), config.clone()) else {
+        std::fs::remove_dir_all(&dir).unwrap();
+        return;
+    };
+    k.door = k.door.with_transfers(Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::<MemoryIdentity>::default(),
+        ..Wiring::none()
+    });
+    let server = Command::new("node")
+        .env_clear()
+        .env("PATH", std::env::var_os("PATH").unwrap())
+        .envs(config)
+        .env("APP_ENV", "test")
+        .env("TEST_BANK_FILE", &file)
+        .arg(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../packages/pretend-rails/src/bank.mjs"
+        ))
+        .spawn()
+        .unwrap();
+    let mut bank = TestBank(server, dir);
+    for _ in 0..200 {
+        if TcpStream::connect(addr).is_ok() {
+            break;
+        }
+        assert!(bank.0.try_wait().unwrap().is_none());
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    let payee = uuid();
+    let save = |name: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.save",
+            &Json::obj([
+                ("id", Json::str(&payee)),
+                ("country", Json::str("GB")),
+                ("name", Json::str(name)),
+                ("account", Json::str("00000002")),
+                ("bank", Json::str("00-00-00")),
+            ]),
+        )
+        .ok()
+    };
+    assert_eq!(text(&save("Test Other"), "match"), "different");
+    assert_eq!(text(&save("Test Return"), "id"), payee);
+    let q = Json::obj([("payee", Json::str(&payee)), ("minor", Json::str("1001"))]);
+    assert_ne!(call(&k, OTHER, CUSTOMER, "bankPay.quote", &q).0, 200);
+    assert_eq!(
+        text(
+            &call(&k, HOLDER, CUSTOMER, "bankPay.quote", &q).ok(),
+            "debit"
+        ),
+        "1252"
+    );
+    k.money().fund(HOLDER, None, "USDC", "40");
+    let now = k.door.now().0;
+    let submit = |id: &str, first: i64, cost: &str, cadence: &str, times: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "bankPay.schedule",
+            &Json::obj([
+                ("id", Json::str(id)),
+                ("payee", Json::str(&payee)),
+                ("minor", Json::str("1001")),
+                ("currency", Json::str("GBP")),
+                ("fee", Json::str("0")),
+                ("debit", Json::str(cost)),
+                ("cadence", Json::str(cadence)),
+                ("times", Json::str(times)),
+                ("source", Json::str("new")),
+                ("firstMs", Json::str(first.to_string())),
+            ]),
+        )
+    };
+    let id = uuid();
+    assert_ne!(submit(&id, now, "1000", "once", "1").0, 200);
+    let receipt = submit(&id, now, "1252", "once", "1").ok();
+    assert_eq!(text(&receipt, "stage"), "accepted");
+    assert_eq!(
+        text(&submit(&id, now, "1252", "once", "1").ok(), "id"),
+        text(&receipt, "id")
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    let advance=Command::new("node").arg("-e").arg("new (require('node:sqlite').DatabaseSync)(process.argv[1]).exec('UPDATE clock SET offset=345600000')").arg(&file).status().unwrap();
+    assert!(advance.success());
+    for _ in 0..2 {
+        k.db.client()
+            .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+            .unwrap();
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(
+            text(&submit(&id, now, "1252", "once", "1").ok(), "stage"),
+            "returned"
+        );
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    }
+    let plan = uuid();
+    let rent = submit(&plan, now + 86400000, "1252", "monthly", "3").ok();
+    assert_eq!(text(&rent, "stage"), "reserved");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.48");
+    for user in [OTHER, HOLDER, HOLDER] {
+        call(
+            &k,
+            user,
+            CUSTOMER,
+            "bankPay.cancel",
+            &Json::obj([("id", Json::str(&plan))]),
+        )
+        .ok();
+        assert_eq!(
+            k.money().holds(HOLDER, None, "USDC"),
+            if user == OTHER { "27.48" } else { "40" }
+        );
+    }
+    let count: i64 =
+        k.db.client()
+            .query_one(
+                "SELECT count(*) FROM bank.bank_orders WHERE stage='cancelled'",
+                &[],
+            )
+            .unwrap()
+            .get(0);
+    assert_eq!(count, 3);
+}
