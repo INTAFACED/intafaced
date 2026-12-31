@@ -15,6 +15,8 @@ const NEXT = join(import.meta.dirname, '..');
 const GOES = [
   'alone-asks',
   'desk:receipt:*',
+  // That one press may send an order: whoever signs in next is asked anew.
+  'desk:one-click*',
   // Which market and side they last looked at their results of.
   'desk:results',
   'from-wallet-goings',

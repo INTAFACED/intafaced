@@ -21,7 +21,7 @@ let joined: Joined | null = null;
 export const joinsSavings = (one: Joined | null): void => void (joined = one);
 
 /**
- * Where the savings of this person lay when this browser last read them. Whoever had none must not wait for this read, nor hear that it failed. Where it
+ * Where the savings of this person lay when this browser last read them. Whoever had none doesn't hear that this read failed. Where it
  * never read them nobody knows, and a total without them would be too low without a word.
  */
 const memory = createPlaceMemory('savings-at');
@@ -41,6 +41,11 @@ export function heardOfSavings(user: string, now: Overview): void {
   if (now.savings !== null || !now.wallet) memory.keep(user, now.wallet && isIn(now) ? now.at.map(low) : []);
 }
 
+/** Right before they are switched on: from here on "there are none" isn't known any more, also when the answer to that is lost. */
+export function maybeSavings(user: string): void {
+  if (memory.last(user)?.length === 0) memory.forget(user);
+}
+
 const reading: Store<Known<Overview> | null> = derive((get) => {
   const user = get(userId);
   if (user === null || !joined || !get(joined.runs)) return null;
@@ -58,7 +63,9 @@ export function inSavings(get: Get): Answer<InSavings> | null {
   if (user === null || !joined) return null;
   const [runs, now, last] = [get(joined.runs), get(reading), memory.last(user)];
   const hadNone = last === null ? runs === false : last.length === 0;
-  if (runs === null || now?.is === 'loading') return hadNone ? null : LOADING;
+  // "None" is from the last time, and since then they may have been switched on, here or on another device. So the total waits for the answer.
+  if (now?.is === 'loading') return LOADING;
+  if (runs === null) return hadNone ? null : LOADING;
   const unread = hadNone ? null : AWAY;
   if (!now || !('value' in now)) return unread;
   if (now.is === 'old' && Date.now() - now.at > OLD_MS) return unread;

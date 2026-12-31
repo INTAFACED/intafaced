@@ -286,7 +286,6 @@ impl Bank {
         }
         let now = d.now().0;
         if (source == "new" || named)
-            && times == 1
             && first <= now + DAY
             && let Err(full) =
                 d.t.custody
@@ -332,7 +331,9 @@ impl Bank {
                             return Err(invalid());
                         }
                     }
-                    let mut eligible = now;
+                    // The caller owns the first attempt. Give it the same window as
+                    // any later attempt before the timer may claim this payment.
+                    let mut eligible = now.saturating_add(orders::RETRY_MS);
                     for n in 0..times {
                         let due = occurrence_start(Instant(first), cadence, n)
                             .ok_or_else(invalid)?
@@ -379,7 +380,7 @@ impl Bank {
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
+        let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
         outgoing.and(incoming::run(self, d))
     }
 }

@@ -146,6 +146,7 @@ function reads(answer: RealAccount | Error, total: Amount = ZERO) {
     letGo: () => held.go(),
     traders: async (): Promise<readonly string[]> => [],
     fills: async () => ({ fromMs: null, lines: [] }),
+    fillsByTime: async () => ({ fromMs: 0, lines: [], truncated: false }),
     funding: async (): Promise<readonly RealFunding[] | null> => [],
     record: async () => ({ now: { worth: total, futures: ZERO }, points: [], futures: [] }),
     moves: async () => ({ fromMs: null, lines: [] }),

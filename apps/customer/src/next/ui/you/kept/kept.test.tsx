@@ -495,6 +495,24 @@ it('names no everyday wallet at the end of the way back while that can’t send'
   expect(await take({ notYet: { refused: 'x', words: 'TEST' } })).toBeNull();
   expect(document.body.textContent).toContain('No everyday wallet is named now');
 });
+// Catches: a stolen everyday wallet that somebody switched off, named again without a word by the way back (31 Dec 2026).
+it('names no everyday wallet at the end of the way back where none was left', async () => {
+  const review = vi.fn<(order: ProtectedOrder) => Promise<{ refused: string; words: string }>>(async () => ({
+      refused: 'x',
+      words: 'TEST',
+    })),
+    offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true })),
+    next = { key: '0xNEW', by: 'guardians' as const, from: 1, until: 99, overrules: false, yours: true },
+    accounts = some(account({ next, key: 'next', now: 5, everyday: null, everydayHere: false }));
+  await show({ accounts, offer, key: is({ address: '0xNEW', copied: false, made: 0 }), review }, 'key lost');
+  expect(document.body.textContent).toContain('No everyday wallet was left, so none is named now.');
+  await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Look at it once more')!.click());
+  expect(review.mock.lastCall![0]).toMatchObject({ do: 'take', everyday: null });
+  // Before the friends signed nobody reads that such a wallet still pays.
+  await act(async () => root.render(<i />));
+  const lost = await show({ accounts: some(account({ key: null, everyday: null })), offer }, 'key lost');
+  expect(lost).not.toContain('Your everyday wallet goes on');
+});
 // Catches: a wallet that is asked for what it can't do at an account that stands (31 Dec 2026).
 it('says at the account that the wallet which only signs can’t send', async () => {
   const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, onlySigns: true }));
