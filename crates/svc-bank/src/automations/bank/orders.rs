@@ -391,9 +391,18 @@ impl Order {
                 Err(Refusal::Bank(b))
                     if b.row.code == "bank.partner_insufficient_funds"
                         && self.stage == "waiting"
-                        && immediate(self.due, d.now().0)
                         && self.reviewed.is_none() =>
                 {
+                    // A scheduled bill can still be covered right up to its due time.
+                    // Even the last retry before then must give it that chance.
+                    let now = d.now().0;
+                    if now < self.due {
+                        return self.save_at(
+                            d,
+                            "waiting",
+                            self.due.min(now.saturating_add(RETRY_MS)),
+                        );
+                    }
                     self.save(d, "cancelled")?;
                     return Err(super::short_of_money(held.free_now(&main, d.now())?));
                 }
