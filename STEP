@@ -1,4 +1,6 @@
 const out=await (async()=>{
-return Object.keys(globalThis.b||{}).join(' ')+' | '+String(kit.another).slice(500,1500)
+await b.go('/money'); await b.draws(30);
+await b.page.getByRole('button', {name: /^Pay somebody/}).click().catch(()=>{}); await b.draws(60); await b.snap('second');
+return (await b.page.locator('body').innerText()).match(/You are @\S+/)?.[0]
 
 })(); throw new Error("SAY "+String(out))
