@@ -1,5 +1,9 @@
-const b=p2.page.getByRole('button',{name:/Others can find me by it/}); await b.click(); await kit.wait(1500); print(await b.innerHTML().then(x=>x.slice(-60)));
-const to=page.getByRole('textbox',{name:'To',exact:true});
-await to.fill(''); await kit.wait(300); await to.pressSequentially(nm,{delay:20}); await kit.wait(2500); await to.press('Enter'); await kit.wait(1500);
-print(await kit.pressable(page));
-const rv=page.getByRole('dialog').getByRole('button',{name:/^(Review|Look)/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(3000); print(await kit.pressable(page));} await t.snap('weekly2');
+await page.goto('https://app.local-test.invalid/home'); await kit.wait(2500);
+globalThis.openPay=async(every)=>{ await page.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1500);
+ await page.getByRole('textbox',{name:/^They get/}).fill('20');
+ const to=page.getByRole('textbox',{name:'To',exact:true}); 
+ if(await kit.vis(to)){ await to.pressSequentially(nm,{delay:20}); await kit.wait(2000); await to.press('Enter'); await kit.wait(1500);} 
+ await page.getByRole('button',{name:every,exact:true}).click(); await kit.wait(800); };
+await openPay('Every week');
+print(await kit.pressable(page)); await t.snap('weekly2');
+const rv=page.getByRole('button',{name:/^(Review|Look)/}).last(); if(await kit.vis(rv)) {await rv.click(); await kit.wait(3000); print(await kit.pressable(page)); await t.snap('weekly4');}
