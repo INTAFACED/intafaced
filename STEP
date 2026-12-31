@@ -1,4 +1,7 @@
-const s = globalThis.__second, sp = s.page;
-await sp.getByRole('tab',{name:'Ask'}).click(); await sp.waitForTimeout(1500);
-await sp.getByRole('textbox',{name:/You ask for/}).fill('200'); await sp.waitForTimeout(800);
-print(await kit.pressable(sp).then(x=>x.slice(x.indexOf('tab "Pay"'), x.indexOf('tab "Pay"')+500)));
+const sp = globalThis.__second.page;
+await sp.getByRole('button',{name:/Ask @trader_12331110f7e2 for \$200/}).click(); await sp.waitForTimeout(5000);
+await globalThis.__second.snap('asked');
+const p = P.page; await p.bringToFront(); await P.go('/money'); await p.waitForTimeout(4000);
+await P.snap('money-with-ask');
+print(await kit.pressable(p));
+print((await p.locator('body').innerText()).match(/[^\n]*(asks|\$200)[^\n]*/g));
