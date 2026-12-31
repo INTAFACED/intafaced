@@ -1,78 +1,16 @@
 globalThis.P = print;
 {
-const { createServer } = await import('node:http');
-const { createRequire } = await import('node:module');
-const cwd = process.cwd();
-const viem = await import(cwd + '/apps/customer/node_modules/viem/_esm/index.js');
-const accounts = await import(cwd + '/apps/customer/node_modules/viem/_esm/accounts/index.js');
-const { standInOwnerProvider } = await import(cwd + '/tooling/scripts/stand-in-owner-provider.mjs');
-const { CHAIN_PORTS } = await import(cwd + '/tooling/scripts/local-test-facts.mjs');
-globalThis.V = { viem, accounts };
-globalThis.rpcOurs = `http://127.0.0.1:${CHAIN_PORTS.anvil}`;
-globalThis.ask = async (method, params=[]) => { const x = await (await fetch(rpcOurs, { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ jsonrpc:'2.0', id:1, method, params }) })).json(); return x.result ?? x.error; };
-globalThis.prov = standInOwnerProvider({ viem, accounts, origins: null });
-globalThis.byName = new Map(); globalThis.keys = new Map();
-const spki = (att) => { const b = Buffer.from(att, 'base64url'); const x = b.indexOf(Buffer.from([0x21,0x58,0x20])), y = b.indexOf(Buffer.from([0x22,0x58,0x20]), x);
-  return Buffer.concat([Buffer.from('3059301306072a8648ce3d020106082a8648ce3d030107034200','hex'), Buffer.from([4]), b.subarray(x+3,x+35), b.subarray(y+3,y+35)]).toString('base64url'); };
-globalThis.asked = [];
-const srv = createServer(async (q, s) => { let b=''; for await (const c of q) b += c; const say = (o, st=200) => { s.writeHead(st, {'content-type':'application/json'}); s.end(JSON.stringify(o)); };
-  try { const j = JSON.parse(b); asked.push(q.url);
-    if (q.url.endsWith('/list_suborgs')) return say({ organizationIds: byName.has(j.filterValue) ? [byName.get(j.filterValue).org] : [] });
-    if (q.url.endsWith('/list_wallets')) return say({ wallets: [...byName.values()].filter(w=>w.org===j.organizationId).map(w=>({walletId:w.wal})) });
-    if (q.url.endsWith('/list_wallet_accounts')) return say({ accounts: [...byName.values()].filter(w=>w.org===j.organizationId).map(w=>({ path:"m/44'/60'/0'/0/0", address:w.address })) });
-    if (q.url.endsWith('/create_sub_organization')) { const a = j.parameters.rootUsers[0].authenticators[0].attestation; const privateKey = accounts.generatePrivateKey();
-      const w = prov.join({ credentialId: a.credentialId, publicKey: spki(a.attestationObject), privateKey }); const [org, wal] = w.providerWalletId.split('/'); byName.set(j.parameters.subOrganizationName, { org, wal, address: w.address }); keys.set(w.address.toLowerCase(), privateKey);
-      return say({ activity: { status:'ACTIVITY_STATUS_COMPLETED', result:{ createSubOrganizationResultV8:{ subOrganizationId: org, wallet:{ walletId: wal, addresses:[w.address] } } } } }); }
-    say({ message:'unknown' }, 404); } catch (e) { say({ message:String(e) }, 500); } });
-await new Promise((up, no) => { srv.once('error', no); srv.listen(18777, '127.0.0.1', up); });
-globalThis.signs = [];
-// The browser's own way to the provider.
-globalThis.wire = async (ctx) => ctx.route('https://api.turnkey.com/**', async (route) => { const r = route.request(); const cors = { 'access-control-allow-origin':'*', 'access-control-allow-headers':'*', 'access-control-allow-methods':'*' };
-  if (r.method() === 'OPTIONS') return route.fulfill({ status:204, headers:cors });
-  const path = new URL(r.url()).pathname.split('/submit/')[1]; const h = await r.allHeaders(); const a = await prov.submit(path, h['x-stamp-webauthn'], r.postData()); signs.push([path, a.status]);
-  return route.fulfill({ status:a.status, headers:{...cors,'content-type':'application/json'}, body: JSON.stringify(a.body) }); });
-globalThis.U = 'https://app.local-test.invalid';
-globalThis.k = (p) => p.locator('.k-set').last();
-globalThis.hold = async (p, scope, name) => { const b = scope.getByRole('button',{name}).last(); await b.focus(); await p.keyboard.down('Enter'); await p.waitForTimeout(3500); await p.keyboard.up('Enter'); };
-globalThis.openKept = async (p, what='protect') => { await p.goto(U + '/uc/account?kept=' + what); await p.waitForTimeout(6000); };
-globalThis.say = async (p, n=600) => ((await p.locator('.k-set').count()) ? await k(p).innerText() : await p.locator('body').innerText()).slice(0, n).replace(/\n+/g,' / ');
-globalThis.btns = async (p) => (await p.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | ').slice(0,900);
-globalThis.D = '0x000000000000000000000000000000000000d011';
-globalThis.usd = async (a) => Number(BigInt(await ask('eth_call',[{ to:D, data:'0x70a08231'+a.slice(2).toLowerCase().padStart(64,'0') },'latest'])))/1e6;
-print('stand-in up', await ask('eth_chainId'));
+const p = O.page; await openKept(p); await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
 }
 {
-// Somebody whose wallet opens with a passkey, as everybody's who came before the beta made them without one: the app's own request, with a passkey in it.
-globalThis.passkeyIn = async (ctx) => ctx.route(/embeddedWallet\.create/, async (route) => { const r = route.request(); if (r.method() !== 'POST') return route.continue();
-  const body = JSON.parse(r.postData() || '{}'); const page = r.frame().page();
-  const passkey = await page.evaluate(async () => { const b = (x) => btoa(String.fromCharCode(...new Uint8Array(x))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const c = await navigator.credentials.create({ publicKey: { rp:{ name:'INTAFACED wallet' }, user:{ id: crypto.getRandomValues(new Uint8Array(16)), name:'wallet', displayName:'Your wallet' }, challenge, pubKeyCredParams:[{type:'public-key',alg:-7}], authenticatorSelection:{ residentKey:'required', userVerification:'required' }, attestation:'none' } });
-    return { credentialId:b(c.rawId), publicKey:b(c.response.getPublicKey()), algorithm:-7, registration:{ challenge:b(challenge.buffer), clientDataJson:b(c.response.clientDataJSON), attestationObject:b(c.response.attestationObject), transports:['internal'] } }; });
-  const with_ = JSON.stringify({ ...body, passkey }); globalThis.created = [Object.keys(body)];
-  return route.continue({ postData: with_ }); });
-globalThis.person = async (name, size='phone') => { const t = await kit.owner(size, name, async (t) => { await wire(t.ctx); await passkeyIn(t.ctx); await t.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); }); for (let i=0; i<30 && !/-stand-in/.test(t.madeWallet()?.id ?? ''); i++) await t.page.waitForTimeout(1000); t.address = t.madeWallet()?.address; return t; };
-}
-{
-globalThis.tick = async (b) => { for (const c of await b.locator('label.k-check').all()) if (!(await c.locator('input').isChecked())) await c.click(); };
-globalThis.back = async (p, n) => { const n0 = signs.length, w0 = await usd(O.address); if (!(await p.locator('.k-in').filter({hasText:/Send back/}).count())) await row(p,'Send back').click(); await p.waitForTimeout(1500);
-  await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); const look = (await box(p).innerText()).replace(/\n+/g,' / ');
-  const h = box(p).getByRole('button',{name:/Hold/}); if (await h.count()) { await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000); }
-  P('BACK', n, '| LOOK', look.slice(0,420), '| THEN', (await box(p).innerText().catch(()=>'')).replace(/\n+/g,' / ').slice(0,300), '| moved', Math.round(((await usd(O.address))-w0)*100)/100, 'inside', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
-globalThis.sendIn = async (p, n) => { const n0 = signs.length, a = await usd(safe); await row(p,'Send in').click().catch(()=>{}); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(15000);
- P('SEND IN', n, '->', (await say(p, 260)), '| inside', a, '->', await usd(safe), 'signs', signs.slice(n0).map(x=>x[0])); };
-globalThis.mine = async (p) => { await p.goto(U + '/uc/account?kept=protect'); await p.waitForTimeout(6000); if (!(await k(p).locator('button.y-row',{hasText:'Send in'}).count())) { await p.locator('button:visible',{hasText:/Nothing is protected yet|A stolen everyday wallet|Protected money/}).last().click(); await p.waitForTimeout(3000); } };
-globalThis.cut = async (p, re, times=1) => { const st = { hit:0, on:true }; const f = async (route) => { if (route.request().method()==='OPTIONS') return route.fallback(); if (!st.on || st.hit >= times) return route.fallback(); st.hit++; const r = await route.fetch().catch(()=>null); st.last = r && [r.status(), new URL(route.request().url()).pathname.split('/').pop()]; await route.abort('connectionreset'); }; await p.route(re, f); st.end = async () => { st.on = false; await p.unroute(re, f); }; return st; };
-globalThis.thief = async (key, to, n) => { const { viem: v, accounts: a } = V; const acc = a.privateKeyToAccount(key); const chain = v.defineChain({ id:84532, name:'x', nativeCurrency:{name:'E',symbol:'E',decimals:18}, rpcUrls:{default:{http:[rpcOurs]}} });
-  try { const hash = await v.createWalletClient({ account: acc, chain, transport: v.http(rpcOurs) }).sendTransaction({ to: keeper, data: v.encodeFunctionData({ abi: v.parseAbi(['function pay(address safe, address token, address to, uint256 amount)']), functionName:'pay', args:[safe, D, to, BigInt(Math.round(n*1e6))] }) }); await new Promise(r=>setTimeout(r,2500)); return (await ask('eth_getTransactionReceipt',[hash]))?.status; } catch (e) { return 'refused: ' + String(e.shortMessage ?? e).slice(0,90); } };
-globalThis.wrap = async (ctx) => { if (ctx.__w) return; ctx.__w = 1; await ctx.addInitScript(() => { const real = window.fetch.bind(window); window.fetch = async (a, b) => { const url = typeof a === 'string' ? a : (a.url ?? String(a)); const raw = sessionStorage.getItem('__cut'); const c = raw && JSON.parse(raw); if (c && new RegExp(c.re).test(url) && c.n > 0) { c.n -= 1; c.hits.push(url.split('?')[0].split('/').pop()); sessionStorage.setItem('__cut', JSON.stringify(c)); if (c.mode !== 'request') await real(a, b).catch(()=>{}); throw new TypeError('Failed to fetch'); } return real(a, b); }; }); };
-globalThis.cutOn = (p, re, n=1, mode='answer') => p.evaluate((c) => sessionStorage.setItem('__cut', JSON.stringify(c)), { re, n, mode, hits: [] });
-globalThis.cutOff = (p) => p.evaluate(() => { const c = JSON.parse(sessionStorage.getItem('__cut') || '{}'); sessionStorage.removeItem('__cut'); return c.hits; });
-globalThis.chk = async (P2, who, what, f) => { const s = async () => [await usd(who.address), await usd(safe), Number(await ask('eth_getTransactionCount',[who.address,'latest']))]; const b = await s(), n = signs.length; const extra = await f(); const a = await s(); P2(what, '| wallet', b[0], '->', a[0], '| inside', b[1], '->', a[1], '| tx', b[2], '->', a[2], '| signs', signs.length-n, '|', extra); };
-globalThis.lookIn = async (p, n) => { await mine(p); await row(p,'Send in').click(); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); await tick(box(p)); };
-}
-{
-globalThis.O = await person2('eva'); globalThis.F1 = await person2('ana'); globalThis.F2 = await person2('ben'); globalThis.HEIR = await person2('heir');
-for (const t of [O,F1,F2,HEIR]) print(t.madeWallet().id.slice(0,6));
-globalThis.card = async (q) => { const b = q.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}); if (await b.count()) { await b.click(); await q.waitForTimeout(3500); return true; } return false; };
-globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
+const p = O.page; const n0 = signs.length;
+const f = k(p).locator('input[aria-label^="A friend"]'), add = (i) => k(p).getByRole('button',{name:'Add'}).nth(i);
+for (const a of [F1.address, F2.address, '0x'+'3a'.repeat(20)]) { await f.fill(a); await add(0).click(); await p.waitForTimeout(1500); }
+await k(p).locator('input[aria-label^="Your heir"]').fill(HEIR.address); await k(p).getByRole('button',{name:'Add'}).last().click(); await p.waitForTimeout(1500);
+print('SET', await say(p, 900)); await O.snap('3-set');
+await k(p).getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(8000);
+print('REVIEW', await say(p, 1600)); await O.snap('4-review');
+await hold(p, k(p), /Hold to protect/); await p.waitForTimeout(20000);
+print('AFTER', await say(p, 900)); print(await k(p).locator('button').allInnerTexts()); await O.snap('5-protected');
+print('signatures', signs.length-n0, signs.slice(n0));
 }
