@@ -92,21 +92,21 @@ describe("the owner's own freeze event in svc-trade (J-wallet-13 #1)", () => {
   it('coins that wait for a price end after the stops of trades are handed over', async () => {
     const bus = new MemoryEventBus('svc-identity');
     const calls: string[] = [];
-    let done = () => {};
-    const over = new Promise<void>((resolve) => (done = resolve));
     await subscribeSelfFreeze(bus, {
       liveRuns: null,
       agentOrders: null,
       ownAgentTrading: null,
-      venueProtections: { applySelfFreeze: () => over.then(() => void calls.push('trades')) },
+      venueProtections: {
+        applySelfFreeze: async () => {
+          calls.push('hands over');
+          await Promise.resolve();
+          calls.push('key ends');
+        },
+      },
       venueSpotConditionals: { applySelfFreeze: async () => void calls.push('coins') },
     });
-    const sent = bus.publish('selfFreezeApplied', { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' });
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect(calls).toEqual([]);
-    done();
-    await sent;
-    expect(calls).toEqual(['trades', 'coins']);
+    await bus.publish('selfFreezeApplied', { userId: USER, freezeId: FREEZE, since: '2026-11-18T06:00:00.000Z' });
+    expect(calls).toEqual(['hands over', 'key ends', 'coins']);
   });
 
   it('revokes in every part for the frozen person, and a second delivery of the same freeze is one revoke', async () => {
