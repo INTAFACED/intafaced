@@ -1,6 +1,11 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
-const box = page.getByRole('combobox').first();
-for (const r of ['win rate','win rate this month','average win','profit factor','25% of 8500','my results']) {
-  await box.fill(''); await box.fill(r); await page.waitForTimeout(700);
-  print(r + ' => ' + await page.evaluate(() => (document.querySelector('.found')?.innerText ?? 'no .found').replace(/\s+/g, ' ').slice(0, 200)));
-}
+const cdp = await page.context().newCDPSession(page); await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(page); await page.waitForTimeout(4000);
+await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 200 }); await cdp.send('Emulation.setCPUThrottlingRate', { rate: 4 });
+const T = new Map(), S = new Map(); let n = 0;
+for (const coin of ['ETH', 'SOL', 'BTC', 'ETH', 'SOL', 'BTC', 'ETH', 'SOL']) { const b = await page.locator('button.watchrow', { hasText: new RegExp(`^${coin}`) }).first().boundingBox(); await page.mouse.move(b.x + 30, b.y + 8); await page.waitForTimeout(1200);
+  await cdp.send('Profiler.start'); await page.mouse.down(); await page.mouse.up(); await page.waitForTimeout(150); const { profile } = await cdp.send('Profiler.stop'); n++;
+  const byId = new Map(profile.nodes.map((x) => [x.id, x])), parent = new Map(), self = new Map(); for (const x of profile.nodes) for (const c of x.children ?? []) parent.set(c, x.id);
+  profile.samples.forEach((id, j) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[j] ?? 0)));
+  for (const [id, us] of self) { const path = []; for (let at = id; at !== undefined; at = parent.get(at)) path.push(byId.get(at).callFrame); if (!path.some((f) => f.functionName === 'dispatchDiscreteEvent')) continue;
+    const k = (f) => `${f.functionName || '-'} ${f.url.split('/').at(-1).slice(0, 14)}:${f.lineNumber}`; S.set(k(path[0]), (S.get(k(path[0])) ?? 0) + us); for (const x of new Set(path.map(k))) T.set(x, (T.get(x) ?? 0) + us); } }
+const show = (m, c, f = () => true) => [...m].filter(([k]) => f(k)).sort((a, b) => b[1] - a[1]).slice(0, c).map(([k, us]) => `${(us / 1000 / n).toFixed(1)} ${k}`).join('\n');
+print('SELF\n' + show(S, 14)); print('TOTAL\n' + show(T, 60, (k) => !/vendor|root/.test(k)));
