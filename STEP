@@ -1,0 +1,27 @@
+const plan = async (coin, setup) => {
+  await page.goto(new URL(`/trade`, page.url()).href);
+  await page.waitForTimeout(4000);
+  await page.getByText(coin, { exact: true }).first().click();
+  await page.waitForTimeout(1500);
+  await page.getByRole('button', { name: 'Long', exact: true }).first().click();
+  await page.getByText('Write why you take this trade').click();
+  await page.getByPlaceholder('Breakout, fade, news…').fill(setup);
+  await page.getByPlaceholder('Breakout, fade, news…').press('Enter');
+  await page.waitForTimeout(2000);
+};
+await plan('Bitcoin', 'Breakout');
+await plan('Solana', 'Fade');
+print(await t.long('BTC', 1000, {stop:false}));
+await kit.price('BTC', 61200);
+print(await t.close('BTC'));
+print(await t.short('ETH', 2000, {stop:false}));
+await kit.price('ETH', 2950);
+print(await t.close('ETH', {half:true}));
+await kit.price('ETH', 3010);
+print(await t.close('ETH'));
+print(await t.long('SOL', 1500, {stop:false}));
+await kit.price('SOL', 147);
+print(await t.close('SOL'));
+print(await t.long('SOL', 800, {stop:false}));
+await kit.price('SOL', 151.5);
+print(await t.close('SOL'));
