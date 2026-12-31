@@ -1,0 +1,15 @@
+const trial=await kit.another('laptop','ice');if(process.env.GITHUB_ACTIONS!=='true')throw Error('Only isolated tester');globalThis.ice=trial; const runIce=async(t,page,user)=>{const book=async()=>kit.bookLine(await kit.venueBook(user));const start=async(coin,protectedTrade)=>{
+print(await book());
+await t.long(coin,3000,{send:false,stop:protectedTrade? (coin==='BTC'?'59000':'2940'):false});
+await page.keyboard.press('Escape');
+const f=page.getByRole('form',{name:'Order for '+coin+'-PERP'});
+await f.getByRole('textbox',{name:'Size'}).fill('3000');
+await f.getByRole('checkbox',{name:'Spread over time'}).check({timeout:7000});
+await f.getByRole('spinbutton',{name:'Minutes'}).fill('5');await page.waitForTimeout(850);
+const allow=f.getByRole('button',{name:/^Allow stops/});if(await allow.isVisible())await allow.click();
+await f.locator('button[type="submit"]').click({timeout:12000});const d=page.locator('dialog.review');
+await d.getByText(/10 market orders/).first().waitFor({timeout:8000});const words=await d.innerText();print(words.slice(0,400));
+if(words.includes('At full size')!==protectedTrade)throw Error('Review did not match expected terms');
+await d.getByRole('button',{name:/^Confirm/i}).click({timeout:8000});await page.getByText(/Spread order received/).first().waitFor({timeout:9500});await page.keyboard.press('Escape');
+await page.getByText('Positions',{exact:true}).filter({visible:true}).first().click({timeout:6000});await page.waitForTimeout(5100);print(await book());print(await page.locator('.openPositions .spreadLine').allInnerTexts());await t.snap('spread-position-'+coin);
+};await start('BTC',true);await page.goto(new URL('/uc/account',page.url()).href);const btn=page.getByRole('button',{name:/^Freeze everything/}).first();await btn.click({timeout:14000});await page.locator('.y-form input[name="proof"]').fill(trial.who.password,{timeout:11000});await page.getByRole('button',{name:/Hold to freeze/}).last().click({delay:2200,timeout:9000});await page.waitForTimeout(7600);print(['After freeze',new URL(page.url()).pathname,await book()]);print(await page.getByText(/account is frozen|signed out|sign in again|you froze/i).count());await new Promise(r=>setTimeout(r,90500));print('After 90s '+await book());print(await page.locator('.spreadLine').allInnerTexts());};await runIce(trial,trial.page,trial.user);
