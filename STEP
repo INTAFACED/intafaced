@@ -1,11 +1,13 @@
-const g = L.page; const f = g.locator('form:visible').first(); await kit.price('ETH', 1640);
-await f.getByRole('button', { name: 'Details' }).click(); await g.waitForTimeout(1500);
-print((await f.innerText()).slice(0, 500).replace(/\n/g, ' | '));
-const texts = f.locator('input:visible:not([type=checkbox])'); print(await texts.count());
-await texts.first().fill('20'); await g.waitForTimeout(500);
-await g.getByLabel('Trailing').first().check(); await g.waitForTimeout(500);
-const add = f.getByRole('button', { name: '+ Target' }).first(); if (await add.count()) await add.click(); await g.waitForTimeout(500);
-await f.getByRole('button', { name: /Another target/ }).first().click(); await kit.price('ETH', 1640); await g.waitForTimeout(2000);
-await L.snap('ticket');
-await f.getByRole('button', { name: /^(Review|Allow|Agree)/ }).first().click(); await g.waitForTimeout(5000);
-print((await g.getByRole('dialog').first().innerText().catch(() => 'none')).slice(0, 1000));
+const g = L.page; const d = g.getByRole('dialog').first(); await kit.price('ETH', 1640);
+if (!(await d.getByRole('button', { name: /^Confirm/ }).count())) { await g.keyboard.press('Escape'); await g.locator('form:visible').first().getByRole('button', { name: /^Review/ }).first().click(); await g.waitForTimeout(4000); }
+await d.getByRole('button', { name: /^Confirm/ }).first().click(); await g.waitForTimeout(7000);
+print((await d.innerText().catch(() => 'closed')).slice(0, 250));
+print((await kit.venueBook(user)).orders.map((o) => [o.origin, o.amount, o.trigger?.price, o.trigger?.trail?.retracement ?? ''].join(' ')));
+await g.keyboard.press('Escape');
+const p = await home('phone'); globalThis.P = p; const h = p.page; h.setDefaultTimeout(30000); await h.waitForTimeout(4000); await kit.price('ETH', 1640);
+await h.getByRole('button', { name: /ETH|Ethereum/ }).first().click(); await h.waitForTimeout(4000);
+await h.getByRole('button', { name: /^Target/ }).first().click(); await h.waitForTimeout(3500);
+await p.snap('phone-stand');
+await h.getByLabel('Target 1, how much it closes').fill('33.33'); await h.waitForTimeout(1500);
+await p.snap('phone-third');
+print((await h.locator('[role=dialog]:visible').last().innerText().catch(() => '')).slice(0, 600));
