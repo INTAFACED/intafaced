@@ -38,11 +38,11 @@ interface Several {
 const shareIn = (word: string, left: Dec): Dec | null => {
   const w = word.toLowerCase().replace(/\s+/g, ' ');
   if (/^(?:rest|remainder)$/.test(w)) return left;
-  if (/half$/.test(w)) return '0.5';
-  if (/quarters$/.test(w)) return '0.75';
-  if (/quarter$/.test(w)) return '0.25';
-  if (/thirds$/.test(w)) return div('2', '3', 'floor');
-  if (/third$/.test(w)) return div('1', '3', 'floor');
+  if (w.endsWith('half')) return '0.5';
+  if (w.endsWith('quarters')) return '0.75';
+  if (w.endsWith('quarter')) return '0.25';
+  if (w.endsWith('thirds')) return div('2', '3', 'floor');
+  if (w.endsWith('third')) return div('1', '3', 'floor');
   const n = amountOf(w.replace(/\s?(?:%|percent)$/, ''));
   return n && div(n, '100', 'floor');
 };
@@ -112,7 +112,11 @@ export function readTargets(s: Seen, line: string, read: (line: string) => Said)
       problems: [{ field: 'target', words, weight: 'stops' }],
       next: [...next],
     });
-  if (!offered(s)) return no(ONE);
+  if (!offered(s))
+    return no(
+      ONE,
+      all.aims.map(({ at }) => `${all.stem} target ${at}`),
+    );
   if (all.off) return no(all.off, all.next);
   const d = base.draft;
   // What is missing is asked with the targets still in the answer.

@@ -132,7 +132,7 @@ it('puts them on a new trade', () => {
   });
   const asks = first('long btc $1000 take half at 60000 and the rest at 65000', plugOf([]));
   expect(asks.off).toBe('Where is your stop?');
-  expect(asks.next?.[0]).toBe('long btc $1000 stop 2% take half at 60000 and the rest at 65000');
+  expect(asks.thing).toMatchObject({ said: { next: ['long btc $1000 stop 2% take half at 60000 and the rest at 65000'] } });
   expect(first('long btc $1000 stop 48000 take half at 60000 and the rest at 65000', plugOf([], false))).toMatchObject({
     off: expect.stringMatching(/takes one target/),
   });

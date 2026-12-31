@@ -99,6 +99,7 @@ const CHANGE = live(
 export const plug = partial<Plug>({
   mode: 'test',
   trails: live(true),
+  manyTargets: live(true),
   who: person,
   markets,
   quotes,
