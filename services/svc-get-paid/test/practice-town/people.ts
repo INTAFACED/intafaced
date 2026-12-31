@@ -1,11 +1,11 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto';
-// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- made-up people take their time, as the running stand-in shows them; no test waits here
-import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf } from '@intafaced/feature-kit';
+import { until } from '@intafaced/feature-test-kit';
 import * as call from '@intafaced/get-paid-contract';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import type { z } from 'zod';
+import { toAmount, toUnits } from '../../src/money.js';
 import type { PretendTelegram, User } from './telegram.js';
 
 /**
@@ -16,7 +16,6 @@ type Plan = 'pays' | 'short' | 'leaves' | 'twice';
 const FOR_MEMBERS: readonly Plan[] = ['pays', 'pays', 'short', 'leaves', 'pays'];
 const FOR_ONCE: readonly Plan[] = ['pays', 'twice', 'pays'];
 const NAMES = ['mika', 'juno', 'ravi', 'sol', 'ana', 'theo', 'lin', 'omar', 'kaya', 'nils', 'zoe', 'ivo', 'maya', 'jonas', 'suki', 'dario'];
-const LONGEST_MS = 90_000;
 
 export async function signWith(wallet: PrivateKeyAccount, data: call.ToSign['typedData']): Promise<`0x${string}`> {
   const { EIP712Domain: _, ...types } = data.types;
@@ -47,14 +46,9 @@ export async function askOpen<T>(
   return record.output.parse(JSON.parse(text));
 }
 
-async function until<T>(read: () => T | Promise<T>, good: (value: T) => boolean): Promise<T | null> {
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- made-up people take their time, as the running stand-in shows them; no test waits here
-  for (const end = Date.now() + LONGEST_MS; Date.now() < end; await sleep(400)) {
-    const value = await read();
-    if (good(value)) return value;
-  }
-  return null;
-}
+/** Null: it didn't come to that. */
+const seen = <T>(read: () => T | Promise<T>, good: (value: T) => boolean): Promise<T | null> =>
+  until('what they wait for', read, { good, seconds: 90, everyMs: 400 }).catch(() => null);
 /** The way in, out of what the doorman wrote. */
 export const linkIn = (words: readonly string[]): string | null => /https?:\/\/\S+\/\+\w+/.exec(words.at(-1) ?? '')?.[0] ?? null;
 
@@ -66,19 +60,17 @@ export class People {
   ) {}
 
   /** They come one after the other, as people do. Whoever asked doesn't wait for them. */
-  come(code: string, count: number, slowly = true): void {
-    void (async () => {
-      const page = await askOpen(this.service, call.PAGE_READ, { params: { code } });
-      const plans = (page.kind === 'member' ? FOR_MEMBERS : page.kind === 'once' ? FOR_ONCE : FOR_ONCE.slice(0, 1)).slice(0, count);
-      const from = randomInt(NAMES.length);
-      await Promise.all(
-        plans.map(async (plan, i) => {
-          if (slowly) await sleep(i * 1_500);
-          const name = `${NAMES[(from + i) % NAMES.length]}_${randomInt(10, 99)}`;
-          await this.one(page, { plan, name }).catch((err: unknown) => this.say(`${name} (${plan}) gave up: ${String(err).slice(0, 300)}`));
-        }),
-      );
-    })().catch((err: unknown) => this.say(`nobody came: ${String(err).slice(0, 300)}`));
+  come(code: string, count: number): void {
+    const one = (page: call.Page, plan: Plan, name: string) =>
+      void this.one(page, { plan, name }).catch((err: unknown) => this.say(`${name} (${plan}) gave up: ${String(err).slice(0, 300)}`));
+    void askOpen(this.service, call.PAGE_READ, { params: { code } })
+      .then((page) => {
+        const plans = (page.kind === 'member' ? FOR_MEMBERS : page.kind === 'once' ? FOR_ONCE : FOR_ONCE.slice(0, 1)).slice(0, count);
+        const from = randomInt(NAMES.length);
+        for (const [i, plan] of plans.entries())
+          setTimeout(() => one(page, plan, `${NAMES[(from + i) % NAMES.length]}_${randomInt(10, 99)}`), i * 1_500);
+      })
+      .catch((err: unknown) => this.say(`nobody came: ${String(err).slice(0, 300)}`));
   }
 
   private async one(page: call.Page, { plan, name }: { plan: Plan; name: string }): Promise<void> {
@@ -86,22 +78,21 @@ export class People {
     const [key, wallet] = [newKey(), privateKeyToAccount(generatePrivateKey())];
     // Whoever runs short has enough for the first month and for nothing after it.
     const months = plan === 'short' ? 1 : page.kind === 'member' ? page.months : 2;
-    const units = BigInt(Math.round(Number(page.amount) * 1_000_000)) * BigInt(months);
+    const units = toUnits(page.amount) * BigInt(months);
     await askOpen(service, call.PRACTICE_DOLLARS, {
-      body: { wallet: wallet.address, amount: `${units / 1_000_000n}.${String(units % 1_000_000n).padStart(6, '0')}` },
+      body: { wallet: wallet.address, amount: toAmount(units) },
     });
     const user = this.telegram.user(name);
     const id = await this.buy(page, { key, wallet, name });
     const read = () => askOpen(service, call.OPEN_BUY_READ, { key, params: { id } });
     if (page.group !== null) await this.join(read, user);
     if (plan === 'twice') {
-      await until(read, (p) => p.state === 'on');
+      await seen(read, (p) => p.state === 'on');
       await this.buy(page, { key, wallet, name });
     }
     if (plan === 'leaves') {
-      const paid = await until(read, (p) => p.state === 'on');
-      // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- made-up people take their time, as the running stand-in shows them; no test waits here
-      await sleep(12_000);
+      // Not before their payment is certain, so their leader has seen them come.
+      const paid = await seen(read, (p) => p.payments[0]?.final === true);
       const chat = paid === null ? undefined : this.telegram.keep().chats.find((c) => c.members[user.id]?.status === 'member');
       if (chat) this.telegram.leave(user, chat);
     }
@@ -119,11 +110,11 @@ export class People {
   }
   private async join(read: () => Promise<call.Purchase>, user: User): Promise<void> {
     const { telegram } = this;
-    const at = await until(read, (p) => p.seat?.door != null);
+    const at = await seen(read, (p) => p.seat?.door != null);
     const code = at?.seat?.door ? new URL(at.seat.door).searchParams.get('start') : null;
     if (code === null) return;
     telegram.start(user, code);
-    const words = await until(
+    const words = await seen(
       () => telegram.toldTo(user.id),
       (all) => linkIn(all) !== null,
     );
