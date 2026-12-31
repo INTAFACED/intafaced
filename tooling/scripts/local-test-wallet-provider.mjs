@@ -40,6 +40,11 @@ const TURNED_DOWN =
   /insufficient funds|insufficient balance|intrinsic gas|exceeds block gas limit|gas limit too high|max priority fee|underpriced|less than block base fee|nonce too low|nonce is too low/i;
 /** Another word for yes. */
 const HAS_IT = /already known|known transaction|already imported/i;
+/** Something else has that number already, and this one offers too little to take its place. */
+const TOO_LITTLE = /underpriced/i;
+/** What takes the place of another one: a node wants a tenth more of both fees. */
+const above = (fee) => (fee * 9n) / 8n + 1n;
+const most = (...all) => all.reduce((a, b) => (a > b ? a : b));
 /** So long a request that nobody answered can still reach the node. */
 const LATE_MS = 2 * 60_000;
 
@@ -267,7 +272,8 @@ export function createTestWalletProvider({
       !hex(tx.data) ||
       !hex(tx.value) ||
       !Number.isSafeInteger(tx.nonce) ||
-      tx.nonce < 0
+      tx.nonce < 0 ||
+      (tx.urgent !== undefined && tx.urgent !== true)
     )
       return { status: 400, body: { error: 'bad_request' } };
     const rpc = nodeFor(tx.chainId);
@@ -308,6 +314,7 @@ export function createTestWalletProvider({
       change(one, { isOpen: false, isOver: false, isUntold: false });
       return { status: 200, body: { hash: one.hash, address: w.address, again } };
     };
+    let lastNo = '';
     // Frozen since, or nobody could say: then nothing goes out, also not once more.
     const mayGoOut = () => mayGo({ userId: w.ownerRef, chainId: tx.chainId, from: w.address, to: tx.to, data: tx.data }).catch(() => false);
     /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */
@@ -321,16 +328,77 @@ export function createTestWalletProvider({
         if (err?.isAnswer !== true) change(one, { isOpen: true, at: now() });
         if (isThere === null || err?.isAnswer !== true) return 'open';
         // While an earlier try of it can still be on its way to the node, a no to this one says nothing about that.
-        if (isFirst ? TURNED_DOWN.test(wordsOf(err)) : !one.isOpen || isLate(one)) return 'no';
+        lastNo = wordsOf(err);
+        if (isFirst ? TURNED_DOWN.test(lastNo) : !one.isOpen || isLate(one)) return 'no';
         return 'open';
       }
     };
     const keptBack = { status: 409, body: { error: 'kept_back' } };
     const unknown = { status: 503, body: { error: 'not_known' } };
+    const asks = async () => {
+      const [price, tip] = [BigInt(await rpc('eth_gasPrice', [])), BigInt(await rpc('eth_maxPriorityFeePerGas', []))];
+      return { each: price + tip, tip };
+    };
+    /** Signs it for these fees, writes it down and hands it in. */
+    const signs = async (gas, { each, tip }) => {
+      const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
+        type: 'eip1559',
+        chainId: tx.chainId,
+        to: tx.to,
+        data: tx.data,
+        value: BigInt(tx.value),
+        nonce: tx.nonce,
+        gas,
+        maxFeePerGas: each,
+        maxPriorityFeePerGas: tip,
+      });
+      const hash = accounts.keccak256(raw);
+      const one = { nonce: tx.nonce, says, hash, raw, each: String(each), tip: String(tip), isOpen: true, at: now(), isUntold: true };
+      write([...list(), one]);
+      return { one, said: await handIn(one, true) };
+    };
+    /**
+     * A stop, and the fee that a stop needs first, wait behind nothing: they take the first number that no block has, for more than what hangs there. Only one
+     * of the two can go in. What gives way is noted as open until then, so that it isn't paid a second time under another number meanwhile.
+     */
+    const goAhead = async (those, mined) => {
+      const there = await Promise.all(those.map(async (one) => ({ one, at: await rpc('eth_getTransactionByHash', [one.hash]) })));
+      const same = there.findIndex(({ one, at }) => at && one.says === says);
+      if (tx.nonce < mined) return same >= 0 ? wentOut(there[same].one, true) : refused('number_used', 'another payment has this number');
+      const ask = await asks();
+      // One that the node turned away is in nobody's place, so it makes the next one no dearer.
+      const paid = there.map(({ one, at }) => ({
+        counts: !one.isOver || at !== null,
+        each: BigInt(one.each ?? at?.maxFeePerGas ?? at?.gasPrice ?? 0),
+        tip: BigInt(one.tip ?? at?.maxPriorityFeePerGas ?? at?.gasPrice ?? 0),
+      }));
+      if (same >= 0 && paid[same].each >= ask.each) return wentOut(there[same].one, true);
+      const taken = paid.filter((one) => one.counts);
+      let fees = {
+        each: most(ask.each, ...taken.map((one) => above(one.each))),
+        tip: most(ask.tip, ...taken.map((one) => above(one.tip))),
+      };
+      const gas = BigInt(await rpc('eth_estimateGas', [{ from: w.address, to: tx.to, data: tx.data, value: tx.value }, 'latest']));
+      for (let i = 0; i < 8; i += 1) {
+        if ((await mayGoOut()) !== true) return keptBack;
+        const { one, said } = await signs(gas, fees);
+        if (said === 'open') return unknown;
+        if (said === 'out') {
+          for (const { one: gone } of there) if (gone.says !== says && !gone.isOver) change(gone, { isOpen: true, at: now() });
+          return wentOut(one, false);
+        }
+        ends(one);
+        // Somebody sent with this key elsewhere, and nobody tells how much that one pays.
+        if (!TOO_LITTLE.test(lastNo)) break;
+        fees = { each: 2n * fees.each, tip: 2n * fees.tip + 1n };
+      }
+      return refused('chain_refused', 'the network turned it down');
+    };
     try {
       if (Number(BigInt(await rpc('eth_chainId', []))) !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
       const mined = Number(BigInt(await rpc('eth_getTransactionCount', [w.address, 'latest'])));
       const those = list().filter((one) => one.nonce === tx.nonce);
+      if (tx.urgent) return await goAhead(those, mined);
       for (const one of those)
         if (await isKnown(one)) return one.says === says ? wentOut(one, true) : refused('number_used', 'another payment has this number');
       if (tx.nonce < mined) {
@@ -367,24 +435,10 @@ export function createTestWalletProvider({
       }
       const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value };
       const gas = BigInt(await rpc('eth_estimateGas', [call]));
-      const gasPrice = BigInt(await rpc('eth_gasPrice', []));
-      const tip = BigInt(await rpc('eth_maxPriorityFeePerGas', []));
+      const fees = await asks();
       // The last thing before it is signed and sent. No answer is a no, and nothing went out.
       if ((await mayGoOut()) !== true) return keptBack;
-      const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
-        type: 'eip1559',
-        chainId: tx.chainId,
-        to: tx.to,
-        data: tx.data,
-        value: BigInt(tx.value),
-        nonce: tx.nonce,
-        gas,
-        maxFeePerGas: gasPrice + tip,
-        maxPriorityFeePerGas: tip,
-      });
-      const one = { nonce: tx.nonce, says, hash: accounts.keccak256(raw), raw, isOpen: true, at: now(), isUntold: true };
-      write([...list(), one]);
-      const said = await handIn(one, true);
+      const { one, said } = await signs(gas, fees);
       if (said === 'out') return wentOut(one, false);
       if (said === 'open') return unknown;
       ends(one);

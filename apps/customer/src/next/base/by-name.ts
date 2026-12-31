@@ -24,9 +24,9 @@ export interface ByName {
 /** Null: nothing of it waits for the network's coin alone, or nobody can say right now that it can be paid. */
 export function byNameIn(p: Pick<Place, 'read' | 'at' | 'stuck'>, pay: Known<PayNow>): ByName | null {
   if (!('value' in pay) || pay.value.off || pay.value.most === null || p.read === 'unknown') return null;
-  const { most, saved = '0', chainId } = pay.value,
-    // What its savings add lies in another place, and is told there.
-    here = sub(most, saved),
+  const { most, saved, chainId } = pay.value,
+    // What its savings add lies in another place, and is told there. Where nobody can say how much that is, `most` is without it already.
+    here = sub(most, saved ?? '0'),
     now = Date.now(),
     late = (is: string, at: number): boolean => is === 'old' && now - at >= LATE_MS;
   if (late(pay.is, pay.at) || late(p.read, p.at)) return null;

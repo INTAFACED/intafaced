@@ -65,9 +65,15 @@ export function withoutOne(fields: readonly TargetField[], i: number): readonly 
   const rest = fields.filter((_, at) => at !== i);
   return alike(fields) ? shared(rest) : rest;
 }
+/** Halves of a size in whole steps are 49.99 and 50.01 percent. Whoever asked for 50 reads 50. */
+const readable = (percent: Dec): Dec => {
+  const whole = round(percent, 0, 'half-up'),
+    off = sub(percent, whole);
+  return cmp(whole, '0') > 0 && cmp(off, '0.05') < 0 && cmp(off, '-0.05') > 0 ? whole : round(percent, 2, 'half-up');
+};
 /** Those that stand, as fields. A percent is rounded to read, and the exact part goes with it. */
 export const fieldsOf = (aims: readonly Aim[]): readonly TargetField[] =>
-  aims.map(({ at, share }) => ({ at, percent: round(mul(share, '100', 'half-up'), 2, 'half-up'), share }));
+  aims.map(({ at, share }) => ({ at, percent: readable(mul(share, '100', 'half-up')), share }));
 /** All of it at one price: then it is one target like any other. */
 export const single = (fields: readonly TargetField[]): string | null =>
   fields.length === 1 && cmp(aimOf(fields[0]!).share, '1') === 0 ? fields[0]!.at : null;
