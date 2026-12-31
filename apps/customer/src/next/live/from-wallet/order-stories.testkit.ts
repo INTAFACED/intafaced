@@ -267,7 +267,8 @@ export type Does =
   | { readonly does: 'go on'; readonly tab: Tab; readonly which: number }
   | { readonly does: 'put away'; readonly tab: Tab; readonly which: number }
   | { readonly does: 'allow nothing'; readonly tab: Tab }
-  | { readonly does: 'load anew'; readonly tab: Tab }
+  /** `for`: so long it is closed before that. */
+  | { readonly does: 'load anew'; readonly tab: Tab; readonly for?: number }
   | { readonly does: 'sign out'; readonly tab: Tab; readonly back: number }
   | { readonly does: 'take back a block' }
   | { readonly does: 'another one of that number wins' }
@@ -357,18 +358,14 @@ const SCENES: readonly ((dice: Dice) => readonly Move[])[] = [
     { does: of(['put away', 'go on'] as const), tab: 2, which: 0, after: of([200, 2_000, 5_000]) },
     { does: 'a block', after: of([200, 1_000, 3_000]) },
   ],
-  // A payment gets no answer, and another one takes its number.
+  // Somebody closes the page while a payment has no answer, and another one takes its number before they come back.
   ({ is, of }) => [
     { does: 'no blocks', for: 900_000, after: 100 },
-    { ...losesIt(is, 30_000), after: 100 },
+    { ...losesIt(is, 40_000), after: 100 },
     { does: 'pay', tab: 0, amount: '20', after: 500 },
-    { does: 'pay', tab: of([0, 1]), amount: of(['30', '45']), after: of([330_000, 60_000]) },
-    { does: 'pay', tab: of([0, 1]), amount: of(['30', '45']), after: of([20_000, 330_000]) },
-    { does: 'a block', after: 30_000 },
-    { does: 'a block', after: 2_000 },
-    { does: 'a block', after: 2_000 },
-    { does: 'a block', after: 2_000 },
-    { does: 'a block', after: 2_000 },
+    { does: 'load anew', tab: 0, for: of([480_000, 560_000]), after: of([9_000, 14_000]) },
+    ...['30', '45', '30', '45'].map((amount, n): Move => ({ does: 'pay', tab: 2, amount, after: n === 0 ? 420_000 : 22_000 })),
+    ...[0, 1, 2, 3, 4].map((n): Move => ({ does: 'a block', after: n === 0 ? 40_000 : 2_000 })),
   ],
 ];
 
@@ -493,6 +490,8 @@ interface Sent {
   readonly data: string;
   /** The wallet took another number than the one it was given. */
   readonly own: boolean;
+  /** The network had it right after it was sent. Two payments that are the same in every field have one hash. */
+  got: boolean;
 }
 export type Kind =
   | 'twice, by a number of its own'
@@ -554,7 +553,10 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
   const nonceOf = (raw: Raw) => readsTx(raw).nonce ?? 0;
   /** In a block and it did what it says. */
   const works = (hash: string): boolean => chain.mined.has(hash) && !bad.has(hash);
-  const canLand = (one: Sent): boolean => works(one.hash) || chain.waiting.has(one.hash);
+  /** It ever got there, and not only another one that is the very same. */
+  const gotThere = (one: Sent): boolean =>
+    chain.ever.has(one.hash) && (one.got || !sent.some((other) => other.hash === one.hash && other.press !== one.press));
+  const canLand = (one: Sent): boolean => gotThere(one) && (works(one.hash) || chain.waiting.has(one.hash));
   const short = (press: Press) => `press ${press.n} (${press.ask.do})`;
   return {
     faults,
@@ -602,7 +604,12 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       if (!press || takesAway(data)) return;
       if (order) this.leaves(page, order, nonce);
       if (!sent.some((one) => one.hash === hash && one.page === page && one.at === clock.now()))
-        sent.push({ hash, nonce, press, page, at: clock.now(), places, data, own });
+        sent.push({ hash, nonce, press, page, at: clock.now(), places, data, own, got: false });
+    },
+    /** What was just sent under this hash is there now. */
+    got(hash: string): void {
+      const one = sent.filter((x) => x.hash === hash).at(-1);
+      if (one && chain.ever.has(hash)) one.got = true;
     },
     takes(page: Page, id: string): void {
       this.names(page, id);
@@ -616,7 +623,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     counts(): void {
       const there = new Map<Press, string[]>();
       const add = (press: Press, what: string) => there.set(press, [...(there.get(press) ?? []), what]);
-      for (const one of new Map(sent.map((x) => [x.hash, x])).values())
+      for (const one of new Map(sent.filter(gotThere).map((x) => [x.hash, x])).values())
         if (one.places && works(one.hash)) add(one.press, `${one.places.slice(0, 8)} under number ${one.nonce}`);
       for (const one of posted) add(one.press, `${one.id.slice(0, 8)} signed`);
       for (const [press, all] of there)
@@ -678,7 +685,7 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
           );
         // The very money that it names went out as another payment under the same number.
         const other = sent.find((x) => x.press !== press && x.nonce === entry.count && x.press.ask.do === 'pay' && works(x.hash));
-        if (other && its.some((x) => x.nonce === entry.count))
+        if (other && its.some((x) => x.nonce === entry.count && x.hash !== other.hash && gotThere(x)))
           wrong(
             'told it is in the wallet',
             `${short(press)} stands there as “${words}. ${now.words}”, and the payment of ${short(other.press)} went out with its number`,
@@ -1176,6 +1183,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const hash = viem.keccak256(raw);
     log(`the wallet sends ${hash.slice(0, 8)} under number ${nonce}`);
     judge.goesOut(page, { hash, nonce, data: String(request['data']), own: nonce !== Number(request['nonce']) });
+    judge.got(hash);
     return how.wallet === 'loses the answer' ? lost : { status: 'sent', hash };
   };
   /** The one that waits longest goes in anew for more, or nothing goes in instead of it. */
@@ -1189,7 +1197,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const was = judge.sent.find((one) => one.hash === first[0]);
     const hash = viem.keccak256(raw);
     log(`the wallet ${cancels ? 'cancels' : 'sends once more'} number ${tx.nonce}: ${hash.slice(0, 8)} instead of ${first[0].slice(0, 8)}`);
-    if (was && !cancels) judge.sent.push({ ...was, hash });
+    if (was && !cancels) judge.sent.push({ ...was, hash, got: true });
   };
 
   // ---- the wallet that we made
@@ -1206,6 +1214,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
           const hash = viem.keccak256(signed as Raw);
           judge.goesOut(page(), { hash, nonce, data });
           const gave = await ours.door.handIn(chainId, id, signed);
+          judge.got(hash);
           log(
             `${page().name} hands in ${hash.slice(0, 8)} under number ${nonce}: ${gave.is}${gave.is === 'no' ? ` ${gave.failure}` : ''}, ${chain.ever.has(hash) ? 'the network has it' : 'it isn’t there'}`,
           );
@@ -1550,11 +1559,13 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const plays = async (move: Does): Promise<void> => {
     if ('tab' in move) {
       const page = tabOf(move.tab);
+      if (page.isOver) return;
       if (move.does === 'load anew') {
         log(`${page.name} is loaded anew`);
         closes(page);
-        tabs[move.tab] = await opens(page.name, page.device);
-        return;
+        const again = async (): Promise<void> => void (tabs[move.tab] = await opens(page.name, page.device));
+        if (move.for === undefined) return again();
+        return void clock.later(move.for, () => void again());
       }
       if (move.does === 'sign out') {
         const all = [...page.device.pages];

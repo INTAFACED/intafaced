@@ -24,7 +24,7 @@ PEM
 cd apps/customer
 # three at once, each its own seeds
 for k in 1 2 3; do
-  S=$(( ${BASE:-100000} + MACHINE * 2000 + k * 600 ))
+  S=$(( ${BASE:-200000} + MACHINE * 2000 + k * 600 ))
   (SEED=$S ROUNDS=${N:-500} SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 420 node node_modules/vitest/vitest.mjs run src/next/live/from-wallet/order-stories.test.ts --testTimeout=1200000 > $O/$k.txt 2>&1) &
 done; wait
 
