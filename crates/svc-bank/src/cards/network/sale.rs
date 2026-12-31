@@ -184,9 +184,20 @@ pub(super) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
     })?;
     for r in due {
         let id: &str = r.get(0);
-        with_lock(d.store(), "shop-sale", id, || {
-            Sale::read(d, id)?.work(d, issuer, shop)
+        let ready = with_lock(d.store(), "shop-sale", id, || {
+            let sale = Sale::read(d, id)?;
+            // A return is already backed by the seller's hold. Its capture,
+            // issuer event and receipt each have a stable id. Drop the DB
+            // slot first so the issuer's callback can take the card lock.
+            if sale.stage == "return" {
+                return Ok(Some(sale));
+            }
+            sale.work(d, issuer, shop)?;
+            Ok(None)
         })?;
+        if let Some(sale) = ready {
+            sale.work(d, issuer, shop)?;
+        }
     }
     Ok(())
 }

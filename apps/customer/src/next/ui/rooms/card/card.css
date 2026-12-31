@@ -323,6 +323,9 @@
 .cd-one:is(.returned, .won) strong {
   color: rgb(var(--u));
 }
+.cd-one.returned strong.cd-even {
+  color: var(--w3);
+}
 /* The one that just came makes its own room and lies there lit for a moment. */
 .cd-one.came {
   animation: cd-came 0.5s var(--ease);

@@ -326,8 +326,8 @@ const CARDS_AND_BILLS: [(&str, bool); 26] = [
     ("cards.payFrom", true),
     // What the card programme offers. It names nobody.
     ("cards.programme", false),
-    ("cards.sample", true),
     ("cards.sale", true),
+    ("cards.sample", true),
     ("cards.setPayFromOrder", true),
     ("cards.setStatus", true),
     ("cards.tillReady", true),

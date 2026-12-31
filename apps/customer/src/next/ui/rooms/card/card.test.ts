@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { CardNotice, PocketCard } from '../../../plug/rooms/card.ts';
-import { backOf, boughtOf, counts, daysOf, knownSince, lostOf, moneyOf, placesOf, saidOf, spentIn, stateWords, sumOf } from './state.ts';
+import {
+  backOf,
+  boughtOf,
+  counts,
+  daysOf,
+  knownSince,
+  lostOf,
+  moneyOf,
+  placesOf,
+  purchaseLine,
+  saidOf,
+  spentIn,
+  stateWords,
+  sumOf,
+} from './state.ts';
 import { canUse, fromMinor, toMinor } from '../family.tsx';
 
 const NOW = new Date(2026, 11, 31, 12).getTime(),
@@ -51,6 +65,15 @@ describe('what a card bought', () => {
       ['p2', 'collected', '4.50', NOW - H],
       ['p1', 'returned', '19.80', NOW - 3 * H],
     ]);
+  });
+  it('shows the original price for a fully returned purchase and a plus for a separate credit', () => {
+    const [both, credit] = boughtOf([
+      note({ kind: 'refund', state: 'returned', minor: '265', charged: '1265', returned: '1265' }),
+      note({ kind: 'cleared', state: 'collected', minor: '1265', charged: '1265' }),
+      note({ purchase: 'other', kind: 'refund', state: 'returned', minor: '500', returned: '500' }),
+    ]);
+    expect(purchaseLine(both!)).toEqual({ words: 'Paid, then returned', amount: '$12.65', quiet: true });
+    expect(purchaseLine(credit!)).toEqual({ words: 'Money back', amount: '+$5.00', quiet: false });
   });
   it('keeps the order of the notices where two carry the same millisecond', () => {
     const [one] = boughtOf([note({ state: 'collected', charged: '1980' }), note({ state: 'approved', held: '1980' })]);
