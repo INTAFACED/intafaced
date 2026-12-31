@@ -3,7 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type JSX, type ReactNod
 import { abs, div, isZero, max, min, mul, round, sign } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { NOT_YET } from '../../../base/known.ts';
-import { holdingOf } from '../../../base/also.ts';
+import { holdingOf } from '../../../base/also-said.ts';
 import { opensAt } from '../../../base/reviews.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { AloneResult, AloneRun } from '../../../plug/alone.ts';

@@ -1,20 +1,8 @@
-/** What the ideas do to a sum over everything. Apart from the sentences about them (`also.ts`), because the first picture of the desk and Home needs only this. */
-import type { Dec, Known } from '../plug.ts';
+/** What the ideas do to a sum over everything, for the screens that count with a move. Apart from `also.ts`, which every page starts with. */
+import type { Dec } from '../plug.ts';
 import type { Also } from '../plug/also.ts';
 import { add, cmp, mul, sign, sub } from './dec.ts';
 
-const NONE: Also = { ideas: [], ended: [], ideasUnread: false, ideasRead: 'all', orders: [], pays: [], unread: [], coming: false };
-export const ALL_OF_IT = 'What goes on by itself';
-/**
- * The one place where "none", "still being read" and "not known" are told apart, for every sentence about what is open, what can be lost and whether they can go.
- * `coming` and `unread` say the last two, so a sentence that says "none" asks for both (`isNone`). Not there at all: this reader knows the account alone.
- */
-export function alsoNow(read: Known<Also> | undefined): Also {
-  if (!read) return NONE;
-  if (read.is === 'loading') return { ...NONE, ideasRead: 'reading', coming: true };
-  if (read.is === 'unknown') return { ...NONE, unread: [ALL_OF_IT], ideasUnread: true, ideasRead: 'unread' };
-  return read.is === 'old' ? { ...read.value, ideasRead: 'unread', unread: [...new Set([...read.value.unread, ALL_OF_IT])] } : read.value;
-}
 /** What an idea holds, closed at its stop on the way of a move. `loss`: about what that costs from here. */
 export interface IdeaStopped {
   readonly coin: string;

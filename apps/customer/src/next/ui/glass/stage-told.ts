@@ -12,20 +12,9 @@ import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
 import { dayIn, dayOf, spanWords, type DayMove } from '../../base/day.ts';
 import { dateWords } from '../columns/locale.ts';
-import {
-  alsoNow,
-  alsoWords,
-  coinAt,
-  doubtsOf,
-  endedNow,
-  holdersOf,
-  holdsNone,
-  ideasMost,
-  ideasMoved,
-  liesIn,
-  tradesItself,
-  walkBeside,
-} from '../../base/also.ts';
+import { alsoNow, alsoWords, tradesItself, walkBeside } from '../../base/also.ts';
+import { coinAt, doubtsOf, endedNow, holdersOf, holdsNone, ideasMost, liesIn } from '../../base/also-said.ts';
+import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';

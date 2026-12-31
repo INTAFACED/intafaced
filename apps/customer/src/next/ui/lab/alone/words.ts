@@ -1,6 +1,6 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
-import { holdingOf } from '../../../base/also.ts';
+import { holdingOf } from '../../../base/also-said.ts';
 import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
 import { centsTo } from '../../../base/total.ts';
 import type { Dec, Known, Side, Time } from '../../../plug.ts';

@@ -5,7 +5,9 @@ import type { AloneRun } from '../plug/alone';
 import type { WalletOrder } from '../plug/from-wallet';
 import type { PayItem } from '../plug/pay';
 import type { Walk } from '../plug/waits';
-import { alsoNow, alsoOf, alsoWords, bareIdea, ideasMost, ideasMoved, staysBeside, walkBeside } from './also';
+import { alsoNow, alsoOf, alsoWords, bareIdea, staysBeside, walkBeside } from './also';
+import { ideasMost } from './also-said';
+import { ideasMoved } from './ideas-moved';
 import { answerQuestion, sentence, type Question } from './command/questions';
 
 const read = <T>(value: T): Known<T> => ({ is: 'known', value, at: 1 });

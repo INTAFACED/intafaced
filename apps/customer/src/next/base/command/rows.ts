@@ -1,5 +1,6 @@
 /** What can be found, in which order, and what can be done with each. No state: the same text and the same account give the same rows. */
-import { alsoNow, doubtsOf, heldWords, holdsNone } from '../also.ts';
+import { alsoNow } from '../also.ts';
+import { doubtsOf, heldWords, holdsNone } from '../also-said.ts';
 import { dayOf } from '../day.ts';
 import { readAt } from '../old.ts';
 import type { AccountPicture } from './account-picture.ts';

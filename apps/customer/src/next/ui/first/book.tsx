@@ -13,7 +13,8 @@ import {
 import { against, byLoss, distanceAsked, joining, percentAsked } from '../../base/trade-risk.ts';
 import { coverOf } from '../../base/cover.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
-import { alsoNow, ideasMoved } from '../../base/ideas-moved.ts';
+import { alsoNow } from '../../base/also.ts';
+import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, mul, sub, toPixel } from '../../base/dec.ts';
 import { countedIn, madeInCents } from '../../base/total.ts';
 import { accountWord } from '../../base/borrowed.ts';
