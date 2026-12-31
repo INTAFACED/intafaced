@@ -1,1 +1,5 @@
-await page.waitForTimeout(1000); console.log(page.url()); console.log((await page.locator('body').innerText()).slice(0,2500))
+await t.go('/money');
+console.log(JSON.stringify(await t.out(500)));
+await page.waitForTimeout(5000);
+await t.snap('money-after-out');
+const body=await page.locator('body').innerText(); console.log(body.slice(0,2200));
