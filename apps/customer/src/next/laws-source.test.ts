@@ -6648,9 +6648,9 @@ ui/desk/parts/Scanner.tsx
   .which → target.value | target
   .width → least
   : #. The price went → interest
-  =Line → basis.from ×2
+  =Line → basis.from ×2 | basis.covers ×2
+  =days → days.value
   =noted → interest
-  =pool → volume ×2
   =room → least
   =times → toFixed·0 | toFixed·1
   Among the most extreme here. → v | digits
@@ -6988,12 +6988,13 @@ ui/desk/parts/portfolio-risk-sums.ts
   inDollars() → mul·half-up | mul#0:amount | mul#1:rate
 ui/desk/parts/scanner-feed.ts
   .watch → add#0:f
-  =tick → quotes.value
+  =tick → value | quotes.value
   alike() every#0 → value
   alike() → value ×3
 ui/desk/parts/scanner-rules.ts
   () set#1 → places.size
-  () → mark
+  () → told ×2 | mark | from
+  .at → from
   .busy → volume
   .day → change24h
   .high → high
@@ -7003,20 +7004,23 @@ ui/desk/parts/scanner-rules.ts
   .open → openInterest
   .price → mark
   .rate → funding.rate | funding
+  .rsi → toFixed·12
   .turnoverHour → hour
   .volume → volume24h
   = → mark
   =every → funding
   =far → max·0
   =from → max#0:t
-  =held → places.size
+  =held → places.size | change
   =high → high24h | max#0:high | max#1:mark
   =hour → min#0:last
   =low → low24h | min#0:low | min#1:mark
-  =mark → mark ×3 | places.size
+  =mark → mark ×4 | places.size
   =n → v
+  =one → told
   =rate → funding.rate | funding
   =stands → out
+  =then → mark
   =told → openInterest
   =valueOf → v
   =volume → volume24h
