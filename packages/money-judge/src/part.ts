@@ -1,3 +1,4 @@
+import type { Change } from './changed.js';
 import type { Dice, Usdc, World } from '@intafaced/pretend-chain';
 import type { Book, Deal } from './book.js';
 import type { Front } from './front.js';
@@ -65,6 +66,10 @@ export interface PartKind {
   readonly begins?: (dice: Dice) => number;
   /** Money goes back by it too, and a round in which none did says nothing. */
   readonly givesBack?: boolean;
+  /**
+   * One line of the built service that is shut outside of our own practice network, and that a day has to have open. Everything else is played as it is built.
+   */
+  readonly opens?: Change & { readonly name: string };
   /** What this service is started with. `node`: where it finds the network. */
   settings(town: Town, node: string): Readonly<Record<string, string>>;
   open(town: Town, stations: readonly Station[]): Part;

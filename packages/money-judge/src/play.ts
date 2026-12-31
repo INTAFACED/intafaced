@@ -1,10 +1,11 @@
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { startPostgres } from '@intafaced/feature-test-kit';
 import postgres from 'postgres';
+import { change, copyOf } from './changed.js';
 import { playDay, type Day } from './day.js';
 import { PARTS } from './parts/index.js';
 
@@ -35,15 +36,22 @@ const [from, days, steps] = [Number(v.from), Number(v.days), Number(v.steps)];
 if (![from, days, steps].every(Number.isSafeInteger) || days < 1) throw new Error('--from, --days and --steps are whole numbers');
 
 const server = await startPostgres('money-judge');
+const copies: string[] = [];
 const own = v.part.split(',').map((name, i) => {
   const kind = PARTS[name];
   if (kind === undefined) throw new Error(`no part is called ${name}: ${Object.keys(PARTS).join(', ')}`);
   const home = join(ROOT, 'services', kind.service);
   const isOther = v.service !== undefined && (v.planted === undefined ? i === 0 : v.planted === name);
+  const built = isOther && v.service !== undefined ? resolve(v.service) : home;
+  const folder = kind.opens === undefined ? built : copyOf(built);
+  if (kind.opens !== undefined) {
+    copies.push(folder);
+    change(folder, kind.opens.name, kind.opens);
+  }
   return {
     kind,
     home,
-    folder: isOther && v.service !== undefined ? resolve(v.service) : home,
+    folder,
     template: `template_${i}`,
   };
 });
@@ -101,6 +109,7 @@ try {
 } finally {
   await admin.end();
   await server.stop();
+  for (const copy of copies) rmSync(copy, { recursive: true, force: true });
 }
 process.stdout.write(
   `${sum.days} days, ${wrong.length} wrong${wrong.length > 0 ? ` (${wrong.map((d) => d.seed).join(', ')})` : ''}: ${sum.deals} payments meant, ${sum.moved} moved, ` +

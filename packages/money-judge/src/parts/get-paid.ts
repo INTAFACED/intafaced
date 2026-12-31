@@ -84,6 +84,12 @@ export const GET_PAID: PartKind = {
   // Somebody can pay for a year ahead, and a page lists what came within the last one. So some days have room for all of that year, and the others lie within it.
   begins: (dice) => (dice.chance(0.5) ? 1_100 : NEAR_DAYS) * 86_400,
   givesBack: true,
+  opens: {
+    name: 'paying from an exchange',
+    file: 'buys.js',
+    from: 'later && (app.practice === null || asked.invite',
+    by: 'later && (asked.invite',
+  },
   settings: ({ seed, people, usdc, folder, services }, node) => {
     const money = services.get('svc-money');
     const keyFile = join(folder, 'get-paid.json');
@@ -830,7 +836,12 @@ export class GetPaid implements Part {
     this.coversOnce(b, p.payments);
     for (const one of p.payments) {
       const part = b.parts.get(one.id);
-      if (part !== undefined && one.covers !== null) this.notEarly(part.deal, one.covers.from);
+      if (part !== undefined && one.covers !== null) {
+        this.notEarly(part.deal, one.covers.from);
+        // Its days have moved with the money that came late, and what was signed for it doesn't say so.
+        const begins = BigInt(Date.parse(one.covers.from) / 1000);
+        if (part.deal.signed && begins > part.deal.validAfter + 1n && !book.moments.includes(begins)) book.moments.push(begins);
+      }
       if (part === undefined) {
         book.must('4 receipts', !['arrived', 'paid'].includes(one.state), () => `${name}: ${one.id} is ${one.state}, and nobody signed it`);
         continue;
