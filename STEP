@@ -1,5 +1,5 @@
 const f = globalThis.friend, p = f.page;
-await p.getByLabel('Your password').fill(f.who.password).catch(async () => { await p.getByPlaceholder('Your password').fill(f.who.password); });
+await p.getByRole('textbox', { name: /Your password/ }).fill(f.who.password);
 const b = p.getByRole('button', { name: 'Hold to freeze' });
 await b.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up();
 await p.waitForTimeout(12000);
