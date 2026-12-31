@@ -1,0 +1,294 @@
+// @vitest-environment happy-dom
+import type { Page, Payment, Purchase } from '@intafaced/get-paid-contract';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+
+vi.mock('../ui/glass/pool', () => ({
+  Pool: ({ children }: { children: ReactNode }) => <div>{children}</div>,
+  Pane: ({ children, className }: { children: ReactNode; className?: string }) => <section className={className}>{children}</section>,
+}));
+import { boughtHere, privateLink, rememberBought } from './calls';
+import { PayPage } from './page';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const CODE = 'abcdefghijkl',
+  ID = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
+  KEY = 'k'.repeat(43),
+  AT = '2026-12-31T05:00:00.000Z',
+  WALLET = `0x${'ab'.repeat(20)}`;
+const leader = { handle: 'maya', since: AT, wallet: WALLET, record: null };
+const page = (more: Partial<Page> = {}): Page => ({
+  code: CODE,
+  kind: 'member',
+  title: 'Morning calls',
+  amount: '50',
+  every: 'minute',
+  freeDays: 0,
+  months: 12,
+  leader,
+  group: { chat: 'telegram', title: 'The room', ready: true },
+  invoice: null,
+  shut: null,
+  network: { name: 'Base Sepolia', chainId: 84532, token: WALLET, coin: 'USDC' },
+  practice: true,
+  ...more,
+});
+const payment = (more: Partial<Payment> = {}): Payment => ({
+  id: ID,
+  n: 1,
+  amount: '50',
+  state: 'arrived',
+  why: null,
+  final: false,
+  startsAt: AT,
+  payBefore: AT,
+  covers: { from: AT, until: AT },
+  transaction: null,
+  back: '0',
+  backComing: '0',
+  ...more,
+});
+const purchase = (more: Partial<Purchase> = {}): Purchase => ({
+  id: ID,
+  code: CODE,
+  title: 'Morning calls',
+  kind: 'member',
+  leader,
+  amount: '50',
+  every: 'minute',
+  state: 'on',
+  paidUntil: AT,
+  outAt: null,
+  next: null,
+  asks: null,
+  off: '0',
+  seat: { chat: 'telegram', title: 'The room', state: 'in', door: null },
+  payments: [payment()],
+  can: ['stop'],
+  createdAt: AT,
+  ...more,
+});
+
+let root: Root | null = null;
+const asked: { path: string; key: string | null; body: string }[] = [];
+/** Opens the page at this address, with a service that says this. Null: it can't be reached. */
+async function open(address: string, says: { page: Page | null | 404; purchase?: Purchase }): Promise<HTMLElement> {
+  history.replaceState(null, '', address);
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { headers, body = '' }: { headers: Record<string, string>; body?: string }) => {
+      asked.push({ path, key: headers['x-get-paid-key'] ?? null, body });
+      const of = path.includes('/buys/') ? (says.purchase ?? 404) : says.page;
+      if (of === null) throw new TypeError('fetch failed');
+      return of === 404
+        ? new Response(JSON.stringify({ error: { code: 'get_paid.not_found', message: 'There is nothing here.' } }), { status: 404 })
+        : new Response(JSON.stringify(of));
+    }),
+  );
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  await act(async () => {
+    await vi.waitFor(() => expect(at.textContent).not.toContain('Opening'));
+  });
+  return at;
+}
+const button = (at: HTMLElement, words: string) => [...at.querySelectorAll('button')].find((b) => b.textContent === words);
+
+beforeEach(() => {
+  localStorage.clear();
+  asked.length = 0;
+});
+afterEach(async () => {
+  await act(async () => root?.unmount());
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+test.each([
+  ['a wrong link', '/pay/abcdefghijkx', 404 as const, 'This link leads nowhere'],
+  ['no code at all', '/pay/x', 404 as const, 'This link leads nowhere'],
+  ['one that has ended', `/pay/${CODE}`, page({ shut: 'ended' }), 'This has ended'],
+  ['one that takes nobody new', `/pay/${CODE}`, page({ shut: 'closed' }), 'Nobody new is taken right now'],
+  ['an invoice that is paid', `/pay/${CODE}`, page({ kind: 'invoice', every: null, group: null, shut: 'paid' }), 'This is paid'],
+  [
+    'one that is too late',
+    `/pay/${CODE}`,
+    page({ kind: 'invoice', every: null, group: null, shut: 'overdue' }),
+    'The time to pay this has passed',
+  ],
+  ['a service that sends nothing', `/pay/${CODE}`, page({ shut: 'service' }), 'Payments can’t go out right now'],
+  ['a service that is off', `/pay/${CODE}`, null, 'We can’t open this right now'],
+])('%s says so, offers nothing to pay, and says which money this is', async (_, address, says, title) => {
+  const at = await open(address, { page: says });
+  expect([...at.querySelectorAll('h1, h2')].map((h) => h.textContent)).toContain(title);
+  expect(at.querySelectorAll('button')).toHaveLength(0);
+  expect(at.textContent).toContain('Test money. No real dollars move.');
+});
+
+test('before anybody signs it says how long the first one lasts, and the most a signature allows', async () => {
+  const at = await open(`/pay/${CODE}`, { page: page() });
+  expect(at.querySelector('.gp-price')?.textContent).toBe('$50a minute, the first lasts 3 minutes');
+  expect(at.querySelector('.gp-steps')?.textContent).toContain('At most $150 over 3 payments can be taken by it');
+  expect(at.textContent).toContain('Test money. No real dollars move.');
+});
+
+test('the private link opens the purchase in a browser that never saw it, with Stop, and leaves the address at once', async () => {
+  const at = await open(`/pay/${CODE}?a=1#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(button(at, 'Stop')).toBeDefined())));
+  expect(location.pathname + location.search + location.hash).toBe(`/pay/${CODE}?a=1`);
+  expect(boughtHere(CODE)).toEqual({ id: ID, key: KEY, kept: true });
+  expect(asked.filter((a) => a.path.includes('/buys/')).every((a) => a.key === KEY)).toBe(true);
+  await act(async () => root?.unmount());
+  const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(button(again, 'Stop')).toBeDefined())));
+});
+
+test('a link with something else behind the # opens the page of the seller', async () => {
+  const at = await open(`/pay/${CODE}#mine=${ID}.short`, { page: page() });
+  expect([boughtHere(CODE), button(at, 'Stop')]).toEqual([null, undefined]);
+});
+
+test('money that the network could still take back isn’t green yet', async () => {
+  const is = (at: HTMLElement) => [...at.querySelectorAll('.gp-steps li')].find((l) => l.textContent?.startsWith('$50 goes to'));
+  const link = `/pay/${CODE}#mine=${ID}.${KEY}`;
+  const at = await open(link, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(is(at)?.getAttribute('data-is')).toBe('soon'))));
+  await act(async () => root?.unmount());
+  const later = await open(link, { page: page(), purchase: purchase({ payments: [payment({ state: 'paid', final: true })] }) });
+  await act(async () => void (await vi.waitFor(() => expect(is(later)?.getAttribute('data-is')).toBe('done'))));
+});
+
+test('after a stop it shows what was paid, what is taken back in one line, and nothing that nobody signed', async () => {
+  const more = (n: number, state: Payment['state']) => payment({ id: ID.replace('6f', `0${n}`), n, state });
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, {
+    page: page(),
+    purchase: purchase({ state: 'ends', can: [], payments: [payment(), more(2, 'stopping'), more(3, 'stopping'), more(4, 'to_sign')] }),
+  });
+  await act(async () => void (await vi.waitFor(() => expect(at.querySelectorAll('.gp-pays li')).toHaveLength(2))));
+  expect(at.querySelector('.gp-pays')?.textContent).toContain('2 moreBeing taken back$100');
+  expect(at.querySelectorAll('.gp-steps li')).toHaveLength(3);
+});
+
+const press = async (at: HTMLElement, words: string) => {
+  await act(async () => void (await vi.waitFor(() => expect(button(at, words)?.disabled).toBe(false))));
+  await act(async () => button(at, words)?.click());
+};
+
+// Catches: somebody who paid, closed the page and can never stop it, because nobody told them what to keep.
+test('right after paying it asks once to keep the private link, and the link is the one that opens it', async () => {
+  const copied = vi.fn(async () => undefined);
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText: copied }, configurable: true });
+  rememberBought(CODE, { id: ID, key: KEY });
+  const at = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(at.textContent).toContain('Keep this link to see or stop it.'))));
+  await press(at, 'Copy your private link');
+  expect(copied).toHaveBeenCalledWith(privateLink(CODE, { id: ID, key: KEY }));
+  expect(at.textContent).not.toContain('Keep this link');
+  await act(async () => root?.unmount());
+  const again = await open(`/pay/${CODE}`, { page: page(), purchase: purchase() });
+  await act(async () => void (await vi.waitFor(() => expect(button(again, 'Stop')).toBeDefined())));
+  expect(again.textContent).not.toContain('Keep this link');
+});
+
+// Catches: the key of a purchase in an address or in what is sent, from where it gets into logs and lists.
+test('a new link ends the old one, and no key ever stands in an address or in what is sent', async () => {
+  const at = await open(`/pay/${CODE}#mine=${ID}.${KEY}`, { page: page(), purchase: purchase() });
+  await press(at, 'Make a new one');
+  await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)?.key).not.toBe(KEY))));
+  const now = boughtHere(CODE);
+  expect(now?.next).toBeUndefined();
+  const change = asked.find((a) => a.path.endsWith('/key'));
+  expect([change?.key, change?.body]).toEqual([KEY, expect.stringMatching(/^{"browser":"[0-9a-f]{64}"}$/)]);
+  for (const { path, body } of asked) for (const secret of [KEY, now?.key ?? KEY]) expect(`${path} ${body}`).not.toContain(secret);
+});
+
+// Catches: locked out of one's own purchase, because the answer to the change of its key got lost on the way.
+test('when the answer to that is lost, whichever of the two keys holds opens it', async () => {
+  const next = 'n'.repeat(43);
+  rememberBought(CODE, { id: ID, key: KEY, next });
+  const at = await open(`/pay/${CODE}`, { page: page() });
+  await act(async () => void (await vi.waitFor(() => expect(boughtHere(CODE)).toEqual({ id: ID, key: next }))));
+  expect(button(at, 'Stop')).toBeUndefined();
+});
+
+/** Three months for this wallet, ready to be signed. */
+async function toSign(wallet: string) {
+  const now = Math.floor(Date.now() / 1000);
+  const fields = { from: 'address', to: 'address', value: 'uint256', validAfter: 'uint256', validBefore: 'uint256', nonce: 'bytes32' };
+  return Promise.all(
+    [0, 1, 2].map(async (i) => {
+      const [id, at] = [ID.replace(/.$/, String(i + 1)), now + i * 30 * 86_400];
+      const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:number:${id}`));
+      const pays = payment({ id, n: i + 1, state: 'to_sign', startsAt: new Date(at * 1000).toISOString() });
+      pays.payBefore = new Date((at + (i === 0 ? 3_600 : 3 * 86_400)) * 1000).toISOString();
+      const typedData = {
+        domain: { name: 'USD Coin', version: '2', chainId: 84532, verifyingContract: WALLET },
+        primaryType: 'TransferWithAuthorization',
+        types: { TransferWithAuthorization: Object.entries(fields).map(([name, type]) => ({ name, type })) },
+        message: {
+          from: wallet,
+          to: WALLET,
+          value: '50000000',
+          validAfter: String(at - 1),
+          validBefore: String(Date.parse(pays.payBefore) / 1000),
+          nonce: `0x${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`,
+        },
+      };
+      return { pays, sign: { id, typedData } };
+    }),
+  );
+}
+
+// Catches: a second purchase, or more months than the page said, for whoever presses again because the answer to the first press got lost.
+test('pressed again after a lost answer it finds what was signed, and signs nothing more', async () => {
+  const calls: { path: string; body: { id?: string; signatures?: unknown[] } }[] = [];
+  const month = page({ every: 'month' });
+  let wallet = '',
+    signed = false;
+  const unanswered = () => new Response(JSON.stringify({ code: 'edge.unanswered', message: 'It may have gone through.' }), { status: 502 });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
+      const says = JSON.parse(body);
+      if (method === 'POST') calls.push({ path, body: says });
+      if (path.endsWith('/sign')) signed = true;
+      if (path.includes('/open/buys/')) return unanswered();
+      if (method === 'GET') return new Response(JSON.stringify(month));
+      wallet = says.wallet;
+      const all = await toSign(wallet);
+      const payments = all.map(({ pays }) => (signed ? { ...pays, state: 'planned' } : pays));
+      const purchased = purchase({ id: says.id ?? ID, every: 'month', state: signed ? 'on' : 'to_sign', payments });
+      return new Response(
+        JSON.stringify(path.endsWith('/buys') ? { purchase: purchased, toSign: all.map((a) => a.sign) } : { has: '600' }),
+      );
+    }),
+  );
+  history.replaceState(null, '', `/pay/${CODE}`);
+  const at = document.createElement('div');
+  document.body.append(at);
+  root = createRoot(at);
+  await act(async () => root?.render(<PayPage />));
+  await press(at, 'Use a wallet made here, with $600 in it');
+  const pays = () => button(at, 'Sign and join');
+  for (const times of [1, 2]) {
+    await act(async () => void (await vi.waitFor(() => expect(pays()?.disabled).toBe(false))));
+    await act(async () => pays()?.click());
+    await act(async () => void (await vi.waitFor(() => expect(calls.filter((c) => c.path.endsWith('/buys'))).toHaveLength(times))));
+  }
+  await act(async () => void (await vi.waitFor(() => expect(pays()).toBeUndefined())));
+  const [made, again] = calls.filter((c) => c.path.endsWith('/buys'));
+  expect(again?.body.id).toBe(made?.body.id);
+  expect(calls.filter((c) => c.path.endsWith('/sign')).map((c) => c.body.signatures?.length)).toEqual([3]);
+  expect(boughtHere(CODE)?.id).toBe(made?.body.id);
+});
+
+test('a page for real money makes no wallet of its own', async () => {
+  vi.stubEnv('VITE_MONEY', 'real');
+  vi.resetModules();
+  const { openMade } = await import('./wallets');
+  await expect(openMade()).rejects.toThrow('makes no wallet');
+  vi.unstubAllEnvs();
+});

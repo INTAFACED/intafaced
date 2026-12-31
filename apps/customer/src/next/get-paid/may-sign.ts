@@ -1,0 +1,116 @@
+/**
+ * What a wallet may be asked to sign for something that is bought by its link, whoever buys it: here with an account or on the page without one. The
+ * fields of a message are checked by `live/pay/may-sign.ts`. This says whether its days are the ones that the person read. Null: they are.
+ */
+import { FIRST_MINUTES, type Came, type Every, type Purchase, type ToSign } from '@intafaced/get-paid-contract';
+import { wrongWith } from '../live/pay/may-sign';
+
+const MINUTE = 60_000,
+  HOUR = 60 * MINUTE,
+  DAY = 24 * HOUR,
+  /** How far the clock of this device may be off. */
+  OFF = 10 * MINUTE;
+/** From one payment to the next, at least and at most, and how long each can be taken. The first of the shortest ones lasts longer. */
+const APART: Record<Every, { least: number; most: number; open: number }> = {
+  month: { least: 28 * DAY, most: 31 * DAY, open: 3 * DAY },
+  week: { least: 7 * DAY, most: 7 * DAY, open: DAY },
+  minute: { least: MINUTE, most: FIRST_MINUTES * MINUTE, open: FIRST_MINUTES * MINUTE },
+};
+const OTHER_DAYS = 'What has to be signed can be taken at another time than you read. Nothing was signed.';
+
+export interface Read {
+  readonly wallet: string;
+  /** Whose link it is. */
+  readonly to: string;
+  readonly amount: string;
+  readonly every: Every | null;
+  readonly network: { readonly chainId: number; readonly token: string };
+  readonly freeDays: number;
+  /** Their leader brought them along: the first payment begins on the day until which they have paid elsewhere, and the page shows it. */
+  readonly invited?: boolean;
+}
+function wrongDays(
+  all: readonly { readonly n: number; readonly from: number; readonly until: number }[],
+  { every, freeDays, invited }: Read,
+): string | null {
+  const now = Date.now(),
+    [first] = all;
+  if (!first) return OTHER_DAYS;
+  if (every === null) return all.length === 1 && first.until > now - OFF && first.until <= now + HOUR + OFF ? null : OTHER_DAYS;
+  const { least, most, open } = APART[every];
+  const inRow = all.every((p, i) => {
+    const before = all[i - 1];
+    // A month that was dropped in between leaves a gap, and none ever comes too early.
+    const since = before === undefined ? null : (p.from - before.from) / (p.n - before.n);
+    return p.until > p.from && p.until - p.from <= open && (since === null || (since >= least && since <= most));
+  });
+  // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts.
+  const begins =
+    first.n === 1
+      ? first.from >= now + freeDays * DAY - HOUR - OFF && first.from <= now + freeDays * DAY + (invited ? 366 * DAY : most) + OFF
+      : first.from >= now - open - OFF;
+  return inRow && begins ? null : OTHER_DAYS;
+}
+/** The number a payment has at the token follows from the payment, so signing the same one again never pays twice. */
+async function numberOf(payment: string): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`get-paid:number:${payment}`));
+  return `0x${Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')}`;
+}
+const theirNumbers = async (toSign: readonly ToSign[]): Promise<boolean> =>
+  (await Promise.all(toSign.map(async (one) => (await numberOf(one.id)) === one.typedData.message['nonce']?.toLowerCase()))).every(Boolean);
+
+export async function wrongToBuy(toSign: readonly ToSign[], purchase: Pick<Purchase, 'payments'>, read: Read): Promise<string | null> {
+  const rows = toSign.map((one) => purchase.payments.find((p) => p.id === one.id));
+  if (rows.some((p) => p === undefined) || !(await theirNumbers(toSign))) return OTHER_DAYS;
+  const days = rows.flatMap((p) => (p ? [{ n: p.n, from: Date.parse(p.startsAt), until: Date.parse(p.payBefore) }] : []));
+  return (
+    wrongWith(toSign, {
+      amount: read.amount,
+      times: toSign.length,
+      from: read.wallet,
+      chainId: read.network.chainId,
+      token: read.network.token,
+      to: read.to,
+      when: days.map((d) => ({ from: read.every === null ? null : d.from, until: d.until })),
+    }) ?? wrongDays(days, read)
+  );
+}
+/** Giving back pays the very wallet that this payment came from: this much, once, within a day. */
+export async function wrongToGiveBack(
+  toSign: readonly ToSign[],
+  payment: Pick<Came, 'wallet'>,
+  read: Pick<Read, 'wallet' | 'amount' | 'network'>,
+): Promise<string | null> {
+  const until = Number(toSign[0]?.typedData.message['validBefore']) * 1000;
+  if (!(until > Date.now() - OFF && until <= Date.now() + DAY + OFF) || !(await theirNumbers(toSign))) return OTHER_DAYS;
+  return wrongWith(toSign, {
+    amount: read.amount,
+    times: 1,
+    from: read.wallet,
+    chainId: read.network.chainId,
+    token: read.network.token,
+    to: payment.wallet,
+    when: [{ from: null, until }],
+  });
+}
+/** Stopping takes back a permission and moves nothing: payments of this very purchase, out of this very wallet, and nothing else. */
+export async function wrongToStop(
+  toSign: readonly ToSign[],
+  purchase: Pick<Purchase, 'payments'>,
+  read: Pick<Read, 'wallet' | 'network'>,
+): Promise<string | null> {
+  const same = (a: string | undefined, b: string): boolean => a?.toLowerCase() === b.toLowerCase();
+  const own = new Set(purchase.payments.map((p) => p.id));
+  const fits = toSign.every(
+    ({ id, typedData: { domain, primaryType, types, message } }) =>
+      own.has(id) &&
+      primaryType === 'CancelAuthorization' &&
+      Object.keys(types).every((name) => name === 'EIP712Domain' || name === 'CancelAuthorization') &&
+      types['CancelAuthorization']?.map((f) => `${f.type} ${f.name}`).join() === 'address authorizer,bytes32 nonce' &&
+      Object.keys(message).length === 2 &&
+      same(message['authorizer'], read.wallet) &&
+      domain.chainId === read.network.chainId &&
+      same(domain.verifyingContract, read.network.token),
+  );
+  return fits && (await theirNumbers(toSign)) ? null : 'What has to be signed isn’t a stop. Nothing was signed.';
+}

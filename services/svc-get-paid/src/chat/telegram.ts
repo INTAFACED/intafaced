@@ -142,12 +142,12 @@ export class Telegram implements ChatAdapter {
     try {
       me = await this.member(place, String(id));
     } catch (err) {
-      if (err instanceof ChatNo) return 'The doorman isn’t in the group any more. Add it again.';
+      if (err instanceof ChatNo) return 'The bot isn’t in the group any more. Add it again.';
       throw err;
     }
-    if (me.status !== 'administrator') return 'The doorman isn’t an admin of the group. Make it one, with the rights to invite and to ban.';
+    if (me.status !== 'administrator') return 'The bot isn’t an admin of the group. Make it one, with the rights to invite and to ban.';
     const missing = [...(me.can_invite_users ? [] : ['“Invite users”']), ...(me.can_restrict_members ? [] : ['“Ban users”'])];
-    return missing.length === 0 ? null : `The doorman is missing the right ${missing.join(' and ')}. Turn it on in the group’s admin list.`;
+    return missing.length === 0 ? null : `The bot is missing the right ${missing.join(' and ')}. Turn it on in the group’s admin list.`;
   }
   async hear(after: number | null, seconds: number, signal: AbortSignal): Promise<readonly Heard[]> {
     const all = await this.call(
