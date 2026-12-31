@@ -1,3 +1,4 @@
-await page.locator('button:visible', { hasText: 'Stop it' }).click(); await page.waitForTimeout(12000); await t.snap('g-stopped');
-const a = await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,900));
-return { a, kit: Object.keys(kit), user: Object.keys(t.user || {}) };
+await page.locator('button:visible', { hasText: 'Bring its $500.00 back' }).click(); await page.waitForTimeout(10000); await t.snap('g-back');
+const a = await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,500));
+let other; try { const b = await kit.another(); other = { keys: b && Object.keys(b), type: typeof b }; globalThis.other = b; } catch (e) { other = String(e.message).slice(0,500); }
+return { a, other };
