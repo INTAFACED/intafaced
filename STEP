@@ -1,5 +1,5 @@
-t = await home('phone'); page = t.page;
-const inp = () => page.getByPlaceholder('Search or say what to do').last();
+t = await home('phone'); page = t.page; await page.waitForTimeout(2000);
+const inp = () => page.getByRole('combobox', {name: 'Search or say what to do'}).last();
 const out = [];
 const read = async () => (await page.evaluate(()=>{let e=document.activeElement; while(e&&e!==document.body&&getComputedStyle(e).position!=='fixed') e=e.parentElement; return (e&&e!==document.body?e:document.body).innerText})).split('\n').filter(x=>x && !/^(Esc|Enter|Ctrl|K|Open|Live|Actions|Give it a short word…)$/.test(x)).slice(0,9).join(' | ');
 await inp().click(); await page.waitForTimeout(800);
