@@ -1,0 +1,7 @@
+print(JSON.stringify(await t.long('SOL', 1000, { stop: 3 })).slice(0, 300));
+const ask = async (r) => { await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400); const box = page.getByRole('combobox').first(); await box.fill(r); await page.waitForTimeout(1800); };
+await t.go('/home'); await page.waitForTimeout(1500);
+await ask('long btc 5000 stop 2%'); await t.snap('home-afford');
+print('HOME ' + await page.evaluate(() => (document.querySelector('.found')?.innerText ?? '').replace(/\s+/g, ' ').slice(0, 700)));
+await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await t.snap('home-review');
+print('REVIEW ' + await page.evaluate(() => [...document.querySelectorAll('.say-so')].map((x) => x.innerText).join(' | ')));
