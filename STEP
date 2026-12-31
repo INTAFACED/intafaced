@@ -1,7 +1,15 @@
 const body = async () => (await page.locator('body').innerText()).replace(/\n+/g,' / ');
 const out = [];
-await page.keyboard.press('Escape'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Your account' }).click(); await page.waitForTimeout(2000);
-await t.snap('account-laptop');
-out.push('ACCOUNT ' + (await body()).slice(0,1500));
+await t.go('/money'); await page.getByText('Get paid', { exact: true }).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /Example group 5 members|Example group 7 members|E Example group/ }).click(); await page.waitForTimeout(1500);
+const [popup] = await Promise.all([
+  page.context().waitForEvent('page', { timeout: 6000 }).catch(()=>null),
+  page.getByRole('link', { name: 'See what they see' }).click(),
+]);
+const p = popup ?? page;
+await p.waitForTimeout(5000);
+if (popup) await popup.screenshot().catch(()=>{});
+out.push('POPUP ' + !!popup + ' ' + p.url().replace(/pay\/.*/,'pay/…'));
+out.push((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900));
+out.push('BTN ' + (await p.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\n/g,' ')).join(' | '));
 return out.join('\n');
