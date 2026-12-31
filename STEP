@@ -1,4 +1,3 @@
-t = await home('phone');
-await t.draws(60); await page.waitForTimeout(1500); await t.draws(30);
+const P = t.page; await t.draws(60);
 await t.snap('a-phone');
-return {v: page.viewportSize(), url: page.url(), p: (await kit.pressable(page)).slice(0,900)};
+return {keys:Object.keys(t), v: P.viewportSize(), p: (await kit.pressable(P)).slice(0,900), tv: typeof t.page};
