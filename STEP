@@ -1,7 +1,7 @@
-const t2 = await home('laptop').catch(() => null);
+const t2 = null;
 const pg = (t2 && t2.page) || page;
 await pg.setViewportSize({ width: 1710, height: 980 });
-await pg.getByRole('button', { name: /^Desk/ }).or(pg.getByRole('link', { name: /^Desk/ })).first().click();
+await pg.getByRole('button', { name: 'Open the desk' }).click();
 await pg.waitForTimeout(8000);
 await t.snap('desk-1710');
 await pg.keyboard.press('Control+k');
