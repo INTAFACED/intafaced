@@ -1,4 +1,6 @@
-print((await page.locator('body').innerText()).slice(0, 1200));
-await t.go('/money'); await page.waitForTimeout(4000);
-await t.snap('money');
-print('---MONEY', (await page.locator('body').innerText()).slice(0, 2200));
+print(await t.out(100));
+await page.waitForTimeout(8000);
+await t.go('/pay').catch(e=>print(e.message));
+await page.waitForTimeout(6000);
+await t.snap('pay-before');
+print('---PAY', (await page.locator('body').innerText()).slice(0, 2200));
