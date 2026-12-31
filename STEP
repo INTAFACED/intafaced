@@ -1,4 +1,1 @@
-const p = await home('phone'); const q=p.page;
-print(await kit.pressable(q).then(s=>s.slice(-700)));
-await p.ask('if sol rises above 63, buy $100 stop 2%'); await q.waitForTimeout(2500); await p.snap('phone-wait2');
-const s=await q.locator('body').innerText(); const i=s.indexOf('Currently'); print(i<0?'no Currently':s.slice(Math.max(0,i-300),i+120));
+print(await t.close('ETH'));
