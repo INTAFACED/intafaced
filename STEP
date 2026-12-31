@@ -1,10 +1,24 @@
-globalThis.P = print;
-{
-globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
-
-}
-{
-/* The heir owns the account with a wallet we made: something waits, the heir freezes everything, and stops it. */
-const p = HEIR.page; await raise(p,'5000'); await freeze(HEIR,'h1'); await mine(p); P('PAGE', await say(p,900)); await HEIR.snap('h2-page'); await back(p,'30').catch(e=>P('back', String(e).slice(0,200))); P('inside', await usd(safe), 'wallet', await usd(HEIR.address)); await stopWatch(HEIR,'h3-heir-stops-while-frozen'); P('STOPPED BY THE HEIR', await k(p).locator('.k-warn').count(), await txs(HEIR.address));
-
-}
+const look = () => page.evaluate(() => {
+  const text = document.body.innerText.replace(/\s+/g, ' ');
+  return {
+    said: /needs? \$([\d,]+\.\d\d) more behind/.exec(text)?.[1] ?? null,
+    kept: /Kept back\s*\$([\d,]+\.\d\d)/.exec(text)?.[1] ?? null,
+  };
+});
+const watch = async (name, from) => {
+  await page.goto(`${home}/money`).catch(() => page.goto('/money'));
+  await page.getByText(/more behind (it|them)/).first().waitFor({ timeout: 30000 });
+  const seen = [];
+  for (let n = 0; n < 24; n++) {
+    await kit.price('BTC', from + n * 1.7);
+    await page.waitForTimeout(1100);
+    seen.push(await look());
+  }
+  const whole = seen.filter((x) => x.said && x.kept);
+  const apart = whole.filter((x) => x.said !== x.kept);
+  print(`${name}: ${whole.length} readings, ${new Set(whole.map((x) => x.kept)).size} different amounts, ${apart.length} apart`, JSON.stringify(apart.slice(0, 8)), JSON.stringify(seen.slice(0, 2)));
+};
+print(await t.long('BTC', 45000, { leverage: 40, stop: 57000 }));
+await watch('one trade', 60000);
+print(await t.short('ETH', 3000, { stop: 3200 }));
+await watch('two trades', 60001);
