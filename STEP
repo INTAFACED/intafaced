@@ -1,0 +1,5 @@
+globalThis.p2=await kit.another('laptop','second'); const q=p2.page; page.setDefaultTimeout(8000); q.setDefaultTimeout(8000);
+await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(1500);
+globalThis.nm=(await q.locator('body').innerText()).match(/trader_\w+/)[0];
+await p2.go('/home'); await q.getByRole('button',{name:'Pay',exact:true}).first().click(); await kit.wait(1000);
+print(await t.out(300)); await t.go('/home');
