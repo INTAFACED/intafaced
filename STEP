@@ -1,13 +1,10 @@
 globalThis.hold = async (p, name) => { const b = p.locator(`button:not([inert] button):has-text("${name}")`).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x+r.width/2, r.y+r.height/2); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); };
 t = await home('phone');
-await t.page.goto(new URL('/uc/account?kept=protect', t.page.url()).href);
-await t.page.waitForTimeout(6000);
-const make = t.page.getByRole('button',{name:'Make my main key'});
-if (await make.count()) { await make.click(); await t.page.waitForTimeout(8000); }
-let i=0; for (const f of ["0x049817cb9a8E8be06421d13E066b9423Ee931294","0x914278Bf7aBc2EcAB46eC5Fe5F5Fb7A95089e637","0x58A4A3c7f4D2fB506091B7872078e8a22188099C"]) { await t.page.getByRole('textbox',{name:/A friend/}).fill(f); await t.page.getByRole('textbox',{name:'What you call them'}).fill(['Friend one','Friend two','Friend three'][i++]); await t.page.locator('button:not([inert] button):text-is("Add")').first().click(); await t.page.waitForTimeout(2000); }
-await t.page.getByRole('button',{name:'Look at it once more'}).click();
-await t.page.waitForTimeout(8000);
-await hold(t.page,'Hold to protect');
-await t.page.waitForTimeout(25000);
-await t.snap('made-phone');
-return (await t.page.locator('body').innerText()).split('Activity\n').pop().slice(0,3000) + '\n---\n' + await kit.pressable(t.page);
+await t.page.goto(new URL('/uc/account?kept=kept%20money', t.page.url()).href);
+await t.page.waitForTimeout(9000);
+const txt = async () => (await t.page.locator('body').innerText()).split('Activity\n').pop().slice(0,2500) + '\n---\n' + await kit.pressable(t.page);
+if (!(await t.page.getByText('Everyday wallet').count())) return 'NOWALLET\n' + await txt();
+await t.page.locator('button:not([inert] button):has-text("Everyday wallet")').first().click();
+await t.page.waitForTimeout(3000);
+await t.snap('everyday-phone');
+return await txt();
