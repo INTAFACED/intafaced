@@ -23,10 +23,12 @@ function market() {
   const made: RealTrade[] = [];
   const file = new Map<string, KeptChart>();
   const asked: string[] = [];
+  const since: number[] = [];
   const state: { candles: Candles | null; hears: boolean; lateMs: number } = { candles: null, hears: false, lateMs: 0 };
   const source: CandleSource = {
     ask: ({ interval, startMs, endMs }) => {
       asked.push(interval);
+      since.push(startMs);
       const barMs = intervalMsOf(interval);
       const rows = barsOf(
         made.filter(({ timeMs }) => timeMs <= endMs - state.lateMs),
@@ -84,7 +86,7 @@ function market() {
     const whole = (all: readonly RealCandle[]) => numbers(all.filter((row) => row.openMs + HOUR <= wholeToMs));
     return { kept: whole(rows), real: whole(barsOf(made, '1h')) };
   };
-  return { state, made, file, asked, start, stop, cut, trade, minutes, look, hours };
+  return { state, made, file, asked, since, start, stop, cut, trade, minutes, look, hours };
 }
 
 // Catches: an hour that lacks the minutes of a restart or a cut, kept for good (28 Dec 2026: BTC differed in 25 of 239 hours). The exchange's list
@@ -225,4 +227,56 @@ it('reads a chart kept by an older version anew once, one at a time, and first t
   asked.length = 0;
   await tick(120);
   expect(asked).toEqual([]);
+});
+
+// Catches: after a start late in the day every market asking for all minutes since midnight, 45 of the weight for each instead of 21, or for two days
+// when midnight lies in the gap (the beta, 31 Dec 2026: scans had no closed hour for hours), and a day joined wrongly from its half hours.
+it.each([
+  ['late in the day', 22 * 60 + 40, 5],
+  ['with midnight in the gap', 23 * 60 + 58, 5],
+  ['with a whole hour in the gap', 13 * 60 + 50, 80],
+])('reads only the minutes since the last sure half hour after a start %s, and every chart is right', async (_, atMinute, awayMinutes) => {
+  const { state, made, asked, since, start, stop, minutes, look } = market();
+  const charts = ['1m', '5m', '30m', '1h', '4h', '1d'];
+  await minutes(60);
+  start();
+  for (const interval of charts) await look(interval, 'later');
+  await minutes(20);
+  // the exchange's list may have been late at the start, so each chart is checked once more when somebody asks again
+  for (const interval of charts) await look(interval, 'later');
+  await minutes(atMinute - 80);
+  stop();
+  await minutes(awayMinutes);
+  asked.length = since.length = 0;
+  start();
+  await look('30m', 'later');
+  expect(asked).toEqual(['1m']);
+  expect(Date.now() - since[0]!).toBeLessThanOrEqual((30 + awayMinutes) * MINUTE);
+  for (const interval of charts) expect(numbers(await look(interval)), interval).toEqual(numbers(barsOf(made, interval)));
+  await minutes(45);
+  for (const interval of charts) expect(numbers(await look(interval)), interval).toEqual(numbers(barsOf(made, interval)));
+  expect(state.candles).not.toBeNull();
+  stop();
+});
+
+// Catches: a day joined from half hours that don't reach back to its start, or that may be half ones themselves.
+it.each(['short', 'doubted'])('reads the whole day again when the half hours held of it are %s', async (how) => {
+  const { made, file, asked, since, start, stop, minutes, look } = market();
+  await minutes(60);
+  start();
+  for (const interval of ['30m', '1d']) await look(interval, 'later');
+  await minutes(11 * 60 + 40);
+  stop();
+  const halves = file.get('30m')!;
+  const from = TODAY + 6 * HOUR;
+  file.set(
+    '30m',
+    how === 'short' ? { ...halves, fromMs: from, rows: halves.rows.filter((row) => row.openMs >= from) } : { ...halves, doubted: true },
+  );
+  await minutes(5);
+  asked.length = since.length = 0;
+  start();
+  expect(numbers(await look('1d'))).toEqual(numbers(barsOf(made, '1d')));
+  expect([asked, since]).toEqual([['1m'], [TODAY]]);
+  stop();
 });

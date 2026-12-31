@@ -2,6 +2,7 @@ import type { Place } from '../../../base/command';
 import { current } from '../../../base/command/suggestion';
 import { label } from '../../../base/command/markets';
 import type { Plug } from '../../../plug';
+import { charts as chartIds } from '../boxes/desks';
 import type { Store } from '../boxes/store';
 import { nameOf } from '../chart/studies';
 import { scannerFeed } from './scanner-feed';
@@ -66,7 +67,9 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
       return unknown
         ? `No confirmed matches. ${unknown} unknown. Open the scan to check its conditions.`
         : 'No confirmed matches right now. Open the scan to check its conditions.';
-    const targets = rows.map((row, i) => ({ ...row, panel: ids[i]!, chart: charts[i]! }));
+    // Keep the same chart numbers as indicator Search, including linked charts before these targets.
+    const order = chartIds(desk);
+    const targets = rows.map((row, i) => ({ ...row, panel: ids[i]!, chart: charts[i]!, number: order.indexOf(ids[i]!) + 1 }));
     return {
       targets,
       unknown,
@@ -86,8 +89,8 @@ export function scanCharts(p: Plug, store: Store, scan: Scan, note: string, onOp
     now: () => {
       const result = read();
       if (typeof result === 'string') return note;
-      const names = result.targets.map(({ name, chart }) =>
-        [name, chart.step, ...chart.studies.filter((s) => !s.hidden).map(nameOf)].join(' '),
+      const names = result.targets.map(({ name, chart, number }) =>
+        ['Chart ' + number + ' →', name, chart.step, ...chart.studies.filter((s) => !s.hidden).map(nameOf)].join(' '),
       );
       return `First ${names.length === 1 ? 'independent chart' : names.length + ' independent charts'} · ${names.join(' · ')} · ${result.unknown ? result.unknown + ' unknown · ' : ''}${note}`;
     },

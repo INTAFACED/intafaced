@@ -9,7 +9,7 @@ import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
 import { bookOf, type Box } from './book';
 import type { Purse } from './person';
 import { rowOf } from './rows';
-import { createSending, gone, outFacts, type Call, type Paid, type Passed, type SendingDeps } from './send';
+import { createSending, gone, outFacts, type Call, type Fate, type Paid, type Passed, type SendingDeps } from './send';
 
 export const OWNER = '0x00000000000000000000000000000000000000a1';
 /** Where Spending takes this person's dollars in. */
@@ -73,7 +73,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     till: TILL,
     bank: 'open' as 'open' | 'cut before' | 'cut halfway' | 'cut after' | 'asks who' | 'locked' | 'down',
     /** How far the network is, and the network that a withdrawal arrives on. */
-    block: 1,
+    /** Three blocks lie on the one that everything is in, so nothing takes it back. */
+    block: 4,
     outOn: 1,
     gas: 10n ** 18n,
     /** What one ETH is worth. Null: nobody says. */
@@ -93,6 +94,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     names: false,
     /** The wallet is the one we made for them. */
     ours: true,
+    /** Our service says what became of what that wallet signed. */
+    tells: true,
     margin: '0',
     /** The open trades. Null: the exchange doesn't list them now. */
     trades: [] as { marginMode: 'cross' | 'isolated'; size: string }[] | null,
@@ -393,6 +396,17 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     if (!state.reverts && token !== null) state.wallet -= units * UNIT;
     return state.wallet_ === 'lost after' ? { is: 'lost' } : { is: 'sent', hash };
   });
+  /** Our service hands in what the wallet we made signs, so it knows each of them, and closes what never came. */
+  const became = vi.fn(async (call: Call, _owner: string, count: number): Promise<Fate | null> => {
+    if (!state.ours) return null;
+    if (!state.tells) return { is: 'unknown', words: null };
+    const it = chain.sent.find((one) => one.count === count);
+    if (!it) return { is: 'never' };
+    const token = call.data === '0x' ? null : call.to;
+    return it.token === token && it.data === call.data && (token !== null || it.units === BigInt(call.value))
+      ? { is: 'sent', hash: it.hash }
+      : { is: 'replaced' };
+  });
   /** The exchange has seen the payment and counts it. */
   const credit = (at = 0) => {
     const { hash, units } = chain.sent[at]!;
@@ -540,6 +554,11 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
       node: () => (state.node && !state.away ? node : null),
       elsewhere: () => state.away === 'switched',
       pay,
+      next: async () => {
+        const count = await node('eth_getTransactionCount', [OWNER, 'pending']).catch(() => null);
+        return typeof count === 'string' ? Number(count) : null;
+      },
+      became,
       ours: () => state.ours,
       hides,
       purses: async () => purses(),
@@ -598,6 +617,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     credit,
     bank,
     fill,
+    became,
     kept,
     /** Another tab, or the same one after a reload: nothing is shared but what the browser keeps. */
     tab: () => createSending(deps()),

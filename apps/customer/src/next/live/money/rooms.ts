@@ -294,8 +294,9 @@ const daysFor = perKey((key) => {
 const drawnOf = kept(
   ({ rows, trades, untold, gaps, today }: Pick<Told, 'rows' | 'trades' | 'untold' | 'gaps'> & { today: Time }): Drawn => {
     const { lines, more } = activityOf(rows, {}, PAGE, gaps, today);
-    const why = uncounted(rows);
-    if (why !== null) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
+    // An unknown wallet charge affects only its period. Other missing inputs still block a complete reading.
+    const why = rows.find((row) => row.uncounted && !row.missingFee)?.uncounted;
+    if (why) return { days: [], weeks: [], uncounted: why, trades, untold, lines, more, gaps };
     let first = today;
     for (const at of bookedOf(rows)) if (at < first) first = at;
     const by = (one: 'day' | 'week') => daysOf(rows, trades, first, today, one);

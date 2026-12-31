@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import type { Dec, Refused } from '../../../plug.ts';
-import { CANT_SEND, ONLY_OPEN } from '../../../base/protected-said.ts';
+import { BY_ITSELF, CANT_SEND, ONLY_OPEN } from '../../../base/protected-said.ts';
 import type { Account, Found, MainKey, Offer, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { Mark, Press } from '../bits.tsx';
 import { squareCode } from '../qr.ts';
@@ -54,7 +54,20 @@ function Chips<T extends string | number>({
     </span>
   );
 }
-/** Said before the first step, and never after somebody has signed. */
+/** Before the first step of anything that begins: `offer.notYet`, as the engine says it. */
+export const NotYet = ({ why }: { why: Refused }): JSX.Element => (
+  <p className="y-wrong" role="status">
+    {why.words}
+  </p>
+);
+/** The same on the way back into an account that stands: it goes on, and this says with what. */
+export const ByItself = ({ offer }: { offer: Offer | null }): JSX.Element | null =>
+  offer?.notYet ? (
+    <p className="y-say" role="status">
+      {BY_ITSELF}
+    </p>
+  ) : null;
+/** At an account that is there. */
 export const CantSend = (): JSX.Element => (
   <p className="y-wrong" role="status">
     {CANT_SEND}
@@ -120,7 +133,7 @@ export function Trying({ offer, choice, set }: { offer: Offer; choice: Choice; s
 }
 /** The Mac's right side: it goes on on the phone. */
 export function OnPhone({ link, offer }: { link: string; offer: Offer | null }): JSX.Element {
-  if (offer?.onlySigns) return <CantSend />;
+  if (offer?.notYet) return <NotYet why={offer.notYet} />;
   return (
     <div className="y-form k-phone">
       <p className="y-lead">Go on with your phone. Your main key is made there and never touches this computer.</p>
@@ -195,18 +208,18 @@ export function Setting({
     if (!take) part?.keep({ aDay: all.dollarsADay, guardians: all.people, heir: all.heir[0] ?? null });
   };
   if (!part) return <p className="y-say">It isn’t offered here.</p>;
-  // The wallet pays for making it, and an heir takes it with the wallet itself.
-  if (offer.onlySigns && (!take || heirOf))
+  if (offer.notYet && (!take || heirOf))
     return (
       <div className="k-set">
-        <CantSend />
+        <NotYet why={offer.notYet} />
         <NotCovered waits={offer.waits} />
       </div>
     );
   if (!key && !heirOf) return <KeyFirst />;
   const order: ProtectedOrder = {
     ...(take ? { do: 'take' as const, ...take } : { do: 'protect' as const }),
-    everyday: heirOf ? null : (offer.everyday ?? ''),
+    // One that can't send is never named, or it would stand there and pay nothing.
+    everyday: heirOf || offer.notYet ? null : (offer.everyday ?? ''),
     limits: dollar ? [{ asset: dollar, aDay: dollarsADay, perPayee: dollarsADay }] : [],
     guardians: people,
     need: choice.need,
@@ -257,6 +270,11 @@ export function Setting({
         offer.everydayHere ? null : (
           <p className="y-say">Open the wallet they named you with first.</p>
         )
+      ) : offer.notYet ? (
+        <>
+          <ByItself offer={offer} />
+          <p className="y-say">No everyday wallet is named now. You name it here once it can send.</p>
+        </>
       ) : offer.everyday ? null : (
         <p className="y-say">Open the wallet you pay with first. It becomes the everyday one.</p>
       )}
@@ -267,7 +285,7 @@ export function Setting({
         hold={take ? 'Hold to take it back' : 'Hold to protect'}
         phone={phone}
         done={done}
-        off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday) || !dollar}
+        off={people.length < 3 || (heirOf ? !offer.everydayHere : !offer.everyday && !offer.notYet) || !dollar}
       />
     </div>
   );

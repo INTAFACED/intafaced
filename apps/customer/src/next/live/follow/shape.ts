@@ -3,7 +3,7 @@ import type { FollowAnswer as Wire, Look } from '@intafaced/follow-contract';
 import type { FollowAnswer, FollowLook, FollowRow, FollowSoFar, FollowTerms } from '../../plug/follow';
 
 export type Listed = Omit<Look, 'answer'> & {
-  readonly short: (Pick<Wire, 'verdict' | 'money' | 'between'> & { readonly few: boolean }) | null;
+  readonly short: (Pick<Wire, 'verdict' | 'money' | 'between'> & Partial<Pick<Wire, 'cannot'>> & { readonly few: boolean }) | null;
 };
 
 const at = (instant: string): number => Date.parse(instant);
@@ -32,6 +32,7 @@ export function answerOf(a: Wire, { mostLoss }: Pick<Look['terms'], 'mostLoss'>)
     until: at(a.until),
     verdict: a.verdict,
     cannot: a.cannot,
+    elsewhere: (a.elsewhere ?? []).map((one) => ({ address: one.address, lastTradeAt: at(one.lastTradeAt) })),
     unsure: a.unsure,
     says: a.says,
     money: a.money,
@@ -100,5 +101,5 @@ export const rowOf = (l: Listed): FollowRow => ({
   askedAt: at(l.askedAt),
   state: l.state,
   percent: l.progress?.percent ?? 0,
-  short: l.short && { verdict: l.short.verdict, between: l.short.between, few: l.short.few },
+  short: l.short && { verdict: l.short.verdict, between: l.short.between, cannot: l.short.cannot ?? null, few: l.short.few },
 });

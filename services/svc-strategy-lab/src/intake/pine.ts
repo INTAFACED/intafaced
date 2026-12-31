@@ -15,6 +15,7 @@ import {
   type Settings,
 } from '@intafaced/strategy-lab-contract';
 import { childrenOf, kindOf, lengthPlace, tooLarge, Wrong, type Kind as Gives } from '../format/check.js';
+import { whyNoStart } from '../format/start-money.js';
 import { TooBig, need, over, times, whole } from '../fx.js';
 import { calculate } from '../signal/rules.js';
 
@@ -29,6 +30,8 @@ export interface FromPine {
   readonly name: string | null;
   readonly problems: Problem[];
   readonly notes: Problem[];
+  /** `initial_capital`, where it is a plain number of dollars. */
+  readonly startMoney?: string;
 }
 
 class Refused extends Error {
@@ -429,6 +432,7 @@ class Translator {
   /** The ids that open each side, and where the first one stands. */
   private readonly ids = { long: new Map<string, number>(), short: new Map<string, number>() };
   private size: Settings['size'];
+  private startMoney: string | undefined;
   private readonly percents = new Map<'stop' | 'target', string>();
   private readonly exits: {
     readonly line: number;
@@ -517,7 +521,14 @@ class Translator {
     if (first !== undefined)
       notes.push({ line: first, text: this.lineText(first), why: `left out, because no order depends on it: ${linesInWords(out)}` });
     const once = notes.filter((n, i) => notes.findIndex((m) => m.line === n.line && m.why === n.why) === i);
-    return { rules, settings, name, problems, notes: once.sort(inOrder) };
+    return {
+      rules,
+      settings,
+      name,
+      problems,
+      notes: once.sort(inOrder),
+      ...(this.startMoney === undefined ? {} : { startMoney: this.startMoney }),
+    };
   }
 
   /** Every line and input it is made of, also through other lines. */
@@ -924,11 +935,18 @@ class Translator {
       const amount = numberOf(value).replace(/\.0+$/, '');
       this.size = kind === 'strategy.cash' ? { usd: amount } : { percentOfMoney: amount };
     }
-    const ours = OURS.filter((n) => of.has(n));
+    const [capital, rest] = of.get('initial_capital') ?? [];
+    // In euros, or worked out from something else, it is no amount the lab could begin with. Then it is named below as left out.
+    if (capital?.kind === 'number' && rest === undefined && /^(?:currency\.(?:USD|USDT|NONE))?$/.test(text('currency') ?? '')) {
+      this.startMoney = numberOf(capital);
+      const no = whyNoStart(this.startMoney);
+      if (no !== null) throw new Refused(line, `initial_capital=${capital.text}: ${no}`);
+    }
+    const ours = OURS.filter((n) => of.has(n) && !(this.startMoney !== undefined && (n === 'initial_capital' || n === 'currency')));
     if (ours.length > 0)
       this.note(
         line,
-        `${ours.join(', ')}: left out. The lab asks for the money and every cost itself, and has its own way of filling orders`,
+        `${ours.join(', ')}: left out. What the test begins with and every cost stand beside it, and the lab has its own way of filling orders`,
       );
   }
 

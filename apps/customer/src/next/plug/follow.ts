@@ -31,6 +31,7 @@ export type FollowCannot =
   | 'no_prices'
   | 'no_funding'
   | 'too_few_followed'
+  | 'not_here'
   | 'too_many_markets'
   | 'source_wrong';
 /** Why nobody is told for sure that it would have been a gain. */
@@ -65,6 +66,8 @@ export interface FollowAnswer {
    */
   readonly verdict: 'more' | 'less' | 'unclear' | 'cannot';
   readonly cannot: FollowCannot | null;
+  /** Accounts of the same person from which they do trade, where this address is quiet. */
+  readonly elsewhere: readonly { readonly address: string; readonly lastTradeAt: Time }[];
   /** Never beside `more`. */
   readonly unsure: readonly FollowUnsure[];
   /** The whole answer in the service's own sentences. */
@@ -153,7 +156,12 @@ export interface FollowRow {
   readonly askedAt: Time;
   readonly state: 'reading' | 'ready' | 'failed';
   readonly percent: number;
-  readonly short: { readonly verdict: FollowAnswer['verdict']; readonly between: FollowRange | null; readonly few: boolean } | null;
+  readonly short: {
+    readonly verdict: FollowAnswer['verdict'];
+    readonly between: FollowRange | null;
+    readonly cannot: FollowCannot | null;
+    readonly few: boolean;
+  } | null;
 }
 /** A refusal in words for a person. `door`: signing in comes first. */
 export interface FollowNo {

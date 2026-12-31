@@ -61,7 +61,8 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
     // An heir takes it with the wallet that is open here, and that one owns it from then on.
     const inherits = order.do === 'take' && order.as === 'heir',
       owner = inherits ? wallet : key,
-      day = order.everyday === null && inherits ? null : readAddress(order.everyday ?? '');
+      // Whoever takes an account can name that wallet later, once it can send.
+      day = order.everyday === null && order.do === 'take' ? null : readAddress(order.everyday ?? '');
     if (day && 'refused' in day) return day;
     if (order.everyday !== null && same(order.everyday, owner))
       return no('protected.same_key', 'The everyday wallet and the main key can’t be the same.');

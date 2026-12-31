@@ -206,6 +206,14 @@ describe('the list of what happened', () => {
     expect(now.sums.net).toBe(sum(now.lines.map((one) => one.effect!)));
   });
 
+  // Catches: confusing a recorded charge without a conversion price with a missing receipt.
+  it('keeps the price warning for an unpriced network charge', () => {
+    const costs = [cost(hash('9'), '0.0002', 1)];
+    const all = rowsOf(movedOf({ ...none, costs }), () => null);
+    expect(uncounted(all)).toContain('What ETH was worth');
+    expect(ask({}, all).sums.missingFees).toBeUndefined();
+  });
+
   // Catches: a missing wallet fee reported as zero or a partial sum printed as the total.
   it('keeps the deposit amount when its network cost is missing and counts the confirmed fee once', () => {
     const deposit = (amount: string | null) => rowsOf(movedOf({ ...month, costs: [cost(hash('b'), '0', 18, { amount })] }), price);
@@ -219,6 +227,25 @@ describe('the list of what happened', () => {
     expect(confirmed.sums.fees).toBe('-2.41035');
     const alone = rowsOf(movedOf({ ...none, costs: [cost(hash('9'), '0', 1, { amount: null, failed: true })] }), price);
     expect(alone).toMatchObject([{ words: 'Network fee', fee: null, effect: null }]);
+  });
+
+  // Catches: a missing wallet charge swallowing an independent payment or counting the unknown as zero.
+  it('keeps the signs and separates known columns from incomplete totals', () => {
+    const costs = [cost(hash('d'), '0', 2, { amount: null }), cost(hash('b'), '0.0001', 18)];
+    const all = rowsOf(movedOf({ ...month, costs }), price);
+    const result = ask({}, all);
+    expect(result.sums).toMatchObject({ missingFees: 1, out: '-30', funding: '-0.37', closed: '20', fees: '-2.34' });
+    const file = activityFile(result);
+    expect(file).toContain(',USDC,-30,not known,not known,');
+    expect(file).toContain(',USDC,700,0.3,-0.3,');
+    expect(file).toContain(',Known amounts only,,,,,2.34,');
+    expect(file).toContain(',Total,,,,,not known,not known,');
+    expect(activityFile(ask({ what: 'trades' }, all))).not.toContain('not known');
+    const days = daysOf(all, [trade], ago(21), NOW);
+    expect(days.filter((day) => day.missingFees)).toHaveLength(1);
+    expect(days.find((day) => day.closed === '20')).toMatchObject({ closed: '20', won: 1 });
+    expect(days.find((day) => day.fees === '-0.3')).toMatchObject({ booked: '-0.3' });
+    expect(daysOf(all, [trade], ago(21), NOW, 'week').filter((day) => day.missingFees)).toHaveLength(1);
   });
 
   // Catches: matching the typed digits alone or skipping a true match written with a sign, zeros or different punctuation.

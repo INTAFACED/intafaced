@@ -5,26 +5,23 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { pad, type Address, type Hex } from 'viem';
-import { MemorySendStore, OPEN_MS, PostgresSendStore, type HandedIn, type Press, type SendStore } from './sends.js';
+import { MemorySendStore, OPEN_MS, PostgresSendStore, type Press, type SendStore, type Signed } from './sends.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
 if (!(await postgresAvailable(URL))) throw new Error('postgres unavailable');
 const db = createDb({ url: URL, schema: 'protocol', max: 4 }, {});
 const [ALICE, BOB]: [Address, Address] = [`0x${'Aa'.repeat(20)}`, `0x${'Bb'.repeat(20)}`];
-const START = new Date('1999-11-01T00:00:00.000Z').getTime();
 const [X, Y] = [pad('0x77'), pad('0x78')] as [Hex, Hex];
 const CHAIN = 84532;
-const at = (ms = 0) => new Date(START + ms);
 const press = (over: Partial<Press> = {}): Press => ({ id: randomUUID(), wallet: ALICE, chainId: CHAIN, nonce: 1, call: X, ...over });
-const signed = (n: number, over: Partial<HandedIn> = {}): HandedIn => ({
+const signed = (n: number, over: Partial<Signed> = {}): Signed => ({
   hash: pad(`0x${n.toString(16)}`),
   nonce: 1,
   call: X,
   to: '0x3333333333333333333333333333333333333333',
   maxFeePerGas: 2n ** 200n + 1n,
   maxPriorityFeePerGas: 0n,
-  at: at(n),
   ...over,
 });
 
@@ -39,11 +36,19 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     await cleanup();
     await db.close();
   });
-  const both = (name: string, work: (store: SendStore) => Promise<void>) =>
-    it.each([
-      ['Postgres', () => new PostgresSendStore(db.sql)],
-      ['memory', () => new MemorySendStore()],
-    ] as const)(`${name} (%s)`, (_, make) => work(make()));
+  /** `later`: so much time goes by. In the database that is the same as everything there being so much older. */
+  type Later = (ms: number) => Promise<void>;
+  const both = (name: string, work: (store: SendStore, later: Later) => Promise<void>) => {
+    it(`${name} (Postgres)`, () =>
+      work(new PostgresSendStore(db.sql), async (ms) => {
+        const by = db.sql`${ms} * interval '1 millisecond'`;
+        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}`;
+      }));
+    it(`${name} (memory)`, () => {
+      let more = 0;
+      return work(new MemorySendStore(() => Date.now() + more), async (ms) => void (more += ms));
+    });
+  };
   const hashes = async (store: SendStore, over: Partial<Press> = {}, from = 0) =>
     (await store.handedIn(press(over), from)).map(({ hash }) => hash);
 
@@ -51,14 +56,14 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
   both('goes in only while it is open', async (store) => {
     const [mine, unknown] = [press(), press()];
     expect(await store.handIn(mine, mine.id, signed(1)), 'nobody pressed').toBe('closed');
-    await store.open(mine, at());
+    await store.open(mine);
     expect(await store.handIn(mine, unknown.id, signed(1))).toBe('closed');
     expect(await store.close(mine)).toEqual({ isOut: false });
     expect(await store.handIn(mine, mine.id, signed(1))).toBe('closed');
     expect(await hashes(store)).toEqual([]);
 
     const again = press();
-    await store.open(again, at());
+    await store.open(again);
     expect(await store.handIn(again, again.id, signed(1))).toBe('handed in');
     expect(await store.close(again)).toEqual({ isOut: true });
     expect(await store.close(press()), 'the same payment, pressed elsewhere').toEqual({ isOut: true });
@@ -67,10 +72,47 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     expect(await hashes(store)).toEqual([signed(1).hash]);
   });
 
+  // Catches: a request that comes twice or late and opens what somebody was already told is closed.
+  both('what is closed stays closed, whoever asks for it again and whenever', async (store, later) => {
+    const [closed, never, turned, pushed] = [press(), press(), press({ nonce: 2 }), press({ nonce: 3 })];
+    expect(await store.open(closed)).toBe('open');
+    expect(await store.open(closed), 'the same request once more').toBe('open');
+    expect(await store.close(press()), 'the same payment, closed from another device').toEqual({ isOut: false });
+    expect(await store.close(never), 'it was never seen here').toEqual({ isOut: false });
+    await store.open(turned);
+    await store.handIn(turned, turned.id, signed(2, { nonce: 2 }));
+    await store.neverWent(turned, signed(2).hash);
+    await store.open(pushed);
+    await store.open(press({ nonce: 3, call: Y }));
+    await later(3 * 86_400_000);
+    await store.open(press({ nonce: 9 }));
+    for (const one of [closed, never, turned, pushed]) {
+      expect(await store.open(one)).toBe('closed');
+      expect(await store.handIn(one, one.id, signed(1, { nonce: one.nonce }))).toBe('closed');
+    }
+    expect(await hashes(store)).toEqual([]);
+    // Of another wallet the same id is another press.
+    expect(await store.open({ ...closed, wallet: BOB })).toBe('open');
+  });
+
+  // Catches: a page that couldn't read what somebody pressed, and ends what another tab has open.
+  both('who can’t say what it does closes only its own, and hears of everything that can still go in', async (store, later) => {
+    const [mine, other] = [press({ call: Y }), press()];
+    await store.open(other);
+    expect(await store.close({ ...mine, call: null })).toEqual({ isOut: true });
+    expect(await store.open(mine)).toBe('closed');
+    await later(OPEN_MS);
+    expect(await store.close({ ...press(), call: null }), 'too old to go in').toEqual({ isOut: false });
+    const again = press();
+    await store.open(again);
+    expect(await store.close({ ...press(), call: null })).toEqual({ isOut: true });
+    expect(await store.handIn(again, again.id, signed(1))).toBe('handed in');
+  });
+
   // Catches: another transaction than the one that was pressed, or one of another wallet or network.
   both('takes nothing but what was pressed', async (store) => {
     const mine = press();
-    await store.open(mine, at());
+    await store.open(mine);
     for (const other of [signed(1, { nonce: 2 }), signed(1, { call: Y })]) expect(await store.handIn(mine, mine.id, other)).toBe('closed');
     expect(await store.handIn({ wallet: BOB, chainId: CHAIN }, mine.id, signed(1))).toBe('closed');
     expect(await store.handIn({ wallet: ALICE, chainId: 11155111 }, mine.id, signed(1))).toBe('closed');
@@ -84,24 +126,30 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
   // Catches: two devices with one number, each of which could still send.
   both('of each number the last press is the only open one', async (store) => {
     const [first, second, next] = [press(), press({ call: Y }), press({ nonce: 2 })];
-    await store.open(first, at());
-    await store.open(next, at());
-    await store.open(second, at());
+    await store.open(first);
+    await store.open(next);
+    await store.open(second);
     expect(await store.handIn(first, first.id, signed(1))).toBe('closed');
     expect(await store.handIn(second, second.id, signed(1, { call: Y }))).toBe('handed in');
     expect(await store.handIn(next, next.id, signed(2, { nonce: 2 }))).toBe('handed in');
     // What was handed in is never closed by a later press, and opening it again changes nothing.
-    await store.open(press(), at());
-    await store.open(second, at());
+    await store.open(press());
+    await store.open(second);
     expect(await hashes(store)).toEqual([signed(2).hash, signed(1).hash]);
   });
 
-  both('a press that is too old doesn’t go in', async (store) => {
+  both('a press that is too old doesn’t go in', async (store, later) => {
     const [late, just] = [press(), press({ nonce: 2 })];
-    await store.open(late, at());
-    await store.open(just, at(1));
-    expect(await store.handIn(late, late.id, signed(1, { at: at(OPEN_MS) }))).toBe('closed');
-    expect(await store.handIn(just, just.id, signed(2, { nonce: 2, at: at(OPEN_MS) }))).toBe('handed in');
+    await store.open(late);
+    await later(60_000);
+    await store.open(just);
+    await later(OPEN_MS - 60_000);
+    expect(await store.handIn(late, late.id, signed(1))).toBe('closed');
+    expect(await store.handIn(just, just.id, signed(2, { nonce: 2 }))).toBe('handed in');
+    await later(5_000);
+    const [{ agoMs } = { agoMs: -1 }] = await store.handedIn(just, 0);
+    expect(agoMs).toBeGreaterThanOrEqual(5_000);
+    expect(agoMs).toBeLessThan(65_000);
   });
 
   // Catches: "it isn't out" from the first of two tries of the same one, while the second one got there.
@@ -109,7 +157,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     for (const tries of [1, 2]) {
       const mine = press({ nonce: tries });
       const one = signed(tries, { nonce: tries });
-      await store.open(mine, at());
+      await store.open(mine);
       for (let n = 0; n < tries; n += 1) expect(await store.handIn(mine, n ? randomUUID() : mine.id, one)).toBe('handed in');
       await store.neverWent(mine, one.hash);
       expect(await store.close(mine)).toEqual({ isOut: tries === 2 });
@@ -118,15 +166,18 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
   });
 
   // Catches: a list that ends early, so that an older one of the same number isn't in it, and amounts that lose their last figures.
-  both('tells everything from a number on, newest first and exact', async (store) => {
+  both('tells everything from a number on, newest first and exact', async (store, later) => {
     for (let n = 1; n <= 60; n += 1) {
       const mine = press({ nonce: n % 30 });
-      await store.open(mine, at(n));
+      await store.open(mine);
       await store.handIn(mine, mine.id, signed(n, { nonce: n % 30 }));
+      await later(1_000);
     }
-    await store.open(press({ nonce: 40 }), at());
+    await store.open(press({ nonce: 40 }));
     expect(await hashes(store)).toEqual(Array.from({ length: 60 }, (_, n) => signed(60 - n).hash));
-    expect(await store.handedIn(press(), 29)).toEqual([signed(59, { nonce: 29 }), signed(29, { nonce: 29 })]);
+    expect(await store.handedIn(press(), 29)).toEqual(
+      [signed(59, { nonce: 29 }), signed(29, { nonce: 29 })].map((one) => ({ ...one, agoMs: expect.any(Number) })),
+    );
   });
 
   // Catches: both at the same moment, each without seeing the other.
@@ -135,7 +186,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     const wins = new Set<string>();
     for (let n = 1; n <= 40; n += 1) {
       const mine = press({ nonce: n });
-      await store.open(mine, at());
+      await store.open(mine);
       const one = signed(n, { nonce: n });
       const [is, said] =
         n % 2
@@ -152,7 +203,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     const store = new PostgresSendStore(db.sql);
     for (let nonce = 1; nonce <= 10; nonce += 1) {
       const all = Array.from({ length: 4 }, () => press({ nonce }));
-      await Promise.all(all.map((one) => store.open(one, at())));
+      await Promise.all(all.map((one) => store.open(one)));
       const went = [];
       for (const [n, one] of all.entries()) went.push(await store.handIn(one, one.id, signed(nonce * 10 + n, { nonce })));
       expect(went.filter((is) => is === 'handed in')).toHaveLength(1);

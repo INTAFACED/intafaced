@@ -1173,6 +1173,15 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       const says = await node?.('eth_call', [{ to: target, data: callData }, 'latest']).catch(() => null);
       return typeof says === 'string' && /^0x[0-9a-f]{64}$/i.test(says) ? says.toLowerCase() : null;
     };
+  /**
+   * The same, asked of the one that answers for this wallet. For the wallet we made that may be nobody until it has gone to that network, as on a phone
+   * that never sent anything there. So where nobody says, the wallet goes there once and is asked itself.
+   */
+  const asksAt = (wallet: string, chainId: number): ReturnType<typeof asks> => {
+    const first = asks(deps.node(wallet, chainId));
+    let there: ReturnType<FromWalletDeps['reach']> | null = null;
+    return async (call) => (await first(call)) ?? asks(await (there ??= deps.reach(wallet, chainId).catch(() => null)))(call);
+  };
   /** Asked of the network once for each wallet: which order account is its own never changes. */
   const accounts = new Map<string, string>();
   /**
@@ -1180,7 +1189,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * out of there is so too, where that is more than the orders on the page need. A new order puts its own on top of it.
    */
   async function ownAccount({ wallet, desk, view }: Ready, sells?: DeskView['tokens'][number]): Promise<Refused | null> {
-    const ask = asks(deps.node(wallet, desk.chainId) ?? (await deps.reach(wallet, desk.chainId).catch(() => null))),
+    const ask = asksAt(wallet, desk.chainId),
       says = accounts.get(wallet) ?? (await ask(accountCall(lowerHex(wallet))));
     if (says === null) return NO_ACCOUNT;
     accounts.set(wallet, says);
@@ -1923,7 +1932,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
    * it otherwise if that were a stop that still protects something.
    */
   async function noneTrades({ wallet, desk, view }: Ready, ids: ReadonlySet<string>): Promise<Refused | null> {
-    const ask = asks(deps.node(wallet, desk.chainId) ?? (await deps.reach(wallet, desk.chainId).catch(() => null))),
+    const ask = asksAt(wallet, desk.chainId),
       account = lowerHex(view.account),
       trades = view.plans
         // Its number holds its end as well. What is past that is over, whoever says so.

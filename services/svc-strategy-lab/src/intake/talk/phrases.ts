@@ -7,18 +7,25 @@ import { asWritten } from './plain-text.js';
 
 /** What stops the reading. The words are the person's, as the reader sees them. */
 export class Unclear extends Error {
+  /** The words are all that follows, and not only what is meant. */
+  readonly goesOn: boolean;
+  /** What a reading that goes on all the same makes of it, said to the person. Without one, no such reading may be offered. */
+  readonly guess: string | null;
   constructor(
     readonly words: string,
     why: string,
-    /** The words are all that follows, and not only what is meant. */
-    readonly goesOn = false,
+    { goesOn = false, guess = null }: { readonly goesOn?: boolean; readonly guess?: string | null } = {},
   ) {
     super(why);
+    this.goesOn = goesOn;
+    this.guess = guess;
   }
 }
 
 /** The words are known, and what they say cannot be meant so. Then nobody else's reading of them counts either. */
 export class Doubt extends Unclear {}
+/** A doubt that the words alone show, wherever the reading stops. It says best what is missing, so a person sees this reason. */
+export class Asked extends Doubt {}
 
 /** For whom a condition is worked out: "crosses the 50 EMA" is upwards for whoever buys, and downwards for whoever then sells. */
 export interface Asking {
@@ -158,7 +165,7 @@ function usualIn(s: string): Usual {
     const all = [
       ...s.matchAll(
         new RegExp(
-          `${what}(?: bands?| line| oscillator)?(?: (?:lower|upper|middle|basis|mid)(?: band)?)?${gap}${Array.from({ length: how }, () => N).join(' ?[,/] ?')}`,
+          `${what}(?: bands?| line| oscillator)?(?: (?:lower|upper|middle|basis|mid)(?: band)?)?${gap}${Array.from({ length: how }, () => N).join(' ?[,/] ?')}(?![\\d.]| ?%)`,
           'g',
         ),
       ),
@@ -171,7 +178,10 @@ function usualIn(s: string): Usual {
   };
   const [n = '20', wide = '2'] = found('bollinger', 2) ?? [];
   const [fast = '12', slow = '26', signal = '9'] = found('macd', 3) ?? [];
-  const three = found('stochastic', 3) ?? found('stochastic', 2) ?? found('stochastic', 1) ?? [];
+  // "Exit at stochastic 80" is where it stands, and "the stochastic 14 is below 20" how long it looks back.
+  const isLength =
+    /stochastic(?: oscillator| indicator)? ?(?:\( ?\d+ ?\)|\d+ (?:is|was|goes|crosses|closes|drops|falls|rises|gets|below|above|under|over|[<>]|%? ?[kd]\b|line))/;
+  const three = found('stochastic', 3) ?? found('stochastic', 2) ?? (isLength.test(s) ? found('stochastic', 1) : null) ?? [];
   return {
     bollinger: [n, wide],
     macd: [fast, slow, signal],
@@ -270,7 +280,7 @@ export class Phrases {
     return got;
   }
   fail(why: string): never {
-    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, true);
+    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, { goesOn: true });
   }
   note(why: string): void {
     if (!this.notes.includes(why)) this.notes.push(why);

@@ -35,6 +35,7 @@ import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
 import { useGuest } from './TakeOver';
+import './history.css';
 
 const NO_RESULTS: Live<Results> = still({ is: 'unknown', why: '' });
 

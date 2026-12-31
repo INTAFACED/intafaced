@@ -42,6 +42,7 @@ export const exchangeOf = ({ venue }: SignalWorld) => ({
   transfer: venue.transfer.bind(venue),
   agents: venue.agents.bind(venue),
   liquidations: venue.liquidations.bind(venue),
+  fills: venue.fills.bind(venue),
 });
 export type Exchange = ReturnType<typeof exchangeOf>;
 
@@ -155,7 +156,7 @@ export class RunsJudge {
   async places(): Promise<readonly string[]> {
     return (await this.of.exchange.subAccounts(this.of.world.main)).value.map((one) => one.subAccount.toLowerCase());
   }
-  private at(subAccount: string | null) {
+  at(subAccount: string | null) {
     return { ...this.of.world.main, subAccount };
   }
   async open(subAccount: string | null): Promise<readonly UserVenuePosition[]> {
@@ -296,10 +297,11 @@ export class RunsJudge {
     const day = dayOf(this.now);
     if (this.reachedOn === day) return;
     const [seen] = await this.of.sql<{ at: Date | null }[]>`
-      SELECT max(reached_at) AS at FROM (
+      SELECT min(reached_at) AS at FROM (
         SELECT reached_at FROM trade.quant_run_people WHERE user_id = ${userId}
         UNION ALL SELECT reached_at FROM trade.user_venue_daily_loss_limits WHERE user_id = ${userId}
-        UNION ALL SELECT stopped_at FROM trade.quant_live_runs WHERE user_id = ${userId} AND end_reason = 'person_daily_loss') all_of_them`;
+        UNION ALL SELECT stopped_at FROM trade.quant_live_runs WHERE user_id = ${userId} AND end_reason = 'person_daily_loss') all_of_them
+      WHERE reached_at >= ${new Date(dayOf(this.now))}`;
     if (seen?.at) await this.reached(seen.at.getTime());
   }
   private async reached(at: number): Promise<void> {

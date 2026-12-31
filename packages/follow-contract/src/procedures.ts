@@ -64,7 +64,10 @@ export const LOOKS_LIST = defineProcedure({
       lookSchema.omit({ answer: true }).extend({
         says: z.string().nullable(),
         /** `few`: it rests on so few finished trades that it may be luck, and a gain is no news then. */
-        short: answerSchema.pick({ verdict: true, money: true, between: true }).extend({ few: z.boolean() }).nullable(),
+        short: answerSchema
+          .pick({ verdict: true, money: true, between: true })
+          .extend({ cannot: answerSchema.shape.cannot.optional(), few: z.boolean() })
+          .nullable(),
       }),
     ),
   }),

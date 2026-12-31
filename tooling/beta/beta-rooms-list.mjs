@@ -369,9 +369,9 @@ export const PARTS = Object.freeze([
     name: 'ideas-alone',
     is: 'A tested idea that trades by itself',
     service: 'svc-trade',
-    // Read by tooling/scripts/local-stack-services/trade.mjs. It trades on the practice exchange, with practice money.
+    // Read by tooling/scripts/local-stack-services/trade.mjs. It trades on the practice exchange, with practice money. On the beta since its
+    // repairs were checked (project-state decision PR #5925).
     switch: 'LOCAL_STACK_STRATEGY_RUNS',
-    waitsOnBeta: 'it trades by itself, and has to pass on a test machine first',
   },
 ]);
 

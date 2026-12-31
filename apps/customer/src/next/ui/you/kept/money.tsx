@@ -13,7 +13,7 @@ import { helpedNow } from './helping.tsx';
 import { Order } from './order.tsx';
 import { FindKey, MainKey, TakeOver } from './main-key.tsx';
 import { Unwarned } from './unwarned.tsx';
-import { CantSend, Friends, NotCovered, Square } from './protect.tsx';
+import { CantSend, Friends, NotCovered, NotYet, Square } from './protect.tsx';
 import { at, claimAgainst, Letters, sum } from './rescue.tsx';
 import { calledOf, deedWords, named, short } from './said.ts';
 import { SendIn } from './send-in.tsx';
@@ -286,7 +286,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         <p className="y-wrong">
           Your main key has {atLeast(fuel.has)} {fuel.asset} for the network’s fee. That is too little to stop something in a hurry.{' '}
           {offer.onlySigns
-            ? 'Your wallet can’t fill that up yet. Another wallet that you connect can.'
+            ? `Your wallet can’t fill that up yet. Send some ${fuel.asset} to ${account.owner} from another one.`
             : 'The next thing it signs fills that up, while your everyday wallet is open here.'}
         </p>
       ) : null}
@@ -357,7 +357,7 @@ function Change({
     return (
       <>
         <SendIn account={account} offer={offer} phone={phone} />
-        {closedWords(account) === null ? (
+        {closedWords(account) === null && !offer.notYet ? (
           <>
             <p className="y-lead">Or send it here from any wallet, on {account.network} only.</p>
             {phone ? null : <Square of={account.address} label="The address as a code" />}
@@ -404,13 +404,17 @@ function Change({
             />
           </>
         ) : offer.everyday && offer.everyday.toLowerCase() !== account.everyday?.toLowerCase() ? (
-          <Order
-            order={{ do: 'everyday', ...of, wallet: offer.everyday }}
-            look={`Use ${short(offer.everyday)}`}
-            hold="Hold to use this one"
-            phone={phone}
-            quiet
-          />
+          offer.notYet ? (
+            <NotYet why={offer.notYet} />
+          ) : (
+            <Order
+              order={{ do: 'everyday', ...of, wallet: offer.everyday }}
+              look={`Use ${short(offer.everyday)}`}
+              hold="Hold to use this one"
+              phone={phone}
+              quiet
+            />
+          )
         ) : null}
       </>
     );
