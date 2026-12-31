@@ -34,7 +34,7 @@ if [ "$MACHINE" = 1 ]; then
   wait
   (time node node_modules/vitest/vitest.mjs run $T src/next/live/from-wallet/from-wallet.test.ts) > $O/plain.txt 2>&1
 else for k in 1 2 3; do
-  S=$(( ${BASE:-8000000} + MACHINE * 10000 + k * 3000 ))
+  S=$(( ${BASE:-9000000} + MACHINE * 10000 + k * 3000 ))
   (SEED=$S STORIES=2730 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 1200 $V > $O/$k.txt 2>&1) &
 done; wait; fi
 
