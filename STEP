@@ -1,8 +1,10 @@
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+await page.context().grantPermissions(['notifications'], { origin: new URL(page.url()).origin });
+await t.go('/money'); 
+await page.getByRole('button',{name:'Your account'}).click();
+await page.waitForTimeout(1000);
 await page.getByRole('button',{name:/What we tell you in the app/}).click();
 await page.waitForTimeout(1500);
-await t.snap('tell');
-const a = await page.locator('body').innerText();
-await t.ask('messages on my phone');
-await page.waitForTimeout(1500);
-await t.snap('ask-phone');
-return { a: a.split('\n').filter(l=>/phone|notif|message|alert|scan/i.test(l)).slice(0,20), b: (await page.locator('body').innerText()).split('\n').filter(l=>/phone|notif|message/i.test(l)).slice(0,20), p: (await kit.pressable(page)).slice(0,600) };
+const s = await page.locator('body').innerText();
+await t.snap('tell2');
+return { l: s.split('\n').filter(l=>/device|phone|alert|allow/i.test(l)).slice(0,20), p: (await kit.pressable(page)).slice(0,2500), phone: await kit.phone() };
