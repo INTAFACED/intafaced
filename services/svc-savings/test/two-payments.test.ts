@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/savings-contract';
+import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
+import { USD } from './support/chain.js';
 import { beginOf, Line } from './support/line.js';
 import { until, usd, World, type Human } from './support/world.js';
 
@@ -59,6 +61,19 @@ it('the first one has its money and hasn’t paid yet: the second one brings its
   expect([await w.pay(fay, '300'), await w.pay(fay, '200')]).toEqual([true, true]);
   expect(await w.fill(fay, '100')).toMatchObject({ state: 'there' });
   expect(await w.has(fay)).toBe(usd(100));
+});
+// Catches: "it is there" about money that somebody else was promised before, once less lies in the wallet than was promised.
+it('they moved away what was promised to a shop: savings bring that as well, and both can be paid', async () => {
+  const jon = await w.saver(1_000, '0');
+  expect(await w.fill(jon, '400')).toMatchObject({ state: 'there' });
+  const promised = await w.promise(jon, '400');
+  const transfer = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
+  await w.chain.as(jon.wallet, USD, encodeFunctionData({ abi: transfer, args: [`0x${'7e'.repeat(20)}`, usd(300)] }));
+  expect(await w.fill(jon, '200')).toMatchObject({ state: 'there' });
+  expect(await w.pay(jon, '200')).toBe(true);
+  if (promised === null) throw new Error('the first one was refused');
+  await w.collect(jon, '400', promised);
+  await w.settled(jon, (inside) => inside > usd(99));
 });
 // Catches: something else they paid in between, taken for the payment that the money in the wallet is still waiting for.
 it('something else that they paid doesn’t pay for the first of two', async () => {

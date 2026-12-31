@@ -113,7 +113,7 @@ export function canLeave(app: App, picture: Picture): bigint {
 export interface Purse {
   /** Everything that lies in the wallet, promised or not. */
   readonly has: bigint;
-  /** Without what is promised to anybody. */
+  /** Without what is promised to anybody. Below zero: more was promised than lies there, because a block was taken back or they moved it themselves. */
   readonly free: bigint;
   /** By which second of the network. */
   readonly at: bigint;
@@ -121,10 +121,10 @@ export interface Purse {
 /** Null: nobody can say right now. */
 export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
   try {
-    const { has, free, asOf } = await app.money.purse({ userId, wallet });
-    return has === null || free === null || asOf === null
+    const { has, promised, asOf } = await app.money.purse({ userId, wallet });
+    return has === null || promised === null || asOf === null
       ? null
-      : { has: toUnits(has), free: toUnits(free), at: BigInt(Date.parse(asOf) / 1_000) };
+      : { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');

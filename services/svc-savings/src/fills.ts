@@ -169,10 +169,10 @@ async function decide(app: App, person: PersonRow, { given, need }: { given: str
   // What those before them take from the wallet itself isn't there for this one.
   const theirs = before.reduce((all, one) => all + BigInt(one.need), 0n) - sharesOf(before);
   const has = purse.free - unpromised(picture) - theirs;
-  const lacks = (there: bigint): bigint => need - (there > 0n ? there : 0n);
   // Nor what somebody is about to pay with, as long as savings have enough for all. If not, whoever pays first has it, and the other is told no then.
-  const both = lacks(has - (await unpaid(app, picture, { purse, all: had })));
-  const share = both <= canLeave(app, picture) ? both : lacks(has);
+  const kept = await unpaid(app, picture, { purse, all: had });
+  const both = need - has + (kept < has ? kept : has > 0n ? has : 0n);
+  const share = both <= canLeave(app, picture) ? both : need - has;
   if (share <= 0n) return inTurn((tx) => put(tx, null));
   // Something that is coming out anyway brings more than those who wait for it need.
   const spare = (move: MoveRow): bigint => BigInt(move.units) - sharesOf(before.filter((one) => one.move_id === move.id));

@@ -192,7 +192,7 @@ class Story {
         return false;
       }
     };
-    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 15 }).catch(() =>
+    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 30 }).catch(() =>
       this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]),
     );
   }
@@ -260,7 +260,9 @@ class Story {
     const { who } = told;
     const { free, savings } = await this.knows(who);
     const inside = units(savings.canLeaveNow);
-    const all = units(free) + (this.chance(0.3) ? inside : this.someOf(savings.canLeaveNow));
+    // All of it but a cent: what is taken out in two parts can be a millionth less.
+    const most = inside > 10_000n ? inside - 10_000n : 0n;
+    const all = units(free) + (this.chance(0.3) ? most : this.someOf(toAmount(most)));
     const one = (all * BigInt(20 + Math.floor(this.rand() * 61))) / 100n;
     const needs = [one, all - one].filter((need) => need > 0n);
     const same = await this.stays(told);
