@@ -378,7 +378,7 @@ registerWalletOwners(app, {
 registerSigningDoor(app, {
   secret: env.INTERNAL_SERVICE_SECRET,
   ...(doorS2s ? { s2s: doorS2s } : {}),
-  staysHere: whilePaused({ pauses, keeperOn: (chainId) => keepers.get(chainId), keptBack: protectedAccountUses.keptBack }),
+  staysHere: whilePaused({ pauses, signIns: pauses, keeperOn: (chainId) => keepers.get(chainId), keptBack: protectedAccountUses.keptBack }),
 });
 
 await app.register(fastifyTRPCPlugin, {

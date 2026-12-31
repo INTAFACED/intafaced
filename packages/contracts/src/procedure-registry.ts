@@ -998,6 +998,7 @@ const part_protocol_wallet_procedures: readonly ProcedureRecord[] = [
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_READ,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_CREATE,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_BACKED_UP,
+  m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_TICKET,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_OUTCOME,
   m_protocol_wallet_procedures.PROTOCOL_EMBEDDED_WALLET_SPEND,
   m_protocol_wallet_procedures.PROTOCOL_TEST_GIFT_STATUS,
