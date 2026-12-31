@@ -1,5 +1,11 @@
 const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
-await page.setViewportSize({ width: 5120, height: 1440 });
-for (const [p, n] of [['/my/pay', 'pay'], ['/my/get-paid', 'get-paid'], ['/my/ai', 'ai'], ['/my', 'all'], ['/my/limits', 'limits']]) { await page.goto(base + p); await page.waitForTimeout(5000); await t.snap('x1-wide-' + n); }
+const css = `@media (min-height: 860px) { .glass .gr.fresh { box-sizing: border-box; padding-top: clamp(0px, 24vh - 130px, 150px); } }
+@media (min-width: 2000px) { .glass main.rm-all { grid-template-columns: repeat(3, minmax(0, 560px)); justify-content: center; } }
+@media (min-width: 2000px) and (min-height: 1100px) { .glass main.rm-all { align-content: center; } }`;
+const put = () => page.evaluate((css) => { const s = new CSSStyleSheet(); s.replaceSync(css); document.adoptedStyleSheets = [...document.adoptedStyleSheets, s]; }, css);
+const where = async (w) => print(w, JSON.stringify(await page.evaluate(() => { const r = (s) => { const b = document.querySelector(s)?.getBoundingClientRect(); return b && [Math.round(b.top), Math.round(b.bottom)]; }; return { gr: r('.gr'), field: r('.gr textarea, .gr input'), cols: [...document.querySelectorAll('.gr > *')].map((e) => [Math.round(e.getBoundingClientRect().top), Math.round(e.getBoundingClientRect().bottom), e.scrollHeight - e.clientHeight]) }; })));
 await page.setViewportSize({ width: 1710, height: 980 });
-for (const [p, n] of [['/my/pay', 'pay'], ['/my/get-paid', 'get-paid']]) { await page.goto(base + p); await page.waitForTimeout(4000); await t.snap('x1-mac-' + n); }
+await page.goto(base + '/my/get-paid'); await page.waitForTimeout(4000); await put(); await page.waitForTimeout(600); await where('empty'); await t.snap('x2-gp');
+await page.locator('.gr textarea, .gr input').first().fill('Trading group 50 a month'); await page.waitForTimeout(2500); await where('typed'); await t.snap('x2-gp-typed');
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.goto(base + '/my'); await page.waitForTimeout(4000); await put(); await page.waitForTimeout(600); await t.snap('x2-wide-all');
+await page.setViewportSize({ width: 1710, height: 980 });
