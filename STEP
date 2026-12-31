@@ -1,5 +1,4 @@
-await page.getByRole('button',{name:/^Bitcoin \+/}).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'Long',exact:true}).first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button',{name:'At a price'}).or(page.getByRole('tab',{name:'At a price'})).or(page.getByRole('radio',{name:'At a price'})).first().click(); await page.waitForTimeout(1000);
-print(await page.locator('input:visible').evaluateAll(els=>els.map(e=>[e.labels?.[0]?.innerText,e.value])));
-await t.snap('long-form');
+await page.getByRole('textbox',{name:/Worth/}).first().fill('50'); await page.getByRole('textbox',{name:/At or below/}).first().fill('48000'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
+const b = await page.locator('body').innerText(); print(b.slice(-1000));
+await t.snap('long-review');
