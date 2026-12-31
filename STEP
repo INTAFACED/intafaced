@@ -1,8 +1,4 @@
-await page.getByRole('button',{name:/^Open it( again)?$/}).last().click().catch(async()=>{await page.getByRole('button',{name:'Open it',exact:true}).click()});
-await page.waitForTimeout(5000); await t.snap('opened');
-const s=await page.evaluate(()=>document.body.innerText);
-await t.go('/money'); await page.waitForTimeout(3000);
-const r=await t.out(800); await page.waitForTimeout(45000);
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('thawed-money');
-const m=await page.evaluate(()=>document.body.innerText);
-return s.slice(0,500)+'\n===\n'+m.slice(m.indexOf('Everything'),m.indexOf('Everything')+300);
+await page.getByRole('button',{name:'Your account',exact:false}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Open it again'}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await page.waitForTimeout(6000); await t.snap('opened2');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,400);
