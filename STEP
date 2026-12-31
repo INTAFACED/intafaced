@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:'Open it again'}).first().click(); await t.draws(100); await page.waitForTimeout(3000); await t.snap('open-again');
-const s=await page.locator('body').innerText(); const all=JSON.parse(JSON.stringify((await page.getByRole('button').allInnerTexts()).map(x=>x.slice(0,50))));
-return JSON.stringify(all.filter(x=>/open|passkey|hold|password/i.test(x)))+'\n'+s.slice(-900);
+await page.getByRole('button',{name:'Open it again'}).first().click(); await t.draws(80);
+await page.getByRole('button',{name:'Confirm with my passkey'}).click(); await t.draws(100); await page.waitForTimeout(8000); await t.snap('confirm2');
+const all=(await page.getByRole('button').allInnerTexts()).map(x=>x.slice(0,40)).filter(x=>/open|passkey|hold/i.test(x));
+const s=await page.locator('body').innerText();
+return JSON.stringify(all)+'\n'+s.slice(-500);
