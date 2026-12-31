@@ -35,6 +35,7 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
+import { moment } from '../../base/moment';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -446,11 +447,13 @@ export function createPay(deps: PayDeps): Pay {
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
+  const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
   const now = live(whose, (get): Answer<PayNow> =>
-    map(overview(get), ({ standing: s, held }) => ({
+    map(overview(get), ({ standing: s, held, day }) => ({
       most: withSavings(get),
       ...asSaved(joins(get)),
       ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
+      ...(day?.limited && day.left !== null ? { today: { left: day.left, more: moreOf(day.frees[0]) } } : {}),
       chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
@@ -525,6 +528,8 @@ export function createPay(deps: PayDeps): Pay {
               : `You can pay with ${dollars(most)} now, your savings included.`,
         weight: 'stops',
       });
+    else if (n !== null && here?.today && compare(n, dec(here.today.left)!) > 0)
+      all.push({ field: 'amount', words: limitSays(here.today), weight: 'stops' });
     return all;
   }
 
@@ -1251,6 +1256,13 @@ const mustOf = (who: Payee | null): PayReviewed['must'] =>
       : who.was
         ? [{ id: 'renamed', words: `I mean @${who.handle}, who was called @${who.was}.` }]
         : [];
+/** "Your limit lets $300 go now, and $700 more from 14:05." */
+export const limitSays = ({ left, more }: NonNullable<PayNow['today']>, at = Date.now()): string => {
+  const next = more && `${dollars(more.amount)}${left === '0' ? '' : ' more'} from ${moment(more.from, at)}`;
+  return left === '0'
+    ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.` : ''}`
+    : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}` : ''}.`;
+};
 const dollars = (x: Dec): string => {
   const [whole = '0', part = ''] = str(roundDown(dec(x)!)).split('.');
   return `$${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${part.padEnd(2, '0')}`;

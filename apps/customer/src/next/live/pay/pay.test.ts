@@ -454,6 +454,26 @@ describe('paying somebody', () => {
     await vi.waitFor(() => expect(left(s)).toEqual([r.id]));
   });
 
+  // Catches: somebody who signs, and only then hears that it is more than may leave in a day.
+  it('says before anybody signs what the limit of a day still lets go, and when more of it fits', async () => {
+    const s = stand(),
+      from = new Date(Date.now() + 90 * 60_000).toISOString(),
+      day = { limited: true, left: '300', frees: [{ from, amount: '700' }] };
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day });
+    const words = (amount: string) => s.pay.look(draft({ amount })).map((x) => x.words);
+    expect(words('300')).toEqual([]);
+    expect(words('300.01')).toEqual([expect.stringMatching(/^Your limit lets \$300\.00 go now, and \$700\.00 more from .*\d\d:\d\d\.$/)]);
+    // What isn't in the wallet comes first.
+    expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
+    expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
+    for (const none of [{ limited: false, left: null, frees: [] }, null, undefined]) {
+      s.list.set({ ...emptyOverview, held: '0', free: '5000', day: none });
+      expect(words('5000')).toEqual([]);
+      expect(known(s.pay.now.read()).today).toBeUndefined();
+    }
+  });
+
   // Catches: a payment taken off twice, or not at all, because the wallet and what is signed away were read at two moments (#20440).
   it('has one figure for what can be paid with, and takes off what was confirmed a moment ago', async () => {
     const s = stand((c) => (c.path.endsWith('/sign') || c.path.startsWith('/v1/outcomes/') ? LOST : null)),
