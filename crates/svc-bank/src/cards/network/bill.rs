@@ -117,6 +117,9 @@ pub(crate) fn answer(
         .ok_or_else(unavailable)?;
     let user = &p.user_id;
     let field = |name| text(&ctx.input, name);
+    if ctx.call.path == "cards.sample" {
+        return sample(d, issuer, user, field("cardId"), field("action"));
+    }
     let id = field("id");
     let shop = field("shop");
     let category = field("category");
@@ -183,4 +186,55 @@ pub(crate) fn answer(
     }
     bill.ask(issuer, &card.id);
     Ok(Bill::read(d, id, user)?.view())
+}
+
+/// This is a non-spending sample. Activation changes only the simulated maker's
+/// delivery record. A sample can neither unlock the linked card nor start a payment.
+fn sample(
+    d: &Deps<'_>,
+    issuer: &Receiver,
+    user: &str,
+    id: &str,
+    action: &str,
+) -> Result<Json, Refusal> {
+    if !matches!(action, "read" | "order" | "send" | "receive" | "activate")
+        || crate::cards::step_up::enforced(d)
+    {
+        return Err(unavailable());
+    }
+    let card = own(d, user, id)?;
+    if !card.simulated || card.issuer != "card-sim" || card.asset_id != "USDC" || card.id != id {
+        return Err(unavailable());
+    }
+    crate::locks::with_lock(d.store(), "card-notice", &card.id, || {
+        let current = own(d, user, id)?;
+        if action != "read" && current.shown_status() != "active" {
+            return Err(unavailable());
+        }
+        let reply = issuer
+            .send(Json::obj([
+                ("is", Json::str("sample")),
+                ("card", Json::str(id)),
+                ("action", Json::str(action)),
+            ]))
+            .ok_or_else(unavailable)?;
+        if reply.get("card") != Some(&Json::str(id))
+            || reply.get("simulated") != Some(&Json::Bool(true))
+        {
+            return Err(unavailable());
+        }
+        let Some(Json::String(state)) = reply.get("state") else {
+            return Err(unavailable());
+        };
+        if !matches!(
+            state.as_str(),
+            "none" | "ordered" | "sent" | "delivered" | "activated"
+        ) {
+            return Err(unavailable());
+        }
+        Ok(Json::obj([
+            ("simulated", Json::Bool(true)),
+            ("state", Json::str(state)),
+        ]))
+    })
 }

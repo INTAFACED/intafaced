@@ -63,6 +63,22 @@ export const assistantJob = z.strictObject({
   state: z.enum(['open', 'ended', 'expired', 'locked']),
   proposals: z.array(assistantProposal).max(3),
   reviewedTest: assistantReview.shape.testId.optional(),
+  stopped: z
+    .strictObject({
+      at: z.iso.datetime(),
+      reason: z.enum([
+        'attempts_exhausted',
+        'daily_loss',
+        'total_loss',
+        'person_daily_loss',
+        'unprotected',
+        'strategy_failed',
+        'day_unread',
+        'service_away',
+        'end_time',
+      ]),
+    })
+    .optional(),
 });
 export type AssistantJob = z.infer<typeof assistantJob>;
 const decision = z.discriminatedUnion('action', [

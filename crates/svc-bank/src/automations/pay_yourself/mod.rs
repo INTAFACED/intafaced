@@ -611,6 +611,7 @@ impl RunDue {
 }
 
 pub fn run_weekly(d: &Deps<'_>) -> Result<(), Refusal> {
+    weekly::reconcile(d)?;
     run(d, 25, true).map(|_| ())
 }
 

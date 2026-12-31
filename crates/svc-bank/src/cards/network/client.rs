@@ -50,3 +50,23 @@ impl Receiver {
         json::parse(&response.body).ok()
     }
 }
+
+impl Receiver {
+    pub(crate) fn ready(&self) -> bool {
+        let Some(port) = self.1 else { return false };
+        UreqFetch::new()
+            .fetch(&HttpRequest {
+                method: "GET".into(),
+                url: format!("http://127.0.0.1:{port}/health"),
+                headers: vec![],
+                body: None,
+                timeout_ms: Some(800),
+                refuse_redirect: true,
+            })
+            .is_ok_and(|r| {
+                r.ok()
+                    && json::parse(&r.body).ok().and_then(|v| v.get("ok").cloned())
+                        == Some(Json::Bool(true))
+            })
+    }
+}

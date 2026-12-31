@@ -2037,6 +2037,7 @@ function cardIssuerSettings() {
   if (process.env.LOCAL_STACK_TEST_CARD_ISSUER !== 'on' || publicOrigin()) return {};
   return {
     RAIL_ISSUER: 'stand-in',
+    RAIL_MAKER: 'stand-in',
     RAIL_ISSUER_URL: urlOf('test-card-issuer'),
     RAIL_ISSUER_SECRET_FILE: path.join(P.data, 'test-card-issuer.signing'),
   };
@@ -2048,7 +2049,11 @@ async function startCardIssuer() {
   const name = 'test-card-issuer',
     port = PORTS[name];
   const file = path.join(REPO, 'packages/pretend-rails/src/issuer.mjs');
-  const build = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const build = crypto
+    .createHash('sha256')
+    .update(fs.readFileSync(file))
+    .update(fs.readFileSync(path.join(path.dirname(file), 'maker.mjs')))
+    .digest('hex');
   const url = urlOf(name) + '/health';
   await stopForNewBuild(name, readProcs()[name], build, port);
   if (await ownAnswer(name, readProcs()[name], url)) return;

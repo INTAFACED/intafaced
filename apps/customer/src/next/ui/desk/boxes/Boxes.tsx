@@ -25,6 +25,7 @@ import {
 import { createPortal, flushSync } from 'react-dom';
 import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
+import { readInterval } from '../chart/steps';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
 import { useGuest } from '../parts/TakeOver';
@@ -434,6 +435,20 @@ function TabLine({ id, start, pick }: { id: Id; start: boolean; pick: () => void
   );
 }
 
+/** A direct visit skips the Desk button's early read. While this visible panel waits for its frame,
+ * join the same feed its chart will take over in a layout effect, before this passive effect lets go. */
+function FirstCandles({ market, chosen }: { market: string; chosen: unknown }) {
+  const plug = usePlug(),
+    listed = useMarket(market)?.id,
+    step = (chosen as Partial<ChartChoice> | undefined)?.step;
+  useEffect(() => {
+    if (!listed || plug.borrowed || plug.replayAt !== undefined || typeof step !== 'string' || readInterval(step) !== step) return;
+    const feed = plug.candles(listed, madeOf(step), 'chart');
+    if (feed.read().is === 'loading') return feed.watch(() => {});
+  }, [plug, listed, step]);
+  return null;
+}
+
 /** What stands in a box. It never moves in React, so it keeps its state wherever its box goes, also into another window. */
 const Content = memo(function Content({
   id,
@@ -566,7 +581,9 @@ const Content = memo(function Content({
                 )}
               </>
             ) : (
-              <section className="chart panel" data-market={waits ? undefined : market} />
+              <section className="chart panel" data-market={waits ? undefined : market}>
+                {shown && !ready && box.link === 0 && box.market && <FirstCandles market={box.market} chosen={box.chosen} />}
+              </section>
             )}
           </Guard>
         </Shell.Provider>
