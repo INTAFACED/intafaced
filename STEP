@@ -1,0 +1,3 @@
+await t.go('/money');
+await t.snap('money');
+return (await page.locator('body').innerText()).slice(0,1500) + '\n---URL ' + page.url() + '\n---' + (await page.locator('button, a').allInnerTexts()).join(' | ').slice(0,1500);
