@@ -64,22 +64,21 @@ it.each([false, true])('still asks about a payment that fell due once the accoun
 
 // Catches: "Pay now", yes, and the line is gone without a word about what came of it.
 it('keeps what came of the answer once the bill is gone from the list', async () => {
-  const bill = {
+  const bill: DueBill = {
       id: 'b',
       name: 'Water',
       amount: '60',
       dueAt: '2027-01-02T00:00:00Z',
       stage: 'reserved',
       receipt: null,
-      pause: '5',
-    } as const,
+    },
     listeners = new Set<() => void>(),
     of = (bills: readonly DueBill[]) => ({
       is: 'known' as const,
       at: 0,
       value: { weekly: true, rule: null, moves: [], bills: [...bills] },
     });
-  let now = of([bill]);
+  let now = of([{ ...bill, pause: '5' }]);
   const plug = partial<Plug>({
     payPlan: {
       read: () => now,
@@ -89,7 +88,7 @@ it('keeps what came of the answer once the bill is gone from the list', async ()
       },
     },
     editPayday: vi.fn(async () => {
-      now = of([{ ...bill, stage: 'paid', receipt: 'r', pause: undefined }]);
+      now = of([{ ...bill, stage: 'paid', receipt: 'r' }]);
       listeners.forEach((tell) => tell());
       return true as const;
     }),
