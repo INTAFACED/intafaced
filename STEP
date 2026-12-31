@@ -1,32 +1,15 @@
 t = await home('laptop');
 const p = t.page;
 const body = () => p.locator('body').innerText();
-const openPay = async () => { await t.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).click(); await p.waitForTimeout(3000);
-  for (let i = 0; i < 3 && !(await p.getByRole('textbox', { name: 'They get $' }).isVisible()); i++) { await p.getByRole('button', { name: 'Back', exact: true }).last().click().catch(()=>{}); await p.waitForTimeout(2000); }
-};
-const pick = async (amount, every) => {
-  await openPay();
-  await p.getByRole('textbox', { name: 'They get $' }).fill(amount);
-  if (await p.getByRole('textbox', { name: 'To', exact: true }).isVisible()) await p.getByRole('button', { name: 'trader_d5a895b22f0e', exact: true }).click();
-  await p.getByRole('button', { name: every, exact: true }).click();
-  await p.waitForTimeout(1500);
-  await p.getByRole('button', { name: /^Review/ }).click();
-  await p.waitForTimeout(6000);
-  const r = (await body()); return r.slice(r.lastIndexOf('Save it as a file'));
-};
-const out = {};
-const sign = async (amount, every, snap) => {
-  const r = await pick(amount, every);
-  await t.snap(snap);
-  await p.getByRole('button', { name: /^Hold to pay/ }).click({ delay: 3000 });
-  await p.waitForTimeout(12000);
-  await t.snap(snap + '-done');
-  const b = await body();
-  return { r: r.replace(/\n+/g, ' '), after: b.slice(b.lastIndexOf('Save it as a file')).replace(/\n+/g, ' ').slice(0, 600) };
-};
-out.monthly = await sign('5', 'Every month', 'sign-monthly');
-out.weekly = await sign('3', 'Every week', 'sign-weekly');
-await t.go('/money'); await p.waitForTimeout(6000);
-const b = await body();
-out.list = b.slice(b.indexOf('Between you and others'), b.indexOf('Pay yourself'));
-return out;
+// a link too, signed now
+await t.go('/money'); await p.getByRole('button', { name: /^Pay somebody/ }).click(); await p.waitForTimeout(3000);
+for (let i = 0; i < 3 && !(await p.getByRole('textbox', { name: 'They get $' }).isVisible()); i++) { await p.getByRole('button', { name: 'Back', exact: true }).last().click().catch(()=>{}); await p.waitForTimeout(2000); }
+await p.getByRole('textbox', { name: 'They get $' }).fill('7');
+await p.getByRole('button', { name: 'By link', exact: true }).click(); await p.waitForTimeout(1000);
+await p.getByRole('button', { name: /^Review/ }).click(); await p.waitForTimeout(5000);
+await p.getByRole('button', { name: /^Hold to/ }).click({ delay: 3000 }); await p.waitForTimeout(10000);
+await t.snap('link-made');
+await t.go('/home'); await p.getByRole('button', { name: /^Protect your money/ }).click(); await p.waitForTimeout(3000);
+let b = await body();
+const first = { url: p.url(), text: b.slice(-600), press: (await kit.pressable(p)).slice(-700) };
+return first;
