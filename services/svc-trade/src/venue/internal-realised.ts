@@ -2,7 +2,13 @@ import type { FastifyInstance } from 'fastify';
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import { VenueRefusalError, type UserVenueAccount, type UserVenueFill, type UserVenue } from '@intafaced/venue-contracts';
+import {
+  PRACTICE_VENUE_ID,
+  VenueRefusalError,
+  type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenue,
+} from '@intafaced/venue-contracts';
 import { bookedNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
@@ -24,7 +30,10 @@ export interface RealisedRead {
 export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments'> {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
-  fills(account: UserVenueAccount, since: Date): Promise<{ readonly value: readonly UserVenueFill[]; readonly asOf: Date }>;
+  fills(
+    account: UserVenueAccount,
+    since: Date,
+  ): Promise<{ readonly value: readonly UserVenueFill[]; readonly asOf: Date; readonly account?: string }>;
 }
 
 export interface RealisedDeps {
@@ -33,17 +42,13 @@ export interface RealisedDeps {
   readonly now: () => Date;
 }
 
-async function readRealised(
+export async function readRealised(
   deps: RealisedDeps,
-  userId: string,
-  asset: string,
-  since: Date,
-  until: Date,
-  net: boolean,
+  { userId, asset, since, until, net }: { userId: string; asset: string; since: Date; until: Date; net: boolean },
 ): Promise<RealisedRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
-  if (net && venueId !== 'practice') throw new Error('Practice accounts only');
+  if (net && venueId !== PRACTICE_VENUE_ID) throw new Error('Practice accounts only');
   const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);
   const quoteOf = new Map<string, string>();
   if (accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
@@ -55,8 +60,16 @@ async function readRealised(
     let realised: Amount = ZERO;
     if (net) {
       const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
-      if (!funding || funding.asOf < until || read.asOf < until) throw new Error('The week is still being read');
-      if (!oldest || funding.asOf < oldest) oldest = funding.asOf;
+      if (
+        !funding?.reportedAt ||
+        !read.account ||
+        funding.account !== read.account ||
+        funding.reportedAt < until ||
+        funding.asOf < until ||
+        read.asOf < until
+      )
+        throw new Error('The week is still being read');
+      if (!oldest || funding.reportedAt < oldest) oldest = funding.reportedAt;
       realised = bookedNet(read.value, funding.value, { quoteOf, asset, from: since, until });
     } else
       for (const f of read.value) {
@@ -121,7 +134,10 @@ export function registerInternalRealised(
       const venue = deps.realised.venue;
       if (!venue) return reply.code(503).send({ error: 'the venue door is off', code: 'trade.venue.door_off' });
       try {
-        return await readRealised({ ...deps.realised, venue }, userId, asset, since, until > now ? now : until, req.query.basis === 'net');
+        return await readRealised(
+          { ...deps.realised, venue },
+          { userId, asset, since, until: until > now ? now : until, net: req.query.basis === 'net' },
+        );
       } catch (err) {
         const code = err instanceof VenueRefusalError ? `trade.venue.${err.refusal.code}` : 'trade.venue.venue_down';
         return reply.code(503).send({ error: 'the venue could not be read', code });

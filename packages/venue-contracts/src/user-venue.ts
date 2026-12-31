@@ -2160,3 +2160,6 @@ export function refuseTestVenueOutsideTest(
     });
   }
 }
+
+/** The running practice exchange, distinct from any outside venue. */
+export const PRACTICE_VENUE_ID = 'intafaced-practice';
