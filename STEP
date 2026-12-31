@@ -1,4 +1,6 @@
-await t.long('BTC', 150000, { leverage: 40, stop: 47800 });
-await t.go('/money');
-await t.snap('gh-money-one-trade');
-console.log((await page.locator('main').innerText()).slice(0, 2500));
+const m = page.locator('main').filter({ hasText: 'Everything you have' });
+await page.getByRole('button', { name: /^Can leave now/ }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('gh-money-can-leave');
+const x = await page.locator('body').innerText();
+console.log(x.split('\n').filter(l=>/leave|behind|exchange|auto-sell|Kept|crash|needs/i.test(l)).join('\n'));
