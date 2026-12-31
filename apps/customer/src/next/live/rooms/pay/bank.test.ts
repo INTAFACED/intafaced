@@ -24,3 +24,12 @@ it('explains why an accepted payment could not be cancelled', async () => {
     'The bank already received this payment.',
   );
 });
+
+it('clears a declined invoice and gives the spending figure checked by the bank', async () => {
+  const message = 'You have $151.00 free. Nothing was sent.';
+  const bank = answering({ ok: false, code: 'bank.partner_insufficient_funds', message });
+  await expect(bank.schedule(partial<Parameters<typeof bank.schedule>[0]>({ id: 'invoice' }))).rejects.toMatchObject({
+    name: 'BankRefusal',
+    message,
+  });
+});

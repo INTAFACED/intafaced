@@ -7,7 +7,6 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.MONEY_TAKE,
   m_procedures.MONEY_CARRY,
   m_procedures.MONEY_PROMISE_READ,
-  m_procedures.MONEY_LET_GO,
   m_procedures.MONEY_PURSE,
   m_procedures.MONEY_DAY_TAKE,
   m_procedures.MONEY_DAY_BACK,

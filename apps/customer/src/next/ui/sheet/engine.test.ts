@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { NOT_YET, still } from '../../base/known.ts';
 import { cell } from '../../live/cell.ts';
 import type { Account, Exit, Known, Market, Plug, Position } from '../../plug.ts';
+import type { Move } from '../../plug/money.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { Engine, type HeadParts } from './engine.ts';
 import { Line } from './moment.ts';
@@ -165,4 +166,29 @@ it.each([
   const at = wordsUnder(positions, { is: 'loading' });
   expect(at.draw()).toBe(words);
   at.sheet.close();
+});
+
+// Catches: rent set aside for next month, counted twice when the line is drawn back to yesterday.
+it('counts what is only held or set aside where it still is, and what left as gone', () => {
+  const t = Date.now() - 86_400_000;
+  const sheet = makeSheet(() => NOT_YET);
+  const spending = (some: Partial<Move>) => {
+    const move = partial<Move>({
+      from: { where: 'spending' },
+      to: { where: 'outside', address: null },
+      startedAt: t + 1,
+      endedAt: null,
+      ...some,
+    });
+    Object.assign(sheet, { plug: { money: { moves: still(known([move])) } } });
+    return sheet.dollarsAt('spending', 1_000, t);
+  };
+  try {
+    expect(spending({ state: 'moving', amount: '800', waits: '800' })).toBe(1_000);
+    expect(spending({ state: 'moving', amount: '4.5', waits: '3' })).toBe(1_001.5);
+    expect(spending({ state: 'arrived', amount: '800' })).toBe(1_800);
+    expect(spending({ state: 'stopped', amount: '800' })).toBe(1_000);
+  } finally {
+    sheet.close();
+  }
 });

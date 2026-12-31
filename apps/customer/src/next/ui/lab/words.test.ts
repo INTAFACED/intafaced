@@ -251,6 +251,13 @@ it('answers what somebody asks who trusts no test', () => {
     'On 7 Jan 2026 it was down $31, or 3.1%, in one day. From its highest point it fell 6.0%. The longest way back took 13 days.',
   );
   expect(asked['On new days?']).toContain('Nobody knows yet.');
+  // Two ends that read the same are never set against each other: "$1,025, not $1,025" (#21282). A dollar apart they are.
+  const ends = (endLater: string, end: string): string =>
+    startWords({ ...r, end, starts: { days: 30, endLater, all: 111, up: 60, down: 41, worst: null } }, test).split('. Of ')[0]!;
+  expect(ends('1025', '1025')).toBe('Begun 30 days later, the same $1,000 would also have ended at $1,025');
+  expect(ends('1025.31', '1024.72')).toBe('Begun 30 days later, the same $1,000 would also have ended at $1,025');
+  expect(ends('9.999', '10')).toBe('Begun 30 days later, the same $1,000 would also have ended at $10');
+  expect(ends('1024.49', '1025')).toBe('Begun 30 days later, the same $1,000 would have ended at $1,024, not $1,025');
   // A test of forty days shows no other start, and one from before the lab looked at days names none.
   expect(startWords({ ...r, starts: null }, { from, until: from + 41 * DAY })).toBe('Nobody can tell from only 41 days.');
   expect(startWords({ ...r, starts: 'old' }, test)).toBe('This test was made before the lab looked at that. Test it again to see.');

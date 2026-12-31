@@ -12,7 +12,7 @@ use super::{
 use crate::{
     door::Ctx,
     errors::Refusal,
-    locks::with_lock,
+    locks::with_fresh_lock,
     partner::refuse,
     spaces::space::{pg, with},
 };
@@ -56,11 +56,10 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     }
     // A narrowing edit never needs an outside answer. A stale edit cannot
     // widen the current limits, even if the old screen suggested otherwise.
-    let permission = (cap > before
+    let needs_permission = cap > before
         || (old.merchant.is_some() && old.merchant != new.merchant)
-        || (old.category.is_some() && old.category != new.category))
-        .then(|| d.t.custody.observe(&who.user_id));
-    with_lock(d.store(), "card-notice", &card.id, || {
+        || (old.category.is_some() && old.category != new.category);
+    let apply = |permission: Option<crate::partner::custody::Observed>| {
         let current = own(d, &who.user_id, id)?;
         let merchant = current.only_merchant.as_deref();
         let category = current.only_category.as_deref();
@@ -106,7 +105,18 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
             &[&card.id,&who.user_id,&new.name,&new.merchant,&new.category,&format_amount(cap),&name,&merchant,&category,&format_amount(current_cap)]).map_err(|e|pg(&e))?.ok_or_else(changed)?;
             Ok(Card::from_row(&row)?.view())
         })
-    })
+    };
+    if needs_permission {
+        with_fresh_lock(
+            d.store(),
+            "card-notice",
+            &card.id,
+            || d.t.custody.observe(&who.user_id),
+            |observed| apply(Some(observed)),
+        )
+    } else {
+        crate::locks::with_lock(d.store(), "card-notice", &card.id, || apply(None))
+    }
 }
 
 // "Checking" is a reserved bill whose money cannot be seen in its pot.
