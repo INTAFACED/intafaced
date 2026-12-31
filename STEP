@@ -1,5 +1,3 @@
-await page.getByRole('button',{name:'BTC',exact:true}).last().click(); await page.waitForTimeout(18000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(150,500));
-await page.getByRole('button',{name:'New idea'}).first().click(); await page.waitForTimeout(3000);
-print('LIST', (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(150,1600));
-await t.snap('list');
+const p = await home('phone'), pg = p.page;
+await pg.goto(new URL('/lab', pg.url()).href); await pg.getByText('Your ideas').first().waitFor({timeout:25000}); await pg.waitForTimeout(2000);
+await pg.getByText('Your ideas').first().scrollIntoViewIfNeeded(); print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').split('Your ideas')[1].slice(0,500)); await p.snap('list');
