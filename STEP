@@ -1,0 +1,7 @@
+for (const [name, p] of [['laptop', t], ['phone', await home('phone')]]) {
+  for (const [i, line] of ['1.000 in btc', '1.000 to btc', '1000 in btc'].entries()) {
+    const said = await p.ask(line);
+    print(name, line, '=>', JSON.stringify(said)?.slice(0, 400));
+    if (i !== 1) await p.snap(`${name}-${i}`);
+  }
+}
