@@ -215,16 +215,66 @@ it('a page that begins anew shows it again, and reads it again when our service 
   expect(later.last()).toMatchObject({ at: 'copied' });
 });
 
-// Catches: an account that has a copy or trades of its own, changed because somebody looked at another one before they signed in.
-it('an account with a copy keeps it unless they pressed for this one, and an account that traded is asked first', async () => {
-  const looked = page([whole], [copied]);
-  void looked.part.read({ address: THERE });
-  await pass();
-  await looked.comesIn();
-  expect(asked(looked.sent, 'accountCopy.read')).toEqual([]);
-  expect(looked.last()).toMatchObject({ at: 'copied' });
+const traded: View = { ...copied, traded: true, reading: { ...whole, id: '1-2' }, refused: 'has_traded' };
+const own = (sent: { path: string }[]) =>
+  sent.map(({ path }) => path).filter((path) => /^accountCopy\.(read|take|clear|forget)$/.test(path));
 
-  const wanted = page([whole], [copied, { ...copied, traded: true, reading: { ...whole, id: '1-2' }, refused: 'has_traded' }]);
+// Catches: an account pasted before signing in, gone without a word because an older copy stood in their account, or that older copy replaced without
+// a press (#19770). "null": our service doesn't answer, which is no "there is none".
+it.each([
+  ['a copy', [copied]],
+  ['nobody knows what', [null]],
+] as const)('what they pasted stays and asks when %s stands in the account they sign in to', async (_, account) => {
+  const one = page([whole], [...account]);
+  void one.part.read({ address: THERE });
+  await pass();
+  await one.comesIn();
+  const question = { at: 'read', visiting: true, asks: expect.stringContaining('never traded on goes'), found: { address: THERE } };
+  expect(one.last()).toMatchObject(question);
+  expect(own(one.sent)).toEqual([]);
+  one.close();
+  // On the way back from their mail the page begins anew, and they are signed in by then.
+  const again = page([whole], [...account], 'person');
+  await pass(10_000);
+  expect(again.last()).toMatchObject(question);
+  // No is no: nothing of their own account is touched.
+  await again.part.clear();
+  await pass();
+  expect(again.part.now.read()).toMatchObject(account[0] ? { value: { at: 'copied' } } : { is: 'unknown' });
+  expect(own(again.sent)).toEqual([]);
+  expect(tab.size).toBe(0);
+});
+
+// Catches: the yes to that question copying what our service read last for their own account, asking the same a second time, or sending it twice.
+it('their yes copies the account on the page, once, also over one they have traded on', async () => {
+  const fresh: View = { ...copied, stands: '3', reading: { ...whole, id: '1-3' }, copy: { ...copy, reading: '1-3' } };
+  for (const [then, sends] of [
+    [[fresh], ['accountCopy.read']],
+    [
+      [traded, fresh],
+      ['accountCopy.read', 'accountCopy.take'],
+    ],
+  ] as const) {
+    const account: View[] = [copied];
+    const one = page([whole], account);
+    void one.part.read({ address: THERE });
+    await pass();
+    await one.comesIn();
+    account.splice(0, 1, ...then);
+    const [first, second] = [one.part.copy(), one.part.copy()];
+    await pass();
+    expect(await first).toMatchObject({ at: 'copied' });
+    expect(await second).toMatchObject({ at: 'copied' });
+    expect(own(one.sent)).toEqual(sends);
+    expect(asked(one.sent, 'accountCopy.read')).toEqual([{ owner: ME, address: THERE }]);
+    expect(one.last()).toMatchObject({ at: 'copied' });
+    one.close();
+  }
+});
+
+// Catches: an account that traded, set aside because somebody pressed for a copy before they signed in.
+it('whoever pressed for this one gets it, and an account that traded is asked first', async () => {
+  const wanted = page([whole], [copied, traded]);
   void wanted.part.read({ address: THERE });
   await pass();
   await wanted.part.copy();

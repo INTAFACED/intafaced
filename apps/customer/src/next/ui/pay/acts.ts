@@ -29,36 +29,45 @@ export function useLack(amount: Dec | null): Dec | null {
   const most = useKnown(usePlug().pay?.now)?.most ?? null;
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
-/** Dollars that left trading for the wallet. The wallet can show them some seconds after they arrived, so until then they are still coming. */
+/** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
+const SOURCES = [
+  ['spending', 'Spending'],
+  ['trading', 'trading'],
+] as const;
+const nameOfSource = (m: Move): string => (m.from.where === 'spending' ? 'Spending' : 'trading');
+/** Dollars that left one of them for the wallet. The wallet can show them some seconds after they arrived, so until then they are still coming. */
 function useComing(): Move | undefined {
   const arrives = (m: Move): boolean =>
     m.state === 'moving' || m.state === 'asking' || (m.state === 'arrived' && Date.now() - (m.endedAt ?? 0) < 30_000);
   return useKnown(usePlug().money?.moves)?.find(
-    (m) => m.asset === 'USDC' && m.from.where === 'trading' && m.to.where === 'wallet' && arrives(m),
+    (m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet' && arrives(m),
   );
 }
 const comes = (m: Move): string =>
   m.state === 'asking'
-    ? 'We are finding out whether your money left trading. Don’t bring it a second time.'
-    : `${m.arrives === null ? 'Your money' : sum(m.arrives)} is on its way from trading. You can pay as soon as it is in your wallet.`;
+    ? `We are finding out whether your money left ${nameOfSource(m)}. Don’t bring it a second time.`
+    : `${m.arrives === null ? 'Your money' : sum(m.arrives)} is on its way from ${nameOfSource(m)}. You can pay as soon as it is in your wallet.`;
 /** What the form says instead of "you have too little" while the money for it is coming. */
 export function useOnItsWay(lack: Dec | null): string | null {
   const coming = useComing();
   return lack !== null && coming ? comes(coming) : null;
 }
-/** Most people's dollars lie in trading, and a payment leaves from the wallet: the form that brings over just what is missing, its fee included. Once it is on its way, nobody is asked to bring it again. */
+/** A payment leaves from the wallet, and most people's dollars lie elsewhere: the form that brings over just what is missing, its fee included. Once it is on its way, nobody is asked to bring it again. */
 export function useBring(lack: Dec | null, open: (page: Page) => void): Step | undefined {
   const money = usePlug().money,
     coming = useComing();
   if (lack === null || !money) return undefined;
   if (coming) return { words: 'See it on its way', start: async () => open({ k: 'move', id: coming.id }) };
-  const move = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 'trading', to: 'wallet' }) as const,
-    all = round(add(lack, money.preview(move(lack)).fee ?? '0'), 2, 'ceil');
-  if (money.preview(move(all)).problems.some((p) => p.weight === 'stops')) return undefined;
-  return {
-    words: `Bring ${short(all)} from trading first`,
-    start: async () => open({ k: 'shift', from: 'trading', to: 'wallet', amount: all }),
-  };
+  for (const [from, name] of SOURCES) {
+    const move = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from, to: 'wallet' }) as const,
+      all = round(add(lack, money.preview(move(lack)).fee ?? '0'), 2, 'ceil');
+    if (money.preview(move(all)).problems.some((p) => p.weight === 'stops')) continue;
+    return {
+      words: `Bring ${short(all)} from ${name} first`,
+      start: async () => open({ k: 'shift', from, to: 'wallet', amount: all }),
+    };
+  }
+  return undefined;
 }
 /** The rows of a review: the same on the phone and on the Mac. `most`: what the wallet has now. */
 export function factsOf(r: PayReviewed, most: Dec | null = null): readonly (readonly [string, string])[] {

@@ -48,7 +48,9 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_ORIGIN }) => 
           NOTIFY_PUSH_GATEWAY_TOKEN: process.env.NOTIFY_PUSH_GATEWAY_TOKEN,
           NOTIFY_PUSH_PUBLIC_KEY: process.env.NOTIFY_PUSH_PUBLIC_KEY,
         }
-      : {}),
+      : process.env.NOTIFY_PUSH_TEST_OUTBOX
+        ? { NOTIFY_PUSH_TEST_OUTBOX: process.env.NOTIFY_PUSH_TEST_OUTBOX, NOTIFY_PUSH_PUBLIC_KEY: process.env.NOTIFY_PUSH_PUBLIC_KEY }
+        : {}),
     TEST_AGE_DOOR: 'on',
   }),
 });
