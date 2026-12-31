@@ -1,18 +1,5 @@
-const b = page.locator('button[data-pick="chart3"]');
-const id = await b.getAttribute('popovertarget');
-if (!(await page.evaluate(id=>document.getElementById(id)?.matches(':popover-open'), id))) await b.click();
-await t.draws(20);
-await page.locator(`[id="${id}"]`).getByText(/^ETH$/).first().click();
-await t.draws(30);
-print(JSON.stringify(await page.getByRole('application',{name:/chart/}).evaluateAll(e=>e.map(a=>a.getAttribute('aria-label').slice(0,10)))));
-const g = page.getByRole('group',{name:'Trade played back'});
-for (const [w,h] of [[1280,800],[1440,900],[1100,760]]) {
-  await page.setViewportSize({width:w,height:h}); await t.draws(20);
-  if (!(await page.getByRole('button',{name:'Play back ETH long',exact:true}).isVisible())) { await page.getByRole('tab',{name:'History',exact:true}).or(page.getByRole('button',{name:'History',exact:true})).first().click(); await page.getByRole('button',{name:'Closed trades',exact:true}).click(); }
-  await page.getByRole('button',{name:'Play back ETH long',exact:true}).click();
-  await g.first().waitFor({timeout:15000}); await t.draws(40);
-  print(w, 'players:', await g.count(), (await g.first().innerText()).replace(/\n/g,' '));
-  await t.snap('three-eth-play-'+w);
-  await g.first().getByRole('button',{name:'Back to chart',exact:true}).click(); await t.draws(20);
-  print('after back', await g.count());
-}
+await page.setViewportSize({width:1440,height:900});
+t = await home('phone'); await t.draws(30);
+print(JSON.stringify(page.viewportSize()));
+await t.snap('phone-home');
+print((await kit.pressable(page)).toString().slice(0,1200));
