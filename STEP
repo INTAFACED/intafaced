@@ -1,7 +1,5 @@
 const b = page.getByRole('button',{name:'BTC, change market or group',exact:true});
-await page.mouse.move(690,190); await t.draws(10);
-await b.click({timeout:5000}).catch(e=>print('ERR',e.message.slice(0,600)));
-await t.draws(40);
-print((await kit.pressable(page)).toString().slice(0,1500));
-print(JSON.stringify(await page.getByRole('dialog').allInnerTexts()).slice(0,800));
-print(JSON.stringify(await page.locator('[role=menu],[role=listbox],[popover]:popover-open').allInnerTexts()).slice(0,800));
+print(await b.count(), JSON.stringify(await b.boundingBox()), await b.getAttribute('aria-expanded'));
+await b.click(); await t.draws(40);
+print(await b.getAttribute('aria-expanded'), JSON.stringify(await page.locator('input:visible').evaluateAll(e=>e.map(i=>i.placeholder||i.getAttribute('aria-label')))));
+await t.snap('picker2');
