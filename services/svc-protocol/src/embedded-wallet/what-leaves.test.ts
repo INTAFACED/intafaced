@@ -1,4 +1,5 @@
 import type { LeavesDoor } from '@intafaced/money-contract';
+import { practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -12,15 +13,21 @@ const [DOLLARS, OTHER_COIN, SHOP, TRADING, MINE] = ['d011', '0c01', '77', 'de905
 const ask = vi.fn<LeavesDoor['ask']>();
 const dollars = { chainId: 84_532, token: DOLLARS };
 const ELSEWHERE = { chainId: 421_614, token: OTHER_COIN, to: `0x${'08'.repeat(20)}` } as const;
-const own = { trading: [{ ...dollars, to: TRADING }, ELSEWHERE], spending: testSpending };
+const [SAVINGS, RUNNER] = [`0x${'5a'.repeat(20)}`, `0x${'a5'.repeat(20)}`] as const;
+const own = { trading: [{ ...dollars, to: TRADING }, ELSEWHERE], spending: testSpending, savings: { at: SAVINGS, runner: RUNNER } };
 const KEEPER = `0x${'6e'.repeat(20)}` as const;
 const pays = (act: Act) => whatLeaves({ door: { ask }, dollars, own, keeperOn: () => KEEPER })(ME, act);
-const typed = (primaryType: string, message: Readonly<Record<string, unknown>> = {}): Act => ({
+const typed = (
+  primaryType: string,
+  message: Readonly<Record<string, unknown>> = {},
+  domain: Readonly<Record<string, unknown>> = { chainId: 84_532, verifyingContract: DOLLARS },
+): Act => ({
   is: 'typed',
   from: MINE,
   primaryType,
   types: { [primaryType]: Object.keys(message).map((name) => ({ name, type: 'string' })) },
   message,
+  domain,
 });
 /** A page that writes something beside what is signed. */
 const beside = (act: Act, more: Readonly<Record<string, unknown>>): Act =>
@@ -68,23 +75,28 @@ it.each<[string, Act, string | null]>([
   expect(await pays(act)).toBe('limit unanswered');
 });
 
-it('asks before it signs something that lets others fetch dollars, and counts nothing for it: whoever takes that in counts it', async () => {
+it('asks before it signs something that lets others fetch a coin, and counts nothing for it: whoever takes that in counts it, or nobody does', async () => {
   const abi = parseAbi([
     'function approve(address, uint256)',
     'function increaseAllowance(address, uint256)',
     'function setApprovalForAll(address, bool)',
     'function approve(address, address, uint160, uint48)',
   ]);
-  const right = (data: Hex): Act => goes({ data });
+  const right = (data: Hex, more: Partial<Transaction> = { to: OTHER_COIN }): Act => goes({ data, ...more });
+  const theirs = { chainId: 84_532, verifyingContract: OTHER_COIN };
   for (const act of [
-    typed('TransferWithAuthorization'),
-    typed('ReceiveWithAuthorization'),
-    typed('Permit'),
-    typed('PermitWitnessTransferFrom'),
-    typed('Order', { receiver: SHOP.toUpperCase().replace('0X', '0x') }),
+    typed('TransferWithAuthorization', {}, theirs),
+    typed('ReceiveWithAuthorization', {}, { chainId: 1, verifyingContract: DOLLARS }),
+    typed('Permit', {}, theirs),
+    typed('PermitWitnessTransferFrom', {}, theirs),
+    typed('Order', { sellToken: OTHER_COIN, receiver: SHOP.toUpperCase().replace('0X', '0x') }),
+    // Their own savings: our contract puts dollars there and nowhere else, and svc-money hears of each time.
+    typed('Permit', { spender: SAVINGS }),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [SAVINGS, 1n] }), {}),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, 1n] }), { chainId: 1 }),
     right(encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, 1n] })),
     right(encodeFunctionData({ abi, functionName: 'increaseAllowance', args: [SHOP, 1n] })),
-    right(encodeFunctionData({ abi, functionName: 'approve', args: [DOLLARS, SHOP, 1n, 1] })),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [OTHER_COIN, SHOP, 1n, 1] })),
     right(encodeFunctionData({ abi, functionName: 'setApprovalForAll', args: [SHOP, true] })),
   ]) {
     ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
@@ -97,9 +109,80 @@ it('asks before it signs something that lets others fetch dollars, and counts no
     typed('Order', { receiver: `0x${'0'.repeat(40)}` }),
     typed('Order'),
     typed('Agent'),
-    right(encodeFunctionData({ abi, functionName: 'approve', args: [KEEPER, 1n] })),
+    typed('SavingsPlan', { runner: RUNNER, pool: SHOP }),
+    right(encodeFunctionData({ abi, functionName: 'approve', args: [KEEPER, 1n] }), {}),
   ])
     expect(await pays(act)).toBeNull();
+  expect(ask).not.toHaveBeenCalled();
+});
+
+// Catches: a limit for a day that whoever holds the phone gets around by letting an address of theirs fetch the dollars, now or tomorrow.
+it('lets nobody that we don’t know fetch dollars, however that is written and however little it is', async () => {
+  const abi = parseAbi([
+    'function approve(address, uint256)',
+    'function increaseAllowance(address, uint256)',
+    'function setApprovalForAll(address, bool)',
+    'function approve(address, address, uint160, uint48)',
+  ]);
+  const permit2 = { chainId: 84_532, verifyingContract: `0x${'22'.repeat(20)}` };
+  for (const act of [
+    goes({ data: encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, 1n] }) }),
+    goes({ to: DOLLARS.toUpperCase().replace('0X', '0x'), data: encodeFunctionData({ abi, functionName: 'approve', args: [SHOP, 1n] }) }),
+    goes({ data: encodeFunctionData({ abi, functionName: 'increaseAllowance', args: [SHOP, 1n] }) }),
+    goes({ data: encodeFunctionData({ abi, functionName: 'setApprovalForAll', args: [SHOP, true] }) }),
+    goes({ to: SHOP, data: encodeFunctionData({ abi, functionName: 'approve', args: [DOLLARS, SHOP, 1n, 1] }) }),
+    typed('Permit', { spender: SHOP, value: '1' }),
+    typed('Permit', { spender: SHOP, value: '1' }, { chainId: '0x14a34', verifyingContract: DOLLARS.toUpperCase().replace('0X', '0x') }),
+    // Nobody can tell which coin that is.
+    typed('Permit', { spender: SHOP, value: '1' }, {}),
+    typed('PermitTransferFrom', { permitted: { token: DOLLARS, amount: '1' }, spender: SHOP }, permit2),
+    typed('PermitBatch', { details: [{ token: OTHER_COIN }, { token: DOLLARS }], spender: SHOP }, permit2),
+    typed('Order', { sellToken: DOLLARS, receiver: SHOP }),
+    // Another runner could put them into a pool of his own.
+    typed('SavingsPlan', { runner: SHOP, pool: SHOP }),
+  ]) {
+    ask.mockResolvedValue({ no: null, left: '1000', again: null });
+    expect([act, await pays(act)]).toEqual([act, 'over day']);
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(act)).toBe('off');
+    ask.mockRejectedValueOnce(new Error('no answer'));
+    expect(await pays(act)).toBe('limit unanswered');
+  }
+});
+
+const AN_HOUR = 1_798_765_200;
+const handedIn = (more: object = {}, primaryType = 'TransferWithAuthorization', domain?: Readonly<Record<string, unknown>>) =>
+  typed(
+    primaryType,
+    { from: MINE, to: SHOP, value: '5000000', validAfter: '0', validBefore: String(AN_HOUR), nonce: `0x${'AB'.repeat(32)}`, ...more },
+    domain,
+  );
+// Catches: a payment by signature that whoever signed it hands in alone, so that no part of the app and no limit ever hears of it.
+it('counts a payment that others hand in before it is signed, by the number that the coin takes once', async () => {
+  const send = { from: 'signature', wallet: MINE, nonce: `0x${'ab'.repeat(32)}`, to: SHOP, amount: '5', validFrom: null };
+  const diesAt = new Date(AN_HOUR * 1000).toISOString();
+  for (const [act, says] of [
+    [handedIn(), {}],
+    [handedIn({}, 'ReceiveWithAuthorization'), {}],
+    // The same in other letters, and whose coin it is where nobody says it.
+    [handedIn({ to: SHOP.toUpperCase().replace('0X', '0x'), value: '0x4c4b40' }), {}],
+    [handedIn({ value: 5_000_000, validBefore: AN_HOUR }), {}],
+    [handedIn({}, undefined, {}), {}],
+    [handedIn({ validAfter: String(AN_HOUR - 60) }), { validFrom: new Date((AN_HOUR - 60) * 1000).toISOString() }],
+    [handedIn({ validBefore: String(2n ** 256n - 1n) }), { diesAt: '9999-12-31T23:59:59.000Z' }],
+  ] as const) {
+    ask.mockResolvedValueOnce({ no: null, left: null, again: null });
+    expect(await pays(act)).toBeNull();
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: { ...send, diesAt, ...says } });
+    ask.mockResolvedValueOnce({ no: 'over_day', left: '1', again: null });
+    expect(await pays(act)).toBe('over day');
+  }
+  ask.mockClear();
+  // What can't be read isn't signed, and what goes to their own Spending is still theirs.
+  for (const more of [{ value: undefined }, { value: 'all' }, { value: 1.5 }, { validBefore: undefined }, { validAfter: '' }])
+    expect([more, await pays(handedIn(more))]).toEqual([more, 'limit unanswered']);
+  expect(await pays(handedIn({ to: testSpending(ME) }))).toBeNull();
   expect(ask).not.toHaveBeenCalled();
 });
 
@@ -175,12 +258,16 @@ it('asks nobody about what the exchange moves within trading', async () => {
 it('asks nobody about money that stays their own, nor about what pays nobody', async () => {
   ask.mockRejectedValue(new Error('no answer'));
   const swap = encodeFunctionData({ abi: parseAbi(['function swap(uint256)']), args: [1n] });
+  const permit2 = parseAbi(['function approve(address, address, uint160, uint48)']);
   for (const act of [
     goes({ data: transfer(TRADING, 5_000_000_000n) }),
     goes({ data: `${transfer(TRADING, 5_000_000_000n)}00000001` }),
     goes({ chainId: 421_614, to: OTHER_COIN, data: transfer(ELSEWHERE.to, 5_000_000_000n) }),
     goes({ data: transfer(testSpending(ME), 5_000_000_000n) }),
     goes({ data: transfer(SHOP, 0n) }),
+    // They take back what somebody was allowed to fetch.
+    goes({ data: encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [SHOP, 0n] }) }),
+    goes({ to: SHOP, data: encodeFunctionData({ abi: permit2, functionName: 'approve', args: [DOLLARS, SHOP, 0n, 0] }) }),
     goes({ to: SHOP, data: swap }),
     { is: 'message' },
     { is: 'key' },
@@ -234,7 +321,13 @@ it('holds what protected money pays somebody else while payments are stopped, an
   const [account, ZERO] = [`0x${'5a'.repeat(20)}`, `0x${'0'.repeat(40)}`];
   const keeper = (functionName: string, args: readonly unknown[]) =>
     goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
+  const theirs = (to: string): readonly Act[] => [
+    keeper('setOwner', [account, to]),
+    keeper('setHeir', [account, to, 0]),
+    keeper('setGuardians', [account, [MINE, to], 1, 1]),
+  ];
   const out = (to: string): readonly Act[] => [
+    ...theirs(to),
     keeper('pay', [account, DOLLARS, to, 5n]),
     keeper('paySlowly', [account, DOLLARS, to, 5n]),
     keeper('leave', [account, to]),
@@ -251,6 +344,8 @@ it('holds what protected money pays somebody else while payments are stopped, an
   ask.mockClear().mockRejectedValue(new Error('no answer'));
   for (const act of [
     ...out(MINE),
+    ...theirs(ZERO),
+    keeper('setGuardians', [account, [], 0, 0]),
     keeper('pay', [account, DOLLARS, TRADING, 5n]),
     keeper('stop', [account, 0n, [], []]),
     keeper('alive', [account]),
@@ -270,15 +365,30 @@ it('makes the address of somebody’s Spending as the bank’s own test does', (
 
 it('starts with all of its settings or with none', async () => {
   const [url, secret] = ['http://127.0.0.1:4062', 's'.repeat(32)];
-  const said = JSON.stringify({ chainId: 84_532, token: DOLLARS, trading: [{ ...dollars, to: TRADING }], spending: 'TEST' });
+  const said = JSON.stringify({
+    chainId: 84_532,
+    token: DOLLARS,
+    trading: [{ ...dollars, to: TRADING }],
+    spending: 'TEST',
+    savings: 'TEST',
+  });
   const none = leavesFromSetting({ url: undefined, secret, dollars: said });
   expect(await whatLeaves(none)(ME, goes({ to: SHOP, value: '0x1' }))).toBeNull();
-  expect(leavesFromSetting({ url, secret, dollars: said })).toMatchObject({ dollars });
+  // Where svc-savings puts them on a machine that practises, and who moves them there.
+  const savings = { at: savingsPlace(DOLLARS).address, runner: practiceRunner(secret).toLowerCase() };
+  expect(leavesFromSetting({ url, secret, dollars: said })).toMatchObject({ dollars, own: { savings } });
+  expect(leavesFromSetting({ url, secret, dollars: said.replace('"savings":"TEST"', '"savings":null') }).own.savings).toBeNull();
   for (const missing of [
     { secret: undefined, dollars: said },
     { secret, dollars: undefined },
   ])
     expect(() => leavesFromSetting({ url, ...missing })).toThrow('protocol.money_unset');
-  for (const wrong of ['', '{}', said.replace('TEST', 'live'), said.replace(TRADING, 'somewhere')])
+  for (const wrong of [
+    '',
+    '{}',
+    said.replace('TEST', 'live'),
+    said.replace('"savings":"TEST"', '"savings":"live"'),
+    said.replace(TRADING, 'somewhere'),
+  ])
     expect(() => leavesFromSetting({ url, secret, dollars: wrong })).toThrow('protocol.dollars_invalid');
 });
