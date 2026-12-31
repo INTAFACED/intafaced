@@ -1,7 +1,8 @@
 const p = p4;
+await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(3000);
+await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(6000);
+await p.getByRole('dialog').last().getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(15000);
 const s = p.getByRole('dialog').last();
-await s.getByRole('checkbox').first().check(); await p.waitForTimeout(1000);
-const go = s.getByRole('button',{name:'Hold to send it in'});
-await go.scrollIntoViewIfNeeded(); await go.hover(); await p.mouse.down(); await p.waitForTimeout(3500); await p.mouse.up();
-await p.waitForTimeout(40000);
-return { after:(await p.getByRole('dialog').last().innerText()).slice(0,900) };
+await s.getByText(/Your protected money/).first().scrollIntoViewIfNeeded().catch(()=>{});
+await p.screenshot({ path: '/tmp/walk-freeze/gh/phone-form.png' });
+return { txt:(await s.innerText()).slice(0,3000) };
