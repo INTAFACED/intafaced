@@ -1,8 +1,12 @@
+t = await home('phone'); page = t.page;
+await t.go?.('/lab').catch(e=>print('go: '+e.message.slice(0,100)));
+await page.waitForTimeout(3000);
+if (!(await page.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'}).isVisible().catch(()=>false))) { await t.ask('test an idea'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); }
 const phrases = ['smart money is buying the dip','open interest is rising fast','the order book looks thick','whales buy SOL like mad'];
 const idea = () => page.getByRole('textbox',{name:'Your idea, in your own words or as Pine code'});
 for (let i=0;i<phrases.length;i++) {
   const ph = phrases[i];
-  if (i>0) { await idea().fill(`Buy SOL when the RSI is below 30 and ${ph}, stop 4%`); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000); }
+  { await idea().fill(`Buy SOL when the RSI is below 30 and ${ph}, stop 4%`); await page.getByRole('button',{name:'Read it back to me'}).click(); await page.waitForTimeout(5000); }
   const ans = page.getByRole('button',{name:'Change it'}).locator('xpath=ancestor::form[1]').getByRole('textbox');
   const body = await page.locator('body').innerText(); const a = body.indexOf('Part of this');
   print(`== ${ph}\n${body.slice(a, a+420)}`);
