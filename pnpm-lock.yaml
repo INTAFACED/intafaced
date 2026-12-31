@@ -2311,6 +2311,9 @@ importers:
       '@intafaced/auth':
         specifier: workspace:*
         version: link:../../packages/auth
+      '@intafaced/conditions':
+        specifier: workspace:*
+        version: link:../../packages/conditions
       '@intafaced/config':
         specifier: workspace:*
         version: link:../../packages/config
