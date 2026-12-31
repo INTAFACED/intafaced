@@ -1,17 +1,14 @@
-const p=t.page;
-const room=p.locator('[data-room=savings]:visible').first();
-const scrub=s=>s.replace(/@?trader_\w+/ig,'friend').replace(/0x[0-9a-f]+/ig,'address');
-const read=async()=>scrub(await room.innerText({timeout:10000})).slice(0,1280);
-print('RESULT movement',await read());await t.snap('16-moves');
-const off=p.getByRole('button',{name:/Switch off|Turn off|Take .*back|Stop saving/}).first();
-if(!await off.isVisible())print('RESULT buttons',await room.getByRole('button').allInnerTexts());
-else {
-if(t.stoppedSaving)throw Error('Already asked');
-t.stoppedSaving=Date.now();await off.click({timeout:12000});await p.waitForTimeout(500);await t.snap('17-off');
-const ok=await room.filter({hasText:/\$501\.45/}).filter({hasNotText:/\$401\.45 more comes back/}).waitFor({timeout:45000}).then(()=>true,()=>false);
-print('TIME off',ok,(Date.now()-t.stoppedSaving)/1000);print('RESULT returned',await read());await t.snap('18-returned');
-}
-for(const [br,side] of [[t.ph,'sender'],[t.saverFriend,'receiver']]){
- await br.go('/my/pay');await br.page.waitForTimeout(2700);print('MONEY '+side,await br.page.locator('.py-can').allInnerTexts());await br.snap('19-wallet');
- await br.go('/money/activity');await br.page.waitForTimeout(3200);print('MONEY Activity '+side,await br.page.locator('.dayof .told:visible').allInnerTexts().then(l=>l.map(scrub).slice(0,8)));await br.snap('20-activity');
+const p=t.page,region=p.locator('[data-room=savings]:visible').first();
+const on=p.getByRole('button',{name:'Switch on',exact:true}).first();
+if(!await on.isVisible()||t.secondSavings)throw Error('Confirm first withdrawal');
+const row=async()=>await p.locator('.sv-there').first().innerText({timeout:6000});
+await region.locator('form input').first().fill('100');
+const info=await region.locator('form').first().innerText();
+print('RESULT check deposit',info);
+if(!info.includes('$401.45')||!info.includes('$100'))throw Error('Check deposit terms');
+await t.snap('21-new-deposit');t.secondSavings=Date.now();await on.click({timeout:7000});
+const balance=async (n,w)=>await p.waitForFunction(([n,w])=>{const el=document.querySelector('.sv-there');const text=el?.innerText??'';return text.startsWith('In savings\n'+n+'\n')&&text.includes('Ready in your wallet\n'+w)},[n,w],{timeout:50000}).then(()=>true,()=>false);
+const done=await balance('$401.45','$100.00');print('TIME deposited',done,(Date.now()-t.secondSavings)/1000,await row());await t.snap('22-confirmed');
+const off=p.getByRole('button',{name:/Switch off/}).first();if(done&&await off.isEnabled()){
+ const start=Date.now();await off.click();const home=await balance('$0.00','$501.45');print('TIME released',home,(Date.now()-start)/1000,await row());await t.snap('23-home');
 }
