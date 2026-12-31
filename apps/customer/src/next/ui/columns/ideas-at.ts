@@ -2,7 +2,6 @@
 import { useContext } from 'react';
 import { ideasAt, type IdeaHere } from '../../base/also.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { toRunPage } from '../../base/lab-of.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { MarketId } from '../../plug.ts';
 import type { Also } from '../../plug/also.ts';
@@ -26,6 +25,6 @@ export function useIdeasAt(markets: readonly MarketId[]): IdeasAt {
   return {
     all: now ? ideasAt(now, markets) : [],
     unread: now?.ideasUnread ? 'Whether an idea of yours trades it can’t be read right now.' : null,
-    open: leave ? (id) => toRunPage(leave, id) : null,
+    open: leave ? (id) => leave({ room: 'lab', part: id }) : null,
   };
 }

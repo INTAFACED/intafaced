@@ -668,7 +668,8 @@ const isOurs = (one: AloneActs): boolean => one.wallet === null && one.state !==
  * Whether the one press stands there: something of ours may still trade, or something couldn't be read. An order that left before the first press counts
  * too, because whoever said "keep" then can still say "close". What is being closed already needs no press.
  */
-export const mayStop = (now: AloneNow): boolean => now.acts.some(isOurs) || (!now.tradesNothing && now.unread.length > 0);
+export const mayStop = (now: AloneNow): boolean =>
+  !!now.hasAssistantAccess || now.acts.some(isOurs) || (!now.tradesNothing && now.unread.length > 0);
 /**
  * All that is left of ours is stopped, with an order still under way. Null: more than that. `says` is true of every one of them: only an idea closes
  * what it opened, a repeated buy or a plan doesn't. `closes`: one more press can close something.

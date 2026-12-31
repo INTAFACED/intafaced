@@ -6,7 +6,6 @@ import { useContext, useEffect, useRef, useState, type ComponentType, type JSX, 
 import { ALONE_LOST, backWords, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also.ts';
 import { aloneAsked } from '../../base/alone-of.ts';
 import { NOT_YET } from '../../base/known.ts';
-import { toRunPage } from '../../base/lab-of.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { EndedIdea } from '../../plug/also.ts';
 import { useEnded } from './alone.ts';
@@ -28,7 +27,7 @@ function standsWords(x: EndedIdea): string {
     money = lies === null ? 'How much waits in its account can’t be read right now.' : `${cash(lies)} waits in its account.`,
     has = holdingOf(x.holds);
   if (x.leaving) return `Its last order has no answer yet, so it may still open something. ${money}`;
-  if (x.closing) return `What it held is still being closed. ${money}`;
+  if (x.closing && x.holds?.length) return `What it held is still being closed. ${money}`;
   if (has) return `It still holds ${has}${x.needsThem ? ', and only your wallet can close that' : ''}. ${money}`;
   return `${has === null ? 'What it holds can’t be read right now. ' : ''}${money}`;
 }
@@ -140,7 +139,11 @@ export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
                   </button>
                 ) : null}
                 {leave ? (
-                  <button type="button" className={`press one-line-cta${brings ? ' quiet' : ''}`} onClick={() => toRunPage(leave, x.id)}>
+                  <button
+                    type="button"
+                    className={`press one-line-cta${brings ? ' quiet' : ''}`}
+                    onClick={() => leave({ room: 'lab', part: x.id })}
+                  >
                     See what it did
                   </button>
                 ) : null}

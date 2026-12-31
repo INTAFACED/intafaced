@@ -203,6 +203,7 @@ export function nowOf(ours: NowView | null, wallets: ActingView | 'none' | null,
   return {
     off: tradesNothing && unread.size === 0 && pays.length === 0 && ours?.isOff === true && acts.every((one) => one.state === 'off'),
     tradesNothing,
+    ...(ours?.hasAssistantAccess && { hasAssistantAccess: true }),
     pays,
     acts: acts.filter((one) => one.state !== 'off'),
     unread: [...unread],

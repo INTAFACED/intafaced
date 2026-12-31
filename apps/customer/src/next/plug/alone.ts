@@ -179,6 +179,7 @@ export interface AloneNow {
   readonly off: boolean;
   /** The same for what trades. With `off` false, a payment goes on or couldn't be read, or a trade is open that only their wallet can close. */
   readonly tradesNothing: boolean;
+  readonly hasAssistantAccess?: boolean;
   readonly pays: readonly AlonePays[];
   readonly acts: readonly AloneActs[];
   /** What couldn't be read, as it is called: something of it may still trade. */

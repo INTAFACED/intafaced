@@ -446,7 +446,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
               An order left before it ended and has no answer yet, so it may still open something.
               {run.closing ? ' Whatever that opens is closed at once.' : ''}
             </b>
-          ) : run.closing ? (
+          ) : run.closing && run.holds?.length ? (
             'What it held is still being closed.'
           ) : (
             <>
@@ -1018,7 +1018,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
               : now.tradesNothing
                 ? now.pays.length
                   ? `${now.pays.length === 1 ? 'A payment that repeats goes' : 'Payments that repeat go'} on.`
-                  : 'Whether a payment of yours repeats can’t be checked right now.'
+                  : now.hasAssistantAccess && !now.unread.length
+                    ? 'No orders are running on their own.'
+                    : 'Whether a payment of yours repeats can’t be checked right now.'
                 : pressed && !busy && !may && now.wallets.length
                   ? 'What we can stop is stopped. The rest is in your own wallet, and only that wallet can end it.'
                   : now.unread.length
@@ -1031,6 +1033,9 @@ export function Everything({ alone, plug }: { alone: Alone; plug: Plug }): JSX.E
                           ? 'It is in your own wallet, so only that wallet can end it.'
                           : 'It opens nothing any more. This page says so as soon as the last of it is closed.'}
         </p>
+        {now.hasAssistantAccess ? (
+          <p>Stop everything also disconnects Your AI and cancels open invitations. A connection alone can’t trade.</p>
+        ) : null}
         {may ? (
           stops(holds || leaving?.closes === true, holds && !leaving)
         ) : kept.some(({ id }) => !alone.list?.find((one) => one.id === id)?.needsThem) ? (

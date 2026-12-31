@@ -1,0 +1,161 @@
+import { z } from 'zod';
+
+/** Dollars that somebody types: a decimal text with at most 6 decimals. Never a JavaScript number. */
+export const amountSchema = z.string().regex(/^(0|[1-9]\d{0,11})(\.\d{1,6})?$/, 'an amount is a decimal text with at most 6 decimals');
+/** A sum we report. Wider than what may be asked for, so nothing that is stored can make an answer fail. */
+const sumSchema = z.string().regex(/^(0|[1-9]\d{0,19})(\.\d{1,6})?$/);
+/** What can also be below zero. */
+const gainSchema = z.string().regex(/^-?(0|[1-9]\d{0,19})(\.\d{1,6})?$/);
+export const addressSchema = z.string().regex(/^0x[0-9a-fA-F]{40}$/, 'not an address');
+export const signatureSchema = z.string().regex(/^0x[0-9a-fA-F]{130}$/, 'not a signature');
+/** Made by the app before anything is sent, so a lost answer is asked about under the same id and never repeated. */
+export const idSchema = z.string().regex(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, 'not an id');
+export const instantSchema = z.string().datetime();
+
+/** What the wallet signs (EIP-712), as `eth_signTypedData_v4` takes it. */
+export const typedDataSchema = z.object({
+  domain: z.object({ name: z.string(), version: z.string(), chainId: z.number().int(), verifyingContract: addressSchema }),
+  types: z.record(z.string(), z.array(z.object({ name: z.string(), type: z.string() }))),
+  primaryType: z.string(),
+  message: z.record(z.string(), z.string()),
+});
+/**
+ * One thing to sign. `plan`: what may be done with their money. `dollars` and `shares`: that our contract may do it. `stop`: that nothing goes in any
+ * more, whoever asks for it.
+ */
+export const partSchema = z.enum(['plan', 'dollars', 'shares', 'stop']);
+export type SignPart = z.infer<typeof partSchema>;
+export const toSignSchema = z.object({ part: partSchema, typedData: typedDataSchema });
+export type ToSign = z.infer<typeof toSignSchema>;
+export const signedSchema = z.object({ part: partSchema, signature: signatureSchema });
+
+/**
+ * One move between the wallet and the savings.
+ *
+ * - `sending`: on its way, and in no block that we know.
+ * - `arrived`: in a block. The money is there; the network could still take back its newest blocks, so `final` is false.
+ * - `done`: it moved, and nothing can change that.
+ * - `not_done`: it didn't happen and never will. `why` says what stood in its way.
+ */
+export const moveSchema = z.object({
+  id: idSchema,
+  way: z.enum(['in', 'out']),
+  /** `level`: what was more than stays in the wallet, or too little of it. `payment`: for something they pay. `off`: they switched it off. */
+  because: z.enum(['level', 'payment', 'off']),
+  state: z.enum(['sending', 'arrived', 'done', 'not_done']),
+  final: z.boolean(),
+  /** What moved. While it is on its way, what is meant to. */
+  amount: sumSchema,
+  /** `wallet_off`: they have turned off everything that leaves their wallet, so nothing went into savings either. */
+  why: z.enum(['pool_short', 'ran_out', 'wallet_off']).nullable(),
+  /** What the network took for it. We paid it, never the person. Null: not known yet. */
+  fee: z.object({ amount: z.string().regex(/^(0|[1-9]\d*)(\.\d{1,18})?$/), coin: z.string() }).nullable(),
+  transaction: z.object({ hash: z.string().regex(/^0x[0-9a-f]{64}$/), url: z.string().nullable() }).nullable(),
+  at: instantSchema,
+});
+export type Move = z.infer<typeof moveSchema>;
+
+/** What they have in savings, all of it read at one block. */
+export const holdingSchema = z.object({
+  /** What it is worth now. */
+  worth: sumSchema,
+  /** What can be back in the wallet right now, by one press or for a payment. Never more than the pool can pay this second. */
+  canLeaveNow: sumSchema,
+  /**
+   * Why that is less than what it is worth. `lent_out`: the rest is lent out, and comes back as the borrower repays. `on_its_way`: a part is already
+   * coming out. `must_sign`: we can't bring it back before they sign again; they can still go to the pool themselves.
+   */
+  why: z.enum(['lent_out', 'on_its_way', 'must_sign']).nullable(),
+  /**
+   * What it has earned since the beginning, to the last millionth: what it is worth, and all that came out, less all that went in. Below zero after a
+   * loss. Null: somebody moved shares by hand, so nobody can say.
+   */
+  earned: gainSchema.nullable(),
+  putIn: sumSchema,
+  takenOut: sumSchema,
+  /** The last time a loan was lost while they had something in it. Everybody in the pool carries a loss by their share. */
+  lostAt: instantSchema.nullable(),
+});
+export type Holding = z.infer<typeof holdingSchema>;
+
+/** What savings bring right now. It changes with what the borrower pays and how much is lent, so it is no promise. */
+export const rateSchema = z.object({
+  /** In percent for a year, if nothing changed. */
+  percent: z.string().regex(/^\d+(\.\d{1,4})?$/),
+  /** Who pays it. `practice`: a borrower of ours on the practice network. */
+  paidBy: z.enum(['practice', 'borrowers']),
+  /** All that lies in the pool, and what of it is lent out now. */
+  poolHas: sumSchema,
+  poolLent: sumSchema,
+});
+
+export const planSchema = z.object({
+  /** Stays in the wallet as cash. */
+  keep: amountSchema,
+  /** No more than this goes into savings. */
+  most: amountSchema,
+  /** Until then money goes in by itself. Coming out has no end. */
+  until: instantSchema,
+});
+export type SavingsPlan = z.infer<typeof planSchema>;
+
+/**
+ * - `off`: nothing goes in, and nothing of theirs is in it.
+ * - `starting`: signed, and the network hasn't taken it yet.
+ * - `on`.
+ * - `stopping`: switched off. Nothing goes in any more, and what is inside comes back as fast as the pool pays.
+ * - `must_sign`: it was on, and doesn't put anything in before they sign again. What is inside stays theirs and goes on earning.
+ */
+export const savingsStateSchema = z.enum(['off', 'starting', 'on', 'stopping', 'must_sign']);
+export type SavingsState = z.infer<typeof savingsStateSchema>;
+
+export const overviewSchema = z.object({
+  /** The block that everything about money below was read at, and its time by the network's clock. Null: the network can't be seen. */
+  asOf: z.object({ block: z.string().regex(/^\d+$/), at: instantSchema }).nullable(),
+  coin: z.string(),
+  network: z.string(),
+  /** The money there is worth nothing, and the borrower is a program of ours. */
+  practice: z.boolean(),
+  state: savingsStateSchema,
+  plan: planSchema.nullable(),
+  /** Off, and they haven't signed yet that nothing goes in any more. We put nothing in all the same. */
+  canSignStop: z.boolean(),
+  /** What the wallet has, without what is promised to somebody. Null: nobody can say right now. */
+  free: sumSchema.nullable(),
+  /** Null: nobody can say right now. That is never the same as nothing. */
+  savings: holdingSchema.nullable(),
+  rate: rateSchema.nullable(),
+  /** What goes in next, and from when on. Null: nothing. */
+  next: z.object({ amount: sumSchema, from: instantSchema }).nullable(),
+  /** The last time something should have gone in, everything that leaves their wallet was turned off. What is inside comes out all the same. */
+  walletOff: z.boolean(),
+  /** For whoever switches it on. */
+  offers: z.object({
+    /** What left the wallet in the last fourteen days, and at least a floor of ours. Null: nobody can say right now. */
+    keep: amountSchema.nullable(),
+    most: amountSchema,
+    /** Less than this never goes in: the network's fee would be more than a week brings. */
+    leastMove: amountSchema,
+  }),
+  /** The newest first. */
+  moves: z.array(moveSchema),
+  /** Only where the borrower is a program of ours: how it is doing. `dry`: it has borrowed all that was there. Null: nothing to try out here. */
+  practiceDay: z.enum(['calm', 'dry']).nullable(),
+});
+export type Overview = z.infer<typeof overviewSchema>;
+
+/**
+ * Money that comes out for a payment.
+ *
+ * - `enough`: the wallet has it already. Nothing moved.
+ * - `coming`: on its way.
+ * - `there`: in the wallet. Pay now.
+ * - `not_there`: it didn't come and won't under this id. `why` says what stood in its way. Nothing was lost.
+ */
+export const fillSchema = z.object({
+  id: idSchema,
+  need: amountSchema,
+  state: z.enum(['enough', 'coming', 'there', 'not_there']),
+  move: moveSchema.nullable(),
+});
+export type Fill = z.infer<typeof fillSchema>;

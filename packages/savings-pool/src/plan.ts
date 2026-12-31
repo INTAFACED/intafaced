@@ -140,3 +140,5 @@ export const bringBackCall = (move: Move): Hex => encodeFunctionData({ abi: SAVI
 export const bringAllCall = (move: Move): Hex => encodeFunctionData({ abi: SAVINGS_ABI, functionName: 'bringAll', args: wordsOf(move) });
 export const stopCall = (person: Address, number: bigint, signature: Hex): Hex =>
   encodeFunctionData({ abi: SAVINGS_ABI, functionName: 'stopSigned', args: [person, number, signature] });
+/** What a practice pool calls itself in a permit. The network it is on and its address belong to it as well. */
+export const PRACTICE_POOL_DOMAIN = { name: 'Practice savings', version: '1' } as const;

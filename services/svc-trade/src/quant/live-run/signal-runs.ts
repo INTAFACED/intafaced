@@ -23,7 +23,7 @@ import { UserVenueDoorError, type UserVenueDoor } from '../../venue/user-venue-d
 import { venueBoundPrice } from '../../venue/venue-price.js';
 import type { AskLab } from './lab-wants.js';
 import { ends } from './run-ends.js';
-import { lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
+import { dollars, lossAtStop, openingRefusal, type LimitRefusal } from './run-limits.js';
 import {
   signalOrderKey,
   type NewOrder,
@@ -122,9 +122,9 @@ export const ENDED_BECAUSE: Record<LiveRunEndReason, string> = {
   // Also said when one more trade would fit into the limit, but not into what is left of it.
   daily_loss: 'What you let it lose in one day is used up, or its next trade could have lost more than is left of it.',
   total_loss: 'What you let it lose in total is used up, or its next trade could have lost more than is left of it.',
-  person_daily_loss: 'You reached your own limit for the day, so all your strategies stopped.',
+  person_daily_loss: 'You reached your own limit for the day, so everything that trades for you by itself stopped.',
   unprotected: 'Its position stood without a stop, so it was closed.',
-  strategy_failed: 'The strategy stopped answering.',
+  strategy_failed: 'It stopped answering.',
   day_unread: 'For some minutes nobody could say what was made today, so nobody knew whether a daily limit was reached.',
   end_time: 'The end time you chose has arrived.',
   service_away: 'It could not be run for a day, or its account is gone.',
@@ -189,13 +189,14 @@ export class SignalRuns {
     return this.deps.largestOrder;
   }
 
-  /** A stop is not a receipt for the closing order. Read the practice account again, including orders even if there is no position. */
+  /**
+   * A stop is not a receipt for the closing order. Read the practice account again, including orders even if there is no position. `closing`: a position
+   * stands there and is being closed. `unknown`: nobody can say, or nothing closes it by itself.
+   */
   async exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> {
     const run = await this.deps.runs.find(userId, runId);
     if (!run || run.state !== 'stopped' || !run.stoppedAt || !(await this.store.stillOwnsAccount(run))) return 'unknown';
-    const terms = await this.store.terms(run);
-    const remaining = () => (terms?.wantsFlat && holdsPermission(run, this.deps.now()) ? ('closing' as const) : ('unknown' as const));
-    if ((await this.store.unsettled(run)).length) return remaining();
+    if ((await this.store.unsettled(run)).some((order) => !order.reduceOnly)) return 'unknown';
     const account = accountOf(run),
       venue = await this.deps.door.venue();
     const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
@@ -205,9 +206,14 @@ export class SignalRuns {
       if (!Number.isFinite(at) || at < run.stoppedAt.getTime() || at > now || now - at > 5000) return 'unknown';
     }
     if (!(await this.store.stillOwnsAccount(run))) return 'unknown';
-    if (orders.value.length || positions.value.some((p) => compare(p.size, ZERO) !== 0) || (await this.store.unsettled(run)).length)
-      return remaining();
-    return 'closed';
+    const pending = await this.store.unsettled(run);
+    if (pending.some((order) => !order.reduceOnly)) return 'unknown';
+    if (positions.value.some((p) => compare(p.size, ZERO) !== 0)) {
+      const [terms, latest] = await Promise.all([this.store.terms(run), this.deps.runs.find(userId, runId)]);
+      return terms?.wantsFlat && latest && holdsPermission(latest, this.deps.now()) ? 'closing' : 'unknown';
+    }
+    // An order without an answer may still open something, and nobody knows yet whether it did.
+    return orders.value.length || pending.length ? 'unknown' : 'closed';
   }
 
   /** One look at a run, and what follows from it. */
@@ -270,7 +276,7 @@ export class SignalRuns {
       await this.log(
         r,
         'stopped',
-        `${ENDED_BECAUSE[reason]} ${closes ? 'What is open is being closed.' : 'What is open stays open, with its stop at the exchange.'}`,
+        `${ENDED_BECAUSE[reason]} ${closes ? 'Whatever is still open gets closed.' : 'What is open stays open, with its stop at the exchange.'}`,
       );
     return stopped;
   }
@@ -519,7 +525,7 @@ export class SignalRuns {
     const rule = record && inForce(record, now);
     if (!rule?.active) return { limit: null, reached: false, reachedAt: null, day: own.day, lossAtStops: ZERO, asOf: own.asOf };
     if (rule.asset !== this.deps.asset)
-      throw new Unreadable(`your daily limit is in ${rule.asset}, and this run trades in ${this.deps.asset}`);
+      throw new Unreadable(`your daily limit is in ${rule.asset}, and this one trades in ${this.deps.asset}`);
     // It counts as a hard one here, also when it only warns on the desk: nobody is there to read a warning.
     const { limit } = rule.active;
     const since = startOfUtcDay(now);
@@ -649,7 +655,7 @@ export class SignalRuns {
     { venue, hands }: { venue: UserVenue; hands: RunHands },
   ): Promise<string | null> {
     if (signal.target === 'flat') return 'flat';
-    if (!hands.mayOpen || !this.deps.isOn) return 'not opened: this run is held back right now';
+    if (!hands.mayOpen || !this.deps.isOn) return 'not opened: it is held back right now';
     const person = personOf(r);
     const side = signal.target === 'long' ? 'buy' : 'sell';
     for (let read = 1; read <= READS; read += 1) {
@@ -743,7 +749,7 @@ export class SignalRuns {
     const size = lots * market.lotSize;
     const notional = mul(size, most, 'ceil');
     if (size <= ZERO || (market.minOrderNotional !== null && compare(mul(size, price, 'floor'), market.minOrderNotional) < 0))
-      return { why: `${formatAmount(terms.orderValue)} is less than the smallest order of this market` };
+      return { why: `${dollars(terms.orderValue, 'down')} is less than the smallest order of this market` };
     const exitSide = side === 'buy' ? ('sell' as const) : ('buy' as const);
     const stop = at(mul(terms.stopPercent, HUNDRED), exitSide);
     const [entry, exit] = await Promise.all([
@@ -950,7 +956,7 @@ export class SignalRuns {
     await this.store.wantFlat(r, false);
     for (const order of await this.store.unsettled(r)) await this.store.settle(order, 'refused', this.deps.now());
     await this.store.answerSignals(r, { at: this.deps.now(), isOver: true });
-    await this.log(r, 'account_gone', 'Its account belongs to an earlier start of yours. The run ended, and nothing of it is open.');
+    await this.log(r, 'account_gone', 'Its account belongs to an earlier start of yours. It ended, and nothing of it is open.');
   }
 
   // Reading

@@ -50,12 +50,6 @@ export function toIdeaPage(leave: (to: Visit) => void, market: MarketId | null =
   leave({ room: 'lab', ...(market ? { market } : {}) });
 }
 
-/** To the page of one idea of theirs that trades, or did. */
-export function toRunPage(leave: (to: Visit) => void, id: string): void {
-  aloneAsked.run(id);
-  leave({ room: 'lab' });
-}
-
 /** What Search offers of the parts that aren't rooms of the menu, shared by Home, Phone and Desk: the lab, the page that stops everything, and Protected money. */
 export function labPlaces(
   plug: Pick<Plug, 'lab' | 'alone' | 'nextDoor' | 'mode' | 'borrowed' | 'replayAt' | 'protected' | 'more'>,
@@ -113,3 +107,8 @@ export const labMarket = {
     for (const tell of watchers) tell();
   },
 };
+/** What an address of the lab asks for: the market an idea begins at, and one idea at work. */
+export function labLeads({ market, part }: Pick<Visit, 'market' | 'part'>): void {
+  labMarket.set(market);
+  if (part) aloneAsked.run(part);
+}

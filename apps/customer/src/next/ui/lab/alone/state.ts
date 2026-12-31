@@ -51,7 +51,7 @@ const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: s
       }
     : { words: a.words, good: false };
 
-/** The last ask from Search that was answered. This file often loads because of the first one, so it starts before any: that one still opens its page. */
+/** The last ask, from Search or from a message, that was answered. This file often loads because of the first one, so it starts before any: that one still opens its page. */
 let came: ReturnType<typeof aloneAsked.last> = null;
 
 export function useAlone(plug: Plug) {
@@ -88,7 +88,7 @@ export function useAlone(plug: Plug) {
     if (!asked || asked === came || !part) return;
     came = asked;
     setSaid(null);
-    setView(asked.list ? { is: 'all' } : asked.run === null ? null : { is: 'run', id: asked.run });
+    setView(asked.list ? { is: 'all' } : asked.run ? { is: 'run', id: asked.run } : null);
   }, [asked, part]);
 
   // The service said that it trades. A list from a moment before still calls it one that waits for a signature.

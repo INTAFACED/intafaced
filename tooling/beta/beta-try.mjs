@@ -266,8 +266,11 @@ export function assertTestMoneyPage(siteDir) {
   for (const [file, label] of [
     ['index.html', 'page'],
     ['walk-away.html', 'walk-away page'],
+    ['pay.html', 'page to pay by a link'],
   ]) {
     const full = path.join(siteDir, file);
+    // A branch from before that page has none.
+    if (file === 'pay.html' && !fs.existsSync(full)) continue;
     if (!fs.existsSync(full)) throw new Error(`error: its ${label} (${file}) is missing`);
     if (!fs.readFileSync(full, 'utf8').includes(TEST_MONEY_MARKER)) throw new Error(`error: its ${label} doesn't say TEST money`);
   }

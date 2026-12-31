@@ -129,13 +129,16 @@ it('stays after a wallet that said no, says why, and goes for good once it is pu
   expect(pressed.at(-1)).toBe('r1 and close');
 });
 it('offers no money before it can come, and says what can’t be read as unread', async () => {
-  const one = theirs(is([run({ closing: true, holds: null })]));
+  const one = theirs(is([run({ closing: true, holds: [{ side: 'long', size: '0.01', coin: 'BTC', stop: null }] })]));
   await show(one.plug, PRODUCTS[0][1]);
   expect(box.textContent).toContain('What it held is still being closed.');
+  // Nobody can say what it holds, so nothing is said to be closing either (#21042).
+  await one.now(is([run({ closing: true, holds: null })]));
+  expect(box.textContent).toContain('What it holds can’t be read right now.');
+  expect(box.textContent).not.toContain('being closed');
   expect(buttons()).toEqual(['Put away', 'See what it did']);
   await press('See what it did');
-  expect(went).toEqual([{ room: 'lab' }]);
-  expect(aloneAsked.last()).toEqual({ list: false, run: 'r1' });
+  expect(went).toEqual([{ room: 'lab', part: 'r1' }]);
   await one.now(is([run({ worth: null, unread: true })]));
   expect(box.textContent).toContain('How much waits in its account can’t be read right now.');
   expect(buttons()).toContain('Bring its money back');
@@ -152,7 +155,7 @@ it('never hides that more of them wait', async () => {
   await show(one.plug, PRODUCTS[0][1]);
   expect(box.textContent).toContain('2 more ideas ended');
   await press('See them');
-  expect(aloneAsked.last()).toEqual({ list: true, run: null });
+  expect(aloneAsked.last()).toEqual({ list: true });
 });
 
 const btc = partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', main: 'BTC-PERP', markets: ['BTC-USDC', 'BTC-PERP'] });
@@ -186,7 +189,7 @@ it.each([
   expect(box.textContent).toContain('Trades by itself. Holds 0.01 BTC bought');
   expect(box.textContent).not.toContain('Other');
   await act(async () => [...box.querySelectorAll('button')].find((one) => one.textContent?.includes('Buy the dip'))!.click());
-  expect([went, aloneAsked.last()]).toEqual([[{ room: 'lab' }], { list: false, run: 'on' }]);
+  expect(went).toEqual([{ room: 'lab', part: 'on' }]);
   // One that is over and holds nothing is of the past, and silence never stands for "couldn't be read".
   await show(coinPlug(is(alsoOf({ runs: is([run()]) }))), page);
   expect(box.textContent).not.toContain('idea');

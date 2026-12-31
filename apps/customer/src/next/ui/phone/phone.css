@@ -1270,6 +1270,9 @@ body {
     --bf: 13px;
   }
 }
+.ph .home .one-line-pane.idea-ended {
+  min-height: 0;
+}
 .ph .idea-ended {
   & .idea-acts {
     display: grid;
