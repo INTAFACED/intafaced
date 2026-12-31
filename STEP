@@ -1,4 +1,5 @@
-await page.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
-await page.waitForTimeout(1500);
-const p = (await kit.pressable(page)).split('button "Save it as a file",')[1];
-return { p };
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(5000);
+await t.snap('review-once');
+const after = (await page.locator('body').innerText());
+return { tail: after.slice(after.lastIndexOf('Save it as a file')), p: (await kit.pressable(page)).split('button "Save it as a file",')[1] };
