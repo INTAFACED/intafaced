@@ -1,1 +1,10 @@
-print("me", await page.evaluate(()=>location.href))
+await t.long('BTC', 200);
+const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join(' / '));
+const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 12000 }).catch(() => print('no answer in 12 s'));
+const line = async (w) => print(w + ': ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClick,.orderAction .cta')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '))));
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await page.keyboard.press('Escape');
+if (!(await page.locator('.oneClick').count())) { await page.getByRole('button', { name: 'Desk settings' }).first().click(); await page.waitForTimeout(500); await page.getByRole('button', { name: /^One-click trading/ }).click(); await page.waitForTimeout(500); await page.getByRole('button', { name: 'Turn it on', exact: true }).click(); await page.waitForTimeout(900); }
+await form.getByRole('button', { name: 'limit', exact: true }).click(); await form.getByRole('textbox', { name: 'Size' }).fill('300'); await page.waitForTimeout(900); const allow = form.getByRole('button', { name: 'Allow stops', exact: true }); if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
+await line('ready');
+await form.getByRole('textbox', { name: /Limit price/ }).fill('50000'); await page.waitForTimeout(900);
