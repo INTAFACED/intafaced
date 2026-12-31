@@ -1,2 +1,5 @@
-await page.getByRole('button',{name:'Look at the group'}).click(); await page.waitForTimeout(5000); await t.snap('review-same');
-return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,500);
+await t.go('/money'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Trading group/}).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Another price'}).click(); await page.waitForTimeout(3000); await t.snap('another-price');
+return (await page.evaluate(()=>document.body.innerText)).slice(-500)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-300);
