@@ -1,28 +1,17 @@
 const p = t.page;
 const url = new URL('/trade/futures?symbol=BTC-PERP', p.url()).href;
-const seen = [];
-const change = (x) => { for (const s of x?.result?.data?.spans ?? []) { const m = s.markets['ETH-PERP']; if (m) { m.from = new Date(Date.now() - 2 * 3600e3).toISOString(); m.change = '-0.1234'; } delete s.markets['ZEC-PERP']; } };
-await p.route(/facts\.openInterest|\/api\/v1\/together/, async (route) => {
-  const r = await route.fetch(); let text = await r.text();
-  seen.push(route.request().url().slice(0, 90).replace(/^https?:\/\/[^/]+/, ''));
-  try { const j = JSON.parse(text); change(j); const walk = (o) => { if (o && typeof o === 'object') { if (o.result?.data?.spans) change(o); else Object.values(o).forEach(walk); } }; walk(j); text = JSON.stringify(j); } catch {}
-  await route.fulfill({ response: r, body: text });
-});
-const look = async (name) => {
+for (let i = 0; i < 3; i++) {
+  const reqs = [];
+  const on = (r) => { if (/openInterest|together/.test(r.url())) reqs.push(`${Date.now() - began} ${r.method()} ${r.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 60)} oi=${/openInterest/.test(r.url())}`); };
+  const done = (r) => { if (/openInterest/.test(r.url())) reqs.push(`${Date.now() - began} answered`); };
+  p.on('request', on); p.on('requestfinished', done);
+  const began = Date.now();
   await p.goto(url);
   const box = p.locator('.scanner').first();
   await box.locator('tbody tr').first().waitFor({ timeout: 40000 });
-  await p.waitForTimeout(2500);
-  await box.getByRole('button', { name: '24h', exact: true }).or(box.getByRole('tab', { name: '24h', exact: true })).or(box.getByRole('radio', { name: '24h', exact: true })).first().click();
-  await p.waitForTimeout(400);
-  const head = box.locator('th[data-col="interest"] button');
-  print(`${name}: ${(await head.innerText()).trim()} | ${await head.getAttribute('title')}`);
-  for (const id of ['BTC-PERP', 'ETH-PERP', 'ZEC-PERP']) print(`${name} ${id}: ${(await box.locator(`tr[data-market="${id}"] td[data-col="interest"]`).innerText()).replace(/\s+/g, ' ')}`);
-  await box.screenshot({ path: `${kit.here.out}/${name}.png` });
-};
-await look('one-shorter');
-print([...new Set(seen)].join('\n'));
-await p.unroute(/facts\.openInterest|\/api\/v1\/together/);
-await p.route(/facts\.openInterest/, (r) => r.fulfill({ status: 503, body: '{}' }));
-await look('service-away');
-await p.unroute(/facts\.openInterest/);
+  const rows = Date.now() - began;
+  await p.waitForFunction(() => /\d/.test(document.querySelector('.scanner td[data-col="interest"]')?.textContent ?? ''), null, { timeout: 30000, polling: 50 });
+  print(`run ${i}: rows after ${rows} ms, change of open interest after ${Date.now() - began} ms`);
+  print(reqs.join('\n'));
+  p.off('request', on); p.off('requestfinished', done);
+}
