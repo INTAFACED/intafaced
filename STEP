@@ -1,6 +1,8 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-let n = await page.locator('dialog[open] input').count();
-print('search by keys', n);
-if (!n) { await t.go('/markets').catch(async () => page.getByRole('link', {name:'Markets'}).first().click()); await page.waitForTimeout(3000); n = await page.locator('input:visible').count(); print('inputs on markets', n); }
-if (n) { await page.locator('dialog[open] input, input:visible').first().fill('btc leaders charts and notify'); await page.waitForTimeout(1500); print((await page.locator('body').innerText()).slice(0,900)); }
-await t.snap('phone-search');
+const box = page.getByRole('combobox', { name: 'Search, trade or do anything' });
+const rows = async (w) => { await box.fill(w); await page.waitForTimeout(1800); print(w, '=>', JSON.stringify((await page.locator('dialog[open] [role=option]').allInnerTexts()).slice(0,3))); };
+await rows('btc leaders charts and notify');
+await t.snap('phone-leaders');
+await rows('watch btc leaders');
+await t.snap('phone-watch');
+await rows('my scans');
+await t.snap('phone-myscans');
