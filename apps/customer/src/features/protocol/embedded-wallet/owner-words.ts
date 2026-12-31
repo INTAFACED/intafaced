@@ -31,7 +31,10 @@ export const lostWords = ({ waits, look }: Pick<Failed, 'waits' | 'look'>, now =
 
 /** The same thing waits under another number. Whatever else goes out next fills the gap before it, and then it moves or can be sent again. */
 export const twiceWords = (waits: WaitsFor | undefined): string =>
-  `You sent exactly this ${waits ? `at ${clockTime(waits.since)}` : 'before'}, and it can still go through. Nothing more was sent, or it would go out twice. If it doesn’t move, send something else from this wallet first, and then look here again.`;
+  waits
+    ? `You sent exactly this at ${clockTime(waits.since)}, and it can still go through. Nothing more was sent, or it would go out twice. If it doesn’t move, send something else from this wallet first, and then look here again.`
+    : // Our service said so, which knows of more than this page sees: another device, or one that it has just put in again.
+      'You sent exactly this before. It is on its way or has just gone through, so nothing more was sent. Look whether it arrived. To send the same once more, press again in five minutes.';
 const FROZEN = 'Your account is frozen. Nothing leaves your wallet.';
 const FREEZE_UNREAD = 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.';
 const CHANGED = 'Something changed since you pressed, so nothing left your wallet. Press again.';

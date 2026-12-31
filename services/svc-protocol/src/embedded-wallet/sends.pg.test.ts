@@ -5,7 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyMigrations, assertTestDatabase, postgresAvailable } from '@intafaced/db';
 import { createDb } from '@intafaced/db/drizzle';
 import { pad, type Address, type Hex } from 'viem';
-import { MemorySendStore, OPEN_MS, PostgresSendStore, type Over, type Press, type SendStore, type Signed } from './sends.js';
+import { JUST_AGAIN_MS, MemorySendStore, OPEN_MS, PostgresSendStore, type Over, type Press, type SendStore, type Signed } from './sends.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced:intafaced@127.0.0.1:5432/intafaced_test';
 const drizzle = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'drizzle');
@@ -47,7 +47,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     it(`${name} (Postgres)`, () =>
       work(new PostgresSendStore(db.sql), async (ms) => {
         const by = db.sql`${ms} * interval '1 millisecond'`;
-        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}`;
+        await db.sql`UPDATE protocol.wallet_sends SET opened_at = opened_at - ${by}, handed_in_at = handed_in_at - ${by}, closed_at = closed_at - ${by}, again_at = again_at - ${by}`;
       }));
     it(`${name} (memory)`, () => {
       let more = 0;
@@ -181,7 +181,7 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     await store.open(press({ nonce: 40 }));
     expect(await hashes(store)).toEqual(Array.from({ length: 60 }, (_, n) => signed(60 - n).hash));
     expect(await store.handedIn(press(), 29)).toEqual(
-      [signed(59, { nonce: 29 }), signed(29, { nonce: 29 })].map((one) => ({ ...one, agoMs: expect.any(Number) })),
+      [signed(59, { nonce: 29 }), signed(29, { nonce: 29 })].map((one) => ({ ...one, agoMs: expect.any(Number), againMs: null })),
     );
   });
 
@@ -261,6 +261,26 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     expect([await at(), await store.again(press(), signed(3).hash)]).toEqual([[], false]);
     expect(await hashes(store), 'that it went in stays').toHaveLength(3);
   });
+  // Catches: a payment that goes out twice, because the one that was still on its way for its owner went in again and through while they pressed once more.
+  both(
+    'the same thing waits a few minutes under another number once one was put in again, also when that is through',
+    async (store, later) => {
+      const go = async (n: number, nonce: number, over: Partial<Signed> = {}) => {
+        const one = press({ nonce, call: over.call ?? X });
+        await store.open(one);
+        return handIn(store, one, one.id, signed(n, { nonce, ...over }));
+      };
+      expect(await go(1, 5)).toBe('handed in');
+      expect(await store.again(press(), signed(1).hash)).toBe(true);
+      expect((await store.handedIn(press(), 5)).map(({ againMs }) => againMs !== null)).toEqual([true]);
+      expect([await go(2, 6), await go(3, 6, { call: Y }), await go(1, 5)]).toEqual(['twin', 'handed in', 'handed in']);
+      await later(JUST_AGAIN_MS - 5_000);
+      expect(await go(4, 7)).toBe('twin');
+      await later(6_000);
+      expect(await go(5, 7)).toBe('handed in');
+      expect((await store.handedIn(press(), 7)).map(({ againMs }) => againMs)).toEqual([null]);
+    },
+  );
   it('after that day it isn’t there any more', async () => {
     const store = new PostgresSendStore(db.sql);
     const one = press();
