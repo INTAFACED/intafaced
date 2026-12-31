@@ -240,9 +240,17 @@ export function holdsStop({ margin, steps }: Pick<Market, 'margin' | 'steps'>, s
   return 2n * min(long, short) >= 3n * stop;
 }
 const grows = (held: Amount, to: Amount): boolean => abs(to) > abs(held) || isTurn(held, to);
+/** A stop sells down to this much under its price (`TRADE_CLOSE_SLIPPAGE_BPS` of svc-trade). */
+const CLOSE_OFF = SCALE / 10n;
+/**
+ * The least that something new is worth. The exchange judges a stop once it goes off, by the worst price it may sell at, and svc-trade opens nothing
+ * whose stop would be too small by then. A short is worth more at its stop than today.
+ */
+export const leastNew = ({ smallestOrder, stop }: Pick<Terms, 'smallestOrder' | 'stop'>, to: Amount): Amount =>
+  stop && to > ZERO ? div(smallestOrder, mul(SCALE - stop, SCALE - CLOSE_OFF, 'floor'), 'ceil') : smallestOrder;
 /**
  * What of a copied size may be held: the person's limits and the exchange's stop what is new, and never close what is there. An order below the
- * smallest one isn't sent, unless it closes the whole position.
+ * smallest one isn't sent, unless it closes the whole position, and nothing is opened whose stop would be below it.
  */
 export function sizeOf(
   { held, to: copied, middle, market }: { readonly held: Amount; readonly to: Amount; readonly middle: Amount; readonly market: Market },
@@ -292,7 +300,8 @@ export function sizeOf(
     }
   }
   // A turn is two orders: one out of the old side, and one into the new one, which has to be large enough by itself.
-  if (counts.small && to !== ZERO && mul(isTurn(held, to) ? abs(to) : abs(to - held), middle) < terms.smallestOrder)
+  const least = grows(held, to) ? leastNew(terms, to) : terms.smallestOrder;
+  if (counts.small && to !== ZERO && mul(isTurn(held, to) ? abs(to) : abs(to - held), middle) < least)
     // The trader is on the other side now: what is left of the old one goes, however small the new one would be.
     return { to: isTurn(held, to) ? ZERO : held, isLimited, isTooSmall: true, isByStops };
   return { to, isLimited, isTooSmall: false, isByStops };
