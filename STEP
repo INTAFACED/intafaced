@@ -1,10 +1,10 @@
-const read=async()=> (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Stop \| [\d,]+ \| [^|]*\| [^|]*\| From the price now \| [^|]*/)?.[0] ?? null;
-const out=[];
-for (let i=0;i<3;i++){
-  await page.mouse.move(690,242); await page.waitForTimeout(500);
-  await page.mouse.down(); await page.mouse.move(690,260,{steps:6}); await page.mouse.move(690,282,{steps:8});
-  await page.waitForTimeout(600); out.push(await read());
-  if(i===0) await t.snap('21-fast-pull');
-  await page.keyboard.press('Escape'); await page.mouse.up(); await page.waitForTimeout(1500);
-}
-return out;
+await page.mouse.move(690,242); await page.waitForTimeout(500);
+await page.mouse.down(); await page.mouse.move(690,260,{steps:6}); await page.mouse.move(690,282,{steps:8}); await page.waitForTimeout(500); await page.mouse.up(); await page.waitForTimeout(1800);
+await t.snap('22-pull-review');
+const all=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+const k=all.lastIndexOf('Review ·');
+const review=all.slice(k,k+600);
+await page.getByRole('button',{name:/Let BTC stop follow by/}).click(); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:'Done'}).click().catch(()=>{});
+const a2=(await page.locator('body').innerText()).replace(/\n+/g,' | '); const i=a2.indexOf('Stop / target');
+return {review, row: a2.slice(i+60,i+200), tabs: a2.slice(a2.indexOf('Positions |'), a2.indexOf('Positions |')+60)};
