@@ -1,3 +1,7 @@
-await page.getByRole('button',{name:'Let it trade by itself'}).click({timeout:10000}); await page.waitForTimeout(5000);
+for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:n}).or(page.getByLabel(n)).first().fill(v,{timeout:8000});
+const k=page.getByRole('button',{name:'I know this may be luck'}); if (await k.count()) await k.click({timeout:8000});
+await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(30000);
+await t.snap('g-run');
 const s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i=s.indexOf('Let it trade by itself'); return s.slice(i, i+2200) + ' ### ' + JSON.stringify(await page.locator('input:visible').evaluateAll(a=>a.map(e=>[e.getAttribute('aria-label'),e.labels?.[0]?.innerText, e.value]))) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,50)));
+return s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+2000) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,50)));
