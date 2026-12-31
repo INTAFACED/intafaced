@@ -3,13 +3,14 @@
 import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug, Who } from '../../../plug.ts';
+import type { Candle, Known, Live, Plug, Who } from '../../../plug.ts';
 import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
 import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
+import { known } from '../../columns/trail.ts';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
@@ -576,7 +577,8 @@ const prices = partial<ReturnType<Plug['candles']>>({
   }),
   nothing = partial<ReturnType<Plug['candles']>>({ ...still({ is: 'unknown' as const, why: 'no such market' }), older: async () => false }),
   // As the exchange: it knows its own names only, and a coin alone isn't one (#21634 asked for "SOL", and no line was ever drawn).
-  candles = vi.fn<Plug['candles']>((market) => (market.endsWith('-PERP') ? prices : nothing));
+  forMarket: Plug['candles'] = (market) => (market.endsWith('-PERP') ? prices : nothing),
+  candles = vi.fn<Plug['candles']>(forMarket);
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
@@ -641,6 +643,23 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
     expect(rule).toContain(shows);
   }
   expect(one.host.querySelector('.ai-example')?.textContent).not.toMatch(/made|lost|\+|%\s*a trade/);
+});
+// Catches: no price line where the older prices came before the first fresh answer and were dropped, as on a second visit.
+it('asks for the older prices again until the line reaches back to the first day', async () => {
+  const all = known(prices.read()) ?? [],
+    now = said<readonly Candle[]>(all.slice(-240)),
+    older = vi.fn(async () => {
+      if (older.mock.calls.length > 1) now.now(all);
+      return true;
+    });
+  const kept = partial<ReturnType<Plug['candles']>>({ ...now, older });
+  candles.mockImplementation(() => kept);
+  const one = connecting().room(false);
+  await one.draw();
+  await act(async () => undefined);
+  expect(older).toHaveBeenCalledTimes(2);
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
+  candles.mockImplementation(forMarket);
 });
 it('saves a file, gives the line that starts it, and connects only what shows the six words', async () => {
   const { save, decide, done, waits, open } = connecting(),

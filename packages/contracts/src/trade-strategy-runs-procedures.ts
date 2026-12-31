@@ -206,7 +206,10 @@ export const strategyRunsNowSchema = z.object({
       isOnItsWay: z.boolean(),
     }),
   ),
-  /** Could not be read just now, so nobody knows whether something of these still acts. */
+  /**
+   * Could not be read just now, so nobody knows whether something of these still acts. `strategy`: their runs. `start_left`: what is left of a start that
+   * they took back before it traded.
+   */
   unread: z.array(z.string()),
   /** What goes on, because only the person can end it. */
   stillActs: z.array(
