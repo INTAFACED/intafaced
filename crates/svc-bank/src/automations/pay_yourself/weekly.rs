@@ -121,7 +121,7 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         if rule(tx, &r.user_id)?.as_ref() != Some(r) {
             return Ok(false);
         }
-        let payments=tx.query(&format!("SELECT amount::text, status, source FROM bank.pay_yourself_moves WHERE user_id=$1 AND (status='prepared' OR (source='manual' AND sent_at >= {} AND sent_at < {}))",at("$2"),at("$3")),&[&r.user_id,&r.last_run_at.unwrap_or(start).0.max(start.0),&end.0]).map_err(|e|pg(&e))?;
+        let payments=tx.query(&format!("SELECT amount::text, status, source FROM bank.pay_yourself_moves WHERE user_id=$1 AND (status='prepared' OR (source='manual' AND sent_at >= GREATEST({}, (SELECT manual_from FROM bank.pay_yourself_rules WHERE user_id=$1)) AND sent_at < {}))",at("$2"),at("$3")),&[&r.user_id,&r.last_run_at.unwrap_or(start).0.max(start.0),&end.0]).map_err(|e|pg(&e))?;
         let mut manual = Amount::ZERO;
         for payment in payments {
             let status: String = payment.try_get(1).map_err(|e| pg(&e))?;

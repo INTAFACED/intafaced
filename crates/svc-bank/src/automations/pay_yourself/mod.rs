@@ -622,7 +622,8 @@ pub fn set_rule(
                 &format!(
                     "INSERT INTO bank.pay_yourself_rules (id, user_id, weekday, asset_id, cap, created_at, next_run_at, earnings, counted_from) \
                      VALUES ($1::text::uuid, $2, $3::int8::smallint, $4, $5::text::numeric, {}, {}, $8, CASE WHEN $8='legacy' THEN NULL ELSE {start} END) \
-                     ON CONFLICT (user_id) DO UPDATE SET weekday = EXCLUDED.weekday, cap = EXCLUDED.cap, next_run_at = CASE WHEN bank.pay_yourself_rules.earnings!='paused' AND bank.pay_yourself_rules.next_run_at <= {start} THEN bank.pay_yourself_rules.next_run_at ELSE EXCLUDED.next_run_at END, earnings=EXCLUDED.earnings, counted_from=COALESCE(bank.pay_yourself_rules.counted_from,EXCLUDED.counted_from) \
+                     ON CONFLICT (user_id) DO UPDATE SET weekday = EXCLUDED.weekday, cap = EXCLUDED.cap, next_run_at = CASE WHEN bank.pay_yourself_rules.earnings!='paused' AND bank.pay_yourself_rules.next_run_at <= {start} THEN bank.pay_yourself_rules.next_run_at ELSE EXCLUDED.next_run_at END, earnings=EXCLUDED.earnings, counted_from=COALESCE(bank.pay_yourself_rules.counted_from,bank.pay_yourself_rules.last_run_at,bank.pay_yourself_rules.created_at), \
+                     manual_from=CASE WHEN bank.pay_yourself_rules.earnings='legacy' AND EXCLUDED.earnings!='legacy' THEN {start} ELSE bank.pay_yourself_rules.manual_from END \
                      WHERE bank.pay_yourself_rules.earnings='legacy' OR EXCLUDED.earnings!='legacy' \
                      RETURNING {}",
                     at("$6"),

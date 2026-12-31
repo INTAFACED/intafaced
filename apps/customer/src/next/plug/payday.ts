@@ -17,11 +17,14 @@ export interface DueBill {
   receipt: string | null;
 }
 export type PaydayEdit =
+  | { kind:'wallet'; owner:string; weekday:string; cap:Dec; earnings:string }
   | { kind: 'rule'; weekday: 'friday'; earnings: 'fixed' | 'share' | 'paused'; cap: Dec }
   | { kind: 'bill'; action: 'reserve' | 'cancel'; id: string; name: string; amount: Dec; dueAt: string };
 export interface PaydayPlan {
   readonly weekly?: boolean | undefined;
-  readonly rule: null | { weekday: string; cap: Dec; earnings?: string | undefined; nextRunAt: string; rewardedHigh?: Dec | undefined };
+  readonly paydayWallets?: readonly string[] | undefined;
+  readonly paydayUnread?: boolean | undefined;
+  readonly rule: null | { earningOwner?: string|null|undefined; weekday: string; cap: Dec; earnings?: string | undefined; nextRunAt: string; rewardedHigh?: Dec | undefined };
   readonly moves: readonly { moveKey: string; owner: string | null; amount: Dec; source: string; status: string; venueNonce: string | null }[];
   readonly bills?: readonly DueBill[] | undefined;
 }

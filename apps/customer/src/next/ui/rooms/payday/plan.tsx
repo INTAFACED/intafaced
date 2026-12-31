@@ -33,6 +33,7 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   const saving = useRef(false);
   const pending = plan.moves.find((m) => m.status === 'prepared' && m.source === 'rule');
   const { rule } = plan;
+  const source = pending?.owner ?? rule?.earningOwner;
   const spend = paydayLimit(plug);
   const ok = isDec(cap) && cmp(cap, '0') > 0 && (basis === 'fixed' || cmp(cap, '100') <= 0);
   const canReserve =
@@ -66,10 +67,48 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
   };
   return (
     <section className="pd-plan" aria-label="Weekly payday">
+      {rule && rule.earnings !== 'paused' ? (
+        <>
+          {rule.earnings === 'legacy' ? (
+            <p>Your earlier cap includes the fee. All wallets now count together, after trading fees and losses.</p>
+          ) : null}
+          {source ? (
+            <p>
+              Pay from <bdi style={{ overflowWrap: 'anywhere' }}>{source}</bdi>
+            </p>
+          ) : null}
+          {plan.paydayUnread ? (
+            <p role="status">
+              {source && plan.paydayWallets?.length
+                ? 'This wallet is no longer available. Choose another wallet to check this week.'
+                : 'We couldn’t read all your trading results. We’ll check again before preparing a payday.'}
+            </p>
+          ) : null}
+          {pending && rule.earnings === 'legacy' && !rule.earningOwner ? (
+            <p>This older proposal hasn’t been checked against net earnings. It’s on hold.</p>
+          ) : null}
+          {!pending &&
+            (plan.paydayWallets ?? [])
+              .filter((w) => w !== source)
+              .map((owner) => (
+                <button
+                  type="button"
+                  key={owner}
+                  disabled={!!ask}
+                  style={{ overflowWrap: 'anywhere', whiteSpace: 'normal' }}
+                  onClick={() =>
+                    start({ kind: 'wallet', owner, weekday: rule.weekday, cap: rule.cap, earnings: rule.earnings ?? 'legacy' })
+                  }
+                >
+                  Pay from {owner}
+                </button>
+              ))}
+        </>
+      ) : null}
       {spend && plug.money ? (
         <>
           <h3>My payday</h3>
-          {rule && rule.earnings !== 'legacy' ? (
+          {rule ? (
             <p>
               {rule.earnings === 'paused' ? (
                 'Payday paused.'
@@ -93,11 +132,14 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
               ) : null}
             </p>
           ) : null}
-          {pending && (rule?.earnings === 'fixed' || rule?.earnings === 'share') ? (
+          {pending &&
+          (rule?.earnings === 'fixed' ||
+            rule?.earnings === 'share' ||
+            (rule?.earnings === 'legacy' && rule.earningOwner && rule.earningOwner === pending.owner)) ? (
             <Ready spend={spend} key={pending.moveKey} moveKey={pending.moveKey} amount={pending.amount} />
           ) : null}
           <details>
-            <summary>{rule && rule.earnings !== 'legacy' ? 'Change my Friday' : 'Choose my Friday'}</summary>
+            <summary>{rule ? 'Change my Friday' : 'Choose my Friday'}</summary>
             <p>
               Only net wins above the last high count. A loss has to be earned back first. You review each move to Spending, including the
               fee.
@@ -187,7 +229,12 @@ function Plan({ plan }: { plan: PaydayPlan }): JSX.Element {
       {ask ? (
         <div className="pd-check">
           <p>
-            {ask.kind === 'rule' ? (
+            {ask.kind === 'wallet' ? (
+              <>
+                Use <bdi style={{ overflowWrap: 'anywhere' }}>{ask.owner}</bdi> for this payday and future weeks? Your schedule and earnings
+                stay the same. No money moves now.
+              </>
+            ) : ask.kind === 'rule' ? (
               ask.earnings === 'paused' ? (
                 'Pause future Fridays? Existing bills keep their dates.'
               ) : (

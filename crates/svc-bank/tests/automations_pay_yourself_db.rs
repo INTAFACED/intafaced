@@ -1508,6 +1508,40 @@ fn an_older_cap_counts_the_same_net_results_across_weeks_including_a_loss() {
     );
     assert_eq!(
         field(&field(&summary(&b, ADA), "rule"), "rewardedHigh"),
-        Json::str("75.00")
+        Json::str("75")
     );
+}
+
+#[test]
+fn changing_an_overdue_older_cap_keeps_the_first_friday_and_the_next() {
+    let Some(db) = db() else { return };
+    let b = bank(&db, true);
+    set_now("2026-11-17T10:00:00Z");
+    set_rule(&b, ADA, "friday", "100").ok();
+    set_now("2026-11-21T10:00:00Z");
+    call(
+        &b,
+        ADA,
+        "payYourself.setRule",
+        r#"{"weekday":"friday","cap":"25","earnings":"share"}"#,
+    )
+    .ok();
+    b.trade.answers(realised("-5", &[(OWNER, "-5")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(
+        b.trade.asked().last().cloned(),
+        Some((
+            ADA.to_owned(),
+            at("2026-11-17T10:00:00Z"),
+            Some(at("2026-11-20T00:00:00Z"))
+        ))
+    );
+    set_now("2026-11-27T00:00:01Z");
+    b.trade.answers(realised("20", &[(OWNER, "20")]));
+    b.door
+        .automations_deps(clock(), pay_yourself::run_weekly)
+        .unwrap();
+    assert_eq!(moves(&db, ADA)[0].3, "6.00");
 }
