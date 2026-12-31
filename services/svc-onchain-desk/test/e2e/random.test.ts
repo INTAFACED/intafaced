@@ -102,11 +102,12 @@ class Run {
     }
   }
 
-  /** How much of what running orders have paid for is missing from the account. */
-  private async missing(): Promise<Record<string, bigint>> {
+  /** How much of what running orders have paid for is missing from the account. `ours`: without the order that another app has there. */
+  private async missing(of: 'all' | 'ours' = 'all'): Promise<Record<string, bigint>> {
     const now = await w.chain.now();
     const needs: Record<string, bigint> = { [USDC.address]: 0n, [WETH.address]: 0n };
     for (const s of this.seen.values()) {
+      if (of === 'ours' && !s.by.ours) continue;
       if (s.validTo < now || (await chain.filled(s.uid)).at !== 'nothing' || !(await chain.planAgreed(this.account, s.by.id))) continue;
       const args = [s.by.schedule, digestInUid(s.uid)] as const;
       if (await w.chain.client.readContract({ address: COW.poller.address, abi: FUNDED, functionName: 'funded', args }))
@@ -332,7 +333,8 @@ class Run {
       if (canTrade) expect(shown.state, `${order.id} can trade`).toBe('active');
       if (shown.state === 'active') expect(agreed, `${order.id} is shown as running`).toBe(true);
     }
-    const missing = await this.missing();
+    // What the order of another app lacks isn't said of ours: all of theirs is there, so each of them can still trade.
+    const missing = await this.missing('ours');
     for (const plan of this.view.plans.filter((p) => p.state === 'active' && p.parts.some((x) => x.funded && x.state === 'open')))
       if (missing[plan.sellToken]! > 0n)
         expect(plan.note, `${plan.id} has lost its money and the page does not say so`).toContain('cannot trade');
