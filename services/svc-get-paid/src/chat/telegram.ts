@@ -4,7 +4,12 @@ import { Busy, ChatNo, type ChatAdapter, type Heard, type Place, type Where } fr
 
 /** Telegram lifts a ban of 30 seconds to 366 days by itself. Shorter and longer ones it keeps for ever. */
 const BAN_SECONDS = 60;
-const user = z.object({ id: z.number(), username: z.string().optional(), first_name: z.string().optional(), last_name: z.string().optional() });
+const user = z.object({
+  id: z.number(),
+  username: z.string().optional(),
+  first_name: z.string().optional(),
+  last_name: z.string().optional(),
+});
 const chat = z.object({ id: z.number(), type: z.string().optional(), title: z.string().optional() });
 const member = z.object({
   status: z.string(),
@@ -31,7 +36,11 @@ export class Telegram implements ChatAdapter {
   private bot: { id: number; username: string } | null = null;
   constructor(private readonly at: { readonly api: string; readonly link: string; readonly token: string }) {}
 
-  private async call<T>(method: string, params: object, { output, ms = 8_000, signal }: { output: z.ZodType<T>; ms?: number; signal?: AbortSignal }): Promise<T> {
+  private async call<T>(
+    method: string,
+    params: object,
+    { output, ms = 8_000, signal }: { output: z.ZodType<T>; ms?: number; signal?: AbortSignal },
+  ): Promise<T> {
     const over = AbortSignal.timeout(ms);
     const answer = await fetch(`${this.at.api.replace(/\/$/, '')}/bot${this.at.token}/${method}`, {
       method: 'POST',
@@ -46,7 +55,8 @@ export class Telegram implements ChatAdapter {
     if (fieldOf(body, 'ok') === true) return output.parse(fieldOf(body, 'result'));
     const wait = fieldOf(fieldOf(body, 'parameters'), 'retry_after');
     if (typeof wait === 'number' || answer.status === 429) throw new Busy(typeof wait === 'number' ? wait * 1000 : 5_000);
-    if (answer.status === 400 || answer.status === 403) throw new ChatNo(`Telegram: ${String(fieldOf(body, 'description') ?? answer.status)}`);
+    if (answer.status === 400 || answer.status === 403)
+      throw new ChatNo(`Telegram: ${String(fieldOf(body, 'description') ?? answer.status)}`);
     throw new Error(`Telegram answered ${answer.status}`);
   }
   /** Who we are there, as Telegram itself says. */
@@ -81,33 +91,49 @@ export class Telegram implements ChatAdapter {
   }
   /** Works only for somebody who has asked. If they didn't, Telegram says no and nothing has changed. */
   async letIn(place: Place, account: string): Promise<void> {
-    await this.call('approveChatJoinRequest', { chat_id: Number(place.id), user_id: Number(account) }, { output: z.unknown() }).catch((err: unknown) => {
-      if (!(err instanceof ChatNo)) throw err;
-    });
+    await this.call('approveChatJoinRequest', { chat_id: Number(place.id), user_id: Number(account) }, { output: z.unknown() }).catch(
+      (err: unknown) => {
+        if (!(err instanceof ChatNo)) throw err;
+      },
+    );
   }
   async takeOut(place: Place, account: string): Promise<void> {
     // Real time and not the network's: Telegram compares it with its own clock.
     const until = Math.floor(Date.now() / 1000) + BAN_SECONDS;
     await this.call('banChatMember', { chat_id: Number(place.id), user_id: Number(account), until_date: until }, { output: z.unknown() });
     // Out, and free to come back at once when they pay again.
-    await this.call('unbanChatMember', { chat_id: Number(place.id), user_id: Number(account), only_if_banned: true }, { output: z.unknown() });
+    await this.call(
+      'unbanChatMember',
+      { chat_id: Number(place.id), user_id: Number(account), only_if_banned: true },
+      { output: z.unknown() },
+    );
   }
   async link(place: Place): Promise<string> {
-    const made = await this.call('createChatInviteLink', { chat_id: Number(place.id), name: 'Members', creates_join_request: true }, { output: z.object({ invite_link: z.string() }) });
+    const made = await this.call(
+      'createChatInviteLink',
+      { chat_id: Number(place.id), name: 'Members', creates_join_request: true },
+      { output: z.object({ invite_link: z.string() }) },
+    );
     return made.invite_link;
   }
   async tell(account: string, words: string): Promise<void> {
-    await this.call('sendMessage', { chat_id: Number(account), text: words, link_preview_options: { is_disabled: true } }, { output: z.unknown() }).catch(
-      (err: unknown) => {
-        // They have blocked the doorman. What they need to know stands in the app too.
-        if (!(err instanceof ChatNo)) throw err;
-      },
-    );
+    await this.call(
+      'sendMessage',
+      { chat_id: Number(account), text: words, link_preview_options: { is_disabled: true } },
+      { output: z.unknown() },
+    ).catch((err: unknown) => {
+      // They have blocked the doorman. What they need to know stands in the app too.
+      if (!(err instanceof ChatNo)) throw err;
+    });
   }
   async check(place: Place): Promise<string | null> {
     const trouble = await this.rights(place);
     if (trouble !== null) return trouble;
-    const { username } = await this.call('getChat', { chat_id: Number(place.id) }, { output: z.object({ username: z.string().optional() }) });
+    const { username } = await this.call(
+      'getChat',
+      { chat_id: Number(place.id) },
+      { output: z.object({ username: z.string().optional() }) },
+    );
     return username === undefined ? null : 'This group is public, so anybody can join without paying. Make it private in its settings.';
   }
   private async rights(place: Place): Promise<string | null> {
@@ -126,7 +152,11 @@ export class Telegram implements ChatAdapter {
   async hear(after: number | null, seconds: number, signal: AbortSignal): Promise<readonly Heard[]> {
     const all = await this.call(
       'getUpdates',
-      { ...(after === null ? {} : { offset: after + 1 }), timeout: seconds, allowed_updates: ['message', 'chat_join_request', 'chat_member', 'my_chat_member'] },
+      {
+        ...(after === null ? {} : { offset: after + 1 }),
+        timeout: seconds,
+        allowed_updates: ['message', 'chat_join_request', 'chat_member', 'my_chat_member'],
+      },
       { output: z.array(z.unknown()), ms: seconds * 1000 + 10_000, signal },
     );
     return all.map((one): Heard => {
@@ -134,8 +164,15 @@ export class Telegram implements ChatAdapter {
       if (!success) return { is: 'other', at: Number(fieldOf(one, 'update_id')) };
       const at = u.update_id;
       if (u.chat_join_request)
-        return { is: 'asks', at, account: String(u.chat_join_request.from.id), name: nameOf(u.chat_join_request.from), place: String(u.chat_join_request.chat.id) };
-      if (u.chat_member) return { is: 'moved', at, account: String(u.chat_member.new_chat_member.user.id), place: String(u.chat_member.chat.id) };
+        return {
+          is: 'asks',
+          at,
+          account: String(u.chat_join_request.from.id),
+          name: nameOf(u.chat_join_request.from),
+          place: String(u.chat_join_request.chat.id),
+        };
+      if (u.chat_member)
+        return { is: 'moved', at, account: String(u.chat_member.new_chat_member.user.id), place: String(u.chat_member.chat.id) };
       if (u.my_chat_member && u.my_chat_member.chat.type !== 'private')
         return { is: 'ours', at, by: String(u.my_chat_member.from.id), place: placeOf(u.my_chat_member.chat) };
       const code = /^\/start(?:@\w+)? ([A-Za-z0-9_-]+)$/.exec(u.message?.text ?? '')?.[1];

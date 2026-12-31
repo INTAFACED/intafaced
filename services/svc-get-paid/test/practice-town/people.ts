@@ -85,7 +85,9 @@ export class People {
     // Whoever runs short has enough for the first month and for nothing after it.
     const months = plan === 'short' ? 1 : page.kind === 'member' ? page.months : 2;
     const units = BigInt(Math.round(Number(page.amount) * 1_000_000)) * BigInt(months);
-    await askOpen(service, call.PRACTICE_DOLLARS, { body: { wallet: wallet.address, amount: `${units / 1_000_000n}.${String(units % 1_000_000n).padStart(6, '0')}` } });
+    await askOpen(service, call.PRACTICE_DOLLARS, {
+      body: { wallet: wallet.address, amount: `${units / 1_000_000n}.${String(units % 1_000_000n).padStart(6, '0')}` },
+    });
     const user = this.telegram.user(name);
     const id = await this.buy(page, { key, wallet, name });
     const read = () => askOpen(service, call.OPEN_BUY_READ, { key, params: { id } });
@@ -103,7 +105,11 @@ export class People {
   }
   private async buy(page: call.Page, { key, wallet, name }: { key: string; wallet: PrivateKeyAccount; name: string }): Promise<string> {
     const id = randomUUID();
-    const { toSign } = await askOpen(this.service, call.OPEN_BUYS_CREATE, { key, params: { code: page.code }, body: { id, wallet: wallet.address, name: `@${name}` } });
+    const { toSign } = await askOpen(this.service, call.OPEN_BUYS_CREATE, {
+      key,
+      params: { code: page.code },
+      body: { id, wallet: wallet.address, name: `@${name}` },
+    });
     const signatures = await Promise.all(toSign.map(async (one) => ({ id: one.id, signature: await signWith(wallet, one.typedData) })));
     await askOpen(this.service, call.OPEN_BUY_SIGN, { key, params: { id }, body: { signatures } });
     return id;

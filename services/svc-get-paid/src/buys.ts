@@ -35,7 +35,24 @@ export async function whole(app: App, buyer: Buyer, id: string, db: Db = app.sql
 }
 const answer = async (app: App, buyer: Buyer, id: string): Promise<Purchase> => purchaseOf(app, await whole(app, buyer, id));
 
-async function insert(tx: Db, rows: readonly (Pick<PaymentRow, 'id' | 'member_id' | 'offer_id' | 'owner' | 'n' | 'from_wallet' | 'to_wallet' | 'units' | 'covers_from' | 'covers_until' | 'valid_after' | 'valid_before'>)[]) {
+async function insert(
+  tx: Db,
+  rows: readonly Pick<
+    PaymentRow,
+    | 'id'
+    | 'member_id'
+    | 'offer_id'
+    | 'owner'
+    | 'n'
+    | 'from_wallet'
+    | 'to_wallet'
+    | 'units'
+    | 'covers_from'
+    | 'covers_until'
+    | 'valid_after'
+    | 'valid_before'
+  >[],
+) {
   for (const r of rows)
     await tx`
       INSERT INTO payments (id, kind, member_id, offer_id, owner, n, from_wallet, to_wallet, units, covers_from, covers_until, valid_after, valid_before, nonce, request_hash)
@@ -105,7 +122,13 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
         const due = offer.due_at === null ? null : BigInt(Math.floor(offer.due_at.getTime() / 1000));
         const until = time + HOUR;
         await insert(tx, [
-          { ...common(offer, { id: member.id, wallet }, 1), covers_from: null, covers_until: null, valid_after: 0n, valid_before: due !== null && due < until ? due : until },
+          {
+            ...common(offer, { id: member.id, wallet }, 1),
+            covers_from: null,
+            covers_until: null,
+            valid_after: 0n,
+            valid_before: due !== null && due < until ? due : until,
+          },
         ]);
       }
     });
@@ -114,10 +137,16 @@ export async function buy(app: App, buyer: Buyer, asked: Asked): Promise<{ purch
 }
 /** One wallet has one running membership of one offer, and one payment for a thing on its way at a time. A second thing after the first is a second purchase. */
 async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: OfferRow; wallet: Address; but?: string }): Promise<void> {
-  for (const w of await wholes(tx, tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.id::text <> ${but ?? ''}`)) {
+  for (const w of await wholes(
+    tx,
+    tx`m.offer_id = ${offer.id} AND m.wallet = ${wallet} AND m.buyer IS NOT NULL AND m.id::text <> ${but ?? ''}`,
+  )) {
     const { state } = judge(caseOf(w, seenNow(app).time));
     if (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going')
-      throw new Refusal('get_paid.have_it', offer.kind === 'member' ? 'This wallet is a member already.' : 'Your payment for this is on its way.');
+      throw new Refusal(
+        'get_paid.have_it',
+        offer.kind === 'member' ? 'This wallet is a member already.' : 'Your payment for this is on its way.',
+      );
   }
 }
 /** Whoever a leader has brought along takes the place that waits for them. Everybody else gets a new one. */
@@ -143,7 +172,10 @@ async function seated(
   return made;
 }
 export async function shutNow(app: App, db: Db, offer: OfferRow) {
-  const [group] = offer.group_id === null ? [] : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
+  const [group] =
+    offer.group_id === null
+      ? []
+      : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
   const [taken] =
     offer.kind !== 'invoice'
       ? []
@@ -198,7 +230,8 @@ function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]
   const given = new Set(signatures.map((s) => s.id));
   const count = rows.findIndex((r) => !given.has(r.id));
   const [wanted, rest] = count === -1 ? [rows, []] : [rows.slice(0, count), rows.slice(count)];
-  if (wanted.length === 0 || rest.some((r) => given.has(r.id))) throw new Refusal('get_paid.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
+  if (wanted.length === 0 || rest.some((r) => given.has(r.id)))
+    throw new Refusal('get_paid.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
   return wanted;
 }
 /** Written down first and sent afterwards, so an answer that got lost changes nothing. */
@@ -230,7 +263,13 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
       if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);
       await notTwice(app, tx, { offer: now.offer, wallet, but: now.member.id });
     }
-    await enough(sumOf(left.filter((p) => p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null)).map((p) => BigInt(p.units))));
+    await enough(
+      sumOf(
+        left
+          .filter((p) => p.valid_after < time && now.payments.some((q) => q.id === p.id && q.signature === null))
+          .map((p) => BigInt(p.units)),
+      ),
+    );
     for (const p of left) {
       const [done] = await tx`
         UPDATE payments SET was_units = CASE WHEN signature IS NOT NULL AND units <> ${p.units} THEN was_units || units ELSE was_units END, units = ${p.units},
@@ -246,7 +285,8 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
 }
 
 /** Everything of it that somebody could still take. What is there already stays: it paid for the time they had. */
-const stoppable = (payments: readonly PaymentRow[]): PaymentRow[] => payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null);
+const stoppable = (payments: readonly PaymentRow[]): PaymentRow[] =>
+  payments.filter((p) => p.outcome === null && p.signature !== null && p.seen === null);
 export async function stop(app: App, buyer: Buyer, id: string): Promise<{ toSign: ToSign[] }> {
   const { member: m } = await whole(app, buyer, id);
   await transact(app.sql, async (tx) => {
@@ -256,9 +296,17 @@ export async function stop(app: App, buyer: Buyer, id: string): Promise<{ toSign
     await tx`UPDATE payments SET stop_asked_at = coalesce(stop_asked_at, now()) WHERE member_id = ${m.id} AND kind = 'pay' AND outcome IS NULL AND seen IS NULL`;
   });
   const { payments } = await whole(app, buyer, id);
-  return { toSign: stoppable(payments).filter((p) => p.stop_signature === null).map((p) => ({ id: p.id, typedData: app.network.stopData(termsOf(p)) })) };
+  return {
+    toSign: stoppable(payments)
+      .filter((p) => p.stop_signature === null)
+      .map((p) => ({ id: p.id, typedData: app.network.stopData(termsOf(p)) })),
+  };
 }
-export async function stopSigned(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+export async function stopSigned(
+  app: App,
+  buyer: Buyer,
+  { id, signatures }: { id: string; signatures: readonly Signed[] },
+): Promise<Purchase> {
   const { member: m, payments } = await whole(app, buyer, id);
   if (m.stop_asked_at === null) throw over('Say stop first.');
   const rows = stoppable(payments).filter((p) => signatures.some((s) => s.id === p.id));

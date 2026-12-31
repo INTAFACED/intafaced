@@ -113,7 +113,10 @@ const SHUT: Record<NonNullable<Sold['shut']>, readonly [string, string]> = {
   closed: ['Nobody new is taken right now', 'Whoever is a member stays one. Ask the leader when it opens again.'],
   paid: ['This is paid', 'Nothing more is owed here.'],
   overdue: ['The time to pay this has passed', 'Ask whoever sent it for a new one.'],
-  door: ['The door of the group is stuck', 'Nobody can be let in, so nobody is charged. The leader knows. This page opens by itself once it works.'],
+  door: [
+    'The door of the group is stuck',
+    'Nobody can be let in, so nobody is charged. The leader knows. This page opens by itself once it works.',
+  ],
   service: ['Payments can’t go out right now', 'Nothing is charged. This page goes on by itself once they can.'],
 };
 /** So many months one signs for at once. A wallet asks for each, so with one's own it is fewer unless more are chosen. */
@@ -147,7 +150,12 @@ function Buy({ p, page, was }: { p: PayPage; page: Sold; was: Purchase | null })
             </button>
           ))}
           {page.practice ? (
-            <button type="button" className={`press${wallets.length > 0 ? ' quiet' : ''}`} disabled={doing !== null} onClick={() => void p.choose(null)}>
+            <button
+              type="button"
+              className={`press${wallets.length > 0 ? ' quiet' : ''}`}
+              disabled={doing !== null}
+              onClick={() => void p.choose(null)}
+            >
               {doing ?? 'Use a wallet made here, with $500 in it'}
             </button>
           ) : null}
@@ -155,7 +163,11 @@ function Buy({ p, page, was }: { p: PayPage; page: Sold; was: Purchase | null })
             Pay with your INTAFACED account
           </a>
         </div>
-        {wallets.length === 0 ? <p className="note">On a phone, open this page in the browser of your wallet. On a laptop, your wallet shows up here once it is installed.</p> : null}
+        {wallets.length === 0 ? (
+          <p className="note">
+            On a phone, open this page in the browser of your wallet. On a laptop, your wallet shows up here once it is installed.
+          </p>
+        ) : null}
         <No words={no} />
       </>
     );
@@ -170,7 +182,13 @@ function Buy({ p, page, was }: { p: PayPage; page: Sold; was: Purchase | null })
       </button>
       <label className="gp-field">
         <span>{member ? 'Your name there' : 'Your name'}</span>
-        <input value={name} maxLength={80} placeholder={`So ${who(page.leader.handle)} knows who paid`} autoComplete="nickname" onChange={(e) => call(e.target.value)} />
+        <input
+          value={name}
+          maxLength={80}
+          placeholder={`So ${who(page.leader.handle)} knows who paid`}
+          autoComplete="nickname"
+          onChange={(e) => call(e.target.value)}
+        />
       </label>
       {member && page.every ? (
         <>
@@ -213,12 +231,30 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
     loose = bought.payments.some((x) => x.state === 'stopping'),
     entry = seat !== null && seat.door !== null && seat.state !== 'in';
   const title =
-    bought.state === 'on' ? (seat === null || seat.state === 'in' ? (bought.kind === 'member' ? 'You’re in' : 'Paid') : seatSays[seat.state]) : bought.state === 'door' ? 'One step left' : bought.state === 'short' ? 'This one isn’t paid' : bought.state === 'ends' ? 'Stopped' : bought.state === 'going' ? 'On its way' : 'We can’t see it right now';
+    bought.state === 'on'
+      ? seat === null || seat.state === 'in'
+        ? bought.kind === 'member'
+          ? 'You’re in'
+          : 'Paid'
+        : seatSays[seat.state]
+      : bought.state === 'door'
+        ? 'One step left'
+        : bought.state === 'short'
+          ? 'This one isn’t paid'
+          : bought.state === 'ends'
+            ? 'Stopped'
+            : bought.state === 'going'
+              ? 'On its way'
+              : 'We can’t see it right now';
   return (
     <>
       <h2>{title}</h2>
       <p>{standing(bought)}</p>
-      {bought.state === 'short' ? <p className="note">Put {sum(bought.amount)} into {payer ? short(payer.address) : 'the wallet you paid with'}, and it goes by itself.</p> : null}
+      {bought.state === 'short' ? (
+        <p className="note">
+          Put {sum(bought.amount)} into {payer ? short(payer.address) : 'the wallet you paid with'}, and it goes by itself.
+        </p>
+      ) : null}
       {seat !== null && entry ? (
         page.practice ? (
           <button type="button" className="m-go" onClick={() => open(seat.door!)}>
@@ -231,11 +267,26 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
         )
       ) : null}
       {asks === 'cheaper' ? (
-        <Ask words={`It costs less now: ${sum(bought.amount)}. Sign the lower price, and the higher one is never taken.`} does="Sign the lower price" off={doing !== null || payer === null} press={() => void p.renew(3)} />
+        <Ask
+          words={`It costs less now: ${sum(bought.amount)}. Sign the lower price, and the higher one is never taken.`}
+          does="Sign the lower price"
+          off={doing !== null || payer === null}
+          press={() => void p.renew(3)}
+        />
       ) : asks === 'again' ? (
-        <Ask words="Your last signed payment is near. Without a new one it ends by itself." does="Sign the next ones" off={doing !== null || payer === null} press={() => void p.renew(payer?.asks === false ? 12 : 3)} />
+        <Ask
+          words="Your last signed payment is near. Without a new one it ends by itself."
+          does="Sign the next ones"
+          off={doing !== null || payer === null}
+          press={() => void p.renew(payer?.asks === false ? 12 : 3)}
+        />
       ) : asks === 'stop' ? (
-        <Ask words="You left the group, so nothing more is charged." does="Stay a member" off={doing !== null} press={() => void p.stay()} />
+        <Ask
+          words="You left the group, so nothing more is charged."
+          does="Stay a member"
+          off={doing !== null}
+          press={() => void p.stay()}
+        />
       ) : null}
       {payer === null && (asks === 'cheaper' || asks === 'again' || loose) ? (
         <div className="gp-wallets">
@@ -265,7 +316,11 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       {can.includes('stop') && bought.kind === 'member' ? (
         sure ? (
           <div className="gp-sure">
-            <p>{bought.paidUntil === null ? 'Nothing is charged, and your place is gone.' : `Nothing more is charged. You stay in until ${when(bought.paidUntil, bought.every)}.`}</p>
+            <p>
+              {bought.paidUntil === null
+                ? 'Nothing is charged, and your place is gone.'
+                : `Nothing more is charged. You stay in until ${when(bought.paidUntil, bought.every)}.`}
+            </p>
             <button type="button" className="press quiet" onClick={() => ask(false)}>
               Stay
             </button>
@@ -321,7 +376,14 @@ function stepsOf(page: Sold, bought: Purchase | null): readonly Step[] {
   const signed: Step = { name: 'You sign', says: 'Nothing has left your wallet yet.', is: bought === null ? 'now' : 'done' },
     paid: Step = {
       name: `${price} goes to ${name}`,
-      says: arrived && first ? `${paymentSays(first)}, ${when(first.startsAt, page.every)}.` : page.group && !free ? 'The moment you are in, and never before.' : free ? 'After the free days, by itself.' : 'You both see it within seconds.',
+      says:
+        arrived && first
+          ? `${paymentSays(first)}, ${when(first.startsAt, page.every)}.`
+          : page.group && !free
+            ? 'The moment you are in, and never before.'
+            : free
+              ? 'After the free days, by itself.'
+              : 'You both see it within seconds.',
       is: at(arrived, page.group === null || isIn),
     };
   if (page.kind !== 'member' || page.every === null) return [signed, paid];

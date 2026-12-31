@@ -334,7 +334,12 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     needs: needsOf(judged, { groups, lines }),
     short: judged
       .filter(({ v }) => v.state === 'short' && v.inUntil !== null)
-      .map(({ w, v }) => ({ member: w.member.id, name: w.member.name, amount: toAmount(BigInt(w.offer.units)), until: iso(v.inUntil ?? 0n) })),
+      .map(({ w, v }) => ({
+        member: w.member.id,
+        name: w.member.name,
+        amount: toAmount(BigInt(w.offer.units)),
+        until: iso(v.inUntil ?? 0n),
+      })),
     members: {
       now: running.length,
       fresh: running.filter(({ w }) => w.member.created_at >= since).length,
@@ -353,12 +358,17 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
 
 function needsOf(
   judged: readonly { w: Whole; v: Verdict }[],
-  { groups, lines }: { groups: readonly GroupRow[]; lines: readonly { w: Whole; p: PaymentRow; at: bigint; back: bigint; coming: bigint }[] },
+  {
+    groups,
+    lines,
+  }: { groups: readonly GroupRow[]; lines: readonly { w: Whole; p: PaymentRow; at: bigint; back: bigint; coming: bigint }[] },
 ): Needs[] {
   const needs: Needs[] = [];
   for (const g of groups) {
     if (g.trouble === null) continue;
-    const outside = judged.filter(({ w, v }) => w.group?.id === g.id && v.mayBeIn && w.member.seat !== 'in' && w.member.buyer !== null).length;
+    const outside = judged.filter(
+      ({ w, v }) => w.group?.id === g.id && v.mayBeIn && w.member.seat !== 'in' && w.member.buyer !== null,
+    ).length;
     const waiting = outside === 0 ? '' : outside === 1 ? ' One person waits outside.' : ` ${outside} people wait outside.`;
     needs.push({ what: 'door', words: `${g.title ?? 'Your group'}: ${g.trouble}${waiting}`, payment: null, group: g.given });
   }

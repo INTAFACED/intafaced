@@ -206,7 +206,9 @@ export class Network {
       strict: true,
     });
     const good = [terms.units, ...(terms.was ?? [])];
-    const paid = moved.find((m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && good.includes(m.args.value));
+    const paid = moved.find(
+      (m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && good.includes(m.args.value),
+    );
     return { is: paid ? 'paid' : 'stopped', units: paid?.args.value ?? null, time, trace };
   }
 

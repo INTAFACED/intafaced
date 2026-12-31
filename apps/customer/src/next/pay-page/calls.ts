@@ -61,7 +61,8 @@ export function rememberBought(code: string, id: string | null): void {
 }
 export const madeKey = { read: () => kept(MADE), keep: (key: string) => keep(MADE, key) };
 
-export type Answer<T> = { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly words: string; readonly lost: boolean };
+export type Answer<T> =
+  { readonly ok: true; readonly value: T } | { readonly ok: false; readonly code: string; readonly words: string; readonly lost: boolean };
 const LOST = 'We couldn’t reach INTAFACED. Try again in a moment.';
 
 /** `lost`: nobody knows whether it was done. The same call again finds out, because every one of them can be made twice. */
@@ -76,7 +77,10 @@ export async function ask<T>(
       method,
       credentials: 'same-origin',
       signal: AbortSignal.timeout(30_000),
-      headers: { ...(open ? {} : { [get.BUYER_KEY_HEADER]: browserKey() }), ...(method === 'POST' ? { 'content-type': 'application/json' } : {}) },
+      headers: {
+        ...(open ? {} : { [get.BUYER_KEY_HEADER]: browserKey() }),
+        ...(method === 'POST' ? { 'content-type': 'application/json' } : {}),
+      },
       ...(method === 'POST' ? { body: JSON.stringify(body ?? {}) } : {}),
     });
     const json: unknown = await answer.json();

@@ -74,7 +74,16 @@ export class PretendTelegram {
   static begin(base: string, kept?: KeptTelegram): PretendTelegram {
     return new PretendTelegram(
       base,
-      kept ?? { chats: [], links: [], started: [], messages: [], updates: [], nextUpdate: randomInt(1_000, 9_000), users: [], nextId: 1_000 },
+      kept ?? {
+        chats: [],
+        links: [],
+        started: [],
+        messages: [],
+        updates: [],
+        nextUpdate: randomInt(1_000, 9_000),
+        users: [],
+        nextId: 1_000,
+      },
     );
   }
   keep = (): KeptTelegram => this.kept;
@@ -91,7 +100,14 @@ export class PretendTelegram {
   }
   /** Somebody opens a group of their own. The doorman isn't in it yet. */
   group(title: string, owner: User, type: Chat['type'] = 'supergroup'): Chat {
-    const chat: Chat = { id: -1_000_000_000_000 - this.kept.nextId++, type, title, members: { [owner.id]: { status: 'creator' } }, asking: [], fault: null };
+    const chat: Chat = {
+      id: -1_000_000_000_000 - this.kept.nextId++,
+      type,
+      title,
+      members: { [owner.id]: { status: 'creator' } },
+      asking: [],
+      fault: null,
+    };
     this.kept.chats.push(chat);
     return chat;
   }
@@ -208,7 +224,8 @@ export class PretendTelegram {
     const to = numberOf(p.chat_id);
     if (typeof p.text !== 'string' || p.text.length < 1 || p.text.length > 4096) throw new No(400, 'the text is empty or too long');
     // Who asked to join can be written to without having pressed Start.
-    if (!this.kept.started.includes(to) && !this.kept.chats.some((c) => c.asking.includes(to))) throw new No(403, 'the bot cannot write first');
+    if (!this.kept.started.includes(to) && !this.kept.chats.some((c) => c.asking.includes(to)))
+      throw new No(403, 'the bot cannot write first');
     this.kept.messages.push({ to, text: p.text });
     if (this.kept.messages.length > MOST_MESSAGES) this.kept.messages.splice(0, 500);
     return { message_id: this.kept.messages.length };
@@ -264,6 +281,8 @@ export class PretendTelegram {
   }
   private told(chat: Chat, user: number): void {
     if (this.isBotIn(chat))
-      this.push({ chat_member: { chat: this.shortOf(chat), new_chat_member: { status: this.memberOf(chat, user).status, user: { id: user } } } });
+      this.push({
+        chat_member: { chat: this.shortOf(chat), new_chat_member: { status: this.memberOf(chat, user).status, user: { id: user } } },
+      });
   }
 }

@@ -113,7 +113,10 @@ const offerInput = z
   .strict()
   .refine((o) => (o.kind === 'member') === (o.every !== undefined), 'a membership says how often it is paid, and nothing else does')
   .refine((o) => o.kind === 'member' || (o.group === undefined && o.freeDays === 0), 'only a membership has a group or free days')
-  .refine((o) => (o.kind === 'invoice') === (o.to !== undefined && o.lines !== undefined && o.dueAt !== undefined), 'an invoice says whom, for what and until when');
+  .refine(
+    (o) => (o.kind === 'invoice') === (o.to !== undefined && o.lines !== undefined && o.dueAt !== undefined),
+    'an invoice says whom, for what and until when',
+  );
 /** Something to sell, and its link. The same call again gives the same one. */
 export const OFFERS_CREATE = defineProcedure({
   ...base,
@@ -121,7 +124,15 @@ export const OFFERS_CREATE = defineProcedure({
   method: 'POST',
   path: '/v1/offers',
   access: signedIn,
-  refusals: { ...WHO, ...INPUT, ...NAMES, ...MAKE, ...NOT_FOUND, 'get_paid.lines_do_not_add_up': 'BAD_REQUEST', 'get_paid.practice_only': 'BAD_REQUEST' },
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...NAMES,
+    ...MAKE,
+    ...NOT_FOUND,
+    'get_paid.lines_do_not_add_up': 'BAD_REQUEST',
+    'get_paid.practice_only': 'BAD_REQUEST',
+  },
   input: offerInput,
   output: offerSchema,
   samples: [
@@ -172,7 +183,14 @@ export const MEMBERS_BRING = defineProcedure({
   params: byId,
   access: signedIn,
   refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER },
-  input: z.object({ people: z.array(z.object({ name: titleSchema, paidUntil: instantSchema }).strict()).min(1).max(MOST_BROUGHT) }).strict(),
+  input: z
+    .object({
+      people: z
+        .array(z.object({ name: titleSchema, paidUntil: instantSchema }).strict())
+        .min(1)
+        .max(MOST_BROUGHT),
+    })
+    .strict(),
   output: z.object({ members: z.array(memberSchema) }),
   samples: [
     { verdict: 'accept', input: { people: [{ name: '@tom', paidUntil: '2027-01-20T00:00:00.000Z' }] } },
@@ -188,7 +206,17 @@ export const BACKS_CREATE = defineProcedure({
   path: '/v1/payments/:id/back',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...INPUT, ...NAMES, ...MAKE, ...NOT_FOUND, ...NETWORK, ...OVER, 'get_paid.more_than_came': 'CONFLICT', 'get_paid.not_enough': 'CONFLICT' },
+  refusals: {
+    ...WHO,
+    ...INPUT,
+    ...NAMES,
+    ...MAKE,
+    ...NOT_FOUND,
+    ...NETWORK,
+    ...OVER,
+    'get_paid.more_than_came': 'CONFLICT',
+    'get_paid.not_enough': 'CONFLICT',
+  },
   input: z.object({ id: idSchema, amount: amountSchema }).strict(),
   output: backToSignSchema,
   samples: [
@@ -237,7 +265,13 @@ export const GROUP_READ = defineProcedure({
 
 const readPage = { ...base, method: 'GET', params: byCode, output: pageSchema } as const;
 /** The page of a link. The one call that needs nothing: a leader puts it on the wall. */
-export const PAGE_READ = defineProcedure({ ...readPage, name: 'get_paid.pages.read', path: '/v1/open/pages/:code', access: open, refusals: NOT_FOUND });
+export const PAGE_READ = defineProcedure({
+  ...readPage,
+  name: 'get_paid.pages.read',
+  path: '/v1/open/pages/:code',
+  access: open,
+  refusals: NOT_FOUND,
+});
 
 const invite = z.string().max(40).optional();
 const buySamples = [
@@ -282,12 +316,20 @@ const both = <M extends object, O extends object>(part: Part, mine: M, theirs: O
 const KEY = { 'get_paid.key_missing': 'UNAUTHORIZED' } as const;
 
 const READ = { method: 'GET', output: purchaseSchema } as const;
-const [readMine, readTheirs] = both({ name: 'read', path: '' }, { ...READ, access: signedIn, refusals: { ...WHO, ...NOT_FOUND } }, { ...READ, access: open, refusals: { ...KEY, ...NOT_FOUND } });
+const [readMine, readTheirs] = both(
+  { name: 'read', path: '' },
+  { ...READ, access: signedIn, refusals: { ...WHO, ...NOT_FOUND } },
+  { ...READ, access: open, refusals: { ...KEY, ...NOT_FOUND } },
+);
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
 
 const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
-const [signMine, signTheirs] = both({ name: 'sign', path: '/sign' }, { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN } }, { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN } });
+const [signMine, signTheirs] = both(
+  { name: 'sign', path: '/sign' },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN } },
+);
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);
 
@@ -296,24 +338,40 @@ export const OPEN_BUY_SIGN = defineProcedure(signTheirs);
  * number as the one before it, so only one of the two can ever be paid.
  */
 const WORDS = { method: 'POST', input: nothing, output: purchaseToSignSchema, samples: nothingSamples } as const;
-const [wordsMine, wordsTheirs] = both({ name: 'words', path: '/words' }, { ...WORDS, access: signedIn, refusals: { ...WHO, ...SIGN } }, { ...WORDS, access: open, refusals: { ...KEY, ...SIGN } });
+const [wordsMine, wordsTheirs] = both(
+  { name: 'words', path: '/words' },
+  { ...WORDS, access: signedIn, refusals: { ...WHO, ...SIGN } },
+  { ...WORDS, access: open, refusals: { ...KEY, ...SIGN } },
+);
 export const BUY_WORDS = defineProcedure(wordsMine);
 export const OPEN_BUY_WORDS = defineProcedure(wordsTheirs);
 
 /** From the first call on we send nothing more of it. What is signed with the answer makes sure that nobody else can either. */
 const STOPPING = { method: 'POST', input: nothing, output: wordsSchema, samples: nothingSamples } as const;
-const [stopMine, stopTheirs] = both({ name: 'stop', path: '/stop' }, { ...STOPPING, access: signedIn, refusals: { ...WHO, ...STOP } }, { ...STOPPING, access: open, refusals: { ...KEY, ...STOP } });
+const [stopMine, stopTheirs] = both(
+  { name: 'stop', path: '/stop' },
+  { ...STOPPING, access: signedIn, refusals: { ...WHO, ...STOP } },
+  { ...STOPPING, access: open, refusals: { ...KEY, ...STOP } },
+);
 export const BUY_STOP = defineProcedure(stopMine);
 export const OPEN_BUY_STOP = defineProcedure(stopTheirs);
 
 const STOPPED = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
-const [stoppedMine, stoppedTheirs] = both({ name: 'stopped', path: '/stop/sign' }, { ...STOPPED, access: signedIn, refusals: { ...WHO, ...STOP } }, { ...STOPPED, access: open, refusals: { ...KEY, ...STOP } });
+const [stoppedMine, stoppedTheirs] = both(
+  { name: 'stopped', path: '/stop/sign' },
+  { ...STOPPED, access: signedIn, refusals: { ...WHO, ...STOP } },
+  { ...STOPPED, access: open, refusals: { ...KEY, ...STOP } },
+);
 export const BUY_STOP_SIGN = defineProcedure(stoppedMine);
 export const OPEN_BUY_STOP_SIGN = defineProcedure(stoppedTheirs);
 
 /** They left the group and want to stay a member after all: payments go on once they are back in. */
 const STAYING = { method: 'POST', input: nothing, output: purchaseSchema, samples: nothingSamples } as const;
-const [stayMine, stayTheirs] = both({ name: 'stay', path: '/stay' }, { ...STAYING, access: signedIn, refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER } }, { ...STAYING, access: open, refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...OVER } });
+const [stayMine, stayTheirs] = both(
+  { name: 'stay', path: '/stay' },
+  { ...STAYING, access: signedIn, refusals: { ...WHO, ...INPUT, ...NOT_FOUND, ...OVER } },
+  { ...STAYING, access: open, refusals: { ...KEY, ...INPUT, ...NOT_FOUND, ...OVER } },
+);
 export const BUY_STAY = defineProcedure(stayMine);
 export const OPEN_BUY_STAY = defineProcedure(stayTheirs);
 

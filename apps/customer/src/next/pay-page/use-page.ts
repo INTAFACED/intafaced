@@ -29,7 +29,16 @@ const isMoving = (p: Purchase): boolean =>
   ['door', 'going', 'short'].includes(p.state) || p.payments.some((x) => ['sending', 'stopping'].includes(x.state)) || p.every === 'minute';
 
 export function usePayPage(code: string | null) {
-  const [now, set] = useState<Now>({ page: null, nothing: code === null, unread: null, bought: null, wallets: [], payer: null, doing: null, no: null }),
+  const [now, set] = useState<Now>({
+      page: null,
+      nothing: code === null,
+      unread: null,
+      bought: null,
+      wallets: [],
+      payer: null,
+      doing: null,
+      no: null,
+    }),
     latest = useRef(now),
     /** The number of the purchase that is being made. Pressed again after a lost answer, it is the same one. */
     making = useRef<string | null>(null);
@@ -59,7 +68,8 @@ export function usePayPage(code: string | null) {
     let timer: ReturnType<typeof setTimeout> | undefined,
       over = false;
     const round = async (): Promise<void> => {
-      if (!document.hidden) await Promise.all([latest.current.page === null || latest.current.bought === null ? readPage() : null, readBought()]);
+      if (!document.hidden)
+        await Promise.all([latest.current.page === null || latest.current.bought === null ? readPage() : null, readBought()]);
       if (!over) timer = setTimeout(() => void round(), latest.current.bought && isMoving(latest.current.bought) ? QUICK_MS : CALM_MS);
     };
     void round();
@@ -90,7 +100,8 @@ export function usePayPage(code: string | null) {
   const signAll = async (payer: Payer, toSign: readonly ToSign[]): Promise<readonly Signed[] | string> => {
     const done: Signed[] = [];
     for (const [i, one] of toSign.entries()) {
-      if (payer.asks) put({ doing: toSign.length === 1 ? `Say yes in ${payer.name}` : `Say yes in ${payer.name}, ${i + 1} of ${toSign.length}` });
+      if (payer.asks)
+        put({ doing: toSign.length === 1 ? `Say yes in ${payer.name}` : `Say yes in ${payer.name}, ${i + 1} of ${toSign.length}` });
       const said = await payer.sign(one);
       if ('no' in said) return said.no;
       done.push({ id: one.id, signature: said.signature });
@@ -115,7 +126,14 @@ export function usePayPage(code: string | null) {
       return null;
     });
   const leave = (): void => put({ payer: null, no: null });
-  const readOf = (page: Page, payer: Payer) => ({ wallet: payer.address, to: page.leader.wallet, amount: page.amount, every: page.every, network: page.network, freeDays: 0 });
+  const readOf = (page: Page, payer: Payer) => ({
+    wallet: payer.address,
+    to: page.leader.wallet,
+    amount: page.amount,
+    every: page.every,
+    network: page.network,
+    freeDays: 0,
+  });
 
   /** `months`: so many of them are signed now. */
   const buy = ({ months, name }: { months: number; name: string }) =>
@@ -125,7 +143,12 @@ export function usePayPage(code: string | null) {
       const id = (making.current ??= crypto.randomUUID());
       const made = await ask(get.OPEN_BUYS_CREATE, {
         params: { code: page.code },
-        body: { id, wallet: payer.address, ...(name.trim() === '' ? {} : { name: name.trim() }), ...(inviteOf() === undefined ? {} : { invite: inviteOf() }) },
+        body: {
+          id,
+          wallet: payer.address,
+          ...(name.trim() === '' ? {} : { name: name.trim() }),
+          ...(inviteOf() === undefined ? {} : { invite: inviteOf() }),
+        },
       });
       if (!made.ok) {
         if (!made.lost) making.current = null;
@@ -138,7 +161,11 @@ export function usePayPage(code: string | null) {
         await readPage();
         return 'The price has just changed. Look at it again. Nothing was signed.';
       }
-      const wrong = await wrongToBuy(toSign, purchase, { ...readOf(page, payer), freeDays: page.freeDays, invited: inviteOf() !== undefined });
+      const wrong = await wrongToBuy(toSign, purchase, {
+        ...readOf(page, payer),
+        freeDays: page.freeDays,
+        invited: inviteOf() !== undefined,
+      });
       if (wrong !== null) return wrong;
       return finish(id, page, await signAll(payer, toSign));
     });
@@ -170,7 +197,9 @@ export function usePayPage(code: string | null) {
         const said = await ask(get.OPEN_BUY_WORDS, { params: { id: bought.id } });
         if (!said.ok) return said.words;
         // Months at the old price are signed anew before any that nobody has signed yet.
-        const lower = said.value.toSign.filter(({ id }) => said.value.purchase.payments.some((p) => p.id === id && p.state !== 'to_sign')).length;
+        const lower = said.value.toSign.filter(({ id }) =>
+          said.value.purchase.payments.some((p) => p.id === id && p.state !== 'to_sign'),
+        ).length;
         const toSign = said.value.toSign.slice(0, Math.max(lower, months));
         if (toSign.length === 0) return null;
         const wrong = await wrongToBuy(toSign, said.value.purchase, { ...readOf(page, payer), amount: said.value.purchase.amount });
@@ -179,27 +208,24 @@ export function usePayPage(code: string | null) {
       }),
     );
   const stop = () =>
-    act(
-      'Stopping',
-      async () => {
-        const { page, bought, payer } = latest.current;
-        if (page === null || bought === null) return null;
-        // From this call on nothing more is sent, with or without the wallet.
-        const said = await ask(get.OPEN_BUY_STOP, { params: { id: bought.id } });
-        if (!said.ok) return said.words;
-        await readBought();
-        if (said.value.toSign.length === 0) return null;
-        if (payer === null) return null;
-        const wrong = await wrongToStop(said.value.toSign, bought, { wallet: payer.address, network: page.network });
-        if (wrong !== null) return wrong;
-        const signatures = await signAll(payer, said.value.toSign);
-        if (typeof signatures === 'string') return `${signatures} We send nothing more of it either way.`;
-        const done = await ask(get.OPEN_BUY_STOP_SIGN, { params: { id: bought.id }, body: { signatures } });
-        if (!done.ok) return done.words;
-        put({ bought: done.value });
-        return null;
-      },
-    );
+    act('Stopping', async () => {
+      const { page, bought, payer } = latest.current;
+      if (page === null || bought === null) return null;
+      // From this call on nothing more is sent, with or without the wallet.
+      const said = await ask(get.OPEN_BUY_STOP, { params: { id: bought.id } });
+      if (!said.ok) return said.words;
+      await readBought();
+      if (said.value.toSign.length === 0) return null;
+      if (payer === null) return null;
+      const wrong = await wrongToStop(said.value.toSign, bought, { wallet: payer.address, network: page.network });
+      if (wrong !== null) return wrong;
+      const signatures = await signAll(payer, said.value.toSign);
+      if (typeof signatures === 'string') return `${signatures} We send nothing more of it either way.`;
+      const done = await ask(get.OPEN_BUY_STOP_SIGN, { params: { id: bought.id }, body: { signatures } });
+      if (!done.ok) return done.words;
+      put({ bought: done.value });
+      return null;
+    });
   const stay = () =>
     act('One moment', async () => {
       const { bought } = latest.current;
@@ -216,10 +242,12 @@ export function usePayPage(code: string | null) {
     put({ bought: null, no: null });
     void readPage();
   };
-  const chat = (door: string) => async (what: string): Promise<PracticeChat | { readonly no: string }> => {
-    const said = await ask(get.PRACTICE_CHAT, { body: { door, account: browserKey(), do: what }, open: true });
-    return said.ok ? said.value : { no: said.words };
-  };
+  const chat =
+    (door: string) =>
+    async (what: string): Promise<PracticeChat | { readonly no: string }> => {
+      const said = await ask(get.PRACTICE_CHAT, { body: { door, account: browserKey(), do: what }, open: true });
+      return said.ok ? said.value : { no: said.words };
+    };
   return { now, choose, leave, buy, renew, stop, stay, again, chat, look: readBought };
 }
 export type PayPage = ReturnType<typeof usePayPage>;

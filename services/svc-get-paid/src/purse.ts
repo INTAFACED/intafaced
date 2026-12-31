@@ -15,7 +15,7 @@ export async function keepUp(app: App): Promise<void> {
   if (app.head !== null && app.head.time >= now()) return;
   const wanted = now();
   await app.network.makeBlock().catch(() => undefined);
-  for (const end = Date.now() + LONGEST_MS; app.head === null || app.head.time < wanted; ) {
+  for (const end = Date.now() + LONGEST_MS; app.head === null || app.head.time < wanted;) {
     if (Date.now() > end) throw unseen();
     await sleep(Math.min(app.settings.GET_PAID_POLL_MS, 100));
   }
@@ -50,7 +50,11 @@ class TooLittle extends Refusal {
  *
  * These are the promises of this service alone. What other rooms have signed away from the same wallet comes from `svc-money` once that answers.
  */
-export async function withMoney<T>(app: App, wallet: Address, work: (tx: Db, enough: (units: bigint) => Promise<void>) => Promise<T>): Promise<T> {
+export async function withMoney<T>(
+  app: App,
+  wallet: Address,
+  work: (tx: Db, enough: (units: bigint) => Promise<void>) => Promise<T>,
+): Promise<T> {
   seenNow(app);
   const { has, block } = await app.network.purse(wallet).catch(() => {
     throw unseen();
@@ -67,7 +71,7 @@ export async function withMoney<T>(app: App, wallet: Address, work: (tx: Db, eno
   } catch (err) {
     if (!(err instanceof TooLittle)) throw err;
     // Something that was in that block already and that our rounds hadn't seen has counted twice. So a no is only said once they have seen it.
-    for (const end = Date.now() + LONGEST_MS; (app.head?.block ?? 0n) < block; ) {
+    for (const end = Date.now() + LONGEST_MS; (app.head?.block ?? 0n) < block;) {
       if (Date.now() > end) throw unseen();
       await sleep(Math.min(app.settings.GET_PAID_POLL_MS, 250));
     }

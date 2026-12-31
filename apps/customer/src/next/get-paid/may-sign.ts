@@ -29,7 +29,10 @@ export interface Read {
   /** Their leader brought them along: the first payment begins on the day until which they have paid elsewhere, and the page shows it. */
   readonly invited?: boolean;
 }
-function wrongDays(all: readonly { readonly n: number; readonly from: number; readonly until: number }[], { every, freeDays, invited }: Read): string | null {
+function wrongDays(
+  all: readonly { readonly n: number; readonly from: number; readonly until: number }[],
+  { every, freeDays, invited }: Read,
+): string | null {
   const now = Date.now(),
     [first] = all;
   if (!first) return OTHER_DAYS;
@@ -42,7 +45,10 @@ function wrongDays(all: readonly { readonly n: number; readonly from: number; re
     return p.until > p.from && p.until - p.from <= open && (since === null || (since >= least && since <= most));
   });
   // Nothing begins before the free days are over, and the first one is never later than the time one payment lasts.
-  const begins = first.n === 1 ? first.from >= now + freeDays * DAY - HOUR - OFF && first.from <= now + freeDays * DAY + (invited ? 366 * DAY : most) + OFF : first.from >= now - open - OFF;
+  const begins =
+    first.n === 1
+      ? first.from >= now + freeDays * DAY - HOUR - OFF && first.from <= now + freeDays * DAY + (invited ? 366 * DAY : most) + OFF
+      : first.from >= now - open - OFF;
   return inRow && begins ? null : OTHER_DAYS;
 }
 /** The number a payment has at the token follows from the payment, so signing the same one again never pays twice. */

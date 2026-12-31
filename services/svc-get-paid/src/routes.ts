@@ -34,7 +34,9 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
       (one, reply) => {
         if (record.transport !== 'http' || record.method === 'GET') return handle(one, reply);
         const whose = caller(one.req, record.path.startsWith('/v1/open/'));
-        return whose === null ? handle(one, reply) : turn(`${whose} ${one.params.id ?? one.params.code ?? 'new'}`, () => handle(one, reply));
+        return whose === null
+          ? handle(one, reply)
+          : turn(`${whose} ${one.params.id ?? one.params.code ?? 'new'}`, () => handle(one, reply));
       },
       bodyLimit,
     );
@@ -74,7 +76,12 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
     return buys.buySignedIn(app, me, buyerOf(me), { ...input, code: codeOf(params) });
   });
   serve(call.OPEN_BUYS_CREATE, ({ req, params, input }) =>
-    buys.buy(app, strangerOf(req.headers), { ...input, wallet: lowerHex(input.wallet), name: input.name ?? 'Somebody', code: codeOf(params) }),
+    buys.buy(app, strangerOf(req.headers), {
+      ...input,
+      wallet: lowerHex(input.wallet),
+      name: input.name ?? 'Somebody',
+      code: codeOf(params),
+    }),
   );
   const mine = (req: FastifyRequest): Buyer => buyerOf(who(req.headers));
   const theirs = (req: FastifyRequest): Buyer => strangerOf(req.headers);

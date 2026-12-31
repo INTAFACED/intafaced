@@ -8,7 +8,17 @@ export type ChatCall = (what: Do) => Promise<PracticeChat | { readonly no: strin
 const LINK = /https?:\/\/\S+/;
 const LOOKS_MS = 1_200;
 
-export function ChatWindow({ first = 'open', call, moved, close }: { first?: 'open' | 'open_channel' | 'look'; call: ChatCall; /** Something was done here. */ moved(): void; close(): void }): JSX.Element {
+export function ChatWindow({
+  first = 'open',
+  call,
+  moved,
+  close,
+}: {
+  first?: 'open' | 'open_channel' | 'look';
+  call: ChatCall;
+  /** Something was done here. */ moved(): void;
+  close(): void;
+}): JSX.Element {
   const [chat, show] = useState<PracticeChat | null>(null),
     [no, refuse] = useState<string | null>(null),
     [busy, wait] = useState(true),
@@ -63,7 +73,11 @@ export function ChatWindow({ first = 'open', call, moved, close }: { first?: 'op
         {chat?.said.map((s, i) => (
           <p key={`${i} ${s.words}`}>
             <small>{s.from}</small>
-            {s.words.split('\n').map((line) => (LINK.test(line) ? <span key={line}>{line.replace(LINK, 'the door below')}</span> : <span key={line}>{line}</span>))}
+            {s.words
+              .split('\n')
+              .map((line) =>
+                LINK.test(line) ? <span key={line}>{line.replace(LINK, 'the door below')}</span> : <span key={line}>{line}</span>,
+              )}
           </p>
         ))}
         {chat && chat.said.length === 0 ? <p className="dim">The doorman is reading.</p> : null}
@@ -93,7 +107,13 @@ export function ChatWindow({ first = 'open', call, moved, close }: { first?: 'op
             <button type="button" className="press quiet" disabled={busy} onClick={press(away ? 'let_doorman_back' : 'remove_doorman')}>
               {away ? 'Let the doorman back in' : 'Take the doorman out'}
             </button>
-            <button type="button" className="press quiet" disabled={busy} aria-pressed={chat?.faults.lost} onClick={press(chat?.faults.lost ? 'well' : 'lost')}>
+            <button
+              type="button"
+              className="press quiet"
+              disabled={busy}
+              aria-pressed={chat?.faults.lost}
+              onClick={press(chat?.faults.lost ? 'well' : 'lost')}
+            >
               {chat?.faults.lost ? 'Mend the line' : 'Cut the line'}
             </button>
           </>

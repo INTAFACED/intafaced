@@ -60,7 +60,8 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
   const units = positive(input.amount);
   const { id, ...rest } = input;
   const hash = hashOf(['offer', rest]);
-  if (input.every === 'minute' && app.practice === null) throw new Refusal('get_paid.practice_only', 'A month of one minute is only for trying it.');
+  if (input.every === 'minute' && app.practice === null)
+    throw new Refusal('get_paid.practice_only', 'A month of one minute is only for trying it.');
   // The lines are what whoever pays reads, so they are the amount to the last cent or nothing is made.
   if (input.lines && sumOf(input.lines.map((l) => toUnits(l.each) * BigInt(l.count))) !== units)
     throw new Refusal('get_paid.lines_do_not_add_up', 'The lines don’t come to the amount.');
@@ -96,7 +97,8 @@ export async function changeOffer(app: App, who: Who, id: string, change: Change
       const group = await myGroup(tx, who, change.group);
       // Whoever sits in the old group would be charged for a new one that they never opened.
       const [taken] = await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND buyer IS NOT NULL LIMIT 1`;
-      if (taken && offer.group_id !== null && offer.group_id !== group.id) throw over('It has members already. Make a new link for the other group.');
+      if (taken && offer.group_id !== null && offer.group_id !== group.id)
+        throw over('It has members already. Make a new link for the other group.');
       await tx`UPDATE offers SET group_id = ${group.id} WHERE id = ${offer.id}`;
     }
   });
@@ -109,7 +111,11 @@ export async function membersOf(app: App, who: Who, id: string): Promise<{ membe
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
 }
-export async function bring(app: App, who: Who, { id, people }: { id: string; people: readonly { name: string; paidUntil: string }[] }): Promise<{ members: Member[] }> {
+export async function bring(
+  app: App,
+  who: Who,
+  { id, people }: { id: string; people: readonly { name: string; paidUntil: string }[] },
+): Promise<{ members: Member[] }> {
   const offer = await myOffer(app, who, id);
   if (offer.kind !== 'member' || offer.state === 'ended') throw over('Members can only be brought to a membership that runs.');
   await transact(app.sql, async (tx) => {
@@ -133,7 +139,9 @@ export async function createGroup(app: App, who: Who, { id, chat }: { id: string
   if (!known)
     await transact(app.sql, async (tx) => {
       await oneAtATime(tx, `leader:${who.id}`);
-      const [{ n } = { n: 0 }] = await tx<{ n: number }[]>`SELECT count(*)::int AS n FROM groups WHERE owner = ${who.id} AND chat_id IS NULL`;
+      const [{ n } = { n: 0 }] = await tx<
+        { n: number }[]
+      >`SELECT count(*)::int AS n FROM groups WHERE owner = ${who.id} AND chat_id IS NULL`;
       if (n >= MOST_GROUPS) {
         // Doors that nobody went through. The oldest one makes room.
         await tx`DELETE FROM groups WHERE id = (SELECT g.id FROM groups g WHERE g.owner = ${who.id} AND g.chat_id IS NULL

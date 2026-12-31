@@ -28,7 +28,10 @@ async function leftOf(db: Db, pay: PaymentRow, except?: string): Promise<bigint>
   return cameUnits(pay) - sumOf(counts.map((b) => BigInt(b.units)));
 }
 const more = (left: bigint) =>
-  new Refusal('get_paid.more_than_came', left > 0n ? `Only $${toAmount(left)} of this can still go back.` : 'All of this has gone back already.');
+  new Refusal(
+    'get_paid.more_than_came',
+    left > 0n ? `Only $${toAmount(left)} of this can still go back.` : 'All of this has gone back already.',
+  );
 
 /** To the wallet that paid, and never more than came from it. */
 export async function createBack(

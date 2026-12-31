@@ -16,7 +16,8 @@ import { keptTelegram, LostAnswer, PretendTelegram, type Chat, type User } from 
  */
 const setting = (name: string): string => process.env[name]?.trim() ?? '';
 const [port, service, file] = [Number(setting('TOWN_PORT')), setting('TOWN_SERVICE'), setting('TOWN_KEEP')];
-if (!Number.isInteger(port) || port <= 0 || service === '' || file === '') throw new Error('TOWN_PORT, TOWN_SERVICE and TOWN_KEEP have to be set');
+if (!Number.isInteger(port) || port <= 0 || service === '' || file === '')
+  throw new Error('TOWN_PORT, TOWN_SERVICE and TOWN_KEEP have to be set');
 const here = `http://127.0.0.1:${port}`;
 
 const keptSchema = z.object({ epoch: z.string(), telegram: keptTelegram, accounts: z.array(z.tuple([z.string(), z.number()])) });
@@ -78,7 +79,9 @@ async function visit({ door, account, do: what }: z.infer<typeof chatAsk>): Prom
   const words = telegram.toldTo(me.id);
   const link = linkIn(words);
   const chat: Chat | undefined =
-    (bring !== null || what === 'open_channel' ? telegram.keep().chats.findLast((c) => c.members[me.id]?.status === 'creator') : undefined) ??
+    (bring !== null || what === 'open_channel'
+      ? telegram.keep().chats.findLast((c) => c.members[me.id]?.status === 'creator')
+      : undefined) ??
     telegram.chatOfLink(door) ??
     (link === null ? undefined : telegram.chatOfLink(link)) ??
     mine;
@@ -112,7 +115,11 @@ function act(what: string, chat: Chat, me: User): void {
 }
 function peopleOf(chat: Chat, me: User): PracticeChat['people'] {
   const is = { creator: 'owner', administrator: 'doorman', member: 'member', left: 'out', kicked: 'out' } as const;
-  const inside = Object.entries(chat.members).map(([id, m]) => ({ name: telegram.nameOf(Number(id)), is: is[m.status], me: Number(id) === me.id }));
+  const inside = Object.entries(chat.members).map(([id, m]) => ({
+    name: telegram.nameOf(Number(id)),
+    is: is[m.status],
+    me: Number(id) === me.id,
+  }));
   const asking = chat.asking.map((id) => ({ name: telegram.nameOf(id), is: 'asking' as const, me: id === me.id }));
   return [...inside, ...asking];
 }
@@ -128,7 +135,8 @@ async function bodyOf(req: IncomingMessage): Promise<unknown> {
 const record = z.record(z.string(), z.unknown());
 
 const server = createServer((req, res) => {
-  const say = (status: number, body: unknown) => void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+  const say = (status: number, body: unknown) =>
+    void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
   void (async () => {
     const path = new URL(req.url ?? '/', here).pathname;
     if (path === '/ready') return say(200, { status: 'ok', epoch });

@@ -34,10 +34,19 @@ export async function openWallet({ info, provider }: DiscoveredWallet, chainId: 
     asks: true,
     sign: async ({ typedData }) => {
       if (parseChainId(await provider.request({ method: 'eth_chainId' }).catch(() => null)) !== chainId)
-        await provider.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(chainId) }] }).catch(() => undefined);
+        await provider
+          .request({ method: 'wallet_switchEthereumChain', params: [{ chainId: toHexChainId(chainId) }] })
+          .catch(() => undefined);
       const done = await runSignRequest(provider, payer, { kind: 'typedData', typedData }, undefined, chainId);
       if (done.status === 'signed') return { signature: done.signature };
-      return { no: done.status === 'rejected' ? 'You said no in your wallet. Nothing was signed.' : done.status === 'failed' ? done.message : 'Nothing was signed.' };
+      return {
+        no:
+          done.status === 'rejected'
+            ? 'You said no in your wallet. Nothing was signed.'
+            : done.status === 'failed'
+              ? done.message
+              : 'Nothing was signed.',
+      };
     },
   };
 }

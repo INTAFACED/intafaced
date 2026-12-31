@@ -79,7 +79,11 @@ export class Doorman {
       // Whoever asks again after they left wants to be in again, and is charged from then on.
       await sql`UPDATE members m SET seat = 'asked' FROM offers o WHERE o.id = m.offer_id AND o.group_id = ${group.id} AND m.account = ${one.account}
         AND m.seat <> 'in'`;
-      if (theirs.length === 0) await adapter.tell(one.account, 'I don’t know you yet. Join on the page you got from whoever runs this group. It brings you back here.');
+      if (theirs.length === 0)
+        await adapter.tell(
+          one.account,
+          'I don’t know you yet. Join on the page you got from whoever runs this group. It brings you back here.',
+        );
     }
     for (const { id } of theirs) this.wake(id);
   }
@@ -90,15 +94,21 @@ export class Doorman {
     const [group] = await sql<GroupRow[]>`SELECT * FROM groups WHERE chat = ${chat} AND code = ${one.code}`;
     if (group) {
       // Everybody in a group can read the code once it was sent there, so it works for the first one only.
-      const [mine] = await sql`UPDATE groups SET leader_account = ${one.account} WHERE id = ${group.id} AND coalesce(leader_account, ${one.account}) = ${one.account} RETURNING id`;
+      const [mine] =
+        await sql`UPDATE groups SET leader_account = ${one.account} WHERE id = ${group.id} AND coalesce(leader_account, ${one.account}) = ${one.account} RETURNING id`;
       if (!mine) return;
       if (group.chat_id === null && one.place !== null) return this.take(group, adapter, one.place, one.account);
       if (group.chat_id === null)
-        return adapter.tell(one.account, 'Got you. Now add me to your group or channel as an admin who can invite and ban. I take it from there.');
+        return adapter.tell(
+          one.account,
+          'Got you. Now add me to your group or channel as an admin who can invite and ban. I take it from there.',
+        );
       return adapter.tell(one.account, `I’m at the door of ${group.title ?? 'your group'}.`);
     }
     if (one.place !== null) return;
-    const [member] = await sql<MemberRow[]>`SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id JOIN groups g ON g.id = o.group_id WHERE m.door = ${one.code} AND g.chat = ${chat}`;
+    const [member] = await sql<
+      MemberRow[]
+    >`SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id JOIN groups g ON g.id = o.group_id WHERE m.door = ${one.code} AND g.chat = ${chat}`;
     if (!member) return adapter.tell(one.account, 'I don’t know this link. Open it again from the page where you joined.');
     // A place is one person's. Whoever got the link from a friend can't take it over once they are in.
     const [mine] = await sql<{ id: string }[]>`
@@ -114,7 +124,12 @@ export class Doorman {
   }
 
   /** The group is this leader's from now on, if they run it themselves. */
-  private async take(group: GroupRow, adapter: ChatAdapter, place: { id: string; title: string }, account = group.leader_account): Promise<void> {
+  private async take(
+    group: GroupRow,
+    adapter: ChatAdapter,
+    place: { id: string; title: string },
+    account = group.leader_account,
+  ): Promise<void> {
     const { sql } = this.app;
     const at: Place = { id: place.id, role: group.role_id };
     if (account === null || (await adapter.look(at, account)) !== 'admin') {
@@ -140,7 +155,7 @@ export class Doorman {
       throw err;
     });
     // A link of before may have been taken away with the rights, so there is a new one whenever we are back.
-    const link = trouble === null ? group.trouble === null && group.link !== null ? group.link : await adapter.link(place) : group.link;
+    const link = trouble === null ? (group.trouble === null && group.link !== null ? group.link : await adapter.link(place)) : group.link;
     await sql`UPDATE groups SET trouble = ${trouble}, link = ${link}, checked_at = now() WHERE id = ${group.id}`;
   }
 
@@ -186,7 +201,8 @@ export class Doorman {
         if (woken.includes(member.id)) this.wake(member.id);
         continue;
       }
-      const isDue = woken.includes(member.id) || member.door_looked_at === null || Date.now() - member.door_looked_at.getTime() > stale * 1000;
+      const isDue =
+        woken.includes(member.id) || member.door_looked_at === null || Date.now() - member.door_looked_at.getTime() > stale * 1000;
       const good = await this.guard(group.chat, () => this.see(w, adapter, isDue));
       if (!good) this.wake(member.id);
     }
@@ -238,7 +254,10 @@ export class Doorman {
       await adapter.takeOut(place, account);
       if ((await adapter.look(place, account)) === 'in') throw new Error('somebody is still in after they were taken out');
       if (member.stop_asked_at === null && offer.state !== 'ended')
-        await adapter.tell(account, `Your place in ${group.title ?? 'the group'} has ended. You can join again on the page where you joined.`);
+        await adapter.tell(
+          account,
+          `Your place in ${group.title ?? 'the group'} has ended. You can join again on the page where you joined.`,
+        );
     }
     await this.seat(member, 'out');
   }

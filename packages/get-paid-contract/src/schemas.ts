@@ -67,9 +67,7 @@ export const offerSchema = z.object({
   group: groupSchema.nullable(),
   /** `open`: anybody can buy. `closed`: nobody new, and whoever is a member stays one. `ended`: nobody is charged any more. */
   state: z.enum(['open', 'closed', 'ended']),
-  invoice: z
-    .object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema, paid: z.boolean() })
-    .nullable(),
+  invoice: z.object({ number: z.string(), to: z.string(), lines: z.array(lineSchema), dueAt: instantSchema, paid: z.boolean() }).nullable(),
   /** People who are in now, or who paid once. */
   members: z.number().int(),
   got: sumSchema,
@@ -78,7 +76,12 @@ export const offerSchema = z.object({
 export type Offer = z.infer<typeof offerSchema>;
 
 /** Who is paid, as whoever pays sees it. `since`: when this leader began to get paid here. */
-export const leaderSchema = z.object({ handle: z.string().nullable(), since: instantSchema, wallet: addressSchema, record: z.string().nullable() });
+export const leaderSchema = z.object({
+  handle: z.string().nullable(),
+  since: instantSchema,
+  wallet: addressSchema,
+  record: z.string().nullable(),
+});
 
 /** What a link opens, for anybody who has it. Nothing in it says who bought. */
 export const pageSchema = z.object({

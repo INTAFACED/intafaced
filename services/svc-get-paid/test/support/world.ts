@@ -7,7 +7,14 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
-import { freePort, pretendFrontDoor, startPostgres, until as untilThen, type LocalPostgres, type Patience } from '@intafaced/feature-test-kit';
+import {
+  freePort,
+  pretendFrontDoor,
+  startPostgres,
+  until as untilThen,
+  type LocalPostgres,
+  type Patience,
+} from '@intafaced/feature-test-kit';
 import * as call from '@intafaced/get-paid-contract';
 import postgres from 'postgres';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
@@ -71,7 +78,13 @@ export class World {
   }
 
   static async create({ town = true } = {}): Promise<World> {
-    const [chain, server, port, whoPort, townPort] = await Promise.all([startChain(), startPostgres('get-paid'), freePort(), freePort(), freePort()]);
+    const [chain, server, port, whoPort, townPort] = await Promise.all([
+      startChain(),
+      startPostgres('get-paid'),
+      freePort(),
+      freePort(),
+      freePort(),
+    ]);
     const database = await itsOwn(await server.database('get_paid_test'));
     const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
       cwd: HERE,
@@ -115,11 +128,24 @@ export class World {
     this.town = spawn(process.execPath, ['--import', 'tsx', 'test/practice-town/server.ts'], {
       cwd: HERE,
       stdio: ['ignore', 'ignore', process.env.GET_PAID_TEST_LOG ? 'inherit' : 'ignore'],
-      env: { ...process.env, TOWN_PORT: new URL(at).port, TOWN_SERVICE: `http://127.0.0.1:${this.env.HTTP_PORT}`, TOWN_KEEP: join(this.dir, 'town.json') },
+      env: {
+        ...process.env,
+        TOWN_PORT: new URL(at).port,
+        TOWN_SERVICE: `http://127.0.0.1:${this.env.HTTP_PORT}`,
+        TOWN_KEEP: join(this.dir, 'town.json'),
+      },
     });
     const child = this.town;
     process.once('exit', () => child.kill('SIGKILL'));
-    await until('the town to open', () => fetch(`${at}/ready`).then((r) => r.status, () => 0), { good: (s) => s === 200 });
+    await until(
+      'the town to open',
+      () =>
+        fetch(`${at}/ready`).then(
+          (r) => r.status,
+          () => 0,
+        ),
+      { good: (s) => s === 200 },
+    );
   }
   async stopTown(): Promise<void> {
     const child = this.town;
@@ -142,7 +168,8 @@ export class World {
       serviceName: 'svc-test',
     });
     this.who.on('request', (req, res) => {
-      const say = (status: number, body: unknown) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const say = (status: number, body: unknown) =>
+        res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const me = this.people.get(read({ headers: req.headers }).principal?.userId ?? '');
       if (me === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
       const { pathname } = new URL(req.url ?? '/', 'http://people');
@@ -160,9 +187,13 @@ export class World {
     await running.server.listen({ host: '127.0.0.1', port: Number(port) });
     [this.running, this.url] = [running, `http://127.0.0.1:${port}`];
     running.start();
-    await until('the service to see the network', () => fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status), {
-      good: (s) => s === 200,
-    });
+    await until(
+      'the service to see the network',
+      () => fetch(`${this.url}/ready`, { signal: AbortSignal.timeout(5_000) }).then((r) => r.status),
+      {
+        good: (s) => s === 200,
+      },
+    );
   }
   async stop(): Promise<void> {
     await this.running?.close();
@@ -218,7 +249,9 @@ export class World {
   }
 
   async signed(wallet: PrivateKeyAccount, toSign: readonly call.ToSign[]) {
-    return { signatures: await Promise.all(toSign.map(async ({ id, typedData }) => ({ id, signature: await signWith(wallet, typedData) }))) };
+    return {
+      signatures: await Promise.all(toSign.map(async ({ id, typedData }) => ({ id, signature: await signWith(wallet, typedData) }))),
+    };
   }
   balance(of: { readonly wallet: PrivateKeyAccount }): Promise<bigint> {
     return this.chain.read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of.wallet.address] });
@@ -237,7 +270,11 @@ export class World {
     const group = await until('the doorman to stand at the door', () => this.ok(leader, call.GROUP_READ, { params: { id: waits.id } }), {
       good: (g) => g.state === 'ready',
     });
-    return { offer: await this.offer(leader, { kind: 'member', every: 'month', title: 'Alpha', group: group.id, ...more }), group, leaderIn };
+    return {
+      offer: await this.offer(leader, { kind: 'member', every: 'month', title: 'Alpha', group: group.id, ...more }),
+      group,
+      leaderIn,
+    };
   }
   chat(account: string, door: string, what: string): Promise<call.PracticeChat> {
     return this.ok(null, call.PRACTICE_CHAT, { body: { door, account, do: what } });
@@ -253,7 +290,10 @@ export class World {
     return id;
   }
   async sign(who: Human | Stranger, id: string, toSign: readonly call.ToSign[]): Promise<call.Purchase> {
-    return this.ok(who, 'browser' in who ? call.OPEN_BUY_SIGN : call.BUY_SIGN, { params: { id }, body: await this.signed(who.wallet, toSign) });
+    return this.ok(who, 'browser' in who ? call.OPEN_BUY_SIGN : call.BUY_SIGN, {
+      params: { id },
+      body: await this.signed(who.wallet, toSign),
+    });
   }
   read = (who: Human | Stranger, id: string): Promise<call.Purchase> =>
     this.ok(who, 'browser' in who ? call.OPEN_BUY_READ : call.BUY_READ, { params: { id } });
@@ -262,7 +302,9 @@ export class World {
     const at = await this.read(who, id);
     const door = at.seat?.door ?? '';
     await this.chat(who.browser, door, 'open');
-    await until('the doorman to say where', () => this.chat(who.browser, door, 'look'), { good: (c) => c.said.some((s) => s.words.includes('/+')) });
+    await until('the doorman to say where', () => this.chat(who.browser, door, 'look'), {
+      good: (c) => c.said.some((s) => s.words.includes('/+')),
+    });
     await this.chat(who.browser, door, 'join');
   }
   until = (what: string, who: Human | Stranger, id: string, good: (p: call.Purchase) => boolean) =>
@@ -289,5 +331,12 @@ export class World {
 
 /** What svc-protocol says besides the address. */
 const TEST_PROVIDER = { id: 'test', displayName: 'TEST', test: true, capabilities: { export: false, recovery: false } };
-const WALLET = { providerWalletId: 'w', provider: 'test', idempotencyKey: 'k', createdAt: '2026-12-30T00:00:00.000Z', test: true, holdsKey: false };
+const WALLET = {
+  providerWalletId: 'w',
+  provider: 'test',
+  idempotencyKey: 'k',
+  createdAt: '2026-12-30T00:00:00.000Z',
+  test: true,
+  holdsKey: false,
+};
 const WALLET_STATUS = { provider: TEST_PROVIDER, gasSponsor: { set: false, code: 'wallet.gas_sponsor_unset' } };

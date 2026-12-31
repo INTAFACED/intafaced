@@ -194,7 +194,11 @@ export class Watch {
     ]);
     const pays: PaymentRow[] = [];
     if (waiting.length > 0) {
-      const ids = new Set((await sql<{ id: string }[]>`SELECT p.id FROM payments p WHERE ${open} AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`).map((r) => r.id));
+      const ids = new Set(
+        (
+          await sql<{ id: string }[]>`SELECT p.id FROM payments p WHERE ${open} AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`
+        ).map((r) => r.id),
+      );
       for (const whole of await wholes(sql, sql`m.id IN ${sql(waiting.map((w) => w.member_id))}`)) {
         const { send } = await settle(app, whole);
         pays.push(...whole.payments.filter((p) => send.has(p.id) && ids.has(p.id)));

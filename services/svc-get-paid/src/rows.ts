@@ -129,7 +129,10 @@ export function payingOf(p: PaymentRow, backs: readonly PaymentRow[] = []): Payi
     n: p.n,
     units: BigInt(p.units),
     // All of it went back, so it buys no time any more.
-    covers: p.covers_from === null || p.covers_until === null || (isIn(p) && back >= cameUnits(p)) ? null : { from: p.covers_from, until: p.covers_until },
+    covers:
+      p.covers_from === null || p.covers_until === null || (isIn(p) && back >= cameUnits(p))
+        ? null
+        : { from: p.covers_from, until: p.covers_until },
     validAfter: p.valid_after,
     validBefore: p.valid_before,
     signed: p.signature !== null,

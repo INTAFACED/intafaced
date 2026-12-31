@@ -41,7 +41,8 @@ export class Practice {
     });
     if (has >= upTo) return { has: toAmount(has) };
     this.given = this.given.filter((at) => Date.now() - at < HOUR_MS);
-    if (this.given.length >= MOST_AN_HOUR) throw new Refusal('get_paid.too_many', 'A lot of people are trying this right now. Come back in an hour.');
+    if (this.given.length >= MOST_AN_HOUR)
+      throw new Refusal('get_paid.too_many', 'A lot of people are trying this right now. Come back in an hour.');
     this.given.push(Date.now());
     await this.turn('giver', () => this.network.mint(this.giver, wallet, upTo - has));
     return { has: toAmount(upTo) };

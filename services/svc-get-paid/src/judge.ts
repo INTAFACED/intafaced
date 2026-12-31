@@ -74,14 +74,17 @@ export function judge(c: Case): Verdict {
     return { paidUntil, inUntil: null, mayBeIn: false, send: new Set(), held: new Map(), dies: new Set(), next: null, state: 'unclear' };
 
   // The first payment is a promise while its time lasts: it is taken once they are in. It counts like that only as long as nothing was paid before.
-  const promise = paid.length === 0 && c.freeUntil <= now ? payments.find((p) => alive(p) && p.validAfter < now && now < p.validBefore) : undefined;
+  const promise =
+    paid.length === 0 && c.freeUntil <= now ? payments.find((p) => alive(p) && p.validAfter < now && now < p.validBefore) : undefined;
   const cheated = promise?.shortSince != null && now >= promise.shortSince + c.trust;
   const member = c.kind === 'member';
   const over = c.offer === 'ended';
 
   const stays: bigint[] = [];
-  if (paidUntil !== null && paidUntil + (c.stopAsked || over ? 0n : c.grace) > now) stays.push(paidUntil + (c.stopAsked || over ? 0n : c.grace));
-  if (promise && !cheated && !over && !c.stopAsked) stays.push(promise.shortSince === null ? promise.validBefore : promise.shortSince + c.trust);
+  if (paidUntil !== null && paidUntil + (c.stopAsked || over ? 0n : c.grace) > now)
+    stays.push(paidUntil + (c.stopAsked || over ? 0n : c.grace));
+  if (promise && !cheated && !over && !c.stopAsked)
+    stays.push(promise.shortSince === null ? promise.validBefore : promise.shortSince + c.trust);
   const inUntil = member && stays.length > 0 ? stays.reduce((a, b) => (a > b ? a : b)) : null;
   const mayBeIn = inUntil !== null;
 
@@ -123,7 +126,8 @@ export function judge(c: Case): Verdict {
   function stateOf(): Purchase['state'] {
     const first = payments[0];
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
-    if (!signed && c.freeUntil <= now!) return first === undefined || (first.outcome === null && now! < first.validBefore && !over) ? 'to_sign' : 'over';
+    if (!signed && c.freeUntil <= now!)
+      return first === undefined || (first.outcome === null && now! < first.validBefore && !over) ? 'to_sign' : 'over';
     if (!member) return paid.length > 0 ? 'on' : payments.some((p) => send.has(p.id)) ? 'going' : 'over';
     if (paidUntil !== null && paidUntil > now!) return c.stopAsked || over ? 'ends' : 'on';
     if (promise && mayBeIn) return held.has(promise.id) ? 'door' : 'going';
