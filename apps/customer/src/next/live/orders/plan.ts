@@ -122,6 +122,8 @@ export type Step = {
       readonly role: ExitLeg[0];
       readonly at: string;
       readonly trail?: Trail;
+      /** One of several targets, or one for a part: how much it closes. */
+      readonly part?: string;
       readonly entry: string;
       readonly entrySide: 'buy' | 'sell';
       readonly entryAt: string;

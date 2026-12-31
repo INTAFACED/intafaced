@@ -9,7 +9,7 @@ import { ifClosed } from '../../base/at-price';
 import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
-import { RiskList } from './waits';
+import { RiskList } from './waits/cards';
 import type { RowHold } from './parts/RowExit';
 import { chime, useTicketOptions } from './parts/Preferences';
 import { coverage, type Cover, lessAtStop, lessThanStood, sameReduction, several as severalOf, tooLate } from './protection';
@@ -84,7 +84,8 @@ import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { booked } from '../columns/cents.ts';
 import { DangerWords, useDanger } from '../columns/danger.tsx';
-import { triesAgain } from '../columns/kept.ts';
+import { triesAgain } from '../columns/ask-review.ts';
+
 import { notYet } from '../columns/sure.tsx';
 import { useMeant } from '../columns/meant.ts';
 import { waitingAfter } from '../columns/waiting.ts';
@@ -99,6 +100,7 @@ import { Rungs } from './parts/Ladder';
 import { Card, Window } from './card';
 import { begun, NO_TRAILS, sameTrail, trailIn, trailShown, validTrail } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
+import { Affords } from '../columns/afford.tsx';
 import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
 import { TrailField, TrailPicks } from './parts/TrailField';
 import { ONE_TARGET, standingAims } from '../../base/targets';
@@ -744,6 +746,7 @@ function Confirm({
         {d.do === 'leverage' && <Pair name="Margin change">{cash(v.margin && add(v.margin, v.waits ?? '0'), true)}</Pair>}
       </div>
       {missingSays(v, cash) && <p className="warn">{missingSays(v, cash)}</p>}
+      <Affords plug={p} draft={d} v={v} still={busy} />
       {market && <Exposure id={market} draft={d} preview={v} busy={busy} />}
       <details>
         <summary>Order details</summary>
@@ -2284,7 +2287,8 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
   const active = coverage(r),
     rest = coverAll(r),
     goal = coverage(r, 'target'),
-    standing = standingFields(standingAims(r.size, r.guards));
+    // As they stood when this window opened: only what the person changes here is sent.
+    [standing] = useState(() => standingFields(standingAims(r.size, r.guards)));
   const [stop, setStop] = useState(initialStop ?? active.trigger ?? (active.none && m ? stopPrice(m, r.mark, r.side) : '')),
     [target, setTarget] = useState(goal.trigger ?? '');
   const targets = useTargets({
@@ -2501,7 +2505,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
 }
 function EditOrder({ r }: { r: Order }) {
   const { review, tell } = useShell(),
-    { orders, quote: quoteOf } = usePlug(),
+    { orders, positions, quote: quoteOf } = usePlug(),
     quote = useFeed(useMemo(() => quoteOf(r.market), [quoteOf, r.market])),
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
@@ -2510,8 +2514,11 @@ function EditOrder({ r }: { r: Order }) {
   function change() {
     const problem = orderEditProblem(orders.read(), r);
     if (problem) return tell(problem);
-    // Of several targets only this one moves.
-    const alone = (val(orders.read()) ?? []).filter((o) => o.market === r.market && o.role === r.role && !o.waitsFor).length < 2;
+    // Of several targets only this one moves, and one for a part goes on closing that part.
+    const held = val(positions.read())?.find((x) => x.market === r.market),
+      alone =
+        (val(orders.read()) ?? []).filter((o) => o.market === r.market && o.role === r.role && !o.waitsFor).length < 2 &&
+        !(r.role === 'target' && held && cmp(r.size, held.size) < 0);
     if (trail && r.trail && r.role !== 'entry') {
       if (sameTrail(trail, r.trail)) return tell('Nothing changed yet.');
       return review({ do: 'protect', market: r.market, stop: value, target: 'keep', trail });

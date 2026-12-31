@@ -294,9 +294,10 @@ export function asks(mark: Mark, to: Dec, p: Position | undefined, now: Dec): Dr
   if (mark.kind === 'order' && mark.id) return { do: 'change order', orderId: mark.id, price: to };
   if (!p) return null;
   const kind = mark.kind === 'entry' ? exitAt(p, to, now) : mark.kind;
-  // Of several targets only the one in the hand moves: each closes its own part.
-  const others = p.guards?.filter((g) => g.kind === 'target' && g.state === 'armed').length ?? 0,
-    of = kind === 'target' && mark.kind === 'target' && others > 1 && mark.id ? { of: mark.id } : {};
+  // Of several targets only the one in the hand moves, and one for a part goes on closing that part.
+  const armed = p.guards?.filter((g) => g.kind === 'target' && g.state === 'armed') ?? [],
+    own = armed.length > 1 || armed.some((g) => cmp(g.covers, p.size) < 0),
+    of = kind === 'target' && mark.kind === 'target' && own && mark.id ? { of: mark.id } : {};
   if (kind === 'stop') return pulledTo({ ...p, mark: now }, to);
   if (kind === 'target') return { do: 'protect', market: p.market, stop: 'keep', target: to, ...of };
   return null;

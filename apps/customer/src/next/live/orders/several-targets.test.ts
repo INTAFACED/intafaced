@@ -162,6 +162,39 @@ describe('the targets of an open trade', () => {
   });
 });
 
+// Catches: targets that vanish with the rest of an order that filled in part, and one for a part that grows to all of the trade.
+describe('what is left of them', () => {
+  it('stays in their shares on the part that filled when the rest is cancelled, with a target that was not moved', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy({ kind: 'limit', price: '49000' }));
+    const id = x.resting(BTC).find((o) => !o.trigger)!.venueClientOrderId!;
+    x.fill(id, '0.2');
+    x.state.stopsAllowed = false;
+    const made = await reviewed(tab, { do: 'cancel', orders: [id], market: BTC });
+    expect(made.words).toBe(
+      'Cancel 0.2 BTC at 49,000. Keep the 0.2 that filled. Your stop at 48,000 and target at 55,000 for 0.1 and target at 60,000 for 0.1 are put back on the 0.2.',
+    );
+    const job = tab.send(made);
+    let done = false;
+    void job.finally(() => (done = true));
+    while (!done) await vi.advanceTimersByTimeAsync(100);
+    expect((await job) as object).toMatchObject({ result: 'accepted' });
+    expect(targets()).toEqual([
+      ['55000', '0.1'],
+      ['60000', '0.1'],
+    ]);
+    expect(x.resting(BTC).filter((o) => o.trigger?.role === 'stop_loss')).toMatchObject([{ amount: '0.2' }]);
+  });
+
+  it('closes only its own part when the last one that stands is moved', async () => {
+    const { x, tab, targets } = world();
+    await press(tab, buy({ target: '55000', targets: [{ at: '55000', share: '0.25' }] }));
+    const id = x.resting(BTC).find((o) => o.trigger?.role === 'take_profit')!.venueClientOrderId!;
+    await press(tab, { do: 'change order', orderId: id, price: '56000' });
+    expect(targets()).toEqual([['56000', '0.1']]);
+  });
+});
+
 describe('the parts', () => {
   it('are whole steps that come to exactly the size, and a share read back is the same part again', () => {
     const thirds = ['0.34', '0.33', '0.33'].map((share, i) => ({ at: String(60000 + i), share }));

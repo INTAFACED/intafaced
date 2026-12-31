@@ -306,8 +306,10 @@ function moveExit(draft: Change, order: VenueOrder, f: Facts): Planned {
   const mine = f.orders.filter(
     (o) => o.symbol === order.symbol && o.trigger && isExit(o) && !o.waitsForEntry && kindOf(o.trigger.role) === kind,
   );
-  const of = mine.length > 1 ? { of: draft.orderId } : {};
   const [trail, position] = [trailOf(order), positionIn(f)];
+  // A target for a part goes on closing that part, also as the last one that stands.
+  const part = kind === 'target' && position !== null && compare(dec(order.remaining) ?? ZERO, dec(position.size) ?? ZERO) < 0;
+  const of = mine.length > 1 || part ? { of: draft.orderId } : {};
   if (trail && kind === 'stop' && position && f.market.mark.known) {
     // It keeps following: where it is put says how far behind.
     const next = trailTo(trail, position.side, f.market.mark.value, to);
