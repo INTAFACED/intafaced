@@ -20,6 +20,7 @@ import {
   when,
   who,
 } from '../../../get-paid/words.ts';
+import { Trades } from '../../../get-paid/trades.tsx';
 import { useLive } from '../../../base/use-live.ts';
 import type { Page, Payment, Purchase } from '../../../plug/rooms/get-paid.ts';
 import { known } from '../../columns/trail.ts';
@@ -27,7 +28,6 @@ import { Letter, Sum } from '../family.tsx';
 import { Bring } from '../pay/bring.tsx';
 import '../pay/pay.css';
 import { No, useGo, useHere } from './kit.tsx';
-import { Trades } from './trading.tsx';
 
 /** So many months are signed at once unless somebody picks more. */
 const AT_FIRST = 3,
@@ -141,7 +141,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
           </>
         ) : (
           <>
-            {place ? <p>{firstOf(place)}</p> : null}
+            {place ? <p className="gr-first">{firstOf(place)}</p> : null}
             {member && page.every ? (
               <div className="chips rk-chips" role="group" aria-label="For how long you sign">
                 {SOME.filter((n) => n <= page.months).map((n) => (
