@@ -66,12 +66,18 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
+  return withCurrentExposure({ ...job, proposals: job.proposals.map(normalized) }, now);
+}
+function withCurrentExposure(job: AssistantJob, now: number): AssistantJob {
   const seen = job.stopped?.exposure;
   if (seen?.state === 'closing' && now - Date.parse(seen.at) > 30000) seen.state = 'unknown';
-  return { ...job, proposals: job.proposals.map(normalized) };
+  return job;
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
   const job = view(row, version, now);
+  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
+  if (version === row.control_version && (job.state === 'ended' || job.state === 'expired') && row.run_stopped)
+    return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
   return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 /** The account's version while it may act, or null. */
@@ -149,8 +155,10 @@ export class AssistantJobs {
   }: PayloadOf<'strategyRunEnded'> | PayloadOf<'assistantRunObserved'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
+    // Trading can report the final position after the owner disconnected and
+    // erased the review. Only a run event for this exact owner and job counts.
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND reviewed_test IS NOT NULL AND ended_at IS NULL AND ends_at>clock_timestamp()
+      AND (reviewed_test IS NOT NULL OR ended_at IS NOT NULL)
       AND (run_stopped IS NULL OR (
         run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
         AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'
@@ -238,6 +246,14 @@ export class AssistantJobs {
     }
     return this.sql.begin(async (tx): Promise<AssistantReply> => {
       const version = await owner(tx, userId);
+      if (input.action === 'cancel_invite') {
+        // Pair and cancel hold the same owner row. A delayed press on another
+        // device must never dismiss a new invitation or disconnect a job.
+        const [accepted] = await tx`SELECT id FROM assistant_jobs WHERE user_id=${userId} AND invite_id=${input.id} LIMIT 1`;
+        if (accepted) return { ok: false, reason: 'changed' };
+        await tx`DELETE FROM assistant_invites WHERE user_id=${userId} AND id=${input.id}`;
+        return { ok: true, job: null };
+      }
       if (input.action === 'invite') {
         if (!this.enabled || !version) return unavailable;
         await tx`INSERT INTO assistant_invites(user_id,control_version,claim) VALUES(${userId},${version},${input.claim})
@@ -357,8 +373,8 @@ export class AssistantJobs {
       const [cap] =
         await tx`SELECT count(*) AS n FROM assistant_jobs WHERE user_id=${userId} AND created_at>clock_timestamp()-interval '24 hours'`;
       if (!cap || BigInt(cap.n) >= 20n) return { ok: false, reason: 'limit' };
-      const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at)
-        VALUES(${userId},${input.pairing},${version},${new Date(until)}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
+      const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at,invite_id)
+        VALUES(${userId},${input.pairing},${version},${new Date(until)},${pending.id}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
       if (job) await tx`DELETE FROM assistant_invites WHERE user_id=${userId}`;
       return job ? { ok: true, job: view(job, version, now) } : unavailable;
     });

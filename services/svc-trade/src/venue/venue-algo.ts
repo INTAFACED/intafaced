@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { Principal } from '@intafaced/auth';
+import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
+import { stopWorstPrice } from './close-slippage.js';
+import { PRACTICE_VENUE_ID, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
+import { PIECE_MS, spreadPlan, spreadProgress, spreadStopKey, venueAlgoKey } from './spread.js';
 import type { PlaceUserOrderIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import type { Switch } from './by-itself.js';
 import { planTwapSlices } from '../algo/schedule.js';
@@ -9,7 +13,7 @@ import { TradeError, type TradeErrorCode } from '../spot/types.js';
 import { engineActor } from './protections.js';
 import { SPOT_ENGINE_LABEL, SpotConditionalError, type VenueSpotConditionals } from './spot-conditionals.js';
 import { LIVE_VENUE_ALGO_STATUSES, type VenueAlgoOrder, type VenueAlgoStatus, type VenueAlgoStore } from './venue-algo-store.js';
-import { assertTradingLevel, type UserVenueDoor } from './user-venue-door.js';
+import { assertTradingLevel, UserVenueDoorError, type UserVenueDoor } from './user-venue-door.js';
 
 const DECIMAL_RE = /^\d+(\.\d+)?$/;
 const CLIENT_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -91,6 +95,7 @@ export interface VenueAlgoView {
 }
 
 export interface VenueAlgoDeps {
+  readonly closeSlippageBps?: number | null;
   readonly door: UserVenueDoor;
   readonly store: VenueAlgoStore;
   readonly agent: Pick<VenueSpotConditionals, 'agent' | 'sendAsAgent' | 'orderOf'> & {
@@ -121,8 +126,7 @@ function wholeMs(v: unknown, field: string): number {
 
 const switchOf = ({ id }: Pick<VenueAlgoOrder, 'id'>): Switch => ({ sender: 'order_in_parts', id });
 
-export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
-  `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
+export { venueAlgoKey };
 
 export function triggerReached(trigger: Amount, above: boolean, last: Amount): boolean {
   return above ? compare(last, trigger) >= 0 : compare(last, trigger) <= 0;
@@ -137,6 +141,139 @@ function stateOf(status: VenueAlgoStatus, filled: Amount, total: Amount): VenueA
 
 export class VenueAlgoOrders {
   constructor(private readonly deps: VenueAlgoDeps) {}
+
+  private async practice() {
+    const venue = await this.deps.door.venue();
+    if (venue.venue.practice !== true || venue.venue.id !== PRACTICE_VENUE_ID)
+      throw new TradeError('Spread orders are unavailable here.', 'trade.algo_bad_state');
+    return venue;
+  }
+
+  async startSpread(principal: Principal, req: SpreadRequest, region: string) {
+    const venue = await this.practice();
+    const account = await this.deps.door.account(req.owner);
+    const { symbol, side, minutes, vary, slipBps, clientAlgoId: clientKey } = req;
+    const totalQty = positive(req.totalQty, 'totalQty');
+    const trigger = req.stop === undefined ? undefined : positive(req.stop, 'stop');
+    const durationMs = minutes * 60_000;
+    const same = (row: VenueAlgoOrder) => {
+      if (
+        row.venueId !== venue.venue.id ||
+        row.spreadBps !== slipBps ||
+        row.stop?.trigger !== trigger ||
+        row.varySize !== vary ||
+        row.totalQty !== totalQty ||
+        row.side !== side ||
+        row.symbol !== symbol ||
+        row.durationMs !== durationMs
+      )
+        throw new TradeError('That instruction already names a different order.', 'trade.client_order_id_conflict');
+      return row.id;
+    };
+    const before = await this.deps.store.byClientKey(principal.userId, account.owner, clientKey);
+    if (before) return same(before);
+    assertTradingLevel(principal, 'place_order');
+    const market = (await venue.markets(null)).value.find((m) => m.symbol === symbol && m.kind === 'perpetual');
+    if (!market) throw new TradeError('Choose a perpetual market.', 'trade.market_not_found');
+    const plan = spreadPlan(market, totalQty, req);
+    if (trigger !== undefined) {
+      if (!market.mark.known || (side === 'buy' ? trigger >= market.mark.value : trigger <= market.mark.value))
+        throw new TradeError('The spread stop would already fire.', 'trade.algo_bad_state');
+      const [positions, orders] = await Promise.all([venue.positions(account), venue.openOrders(account)]);
+      if (positions.value.some((p) => p.symbol === symbol && p.size !== ZERO) || orders.value.some((o) => o.symbol === symbol))
+        throw new TradeError('A protected spread needs a market with no open position or orders.', 'trade.algo_bad_state');
+    }
+    const stop =
+      trigger === undefined
+        ? undefined
+        : {
+            trigger,
+            worst: stopWorstPrice(side === 'buy' ? 'sell' : 'buy', {
+              from: trigger,
+              tick: market.tickSize,
+              closeSlippageBps: this.deps.closeSlippageBps,
+            }),
+          };
+    const paused = newBotPausedReason(await this.deps.pauses.snapshot(), 'twap', symbol);
+    if (paused) throw new TradeError(paused, 'trade.bots_paused_by_platform');
+    const agent = await this.deps.agent.agent(principal, account.owner);
+    if (!agent.approved) throw new TradeError('Allow INTAFACED to place each piece first.', 'trade.algo_bad_state');
+    const now = this.deps.now();
+    return same(
+      await this.deps.store.createOnce({
+        id: randomUUID(),
+        userId: principal.userId,
+        venueId: account.venueId,
+        owner: account.owner,
+        clientKey,
+        kind: 'twap',
+        symbol,
+        side,
+        totalQty,
+        durationMs,
+        sliceIntervalMs: PIECE_MS,
+        lotSize: market.lotSize,
+        plan,
+        nextSlice: 0,
+        limitPrice: null,
+        triggerPrice: null,
+        triggerAbove: null,
+        triggeredAt: null,
+        spreadBps: slipBps,
+        ...(stop ? { stop } : {}),
+        varySize: vary,
+        agentAddress: agent.agentAddress,
+        region,
+        status: 'active',
+        failure: null,
+        createdAt: now,
+        updatedAt: now,
+      }),
+    );
+  }
+
+  async settleSpread(principal: Principal, owner: string, clientKey: string) {
+    await this.practice();
+    return this.deps.store.settleSpread(principal.userId, owner, clientKey);
+  }
+
+  async spreads(principal: Principal, owner: string) {
+    const venue = await this.practice();
+    const rows = (await this.deps.store.listForUser(principal.userId)).filter(
+      (r) => r.spreadBps !== undefined && r.owner === owner && r.venueId === venue.venue.id,
+    );
+    const first = rows[0];
+    if (!first) return { orders: [], asOf: this.deps.now().toISOString() };
+    const account = await this.deps.door.account(owner);
+    const read = await venue.fills(account, first.createdAt, false, { fresh: true });
+    const fills = new Map<string, UserVenueFill[]>();
+    for (const fill of read.value) {
+      const id = fill.venueClientOrderId;
+      if (!id) continue;
+      const group = fills.get(id) ?? [];
+      group.push(fill);
+      fills.set(id, group);
+    }
+    const pauses = await this.deps.pauses.snapshot();
+    return {
+      orders: rows.reverse().map((row) => spreadProgress(row, fills, botOrdersHalted(pauses, row.symbol))),
+      asOf: read.asOf.toISOString(),
+    };
+  }
+
+  async changeSpread(principal: Principal, { owner, id, action }: { owner: string; id: string; action: 'pause' | 'resume' | 'stop' }) {
+    const row = await this.require(principal, id);
+    if (row.owner !== owner || row.spreadBps === undefined) throw new TradeError('No such spread order.', 'trade.algo_not_found');
+    if (action === 'stop') {
+      await this.cancelSchedule(principal, id);
+      return;
+    }
+    if (row.status !== 'active') throw new TradeError('A piece may already be on its way. Check the order again.', 'trade.algo_bad_state');
+    const paused = action === 'pause';
+    if (Boolean(row.paused) === paused) return;
+    if (!(await this.deps.store.update(row, { paused }, this.deps.now())))
+      throw new TradeError('The order changed. Check it again.', 'trade.algo_bad_state');
+  }
 
   private async spotMarket(owner: string, symbol: string): Promise<{ account: UserVenueAccount; market: UserVenueMarket }> {
     const account = await this.deps.door.account(owner);
@@ -216,8 +353,9 @@ export class VenueAlgoOrders {
     const triggerAbove = triggerPrice === null ? null : await this.triggerSide(symbol, triggerPrice);
     await this.assertFirstSliceFree({ account, market, side, qty: plan[0] ?? ZERO, price: limitPrice ?? triggerPrice });
     const now = this.deps.now();
+    const id = randomUUID();
     const stored = await this.deps.store.createOnce({
-      id: randomUUID(),
+      id,
       userId: principal.userId,
       venueId: account.venueId,
       owner: account.owner,
@@ -242,7 +380,7 @@ export class VenueAlgoOrders {
       createdAt: now,
       updatedAt: now,
     });
-    if (stored.createdAt.getTime() !== now.getTime())
+    if (stored.id !== id)
       return this.replayOf(stored, { kind, symbol, side, totalQty, durationMs, sliceIntervalMs, limitPrice, triggerPrice });
     return this.view(stored);
   }
@@ -261,6 +399,7 @@ export class VenueAlgoOrders {
     },
   ): Promise<VenueAlgoView> {
     const same =
+      row.spreadBps === undefined &&
       row.kind === terms.kind &&
       row.symbol === terms.symbol &&
       row.side === terms.side &&
@@ -319,6 +458,7 @@ export class VenueAlgoOrders {
 
   async amend(principal: Principal, id: string, change: { totalQty?: Amount; triggerPrice?: Amount }): Promise<VenueAlgoView> {
     const row = await this.require(principal, id);
+    if (row.spreadBps !== undefined) throw new TradeError('Stop this spread before ordering a different size.', 'trade.algo_bad_state');
     if (row.status !== 'active') throw new TradeError(`cannot amend algo in status ${row.status}`, 'trade.algo_bad_state');
     let next: { totalQty?: Amount; plan?: Amount[]; triggerPrice?: Amount; triggerAbove?: boolean } = {};
     if (change.triggerPrice !== undefined && change.triggerPrice !== row.triggerPrice) {
@@ -370,19 +510,23 @@ export class VenueAlgoOrders {
   }
 
   async cancel(principal: Principal, id: string): Promise<VenueAlgoView> {
+    return this.view(await this.cancelSchedule(principal, id));
+  }
+
+  private async cancelSchedule(principal: Principal, id: string): Promise<VenueAlgoOrder> {
     const row = await this.require(principal, id);
     if (row.status === 'cancelled' || row.status === 'cancelling') {
       // An earlier press may have ended before this was written.
       await this.turnedOff(row);
-      return this.view(row);
+      return row;
     }
     if (row.status !== 'active' && row.status !== 'sending')
       throw new TradeError(`cannot cancel algo in status ${row.status}`, 'trade.algo_bad_state');
     const nextStatus: VenueAlgoStatus = row.status === 'sending' ? 'cancelling' : 'cancelled';
     const updated = await this.deps.store.update(row, { status: nextStatus }, this.deps.now());
-    if (!updated) return this.cancel(principal, id);
+    if (!updated) return this.cancelSchedule(principal, id);
     await this.turnedOff(updated);
-    return this.view(updated);
+    return updated;
   }
 
   async activeCountForOwner(userId: string, owner: string): Promise<number> {
@@ -400,13 +544,15 @@ export class VenueAlgoOrders {
     }
   }
 
-  async applySelfFreeze(userId: string): Promise<void> {
+  /** Nothing more is sent from here on. The key they share with the stops of open trades ends once those are handed over. */
+  async applySelfFreeze(userId: string, stopsAreOver: Promise<unknown> = Promise.resolve()): Promise<void> {
     const rows = await this.deps.store.listForUser(userId);
     for (const row of rows) {
       if (row.status !== 'active' && row.status !== 'sending') continue;
       await this.cancelRow(row, 'account_frozen');
     }
     if (this.deps.agent.freezeOwners) {
+      await stopsAreOver;
       await this.deps.agent.freezeOwners(
         userId,
         rows.map((r) => ({ venueId: r.venueId, owner: r.owner })),
@@ -449,7 +595,9 @@ export class VenueAlgoOrders {
 
   // The time a market stood paused doesn't count: the schedule goes on where it stopped, never with the missed slices at once.
   private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
-    if (row.nextSlice >= row.plan.length) return false;
+    if (row.paused || row.nextSlice >= row.plan.length) return false;
+    // A restart or a pause never bunches overdue pieces together.
+    if (row.spreadBps !== undefined) return row.nextSlice === 0 || now.getTime() - row.updatedAt.getTime() >= PIECE_MS;
     const from = row.triggeredAt ?? row.createdAt;
     const reached = (ms: number) => row.nextSlice <= Math.floor(ms / row.sliceIntervalMs);
     const passed = now.getTime() - from.getTime();
@@ -466,6 +614,16 @@ export class VenueAlgoOrders {
           continue;
         }
         const now = this.deps.now();
+        // Stop monitoring continues while paused. The venue rechecks in the same transaction as every fill.
+        if (row.stop && row.nextSlice > 0) {
+          const venue = await this.practice();
+          const account = await this.deps.door.account(row.owner);
+          const stop = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, spreadStopKey(row)))).value;
+          if (!stop || stop.status !== 'open' || stop.trigger?.state !== 'waiting' || stop.trigger.price !== row.stop.trigger) {
+            await this.deps.store.update(row, { status: 'cancelled', failure: 'stop-ended' }, now);
+            continue;
+          }
+        }
         if (row.triggerPrice !== null && row.triggeredAt === null) {
           if (!prices.has(row.symbol)) prices.set(row.symbol, await this.lastPrice(row.symbol));
           const last = prices.get(row.symbol) ?? null;
@@ -500,11 +658,33 @@ export class VenueAlgoOrders {
       timeInForce: 'IOC',
       reduceOnly: false,
       clientOrderKey: venueAlgoKey(claimed, index),
+      ...(claimed.stop
+        ? {
+            practiceSpreadStop: {
+              trigger: claimed.stop.trigger,
+              price: claimed.stop.worst,
+              key: spreadStopKey(claimed),
+              first: index === 0,
+              total: claimed.totalQty,
+            },
+          }
+        : {}),
       builderFee: null,
     };
     const isOn = async () => (await this.deps.store.get(claimed.userId, claimed.id))?.status === 'sending';
     const decide = () => this.deps.door.byItself.decide(claimed.userId, switchOf(claimed), isOn);
-    const result = await this.deps.agent.sendAsAgent(claimed, intent, { decide });
+    if (claimed.spreadBps !== undefined && (await this.practice()).venue.id !== claimed.venueId) return false;
+    const result = await this.deps.agent
+      .sendAsAgent(claimed, intent, { decide, ...(claimed.spreadBps === undefined ? {} : { tighterBps: claimed.spreadBps }) })
+      .catch((err: unknown) => {
+        if (
+          claimed.spreadBps !== undefined &&
+          err instanceof UserVenueDoorError &&
+          ['trade.daily_loss_limit_reached', 'trade.cool_down_active', 'trade.trade_limit_reached'].includes(err.code)
+        )
+          return { kind: 'refused' as const, detail: err.code };
+        throw err;
+      });
     if (result.kind === 'pending') return false;
     const at = this.deps.now();
     if (claimed.status === 'cancelling') {

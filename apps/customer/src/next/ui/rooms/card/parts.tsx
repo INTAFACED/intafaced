@@ -8,20 +8,7 @@ import { useNumber } from '../../columns/number.ts';
 import { Chips, Letter, Sum, brief, fromMinor } from '../family.tsx';
 import { Collect, useCollection } from './collect.tsx';
 import { METAL, Plate, Small } from './metal.tsx';
-import {
-  backOf,
-  counts,
-  daysOf,
-  isOpen,
-  moneyOf,
-  nameOf,
-  placesOf,
-  saidOf,
-  spentIn,
-  stateWords,
-  whereWords,
-  type CardsNow,
-} from './state.ts';
+import { backOf, counts, daysOf, isOpen, nameOf, placesOf, purchaseLine, saidOf, spentIn, whereWords, type CardsNow } from './state.ts';
 
 export const useMoneyRoom = (): (() => void) => {
   const { leave } = useContext(HouseIs);
@@ -184,7 +171,13 @@ export function Refused({ now }: { now: CardsNow }): JSX.Element | null {
         <b>
           {one.shop} was refused, {brief(one.amount)}
         </b>
-        <small>{done ? 'It goes through now. Try it again at the shop.' : one.says}</small>
+        <small>
+          {done
+            ? one.repair === 'limit'
+              ? 'The limit changed. Check what this card can spend before trying again.'
+              : 'The card is unfrozen. Check what it can spend before trying again.'
+            : one.says}
+        </small>
       </span>
       {done ? null : one.repair === 'limit' ? (
         <button
@@ -252,7 +245,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
       {shown.map((one) => {
         const day = heading(one.at),
           head = day === last ? null : (last = day),
-          words = stateWords(one);
+          { words, amount, quiet } = purchaseLine(one);
         return (
           <div key={one.id} className={`cd-one ${one.state}${one.id === now.came.id ? ' came' : ''}`}>
             {head ? <h3>{head}</h3> : null}
@@ -265,7 +258,7 @@ export function Purchases({ now, most, to }: { now: CardsNow; most?: number; to(
                   {words ? <em> · {words}</em> : null}
                 </small>
               </span>
-              <strong>{moneyOf(one)}</strong>
+              <strong className={quiet ? 'cd-even' : undefined}>{amount}</strong>
             </button>
             {open === one.id ? (
               <div className="cd-body">

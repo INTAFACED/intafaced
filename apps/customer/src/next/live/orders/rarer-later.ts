@@ -9,7 +9,7 @@ const RARER: ReadonlySet<Draft['do']> = new Set(['ladder', 'change order', 'move
 let here: Rarer | null = null,
   coming: Promise<void> | null = null;
 
-export const isRarer = (draft: Draft): boolean => RARER.has(draft.do);
+export const isRarer = (draft: Draft): boolean => RARER.has(draft.do) || (draft.do === 'open' && !!draft.spread);
 export const rarerNow = (): Rarer | null => here;
 export const bringRarer = (): Promise<void> =>
   (coming ??= import('./rarer').then(

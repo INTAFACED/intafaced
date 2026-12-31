@@ -18,9 +18,22 @@ const MARKET = 'AAA-PERP';
 
 export function services() {
   const away = new Map<Part, Away>();
+  /** So long they think about every answer: a machine that has too much to do. */
+  const busy = { ms: 0 };
+  const thinking = new Set<{ readonly due: number; readonly go: () => void }>();
+  /** Lets the calls go whose time has come by the test's own clock. */
+  const thought = () => {
+    for (const one of thinking) {
+      if (one.due > Date.now()) continue;
+      thinking.delete(one);
+      one.go();
+    }
+  };
+  /** When each call went out, one entry for a batch. */
+  const sent: number[] = [];
   const asked: { readonly at: number; readonly path: string }[] = [];
   /** What the exchange says now. */
-  const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', available: true };
+  const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', safe: 1, available: true };
   const sockets = new Set<FakeSocket>();
   /** The only sign-in that counts. Null: any. */
   let good: string | null = null;
@@ -183,6 +196,8 @@ export function services() {
         holds: [],
         released: [],
       }),
+    // Nothing kept yet: the app has an answer for that.
+    'preferences.get': () => ok({ namespace: 'money.safe', version: now.safe, value: null }),
     'payYourself.summary': () =>
       ok({ payIn: { unset: 'TEST' }, partnerFee: null, realised: { unread: 'TEST' }, moves: [], credits: [], rule: null }),
     'embeddedWallet.status': () => ({
@@ -227,6 +242,17 @@ export function services() {
     });
     const first = calls[decodeURIComponent(names[0]!)] ? 200 : 404;
     return url.searchParams.has('batch') ? { status: 207, body: all } : { status: first, body: all[0] };
+  };
+  const slowly = async (input: unknown, init?: RequestInit): Promise<Response> => {
+    sent.push(Date.now());
+    if (busy.ms > 0) {
+      const due = Date.now() + busy.ms;
+      await new Promise<void>((go, no) => {
+        thinking.add({ due, go });
+        init?.signal?.addEventListener('abort', () => no(init.signal!.reason), { once: true });
+      });
+    }
+    return answer(input, init);
   };
   const answer = async (input: unknown, init?: RequestInit): Promise<Response> => {
     const href = String(input instanceof Request ? input.url : input);
@@ -287,11 +313,15 @@ export function services() {
 
   return {
     now,
+    busy,
+    sent,
     asked,
     away,
     market: MARKET,
     begin(line: boolean) {
-      vi.stubGlobal('fetch', answer);
+      if (!vi.isFakeTimers()) throw new Error('these services live by the test’s clock: start it first');
+      setInterval(thought, 100);
+      vi.stubGlobal('fetch', slowly);
       vi.stubGlobal('WebSocket', line ? FakeSocket : undefined);
     },
     goes(how: Away, parts: readonly Part[] = ALL) {
@@ -305,7 +335,7 @@ export function services() {
     /** They are there again, and meanwhile everything of the account has moved. */
     comesBack(parts: readonly Part[] = ALL) {
       for (const part of parts) away.delete(part);
-      Object.assign(now, { equity: '900', size: '2', orders: ['b'], mark: '110', spending: '60' });
+      Object.assign(now, { equity: '900', size: '2', orders: ['b'], mark: '110', spending: '60', safe: 2 });
     },
   };
 }

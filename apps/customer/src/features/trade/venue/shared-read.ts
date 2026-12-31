@@ -83,6 +83,17 @@ const MAX_RECONCILE_POLLS = 4;
 /** A read that gave no answer for this long is asked once more beside the first. A service that comes back never answers what it was asked before it went. */
 const HANGS_MS = 6_000;
 const JUST_ASKED_MS = 1_000;
+/** Services that take longer than this for an answer have too much to do: nothing is asked a second time then, because it would only make them slower. */
+const BUSY_MS = 2_000;
+/** How long answers take: the longest of the last few. Once nothing has answered for a while that is silence, and no longer a slow service. */
+let takesMs = 0;
+let answeredAt = 0;
+const isSilence = (): boolean => Math.abs(Date.now() - answeredAt) > MIN_STALE_MS;
+const isBusy = (): boolean => takesMs > BUSY_MS && !isSilence();
+function noteAnswer(tookMs: number) {
+  takesMs = Math.max(tookMs, isSilence() ? 0 : takesMs * 0.8);
+  answeredAt = Date.now();
+}
 /** Only what somebody needs again within this long is asked twice: the others are dear, and nobody waits for them. */
 const NEEDED_WITHIN_MS = 10_000;
 const KEPT_MOST = 40;
@@ -699,7 +710,7 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
     };
     const stopped = () => settle(() => undefined);
     const beside = (most = 3) => {
-      if (open.size < most && Date.now() - askedAt >= JUST_ASKED_MS) ask(load, true);
+      if (open.size < most && !isBusy() && Date.now() - askedAt >= JUST_ASKED_MS) ask(load, true);
     };
     const again = () => {
       timer = setTimeout(() => {
@@ -712,7 +723,8 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
       const own = new AbortController();
       if (second || canWaitForPolls(signal)) mayWait(own.signal);
       open.add(own);
-      askedAt = Date.now();
+      const from = Date.now();
+      askedAt = from;
       if (byItself) {
         clearTimeout(timer);
         again();
@@ -727,6 +739,7 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, tak
         send(own.signal).then((result) => {
           if (!open.delete(own)) return;
           if (open.size > 0 && result !== null && !result.ok && silent(result)) return missed(entry, result);
+          if (result?.ok) noteAnswer(Date.now() - from);
           // in the same breath as it came: a screen that waits for it isn't kept a turn longer
           settle(() => take(result, second));
         }, failed);
@@ -1026,7 +1039,7 @@ function watchTheLink(): () => void {
 
 /** Something answers again. What was silent beside it is asked now and not at its own turn, and so is what was asked before and still hangs. */
 function askSilentAgain() {
-  if (pageAway()) return;
+  if (pageAway() || isBusy()) return;
   for (const entry of entries.values()) {
     if (entry.inFlight) entry.beside?.();
     else if (silent(entry.snapshot.failure)) restart(entry);

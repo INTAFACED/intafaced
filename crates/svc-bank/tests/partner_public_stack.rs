@@ -127,7 +127,7 @@ fn held(b: &BankDoor, asset: &str) -> String {
         b,
         "/test-partner/balances",
         &account,
-        Vec::new(),
+        signed("local-test-stack", &account),
         "127.0.0.1",
     );
     assert_eq!(status, 200, "{}", balances.compact());
@@ -155,6 +155,23 @@ fn tool_fund(
         headers
     };
     send(b, "/test-partner/fund", &body, headers, peer)
+}
+
+#[test]
+fn partner_records_are_read_by_the_local_service() {
+    let b = bank(Some("tools"));
+    let body = format!(r#"{{"account":{{"venueId":"test-partner-bank","owner":"{ADA}"}}}}"#);
+    for path in [
+        "/test-partner/balances",
+        "/test-partner/accounts",
+        "/test-partner/moves",
+    ] {
+        let read = |headers| send(&b, path, &body, headers, "127.0.0.1").0;
+        assert_eq!(read(Vec::new()), 401);
+        assert_eq!(read(person(ADA)), 401);
+        assert_eq!(read(signed("svc-edge", &body)), 401);
+        assert_eq!(read(signed("local-test-stack", &body)), 200);
+    }
 }
 
 #[test]

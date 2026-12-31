@@ -6,6 +6,8 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { loadArtifact } from '../chain/artifacts.js';
 import { keeperClient } from './look.js';
 import { protectedAccountUse } from './use.js';
+import type { SendNotes } from './sends.js';
+import { memorySendNotes } from './sends.testkit.js';
 import { freezeFromSetting, whileFrozen } from './while-frozen.js';
 
 /** The real reader asks a small server that stands in for svc-identity, and a pretend network writes down whatever arrives there. */
@@ -24,6 +26,7 @@ const [main, daily, thiefs] = [key('1'), key('2'), key('3')];
 let frozen: Set<string>;
 let how: 'answers' | 'fails' | 'hangs' | 'somebody else' | 'nonsense';
 let log: string[];
+let sends: SendNotes;
 let known: boolean;
 let limits: { perDay: bigint; perPayee: bigint; cap: bigint } | null;
 let identity: Server;
@@ -45,6 +48,7 @@ afterAll(() => {
   identity.close();
 });
 beforeEach(() => {
+  sends = memorySendNotes();
   [frozen, how, log, known, limits] = [new Set(), 'answers', [], false, { perDay: 100n, perPayee: 60n, cap: 60n }];
 });
 
@@ -58,6 +62,8 @@ const client = Object.assign(keeperClient('http://127.0.0.1:1'), {
   estimateGas: async () => 100n,
   estimateFeesPerGas: async () => ({ maxFeePerGas: 3n, maxPriorityFeePerGas: 1n }),
   getTransactionCount: async () => 0,
+  getBlockNumber: async () => 9n,
+  getTransactionReceipt: async () => ({}),
   getBalance: async () => 9n,
   getTransaction: async () => {
     if (!known) throw new Error('not found');
@@ -91,6 +97,7 @@ const use = () =>
         ...(account?.owner === main.address ? [ANNA] : []),
       ],
     }),
+    sends,
   });
 
 const start = { daily: zeroAddress, heir: zeroAddress, silence: 0, guardians: [], threshold: 0, overrule: 0, tokens: [], limits: [] };
@@ -226,6 +233,20 @@ describe('a freeze at any moment', () => {
     // Only once they do it again themselves.
     await again.send(ANNA, { chainId: CHAIN, signed: raw });
     expect(arrived()).toBe(1);
+  });
+
+  // Catches: something that was never handed in, counted as one that can still go through, so that they can't do it after the thaw.
+  it('leaves no trace of what it held back', async () => {
+    frozen.add(ANNA);
+    expect(await handIn(data)).toBe('frozen');
+    expect(await sends.from({ chainId: CHAIN, signer: main.address }, 0)).toEqual([]);
+    frozen.clear();
+    expect(await handIn(data)).toBe('went');
+    expect(await sends.from({ chainId: CHAIN, signer: main.address }, 0)).toHaveLength(1);
+    // Once it went, a freeze takes nothing away from that.
+    frozen.add(ANNA);
+    expect(await handIn(data)).toBe('frozen');
+    expect(await sends.from({ chainId: CHAIN, signer: main.address }, 0)).toHaveLength(1);
   });
 
   it('is asked right before it goes out, each time anew, and changes nothing about what is out already', async () => {

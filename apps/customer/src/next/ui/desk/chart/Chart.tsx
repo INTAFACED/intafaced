@@ -1,3 +1,4 @@
+import { SpreadRows } from '../../columns/spread';
 import { useStopMove } from '../parts/StopKeys';
 import { Shell } from '../core';
 // The chart as an instrument. The Stage draws and feels; here stand only the words, the menus and what they change.
@@ -70,6 +71,7 @@ import { walk } from '../look/walk';
 import { boxOf, roomOf } from '../../../base/size';
 import { growing, onTheWay } from './point';
 import { PointActions } from './PointActions';
+import { OneClick } from '../one-click';
 import type { SetsProps } from './Sets';
 import { useFinish } from '../look/finish';
 import { composing, keys } from '../../../base/keys.ts';
@@ -461,6 +463,7 @@ function View({
         )}
         <More />
       </div>
+      <SpreadRows plug={plug} market={m.id} />
       <div className="plot" ref={host} {...ofPlot} style={{ touchAction: 'none' }}>
         <canvas ref={sheets[0]} />
         <canvas ref={sheets[1]} />
@@ -1257,6 +1260,7 @@ function PointCard({ card, m, at, stage }: { card: Of<'point'>; m: Market; stage
         </>
       )}
       {!mine && positions.is === 'known' && roomy && away && now && <Untaken m={m} at={card.price} now={now} away={away} />}
+      <OneClick part="chart" m={m} price={card.price} />
     </div>
   );
 }
@@ -1415,7 +1419,7 @@ function DragCard({ card, m, at }: { card: Of<'drag'>; m: Market } & Spot) {
           ? (one?.makes ?? null)
           : winsAt(preview)
         : null;
-  const fromNow = card.as !== 'price' && !one && (stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
+  const fromNow = card.as !== 'price' && (one ? !!one.ahead : stands ? stands.ahead !== undefined : aheadAt(preview, card.as) !== null);
   const parts = stands ? several(mine, card.as === 'stop' ? 'stop' : 'target') : 0;
   const kept = result && cmp(result, '0') >= 0,
     win = stands ? atExit(mine?.target) : atTarget(preview),

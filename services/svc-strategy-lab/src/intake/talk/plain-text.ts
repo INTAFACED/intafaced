@@ -916,7 +916,7 @@ export function plainText(text: string, names: CoinNames): string {
     );
   // "Out at +0.4 or -0.3": beside other percentages a signed number is one too.
   s = s.replace(
-    /(?<=\b(?:cover|cut|out|sell|exit|stopped|stop|sl|target|tp|profit|loss) (?:it )?(?:at )?)(plus|minus|[+-]) ?(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|cut|cover)(?: |$)| ?$)/g,
+    /(?<=\b(?:cover|cut|out|sell|close|dump|bail|leave|unload|exit|stopped|stop|sl|target|tp|profit|loss) (?:(?:it|them|all|everything) )?(?:at )?)(plus|minus|[+-]) ?(\d+(?:\.\d+)?)(?= (?:[.,;|)]|or|and|then|sl|tp|stop|take|cut|cover)(?: |$)| ?$)/g,
     (_, sign: string, n: string) => `${/[+p]/.test(sign) ? 'plus' : 'minus'} ${n} %`,
   );
   // "Three days red, buy on day 4": that is the close of the third.

@@ -5,6 +5,7 @@ import type { App } from './app.js';
 import { movesWhere, planNow, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { countedTo } from './book.js';
 import { firstFrom, goesInFrom, isHeld, lastOf, type Last } from './moves.js';
+import { heldFor } from './held.js';
 import { canBring, canLeave, canPut, comingOut, hasEnded, pictureOf, purseOf, type Picture, type Purse } from './holding.js';
 import { planView } from './plans.js';
 import { keepFor } from './spent.js';
@@ -74,6 +75,7 @@ const percent = (millionths: bigint): string => {
 export async function overviewOf(app: App, person: PersonRow | null): Promise<Overview> {
   const { settings, network, sql } = app;
   const base = {
+    wallet: person !== null,
     coin: settings.env.SAVINGS_COIN,
     network: network.at.name,
     dollars: { chainId: network.at.chainId, token: network.dollars.verifyingContract },
@@ -94,20 +96,23 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       rate: null,
       next: null,
       walletOff: false,
+      held: null,
       moves: [],
     };
-  const [picture, purse, plan, rows, counted] = await Promise.all([
+  const [picture, purse, plan, rows, counted, held] = await Promise.all([
     pictureOf(app, person),
     purseOf(app, person),
     planNow(sql, person.user_id),
     movesWhere(sql, sql`WHERE m.user_id = ${person.user_id} ORDER BY m.created_at DESC LIMIT 100`),
     countedTo(sql),
+    heldFor(app, person.user_id),
   ]);
   const shown = {
     ...base,
     plan: plan === undefined || plan.off_at !== null ? null : planView(plan),
     free: purse === null ? null : toAmount(purse.free),
     walletOff: plan !== undefined && plan.off_at === null && rows.find((row) => row.way === 'in')?.over === 'wallet_off',
+    held,
     // What was turned down before anything was sent is tried again, and is nothing that happened.
     moves: rows
       .filter((row) => row.way === 'out' || row.over === null || row.sent_tx !== null || row.run_block !== null)
@@ -135,7 +140,7 @@ export async function overviewOf(app: App, person: PersonRow | null): Promise<Ov
       pool === null
         ? null
         : { percent: percent(pool.rate), paidBy: 'practice', poolHas: toAmount(pool.has), poolLent: toAmount(pool.lent) },
-    next: state === 'on' && purse !== null ? nextOf(app, picture, { purse, last }) : null,
+    next: state === 'on' && purse !== null && held === null ? nextOf(app, picture, { purse, last }) : null,
   };
 }
 /** What goes in by itself next, if nothing changes, and from when on. */

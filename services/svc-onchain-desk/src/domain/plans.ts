@@ -59,10 +59,12 @@ import {
   type Other,
   type Plan,
 } from '../store/views.js';
+import { within } from '../within.js';
 import { begunOf } from './begun.js';
 import { refuseWhileFrozen } from './freeze.js';
 import { marketValue, pairOf } from './market.js';
 import { mayBeOthers, mayTradeAt, needs, NO_LIMIT, ruledOut, termsOf } from './orders.js';
+import { walletIn } from './owners.js';
 
 /** Time for a person to look, and to send two transactions, before the first part opens. */
 const HEAD_START = 600;
@@ -645,8 +647,17 @@ function withoutUs(wallet: Address, { plans, others }: AccountOrders, at: At): W
   );
 }
 
-/** The order account of a wallet that has orders with us, when no node can be asked. */
+/** The order account of a wallet, as the network says it. Kept, for the time when that doesn't answer. */
+async function accountOf(app: App, wallet: Address): Promise<Address> {
+  const account = await app.chain.accountOf(wallet);
+  await app.sql`UPDATE wallet_owners SET account = ${account} WHERE wallet = ${wallet} AND account IS NULL`;
+  return account;
+}
+
+/** The same, when no node can be asked. */
 async function storedAccount(app: App, wallet: Address): Promise<Address | null> {
+  const [kept] = await app.sql<{ account: Address }[]>`SELECT account FROM wallet_owners WHERE wallet = ${wallet} AND account IS NOT NULL`;
+  if (kept !== undefined) return kept.account;
   const rows = await app.sql<{ account: Address; handler: Address; salt: Hex; static_input: Hex }[]>`
     SELECT p.account, p.handler, p.salt, p.static_input FROM schedules s JOIN plans p ON p.account = s.account AND p.plan = s.plan
     WHERE s.wallet = ${wallet} ORDER BY p.block_number DESC LIMIT 20`;
@@ -658,33 +669,56 @@ async function storedAccount(app: App, wallet: Address): Promise<Address | null>
   return own?.account ?? null;
 }
 
+/** Reads that the network hasn't finished and nobody waits for any more. While one is out, the same isn't asked again on top of it: that would only slow it. */
+const unfinished = new Map<Address, Promise<null>>();
+
+/**
+ * What a wallet has and what waits in it. The app waits so long for an answer and then shows nothing at all, so a network that is slow must not hold up what
+ * we know ourselves: the orders, each as we last read it.
+ */
 export async function readWallet(app: App, text: string): Promise<WalletView> {
-  const [head, cursor] = await Promise.all([app.chain.latest().catch(() => null), readCursor(app.sql)]);
-  const { wallet, account } = await walletOf(app, text).catch(async (err: unknown) => {
-    if (!isAddress(text, { strict: false }) || cursor === null) throw err;
-    const known = await storedAccount(app, lower(text));
-    if (known === null) throw err;
-    return { wallet: lower(text), account: known };
-  });
-  if (cursor === null) {
-    if (head === null) throw chainUnavailable(new Error('no newest block'));
-    return viewAt(app, { wallet, account, head, cursor, at: head.hash, newer: null });
-  }
-  if (head !== null && head.number - cursor.number <= WALKED_BLOCKS) {
+  const wallet = walletIn(text);
+  const [patience, began] = [app.settings.answersWithinMs, Date.now()];
+  const got: { account: Address | null; why: Refusal | null } = { account: null, why: null };
+  const live = async (): Promise<WalletView | null> => {
+    const [head, cursor] = await Promise.all([app.chain.latest().catch(() => null), readCursor(app.sql)]);
+    const account = await accountOf(app, wallet);
+    got.account = account;
+    if (cursor === null) {
+      if (head === null) throw chainUnavailable(new Error('no newest block'));
+      return viewAt(app, { wallet, account, head, cursor, at: head.hash, newer: null });
+    }
+    if (head === null || head.number - cursor.number > WALKED_BLOCKS) return null;
     // Everything is asked at one block, by its hash: the newest one if it is linked to what we have counted, and otherwise ours. A node may
     // be behind, or on another branch.
     const way = head.number >= cursor.number ? await wayUp(app, cursor, head).catch(() => null) : null;
     // We may have counted on since our position was read. Then the way is shorter, and just as good.
     const newer = way !== null && way.base >= cursor.number ? way.blocks : null;
-    try {
-      return await viewAt(app, { wallet, account, head, cursor, at: newer ? head.hash : cursor.hash, newer });
-    } catch (err) {
+    return viewAt(app, { wallet, account, head, cursor, at: newer ? head.hash : cursor.hash, newer });
+  };
+  const before = unfinished.get(wallet)?.then(() => true);
+  if (before === undefined || (await within(patience, before)) !== null) {
+    const now = live().catch((err: unknown) => {
+      // Only what the network didn't say is no fault of ours.
       if (!(err instanceof Refusal)) throw err;
-    }
+      got.why = err;
+      return null;
+    });
+    const view = await within(Math.max(0, patience - (Date.now() - began)), now);
+    if (view !== null) return view;
+    const end = now.then(
+      () => null,
+      () => null,
+    );
+    unfinished.set(wallet, end);
+    void end.then(() => unfinished.get(wallet) === end && unfinished.delete(wallet));
   }
   // We are far behind, or the node does not answer. An ordinary node has forgotten by now what the contracts knew at our block, so the
   // page shows what we had read, says up to when, and how to end everything without us.
-  return viewAt(app, { wallet, account, head: cursor, cursor, at: 'stored', newer: null });
+  const cursor = await readCursor(app.sql);
+  const known = got.account ?? (await storedAccount(app, wallet));
+  if (cursor === null || known === null) throw got.why ?? chainUnavailable(new Error('the network took too long'));
+  return viewAt(app, { wallet, account: known, head: cursor, cursor, at: 'stored', newer: null });
 }
 
 /** More of them than this are counted, and not each named. */

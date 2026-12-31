@@ -129,6 +129,7 @@ pub fn codes(code: &str) -> (i64, u16) {
         "PRECONDITION_FAILED" => (-32012, 412),
         "TOO_MANY_REQUESTS" => (-32029, 429),
         "SERVICE_UNAVAILABLE" => (-32603, 503),
+        "NOT_IMPLEMENTED" => (-32603, 501),
         _ => (-32603, 500),
     }
 }

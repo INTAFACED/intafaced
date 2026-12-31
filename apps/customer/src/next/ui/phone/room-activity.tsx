@@ -27,6 +27,10 @@ import { Results } from './results.tsx';
 import { Lead } from './room-lead.tsx';
 import { useOn } from '../columns/kept.ts';
 import { withKept } from '../columns/with-kept.ts';
+import { later } from '../columns/later.tsx';
+import type { RealTrades } from '../../plug/real-trades.ts';
+
+const Real = later<{ real: RealTrades }>(() => import('./real.tsx').then((m) => m.Real));
 
 const KIND: Record<string, string> = {
   deposit: 'in',
@@ -182,6 +186,7 @@ export function ActivityRoom(): JSX.Element {
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
       <Results />
+      {plug.real && !plug.borrowed ? <Real real={plug.real} /> : null}
       {asks ? <AsksTrading className="further" /> : null}
       <div className="filter">
         <Lens<NonNullable<ActivityAsk['what']>>

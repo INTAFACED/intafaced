@@ -200,6 +200,9 @@ export const en = {
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. The position is closed.',
   'notify.trade.venue_fill.body_open':
     '{side} {qty} on {marketId} at {price}. Result {result} {asset}, fees {fee} {asset}. {stillOpen} is still open.',
+  'notify.trade.spread_fill.title': 'Your spread order started, {symbol}',
+  'notify.trade.spread_fill.title_done': 'Your spread order is done, {symbol}',
+  'notify.trade.spread_fill.body': '{side} {qty} of {ofTotal} on {marketId} at {price}.',
   'notify.trade.venue_exit.stop_loss.title': 'Your auto-close (stop loss) filled, {symbol}',
   'notify.trade.venue_exit.stop_loss.title_test': 'Your auto-close (stop loss) filled, {symbol}',
   'notify.trade.venue_exit.stop_loss.title_long': 'Your auto-sell filled, {symbol}',

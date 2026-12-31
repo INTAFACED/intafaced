@@ -1,4 +1,5 @@
 import type { Chain, Header } from './chain.js';
+import { within } from '../within.js';
 import { Line } from './line.js';
 import { FINAL_SECONDS } from './network.js';
 
@@ -38,9 +39,7 @@ export class Newest {
 
   /** After a long absence our own copy is far behind. The network's final block is not. */
   private async byFinal(head: Header): Promise<boolean> {
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), PATIENCE_MS)));
-    const final = await Promise.race([this.chain.final(), late]).finally(() => clearTimeout(timer));
+    const final = await within(PATIENCE_MS, this.chain.final());
     return final !== null && head.time - final.time >= FINAL_SECONDS && (await this.line.prove(final, head)) === 'proven';
   }
 }

@@ -2,7 +2,7 @@
  * A sentence that says what to do and leaves something out: "buy btc", "send", "short eth 500". The line at the top opens the form where the rest is
  * typed, with everything that was said already in it. What it didn't say stays empty; nothing is guessed and nothing is sent.
  */
-import { notYet } from '../../base/command/not-yet.ts';
+import { asksWatch, trails } from '../../base/command/newer-lines.ts';
 import { EVERY, listOf, short as briefly } from '../pay/words.ts';
 import { add, cmp, isDec, mul, places, toPixel } from '../../base/dec.ts';
 import { dealAsked, type Way } from '../../base/command/deal-asked.ts';
@@ -10,6 +10,8 @@ import { AT_ONCE, laterIn } from '../../base/command/lines.ts';
 import { NEAR, fits, plain as bare, typedOf, whoIn } from '../../base/command/match.ts';
 import { ordinaryIn } from '../../base/command/everyday.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, priceWord, readsAsDollars, unclearDollars } from '../../base/command/numbers.ts';
+import { overTime, spreads } from '../../base/command/over-time.ts';
+import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -337,8 +339,9 @@ function payOf(plug: Plug, words: string): Opens | null {
  * carry at different prices, isn't guessed: each of them stands there, and he picks.
  */
 export function formsOf(plug: Plug, words: string): readonly Opens[] {
-  // "Tell me when ETH's RSI is below 30" is no alert at a price of 30.
-  if (/^(?:(?:set|add|make) (?:an? )?)?(?:alert|alarm|tell|notify|ping|wake|remind|let)\b/i.test(words.trim()) && notYet(words)) return [];
+  // "Tell me when ETH's RSI is below 30" is no alert at a price of 30, and "trail eth 2%" no stop at 2.
+  if ((spreads({ plug }) && overTime(inOurWords(words))) || asksWatch(words) || (trails(words) && known(plug.trails?.read()) === true))
+    return [];
   // The line says that there are none. "Longs" is no market to look for.
   if (
     /^(?:close|exit) (?:all |every )?(?:of )?(?:my |the )?(?:longs|shorts)\b/i.test(words.trim()) &&
@@ -346,10 +349,16 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   )
     return [];
   if (unclearDollars(words)) return [];
+  // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
+  if (LEAVES.test(words)) {
+    const { calls, said } = marketsOf(plug);
+    if (ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
+  }
   const all = formsIn(plug, words);
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }
+const LEAVES = /\b(?:if|when|once|and|then|but)\b.*\b(?:sell|close|exit|cut|out|stop)\b/i;
 /** The dollars a form is filled in with. Null: none, or its amount counts coins. */
 function dollarsIn(page: Page): string | null {
   if (page.k === 'pay' || page.k === 'trade' || page.k === 'margin' || page.k === 'shift') return page.amount ?? null;
