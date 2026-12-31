@@ -1103,6 +1103,8 @@ export interface Reviewed {
   readonly words: string;
   /** After this moment it can't be sent any more; review again. */
   readonly until: Time;
+  /** Only where it can do nothing but make a trade smaller: a press still sends it until then, exactly as it was read, while a newer one is on its way. */
+  readonly goesUntil?: Time;
   /**
    * What a person would decide anew since the last review of the same draft: the position, its stop or target, the leverage, a new warning, a
    * price that got noticeably worse, a size or a fee that moved by more than a twentieth. A tick isn't one. Show it, and ask for a new press.

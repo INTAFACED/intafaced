@@ -7,6 +7,7 @@ import { dollars } from '../../../base/dollars';
 import { base, costs, makes, number, Pair, tone, units, useFeed, useNow, usePlug, val } from '../core';
 import { Window } from '../look';
 import './keep.css';
+import { goodUntil } from '../../../base/good-until';
 import { ENTER } from '../../../base/keys';
 
 type Change = { row: Position; left: string; draft: Draft };
@@ -239,7 +240,7 @@ function Batch({ changes, close, done }: { changes: Change[]; close: () => void;
     }, 400);
     return () => window.clearTimeout(t);
   }, [seals]);
-  const expired = seals?.some((s) => now >= s.until);
+  const expired = seals?.some((s) => now >= goodUntil(s));
   async function send() {
     if (lock.current || !seals || stale || expired) return;
     lock.current = true;
