@@ -1,4 +1,3 @@
-import { fork, type ChildProcess } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -8,7 +7,8 @@ import { z } from 'zod';
 import { Station } from '../power.js';
 import { identity, ledger, network, TOKEN, type Identity } from './around.js';
 import { asPerson } from './signer.testkit.js';
-import { asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
+import { StandIn } from './stand-in.js';
+import { asBank, asService, asShop, at, door, keys, parsed, type Door, type Keys, type Said } from './wires.js';
 
 export interface TownOptions {
   /** A checkout with the bank already built: the one that is judged, with its own issuer and its own loop. */
@@ -75,9 +75,11 @@ export class BankTown {
   readonly lasts: boolean;
   /** What the bank's own start has not been given back yet. */
   whole = 0;
-  private gone = Promise.resolve();
-  private issuer: ChildProcess | null = null;
+  readonly issuer: StandIn;
+  /** Null: this bank knows no transfers to other banks, and no single limit for the day. */
+  readonly rail: StandIn | null;
   private readonly issuerPort: number;
+  private readonly railPort: number | null;
   private kept: KeptLoop | null = null;
   readonly said: string[] = [];
 
@@ -88,12 +90,33 @@ export class BankTown {
       readonly identity: Identity;
       readonly post: Door;
       readonly issuer: Door;
+      readonly rail: Door;
       readonly rest: readonly Door[];
     },
-    ports: { readonly issuer: number; readonly bank: number; readonly env: Readonly<Record<string, string>> },
+    ports: { readonly issuer: number; readonly rail: number | null; readonly bank: number; readonly env: Readonly<Record<string, string>> },
   ) {
     this.issuerPort = ports.issuer;
+    this.railPort = ports.rail;
     this.lasts = readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((name) => name.endsWith('_partner_moves.sql'));
+    const here = (name: string): string => join(options.folder, name);
+    const stands = (name: string, env: Readonly<Record<string, string>>): StandIn =>
+      new StandIn({ name, script: join(options.root, `packages/pretend-rails/src/${name}.mjs`), env, said: this.said });
+    this.issuer = stands('issuer', {
+      RAIL_ISSUER: 'stand-in',
+      RAIL_ISSUER_URL: `http://127.0.0.1:${ports.issuer}`,
+      RAIL_ISSUER_SECRET_FILE: here('issuer.secret'),
+      TEST_CARD_BANK_URL: doors.post.url,
+      TEST_ISSUER_FILE: here('issuer.sqlite'),
+    });
+    this.rail =
+      ports.rail === null
+        ? null
+        : stands('bank', {
+            RAIL_BANK: 'stand-in',
+            RAIL_BANK_URL: `http://127.0.0.1:${ports.rail}`,
+            RAIL_BANK_SECRET_FILE: here('rail.secret'),
+            TEST_BANK_FILE: here('rail.sqlite'),
+          });
     this.bank = new Station({
       name: 'svc-bank',
       folder: options.root,
@@ -107,10 +130,12 @@ export class BankTown {
 
   static async open(options: TownOptions, listens: Listens): Promise<BankTown> {
     const secrets = keys();
-    const [issuerPort, bankPort] = [await freePort(), await freePort()];
+    const has = (name: string): boolean => readdirSync(join(options.root, 'crates/svc-bank/migrations')).some((one) => one.endsWith(name));
+    const [issuerPort, bankPort, railPort] = [await freePort(), await freePort(), has('_bank_bill_receipts.sql') ? await freePort() : null];
     const [who, books, chain] = await Promise.all([identity(), ledger(), network()]);
     const secret = join(options.folder, 'issuer.secret');
     writeFileSync(secret, secrets.issuer, { mode: 0o600 });
+    writeFileSync(join(options.folder, 'rail.secret'), secrets.rail, { mode: 0o600 });
     writeFileSync(
       join(options.folder, 'test-chain.json'),
       JSON.stringify({ rpcUrl: chain.url, tokens: { USD: { address: TOKEN, decimals: 6 } } }),
@@ -140,6 +165,14 @@ export class BankTown {
         method: request.method ?? 'POST',
         headers: { 'content-type': 'application/json', 'issuer-signature': String(request.headers['issuer-signature']) },
         ...(request.method === 'GET' ? {} : { body }),
+      });
+      return listens.isHeard() ? said : null;
+    });
+    const toRail = await door(async ({ path, body, request }) => {
+      const said = await reach(`http://127.0.0.1:${railPort}${path}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'bank-signature': String(request.headers['bank-signature']) },
+        body,
       });
       return listens.isHeard() ? said : null;
     });
@@ -181,11 +214,14 @@ export class BankTown {
       RAIL_ISSUER: 'stand-in',
       RAIL_ISSUER_URL: toIssuer.url,
       RAIL_ISSUER_SECRET_FILE: secret,
+      ...(railPort === null
+        ? {}
+        : { RAIL_BANK: 'stand-in', RAIL_BANK_URL: toRail.url, RAIL_BANK_SECRET_FILE: join(options.folder, 'rail.secret') }),
     };
     town = new BankTown(
       options,
-      { keys: secrets, identity: who, post, issuer: toIssuer, rest: [books, chain] },
-      { issuer: issuerPort, bank: bankPort, env },
+      { keys: secrets, identity: who, post, issuer: toIssuer, rail: toRail, rest: [books, chain] },
+      { issuer: issuerPort, rail: railPort, bank: bankPort, env },
     );
     return town;
   }
@@ -193,65 +229,32 @@ export class BankTown {
     return this.doors.identity;
   }
 
-  // ---- the issuer
+  // ---- the issuer, and the bank on the other side of a transfer
   get issues(): boolean {
-    return this.issuer !== null;
-  }
-  async startIssuer(): Promise<void> {
-    if (this.issuer !== null) return;
-    await this.gone;
-    const child = fork(join(this.options.root, 'packages/pretend-rails/src/issuer.mjs'), [], {
-      env: {
-        PATH: process.env.PATH,
-        NODE_NO_WARNINGS: '1',
-        APP_ENV: 'test',
-        RAIL_ISSUER: 'stand-in',
-        RAIL_ISSUER_URL: `http://127.0.0.1:${this.issuerPort}`,
-        RAIL_ISSUER_SECRET_FILE: join(this.options.folder, 'issuer.secret'),
-        TEST_CARD_BANK_URL: this.doors.post.url,
-        TEST_ISSUER_FILE: join(this.options.folder, 'issuer.sqlite'),
-      },
-      stdio: ['ignore', 'ignore', 'pipe', 'ipc'],
-    });
-    child.stderr?.on('data', (part: Buffer) => void this.said.push(`issuer: ${part.toString()}`));
-    this.issuer = child;
-    child.once('exit', () => {
-      if (this.issuer === child) this.issuer = null;
-    });
-    await new Promise<void>((ready, broken) => {
-      child.once('message', () => ready());
-      child.once('exit', (code) => broken(new Error(`the issuer ended with ${code}: ${this.said.slice(-3).join('')}`)));
-    });
-  }
-  killIssuer(): void {
-    const { issuer } = this;
-    this.issuer = null;
-    if (issuer === null) return;
-    // The next one opens the same file, so it begins only once this one has let go of it.
-    this.gone = new Promise((done) => void issuer.once('exit', () => done()));
-    issuer.kill('SIGKILL');
-  }
-  /** Only whoever started the issuer can set its clock forward or arrange a fault. */
-  async tellIssuer(what: Readonly<Record<string, unknown>>): Promise<void> {
-    const { issuer } = this;
-    if (issuer === null) return;
-    await new Promise<void>((done) => {
-      const over = (): void => (clearTimeout(most), issuer.off('exit', over), issuer.off('message', over), done());
-      const most = setTimeout(over, 10_000);
-      issuer.once('message', over);
-      issuer.once('exit', over);
-      issuer.send(what, (err) => void (err && over()));
-    });
+    return this.issuer.on;
   }
   /** What a shop tells the issuer. Null: no answer. */
   shop(notice: ShopNotice): Promise<Said | null> {
-    if (this.issuer === null) return Promise.resolve(null);
+    if (!this.issuer.on) return Promise.resolve(null);
     const body = JSON.stringify(notice);
     return reach(`http://127.0.0.1:${this.issuerPort}/events`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...asShop(this.doors.keys, body) },
       body,
     });
+  }
+
+  /** What the bank on the other side has in its own book: every transfer it was ever given. Null: no answer. */
+  async statement(): Promise<readonly Readonly<Record<string, unknown>>[] | null> {
+    if (this.rail === null || !this.rail.on) return null;
+    const body = JSON.stringify({ op: 'statement' });
+    const said = await reach(`http://127.0.0.1:${this.railPort}/bank`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...asBank(this.doors.keys, body) },
+      body,
+    });
+    const rows = said?.status === 200 ? at(parsed(String(at(parsed(said.text), 'body'))), 'transfers') : null;
+    return Array.isArray(rows) ? rows.filter(isRecord) : null;
   }
 
   // ---- the bank
@@ -333,10 +336,11 @@ export class BankTown {
   }
 
   async close(): Promise<void> {
-    this.killIssuer();
+    this.issuer.kill();
+    this.rail?.kill();
     await this.bank.stop();
-    const { identity: who, post, issuer, rest } = this.doors;
-    await Promise.all([who, post, issuer, ...rest].map((one) => one.close()));
+    const { identity: who, post, issuer, rail, rest } = this.doors;
+    await Promise.all([who, post, issuer, rail, ...rest].map((one) => one.close()));
   }
 }
 /** Null: nobody answered in time, or the line broke. */

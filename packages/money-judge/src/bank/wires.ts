@@ -3,7 +3,12 @@ import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { isRecord } from '@intafaced/contracts/guards';
 
 /** What our services sign for each other, and what the test issuer signs. The keys are made for one day and thrown away. */
-export const keys = () => ({ edge: randomBytes(32).toString('hex'), inside: randomBytes(32).toString('hex'), issuer: randomBytes(32) });
+export const keys = () => ({
+  edge: randomBytes(32).toString('hex'),
+  inside: randomBytes(32).toString('hex'),
+  issuer: randomBytes(32),
+  rail: randomBytes(32),
+});
 export type Keys = ReturnType<typeof keys>;
 
 export const mac = (key: string | Buffer, text: string): string => createHmac('sha256', key).update(text).digest('hex');
@@ -22,6 +27,10 @@ export function asService({ inside }: Keys, service: string, body: string): Reco
 export function asShop({ issuer }: Keys, body: string): Record<string, string> {
   const at = seconds();
   return { 'issuer-signature': `t=${at},v1=${mac(issuer, `${at}.${body}`)}` };
+}
+export function asBank({ rail }: Keys, body: string): Record<string, string> {
+  const at = seconds();
+  return { 'bank-signature': `${at}.${mac(rail, `${at}.${body}`)}` };
 }
 
 export interface Said {

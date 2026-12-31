@@ -1,3 +1,4 @@
+import { A_DAY, BILLS_A_DAY, fewest, leftToday, setAsideToday, toSomebodyNew, TO_SOMEBODY_NEW } from './allowance.js';
 import { Card, centsOf, dollars, type Somebody } from './people.js';
 import type { Purchase } from './purchase.js';
 import { pause, Story, USD } from './story.js';
@@ -117,6 +118,12 @@ export class Look {
     if (rows === null) return;
     for (const row of rows) {
       const [key, id] = [String(row['key'] ?? ''), String(row['id'] ?? '')];
+      const wire = who.wires.find((one) => key === `dated-bill:${one.id}:pay` || key === `dated-bill:${one.id}:return`);
+      if (wire !== undefined) {
+        const all = this.paid.get(key) ?? new Set<string>();
+        this.paid.set(key, all.add(id));
+        if (all.size > 1) story.wrong('2 once', `${wire.name} moved ${all.size} times under ${key}`, key);
+      }
       const bill = who.bills.find((one) => key.startsWith(`dated-bill:${one.id}:pay`));
       if (bill === undefined) continue;
       const all = this.paid.get(bill.id) ?? new Set<string>();
@@ -125,6 +132,34 @@ export class Look {
       if (bill.isOff) story.wrong('4 as it is', `${bill.name} was called off, and paid`, `off ${bill.id}`);
       if (Date.parse(bill.due) > Date.now()) story.wrong('4 as it is', `${bill.name} was paid before its day`, `early ${bill.id}`);
     }
+  }
+  /** No day lets more go than it has room for, and what it says is left is what is left. */
+  async today(who: Somebody): Promise<void> {
+    const { story } = this;
+    if (story.at.rail === null) return;
+    await story.listsWires(who);
+    const [gone, aside, fresh] = [fewest(leftToday(story, who)), fewest(setAsideToday(story, who)), toSomebodyNew(story, who)];
+    if (gone > A_DAY) story.wrong('7 a day', `${dollars(gone)} left ${who.name}'s Spending within a day`, `gone ${who.name}`);
+    if (aside > BILLS_A_DAY) story.wrong('7 a day', `${who.name} set ${dollars(aside)} aside for bills within a day`, `aside ${who.name}`);
+    if (fresh > TO_SOMEBODY_NEW)
+      story.wrong('7 a day', `${dollars(fresh)} went from ${who.name} to people never paid before, within a day`, `new ${who.name}`);
+    const payee = who.payees[0];
+    if (payee === undefined) return;
+    const wrong = await this.stays(async () => {
+      const said = await story.at.app(who.id, 'bankPay.quote', { payee: payee.id, minor: '100', reads: true });
+      const [now, bills] = [at(said?.data, 'preview', 'nowLeft'), at(said?.data, 'preview', 'dayLeft')];
+      if (typeof now !== 'string' || typeof bills !== 'string') return null;
+      for (const [says, ways, daily, what] of [
+        [now, leftToday(story, who), A_DAY, 'send'],
+        [bills, setAsideToday(story, who), BILLS_A_DAY, 'set aside for bills'],
+      ] as const) {
+        const can = [...ways].map((one) => (one > daily ? 0n : daily - one));
+        if (!can.includes(centsOf(says)))
+          return `${who.name} reads that they can ${what} ${says} today: it can be ${can.slice(0, 6).map(dollars).join(' or ')}`;
+      }
+      return null;
+    });
+    if (wrong !== null) story.wrong('7 a day', wrong, `reads ${who.name}`);
   }
   /** Whoever has the code of a till reads it, and learns nothing about the card that paid. */
   async tills(): Promise<void> {
@@ -174,6 +209,7 @@ export class Look {
     for (const who of story.people) {
       await this.person(who);
       await this.bills(who);
+      await this.today(who);
       if (who.cards.length > 0) await this.card(story.dice.one(who.cards));
     }
     await this.tills();

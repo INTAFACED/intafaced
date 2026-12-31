@@ -10,6 +10,43 @@ export interface Moved {
   took: boolean | null;
   /** Of a payment: where it went. */
   kind?: string;
+  /** When it was first asked for, and when somebody first knew what became of it. */
+  readonly asked: number;
+  known: number | null;
+}
+/** From one person at the bank to another. */
+export interface Passed extends Moved {
+  readonly to: Somebody;
+}
+/** Somebody outside who can be paid by bank transfer. The bank was given their account once, and knows them by a name of its own. */
+export interface Payee {
+  readonly id: string;
+  /** `returned` sends everything back after days, and `stopped` never gets anything. */
+  readonly token: 'us' | 'returned' | 'stopped';
+  readonly currency: string;
+}
+/** One bank transfer: at once, or kept for a later moment and perhaps under a name of its own. */
+export interface Wire {
+  readonly id: string;
+  readonly name: string;
+  readonly owner: Somebody;
+  readonly payee: Payee;
+  /** What the other side gets, in its own money, and what it costs in cents. */
+  readonly minor: bigint;
+  readonly cents: bigint;
+  readonly label: string | null;
+  firstMs: number;
+  /** It goes within a day of being asked for, so it counts with the card and all else that leaves. Anything later counts as a bill. */
+  readonly isNow: boolean;
+  readonly asked: number;
+  /** What the bank last said of it. `refused`: it was never written down. */
+  stage: string | null;
+  /** When somebody first heard that its money lay aside, and that it was gone. */
+  wasOut: number | null;
+  wasGone: number | null;
+  wantsOff: boolean;
+  /** Calls for it that are still on their way. */
+  flying: number;
 }
 export type Status = 'active' | 'frozen' | 'closed';
 export class Card {
@@ -38,6 +75,9 @@ export interface Dated {
   isAsked?: boolean;
   /** They asked to call it off. */
   wantsOff: boolean;
+  readonly asked: number;
+  wasOut: number | null;
+  wasGone: number | null;
 }
 /** What a shop shows at its till. Whoever has the code can pay it, and one of them does. */
 export interface Till {
@@ -73,6 +113,11 @@ export class Somebody {
   readonly spends: Moved[] = [];
   readonly cards: Card[] = [];
   readonly bills: Dated[] = [];
+  readonly sends: Passed[] = [];
+  readonly wires: Wire[] = [];
+  readonly payees: Payee[] = [];
+  /** Their Spending, as the app names it. */
+  space: string | null = null;
   /** Shut by themselves, and by the lock for a stolen phone. */
   readonly frozen = new Setting(false);
   readonly locked = new Setting(false);

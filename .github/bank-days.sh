@@ -23,11 +23,7 @@ JNYDwEN6Jl83
 PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 cd packages/money-judge
-P="node dist/bank/play.js --program"
-case "$MACHINE" in 1) S=2b21e4398b7553b9a9d06d2f0602a77ccd83b16b;; 2) S=7c07103803e19d7decd6df91ca37153e553571f6;; 3) S=0a4c061d8392ff73fa352523293338667e081ac8;; 5|6|7) S=19e84de6b9b02a8a37fcc6518545600cabb9b39a;; *) S=8418311f0f9d3001b56f046bc43d97ad1efd166d;; esac
-B=/tmp/bank-$S; echo "$B" > $O/which.txt; R="$P $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
-if [ "$MACHINE" -le 0 ]; then mkdir -p $O/scenes; timeout 1000 $R --from 1 --scenes all --out $O/scenes > $O/scenes.txt 2>&1; echo "exit $?" >> $O/scenes.txt; fi
-if false; then :
-elif [ "$MACHINE" -gt 4 ]; then timeout 780 $R --from $((MACHINE * 1000 + 20300)) --days 26 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt; else echo "0 days" > $O/said.txt; fi
+B=/tmp/bank-8f3444dab68b6dfdfb1c80d1aad57723eb59563a; R="node dist/bank/play.js --program $B/svc-bank --root $B --nats /tmp/nats-server --at-once 3"
+timeout 900 $R --from $((MACHINE * 1000 + 30300)) --days 20 --steps 45 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

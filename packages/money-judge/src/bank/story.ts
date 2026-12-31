@@ -2,7 +2,22 @@ import { randomUUID } from 'node:crypto';
 import type { Dice } from '@intafaced/pretend-chain';
 import { z } from 'zod';
 import type { Cut } from '../power.js';
-import { Card, centsOf, dollars, Somebody, type Dated, type Moved, type Status, type Till, type Visit } from './people.js';
+import { isRecord } from '@intafaced/contracts/guards';
+import { A_DAY, BILLS_A_DAY, GONE, leftToday, most, outOf, OVER_THE_DAY, setAsideToday } from './allowance.js';
+import {
+  Card,
+  centsOf,
+  dollars,
+  Somebody,
+  type Dated,
+  type Moved,
+  type Passed,
+  type Payee,
+  type Status,
+  type Till,
+  type Visit,
+  type Wire,
+} from './people.js';
 import { Purchase, type Heard } from './purchase.js';
 import type { Answer, BankTown, Listens, Notice, Post, ShopNotice } from './town.js';
 import { at, parsed, type Said } from './wires.js';
@@ -15,6 +30,8 @@ export type BankRule =
   | '2 once'
   /** Nothing leaves while the account or the card is shut, or beyond what a card may take. */
   | '3 shut'
+  /** In any 24 hours no more leaves than that has room for, whichever way it goes, and nobody is turned away while there was room. */
+  | '7 a day'
   /** What the app says is what happened. */
   | '4 as it is'
   /** Nobody reads what only somebody else may see. */
@@ -30,6 +47,12 @@ const USD = 'USDC';
 const DAY_MS = 86_400_000;
 const pause = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
+/** Those whom the test bank knows: one gets everything, one sends it back after days, and one never gets it. */
+const ACCOUNTS = [
+  ['us', { country: 'US', bank: '000000000', account: '0000000001', name: 'Test Apartment' }],
+  ['returned', { country: 'GB', bank: '000000', account: '00000002', name: 'Test Return' }],
+  ['stopped', { country: 'US', bank: '000000000', account: '0000000002', name: 'Test Stop' }],
+] as const;
 const DECIDED = z.object({ approved: z.boolean() });
 
 export class Story implements Listens {
@@ -40,6 +63,8 @@ export class Story implements Listens {
   readonly visits: Visit[] = [];
   readonly tills: Till[] = [];
   step = 0;
+  /** When each night was over. Whatever was asked for before it is more than a day old. */
+  readonly nights: number[] = [];
   /** Nothing goes wrong any more. */
   calm = false;
   /** Nothing gets lost by chance: a scene says itself what goes wrong. */
@@ -50,7 +75,10 @@ export class Story implements Listens {
   heard = 0;
   calls = 0;
   private readonly began = Date.now();
+  /** Answers to somebody while nothing else was asked at all. */
+  private readonly alone = new WeakSet<Answer>();
   private readonly told = new Set<string>();
+  private asking = 0;
   private town: BankTown | null = null;
 
   constructor(
@@ -141,9 +169,13 @@ export class Story implements Listens {
 
   // ---- what people do in the app
   private async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
-    this.calls++;
+    const number = ++this.calls;
+    const isFirst = ++this.asking === 1 && this.flying === 0;
+    const { heard } = this;
     const began = Date.now();
     const said = await this.at.app(who.id, path, input);
+    this.asking--;
+    if (said !== null && isFirst && this.calls === number && this.flying === 0 && this.heard === heard) this.alone.add(said);
     const took = Date.now() - began;
     if (took > 19_000 && this.at.bank.on) this.wrong('6 settles', `${path} gave no answer for ${Math.round(took / 1000)} seconds`, path);
     const isLost = said !== null && !this.calm && !this.isScene && input['reads'] !== true && this.dice.chance(0.06);
@@ -163,24 +195,173 @@ export class Story implements Listens {
   private static settles(one: { took: boolean | null }, said: boolean | null, isFirst: boolean): void {
     if (said === true || (said === false && isFirst && one.took === null)) one.took = said;
   }
+  /** The same of money that came or went, and since when it is known. */
+  private static moves(one: Moved, said: Answer | null, isFirst: boolean): void {
+    Story.settles(one, Story.took(said), isFirst);
+    if (one.took !== null) one.known ??= Date.now();
+  }
+  /** Turned away for the day, although by everything that happened there was still room for it. */
+  private hasRoom(who: Somebody, said: Answer | null, { cents, one, isBill }: { cents: bigint; one: object; isBill: boolean }): void {
+    if (said?.code !== OVER_THE_DAY || !this.alone.has(said)) return;
+    const [used, limit] = isBill ? [most(setAsideToday(this, who, one)), BILLS_A_DAY] : [most(leftToday(this, who, one)), A_DAY];
+    if (used + cents <= limit)
+      this.wrong(
+        '7 a day',
+        `${who.name} may not send ${dollars(cents)} today, and only ${dollars(used)} can have gone`,
+        `room ${who.name}`,
+      );
+  }
   async funds(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
-    const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null };
+    const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };
     if (again === undefined) who.funds.push(one);
-    const said = Story.took(await this.app(who, 'testPartner.fund', { fundId: one.key, assetId: USD, amount: dollars(one.cents) }));
-    Story.settles(one, said, again === undefined);
+    const said = await this.app(who, 'testPartner.fund', { fundId: one.key, assetId: USD, amount: dollars(one.cents) });
+    Story.moves(one, said, again === undefined);
   }
   async spends(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
-    const one: Moved = again ?? { key: `spend-${randomUUID()}`, cents, took: null };
+    const one: Moved = again ?? { key: `spend-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };
     if (again === undefined) who.spends.push(one);
     const kind = this.dice.one(['payment', 'payout'] as const);
     const from = Date.now();
-    const said = Story.took(
-      await this.app(who, 'testPartner.spend', { spendId: one.key, assetId: USD, amount: dollars(one.cents), kind: one.kind ?? kind }),
-    );
+    const said = await this.app(who, 'testPartner.spend', {
+      spendId: one.key,
+      assetId: USD,
+      amount: dollars(one.cents),
+      kind: one.kind ?? kind,
+    });
     one.kind ??= kind;
-    if (said === true && again === undefined && who.isShut(from, Date.now()))
+    if (Story.took(said) === true && again === undefined && who.isShut(from, Date.now()))
       this.wrong('3 shut', `${who.name} sent ${dollars(cents)} while the account was shut`, one.key);
-    Story.settles(one, said, again === undefined);
+    this.hasRoom(who, said, { cents: one.cents, one, isBill: false });
+    Story.moves(one, said, again === undefined);
+  }
+
+  // ---- from one person at the bank to another
+  async findsSpace(who: Somebody): Promise<void> {
+    const said = await this.at.app(who.id, 'spaces.list', { reads: true });
+    const rows = Array.isArray(said?.data) ? said.data : at(said?.data, 'spaces');
+    const own = Array.isArray(rows) ? rows.filter(isRecord).find((row) => (row['assetId'] ?? USD) === USD) : undefined;
+    const id = own?.['id'] ?? own?.['spaceId'];
+    if (typeof id === 'string') who.space = id;
+    else this.say(`${who.name} has no Spending: ${JSON.stringify(said?.data ?? said?.code)?.slice(0, 200)}`);
+  }
+  async passes(who: Somebody, to: Somebody, { cents, again }: { cents: bigint; again?: Passed }): Promise<void> {
+    if (who.space === null) return;
+    const one: Passed = again ?? { key: randomUUID(), cents, took: null, asked: Date.now(), known: null, to };
+    if (again === undefined) who.sends.push(one);
+    const from = Date.now();
+    const said = await this.app(who, 'transfers.toUser', {
+      transferId: one.key,
+      fromSpaceId: who.space,
+      toUserId: one.to.id,
+      amount: dollars(one.cents),
+    });
+    if (Story.took(said) === true && again === undefined && who.isShut(from, Date.now()))
+      this.wrong('3 shut', `${who.name} sent ${one.to.name} ${dollars(one.cents)} while the account was shut`, one.key);
+    this.hasRoom(who, said, { cents: one.cents, one, isBill: false });
+    Story.moves(one, said, again === undefined);
+  }
+
+  // ---- by bank transfer to somebody outside
+  async saves(who: Somebody): Promise<void> {
+    const [token, account] = this.dice.one(
+      ACCOUNTS.filter(([kind]) => !who.payees.some((one) => one.token === kind)).concat(who.payees.length > 0 ? [] : [ACCOUNTS[0]]),
+    );
+    const said = await this.app(who, 'bankPay.save', { id: randomUUID(), ...account });
+    const id = at(said?.data, 'id');
+    if (typeof id !== 'string' || who.payees.some((one) => one.id === id)) return;
+    who.payees.push({ id, token, currency: account.country === 'GB' ? 'GBP' : 'USD' });
+  }
+  /** What it costs, and what the bank says that today still has room for. */
+  async wires(who: Somebody, payee: Payee, { minor, ahead, isNamed }: { minor: bigint; ahead: number; isNamed: boolean }): Promise<void> {
+    const quote = await this.at.app(who.id, 'bankPay.quote', { payee: payee.id, minor: minor.toString(), reads: true });
+    const debit = at(quote?.data, 'debit');
+    if (typeof debit !== 'string') return;
+    const now = Date.now();
+    const label = isNamed ? `Bill ${who.wires.length} of ${who.name}` : null;
+    const wire: Wire = {
+      id: randomUUID(),
+      name: label ?? `the transfer ${who.wires.length} of ${who.name}`,
+      owner: who,
+      payee,
+      minor,
+      cents: BigInt(debit),
+      label,
+      firstMs: now + ahead,
+      isNow: ahead <= DAY_MS - 60_000,
+      asked: now,
+      stage: null,
+      wasOut: null,
+      wasGone: null,
+      wantsOff: false,
+      flying: 0,
+    };
+    who.wires.push(wire);
+    await this.tellsWire(wire, true);
+  }
+  async tellsWire(wire: Wire, isFirst = false): Promise<void> {
+    const { owner } = wire;
+    const from = Date.now();
+    wire.flying++;
+    const said = await this.app(owner, 'bankPay.schedule', {
+      id: wire.id,
+      payee: wire.payee.id,
+      minor: wire.minor.toString(),
+      currency: wire.payee.currency,
+      debit: wire.cents.toString(),
+      fee: '0',
+      firstMs: String(wire.firstMs),
+      times: '1',
+      cadence: 'once',
+      source: wire.label === null ? 'new' : 'bill',
+      ...(wire.label === null ? {} : { billLabel: wire.label }),
+    });
+    wire.flying--;
+    const stage = at(said?.data, 'stage');
+    if (isFirst && typeof stage === 'string' && stage !== 'waiting' && owner.isShut(from, Date.now()))
+      this.wrong('3 shut', `${wire.name} is ${stage}, asked for while the account was shut`, wire.id);
+    this.hasRoom(owner, said, { cents: wire.cents, one: wire, isBill: !wire.isNow });
+    if (typeof stage === 'string') this.hearsWire(wire, stage);
+    // It can be written down and turned away for the day afterwards. Then it is off, and the list says so.
+    else if (isFirst && Story.took(said) === false) wire.stage = 'refused';
+  }
+  async stopsWire(wire: Wire): Promise<void> {
+    wire.wantsOff = true;
+    this.hearsWires(wire.owner, await this.app(wire.owner, 'bankPay.cancel', { id: wire.id }));
+  }
+  async listsWires(who: Somebody): Promise<void> {
+    if (who.wires.length === 0) return;
+    const { heard } = this;
+    const isQuiet = who.wires.every((one) => one.flying === 0);
+    const said = await this.at.app(who.id, 'bankPay.orders', { reads: true });
+    this.hearsWires(who, said);
+    if (said?.status !== 200 || !isQuiet || this.heard !== heard) return;
+    const rows = Array.isArray(said.data) ? said.data.filter(isRecord).map((row) => row['id']) : [];
+    for (const wire of who.wires)
+      if (wire.flying === 0 && !rows.includes(wire.id)) {
+        if (wire.wasOut !== null) this.wrong('4 as it is', `${wire.name} was there, and the list doesn't know it any more`, wire.id);
+        wire.stage = 'refused';
+      }
+  }
+  private hearsWires(who: Somebody, said: Answer | null): void {
+    for (const row of Array.isArray(said?.data) ? said.data.filter(isRecord) : []) {
+      const wire = who.wires.find((one) => one.id === row['id']);
+      if (wire === undefined) this.wrong('5 private', `${who.name} reads a transfer that isn't theirs`, String(row['id']));
+      else if (typeof row['stage'] === 'string') this.hearsWire(wire, row['stage']);
+      if (wire !== undefined && (row['debit'] !== wire.cents.toString() || row['minor'] !== wire.minor.toString()))
+        this.wrong('4 as it is', `${wire.name} is shown as ${String(row['debit'])} for ${String(row['minor'])}`, `figures ${wire.id}`);
+    }
+  }
+  private hearsWire(wire: Wire, stage: string): void {
+    const before = wire.stage;
+    if (stage !== before) this.say(`${wire.name} (${dollars(wire.cents)}) is ${stage}`);
+    const isOver = ['cancelled', 'returned', 'stopped'].includes(before ?? '');
+    if (isOver && stage !== before) this.wrong('4 as it is', `${wire.name} was ${before} and is now ${stage}`, wire.id);
+    if (GONE.includes(before) && (stage === 'cancelled' || stage === 'reserved' || stage === 'waiting') && before !== 'submitting')
+      this.wrong('4 as it is', `${wire.name} was ${before} and is now ${stage}`, wire.id);
+    if (stage === 'review') this.wrong('6 settles', `${wire.name} waits for somebody to look at it`, wire.id);
+    wire.stage = stage;
+    if (outOf(wire).every(Boolean)) wire.wasOut ??= Date.now();
+    if (GONE.includes(stage)) wire.wasGone ??= Date.now();
   }
   async issues(who: Somebody, again?: Card, limit = BigInt(this.dice.one([2_000, 5_000, 20_000, 60_000]))): Promise<void> {
     const card = again ?? new Card(randomUUID(), who, limit);
@@ -212,7 +393,18 @@ export class Story implements Listens {
     else all.delete(who.id);
     const now = Date.now();
     set.begins(to, now).over(now);
+    this.notes(who, now);
     this.say(`${who.name} ${to ? name : `un${name}`} the account`);
+  }
+  /** The bank reads since when and until when an account was shut. */
+  private notes(who: Somebody, now: number): void {
+    const { frozen, locked, times } = this.at.identity;
+    const all = times.get(who.id) ?? [];
+    times.set(who.id, all);
+    const last = all.at(-1);
+    const isShut = frozen.has(who.id) || locked.has(who.id);
+    if (isShut && (last === undefined || last.until !== null)) all.push({ since: Math.max(now, last?.until ?? 0), until: null });
+    if (!isShut && last?.until === null) last.until = now;
   }
   opensAll(): void {
     for (const who of this.people)
@@ -222,6 +414,7 @@ export class Story implements Listens {
       ] as const) {
         all.delete(who.id);
         if (set.now) set.begins(false, Date.now()).over(Date.now());
+        this.notes(who, Date.now());
       }
   }
 
@@ -238,6 +431,9 @@ export class Story implements Listens {
       isOff: false,
       stage: null,
       wantsOff: false,
+      asked: Date.now(),
+      wasOut: null,
+      wasGone: null,
     };
     who.bills.push(bill);
     await this.tellsBill(bill, 'reserve');
@@ -254,6 +450,7 @@ export class Story implements Listens {
       dueAt: bill.due,
     });
     const stage = at(said?.data, 'stage');
+    this.hasRoom(bill.owner, said, { cents: bill.cents, one: bill, isBill: true });
     if (typeof stage === 'string') this.hearsStage(bill, stage);
     else if (Story.took(said) === false && isFirst) bill.stage = 'refused';
   }
@@ -266,6 +463,8 @@ export class Story implements Listens {
       this.wrong('4 as it is', `${bill.name} was called off and is now ${stage}`, bill.id);
     bill.stage = stage;
     bill.isOff ||= stage === 'cancelled';
+    if (stage === 'reserved' || stage === 'paid') bill.wasOut ??= Date.now();
+    if (stage === 'paid') bill.wasGone ??= Date.now();
   }
 
   // ---- at the till
@@ -326,7 +525,7 @@ export class Story implements Listens {
     this.visits.push(visit);
     if (fault !== null) {
       this.say(`(the issuer will be "${fault}" for ${id})`);
-      await this.at.tellIssuer({ id, fault });
+      await this.at.issuer.tell({ id, fault });
     }
     await this.sends(visit, { id, is: 'ask', card: card.id, minor: cents.toString(), currency: 'USD', shop });
   }
@@ -427,8 +626,12 @@ export class Story implements Listens {
       this.say(`the bank starts, ${this.at.bank.starts}`);
     }
     if (!this.at.issues) {
-      await this.at.startIssuer();
+      await this.at.issuer.start();
       this.say('the issuer starts');
+    }
+    if (this.at.rail?.on === false) {
+      await this.at.rail.start();
+      this.say('the other bank starts');
     }
   }
   async keeps(): Promise<void> {
@@ -449,7 +652,9 @@ export class Story implements Listens {
     const maybe = (took: boolean | null, cents: bigint): readonly bigint[] => (took === null ? [0n, cents] : took ? [cents] : [0n]);
     for (const one of who.funds) adds(maybe(one.took, one.cents));
     for (const one of who.spends) adds(maybe(one.took, -one.cents));
-    for (const bill of who.bills) adds(Story.outOf(bill).map((is) => (is ? -bill.cents : 0n)));
+    for (const one of who.sends) adds(maybe(one.took, -one.cents));
+    for (const one of this.people.flatMap((other) => other.sends)) if (one.to === who) adds(maybe(one.took, one.cents));
+    for (const one of [...who.bills, ...who.wires]) adds(outOf(one).map((is) => (is ? -one.cents : 0n)));
     for (const purchase of this.purchases.values())
       if (this.cardOf(purchase.card)?.owner === who) adds(purchase.stands().map(({ held, paid }) => -held - paid));
     return ways;
@@ -462,21 +667,6 @@ export class Story implements Listens {
         ways = new Set([...ways].flatMap((sum) => [...all].map((one) => sum + one)));
       }
     return ways;
-  }
-  /** Whether the money of this bill has left free Spending: yes, no, or either. */
-  static outOf(bill: Dated): readonly boolean[] {
-    switch (bill.stage) {
-      case 'paid':
-        return [true];
-      case 'cancelled':
-      case 'refused':
-        return [false];
-      case 'reserved':
-      case 'checking':
-        return bill.wantsOff ? [true, false] : [true];
-      default:
-        return [true, false];
-    }
   }
 }
 export { centsOf, dollars, least, pause, DAY_MS, USD };

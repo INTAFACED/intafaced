@@ -7,11 +7,20 @@ export interface Identity extends Door {
   /** Shut by themselves, or by the lock that a stolen phone calls for. */
   readonly frozen: Set<string>;
   readonly locked: Set<string>;
+  /** Every time that somebody's account was shut, in the order in which it happened. `until` is null while it still is. */
+  readonly times: Map<string, { since: number; until: number | null }[]>;
 }
+const DAY_MS = 86_400_000;
+/** Whatever was, was a day earlier: a night has gone by. */
+export const aDayOlder = ({ times }: Identity): void => {
+  for (const all of times.values())
+    for (const one of all) [one.since, one.until] = [one.since - DAY_MS, one.until === null ? null : one.until - DAY_MS];
+};
 const CAN = ['custody_crypto', 'custody_fiat', 'transfer_crypto', 'transfer_fiat', 'trade_crypto'];
 export async function identity(): Promise<Identity> {
   const [frozen, locked] = [new Set<string>(), new Set<string>()];
   const since = '2026-12-31T00:00:00.000Z';
+  const times = new Map<string, { since: number; until: number | null }[]>();
   const opened = await door(async ({ path }) => {
     const url = new URL(path, 'http://identity');
     const [, about, who = ''] = /^\/internal\/([a-z-]+)\/(.+)$/.exec(decodeURIComponent(url.pathname)) ?? [];
@@ -30,6 +39,13 @@ export async function identity(): Promise<Identity> {
       }
       case 'self-freeze':
         return yes({ userId: who, frozen: frozen.has(who), since: frozen.has(who) ? since : null });
+      case 'bank-freezes': {
+        const intervals = (times.get(who) ?? []).map((one) => ({
+          sinceMs: String(one.since),
+          untilMs: one.until === null ? null : String(one.until),
+        }));
+        return yes({ userId: who, observedMs: String(Date.now()), intervals });
+      }
       case 'handle':
         return yes({ userId: who, handle: `user_${who.slice(0, 6)}` });
       case 'extra-controls':
@@ -38,7 +54,7 @@ export async function identity(): Promise<Identity> {
         return { status: 404, text: '{}' };
     }
   });
-  return { ...opened, frozen, locked };
+  return { ...opened, frozen, locked, times };
 }
 
 /** The ledger is asked only whether anything may be booked at all. */

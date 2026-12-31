@@ -150,14 +150,12 @@ const WALLET_PROMISES: readonly Plant[] = [
     from: 'return UNSEEN_PURSE;',
     by: "return { asOf: null, has: '0', promised: '0', free: '0', later: [] };",
   },
-  { name: 'a no without a second look', file: 'promises.js', from: 'said.sure || left === 0', by: 'true' },
   {
-    name: 'what has just become final counts nowhere',
-    file: 'promises.js',
-    from: 'seen_block > ${after} OR id IN (',
-    by: '${after} < 0 AND id IN (',
+    name: 'final while the network can still take it back',
+    file: 'watch.js',
+    from: 'row.seen_block <= final.number && (await network.taken([row], final)).size > 0',
+    by: 'true',
   },
-  { name: 'final while the network can still take it back', file: 'watch.js', from: 'row.seen_block <= final.number', by: 'true' },
   {
     name: 'nobody looks whether its block still stands',
     file: 'watch.js',
