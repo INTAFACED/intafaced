@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        what: [clean-10, clean-11, clean-12, number, newest, freeze, shares, least]
+        what: [clean-1, clean-2, clean-3, clean-4, clean-5, clean-6, tests-1, tests-2, tests-3]
     env:
       TURBO_TELEMETRY_DISABLED: 1
       WHAT: ${{ matrix.what }}
@@ -29,13 +29,13 @@ jobs:
       - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-savings^...' --filter='@intafaced/svc-money^...' --output-logs=errors-only
       - run: docker pull -q ghcr.io/foundry-rs/foundry:v1.5.1
       - name: A mistake on purpose
-        if: ${{ !startsWith(matrix.what, 'clean') && matrix.what != 'tests' }}
+        if: ${{ !startsWith(matrix.what, 'clean') && !startsWith(matrix.what, 'tests') }}
         run: node .github/plant.mjs "$WHAT"
       - name: Play
         working-directory: services/svc-savings
         run: |
           mkdir -p "$RUNNER_TEMP/said"
-          if [ "$WHAT" = tests ]; then RUNS=2 ../../node_modules/.bin/vitest run 2>&1 | tee "$RUNNER_TEMP/said/out.txt"; exit "${PIPESTATUS[0]}"; fi
+          if [ "${WHAT%-*}" = tests ]; then RUNS=2 ../../node_modules/.bin/vitest run 2>&1 | tee "$RUNNER_TEMP/said/out.txt"; exit "${PIPESTATUS[0]}"; fi
           export STORIES_SAID="$RUNNER_TEMP/said/stories.txt" SEED=$(( GITHUB_RUN_NUMBER * 100000 + N * 1000 )) RUNS=12
           timeout 40m ../../node_modules/.bin/vitest run test/stories.test.ts 2>&1 | tee "$RUNNER_TEMP/said/out.txt"; exit "${PIPESTATUS[0]}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
