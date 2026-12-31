@@ -136,7 +136,10 @@ export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: He
 
 /** The same reading of the network as the page's own. `failed` only once no block can change it: whoever hears it may do the same thing again. */
 export async function landed(client: KeeperClient, hash: Hex): Promise<'unseen' | 'waiting' | 'done' | 'failed'> {
-  const at = await landedIn((method, params) => client.request({ method, params } as Parameters<KeeperClient['request']>[0]), hash);
+  const at = await landedIn(
+    (method, params) => client.request<{ Method: string; Parameters: unknown[]; ReturnType: unknown }>({ method, params }),
+    hash,
+  );
   if (!at) throw new Error('the node said nothing of this transaction that can be read');
   return at.is;
 }

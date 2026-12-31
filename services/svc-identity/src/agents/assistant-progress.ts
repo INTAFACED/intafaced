@@ -1,0 +1,22 @@
+import type { AssistantJob } from '@intafaced/contracts/identity-assistant-procedures';
+export function guidance(job: AssistantJob) {
+  const resume = { resume: 'status', jobId: job.id, repeatTest: false } as const;
+  const owner = job.stopped
+    ? 'The runner stopped. Its positions may still be closing.'
+    : job.ownerSawStart
+      ? 'The owner app reported starting this version. Current exposure is unknown.'
+      : job.reviewedTest
+        ? 'Owner review began. The outcome is unknown.'
+        : 'Only drafts are visible.';
+  const authority = 'You cannot spend. Never infer whether the owner signed or spent from your own access.';
+  if (job.results?.length || !job.proposals.some((p) => p.tool === 'test')) return { owner, authority };
+  const progress =
+    job.testProgress === 'waiting_for_lab'
+      ? 'Test still running or waiting for Lab. Ask status again.'
+      : job.testProgress === 'awaiting_share'
+        ? 'The app received a test ID. Ask status again after the owner shares the figures.'
+        : job.testProgress === 'needs_owner'
+          ? 'Ask the owner to check Lab. Do not start a second test.'
+          : 'Test requested. Ask status again after owner review.';
+  return { ...resume, owner, authority, progress, retryAfterSeconds: 10 };
+}

@@ -76,6 +76,7 @@ import { Bench, Bolder, Desk } from './boxes/Boxes';
 import { ChartPreview } from './ChartPreview';
 import { Rooms } from './boxes/Rooms';
 import { DeskBar } from './boxes/DeskBar';
+import type { KeysAsk } from './boxes/order-ask';
 import { GuestDoor, useVisits } from './parts/TakeOver';
 import { Flow } from './parts/Book';
 import { Watch } from './parts/Markets';
@@ -1142,6 +1143,8 @@ function WorkspaceApp({
     // The mode is read when a price is pressed. Volatile ticket/review state flows through DeskEvents.
     [p, tell, connected, place, go, signOut, popup, compared, choose, recompare, review, settings, setSettings, prepare, take, drafts],
   );
+  /** An order begun in another window goes to another market only after a yes, also for a key. */
+  const keysAsk: KeysAsk = useRef(null);
   useEffect(() => {
     if (under) return;
     function keys(e: KeyboardEvent) {
@@ -1188,7 +1191,7 @@ function WorkspaceApp({
         !(e.target instanceof Element && e.target.closest('canvas,select,[contenteditable=true],dialog'))
       ) {
         e.preventDefault();
-        recompare();
+        (keysAsk.current?.recompare ?? recompare)();
         return;
       }
       if (
@@ -1242,7 +1245,7 @@ function WorkspaceApp({
         const ids = val(p.watchlist.read());
         if (ids?.length) {
           e.preventDefault();
-          go('desk', ids[next(ids.indexOf(place.market), ids.length)]);
+          (keysAsk.current?.go ?? go)('desk', ids[next(ids.indexOf(place.market), ids.length)]);
         }
       }
     }
@@ -1284,7 +1287,7 @@ function WorkspaceApp({
   return (
     <Shell.Provider value={shell}>
       <DeskEvents.Provider value={deskEvents}>
-        <Bench bolder={!!bolder}>
+        <Bench bolder={!!bolder} keys={keysAsk}>
           <Bolder on={!!bolder} />
           <div
             className="summit"

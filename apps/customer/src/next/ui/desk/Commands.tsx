@@ -225,7 +225,7 @@ function useInk(): Ink {
     return { cash, price: (id, of) => price(of, by.get(id)), far: (of) => pct(of, 1, false) };
   }, [markets]);
 }
-function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; voice: VoiceHook }) {
+function List({ box, pasted, voice, selected }: { box: Box; pasted: { current: boolean }; voice: VoiceHook; selected?: Market }) {
   const p = usePlug(),
     s = box.state,
     c = box.command,
@@ -235,11 +235,14 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
   const voiceStatus =
     voice.state.status === 'listening' ? 'Your voice stays on this computer. Nothing is sent by speaking.' : voice.state.notice;
   const line = s.rows.find((r) => r.thing.is === 'line')?.thing;
+  // Spot and perpetual can share the exact same name. Follow the highlight even while the chart waits or has no host.
+  const query = s.text.trim().toLowerCase();
   const match = s.rows.find(
     (r) =>
       r.thing.is === 'market' &&
-      [r.thing.market.id, r.thing.market.base, r.thing.market.name].some((n) => n?.toLowerCase() === s.text.trim().toLowerCase()),
-  )?.thing;
+      (!selected || r.thing.market.id === selected.id) &&
+      [r.thing.market.id, r.thing.market.base, r.thing.market.name].some((n) => n?.toLowerCase() === query),
+  );
   const first = s.rows[s.at],
     waits = s.rows.find((r) => r.wait)?.wait,
     /** An answer has the panel to itself. Whatever else the words could mean comes with the next key or the arrow down. */
@@ -375,13 +378,13 @@ function List({ box, pasted, voice }: { box: Box; pasted: { current: boolean }; 
       </div>
       <div className="scroll inkbody" {...box.list}>
         {waits && <WaitCard look={waits} />}
-        {match?.is === 'market' && (!preview || preview.id === match.market.id) && (
+        {match?.thing.is === 'market' && (!preview || preview.id === match.thing.market.id) && (
           <PriceCard
-            key={match.market.id}
-            m={match.market}
+            key={match.thing.market.id}
+            m={match.thing.market}
             open={() => {
               voice.abort();
-              c.run(s.rows.find((r) => r.thing === match));
+              c.run(match);
             }}
           />
         )}
@@ -851,7 +854,7 @@ export function Commands({
           }
         }}
       >
-        {state.step === 'list' ? <List box={box} pasted={pasted} voice={voice} /> : <Ask box={box} />}
+        {state.step === 'list' ? <List box={box} pasted={pasted} voice={voice} selected={preview ?? undefined} /> : <Ask box={box} />}
       </div>
     </>
   );

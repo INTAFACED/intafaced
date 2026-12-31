@@ -42,6 +42,36 @@ describe('a sentence that is not understood gets ideas near it', () => {
     throw new Error('understood');
   });
 
+  // Catches: 'Left out “smart money is buy the dip”' under a refusal that quotes "smart money is buying the dip" (#20932).
+  it.each([
+    'smart money is buying the dip',
+    'whales buy SOL like mad',
+    'CNBC was selling fear',
+    'Elon’s dog says “go”',
+    'whales sold above 60k',
+    'whales hold forty four coins',
+    'Whales bought 5 percent of it',
+  ])('the refusal and the offer below it both quote the words as they were typed: %s', (typed) => {
+    try {
+      draftOrOffers({ from: 'words', text: `Buy SOL when the RSI is below 30 and ${typed}, stop 4%` }, LISTED);
+    } catch (error) {
+      if (!(error instanceof Refusal)) throw error;
+      expect(error.more.problems?.[0]?.text).toBe(typed);
+      expect(error.more.offers?.[0]?.changed.join(' ')).toMatch(/^(Left out|This is only a part of your idea\. Left out is) “/);
+      expect(error.more.offers?.[0]?.changed.join(' ')).toContain(` “${typed}”, which the lab cannot read.`);
+      return;
+    }
+    throw new Error('understood');
+  });
+  it('also where the lab had to put the spelling right, or had one of its rules stand in', () => {
+    expect(told(offersFor('Buy SOL when the RSI is belwo 30 and Smart Mony is Bullishh, stop 4%'))).toContain(
+      'Left out “Smart Mony is Bullishh”',
+    );
+    expect(told(offersFor('buy tao each time it drops another 5 percent, stop 30 percent'))).toContain(
+      'The lab cannot read “each time it drops another 5 percent”.',
+    );
+  });
+
   // As somebody wrote it, the nearest idea in plain words, and what has to be named beside it.
   it.each([
     [
@@ -333,6 +363,13 @@ describe('an offer that takes a guess names it', () => {
     // #20891: only two averages of ours were offered.
     ['Buy SOL when momentum is above 5, stop 3%', /up 5% in 10 /, /over how many candles .* over 10 candles/],
     ['Buy SOL when RSI is below 30 and momentum is below -5%, stop 3%', /RSI is below 30 and .*down 5% in 10 /, /over how many candles/],
+    // #20911: the price was taken for the trend without a word.
+    ['Buy SOL when the trend is above the 200 EMA, stop 3%', /price is above the 200 EMA\. Stop/, /“trend” is no line of the lab/],
+    [
+      'Buy SOL when RSI is below 30 and the trend is above the 50 EMA, stop 3%',
+      /RSI is below 30 and .*above the 50 EMA/,
+      /the price that is meant/,
+    ],
   ])('%s', (text, offered, named) => {
     const found = offersFor(text).filter((o) => offered.test(o.text));
     expect(found.length).toBeGreaterThan(0);

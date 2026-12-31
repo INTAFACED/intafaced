@@ -1,0 +1,36 @@
+import { it, expect } from 'vitest';
+import { explainNotices } from './notices.ts';
+import { cafeBill } from './try.ts';
+
+const request = {
+  id: 'ask1',
+  purchase: 'ask1',
+  kind: 'ask',
+  at: '1000',
+  merchant: 'Test Cafe',
+  reason: 'bank.card_limit_exceeded',
+  minor: '450',
+  held: '0',
+  charged: '0',
+  returned: '0',
+  review: '0',
+  disputed: '0',
+  deadline: '0',
+  received: true,
+  approved: false,
+};
+it('keeps the full requested amount and remedy in the last row for this purchase only', () => {
+  const advice = { ...request, id: 'advice:ask1', kind: 'advice', reason: null };
+  const [current, other] = explainNotices([advice, { ...advice, purchase: 'other', id: 'advice:other' }, request], false);
+  expect(current).toMatchObject({ state: 'refused', repair: 'limit', minor: '450', purchase: 'ask1' });
+  expect(other?.repair).toBe('none');
+  expect(explainNotices([{ ...request, reason: 'bank.card_not_active' }], true)[0]?.repair).toBe('unfreeze');
+  expect(explainNotices([{ ...request, reason: 'insufficient' }], false)[0]?.repair).toBe('fund');
+});
+it('a lost trial response and a reload use the same bill only on this account and card', () => {
+  const trial = cafeBill('one', 'card');
+  expect(cafeBill('one', 'card')).toEqual(trial);
+  expect(cafeBill('two', 'card').id).not.toBe(trial.id);
+  expect(cafeBill('one', 'other').id).not.toBe(trial.id);
+  expect(trial).toMatchObject({ minor: '450', category: '5812', shop: 'Test Cafe' });
+});

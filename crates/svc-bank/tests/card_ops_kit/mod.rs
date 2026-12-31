@@ -242,14 +242,19 @@ impl Kit {
 }
 
 pub fn kit(o: Opts) -> Option<Kit> {
+    with_settings(o, BTreeMap::new())
+}
+
+pub fn with_settings(o: Opts, settings: BTreeMap<String, String>) -> Option<Kit> {
     let db = TestDb::new_migrated()?;
     let desk = Desk::default();
     let bus = Recorder::default();
     let posting = Posting::default();
-    let env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
+    let mut env: BTreeMap<String, String> = [("APP_ENV", "test"), ("NODE_ENV", "test")]
         .iter()
         .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
         .collect();
+    env.extend(settings);
     let mut transfers = TransfersWiring::none();
     transfers.approvals = Box::new(desk.clone());
     transfers.bus = Box::new(bus.clone());

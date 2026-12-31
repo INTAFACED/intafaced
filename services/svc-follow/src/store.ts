@@ -93,6 +93,11 @@ const AWAY = '2 hours';
 /** What comes sooner needs no notice: they are still there. */
 const WAITED = '20 seconds';
 
+/** The looks at traders that were drawn by lot belong to nobody, and everybody may read them. No person has this id. */
+export const FOR_ALL = '00000000-0000-4000-8000-000000000a11';
+/** They come after everybody's own, however many rounds those have had. */
+const LAST = 1_000_000;
+
 const plain = (value: unknown): postgres.JSONValue => JSON.parse(JSON.stringify(value));
 
 /** All that is kept. Every question about a look or a trader names the person, so nobody meets another one's. */
@@ -144,6 +149,26 @@ export class Store {
     return Promise.all(rows.map((row) => this.shown(row)));
   }
 
+  /** The first one of them without an answer that is newer than that. Null: all have one, or one is being read. What was read for the others goes. */
+  async nextDrawn(drawn: readonly string[], againMs: number): Promise<string | null> {
+    if ((await this.sql`SELECT 1 FROM looks WHERE person = ${FOR_ALL} AND state = 'reading' LIMIT 1`).length > 0) return null;
+    await this.sql`DELETE FROM readings WHERE person = ${FOR_ALL}`;
+    const done = await this.sql<{ address: string }[]>`
+      SELECT address FROM looks WHERE person = ${FOR_ALL} AND asked_at > now() - make_interval(secs => ${againMs / 1_000}::float8)`;
+    return drawn.find((address) => !done.some((one) => one.address === address)) ?? null;
+  }
+  async askDrawn(address: string, terms: Terms): Promise<void> {
+    await this.sql`INSERT INTO looks (id, person, address, terms, state, rounds)
+      VALUES (${randomUUID()}, ${FOR_ALL}, ${address}, ${this.sql.json(plain(terms))}, 'reading', ${LAST})`;
+  }
+  /** The newest answer about each of them, in the order of the lot. */
+  async drawn(drawn: readonly string[]): Promise<Look[]> {
+    const rows = await this.sql<LookRow[]>`
+      SELECT DISTINCT ON (address) * FROM looks WHERE person = ${FOR_ALL} AND state = 'ready' ORDER BY address, asked_at DESC`;
+    const known = new Map(rows.map((row) => [row.address, row]));
+    return Promise.all(drawn.flatMap((address) => known.get(address) ?? []).map((row) => this.shown(row)));
+  }
+
   /** Every look of this person at the trader of this one, and what was read for them: which ones went. Null: there is no such look of theirs. */
   async forget(person: string, id: string): Promise<readonly string[] | null> {
     const gone = await this.sql.begin(async (tx) => {
@@ -189,7 +214,7 @@ export class Store {
         AND NOT EXISTS (SELECT 1 FROM readings r WHERE r.person = w.person AND r.address = w.address AND r.read_at > ${freshSince})
         AND NOT EXISTS (SELECT 1 FROM looks o WHERE o.person = w.person AND o.address = w.address AND o.state = 'reading'
           AND (o.asked_at, o.id) < (w.asked_at, w.id))
-      ORDER BY turn, asked_at, id LIMIT 1`;
+      ORDER BY rounds, turn, asked_at, id LIMIT 1`;
     return row ? { ...waitingOf(row), quick: false } : null;
   }
 
@@ -215,7 +240,7 @@ export class Store {
   async finish(id: string, { answer, readAt, tookMs = null }: End): Promise<void> {
     // Whoever asked another question about the same trader meanwhile needs no turn of their own any more.
     await this.sql`
-      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, tell = ${this.isTold(id)} AND asked_at < now() - ${WAITED}::interval, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
+      WITH let_go AS (DELETE FROM first_readings WHERE look = ${id}), done AS (UPDATE looks SET state = 'ready', percent = 100, tell = ${this.isTold(id)} AND person <> ${FOR_ALL} AND asked_at < now() - ${WAITED}::interval, answer = ${this.sql.json(plain(answer))}, read_at = ${readAt}
         WHERE id = ${id} AND state = 'reading' RETURNING person, address, spent_ms),
         told AS (INSERT INTO took (ms) SELECT spent_ms + ${tookMs}::int FROM done WHERE ${tookMs}::int IS NOT NULL)
       UPDATE looks l SET quick = true FROM done WHERE l.person = done.person AND l.address = done.address AND l.state = 'reading' AND l.id <> ${id}`;
@@ -249,7 +274,7 @@ export class Store {
   async fail(id: string, why: string): Promise<void> {
     await this.sql`
       WITH let_go AS (DELETE FROM first_readings WHERE look = ${id})
-      UPDATE looks SET state = 'failed', why = ${why}, tell = ${this.isTold(id)} AND asked_at < now() - ${WAITED}::interval WHERE id = ${id} AND state = 'reading'`;
+      UPDATE looks SET state = 'failed', why = ${why}, tell = ${this.isTold(id)} AND person <> ${FOR_ALL} AND asked_at < now() - ${WAITED}::interval WHERE id = ${id} AND state = 'reading'`;
   }
   async isWanted(id: string): Promise<boolean> {
     return (await this.sql`SELECT 1 FROM looks WHERE id = ${id} AND state = 'reading'`).length > 0;

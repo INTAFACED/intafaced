@@ -319,6 +319,18 @@ describe('the limits of a strategy that trades by itself, and how it stops', () 
     expect((await w.look(run.subAccount)).positions).toEqual([]);
   });
 
+  it('closes an open position at the chosen end after a restart, with venue permission still active', async () => {
+    const w = world();
+    const run = await w.start();
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    expect((await w.look(run.subAccount)).positions).toHaveLength(1);
+    await db.sql`UPDATE trade.quant_signal_runs SET ends_at=${w.now()} WHERE user_id=${run.userId} AND run_id=${run.runId}`;
+    await w.process().runs.tick();
+    expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'end_time' });
+    expect((await w.look(run.subAccount)).positions).toEqual([]);
+  });
+
   // Catches: a stop that says "stopped" and leaves something open without a word, or a person who can't choose to keep it.
   it('keeps the position with its stop when the person says so, and closes it when they ask for that later', async () => {
     const w = world();

@@ -101,6 +101,7 @@ COPY services/svc-partner-desk/package.json services/svc-partner-desk/
 COPY packages/partner-desk-contract/package.json packages/partner-desk-contract/
 COPY services/svc-payout-desk/package.json services/svc-payout-desk/
 COPY packages/payout-desk-contract/package.json packages/payout-desk-contract/
+COPY packages/money-contract/package.json packages/money-contract/
 COPY packages/onchain-desk-contract/package.json packages/onchain-desk-contract/
 COPY packages/onchain-desk-solidity/package.json packages/onchain-desk-solidity/
 COPY packages/personal-pay-contract/package.json packages/personal-pay-contract/
@@ -113,6 +114,7 @@ COPY packages/trader-record-contract/package.json packages/trader-record-contrac
 COPY services/svc-strategy-lab/package.json services/svc-strategy-lab/
 COPY packages/strategy-lab-contract/package.json packages/strategy-lab-contract/
 COPY packages/follow-sum/package.json packages/follow-sum/
+COPY packages/spendable/package.json packages/spendable/
 COPY packages/follow-contract/package.json packages/follow-contract/
 COPY services/svc-follow/package.json services/svc-follow/
 COPY packages/feature-kit/package.json packages/feature-kit/

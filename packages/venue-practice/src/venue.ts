@@ -2099,10 +2099,15 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   async fundingPayments(account: UserVenueAccount, since: Date, past = false): Promise<AsOf<readonly UserVenueFundingPayment[]>> {
-    const { no } = this.of(account);
+    const { no, owed } = this.of(account);
+    // The read is current, but the ledger is complete only up to the first unpaid hour.
+    let complete: Date | undefined;
+    for (const { hour } of owed) {
+      if (hour >= since.getTime() && (!complete || hour < complete.getTime())) complete = new Date(hour);
+    }
     const before = past ? this.store.pastFundings(no, since.getTime()) : [];
     const own = this.store.fundings(no, since.getTime());
-    return this.about({ no }, this.joinFundings(before, own));
+    return this.about({ no }, this.joinFundings(before, own), complete);
   }
 
   async liquidations(account: UserVenueAccount, since: Date): Promise<AsOf<readonly UserVenueLiquidation[]>> {

@@ -457,7 +457,7 @@ export const Lit = ({
 }): JSX.Element => (
   <>
     {minus(of)
-      .split(sums ? /(\$\d[\d.,]*\d|\$\d|\d[\d.,]*%)/g : /([−+]?\$?\d[\d.,]*\d%?|[−+]?\$?\d%?)/g)
+      .split(sums ? /(\$\d[\d.,]*\d|\$\d|\d[\d.,]*%)/g : /([−+]?\$?\d[\d.,]*\d(?:%|k\b)?|[−+]?\$?\d(?:%|k\b)?)/gi)
       .map((x, i) => (i % 2 ? <b key={i}>{x}</b> : x))}
   </>
 );
