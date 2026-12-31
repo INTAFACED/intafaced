@@ -1,0 +1,101 @@
+import { randomUUID } from 'node:crypto';
+import * as call from '@intafaced/get-paid-contract';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FINAL_AFTER } from './support/chain.js';
+import { nodesBefore, type Nodes } from './support/nodes.js';
+import { until, usd, World } from './support/world.js';
+
+/** How a node is asked what is in a wallet: `balanceOf(address)`. */
+const BALANCE = '0x70a08231';
+
+let w: World;
+let nodes: Nodes;
+beforeAll(async () => {
+  w = await World.create();
+  nodes = await nodesBefore(w.chain.url);
+  w.env.GET_PAID_RPC_URL = nodes.url;
+  await w.start();
+});
+afterAll(async () => {
+  await w.stop();
+  nodes.stop();
+});
+
+describe('several nodes behind one address', () => {
+  it('a payment that is gone from the chain is never certain, however long one of them still shows it', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(50);
+    await w.chain.finish();
+    const id = await w.buy(sam, offer.code);
+    await w.until('it to be there', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.rounds(2);
+    nodes.stuck = true;
+    await w.chain.replace(FINAL_AFTER / 2);
+    expect(await w.balance(maya)).toBe(0n);
+    await w.finish();
+    await w.rounds(3);
+    expect((await w.read(sam, id)).payments[0]?.state).toBe('arrived');
+    // The other node answers again. What was signed goes out once more, and arrives once.
+    nodes.stuck = false;
+    await until('it to arrive', () => w.balance(maya), { good: (has) => has === usd(50) });
+    await w.finish();
+    await w.until('it to be certain', sam, id, (p) => p.payments[0]?.state === 'paid');
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+  });
+
+  it('one that is behind doesn’t turn the time back, and takes nothing back that is there', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(50);
+    const id = await w.buy(sam, offer.code);
+    await w.until('it to be there', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.wait(3_600n);
+    const { time = 0n, final } = w.app.head ?? {};
+    nodes.behind = 3;
+    await w.rounds(3);
+    expect([(w.app.head?.time ?? 0n) >= time, (w.app.head?.final.number ?? 0n) >= (final?.number ?? 0n)]).toEqual([true, true]);
+    expect((await w.read(sam, id)).payments[0]?.state).toBe('arrived');
+    // So far behind that it doesn't have what is final: then it says nothing about now.
+    nodes.behind = FINAL_AFTER + 2;
+    await new Promise((later) => setTimeout(later, 500));
+    const { sawAt } = w.app;
+    await new Promise((later) => setTimeout(later, 500));
+    expect(w.app.sawAt).toBe(sawAt);
+    nodes.behind = 0;
+    await w.finish();
+    await w.until('it to be certain', sam, id, (p) => p.payments[0]?.state === 'paid');
+    expect(await w.balance(maya)).toBe(usd(50));
+  });
+
+  it('a yes counts for the days that were read, and never for others that took their place meanwhile', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const paidUntil = new Date(Date.now() + 30 * 86_400_000).toISOString();
+    const { members } = await w.ok(maya, call.MEMBERS_BRING, { params: { id: offer.id }, body: { people: [{ name: '@tom', paidUntil }] } });
+    const invite = members[0]?.invite ?? '';
+    const tom = await w.stranger(500);
+    const opens = async () => {
+      const id = randomUUID();
+      const body = { id, wallet: tom.wallet.address, invite };
+      return { id, ...(await w.ok(tom, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body })) };
+    };
+    // The day they had paid for is over, so what they pay for begins when they open it.
+    await w.wait(31n * 86_400n);
+    const first = await opens();
+    const body = await w.signed(tom.wallet, first.toSign);
+    await w.wait(60n);
+    const held = nodes.hold(BALANCE);
+    const yes = w.no(tom, call.OPEN_BUY_SIGN, { params: { id: first.id }, body });
+    await held.asked;
+    const second = await opens();
+    expect(second.toSign[0]?.id).toBe(first.toSign[0]?.id);
+    held.go();
+    expect(await yes).toBe('404 get_paid.not_found');
+    expect((await w.read(tom, second.id)).state).toBe('to_sign');
+    await w.sign(tom, second.id, second.toSign);
+    await w.join(tom, second.id);
+    await w.until('the first week', tom, second.id, (p) => p.payments[0]?.state === 'arrived');
+    expect(await w.balance(maya)).toBe(usd(50));
+  });
+});

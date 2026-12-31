@@ -1,0 +1,91 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { z } from 'zod';
+
+const callSchema = z.object({ id: z.unknown(), method: z.string(), params: z.array(z.unknown()).default([]) });
+type Call = z.infer<typeof callSchema>;
+/** What a node says about one payment. */
+const ABOUT_PAYMENTS = new Set(['eth_getLogs', 'eth_getBlockByHash', 'eth_getTransactionReceipt']);
+const ASKS_IF_USED = '0xe94a0102';
+const blockSchema = z.object({ number: z.string() });
+
+/** One address with two nodes behind it, as a provider has it: the second one can be stuck on what it knew, or behind. */
+export interface Nodes {
+  readonly url: string;
+  /** From now on the second one answers whatever is asked about payments, with what it has said before. */
+  stuck: boolean;
+  /** From now on the second one says what the newest and the final block are, and it is so many blocks behind. */
+  behind: number;
+  /** The next call that has this in it waits until it is let go. */
+  hold: (what: string) => { readonly asked: Promise<void>; readonly go: () => void };
+  stop: () => void;
+}
+export async function nodesBefore(node: string): Promise<Nodes> {
+  const known = new Map<string, unknown>();
+  let held: { what: string; asked: () => void; gone: Promise<void> } | null = null;
+  const at = { stuck: false, behind: 0 };
+  /** The same question again, whichever block it is asked at. */
+  const keyOf = ({ method, params }: Call): string | null => {
+    if (ABOUT_PAYMENTS.has(method))
+      return JSON.stringify([method, params], (k, v: unknown) => (/^(from|to)Block$/.test(k) ? undefined : v));
+    const [asked] = params;
+    const { data } = z
+      .object({ data: z.string().default('') })
+      .catch({ data: '' })
+      .parse(asked);
+    return method === 'eth_call' && data.startsWith(ASKS_IF_USED) ? data : null;
+  };
+  const ask = async (call: Call): Promise<object> => {
+    const answer = await fetch(node, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', ...call }),
+    });
+    return z.record(z.string(), z.unknown()).parse(await answer.json());
+  };
+  const one = async (call: Call): Promise<object> => {
+    if (held !== null && JSON.stringify(call).includes(held.what)) {
+      const { asked, gone } = held;
+      held = null;
+      asked();
+      await gone;
+    }
+    const key = keyOf(call);
+    if (key !== null && at.stuck && known.has(key)) return { jsonrpc: '2.0', id: call.id, result: known.get(key) };
+    const answer = await ask(call);
+    const { result } = z.object({ result: z.unknown() }).parse(answer);
+    if (key !== null && !at.stuck && result !== undefined) known.set(key, result);
+    if (at.behind > 0 && call.method === 'eth_getBlockByNumber' && ['latest', 'finalized'].includes(String(call.params[0]))) {
+      const number = BigInt(blockSchema.parse(result).number) - BigInt(at.behind);
+      return ask({ ...call, params: [`0x${number.toString(16)}`, false] });
+    }
+    return answer;
+  };
+  const server = createServer((req, res) => {
+    void (async () => {
+      let text = '';
+      for await (const some of req) text += String(some);
+      const asked: unknown = JSON.parse(text);
+      const answer = Array.isArray(asked)
+        ? await Promise.all(z.array(callSchema).parse(asked).map(one))
+        : await one(callSchema.parse(asked));
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(answer));
+    })().catch(() => res.writeHead(500).end());
+  });
+  await new Promise<void>((ready) => server.listen(0, '127.0.0.1', ready));
+  const { port } = server.address() as AddressInfo;
+  return Object.assign(at, {
+    url: `http://127.0.0.1:${port}`,
+    hold: (what: string) => {
+      let [asked, go] = [() => undefined as void, () => undefined as void];
+      const wasAsked = new Promise<void>((done) => (asked = done));
+      const gone = new Promise<void>((done) => (go = done));
+      held = { what, asked, gone };
+      return { asked: wasAsked, go };
+    },
+    stop: () => {
+      server.close();
+      server.closeAllConnections();
+    },
+  });
+}

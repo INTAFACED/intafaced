@@ -3,6 +3,7 @@ import { messageOf } from '@intafaced/feature-kit';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import { staleSeconds, type App } from './app.js';
 import type { Db } from './db.js';
+import { Line } from './line.js';
 import type { Head, Trace } from './network.js';
 import { termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
@@ -43,6 +44,8 @@ export class Watch {
   private readonly stopAt: (point: StopPoint) => void;
   /** Whoever sends and isn't heard of for this long loses its turn, in milliseconds. */
   private readonly silence: number;
+  /** What nothing can take back. */
+  private readonly line: Line;
   constructor(
     private readonly app: App,
     private readonly relayer: PrivateKeyAccount | null,
@@ -50,6 +53,7 @@ export class Watch {
   ) {
     this.stopAt = how.stopAt ?? (() => undefined);
     this.silence = how.silence ?? 120_000;
+    this.line = new Line(app.network.headers);
   }
 
   start(): void {
@@ -75,7 +79,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     if (app.practice !== null) await this.keepTime();
-    const head = await app.network.head();
+    const head = onlyOn(app.head, await app.network.head());
     const asked = Date.now();
     await this.lookAtPayments(head);
     // Only once everything was read: until then nobody is told anything newer.
@@ -103,12 +107,16 @@ export class Watch {
       UPDATE payments SET looked_at = now() WHERE id IN (
         SELECT id FROM payments WHERE outcome IS NULL AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
         ORDER BY looked_at NULLS FIRST, id LIMIT ${A_ROUND}) AND outcome IS NULL RETURNING *`;
+    await this.prove(open, head);
     await sideBySide(open, async (p) => {
       try {
         const now = await network.paymentAt(termsOf(p), head);
         if (now === null) {
-          // Unused in the newest block, and too late for any block that could still come.
-          const outcome = p.valid_before <= head.finalTime ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
+          // Seen, and its block still stands: whoever says this is behind.
+          if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
+          // Unused in a block that nothing can take back, and too late for any that comes after it.
+          const never = p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
+          const outcome = never ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
@@ -116,7 +124,7 @@ export class Watch {
           return;
         }
         const { is, trace, units, time } = now;
-        const outcome = this.forGood(p, trace, { head, same: p.seen === is }) ? is : null;
+        const outcome = p.seen === is && this.forGood(p, trace) ? is : null;
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
@@ -128,9 +136,18 @@ export class Watch {
       }
     });
   }
+  /** Back to the oldest block that one of these waits for. */
+  private async prove(open: readonly PaymentRow[], { final }: Head): Promise<void> {
+    const waits = open.flatMap((p) => (p.seen_block !== null && p.seen_block <= final.number ? [p.seen_block] : []));
+    if (waits.length === 0) return;
+    const down = waits.reduce((a, b) => (b < a ? b : a));
+    await this.line.follow(final, down).catch((err: unknown) => {
+      this.app.log.warn({ err: messageOf(err) }, 'what is final could not be read');
+    });
+  }
   /** Seen the same way in an earlier round too, in a block that nothing can take back. */
-  private forGood(was: { readonly seen_block_hash: Hex | null }, trace: Trace, { head, same }: { head: Head; same: boolean }): boolean {
-    return same && was.seen_block_hash === trace.blockHash && trace.block <= head.finalBlock;
+  private forGood(was: { readonly seen_block_hash: Hex | null }, { block, blockHash }: Trace): boolean {
+    return was.seen_block_hash === blockHash && this.line.at(block) === blockHash;
   }
 
   /**
@@ -288,6 +305,17 @@ export class Watch {
       await fail(refused ? 'refused' : 'network').catch(() => undefined);
     }
   }
+}
+
+/**
+ * Another node can answer this time, and be behind. What we knew to be final stays so, and the time never goes back: whoever's next payment is due stays
+ * due. One that doesn't even have the final block says nothing about now.
+ */
+export function onlyOn(was: Head | null, now: Head): Head {
+  if (was === null) return now;
+  const final = now.final.number > was.final.number ? now.final : was.final;
+  if (now.block < final.number) throw new Error('the node that answered is far behind');
+  return { block: now.block, time: now.time > was.time ? now.time : was.time, final };
 }
 
 async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {

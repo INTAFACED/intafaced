@@ -323,7 +323,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
   }));
   const going = judged.flatMap(({ w, v }) => w.payments.filter((p) => v.send.has(p.id) && p.short_since === null));
   const unsure = lines.filter(({ p }) => p.outcome === null);
-  const settles = app.head === null ? null : Number(app.head.time - app.head.finalTime);
+  const settles = app.head === null ? null : Number(app.head.time - app.head.final.time);
   const soon = (now ?? 0n) + 7n * 86_400n;
   const views = await offerViews(app, offers, mine);
   const members = judged.filter(({ w, v }) => w.offer.kind === 'member' && v.state !== 'to_sign' && v.state !== 'unclear');
