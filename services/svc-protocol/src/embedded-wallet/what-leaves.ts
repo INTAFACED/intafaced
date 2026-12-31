@@ -136,8 +136,8 @@ function paidBySafe({ wallet, chainId }: Mine, { to, value, data, operation, gas
   if (call?.functionName !== 'transfer' || call.args[0].toLowerCase() !== wallet) return 'lets anybody fetch';
   return isDollars({ chainId, token: to.toLowerCase() }) ? null : 'lets fetch';
 }
-/** What another contract pays at this wallet's word, or could pay later. */
-function paidByAnother(mine: Mine, data: string, known: Known): Pays | null {
+/** What another contract pays at this wallet's word, or could pay later. Null: it pays this wallet. Undefined: it is none of these. */
+function paidByAnother(mine: Mine, data: string, known: Known): Pays | null | undefined {
   const safe = decoded(TO_SAFE, data);
   if (safe?.functionName === 'approveHash') return 'lets anybody fetch';
   if (safe !== null) {
@@ -145,7 +145,8 @@ function paidByAnother(mine: Mine, data: string, known: Known): Pays | null {
     return paidBySafe(mine, { to, value, data: inner, operation: BigInt(operation), gasPrice }, known);
   }
   const savings = decoded(OUT_OF_SAVINGS, data);
-  return savings === null || savings.args[1].toLowerCase() === mine.wallet ? null : 'lets anybody fetch';
+  if (savings === null) return undefined;
+  return savings.args[1].toLowerCase() === mine.wallet ? null : 'lets anybody fetch';
 }
 
 /** One thing that the wallet's order account is told: it ends an order, takes a right back, or pays this wallet. */
@@ -166,10 +167,10 @@ function endsOrders(wallet: string, data: string): boolean {
 function paidByTransaction({ chainId, from, to, value, data, nonce }: Transaction, keeper: string | undefined, known: Known): Pays | null {
   const wallet = from.toLowerCase();
   const pays = { wallet, by: { from: 'wallet', nonce } } as const;
-  // First, because a few of the network's own coins beside it would hide it.
-  const another = paidByAnother({ wallet, chainId }, data, known);
-  if (another !== null) return another;
   const own = value === '0x' ? 0n : BigInt(value);
+  // First, because a few of the network's own coins beside it would hide it. What goes along with money that comes in is a payment all the same.
+  const another = paidByAnother({ wallet, chainId }, data, known);
+  if (another !== undefined && (another !== null || own === 0n)) return another;
   if (own > 0n) return { ...pays, to: to.toLowerCase(), coin: { chainId, token: null }, amount: own };
   if (to.toLowerCase() === keeper?.toLowerCase()) {
     const out = decoded(OUT_OF_PROTECTED, data);

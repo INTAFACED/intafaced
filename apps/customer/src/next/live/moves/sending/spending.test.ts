@@ -143,6 +143,8 @@ describe('from trading into Spending', () => {
   // Catches: a page that lets somebody go all the way to the wallet with a move that it doesn't sign while payments are stopped.
   it('says at the review that nothing goes into Spending while payments are stopped, and lets them put money behind a trade', async () => {
     const w = world({ wallet: '300' });
+    // The exchange pays Spending on the network where it stands.
+    w.state.outOn = 84_532;
     const tab = w.tab();
     w.state.stopped = 'You stopped payments.';
     for (const draft of [go('wallet', 'spending'), go('trading', 'spending')])
