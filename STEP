@@ -13,13 +13,13 @@ const read = async (s, pic) => {
 };
 const out = [];
 for (const [s,p] of [
- ["Buy LINK when it falls 5% in a day, sell when it's up 4%, stop 3%, 200 dollars each time","s2"],
- ["Buy when it falls 5% in a day, sell when it's up 4%, stop 3%. On SOL.","s3"],
- ["buy ETH when it falls 4% in a day, stop at 3 and take 4","s4"],
- ["buy SOL when it drops 4% in a day, get out when it is up 3 percent or down 2","s5"],
- ["buy BTC when it falls below 40000, stop at 3","s6"],
- ["Buy BTC at the open of New York and sell at the close, stop 2%","s7"],
- ["Buy BTC at the open of London and sell at the close, stop 2%","s8"],
- ["Only trade when ADX is above 25. Buy ETH when it falls 3% in a day, sell when it's up 5%, stop 4%","s9"],
+ ["Buy LINK when it falls below 5, stop at 3","s10"],
+ ["Buy SOL when it falls 5% in a day, sell when it's up 4%, risk 2%","s11"],
+ ["Buy the dip on LINK: minus 6% from the high of the last day, stop 3%, take 5%","s12"],
+ ["Buy AVAX when it touches the lower Bollinger band, sell in the middle, stop 4%","s13"],
+ ["Buy XRP when volume is twice the usual and price is going up, stop 3%, take 6%","s14"],
+ ["Buy BTC on the 4 hour chart when it closes above the 50 EMA, sell when it closes below and RSI is above 50, stop 5%","s15"],
+ ["Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below, stop 5%","s16"],
+ ["$200 per trade, stop 3%, take 6%, on DOGE: buy when the 14 RSI falls below 30","s17"],
 ]) out.push(await read(s,p));
 return out.join('\n\n');
