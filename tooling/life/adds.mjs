@@ -16,6 +16,7 @@ export const said = (n) => {
 };
 const all = (list, one) => list.reduce((n, x) => n + one(x), 0n);
 const some = (list, is, one = (x) => x.amount) => all(list, (x) => (is(x) ? one(x) : 0n));
+const money = (m) => cents(m.amount);
 /** What another bank sent never was on the network. */
 const byBank = (m) => m.key?.startsWith('incoming:') === true;
 const firmCents = (n) => BigInt(n) * 10_000n;
@@ -30,8 +31,6 @@ export function adds(out, life) {
   const pool = life.savings ?? [];
   const net = [...new Map([...out.mine, ...out.routed].map((x) => [`${x.tx}:${x.log}`, x])).values()];
   const book = out.book.filter((m) => m.from_user === id || m.to_user === id);
-  const money = (m) => cents(m.amount);
-
   const won =
     all(out.fills, (f) => cents(f.realisedPnl ?? '0') - cents(f.venueFee ?? '0') - cents(f.builderFee ?? '0')) +
     all(out.funding, (f) => cents(f.amount));
@@ -77,6 +76,15 @@ export function adds(out, life) {
   const total = (o) => Object.values(o).reduce((a, b) => a + b, 0n);
   return { off: total(parts) - total(came_in), parts, came_in, spending: parts['Spending, free'] + parts['Spending, set aside'], book };
 }
+/** What Activity's list can't explain of Spending, in millionths: every dollar that isn't free there any more, and none of the moves between their own places,
+ * has to stand in it. `rows`: the list, `book`: the partner's. 0 is right. */
+export const unexplained = (rows, { book, parts }, id) => {
+  const own = book.filter((m) => m.from_user === id || m.to_user === id);
+  const moved =
+    some(own, (m) => m.to_user === id && (m.kind === 'fund' || (m.kind === 'pay_in' && !byBank(m))), money) -
+    some(own, (m) => m.from_user === id && m.to_user === 'partner:chain-out', money);
+  return moved - all(rows, (r) => firmCents(r.gone)) - parts['Spending, free'];
+};
 const plus = (o) =>
   Object.entries(o)
     .filter(([, n]) => n)
