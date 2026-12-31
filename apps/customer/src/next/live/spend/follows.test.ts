@@ -13,7 +13,7 @@ function box(first: string) {
     watch: (tell: () => void) => (tells.add(tell), () => void tells.delete(tell)),
     set(next: string) {
       now = next;
-      for (const tell of [...tells]) tell();
+      for (const tell of tells) tell();
     },
     many: () => tells.size,
   };
