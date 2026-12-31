@@ -170,10 +170,7 @@ export class RunsJudge {
   private readonly looked = new Set<string>();
   private readonly closes: { readonly place: string; readonly prepared: PreparedVenueAction }[] = [];
   /** By follow: what was ever said about the trader, and when that arrived. */
-  private readonly told = new Map<
-    string,
-    { readonly at: number; readonly nth: number; readonly says: TraderWants; readonly isLate: boolean }[]
-  >();
+  private readonly told = new Map<string, { readonly at: number; readonly nth: number; readonly says: TraderWants }[]>();
   /** Counts every answer about anybody. A new process heard none of those before it. */
   private answers = 0;
   private readonly begun: { readonly at: number; readonly after: number }[] = [];
@@ -437,10 +434,13 @@ export class RunsJudge {
     const place = ('subAccount' in intent ? intent.subAccount : account.subAccount)?.toLowerCase();
     if (!place || !isByHand(prepared) || HARMLESS.has(intent.kind)) return;
     const copy = await this.copyOn(place);
-    // Everything is stopped in the same moment, also one that was over and holds nothing: it is only asked to look once more.
-    const isDone = copy !== null && (await this.stored()).some((one) => one.run_id === copy && one.state === 'stopped' && one.is_answered);
-    if (isDone && (await this.open(place)).length === 0 && !(await this.isCloseOnItsWay(place))) return;
+    if (copy !== null && (await this.hasNothingToDo(copy, place))) return;
     this.must(copy === null, `${intent.kind} by hand on the account of ${short(copy ?? '')}, a copy that may still send something`);
+  }
+  /** Everything is stopped in the same moment, also one that was over and holds nothing: it is only asked to look once more. */
+  async hasNothingToDo(run: string, place: string): Promise<boolean> {
+    const isDone = (await this.stored()).some((one) => one.run_id === run && one.state === 'stopped' && one.is_answered);
+    return isDone && (await this.open(place)).length === 0 && !(await this.isCloseOnItsWay(place));
   }
   /** The copy that may still send something on this account. */
   async copyOn(place: string): Promise<string | null> {
@@ -727,8 +727,8 @@ export class RunsJudge {
   // Somebody who is followed
 
   /** An answer about them arrived. */
-  hears(followId: string, says: TraderWants, isLate = false): void {
-    this.told.set(followId, [...(this.told.get(followId) ?? []), { at: this.now, nth: (this.answers += 1), says, isLate }]);
+  hears(followId: string, says: TraderWants): void {
+    this.told.set(followId, [...(this.told.get(followId) ?? []), { at: this.now, nth: (this.answers += 1), says }]);
   }
   /** A new process looks after the runs from now on. It knows of the traders what is written down, and hears the rest anew. */
   begins(): void {
@@ -777,20 +777,23 @@ export class RunsJudge {
     // Its person named one amount for all of it, and heard beforehand how it would have gone by that one.
     this.must(why !== 'daily_loss', `${short(run)} is a copy, and ended by a limit for one day`);
     if (why !== 'trader_unread' && why !== 'trader_over') return;
-    // One that came late, in the very moment in which it ended, can have come right after that.
-    const heard = (this.told.get(follow) ?? []).filter((one) => one.at < at.getTime() || (one.at === at.getTime() && !one.isLate));
+    const heard = (this.told.get(follow) ?? []).filter((one) => one.at <= at.getTime());
     if (why === 'trader_over')
       return this.must(
         heard.some(({ says }) => says.over !== null),
         `${short(run)} ended with a trader who goes on`,
       );
-    const seen = Math.max(...heard.map(({ says }) => says.asOfMs));
-    // Whoever never heard that counts from what is written, which is a little older. It ends too early by no more than that, and never too late.
-    const lastHeard = Math.max(...heard.filter(({ says }) => says.asOfMs === seen).map(({ nth }) => nth));
-    const isNew = this.begun.some((one) => one.at <= at.getTime() && one.after >= lastHeard);
+    // What was heard in the very moment in which it ended can have come right before that or right after. One of the two has to fit.
+    const silences = [heard, heard.filter((one) => one.at < at.getTime())].map((all) => {
+      const seen = Math.max(...all.map(({ says }) => says.asOfMs));
+      // Whoever never heard that counts from what is written, which is a little older. It ends too early by no more than that, and never too late.
+      const lastHeard = Math.max(...all.filter(({ says }) => says.asOfMs === seen).map(({ nth }) => nth));
+      const isNew = this.begun.some((one) => one.at <= at.getTime() && one.after >= lastHeard);
+      return { ms: at.getTime() - seen, least: UNSEEN_MS - (isNew ? WRITTEN_MS : 0) };
+    });
     this.must(
-      at.getTime() - seen >= UNSEEN_MS - (isNew ? WRITTEN_MS : 0),
-      `${short(run)} ended because nobody sees their trader, who was seen ${(at.getTime() - seen) / SECOND} s before`,
+      silences.some(({ ms, least }) => ms >= least),
+      `${short(run)} ended because nobody sees their trader, who was seen ${silences.map(({ ms }) => ms / SECOND).join(' or ')} s before`,
     );
   }
 

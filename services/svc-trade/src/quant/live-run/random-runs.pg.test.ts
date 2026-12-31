@@ -468,10 +468,9 @@ class Story {
           `money for ${short(forRun)} arrived on an account that ${holders.map(short).join()} has`,
         );
       else if (key.startsWith('own:move:back:')) {
-        // One that is over and is stopped once more in this moment has nothing to close, as long as nothing is open there.
-        const isEmpty = (await this.judge.open(place)).length === 0;
-        const isOver = (id: string) => this.runs.some(({ asked, over }) => asked.runId === id && over !== null);
-        const others = holders.filter((one) => !(isEmpty && isOver(one)));
+        // One that is stopped, or stopped once more, in this moment has nothing to close, as long as nothing is open there.
+        const isIdle = await Promise.all(holders.map((one) => this.judge.hasNothingToDo(one, place)));
+        const others = holders.filter((_, nth) => !isIdle[nth]);
         this.must(others.length === 0, `money left an account that ${others.map(short).join()} has`);
       } else this.byHand.add(place);
     }
@@ -571,9 +570,8 @@ class Story {
     const { followId } = question;
     if (this.r.is(this.trouble / 4)) throw new Unreadable('TEST: no answer about the trader');
     const says = this.carried(await this.traders.get(followId)!.trader.asks(question), question);
-    const isLate = this.r.is(this.trouble / 10);
-    if (isLate) await new Promise<void>((arrives) => this.answersLate.push(arrives));
-    this.judge.hears(followId, says, isLate);
+    if (this.r.is(this.trouble / 10)) await new Promise<void>((arrives) => this.answersLate.push(arrives));
+    this.judge.hears(followId, says);
     return says;
   }
   /** As svc-follow does it: where the copy's money no longer carries all that is open, it holds less, until the next trade of theirs. */
