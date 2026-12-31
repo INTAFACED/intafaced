@@ -1,1 +1,0 @@
-const msg=await t.askAssistant({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"watch","arguments":{}}});print('ANSWER '+JSON.stringify(msg.result));await t.snap('11-watch');
