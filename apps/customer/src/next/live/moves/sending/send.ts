@@ -1667,7 +1667,8 @@ export function createSending(deps: SendingDeps) {
     }
     const [hash, over] = fate.is === 'sent' ? [low(fate.hash), null] : [null, fate.is === 'never' ? NEVER_LEFT : REPLACED];
     // the same payment, pressed once more since: both have one number, so it went out once
-    if (hash !== null && kept.list().some((each) => each.id !== one.id && each.tx === hash)) end(kept, one.id, WENT_ONCE, {}, 'asking');
+    if (hash !== null && kept.list().some((each) => each.id !== one.id && each.tx === hash))
+      end(kept, one.id, WENT_ONCE, { tx: hash }, 'asking');
     else if (over === null) kept.change(one.id, { is: 'left', tx: hash, why: null }, 'asking');
     else end(kept, one.id, over, {}, 'asking');
     moved();

@@ -384,10 +384,13 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       takesThePlace(run, 'was begun');
       const before = knows(run).filter((one) => one.nonce === nonce);
       const isOut = before.some((one) => one.call === callOf(press.asked));
-      for (const one of alive(run))
-        if (!isOut && one.nonce < nonce && !since.sure.has(one.hash))
-          wrong('behind an unknown one', `${name(run)} was begun behind one that nobody can say anything about`);
       const pending = number(quoted.get('pending'));
+      /** Our service doesn't have it, and the network has something else under its number: so nothing gets stuck behind it. */
+      const isPassed = (one: Handed): boolean =>
+        !run.told.at(-1)?.some(({ hash }) => hash === one.hash) && pending !== null && pending > BigInt(one.nonce);
+      for (const one of alive(run))
+        if (!isOut && one.nonce < nonce && !since.sure.has(one.hash) && !isPassed(one))
+          wrong('behind an unknown one', `${name(run)} was begun behind one that nobody can say anything about`);
       if (pending !== null && pending < BigInt(nonce) && before.length === 0)
         wrong('beside the row', `${name(run)} has number ${nonce}, and the network waits for ${pending}`);
       if (pending !== null && pending > BigInt(nonce) && before.length === 0)
