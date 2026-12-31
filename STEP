@@ -2,23 +2,29 @@ t = await home('phone'); const p = t.page;
 await p.getByRole('button',{name:'Activity',exact:true}).click();
 const box = p.getByLabel('Public address');
 await box.waitFor();
+await box.fill('0x12'); await p.getByRole('button',{name:'Show',exact:true}).click();
+await p.waitForTimeout(1500);
+const bad = await p.getByRole('alert').allInnerTexts();
+await t.snap('p03-bad');
 const r = await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json();
 const rows = r.leaderboardRows.map(x => ({ a: x.ethAddress, m: Object.fromEntries(x.windowPerformances) }));
 const info = async (b) => (await fetch('https://api.hyperliquid.xyz/info',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)})).json();
 let pick, seen;
-for (const c of rows.filter(x => +x.m.month.vlm > 2e6 && +x.m.month.vlm < 3e7).slice(20, 80)) {
+for (const c of rows.filter(x => +x.m.month.vlm > 5e6 && +x.m.month.vlm < 6e7).slice(0, 25)) {
   const f = await info({type:'userFills', user:c.a});
-  if (!Array.isArray(f) || f.length >= 1900) continue;
-  const longs = f.filter(x=>x.dir==='Close Long' && !x.coin.includes(':')).length, shorts = f.filter(x=>x.dir==='Close Short' && !x.coin.includes(':')).length;
-  if (longs > 15 && shorts > 15) { pick = c.a; seen = {fills:f.length,longs,shorts}; break; }
+  if (!Array.isArray(f)) continue;
+  const longs = f.filter(x=>x.dir==='Close Long').length, shorts = f.filter(x=>x.dir==='Close Short').length;
+  if (longs > 10 && shorts > 10) { pick = c.a; seen = {fills:f.length,longs,shorts}; break; }
 }
+if (!pick) return {bad, none:true};
 await p.context().grantPermissions(['clipboard-read','clipboard-write']);
 await p.evaluate(a => navigator.clipboard.writeText(a), pick);
-await box.focus();
+await box.fill(''); await box.focus();
 const t0 = Date.now();
 await p.keyboard.press('Control+V');
 await p.getByText(/^Public account/).waitFor({timeout:40000});
 const first = Date.now()-t0;
 await p.waitForTimeout(8000);
-await t.snap('p03-told');
-return { seen, first, text: (await p.locator('body').innerText()).replace(/0x[0-9a-f]{4}…[0-9a-f]{4}/gi,'0x…').slice(0,2500), buttons: (await kit.pressable(p)).slice(0,1800) };
+await t.snap('p04-told');
+const main = p.getByRole('region',{name:'Your real trades'}).or(p.locator('.real')).first();
+return { bad, seen, first, text: (await main.innerText()).replace(/0x[0-9a-f]{4}…[0-9a-f]{4}/gi,'0x…').slice(0,2200) };
