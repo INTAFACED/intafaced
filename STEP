@@ -1,9 +1,4 @@
-const vis = (l) => l.filter({ visible: true }).first();
-await vis(page.getByRole('textbox', { name: 'They get $' })).fill('25');
-await vis(page.getByRole('button', { name: 'By link' })).click(); await kit.wait(500);
-await vis(page.getByRole('textbox', { name: 'For' })).fill('Dinner on Friday'); await kit.wait(800);
-const b = () => page.evaluate(() => [...document.querySelectorAll('button')].filter((e) => e.offsetParent).slice(-9).map((e) => e.innerText.slice(0, 70)).join(' | '));
-print(await b()); await t.snap('link-a');
-const r = page.getByRole('button', { name: /review|make the link|pay/i }).filter({ visible: true });
-for (let i = 0; i < await r.count(); i++) { const n = await r.nth(i).innerText(); if (/^review|link/i.test(n) && !/by link/i.test(n)) { await r.nth(i).click(); print('pressed', n); break; } }
-await kit.wait(2500); print(await b()); await t.snap('link-b');
+const h = page.getByRole('button', { name: /hold to make the link/i }).filter({ visible: true }).first();
+const box = await h.boundingBox(); await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await page.mouse.down(); await kit.wait(2600); await page.mouse.up();
+await kit.wait(7000); await t.snap('link-made');
+print((await page.evaluate(() => document.body.innerText)).replace(/https?:\S+/g, '[link]').split('\n').filter((l) => /link|dinner|friday|wallet|25|sent|way|\$4/i.test(l)).join(' | ').slice(0, 1500));
