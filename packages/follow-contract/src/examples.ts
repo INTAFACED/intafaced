@@ -771,6 +771,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
     },
     askedAt: '2026-12-30T08:11:00.000Z',
     readAt: '2026-12-30T08:11:00.000Z',
+    notToFollow: null,
   },
   scalper: {
     id: '00000000-0000-4000-8000-000000000002',
@@ -1534,6 +1535,7 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
     },
     askedAt: '2026-12-30T08:11:00.000Z',
     readAt: '2026-12-30T08:11:00.000Z',
+    notToFollow: null,
   },
   machine: {
     id: '00000000-0000-4000-8000-000000000003',
@@ -1619,5 +1621,6 @@ export const EXAMPLES: Readonly<Record<'holder' | 'scalper' | 'machine', Look>> 
     },
     askedAt: '2026-12-30T08:11:00.000Z',
     readAt: '2026-12-30T08:11:00.000Z',
+    notToFollow: 'They trade so often that a copy would always come too late. That can’t be followed.',
   },
 };
