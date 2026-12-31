@@ -23,7 +23,7 @@ import { dollars } from '../../../base/dollars';
 import { veil } from '../../../base/veil';
 import { still } from '../../../base/known';
 import { usePart } from '../../../base/use-live';
-import type { Dec, Live, Market, MarketId, Position, Time, Trade } from '../../../plug';
+import type { Dec, Live, Market, MarketId, Position, Trade } from '../../../plug';
 import type { Alert, Alerts } from '../../../plug/markets';
 import {
   cash,
