@@ -447,8 +447,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
     if (!one?.placed || (!one.done && one.nonce === null && one.hash === null)) return false;
     const node = deps.node(g.wallet, d.chainId);
     if (!node) return true;
-    const waits = await stillWaits(node, g.wallet, one.nonce);
-    return waits !== false || (await isPlaced(node, one.placed)) !== false;
+    return (await isOut(node, g.wallet, one)) !== false || (await isPlaced(node, one.placed)) !== false;
   }
   /** What a press in this page is carrying through right now. */
   let busy: ReadonlySet<string> = new Set();
@@ -1276,11 +1275,16 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
   /** Whether what this one does is done already. Not known is no. */
   const isThere = async (node: Node, { step, placed }: GoingStep): Promise<boolean> =>
     placed ? (await isPlaced(node, placed)) === true : (await stillRight(node, step)) === false;
-  /** Whether a transaction with this number is on its way and in no block yet. Null: the network didn't say. */
-  async function stillWaits(node: Node, wallet: string, nonce: number | null): Promise<boolean | null> {
-    if (nonce === null) return false;
+  /** Whether what went out under this number before is in a block by now, or can still get into one. Null: the network didn't say. */
+  async function isOut(node: Node, wallet: string, one: GoingStep): Promise<boolean | null> {
+    if (one.nonce === null) return false;
     const [sent, used] = await Promise.all([count(node, wallet, 'pending'), count(node, wallet, 'latest')]);
-    return sent === null || used === null ? null : used <= nonce && sent > nonce;
+    if (sent === null || used === null) return null;
+    if (used <= one.nonce) return sent > one.nonce;
+    // The number is used up, by this one or by another one of theirs, and their wallet may have sent this one anew itself. What it does tells.
+    if (one.placed) return isPlaced(node, one.placed);
+    const right = await stillRight(node, one.step);
+    return right === null ? null : !right;
   }
   /** Sends one transaction and waits until it is in a block. `was`: what is known of it from before; `tell`: keeps what is learned, before it goes on. */
   async function sendStep(
@@ -1325,14 +1329,14 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       if (before) return { is: 'no', why: before };
       const right = await stillRight(node, step);
       if (right === null) return { is: 'no', why: unread };
-      const kept = nonce;
+      const was = { ...one, nonce };
       nonce ??= await count(node, wallet, 'pending');
       if (nonce === null) return { is: 'no', why: unread };
       // Asked last, whatever this browser had kept of it: from here on only the wallet can still say no.
       const why = gone() ?? (await asks()),
         over = gone() ?? why;
       // It goes out no more. What went out of it before may still arrive, and then it isn't said to be gone.
-      if ((over === PUT_AWAY || (!over && !right)) && (await stillWaits(node, wallet, kept)) !== false) return { is: 'lost' };
+      if ((over === PUT_AWAY || (!over && !right)) && (await isOut(node, wallet, was)) !== false) return { is: 'lost' };
       if (over) return { is: 'no', why: over };
       if (!right) {
         tell({ ...one, nonce: null });
@@ -1347,6 +1351,8 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         .catch((): Paid => ({ is: 'lost' }));
       if (paid.is === 'lost') return { is: 'lost' };
       if (paid.is === 'no') {
+        // The wallet says so of this try alone, and not of the one that went out under the same number before it.
+        if ((await isOut(node, wallet, was)) !== false) return { is: 'lost' };
         tell({ ...one, nonce: one.nonce, hash: null });
         return { is: 'no', why: no(paid.refused, paid.words.replace(/Nothing left\./, 'Nothing was sent.')) };
       }

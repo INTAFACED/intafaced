@@ -86,6 +86,8 @@ interface Step {
   at: number;
   /** It changed which markets the small charts show, so the way back brings those too. */
   charts?: ChartsWere;
+  /** The particular chart window opened by this step. Its choices can change without a layout step. */
+  chartWindow?: { id: Id; home: Out; desk: Desk };
   /** Research is a look at a copy. Undo restores even the markets that had the same panel ids. */
   research?: boolean;
 }
@@ -532,6 +534,16 @@ export class Store {
         ]);
       desks = save(desks, width, { ...made, boxes: Object.fromEntries(boxes) });
     }
+    const out = step.chartWindow;
+    if (tabs && out && this.homes.get(out.id) === out.home && out.home.whose === this.others) {
+      const { id, home } = out,
+        away = this.now.away[id];
+      if (this.lent && away?.link === 0 && away.market && away.market !== home.box.market) this.picks(home.setUp).set(id, away.market);
+      desks = tabs.returnChart(this, desks, id, home, out.desk);
+      // Undo closes the window. Redo of a later layout edit must not bring back its empty slot.
+      to.pop();
+      for (const later of to) later.desks = tabs.returnChart(this, later.desks, id, home);
+    }
     if (were?.lent && were.lent.all === this.lent) this.lent.set(step.desks.on, new Map(were.lent.picks));
     // The charts nobody chose a market for show again what they showed then.
     if (were && mine) this.now = { ...this.now, desk: were.desk };
@@ -866,10 +878,13 @@ export class Store {
     if (!b || !tree) return false;
     const after = { tree, boxes: Object.fromEntries(Object.entries(d.boxes).filter(([k]) => k !== id)) },
       stood = tabs ? tabs.housed(this, setUp.id, width, d).tree : d.tree;
-    this.homes.set(id, { setUp: setUp.id, width, box: asKept(d).boxes[id]!, stood, bare: tree, whose: this.others });
+    const desk = asKept(d),
+      home = { setUp: setUp.id, width, box: desk.boxes[id]!, stood, bare: tree, whose: this.others };
+    this.homes.set(id, home);
     // In one go, so that the box is never nowhere: what stands in it goes on living.
     this.now = { ...this.now, away: { ...this.now.away, [id]: b } };
     this.commit(save(this.now.desks, width, after), 'Own window');
+    if (b.kind === 'chart') this.past.at(-1)!.chartWindow = { id, home, desk };
     return true;
   }
   /** It left the desk that stands here now. */

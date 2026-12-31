@@ -140,6 +140,8 @@ interface Wish {
   readonly stopPercent: Amount;
   /** How much the run may hold in this market, against the smaller of the money that was named and what its account is worth. Null: as much as it may hold in all. */
   readonly inMarket: { readonly part: Amount; readonly of: Amount } | null;
+  /** What an idea said, so that the price it was judged by is noted with it. Null: it comes from no signal. */
+  readonly signal: { readonly terms: IdeaTerms; readonly signal: RunSignal } | null;
   /** Why it is too late for it by now. Null: it isn't. */
   readonly late: () => string | null;
 }
@@ -694,6 +696,7 @@ export class SignalRuns {
       of: { dollars: terms.orderValue },
       stopPercent: terms.stopPercent,
       inMarket: null,
+      signal: { terms, signal },
       late: () => (this.isLate(terms, signal) ? 'too long after the signal' : null),
     };
     const became = await this.opens(r, { terms, wish }, { venue, hands });
@@ -732,7 +735,19 @@ export class SignalRuns {
               const { stopPercent, perMarket, money } = terms;
               return this.opens(
                 r,
-                { terms, wish: { actionKey, symbol, side, of: { size }, stopPercent, inMarket: { part: perMarket, of: money }, late } },
+                {
+                  terms,
+                  wish: {
+                    actionKey,
+                    symbol,
+                    side,
+                    of: { size },
+                    stopPercent,
+                    inMarket: { part: perMarket, of: money },
+                    signal: null,
+                    late,
+                  },
+                },
                 { venue, hands },
               );
             }
@@ -883,12 +898,12 @@ export class SignalRuns {
 
   private async plan(
     venue: UserVenue,
-    { symbol, side, of, stopPercent }: Wish,
+    { symbol, side, of, stopPercent, inMarket, signal }: Wish,
     { account, open }: { readonly account: UserVenueAccount; readonly open: readonly OpenPosition[] },
   ) {
     const there = open.find((one) => one.symbol === symbol);
     const market = await this.marketOf(venue, symbol, account);
-    const mid = await this.midOf(venue, symbol);
+    const mid = await this.midOf(venue, symbol, signal);
     if (mid === null) return { why: 'there is no fresh price right now' };
     if (market.maxLeverageBps === null) return { why: 'the exchange does not say how much leverage this market takes' };
     const bound = this.deps.worstPriceBps;
@@ -904,6 +919,11 @@ export class SignalRuns {
       return { why: `${'size' in of ? 'your part of it' : formatAmount(of.dollars)} is less than the smallest order of this market` };
     const exitSide = side === 'buy' ? ('sell' as const) : ('buy' as const);
     const stop = at(mul(stopPercent, HUNDRED), exitSide);
+    const exitPrice = stopWorstPrice(exitSide, { from: stop, tick: market.tickSize, closeSlippageBps: this.deps.closeSlippageBps });
+    // The exchange judges the size of a stop once it goes off, and takes less than its smallest order only for all of a position. Whoever opens
+    // in parts gets a stop for each.
+    if (inMarket !== null && market.minOrderNotional !== null && compare(mul(size, exitPrice, 'floor'), market.minOrderNotional) < 0)
+      return { why: 'your part of it would be less than the smallest order of this market once its stop is met' };
     const [entry, exit, setting] = await Promise.all([
       this.feeBps(venue, account)(symbol, side),
       this.feeBps(venue, account)(symbol, exitSide),
@@ -925,7 +945,7 @@ export class SignalRuns {
       price,
       stop,
       exitSide,
-      exitPrice: stopWorstPrice(exitSide, { from: stop, tick: market.tickSize, closeSlippageBps: this.deps.closeSlippageBps }),
+      exitPrice,
       marketLeverage: leverageOf(market.maxLeverageBps),
     };
   }
@@ -1178,10 +1198,29 @@ export class SignalRuns {
     return market;
   }
 
-  private async midOf(venue: UserVenue, symbol: string): Promise<Amount | null> {
+  private async midOf(venue: UserVenue, symbol: string, at: Wish['signal'] = null): Promise<Amount | null> {
     const book = await venue.book(symbol, 1);
-    if (this.deps.now().getTime() - (book.reportedAt ?? book.asOf).getTime() > PRICE_LASTS_MS) return null;
+    const now = this.deps.now(),
+      source = book.reportedAt ?? book.asOf;
+    const stale = now.getTime() - source.getTime() > PRICE_LASTS_MS;
     const { bids, asks } = book.value;
+    if (at) {
+      // A missing observation never decides the trade. No second price read can replace this one.
+      const note = async () => {
+        const level = (one: (typeof bids)[number] | undefined) =>
+          one ? { price: formatAmount(one.price), size: formatAmount(one.amount) } : null;
+        await this.store.observe(at.terms, at.signal.candle, {
+          observedAt: now.toISOString(),
+          sourceAt: source.toISOString(),
+          receivedAt: at.signal.receivedAt.toISOString(),
+          stale,
+          bid: level(bids[0]),
+          ask: level(asks[0]),
+        });
+      };
+      void note().catch(() => undefined);
+    }
+    if (stale) return null;
     return bids[0] && asks[0] ? div(add(bids[0].price, asks[0].price), TWO, 'half-up') : null;
   }
 

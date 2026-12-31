@@ -120,7 +120,7 @@ export function buildApp({
     const own = await store.read(me, id);
     const look = own ?? (await store.read(FOR_ALL, id));
     if (look === null) throw notFound();
-    return own ? told(look) : { ...told(look), isDrawn: true };
+    return own ? told(look) : { ...(await told(look)), isDrawn: true };
   });
   serve(DRAWN_LIST, async ({ req }) => {
     who(req);

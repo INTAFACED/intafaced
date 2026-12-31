@@ -55,7 +55,21 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         ended: atOf(r.stoppedAt),
         why: r.ended?.words ?? null,
         ownLimit: r.ended?.why === 'person_daily_loss',
-        signals: r.signals.map((one) => ({ at: at(one.candle), wants: one.target, became: one.outcome })),
+        signals: r.signals.map((one) => ({
+          at: at(one.candle),
+          wants: one.target,
+          became: one.outcome,
+          ...(one.quote && {
+            quote: {
+              source: at(one.quote.sourceAt),
+              seen: at(one.quote.observedAt),
+              signal: at(one.quote.receivedAt),
+              stale: one.quote.stale,
+              bid: one.quote.bid,
+              ask: one.quote.ask,
+            },
+          }),
+        })),
         log: r.log.map((one) => ({ at: at(one.at), words: one.words })),
       };
 

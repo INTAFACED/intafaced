@@ -149,6 +149,7 @@ const BASE_PORTS = {
   // LOCAL TEST statements of each rail stand-in's own records, read by svc-ledger's per-rail outside controls
   // (local-test-rail-statements.mjs).
   'rail-statements': 14525,
+  'test-card-issuer': 14526,
   'test-venue': 14560,
   'test-venue-b': 14562,
   'test-wallet-provider': 14561,

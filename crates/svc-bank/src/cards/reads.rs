@@ -782,6 +782,8 @@ pub fn partner_held(
         ("heldBy", Json::str(held_by)),
         ("figures", figures),
         ("authorizations", Json::Array(authorizations)),
+        ("notices", super::network::timeline(d, &card, page)?),
+        ("capacity", super::controls::capacity(d, &card)?),
     ]))
 }
 
