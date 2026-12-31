@@ -167,6 +167,7 @@ describe('a storm', () => {
           if (since.has(one)) return;
           w.frozen.add(one.id);
           // What was asked for a moment before is on its way.
+          // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the service is a program of its own here, and nothing says when a payment it asked about just before the freeze has left it
           await sleep(3_000);
           since.set(one, await w.chain.read.getBlockNumber({ cacheTime: 0 }));
         },
