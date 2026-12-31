@@ -10,6 +10,7 @@ import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plu
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
 import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
+import { known } from '../../columns/trail.ts';
 import { AsksToRun, type HoldTo } from './ask.tsx';
 import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
@@ -204,10 +205,32 @@ it('keeps the funded trading account visible after the job leaves the inbox', as
   runs.now([ran({ id, state: 'waiting', worth: '200', began: null })]);
   const fresh = open();
   await fresh.draw();
-  expect(fresh.says()).toContain('$200 in its account');
+  expect(fresh.says()).toContain('$200.00 in its account');
   await fresh.press('Take it back');
   expect(stop).toHaveBeenCalledWith(id, true);
   expect(bringBack).toHaveBeenCalledWith(id);
+});
+
+// Catches: "$499.628866 in its account" directly above "Bring its $499.62 back" (#21626).
+it('says what lies in an account in cents, as its button does, and names none that holds less than a cent', async () => {
+  const { list, runs, open } = trading(),
+    id = (n: number) => `1234567${n}-1234-8123-9234-123456789abc`;
+  list.now({ enabled: true, canStart: true, jobs: [] });
+  runs.now([
+    ran({ id: id(1), worth: '500.162708' }),
+    ran({ id: id(2), state: 'over', ended: NOW, worth: '499.628866' }),
+    // What stays behind once the whole cents came back.
+    ran({ id: id(3), name: 'Emptied', state: 'over', ended: NOW, worth: '0.008866' }),
+  ]);
+  const page = open();
+  await page.draw();
+  expect(page.says()).toContain('It trades by itself. $500.16 in its account.');
+  expect(page.says()).toContain('It stopped. $499.62 in its account.');
+  expect(page.names()).toContain('Bring its $499.62 back');
+  expect(page.says()).not.toContain('Emptied');
+  await act(async () => runs.now([ran({ id: id(1), state: 'waiting', worth: '199.999999', began: null })]));
+  expect(page.says()).toContain('$199.99 in its account');
+  expect(page.names()).toContain('Take it back');
 });
 
 it('shows both figures anew, and lets a loss trade only after a second press', async () => {
@@ -483,7 +506,7 @@ it('says under Before that a start which never traded is over, also when only it
   await laptop.draw();
   expect(laptop.host.querySelector('output')?.textContent).toBe('none');
   expect(laptop.says()).toContain('Average cross');
-  expect(laptop.says()).toContain('Over. It never traded, and $100 is still in its account');
+  expect(laptop.says()).toContain('Over. It never traded, and $100.00 is still in its account');
   await act(async () => runs.now([{ ...never, worth: '0' }]));
   expect(laptop.says()).toContain('Over. It never traded and holds no money');
   expect(laptop.says()).not.toContain('can’t be read');
@@ -502,7 +525,8 @@ const prices = partial<ReturnType<Plug['candles']>>({
   }),
   nothing = partial<ReturnType<Plug['candles']>>({ ...still({ is: 'unknown' as const, why: 'no such market' }), older: async () => false }),
   // As the exchange: it knows its own names only, and a coin alone isn't one (#21634 asked for "SOL", and no line was ever drawn).
-  candles = vi.fn<Plug['candles']>((market) => (market.endsWith('-PERP') ? prices : nothing));
+  forMarket: Plug['candles'] = (market) => (market.endsWith('-PERP') ? prices : nothing),
+  candles = vi.fn<Plug['candles']>(forMarket);
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
@@ -567,6 +591,23 @@ it.each([false, true])('shows somebody new one thing to ask for, on the real pri
     expect(rule).toContain(shows);
   }
   expect(one.host.querySelector('.ai-example')?.textContent).not.toMatch(/made|lost|\+|%\s*a trade/);
+});
+// Catches: no price line where the older prices came before the first fresh answer and were dropped, as on a second visit.
+it('asks for the older prices again until the line reaches back to the first day', async () => {
+  const all = known(prices.read()) ?? [],
+    now = said(all.slice(-240)),
+    older = vi.fn(async () => {
+      if (older.mock.calls.length > 1) now.now(all);
+      return true;
+    });
+  const kept = partial<ReturnType<Plug['candles']>>({ ...now, older });
+  candles.mockImplementation(() => kept);
+  const one = connecting().room(false);
+  await one.draw();
+  await act(async () => undefined);
+  expect(older).toHaveBeenCalledTimes(2);
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
+  candles.mockImplementation(forMarket);
 });
 it('saves a file, gives the line that starts it, and connects only what shows the six words', async () => {
   const { save, decide, done, waits, open } = connecting(),
