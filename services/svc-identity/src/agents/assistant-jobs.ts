@@ -54,7 +54,8 @@ async function owner(tx: TransactionSql, userId: string) {
 }
 async function clock(tx: TransactionSql) {
   const [row] = await tx<{ at: Date }[]>`SELECT clock_timestamp() AS at`;
-  return row!.at.getTime();
+  if (!row) throw new Error('The database clock did not answer');
+  return row.at.getTime();
 }
 
 /** Immutable proposal slots. Only the app may do work with one. There is no general trade or pay call. */
@@ -106,7 +107,7 @@ export class AssistantJobs {
       }
       const [cap] =
         await tx`SELECT count(*) AS n FROM assistant_jobs WHERE user_id=${userId} AND created_at>clock_timestamp()-interval '24 hours'`;
-      if (BigInt(cap!.n) >= 20n) return { ok: false, reason: 'limit' };
+      if (!cap || BigInt(cap.n) >= 20n) return { ok: false, reason: 'limit' };
       const [job] = await tx<Row[]>`INSERT INTO assistant_jobs(user_id,pairing,control_version,ends_at)
         VALUES(${userId},${input.pairing},${version},${new Date(until)}) ON CONFLICT (pairing) DO NOTHING RETURNING *`;
       return job ? { ok: true, job: view(job, version, now) } : unavailable;
@@ -127,7 +128,7 @@ export class AssistantJobs {
       const result = propose(job, call, now);
       if (job.state !== 'open') return unavailable;
       const proposals = result.ok && result.job ? result.job.proposals : job.proposals;
-      await tx`UPDATE assistant_jobs SET last_stamp=${input.at},proposals=${JSON.stringify(proposals)}::jsonb WHERE id=${row.id}`;
+      await tx`UPDATE assistant_jobs SET last_stamp=${input.at},proposals=${tx.json(proposals)} WHERE id=${row.id}`;
       return result;
     });
   }

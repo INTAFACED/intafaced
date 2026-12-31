@@ -7,7 +7,8 @@ import { AssistantJobs, readProposal } from './assistant-jobs.js';
 
 function connector() {
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
-  const pairing = publicKey.export({ format: 'jwk' }).x!;
+  const pairing = publicKey.export({ format: 'jwk' }).x;
+  if (!pairing) throw new Error('Expected public key');
   let last = Date.now();
   return {
     pairing,
@@ -68,17 +69,18 @@ if (await postgresAvailable(url)) {
   const [a, b] = await db.sql<
     { id: string }[]
   >`INSERT INTO users(handle,email,password_hash) VALUES('first_ai','one@example.test','none'),('other_ai','two@example.test','none') RETURNING id`;
+  if (!a || !b) throw new Error('Expected two owners');
   const pair = (pairing: string) => ({ action: 'pair' as const, pairing, until: new Date(Date.now() + 3600000).toISOString() });
   it('serializes conflicting drafts, scopes to one owner and fences replays, revocation and control changes', async () => {
     const { pairing, proof } = connector();
     const request = pair(pairing);
     expect((await jobs.ask(proof(test))).ok).toBe(false);
-    const grant = await jobs.decide(a!.id, request);
+    const grant = await jobs.decide(a.id, request);
     if (!grant.ok || !grant.job) throw new Error('expected a job');
-    expect(await jobs.decide(a!.id, request)).toEqual(grant);
-    expect((await jobs.decide(b!.id, request)).ok).toBe(false);
-    expect((await jobs.list(b!.id)).jobs).toEqual([]);
-    await jobs.decide(b!.id, { action: 'end', id: grant.job.id });
+    expect(await jobs.decide(a.id, request)).toEqual(grant);
+    expect((await jobs.decide(b.id, request)).ok).toBe(false);
+    expect((await jobs.list(b.id)).jobs).toEqual([]);
+    await jobs.decide(b.id, { action: 'end', id: grant.job.id });
     const first = proof(test);
     expect((await jobs.ask(first)).ok).toBe(true);
     expect((await jobs.ask(first)).ok).toBe(false);
@@ -87,14 +89,14 @@ if (await postgresAvailable(url)) {
     const pay = { tool: 'prepare_payment', handle: 'person', amount: '1.000001', asset: 'USDC' };
     const both = await Promise.all([jobs.ask(proof(pay)), jobs.ask(proof({ ...pay, amount: '2' }))]);
     expect(both.filter((r) => r.ok)).toHaveLength(1);
-    expect((await jobs.list(a!.id)).jobs[0]?.proposals).toHaveLength(2);
-    await jobs.decide(a!.id, { action: 'stop' });
+    expect((await jobs.list(a.id)).jobs[0]?.proposals).toHaveLength(2);
+    await jobs.decide(a.id, { action: 'stop' });
     expect((await jobs.ask(proof({ tool: 'status' }))).ok).toBe(false);
-    expect((await jobs.list(a!.id)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
-    expect((await jobs.decide(a!.id, request)).ok).toBe(false);
+    expect((await jobs.list(a.id)).jobs[0]).toMatchObject({ state: 'ended', proposals: [] });
+    expect((await jobs.decide(a.id, request)).ok).toBe(false);
     const next = connector();
-    await jobs.decide(a!.id, pair(next.pairing));
-    await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a!.id}`;
+    await jobs.decide(a.id, pair(next.pairing));
+    await db.sql`UPDATE users SET identity_control_version=identity_control_version+1 WHERE id=${a.id}`;
     expect((await jobs.ask(next.proof(test))).ok).toBe(false);
   });
 } else
