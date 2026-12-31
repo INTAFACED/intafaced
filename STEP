@@ -1,5 +1,5 @@
 const q = P.page;
-await q.getByRole('button',{name:/^Who may act for you/}).click(); await q.waitForTimeout(3000);
-await P.snap('who');
-print(await q.locator('.sh').last().innerText().then(x=>x.slice(0,900)));
-print(await kit.pressable(q).then(x=>x.slice(-700)));
+await q.locator('.sh').last().getByRole('button',{name:/^Your auto-sell and targets/}).click(); await q.waitForTimeout(3000);
+await P.snap('who-end');
+print(await q.locator('.sh').last().innerText().then(x=>x.slice(0,700)));
+print(await kit.pressable(q).then(x=>x.slice(-500)));
