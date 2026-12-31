@@ -136,12 +136,12 @@ export function protectedAccountUse({
 
   /**
    * With enough for the next few times nobody is asked anything. The page asks the everyday wallet for the rest, and that one gives nothing away during
-   * a freeze, nor while its person stopped payments. What protects them never waits for that. Whatever fails here changes nothing about the answer: the key can still have enough for this one.
+   * a freeze, nor while its person stopped payments. What protects them, and the way back, never waits for that. Whatever fails here changes nothing about the answer: the key can still have enough for this one.
    */
   async function withFee<T extends ProtectedAccountCheck>(at: Keeper & On, call: Call, now: T): Promise<T> {
     if (!feeWhenStopped || now.is !== 'good' || BigInt(now.has) >= BigInt(now.costs) * 7n) return now;
     try {
-      if (!(await whileFrozen.protects(at, call.data))) return now;
+      if (!(await whileFrozen.getsThrough(at, call.data))) return now;
       if (!(await whileFrozen.isHeld(call.by)) && !(await paysNobody(call.by))) return now;
       const has = await feeWhenStopped(call.by, { chainId: at.chainId, key: call.from, costs: BigInt(now.costs) });
       return has === null ? now : { ...now, has: String(has) };
