@@ -10,12 +10,6 @@
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="description" content="Your money, trading and payments in one place." />
     <title>INTAFACED</title>
-    <script fetchpriority="high" src="/assets/boot-c86c889b58.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/door-D1JKXdOj.js">
-    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-DRW34idl.js">
-    <link rel="modulepreload" crossorigin href="/assets/vendor-BQ_BeoHu.js">
-    <link rel="modulepreload" crossorigin href="/assets/start-C-_1uCyC.js">
-    <link rel="preload" as="style" crossorigin href="/assets/start-CXQo6PLm.css">
     <!-- The brand's files: packages/ui/brand, copied here by packages/ui/scripts/brand-sync.mjs. -->
     <link rel="icon" href="/brand/favicon.svg" type="image/svg+xml" />
     <link rel="icon" href="/brand/favicon-32.png" sizes="32x32" type="image/png" />
@@ -30,16 +24,47 @@
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:image" content="/brand/og-image.png" />
-    <style>html,body{background:#080909}#root+.opening{color:#bbc4c3;align-items:center;gap:27px;font:500 12px/16px system-ui,sans-serif;display:flex;position:fixed;top:18px;left:29px}#root:not(:empty)+.opening{display:none}.comes-new .opening{opacity:0;animation:.3s 2.5s forwards opening-late}@keyframes opening-late{to{opacity:1}}</style>
-    <script type="module" crossorigin src="/assets/index-DdUdnQm2.js"></script>
-    <link rel="modulepreload" crossorigin href="/assets/first-8D-w5GOn.js">
+    <style>
+      html,
+      body {
+        background: #080909;
+      }
+      /* The mark stays in the same place when the Home bar takes over. */
+      #root + .opening {
+        position: fixed;
+        top: 18px;
+        left: 29px;
+        display: flex;
+        align-items: center;
+        gap: 27px;
+        color: #bbc4c3;
+        font:
+          500 12px/16px system-ui,
+          sans-serif;
+      }
+      /* The first render can still be empty while a screen's files arrive. */
+      #root:not(:empty) + .opening {
+        display: none;
+      }
+      /* Somebody new meets the welcome first (`app/boot.ts`). Only where that takes long does this line say what they wait for. */
+      .comes-new .opening {
+        opacity: 0;
+        animation: opening-late 0.3s 2.5s forwards;
+      }
+      @keyframes opening-late {
+        to {
+          opacity: 1;
+        }
+      }
+    </style>
   </head>
-  <body><div id="local-test-stack-banner" hidden aria-hidden="true" data-money-mode="test"></div>
+  <body>
     <div id="root"></div>
     <div class="opening" role="status">
       <img src="/brand/mark-small.svg" width="28" height="28" alt="" />
       Opening INTAFACED…
     </div>
     <script src="/assets/no-eval-v1.js"></script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
