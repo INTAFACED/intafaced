@@ -1,0 +1,17 @@
+await page.context().grantPermissions(['notifications']);
+await page.addInitScript(() => {
+  const sub = { endpoint: 'https://fcm.googleapis.com/fcm/send/test-phone-of-a-walk', options: {}, expirationTime: null,
+    toJSON() { return { endpoint: this.endpoint, keys: { p256dh: 'BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM', auth: 'tBHItJI5svbpez7KI4CCXg' } }; },
+    getKey(n) { return new Uint8Array(n === 'auth' ? 16 : 65).buffer; }, async unsubscribe() { sessionStorage.removeItem('walk-push'); return true; } };
+  if (typeof PushManager === 'undefined') return;
+  PushManager.prototype.subscribe = async function (o) { sub.options = o ?? {}; sessionStorage.setItem('walk-push', '1'); return sub; };
+  PushManager.prototype.getSubscription = async function () { return sessionStorage.getItem('walk-push') ? sub : null; };
+});
+await page.reload();
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Your account' }).first().click();
+await page.waitForTimeout(2500);
+const row = page.getByRole('button', { name: /What we tell you/ }).first();
+await row.click();
+await page.waitForTimeout(2000);
+return { url: page.url(), text: (await page.evaluate(() => document.body.innerText)).slice(-2500), buttons: await page.evaluate(() => [...document.querySelectorAll('button,[role=switch],input')].map((b) => (b.getAttribute('aria-label') || b.innerText || b.placeholder || '').slice(0, 70)).filter(Boolean).slice(-40)) };
