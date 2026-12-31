@@ -1,58 +1,10 @@
-t.party='A';
-{
-const br=await t.v('laptop'),p=br.page,amount='2.19',note='cocoa',peer=t.other(),n='28';
-if(t.party!=='A'||t[n])throw Error('Check role or previous approval');
-const before=await t.pay(br,n+'-inbox');print('MONEY before request',before);
-const line=p.locator('.pay-line:visible').filter({hasText:note});
-if('laptop'==='phone'){
- await line.first().waitFor({timeout:12000});
- if(await line.count()!==1||before==='unknown')throw Error('No single request or missing balance');
- await line.click();await p.waitForTimeout(990);
-}
-await br.snap(n+'a-ask');
-const yes=p.getByRole('button',{name:'Pay $'+amount,exact:true}).last();await yes.click({timeout:11500});
-const pane=p.locator('.pay-sure:visible, .pay-mac.review:visible').last(),press=pane.getByRole('button',{name:'Hold to pay',exact:true});
-await press.waitFor({timeout:12000});await p.waitForTimeout(990);await br.snap(n+'b-review');
-const words=await pane.innerText();
-print('RESULT review',t.scrub(words).slice(0,300));
-if(!words.includes(peer)||!words.includes('$'+amount)||!await press.isEnabled())throw Error('Wrong person or amount');
-await press.scrollIntoViewIfNeeded();t[n]=Date.now();await press.click({delay:1240,timeout:8500});
-await p.waitForTimeout(900);await br.snap(n+'c-first');
-const ok=await p.locator('.pay-state:visible').filter({hasText:/Arrived|Paid/}).last().waitFor({timeout:49000}).then(()=>true,()=>false);print('TIME Arrived or Paid',ok,(Date.now()-t[n])/1000);
-await br.snap(n+'d-done');
-
-}
-{
-const br=await t.v('laptop'),p=br.page,n='29',note='cocoa',amount='2.19';
-const after=await t.pay(br,n+'-wallet');print('MONEY after',after);
-const line=p.locator('.pay-line:visible, .py-lately .py-row:visible').filter({hasText:'$'+amount});await line.first().waitFor({timeout:13500}).catch(()=>{});
-const count=await line.count();print('RESULT number of payments',count);
-if(count===1){
- print('RESULT visible',t.scrub(await line.innerText()),'width',await line.evaluate(el=>el.children[1]?.getBoundingClientRect().width));await line.click();await p.waitForTimeout(1300);const item=p.locator('.pay-item:visible, .pay-paid:visible').last();print('RESULT receipt',t.scrub(await item.innerText({timeout:7500})).slice(0,290));await br.snap(n+'a-receipt')}
-await br.go('/money/activity');await p.waitForTimeout(4800);const act=p.locator('.dayof .told:visible').filter({hasText:'$'+amount});
-print('RESULT Activity',await act.count(),await p.locator('.told:visible').filter({hasText:note}).count(),(await p.locator('body').innerText()).split('\n').filter(v=>v.includes(note)).slice(0,3).map(t.scrub));await br.snap(n+'b-activity');
-
-}
-t.party='B';
-{
-const br=await t.v('laptop'),p=br.page,n='30',note='cocoa',amount='2.19';
-const after=await t.pay(br,n+'-wallet');print('MONEY after',after);
-const line=p.locator('.pay-line:visible, .py-lately .py-row:visible').filter({hasText:'$'+amount});await line.first().waitFor({timeout:13500}).catch(()=>{});
-const count=await line.count();print('RESULT number of payments',count);
-if(count===1){
- print('RESULT visible',t.scrub(await line.innerText()),'width',await line.evaluate(el=>el.children[1]?.getBoundingClientRect().width));await line.click();await p.waitForTimeout(1300);const item=p.locator('.pay-item:visible, .pay-paid:visible').last();print('RESULT receipt',t.scrub(await item.innerText({timeout:7500})).slice(0,290));await br.snap(n+'a-receipt')}
-await br.go('/money/activity');await p.waitForTimeout(4800);const act=p.locator('.dayof .told:visible').filter({hasText:'$'+amount});
-print('RESULT Activity',await act.count(),await p.locator('.told:visible').filter({hasText:note}).count(),(await p.locator('body').innerText()).split('\n').filter(v=>v.includes(note)).slice(0,3).map(t.scrub));await br.snap(n+'b-activity');
-
-}
-{
-const br=await t.v('laptop'),p=br.page,n='31',note='noodles',amount='4.53';
-const after=await t.pay(br,n+'-wallet');print('MONEY after',after);
-const line=p.locator('.pay-line:visible, .py-lately .py-row:visible').filter({hasText:'$'+amount});await line.first().waitFor({timeout:13500}).catch(()=>{});
-const count=await line.count();print('RESULT number of payments',count);
-if(count===1){
- print('RESULT visible',t.scrub(await line.innerText()),'width',await line.evaluate(el=>el.children[1]?.getBoundingClientRect().width));await line.click();await p.waitForTimeout(1300);const item=p.locator('.pay-item:visible, .pay-paid:visible').last();print('RESULT receipt',t.scrub(await item.innerText({timeout:7500})).slice(0,290));await br.snap(n+'a-receipt')}
-await br.go('/money/activity');await p.waitForTimeout(4800);const act=p.locator('.dayof .told:visible').filter({hasText:'$'+amount});
-print('RESULT Activity',await act.count(),await p.locator('.told:visible').filter({hasText:note}).count(),(await p.locator('body').innerText()).split('\n').filter(v=>v.includes(note)).slice(0,3).map(t.scrub));await br.snap(n+'b-activity');
-
+for(const [br,side] of [[t,'sent'],[t.B,'received']]){
+ await br.go('/my/pay');const p=br.page;
+ await p.waitForTimeout(4400);await br.snap('32-final-pair');
+ print('RESULT Lately',side,await p.locator('.py-lately .py-row:visible').evaluateAll(list=>list.map(el=>Array.from(el.children,child=>child.getBoundingClientRect().width))));
+ const direct=p.locator('.py-lately .py-row:visible').filter({hasText:'$4.53'});if(await direct.count()!==1)throw Error('Check direct payment');
+ await direct.click();await p.waitForTimeout(1200);await br.snap('33-direct-confirmed');print('RESULT direct',side,t.scrub(await p.locator('.pay-paid:visible').last().innerText({timeout:5000})));
+ await br.go('/money/activity');await p.waitForTimeout(4600);const content=await p.locator('body').innerText();
+ print('RESULT activity',side,(content.match(/\$4\.53\b/g)||[]).length,(content.match(/\$2\.19\b/g)||[]).length);
+ await br.snap('34-final-activity');
 }
