@@ -187,7 +187,6 @@ export function check(world) {
     seen = new Set(grep([...new Set(features.flatMap((f) => (Array.isArray(f.marks) ? f.marks : [])))]).map(([, mark]) => mark)),
     wrong = [],
     say = (path, words) => wrong.push(`${path}: ${words}`),
-    called = new Map(),
     held = Object.fromEntries(LISTS.map((l) => [l, new Set()]));
 
   for (const f of features) {
@@ -203,10 +202,9 @@ export function check(world) {
     }
     if (wordsOf(f) > MOST_WORDS)
       say(f.path, `${wordsOf(f)} words in for, never and note. ${MOST_WORDS} at most: say only what the code can’t`);
-    for (const one of new Set([f.name, ...(f.called ?? [])].map(plain))) {
-      if (called.has(one)) say(f.path, `"${one}" is what ${called.get(one)} is called already. Is it the same feature?`);
-      else called.set(one, f.path);
-    }
+    // Two may share a word to ask with: the command then shows both. A name belongs to one, or something is built twice.
+    const twin = features.find((o) => o !== f && [o.name, ...(o.called ?? [])].map(plain).includes(plain(f.name ?? '')));
+    if (twin) say(f.path, `"${f.name}" is what ${twin.path} is called already. Is it the same feature?`);
     for (const s of [...(f.reads ?? []), ...(f.changes ?? [])])
       if (!(s in states)) say(f.path, `there is no state "${s}". The states stand in ${MAP}`);
     for (const ref of [...f.code, ...f.proof]) {
@@ -304,7 +302,7 @@ const stems = (text) =>
 const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
-export function find({ features }, asked) {
+export function find({ features }, asked, onlyNames = false) {
   const q = stems(asked).join(' '),
     said = (f) => [f.name, ...(f.called ?? [])].map(stems);
   const whole = features.filter((f) => said(f).some((name) => name.join(' ') === q));
@@ -313,6 +311,7 @@ export function find({ features }, asked) {
     all = (has) => words.length > 0 && words.every((w) => has.some((x) => x === w || (w.length > 3 && x.startsWith(w))));
   const near = features.filter((f) => said(f).some(all));
   if (near.length) return near;
+  if (onlyNames) return [];
   return features.filter((f) => all([f.name, ...(f.called ?? []), ...LISTS.flatMap((l) => f[l] ?? []), f.for].flatMap(stems)));
 }
 
@@ -432,6 +431,19 @@ function none(world, asked) {
   ].join('\n');
 }
 
+/** The panels and the keys for the people's guide, in the words the desk shows. */
+export function guide({ features, read }) {
+  const names = new Map(
+      [...read(`${NEXT}/ui/desk/boxes/kinds.ts`).matchAll(/^\s*(\w+): kind\('([^']+)'/gm)].map(([, id, name]) => [id, name]),
+    ),
+    keys = [...block(read(`${NEXT}/ui/desk/shortcuts.ts`), 'string> =').matchAll(/^\s*(?:'([^']+)'|(\w+)): '([^']+)'/gm)];
+  return [
+    ...features.filter((f) => f.panels?.length).map((f) => `- **${f.panels.map((id) => names.get(id) ?? id).join(', ')}.** ${f.for}`),
+    '',
+    keys.map(([, quoted, bare, key]) => `**${key}** ${(quoted ?? bare).toLowerCase()}`).join(' · '),
+  ].join('\n');
+}
+
 async function main(args) {
   const world = await load();
   if (args[0] === '--check') {
@@ -463,6 +475,7 @@ async function main(args) {
   const sha =
     world.git(['rev-parse', '--short=10', 'HEAD']).trim() +
     (world.git(['status', '--porcelain', '-uno']).trim() ? ' with your changes' : '');
+  if (args[0] === '--guide') return void console.log(guide(world));
   if (args[0] === '--new') {
     const way = world.waysIn[args[1]];
     console.log(way ? wayWords(args[1], way) : `One of: ${Object.keys(world.waysIn).join(', ')}`);
@@ -509,6 +522,10 @@ async function main(args) {
     return void console.log(fileWords(world, world.isFile(path) ? path : `${NEXT}/${path}`));
   const hits = find(world, asked);
   if (!hits.length) return void console.log(none(world, asked));
+  if (!find(world, asked, true).length)
+    console.log(
+      `No record is called "${asked}". What follows only holds these words, so it may be another feature, or "${asked}" isn’t built.\n`,
+    );
   if (hits.length > 3) return void console.log(`${hits.length} features fit:\n${hits.map((f) => `  ${f.name}: ${f.for}`).join('\n')}`);
   console.log(hits.map((f) => answer(world, f, sha)).join('\n\n'));
 }

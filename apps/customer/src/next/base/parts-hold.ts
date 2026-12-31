@@ -54,6 +54,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   readPayHistory: null,
   trades: null,
   records: null,
+  notes: null,
   deal: null,
   past: null,
   beside: null,
@@ -109,7 +110,7 @@ export const PARTS_HOLD: Readonly<Record<keyof Plug, Holds>> = {
   replay: null,
   lab: null,
   // each room says itself what it couldn't read
-  more: null,
+  more: { lies: ['savings'] },
   replayAt: null,
   replayUntil: null,
   lines: null,

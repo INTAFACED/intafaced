@@ -31,7 +31,7 @@ import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
 import { runsLater } from './copy/runs-later';
-import { later } from './later';
+import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
 import { aloneLater } from './alone/later';
@@ -87,6 +87,7 @@ import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
 import { asksIdeas, countsIdeas } from './money/ideas';
+import { joinsSavings } from './money/savings';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -478,6 +479,7 @@ const pay = payLater(
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
         runs: payRuns,
+        saves: savesNow,
       }),
     ),
   ),
@@ -603,6 +605,14 @@ asksProtected({
 });
 
 asksIdeas(ideaReads);
+const savesNow = runsNow('savings'),
+  /** What it reads comes in a file of its own, and only for somebody who is signed in where savings run. */
+  savingsNow = later(() =>
+    import('./rooms/savings/reading').then(({ asksSavings }) =>
+      asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
+    ),
+  );
+joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -1121,6 +1131,7 @@ const oneLine = createLines({
 const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const goingTests = kept<readonly LabGoing[]>('lab-going', []);
+const tradeNotes = later(() => import('./notes').then(({ notes }) => notes));
 const labEngine = later(async () => {
   const { createLab } = await import('./lab');
   return createLab({
@@ -1219,6 +1230,10 @@ const plug: Plug = {
   trades,
   records,
   deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
+  notes: {
+    read: tradeNotes.live((now) => now.read),
+    write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
+  },
   past: account.past,
   events: account.events,
   dangers: liveDangers,

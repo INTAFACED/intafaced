@@ -48,6 +48,7 @@ import {
   COLLECTS,
   DOES,
   factsOf,
+  holds,
   GOES,
   GOING,
   tooLittle,
@@ -175,7 +176,7 @@ function noteOf(f: Form, lack: Dec | null): ReactNode {
   if (f.now?.off) return <span className="warn">{f.now.off}</span>;
   if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
   // Too little is said at the amount, with the same figure.
-  return f.now && lack === null ? `${sum(f.now.most!)} in your wallet` : null;
+  return f.now && lack === null ? holds(f.now) : null;
 }
 
 /** Those who are chosen, those they know as faces to press, and a field for everybody else. */

@@ -115,6 +115,7 @@ export const PLACE = {
   trading: 'Dollars in trading',
   wallet: 'Dollars in your wallet',
   spending: 'Dollars to spend',
+  savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Dollars for orders from your wallet',

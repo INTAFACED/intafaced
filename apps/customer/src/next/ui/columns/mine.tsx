@@ -105,6 +105,7 @@ export const PLACE: Record<Where, string> = {
   trading: 'Trading',
   wallet: 'In your wallet, coins and dollars',
   spending: 'Spending',
+  savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Wallet for orders',

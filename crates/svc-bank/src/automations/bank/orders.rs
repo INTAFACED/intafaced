@@ -17,7 +17,7 @@ use service_kit::time::Instant;
 /// day, or comes back every month, is a bill and counts with those. What it looks at never changes.
 pub(crate) const GOES_NOW: &str = "(p.source='new' AND p.times=1 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW}
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan)
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -41,6 +41,7 @@ struct Order {
     set_up: Instant,
     sent: bool,
     goes_now: bool,
+    reference: Option<String>,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -65,6 +66,7 @@ impl Order {
             set_up: Instant(r.get(14)),
             sent: r.get(15),
             goes_now: r.get(16),
+            reference: r.get(17),
         }
     }
     fn amount(&self) -> Amount {
@@ -93,6 +95,11 @@ impl Order {
             ("times", Json::str(self.times.to_string())),
         ]);
         let main = AccountRef::main(&self.user, "USDC");
+        if let Some(reference) = &self.reference
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("reference".to_owned(), Json::str(reference)));
+        }
         // A later date of a repeating payment has not been tried yet.
         if self.stage == "waiting"
             && self.retry <= d.now().0.saturating_add(RETRY_MS)
@@ -227,7 +234,7 @@ impl Order {
                 return self.save(d, "review");
             }
             may_pay(d, &self.user)?;
-            answer = bank.ask(Json::obj([
+            let mut request = Json::obj([
                 ("op", Json::str("submit")),
                 ("ref", Json::str(&self.id)),
                 ("token", Json::str(&self.token)),
@@ -235,7 +242,13 @@ impl Order {
                 ("minor", Json::str(self.minor.to_string())),
                 ("debit", Json::str(self.debit.to_string())),
                 ("fee", Json::str("0")),
-            ]))?;
+            ]);
+            if let Some(reference) = &self.reference
+                && let Json::Object(fields) = &mut request
+            {
+                fields.push(("reference".to_owned(), Json::str(reference)));
+            }
+            answer = bank.ask(request)?;
         }
         let next = field(&answer, "state")?;
         if !matches!(
@@ -247,6 +260,8 @@ impl Order {
             || field(&answer, "minor")? != self.minor.to_string()
             || field(&answer, "debit")? != self.debit.to_string()
             || field(&answer, "fee")? != "0"
+            || (self.reference.is_some()
+                && field(&answer, "reference").ok() != self.reference.as_deref())
             || (self.stage == "arrived" && !matches!(next, "arrived" | "returned"))
             || (self.stage == "on_way" && next == "accepted")
         {

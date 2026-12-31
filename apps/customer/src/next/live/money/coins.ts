@@ -106,7 +106,7 @@ export function unexplained(
   return left;
 }
 /** The places whose own lists don't reach back to their beginning. What they don't explain counts as it is now, and never with a day's move. */
-export const AS_NOW: ReadonlySet<Holding['where']> = new Set(['orders', 'protected']);
+export const AS_NOW: ReadonlySet<Holding['where']> = new Set(['orders', 'protected', 'savings']);
 
 /** What a network's list says it covers: since when, and which coins. */
 type Covers = { readonly from: Time | null; readonly coins: readonly string[] | null };

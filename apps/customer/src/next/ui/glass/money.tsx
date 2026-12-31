@@ -286,6 +286,7 @@ const FREE: Record<Where, string> = {
     trading: 'Free in trading',
     wallet: 'Your wallet',
     spending: 'Spending',
+    savings: 'Savings',
     protected: 'Protected money',
     ideas: 'Your ideas',
     orders: 'Wallet for orders',
