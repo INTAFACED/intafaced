@@ -1,4 +1,4 @@
-await page.addInitScript(() => { window.__reads = []; const g = Storage.prototype.getItem; const t0 = Date.now(); Storage.prototype.getItem = function (k) { const v = g.call(this, k); if (/alone-asks/.test(k)) window.__reads.push([Math.round((Date.now() - t0) / 100) / 10, v ? v.length : null]); return v; }; });
+await page.addInitScript(() => { window.__keys = {}; for (const m of ['getItem', 'setItem']) { const g = Storage.prototype[m]; Storage.prototype[m] = function (k, ...r) { const s = m + ' ' + String(k).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '·').replace(/0x[0-9a-fA-F]+/g, '[hex]'); window.__keys[s] = (window.__keys[s] || 0) + 1; return g.call(this, k, ...r); }; } });
 await page.goto(new URL('/lab', page.url()).href, { waitUntil: 'domcontentloaded', timeout: 60000 });
-await page.waitForTimeout(20000);
-return await page.evaluate(() => JSON.stringify(window.__reads.slice(0, 40)) + ' n=' + window.__reads.length);
+await page.waitForTimeout(15000);
+return await page.evaluate(() => JSON.stringify(Object.entries(window.__keys).filter(([k]) => /alone|ask|lab|ideas/i.test(k))) + ' total ' + Object.keys(window.__keys).length + ' | stored ' + Object.keys(localStorage).filter((k) => /alone/.test(k)).map((k) => k.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '·')).join());
