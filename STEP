@@ -1,4 +1,4 @@
 globalThis.P = print;
 {
-globalThis.th0 = thief; globalThis.thief = async (k, ...a) => k ? th0(k, ...a) : 'key is held by the test provider';
+globalThis.creds = (await O.keep()).credentials; print('keys', creds.length);
 }
