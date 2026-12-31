@@ -21,7 +21,7 @@ export const notice = (tx: Db, { key, user_id, kind, units = null, from }: Notic
   ON CONFLICT (key) DO NOTHING`;
 
 /**
- * Hands on what people have to hear. svc-notify makes one line among their notices of each, and a push where they allowed one. What didn't get away stays
+ * Hands on what people have to hear. svc-notify makes one line among their notices of each. What didn't get away stays
  * in the table and goes later. One that goes twice has the same key, so nobody hears it twice. Nothing waits for it: no payment, and no look at the network.
  */
 export class Teller {

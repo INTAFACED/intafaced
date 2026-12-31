@@ -1,7 +1,7 @@
 import { MemoryEventBus, type PayloadOf } from '@intafaced/events';
 import { en } from '@intafaced/i18n';
 import { expect, it } from 'vitest';
-import { isPushAllowedKind, isPushAlwaysKind } from './channels/channel.js';
+import { isPushAllowedKind } from './channels/channel.js';
 import { renderInboxCopy, renderQuiet } from './channels/render.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService } from './notify-service.js';
@@ -43,9 +43,10 @@ it('says that money came and that a limit was raised, each once and in words', a
   expect(items.every(({ titleKey }) => titleKey in en)).toBe(true);
   const got = items.find(({ kind }) => kind === 'money.got');
   expect(got && renderQuiet(got, 'en')?.title).toBe('You got $••••');
-  expect(items.every(({ kind }) => isPushAllowedKind(kind))).toBe(true);
+  // Which notices may reach a phone is a decision of its own, and these aren't among them.
+  expect(items.some(({ kind }) => isPushAllowedKind(kind))).toBe(false);
   const guards = items.filter(({ kind }) => kind.startsWith('money.guard.'));
   expect(guards.map(({ href, severity }) => [href, severity])).toEqual(Array(3).fill(['/my/limits', 'action']));
-  expect(guards.every(({ kind }) => isPushAlwaysKind(kind) && categoryFromKind(kind) === 'security')).toBe(true);
+  expect(guards.every(({ kind }) => categoryFromKind(kind) === 'security')).toBe(true);
   expect(categoryFromKind('money.got')).toBe('orders');
 });

@@ -685,8 +685,6 @@ export async function subscribeNotificationEvents(
           severity: guards ? 'action' : 'info',
           sourceSubject: moneyNotice.subject,
           sourceIdempotencyKey: noticeKey,
-          askedChannels: ['push'],
-          onlyAsked: true,
         }),
       );
     }),
