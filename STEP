@@ -1,15 +1,18 @@
-const h = await home();
-await h.page.getByRole('button', { name: /Desk|Open the desk/ }).first().click().catch(()=>{});
+const out = {};
+const ask = async (size, line) => { const h = await home(size); await h.page.goto(new URL('/', h.page.url()).href); await h.page.waitForTimeout(6000); await h.ask(line); await h.page.waitForTimeout(3500); return h; };
+let h = await ask('laptop', 'if eth rsi goes below 30 on 1h, buy $500 stop 2%');
+await h.page.getByRole('button', { name: /^Do it/ }).click(); await h.page.waitForTimeout(3500);
+await h.snap('l-twice');
+out.twice = (await h.page.locator('body').innerText()).split('\n').filter(x=>/already|It waits|nothing/i.test(x)).slice(0,4);
+h = await ask('phone', 'if btc goes below 59500, close half');
+await h.page.getByText(/^When /).last().click(); await h.page.waitForTimeout(3500);
+await kit.price('BTC', 59400);
+h = await home('phone');
+for (let i = 0; i < 24; i++) { await h.page.waitForTimeout(5000); if ((await h.page.locator('body').innerText()).includes('BTC: your order is ready')) break; }
+await h.snap('p-half-ready');
+await h.page.getByRole('button', { name: 'Review', exact: true }).first().click();
 await h.page.waitForTimeout(5000);
-if (await h.page.getByRole('button', { name: 'New alert' }).count()) await h.page.getByRole('button', { name: 'New alert' }).click();
-await h.page.getByRole('button', { name: 'Get an order ready' }).click();
-await h.page.getByRole('textbox', { name: 'The order' }).fill('buy $600 stop 2%');
-await h.page.waitForTimeout(3000);
-await h.page.getByRole('button', { name: 'Let it wait' }).click();
-const seen = [];
-for (let i = 0; i < 16; i++) { await h.page.waitForTimeout(250); const b = await h.page.locator('body').innerText(); const l = b.split('\n').filter(x=>/order waits|asked first|It waits|waits\./i.test(x)); if (l.length) seen.push(l.slice(0,3)); }
-await h.page.getByText(/^Open orders/).first().click();
-await h.page.waitForTimeout(2500);
-await h.snap('l-desk-openorders');
-const b = await h.page.locator('body').innerText();
-return { seen: seen.slice(0,3), orders: b.split('\n').filter(x=>/Waits|Take away|500 USDC|600 USDC|close half|Asks|RSI/i.test(x)).slice(0,30) };
+await h.snap('p-half-review');
+out.press = (await kit.pressable(h.page)).slice(-400);
+out.review = (await h.page.locator('[role=dialog]').last().innerText()).slice(0,600);
+return out;
