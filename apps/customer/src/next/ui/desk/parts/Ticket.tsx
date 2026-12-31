@@ -1,3 +1,4 @@
+import { SpreadField } from '../../columns/spread';
 import { visibleTickets } from '../ticket-target';
 import { madeInCents } from '../../../base/total.ts';
 import { whileItRests } from '../../../base/press';
@@ -810,6 +811,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             />
           )}
         </Field>
+        {t.canSpread && (
+          <SpreadField market={m} mark={t.quote?.mark ?? null} size={v?.size ?? null} value={t.spread} change={t.scheduleTo} />
+        )}
         {t.smaller && <SmallerLine {...t.smaller} chips="chips" chosen="active" press={t.typeSize} />}
         {byLoss && (
           <button type="button" className="lossDetails" aria-expanded={details} onClick={() => expand(!details)}>
@@ -869,95 +873,97 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             ))}
           </div>
         )}
-        <div className="toggles">
-          {pos && (
-            <label>
-              <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
-              Reduce only
-            </label>
-          )}
-          {!selected && m.kind === 'perp' && (
-            <label title={stopFormLabel(side)}>
-              <input type="checkbox" disabled={byRisk} checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
-              {guardCap}
-            </label>
-          )}
-          {!selected && t.protect && t.offersTrail && (
-            <label title={`Your ${stopNoun(side)} follows the price`}>
-              <input type="checkbox" checked={!!t.trail} onChange={(e) => t.trailBy(e.target.checked ? FIRST_TRAIL : null)} />
-              Trailing
-            </label>
-          )}
-          {!selected && m.kind === 'perp' && (
-            <button
-              type="button"
-              onClick={(e) => {
-                t.enableTarget(!t.targetEnabled);
-                t.targetTo(
-                  t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
-                );
-                if (t.targetEnabled) return;
-                // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
-                const ticket = e.currentTarget.closest('.ticket');
-                requestAnimationFrame(() => {
-                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
-                  input?.focus();
-                  input?.select();
-                });
-              }}
-            >
-              {t.targetEnabled ? '− Target' : '+ Target'}
-            </button>
-          )}
-          {!selected && t.targets.offered && !t.targets.full && (
-            <button
-              type="button"
-              title="Close a part of the trade at each price"
-              onPointerEnter={TargetRow.near}
-              onClick={() => t.targets.more(t.targetValue)}
-            >
-              + Another target
-            </button>
-          )}
-          {!selected && t.targets.fields.length > 0 && <TargetsLeft targets={t.targets} />}
-          <OrderNote m={m} />
-          {rests && (
-            <label>
-              <input
-                type="checkbox"
-                checked={t.lasts === 'maker only'}
-                onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.repeat) {
-                    e.preventDefault();
-                    e.currentTarget.form?.requestSubmit();
-                  }
+        {!t.spread && (
+          <div className="toggles">
+            {pos && (
+              <label>
+                <input type="checkbox" checked={!!selected} onChange={(e) => t.reduceTo(e.target.checked)} />
+                Reduce only
+              </label>
+            )}
+            {!selected && m.kind === 'perp' && (
+              <label title={stopFormLabel(side)}>
+                <input type="checkbox" disabled={byRisk} checked={t.protect} onChange={(e) => t.protectTo(e.target.checked)} />
+                {guardCap}
+              </label>
+            )}
+            {!selected && t.protect && t.offersTrail && (
+              <label title={`Your ${stopNoun(side)} follows the price`}>
+                <input type="checkbox" checked={!!t.trail} onChange={(e) => t.trailBy(e.target.checked ? FIRST_TRAIL : null)} />
+                Trailing
+              </label>
+            )}
+            {!selected && m.kind === 'perp' && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  t.enableTarget(!t.targetEnabled);
+                  t.targetTo(
+                    t.targetEnabled ? '' : t.starts && valid(t.starts) ? shifted(m, t.starts, side === 'long' ? '1.04' : '0.96') : '',
+                  );
+                  if (t.targetEnabled) return;
+                  // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
+                  const ticket = e.currentTarget.closest('.ticket');
+                  requestAnimationFrame(() => {
+                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
+                    input?.focus();
+                    input?.select();
+                  });
                 }}
-              />
-              Post only
-            </label>
-          )}
-          {t.canLadder && (
-            <button
-              type="button"
-              title="Several limit orders across a price range"
-              onClick={(e) => {
-                t.ladderTo(!t.ladder);
-                if (t.ladder) return;
-                const ticket = e.currentTarget.closest('.ticket');
-                requestAnimationFrame(() => {
-                  const input = ticket?.querySelector<HTMLInputElement>('[data-label="Size"] input');
-                  input?.focus();
-                  input?.select();
-                });
-              }}
-            >
-              {t.ladder ? '− Ladder' : '+ Ladder'}
-            </button>
-          )}
-        </div>
-        {usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
-        <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />
+              >
+                {t.targetEnabled ? '− Target' : '+ Target'}
+              </button>
+            )}
+            {!selected && t.targets.offered && !t.targets.full && (
+              <button
+                type="button"
+                title="Close a part of the trade at each price"
+                onPointerEnter={TargetRow.near}
+                onClick={() => t.targets.more(t.targetValue)}
+              >
+                + Another target
+              </button>
+            )}
+            {!selected && t.targets.fields.length > 0 && <TargetsLeft targets={t.targets} />}
+            <OrderNote m={m} />
+            {rests && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={t.lasts === 'maker only'}
+                  onChange={(e) => t.lastsFor(e.target.checked ? 'maker only' : 'rests')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && !e.repeat) {
+                      e.preventDefault();
+                      e.currentTarget.form?.requestSubmit();
+                    }
+                  }}
+                />
+                Post only
+              </label>
+            )}
+            {t.canLadder && (
+              <button
+                type="button"
+                title="Several limit orders across a price range"
+                onClick={(e) => {
+                  t.ladderTo(!t.ladder);
+                  if (t.ladder) return;
+                  const ticket = e.currentTarget.closest('.ticket');
+                  requestAnimationFrame(() => {
+                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Size"] input');
+                    input?.focus();
+                    input?.select();
+                  });
+                }}
+              >
+                {t.ladder ? '− Ladder' : '+ Ladder'}
+              </button>
+            )}
+          </div>
+        )}
+        {!t.spread && usual && <UsualLine of={usual} m={m} tab={fresh} take={takeUsual} />}
+        {!t.spread && <ExitFields m={m} from={t.when ?? t.starts} exits={exits} />}
         {v?.value != null && (
           <div className="estimate sizing">
             <Pair name={units(v.size) + ' ' + m.base}>
@@ -1022,7 +1028,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                 {cash(cost)}
               </Pair>
             )}
-            {v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
+            {!t.spread && v.worst && <Pair name="Worst price">{price(v.worst, m)}</Pair>}
             <div className="power">
               <Pair name={<b>Available after</b>}>{cash(sums.freeAfter)}</Pair>
               {sums.freeAfter !== null && v.before.equity !== null && (
