@@ -275,6 +275,12 @@ export function createRisk({
     return impact ? { ...then, impact } : then;
   };
   return {
+    /** What a question about the whole account rests on beside its own reading. Null: the account isn't read yet. */
+    around: (get: Get): Around | null => {
+      const own = get(risked);
+      return has(own) ? around(get, own.value) : null;
+    },
+    pace,
     dangers,
     leaving,
     walkAway,

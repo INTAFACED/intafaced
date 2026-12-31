@@ -1,7 +1,7 @@
 /**
  * "You can spend": what somebody can pay with now, without an open trade paying for it.
  *
- * Two pockets pay: Spending, and the own wallet. Savings that can come out this second fill up Spending. Trading never pays. What may leave it is
+ * Two pockets pay: Spending, and the own wallet. Savings that can come out this second fill up the wallet. Trading never pays. What may leave it is
  * told beside the number and is no part of it, because it takes minutes and a yes of its own (`leave.ts`). Borrowed money is no part of it either.
  * Each figure comes from the one book that keeps it, and one that couldn't be read is named as unread. It never counts as nothing.
  */
@@ -10,7 +10,7 @@ import { max, min, must, type Amount } from './night/sums.js';
 const ZERO: Amount = 0n;
 
 export type Pocket = 'spending' | 'savings' | 'wallet';
-/** `card`: a card or a till, which only reaches Spending and what fills it at once. `own`: a payment the person confirms in the app. */
+/** `card`: a card or a till, which needs its yes at once and so reaches Spending alone: savings come out a moment later, or not at all. `own`: a payment the person confirms in the app. */
 export type By = 'card' | 'own';
 
 export interface Pockets {
@@ -36,7 +36,7 @@ export interface Spendable {
   readonly unread: readonly Pocket[];
 }
 
-const REACH: Readonly<Record<By, readonly Pocket[]>> = { card: ['spending', 'savings'], own: ['spending', 'savings', 'wallet'] };
+const REACH: Readonly<Record<By, readonly Pocket[]>> = { card: ['spending'], own: ['spending', 'savings', 'wallet'] };
 
 function partsOf({ spending, savings, wallet }: Pockets): Part[] {
   return [
