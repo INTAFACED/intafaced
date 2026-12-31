@@ -1,8 +1,12 @@
-// a newcomer: the list, search, and the rooms by their own address, at both sizes
-const p = t.ph1 = await home('phone');
+// the same newcomer where cards and savings aren't open: only the two answers are changed on the way
+const p = t.ph1 ?? (t.ph1 = await home('phone'));
 const base = page.url().replace(/(https?:\/\/[^/]+).*/, '$1');
-const seen = async (q, name, path) => { await q.page.goto(base + path); await q.page.waitForTimeout(5000); await q.snap(name); return (await q.page.locator('main.rm').innerText().catch(() => 'no room')).replace(/\n+/g, ' / '); };
-print('phone list', (await seen(p, 'l2-phone-all', '/my')).slice(0, 1600));
-print('phone card', (await seen(p, 'l2-phone-card', '/my/card')).slice(0, 400));
-print('laptop list', (await seen(t, 'l2-laptop-all', '/my')).slice(0, 1600));
-print('laptop card', (await seen(t, 'l2-laptop-card', '/my/card')).slice(0, 300));
+for (const [q, n] of [[p, 'phone'], [t, 'laptop']]) {
+  await q.page.route('**/api/rooms', async (r) => { const a = await r.fetch(), b = await a.json(); await r.fulfill({ response: a, json: { ...b, rooms: b.rooms.filter((x) => x.name !== 'savings') } }); });
+  await q.page.route(/cards\.tillReady/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, body: (await a.text()).replace(/"ready":true/g, '"ready":false') }); });
+  for (const [path, x] of [['/my', 'all'], ['/my/card', 'card'], ['/my/savings', 'savings']]) {
+    await q.page.goto(base + path); await q.page.waitForTimeout(5000); await q.snap('l3-' + n + '-' + x);
+    print(n, x, (await q.page.locator('main.rm').innerText().catch(() => 'no room')).replace(/\n+/g, ' / ').slice(0, x === 'all' ? 1700 : 330));
+  }
+  await q.page.unrouteAll();
+}
