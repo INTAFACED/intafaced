@@ -1,7 +1,10 @@
 await t.go('/money'); await page.waitForTimeout(2500);
 await page.getByRole('tab', { name: 'Add money' }).first().click();
-await page.waitForTimeout(1000);
 await page.getByRole('button', { name: /You have it already/ }).click();
-await page.waitForTimeout(2000);
-await t.snap('dep');
+await page.waitForTimeout(1500);
+await page.getByRole('textbox', { name: 'Amount $' }).fill('20');
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^(Review|Move)/ }).last().click();
+await page.waitForTimeout(5000);
+await t.snap('dep-review');
 return (await kit.pressable(page)).split('button "Save it as a file"')[1];
