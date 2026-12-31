@@ -58,7 +58,8 @@ const cardAsk = (w, is, id, much, more = {}) =>
   });
 const cafe = { name: 'Cafe', category: '5812', country: 'US', online: true };
 
-/** `after`: what must hold in the sum, `s.parts` in millionths. `seconds`: how long the money may take. */
+/** `after`: what must hold in the sum, `s.parts` in millionths. `seconds`: how long the money may take.
+ * `apart`: nothing later needs it, so a day that is bad in its second half leaves it out. */
 export const LIFE = [
   {
     name: 'they win by trading',
@@ -71,6 +72,7 @@ export const LIFE = [
   },
   {
     name: 'payday offers their share',
+    apart: true,
     async run(w) {
       const { me } = w;
       if (!(await me.read('payYourself.summary')).weekly) throw new Gap('the bank has no weekly payday here');
@@ -93,6 +95,7 @@ export const LIFE = [
   },
   {
     name: 'they sign it, and it lands in Spending',
+    apart: true,
     seconds: 150,
     async run(w) {
       const { page } = w.me.t;
@@ -195,6 +198,7 @@ export const LIFE = [
   },
   {
     name: 'the landlord gets a bank transfer',
+    apart: true,
     tells: { what: 'the landlord', dollars: '100.00' },
     seconds: 90,
     async run({ me, ids }) {
@@ -226,6 +230,7 @@ export const LIFE = [
   },
   {
     name: 'another bank sends their transfer back',
+    apart: true,
     tells: { what: 'what the other bank sent back', dollars: '50.00' },
     seconds: 60,
     async run({ me, ids }) {
@@ -302,6 +307,7 @@ export const LIFE = [
     tells: { what: 'what the buyer got back', dollars: '10.00' },
     async run(w) {
       const { me } = w;
+      if (!(await me.t.page.evaluate(() => typeof window.ethereum === 'object'))) throw new Gap('no screen gives a buyer money back yet');
       const paid = (await me.sell('/morning')).came[0];
       if (paid?.amount !== '40') throw new Error('the payment by link isn’t in their morning');
       const { toSign } = await me.sell(`/payments/${paid.id}/back`, { id: (w.ids.gives ??= randomUUID()), amount: '10' });
@@ -356,7 +362,7 @@ export const LIFE = [
       const { body } = await tool('/standing', { owner: me.id });
       await move(me, 'Spending', 'Your wallet', body.free);
     },
-    after: (s) => s.spending === 0n,
+    after: (s) => s.spending === 0n && s.parts['on its way'] === 0n,
   },
   {
     name: 'trading comes home',
