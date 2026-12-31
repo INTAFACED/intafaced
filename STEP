@@ -1,1 +1,4 @@
-return await page.url() + '\n' + (await page.locator('body').innerText()).slice(0,3000);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await page.waitForTimeout(5000);
+await t.snap('pay');
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2000) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' | ');
