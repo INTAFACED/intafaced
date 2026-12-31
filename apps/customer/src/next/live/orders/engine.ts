@@ -1,3 +1,5 @@
+import { TRADE_SPREAD_START, TRADE_SPREAD_LIST } from '@intafaced/contracts/trade-spread-procedures';
+import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import {
   canonical,
   chooseSigner,
@@ -2037,6 +2039,19 @@ export function createOrders(deps: OrdersDeps) {
     const { owner } = facts;
     const why = await notFree(step, facts);
     if (why) return turnedDown(why);
+    if (step.spread) {
+      const stopped = note.stops();
+      if (stopped || note.over.aborted) return turnedDown(stopped ?? CHANGED);
+      const request = step.spread;
+      if (owner !== request.owner || !facts.status.venue.practice || withExits || intent.type !== 'market') return turnedDown(CHANGED);
+      note({ by: 'answer', key: request.clientAlgoId });
+      const sent = await api().call(TRADE_SPREAD_START, request);
+      reloadVenueReads(`next-spreads:${owner}`);
+      if (sent.ok) return { is: 'taken', ids: [sent.data.id], filled: '0', price: null, protected: false };
+      if (sent.status && [400, 401, 403, 404, 409, 422].includes(sent.status))
+        return turnedDown({ refused: sent.code ?? 'next.spread', words: sent.message });
+      return { is: 'unanswered' };
+    }
     const sentAt = Date.now();
     const proof = (): Proof => ({
       by: 'order',
@@ -2344,6 +2359,18 @@ export function createOrders(deps: OrdersDeps) {
    */
   async function ask(owner: string, held: Held): Promise<void> {
     const stood = stands(owner);
+    const spread = held.sent.find((proof) => proof.by === 'answer' && proof.key.startsWith('spread-'));
+    if (spread) {
+      const list = await api().call(TRADE_SPREAD_LIST, { owner });
+      if (!list.ok || stands(owner) !== stood || !list.data.orders.some((row) => row.clientAlgoId === spread.key)) return;
+      const mine = holdBook(owner, box);
+      if (!mine.list().some((row) => row.review === held.review)) return;
+      mine.settle(held, null, { reached: true, words: 'Spread order received. See Open orders or History for fills.' });
+      mine.sentAgain(held);
+      tellHolds();
+      moved?.(held.market);
+      return;
+    }
     const found = await findOutAll({ venue: venue(), api: api(), owner }, held);
     if (found.is === 'waiting') return;
     const mine = holdBook(owner, box);

@@ -1,0 +1,55 @@
+import { expect, it, vi } from 'vitest';
+import type { Draft } from '../../plug';
+import { spreadSize } from '../../base/spread';
+import { exchange } from './exchange.testkit';
+
+const order = {
+  do: 'open',
+  market: 'BTC-PERP',
+  side: 'long',
+  kind: 'market',
+  size: { in: 'base', amount: '0.4' },
+  stop: 'none',
+  target: 'none',
+  cover: 'no',
+  spread: { minutes: 30, vary: true },
+} as const satisfies Draft;
+
+it('rounds the minimum up once per piece and warns one lot below it', () => {
+  expect(spreadSize(order.spread, { lot: '0.00001', minimum: '10', mark: '49999', total: '0.01259' })).toEqual({
+    pieces: 60,
+    each: '0.0002',
+    smallest: '0.0126',
+    short: true,
+  });
+});
+it('a repeated press starts one schedule and no immediate order', async () => {
+  const x = exchange();
+  x.state.practice = true;
+  const calls = vi.spyOn(x.asked.api, 'call');
+  const tab = x.tab();
+  const made = await tab.review(order);
+  if ('refused' in made) throw new Error(made.words);
+  expect(made.words).toContain('60 market orders');
+  expect(made.words).toContain('No stop covers new fills');
+  const replies = await Promise.all([tab.send(made), tab.send(made)]);
+  expect(replies.map((r) => r.result)).toEqual(['accepted', 'accepted']);
+  const starts = calls.mock.calls.filter(([r]) => r.name === 'trade.spread.start');
+  expect(starts).toHaveLength(1);
+  expect(starts[0]?.[1]).toMatchObject({ symbol: 'BTC-PERP', side: 'buy', minutes: 30, totalQty: '0.4', vary: true });
+  expect(x.held('BTC-PERP')).toBe('0');
+});
+it('never silently drops an exit, time instruction, or market restriction', async () => {
+  const x = exchange();
+  x.state.practice = true;
+  const tab = x.tab();
+  for (const patch of [
+    { stop: '47000' },
+    { target: '55000' },
+    { kind: 'limit' as const, price: '48000' },
+    { spread: { minutes: 0, vary: false } },
+  ])
+    expect(await tab.review({ ...order, ...patch })).toMatchObject({ refused: 'next.spread' });
+  x.state.practice = false;
+  expect(await x.tab().review(order)).toMatchObject({ refused: 'next.spread' });
+});

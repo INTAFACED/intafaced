@@ -1,3 +1,4 @@
+import { SpreadRows } from '../../base/SpreadOrder';
 import { useTradeNeeds, TradeRisks, type RiskInTrade } from '../first/trade-risks.tsx';
 import { isPart } from '../../base/cover.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
@@ -517,6 +518,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           <PhoneAsks />
         </>
       )}
+      {!reading && !shut && <SpreadRows plug={plug} />}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
       {oneLineMode && standing.length ? <Needs all={standing} trades={trades.length > 0} /> : null}
       {oneLineMode && phoneOneLine && urgencyOf(phoneOneLine) === 'forced' ? (

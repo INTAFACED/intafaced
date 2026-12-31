@@ -1,3 +1,4 @@
+import { SpreadRows, useSpreads } from '../../../base/SpreadOrder';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Candle, Dec, Fill, Live, MarketId, Trade } from '../../../plug';
 import type { Before } from '../../../plug/copy';
@@ -506,6 +507,8 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
   const p = usePlug(),
     [tab, choose] = useState(orders && p.past ? 'Orders' : 'Fills');
   const guest = useGuest();
+  const spreads = useSpreads(p);
+  const children = new Set(val(spreads)?.flatMap((row) => row.childIds));
   if (guest && !p.borrowed)
     return (
       <div className="scroll historyTable" onClick={pressRow}>
@@ -527,33 +530,36 @@ export function Activity({ funding = false, orders = false, rows = 12 }: { fundi
       {tab === 'Orders' && p.past ? (
         <Table
           source={p.past}
+          above={<SpreadRows plug={p} history />}
           empty="No past orders"
           cols={['Market', 'Side', 'Type', 'Price', 'Filled', 'Size', 'Status', 'Time']}
-          row={({ order: r, ended, words: original, why: words = original, at }) => (
-            <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
-              <td>
-                <MarketLink id={r.market} />
-              </td>
-              <td>{r.side}</td>
-              <td>{r.liquidation ? 'liquidation' : r.kind}</td>
-              <td>
-                {r.trigger === null && r.price === null && r.kind === 'market' ? (
-                  <span title="No limit price. See Fills for execution prices.">Market</span>
-                ) : (
-                  price(r.trigger ?? r.price)
-                )}
-              </td>
-              <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
-              <td data-own>{units(r.size)}</td>
-              <td title={words || undefined}>
-                {ended}
-                {words && words.toLowerCase() !== ended.toLowerCase() ? <small className="muted"> · {words}</small> : null}
-              </td>
-              <td title={r.venueId ?? r.id}>
-                {day(at)} · {clock(at)}
-              </td>
-            </tr>
-          )}
+          row={({ order: r, ended, words: original, why: words = original, at }) =>
+            children.has(r.id) ? null : (
+              <tr key={r.id + at} data-order-ref={r.venueId ?? r.id}>
+                <td>
+                  <MarketLink id={r.market} />
+                </td>
+                <td>{r.side}</td>
+                <td>{r.liquidation ? 'liquidation' : r.kind}</td>
+                <td>
+                  {r.trigger === null && r.price === null && r.kind === 'market' ? (
+                    <span title="No limit price. See Fills for execution prices.">Market</span>
+                  ) : (
+                    price(r.trigger ?? r.price)
+                  )}
+                </td>
+                <td data-own>{typeof r.filled === 'string' ? units(r.filled) : 'Unknown'}</td>
+                <td data-own>{units(r.size)}</td>
+                <td title={words || undefined}>
+                  {ended}
+                  {words && words.toLowerCase() !== ended.toLowerCase() ? <small className="muted"> · {words}</small> : null}
+                </td>
+                <td title={r.venueId ?? r.id}>
+                  {day(at)} · {clock(at)}
+                </td>
+              </tr>
+            )
+          }
         />
       ) : tab === 'Closed trades' && p.trades ? (
         // Every trade the exchange still lists, and not only those of the last week.
