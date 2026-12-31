@@ -1,4 +1,0 @@
-t = await home('phone'); const p=t.page;
-await p.getByRole('button',{name:'Money', exact:true}).last().click(); await p.waitForTimeout(8000);
-await t.snap('money-final');
-return (await kit.pressable(p)).match(/"From your wallet".{0,300}/)?.[0];
