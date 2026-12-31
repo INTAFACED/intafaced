@@ -1,6 +1,4 @@
-// the phone stands for another device: it gets none of the laptop's own notes of unfinished orders
-t = await home('phone'); page = t.page; page.setDefaultTimeout(5000);
-const had = await page.evaluate(() => { const k = Object.keys(localStorage).filter((x) => /from-wallet/.test(x)); k.forEach((x) => localStorage.removeItem(x)); return k.map((x) => x.replace(/0x\w+|[0-9a-f-]{20,}/g, 'x')); });
-print(had); await page.reload(); await page.waitForTimeout(6000);
-await t.snap('p-home');
-print((await page.getByRole('button').allInnerTexts()).filter((x) => /wallet|order|Sell|ETH|Ethereum/i.test(x)).join(' ; ').replace(/\n/g,' '));
+page.setDefaultTimeout(5000);
+await page.getByRole('button', { name: /^Wallet orders/ }).click(); await page.waitForTimeout(3000);
+await t.snap('p-orders');
+print((await page.locator('[role=dialog]').last().innerText().catch(() => page.locator('body').innerText())).replace(/\n+/g,' | ').slice(0,900));
