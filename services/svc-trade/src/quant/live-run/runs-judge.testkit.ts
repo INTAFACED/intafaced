@@ -224,10 +224,11 @@ export class RunsJudge {
   async moneyOn(place: string) {
     const [worth, open] = [await this.equity(place), await this.open(place)];
     const [inMarket, made, worthNow] = [new Map<string, Amount>(), { sum: ZERO }, { sum: ZERO }];
-    for (const { symbol, side, size, entryPrice, markPrice } of open) {
-      const [cost, now] = [mul(size, entryPrice), mul(size, markPrice)];
-      inMarket.set(symbol, cost);
-      made.sum = add(made.sum, side === 'long' ? sub(now, cost) : sub(cost, now));
+    for (const { symbol, side, size, unrealisedPnl, markPrice } of open) {
+      // What was paid, out of what it made: the price that the exchange names for it is cut to a whole step, which is cents for many small coins.
+      const now = mul(size, markPrice);
+      inMarket.set(symbol, side === 'long' ? sub(now, unrealisedPnl) : add(now, unrealisedPnl));
+      made.sum = add(made.sum, unrealisedPnl);
       worthNow.sum = add(worthNow.sum, now);
     }
     // Without what is won or lost on paper. What is lost there is gone already, and what is won there isn't there yet.
