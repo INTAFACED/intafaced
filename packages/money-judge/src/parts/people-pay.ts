@@ -290,7 +290,7 @@ export class PeoplePay implements Part {
     const { dice } = this.parts;
     const once = () => {
       const asked = this.book.world.newest;
-      for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
+      const fresh = this.book.presses(deals);
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
@@ -301,7 +301,10 @@ export class PeoplePay implements Part {
           // It was true when it was said, unless something else for it was on its way at that moment.
           if (heard.is === 'no' && !d.yes && d.handing === 0) d.no = heard.code;
         }
-        if (heard.is === 'yes' && !waits) this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+        if (heard.is === 'yes' && !waits) {
+          this.book.taken(who, asked, { what: deals[0]?.name ?? 'nothing', deals });
+          this.book.agrees(fresh);
+        }
         // What became of each, as the answer says it.
         const states = heard.is === 'yes' ? [...JSON.stringify(heard.json).matchAll(/"state":"(\w+)"/g)].map(([, state]) => state) : [];
         this.book.say(

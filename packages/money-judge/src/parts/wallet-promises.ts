@@ -5,9 +5,8 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { SOON, unitsOf, usd, type Book, type Deal } from '../book.js';
+import { lowest, SOON, unitsOf, usd, type Book, type Deal, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
-import { Setting } from '../bank/past.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
@@ -37,9 +36,6 @@ const TYPES = {
     { name: 'nonce', type: 'bytes32' },
   ],
 } as const;
-const DAY_MS = 86_400_000;
-/** One that was to begin at most this long before it was agreed to still counts from when it was to begin. */
-const LATE_MS = 3_600_000;
 
 /** What held when a promise was asked for. */
 interface Began {
@@ -68,8 +64,6 @@ interface Order {
   dropped: boolean;
   /** When a question about it got no answer first. What it was refused for can have been true since then. */
   unheard: number | null;
-  /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
-  agreed: { readonly from: number; readonly to: number } | null;
   /** What it gives back was not said to be there for good when this was asked first. */
   early: boolean | null;
 }
@@ -79,18 +73,6 @@ interface Against {
   readonly number: Hex;
   readonly dies: bigint;
 }
-
-/** What somebody has said about everything that leaves their wallet. */
-interface Ward {
-  readonly off: Setting<boolean>;
-  /** They have pressed, and it hasn't got there yet. */
-  isMoving: boolean;
-  /** Every limit that they were told holds. Only a lower one holds at once, so the lowest of them does. */
-  readonly days: bigint[];
-  /** Every one that they asked for, heard or not. */
-  readonly maybe: bigint[];
-}
-const lowest = (all: readonly bigint[]): bigint | null => (all.length === 0 ? null : all.reduce((a, b) => (a < b ? a : b)));
 
 export const WALLET_PROMISES: PartKind = {
   service: 'svc-money',
@@ -111,7 +93,6 @@ export const WALLET_PROMISES: PartKind = {
 export class WalletPromises implements Part {
   readonly front: Front<Service | Human>;
   readonly acts: readonly Act[];
-  private readonly wards = new Map<Human, Ward>();
   private readonly against: Against[] = [];
   /** Those of one yes together. */
   private readonly takes: Order[][] = [];
@@ -233,11 +214,7 @@ export class WalletPromises implements Part {
             },
           ];
   }
-  private wardOf(who: Human): Ward {
-    const ward = this.wards.get(who) ?? { off: new Setting(false), isMoving: false, days: [], maybe: [] };
-    this.wards.set(who, ward);
-    return ward;
-  }
+  private wardOf = (who: Human): Ward => this.book.wardOf(who);
   private get book(): Book {
     return this.town.book;
   }
@@ -260,6 +237,7 @@ export class WalletPromises implements Part {
     const name = `${gives === null ? 'pays' : 'back'} ${++this.count}`;
     const key = `payment:${randomUUID()}`;
     const deal = this.book.add({ name: `${room} ${name}`, kind: 'pay', who, payees: [to], units, note: name, part: PART });
+    deal.isBack = gives !== null;
     this.book.number(deal, { nonce: pretendKey(`${this.town.seed} ${name}`), validAfter: from ?? 0n, validBefore: dies });
     const terms: call.Terms = {
       key,
@@ -286,7 +264,6 @@ export class WalletPromises implements Part {
       final: false,
       dropped: false,
       unheard: null,
-      agreed: null,
       early: null,
     };
   }
@@ -408,7 +385,7 @@ export class WalletPromises implements Part {
         book.must('9 a no is a no', over === null || isOver, () => `${o.deal.name} was over (${over}), and is promised again`);
         book.must('9 a no is a no', no === null, () => `${o.deal.name} was refused with ${no}, and the same key is promised now`);
         o.deal.yes = true;
-        o.agreed ??= { from: Math.min(at.from, o.unheard ?? at.from), to: Date.now() };
+        o.deal.agreed ??= { from: Math.min(at.from, o.unheard ?? at.from), to: Date.now() };
         if (units !== undefined && !o.deal.amounts.includes(units)) o.deal.amounts.push(units);
         const promise = promises[i];
         if (promise !== undefined) this.holds(o, promise);
@@ -448,42 +425,17 @@ export class WalletPromises implements Part {
     );
     this.book.must('6 off', this.wardOf(who).off.between(from, Date.now()).includes(false), () => `${name} was agreed to while all is off`);
     const today = (o: Order): boolean => o.gives === null && o.terms.validFrom === null;
-    if (limit !== null) this.keepsDays(all, limit);
+    if (limit !== null)
+      this.book.keepsDays(
+        all.map((o) => o.deal),
+        limit,
+      );
     if (limit === null || !all.some(today)) return;
     const used = this.orders
       .filter((o) => o.deal.who === who && today(o) && o.deal.yes && o.deal.over === null && this.book.canStill(o.deal))
       // What has moved counts as what moved, and else the most that was signed can still go.
       .reduce((sum, o) => sum + ((this.book.everPaid(o.deal) ? lowest(o.deal.amounts) : null) ?? o.deal.units), 0n);
     this.book.must('6 off', used <= limit, () => `with ${name} ${usd(used)} leaves ${who.key} in a day, and they said ${usd(limit)}`);
-  }
-  /**
-   * No 24 hours hold more than they said, the ones ahead included. A payment counts from when it was to begin, if it was agreed to at most an hour after
-   * that, and else from when it was agreed to.
-   * Only what surely lies in one day together is held against it.
-   */
-  private keepsDays(all: readonly Order[], limit: bigint): void {
-    const who = sure(all[0]).deal.who;
-    const counted = this.orders.flatMap((o) => {
-      if (o.deal.who !== who || o.agreed === null || o.gives !== null || o.deal.over !== null || !this.book.canStill(o.deal)) return [];
-      const begins = o.terms.validFrom === null ? 0 : Date.parse(o.terms.validFrom);
-      const { from, to } = o.agreed;
-      // Where nobody knows on which side of the hour it was agreed to, both can be so.
-      const [isSoon, isMaybe] = [begins >= to - LATE_MS, begins >= from - LATE_MS];
-      const units = (this.book.everPaid(o.deal) ? lowest(o.deal.amounts) : null) ?? o.deal.units;
-      return [{ o, units, from: isMaybe ? Math.min(begins, isSoon ? begins : from) : from, to: isSoon ? begins : Math.max(begins, to) }];
-    });
-    for (const { from: start } of counted) {
-      const day = counted.filter(({ from, to }) => from >= start && to < start + DAY_MS);
-      const sum = day.reduce((n, { units }) => n + units, 0n);
-      if (!day.some(({ o }) => all.includes(o))) continue;
-      this.book.must(
-        '6 off',
-        sum <= limit,
-        () =>
-          `${usd(sum)} can leave ${who.key} in the day from ${new Date(start).toISOString()}, and they said ${usd(limit)}: ` +
-          day.map(({ o }) => o.deal.name).join(', '),
-      );
-    }
   }
   /** Everything off, or on again. The answer to "off" names all that can still go. */
   private async shuts(who: Human): Promise<void> {
