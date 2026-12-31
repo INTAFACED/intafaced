@@ -1,4 +1,3 @@
-await page.getByRole('button',{name:'Test the first day'}).click(); await page.waitForTimeout(15000); await t.snap('ai-tested');
+await page.waitForTimeout(150000); await t.snap('ai-tested2');
 const s=await page.evaluate(()=>document.body.innerText);
-const h=await globalThis.botAsk(page,{tool:'status'});
-return s.slice(s.indexOf('Activity'),s.indexOf('Activity')+1100)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400)+'\nstatus '+JSON.stringify(h).slice(0,700);
+return s.slice(s.indexOf('Activity'),s.indexOf('It asks you to pay'))+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
