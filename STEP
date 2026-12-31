@@ -1,10 +1,12 @@
-await page.unrouteAll({behavior:'ignoreErrors'});
-for (let i=0;i<3 && await page.locator('dialog').count();i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(400); }
-await page.evaluate(()=>{ const real=window.fetch; window.__log=[]; window.__real=real; window.fetch=async(a,b)=>{ const u=String(a?.url??a); const r=await real.call(window,a,b);
-  if(u.includes('/venue/submit')){ window.__log.push(r.status+' '+(await r.clone().text()).slice(0,160)); throw new TypeError('Failed to fetch'); } return r; }; });
-await t.long('BTC', 777, {limit:'41000', stop:false, send:false});
+await page.addInitScript(()=>{ const real=window.fetch; window.__log=[]; window.__cut='lose'; window.fetch=async(a,b)=>{ const u=String(a?.url??a), s=u.includes('/venue/submit');
+  if(s&&window.__cut==='wait') await new Promise(()=>{});
+  const r=await real.call(window,a,b); if(s) window.__log.push(window.__cut+' '+r.status+' '+(await r.clone().text()).slice(0,140));
+  if(s&&window.__cut==='lose') throw new TypeError('Failed to fetch'); return r; }; });
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP',page.url()).href);
+await page.waitForTimeout(5000);
+await t.long('BTC', 555, {limit:'42000', stop:false, send:false});
 await page.locator('dialog button.primary').last().click();
-await page.waitForTimeout(3000);
+await page.waitForTimeout(1500);
+print('1: '+(await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(0,60).replace(/\n/g,' ')+' ... '+(await page.locator('dialog').last().innerText().catch(()=>'')).slice(-200));
 await t.snap('A-no-answer');
 print((await page.evaluate(()=>window.__log)).join('\n'));
-print((await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(-450));
