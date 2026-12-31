@@ -1,5 +1,4 @@
-t = await home('phone'); await page.waitForTimeout(7000);
-await t.snap('home-waiting');
-const all = await page.locator('body').innerText();
-await t.snap('home-waiting2');
-return JSON.stringify([all.slice(0,2500), await kit.pressable(page)]);
+t = await home('laptop'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Pay'}).first().click(); await page.waitForTimeout(5000);
+await t.snap('pay');
+return JSON.stringify([await kit.pressable(page), (await page.locator('body').innerText()).slice(0,1500)]);
