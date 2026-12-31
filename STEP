@@ -9,7 +9,7 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='cbbe7e79'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-life.begun=10000000000n; const o=await shop.pay('/overview'); lap(Object.keys(o),show(o).slice(0,500)); const prof=await shop.module("identity","read")("profile.get"); lap(Object.keys(prof)); const handle=globalThis.friend=prof.handle;
+life.begun=10000000000n; const o=await shop.pay('/overview'); lap(Object.keys(o),show(o).slice(0,500)); const prof=await shop.module("identity","read")("handle.get"); lap(Object.keys(prof)); const handle=globalThis.friend=prof.handle;
 const before=await W.onChain(shop.address); lap('friend had',W.said(before));
 if(handle){ lap(await S.payFriend(me,handle,25,'Dinner')); for(let i=0;i<8;i++){await kit.wait(1500); const s=await add('friend '+i); if(await W.onChain(shop.address)>before)break;}
 lap('friend has',W.said(await W.onChain(shop.address))); lap(await me.pay('/overview').catch(e=>e.message)); }
