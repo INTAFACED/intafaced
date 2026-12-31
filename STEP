@@ -1,12 +1,16 @@
-t = await home('laptop'); const pg=t.page;
-await pg.goto(new URL('/trade/futures?symbol=BTC-PERP', pg.url()).href);
-const f = pg.getByRole('form',{name:'Order for BTC-PERP',exact:true}); await f.waitFor(); await pg.waitForTimeout(2500);
-await f.getByRole('button',{name:'Buy / Long',exact:true}).click();
+t = await home('laptop'); print(await t.long('BTC', 1000));
+const pg=t.page; pg.setDefaultTimeout(7000);
+await pg.goto(new URL('/trade/futures?symbol=ETH-PERP', pg.url()).href);
+const f = pg.getByRole('form',{name:'Order for ETH-PERP',exact:true}); await f.waitFor(); await pg.waitForTimeout(1500);
+print('form', (await f.innerText()).replace(/\s+/g,' ').slice(0,300));
+const front = await import('/dev/null').catch(()=>null);
+if (!(await f.getByRole('button',{name:'+ Target',exact:true}).count())) { print('buttons', await f.getByRole('button').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')||e.innerText).join(' / '))); }
+else {
+await f.getByRole('textbox',{name:'Size'}).fill('500');
 await f.getByRole('button',{name:'+ Target',exact:true}).click(); await pg.waitForTimeout(400);
-print('one', await f.getByRole('textbox',{name:'Target price'}).inputValue());
-const more = f.getByRole('button',{name:'+ Another target'}); await more.click(); await more.click(); await pg.waitForTimeout(500);
-const read = async () => { const o=[]; for (const b of await f.getByRole('textbox',{name:/target/i}).all()) o.push(await b.getAttribute('aria-label')+'='+await b.inputValue()); return o.join(' | '); };
-print('three', await read()); print('offs', await f.getByRole('button',{name:/target/i}).evaluateAll(x=>x.map(e=>e.getAttribute('aria-label')||e.innerText).join(' / ')));
-await f.getByRole('button',{name:/(take off|remove).*2/i}).click(); print('two', await read());
+const more = f.getByRole('button',{name:'+ Another target'}); await more.click(); await more.click(); await pg.waitForTimeout(400);
+const read = async () => { const o=[]; for (const b of await f.getByRole('textbox',{name:/target/i}).all()) o.push(await b.inputValue()); return o.join(' | '); };
+print('three', await read()); 
+await f.getByRole('button',{name:'Take off target 2'}).click(); print('two', await read());
 await more.click(); await pg.waitForTimeout(2500); print('added back', await read());
-print((await f.innerText()).replace(/\s+/g,' ').slice(-600)); print(await t.snap('desk-added-back'));
+print((await f.innerText()).replace(/\s+/g,' ').slice(-500)); print(await t.snap('desk-added-back')); }
