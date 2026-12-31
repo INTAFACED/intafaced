@@ -6,12 +6,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
 import { lookOf, rowOf, type Listed } from '../../live/follow/shape.ts';
 import type { Live, Plug, Who } from '../../plug.ts';
-import type { FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
+import type { FollowDrawn, FollowLook, FollowPart, FollowRow } from '../../plug/follow.ts';
 import { followLook } from '../../base/follow-of.ts';
 import { tint } from '../glass/tone.ts';
 import { FollowPhone } from './phone.tsx';
 import { FollowRoom } from './index.tsx';
-import { QUIET } from './words.ts';
+import { DRAWN, QUIET } from './words.ts';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const live = <T,>(value: T): Live<T> => {
@@ -89,7 +89,8 @@ function open(
     looks = [],
     rows = [],
     late = false,
-  }: { as?: 'person' | 'visitor'; looks?: FollowLook[]; rows?: FollowRow[]; late?: boolean },
+    drawn,
+  }: { as?: 'person' | 'visitor'; looks?: FollowLook[]; rows?: FollowRow[]; late?: boolean; drawn?: FollowDrawn },
 ) {
   const ask = vi.fn<FollowPart['ask']>(async () => ({ ok: true, value: 'new' })),
     door = vi.fn(),
@@ -110,6 +111,7 @@ function open(
     follow: {
       whose,
       looks: list,
+      ...(drawn && { drawn: live(drawn) }),
       look: (id) => (asked.push(id), late ? { read: () => LOADING, watch: () => () => undefined } : (all.get(id) ?? examples.holder)),
       example: (one) => examples[one],
       ask,
@@ -150,6 +152,44 @@ describe.each([
       act(() => root?.unmount());
       document.body.replaceChildren();
     }
+  });
+
+  // Catches: a list of winners, a gain in it without the half that takes it back, and a copy that begins from a trader nobody looked at themselves.
+  it('real traders stand in the order of the lot, open with one press, and nothing starts from them', async () => {
+    const at = (id: string, least: string, most: string, worse: string | null): FollowDrawn['rows'][number] => ({
+      id,
+      address: `0x${id.repeat(40)}`,
+      readAt: Date.UTC(2026, 11, 31),
+      verdict: 'unclear',
+      cannot: null,
+      money: '1000',
+      few: false,
+      between: { least: '700', most: '1400' },
+      atTheirs: { least, most, bears: worse ? { worse, more: false } : null },
+      later: null,
+      made: null,
+    });
+    const rows = [at('a', '793', '897', null), at('b', '1094', '1101', '0.0005'), at('c', '1324', '1330', '0.004')],
+      look = { ...own('b', lookOf(EXAMPLES.holder)), address: rows[1]!.address, isDrawn: true },
+      { at: page, press, ask, says } = open(phone, { looks: [look], drawn: { from: 885, of: 50, rows } });
+    const title = [...page.querySelectorAll('h2')].find((one) => one.textContent === DRAWN),
+      lines = [...page.querySelectorAll('.fo-both')].map((one) => one.textContent);
+    expect(title).toBeDefined();
+    expect(lines).toEqual([
+      '$793 to $897a loss even at their prices',
+      '$1,094 to $1,101the gain is gone at 0.05% worse',
+      '$1,324 to $1,330the gain is gone at 0.4% worse',
+    ]);
+    if (phone) await press(DRAWN);
+    await press('0xbbbb');
+    const buttons = [...page.querySelectorAll('button')].map((one) => (one.textContent ?? '').trim());
+    expect(buttons.filter((one) => /^(follow|copy trad|begin|start|delete|forget|yes)/i.test(one))).toEqual([]);
+    expect(says()).toContain('Look at them yourself');
+    expect(ask).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    document.body.replaceChildren();
+    // Where none are read, nothing speaks of them.
+    expect(open(phone, { drawn: { from: 0, of: 0, rows: [] } }).says()).not.toContain(DRAWN);
   });
 
   // Catches: the lower end smaller, paler or further down than the upper one.

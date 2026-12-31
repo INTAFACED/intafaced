@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
@@ -25,6 +25,15 @@ describe('a strategy that trades by itself on practice money', () => {
   afterAll(async () => db?.drop(), 30_000);
 
   // Catches: a candle that is traded twice, an entry without its stop, a turn that leaves the old side open, or a cent that is on no trade.
+  it('does not lose the trade or its stop when the optional recorder cannot write', async () => {
+    const w = world();
+    const run = await w.start();
+    vi.spyOn(w.first.store, 'observe').mockRejectedValue(new Error('TEST recorder unavailable'));
+    await w.signal(run, 'long');
+    await w.first.runs.tick();
+    expect(await w.look(run.subAccount)).toMatchObject({ positions: [{ side: 'long' }], stops: [{ side: 'sell' }] });
+    expect((await w.first.store.signals(run, 1))[0]?.quote).toBeUndefined();
+  });
   it('opens once for a closed candle with its stop, turns, closes, and every cent is on a trade', async () => {
     const w = world();
     const run = await w.start();
@@ -35,6 +44,14 @@ describe('a strategy that trades by itself on practice money', () => {
       stops: [{ side: 'sell', size: '0.01661', at: '59400' }],
       fills: { length: 1 },
     });
+    await vi.waitFor(async () =>
+      expect((await w.first.store.signals(run, 1))[0]?.quote).toMatchObject({
+        stale: false,
+        bid: { price: '59995', size: '100' },
+        ask: { price: '60005', size: '100' },
+      }),
+    );
+    expect(await w.first.store.signals({ ...run, userId: run.userId + '-other' }, 1)).toEqual([]);
     w.wait(60_000);
     w.price(60_500);
     await w.signal(run, 'short');

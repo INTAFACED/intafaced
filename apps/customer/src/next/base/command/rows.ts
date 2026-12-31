@@ -78,6 +78,8 @@ export interface Place {
   previewKey?(): string;
   openScan?(): void;
   chartPreview?: { text: string; select: string };
+  /** A scan with no saved chart setup offers its chart action by full name, Actions or short word only. */
+  exactScan?: boolean;
   /** Other words that lead here. */
   also?: string;
   /** What it says now, for a setting: "on". */
@@ -1027,7 +1029,9 @@ function scansCalled(s: Seen, text: string, atMost: Tier): Hit[] {
     .places()
     .flatMap((p): Hit[] => {
       const f = p.kind === 'scan' ? fits(q, namedOnce(p.title)) : null;
-      return f === null || f > atMost ? [] : [{ part: 'scans', row: placeRow(s, p), tier: f, weight: s.mine.points(`place:${p.id}`) }];
+      return f === null || f > atMost || (p.exactScan && f !== EXACT)
+        ? []
+        : [{ part: 'scans', row: placeRow(s, p), tier: f, weight: s.mine.points(`place:${p.id}`) }];
     })
     .sort((a, b) => a.tier - b.tier || b.weight - a.weight);
 }
@@ -1036,7 +1040,7 @@ export function find(s: Seen, words: string): readonly Group[] {
     asked = text.replace(SCAN, ''),
     meant = asked === text ? [] : scansCalled(s, asked, NEAR);
   if (meant.length) return [{ title: TITLES.scans, rows: meant.map((h) => h.row) }];
-  const every = SCANS.test(text) ? s.places().filter((p) => p.kind === 'scan') : [];
+  const every = SCANS.test(text) ? s.places().filter((p) => p.kind === 'scan' && !p.exactScan) : [];
   if (every.length) return [{ title: TITLES.scans, rows: every.map((p) => placeRow(s, p)) }];
   const found = search(s, words),
     there = new Set(found.flatMap((g) => g.rows.map((r) => r.id))),
@@ -1371,7 +1375,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     const f = fits(q, namedOnce(p.title, `${p.also ?? ''} ${PLACES[p.kind]}`, p.called));
     // The page of all of them stands under them, and in their place while there are none.
     const all = p.id === 'activity' && (asWhole || asksLast);
-    if (f !== null || all || wanted(`place:${p.id}`)) hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
+    if ((f !== null && (!p.exactScan || f === EXACT)) || all || wanted(`place:${p.id}`))
+      hit(p.kind === 'scan' ? 'scans' : 'go', placeRow(s, p), all ? BEGUN : f);
   }
   // Pasting an address needs one: for the same words, a public account that is ready to look at comes first.
   for (const x of steps(s)) hit('do', x.row, fits(q, namedOnce(x.row.title, x.also)), x.row.id === 'step:look' ? -1 : 0);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { landed } from '@intafaced/contracts/in-a-block';
-import { LOST } from './nothing-sent';
+import { LOST, NOT_THERE } from './nothing-sent';
 import type { SendResult } from './provider-client';
 import { canStillLand, fateOf, nextOf, type Asks, type Called } from './what-became';
 
@@ -235,10 +235,10 @@ describe('what became of a number, in the wallet that we made', () => {
     fateOf(of(net, said), callOf(one), { nonce: 0, ...(there === undefined ? {} : { there: async () => there }) });
   it('is what our service says, and the network alone never says that it is over', async () => {
     const net = network();
-    expect(await ask(net, { ok: false, failure: 'replaced', nothingSent: true })).toEqual({ is: 'never' });
-    expect(await ask(net, { ok: false, failure: 'replaced' })).toEqual({ is: 'replaced' });
+    expect(await ask(net, { ...NOT_THERE, failure: 'replaced' })).toEqual({ is: 'never' });
+    expect(await ask(net, { ok: false, failure: 'replaced', neverComes: true })).toEqual({ is: 'replaced' });
     // The same thing got there by another one of theirs.
-    expect(await ask(net, { ok: false, failure: 'replaced' }, true)).toMatchObject({ is: 'done' });
+    expect(await ask(net, { ok: false, failure: 'replaced', neverComes: true }, true)).toMatchObject({ is: 'done' });
     for (const said of [LOST, new Error('down')]) expect(await ask(net, said)).toMatchObject({ is: 'waits', again: true });
     expect(await ask(net, { ok: true, data: { hash: one.hash } as never })).toMatchObject({ is: 'waits', hash: one.hash });
     net.mine(one);

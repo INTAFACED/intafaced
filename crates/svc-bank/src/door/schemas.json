@@ -2071,7 +2071,8 @@
       "t": "object",
       "shape": [
         ["weekday", 247],
-        ["cap", 27]
+        ["cap", 27],
+        ["earnings", 470]
       ],
       "catchall": "strict"
     },
@@ -3870,6 +3871,11 @@
         ["assetId", 4],
         ["perAuthorizationLimit", 27],
         ["cardType", 466],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["designId", 479],
+        ["replacesCardId", 480],
         ["stepUpApprovalId", 36]
       ]
     },
@@ -3912,6 +3918,198 @@
         ["payIn", 394]
       ],
       "catchall": "strict"
+    },
+    {
+      "t": "optional",
+      "in": 471
+    },
+    {
+      "t": "enum",
+      "values": ["fixed", "share", "paused"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 48
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 472
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 96
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 474
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 4
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 476
+    },
+    {
+      "t": "enum",
+      "values": ["dragon", "tiger", "wolf"]
+    },
+    {
+      "t": "optional",
+      "in": 478
+    },
+    {
+      "t": "optional",
+      "in": 3
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["shop", 63],
+        ["category", 476],
+        ["minor", 481]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["shop", 63],
+        ["category", 476],
+        ["minor", 481],
+        ["cardId", 3]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["action", 486],
+        ["id", 487],
+        ["name", 488],
+        ["amount", 27],
+        ["dueAt", 489]
+      ],
+      "catchall": "strict"
+    },
+    {
+      "t": "enum",
+      "values": ["reserve", "cancel"]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 36
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["perAuthorizationLimit", 27],
+        ["purpose", 473],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["perAuthorizationLimit", 27],
+        ["purpose", 472],
+        ["onlyMerchant", 475],
+        ["onlyCategory", 477],
+        ["previous", 490]
+      ]
+    },
+    {
+      "t": "enum",
+      "values": ["read", "order", "send", "receive", "activate"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["action", 492]
+      ]
     }
   ],
   "inputs": {
@@ -3965,6 +4163,7 @@
     "ownMoves.message": 235,
     "ownMoves.recordDeposit": 238,
     "ownMoves.toWallet": 240,
+    "payYourself.bill": 485,
     "payYourself.record": 242,
     "payYourself.setRule": 246,
     "ramps.destinations.approval.confirmLink": 248,
@@ -4013,6 +4212,11 @@
     "transfers.sent": 410,
     "transfers.toUser": 428,
     "ramps.partnerSend.quote": 454,
-    "ramps.partnerSend.start": 455
+    "ramps.partnerSend.start": 455,
+    "cards.bill": 482,
+    "cards.openBill": 483,
+    "cards.payBill": 484,
+    "cards.changeLimits": 491,
+    "cards.sample": 493
   }
 }

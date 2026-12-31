@@ -5,6 +5,8 @@ import type { ApiResult } from '../../../shared/api';
 import type { FollowTerms } from '../../plug/follow';
 import type { Reading } from '../services';
 import type { Answer, Store } from '../store';
+import { followLater } from '../follow-later';
+import { later } from '../later';
 import { createFollow } from '.';
 
 interface Call {
@@ -132,4 +134,39 @@ it('asks nothing for somebody who isn’t in', async () => {
   become(null);
   expect(await follow.ask(WHOM, TERMS)).toMatchObject({ ok: false, door: true });
   expect(calls).toEqual([]);
+});
+
+// Catches: a list that the service answers and no page ever shows, because the part that fetches the room's file doesn't hand it on.
+it('hands on everything it has to the page, the traders that were drawn among it', async () => {
+  const { verdict, cannot, money, between, atTheirs, later: cost } = EXAMPLES.holder.answer!;
+  const { made } = EXAMPLES.holder.answer!.trader;
+  const drawn = {
+    made,
+    id: TWO,
+    address: WHOM,
+    readAt: '2026-12-31T02:00:00.000Z',
+    verdict,
+    cannot,
+    money,
+    between,
+    atTheirs,
+    later: cost,
+    few: false,
+  };
+  const { follow, calls, become } = followOf(({ path }) =>
+    path === '/v1/drawn' ? { ok: true, data: { from: 885, of: 50, looks: [drawn, { ...drawn, id: ONE, readAt: null }] } } : undefined,
+  );
+  const page = followLater(later(async () => follow));
+  expect(Object.keys(page).toSorted()).toEqual(Object.keys(follow).toSorted());
+  page.drawn!.watch(() => undefined);
+  await vi.waitFor(() =>
+    expect(page.drawn!.read()).toMatchObject({
+      is: 'known',
+      value: { from: 885, of: 50, rows: [{ id: TWO, address: WHOM, money, between, made, few: false, readAt: Date.UTC(2026, 11, 31, 2) }] },
+    }),
+  );
+  const asked = calls.length;
+  become(null);
+  expect(page.drawn!.read()).toMatchObject({ is: 'unknown' });
+  expect(calls).toHaveLength(asked);
 });

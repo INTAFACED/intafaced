@@ -1,8 +1,9 @@
 /** The main key itself: where it is, and how it gets to a new phone while the old one still works. Then no friend has to do anything. */
 import { useState, type JSX } from 'react';
-import type { Refused } from '../../../plug.ts';
+import { useLive } from '../../../base/use-live.ts';
+import type { Known, Refused } from '../../../plug.ts';
 import type { Account, MainKey as Key, Request } from '../../../plug/protected.ts';
-import { useKnown, usePlug } from '../../columns/kit.tsx';
+import { NEVER, useKnown, usePlug } from '../../columns/kit.tsx';
 import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
@@ -17,8 +18,8 @@ import { same, short } from './said.ts';
  */
 export function FindKey({ account, small }: { account: Account | null; small?: boolean }): JSX.Element | null {
   const part = usePlug().protected,
-    all = useKnown(part?.accounts) ?? null,
-    asked = useKnown(part?.mine) ?? [],
+    all = useLive<readonly Account[]>(part?.accounts ?? NEVER),
+    asked = useLive<readonly Request[]>(part?.mine ?? NEVER),
     [found, setFound] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
@@ -31,11 +32,10 @@ export function FindKey({ account, small }: { account: Account | null; small?: b
     setBusy(false);
     if ('refused' in out) say(out);
     else if (!account) setFound(out.address);
-    else if (account && !same(out.address, account.owner) && !same(out.address, account.next?.key))
-      say({
-        refused: 'next.another_key',
-        words: `That is another main key, ${short(out.address)}. This account listens to ${short(account.owner)}. If your device offers more than one, take the other.`,
-      });
+    else {
+      const words = notThis(out.address, account);
+      if (words) say({ refused: 'next.another_key', words });
+    }
   };
   return (
     <>
@@ -51,13 +51,24 @@ export function FindKey({ account, small }: { account: Account | null; small?: b
     </>
   );
 }
-/** `all`: null while nobody can say which accounts there are. */
-function foundWords(key: string, all: readonly Account[] | null, asked: readonly Request[]): string {
-  const one = all?.find(({ owner, next }) => same(owner, key) || same(next?.key, key));
+/** What is wrong with the key that was taken. Null: it is the one. While a new key of theirs is coming in, that one is it, and the old one only stops it. */
+function notThis(key: string, { owner, next }: Account): string | null {
+  if (same(key, next?.key)) return null;
+  if (next?.yours)
+    return `That is ${same(key, owner) ? 'your old' : 'another'} main key, ${short(key)}. The account opens for your new one, ${short(next.key)}. If your device offers more than one, take that one.`;
+  if (same(key, owner)) return null;
+  const coming = next ? `, and ${short(next.key)} asks to take it over` : '';
+  return `That is another main key, ${short(key)}. This account listens to ${short(owner)}${coming}. If your device offers more than one, take ${next ? 'one of these' : 'the other'}.`;
+}
+const listOf = <T,>(now: Known<readonly T[]>): readonly T[] => ('value' in now ? now.value : []);
+/** That nothing belongs to a key is only said when both were read whole just now. Whoever came back with it would put it away for good. */
+function foundWords(key: string, all: Known<readonly Account[]>, asked: Known<readonly Request[]>): string {
+  const one = listOf(all).find(({ owner, next }) => same(owner, key) || same(next?.key, key));
   if (one) return `It is the key of ${one.name ?? 'your account'}, ${short(one.address)}.`;
-  if (!all) return `Your main key ${short(key)} is here. Its account can’t be read yet.`;
-  return asked.some(({ newKey }) => same(newKey, key))
-    ? `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`
+  if (listOf(asked).some(({ newKey }) => same(newKey, key)))
+    return `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`;
+  return all.is !== 'known' || asked.is !== 'known'
+    ? `The main key ${short(key)} is here. What it belongs to can’t be read yet. Keep it, and look again in a moment.`
     : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more than one, take the other.`;
 }
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */

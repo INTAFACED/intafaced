@@ -15,6 +15,7 @@ import { asWritten, plainText } from './plain-text.js';
 import { Asked, Doubt, Phrases, Unclear, share, type Asking, type Cond, type Value } from './phrases.js';
 import { FILLER, SIGNIFICANT, claims, speaksOfOthers } from './harmless.js';
 import { momentumWithoutLength } from './momentum.js';
+import { noLine } from './subject.js';
 
 /**
  * Reads an idea the way people talk about one: the coin, the candles, the stop and the size wherever they stand, and around them who buys and
@@ -2594,6 +2595,12 @@ function askedAtOnce(heard: string, typed: string): void {
     throw new Asked(
       howLong === 'roc' && !/\broc\b/i.test(typed) ? 'rate of change' : howLong,
       `this is how far the price has moved over so many candles. Say over how many, as "10 candle ${howLong === 'roc' ? 'ROC' : 'momentum'}"`,
+    );
+  const unknown = noLine(heard);
+  if (unknown !== null)
+    throw new Asked(
+      unknown,
+      'the lab knows no line by this name. Say what has to be there, as "the price is above 150" or "the RSI is above 50"',
     );
 }
 /** "Buy each time it drops another 5%". */

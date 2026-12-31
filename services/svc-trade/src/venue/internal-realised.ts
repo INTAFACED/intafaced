@@ -2,7 +2,14 @@ import type { FastifyInstance } from 'fastify';
 import { add, formatAmount, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import type { ServiceAuthMode, ServiceVerifier } from '@intafaced/contracts';
 import { verifyServiceRequest } from '@intafaced/contracts/service-auth-http';
-import { VenueRefusalError, type UserVenueAccount, type UserVenueFill } from '@intafaced/venue-contracts';
+import {
+  PRACTICE_VENUE_ID,
+  VenueRefusalError,
+  type UserVenueAccount,
+  type UserVenueFill,
+  type UserVenue,
+} from '@intafaced/venue-contracts';
+import { settledNet } from './profit-lock-net.js';
 import type { PreparedActionStore } from './prepared-action-store.js';
 
 const INTERNAL_REALISED_CALLERS: ReadonlySet<string> = new Set(['svc-bank']);
@@ -10,6 +17,7 @@ const USER_ID = /^[A-Za-z0-9_:.@-]{1,128}$/;
 const ASSET = /^[A-Z0-9]{2,12}$/;
 
 export interface RealisedRead {
+  readonly basis?: 'net';
   readonly venueId: string;
   readonly asset: string;
   readonly since: string;
@@ -19,10 +27,13 @@ export interface RealisedRead {
   readonly accounts: readonly { readonly owner: string; readonly realised: string; readonly asOf: string }[];
 }
 
-export interface RealisedVenue {
+export interface RealisedVenue extends Pick<UserVenue, 'fundingPayments'> {
   readonly venue: { readonly id: string };
   markets(scope: null): Promise<{ readonly value: readonly { readonly symbol: string; readonly quoteAsset: string }[] }>;
-  fills(account: UserVenueAccount, since: Date): Promise<{ readonly value: readonly UserVenueFill[]; readonly asOf: Date }>;
+  fills(
+    account: UserVenueAccount,
+    since: Date,
+  ): Promise<{ readonly value: readonly UserVenueFill[]; readonly asOf: Date; readonly account?: string }>;
 }
 
 export interface RealisedDeps {
@@ -31,9 +42,13 @@ export interface RealisedDeps {
   readonly now: () => Date;
 }
 
-async function readRealised(deps: RealisedDeps, userId: string, asset: string, since: Date, until: Date): Promise<RealisedRead> {
+export async function readRealised(
+  deps: RealisedDeps,
+  { userId, asset, since, until, net }: { userId: string; asset: string; since: Date; until: Date; net: boolean },
+): Promise<RealisedRead> {
   const venue = await deps.venue();
   const venueId = venue.venue.id;
+  if (net && venueId !== PRACTICE_VENUE_ID) throw new Error('Practice accounts only');
   const accounts = (await deps.store.ownerSignedAccounts(userId, venueId)).filter((a) => a.subAccount === null);
   const quoteOf = new Map<string, string>();
   if (accounts.length > 0) for (const m of (await venue.markets(null)).value) quoteOf.set(m.symbol, m.quoteAsset);
@@ -43,17 +58,24 @@ async function readRealised(deps: RealisedDeps, userId: string, asset: string, s
   for (const { owner } of accounts) {
     const read = await venue.fills({ venueId, owner, subAccount: null }, since);
     let realised: Amount = ZERO;
-    for (const f of read.value) {
-      if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
-      if (quoteOf.get(f.symbol) !== asset) continue;
-      realised = add(realised, f.realisedPnl);
-    }
+    if (net) {
+      const funding = await venue.fundingPayments?.({ venueId, owner, subAccount: null }, since);
+      const result = settledNet(read, funding, { quoteOf, asset, from: since, until });
+      if (!oldest || result.asOf < oldest) oldest = result.asOf;
+      realised = result.profit;
+    } else
+      for (const f of read.value) {
+        if (f.realisedPnl === null || f.filledAt < since || f.filledAt >= until) continue;
+        if (quoteOf.get(f.symbol) !== asset) continue;
+        realised = add(realised, f.realisedPnl);
+      }
     total = add(total, realised);
     if (!oldest || read.asOf < oldest) oldest = read.asOf;
     lines.push({ owner: owner.toLowerCase(), realised: formatAmount(realised), asOf: read.asOf.toISOString() });
   }
   lines.sort((a, b) => a.owner.localeCompare(b.owner));
   return {
+    ...(net ? { basis: 'net' as const } : {}),
     venueId,
     asset,
     since: since.toISOString(),
@@ -64,15 +86,59 @@ async function readRealised(deps: RealisedDeps, userId: string, asset: string, s
   };
 }
 
+/** Recover a signed Friday move even when its browser closed before the bank received a reply.
+ * Only the practice exchange can confirm the matching withdrawal and its transaction. */
+export async function completedPayday(
+  stored: Awaited<ReturnType<PreparedActionStore['find']>>,
+  venue: Pick<UserVenue, 'withdrawal'> & { venue: { id: string } },
+  { userId, key }: { userId: string; key: string },
+) {
+  if (!stored || stored.userId !== userId || stored.businessKey !== key || !stored.signature || venue.venue.id !== PRACTICE_VENUE_ID)
+    return null;
+  const { account, intent, nonce } = stored.prepared;
+  if (
+    stored.prepared.venueId !== PRACTICE_VENUE_ID ||
+    account.venueId !== PRACTICE_VENUE_ID ||
+    account.subAccount != null ||
+    intent.kind !== 'withdraw' ||
+    intent.withdrawalKey !== key ||
+    intent.asset !== 'USDC'
+  )
+    return null;
+  const { value: move } = await venue.withdrawal(account, nonce);
+  if (
+    !move ||
+    move.nonce !== nonce ||
+    move.status !== 'done' ||
+    !move.txHash ||
+    move.amount !== intent.amount ||
+    move.asset !== intent.asset ||
+    move.destination?.toLowerCase() !== intent.destination.toLowerCase()
+  )
+    return null;
+  return {
+    userId,
+    moveKey: key,
+    owner: account.owner.toLowerCase(),
+    nonce,
+    amount: formatAmount(move.amount),
+    destination: intent.destination.toLowerCase(),
+    txHash: move.txHash,
+  };
+}
+
 export function registerInternalRealised(
   app: FastifyInstance,
   deps: {
-    realised: Omit<RealisedDeps, 'venue'> & { venue: (() => Promise<RealisedVenue>) | null };
+    realised: Omit<RealisedDeps, 'venue' | 'store'> & {
+      store: Pick<PreparedActionStore, 'ownerSignedAccounts' | 'find'>;
+      venue: (() => Promise<RealisedVenue & Pick<UserVenue, 'withdrawal'>>) | null;
+    };
     secret: string;
     s2s?: { verifier: ServiceVerifier; mode: ServiceAuthMode };
   },
 ): void {
-  app.get<{ Querystring: { userId?: string; asset?: string; since?: string; until?: string } }>(
+  app.get<{ Querystring: { userId?: string; asset?: string; since?: string; until?: string; basis?: string; payday?: string } }>(
     '/internal/venue/realised',
     async (req, reply) => {
       let caller: string | null = null;
@@ -93,6 +159,19 @@ export function registerInternalRealised(
       if (!INTERNAL_REALISED_CALLERS.has(caller))
         return reply.code(403).send({ error: 'this realised read is for svc-bank only', code: 'trade.realised_read_forbidden' });
       const userId = (req.query.userId ?? '').trim();
+      if (req.query.payday !== undefined) {
+        const key = req.query.payday;
+        if (!USER_ID.test(userId) || typeof key !== 'string' || !/^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/.test(key))
+          return reply.code(400).send({ error: 'Check the account and week.' });
+        if (!deps.realised.venue) return reply.code(503).send({ error: 'The venue is unavailable.' });
+        try {
+          const saved = await deps.realised.store.find(userId, key);
+          const proof = await completedPayday(saved, await deps.realised.venue(), { userId, key });
+          return { proof };
+        } catch {
+          return reply.code(503).send({ error: 'The withdrawal could not be checked.' });
+        }
+      }
       const asset = (req.query.asset ?? '').trim();
       const since = new Date(req.query.since ?? '');
       const now = deps.realised.now();
@@ -104,7 +183,10 @@ export function registerInternalRealised(
       const venue = deps.realised.venue;
       if (!venue) return reply.code(503).send({ error: 'the venue door is off', code: 'trade.venue.door_off' });
       try {
-        return await readRealised({ ...deps.realised, venue }, userId, asset, since, until > now ? now : until);
+        return await readRealised(
+          { ...deps.realised, venue },
+          { userId, asset, since, until: until > now ? now : until, net: req.query.basis === 'net' },
+        );
       } catch (err) {
         const code = err instanceof VenueRefusalError ? `trade.venue.${err.refusal.code}` : 'trade.venue.venue_down';
         return reply.code(503).send({ error: 'the venue could not be read', code });

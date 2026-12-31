@@ -44,6 +44,7 @@ import * as m_identity_api_limit_requests_procedures from './identity-api-limit-
 import * as m_identity_api_rate_tiers_procedures from './identity-api-rate-tiers-procedures.js';
 import * as m_identity_api_version_procedures from './identity-api-version-procedures.js';
 import * as m_identity_approval_policy_procedures from './identity-approval-policy-procedures.js';
+import * as m_identity_assistant_procedures from './identity-assistant-procedures.js';
 import * as m_identity_auth_keys_procedures from './identity-auth-keys-procedures.js';
 import * as m_identity_auth_procedures from './identity-auth-procedures.js';
 import * as m_identity_compliance_procedures from './identity-compliance-procedures.js';
@@ -187,7 +188,15 @@ const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_POLICY,
 ];
 
-const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [m_bank_cards_2_procedures.BANK_CARDS_ISSUE];
+const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
+  m_bank_cards_2_procedures.BANK_CARDS_ISSUE,
+  m_bank_cards_2_procedures.BANK_CARDS_OPEN_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_PAY_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_CHANGE_LIMITS,
+  m_bank_cards_2_procedures.BANK_CARDS_TILL_READY,
+  m_bank_cards_2_procedures.BANK_CARDS_SAMPLE,
+];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_procedures.BANK_CARDS_PROGRAMME,
@@ -248,6 +257,7 @@ const part_bank_pay_yourself_procedures: readonly ProcedureRecord[] = [
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SUMMARY,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_RECORD,
   m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_SET_RULE,
+  m_bank_pay_yourself_procedures.BANK_PAY_YOURSELF_BILL,
 ];
 
 const part_bank_ramps_destinations_procedures: readonly ProcedureRecord[] = [
@@ -427,6 +437,12 @@ const part_identity_api_version_procedures: readonly ProcedureRecord[] = [
 const part_identity_approval_policy_procedures: readonly ProcedureRecord[] = [
   m_identity_approval_policy_procedures.IDENTITY_APPROVAL_POLICY_ROWS,
   m_identity_approval_policy_procedures.IDENTITY_APPROVAL_POLICY_SET,
+];
+
+const part_identity_assistant_procedures: readonly ProcedureRecord[] = [
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_LIST,
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_DECIDE,
+  m_identity_assistant_procedures.IDENTITY_ASSISTANT_ASK,
 ];
 
 const part_identity_auth_keys_procedures: readonly ProcedureRecord[] = [
@@ -1358,6 +1374,7 @@ export const CONTRACT_PROCEDURES: readonly ProcedureRecord[] = [
   ...part_identity_api_rate_tiers_procedures,
   ...part_identity_api_version_procedures,
   ...part_identity_approval_policy_procedures,
+  ...part_identity_assistant_procedures,
   ...part_identity_auth_keys_procedures,
   ...part_identity_auth_procedures,
   ...part_identity_compliance_procedures,

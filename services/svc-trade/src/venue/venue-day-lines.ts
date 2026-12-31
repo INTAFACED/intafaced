@@ -514,6 +514,16 @@ export class VenueDayLines implements DayLinesReader {
   /** The one that waits longest for its turn, measured by its round, and what people look at counts twice. */
   private nextOf(symbols: readonly string[], closedAt: ReadonlyMap<string, Date>, now: number): string | null {
     const { door, paceMs } = this.deps;
+    // Every comparison uses Bitcoin. A read at the boundary may still lack the first trade of the new hour.
+    const hour = Math.floor(now / HOUR_MS) * HOUR_MS;
+    const benchmark = 'BTC-PERP';
+    if (this.practice && symbols.includes(benchmark)) {
+      const tried = this.tried.get(benchmark) ?? 0;
+      const line = this.lines.get(benchmark);
+      const open = line?.openAt.at(-1);
+      if (now - tried >= RETRY_MS && (!open || Date.parse(open) < hour || (tried === 0 && line && readAtMsOf(line) < this.startedMs)))
+        return benchmark;
+    }
     const near = new Set(
       symbols.filter((symbol, place) => place < MOST_TRADED || now - (door.lookedAt.get(symbol) ?? 0) < LOOKED_AT_FOR_MS),
     );
@@ -526,13 +536,21 @@ export class VenueDayLines implements DayLinesReader {
       const tried = this.tried.get(symbol) ?? 0;
       const closed = closedAt.get(symbol);
       const first = line === undefined || (closed !== undefined && line.atClose?.at !== closed.toISOString());
-      const readAt = first ? 0 : Date.parse(line.readAt);
-      const round = near.has(symbol) ? soon : later;
+      const readAt = first ? 0 : readAtMsOf(line);
+      // A read after the hour can still predate its first trade. Look again on the short
+      // round until there is a real opening bar, then return to the market's usual pace.
+      const open = line?.openAt.at(-1);
+      const missingOpen = this.practice && readAt >= hour && (!open || Date.parse(open) < hour);
+      const round = near.has(symbol) || missingOpen ? soon : later;
       // The practice reader needs a turn to queue each repair. Waiting until the next round before asking for the first
       // time can waste nearly half an hour. A later visit still respects both the retry delay and the normal rounds.
       const queueRepair = this.practice && tried === 0 && readAt < this.startedMs;
-      if (now - tried < RETRY_MS || (!queueRepair && Math.floor(now / round) === Math.floor(readAt / round))) continue;
-      const waits = ((now - Math.max(tried, readAt)) / round) * (near.has(symbol) ? 2 : 1);
+      const last = missingOpen ? Math.max(tried, readAt) : readAt;
+      if (now - tried < RETRY_MS || (!queueRepair && Math.floor(now / round) === Math.floor(last / round))) continue;
+      // Give the first pass after restart and the missing closes the same round. Otherwise
+      // refreshing busy markets that already have a close can precede hundreds still waiting for it.
+      const age = now - Math.max(tried, readAt);
+      const waits = queueRepair || (this.practice && readAt < hour) ? age / soon : (age / round) * (near.has(symbol) ? 2 : 1);
       if (best === null || waits > best.waits) best = { symbol, waits };
     }
     return best?.symbol ?? null;

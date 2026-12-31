@@ -18,6 +18,7 @@ import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Co
 import { PageOf, titleOf } from '../columns/pages.tsx';
 import { keyOf, known, placePage, type Page } from '../columns/trail.ts';
 import { Form, MoveCard, NAME, Review, Waits, draftOf, isEmpty, paysPeople, planOf, useTill, type Till } from './money-form.tsx';
+import { Payday } from '../rooms/payday/index.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
 import { CENT, Picture } from './money-picture.tsx';
@@ -172,6 +173,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
           </Pane>
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
+          {form ? <Payday /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
