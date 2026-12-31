@@ -1,2 +1,4 @@
-await t.snap('desk-targets-look');
-const b = await page.locator('body').innerText(); return b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage'));
+for (let i=0;i<2;i++) { await page.getByText('+ Another target').first().click(); await page.waitForTimeout(700); }
+await t.snap('desk-targets3');
+const fields = await page.locator('input').evaluateAll(xs=>xs.filter(x=>x.offsetParent&&x.type!=='checkbox').map(x=>[x.getAttribute('aria-label')||x.placeholder, x.value]));
+const b = await page.locator('body').innerText(); return {fields, txt:b.slice(b.indexOf('Buy / Long'), b.indexOf('Slippage'))};
