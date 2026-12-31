@@ -255,6 +255,24 @@ describe('what the exchange or a partner keeps back', () => {
     const card = placeOf('spending', '100.006', '100.004');
     expect([card.value, card.mayLeave, lines(card)]).toEqual(['100.01', '100', []]);
   });
+  // Catches: rent of $800 that reads $800.01, because a part of a cent beside it had nowhere else to go.
+  it('never changes what was set aside for a bill by a cent', () => {
+    const place = (value: Dec, leaves: Dec) => {
+      const aside = [{ id: 'b', for: 'bills' as const, bill: { name: 'Rent', due: 1_000 }, coin: coin('USDC', '800') }];
+      const spending = { value: { label: 'Card', coins: [coin('USDC', value)], leaves: [coin('USDC', leaves)], aside }, at: 1_000 };
+      const seen = { ...seenOf(1), copied: false, wallet: [], between: { value: [], at: 1_000 }, spending };
+      return written(haveOf(seen, 1_000)).places.find((one) => one.where === 'spending')!;
+    };
+    for (const [value, leaves, all, may] of [
+      ['950.006', '150.006', '950.01', '150'],
+      ['950.009', '150.004', '950.01', '150'],
+      ['950.004', '150.004', '950', '150'],
+      ['800', '0', '800', '0'],
+    ] as const) {
+      const said = place(value, leaves);
+      expect([said.value, said.mayLeave, said.stuck[0]!.amount]).toEqual([all, may, '800']);
+    }
+  });
   it('stays a line from a cent on, and a debt stays a debt', () => {
     expect(lines(placeOf('trading', '150.0205', '100.0052', '50.0051'))).toEqual([
       ['Behind your open positions', '50.01'],
