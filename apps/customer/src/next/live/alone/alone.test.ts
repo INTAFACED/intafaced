@@ -791,5 +791,5 @@ it('asks trading to stop even when the assistant cannot confirm disconnection', 
   const one = tradesOf();
   one.world.answers = (path) => (path === 'assistant.decide' ? { ok: true, data: { ok: false, reason: 'unavailable' } } : undefined);
   expect(await one.alone.stopAll(false)).toMatchObject({ ok: false, words: expect.stringContaining('Keys') });
-  expect(one.calls).toContainEqual({ path: 'strategyRuns.stopAll', input: { positions: 'keep' } });
+  expect(one.calls).toContainEqual({ path: 'strategyRuns.stopEverything', input: { positions: 'keep' } });
 });
