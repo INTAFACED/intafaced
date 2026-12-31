@@ -1,10 +1,13 @@
-const b = globalThis.B, p = b.page, asked = globalThis.askedB; asked.length = 0;
-print((await b.close('BTC', { send: false })).slice(0, 420));
-const cdp = await b.ctx.newCDPSession(p); let lost = 0;
-await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*venue/submit*', requestStage: 'Response' }] });
-cdp.on('Fetch.requestPaused', async (e) => { lost = e.responseStatusCode; await cdp.send('Fetch.failRequest', { requestId: e.requestId, errorReason: 'ConnectionReset' }).catch(() => {}); await cdp.send('Fetch.disable').catch(() => {}); });
-await p.getByRole('button', { name: /^Hold to close/ }).last().click({ delay: 1200 });
-for (let i = 0; i < 5; i++) { await p.waitForTimeout(2500); print(i, (await kit.squash(p.getByRole('dialog').last())).slice(0, 330)); }
-print(await b.snap('5-all-closed'));
-print('lost', lost, 'book', await b.book());
-print(asked.join('\n'));
+const c = globalThis.C = await kit.another('laptop', 'second'), p = c.page;
+const at = Number((await kit.squash(p.locator('body'))).match(/BTC[^\d]{0,30}([\d,]{5,})/)?.[1]?.replace(/,/g, '')) || 49400;
+print('price', at);
+print((await c.long('BTC', 1000, { stop: Math.round(at * 0.95) })).slice(-120));
+print((await c.short('ETH', 600, { stop: false })).slice(-160));
+await c.go('/uc/account');
+await kit.btn(p, 'Freeze everything', false).first().click();
+await p.getByRole('textbox', { name: /^Your password/ }).last().fill(c.who.password);
+await kit.btn(p, 'Hold to freeze').click({ delay: 1500 });
+await p.waitForTimeout(4000);
+await kit.signIn(c, c.who).catch((e) => print('dialog:', e.message.slice(0, 60)));
+if (await kit.vis(kit.btn(p, 'Go on'))) await kit.btn(p, 'Go on').click();
+print('book', await c.book());
