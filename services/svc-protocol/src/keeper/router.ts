@@ -27,25 +27,35 @@ export interface ProtectedAccounts {
   readonly places: () => Promise<ProtectedAccountPlace[]>;
   readonly warnings: ProtectedAccountWarnings;
   readonly use: ReturnType<typeof protectedAccountUse>;
-  /** They opened it. Only on a practice network is anything done about that. */
-  readonly opened?: (userId: string) => void;
+  /** They are using it. Only on a practice network is anything done about that. It never fails. */
+  readonly used?: (userId: string) => Promise<void>;
   /** Absent: this service gives nobody dollars. */
   readonly fill?: ReturnType<typeof practiceDollars>;
 }
 
-export function createProtectedAccountRouter({ places, warnings, use, opened, fill }: ProtectedAccounts) {
+/** So long at most a call waits for the coins that pay its fee: a stop goes on without them. */
+const FEE_WAITS_MS = 1_500;
+
+export function createProtectedAccountRouter({ places, warnings, use, used, fill }: ProtectedAccounts) {
+  /** What is asked next can depend on the coins, so it waits for them, and never for long. */
+  const withFee = async (userId: string): Promise<void> => {
+    if (!used) return;
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((done) => (timer = setTimeout(done, FEE_WAITS_MS)));
+    await Promise.race([used(userId).catch(() => undefined), late]);
+    clearTimeout(timer);
+  };
   return router({
     where: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_WHERE, async () => ({
       places: (await places()).map((one) => (fill && one.state === 'ready' && one.dollars.length > 0 ? { ...one, fills: FILLS } : one)),
     })),
-    fill: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FILL, ({ ctx, input }) => {
+    fill: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FILL, async ({ ctx, input }) => {
       if (!fill) throw refusal('PRECONDITION_FAILED', 'protocol.protected_account_no_fill', 'nobody gives dollars there.');
+      await withFee(ctx.principal.userId);
       return fill(ctx.principal.userId, input);
     }),
-    followed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, ({ ctx }) => {
-      opened?.(ctx.principal.userId);
-      return warnings.followed(ctx.principal.userId);
-    }),
+    // Read for everybody who opens the app. Coins given here would make somebody new look like one who has money already.
+    followed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED, ({ ctx }) => warnings.followed(ctx.principal.userId)),
     follow: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_FOLLOW, async ({ ctx, input }) => {
       const { chainId, account, shown = null } = input;
       await warnings.follow(ctx.principal.userId, { chainId, account: getAddress(account), shown });
@@ -55,9 +65,15 @@ export function createProtectedAccountRouter({ places, warnings, use, opened, fi
       await warnings.unfollow(ctx.principal.userId, input.chainId, getAddress(input.account));
       return warnings.followed(ctx.principal.userId);
     }),
-    look: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LOOK, ({ input }) => use.look(input)),
+    look: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LOOK, ({ ctx, input }) => {
+      void withFee(ctx.principal.userId);
+      return use.look(input);
+    }),
     held: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_HELD, ({ input }) => use.held(input)),
-    check: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_CHECK, ({ ctx, input }) => use.check(ctx.principal.userId, input)),
+    check: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_CHECK, async ({ ctx, input }) => {
+      await withFee(ctx.principal.userId);
+      return use.check(ctx.principal.userId, input);
+    }),
     send: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_SEND, ({ ctx, input }) => use.send(ctx.principal.userId, input)),
     landed: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_LANDED, ({ input }) => use.landed(input)),
     vouched: mountProtocolRecord(PROTOCOL_PROTECTED_ACCOUNT_VOUCHED, ({ input }) => use.vouched(input)),
