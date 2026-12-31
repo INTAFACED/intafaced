@@ -1,7 +1,14 @@
 globalThis.P = print;
 {
-/* A day's limit, and what waits: over it, inside it, finished after its wait. */
-const p = O.page; await mine(p); await back(p,'600'); await O.snap('f1-over-the-day'); await mine(p); await back(p,'30'); await mine(p); P('AFTER 30', await say(p,200), 'inside', await usd(safe));
-await raise(p,'900'); const t0 = Date.now(); while (Date.now()-t0 < 62000) await p.waitForTimeout(2000); await mine(p); await k(p).getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); P('DO IT', (await say(p,700))); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); P('DONE', await say(p,300)); await O.snap('f2-limit-is-900');
+P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei());
+
+}
+{
+globalThis.txs = async (a=HEIR.address) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
+globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
+const r = O.page; await mine(r); await row(r,'Heir').click(); await r.waitForTimeout(1500); await r.evaluate(()=>{ navigator.clipboard.writeText = async (x)=>{ window.__links.push(x); }; }); await box(r).locator('button').first().click(); await r.waitForTimeout(1500); const l = (await r.evaluate(()=>window.__links)).at(-1).match(/https?:\S+/)[0];
+const h = HEIR.page; await h.goto(l); await h.waitForTimeout(7000); await h.locator('.k-set, [role=dialog]').last().locator('input').last().fill('Dad'); await h.waitForTimeout(800); await h.getByRole('button',{name:'Keep it here'}).last().click(); await h.waitForTimeout(7000);
+for (let i=0;i<20 && !(await h.getByRole('button',{name:'Ask for the account'}).count());i++) { await h.waitForTimeout(8000); if (i%3===2) { await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(6000);} }
+await h.getByRole('button',{name:'Ask for the account'}).click(); await h.waitForTimeout(7000); await hold(h, h, /Hold to ask for it/); await h.waitForTimeout(14000); globalThis.tS = Date.now(); print('ASKED', await fs(HEIR,400));
 
 }
