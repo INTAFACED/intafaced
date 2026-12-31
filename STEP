@@ -1,8 +1,5 @@
-const w=t.w,ph=t.ph,can=t.can;
-await page.goto('/my/savings');await page.waitForTimeout(6000);
-print(page.url(),(await page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));print(await t.snap('g-savings'));
-const f=page.getByRole('textbox',{name:/Stays ready/}).first();await f.fill('100');await page.waitForTimeout(800);
-const go=page.getByRole('button',{name:/^Switch on/}).first();print('press',await go.isEnabled());await go.click();
-const seen=[];let last='';const t0=Date.now();
-while(Date.now()-t0<120000){const is=await can();if(is!==last){seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+is);last=is;}await ph.page.waitForTimeout(100);}
-print(seen.join('\n'));print(await t.snap('g-after'));print((await page.locator('body').innerText()).slice(0,900).replace(/\n+/g,' | '));
+const w=t.w;
+await page.goto('/my/pay');await page.waitForTimeout(6000);
+const who=w.handle??w.friend?.handle;print('to',who);
+const box=page.getByRole('textbox').first();print('boxes',await page.getByRole('textbox').count(),await box.getAttribute('placeholder'));
+await box.fill('@'+who);await page.waitForTimeout(3000);print(await t.snap('h-1'));print((await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0,1500));
