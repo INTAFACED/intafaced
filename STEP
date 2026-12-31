@@ -1,18 +1,5 @@
-const say = async (s, name) => {
-  await page.goto(page.url().split('/lab')[0] + '/lab'); 
-  const box = page.getByRole('textbox', { name: /Your idea/ });
-  await box.waitFor({ timeout: 20000 });
-  await box.fill(s);
-  const go = page.getByRole('button', { name: 'Read it back to me' }).first();
-  await go.click();
-  await page.waitForTimeout(3000);
-  await t.draws(20);
-  if (name) await t.snap(name);
-  const body = await page.locator('body').innerText();
-  const i = body.indexOf('Test an idea');
-  const j = body.indexOf('Or begin with');
-  return { s, out: body.slice(i + 12, j > i ? j : i + 1500).replace(/\n+/g, ' | ').slice(0, 1300) };
-};
-const r = await say('buy btc if monday closes red, sell wednesday morning, stop 4%');
-const press = await kit.pressable(page);
-return { out: r.out.slice(0,600), press };
+await page.getByRole('button', { name: 'Yes, test this' }).click();
+await page.waitForTimeout(45000);
+await t.snap('monday-result');
+const body = await page.locator('body').innerText();
+return { text: body.replace(/\n+/g,' | ').slice(0, 3500), press: (await kit.pressable(page)).slice(-1200) };
