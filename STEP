@@ -1,10 +1,8 @@
-const out = {};
-try { out.back = JSON.stringify(await (async () => { await t.go('/money'); await page.waitForTimeout(3000); return t.back(); })()).slice(0,300); } catch (e) { out.back = 'FAIL ' + e.message.slice(0, 300); await t.snap('fail-back'); }
-await t.go('/'); await page.waitForTimeout(3000);
-await page.getByText('Your idea’s BTC auto-sell').first().click();
-await page.waitForTimeout(4000);
-await t.snap('ideastop');
-out.url = page.url();
-out.text = (await page.locator('body').innerText()).slice(0, 1500);
-out.press = JSON.stringify(await kit.pressable(page)).slice(0, 1500);
-return out.back + '\n' + out.url + '\n' + out.text + '\n=====PRESS\n' + out.press;
+await page.getByRole('button', { name: 'Close' }).first().click().catch(()=>{});
+await t.go('/activity'); await page.waitForTimeout(4000); await t.snap('activity');
+const a = (await page.locator('body').innerText()).slice(0, 1500);
+const p = JSON.stringify(await kit.pressable(page)).slice(0, 1200);
+await t.ask('close everything'); await page.waitForTimeout(5000); await t.snap('ask-close');
+const s = (await page.locator('body').innerText()).slice(0, 1200);
+await page.keyboard.press('Escape');
+return a + '\n=====PRESS ' + p + '\n=====ASK\n' + s;
