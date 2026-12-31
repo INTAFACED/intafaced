@@ -486,7 +486,7 @@ it('says who gets what is signed ahead, when, and how often', () => {
     later: { what: 'A course', from: Date.UTC(2027, 0, 31, 12), more: 2 },
   };
   expect(paySays(signed)).toMatch(
-    /^\$49 to sam for “A course”, signed for .*31.* and 2 more times after that\. You end it where you bought it\.$/,
+    /^\$49\.00 to sam for “A course”, signed for .*31.* and 2 more times after that\. You end it where you bought it\.$/,
   );
   expect(paySays(repeats)).toBe('$25.00 every week to ada. It ends where you pay people.');
   expect([stillPays([repeats]), stillPays([signed]), stillPays([repeats, signed])]).toEqual([
