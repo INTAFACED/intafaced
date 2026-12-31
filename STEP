@@ -1,5 +1,5 @@
 const ph = await open('phone'); const p = ph.page;
-await p.getByRole('textbox',{name:'Amount'}).fill('0.002'); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Review'}).click(); await p.waitForTimeout(5000);
-print((await p.locator('button:visible').allInnerTexts()).filter(Boolean).slice(-5).join(' | '));
-await ph.snap('send3');
+const b = p.getByRole('button',{name:'Hold to send 0.002 ETH'}); await b.click({delay:2500}); await p.waitForTimeout(30000);
+let x = await p.locator('body').innerText(); print('SHEET', x.slice(x.search(/Send ETH|Sent|On its way/)).slice(0,300).replace(/\n+/g,' / '));
+const ph2 = await home('phone'); await ph2.page.waitForTimeout(15000); x = await ph2.page.locator('body').innerText(); print('HOME', x.slice(x.search(/In the last 24/), x.search(/In the last 24/)+350).replace(/\n+/g,' / '), '||', x.slice(x.search(/What you own/), x.search(/What you own/)+200).replace(/\n+/g,' / '));
+await ph2.snap('after-send');
