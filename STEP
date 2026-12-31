@@ -1,17 +1,5 @@
 const pg = p.page;
-await pg.goto(new URL('/uc/account', pg.url()).href); await pg.waitForTimeout(6000);
-await pg.getByRole('button',{name:'Open it again'}).first().click(); await pg.waitForTimeout(2500);
-await pg.getByRole('button',{name:'Open it',exact:true}).click(); await pg.waitForTimeout(3000);
-const c = pg.getByRole('button',{name:'Confirm with my passkey'}); if (await c.count()) { await c.click(); await pg.waitForTimeout(8000); }
-await p.snap('opened');
-const frozen = (await pg.locator('body').innerText()).includes('Everything is frozen');
-await p.go('/lab'); await pg.waitForTimeout(3000);
-await pg.getByRole('button',{name:/Over since/}).first().click(); await pg.waitForTimeout(3000);
-await p.snap('run-over');
-const run = await pg.locator('body').innerText();
-await pg.getByRole('button',{name:'Bring its $500.00 back'}).click(); await pg.waitForTimeout(6000);
-await p.snap('brought-back');
-const after = await pg.locator('body').innerText();
-await p.go('/money'); await pg.waitForTimeout(5000);
-const m = await pg.locator('body').innerText();
-return 'still frozen: '+frozen+'\nstill over: '+/It is over since/.test(run)+'\n'+(after.match(/\$500\.00 is back[^\n]*/)||['no sentence'])[0]+'\n'+m.slice(0,700);
+await p.go('/home').catch(()=>{}); await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href); await pg.waitForTimeout(7000);
+await p.snap('protect');
+const x = await pg.locator('body').innerText();
+return x.slice(0,1500)+'\n---\n'+(await pg.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.getAttribute('aria-label')||e.type||'').replace(/\n/g,' ').slice(0,50)))).join(' | ').slice(-900);
