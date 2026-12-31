@@ -1,0 +1,13 @@
+const w = await import(process.cwd() + '/tooling/life/world.mjs');
+const me = w.person(t, 'me');
+await t.go('/home'); await t.go('/money');
+for (let i = 0; i < 30 && !me.id; i++) await page.waitForTimeout(1000);
+if (!me.id) return 'no id';
+const a = await w.tool('/set', { owner: me.id, custody: 'off' });
+let b; for (let i = 0; i < 20; i++) { b = await w.tool('/standing', { owner: me.id, open: true }); if (b.status === 200) break; await page.waitForTimeout(2000); }
+const c = await w.tool('/fund', { owner: me.id, fundId: 'look:first', assetId: 'USDC', amount: '0.4' });
+await page.waitForTimeout(8000);
+await page.reload(); await page.waitForTimeout(9000);
+await t.snap('first40');
+const s = await page.locator('body').innerText();
+return JSON.stringify([a.status, b.status, c.status]) + '\n' + s.slice(s.indexOf('Everything you have'), s.indexOf('Everything you have') + 500) + '\n---\n' + (s.match(/Spending[\s\S]{0,120}/)?.[0]) + '\n---\n' + (s.match(/Month by month[\s\S]{0,500}/)?.[0] ?? 'no month');
