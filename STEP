@@ -1,7 +1,7 @@
 const b = globalThis.b, p = b.page;
-await p.getByRole('textbox',{name:/Your name there/}).fill('readytwo');
-await p.getByRole('button',{name:'3',exact:true}).click().catch(()=>{});
-await p.getByRole('button',{name:'Sign and join'}).click(); await p.waitForTimeout(20000);
-await b.snap('b-signed');
-const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return new Date().toISOString()+' '+txt.slice(100,1500)+'\n'+(await kit.pressable(p)).slice(0,900);
+const [popup] = await Promise.all([p.context().waitForEvent('page',{timeout:8000}).catch(()=>null), p.getByRole('button',{name:'Open Telegram'}).click()]);
+await p.waitForTimeout(5000);
+const q = popup ?? p;
+await q.waitForTimeout(3000);
+const txt=(await q.locator('body').innerText()).replace(/\n+/g,' / ');
+return q.url()+' | '+txt.slice(0,900)+'\n'+(await kit.pressable(q)).slice(0,900);
