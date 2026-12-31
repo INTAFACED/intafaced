@@ -1,7 +1,37 @@
 globalThis.P = print;
 {
+globalThis.txs = async (a) => [Number(await ask('eth_getTransactionCount',[a,'latest'])), Number(await ask('eth_blockNumber')), await usd(safe)];
+globalThis.pool = async () => { const c = await ask('txpool_content'); return Object.entries({...c.pending, ...c.queued}).flatMap(([a,m]) => Object.entries(m).map(([n,t]) => [a.slice(0,8), Number(n), t.input.slice(0,10), Number(BigInt(t.maxFeePerGas ?? t.gasPrice))/1e9])).filter(x=>!x[0].startsWith('0xd31c')); };
+globalThis.bx = async (p, n=700) => (await box(p).innerText().catch(()=>'(no box)')).replace(/\n+/g,' / ').slice(0,n);
+globalThis.raise = async (p, n) => { await mine(p); await row(p,'A day out of it').click(); await p.waitForTimeout(1500); const sel = box(p); const i = sel.locator('input:not([type=checkbox])'); if (await i.count()) await i.first().fill(n); await sel.getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); P('LOOK', await bx(p)); await tick(sel); const h = sel.getByRole('button',{name:/Hold/}); if (await h.count()) { await hold(p, sel, /Hold/); await p.waitForTimeout(14000); } P('THEN', await bx(p)); };
+/** Nothing gets into a block, then the network goes on and is busier than what hangs pays for. */
+globalThis.still = () => ask('evm_setIntervalMining',[0]);
+globalThis.busy = async (gwei) => { const f = () => ask('anvil_setNextBlockBaseFeePerGas',['0x'+(BigInt(Math.round(gwei*1000))*10n**6n).toString(16)]); clearInterval(globalThis.high); globalThis.high = setInterval(() => void f(), 700); await f(); await ask('evm_setIntervalMining',[4]); };
+globalThis.calm = async () => { clearInterval(globalThis.high); await ask('anvil_setNextBlockBaseFeePerGas',['0x3b9aca00']); await ask('evm_setIntervalMining',[2]); };
+globalThis.gwei = async () => Number(await ask('eth_gasPrice'))/1e9;
+globalThis.eth = async (a) => Number(BigInt(await ask('eth_getBalance',[a,'latest'])))/1e18;
+globalThis.ownerOf = async () => { const { viem: v } = V; const abi = v.parseAbi(['function accountOf(address) view returns ((address owner,uint48 lastSeen,uint48 restUntil,address daily,uint48 nextFrom,address heir,uint32 silence,uint48 heirFrom,address next,uint48 frozenUntil,uint8 threshold,uint8 overrule,bool byGuardians,bool overrules,uint64 round))']); const x = await ask('eth_call',[{to:keeper,data:v.encodeFunctionData({abi,functionName:'accountOf',args:[safe]})},'latest']); return '0x'+x.slice(90,130); };
+/** The stop as a person does it from the page of the account. */
+globalThis.stopIt = async (t, tag) => { const p = t.page, a = t.address, o = await ownerOf(); P('BEFORE THE STOP', tag, 'owner is the wallet:', o === a.toLowerCase(), 'wallet txs', await txs(a), 'pool', await pool(), 'owner has', await eth(o), 'gas', await gwei());
+  await mine(p); for (let press=1; press<=2; press++) { const b = k(p).getByRole('button',{name:'Stop it'}).first(); if (!(await b.count())) { P('no Stop it any more', await say(p,300)); break; } await b.click(); await p.waitForTimeout(6500); P('STOP LOOK', press, await say(p,900)); const h = k(p).getByRole('button',{name:/^Hold/}); if (!(await h.count())) continue; await hold(p, k(p), /^Hold/); await p.waitForTimeout(16000); P('STOP THEN', press, (await say(p,1200)).slice(-600), 'pool', await pool(), 'txs', await txs(a)); await t.snap(`${tag}-stop-${press}`); await mine(p); }
+  P('AFTER', tag, await say(p,300)); };
+/** A payment out of the account by this wallet, that hangs. */
+globalThis.hangs = async (t, n) => { const p = t.page; await still(); await mine(p); await row(p,'Send back').click(); await p.waitForTimeout(1500); await inp(p).fill(n); await box(p).getByRole('button',{name:/Look at it/}).click(); await p.waitForTimeout(7000); P('PAY LOOK', await bx(p,400)); await tick(box(p)); await hold(p, box(p), /Hold/); await p.waitForTimeout(8000); P('PAID?', (await bx(p,900)).slice(-250), 'pool', await pool(), await txs(t.address)); };
+
+}
+{
+globalThis.dl = (p) => p.locator('dialog[open], [role=dialog]').last();
+/** This person freezes everything from their account, and signs in again. */
+globalThis.freeze = async (t, tag) => { const p = t.page; await acc(p).catch(()=>p.goto(U+'/uc/account')); await p.waitForTimeout(4000);
+  const add = p.getByRole('button',{name:/Add a passkey/}); if (await add.count()) { await add.last().click(); await p.waitForTimeout(2500); const pw = dl(p).locator('input[type=password]'); if (await pw.count()) await pw.fill(t.who.password); await dl(p).getByRole('button',{name:'Make my passkey'}).click(); await p.waitForTimeout(8000); if (await pw.count()) { await pw.fill(t.who.password); await dl(p).getByRole('button').last().click(); await p.waitForTimeout(6000); } }
+  await acc(p); await p.getByRole('button',{name:/Freeze everything/}).last().click(); await p.waitForTimeout(2500); P('BEFORE THE FREEZE', (await dl(p).innerText()).replace(/\n+/g,' / ').slice(0,1500)); await t.snap(tag+'-before'); await hold(p, dl(p), /Hold to freeze/); await p.waitForTimeout(8000); P('FROZEN, at', p.url().slice(0,80), 'in again', await kit.comeIn(t, t.who)); };
+globalThis.emptyKey = async () => { const o = await ownerOf(); await ask('anvil_setBalance',[o,'0xe8d4a51000']); P('main key has', await eth(o)); };
+
+}
+{
 /* Payments are stopped, and the main key has nothing for the fee. The stop goes; money out of it asks the wallet and gets a no. */
-const p = O.page; await raise(p,'5000'); await p.goto(U+'/more/card/limits'); await p.waitForTimeout(7000); P('ROOM', (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await O.snap('s1-room');
+const p = O.page; await raise(p,'5000'); await p.goto(U+'/more/my/limits'); await p.waitForTimeout(7000); P('ROOM', (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,900)); await O.snap('s1b-room');
+if (!(await p.getByRole('button',{name:'Stop now'}).count())) P('ADDRESS', p.url(), JSON.stringify(await p.locator('button:visible').allInnerTexts()).slice(0,900));
 await p.getByRole('button',{name:'Stop now'}).last().click().catch(e=>P('no such button', String(e).slice(0,120))); await p.waitForTimeout(4000); P('STOPPED PAYMENTS', (await p.locator('body').innerText()).replace(/\n+/g,' / ').match(/New payments are stopped[\s\S]{0,200}/)?.[0]); await O.snap('s2-off');
 await mine(p); await emptyKey(); await back(p,'30').catch(e=>P('back', String(e).slice(0,160))); P('AFTER BACK', await say(p,500), 'inside', await usd(safe), 'owner', await eth(await ownerOf())); await O.snap('s3-back');
 await mine(p); await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(7000); P('LOOK', (await say(p,900)).match(/Everything that waits[\s\S]*?Hold[^/]*/)?.[0] ?? await say(p,700)); P('owner has', await eth(await ownerOf())); await O.snap('s4-look'); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); P('STOP DONE', await say(p,300), 'waits', await k(p).locator('.k-warn').count(), 'inside', await usd(safe)); await O.snap('s5-stopped');
