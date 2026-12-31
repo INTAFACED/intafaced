@@ -1,14 +1,21 @@
-const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
-const room=page.locator('main[data-room=borrow]');
-const say=async(w)=>{await page.goto('/my/borrow');await page.waitForTimeout(5000);print(w,(await txt(page,'main[data-room=borrow]')).slice(0,520));};
-const money=async(w)=>{await page.goto('/money');await page.waitForTimeout(6000);print(w,(await txt(page)).slice(60,480));};
-await page.goto('/my/market/BTC-USDC');await page.waitForTimeout(2500);
-await t.ask('buy $4000 of BTC coin');await page.waitForTimeout(2500);await page.keyboard.press('Enter');await page.waitForTimeout(2500);
-await page.getByRole('button',{name:/^Hold to buy/}).last().click({delay:1600});await page.waitForTimeout(4000);
-await say('EMPTY');
-await page.getByRole('textbox',{name:/Borrow on your BTC/}).fill('200');await page.waitForTimeout(500);print('BEFORE',(await txt(page,'main[data-room=borrow]')).slice(300,1100));print(await t.snap('before'));await room.getByRole('button',{name:'Borrow $200'}).click();await page.waitForTimeout(5000);
-await say('OWED');await money('MONEY1');
-await kit.price('BTC',17000);await page.waitForTimeout(4000);await say('NEAR');print(await t.snap('near'));
-await kit.price('BTC',15000);await page.waitForTimeout(12000);await say('SOLD');print(await t.snap('sold'));
-await money('MONEY2');print(await t.snap('money-sold'));
-await page.getByRole('tab',{name:'Activity'}).click();await page.waitForTimeout(5000);print('ACT',(await txt(page)).slice(60,900));print(await t.snap('activity-sold'));
+const look = () => page.evaluate(() => {
+  const all = (s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length);
+  const said = all('.because span').map((x) => /needs? \$([\d,]+\.\d\d) more behind/.exec(x.textContent)?.[1]).find(Boolean) ?? null;
+  const row = all('.v-group').find((x) => x.querySelector('.name')?.textContent.trim() === 'Kept back');
+  return { said, kept: row?.querySelector('.n')?.textContent.replace('$', '').trim() ?? null };
+});
+const watch = async (name, from) => {
+  await page.goto(new URL('/money', page.url()).href);
+  for (let n = 0; n < 40 && !(await look()).kept; n++) await page.waitForTimeout(500);
+  const seen = [];
+  for (let n = 0; n < 30; n++) {
+    await kit.price('BTC', (from + n * 1.7).toFixed(1));
+    await page.waitForTimeout(900);
+    seen.push(await look());
+  }
+  const whole = seen.filter((x) => x.said && x.kept);
+  const apart = whole.filter((x) => x.said !== x.kept);
+  print(`${name}: ${whole.length} readings, ${new Set(whole.map((x) => x.kept)).size} different amounts, ${apart.length} apart ${JSON.stringify(apart.slice(0, 6))} e.g. ${JSON.stringify(seen.slice(-2))}`);
+};
+print(await t.long('BTC', 45000, { leverage: 40, stop: 57000 }));
+await watch('one trade', 60000);
