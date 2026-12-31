@@ -149,5 +149,14 @@ describe('the engine of the window', () => {
     expect(await desk.send({} as never, {} as never)).toMatchObject({ result: 'refused' });
     expect(await desk.review({} as never)).toMatchObject({ refused: expect.any(String) });
     expect(send).not.toHaveBeenCalled();
+    // Back from the chart, the list stands as it was left. Another address begins anew.
+    desk.kept?.('desk:realSort', '').set('Worst first');
+    const sort = (of: string) =>
+      real
+        .desk(Object.assign(partial<Plug>({}), mine), of)
+        .kept?.('desk:realSort', '')
+        .read();
+    expect(sort(ADDRESS)).toMatchObject({ value: 'Worst first' });
+    expect(sort(`0x${'9'.repeat(40)}`)).toMatchObject({ value: '' });
   });
 });
