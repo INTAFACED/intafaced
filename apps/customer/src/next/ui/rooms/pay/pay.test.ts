@@ -1,0 +1,172 @@
+import { describe, expect, it } from 'vitest';
+import { identify } from '../../../live/rooms/pay/identify.ts';
+import type { PocketCard } from '../../../plug/rooms/card.ts';
+import type { TillBill } from '../../../plug/rooms/pay.ts';
+import type { PayItem } from '../../../plug/pay.ts';
+import type { PaydayPlan } from '../../../plug/payday.ts';
+import type { SpendNow } from '../../../plug/spend.ts';
+import { nothingMoved } from '../../pay/words.ts';
+import { dueOf } from './next.tsx';
+import { cantPay, isSent, meantBy, opensAs, splitSays } from './state.ts';
+
+const card: PocketCard = {
+  id: 'c1',
+  panTail: '4821',
+  status: 'active',
+  perAuthorizationLimit: '100',
+  assetId: 'USDC',
+  designId: 'dragon',
+  replacesCardId: null,
+  replacedByCardId: null,
+};
+describe('the line of the Pay room', () => {
+  const engine = { identify: (text: string) => identify(text, 'https://app.example') },
+    meant = (text: string) => meantBy(text, engine);
+  it.each([
+    ['maya 40 dinner', { way: 'pay', names: ['maya'], amount: '40', note: 'dinner' }, 'Pay @maya $40'],
+    ['@maya $40.50', { way: 'pay', names: ['maya'], amount: '40.5' }, 'Pay @maya $40.50'],
+    ['40 to maya for the taxi', { way: 'pay', names: ['maya'], amount: '40', note: 'the taxi' }, 'Pay @maya $40'],
+    ['ask tomas for 24', { way: 'ask', names: ['tomas'], amount: '24' }, 'Ask @tomas for $24'],
+    ['split 120 with ana and leo', { way: 'split', names: ['ana', 'leo'], amount: '120' }, 'Split $120 with @ana and @leo'],
+  ])('reads "%s"', (text, asked, says) => {
+    const is = meant(text);
+    expect(is).toMatchObject({ is: 'people', asked });
+    expect(is.is === 'people' && opensAs(is)).toBe(says);
+  });
+  it('knows when money would leave the wallet for somebody', () => {
+    const sent = (text: string) => isSent(meant(text));
+    expect(['maya 900', 'may', `0x${'a'.repeat(40)}`].map(sent)).toEqual([true, true, true]);
+    expect(['', 'split 120 with ana and leo', 'ask tomas for 24'].map(sent)).toEqual([false, false, false]);
+  });
+  it('tells a name, an address and a bill apart', () => {
+    const id = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11',
+      address = `0x${'ab'.repeat(20)}`;
+    expect(meant('maya')).toEqual({ is: 'name', name: 'maya' });
+    expect(meant(address)).toEqual({ is: 'address', to: address });
+    expect(meant(`https://app.example/my/pay/bill/${id}`)).toEqual({ is: 'bill', id });
+  });
+  it('knows an account at a bank when it sees one, and pays nobody with it', () => {
+    for (const account of ['UK 00-00-00 00000001', 'US 021000021 12345', 'ID 014 1234567890'])
+      expect(meant(account)).toEqual({ is: 'bank' });
+    for (const half of ['GB00 0000', 'US 021000021', 'US 121000358', 'ID 014', 'DE89 3704 0044']) expect(meant(half).is).toBe('unknown');
+    expect(meant('id 40')).toMatchObject({ is: 'people', asked: { names: ['id'], amount: '40' } });
+  });
+  it('names no shop from its code alone, and pays nobody whose name only looks right', () => {
+    expect(meant('upi://pay?pa=test@bank&am=4.20')).toEqual({ is: 'shop' });
+    expect(meant('m\u0430ya 40').is).toBe('unknown');
+  });
+  it('opens nothing for the bill of another site, and takes no amount it can’t read whole', () => {
+    expect(meant('https://elsewhere.example/my/pay/bill/6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11').is).toBe('unknown');
+    expect(meant('maya 40.505')).not.toHaveProperty('asked');
+  });
+  it.each(['maya 40 euros', 'maya 40 btc', '0.5 maya eth', 'maya 40 idr', 'maya 40k', 'maya 40%', 'maya 40 sats'])(
+    'never reads "%s" as dollars',
+    (text) => {
+      expect(meant(text)).not.toHaveProperty('asked');
+    },
+  );
+  it('still takes a note that begins like nothing else', () => {
+    expect(meant('maya 40 kopi')).toMatchObject({ asked: { amount: '40', note: 'kopi' } });
+  });
+});
+describe('a card and a bill', () => {
+  const bill: TillBill = {
+    id: 'b',
+    shop: 'Warung Sari',
+    category: '5812',
+    minor: '10000',
+    state: 'open',
+    mine: false,
+    seller: false,
+    cardId: null,
+  };
+  it('says why a card can’t pay it before anybody presses', () => {
+    expect(cantPay(card, bill)).toBeNull();
+    expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Pays at most $100 at once');
+    expect(cantPay({ ...card, status: 'frozen' }, bill)).toBe('Frozen');
+    expect(cantPay({ ...card, onlyMerchant: 'Kopi' }, bill)).toBe('Only for Kopi');
+    expect(cantPay({ ...card, onlyCategory: '5411' }, bill)).toBe('Only for another kind of shop');
+  });
+});
+describe('what goes out in the next days', () => {
+  const now = Date.parse('2026-12-01T10:00:00Z'),
+    day = 86_400_000;
+  const weekly: PayItem = {
+    id: 'r',
+    kind: 'repeat',
+    way: 'out',
+    state: 'runs',
+    amount: '55.10',
+    note: 'Cleaning',
+    who: { handle: 'wayan', was: null, lastPaid: null },
+    at: now - 3 * day,
+    final: false,
+    waits: null,
+    ends: null,
+    may: [],
+    proof: null,
+    each: [-3, 4, 11, 45].map((d) => ({ at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
+  };
+  const bill = (id: string, days: number, stage: 'reserved' | 'waiting' | 'paid' | 'cancelled') => ({
+    id,
+    name: id,
+    amount: '800',
+    dueAt: new Date(now + days * day).toISOString(),
+    stage,
+    receipt: null,
+  });
+  const plan = (bills: PaydayPlan['bills']) => ({ is: 'known' as const, value: { rule: null, moves: [], bills }, at: now });
+  it('counts every time that is still to come, in one line, and the bills that are neither paid nor cancelled', () => {
+    const due = dueOf(
+      [weekly],
+      plan([bill('Rent', 9, 'reserved'), bill('Old', 5, 'paid'), bill('No', 5, 'cancelled'), bill('Far', 40, 'waiting')]),
+      now,
+    );
+    expect(due.all.map((x) => x.name)).toEqual(['@wayan', 'Rent']);
+    expect(due.all[0]).toMatchObject({ amount: '110.2', under: 'Cleaning · 2 times $55.10', at: now + 4 * day });
+    expect(due.sum).toBe('910.2');
+  });
+  it('gives no sum while the bills can’t be read, and leaves out what comes to them', () => {
+    expect(dueOf([weekly], { is: 'unknown', why: 'No answer' }, now).sum).toBeNull();
+    expect(
+      dueOf(
+        [
+          { ...weekly, way: 'in' },
+          { ...weekly, state: 'ended' },
+        ],
+        null,
+        now,
+      ).all,
+    ).toHaveLength(0);
+  });
+});
+// Catches: a weekly payment that went out twice and was then stopped, struck out as if nobody had been paid.
+it('strikes an amount only where nothing went out', () => {
+  const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ at, state }));
+  expect(nothingMoved({ state: 'never left' })).toBe(true);
+  expect(nothingMoved({ state: 'stopped', each: each('stopped', 'never left') })).toBe(true);
+  for (const went of ['arrived', 'on its way', 'unsure'] as const)
+    expect(nothingMoved({ state: 'stopped', each: each(went, 'stopped') })).toBe(false);
+  expect(nothingMoved({ state: 'arrived' })).toBe(false);
+});
+it('says where the money lies, and names what couldn’t be read', () => {
+  const say = (wallet: string | null, spending: string | null, bills: SpendNow['bills'] = null) =>
+    splitSays({
+      bills,
+      parts: [
+        { pocket: 'spending', amount: spending },
+        { pocket: 'wallet', amount: wallet },
+      ],
+    });
+  expect(say('0', '12.50')).toBe('All of it is in Spending.');
+  expect(say('30', '1486.40')).toBe('$1,486.40 is in Spending and $30.00 in your wallet.');
+  expect(say(null, '12.50')).toBe('All of it is in Spending. It is without your wallet, which can’t be read right now.');
+  expect(say(null, '0')).toBe('It is without your wallet, which can’t be read right now.');
+  // What the bank laid aside is in none of the figures, so nobody counts the rent as theirs to spend.
+  expect(say('0', '12.50', { amount: '800', many: 1, name: 'Rent', due: 0 })).toBe(
+    'All of it is in Spending. $800.00 more is set aside for Rent.',
+  );
+  expect(say('0', '0', { amount: '838.5', many: 2, name: 'Rent', due: 0 })).toBe(
+    'Nothing is there yet. $838.50 more is set aside for 2 bills.',
+  );
+});

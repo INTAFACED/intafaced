@@ -527,13 +527,19 @@ it('counts every trade in a coin, and no stop as safe that closes only a part', 
       every: 'week',
       each: [],
     });
-    const nothing: Also = { ideas: [], orders: [], pays: [], unread: [], coming: false };
+    const nothing: Also = { ideas: [], ended: [], ideasUnread: false, orders: [], pays: [], unread: [], coming: false };
     const also = (some: Partial<Also>): Plug => ({ ...long, orders: live([]), also: live({ ...nothing, ...some }) });
     const ideas = [{ run, most: '10' }];
     const lose = asked(also({ ideas }), risk, false);
     expect(lose?.title).toBe('From now, your trade and your idea can lose about $1,010.00 today');
     expect(lose?.lines.map(({ words, text }) => `${words} ${text}`)).toContain('Your idea on ETH, until it stops itself −$10.00');
     expect(title({ ...also({ ideas }), positions: live([]) }, risk)).toBe('From now, your idea can lose about $10.00 today');
+    // Catches: "until it stops itself" and "trade by themselves" about an idea that is stopped.
+    const held = [{ side: 'long', size: '0.03', coin: 'ETH', stop: { at: '1400', loss: '10' } }] as const;
+    const stopped = [{ run: { ...run, state: 'over', needsThem: true, holds: held } as AloneRun, most: '10' }];
+    const said = (words: string) => asked(also({ ideas: stopped }), words, false)!.lines.map((l) => `${l.words} | ${l.text}`);
+    expect(said(risk)).toContain('Your idea on ETH, to its auto-sell | −$10.00');
+    expect(said('what do i have open')).toContain('Your idea on ETH | stopped, holds 0.03 ETH long');
     // Catches: "$24.91" over lines of $14.93 and $9.97 (main, 31 Dec 2026).
     const thirds = ['r1', 'r2'].map((id) => ({ run: { ...run, id }, most: '3.334' }));
     expect(title(also({ ideas: thirds }), risk)).toBe('From now, your trade and your 2 ideas can lose about $1,006.66 today');
@@ -1063,6 +1069,36 @@ describe('what waits on a coin is counted when somebody asks what a move does', 
   });
   it('what can be lost begins with the stop of the coin', () => {
     expect(title(both, 'how much can i lose on xrp')).toBe('From now, your XRP can lose about $1,498.95 at its auto-sell');
+  });
+  // Catches: "$52.56" over coins of $25.74 and $26.81, and "$50.73" over $25.45 and $25.29 (both seen on 31 Dec 2026, play money).
+  it('what coins can lose at their auto-sells is the sum of the lines under it, to the cent', () => {
+    const lose = (...all: string[]) => {
+      const each = all.map((ahead, i) => ({ asset: `C${i}`, ahead }));
+      const said = asked(
+        {
+          ...plug(null, []),
+          holdings: live(each.map(({ asset }) => partial<Holding>({ asset, where: 'trading', amount: '1', value: '500' }))),
+          owned: live(
+            each.map(({ asset, ahead }) =>
+              partial<Owned>({
+                asset,
+                size: '1',
+                value: '500',
+                stopsRead: 'known',
+                stop: partial<Exit>({ trigger: '1', ahead: `-${ahead}` }),
+              }),
+            ),
+          ),
+        },
+        'what can i lose today',
+        false,
+      );
+      return [/about (\S+) at/.exec(said?.title ?? '')?.[1], ...(said?.lines.map((l) => l.text) ?? [])];
+    };
+    expect(lose('25.744', '26.814')).toEqual(['$52.55', '−$25.74', '−$26.81']);
+    expect(lose('25.445', '25.285')).toEqual(['$50.74', '−$25.45', '−$25.29']);
+    // Those that share the last line are in it with the cents they would have alone.
+    expect(lose(...Array<string>(8).fill('1.004'))).toEqual(['$8.00', ...Array<string>(5).fill('−$1.00'), '−$3.00']);
   });
 });
 

@@ -7,6 +7,7 @@ import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
 import type { CardPart } from '../../plug/rooms/card';
+import type { PayPart } from '../../plug/rooms/pay';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
@@ -47,6 +48,17 @@ export const roomOf = <E>(room: RoomOf<E>): RoomOf => room;
 
 /** One line for each, in the order in which they stand in Search and in "Everything you can do". */
 export const ROOMS: readonly RoomOf[] = [
+  roomOf<PayPart>({
+    name: 'pay',
+    title: 'Pay',
+    called: ['pay', 'scan', 'pay somebody'],
+    also: 'send person name address link code qr bill split ask shop',
+    tells: 'A person, an address or a shop’s bill, all from one line.',
+    sign: 'out',
+    under: 'pay',
+    needs: ['bank'],
+    engine: (deps) => import('./pay').then((m) => m.createPay(deps)),
+  }),
   roomOf<CardPart>({
     name: 'card',
     title: 'Card',

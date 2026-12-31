@@ -46,6 +46,14 @@ export interface MoneyDoor {
   purse(whose: { readonly userId: string; readonly wallet: string }): Promise<Purse>;
 }
 
+/** What of a day is left before anybody asks to move money. */
+export interface DayLeft {
+  readonly limited: boolean;
+  /** So much goes through, and not a cent more. Null: there is no limit. */
+  readonly left: string | null;
+  /** When more fits again, the first one first, and how much more than before. With `left` it makes what fits at that moment. */
+  readonly frees: { from: string; amount: string }[];
+}
 export interface DayAnswer {
   readonly ok: boolean;
   readonly limited: boolean;
@@ -66,4 +74,6 @@ export interface DayDoor {
    * before the question did, so that one that was still on its way counts nothing. Another try takes another key.
    */
   back(what: Left): Promise<void>;
+  /** For the words on a page and nothing else: it counts and holds nothing, so only `take` decides. */
+  read(what: { readonly userId: string; readonly asset: Left['asset'] }): Promise<{ readonly day: DayLeft; readonly bill: DayLeft }>;
 }

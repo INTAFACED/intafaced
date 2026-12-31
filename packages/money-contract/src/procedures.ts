@@ -200,6 +200,28 @@ export const MONEY_DAY_BACK = defineProcedure({
   samples: [{ verdict: 'accept', input: left }, ...DAY_SAMPLES],
 });
 
+const dayLeft = z.object({
+  limited: z.boolean(),
+  /** So much goes through, and not a cent more. */
+  left: sumSchema.nullable(),
+  /** When more fits again, and how much more than before. */
+  frees: z.array(z.object({ from: z.string().datetime(), amount: sumSchema })),
+});
+/** What is left before anybody asks to move money: for words on a page. It counts and holds nothing, so only the question itself decides. */
+export const MONEY_DAY_READ = defineProcedure({
+  ...bank,
+  name: 'money.day.read',
+  path: '/s2s/v1/day/read',
+  refusals: CALL,
+  input: elsewhereSchema.pick({ userId: true, asset: true }).strict(),
+  output: z.object({ day: dayLeft, bill: dayLeft }),
+  samples: [
+    { verdict: 'accept', input: { userId: NINA, asset: 'USDC' } },
+    { verdict: 'refuse', input: { userId: NINA, asset: 'EUR' } },
+    { verdict: 'refuse', input: { userId: NINA } },
+  ],
+});
+
 /** Behind the front door's `/api/money`: each is one signed-in person's own. */
 const mine = { service: 'svc-money', transport: 'http', access: { caller: 'signedIn' } } as const;
 const WHO = { 'money.sign_in': 'UNAUTHORIZED' } as const;

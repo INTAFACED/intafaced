@@ -19,4 +19,6 @@ it('leads with a missed bill before a later reserve and waits for a receipt', ()
   expect(line('reserved')).toBe('Rent · awaiting receipt');
   expect(line('cancelling')).toBe('Rent · checking release');
   expect(line('cancelled')).toContain('Phone');
+  const held = { ...rent, leavesAt: '2027-01-01T10:00:00.000Z' };
+  expect(paydayLine({ ...current, value: { ...value, bills: [held, later] } }, at)).toBe('Rent · leaves at 10:00 UTC');
 });

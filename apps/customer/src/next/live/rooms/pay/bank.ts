@@ -16,7 +16,7 @@ export function bankPay({ api, userId, moved }: CheckoutDeps): BankPart {
     const answer = await run();
     if (userId.read() !== user) throw new Error('Open payments again for this account.');
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
-      throw new Error('That’s more than can leave Spending in one day. Nothing was saved. Choose a smaller amount.');
+      throw new Error('That’s more than can be set aside for bills in one day. Nothing was saved. Choose a smaller amount.');
     if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
     return answer.data;
   }

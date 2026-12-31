@@ -6,6 +6,7 @@ import {
   MONEY_CARRY,
   MONEY_DAY,
   MONEY_DAY_BACK,
+  MONEY_DAY_READ,
   MONEY_DAY_TAKE,
   MONEY_LET_GO,
   MONEY_OFF,
@@ -42,6 +43,7 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   };
   serve(MONEY_DAY_TAKE, ({ req, input }) => (bank(req), payers.takeDay(app, input)));
   serve(MONEY_DAY_BACK, ({ req, input }) => (bank(req), payers.backToDay(app, input)));
+  serve(MONEY_DAY_READ, ({ req, input }) => (bank(req), payers.dayLeft(app, input.userId)));
 
   const signedIn = signedInReader(trust, env.SERVICE_NAME);
   const me = (req: FastifyRequest): string => person(signedIn, 'money', req.headers).id;

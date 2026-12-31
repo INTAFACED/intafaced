@@ -843,10 +843,10 @@ function triesOf(dir, headers, wanted) {
   return { files, tried: wanted || from ? readTry(dir, wanted || from) : says ? null : files };
 }
 
-function tryPage({ name, site }) {
+function tryPage({ name, site }, pathname = '/') {
   try {
     return fs
-      .readFileSync(path.join(site, 'index.html'), 'utf8')
+      .readFileSync(path.join(site, pathname.startsWith('/pay/') ? 'pay.html' : 'index.html'), 'utf8')
       .replace(/<html/i, (html) => `${html} data-try="${name}"`)
       .replace(/<head[^>]*>/i, (head) => `${head}<script src="${TRY_SCRIPT_PATH}?try=${name}"></script>`);
   } catch {
@@ -1605,7 +1605,7 @@ export function frontApp({
         ur.on('error', () => res.destroy());
         ur.on('end', () => {
           // /walk-away reads the real exchange, so it stays the beta's own.
-          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried) : null;
+          const shown = tried && !pathname.startsWith('/walk-away') ? tryPage(tried, pathname) : null;
           const text = shown ?? Buffer.concat(chunks).toString('utf8');
           const withProbe =
             !tried && rewindActiveFor(who, { tried, tour, html: text }) && text.includes('data-money-mode="test"')

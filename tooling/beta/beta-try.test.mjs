@@ -375,6 +375,13 @@ test('assertTestMoneyPage requires both index.html and walk-away.html to exist a
   fs.writeFileSync(path.join(siteDir, 'walk-away.html'), '<!doctype html><html><body><div>no banner</div></body></html>');
   assert.throws(() => assertTestMoneyPage(siteDir), /walk-away page doesn't say TEST money/);
 
+  // The page to pay by a link: a branch from before has none, and one that is there says it too.
+  fs.writeFileSync(path.join(siteDir, 'walk-away.html'), okHtml);
+  fs.writeFileSync(path.join(siteDir, 'pay.html'), '<!doctype html><html><body></body></html>');
+  assert.throws(() => assertTestMoneyPage(siteDir), /page to pay by a link doesn't say TEST money/);
+  fs.writeFileSync(path.join(siteDir, 'pay.html'), okHtml);
+  assert.doesNotThrow(() => assertTestMoneyPage(siteDir));
+
   // Planted fault 3: walk-away.html missing from build output MUST fail closed.
   fs.rmSync(path.join(siteDir, 'walk-away.html'));
   assert.throws(() => assertTestMoneyPage(siteDir), /walk-away page \(walk-away\.html\) is missing/);

@@ -258,6 +258,10 @@ export class SignalStore {
           SELECT state NOT IN ('signing', 'running', 'unknown') AS is_over FROM trade.quant_live_runs
           WHERE user_id = ${userId} AND run_id = ${runId} FOR UPDATE`;
         if (its?.is_over) return 'over' as const;
+        // A second press may have reached the first read before we got the lock.
+        // Let the common comparison below check the terms and the initial limits.
+        const existing = await tx`SELECT 1 FROM trade.quant_signal_runs WHERE user_id = ${userId} AND run_id = ${runId}`;
+        if (existing.length) return true;
         const others = (await usesOf(tx, account, terms.createdAt)).filter(({ is, who }) => !(is === 'start' && who === startOf(runId)));
         if (others.length > 0) return false;
         const later = await tx`

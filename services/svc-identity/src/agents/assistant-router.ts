@@ -1,5 +1,6 @@
 import { forwardedPrincipalHeaders } from '@intafaced/contracts/edge';
-import { readResult } from './assistant-results.js';
+import { readReceipt } from './assistant-receipt.js';
+import { readChecks, readResult } from './assistant-results.js';
 import { router } from '@intafaced/contracts/trpc';
 import { mountRecord } from '@intafaced/contracts/procedure-mount';
 import {
@@ -10,7 +11,7 @@ import {
 import { codedRefusal } from '../record-refusal.js';
 import type { AssistantJobs } from './assistant-jobs.js';
 
-export function createAssistantRouter(jobs: AssistantJobs, lab?: string) {
+export function createAssistantRouter(jobs: AssistantJobs, lab?: string, pay?: string) {
   return router({
     assistant: router({
       list: mountRecord(IDENTITY_ASSISTANT_LIST, ({ ctx }) => jobs.list(ctx.principal.userId), codedRefusal),
@@ -20,15 +21,17 @@ export function createAssistantRouter(jobs: AssistantJobs, lab?: string) {
           jobs.decide(
             ctx.principal.userId,
             input,
-            input.action === 'share_test' || input.action === 'review_run'
+            input.action === 'share_test' || input.action === 'check_run' || input.action === 'review_run'
               ? (idea) =>
-                  readResult({
+                  (input.action === 'share_test' ? readResult : readChecks)({
                     base: lab,
                     headers: forwardedPrincipalHeaders(ctx),
-                    testId: input.action === 'share_test' ? input.testId : input.review.testId,
+                    testId: input.action === 'review_run' ? input.review.testId : input.testId,
                     idea,
                   })
-              : undefined,
+              : input.action === 'share_receipt'
+                ? { receipt: (draft) => readReceipt({ id: input.id, draft, base: pay, headers: forwardedPrincipalHeaders(ctx) }) }
+                : undefined,
           ),
         codedRefusal,
       ),

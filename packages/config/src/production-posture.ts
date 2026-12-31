@@ -92,6 +92,7 @@ const SERVICE_ROLE_NAMES = [
   'personal_pay',
   'get_paid',
   'money',
+  'savings',
   'onchain_desk',
   'trader_record',
   'follow',

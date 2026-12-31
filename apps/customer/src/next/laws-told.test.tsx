@@ -2281,6 +2281,7 @@ const TRUE_NOW = `
 # open trades, # together → 2 +$215.20
 # opened at # @ desk a → −$10.27 3,127.5 | −$10.56 3,127.3
 # opened at # @ desk ticket → −$10.59 151.29 | −$1,006.90 151.27 | +$1,600.69 150.54 | −$902.38 151.27 | −$603.09 151.28 | −$12.00 151.29
+# short @ phone money → $800 | $1,600 | $2,400
 # times → −$0.45
 # times a usual day’s move → 1.6 | 4.0 | 2.6 | 4.4 | 2.2 | 4.1
 # times as far → 1 | 3
@@ -2294,7 +2295,7 @@ const TRUE_NOW = `
 # → # SOL → $875.00 6.25
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, how much can you lose? → 0.5% | 1% | 2%
+#, how much loss is okay? → 0.5% | 1% | 2%
 #, loss at the auto-sell → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
 #, worth → 25% | 50% | 75%
@@ -2491,6 +2492,9 @@ Avalanche @ phone coin → 21.35 | +2.15%
 Avalanche @ phone home → 21.35 | +2.15%
 Avalanche, the coin itself → 21.35 | +2.15%
 Average if all fill → 2,973.8
+Average loss → −$66.22
+Average trade → +$8.86
+Average win → +$83.94
 B @ glass activity → +$263.50
 B @ glass home → +$263.50
 BTC #, ETH # → +2.5% +2.0% | +6.4% +6.4% | +3.8% +3.8%
@@ -2546,6 +2550,8 @@ BTC ±#, ETH ±# → 2.8% 2.8%
 BTC ±#, SOL ±# → 2.8% 2.8%
 BTC · Amount → −$0.14 | −$0.15 | −$0.16 | −$3.73 | −$63.93 | −$2.29
 BTC · At stop → −$293.58
+BTC · Average loss → −$66.22
+BTC · Average trade → −$66.22
 BTC · Distance → 78.5%
 BTC · Entry @ desk history → 46,450
 BTC · Entry @ desk last → 48,700
@@ -2565,7 +2571,9 @@ BTC · Open P&L / ROE → +$263.50 | +15.9%
 BTC · Price @ desk history → 48,700 | 47,010 | 46,450
 BTC · Price @ desk last → 47,100 | 55,500
 BTC · Price @ desk orders → 47,100 | 55,500
+BTC · Profit factor → 0.00
 BTC · Realised → −$61.60
+BTC · Result → −$66.22
 BTC · Size @ desk a → 0.0099
 BTC · Size @ desk history → 0.17 | 0.11
 BTC · Size @ desk last → 0.17
@@ -2573,10 +2581,12 @@ BTC · Size @ desk orders → 0.17
 BTC · Size @ desk whole → 0.17
 BTC · Stop → 49,245
 BTC · Stop / target → 47,100 | 55,500
+BTC · Trades → 1
 BTC · Value @ desk a → $497.48
 BTC · Value @ desk last → $8,542.50
 BTC · Value @ desk whole → $8,542.50
 BTC · Was → −$66.22
+BTC · Win rate → 0.0%
 BTC, # a usual day → 0.9× | 50,250 | +3.81%
 BTC, # traded @ phone home → $913M | 50,250 | +2.53%
 BTC, # traded @ phone markets → $913M | 50,250 | +2.53% | +6.38% | +3.81%
@@ -2589,6 +2599,7 @@ BTCC · Size → 0.085
 Bar: the middle # of past moves → 80%
 Behind trades → $2,173.92
 Behind your open positions → $2,173.92
+Best → +$83.94
 Best and worst @ phone coin → +$83.94 | −$66.22
 Best and worst @ phone home → −$66.22
 Best day, to its high → +3.0%
@@ -2783,6 +2794,8 @@ ETH sold @ column wide → +$85.91
 ETH sold @ glass line → +$83.94
 ETH · Amount → +$85.91 | −$1.97
 ETH · At stop → −$12.98
+ETH · Average trade → +$83.94
+ETH · Average win → +$83.94
 ETH · Entry → 3,127.7
 ETH · Exit → 3,190.5
 ETH · Fee → $2.01 | $1.97
@@ -2795,15 +2808,18 @@ ETH · Price @ desk history → 3,190.5 | 3,127.7
 ETH · Price @ desk last → 2,911.6
 ETH · Price @ desk orders → 2,911.6
 ETH · Realised → +$87.92
+ETH · Result → +$83.94
 ETH · Size @ desk a → 0.159
 ETH · Size @ desk history → 1.4
 ETH · Size @ desk last → 0.83
 ETH · Size @ desk orders → 0.83
 ETH · Size @ desk whole → 0.159
 ETH · Stop → 3,064.9
+ETH · Trades → 1
 ETH · Value @ desk a → $497.27
 ETH · Value @ desk whole → $497.27
 ETH · Was → +$83.94
+ETH · Win rate → 100.0%
 ETH, # a usual day → 0.7× | 3,127.4 | +3.81%
 ETH, # traded @ phone home → $455M | 3,127.4 | +2.00%
 ETH, # traded @ phone markets → $455M | 3,127.4 | +2.00% | +6.38% | +3.81%
@@ -2968,7 +2984,7 @@ Hour closes below → 46,500 | 0.085
 Hourly · # bars @ desk book → −3.07% | +2.00%
 Hourly · # bars @ desk whole → +2.53%
 How many charts, now # → 50,250
-How much can you lose?: # → 1.2
+How much loss is okay?: # → 1.2
 Hyperliquid @ column wide → $13,290.67
 Hyperliquid @ column worth → $13,290.67
 Hyperliquid @ glass worth → $13,290.67
@@ -3284,7 +3300,9 @@ Price of one, on average → 151.19 | 151.21
 Price you get @ glass sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
 Price you get @ phone close → 50,249 | 151.31
 Price you get @ phone sure → 50,249 | 151.31 | 3,127.5 | 50,251 | 2,973.8
+Profit factor → 1.27
 Put into this trade → 15% | 20% | 30% | 50%
+Result @ desk history → +$17.72
 Result → −$146.70
 Review · Close # → 25%
 S @ glass activity → −$48.30 | +$12.62
@@ -3621,6 +3639,7 @@ When Bitcoin reaches → −10% | −5% | −2% | +2% | +5% | +10%
 When it reaches → −10% | −5% | −2% | +2% | +5% | +10%
 Whole position → −$383.22
 Whole trade, stopped → −$383.22
+Win rate → 50.0% | 1
 With this order @ desk a → −$12.70 | −5% | +$24.44 | +$24.62
 With this order @ desk whole → −$308.49 | −5%
 With this trade: BTC # lower: → 6.3% | −$571.35
@@ -3628,6 +3647,7 @@ Withdrawable → $6,543.21
 Withdrawals → −$1.00
 Withdrawing to your wallet → $1.00
 Without an auto-close you can lose about # if it rises #. An auto-clos → $465.42 10.9%
+Worst → −$66.22
 Worst day, to its low → −3.7%
 Worst price @ desk a → 3,143.1 | 3,111.7
 Worst price @ desk ticket → 150.54 | 152.06
@@ -4556,6 +4576,7 @@ const TRUE_LATER = `
 # of it can leave now → $7,818.10
 # open → +$0.71
 # open trades, # together → 2 +$0.71
+# short @ phone money → $800 | $1,516.70 | $2,303.23
 # smaller size → $4,302,
 # to trading → $73.40
 # to ~ → $146.25
@@ -5502,6 +5523,7 @@ const TRUE_CALM = `
 # opened at # @ desk a → −$89.43 3,127.3
 # opened at # @ desk ticket → −$1.06 151.29
 # opened at # @ desk whole → −$8.93 50,251
+# short @ phone money → $800 | $1,600 | $2,395.60
 # to # → 141.07 155.99 | 46,852 51,807 | 2,915.9 3,224.3
 # usual @ phone coin → 1.1× | 0.7×
 # went out → $41.50
@@ -6995,6 +7017,7 @@ asked how much risk do i have → 2 2 2 2 4 0 0 2 0 0 2 0 0 0 0 1 0 0 0
 `;
 /** How many figures of a page are a dash once all is read: now, after the presses, an hour later, of the calm one, of the new one, and behind a press. */
 const UNTOLD = `
+desk history › Results → 0 0 0 0 0 2 0
 desk orders → 1 1 1 0 0 0 0
 desk orders › Done → 0 0 0 0 0 1 0
 desk orders › Select → 0 0 0 0 0 1 0
@@ -7250,7 +7273,7 @@ phone trade BTC BTC-PERP short 900 5 51200 48000 › All of it, worth All of it 
 phone trade ETH ETH-PERP long 500 → 0 0 1 0 1 0 0
 phone trade ETH ETH-PERP long 500 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 → 1 1 3 3 3 0 0
-phone trade SOL SOL-PERP short 40 153 157 › #, how much can you lose? # → 0 0 0 0 0 1 0
+phone trade SOL SOL-PERP short 40 153 157 › #, how much loss is okay? # → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › At a price → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 › Worth → 0 0 0 0 0 3 0

@@ -2,12 +2,14 @@
 //! journal survives a crash between a money move and saving its receipt.
 use super::{Bank, DAY, Deps, Json, Refusal, field, invalid, may_pay, pg, unavailable, with};
 use crate::{
+    automations::new_payee,
     locks::with_lock,
     partner::{AccountRef, MoveRequest, custody::Held, payouts_account},
 };
 use service_kit::money::Amount;
-const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms
- FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id";
+use service_kit::time::Instant;
+const SELECT:&str="SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL
+ FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id";
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 const RETRY_MS: i64 = 15_000;
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped','review')";
@@ -26,6 +28,8 @@ struct Order {
     n: i64,
     times: i64,
     retry: i64,
+    set_up: Instant,
+    sent: bool,
 }
 impl Order {
     fn row(r: &postgres::Row) -> Self {
@@ -44,12 +48,14 @@ impl Order {
             n: r.get(11),
             times: r.get(12),
             retry: r.get(13),
+            set_up: Instant(r.get(14)),
+            sent: r.get(15),
         }
     }
     fn amount(&self) -> Amount {
         Amount::from_scaled(i128::from(self.debit) * CENT)
     }
-    fn view(&self, d: &Deps<'_>) -> Json {
+    fn view(&self, d: &Deps<'_>) -> Result<Json, Refusal> {
         let mut view = Json::obj([
             ("id", Json::str(&self.id)),
             ("plan", Json::str(&self.plan)),
@@ -74,11 +80,19 @@ impl Order {
         {
             fields.push(("why".to_owned(), Json::str("day")));
         }
-        view
+        if !self.sent
+            && matches!(self.stage.as_str(), "waiting" | "reserved")
+            && let Some(at) =
+                new_payee::later(d.store(), &self.id, self.set_up, Instant(self.due), d.now())?
+            && let Json::Object(fields) = &mut view
+        {
+            fields.push(("leavesMs".to_owned(), Json::str(at.0.to_string())));
+        }
+        Ok(view)
     }
     fn save(&mut self, d: &Deps<'_>, stage: &str) -> Result<(), Refusal> {
         let retry = match stage {
-            "reserved" => self.due,
+            "reserved" => self.due.max(d.now().0.saturating_add(RETRY_MS)),
             "arrived" => d.now().0.saturating_add(3600000),
             _ => d.now().0.saturating_add(RETRY_MS),
         };
@@ -164,6 +178,10 @@ impl Order {
             if self.due > d.now().0 {
                 return self.save(d, "reserved");
             }
+            let held_back = super::in_tx(d.store(), |tx| new_payee::let_go(tx, &self.id, d.now()))?;
+            if held_back.is_some() {
+                return self.save(d, "reserved");
+            }
             // Commit the handoff before posting, so a lost reply cannot enable Cancel.
             self.save(d, "submitting")?;
             post(&dispatch)?;
@@ -221,7 +239,9 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         .map_err(|e| pg(&e))
     })?;
     Ok(Json::Array(
-        rows.iter().map(|r| Order::row(r).view(d)).collect(),
+        rows.iter()
+            .map(|r| Order::row(r).view(d))
+            .collect::<Result<_, _>>()?,
     ))
 }
 fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
@@ -238,7 +258,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
                 order.save(d, &saved)?;
             }
         }
-        Ok(order.view(d))
+        order.view(d)
     })
 }
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {

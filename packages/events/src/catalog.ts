@@ -1130,6 +1130,21 @@ export const strategyRunEnded = defineEvent(
   'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
 );
 
+export const assistantRunObserved = defineEvent(
+  'trade',
+  'assistant_run',
+  'updated',
+  1,
+  z.object({
+    userId: userIdSchema,
+    runId: z.uuid(),
+    reason: z.enum([...strategyRunEnded.schema.shape.reason.options, 'user_stop', 'liquidated', 'account_frozen']),
+    endedAt: z.iso.datetime(),
+    exposure: z.object({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }),
+  }),
+  'Current practice account observation for a connected job. Only Identity reads this, without sending another stop notification.',
+);
+
 export const strategyPermissionEnds = defineEvent(
   'trade',
   'strategy_permission',
@@ -1195,6 +1210,24 @@ export const personalTransferPosted = defineEvent(
     postedAt: z.string().datetime({ offset: true }),
   }),
   'A personal send posted. svc-notify writes pay.transfer_sent for the sender and pay.transfer_received for the recipient.',
+);
+
+export const billToNewPayee = defineEvent(
+  'bank',
+  'new_payee_bill',
+  'created',
+  1,
+  z.object({
+    billId: z.string().guid(),
+    userId: userIdSchema,
+    name: z.string().min(1).max(128),
+    amount: amountSchema,
+    assetId: assetIdSchema,
+    leavesAt: z.string().datetime({ offset: true }),
+    /** Sent on to somebody else later, the same bill is set up anew and told of again. */
+    setUpAt: z.string().datetime({ offset: true }),
+  }),
+  'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
 );
 
 const reconciliationAlertIdSchema = z.string().guid();
@@ -1495,6 +1528,7 @@ export const EVENT_CATALOG = {
   supportTicketResolved,
   quantOrderFilled,
   personalTransferPosted,
+  billToNewPayee,
   orderFilled,
   orderUpdated,
   fillSettled,
@@ -1536,6 +1570,7 @@ export const EVENT_CATALOG = {
   venueUrgentNotice,
   venueAutoTopUpEnded,
   strategyRunEnded,
+  assistantRunObserved,
   strategyPermissionEnds,
 } as const;
 

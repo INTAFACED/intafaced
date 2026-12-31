@@ -5,9 +5,9 @@ use service_kit::money::{Amount, format_amount};
 use service_kit::time::Instant;
 
 use super::{
-    AccountRef, CARD_HOLDS_OWNER, CARD_NETWORK_OWNER, CLOSURE_PAYOUT_KEY, CardStep, DAILY_SEND,
-    Move, MoveRequest, PAY_INS_OWNER, State, TestPartner, add, fixed, move_conflict, partner_down,
-    refuse, sub,
+    AccountRef, CARD_HOLDS_OWNER, CARD_NETWORK_OWNER, CLOSURE_PAYOUT_KEY, CardStep, DAILY_BILLS,
+    DAILY_SEND, Move, MoveRequest, PAY_INS_OWNER, State, TestPartner, add, fixed, move_conflict,
+    partner_down, refuse, sub,
 };
 use crate::automations::own_moves::PARTNER_CHAIN_OUT_OWNER;
 use crate::errors::Refusal;
@@ -29,8 +29,10 @@ fn pot(a: &AccountRef) -> bool {
 /// Which way a move takes a person's money.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Way {
-    /// Out of free Spending, to somebody else or into a pot that will go to somebody else.
+    /// Out of free Spending, to somebody else.
     Away,
+    /// Out of free Spending, into a pot that will go to somebody else.
+    SetAside,
     /// Out of a pot, to whom it was set aside for. It counted on the day it was set aside.
     Settled,
     /// Out of a pot, back into free Spending.
@@ -55,6 +57,8 @@ pub(crate) fn way(from: &AccountRef, to: &AccountRef) -> Way {
         }
     } else if to.user_id == from.user_id && !pot(to) {
         Way::Stays
+    } else if to.user_id == from.user_id {
+        Way::SetAside
     } else {
         Way::Away
     }
@@ -66,18 +70,27 @@ impl Way {
     fn asks_the_owner(self) -> bool {
         self != Way::Stays
     }
+
+    /// What a day has room for this way. `None`: it is not counted.
+    fn daily(self) -> Option<Amount> {
+        match self {
+            Way::Away => Some(fixed(DAILY_SEND)),
+            Way::SetAside => Some(fixed(DAILY_BILLS)),
+            Way::Settled | Way::Back | Way::OwnWallet | Way::Stays => None,
+        }
+    }
 }
 
-/// The refusal of an amount that no day has room for. Whoever writes a plan down asks this first, or it would wait for good.
+/// The refusal of a bill that no day has room for. Whoever writes a plan down asks this first, or it would wait for good.
 pub(crate) fn fits_a_day(asset_id: &str, amount: Amount) -> Result<(), Refusal> {
-    let daily = fixed(DAILY_SEND);
+    let daily = fixed(DAILY_BILLS);
     if amount <= daily {
         return Ok(());
     }
     Err(refuse(
         OVER_THE_DAY,
         format!(
-            "Up to {} {asset_id} a day can leave Spending, so this can't be set aside. Nothing was saved. Choose a smaller amount.",
+            "Up to {} {asset_id} a day can be set aside for bills. Nothing was saved. Choose a smaller amount.",
             format_amount(daily)
         ),
     ))
@@ -94,11 +107,13 @@ pub(crate) enum Allowance {
 }
 
 impl State {
-    /// What left this person's free Spending since midnight UTC. What went into a pot and came back the same day didn't leave.
+    /// What left this person's free Spending since midnight UTC, away or into pots. Each is counted by itself, and what went into a pot
+    /// and came back the same day didn't leave.
     pub(super) fn left_today(
         &self,
         user_id: &str,
         asset_id: &str,
+        counts: Way,
         now: Instant,
     ) -> Result<Amount, Refusal> {
         let day_start = now.0.div_euclid(86_400_000).saturating_mul(86_400_000);
@@ -110,10 +125,9 @@ impl State {
                 continue;
             }
             match way(&m.from, &m.to) {
-                Way::Away => {
-                    if m.to.user_id == user_id
-                        && let Some(pot) = m.to.space_id.as_deref()
-                    {
+                Way::Away if counts == Way::Away => left = add(left, m.amount)?,
+                Way::SetAside if counts == Way::SetAside => {
+                    if let Some(pot) = m.to.space_id.as_deref() {
                         let in_it = set_aside.entry(pot).or_insert(Amount::ZERO);
                         *in_it = add(*in_it, m.amount)?;
                     }
@@ -131,7 +145,7 @@ impl State {
                         left = sub(left, back)?;
                     }
                 }
-                Way::Settled | Way::OwnWallet | Way::Stays => {}
+                _ => {}
             }
         }
         Ok(left)
@@ -148,11 +162,8 @@ impl State {
         if !matches!(way, Way::Stays | Way::Back) && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
             // Whoever hasn't got the money is told that first, by the move itself.
-            if allowance == Allowance::Daily
-                && way == Way::Away
-                && self.free_now(&req.from, now)? >= req.amount
-            {
-                self.within_today(&req.from, req.amount, now)?;
+            if allowance == Allowance::Daily && self.free_now(&req.from, now)? >= req.amount {
+                self.within_today(&req.from, way, req.amount, now)?;
             }
         }
         self.move_raw(req, now)
@@ -161,20 +172,28 @@ impl State {
     pub(super) fn within_today(
         &self,
         from: &AccountRef,
+        way: Way,
         amount: Amount,
         now: Instant,
     ) -> Result<(), Refusal> {
-        let daily = fixed(DAILY_SEND);
-        let left = self.left_today(&from.user_id, &from.asset_id, now)?;
+        let Some(daily) = way.daily() else {
+            return Ok(());
+        };
+        let left = self.left_today(&from.user_id, &from.asset_id, way, now)?;
         if add(left, amount)? <= daily {
             return Ok(());
         }
         Err(refuse(
             OVER_THE_DAY,
             format!(
-                "Up to {} {} a day can leave Spending, and {} left today. Nothing was sent.",
+                "Up to {} {} a day can {}, and {} did today. Nothing was sent.",
                 format_amount(daily),
                 from.asset_id,
+                if way == Way::SetAside {
+                    "be set aside for bills"
+                } else {
+                    "leave Spending"
+                },
                 format_amount(left)
             ),
         ))
@@ -516,15 +535,26 @@ mod tests {
 
     #[test]
     fn what_leaves_in_a_day_has_one_limit_and_every_dollar_counts_in_it_once() {
-        let p = with("5000");
+        let p = with("9000");
         let go = |key: &str, from: AccountRef, to: AccountRef, amount: &str, at: Instant| {
             p.lock()
                 .move_out(&ask(key, from, to, amount), Allowance::Daily, at)
         };
         let used = |at| p.lock().limits("ada", "USDC", at).unwrap().used_today;
+        let aside = |at| {
+            p.lock()
+                .left_today("ada", "USDC", Way::SetAside, at)
+                .unwrap()
+        };
         let shop = || AccountRef::main(MERCHANT, "USDC");
-        go("rent", main(), bill("rent"), "600", T).unwrap();
-        assert_eq!(used(T), amt("600"));
+        // A rent is more than a day's shopping, and it takes nothing from it.
+        go("rent", main(), bill("rent"), "1600", T).unwrap();
+        assert_eq!((used(T), aside(T)), (Amount::ZERO, amt("1600")));
+        assert_eq!(
+            code(go("loan", main(), bill("loan"), "3400.01", T)),
+            "bank.personal_transfer_daily_limit_exceeded"
+        );
+        go("shop:1", main(), shop(), "600", T).unwrap();
         assert_eq!(
             code(go("shop", main(), shop(), "400.01", T)),
             "bank.personal_transfer_daily_limit_exceeded"
@@ -534,10 +564,10 @@ mod tests {
         go("shop", main(), shop(), "400", T).unwrap();
         // The bill goes out of its pot. It counted when it was set aside.
         go("rent:pay", bill("rent"), payouts_account("USDC"), "250", T).unwrap();
-        assert_eq!(used(T), amt("1000"));
+        assert_eq!((used(T), aside(T)), (amt("1000"), amt("1600")));
         // The rest comes back and has left nobody.
-        go("rent:cancel", bill("rent"), main(), "350", T).unwrap();
-        assert_eq!(used(T), amt("650"));
+        go("rent:cancel", bill("rent"), main(), "1350", T).unwrap();
+        assert_eq!((used(T), aside(T)), (amt("1000"), amt("250")));
         // Moving between the owner's own balances and to their own wallet is no sending.
         let rainy = AccountRef {
             space_id: Some("rainy".to_owned()),
@@ -552,7 +582,7 @@ mod tests {
             T,
         )
         .unwrap();
-        assert_eq!(used(T), amt("650"));
+        assert_eq!(used(T), amt("1000"));
         // Not even a venue of their own is refused, but it counts.
         p.lock()
             .move_out(
@@ -561,7 +591,7 @@ mod tests {
                 T,
             )
             .unwrap();
-        assert_eq!(used(T), amt("1050"));
+        assert_eq!(used(T), amt("1400"));
         let tomorrow = Instant(T.0 + DAY);
         assert_eq!(used(tomorrow), Amount::ZERO);
         go("shop:2", main(), shop(), "300", tomorrow).unwrap();

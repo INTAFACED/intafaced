@@ -5,6 +5,7 @@ import {
   billsOf,
   countedOf,
   dayNow,
+  leftIn,
   decide,
   NOTHING_SAID,
   promiseOf,
@@ -247,6 +248,10 @@ export class MemoryMoney {
         const said = takeElsewhere(asking);
         if (said.ok) this.elsewhere.set(key, { userId, counts, units, back: 0n, at: this.now });
         return this.answered(said);
+      },
+      read: async ({ userId }) => {
+        const { counted, limit } = this.day(userId);
+        return this.answered({ day: leftIn(limit, counted), bill: leftIn(this.most.bills, billsOf(this.beside(userId), this.ms)) });
       },
       back: async ({ userId, key, amount }) => {
         const back = toUnits(amount);

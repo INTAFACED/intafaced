@@ -9322,7 +9322,7 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
-  # is on its way from tradi → arrives
+  # is on its way from → arrives
   .who → to ×3
   =all → round·2·ceil | add#0:lack | add#1:fee
   =before → open
@@ -9332,16 +9332,18 @@ ui/pay/acts.ts
   =who → from
   A link with # → amount
   All # together# → total
-  Bring # from trading first → all
+  Bring # from → all
+  In the link → amount
   In your wallet, after the first In your wallet → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
   It costs you → fee
   Pay # → to ×2
+  Take # → amount
   You allow one payment of # to → amount
   You put # aside for whoever opens → amount
-  In the link → amount
   payments of # to → amount
   titleOf() short#0 → amount ×3
-  useComing() find#0 → from | to
+  useComing() find#0 → to
+  useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
 ui/pay/between.tsx
   .flexGrow → amount

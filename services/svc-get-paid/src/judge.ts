@@ -150,7 +150,8 @@ export function stateOfPayment(
 ): { readonly state: PaymentState; readonly why: Why | null } {
   const say = (state: PaymentState, why: Why | null = null) => ({ state, why });
   if (p.outcome !== null) return say(p.outcome);
-  if (!p.signed && p.seen === null) return say(p.stopAsked ? 'stopping' : 'to_sign');
+  // Nobody signed it, so there is nothing to take back, stopped or not.
+  if (!p.signed && p.seen === null) return say('to_sign');
   if (now === null) return say('unclear');
   if (p.seen === 'paid') return say('arrived');
   if (p.seen === 'stopped' || p.stopAsked || p.dead || verdict.dies.has(p.id)) return say('stopping');
