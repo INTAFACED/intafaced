@@ -442,7 +442,7 @@ describe('what was not said is filled in openly, or asked for', () => {
     ['Buy SOL when price crosses above 150, stop at the 10 candle low, at most 5% away, take profit at 2R', true, 20, 10],
     ['Short SOL when price crosses below 150, stop at the 10 candle high or 5% max, whichever is tighter. Target 2.5R', false, 20, 12.5],
     ['Short SOL when price crosses below 150, stop at the 10 candle high or 5% max, whichever is tighter. Target 2.5R', false, 3, 7.5],
-  ])('%s: long %s, a line %s%% away is a target of %s%%', (text, long, line, target) => {
+  ])('%s (long: %s): with the line %d percent away the target is at %d percent', (text, long, line, target) => {
     const { strategy, notes } = words(text);
     expect(strategy.stopPercent).toBe('5');
     expect(notes.map((n) => n.why).join(' ')).toContain('or 5% where the line is further away than that');
