@@ -1,3 +1,5 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(6000);
-try { print('REVIEW OVER', await t.out(8700, { send: false })); } catch(e) { print('OVER ERR', e.message.slice(0,900)); }
-await t.snap('out-over');
+await page.getByRole('button',{name:'All',exact:true}).first().click(); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:'Review'}).first().click(); await page.waitForTimeout(5000);
+await t.snap('out-all-review');
+const b=await page.locator('body').innerText(); const i=b.indexOf('People'); print(b.slice(i-100,i+900));
+print(await page.locator('button:visible').evaluateAll(es=>es.map(e=>e.innerText.replace(/\n/g,' ')+(e.disabled?' [off]':'')).filter(x=>/Hold|Confirm|Withdraw|Move|Send|Yes/i.test(x))));
