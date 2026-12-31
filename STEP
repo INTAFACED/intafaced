@@ -1,3 +1,3 @@
-await page.getByRole('tab',{name:/^History/}).or(page.getByRole('button',{name:/^History/})).first().click(); await t.draws(30); await page.waitForTimeout(8000); await t.snap('history');
+await page.getByText('Closed trades',{exact:true}).first().click(); await t.draws(30); await page.waitForTimeout(12000); await t.snap('closed');
 const txt = await page.locator('body').innerText();
-return txt.slice(txt.indexOf('Open orders'), txt.indexOf('Order book') > txt.indexOf('Open orders') ? undefined : txt.indexOf('Open orders')+2500).slice(0,2500);
+const a = txt.indexOf('Closed trades'); return txt.slice(a, a+1500);
