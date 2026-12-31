@@ -238,7 +238,19 @@ export const BROWSER = {
 export function forget(person: Person, but: RegExp = /^$/): void {
   for (const key of kept.keys()) if (key.includes(person.user) && !but.test(key)) kept.delete(key);
 }
-export const forgetAll = (): void => kept.clear();
+export const forgetAll = (): void => {
+  kept.clear();
+  beside.clear();
+};
+/** What each of them keeps on the device that they don't have in their hands. */
+const beside = new Map<string, Map<string, string>>();
+/** They take up their other device. Their passkeys are on both, and whatever else a page keeps stays where it is. */
+export function changeDevice(person: Person): void {
+  const here = new Map([...kept].filter(([key]) => key.includes(person.user)));
+  for (const key of here.keys()) kept.delete(key);
+  for (const [key, value] of beside.get(person.user) ?? []) kept.set(key, value);
+  beside.set(person.user, here);
+}
 /** The browser's own locks: whoever asks waits in line, until they give up. */
 function locks() {
   const lines = new Map<string, Promise<unknown>>();

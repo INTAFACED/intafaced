@@ -269,6 +269,41 @@ export class StoryNet {
     return Number(head - to.block);
   }
 
+  // ---- what the network forgets, and what hangs in it
+  /** A place that it can go back to. */
+  mark = () => this.still(async () => ({ block: (await this.head()).block, id: await this.tester().snapshot() }));
+  /**
+   * The blocks since then never were, and no node knows any more what this key sent in them. Whoever has it can still hand it in: it comes back in the
+   * order in which it was sent. What others sent is in the chain again at once.
+   */
+  async forget(to: { readonly id: Hex; readonly block: bigint }, key: Address): Promise<Hex[]> {
+    const { block: head } = await this.head();
+    const [gone, others]: [Hex[], Hex[]] = [[], []];
+    for (let at = to.block + 1n; at <= head; at++)
+      for (const { hash, from } of (await this.client.getBlock({ blockNumber: at, includeTransactions: true })).transactions) {
+        const raw = this.raws.get(hash);
+        if (raw) (getAddress(from) === key ? gone : others).push(raw);
+      }
+    this.turned += 1;
+    await this.still(async () => {
+      await this.tester().revert({ id: to.id });
+      await this.dropAll();
+    });
+    this.saved = [];
+    this.turned += 1;
+    for (const raw of others) await this.give(raw);
+    const { block: now } = await this.head();
+    if (now <= head) await this.blocksOn(Number(head - now) + 1);
+    return gone;
+  }
+  private dropAll = () => this.tester().request<{ Parameters?: undefined; ReturnType: null }>({ method: 'anvil_dropAllTransactions' });
+  /** From now on a block costs this much, until it is said anew. Each block that is nearly empty is an eighth cheaper than the one before. */
+  async costs(each: bigint): Promise<void> {
+    await this.tester().setNextBlockBaseFeePerGas({ baseFeePerGas: each });
+    await this.tester().mine({ blocks: 1 });
+    await this.tester().setNextBlockBaseFeePerGas({ baseFeePerGas: each });
+  }
+
   // ---- the judge
   async state(account: Address, block?: bigint): Promise<State> {
     return stateSchema.parse(await this.read('accountOf', [account], block));
