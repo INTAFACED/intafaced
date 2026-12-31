@@ -1,6 +1,9 @@
 const out=await (async()=>{
 const p=t.page;
-await t.go('/money'); await t.draws(60); await kit.wait(4000); await t.snap('frozen-money');
-return (await p.locator('body').innerText()).slice(0,3000)
+await p.getByRole('button',{name:'Move it to your wallet'}).click(); await t.draws(90); await t.snap('frozen-move-t2w');
+const one=(await p.locator('body').innerText()).match(/From\n[\s\S]{0,500}/)?.[0];
+await p.getByRole('button',{name:/^Your wallet Only|^Your wallet \$/}).first().click().catch(()=>{}); await t.draws(60);
+await t.snap('frozen-move-2');
+return one + '\n=====\n' + (await p.locator('body').innerText()).match(/From\n[\s\S]{0,500}/)?.[0]
 
 })(); throw new Error("SAY "+String(out))
