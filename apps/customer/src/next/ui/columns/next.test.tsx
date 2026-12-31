@@ -135,10 +135,10 @@ test.each([
     for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toMatch(/ETH.*auto-sell/i);
     act(() => owned.set(known([])));
     const answer = () => box.querySelector('output')?.textContent;
-    expect(answer()).toMatch(/no price alert/i);
+    expect(answer()).toMatch(/no alert/i);
     act(() => alerts.set({ is: 'old', at: 0, value: partial<Alerts>({ list: [] }) }));
     expect(empty()).toBe(false);
-    expect(answer()).not.toMatch(/no price alert/i);
+    expect(answer()).not.toMatch(/no alert/i);
     const alert = partial<Alert>({ id: 'one', market: 'ETH-PERP', price: '4000', state: 'watching' });
     act(() => alerts.set(known(partial<Alerts>({ list: [alert] }))));
     for (const el of box.querySelectorAll('article,aside,section')) expect(el.textContent).toContain('ETH');

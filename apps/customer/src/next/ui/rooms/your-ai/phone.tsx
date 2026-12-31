@@ -1,0 +1,125 @@
+/** Your AI on the phone: what its idea did comes first, what it asks for right under it, and the rest below. */
+import type { JSX, ReactNode } from 'react';
+import type { Connector } from '../../../plug/rooms/ai.ts';
+import { Hold } from '../../glass/hold.tsx';
+import { Limits } from '../../lab/alone/parts.tsx';
+import { Pane } from '../../phone/pool.tsx';
+import type { ScreenProps } from '../screen.ts';
+import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
+import { Connect } from './connect.tsx';
+import { Idea, useTests } from './idea.tsx';
+import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import '../../lab/lab.css';
+import '../../lab/alone/alone.css';
+import './your-ai.css';
+
+const hold: HoldTo = ({ off, go, words }) => (
+  <Hold off={off} go={go} thumb>
+    {words}
+  </Hold>
+);
+const Part = ({ name, children }: { name: string; children: ReactNode }): JSX.Element => (
+  <Pane label={name}>
+    <div className="ttl">
+      <h2>{name}</h2>
+    </div>
+    <div className="ai-pad">{children}</div>
+  </Pane>
+);
+export function YourAIPhone(props: ScreenProps<Connector>): JSX.Element {
+  const signedIn = useSignedIn(props.plug);
+  return signedIn === false ? (
+    <Pane className="ai-main" label="Your AI">
+      <Outside door={props.door} />
+    </Pane>
+  ) : (
+    <Yours {...props} />
+  );
+}
+function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
+  const room = useRoom(plug, at),
+    { inbox, job } = room,
+    words = said(room);
+  if (words || !inbox || !job)
+    return (
+      <div className="aip">
+        <Pane className="ai-main" label="Your AI">
+          <h2 className="ai-says">{at === NEW ? 'Connect another one' : 'Let your AI find the idea. You decide if it trades.'}</h2>
+          {words || !inbox ? (
+            <p className="rk-note" role="status">
+              {words}
+            </p>
+          ) : (
+            <Connect inbox={inbox} engine={engine} phone done={() => to('')} />
+          )}
+          {at === NEW ? null : <Why />}
+        </Pane>
+        {!words && room.jobs.length ? (
+          <Part name="Before">
+            <Others room={room} to={to} />
+          </Part>
+        ) : null}
+      </div>
+    );
+  return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} />;
+}
+function Job({
+  plug,
+  engine,
+  to,
+  room,
+  inbox,
+  job,
+}: Pick<ScreenProps<Connector>, 'plug' | 'engine' | 'to'> & {
+  room: Room;
+  inbox: NonNullable<Room['inbox']>;
+  job: NonNullable<Room['job']>;
+}): JSX.Element {
+  const { lab, alone } = plug,
+    tests = useTests(job),
+    { idea, limits, payment, asks, shut, again } = whatOf(room, job, tests.first);
+  return (
+    <div className="aip">
+      <Pane className="ai-main" label="Its idea">
+        {lab ? <Runs room={room} job={job} lab={lab} phone /> : null}
+        <Stops alone={room.alone} entry={room.entry} />
+        {idea && lab ? (
+          <Idea engine={engine} inbox={inbox} job={job} lab={lab} run={room.run} phone idea={idea} tests={tests} />
+        ) : idea ? (
+          <p className="rk-note">The Lab can’t be reached right now, so its idea can’t be tested.</p>
+        ) : (
+          <Tell paying={!!payment} />
+        )}
+      </Pane>
+      {room.entry ? (
+        <Part name={room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}>
+          <Limits run={room.entry} {...(limits ? { ends: whenOf(limits.until) } : {})} />
+        </Part>
+      ) : null}
+      {idea && limits && asks && lab && alone ? (
+        <Part name="It asks to trade by itself">
+          <AsksToRun {...{ job, inbox, lab, alone, idea, limits, again, hold }} testId={tests.first} key={`${tests.first} ${tests.last}`} />
+        </Part>
+      ) : null}
+      {idea && limits && shut ? (
+        <Part name="It asks to trade by itself">
+          <CantStart idea={idea} limits={limits} unread={room.canStart} />
+        </Part>
+      ) : null}
+      {payment ? (
+        <Part name="It asks you to pay">
+          <AsksToPay job={job} engine={engine} inbox={inbox} of={payment} />
+        </Part>
+      ) : null}
+      <Part name="What it may do">
+        <May inbox={inbox} job={job} room={room} />
+      </Part>
+      <Part name={room.jobs.length > 1 ? 'Your others' : 'Another one'}>
+        <Others room={room} to={to} />
+        <button type="button" className="press quiet" onClick={() => to(NEW)}>
+          Connect another one
+        </button>
+      </Part>
+    </div>
+  );
+}
