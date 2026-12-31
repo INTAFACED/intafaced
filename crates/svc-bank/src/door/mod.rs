@@ -255,7 +255,9 @@ impl BankDoor {
     }
 
     pub fn transfers_deps<T>(&self, f: impl FnOnce(&crate::transfers::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         f(&crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -315,7 +317,9 @@ impl BankDoor {
     }
 
     pub fn cards_deps<T>(&self, now: Instant, f: impl FnOnce(&crate::cards::Deps<'_>) -> T) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         let t = crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -335,6 +339,15 @@ impl BankDoor {
         self
     }
 
+    pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
+        if let Some(receiver) = self.issuer_notices.as_ref() {
+            self.cards_deps(self.now(), |d| {
+                crate::cards::network::bill::run(d, receiver)
+            })?;
+        }
+        Ok(())
+    }
+
     pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {
         if let Some(bank) = self.transfer_bank.as_ref() {
             self.automations_deps(self.now(), |d| bank.run(d))?;
@@ -347,7 +360,9 @@ impl BankDoor {
         now: Instant,
         f: impl FnOnce(&crate::automations::Deps<'_>) -> T,
     ) -> T {
-        let custody = self.partner.custody(&self.store);
+        let custody = self
+            .partner
+            .custody(&self.store, self.transfers.lock.as_ref());
         let t = crate::transfers::Deps {
             store: &self.store,
             ledger: self.spaces.ledger.as_ref(),
@@ -407,8 +422,13 @@ impl BankDoor {
                 ("ok", Json::Bool(true)),
                 ("service", Json::str("svc-bank")),
             ]))),
-            Slice::Partner => crate::partner::router::answer(&self.partner, &self.store, ctx)
-                .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
+            Slice::Partner => crate::partner::router::answer(
+                &self.partner,
+                &self.store,
+                self.transfers.lock.as_ref(),
+                ctx,
+            )
+            .unwrap_or_else(|| Err(not_ported(Slice::Partner))),
             Slice::PartnerAccount => crate::partner_account::answer(&self.partner_account(), ctx)
                 .unwrap_or_else(|| Err(not_ported(Slice::PartnerAccount))),
             Slice::Spaces => {
@@ -421,6 +441,7 @@ impl BankDoor {
                     &self.spaces,
                     &self.partner,
                     &self.store,
+                    self.transfers.lock.as_ref(),
                     ctx,
                     &freeze,
                 )
@@ -460,16 +481,12 @@ impl BankDoor {
                 .unwrap_or_else(|| Err(not_ported(Slice::Earn)))
             }
             Slice::Cards if ctx.call.path == "cards.tillReady" => {
-                let ready = ctx
-                    .principal
-                    .is_some_and(|p| p.kid.is_none() && p.sub_account.is_none())
-                    && self.cards_deps(ctx.now, |d| {
-                        d.assert_module_enabled().is_ok()
-                            && d.assert_issuer_may_mutate().is_ok()
-                            && d.issuer().sim_partner().is_some()
-                            && !crate::cards::step_up::enforced(d)
-                    })
-                    && self.issuer_notices.as_ref().is_some_and(|r| r.ready());
+                let ready = self.cards_deps(ctx.now, |d| {
+                    d.assert_module_enabled().is_ok()
+                        && d.assert_issuer_may_mutate().is_ok()
+                        && d.issuer().sim_partner().is_some()
+                        && !crate::cards::step_up::enforced(d)
+                }) && self.issuer_notices.as_ref().is_some_and(|r| r.ready());
                 Ok(Some(Json::obj([("ready", Json::Bool(ready))])))
             }
             Slice::Cards

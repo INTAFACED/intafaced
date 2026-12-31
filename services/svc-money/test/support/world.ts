@@ -1,0 +1,208 @@
+import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import { hexOf, sure } from '@intafaced/feature-kit';
+import { freePort, startPostgres, type LocalPostgres } from '@intafaced/feature-test-kit';
+import { moneyDoor, ROOMS, toSeconds, toUnits, type MoneyDoor, type Room, type Terms } from '@intafaced/money-contract';
+import type { MoneyWorld } from '@intafaced/money-contract/laws';
+import { anyMix, CALM, Provider, Usdc, USDC_ABI, World } from '@intafaced/pretend-chain';
+import postgres from 'postgres';
+import { encodeFunctionData, type Address } from 'viem';
+import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
+import { readSettings } from '../../src/env.js';
+import { build, type Running } from '../../src/server.js';
+import { PretendSavings } from './savings.js';
+
+const HERE = fileURLToPath(new URL('../..', import.meta.url));
+export const USD: Address = '0x000000000000000000000000000000000000d011';
+const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';
+const SERVICE = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', save: 'svc-savings' } as const satisfies Record<
+  Room,
+  string
+>;
+const MOVE = [
+  { name: 'from', type: 'address' },
+  { name: 'to', type: 'address' },
+  { name: 'value', type: 'uint256' },
+  { name: 'validAfter', type: 'uint256' },
+  { name: 'validBefore', type: 'uint256' },
+  { name: 'nonce', type: 'bytes32' },
+] as const;
+const CANCEL = [
+  { name: 'authorizer', type: 'address' },
+  { name: 'nonce', type: 'bytes32' },
+] as const;
+
+/** As the beta gives a room its database: one schema, few connections, and no right to anything else. */
+async function itsOwn(url: string): Promise<string> {
+  const sql = postgres(url, { max: 1, onnotice: () => undefined });
+  await sql`CREATE ROLE svc_money LOGIN PASSWORD 'test' CONNECTION LIMIT 6`;
+  await sql`CREATE SCHEMA money AUTHORIZATION svc_money`;
+  await sql.end();
+  return Object.assign(new URL(url), { username: 'svc_money', password: 'test' }).href;
+}
+
+export interface Options {
+  /** Several nodes behind one address, of which some are wrong: a number for the mix. */
+  readonly shaky?: number;
+  /** Nobody has said yet what they had promised before. */
+  readonly notCarried?: boolean;
+}
+
+/** The real service with a Postgres of its own, asked over HTTP, and the pretend network with Circle's dollars. */
+export class Service implements MoneyWorld {
+  running!: Running;
+  private readonly keys = new Map<string, PrivateKeyAccount>();
+  private constructor(
+    readonly network: World,
+    readonly usdc: Usdc,
+    readonly savings: PretendSavings,
+    readonly provider: Provider,
+    readonly database: string,
+    private readonly server: LocalPostgres,
+    readonly env: Record<string, string>,
+  ) {}
+
+  static async start({ shaky, notCarried = false }: Options = {}): Promise<Service> {
+    const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1 });
+    const usdc = new Usdc(network, USD);
+    const savings = new PretendSavings(network, usdc);
+    await network.blocks(40);
+    const provider = new Provider(network, shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky });
+    // It has to be there at the start. What goes wrong goes wrong later.
+    provider.calm = true;
+    const [node, server, port] = await Promise.all([provider.listen(), startPostgres('money'), freePort()]);
+    const database = await itsOwn(await server.database('money_test'));
+    const done = spawnSync(process.execPath, ['--import', 'tsx', 'scripts/migrate.ts'], {
+      cwd: HERE,
+      encoding: 'utf8',
+      env: { ...process.env, DATABASE_URL: database },
+    });
+    if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
+    const service = new Service(network, usdc, savings, provider, database, server, {
+      APP_ENV: 'test',
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'fatal',
+      HTTP_PORT: String(port),
+      DATABASE_URL: database,
+      MONEY_RPC_URL: node,
+      MONEY_TOKEN: USD,
+      MONEY_ROOMS: ROOMS.join(','),
+      MONEY_POLL_MS: '60000',
+      INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
+      INTERNAL_SERVICE_BODY_BIND: 'require',
+    });
+    service.running = await service.serve(port);
+    if (!notCarried) for (const room of ROOMS) await service.door(room).carry({ rows: [], last: true });
+    provider.calm = false;
+    await service.look();
+    return service;
+  }
+  private async serve(port: number): Promise<Running> {
+    const old = { ...process.env };
+    Object.assign(process.env, this.env, { HTTP_PORT: String(port) });
+    const running = await build(readSettings());
+    process.env = old;
+    await running.server.listen({ host: '127.0.0.1', port });
+    return running;
+  }
+  /** The process ends in the middle of whatever it does, and another one begins on the same tables. */
+  async again(): Promise<void> {
+    await this.running.close();
+    this.running = await this.serve(Number(this.env.HTTP_PORT));
+  }
+  async stop(): Promise<void> {
+    await this.running.close();
+    await this.provider.close();
+    await this.server.stop();
+  }
+
+  get url(): string {
+    return `http://127.0.0.1:${this.env.HTTP_PORT}`;
+  }
+  get secret(): string {
+    return sure(this.env.INTERNAL_SERVICE_SECRET);
+  }
+  door = (room: Room): MoneyDoor => moneyDoor({ url: this.url, service: SERVICE[room], secret: this.secret, timeoutMs: 20_000 });
+
+  // ---------------------------------------------------------------- MoneyWorld
+
+  get now(): string {
+    return new Date(Number(this.network.newest.ms)).toISOString().replace(/\.\d+Z$/, '.000Z');
+  }
+  wallet = (): string => {
+    const account = privateKeyToAccount(generatePrivateKey());
+    this.keys.set(account.address.toLowerCase(), account);
+    return account.address.toLowerCase();
+  };
+  give = (wallet: string, amount: string): void => this.usdc.give(hexOf(wallet), toUnits(amount));
+
+  /** Signed by the wallet and sent by anybody, as every payment of ours is. */
+  async send(wallet: string, terms: Pick<Terms, 'amount' | 'to' | 'nonce' | 'validFrom' | 'diesAt'>): Promise<void> {
+    const message = {
+      from: hexOf(wallet),
+      to: hexOf(terms.to),
+      value: toUnits(terms.amount),
+      validAfter: terms.validFrom === null ? 0n : toSeconds(terms.validFrom),
+      validBefore: toSeconds(terms.diesAt),
+      nonce: hexOf(terms.nonce),
+    };
+    const signature = await sure(this.keys.get(wallet)).signTypedData({
+      domain: this.usdc.domain,
+      types: { TransferWithAuthorization: MOVE },
+      primaryType: 'TransferWithAuthorization',
+      message,
+    });
+    const { from, to, value, validAfter, validBefore, nonce } = message;
+    const args = [from, to, value, validAfter, validBefore, nonce, signature] as const;
+    this.network.send({
+      from: ANYBODY,
+      to: USD,
+      data: encodeFunctionData({ abi: USDC_ABI, functionName: 'transferWithAuthorization', args }),
+    });
+  }
+  async pay(wallet: string, terms: Terms): Promise<void> {
+    await this.send(wallet, terms);
+    await this.network.blocks(1);
+  }
+  async cancel(wallet: string, nonce: string): Promise<void> {
+    const signature = await sure(this.keys.get(wallet)).signTypedData({
+      domain: this.usdc.domain,
+      types: { CancelAuthorization: CANCEL },
+      primaryType: 'CancelAuthorization',
+      message: { authorizer: hexOf(wallet), nonce: hexOf(nonce) },
+    });
+    const data = encodeFunctionData({
+      abi: USDC_ABI,
+      functionName: 'cancelAuthorization',
+      args: [hexOf(wallet), hexOf(nonce), signature],
+    });
+    this.network.send({ from: ANYBODY, to: USD, data });
+    await this.network.blocks(1);
+  }
+  async pass(seconds: number): Promise<void> {
+    // A day in one go, and then enough blocks for the one before to be final.
+    if (seconds > 200) {
+      await this.network.jump(seconds - 100);
+      await this.network.pass(100);
+    } else await this.network.pass(seconds);
+    await this.look();
+  }
+  async takeBack(blocks: number): Promise<void> {
+    await this.network.replace({ blocks: Math.min(blocks, this.network.replaceable), keep: 'none' });
+    await this.network.blocks(1);
+  }
+  private seen = true;
+  see(sees: boolean): void {
+    this.seen = sees;
+    this.provider.aim = sees ? null : () => ({ fault: 'error' });
+  }
+  /** Two rounds: what is seen in one is certain in the next. */
+  async look(): Promise<void> {
+    if (!this.seen) return;
+    for (let left = 60, good = 0; good < 2; left--) {
+      if (left === 0) throw new Error('the watch never had a whole round');
+      if ((await this.running.watch.look().catch(() => null)) === 0) good++;
+    }
+  }
+}

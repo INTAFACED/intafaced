@@ -8,6 +8,7 @@ import { hashOf, idFrom, newCode, ownId } from './ids.js';
 import { madeBefore, positive, room, wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
+import { begunAnew, linkKey } from './promises.js';
 import { seenNow, withMoney } from './purse.js';
 import { linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
 import { goesBack, linkOf } from './views.js';
@@ -51,6 +52,7 @@ export async function createLink(
       await enough(units);
       const expires = time + BigInt(input.openForDays) * 86_400n;
       const linkId = app.network.linkIdOf({ sender: me.wallet, claimKey, amount: units, expiresAt: expires });
+      await begunAnew(tx, linkKey(ownId(who.id, input.id)));
       const [made] = await tx`
         INSERT INTO links (id, given, code, owner, owner_handle, from_wallet, claim_key, units, note, link_id, expires, put_in_before, request_hash)
         VALUES (${ownId(who.id, input.id)}, ${input.id}, ${newCode()}, ${who.id}, ${me.handle}, ${me.wallet}, ${claimKey}, ${units.toString()}, ${input.note}, ${linkId}, ${expires},
@@ -80,7 +82,8 @@ export async function signLink(app: App, who: Who, { code, signatures }: { code:
   if (row.signature === null) {
     if (row.outcome !== null || row.put_in_before <= seenNow(app).time) throw tooLate();
     const signature = await theOne(row.from_wallet, { id: row.given, typedData: putInWords(app, row) }, signatures);
-    await withMoney(app, { id: who.id, wallet: row.from_wallet }, async (tx, enough) => {
+    await app.promises?.take({ id: who.id, wallet: row.from_wallet }, { link: row });
+    await withMoney(app, { id: who.id, wallet: row.from_wallet, asked: true }, async (tx, enough) => {
       const [now] = await tx<LinkRow[]>`SELECT * FROM links WHERE id = ${row.id}`;
       // The same words, a moment faster.
       if (now?.signature != null) return;

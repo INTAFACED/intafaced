@@ -40,6 +40,7 @@ export const ruleView = z.object({
   weekday: z.enum(WEEKDAYS),
   assetId: assetIdSchema,
   cap: z.string(),
+  earningOwner: z.string().nullable().optional(),
   earnings: z.enum(['legacy', 'fixed', 'share', 'paused']).optional(),
   rewardedHigh: z.string().optional(),
   lastRunAt: z.string().nullable(),
@@ -53,6 +54,8 @@ const datedBill = z.object({
   dueAt: z.string(),
   stage: z.enum(['waiting', 'checking', 'cancelling', 'reserved', 'paid', 'cancelled']),
   receipt: z.string().nullable(),
+  /** Why it still waits although the money is there: today's allowance is used up, tomorrow it is set aside. */
+  why: z.literal('day').optional(),
 });
 export const payYourselfSummaryView = z.object({
   payIn: z.union([
@@ -76,6 +79,8 @@ export const payYourselfSummaryView = z.object({
   credits: z.array(creditView),
   rule: ruleView.nullable(),
   weekly: z.boolean().optional(),
+  paydayUnread: z.boolean().optional(),
+  paydayWallets: z.array(z.string()).optional(),
   bills: z.array(datedBill).optional(),
 });
 
@@ -115,7 +120,17 @@ export const BANK_PAY_YOURSELF_SET_RULE = defineProcedure({
   kind: 'mutation',
   path: 'payYourself.setRule',
   access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
-  input: z.object({ weekday: z.enum(WEEKDAYS), cap: amountString, earnings: z.enum(['fixed', 'share', 'paused']).optional() }).strict(),
+  input: z
+    .object({
+      weekday: z.enum(WEEKDAYS),
+      cap: amountString,
+      earnings: z.enum(['fixed', 'share', 'paused']).optional(),
+      owner: z
+        .string()
+        .regex(/^0x[0-9a-fA-F]{40}$/)
+        .optional(),
+    })
+    .strict(),
   output: ruleView,
   samples: [
     { verdict: 'accept', input: { weekday: 'monday', cap: '1' } },

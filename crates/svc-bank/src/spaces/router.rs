@@ -151,11 +151,41 @@ fn spaces_list(
         space::ensure_held_primaries_result(store, user_id, held);
         Some(fetched)
     };
-    let spaces = space::list(store, money, user_id, asset, page)?;
+    let mut spaces = space::list(store, money, user_id, asset, page)?;
     let reports = partner
         .as_ref()
         .map(|p| p.balances(user_id, money.now))
         .unwrap_or_default();
+    // A reserve is still the owner's money. Like funded archived spaces,
+    // include it even when the ordinary page is full. Use the same partner
+    // snapshot as the primary. No editable space or second balance is created.
+    for report in &reports {
+        let account = &report.account;
+        let Some(id) = account
+            .space_id
+            .as_ref()
+            .filter(|id| id.starts_with("bill:"))
+        else {
+            continue;
+        };
+        if account.user_id == user_id
+            && asset.is_none_or(|wanted| wanted == account.asset_id)
+            && report.amount != Some(service_kit::money::Amount::ZERO)
+        {
+            spaces.push(Space {
+                id: id.clone(),
+                user_id: user_id.to_owned(),
+                asset_id: account.asset_id.clone(),
+                kind: "named".to_owned(),
+                name: "Set aside for a bill".to_owned(),
+                goal_target: None,
+                locked_until: None,
+                unlock_requested_at: None,
+                unlocks_at: None,
+                archived_at: None,
+            });
+        }
+    }
     let primary_balances: Option<
         Result<std::collections::HashMap<&str, service_kit::money::Amount>, &str>,
     > = ledger_user_balances.as_ref().map(|res| match res {
@@ -318,6 +348,7 @@ pub fn answer(
     w: &Wiring,
     partner: &PartnerWiring,
     store: &Store,
+    lock: &dyn crate::transfers::ports::SecurityLock,
     ctx: &Ctx<'_>,
     freeze_card: &dyn Fn(&str, &str) -> Result<Json, Refusal>,
 ) -> Option<Result<Option<Json>, TrpcError>> {
@@ -330,7 +361,7 @@ pub fn answer(
         .unwrap_or_default();
     let input = &ctx.input;
     let now = ctx.now;
-    let custody = partner.custody(store);
+    let custody = partner.custody(store, lock);
     let money = Money {
         ledger: w.ledger.as_ref(),
         custody: &custody,

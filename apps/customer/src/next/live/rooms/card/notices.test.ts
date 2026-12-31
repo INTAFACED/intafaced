@@ -7,7 +7,7 @@ const request = {
   purchase: 'ask1',
   kind: 'ask',
   at: '1000',
-  merchant: 'Test Cafe',
+  merchant: 'Corner Cafe',
   reason: 'bank.card_limit_exceeded',
   minor: '450',
   held: '0',
@@ -32,5 +32,10 @@ it('a lost trial response and a reload use the same bill only on this account an
   expect(cafeBill('one', 'card')).toEqual(trial);
   expect(cafeBill('two', 'card').id).not.toBe(trial.id);
   expect(cafeBill('one', 'other').id).not.toBe(trial.id);
-  expect(trial).toMatchObject({ minor: '450', category: '5812', shop: 'Test Cafe' });
+  expect(trial).toMatchObject({ minor: '450', category: '5812', shop: 'Corner Cafe' });
+});
+it('does not promise money back when a shop removed only the extra amount', () => {
+  const corrected = { ...request, kind: 'refund', minor: '0', approved: null, reason: null };
+  expect(explainNotices([corrected], false)[0]?.description).toContain('No money needed');
+  expect(explainNotices([{ ...corrected, minor: '200' }], false)[0]?.description).toContain('went back');
 });

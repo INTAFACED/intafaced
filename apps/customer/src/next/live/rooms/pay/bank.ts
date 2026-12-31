@@ -10,11 +10,13 @@ import {
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPart } from '../../../plug/rooms/bank.ts';
 export function bankPay({ api, userId, moved }: CheckoutDeps): BankPart {
-  async function request<T>(run: () => Promise<{ ok: false } | { ok: true; data: T }>) {
+  async function request<T>(run: () => Promise<{ ok: false; code?: string | undefined } | { ok: true; data: T }>) {
     const user = userId.read();
     if (!user) throw new Error('Sign in to open your payments.');
     const answer = await run();
     if (userId.read() !== user) throw new Error('Open payments again for this account.');
+    if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
+      throw new Error('That’s more than can leave Spending in one day. Nothing was saved. Choose a smaller amount.');
     if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
     return answer.data;
   }

@@ -32,15 +32,18 @@ export const keySchema = z
   .regex(/^[a-z][a-z0-9_-]*(:[a-z0-9._-]+)+$/)
   .max(200);
 
-/** The parts of the app that take promises. Each speaks only for its own. */
-export const ROOMS = ['people-pay', 'get-paid'] as const;
+/**
+ * The parts of the app that take promises. Each speaks only for its own. What `save` promises goes into the person's own savings: it isn't the token that
+ * takes its number but our savings contract, which is where the money goes (`to`). It shows a number in the same words and right before the transfer.
+ */
+export const ROOMS = ['people-pay', 'get-paid', 'save'] as const;
 export const roomSchema = z.enum(ROOMS);
 export type Room = (typeof ROOMS)[number];
 
 const ONE_LINE = new RegExp(String.raw`^[^\u0000-\u001f\u007f-\u009f\u200e\u200f\u2028-\u202e\u2066-\u2069]*$`);
 /** What the payer reads about it later. It holds nothing about anybody that the payer didn't see. */
 export const whatSchema = z.object({
-  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund']),
+  kind: z.enum(['person', 'link', 'purchase', 'membership', 'refund', 'saving']),
   title: z.string().max(200).regex(ONE_LINE, 'one line of plain text'),
   /** What the one who is paid was called then. Null: whoever opens a link. */
   payee: z.string().min(1).max(80).regex(ONE_LINE, 'one line of plain text').nullable(),
@@ -122,8 +125,11 @@ export const promiseSchema = z.object({
   amount: sumSchema,
   state: promiseStateSchema,
   why: releasedWhySchema.nullable(),
-  /** The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment. */
-  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema }).nullable(),
+  /**
+   * The transfer that the network shows for it: `<chain>:<transaction>:<number of its log>`. The same transfer in another list is the same payment.
+   * `amount`: what really moved, which is one of the amounts that were signed under this number.
+   */
+  fact: z.object({ id: z.string().regex(/^\d+:0x[0-9a-f]{64}:\d+$/), at: secondSchema, amount: sumSchema }).nullable(),
   takenAt: z.string().datetime(),
 });
 export type MoneyPromise = z.infer<typeof promiseSchema>;
