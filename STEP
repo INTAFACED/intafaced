@@ -1,5 +1,9 @@
-await page.locator('button:visible').filter({hasText:/^Back$/}).last().click({timeout:10000}); await page.waitForTimeout(5000);
-if (!await page.getByRole('button',{name:'Let it trade by itself'}).count()) { await page.locator('button:visible').filter({hasText:/Buy BTC on the 1 hour/}).first().click({timeout:8000}).catch(()=>{}); await page.waitForTimeout(5000); }
+for (const [n,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByLabel(n).first().fill(v,{timeout:8000});
+const k=page.getByRole('button',{name:'I know this may be luck'}); if (await k.count() && await k.getAttribute('aria-pressed')!=='true') await k.click({timeout:8000});
+await page.waitForTimeout(3000);
 let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const b=page.getByRole('button',{name:'Let it trade by itself'}); if (await b.count()) { await b.first().click({timeout:8000}); await page.waitForTimeout(5000); s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); }
-return s.slice(s.indexOf('Let it trade'), s.indexOf('Let it trade')+1500) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
+const before=(/(your wallet may be asked for|What that means)[\s\S]{0,500}/i.exec(s)??[''])[0];
+await page.getByRole('button',{name:'Let it trade',exact:true}).click({timeout:8000}); await page.waitForTimeout(35000);
+await t.snap('g-run2');
+s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+return before + ' ### ' + s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+1800) + ' ### ' + JSON.stringify((await page.locator('button:visible').allInnerTexts()).filter(x=>x).slice(6).map(x=>x.replace(/\n+/g,' ').slice(0,60)));
