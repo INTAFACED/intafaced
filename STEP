@@ -1,1 +1,3 @@
-print("me", await page.evaluate(()=>location.href))
+await t.go('/trade'); await page.waitForTimeout(4000);
+const r = await page.evaluate(() => [...document.querySelectorAll('button,select,summary')].map((b) => (b.getAttribute('aria-label') || b.textContent).trim().slice(0, 40)).filter(Boolean));
+print(r.join(' | ')); await t.snap('desk');
