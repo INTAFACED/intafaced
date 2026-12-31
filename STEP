@@ -1,5 +1,6 @@
 globalThis.P = print;
 {
-await busy(30); await O.page.waitForTimeout(9000); print('BUSY', await gwei(), await pool()); await stopIt(O,'everyday');
+clearInterval(globalThis.high); await calm(); await O.page.waitForTimeout(6000); P('CALM', await gwei(), 'pool', await pool(), 'everyday', await txs(O.address));
+await mine(O.page); P('O PAGE', await say(O.page,500));
 
 }
