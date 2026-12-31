@@ -1,9 +1,6 @@
-await page.getByRole('button', { name: 'I know this may be luck' }).click();
-const inp = page.locator('input:visible');
-const v = ['500','200','100','200'];
-for (let i=0;i<4;i++){ await inp.nth(i).fill(v[i]); }
-await page.waitForTimeout(2500);
+await t.go('/money').catch(e=>e.message);
+await page.waitForTimeout(1000);
+await page.getByRole('button', { name: 'Your account' }).first().click();
+await page.waitForTimeout(2000);
 const s = await page.locator('body').innerText();
-await t.snap('limits');
-const a = s.indexOf('How much may it use?');
-return s.slice(a,a+1800);
+return page.url()+'\n'+s.slice(0,3000);
