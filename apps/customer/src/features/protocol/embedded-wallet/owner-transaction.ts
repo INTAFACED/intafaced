@@ -526,8 +526,7 @@ async function sendAlone(
   const raw = await exactly(viem, fields, address, answer.data);
   if (left()) return LOST;
   if (!raw) return nothing('not_as_shown');
-  const { maxPriorityFeePerGas } = fields;
-  const one: Handed = { hash: viem.keccak256(raw), nonce, call, to: fields.to, maxFeePerGas, maxPriorityFeePerGas, at: now() };
+  const one: Handed = { hash: viem.keccak256(raw), nonce, call, to: fields.to, ...offer, at: now() };
   here.signed.set(what, { one, raw });
   here.instead = null;
   here.little = null;

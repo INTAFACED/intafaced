@@ -174,10 +174,9 @@ describe('every press that sends from a made wallet (Postgres, and the same in m
     }
     await store.open(press({ nonce: 40 }));
     expect(await hashes(store)).toEqual(Array.from({ length: 60 }, (_, n) => signed(60 - n).hash));
-    expect((await store.handedIn(press(), 29)).map(({ agoMs: _, ...one }) => one)).toEqual([
-      signed(59, { nonce: 29 }),
-      signed(29, { nonce: 29 }),
-    ]);
+    expect(await store.handedIn(press(), 29)).toEqual(
+      [signed(59, { nonce: 29 }), signed(29, { nonce: 29 })].map((one) => ({ ...one, agoMs: expect.any(Number) })),
+    );
   });
 
   // Catches: both at the same moment, each without seeing the other.

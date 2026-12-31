@@ -78,6 +78,8 @@ describe('sending to somebody out of the wallet', () => {
 
   it.each(['lost after', 'lost before'] as const)('answer %s it reached the network: nothing goes out twice', async (way) => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     w.state.wallet_ = way;
     const tab = w.tab();
     expect(await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS)).toMatchObject({ result: 'unanswered' });
@@ -98,6 +100,8 @@ describe('sending to somebody out of the wallet', () => {
     ['another coin', { token: `0x${'cd'.repeat(20)}` }],
   ])('never takes a payment of %s for the one that got no answer', async (_, other) => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     w.state.wallet_ = 'lost before';
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
@@ -112,6 +116,8 @@ describe('sending to somebody out of the wallet', () => {
 
   it('finds one payment for one confirmation: the second of two alike isn’t the first', async () => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
     w.state.wallet_ = 'lost before';
@@ -127,6 +133,8 @@ describe('sending to somebody out of the wallet', () => {
 
   it('never says that it didn’t leave on a network nobody lists, once the network took a payment', async () => {
     const w = world({ wallet: '80' });
+    // One that they brought: only what the network shows can tell.
+    w.state.ours = false;
     Object.assign(w.state, { wallet_: 'lost after', lists: false });
     const tab = w.tab();
     await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
@@ -134,6 +142,56 @@ describe('sending to somebody out of the wallet', () => {
     await tab.look();
     expect(w.row().move).toMatchObject({ state: 'asking', problem: expect.stringContaining('most likely went out') });
     expect(await tab.review(toFriend('wallet'))).toMatchObject({ refused: 'next.held' });
+  });
+
+  // Catches: a screen that works out by itself what became of a payment from the wallet we made.
+  it.each([
+    ['lost after', { is: 'left' }, 1],
+    ['lost before', { is: 'over', why: 'It never left. The money is in your wallet.', doubt: false }, 0],
+  ] as const)('answer %s our service has it: that service says so, and at once', async (way, then, out) => {
+    const w = world({ wallet: '80' });
+    // Whatever the network lists or counts is no answer here.
+    Object.assign(w.state, { wallet_: way, tells: false });
+    w.state.others = [{ hash: '0xother', to: FRIEND, token: DOLLAR, units: 20_000_000n, at: T0 }];
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    await tab.look();
+    vi.setSystemTime(T0 + 30 * MINUTE);
+    await tab.look();
+    expect(w.kept(), 'without an answer nobody says anything').toMatchObject([{ is: 'asking', tx: null }]);
+    expect(await tab.review(toFriend('wallet'))).toMatchObject({ refused: 'next.held' });
+    w.state.tells = true;
+    vi.setSystemTime(T0 + 31 * MINUTE);
+    await tab.look();
+    expect(w.kept()).toMatchObject([then]);
+    expect(w.chain.sent).toHaveLength(out);
+  });
+
+  // Catches: "send it again" for one whose number another payment has, or two rows for one payment.
+  it('says of one that another took the place of that it is over, and of one pressed twice that it went out once', async () => {
+    const w = world({ wallet: '80' });
+    const tab = w.tab();
+    w.state.wallet_ = 'lost before';
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const first = w.kept()[0]!;
+    w.became.mockResolvedValueOnce({ is: 'replaced' });
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'over', why: expect.stringContaining('Another payment of your wallet went in instead of it') }]);
+
+    vi.setSystemTime(T0 + MINUTE);
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.state.wallet_ = 'signs';
+    vi.setSystemTime(T0 + 62 * MINUTE);
+    w.state.tells = false;
+    await tab.look();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.state.tells = true;
+    vi.setSystemTime(T0 + 63 * MINUTE);
+    await tab.look();
+    const now = w.kept().filter(({ id }) => id !== first.id);
+    expect(now.map(({ is }) => is).sort()).toEqual(['left', 'over']);
+    expect(now.find(({ is }) => is === 'over')).toMatchObject({ why: expect.stringContaining('went out only once') });
+    expect(w.chain.sent).toHaveLength(1);
   });
 
   it('never says that nothing left when the browser stops keeping things while the wallet has it', async () => {
