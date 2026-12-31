@@ -38,9 +38,10 @@ export const termsSchema = z.object({
   mostLoss: asked(part, { least: 0.01, most: 1 }, 'Between 0.01 and 1.').default('0.5'),
   /**
    * Every order that opens or adds has a stop so far from the price: a tenth is "0.1". All stops together stay inside `mostLoss`, so an order that
-   * could lose more comes out smaller. Left out: there are none. A copy with practice money always has one.
+   * could lose more comes out smaller. Left out: there are none. A copy with practice money always has one. The exchange takes no order at less than
+   * a fifth of the price, so a long with a stop much farther away could never be closed there.
    */
-  stop: asked(part, { least: 0.01, most: 0.9 }, 'Between 0.01 and 0.9.').optional(),
+  stop: asked(part, { least: 0.01, most: 0.75 }, 'Between 0.01 and 0.75.').optional(),
 });
 export type Terms = z.infer<typeof termsSchema>;
 
