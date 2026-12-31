@@ -1,15 +1,6 @@
-await page.addInitScript(() => {
-  Object.defineProperty(Notification, 'permission', { get: () => 'granted' });
-  Notification.requestPermission = async () => 'granted';
-  const q = navigator.permissions.query.bind(navigator.permissions);
-  navigator.permissions.query = async (d) => (d.name === 'notifications' || d.name === 'push' ? { state: 'granted', addEventListener() {}, removeEventListener() {} } : q(d));
-});
-await page.reload();
-await page.waitForTimeout(4000);
-if (!(await page.getByText('Alerts on this device').count())) { await page.getByRole('button', { name: /What we tell you/ }).first().click(); await page.waitForTimeout(2000); }
-const b = page.getByRole('button', { name: /Alerts on this device|Turn on|Allow/ }).first();
-const names = await page.getByRole('button', { name: /device|Turn on|Allow/i }).allInnerTexts();
-await b.click({ timeout: 5000 }).catch((e) => print(String(e).slice(0, 300)));
-await page.waitForTimeout(5000);
-const all = await page.evaluate(() => document.body.innerText);
-print(names.join("|")); print(JSON.stringify(kit.phone())); print(all.slice(all.lastIndexOf("What we tell you")).slice(0,1200)); print(await kit.bookLine(await kit.venueBook(user)));
+const body = kit.phone().at(-1).body;
+await page.evaluate((b) => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'intafaced:push-verify', body: b }, origin: location.origin, source: navigator.serviceWorker.controller })), body);
+await page.waitForTimeout(3500);
+const all = await page.evaluate(() => document.body.innerText); print(all.slice(all.lastIndexOf('On this device')).slice(0, 260));
+await page.waitForTimeout(65000);
+print(JSON.stringify(kit.phone().slice(1), null, 1)); print(await kit.bookLine(await kit.venueBook(user)));
