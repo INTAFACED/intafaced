@@ -7,7 +7,7 @@ for (let i=0;i<phrases.length;i++) {
   const body = await page.locator('body').innerText(); const a = body.indexOf('Part of this');
   print(`== ${ph}\n${body.slice(a, a+420)}`);
   await t.snap(`idea-${i+1}-asked`);
-  await ans.fill('the volume is above 1000'); await page.getByRole('button',{name:'Change it'}).click(); await page.waitForTimeout(6000);
+  await ans.fill('the volume is above 1000'); await ans.press('Enter'); await page.waitForTimeout(6000);
   print('FIELD: ' + await idea().inputValue());
   const b2 = await page.locator('body').innerText(); const c = b2.indexOf('Test an idea\nYour idea');
   print('AFTER: ' + b2.slice(c, c+600));
