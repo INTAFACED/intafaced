@@ -206,16 +206,14 @@ function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.El
 /** What members have signed for the days ahead, and who goes. A promise, so nothing of it is green and nothing is called money that came. */
 function Next({ ahead, offers, to }: { ahead: Ahead; offers: readonly Offer[]; to(at: string): void }): JSX.Element | null {
   const { Box } = useHere(),
-    { amount, count, goes, more } = ahead,
+    { count, goes, more } = ahead,
     days = byDay(ahead),
     link = (id: string): Offer | undefined => offers.find((o) => o.id === id);
   if (count === 0 && goes.length === 0) return null;
   return (
-    <Box title="The month ahead" more={count > 0 ? sum(amount) : undefined} className="gr-list">
+    <Box title={count > 0 ? 'What comes by itself' : 'Whose time ends'} className="gr-list">
       <p className="rk-note">
-        {count > 0
-          ? `Signed by your members, and it comes by itself on its day. They can stop before that.`
-          : 'Nothing comes by itself in these days.'}
+        {count > 0 ? 'Signed by your members, for these days. They can stop before that.' : 'Nothing comes by itself in these days.'}
       </p>
       {days.slice(0, MOST_DAYS).map((d) => (
         <div key={d.day} className="gr-row">

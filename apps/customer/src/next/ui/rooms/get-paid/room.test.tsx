@@ -17,6 +17,7 @@ import type {
   PracticeChat,
   Purchase,
 } from '../../../plug/rooms/get-paid.ts';
+import { monthOf } from './month.tsx';
 import { Room } from './room.tsx';
 import { byDay, EXAMPLE } from './says.ts';
 
@@ -282,6 +283,30 @@ it('the days ahead are put together by day, and whoever goes stands under them',
   expect(host.textContent).toContain('$149.99');
   expect(host.textContent).toContain('Leaves on');
   close();
+});
+// Catches: a day of the month ahead that has no bar, so that the bars show less than the sum over them, and a day that stands twice.
+it.each(['2026-12-31T23:50:00', '2027-03-01T00:10:00', '2027-10-20T12:00:00'])('gives every signed day from %s on its own bar', (from) => {
+  const now = new Date(from).getTime(),
+    day = (n: number, hour: number) => {
+      const d = new Date(now);
+      return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, hour).toISOString();
+    },
+    bars = monthOf(
+      {
+        days: [
+          { at: day(0, 23), amount: '10.01', count: 1 },
+          { at: day(11, 0), amount: '5', count: 2 },
+          { at: day(30, 1), amount: '20', count: 1 },
+        ],
+      },
+      now,
+    );
+  expect(new Set(bars.map((b) => b.day)).size).toBe(31);
+  expect(bars.filter((b) => b.count > 0).map((b) => [bars.indexOf(b), b.amount, b.count])).toEqual([
+    [0, '10.01', 1],
+    [11, '5', 2],
+    [30, '20', 1],
+  ]);
 });
 // Catches: an example of a group in which there is no group, so nobody gets in anywhere.
 it('the example has a group of its own, with the bot in it', async () => {
