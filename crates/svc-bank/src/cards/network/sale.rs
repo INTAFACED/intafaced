@@ -109,6 +109,11 @@ impl Sale {
         let valid = d.t.custody.bank_for(seller).is_some() && until > d.now().0;
         with(d.store(), |c| {
             let mut tx = c.transaction().map_err(|e| pg(&e))?;
+            // Another worker may have finished this claim while the shop answered.
+            // Check its stage in the same transaction that creates the bill.
+            if tx.query_opt("SELECT 1 FROM bank.sale_attempts WHERE id=$1::text::uuid AND stage='claim' FOR UPDATE", &[&self.id]).map_err(|e| pg(&e))?.is_none() {
+                return Ok(());
+            }
             // Use a new private bill id minted by the bank. Never adopt a bill supplied by a buyer.
             let made=valid&&tx.execute("INSERT INTO bank.test_bills(id,owner_id,shop,category,minor,expires_at,payer_id,card_id,attempt,next_try)
              VALUES ($1::text::uuid,$2,$3,'5999',$4,LEAST(now()+interval '5 minutes',to_timestamp($5::bigint/1000.0)),$6,$7::text::uuid,$1::text::uuid,now()) ON CONFLICT DO NOTHING",
@@ -195,18 +200,20 @@ pub(super) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
     })?;
     for r in due {
         let id: &str = r.get(0);
-        let ready = with_lock(d.store(), "shop-sale", id, || {
-            let sale = Sale::read(d, id)?;
-            // A return is already backed by the seller's hold. Its capture,
-            // issuer event and receipt each have a stable id. Drop the DB
-            // slot first so the issuer's callback can take the card lock.
-            if sale.stage == "return" {
-                return Ok(Some(sale));
-            }
-            sale.work(d, issuer, shop)?;
-            Ok(None)
-        })?;
-        if let Some(sale) = ready {
+        let sale = Sale::read(d, id)?;
+        if sale.stage == "reserve" {
+            // Only recovery of the seller's local reservation must wait
+            // for a concurrent return. Never call the shop under this lock.
+            with_lock(d.store(), "shop-sale", id, || {
+                let latest = Sale::read(d, id)?;
+                if latest.stage == "reserve" {
+                    latest.work(d, issuer, shop)?;
+                }
+                Ok(())
+            })?;
+        } else {
+            // Every shop and issuer request has a stable id. A stale
+            // answer cannot overwrite another worker's later stage.
             sale.work(d, issuer, shop)?;
         }
     }

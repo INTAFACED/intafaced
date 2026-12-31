@@ -1405,12 +1405,24 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
             .unwrap()
             .get(0);
     let payment = uuid();
-    let counter_reply = |verb: &str, state: &str| {
+    let mut observer = k.db.client();
+    let mut counter_reply = |verb: &str, state: &str| {
         let mut req = counter
             .recv_timeout(Duration::from_secs(10))
             .unwrap()
             .unwrap();
         assert_eq!(req.url(), format!("/s2s/v1/sales/{verb}"));
+        // The shop has not answered yet. A separate connection can already
+        // take this sale's lock, including on the initial claim and settlement.
+        assert!(
+            observer
+                .query_one(
+                    "SELECT pg_try_advisory_xact_lock(hashtext('shop-sale'), hashtext($1))",
+                    &[&sale]
+                )
+                .unwrap()
+                .get::<_, bool>(0)
+        );
         let mut body = String::new();
         req.as_reader().read_to_string(&mut body).unwrap();
         let data = service_kit::json::parse(&body).unwrap();
