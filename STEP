@@ -1,9 +1,9 @@
 const check=page.getByRole('button',{name:'Check it before it trades'});
 const actions=async()=>print('actions',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,350));
-if(!await check.isVisible()){await actions();print('proposal pane',await page.locator('.ai-asks').first().innerText({timeout:3000}).catch(()=>''));return;}
+if(!await check.waitFor({state:"visible",timeout:19000}).then(()=>true,()=>false)){await actions();print('proposal pane',await page.locator('.ai-asks').first().innerText({timeout:3000}).catch(()=>''));return;}
 await check.click();await page.waitForTimeout(4000);
 const hold=page.locator('.ai-side button',{hasText:/^Hold to let it trade/}).last();
-if(!await hold.isVisible()){print('owner review',(await page.locator('.ai-side').innerText()).slice(0,550));return;}
+if(!await hold.waitFor({state:'visible',timeout:15000}).then(()=>true,()=>false)){print('owner review',(await page.locator('.ai-side').innerText()).slice(0,550));return;}
 await t.snap('02-owner');
 const agree=async()=>{await hold.scrollIntoViewIfNeeded();const b=await hold.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(2300);await page.mouse.up();};
 await agree();await page.waitForTimeout(11000);
