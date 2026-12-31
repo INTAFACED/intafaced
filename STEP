@@ -1,3 +1,10 @@
-const { savings } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await savings({ t, kit, print, ...{} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+for (const text of ['Buy BTC every night at 2, sell every night at 9, stop 3%', 'Buy BTC friday night at 2, sell after 6 hours, stop 3%', 'Buy BTC between 1 and 4 at night if RSI is below 40, sell after 6 hours, stop 3%', "buy btc when it closes above yesterday's high, sell at midnight, stop 2%"]) {
+  await kit.go(page, '/lab');
+  const box = page.locator('textarea').first();
+  await box.waitFor({ timeout: 30000 });
+  await box.fill(text);
+  await box.press('Enter');
+  await page.waitForTimeout(6000);
+  const all = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+  print('--- ' + text + '\n' + all.slice(Math.max(0, all.indexOf(text.slice(0, 20)) - 20)).slice(0, 700));
+}
