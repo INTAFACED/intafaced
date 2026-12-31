@@ -1,3 +1,1 @@
-page = PH; await PH.goto(kit.PUBLIC + '/money', { waitUntil: 'domcontentloaded' }); await S(3000); await b('Close').click({ timeout: 3000 }).catch(() => {}); await S(1200); count();
-await b(/^Move it to your wallet/).click(tm); await S(1500); await b(/^\$100$/).click(tm); await S(1500); print((await say(5000, 'Move People')).slice(0, 500));
-await holdIt().catch((e) => print(String(e).slice(0, 200))); await S(14000); print('OUT', (await say(5000, 'What moved lately')).slice(0, 700)); print(count()); await shot('p3');
+page = PH; count(); await b(/^Review/).click(tm); await S(2000); print((await say(5000, 'Withdraw People')).slice(0, 700)); await holdIt().catch((e) => print(String(e).slice(0, 100))); await S(16000); print('OUT', (await say(5000, 'What moved lately')).slice(0, 700)); print(count()); await shot('p4');
