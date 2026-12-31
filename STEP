@@ -1,3 +1,3 @@
 globalThis.P = print;
-const p = O.page; const cdp = await O.ctx.newCDPSession(p);
-globalThis.creds = (await O.keep()).credentials; print('passkeys', creds.length, creds.map(c=>[c.rpId, c.userName ?? '', c.signCount]));
+const p = O.page;
+for (const [name, re, late] of [['at the passkey', /maySign/, 0], ['at the provider', /sign_transaction/, 0], ['while handing in', /embeddedWallet\.send/, 0], ['just after handing in', /embeddedWallet\.send/, 900]]) await chk(print, O, '4 page gone ' + name, async () => { await lookIn(p,'10'); const w = p.waitForRequest((r)=>re.test(r.url()) && r.method()==='POST', { timeout: 25000 }).catch(()=>null); hold(p,box(p),/Hold/).catch(()=>{}); const got = await w; if (late) await new Promise(r=>setTimeout(r,late)); await p.goto('about:blank').catch(()=>{}); await p.waitForTimeout(4000); await p.keyboard.up('Enter').catch(()=>{}); await mine(p); await p.waitForTimeout(9000); return [!!got, (await say(p,330))]; });
