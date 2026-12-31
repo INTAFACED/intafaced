@@ -1,3 +1,5 @@
-const p = await home('phone'), pg = p.page;
-await pg.goto(new URL('/lab', pg.url()).href); await pg.getByText('Your ideas').first().waitFor({timeout:25000}); await pg.waitForTimeout(2000);
-await pg.getByText('Your ideas').first().scrollIntoViewIfNeeded(); print((await pg.locator('body').innerText()).replace(/\n+/g,' | ').split('Your ideas')[1].slice(0,500)); await p.snap('list');
+await page.getByText('On SOL ·').first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Let it trade anyway'}).click(); await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(100,1500));
+print((await page.getByRole('button').allInnerTexts()).join(' / '));
+await t.snap('start-offer');
