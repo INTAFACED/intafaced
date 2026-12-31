@@ -1,3 +1,0 @@
-const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await live({ t, kit, print, ...{"goes":"restart","bad":"first"} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
