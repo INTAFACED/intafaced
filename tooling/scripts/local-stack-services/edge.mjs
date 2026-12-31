@@ -34,6 +34,7 @@ export default ({
       ...profileEnvFor('edge', 'dev'),
       EDGE_SANDBOX_HOSTS: `localhost:${PORTS.edge}`,
       EDGE_KILL_STATE_PATH: path.join(P.data, 'edge-kill-state.json'),
+      EDGE_CARD_ART_DIR: process.env.EDGE_CARD_ART_DIR ?? '',
       EDGE_COMPLIANCE_QUEUE_PATH: path.join(P.data, 'edge-compliance-queue.json'),
       EDGE_RECONCILE_LAST_PATH: path.join(P.data, 'edge-reconcile-last.json'),
       // The services beside the app run where the beta's settings are read: on the beta, and on a walk's machine.
