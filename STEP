@@ -1,18 +1,43 @@
-await page.context().clearCookies(); await page.goto('https://app.local-test.invalid/home').catch(()=>{});
-const b = page.getByRole('button',{name:/Borrow a public account/}).first();
-await b.waitFor({timeout:20000}); print('offer', await b.innerText()); await b.click();
-await page.getByText('Make an account to keep it').first().waitFor({timeout:20000});
-{const g = page.goto.bind(page); page.goto = async (u,...r) => { if (!/\/login/.test(String(u))) return g(u,...r);
- const all=await page.getByRole('button',{name:'Sign in',exact:true}).filter({visible:true}).all();
- const at=await Promise.all(all.map(async x=>({x,b:await x.boundingBox()}))); at.sort((a,c)=>a.b.y-c.b.y); await at[0].x.click(); };
-page.setDefaultTimeout(9000); try { await home(); } catch(e){print('by hand')} finally { page.goto = g; page.setDefaultTimeout(20000);}}
-const text = async () => (await page.locator('body').innerText()).replace(/\s+/g,' ');
-const f = page.locator('form').filter({has:page.getByRole('textbox',{name:'Password'})}).last();
-const email = await page.getByRole('textbox',{name:'Email, phone or handle'}).inputValue();
-await f.getByRole('button',{name:'Sign in',exact:true}).click();
-const asks = page.getByRole('heading',{name:'New on this browser',exact:true});
-await Promise.race([asks.waitFor({timeout:15000}), page.waitForURL(u=>!u.pathname.startsWith('/login'),{timeout:15000})]).catch(()=>{});
-if (await asks.isVisible()) await page.getByRole('textbox',{name:'The 6 digits'}).fill(await t.mailedCode(email,'new-device-code'));
-const q = page.getByRole('button',{name:'Copy it here'}).first();
-await q.waitFor({timeout:15000}).catch(()=>print('NO QUESTION'));
-print('after:', page.url(), (await text()).slice(0,400), '|| question:', await page.locator('.ft-accept').first().innerText().catch(()=>'none')); await t.snap('q');
+const { execFile } = await import('node:child_process');
+const { promisify } = await import('node:util');
+const os = await import('node:os');
+const BASE = 'a3e2b41e1e72068c028cfe63c25b3c2d4bba2fd4', FILE = 'apps/customer/src/next/ui/glass/parts.tsx';
+const sh = async (cmd) => (await promisify(execFile)('bash', ['-c', cmd], { maxBuffer: 1 << 28 }).catch((e) => { throw Error(`${cmd}\n${e.stdout?.slice(-1500)}\n${e.stderr?.slice(-1500)}`); })).stdout;
+print(os.cpus().length + ' cores', os.cpus()[0].model, (await sh('git rev-parse HEAD')).trim());
+await sh(`git fetch -q --depth 1 origin ${BASE} && git diff --name-only ${BASE} HEAD`).then((s) => print('differs from base in:', s.trim().replaceAll('\n', ', ')));
+await sh(`cd apps/customer && node_modules/.bin/vite build --outDir /tmp/change --emptyOutDir > /tmp/b1.log 2>&1`);
+await sh(`git show ${BASE}:${FILE} > ${FILE} && cd apps/customer && node_modules/.bin/vite build --outDir /tmp/base --emptyOutDir > /tmp/b2.log 2>&1; cd ../.. && git checkout -q -- ${FILE}`);
+print('built both', await sh('ls /tmp/base/index.html /tmp/change/index.html'));
+const { chromium } = await import('@playwright/test').catch(() => import(process.cwd() + '/apps/customer/node_modules/@playwright/test/index.js'));
+const { openBrowser, readRecording, replay, livePrices, believes } = await import(process.cwd() + '/apps/customer/speed/replay.mjs');
+const { SCREENS } = await import(process.cwd() + '/apps/customer/speed/screens.mjs');
+const recording = readRecording();
+const open = async (browser, dist, size, more = () => {}) => {
+  const server = await replay({ dist: `/tmp/${dist}`, recording, now: Date.now, wait: 40 });
+  const ctx = await browser.newContext({ ...size, baseURL: server.origin, locale: 'en-US', timezoneId: 'UTC', storageState: { cookies: [], origins: [{ origin: server.origin, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] } });
+  const pg = await ctx.newPage(); pg.setDefaultTimeout(12000);
+  await livePrices(pg, recording, Date.now).ready;
+  await more(pg, ctx);
+  return { server, ctx, pg, end: async () => { await ctx.close(); await server.close(); } };
+};
+const stands = (pg, kind, name) => pg.waitForFunction((all) => all.every((one) => new RegExp(one).test(document.body?.innerText ?? '')), SCREENS[kind].find((s) => s.name === name).stands.map((r) => r.source), { timeout: 30000 });
+
+// A switch that stood in the page before the browser drew a frame, and still has no plate (or has a cut amount beside a shorter form) once that frame is painted, was painted so.
+const watch = () => { const out = (window.__first = { frames: 0, seen: 0, bare: {}, cut: {} }); const known = new WeakSet(); const ch = new MessageChannel(); let there = [], sums = [];
+  ch.port1.onmessage = () => { out.frames++;
+    for (const l of there) { if (!l.isConnected || !l.offsetWidth || !l.querySelector('[aria-selected=true]')) continue; if (!known.has(l)) { known.add(l); out.seen++; } if (!l.querySelector(':scope > i')) out.bare[l.ariaLabel] = (out.bare[l.ariaLabel] ?? 0) + 1; }
+    for (const [f, text] of sums) { if (!f.isConnected || !f.offsetWidth || f.textContent !== text && f.children.length === 1) continue; if (f.children.length === 1 && f.firstElementChild.offsetWidth > f.clientWidth) out.cut[f.textContent] = (out.cut[f.textContent] ?? 0) + 1; } };
+  const frame = () => { there = []; sums = []; requestAnimationFrame(frame);
+    // Last of this frame's own callbacks, so that what they add is counted too.
+    queueMicrotask(() => { there = [...document.querySelectorAll('.lens')]; sums = [...document.querySelectorAll('.fits')].map((f) => [f, f.textContent]); }); ch.port2.postMessage(0); };
+  requestAnimationFrame(frame); };
+for (const dist of ['base', 'change']) {
+  const browser = await openBrowser(chromium, { args: believes() });
+  await Promise.all([1024, 1440, 2720].map(async (width) => {
+    const one = await open(browser, dist, { viewport: { width, height: 900 } }, (p) => p.addInitScript(watch)); const pg = one.pg;
+    try { await pg.goto('/home'); await pg.waitForFunction(() => document.querySelectorAll('.lens > i').length > 0); await pg.waitForTimeout(4000);
+      for (let n = 0; n < 3; n++) for (const tab of ['Markets', 'Money', 'Activity', 'Home']) { await pg.getByRole('tab', { name: tab, exact: true }).first().click(); await pg.waitForTimeout(500); }
+      print(dist, width, await pg.evaluate(() => window.__first));
+    } catch (e) { print(dist, width, 'FAILED', String(e.message).slice(0, 200)); } finally { await one.end(); } }));
+  await browser.close();
+}
