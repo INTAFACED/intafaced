@@ -386,7 +386,7 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
           {v.price && draft.do !== 'protect' && draft.do !== 'change order' ? (
             <Tell name={priceIs(draft, v)}>{priced(m, v.price)}</Tell>
           ) : null}
-          {v.worst && draft.do !== 'protect' ? <Tell name="Never worse than">{priced(m, v.worst)}</Tell> : null}
+          {v.worst && draft.do !== 'protect' ? <Tell name="Worst price">{priced(m, v.worst)}</Tell> : null}
           {v.fee ? <Tell name="Fee">{costs(v.fee)}</Tell> : null}
           {guards && v.size && v.exits?.stop ? (
             <Tell name="It sells">
@@ -422,9 +422,9 @@ function Order({ draft: asked, back, said }: OrderAsk): JSX.Element {
               </div>
               {(
                 [
-                  [worthName(v, 'All of it'), was.equity, sums.equityAfter],
-                  ['Free to use', was.free, sums.freeAfter],
-                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                  [worthName(v, 'Equity'), was.equity, sums.equityAfter],
+                  ['Available', was.free, sums.freeAfter],
+                  ['Margin used', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
@@ -521,7 +521,7 @@ function Sale({ ask, back }: { ask: SaleAsk; back?: () => void }): JSX.Element {
           <Tell name="Leaves your wallet">
             {many(s.amount, 8)} {ask.asset}
           </Tell>
-          <Tell name="Price you get">{priced(m, s.price)}</Tell>
+          <Tell name="Est. fill">{priced(m, s.price)}</Tell>
           <Tell name="Worth">{cash(s.value)}</Tell>
           <Tell name="Fee">{costs(s.fee)}</Tell>
           <div className="tell head">

@@ -97,7 +97,7 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     const inherited = live([{ ended: 'filled' } as Past]);
     Object.assign(plug, { mode: 'practice', account: live(borrowed), money: { ...plug.money, hasTraded: live(true) } });
     await draw('borrowed', inherited);
-    expect(box.querySelector('[data-label="How much loss is okay?"]')).toBeTruthy();
+    expect(box.querySelector('[data-label="Risk"]')).toBeTruthy();
     await press('.unitNow');
     await press('[data-unit="quote"]');
     await draw('chose-size', inherited);
@@ -156,10 +156,10 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     expect(unit()).toBe('Loss');
     expect(box.querySelector('.orderAction small')?.textContent).toBe('Daily limit reached');
     await draw('new', live([]));
-    expect(box.querySelector('[data-label="How much loss is okay?"]')).toBeTruthy();
+    expect(box.querySelector('[data-label="Risk"]')).toBeTruthy();
     const submit = () => box.querySelector<HTMLButtonElement>('.orderAction button[type="submit"]')!;
     expect(submit().disabled).toBe(true);
-    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a loss in dollars');
+    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter risk in dollars');
     await type('50');
     expect(submit().disabled).toBe(false);
     // Catches: somebody asked to allow trading and to agree to a fee over an order that nothing on the screen describes.

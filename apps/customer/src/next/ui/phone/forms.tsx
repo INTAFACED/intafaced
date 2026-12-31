@@ -2206,7 +2206,7 @@ export function CloseForm({ id, market, share: first, at }: { id: string; market
           <Fact name="It brings, fees included">
             {v?.earns ? <span className={tone(v.earns.amount)}>{makes(v.earns.amount)}</span> : '–'}
           </Fact>
-          <Fact name="Price you get">{v?.price ? priced(m, v.price) : '–'}</Fact>
+          <Fact name="Est. fill">{v?.price ? priced(m, v.price) : '–'}</Fact>
           <Fact name="Worth">{v?.value ? cash(v.value) : '–'}</Fact>
           {v?.exits?.stop ? (
             <Fact name={`What is left, at its stop ${priced(m, v.exits.stop)}${aheadAt(v, 'stop') ? ', from now' : ''}`}>

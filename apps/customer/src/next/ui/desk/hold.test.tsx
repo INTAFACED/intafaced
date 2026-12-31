@@ -334,7 +334,7 @@ test.each(['done', 'unanswered'] as const)(
     await pass(500);
     const receipt = document.querySelector('.receipt')!,
       folded = receipt.querySelector('details');
-    if (state === 'done') expect(folded!.outerHTML).toMatch(/^<details><summary>What was sent<.*TEST the order.*TEST the stop/);
+    if (state === 'done') expect(folded!.outerHTML).toMatch(/^<details><summary>Order details<.*TEST the order.*TEST the stop/);
     else expect(folded).toBeNull();
     expect(receipt.textContent).toContain('TEST the stop');
   },
