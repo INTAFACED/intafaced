@@ -1,3 +1,8 @@
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(90000);
-await t.snap('phone-running');
-return (await page.locator('body').innerText()).slice(0, 700) + '\n=====PRESS ' + JSON.stringify(await kit.pressable(page)).slice(0, 900);
+await t.snap('phone-before-close');
+const out = {};
+out.run = (await page.locator('body').innerText()).match(/It (has |holds).{0,160}/g);
+await page.getByRole('button', { name: 'Stop it and close' }).click(); await page.waitForTimeout(20000);
+await t.snap('phone-closed');
+out.after = (await page.locator('body').innerText()).slice(0, 700);
+out.press = JSON.stringify(await kit.pressable(page)).slice(0, 900);
+return JSON.stringify(out, null, 1);
