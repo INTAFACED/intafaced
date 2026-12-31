@@ -1,0 +1,9 @@
+print(await t.out(500));
+const b = await kit.another('laptop','second');
+globalThis.payee = b.who.handle ?? null;
+print(JSON.stringify(Object.keys(b.who)), globalThis.payee);
+await b.page.goto(kit.PUBLIC + '/my/pay'); await b.settle?.();
+print(b.page.url(), (await kit.squash(b.page.locator('body'))).slice(0,900));
+await t.go('/my/pay').catch((e)=>print(String(e.message).slice(0,300)));
+print(page.url(), (await kit.squash(page.locator('body'))).slice(0,900));
+await t.snap('pay-start');
