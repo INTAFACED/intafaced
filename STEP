@@ -1,6 +1,0 @@
-const p = await home('phone'); const page2 = p.page; await page2.waitForTimeout(2500);
-const l = page2.getByRole('button',{name:/^Everything you can do/}).first(); await l.scrollIntoViewIfNeeded(); await p.snap('home'); await l.click(); await page2.waitForTimeout(1500); print(page2.url()); await p.snap('all');
-print(await page2.locator('main.rm').innerText());
-await page2.locator('main.rm').getByRole('button',{name:/Follow a trader/}).click(); await page2.waitForTimeout(1200); print(page2.url());
-await page2.goBack(); await page2.waitForTimeout(900); print('back', page2.url());
-await page2.getByRole('button',{name:'← Back'}).click(); await page2.waitForTimeout(900); print('out', page2.url());

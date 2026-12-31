@@ -5,7 +5,11 @@ import path from 'node:path';
 import { bookLine, fail, go, here, PUBLIC, settlePage, squash, units, venueBook, venueMoney, vis, wait, why } from './kit.mjs';
 
 const recorded = (file) => import(path.join(process.cwd(), 'apps/customer/tests/real-app', file));
-const there = (one, what) => one.waitFor({ timeout: 10_000 }).catch(() => fail(`${what} is not there to press`));
+/** `here.patience`: a busy machine that other people use too says how long a button may take to come. */
+const there = (one, what) =>
+  one
+    .waitFor({ timeout: here.patience ?? 10_000 })
+    .catch((e) => fail(`${what} ${/strict mode/.test(e) ? 'stands there more than once, so none was pressed' : 'is not there to press'}`));
 const HOLD_MS = 1200;
 
 export function everyday(t, user) {
