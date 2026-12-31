@@ -12,6 +12,9 @@ export default {
     'fill notice',
     'phone message',
     'order filled message',
+    'tell me on this phone',
+    'allow notifications',
+    'home screen app',
   ],
   for: 'Collects what happened while somebody was away, and reaches them the way they chose.',
   never: [
@@ -19,7 +22,7 @@ export default {
     'Sent, taken by the gateway and read are three different things.',
     'In any doubt a phone shows no amounts.',
   ],
-  note: 'A phone gets dangers always, fills, ready orders and alerts by choice, and never a deposit.',
+  note: 'A phone gets dangers always, fills, ready orders and alerts by choice, and never a deposit. It is offered after the first alert, stop or waiting order, and once more at the next alert.',
   reads: ['account', 'order', 'alert'],
   changes: ['message', 'setup'],
   does: ['person:tell me by', 'person:tell me about'],
@@ -27,6 +30,9 @@ export default {
     'apps/customer/src/next/live/you/inbox.ts',
     'apps/customer/src/next/live/you/telling.ts',
     'apps/customer/src/next/live/you/telling-words.ts',
+    'apps/customer/src/next/ui/alerts/TellHere.tsx',
+    'apps/customer/src/next/ui/alerts/offer.ts',
+    'apps/customer/src/next/base/tell-here.ts',
     'services/svc-notify/src/notify-service.ts',
     'services/svc-notify/src/channels/channel.ts',
     'apps/customer/public/push-sw.js',
@@ -34,6 +40,7 @@ export default {
   proof: [
     'apps/customer/src/next/live/you/telling-push.test.ts',
     'services/svc-notify/src/channels.test.ts',
+    'apps/customer/src/next/ui/alerts/tell-here.test.tsx',
     'apps/customer/tests/real-app/next-news.pw.mjs',
   ],
 } satisfies Feature;

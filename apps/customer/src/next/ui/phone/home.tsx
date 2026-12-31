@@ -35,7 +35,7 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pageForLine, useHomeOneLine, useLineRoom, usePushOffer, useRoomCard, type PushOfferState } from '../columns/one-line.ts';
+import { pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { countedIn, inCents, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
@@ -430,10 +430,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
   useEffect(() => {
     if (laterId !== null && oneLine?.id !== laterId) setLaterId(null);
   }, [oneLine, laterId]);
-  const pushOffer = usePushOffer(plug);
   // What a stop sold asks for nothing, so it never stands in the place of what does.
   const phoneOneLine = oneLine && laterId !== oneLine.id && !(oneLine.moment === 'sold' && need.length > 0) ? oneLine : null;
-  const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null && !pushOffer.open });
+  const { room, letGo } = useLineRoom(plug, phoneOneLine, { on: oneLineMode && laterId === null });
   const more = need.filter((n) => !isStanding(n)),
     others = more.length > 0,
     /** Nothing needs a card of its own, so one line stands under the trades. Beside a trade that isn't protected it gives no all-clear, and it stays, so that nothing moves. Who holds nothing yet has their first coin there. */
@@ -443,9 +442,9 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
     asks = (
       <Fragment key="asks">
         {oneLineMode ? (
-          !phoneOneLine && !pushOffer.open && !room && others ? (
+          !phoneOneLine && !room && others ? (
             <Needs all={more} trades={trades.length > 0} />
-          ) : quiet && !phoneOneLine && !pushOffer.open && !room ? (
+          ) : quiet && !phoneOneLine && !room ? (
             <Quiet trades={trades.length > 0} calm={calm} />
           ) : null
         ) : quiet && trades.length && !who?.next?.wallet ? (
@@ -523,22 +522,12 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
       {!reading && !shut && <SpreadRows plug={plug} />}
       {/* Above everything else, also while a sentence stands under it or was put off. */}
       {oneLineMode && standing.length ? <Needs all={standing} trades={trades.length > 0} /> : null}
-      {oneLineMode && phoneOneLine && urgencyOf(phoneOneLine) === 'forced' ? (
+      {oneLineMode && phoneOneLine ? (
         <OneLinePhoneNeed
           line={phoneOneLine}
           onLater={(line) => {
             setLaterId(line.id);
-            pushOffer.afterLater(line);
-          }}
-        />
-      ) : oneLineMode && pushOffer.open ? (
-        <PushOfferPhoneNeed offer={pushOffer} />
-      ) : oneLineMode && phoneOneLine ? (
-        <OneLinePhoneNeed
-          line={phoneOneLine}
-          onLater={(line) => {
-            setLaterId(line.id);
-            pushOffer.afterLater(line);
+            putOff(line);
           }}
         />
       ) : room ? (
@@ -924,58 +913,6 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
           ) : null}
         </div>
       )}
-    </Pane>
-  );
-}
-function PushOfferPhoneNeed({ offer }: { offer: PushOfferState }): JSX.Element {
-  const [code, setCode] = useState('');
-  return (
-    <Pane className="needs warm one-line-pane" needs label="Needs you">
-      <Title
-        more={
-          <button type="button" className="dim" onClick={offer.dismiss}>
-            Not now
-          </button>
-        }
-      >
-        Needs you
-      </Title>
-      <div className="one-line-body">
-        <p className="one-line-copy">{offer.words}</p>
-        {offer.note ? <p className="words">{offer.note}</p> : null}
-        {offer.needsCode ? (
-          <form
-            className="one-line-body"
-            onSubmit={(e) => {
-              e.preventDefault();
-              offer.confirm(code);
-            }}
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={6}
-              placeholder="6-digit code"
-              aria-label="6-digit verification code"
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              disabled={offer.busy}
-            />
-            <button type="submit" className="press one-line-cta" disabled={offer.busy || code.trim().length < 6}>
-              {offer.busy ? 'Confirming…' : 'Confirm'}
-            </button>
-          </form>
-        ) : offer.needsStep ? (
-          <button type="button" className="press one-line-cta" onClick={offer.dismiss}>
-            Got it
-          </button>
-        ) : (
-          <button type="button" className="press one-line-cta" disabled={offer.busy} onClick={offer.allow}>
-            {offer.busy ? 'Turning on…' : 'Allow alerts'}
-          </button>
-        )}
-      </div>
     </Pane>
   );
 }
