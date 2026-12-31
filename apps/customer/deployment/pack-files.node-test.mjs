@@ -67,14 +67,14 @@ test('the image packs the files after it built them', () => {
   assert.match(dockerfile, /customer build:image \\\n\s+&& node apps\/customer\/deployment\/pack-files\.mjs apps\/customer\/dist\n/);
 });
 
-const freePort = () =>
-  new Promise((resolve, reject) => {
-    const probe = net.createServer().once('error', reject);
-    probe.listen(0, '127.0.0.1', () => {
-      const { port } = probe.address();
-      probe.close(() => resolve(port));
-    });
-  });
+/** All are held until the last one is known. Asked for one after the other, the same port can come twice, and then one server answers for two. */
+const freePorts = async (count) => {
+  const probes = Array.from({ length: count }, () => net.createServer());
+  await Promise.all(probes.map((probe) => new Promise((resolve, reject) => probe.once('error', reject).listen(0, '127.0.0.1', resolve))));
+  const ports = probes.map((probe) => probe.address().port);
+  await Promise.all(probes.map((probe) => new Promise((resolve) => probe.close(resolve))));
+  return ports;
+};
 
 /** The shipped nginx.conf on the built files, and beside it a server that packs for every visitor, as the launch server did before. */
 async function serve(t) {
@@ -85,7 +85,7 @@ async function serve(t) {
   fs.writeFileSync(path.join(root, 'assets/data.json'), JSON.stringify(Array.from({ length: 900 }, (_, i) => ({ i }))));
   await packFiles(root);
   installSnippets(path.join(temp, 'snippets'));
-  const [port, other, old] = [await freePort(), await freePort(), await freePort()];
+  const [port, other, old] = await freePorts(3);
   const conf = fs
     .readFileSync(path.join(customer, 'nginx.conf'), 'utf8')
     .replaceAll('/etc/nginx/snippets/', `${path.join(temp, 'snippets')}/`)

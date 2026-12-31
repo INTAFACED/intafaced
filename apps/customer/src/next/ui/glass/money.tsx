@@ -7,6 +7,7 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
+import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Dec, Live } from '../../plug.ts';
@@ -304,6 +305,7 @@ function useSlices(): readonly Slice[] {
     moves = useKnown(plug.money?.moves) ?? [],
     gaps = useKnown(plug.money?.gaps) ?? [],
     byName = useByName(places.find((p) => p.where === 'wallet')),
+    frozen = useFrozen(plug),
     /** While a place or a price is missing there is no sum for the parts to come to. */ even =
       places.every((p) => p.aside || p.read !== 'unknown') && pricesRead(gaps),
     all: Slice[] = [];
@@ -315,7 +317,7 @@ function useSlices(): readonly Slice[] {
       amount: worth,
       ...(worth === p.mayLeave ? {} : { leaves: p.mayLeave }),
       is: 'free',
-      ...(leavesOf(p, gaps).now ? {} : { was: true as const }),
+      ...(leavesOf(p, gaps).now && !frozen ? {} : { was: true as const }),
       ...(p.aside ? { aside: p.aside } : {}),
       to: p.where === 'trading' ? { k: 'shift', from: 'trading', to: 'wallet' } : placePage(p.where),
     });

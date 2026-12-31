@@ -3,6 +3,7 @@
  * run the routes money can take (money-routes.tsx), and on them whatever is on its way. Press a route, or pull from one place to another, and the form
  * beside it is filled in.
  */
+import { useFrozen } from '../../base/frozen.ts';
 import { memo, useContext, useRef, useState, type CSSProperties, type JSX, type ReactNode } from 'react';
 import { add, toPixel } from '../../base/dec.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -318,6 +319,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
     today = useMadeInADay('place', p?.value),
     made = p && today && Number(today) ? today : null,
     may = useLeaves(p),
+    frozen = useFrozen(plug),
     coins = useLying(plug, 'trading').filter((x) => x.asset !== 'USDC'),
     lies = p?.stuck.find((s) => s.why === 'coins'),
     because = p?.because?.length ? p.because : undefined,
@@ -387,7 +389,13 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
         {p && p.read !== 'unknown' && !p.stuck.length && !because ? (
           <div className="v-new">
             {Number(p.value) ? <Coin asset="USDC" where="trading" size={1} /> : null}
-            <p className="v-none">{Number(p.value) ? 'All of it can trade or leave at once.' : 'Money here can trade at once.'}</p>
+            <p className="v-none">
+              {frozen
+                ? 'Your account is frozen.'
+                : Number(p.value)
+                  ? 'All of it can trade or leave at once.'
+                  : 'Money here can trade at once.'}
+            </p>
             <nav className="do" aria-label="Your trading account">
               <button type="button" onClick={() => open('', { k: 'markets', buy: true })}>
                 <Sign of="chart" />

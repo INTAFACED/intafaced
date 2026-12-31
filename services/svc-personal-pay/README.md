@@ -36,8 +36,10 @@ in the link, behind the `#`, and never reaches us. Whoever takes a link back sig
 with, so that nobody can put it in again.
 
 **A frozen account.** Whoever froze their account pays nobody, whenever they signed it. svc-identity is asked when they sign, again before a payment is made
-ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What was signed says that it is paused, goes once when
-they are back, and never after its time. What the network had already says that it can't be called back. Stopping, taking back a link and being paid go on
+ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell
+due before they came back, never goes by itself: we drop its signature (`held_at`), and it says "Not paid: your account was frozen". Until its time is up they
+can pay it with a new yes (`payNow`), and as its words keep their number it is paid once, however often that is pressed. The later times of a repeat go as
+planned. What the network had already says that it can't be called back. Stopping, taking back a link and being paid go on
 as always. A link that was open stays where it is: its sender can take it back, and whoever has it hears only that it is paused. Whoever holds the link's key
 can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SECRET`, or the word that svc-identity takes for this one question
 (`IDENTITY_FREEZE_READ_SECRET` there). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.

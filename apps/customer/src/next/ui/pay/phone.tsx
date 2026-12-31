@@ -622,6 +622,7 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
         {needsMe(x) || x.may.includes('finish') ? (
           <button type="button" className="go" onClick={() => open({ k: 'surepay', draft: { do: 'answer', item: x.id } }, at)}>
             Pay {short(x.amount)}
+            {x.heldBack ? ' now' : ''}
           </button>
         ) : null}
       </div>

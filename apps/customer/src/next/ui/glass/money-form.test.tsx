@@ -179,6 +179,7 @@ test('only a wallet that was read and holds nothing begins with adding money, an
         markets: live([]),
         holdings: live([]),
         account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+        positions: live([]),
       });
     act(() =>
       root.render(
@@ -542,6 +543,7 @@ test('the shares of all the money add up to 100.0%, and what isn’t counted has
         markets: live([]),
         holdings: live([]),
         account: { read: () => ({ is: 'loading' }), watch: () => () => undefined },
+        positions: live([]),
       });
       act(() =>
         root.render(
@@ -591,6 +593,7 @@ test.each(['Ann', 'May'])('whoever sends to %s sees what went between the two of
       holdings: live([]),
       markets: live([]),
       account: live({}) as never,
+      positions: live([]),
       money: partial<Money>({
         ways: live([]),
         places: live([]),
