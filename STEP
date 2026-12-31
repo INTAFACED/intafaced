@@ -1,4 +1,10 @@
 await t.go('/trade'); await t.draws(30);
 await page.getByText('Ethereum',{exact:true}).locator('visible=true').first().click(); await t.draws(60);
-let b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' · '));
-await t.snap('lap-list');
+await page.getByRole('button',{name:/Sell 1 ETH if it falls/}).locator('visible=true').click(); await t.draws(40);
+await t.snap('lap-stop-open');
+await page.getByRole('button',{name:'Stop it'}).locator('visible=true').click(); await t.draws(60);
+let h = page.getByRole('button',{name:/^Hold to|Look at your wallet/}).locator('visible=true');
+if (await h.count()) print('asks: '+await h.first().innerText());
+await page.waitForTimeout(40000); await t.draws(30);
+let b = await page.locator('body').innerText(); print(b.slice(b.lastIndexOf('Traded in 24h')).replace(/\n+/g,' · '));
+await t.snap('lap-stop-done');
