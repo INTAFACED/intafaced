@@ -2054,6 +2054,7 @@ async function startCardIssuer() {
     .createHash('sha256')
     .update(fs.readFileSync(file))
     .update(fs.readFileSync(path.join(path.dirname(file), 'maker.mjs')))
+    .update(fs.readFileSync(path.join(path.dirname(file), 'supplier.mjs')))
     .update(fs.readFileSync(path.join(path.dirname(file), 'issuer-recovery.mjs')))
     .digest('hex');
   const url = urlOf(name) + '/health';
@@ -2853,6 +2854,9 @@ const invitationPart = () => scriptPart('invitation', baseEnv(), `${INVITATION_O
 const railStatementsPart = () => scriptPart('rail-statements', baseEnv(), `${urlOf('rail-statements')}/health`);
 const walletProviderPart = () => scriptPart('test-wallet-provider', testWalletProviderEnv(), `${urlOf('test-wallet-provider')}/health`);
 
+/** Whom the wallet asks before it sends something to a protected account. The word stays on this machine: it is no part of what the process is started with. */
+const walletAsks = () => ({ chainRecord: chainRecordPath(STATE), url: urlOf('protocol'), secret: readJson(P.secrets).internal });
+
 function helperArgsFor(name, env) {
   if (name === 'invitation') return { port: PORTS.invitation };
   if (name === 'apex') return { port: PORTS.apex };
@@ -2867,6 +2871,7 @@ function helperArgsFor(name, env) {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     };
   }
   if (name === 'test-venue') {
@@ -4554,6 +4559,7 @@ async function runCli() {
       rpcUrl: `http://${HOST}:${CHAIN_PORTS.anvil}`,
       rpcUrls: walletNodeUrls(process.env.TEST_WALLET_PROVIDER_RPC_URLS),
       noPasskey: process.env.TEST_WALLET_PROVIDER_NO_PASSKEY === 'on',
+      asks: walletAsks(),
     });
   else if (cmd === '__serve-test-venue') await serveTestVenue(helperArgsFor('test-venue', process.env));
   else if (cmd === '__serve-test-venue-b')

@@ -27,6 +27,9 @@ export function alertStateLabel(alert: Pick<Alert, 'state' | 'why'>): string {
   }
 }
 
+/** What it waits for, at the beginning of a line: "Price above your line". */
+export const followsName = ({ says }: NonNullable<Alert['on']>): string => says.charAt(0).toUpperCase() + says.slice(1);
+
 /** Asked for, and not answered yet: it has its place, and never looks like one that watches. */
 export const isOpen = ({ state }: Pick<Alert, 'state'>): boolean => state === 'saving' || state === 'leaving' || state === 'unsure';
 /** Has a price that counts: it watches there, or that was asked for. */

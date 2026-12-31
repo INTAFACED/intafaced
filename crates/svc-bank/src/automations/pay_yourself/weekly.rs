@@ -121,7 +121,7 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         if rule(tx, &r.user_id)?.as_ref() != Some(r) {
             return Ok(false);
         }
-        let payments=tx.query(&format!("SELECT amount::text, status, source FROM bank.pay_yourself_moves WHERE user_id=$1 AND (status='prepared' OR (source='manual' AND sent_at >= GREATEST({}, (SELECT manual_from FROM bank.pay_yourself_rules WHERE user_id=$1)) AND sent_at < {}))",at("$2"),at("$3")),&[&r.user_id,&r.last_run_at.unwrap_or(start).0.max(start.0),&end.0]).map_err(|e|pg(&e))?;
+        let payments=tx.query(&format!("SELECT amount::text, status, source FROM bank.pay_yourself_moves WHERE user_id=$1 AND ((status='prepared' AND skipped_at IS NULL) OR (source='manual' AND sent_at >= GREATEST({}, (SELECT manual_from FROM bank.pay_yourself_rules WHERE user_id=$1)) AND sent_at < {}))",at("$2"),at("$3")),&[&r.user_id,&r.last_run_at.unwrap_or(start).0.max(start.0),&end.0]).map_err(|e|pg(&e))?;
         let mut manual = Amount::ZERO;
         for payment in payments {
             let status: String = payment.try_get(1).map_err(|e| pg(&e))?;
@@ -184,6 +184,25 @@ pub(super) fn completed(
 }
 
 /// A browser may be gone by the time a payout lands. This path cannot send anything.
+/// Skipping clears only this proposal. A receipt arriving afterwards still wins.
+pub(super) fn skip(d: &Deps<'_>, user: &str, key: &str) -> Result<Rule, Refusal> {
+    let unread = || super::validation("Check the payment in Trading before skipping this week.");
+    let owned=super::with(d.store(),|c|c.query_opt("SELECT skipped_at IS NOT NULL FROM bank.pay_yourself_moves WHERE user_id=$1 AND move_key=$2 AND source='rule' AND status='prepared'", &[&user,&key]).map_err(|e|pg(&e)))?.ok_or_else(unread)?;
+    if !owned.get::<_, bool>(0)
+        && !d
+            .w
+            .pay_yourself
+            .realised
+            .as_ref()
+            .is_some_and(|s| s.weekly_enabled() && s.can_skip(user, key))
+    {
+        return Err(unread());
+    }
+    in_tx(d.store(), |tx| {
+        if tx.execute("UPDATE bank.pay_yourself_moves SET skipped_at=coalesce(skipped_at,now()) WHERE user_id=$1 AND move_key=$2 AND source='rule' AND status='prepared'", &[&user,&key]).map_err(|e|pg(&e))?!=1{return Err(unread());}
+        rule(tx, user)?.ok_or_else(unread)
+    })
+}
 /// Each key has at most one withdrawal, including when trading allowed only a smaller amount.
 /// Check the venue outside the transaction and finish only the still-pending proposal.
 pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
@@ -203,7 +222,7 @@ pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
             "SELECT m.user_id,m.move_key,m.owner,m.amount::text FROM bank.pay_yourself_moves m
  JOIN bank.pay_yourself_rules r ON r.id=m.rule_id AND r.user_id=m.user_id
  WHERE m.source='rule' AND m.status='prepared' AND m.asset_id='USDC'
- AND m.window_from=r.counted_from AND m.owner=r.earning_owner
+ AND ((m.window_from=r.counted_from AND m.owner=r.earning_owner AND m.skipped_at IS NULL) OR m.skipped_at>now()-interval '30 days')
  ORDER BY hashtext(m.move_key || $1::text) LIMIT 12",
             &[&batch],
         )
@@ -221,7 +240,7 @@ pub(super) fn reconcile(d: &Deps<'_>) -> Result<(), Refusal> {
         }
         super::with(d.store(), |c| {
             c.execute(&format!(
-   "UPDATE bank.pay_yourself_moves SET status='sent',amount=$4::text::numeric,venue_nonce=$5,sent_at={}
+   "UPDATE bank.pay_yourself_moves SET status='sent',skipped_at=NULL,amount=$4::text::numeric,venue_nonce=$5,sent_at={}
     WHERE user_id=$1 AND move_key=$2 AND owner=$3 AND status='prepared' AND amount>=$4::text::numeric",at("$6")),
    &[&user,&key,&receipt.owner,&format_amount(receipt.amount),&receipt.nonce,&d.now().0]).map_err(|e|pg(&e))
         })?;

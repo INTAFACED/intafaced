@@ -1040,6 +1040,26 @@
   & .toggles button {
     color: var(--accent);
   }
+  /* One of several targets: where, how much of the trade, and off again. */
+  & .targetRow {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 96px auto;
+    gap: 4px;
+    align-items: center;
+  }
+  /* In the narrow window the names stand above: beside them the prices were cut off. */
+  & .window .targetRow {
+    grid-template-columns: minmax(0, 1fr) 72px auto;
+    & .field {
+      flex-wrap: wrap;
+      height: auto;
+      padding-block: 6px;
+      gap: 4px 8px;
+      & label {
+        flex: 1 0 100%;
+      }
+    }
+  }
   /* The distances of a stop or a target, only while somebody is in its field. They lie over what stands under it, so nothing moves. */
   & .exitFields {
     position: relative;

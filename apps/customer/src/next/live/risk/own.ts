@@ -219,6 +219,7 @@ export function lightReading(get: Get, { closed, silent, now }: Pick<Around, 'cl
     subAccountsInUse: 0,
     loans: '0',
     onePot,
+    partTargets: get(venueStatus).up?.severalTargets === true,
     full: [],
     sliced: [],
     silent,

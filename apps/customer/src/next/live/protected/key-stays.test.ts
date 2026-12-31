@@ -70,6 +70,8 @@ let nextCheck: ProtectedAccountCheck | null;
 /** What the network says of what was handed in, and what the everyday wallet has for its fee. */
 let landed: 'unseen' | 'waiting' | 'done' | 'failed';
 let gas: bigint;
+/** What our service answers in place of handing it in, from which time on. */
+let holds: { from: number; code: string } | null;
 /** The wallets of the person: the one that is open, and the one this device remembers. */
 /** `elsewhere`: it asks another network of that name and number, where nothing stands at our address, or something else. Null: its node doesn't say. */
 let wallets: { open: string | null; known: string | null; sends?: false; elsewhere?: boolean | 'something else' | null };
@@ -190,6 +192,7 @@ function service(path: string, input: Record<string, unknown> | undefined): unkn
       return nextCheck ?? good;
     case 'protectedAccount.send':
       sent.push(String(input?.signed));
+      if (holds && sent.length >= holds.from) return new Refusal(holds.code);
       return { hash: `0x${'ab'.repeat(32)}` };
     case 'protectedAccount.landed':
       return { state: landed };
@@ -272,7 +275,7 @@ beforeEach(() => {
     false,
   ];
   shut = null;
-  [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
+  [left, sent, state, nextCheck, landed, gas, holds] = [[], [], null, null, 'done', 10n ** 18n, null];
   const storage = {
     getItem: () => null,
     removeItem: () => undefined,
@@ -658,6 +661,61 @@ describe('one press is one transaction', () => {
     const numbers = new Set(sent.map((one) => parseTransaction(one as `0x02${string}`).nonce ?? 0));
     expect(numbers.size).toBe(1);
     expect(new Set(sent).size).toBe(2);
+  });
+
+  describe('and none while everything is frozen', () => {
+    const [frozen, unread] = ['protocol.protected_account_frozen', 'protocol.protected_account_freeze_unread'];
+    beforeEach(() => {
+      nextCheck = { ...good, has: `${BigInt(good.costs) * 5n}` };
+    });
+
+    // Catches: somebody who froze everything and signs for nothing, or reads that the network is away.
+    it('says so before anybody signs, and that it couldn’t be read where it couldn’t', async () => {
+      await alone();
+      nextCheck = { is: 'refused', why: 'frozen' };
+      const said = await press(slowly);
+      expect(said).toMatchObject({ refused: frozen, words: expect.stringMatching(/^You froze everything\..*Nothing was sent\./) });
+      nextCheck = { is: 'refused', why: 'freeze unread' };
+      expect(await press(slowly)).toMatchObject({ refused: unread, words: expect.stringContaining('couldn’t check') });
+      expect([sent.length, paid().length]).toEqual([0, 0]);
+    });
+
+    it('asks again when it is pressed, and nothing leaves the wallet for the fee either', async () => {
+      nextCheck = good;
+      await alone();
+      const reviewed = await plug.review(slowly);
+      if ('refused' in reviewed) throw new Error(reviewed.words);
+      nextCheck = { is: 'refused', why: 'frozen' };
+      expect(await plug.send(reviewed)).toMatchObject({ result: 'refused', code: frozen });
+      expect([sent.length, paid().length]).toEqual([0, 0]);
+    });
+
+    it.each([frozen, unread])('counts as not sent when our service holds it back in the last moment: %s', async (code) => {
+      await alone();
+      [holds, landed] = [{ from: 1, code }, 'unseen'];
+      expect(await press(slowly)).toMatchObject({ result: 'refused', code });
+      expect(sent).toHaveLength(1);
+      // Opened again: only a press of theirs sends it, and then it goes.
+      holds = null;
+      // Whatever would begin by itself has had its turns by then.
+      for (let n = 0; n < 100; n += 1) await new Promise((done) => setImmediate(done));
+      expect(sent).toHaveLength(1);
+      await press(slowly);
+      expect(sent.length).toBeGreaterThan(1);
+      expect(new Set(sent.map((one) => parseTransaction(one as `0x02${string}`).nonce ?? 0)).size).toBe(1);
+    });
+
+    // Catches: a payment that nobody saw yet, handed in again by itself once they opened everything.
+    it('hands nothing in again by itself after our service held it back once', async () => {
+      await alone();
+      landed = 'unseen';
+      expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+      const usual = sent.length;
+      expect(usual).toBeGreaterThan(5);
+      [sent.length, holds] = [0, { from: 2, code: frozen }];
+      expect(await press(slowly)).toMatchObject({ result: 'unanswered' });
+      expect(sent).toHaveLength(2);
+    });
   });
 
   // Catches: a payment that goes twice after a sign-out, which takes with it what this browser knew of the first one.

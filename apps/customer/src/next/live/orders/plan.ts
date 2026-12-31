@@ -40,6 +40,7 @@ import {
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
 import { nearStep } from './so-far';
+import { targetWords } from './targets';
 import { stillWords, trailWords } from './trail';
 import { cents, coinOf, shown, type Refusal } from './words';
 
@@ -121,6 +122,8 @@ export type Step = {
       readonly role: ExitLeg[0];
       readonly at: string;
       readonly trail?: Trail;
+      /** One of several targets, or one for a part: how much it closes. */
+      readonly part?: string;
       readonly entry: string;
       readonly entrySide: 'buy' | 'sell';
       readonly entryAt: string;
@@ -348,7 +351,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       "The exchange can't take this order together with its stop right now, so it isn't sent without one.",
     );
   const stop = order.exits.find(([kind]) => kind === 'stop_loss')?.[1];
-  const target = order.exits.find(([kind]) => kind === 'take_profit')?.[1];
+  const targets = targetWords(order.exits, order.size, coin);
   const buys = order.side === 'buy' ? 'Buy' : 'Sell';
   const entry =
     order.type === 'market'
@@ -408,7 +411,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       entry,
       stop ? brings(made) : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
-      ...(target ? [`Target at ${shown(target)}.`] : []),
+      ...targets,
       ...sharesSaid(made, order.side, market.quoteAsset),
       ...sets,
     ].join(' '),
@@ -584,7 +587,9 @@ function sayExit(one: ExitChange, position: VenuePosition): string {
   const what = `the ${nameOf(one.role, position.side)} of your ${coin} ${position.side}`;
   if (one.kind === 'move') return `Move ${what} from ${shown(one.order.trigger!.price)} to ${shown(one.at)}.`;
   if (one.kind === 'place' && one.trail)
-    return `Set ${what} to follow the price, for all of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
+    return `Set ${what} to follow the price, for ${one.size === undefined ? 'all' : shown(one.size)} of it. It begins at ${shown(one.at)}. ${trailWords(one.trail, position.side, coin)}`;
+  if (one.kind === 'place' && one.size !== undefined)
+    return `Set a ${nameOf(one.role, position.side)} on ${shown(one.size)} of your ${shown(position.size)} ${coin} ${position.side} at a mark price of ${shown(one.at)}.`;
   if (one.kind === 'place') return `Set ${what} at a mark price of ${shown(one.at)}, for all of it.`;
   return `Take the ${nameOf(one.role, position.side)} at ${shown(one.order.trigger!.price)} off your ${coin} ${position.side}.`;
 }
@@ -604,13 +609,13 @@ function exitStep(one: ExitChange, position: VenuePosition, f: Facts, after?: st
   const later = after === undefined ? {} : { after, without: `The ${nameOf(one.role, position.side)} stayed where it was.` };
   const side = position.side === 'long' ? 'sell' : 'buy';
   if (one.kind === 'place') {
-    const { role, at, trail, replaces } = one;
+    const { role, at, trail, replaces, size } = one;
     return {
       do: 'exit',
       words,
       role,
       side,
-      size: position.size,
+      size: size ?? position.size,
       at,
       ...(trail ? { trail } : {}),
       ...(replaces ? { replaces } : {}),
@@ -775,7 +780,10 @@ function planCancel(draft: Extract<Draft, { do: 'cancel' }>, f: Facts): Planned 
       ? [`Cancel ${ids.length} ${coin} orders.`, ...keeps].join(' ')
       : rests[0]
         ? restWords(rests[0])
-        : `Cancel your ${single}.`,
+        : isExit(wanted[0]!)
+          ? `Cancel your ${single}.`
+          : // Several can wait at one price, so the size says which.
+            `Cancel your order: ${wanted[0]!.side} ${shown(wanted[0]!.remaining)} ${coin} at ${shown(wanted[0]!.price)}.`,
     ...follows,
   ].join(' ');
   const holds = keepSteps(f, rests);

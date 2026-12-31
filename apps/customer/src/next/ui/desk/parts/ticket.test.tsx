@@ -32,6 +32,7 @@ import { FirstSteps } from '../FirstTrade';
 import { openVeil } from '../../../base/veil';
 import { useAcceptedMargins } from '../margins';
 import { DeskKeys } from '../Workspace';
+import { TargetRow, TargetsLeft } from './Targets';
 import { Ticket } from './Ticket';
 import { ticket as LinkedTicket } from './Views';
 
@@ -1866,5 +1867,55 @@ describe('a stop that follows the price', () => {
   test('is no choice where the exchange can’t hold one', async () => {
     await showTicket();
     expect(tick('Trailing')).toBeUndefined();
+  });
+});
+
+// Catches: a second target that asks for all of the trade again, and several sent where the exchange takes one.
+describe('several targets', () => {
+  const press1 = (name: string) => act(() => [...document.querySelectorAll('button')].find((one) => one.textContent === name)!.click());
+  const field = (label: string, at = 0) => document.querySelectorAll<HTMLInputElement>(`[data-label="${label}"] input`)[at]!;
+  const write = async (input: HTMLInputElement, text: string) => {
+    act(() => {
+      input.focus();
+      input.select();
+    });
+    await typeIntoFocus(text);
+  };
+  const reviewed = () => review.mock.lastCall![0] as Draft;
+
+  test('share the trade alike, take another share, and are one again when the others go', async () => {
+    await Promise.all([TargetRow.prefetch(), TargetsLeft.prefetch()]);
+    left = { manyTargets: live(true), book: () => NOT_YET };
+    await showTicket();
+    act(() => box().focus());
+    await typeIntoFocus('500');
+    press1('+ Target');
+    await write(field('Target price'), '104');
+    press1('+ Another target');
+    expect([field('Target 1 price').value, field('Target 2 price').value]).toEqual(['104', '108']);
+    await send();
+    expect(reviewed()).toMatchObject({
+      target: '104',
+      targets: [
+        { at: '104', share: '0.5' },
+        { at: '108', share: '0.5' },
+      ],
+    });
+    press1('+ Another target');
+    expect([0, 1, 2].map((i) => field('Closes', i).value)).toEqual(['34', '33', '33']);
+    await write(field('Closes', 0), '20');
+    expect(document.body.textContent).toContain('14% has no target');
+    press1('+ Another target');
+    // Somebody chose a share, so the new one takes what was left and moves nobody else's.
+    expect([0, 1, 2, 3].map((i) => field('Closes', i).value)).toEqual(['20', '33', '33', '14']);
+    press1('− Target');
+    await send();
+    expect(reviewed()).not.toHaveProperty('targets');
+    expect(reviewed()).toMatchObject({ target: 'none' });
+  });
+  test('are no choice where the exchange takes one', async () => {
+    await showTicket();
+    press1('+ Target');
+    expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
   });
 });
