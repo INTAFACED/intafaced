@@ -191,6 +191,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       await story.issues(who, undefined, scene === undefined ? undefined : 20_000n);
     }
     await story.keeps();
+    story.isScene = scene !== undefined;
     await scene?.({ story, look, dayComes: async (bill) => void (await itsDay(bill, false)) });
     for (let i = 1; scene === undefined && i <= steps; i++) {
       story.step = i;

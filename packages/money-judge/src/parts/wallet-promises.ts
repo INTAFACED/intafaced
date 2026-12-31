@@ -324,7 +324,7 @@ export class WalletPromises implements Part {
         if (promise !== undefined) this.holds(o, promise);
       }
       // What was signed before anybody was asked was never judged, and less of it is no new promise.
-      if (first !== null && isMore) book.taken(deal.who, first, name);
+      if (first !== null && isMore) book.taken(deal.who, first, { what: name, deals: all.map((o) => o.deal) });
       this.backNotAbove(all);
       this.keepsWard(all, at);
       return;
@@ -332,6 +332,9 @@ export class WalletPromises implements Part {
     if (heard.is !== 'no') return;
     const last = all.every((o) => !o.deal.yes && o.under === 0);
     if (last) for (const o of all) o.deal.no = heard.code;
+    // Two amounts at once: the lower one came first, and then the other is more than was agreed to.
+    const lower = units !== undefined && all.some((o) => o.asked.some((other) => other < units));
+    if (heard.code === 'money.key_used' && lower) return;
     this.noIsRight(all, heard.code, at);
   }
   /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
@@ -696,6 +699,8 @@ export class WalletPromises implements Part {
     for (let i = dice.whole(0, 5); i > 0; i--) await this.pays(true);
     const early = this.order(dice.one(this.rooms), dice.one(people.all), { to: sure(people.all[0]), units: 1n, dies: this.now + 900n });
     const { who } = early.deal;
+    // It can be on its way still when they have all said it.
+    early.deal.signed = true;
     const body = { userId: who.id, wallet: who.address, takes: [early.terms] };
     const heard = await this.front.ask(ROOMS[early.room], call.MONEY_TAKE, { body });
     book.must('3 free', heard.is !== 'yes', () => `a yes before anybody has said what they had promised`);

@@ -42,6 +42,8 @@ export class Story implements Listens {
   step = 0;
   /** Nothing goes wrong any more. */
   calm = false;
+  /** Nothing gets lost by chance: a scene says itself what goes wrong. */
+  isScene = false;
   live: ((line: string) => void) | null = null;
   /** Notices that the bank is at now, and how many it has heard so far. */
   flying = 0;
@@ -85,13 +87,13 @@ export class Story implements Listens {
 
   // ---- between the issuer and the bank
   post(notice: Notice): Post {
-    if (this.calm || !this.dice.chance(0.14)) return 'goes';
+    if (this.calm || this.isScene || !this.dice.chance(0.14)) return 'goes';
     const how = this.dice.one(['is lost', 'its answer is lost', 'its answer is lost', 'comes twice'] as const);
     this.say(`(the notice ${notice.id} ${how})`);
     return how;
   }
   isHeard(): boolean {
-    return this.calm || !this.dice.chance(0.1);
+    return this.calm || this.isScene || !this.dice.chance(0.1);
   }
   sent(notice: Notice): (said: Said | null) => void {
     const id = notice.is === 'ask' || typeof notice.ask !== 'string' ? notice.id : notice.ask;
@@ -144,7 +146,7 @@ export class Story implements Listens {
     const said = await this.at.app(who.id, path, input);
     const took = Date.now() - began;
     if (took > 19_000 && this.at.bank.on) this.wrong('6 settles', `${path} gave no answer for ${Math.round(took / 1000)} seconds`, path);
-    const isLost = said !== null && !this.calm && input['reads'] !== true && this.dice.chance(0.06);
+    const isLost = said !== null && !this.calm && !this.isScene && input['reads'] !== true && this.dice.chance(0.06);
     if (input['reads'] !== true)
       this.say(
         `${who.name} ${path} ${JSON.stringify({ ...input, id: undefined })}: ${said === null ? 'no answer' : `${said.status} ${said.code ?? JSON.stringify(said.data).slice(0, 110)}`}${isLost ? ' (never got back)' : ''}`,
