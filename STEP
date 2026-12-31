@@ -1,3 +1,4 @@
-t = await home('phone');
-await t.draws(30); await t.snap('phone-home');
-return Object.keys(t).join(',') + ' | ' + (t.page ? 'has page' : 'no page');
+t = await home('phone'); const p = t.page;
+await t.draws(20);
+await p.getByRole('button',{name:'Activity'}).or(p.getByRole('link',{name:'Activity'})).last().click(); await t.draws(40); await p.waitForTimeout(8000); await t.snap('phone-activity');
+return (await p.locator('body').innerText()).slice(0,2500).replace(/\n+/g,' ¦ ');
