@@ -156,3 +156,10 @@
     overflow: visible;
   }
 }
+
+.rm[data-room='ai'] .ai-curve {
+  display: flex;
+  flex-direction: column;
+  height: 220px;
+  flex: none;
+}

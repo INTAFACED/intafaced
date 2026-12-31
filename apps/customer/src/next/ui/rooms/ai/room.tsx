@@ -69,7 +69,15 @@ function Jobs({ inbox, engine, pane, phone, at, to }: Layout & { inbox: Assistan
               </div>
               {selected.proposals.length ? (
                 selected.proposals.map((p) => (
-                  <Proposal key={p.tool} proposal={p} job={selected} inbox={inbox} phone={phone} canStart={data.value.canStart === true} />
+                  <Proposal
+                    engine={engine}
+                    key={p.tool}
+                    proposal={p}
+                    job={selected}
+                    inbox={inbox}
+                    phone={phone}
+                    canStart={data.value.canStart === true}
+                  />
                 ))
               ) : (
                 <>

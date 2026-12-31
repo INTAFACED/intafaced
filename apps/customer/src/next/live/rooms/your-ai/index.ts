@@ -1,3 +1,4 @@
+import type { Connector, TestIdea as Test } from '../../../plug/rooms/ai.ts';
 import { z } from 'zod';
 import { assistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
 import template from './connector.mjs?raw';
@@ -21,8 +22,9 @@ const descriptions = {
   prepare_run: 'Prepare a run of this test with exact limits and end. The owner confirms in the app.',
   prepare_payment: 'Prepare a one-time USDC payment by handle. Never pays.',
   access: 'Show matching words before approval and access to this job afterwards.',
-  status: 'Read this job only. Saved proposals are not receipts.',
-  watch: 'Read the current job. A connection alone cannot deliver alerts.',
+  status:
+    'Read owner-shared Lab figures. Say when results lost money after costs and advise against running a losing idea. Unshared results are unknown.',
+  watch: 'Read a confirmed stop and its reason. Missing reports are unknown, never proof of safety.',
 };
 const tools = Object.entries(descriptions).map(([name, description]) => {
   const schema = assistantProposal.options.find((o) => o.shape.tool.value === name);
@@ -46,3 +48,53 @@ export function download(invite: string) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return true;
 }
+
+export function sentence(p: Test): string {
+  const average = p.rule === 'ema_cross' ? 'EMA' : 'SMA';
+  return `Buy ${p.market} on the 1 hour chart when the ${p.fast} ${average} crosses above the ${p.slow} ${average}, sell when it crosses back below, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
+}
+
+export const job: Connector['job'] = (job, now) => ({
+  state:
+    job.state !== 'open'
+      ? job.state
+      : Date.parse(job.until) <= now
+        ? 'expired'
+        : job.stopped
+          ? 'stopped'
+          : job.reviewedTest
+            ? 'reviewed'
+            : job.proposals.length
+              ? 'draft'
+              : 'connected',
+  test: job.proposals.find((p) => p.tool === 'test'),
+  limits: job.proposals.find((p) => p.tool === 'prepare_run'),
+  payment: job.proposals.find((p) => p.tool === 'prepare_payment'),
+});
+export const share: Connector['share'] = async (inbox, id, testId) => {
+  const r = await inbox.decide({ action: 'share_test', id, testId });
+  return r.ok && r.job?.id === id && r.job.results?.some((t) => t.testId === testId) === true;
+};
+export const read: Connector['read'] = async (lab, idea) => {
+  const days = 90 * 86_400_000;
+  const r = await lab.read({ text: sentence(idea), by: 'words', settings: {} });
+  if (!r.ok) return { ok: false, words: r.words };
+  const d = r.value;
+  if (
+    d.cannot ||
+    d.assumed.length ||
+    d.coin !== idea.market ||
+    d.step !== idea.interval ||
+    !d.isMoneyNamed ||
+    d.money !== idea.money ||
+    d.part !== null ||
+    !d.rates ||
+    d.rates.app === null ||
+    d.rates.spread === null ||
+    d.from === null ||
+    d.from > d.until - days
+  )
+    return { ok: false, words: d.cannot ?? 'Lab couldn’t match the exact idea and all 90 days. Open Lab to review it.' };
+
+  return { ok: true, draft: d };
+};

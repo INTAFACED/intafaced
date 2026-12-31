@@ -55,7 +55,7 @@ export const ROOMS: readonly RoomOf[] = [
     sign: 'link',
     under: 'keep',
     needs: [],
-    engine: () => import('./ai/index.ts'),
+    engine: () => import('./your-ai/index.ts'),
   }),
 ];
 

@@ -1,3 +1,4 @@
+import type { Connector } from '../../plug/rooms/ai.ts';
 import { useState } from 'react';
 import { utcDay as utc } from '../../../shared/time.ts';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
@@ -12,11 +13,32 @@ import { Press } from './bits.tsx';
 
 const when = (iso: string) => day(Date.parse(iso)) + ' at ' + hour(Date.parse(iso));
 type Test = Extract<AssistantProposal, { tool: 'test' }>;
-export function sentence(p: Test): string {
-  const average = p.rule === 'ema_cross' ? 'EMA' : 'SMA';
-  return `Buy ${p.market} on the 1 hour chart when the ${p.fast} ${average} crosses above the ${p.slow} ${average}, sell when it crosses back below, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
-}
-function TestResult({ lab, id, final, phone }: { phone: boolean; lab: LabPart; id: string; final?: (id: string) => void }) {
+function TestResult({
+  lab,
+  id,
+  final,
+  phone,
+  view,
+}: {
+  view: JobView;
+  phone: boolean;
+  lab: LabPart;
+  id: string;
+  final?: (id: string) => void;
+}) {
+  const [sharing, setSharing] = useState(false);
+  const [refused, setRefused] = useState(false);
+  const shared = view.job.results?.some((t) => t.testId === id);
+  async function share() {
+    setSharing(true);
+    try {
+      setRefused(!(await view.engine.share(view.inbox, view.job.id, id)));
+    } catch {
+      setRefused(true);
+    } finally {
+      setSharing(false);
+    }
+  }
   const data = useLive(lab.test(id));
   if (data.is !== 'known')
     return (
@@ -34,7 +56,9 @@ function TestResult({ lab, id, final, phone }: { phone: boolean; lab: LabPart; i
       <div className="ai-total">
         <strong>{cash(r.net)}</strong> after costs
       </div>
-      <LabChart result={r} coin={t.coin} from={t.from} until={t.until} phone={phone} />
+      <div className="ai-curve">
+        <LabChart result={r} coin={t.coin} from={t.from} until={t.until} phone={phone} />
+      </div>
       <p className="y-say">
         {r.trades} trades · largest fall {pct(neg(abs(r.fallPercent)), 1, false)}
       </p>
@@ -43,6 +67,16 @@ function TestResult({ lab, id, final, phone }: { phone: boolean; lab: LabPart; i
         {r.net} dollars after costs · largest fall {r.fallPercent}%
       </details>
       <p className="y-say">{r.trust?.says ?? t.notAPromise}</p>
+      {shared ? (
+        <p>Figures shared with this assistant.</p>
+      ) : t.kind === 'final' && !view.job.results?.length ? (
+        <p>Share the first test before the final check.</p>
+      ) : (
+        <Press quiet off={sharing} press={() => void share()}>
+          Share these figures with my assistant
+        </Press>
+      )}
+      {refused && !shared ? <p role="alert">Lab couldn’t verify this test for this job. No figures shared.</p> : null}
       {final ? (
         <Press quiet press={() => final(id)}>
           Open the last 27 days once
@@ -51,15 +85,15 @@ function TestResult({ lab, id, final, phone }: { phone: boolean; lab: LabPart; i
     </div>
   );
 }
-type JobView = { phone: boolean; job: AssistantJob; inbox: AssistantInbox; canStart: boolean };
+type JobView = { engine: Connector; phone: boolean; job: AssistantJob; inbox: AssistantInbox; canStart: boolean };
 function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView }) {
   const limits = view.job.proposals.find((p) => p.tool === 'prepare_run');
   const [draft, setDraft] = useState<LabDraft | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [confirmFinal, setConfirmFinal] = useState(false);
-  const [first, setFirst] = useState(view.job.reviewedTest ?? '');
-  const [last, setLast] = useState('');
+  const [first, setFirst] = useState(view.job.results?.[0]?.testId ?? view.job.reviewedTest ?? '');
+  const [last, setLast] = useState(view.job.results?.[1]?.testId ?? '');
   const days = 90 * 86_400_000;
   async function step(work: () => Promise<void>) {
     if (busy) return;
@@ -74,25 +108,9 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
     }
   }
   async function read() {
-    const r = await lab.read({ text: sentence(idea), by: 'words', settings: {} });
+    const r = await view.engine.read(lab, idea);
     if (!r.ok) return setError(r.words);
-    const d = r.value;
-    if (
-      d.cannot ||
-      d.assumed.length ||
-      d.coin !== idea.market ||
-      d.step !== idea.interval ||
-      !d.isMoneyNamed ||
-      d.money !== idea.money ||
-      d.part !== null ||
-      !d.rates ||
-      d.rates.app === null ||
-      d.rates.spread === null ||
-      d.from === null ||
-      d.from > d.until - days
-    )
-      return setError(d.cannot ?? 'Lab couldn’t match the exact idea and all 90 days. Open Lab to review it.');
-    setDraft(d);
+    setDraft(r.draft);
   }
   async function begin(d: LabDraft) {
     const r = await lab.confirm(d.id, { days: { from: d.until - days, until: d.until } });
@@ -109,10 +127,16 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
       <h2>
         {idea.market} · {idea.rule === 'ema_cross' ? 'EMA' : 'SMA'} {idea.fast} / {idea.slow}
       </h2>
-      <p>{sentence(idea)}</p>
+      <p>{view.engine.sentence(idea)}</p>
       {first ? (
         <>
-          <TestResult phone={view.phone} lab={lab} id={first} {...(last || busy ? {} : { final: () => setConfirmFinal(true) })} />
+          <TestResult
+            view={view}
+            phone={view.phone}
+            lab={lab}
+            id={first}
+            {...(last || busy ? {} : { final: () => setConfirmFinal(true) })}
+          />
           {confirmFinal && !last ? (
             <>
               <p className="y-say">This uses the one remaining check for these dates. You can’t close them again.</p>
@@ -121,8 +145,12 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
               </Press>
             </>
           ) : null}
-          {last ? <TestResult phone={view.phone} lab={lab} id={last} /> : null}
-          {limits && view.canStart ? <ReviewRun {...view} lab={lab} idea={idea} limits={limits} testId={first} /> : null}
+          {last ? <TestResult view={view} phone={view.phone} lab={lab} id={last} /> : null}
+          {view.job.stopped ? (
+            <p>This run stopped. Check the reason in Lab.</p>
+          ) : limits && view.canStart ? (
+            <ReviewRun {...view} lab={lab} idea={idea} limits={limits} testId={first} />
+          ) : null}
         </>
       ) : draft ? (
         <>
@@ -166,7 +194,7 @@ function TestIdea({ lab, idea, view }: { lab: LabPart; idea: Test; view: JobView
 export function Proposal({ proposal: p, ...view }: { proposal: AssistantProposal } & JobView) {
   const { lab } = usePlug();
   if (p.tool === 'test')
-    return lab ? <TestIdea lab={lab} idea={p} view={view} /> : <p className="y-say">{sentence(p)} Lab is unavailable.</p>;
+    return lab ? <TestIdea lab={lab} idea={p} view={view} /> : <p className="y-say">{view.engine.sentence(p)} Lab is unavailable.</p>;
   if (p.tool === 'prepare_payment') return <CheckRecipient proposal={p} />;
   if (view.canStart) return null;
   return (
