@@ -63,6 +63,15 @@ describe('plain words', () => {
     expect(refusal(() => words(text)).problems).toEqual([{ line: 1, text: quote, why: expect.any(String) }]);
     expect(words(text.replace(quote, 'volume is above 1000')).strategy).toMatchObject({ coin: 'SOL', stopPercent: '4' });
   });
+  // Catches: "$500 above the" and "2 candle after it closes", which stand nowhere in these texts.
+  it.each([
+    ['buy btc when it is more than 500 dollars above the 50 ema, tp 5%, stop 4%', '500 dollars above the'],
+    ['buy btc when rsi is below 30, sell 2 candles after it closes below the 20 ema, stop 4%', 'sell 2 candles after it closes'],
+    ['i think eth bounces at 2000, so buy at 2000 and sell at 2200, stop 5%', 'i think eth bounces at 2000'],
+    ['Buy BTC two hours after RSI crosses below 30, stop 5%', 'two hours after RSI'],
+  ])('quote as it was typed what the lab reads in other words: %s', (text, quote) => {
+    expect(refusal(() => words(text)).problems?.[0]?.text).toBe(quote);
+  });
   it('quote all that a "not" speaks of, and nothing where the words simply end', () => {
     const quoted = (text: string) => refusal(() => words(text)).problems?.[0]?.text;
     expect(quoted("Don't buy BTC when the RSI is above 70, stop 4%")).toBe("Don't buy BTC when the RSI is above 70");

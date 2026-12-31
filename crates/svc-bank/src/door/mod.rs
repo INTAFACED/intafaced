@@ -140,6 +140,7 @@ pub struct DoorConfig {
 }
 
 pub struct BankDoor {
+    issuer_notices: Option<crate::cards::network::Receiver>,
     secret: Option<String>,
     services: ServiceAuth,
     jurisdiction: Jurisdiction,
@@ -217,6 +218,7 @@ impl BankDoor {
             None
         };
         Ok(BankDoor {
+            issuer_notices: crate::cards::network::Receiver::setting(&config.env)?,
             secret,
             services: config.services,
             jurisdiction: Jurisdiction::from_env(&config.env)?,
@@ -448,6 +450,22 @@ impl BankDoor {
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::Earn)))
             }
+            Slice::Cards
+                if matches!(
+                    ctx.call.path,
+                    "cards.bill" | "cards.openBill" | "cards.payBill"
+                ) =>
+            {
+                self.cards_deps(ctx.now, |d| {
+                    crate::cards::network::bill::answer(d, ctx, self.issuer_notices.as_ref())
+                })
+                .map(Some)
+                .map_err(|e| {
+                    crate::errors::to_trpc(e, || {
+                        service_kit::approvals::random_uuid().unwrap_or_default()
+                    })
+                })
+            }
             Slice::Cards => crate::cards::router::answer(
                 &self.cards,
                 &self.transfers,
@@ -487,6 +505,11 @@ impl BankDoor {
     }
 
     pub fn handle_from(&self, req: &Request<'_>, request_id: &str, peer: &str) -> Response {
+        if req.url == "/test-issuer/notice"
+            && let Some(receiver) = &self.issuer_notices
+        {
+            return self.cards_deps((self.now)(), |d| receiver.respond(d, req, peer));
+        }
         if let Some(res) = crate::test_age::answer(self, req, self.test_age_open) {
             return res;
         }

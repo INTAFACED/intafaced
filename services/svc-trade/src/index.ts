@@ -13,7 +13,8 @@ import { loadBotVerificationPolicy } from './algo/bots-verification.js';
 import { TradingControls } from './controls/trading-controls.js';
 import { createLiveTradingOperator } from './controls/identity-port.js';
 import { JetStreamEventBus, type Subscription } from '@intafaced/events';
-import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv } from '@intafaced/config';
+import { createReviewRead } from './quant/live-run/assistant-review.js';
+import { assertNoLocalTestFixtures, betaShortcuts, edgeTrustFromEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { env } from './env.js';
 import { TradeService } from './spot/trade-service.js';
 import { readOcoIntents } from './spot/oco-intent.js';
@@ -690,6 +691,7 @@ const strategyDoor =
           still: asksStill({ wallets: env.TRADE_ONCHAIN_DESK_URL, payments: env.TRADE_PERSONAL_PAY_URL }),
         }),
         lab: labTests(env.TRADE_LAB_URL),
+        review: isExplicitDevOrTest(process.env.APP_ENV) ? createReviewRead(env.IDENTITY_URL, env.INTERNAL_SERVICE_SECRET, outS2s) : null,
         builder: env.TRADE_USER_VENUE_BUILDER_ADDRESS.trim().toLowerCase() || null,
         asset: agentAccountValues.asset,
         now: () => new Date(),

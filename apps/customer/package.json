@@ -25,6 +25,8 @@
     "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
     "@intafaced/personal-pay-vault": "workspace:*",
+    "@intafaced/rail-kit": "workspace:*",
+    "@intafaced/spendable": "workspace:*",
     "@intafaced/ui": "workspace:*",
     "@intafaced/strategy-lab-contract": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
