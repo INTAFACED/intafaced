@@ -1,5 +1,5 @@
 const q = globalThis.ph;
-await q.getByLabel('Worth').last().fill('1200'); await q.waitForTimeout(500);
+await q.getByRole('textbox', { name: 'Worth' }).last().fill('1200'); await q.waitForTimeout(500);
 await q.getByLabel('Target, a price').last().fill('62000'); await q.waitForTimeout(500);
 await q.getByRole('button', { name: /Another target/ }).last().click(); await q.waitForTimeout(1200);
 print(await q.locator('input:visible').evaluateAll((a) => a.map((i) => [i.getAttribute('aria-label'), i.value])));
