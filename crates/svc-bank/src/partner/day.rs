@@ -322,6 +322,10 @@ impl TestPartner {
         done
     }
 
+    pub fn retry_shared_day(&self, _now: Instant) -> Result<(), Refusal> {
+        self.lock().sure()
+    }
+
     pub(crate) fn shares_its_day(&self) -> bool {
         self.day.is_some()
     }
@@ -836,6 +840,52 @@ mod tests {
         *count.wallet.lock().unwrap() = Amount::ZERO;
         hold(&p, "a", "400").unwrap();
         assert_eq!((used(&p), count.sum()), (amt("400"), amt("400")));
+    }
+
+    #[test]
+    fn the_worker_repeats_a_return_without_waiting_for_a_quote() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        hold(&p, "a", "1000").unwrap();
+        count.silent.store(true, Ordering::SeqCst);
+        step(&p, CardStep::Release, "a", "400").unwrap();
+        assert_eq!(count.room(), Amount::ZERO);
+        count.silent.store(false, Ordering::SeqCst);
+        for _ in 0..2 {
+            p.retry_shared_day(T).unwrap();
+            assert_eq!(count.room(), amt("400"));
+        }
+    }
+
+    #[test]
+    fn an_unknown_write_waits_for_the_book_then_releases_only_what_never_left() {
+        let count = Arc::new(Count::default());
+        let p = with(&count);
+        let failed: Result<(), _> = p.within_the_shared_day(
+            "ada",
+            T,
+            |_| {
+                Ok(vec![Went::new(
+                    "card.partner.hold:a",
+                    Way::Away,
+                    amt("1000"),
+                    Amount::ZERO,
+                )?])
+            },
+            |state| {
+                state.book.behind = true;
+                state.asked_at = Some(std::time::Instant::now());
+                Err(partner_down())
+            },
+        );
+        assert!(failed.is_err());
+        assert_eq!(count.room(), Amount::ZERO);
+        p.lock().asked_at = None;
+        p.retry_shared_day(T).unwrap();
+        assert_eq!(count.room(), amt("1000"));
+        hold(&p, "a", "1000").unwrap();
+        p.retry_shared_day(T).unwrap();
+        assert_eq!(count.room(), Amount::ZERO);
     }
 
     #[test]
