@@ -42,10 +42,19 @@ beforeAll(async () => {
 });
 afterAll(() => w?.stop());
 
-/** How long somebody thinks, and how long bad weather lasts. Whatever is waited for goes through `until`. */
-const goesBy = (ms: number): Promise<void> =>
-  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the time that passes between two things is what a story is made of
-  new Promise((then) => setTimeout(then, ms));
+/**
+ * How long somebody thinks, and how long bad weather lasts: until our service has looked at the network so many times more. So a story is about as long for
+ * the service on a slow machine as on a fast one. While it is down nobody's time goes on.
+ */
+async function looks(times: number): Promise<void> {
+  let [seen, left] = [w.running?.app.sawAt ?? 0, times];
+  const once = (): number => {
+    const now = w.running?.app.sawAt ?? 0;
+    if (now !== 0 && now !== seen) [seen, left] = [now, left - 1];
+    return left;
+  };
+  await until('the service to look at the network again', once, { good: (rest) => rest <= 0, seconds: 120, everyMs: 20 });
+}
 
 type Rand = () => number;
 /** The same numbers for the same seed. */
@@ -260,7 +269,7 @@ class Story {
         const what = this.among(['month', 'dry', 'calm', 'loss'] as const);
         await this.asks(who, call.SAVINGS_TRY, { body: { what } });
         this.say(`${who.key} has a day: ${what}`);
-      } else await goesBy(200 + this.rand() * 2_500);
+      } else await looks(1 + Math.floor(this.rand() * 12));
       await this.judged(told);
     }
     return told;
@@ -269,8 +278,8 @@ class Story {
   /** What happens to all of them at once. */
   private async weather(): Promise<void> {
     while (!this.over) {
-      const ms = 300 + Math.floor(this.rand() * 2_500);
-      await goesBy(ms);
+      const long = 2 + Math.floor(this.rand() * 12);
+      await looks(long);
       if (this.over) return;
       const x = this.rand();
       if (x < 0.2) {
@@ -284,10 +293,10 @@ class Story {
         });
         this.say(`the network took back ${depth} blocks`);
       } else if (x < 0.35) {
-        this.say(`the network stands still for ${ms} ms`);
+        this.say(`the network stands still for ${long} looks`);
         await this.alone(async () => {
           await w.chain.automine(false);
-          await goesBy(ms);
+          await looks(long);
           await w.chain.automine(true);
           await w.chain.mine(1);
         });
@@ -299,21 +308,24 @@ class Story {
         const point = this.among(['written', 'sent'] as const);
         await w.pause();
         const child = await w.untilPowerCut(point);
-        const wasCut = await Promise.race([child.gone.then(() => true), goesBy(6_000).then(() => false)]);
+        let isGone = false;
+        void child.gone.then(() => (isGone = true));
+        // Nobody may want anything just then.
+        const wasCut = await until('the power to be cut', () => isGone, { good: (is) => is, seconds: 6 }).catch(() => false);
         child.end();
         await child.gone;
         this.say(wasCut ? `the power was cut once something was ${point}` : 'the service was ended at once');
         await w.start();
       } else if (x < 0.77) {
-        this.say(`nobody can say for ${ms} ms who is frozen`);
+        this.say(`nobody can say for ${long} looks who is frozen`);
         w.identity.silent = true;
-        await goesBy(ms);
+        await looks(long);
         w.identity.silent = false;
       } else if (x < 0.88) {
         this.say('two services side by side');
         const { running, url } = await w.another();
         this.other = url;
-        await goesBy(ms);
+        await looks(long);
         this.other = null;
         await running.close();
       } else {
