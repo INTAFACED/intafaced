@@ -43,8 +43,10 @@ export interface Mine {
   readonly coins: readonly { readonly where: 'trading'; readonly market: MarketId; readonly amount: Amount }[];
   readonly orders: readonly { readonly market: MarketId }[];
   readonly watch: readonly MarketId[];
-  /** The leverage and margin a new trade there would use. Null: not read yet. */
+  /** The leverage and margin that market is set to at the exchange. Null: not read yet. */
   setting(id: MarketId): { readonly lev: Amount; readonly mode: 'cross' | 'isolated' } | null;
+  /** What a new trade there goes out with when its line names none. Null: not read yet. */
+  usual?: Mine['setting'];
   /** What the last trade sized by its risk could lose. */
   readonly lastRisk: Amount | null;
   /** Null: the account can't be read, so no share of it can be worked out. */
