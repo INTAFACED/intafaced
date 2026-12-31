@@ -185,7 +185,7 @@ function Buy({ p, page, was }: { p: PayPage; page: Sold; was: Purchase | null })
         <input
           value={name}
           maxLength={80}
-          placeholder={`So ${who(page.leader.handle)} knows who paid`}
+          placeholder={`Shown to ${who(page.leader.handle)}`}
           autoComplete="nickname"
           onChange={(e) => call(e.target.value)}
         />
