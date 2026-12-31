@@ -206,7 +206,7 @@ const Liquidation = ({ v }: { v: Preview }) => (
   </Pair>
 );
 const SetAside = ({ v, sums }: { v: Preview; sums: ShownOpenSums }) => (
-  <Pair name="Set aside">
+  <Pair name="Reserved">
     {cash(shownShort(v.before).marginUsed)} → {cash(sums.marginUsedAfter)}
   </Pair>
 );
