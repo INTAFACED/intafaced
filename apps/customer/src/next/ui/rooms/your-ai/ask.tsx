@@ -278,7 +278,7 @@ export function AsksToPay({
         <p className="rk-note" role="status">
           You paid it, and your assistant has the receipt.
         </p>
-      ) : shut ? (
+      ) : shut && !paid ? (
         <p className="rk-note" role="status">
           {rooms
             ? 'A group can’t be joined from here yet. Nothing was sent.'

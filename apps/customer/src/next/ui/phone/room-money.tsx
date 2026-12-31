@@ -19,6 +19,7 @@ import { plainly } from '../columns/number.ts';
 import { EARNS_HERE, NOT_SAID, freePart, heldName, isWayIn, usePlaces, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { Unread, Why, useGap, useNoMoves, useUnread } from '../columns/state.tsx';
 import { dueWords, outcomeOf, whenEnded } from '../columns/outcome.ts';
+import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
 import { known, placePage } from '../columns/trail.ts';
 import { shadeOf, useLook } from '../glass/tone.ts';
 import { useCountedOn } from '../from-wallet/form.ts';
@@ -505,6 +506,7 @@ export function MoneyRoom(): JSX.Element {
   const plug = usePlug(),
     none = useNoMoves(),
     open = useOpens(),
+    sell = useSells(),
     pay = usePay();
   useLines(plug);
   useLook();
@@ -687,6 +689,11 @@ export function MoneyRoom(): JSX.Element {
         ))}
         <Beside />
       </Pane>
+      {sell ? (
+        <Pane label={SELLS}>
+          <Line press={sell} face={<Sign of="in" />} name={SELLS} sub={SELLS_WHAT} />
+        </Pane>
+      ) : null}
       <PhoneFromWallet />
       <Payday inline />
       <PhoneBills />

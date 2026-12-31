@@ -7,7 +7,7 @@ import type { AssistantJob, AssistantProposal } from '../../../plug/person.ts';
 import { commandOf } from '../../you/your-ai-connect.tsx';
 import { isThem, preparedOf } from '../pay/prepared.ts';
 import { askFor } from './connect.tsx';
-import { runNow, whatOf } from './room.tsx';
+import { isOld, runNow, whatOf } from './room.tsx';
 import { backOf, behind, firstOf, seenOf, ideaOf, lineOf, ruleOf } from './state.ts';
 
 const NOW = Date.parse('2026-12-31T08:00:00Z'),
@@ -65,6 +65,12 @@ describe('the room of your AI', () => {
     const unread = { is: 'unknown', why: 'x' } as const;
     expect(runNow(job({ proposals: [idea, run] }), unread, NOW)).toBe('not_started');
     for (const more of [{ reviewedTest: 't1' }, { ownerSawStart: true }]) expect(runNow(job(more), unread, NOW)).toBe('unknown');
+  });
+  // Catches: "can't be read" over a finished run that was read a second ago.
+  it('calls a reading old by its age, and not because a run in it is unclear', () => {
+    expect(isOld({ is: 'known', value: [], at: NOW - 4_000 }, NOW)).toBe(false);
+    expect(isOld({ is: 'known', value: [], at: NOW - 16_000 }, NOW)).toBe(true);
+    expect(isOld({ is: 'old', value: [], at: NOW - 4_000 }, NOW)).toBe(true);
   });
   it('puts a trade that is still open before anything new', () => {
     const left = job({ id: 'left', state: 'ended' }),

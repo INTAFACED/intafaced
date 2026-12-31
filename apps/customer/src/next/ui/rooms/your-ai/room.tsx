@@ -22,6 +22,8 @@ export const runNow = (job: AssistantJob, runs: Alone['runs'], now: number): Ass
   job.stopped || job.ownerSawStart || job.reviewedTest || known(runs)?.some((one) => one.id === job.id)
     ? runState(job, runs, now)
     : 'not_started';
+/** The list itself is from a while ago. A run can be unclear in a fresh one too, and then its own words say so. */
+export const isOld = (runs: Alone['runs'], now: number): boolean => runs.is === 'old' || ('at' in runs && now - runs.at > 15_000);
 /** Another part of this room: one job by its number, or connecting one more. */
 export const NEW = 'new';
 export function useRoom(plug: Plug, at: string) {
@@ -76,10 +78,10 @@ export function Runs({ room, job, lab, phone }: { room: Room; job: AssistantJob;
     return (
       <>
         <RunHead run={entry} result={result} />
-        {run === 'unknown' && 'at' in alone.runs ? (
+        {'at' in alone.runs && isOld(alone.runs, room.now) ? (
           <p className="rk-warn" role="status">
-            This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read, and you can stop it all the
-            same.
+            This is from {whenOf(new Date(alone.runs.at).toISOString())}. What it does right now can’t be read
+            {entry.state === 'over' ? '' : ', and you can stop it all the same'}.
           </p>
         ) : null}
         <RunSaid alone={alone} run={entry} />

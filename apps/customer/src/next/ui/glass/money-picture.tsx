@@ -30,6 +30,7 @@ import {
   useSize,
 } from '../columns/kit.tsx';
 import { useGap, useWhy } from '../columns/state.tsx';
+import { SELLS, SELLS_WHAT, useSells } from '../columns/sells.ts';
 import { baseOf, coinOf, known, placePage } from '../columns/trail.ts';
 import { Offers } from './home.tsx';
 import { Copy, NAME, SIGN, type Plan } from './money-form.tsx';
@@ -155,6 +156,7 @@ export function Picture({
         <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
         <Apart places={places.filter((p) => p.where === 'savings')} />
         <Apart places={places.filter((p) => p.where !== 'savings')} />
+        <Sells />
       </div>
       <Routes
         plan={plan}
@@ -579,6 +581,26 @@ function Apart({ places }: { places: readonly Place[] }): JSX.Element | null {
           </div>
         </Pane>
       ))}
+    </div>
+  ) : null;
+}
+function Sells(): JSX.Element | null {
+  const sell = useSells();
+  return sell ? (
+    <div className="aparts">
+      <Pane className="vessel apart sells" edge={20} label={SELLS}>
+        <div className="v-in">
+          <header className="v-head">
+            <button type="button" onClick={sell}>
+              <Sign of="in" />
+              <span>
+                <b>{SELLS}</b>
+                <small>{SELLS_WHAT}</small>
+              </span>
+            </button>
+          </header>
+        </div>
+      </Pane>
     </div>
   ) : null;
 }
