@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import type { AssistantInbox, AssistantJob, AssistantProposal } from '../../plug/person.ts';
 import type { LabPart } from '../../plug/lab.ts';
 import type { AloneStarted } from '../../plug/alone.ts';
 import { useLive, useNow } from '../../base/use-live.ts';
-import { usePlug } from '../columns/kit.tsx';
+import { HouseIs, usePlug } from '../columns/kit.tsx';
+import { membership } from '../../base/assistant-membership.ts';
 import { Press } from './bits.tsx';
 
 type Props = {
@@ -114,13 +115,29 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
 }
 
 export function CheckRecipient({ proposal: p }: { proposal: Extract<AssistantProposal, { tool: 'prepare_payment' }> }) {
-  const { pay } = usePlug();
+  const { pay, more } = usePlug();
+  const { leave } = useContext(HouseIs);
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
   async function check() {
-    if (!pay || busy) return;
+    if (busy) return;
     setBusy(true);
     try {
+      if (p.membership) {
+        const part = await membership(more, p);
+        if (!here.current) return;
+        if (!part) return setNote('Couldn’t confirm these group terms. Check the original membership in Get paid. Nothing sent.');
+        leave({ room: 'more', part });
+        return;
+      }
+      if (!pay) return;
       const found = await pay.find(p.handle);
       if (
         !found ||
@@ -141,11 +158,15 @@ export function CheckRecipient({ proposal: p }: { proposal: Extract<AssistantPro
   return (
     <div className="y-form">
       <p className="y-say">
-        Draft only · {p.amount} USDC to @{p.handle} once. Nothing sent.
+        Draft only · {p.amount} USDC to @{p.handle}{' '}
+        {p.membership
+          ? 'each ' + p.membership.every + ' for ' + p.membership.chat + ' membership, with ' + p.membership.freeDays + ' free days'
+          : 'once'}
+        . Nothing sent.
       </p>
-      {pay ? (
+      {p.membership || pay ? (
         <Press quiet off={busy} press={() => void check()}>
-          Check the name in Pay
+          {p.membership ? 'Review membership in Get paid' : 'Check the name in Pay'}
         </Press>
       ) : null}
       {note ? (

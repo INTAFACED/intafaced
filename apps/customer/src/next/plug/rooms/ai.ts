@@ -2,6 +2,10 @@ import type { AssistantInbox, AssistantJob, AssistantProposal } from '../person.
 import type { LabDraft, LabPart } from '../lab.ts';
 export type TestIdea = Extract<AssistantProposal, { tool: 'test' }>;
 export interface Connector {
+  membership(
+    more: import('../more.ts').More | undefined,
+    payment: Extract<AssistantProposal, { tool: 'prepare_payment' }>,
+  ): Promise<string | null>;
   job(
     job: AssistantJob,
     now: number,

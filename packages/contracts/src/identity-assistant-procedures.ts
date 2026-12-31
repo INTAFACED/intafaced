@@ -38,6 +38,14 @@ const pay = z.strictObject({
   handle: z.string().regex(/^[a-zA-Z0-9_]{3,30}$/),
   amount,
   asset: z.literal('USDC'),
+  membership: z
+    .strictObject({
+      code: z.string().regex(/^[A-Za-z0-9_-]{12,40}$/),
+      every: z.enum(['month', 'week', 'minute']),
+      freeDays: z.int().min(0).max(90),
+      chat: z.enum(['telegram', 'discord']),
+    })
+    .optional(),
 });
 export const assistantProposal = z.discriminatedUnion('tool', [test, run, pay]);
 export const assistantCall = z.union([
