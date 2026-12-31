@@ -1,5 +1,9 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-const r=await t.out(800); await page.waitForTimeout(40000);
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('thawed-money');
-const m=await page.evaluate(()=>document.body.innerText);
-return m.slice(m.indexOf('Everything'),m.indexOf('Everything')+260)+'\n'+m.slice(m.indexOf('What moved lately'),m.indexOf('What moved lately')+200);
+const T0=Date.now();
+const r=await t.out(500); const a=Date.now()-T0;
+await page.getByRole('button',{name:'Your account'}).click();
+await page.getByRole('button',{name:/^Freeze everything/}).click();
+const h=page.getByRole('button',{name:'Hold to freeze with my passkey'});
+await h.hover(); await page.mouse.down(); await page.waitForTimeout(5000); await page.mouse.up();
+await page.waitForTimeout(2000);
+const s=await page.evaluate(()=>document.body.innerText);
+return 'out done after '+a+'ms, freeze pressed by '+(Date.now()-T0)+'ms\n'+JSON.stringify(r).slice(0,400)+'\n'+s.slice(0,500);
