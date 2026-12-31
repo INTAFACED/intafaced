@@ -1,11 +1,14 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,3200)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-await tried('passkey in', async () => {
-  await page.goto(new URL('/login?redirect=/uc/account', page.url()).href); await page.waitForTimeout(5000);
-  await page.getByLabel('Email, phone or handle').first().fill('trader_dc32de97a98a');
-  await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('k8-in');
-  const on = page.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) { out.push('go on: ' + (await kit.squash(page.getByRole('dialog').last())).slice(0, 500)); await on.first().click(); await page.waitForTimeout(4000); }
-  await page.waitForTimeout(8000); await t.snap('k8-frozen');
-  out.push(page.url()); return (await kit.squash(page.locator('.y-hero, .you').first())).slice(0, 3000);
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
+const left = async () => (await kit.squash(page.locator('.y-left-over').first())).slice(0, 1200);
+await tried('stop', async () => {
+  await page.locator('.y-left-over').getByRole('button', { name: 'Stop', exact: true }).click(); await page.waitForTimeout(500); await t.snap('k9-sure');
+  await page.getByRole('button', { name: 'Yes, stop it' }).click(); await page.waitForTimeout(1500); out.push('after 1.5s: ' + await left()); await page.waitForTimeout(9000); await t.snap('k9-stopped'); return left();
+});
+const p = globalThis.phone = await home('phone');
+await tried('phone', async () => {
+  await p.page.goto(new URL('/login?redirect=/uc/account', page.url()).href); await p.page.waitForTimeout(5000);
+  if (/login/.test(p.page.url())) { await p.page.getByLabel('Email, phone or handle').first().fill('trader_dc32de97a98a'); await p.page.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.page.waitForTimeout(6000); const on = p.page.getByRole('button', { name: /^Go on/ }); if (await on.count()) await on.first().click(); await p.page.waitForTimeout(6000); }
+  await p.snap('k9-phone'); return p.page.url() + ' ' + (await kit.squash(p.page.locator('body'))).slice(0, 1300);
 });
 return out.join('\n');
