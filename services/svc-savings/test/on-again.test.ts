@@ -91,6 +91,7 @@ it('what the network didn’t take and they spent then is waited for no more', a
   await w.goesInTooLate(dan, usd(400));
   await w.look(dan, 'the miss to be said', (seen) => seen.next?.again === true);
   await w.chain.finish();
-  await until('what was promised to be free again', () => w.pay(dan, '400'), { good: (paid) => paid });
+  await until('what was promised to be free again', () => w.free(dan), { good: (free) => free >= usd(400) });
+  expect(await w.pay(dan, '400')).toBe(true);
   await w.look(dan, 'nothing to be waited for', (seen) => seen.next === null);
 });
