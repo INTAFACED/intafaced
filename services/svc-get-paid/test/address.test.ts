@@ -117,6 +117,8 @@ describe('somebody pays from an exchange', () => {
     expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBeNull();
     await sends(first.sam, 50);
     await w.until('the first to pay it', first.sam, first.id, (p) => p.state === 'on');
+    // Before they send anything, so that they needn't.
+    await w.until('the other one to be told', second.sam, second.id, (p) => p.state === 'over');
     await sends(second.sam, 50);
     const late = await w.until('the second to be told', second.sam, second.id, (p) => p.state === 'over' && p.address?.rest === '50');
     expect(late.payments[0]?.state).not.toBe('paid');
@@ -191,7 +193,7 @@ describe('a place in a group from an exchange', () => {
     await w.until('the door', sam, id, (p) => p.state === 'door');
     expect(await w.balance(maya)).toBe(0n);
     await w.join(sam, id);
-    const on = await w.until('them to be in', sam, id, (p) => p.state === 'on');
+    const on = await w.until('them to be in', sam, id, (p) => p.state === 'on' && p.address?.has !== '24');
     // One is paid, and the other two are what the rest of the money is for.
     expect([on.address?.has, on.address?.rest]).toEqual(['16', '0']);
     const now = Number(w.app.head?.time ?? 0n) * 1000;

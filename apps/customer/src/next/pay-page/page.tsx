@@ -140,7 +140,7 @@ function ByLink(): JSX.Element {
                 months={months}
                 place={p.now.place?.purchase ?? null}
                 invited={p.now.invited}
-                sends={bought?.address != null || p.now.payer?.made !== undefined}
+                sends={member && bought.address ? true : p.now.payer?.made !== undefined}
               />
             )}
           </main>
@@ -394,7 +394,8 @@ const No = ({ words }: { words: string | null }): JSX.Element | null =>
 const isBack = ({ state, why }: Payment): boolean => ['stopping', 'stopped'].includes(state) && why !== 'sent';
 
 function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purchase; open(door: string): void }): JSX.Element {
-  const { payer, doing, no, wallets } = p.now,
+  const { signer, doing, no, wallets } = p.now,
+    payer = bought.address ? signer : p.now.payer,
     { seat, asks, can } = bought,
     [sure, ask] = useState(false),
     taken = bought.payments.filter(isBack),
@@ -535,7 +536,7 @@ function Elsewhere({ p, stops, group }: { p: PayPage; stops: boolean; group: boo
   const own = p.own(),
     [said, say] = useState<string | null>(null);
   if (own === null) return null;
-  const pays = p.now.payer?.made !== undefined;
+  const pays = p.now.signer !== null;
   const copy = () =>
       navigator.clipboard.writeText(own.link).then(
         () => (say('Copied'), p.keptIt()),

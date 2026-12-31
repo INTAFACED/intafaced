@@ -67,9 +67,9 @@ function Pretend({ p, amount }: { p: PayPage; amount: string }): JSX.Element {
 
 /** Signed. Now the money has to come. */
 export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element {
-  const { payer, doing, no } = p.now,
+  const { signer, doing, no } = p.now,
     // Whoever made a link with a key in it could take out again what somebody else sends there.
-    isMine = payer?.made?.here === true,
+    isMine = signer?.made?.here === true,
     signed = bought.payments.filter((x) => ['held', 'planned'].includes(x.state)).map((x) => x.amount),
     all = total(signed),
     has = address.has ?? '0',
@@ -123,7 +123,7 @@ export function Fund({ p, page, bought, address }: { p: PayPage; page: Sold; bou
 export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element | null {
   const [shows, show] = useState(false);
   if (bought.state === 'over' || bought.state === 'ends' || !isSome(address.misses)) return null;
-  const isHere = p.now.payer?.made?.here === true,
+  const isHere = p.now.signer?.made?.here === true,
     { next } = bought,
     // Once something has been paid, the next one is asked for when it is near.
     calm = next !== null && !next.soon && bought.payments.some((x) => ['arrived', 'paid'].includes(x.state)) && !shows;
@@ -156,8 +156,8 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
 /** What is there and is for nothing that they signed. */
 export function Left({ p, bought, address }: { p: PayPage; bought: Purchase; address: OwnAddress }): JSX.Element | null {
   const [to, type] = useState(''),
-    { doing, payer } = p.now,
-    can = payer?.made !== undefined;
+    { doing, signer } = p.now,
+    can = signer?.made !== undefined;
   if (!isSome(address.rest) && address.sent.length === 0) return null;
   return (
     <div className="gp-left">

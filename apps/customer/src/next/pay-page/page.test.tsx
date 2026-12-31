@@ -610,3 +610,19 @@ test('in free days nothing has arrived yet, and the address stands there with th
   expect(at.textContent).toContain(address.toLowerCase());
   expect(at.textContent).not.toContain('has arrived');
 });
+
+// Catches: whoever began from an exchange once can pay by this link in no other way any more.
+test('after one from an exchange that came to nothing, they choose anew how they pay, and what is left stays theirs to send on', async () => {
+  const { address } = await openAddress(CODE);
+  rememberBought(CODE, { id: ID, key: KEY });
+  const over = { ...waits(address, { has: '20', misses: '0', until: null, rest: '20' }), state: 'over' as const, can: [] };
+  const at = await open(`/pay/${CODE}`, { page: oneTime(), purchase: over });
+  const chooses = () => sees(() => expect(at.textContent).toContain('Bought it on another device?'));
+  await chooses();
+  await press(at, 'Pay from an exchange');
+  await sees(() => expect(button(at, 'Show me the address')).toBeDefined());
+  await act(async () => at.querySelector<HTMLButtonElement>('.gp-payer')?.click());
+  await chooses();
+  expect(button(at, 'Pay with your INTAFACED account')).toBeDefined();
+  expect(button(at, 'Send me $20')).toBeDefined();
+});
