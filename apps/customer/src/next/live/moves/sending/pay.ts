@@ -45,6 +45,7 @@ const WORDS: Readonly<Record<ClientFailure, string>> = {
   chain: 'The network turned it down before it was sent. Nothing left.',
   frozen: FROZEN,
   freeze_unread: 'We couldn’t check whether your account is frozen, so nothing left your wallet. Try again in a moment.',
+  sign_in_again: 'Sign in again first. Nothing left your wallet.',
   in_doubt: 'An earlier payment from your wallet has no answer yet. Nothing more was sent.',
   twice:
     'You sent exactly this before, and it went out or still can. Nothing more was sent. Look at where that one is before you send it once more.',
@@ -55,7 +56,7 @@ export const pay: Pay = async (call, owner, count, how) => {
   const own = ours(owner);
   if (own?.wallet && own.provider) {
     const wallets = createEmbeddedWalletApi(api.read());
-    const client = embeddedWalletClient(own.provider, own.wallet, wallets.read, wallets.ticket);
+    const client = embeddedWalletClient(own.provider, own.wallet, wallets.read, wallets.ticketFor);
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
     const sent = await client.sendTransaction(own.wallet.providerWalletId, {
       ...call,
