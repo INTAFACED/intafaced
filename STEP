@@ -1,8 +1,3 @@
-globalThis.goAi = async (tt, pg) => { await tt.ask('your ai'); await pg.getByText('It finds the idea, you see it tested').first().click(); await pg.waitForTimeout(5000); };
-await goAi(t, page);
-await page.locator('button:visible', { hasText: /^4 hours$/ }).click(); await page.locator('button:visible', { hasText: /They match/ }).click();
-await page.waitForTimeout(5000);
-const a = await globalThis.ai('access');
-const made = await globalThis.ai('test', { market: 'BTC', interval: '1h', days: 90, rule: 'ema_cross', fast: 12, slow: 26, money: '500', order: '100', stopPercent: '2' });
-await page.waitForTimeout(8000); await t.snap('g-idea');
-return { access: a.ok ?? a.error, made: made.ok ?? made.error, text: await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,2000)) };
+await page.locator('button:visible', { hasText: 'Test the first 63 days' }).click();
+await page.waitForTimeout(15000); await t.snap('g-tested');
+return await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,1800));
