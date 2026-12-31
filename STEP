@@ -1,6 +1,0 @@
-await page.getByRole('button',{name:'Desks',exact:true}).click({timeout:5000}); await page.waitForTimeout(700);
-const row=page.getByText('9 charts',{exact:true}).last();
-print(await row.evaluate(e=>e.closest('button,[role^=menuitem]')?.outerHTML.slice(0,300)??e.parentElement.outerHTML.slice(0,300)));
-await row.click({timeout:5000}); await page.waitForTimeout(2000);
-print('back on source:',await shown(),'|',(await page.locator('.deskName').allInnerTexts()).join(' / '));
-await t.snap('z2-source');
