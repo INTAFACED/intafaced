@@ -1,2 +1,1 @@
-await PG.getByRole('button',{name:/^Let it trade/}).filter({visible:true}).first().click(); const x=await fill('10'); print(new Date().toISOString(), 'SAYS LIMIT', /You reached your own limit/.test(x)); print(x.slice(0,900)); await t.snap('form-next-day');
-await Q.goto(kit.PUBLIC+'/',{waitUntil:'domcontentloaded'}).catch(()=>{}); await kit.wait(6000); print('HOME', (await B(Q)).slice(0,420));
+const F=PG.locator('form.alone-start'); const b=F.getByRole('button',{name:/^Let it trade$|^Start another one$/}); if(await b.count()) await b.click(); await kit.wait(9000); print(new Date().toISOString(), (await B()).slice(100,420)); await t.snap('next-day-start');
