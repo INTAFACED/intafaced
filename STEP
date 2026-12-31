@@ -1,1 +1,10 @@
-print('pages', page.context().pages().length, page.context().pages().map(p => p.url().slice(0, 60)));
+const notes = (p) => p.evaluate(() => [...document.querySelectorAll('[role=status] .notice')].map(e => e.innerText.trim()).filter(x => /Trading keys/.test(x)));
+const act = (p) => p.evaluate(() => { const a = document.activeElement; return `${a.tagName}.${String(a.className).slice(0, 20)} ${a.getAttribute('aria-label') || ''}`; });
+const gone = async (p) => { for (let i = 0; i < 70 && (await notes(p)).length; i++) await p.waitForTimeout(100); };
+const press = async (p, key) => { await gone(p); const before = await act(p); await p.keyboard.press(key); await p.waitForTimeout(350); return `${key}: ${JSON.stringify(await notes(p))} focus ${before === (await act(p)) ? 'kept' : before + ' -> ' + (await act(p))}`; };
+const sent = []; const watch = (p) => p.on('request', r => { if (r.method() === 'POST' && /order|venue|sign/i.test(r.url())) sent.push(r.url().split('/').slice(-2).join('/').slice(0, 80)); });
+const pop = page.context().pages().find(p => p !== page); pop.setDefaultTimeout(5000);
+print(await pop.evaluate(() => [document.title, innerWidth, innerHeight, document.body.innerText.slice(0, 200).replace(/\n/g, ' '), !!document.querySelector('.summit .notices')]));
+print('focus', await act(pop));
+watch(pop); watch(page);
+print(await press(pop, 'b'));
