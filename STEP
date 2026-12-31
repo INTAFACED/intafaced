@@ -1,9 +1,10 @@
-const a = globalThis.A;
-const b = globalThis.B = await kit.sameAt('phone', a, a.who, { shotName: (x) => `frozen-phone-${x}.webp` });
-const p = b.page; const asked = globalThis.askedB = [];
-p.on('request', (r) => { const u = new URL(r.url()); if (r.method() !== 'GET' && !/rpc$/.test(u.pathname)) asked.push(u.pathname.replace(/[^/]{30,}/g, '…')); });
-await b.go('/home');
-if (await kit.vis(kit.btn(p, 'Go on'))) await kit.btn(p, 'Go on').click();
-try { print(await b.close('BTC', { half: true, send: false })); } catch (e) { print('ERR', e.message.slice(0, 700)); }
-print(await b.snap('1-close'));
+const b = globalThis.B, p = b.page, asked = globalThis.askedB; asked.length = 0;
+let lost = 0;
+const lose = async (route) => { const r = await route.fetch(); lost++; print('exchange said', r.status()); await route.abort('connectionreset'); };
+await p.route('**/api/v1/venue/submit*', lose, { times: 1 });
+const hold = p.getByRole('button', { name: /^Hold to close/ }).last();
+await hold.click({ delay: 1200 });
+for (let i = 0; i < 4; i++) { await p.waitForTimeout(2500); print(i, (await kit.squash(p.getByRole('dialog').last())).slice(0, 400)); }
+print(await b.snap('2-answer-lost'));
+print('lost', lost, 'book', await b.book());
 print(asked.join('\n'));
