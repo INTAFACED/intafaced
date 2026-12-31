@@ -1,16 +1,15 @@
-const text = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,700);
-await page.getByRole('link', { name: 'See what they see' }).click(); await page.waitForTimeout(8000);
-print('payer of 2/week:', page.url().includes('/pay/'), await text(), 'pages', page.context().pages().length);
-for (const p of page.context().pages()) if (p!==page) { print('popup:', (await p.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,700)); await p.close(); }
-await t.go('/my/get-paid'); await t.draws(20);
-let box = page.getByRole('textbox', { name: 'What you sell, and for how much' }).first();
-if (!(await box.count())) { await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(20); }
+const text = async () => (await page.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').replace(/@trader_\w+/g,'@…').slice(0,700);
+await page.getByRole('button',{name:'← Get paid'}).click(); await t.draws(20);
 print('list:', await text());
-box = page.getByRole('textbox', { name: 'What you sell, and for how much' }).first();
-await box.fill('Signals plan 9.999 monthly'); await t.draws(15);
-await page.getByRole('button', { name: /\$9\.999 a month/ }).click(); await t.draws(15);
-await page.getByRole('button', { name: 'Make the link' }).dblclick(); await page.waitForTimeout(12000);
-print('made:', await text()); await t.snap('getpaid-made-9999');
-await page.getByRole('link', { name: 'See what they see' }).click(); await page.waitForTimeout(9000);
-for (const p of page.context().pages()) if (p!==page) { print('popup:', (await p.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,700)); await p.close(); }
-print('after click:', await text()); await t.snap('payer-9999');
+t = await home('phone'); page = t.page;
+await t.go('/my/get-paid'); await t.draws(30);
+const box = page.getByRole('textbox', { name: 'What you sell, and for how much' }).first();
+await box.fill('3 calls a week for 45'); await t.draws(20);
+print('phone which:', await text()); await t.snap('phone-which');
+await box.fill('2 a week coaching 75'); await t.draws(15);
+await page.getByRole('button', { name: /^\$75 a week/ }).click(); await t.draws(20);
+print('phone pressed:', await text()); await t.snap('phone-pressed');
+await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForTimeout(12000);
+print('phone made:', await text()); await t.snap('phone-made');
+await page.getByRole('button', { name: 'Another price' }).click(); await t.draws(20);
+print('another price:', await text()); await t.snap('phone-another'); print(await kit.pressable(page));
