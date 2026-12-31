@@ -147,7 +147,8 @@ impl State {
                 continue;
             }
             let (went, came) = if m.from.user_id != user_id {
-                (None, came_back(m))
+                // What a shop collects stands in the owner's list too, and doesn't come back.
+                (None, came_back(m).filter(|_| m.to.user_id == user_id))
             } else {
                 match way(&m.from, &m.to) {
                     Way::Away => (Some((Way::Away, None)), None),
@@ -591,7 +592,7 @@ mod tests {
         let room = |at| p.lock().day_left("ada", "USDC", at).unwrap();
         assert_eq!(p.lock().day_left("bob", "USDC", T).unwrap(), None);
         step(
-            "card.partner.notice:one:1:card_hold",
+            "card.partner.notice:one:one:card_hold",
             CardStep::Hold,
             "300",
             T,
@@ -628,6 +629,13 @@ mod tests {
             T,
         )
         .unwrap();
+        assert!(
+            p.lock()
+                .book
+                .person("ada")
+                .iter()
+                .any(|m| m.to.user_id == CARD_NETWORK_OWNER)
+        );
         assert_eq!(room(T), Some(amt("50")));
         step(
             "card.partner.notice:one:3:card_refund",

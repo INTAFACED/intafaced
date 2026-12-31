@@ -47,6 +47,7 @@ const EVA: &str = "33333333-3333-4333-8333-333333333333";
 const SAVER: &str = "34444444-4444-4444-8444-444444444444";
 const PEOPLE: [&str; 5] = [HOLDER, OTHER, ANA, BEN, EVA];
 const ROUNDS: usize = 3;
+const DAY: i64 = 86_400_000;
 /// Nobody waits longer than this for one answer. Far above what it takes, because the machine that checks this is shared.
 const ANSWER_BY: Duration = Duration::from_secs(30);
 
@@ -101,7 +102,8 @@ struct Crowd {
     cards: BTreeMap<&'static str, String>,
     own_cards: BTreeMap<&'static str, String>,
     spaces: BTreeMap<&'static str, String>,
-    bank: PretendBank,
+    /// It answers as long as this lives.
+    _bank: PretendBank,
 }
 
 impl Crowd {
@@ -110,7 +112,7 @@ impl Crowd {
         let card = &self.cards[user];
         let body = format!(
             r#"{{"is":"ask","id":"{id}","card":"{card}","minor":"{minor}","currency":"USD","shop":{{"name":"Cafe","category":"5812","country":"GB","online":true}},"at":{at},"answerBy":{},"ask":"{id}","last":false}}"#,
-            at + 60_000
+            at + 2_400
         );
         let t = at / 1000;
         let mut mac = Hmac::<Sha256>::new_from_slice(&self.firm).unwrap();
@@ -151,7 +153,7 @@ impl Crowd {
                         (
                             "dueAt",
                             Json::str(
-                                service_kit::time::Instant(system_now().0 + 86_400_000 * 3).iso(),
+                                service_kit::time::Instant((system_now().0 / DAY + 3) * DAY).iso(),
                             ),
                         ),
                     ],
@@ -290,7 +292,7 @@ fn crowd() -> Option<Crowd> {
         cards: BTreeMap::new(),
         own_cards: BTreeMap::new(),
         spaces: BTreeMap::new(),
-        bank,
+        _bank: bank,
     };
     let main_space = |c: &Crowd, user: &str, asset: &str| {
         space::with(&c.k.db.store(), |t| space::ensure_primary(t, user, asset))
@@ -372,7 +374,7 @@ fn many_people_on_every_way_out_are_all_answered_in_time() {
     let Some(c) = crowd() else { return };
     let c = Arc::new(c);
     let went = [
-        ("card", r#"{"approved":true}"#),
+        ("card", "answered"),
         ("bill", "reserved"),
         ("send", "sent"),
         ("bank payment", "accepted"),
@@ -392,7 +394,7 @@ fn many_people_on_every_way_out_are_all_answered_in_time() {
                 for _ in 0..ROUNDS {
                     let asked = Instant::now();
                     let answer = c.go(way, user);
-                    say.send((way, answer, asked.elapsed())).unwrap();
+                    say.send((way, user, answer, asked.elapsed())).unwrap();
                 }
             }));
         }
@@ -408,10 +410,20 @@ fn many_people_on_every_way_out_are_all_answered_in_time() {
         })
     };
     let mut slowest = Duration::ZERO;
+    let mut paid: BTreeMap<&str, usize> = BTreeMap::new();
     for n in 0..went.len() * PEOPLE.len() * ROUNDS {
-        let (way, answer, took) = answers
+        let (way, user, mut answer, took) = answers
             .recv_timeout(ANSWER_BY)
             .unwrap_or_else(|_| panic!("after {n} answers nobody got another one"));
+        if way == "card" {
+            // The card firm waits two seconds. Whoever isn't answered by then hears no, and nothing is held.
+            if answer == r#"{"approved":true}"# {
+                *paid.entry(user).or_default() += 1;
+            } else {
+                assert_eq!(answer, r#"{"approved":false}"#);
+            }
+            "answered".clone_into(&mut answer);
+        }
         assert_eq!(
             Some(answer.as_str()),
             went.iter().find(|(w, _)| *w == way).map(|(_, a)| *a),
@@ -430,20 +442,30 @@ fn many_people_on_every_way_out_are_all_answered_in_time() {
     std::thread::sleep(Duration::from_millis(1600));
     c.timers();
 
-    // Every dollar left once: card $3, bill $5, bank payment $12.52 and spend $1 in USDC; send $2, card $2.40 with $0.60 set aside, and
+    // Every dollar left once: bill $5, bank payment $12.52, spend $1 and $3 for each purchase that got a yes, in USDC; send $2, card $2.40 with $0.60 set aside, and
     // the $7 of the month in USDT.
     let money = c.k.money();
-    let after = |start: &str, each: &str, once: &str| {
-        let each = amt(each);
-        let mut left = amt(start).checked_sub(amt(once)).unwrap();
-        for _ in 0..ROUNDS {
-            left = left.checked_sub(each).unwrap();
+    let after = |parts: &[(&str, usize)]| {
+        let mut left = amt("500");
+        for (each, times) in parts {
+            for _ in 0..*times {
+                left = left.checked_sub(amt(each)).unwrap();
+            }
         }
         format_amount(left)
     };
+    println!("purchases that got a yes: {paid:?}");
+    assert!(!paid.is_empty());
     for user in PEOPLE {
-        assert_eq!(money.holds(user, None, "USDC"), after("500", "21.52", "0"));
-        assert_eq!(money.holds(user, None, "USDT"), after("500", "5", "7"));
+        let purchases = paid.get(user).copied().unwrap_or(0);
+        assert_eq!(
+            money.holds(user, None, "USDC"),
+            after(&[("18.52", ROUNDS), ("3", purchases)])
+        );
+        assert_eq!(
+            money.holds(user, None, "USDT"),
+            after(&[("5", ROUNDS), ("7", 1)])
+        );
     }
     assert_eq!(money.holds(SAVER, None, "USDT"), "30");
     for asset in ["USDC", "USDT"] {
