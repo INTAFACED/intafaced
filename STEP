@@ -1,7 +1,12 @@
 const L = globalThis.laptop, P = globalThis.phonePage;
-const b = L.getByRole('button',{name:'Hold to let it trade anyway'}); await b.scrollIntoViewIfNeeded(); await b.hover(); await L.mouse.down(); await L.waitForTimeout(3000); await L.mouse.up();
-for (let i=0;i<12;i++){ await L.waitForTimeout(5000); const x = await L.locator('body').innerText(); if (/What it may lose|couldn’t|could not/i.test(x)) break; }
-await L.waitForTimeout(8000);
-await t.snap('ai-run-laptop');
-await P.reload(); await P.waitForTimeout(8000); await globalThis.phone.snap('ai-run-phone');
-return { lap: (await L.locator('body').innerText()).slice(90,1700), phone: (await P.locator('body').innerText()).slice(0,1700), p: await kit.pressable(L) };
+await L.reload(); await L.waitForTimeout(8000);
+const after = (await L.locator('body').innerText()).slice(90,500);
+await L.getByRole('button',{name:'Disconnect',exact:true}).click(); await L.waitForTimeout(1000);
+await L.getByRole('button',{name:'Disconnect only'}).click(); await L.waitForTimeout(8000);
+await t.snap('ai-run-disconnected-laptop');
+const lap = (await L.locator('body').innerText()).slice(90,1900);
+await P.reload(); await P.waitForTimeout(8000); await globalThis.phone.snap('ai-run-disconnected-phone');
+const phone = (await P.locator('body').innerText()).slice(0,1900);
+await P.getByRole('button',{name:'Stop it'}).scrollIntoViewIfNeeded(); await P.getByRole('button',{name:'Stop it'}).click(); await P.waitForTimeout(12000);
+await globalThis.phone.snap('ai-run-stopped-phone');
+return { after, lap, phone, stopped: (await P.locator('body').innerText()).slice(0,1200), buttons: await kit.pressable(P) };
