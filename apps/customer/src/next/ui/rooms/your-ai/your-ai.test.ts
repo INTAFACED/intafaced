@@ -61,7 +61,7 @@ describe('the room of your AI', () => {
   });
   it('says that a start which ended before it traded is over, and where its money is', () => {
     const one = job({ state: 'ended' });
-    expect(lineOf(one, 'never', NOW, '0')).toBe('Over. It never traded, and no money is left in it');
+    expect(lineOf(one, 'never', NOW, '0')).toBe('Over. It never traded and holds no money');
     expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100 is still in its account');
     // What lies there can't be read, so nothing is said of it.
     expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');

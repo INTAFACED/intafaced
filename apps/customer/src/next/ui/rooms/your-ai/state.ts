@@ -83,7 +83,11 @@ export const STOPPED: Record<Stop['reason'], string> = {
 
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
 const neverOf = (worth: Dec | null): string =>
-  `Over. It never traded${worth === null ? '' : sign(worth) > 0 ? `, and ${short(worth)} is still in its account` : ', and no money is left in it'}`;
+  worth === null
+    ? 'Over. It never traded'
+    : sign(worth) > 0
+      ? `Over. It never traded, and ${short(worth)} is still in its account`
+      : 'Over. It never traded and holds no money';
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
  * nobody can say.

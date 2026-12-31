@@ -457,7 +457,7 @@ it('says under Before that a start which never traded is over, also when only it
   expect(laptop.says()).toContain('Average cross');
   expect(laptop.says()).toContain('Over. It never traded, and $100 is still in its account');
   await act(async () => runs.now([{ ...never, worth: '0' }]));
-  expect(laptop.says()).toContain('Over. It never traded, and no money is left in it');
+  expect(laptop.says()).toContain('Over. It never traded and holds no money');
   expect(laptop.says()).not.toContain('can’t be read');
   await laptop.press('A');
   expect(to).toHaveBeenCalledWith(ID);
