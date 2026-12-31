@@ -1,6 +1,3 @@
-const cdp=await page.context().newCDPSession(page); await cdp.send('WebAuthn.enable');
-await cdp.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true}});
-globalThis.cdp=cdp;
 await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(2000);
 await page.getByRole('button',{name:'Add a passkey',exact:true}).first().click(); await page.waitForTimeout(4000); await t.snap('passkey-added');
 return (await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
