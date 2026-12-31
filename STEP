@@ -1,7 +1,6 @@
-const box = page.getByPlaceholder('Name, address or link');
-await box.fill('0x1111111111111111111111111111111111111111');
-await page.waitForTimeout(1500);
-await box.press('Enter');
-await page.waitForTimeout(5000);
-await t.snap('pay-review');
-return (await page.locator('main').last().innerText()).slice(0,900) + '\nBUTTONS: ' + (await page.getByRole('button').allInnerTexts()).join(' / ').slice(0,900);
+await page.getByRole('button', { name: 'Pay by name' }).click();
+await page.waitForTimeout(3000);
+const main = (await page.locator('main').last().innerText()).slice(0,200);
+const dl = (await page.getByRole('dialog').allInnerTexts()).join(' | ').slice(0,900);
+await t.snap('pay-byname');
+return main + '\nDIALOG: ' + dl + '\nkit: ' + Object.keys(kit).join(',') + '\nt: ' + Object.keys(t).join(',');
