@@ -309,7 +309,7 @@ test.each([
     });
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (path: string, { method, body = '{}' }: { method: string; body?: string }) => {
+    vi.fn(async (path: string, { body = '{}' }: { body?: string }) => {
       const says = JSON.parse(body);
       if (path.endsWith('/dollars')) {
         wallet = says.wallet;
