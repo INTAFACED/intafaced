@@ -1,3 +1,7 @@
-await page.keyboard.press('Enter'); await t.draws(40); await page.waitForTimeout(1500);
-await t.snap('w-home-move-review');
-return (await page.locator('body').innerText()).slice(0,1500);
+const b = page.getByRole('button', { name: /Hold to change the order/ });
+const box = await b.boundingBox();
+await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up();
+await page.waitForTimeout(8000);
+await t.snap('w-home-moved');
+const u = await page.locator('[role=dialog]').allInnerTexts();
+return u.join(' | ').slice(0,900);
