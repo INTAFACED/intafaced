@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { stopOf, targetOf } from '../../base/exits';
+import { reviewLine, stopOf, targetOf } from '../../base/exits';
 import type { Draft } from '../../plug';
 import { exchange } from './exchange.testkit';
 
@@ -35,6 +35,11 @@ it('says about what the stop loses, what it loses at the price that is shown, an
     /you lose about 49\.\d\d USDC, fees included, or about 3\d\.\d\d USDC if the order gets in at 50,001\. If the price leaps past it, it may fill down to 44,550, for a loss of about \d+\.\d\d USDC\./,
   );
   expect(made.words).not.toMatch(/at most|maximum/);
+  const compact = reviewLine(made);
+  expect(compact).toContain('Estimates include fees. A stop loss can fill at a worse price or fail to fill.');
+  expect(compact).not.toContain('you lose about');
+  expect(reviewLine({ ...made, words: `${made.words} Extra warning.` })).toBe(`${compact} Extra warning.`);
+  expect(reviewLine({ ...made, words: 'Changed terms' })).toBe('Changed terms');
   // A limit fills at its own price or better: there is only one figure.
   const waits = await tab.review(long('49500', { kind: 'limit', price: '49900' }));
   if ('refused' in waits) throw new Error(waits.words);

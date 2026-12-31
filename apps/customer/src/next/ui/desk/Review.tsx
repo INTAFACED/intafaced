@@ -6,7 +6,7 @@ import { coverAll, coversRest, currentPosition } from '../../base/cover.ts';
 import { useReviewChanged } from '../account-scope.ts';
 import { dayDate, shownZone } from '../../base/shared.ts';
 import { ifClosed } from '../../base/at-price';
-import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewStop, targetOf } from '../../base/exits.ts';
+import { aheadAt, atStop, atTarget, sinceAt, STOP_SAYS, reviewLine, reviewStop, targetOf } from '../../base/exits.ts';
 import { draftExitSide, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { waitingSize } from '../../base/distance.ts';
 import { RiskList } from './waits/cards';
@@ -570,7 +570,7 @@ function Confirm({
         </p>
       ))}
       <p className="statement" ref={said} tabIndex={-1}>
-        {dollars(sealed.words)}
+        {dollars(reviewLine(sealed))}
       </p>
       {!(d.do === 'open' && d.spread) && swap && (
         <button type="button" className="offer" disabled={turning} onClick={swap}>
