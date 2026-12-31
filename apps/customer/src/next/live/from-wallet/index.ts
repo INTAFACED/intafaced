@@ -1565,7 +1565,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
             void putsAway(wallet, g.id);
           }
           if (why === JUST_CAME) again();
-          return refuse(g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
+          return refuse(g.resumed || g.steps.some((x) => x.done) ? nothingMore(why) : why, out ? g.id : undefined);
         }
       }
       if (!g.order) {
