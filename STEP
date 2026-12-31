@@ -1,3 +1,5 @@
-await page.getByRole('tab',{name:/^Scan$/}).or(page.getByRole('button',{name:/^Scan$/})).first().click(); await page.waitForTimeout(8000);
-await t.snap('d-scan');
-print(await page.evaluate(()=>[...document.querySelectorAll('section.chart')].map(e=>{const r=e.getBoundingClientRect(); return [e.getAttribute('data-market'), Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height), (e.innerText||'').replace(/\s+/g,' ').slice(0,80)]})));
+const eth = page.locator('section.chart[data-market="ETH-PERP"]').first();
+const names = await eth.locator('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.innerText||'').trim()).slice(0,16)); print(names);
+await eth.getByRole('button',{name:/interval|time|More|other|step/i}).first().click().catch(e=>print('no', e.message.slice(0,100))); await page.waitForTimeout(1500);
+await t.snap('d-steps');
+print((await page.locator('[role=menu], [role=listbox], [role=dialog]').allInnerTexts()).join(' | ').slice(0,600));
