@@ -1,4 +1,3 @@
-const ph=t.ph,can=t.can;const seen=[];let last='';const t0=Date.now();
-const go=page.getByRole('button',{name:/Hold to pay/}).last();const b=await go.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(2500);await page.mouse.up();
-while(Date.now()-t0<45000){const is=await can();if(is!==last){seen.push(((Date.now()-t0)/1000).toFixed(1)+'s '+is);last=is;}await ph.page.waitForTimeout(100);}
-print(seen.join('\n'));print(await t.snap('j-1'));print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,700));
+const {execSync}=await import('node:child_process');
+const sh=(c,ms=500000)=>{try{return execSync(c,{encoding:'utf8',timeout:ms,maxBuffer:1e8,stdio:['ignore','pipe','pipe']})}catch(e){return 'FAIL '+(e.stdout||'').slice(-1500)+(e.stderr||'').slice(-1500)}};
+print(process.cwd());print(sh('git log -1 --format=%H; git status --short | head -5; nproc; free -g | head -2; ls apps/customer/dist | head'));
