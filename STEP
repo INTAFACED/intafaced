@@ -1,3 +1,4 @@
-const x0 = await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>/Trading and moving money work again/.test(x.innerText)); b?.scrollIntoView({block:'center'}); return b ? b.parentElement.parentElement.innerText.slice(0,900) : 'none'});
-await page.waitForTimeout(800); await t.snap('open-form');
-return x0 + '\n---inputs ' + (await page.locator('input:visible').evaluateAll(es=>es.map(e=>e.type+':'+e.name+':'+(e.labels?.[0]?.innerText||'')))).join(' | ');
+await page.getByRole('button',{name:/Open it again Trading and moving money/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('open-clicked');
+const x = await page.locator('body').innerText();
+const lines = x.split('\n'); return lines.filter((l,i)=>/open|hold|passkey|password|code|wait|frozen/i.test(l)).slice(0,30).join('\n') + '\n' + (await page.locator('[role=dialog]').allInnerTexts()).join('|').slice(0,500);
