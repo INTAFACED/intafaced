@@ -50,15 +50,17 @@ const WORD = '(?<word>[a-z][a-z-]+)';
 const VERB = `(?: ${OFTEN})*(?: (?:not|${IS}|${MOVES}))(?: (?:not|no longer|back|up|down|to|by|${OFTEN}|${IS}|${MOVES}))*`;
 /** `plain-text.ts` writes "is at its lowest in 20 candles" as this. */
 const NEW_LOW = String.raw`it makes a new (?:\d+ (?:candle|minute|hour|day|week) )?(?:low|high)\b`;
+/** With a number behind it. "See if the strategy beats the market" is no rule. */
+const BEATS = `(?:beats|tops|passes|clears|overtakes) ${NUMBER}`;
 const RIGHT = `${BEYOND} ${A_TIME}${WON}(?:${NUMBER}|${A_LINE})`;
 /** A comparison without a verb is only one where nothing but its subject can stand: "when performance > 5", "and the trend above 5". */
-const ABOUT = String.raw`(?<=(?:^|\b(?:when|whenever|if|once|while|until|unless|and|or|with) )(?:(?:the|its|my|a|both) )*)`;
+const ABOUT = String.raw`(?<=(?:^|\b(?:when|whenever|if|once|while|until|unless|and|or|but|plus|with) )(?:(?:the|its|my|a|both) )*)`;
 
 const COMPARED = new RegExp(String.raw`(?<= |^)${WORD}${OF}${VERB} ${RIGHT}`, 'g');
 const PATTERNS = [
   COMPARED,
   new RegExp(String.raw`(?<= |^)${WORD}${OF}${VERB} (?:${NUMBER}|${EXTREME})`, 'g'),
-  new RegExp(String.raw`${ABOUT}${WORD}${OF}(?: :)? (?:${RIGHT}|${NEW_LOW})`, 'g'),
+  new RegExp(String.raw`${ABOUT}${WORD}${OF}(?: :)? (?:${RIGHT}|${BEATS}|${NEW_LOW})`, 'g'),
   // "When above 5 performance".
   new RegExp(
     String.raw`(?<=\b(?:when|whenever|if|once) )${BEYOND} ${NUMBER} (?:of )?${WORD}(?= (?:[.,;|)]|(?:and|or|then|stop|sell|buy) |$))`,
