@@ -1,3 +1,27 @@
-t = await home('phone'); page = t.page; const p=page; const say=async(m)=>p.url().replace(/^https:..[^/]+/,'')+' :: '+(await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,m);
-await p.goto('https://app.local-test.invalid/trade/futures?from=film&layout=pro&place=positions'); await p.waitForTimeout(4000); print('20-MIN LINK ON A PHONE',await say(500)); await t.snap('link-on-phone');
-for(const q of ['buy 200 of bitcoin and sell if it falls 3%','buy $200 of eth with a 3% stop','close btc','contact support']){ await p.goto('https://app.local-test.invalid/home'); await p.getByRole('combobox',{name:/Search or say/}).last().tap(); await p.waitForTimeout(400); await p.locator('input:focus').fill(q); await p.waitForTimeout(2200); await t.snap('x-'+q.replace(/\W+/g,'-').slice(0,20)); }
+const charts = async () => page.evaluate(() => [...document.querySelectorAll('.desk.boxes [data-menu^="chart"]')].map((m) => m.dataset.menu).sort()
+  .map((id) => id + '=' + (document.querySelector('.desk.boxes [data-pick="' + id + '"] b')?.textContent ?? '?')).join(' '));
+const opens = async () => { await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await t.settle(); await page.locator('.desk.boxes [data-menu^="chart"]').first().waitFor({ timeout: 30000 }); await page.waitForTimeout(4000); };
+const shut = async (id) => {
+  await page.locator(`.desk.boxes [data-menu="${id}"]`).click();
+  await page.getByRole('button', { name: /^Close/ }).filter({ visible: true }).last().click();
+  await page.waitForFunction((x) => !document.querySelector(`.desk.boxes [data-menu="${x}"]`), id, { timeout: 15000, polling: 100 });
+  await page.waitForTimeout(1500);
+};
+const undo = async () => { await page.getByRole('button', { name: /^Undo/ }).filter({ visible: true }).first().click(); await page.waitForTimeout(2000); };
+await opens();
+print('before: ' + (await charts()));
+await t.snap('1-before');
+await shut('chart2');
+print('chart2 closed: ' + (await charts()));
+await t.snap('2-upper-closed');
+await undo();
+print('undone: ' + (await charts()));
+await shut('chart3');
+print('chart3 closed: ' + (await charts()));
+await undo();
+print('undone: ' + (await charts()));
+await t.snap('3-undone');
+await shut('chart2');
+await opens();
+print('chart2 closed, after a reload: ' + (await charts()));
+await t.snap('4-after-reload');
