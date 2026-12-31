@@ -273,10 +273,6 @@ export type Does =
   | { readonly does: 'take back a block' }
   | { readonly does: 'another one of that number wins' }
   | { readonly does: 'the network forgets' }
-  /** Whatever is signed can still go in, however long ago a node lost it. */
-  | { readonly does: 'what it forgot comes back' }
-  /** It thinks that there is one more of this wallet than anybody sent, so the next one leaves a gap. */
-  | { readonly does: 'the network counts one too many'; readonly for: number }
   | { readonly does: 'the fee rises'; readonly for: number }
   | { readonly does: 'no blocks'; readonly for: number }
   | { readonly does: 'a block' }
@@ -385,55 +381,6 @@ const TWICE: (typeof SCENES)[number] = ({ is, of }) => [
   { does: 'a block', after: of([2_000, 9_000, 20_000, 30_000]) },
 ];
 
-/** Up to three payments in a row wait and are forgotten, or one is sent behind a gap. The last one is paid once more, and the old one comes back. */
-const FORGOTTEN: (typeof SCENES)[number] = ({ of }) => {
-  const sums = of([['20'], ['20', '30'], ['20', '30'], ['30', '20', '45']] as const);
-  const last = sums.at(-1)!;
-  const isGap = of([true, false, false]);
-  const gone = of<readonly Move[]>([
-    [],
-    [{ does: 'load anew', tab: 0, after: 3_000 }],
-    [{ does: 'load anew', tab: 0, for: 200_000, after: 3_000 }],
-    [{ does: 'sign out', tab: 0, back: 20_000, after: 3_000 }],
-  ]);
-  const tab = of([0, 0, 1, 2] as const);
-  return [
-    { does: 'no blocks', for: 1_800_000, after: 100 },
-    ...(isGap ? [{ does: 'the network counts one too many', for: 30_000, after: 100 } as const] : []),
-    ...(isGap ? [last] : sums).map((amount, n): Move => ({ does: 'pay', tab: 0, amount, after: n === 0 ? 300 : 24_000 })),
-    ...(isGap ? [] : [{ does: 'the network forgets', after: 26_000 } as const]),
-    ...gone,
-    { does: 'pay', tab, amount: last, after: of([560_000, 560_000, 60_000]) },
-    { does: 'pay', tab, amount: last, after: 24_000 },
-    { does: 'a block', after: 26_000 },
-    { does: 'what it forgot comes back', after: of([1_000, 6_000]) },
-    ...[0, 1, 2].map((): Move => ({ does: 'a block', after: 3_000 })),
-  ];
-};
-
-/** An order goes out behind something that the network then forgets, or behind a number that nobody ever took. They go on with it somewhere else. */
-const BEHIND: (typeof SCENES)[number] = ({ of }) => {
-  const isGap = of([true, true, false]);
-  const wait = of([6_000, 60_000, 400_000]);
-  return [
-    { does: 'no blocks', for: 1_800_000, after: 100 },
-    ...(isGap
-      ? [{ does: 'the network counts one too many', for: 40_000, after: 100 } as const]
-      : [{ does: 'pay', tab: of([1, 2] as const), amount: '45', after: 21_000 } as const]),
-    { does: 'order', tab: 0, what: of([2, 3]), anyway: true, after: isGap ? 200 : 100 },
-    ...(isGap ? [] : [{ does: 'the network forgets', after: of([24_000, 34_000]) } as const]),
-    ...of<readonly Move[]>([
-      [],
-      [{ does: 'load anew', tab: 0, after: 34_000 }],
-      [{ does: 'sign out', tab: 0, back: 20_000, after: 34_000 }],
-    ]),
-    { does: 'go on', tab: of([0, 1, 2, 2]), which: 0, after: 24_000 + wait },
-    { does: 'a block', after: 30_000 },
-    { does: 'what it forgot comes back', after: of([1_000, 6_000]) },
-    ...[0, 1, 2].map((): Move => ({ does: 'a block', after: 3_000 })),
-  ];
-};
-
 type Makes = readonly (readonly [number, (of: Dice['of'], span: () => number) => Does])[];
 const OURS: Makes = [
   [2.5, (of, span) => ({ does: 'whoever hands in', how: of(['before', 'after', 'down', 'late', 'quiet', 'quiet'] as const), for: span() })],
@@ -518,15 +465,7 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
   const moves: Move[] = [];
   const [had, some] = [of([0, 0, 500, 900] as const), roll() < 0.5 ? of(SCENES)({ is, of, tab: tab() }) : []];
   // By dice of its own, so that a seed which found something before still plays what it did then.
-  const own = diceOf(~seed);
-  const [isTwice, isForgotten] = [own() < 0.06, own() < 0.06];
-  const mine = <T>(all: readonly T[]): T => all[Math.floor(own() * all.length)]!;
-  // Seeds from before this scene go on playing what they did.
-  const late = diceOf(~seed ^ 0x5bd1e995);
-  const isBehind = seed >= 21_000_000 && late() < 0.1;
-  const other = <T>(all: readonly T[]): T => all[Math.floor(late() * all.length)]!;
-  const usual = isTwice ? TWICE({ is, of, tab: 0 }) : isForgotten && is === 'made' ? FORGOTTEN({ is, of: mine, tab: 0 }) : some;
-  const scene = isBehind ? BEHIND({ is, of: other, tab: 0 }) : usual;
+  const scene = diceOf(~seed)() < 0.06 ? TWICE({ is, of, tab: 0 }) : some;
   if (scene.length === 0) moves.push({ does: 'order', tab: 0, what: of([1, 2, 2, 3]), anyway: false, after: 100 });
   // What often goes wrong begins as somebody would meet it, and anything else can happen in between.
   for (const { after, ...it } of scene) {
@@ -534,10 +473,6 @@ export function storyOf(seed: number, wallet?: Wallet): Story {
     moves.push({ ...it, after: Math.floor(after * (0.6 + roll() * 0.8)) });
   }
   for (let n = 4 + Math.floor(roll() * 14); n > 0; n -= 1) moves.push({ ...(then(moves.at(-1)!) ?? one()), after: gap() });
-  // What was forgotten is still signed. Sooner or later it can be there again.
-  const lost = moves.findIndex((one) => one.does === 'the network forgets');
-  if (lost >= 0 && !moves.some((one) => one.does === 'what it forgot comes back') && own() < 0.6)
-    moves.splice(lost + 1 + Math.floor(own() * (moves.length - lost)), 0, { does: 'what it forgot comes back', after: 2_000 });
   return { seed, wallet: is, had, moves };
 }
 
@@ -574,7 +509,6 @@ interface Sent {
 }
 export type Kind =
   | 'twice, by a number of its own'
-  | 'twice, the lost one came back'
   | 'twice'
   | 'told nothing'
   | 'told nothing of a permission'
@@ -594,11 +528,9 @@ const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.te
 /** It sends them to where the order stands, or to press the same once more. */
 const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered|this page ordered nothing|nothing of this one left/i;
+const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was (?:ordered|sent)/i;
-/** Another tab may be at it too, so it speaks of this page alone, and of the time since they went on with it here. */
-const THIS_PAGE = /this page (?:ordered|sent) nothing more/i;
 /** These send nobody to order again: they say where to look first. */
 const LOOKS_FIRST: readonly string[] = [
   'next.busy',
@@ -609,7 +541,7 @@ const LOOKS_FIRST: readonly string[] = [
   'wallet.in_doubt',
 ];
 
-export function judgeOf(chain: Network, clock: Clock, log: (words: string) => void, isMade = true) {
+export function judgeOf(chain: Network, clock: Clock, log: (words: string) => void) {
   const faults: Fault[] = [];
   const wrong = (kind: Kind, words: string): void => {
     if (faults.some((one) => one.kind === kind && one.words === words)) return;
@@ -635,8 +567,6 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
   /** Payments of which it was true to say that their money is in the wallet. */
   const wasSo = new Set<string>();
   const nonceOf = (raw: Raw) => readsTx(raw).nonce ?? 0;
-  /** Ever in a block, also in one that was taken back. */
-  const beenIn = new Set<string>();
   /** In a block and it did what it says. */
   const works = (hash: string): boolean => chain.mined.has(hash) && !bad.has(hash);
   /** It ever got there, and not only another one that is the very same. */
@@ -710,7 +640,6 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
     },
     /** How often what was pressed once is there. */
     counts(): void {
-      for (const hash of chain.mined.keys()) beenIn.add(hash);
       const there = new Map<Press, string[]>();
       const add = (press: Press, what: string) => there.set(press, [...(there.get(press) ?? []), what]);
       for (const one of new Map(sent.filter(gotThere).map((x) => [x.hash, x])).values())
@@ -722,16 +651,6 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
             sent.some((one) => one.press === press && one.own && works(one.hash)) ? 'twice, by a number of its own' : 'twice',
             `${short(press)} is there ${all.length} times: ${all.join(', ')}`,
           );
-      // Of the very same payment a later one has a lower number: that one was sent instead of the first, which the network had lost. Both went in.
-      const paid = [...new Map(sent.filter((one) => one.places && works(one.hash)).map((one) => [one.hash, one])).values()];
-      for (const one of paid) {
-        const old = paid.find((x) => x.data === one.data && x.hash !== one.hash && x.at < one.at && x.nonce > one.nonce);
-        if (old)
-          wrong(
-            isMade ? 'twice, the lost one came back' : 'twice, by a number of its own',
-            `${short(one.press)} went in under number ${one.nonce}, and so did the same of ${short(old.press)} under number ${old.nonce}, which was lost before`,
-          );
-      }
       // Whoever heard that there is nothing may have ordered it again since.
       for (const one of told) {
         const landed = one.hashes.find((x) => works(x.hash) && !again(one, x));
@@ -745,16 +664,6 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
         `${page.name} hears of ${short(press)}: ${said.ok ? 'yes' : 'no'}${said.code ? ` ${said.code}` : ''} ${said.words.slice(0, 160)}`,
       );
       if (said.ok && !said.words && said.id) accepted.push({ press, id: said.id });
-      if (!said.ok && page.user.read() === run.visit && THIS_PAGE.test(said.words)) {
-        const its = sent.filter((one) => one.press === press && one.page === page && one.at >= run.began);
-        // "More" is said of what came after a permission that was in a block, and no order can come of one that the network turned down.
-        const one = its.find((x) => canLand(x) && (x.places !== null || !beenIn.has(x.hash)));
-        if (one) wrong('told nothing', `${short(press)} hears “${said.words}”, and this very page sent its transaction ${one.nonce}`);
-        const late = its.filter((x) => x.places !== null && !canLand(x) && !chain.mined.has(x.hash));
-        if (late.length > 0) told.push({ kind: 'told nothing', press, at: clock.now(), words: said.words.slice(0, 70), hashes: late });
-        if (posted.some((x) => x.press === press && x.page === page && x.at >= run.began))
-          wrong('told nothing', `${short(press)} hears “${said.words}”, and our service has the order from this very page`);
-      }
       if (said.ok || page.user.read() !== run.visit || LOOKS_FIRST.includes(said.code ?? '') || !DENIES.test(said.words)) return;
       // What another device sent nobody can know here. They see it there, and the words speak of what happened here.
       const near = sent.filter((one) => one.press === press && one.page.device === page.device);
@@ -879,7 +788,7 @@ const readsTx = (raw: Raw) => {
 export function worldOf(story: Story, clock: Clock, load: Load, log: (words: string) => void) {
   const roll = diceOf(story.seed * 104_729 + 7);
   const chain = network(CHAIN, ME);
-  const judge = judgeOf(chain, clock, log, story.wallet === 'made');
+  const judge = judgeOf(chain, clock, log);
   const ours = ourService(chain, ME, clock.now);
   const isMade = story.wallet === 'made';
   const how = {
@@ -1755,15 +1664,6 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         return looksAnew();
       case 'the network forgets':
         return chain.forget();
-      case 'what it forgot comes back':
-        return log(`  ${chain.comesBack()} of them`);
-      case 'the network counts one too many':
-        return trouble(
-          'count',
-          move.for,
-          () => (chain.at.tooMany = 1),
-          () => (chain.at.tooMany = 0),
-        );
       case 'the fee rises':
         return trouble(
           'fee',

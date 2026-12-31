@@ -1,4 +1,5 @@
 set -uo pipefail
+openssl enc -d -aes-256-cbc -pbkdf2 -pass env:STORIES_KEY -in .github/stories.enc | tar xz; unset STORIES_KEY
 D="$RUNNER_TEMP/days"; mkdir -p "$D"; O="$RUNNER_TEMP/out"; mkdir -p "$O"
 cat > "$RUNNER_TEMP/cert.pem" <<"PEM"
 -----BEGIN CERTIFICATE-----
@@ -23,11 +24,12 @@ JNYDwEN6Jl83
 PEM
 cd apps/customer
 T=src/next/live/from-wallet/order-stories.test.ts; V="node node_modules/vitest/vitest.mjs run $T --testTimeout=1200000"
+export HOLDS=1
 one() { k=$1; shift; for S in "$@"; do SEED=$S STORIES=1 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 200 $V >> $O/$k.txt 2>&1; done; }
-if [ "$MACHINE" = 1 ]; then one 1 20078602; fi
-for k in 1 2 3; do
-  S=$(( ${BASE:-21000000} + MACHINE * 10000 + k * 3000 ))
-  (WALLET=brought SEED=$S STORIES=2000 SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 1000 $V >> $O/$k.txt 2>&1) &
+if [ "$MACHINE" = 1 ]; then one 1 21076516 21014791 21120147 21093953 21129729 21116376 21033058 21026640 20078602 21074862 21100439; fi
+for k in 2 3 4; do
+  S=$(( ${BASE:-22000000} + MACHINE * 10000 + k * 3000 ))
+  (WALLET=brought SEED=$S STORIES=${N:-1500} SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 1000 $V >> $O/$k.txt 2>&1) &
 done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

@@ -288,10 +288,19 @@ const oneBegun = z.object({
 export const beginSchema = oneBegun.extend({
   /** The one whose place it takes. That one is put away in the same step, and only one can take its place. */
   instead: hexSchema.optional(),
+  /**
+   * Whether the wallet is asked for the transaction that places it right after this answer. From then on it can go into the network at any time, so no other
+   * one takes its place any more: neither a later answer nor time changes that. A repeated order or a stop always says it. `number`: the one in its wallet that
+   * the transaction gets.
+   */
+  opens: z.boolean().optional(),
+  number: z.number().int().nonnegative().optional(),
 });
 export const begunSchema = oneBegun.extend({
   /** Those that it took the place of, one after the other. Any of them may have been in front of a wallet when it was put away, and still arrive. */
   before: z.array(hexSchema).default([]),
+  /** Its last transaction was put in front of a wallet, so only that page goes on with it. Everybody else can put it away, and it may arrive all the same. */
+  open: z.boolean().default(false),
   beganAt: secondsSchema,
   /** It is in a block already and stands among the others in a moment. Null: nobody can say right now. */
   placed: z.boolean().nullable(),
