@@ -37,6 +37,7 @@ const RUN: AloneRun = {
   inAll: '12.5',
   worth: '512.5',
   permission: null,
+  ends: null,
   needsThem: false,
   unread: false,
   began: 1,
