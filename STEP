@@ -1,6 +1,9 @@
 const h = await home('phone');
+await h.page.context().grantPermissions(['notifications']);
 await h.page.getByRole('button', { name: 'Your account' }).click();
 await h.page.getByRole('button', { name: /^What we tell you/ }).click();
-await h.page.waitForTimeout(3000);
-await h.snap('p-tell');
-return { press: (await kit.pressable(h.page)).slice(-1800) };
+await h.page.getByText('Alerts on this device').click();
+await h.page.waitForTimeout(6000);
+await h.snap('p-tell2');
+const b = await h.page.locator('body').innerText();
+return { dev: b.slice(b.indexOf('On this device'), b.indexOf('In the app')), press: (await kit.pressable(h.page)).slice(-600) };
