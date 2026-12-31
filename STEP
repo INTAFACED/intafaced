@@ -1,0 +1,15 @@
+const look = () => page.evaluate(() => [...document.querySelectorAll('.tile .t-top')].filter((e) => e.offsetWidth).map((e) => {
+  const b = e.querySelector('b'), f = b.querySelector('.fits') ?? b;
+  const vis = [...f.querySelectorAll(':scope>span')].filter((s) => getComputedStyle(s).opacity !== '0' && !s.className.includes('unseen')).at(-1) ?? f;
+  const r = document.createRange(); r.selectNodeContents(vis); const c = e.lastElementChild;
+  const need = r.getBoundingClientRect().width;
+  return `${need > b.clientWidth + 0.5 ? '!!CUT ' : ''}${vis.textContent} ${need.toFixed(1)}/${b.clientWidth}${c === b ? '' : ` [top ${e.clientWidth}; ${c.textContent} ${c.getBoundingClientRect().width.toFixed(1)}]`}`;
+}).join(' | '));
+const sweep = async (tag) => { for (const [w, h] of [[701,900],[860,900],[1024,900],[1100,900],[1240,900],[1280,900],[1440,900],[1560,900],[1561,900],[1710,980],[1920,1080],[2200,900],[2560,1300],[2720,900],[2899,900],[2901,1300],[3440,1300],[5120,1300]]) {
+  await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(350); print(tag, w, h, await look()); } };
+await page.waitForSelector('.tile .t-top b', { timeout: 30000 });
+await sweep('EMPTY');
+await page.setViewportSize({ width: 1440, height: 900 });
+print(await t.long('BTC', 1000));
+await t.go('/home'); await page.waitForSelector('.tile .t-top b', { timeout: 30000 });
+await sweep('TRADES');
