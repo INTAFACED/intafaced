@@ -1,22 +1,6 @@
-const {exchange,PORTS,until}=await import(process.cwd()+'/tooling/life/world.mjs');
-const venueId=(await (await fetch('http://127.0.0.1:'+PORTS['test-venue']+'/venue')).json()).venue.id;
-const read=globalThis.readPosition=async()=>{
-  const r=await t.me.module('trade','read')('strategyRuns.list',{}),a=await t.me.module('identity','read')('assistant.list');
-  const run=r.runs.find(v=>!t.acc||v.account===t.acc);if(!run?.account)return null;
-  t.acc=run.account;
-  const job=a.jobs.find(j=>j.id===run.runId || j.id===run.id);
-  const get=path=>exchange(user,path,{account:{owner:user,venueId,subAccount:t.acc},fresh:true});
-  const [positions,orders]=await Promise.all([get('/positions'),get('/open-orders')]);
-  return {identity:job?.state,proposals:job?.proposals.length,state:run.state,open:run.open?.length,receipt:job?.stopped?.exposure?.state,reason:job?.stopped?.reason,at:job?.stopped?.at,seen:job?.stopped?.exposure?.at,money:run?.worth,positions:positions.length,orders:orders.length,atRead:new Date().toISOString()};
-};
-const stop=page.getByRole('button',{name:'Stop it and close',exact:true}).first(),disconnect=page.getByRole('button',{name:'Disconnect',exact:true});
-if(t.requestedStop)return 'already asked';
-await stop.waitFor({state:'visible',timeout:70000}).catch(()=>{});
-let result=await read();print('before disconnect',result);if(!result?.positions||!await stop.isVisible())return;
-if(result.identity==='open'&&await disconnect.isVisible()){
-await disconnect.click();await page.getByRole('button',{name:'Disconnect only',exact:true}).click({timeout:8000});await page.waitForTimeout(3500);
-result=await read();print('after disconnect',result,'can stop',await stop.isVisible(),'assistant still connected',JSON.parse(await globalThis.call('watch')).ok===true);
-}
-if(result.identity!=='ended'||!await stop.isVisible()||!result.positions)return;
-await t.snap('04-disconnected');t.requestedStop=true;await stop.click();await page.waitForTimeout(4000);
-print('after Stop it and close',await read());await t.snap('05-stopped');
+const check=async(tag)=>{
+ const r=await globalThis.readPosition(); const words=await page.locator('.ai').first().innerText();
+ print(tag,r,'unread',words.includes('Whether it trades'), 'summary', words.match(/.{0,12}(?:stopped|Nothing was open|trade is closed|no open|finished|is over|you stopped).{0,80}/gi)?.slice(0,4));
+ if(!await page.locator('.ai-words').count())await t.snap(tag);};
+await check('06-settled');await page.reload();await page.locator('.ai').first().waitFor({timeout:16000});await page.waitForTimeout(7500);
+await check('07-reloaded');
