@@ -48,6 +48,12 @@
       "reason": "only tests load it, and it isn't named *.test.ts because three of them share it: the test dollars have to be the very code that the local stack puts on its chain, and a copy could differ from it"
     },
     {
+      "rule": "B-reads",
+      "file": "services/svc-savings/test/support/chain.ts",
+      "detail": "reads svc-protocol from disk",
+      "reason": "only tests load it, and it isn't named *.test.ts because its tests share it: the test dollars have to be the very code that the local stack puts on its chain, and a copy could differ from it"
+    },
+    {
       "rule": "R-host",
       "file": "packages/config/src/beta-posture.ts",
       "reason": "names it to refuse it: a beta that points at a mainnet host does not start"

@@ -7,6 +7,7 @@ import {
   safeMoneyRequestId,
   type SafeMoneyPreferenceValue,
 } from '@intafaced/contracts/safe-money-preferences';
+import { SETUP_NAMESPACES, SETUP_RECORD_MAX, setupRequestId, type SetupValue } from '@intafaced/contracts/setup-preferences';
 import { createPreferencesRouter } from './preferences-router.js';
 
 const NOW = Date.UTC(2026, 11, 26, 10, 0, 0);
@@ -177,5 +178,36 @@ describe('svc-identity money.safe router isolation & authorization (always runs)
         clientRequestId: safeMoneyRequestId(ALICE, 0, stale),
       }),
     ).rejects.toMatchObject({ code: 'CONFLICT' });
+  });
+});
+
+describe('svc-identity: what a person arranged for themselves', () => {
+  // Catches: somebody else's desks, keys or drawings, and one machine's change silently written over another's.
+  it('keeps a setup for one person alone, and refuses a write on an older version', async () => {
+    const router = createPreferencesRouter(createMemoryPreferencesSql());
+    const alice = router.createCaller(personContext(ALICE)).preferences;
+    const bob = router.createCaller(personContext(BOB)).preferences;
+    const value: SetupValue = {
+      'desk:boxes/all/own-1': { at: 5, is: { id: 'own-1', name: 'Mornings' } },
+      'desk:keys/Buy': { at: 6, gone: true },
+    };
+    for (const namespace of SETUP_NAMESPACES) {
+      const write = { namespace, value, ifVersion: 0, clientRequestId: setupRequestId({ userId: ALICE, namespace, ifVersion: 0, value }) };
+      expect(await alice.set(write)).toEqual({ namespace, version: 1, value, outcome: 'stored' });
+      expect(await alice.set(write)).toMatchObject({ version: 1 });
+      expect(await alice.get({ namespace })).toEqual({ namespace, version: 1, value });
+      expect(await bob.get({ namespace })).toEqual({ namespace, version: 0, value: null });
+      const late = { namespace, value: {}, ifVersion: 0, clientRequestId: `another machine ${namespace}` };
+      await expect(alice.set(late)).rejects.toThrow('preferences.version_conflict');
+    }
+  });
+
+  it('refuses what is no setup, and one that is too large', async () => {
+    const { preferences } = createPreferencesRouter(createMemoryPreferencesSql()).createCaller(personContext(ALICE));
+    const asked = { namespace: 'trade.desk.layouts', ifVersion: 0, clientRequestId: 'one' };
+    await expect(preferences.set({ ...asked, value: [1] })).rejects.toThrow('identity.preferences_value_invalid');
+    await expect(preferences.set({ ...asked, value: { a: { at: 1, is: 'x'.repeat(SETUP_RECORD_MAX) } } })).rejects.toThrow(
+      'identity.preferences_value_invalid',
+    );
   });
 });
