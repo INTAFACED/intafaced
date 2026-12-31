@@ -1,3 +1,5 @@
-await page.goto(new URL('/lab', page.url()).href); await page.waitForTimeout(5000);
-await t.snap('lab-laptop');
-return { url: page.url(), text: (await page.evaluate(() => document.body.innerText)).slice(0,1500), inputs: await page.evaluate(() => [...document.querySelectorAll('input,textarea')].filter(e=>e.offsetParent).map(e => e.placeholder || e.getAttribute('aria-label'))) };
+await page.locator('textarea').first().fill('buy LINK at 8 in the morning New York time and sell four hours later');
+await page.getByRole('button', { name: 'Read it back to me' }).click();
+await page.waitForTimeout(7000);
+await t.snap('lab-ny');
+return (await page.evaluate(() => document.body.innerText)).slice(0,2000);
