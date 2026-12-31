@@ -14,9 +14,11 @@ interface Made {
   readonly bars?: Tape['bars'];
   readonly feeBps?: string;
   readonly gapBps?: string;
+  /** What they have at the end. More than 10,000: some came, and nothing tells when. */
+  readonly endsWith?: string;
 }
 /** Somebody with 10,000 dollars on one market whose price stands still between their trades. */
-function trader({ rows, bars, feeBps = '0', gapBps = '0' }: Made): Tape {
+function trader({ rows, bars, feeBps = '0', gapBps = '0', endsWith = '10000' }: Made): Tape {
   let held = ZERO;
   const fills = rows.map(([atMs, side, size, price], n): Fill => {
     const before = held;
@@ -30,7 +32,7 @@ function trader({ rows, bars, feeBps = '0', gapBps = '0' }: Made): Tape {
   });
   const worth = [
     { atMs: START - HOUR, worth: $('10000'), made: ZERO },
-    { atMs: END, worth: $('10000'), made: ZERO },
+    { atMs: END, worth: $(endsWith), made: ZERO },
   ];
   return {
     fills,
@@ -93,6 +95,25 @@ it('says how much worse each order may come in, as it is worked out by hand', as
 it('tells no such figure for a loss, and none beyond a twentieth', async () => {
   for (const price of ['99', '100']) expect((await ask(trader({ rows: once(price) }))).atTheirs.bearsBps).toBeNull();
   expect((await ask(trader({ rows: once('200') }))).atTheirs.bearsBps).toBe(BEARS_MOST);
+});
+
+// Catches: "at least" that only looked at the largest and the smallest size there can have been. One in between can leave less than both of them.
+it('counts the sizes in between as well where nobody knows how much money they had', async () => {
+  // Their $120 gained a tenth, and only the largest part of it is worth the smallest order. Of the $170 that lost 3% the middle one is worth it too.
+  const rows: Row[] = [
+    [START + 2 * HOUR + 1, 'buy', '1.2', '100'],
+    [START + 5 * HOUR + 1, 'sell', '1.2', '110'],
+    [START + 9 * HOUR + 1, 'buy', '1.7', '100'],
+    [START + 12 * HOUR + 1, 'sell', '1.7', '97'],
+  ];
+  const { atTheirs, between, guessed } = await ask(trader({ rows, endsWith: '20000' }));
+  expect(guessed?.positions).toBe(2);
+  // Two thirds of a tenth of $170 at a loss of 3%: 34 cents. The largest part gains 69 cents, and the smallest is never sent.
+  for (const { least, most } of [atTheirs, between!]) {
+    expect(abs(least - $('999.66'))).toBeLessThan($('0.001'));
+    expect(abs(most - $('1000.69'))).toBeLessThan($('0.001'));
+  }
+  expect(atTheirs.bearsBps).toBeNull();
 });
 
 // Catches: a figure that comes from the shape of the search and not from the trader: checked by following them again with worse prices.

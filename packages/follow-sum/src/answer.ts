@@ -395,7 +395,7 @@ export async function answer(
     least > money && UNSURE.every((what) => establishedBy(ways, sinceMs)[what]);
 
   const margins = inTime.some(({ coin }) => isOwn(coin)) ? [false, true] : [false];
-  const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'most'] : ['least']);
+  const sizesOf = (likely: Run): readonly MoneyAs[] => (likely.guessed > 0 ? ['least', 'middle', 'most'] : ['least']);
   /** Where the stops left room for hardly the smallest order, it can have been sent or not. */
   const aSmallOne = ({ cutByStops }: Run): Amount => (cutByStops > 0 && terms.stop ? mul(terms.smallestOrder, terms.stop, 'ceil') : ZERO);
   const leastLeft = (way: Run): Amount =>
@@ -447,7 +447,6 @@ export async function answer(
     reached.push(...(await worstOf(likely, { delayMs })));
     if (isAsked) {
       reached.push(...(await bestOf(follower, AS_ASKED)));
-      if (otherSize) reached.push(await go(ALL, AS_ASKED, { theirs: 'middle' }));
       ways = [...reached];
     }
     if (!delaysMs.includes(delayMs)) continue;
