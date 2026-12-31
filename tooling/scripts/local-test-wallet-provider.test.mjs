@@ -152,6 +152,8 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_maxPriorityFeePerGas') return '0x1';
+    if (method === 'eth_getTransactionCount') return '0x0';
+    if (method === 'eth_getTransactionByHash') return { hash: params[0] };
     if (method === 'eth_sendRawTransaction') return (sentRaw.push(params[0]), `0x${'ab'.repeat(32)}`);
     throw new Error(`unexpected ${method}`);
   };
@@ -214,6 +216,74 @@ test('the same number on another network is another transaction, and only a repe
     ],
   );
   assert.deepEqual(sentTo, ['0xaa36a7', '0x14a34']);
+});
+
+/** A network with a waiting line, that can lose what it took. */
+function waitingLine() {
+  const pool = new Map();
+  let mined = 0;
+  const rpc = async (method, params) => {
+    if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_getTransactionCount') return `0x${mined.toString(16)}`;
+    if (method === 'eth_getTransactionByHash') return pool.has(params[0]) ? { hash: params[0] } : null;
+    if (method !== 'eth_sendRawTransaction') return '0xc350';
+    await new Promise((resolve) => setImmediate(resolve));
+    const hash = `0x${createHash('sha256').update(params[0]).digest('hex')}`;
+    pool.set(hash, params[0]);
+    return hash;
+  };
+  return { pool, rpc, forget: (hash) => pool.delete(hash), mine: () => (mined += 1) };
+}
+const paying = (provider, walletId) => (nonce, to) => {
+  const { ticket } = provider.ticketFor({ walletId, ownerRef: 'p' }).body;
+  const transaction = { chainId: 84532, to: `0x${to.repeat(20)}`, data: '0x', value: '0x1', nonce };
+  return provider.act('sendtx', { walletId, ticket, payload: { transaction } });
+};
+const walletAt = (how) => {
+  const provider = createTestWalletProvider({ origins: [ORIGIN], accounts, noPasskey: true, ...how });
+  const { walletId } = provider.createWallet({ ownerRef: 'p', idempotencyKey: 'wallet:embedded:p' }).body;
+  return { provider, pay: paying(provider, walletId) };
+};
+
+// Catches: "sent" with the hash of somebody else's payment, and one that goes in twice because it waits under a later number too.
+test('a number is one payment, and the same payment never waits under two numbers', async () => {
+  const line = waitingLine();
+  const { provider, pay } = walletAt({ rpc: line.rpc });
+  // Two devices read the same number at the same moment.
+  const both = await Promise.all([pay(0, 'aa'), pay(0, 'bb')]);
+  assert.deepEqual(
+    both.map((one) => [one.status, one.body.error]),
+    [
+      [200, undefined],
+      [422, 'number_used'],
+    ],
+  );
+  const later = await pay(1, 'bb');
+  assert.equal(later.status, 200);
+  // The network lost the first one, and still has the second.
+  line.forget(both[0].body.hash);
+  assert.equal((await pay(0, 'bb')).body.error, 'already_waiting');
+  // Started again, it still knows.
+  const again = walletAt({ rpc: line.rpc, saved: JSON.parse(JSON.stringify(provider.snapshot())) });
+  assert.equal((await again.pay(0, 'bb')).body.error, 'already_waiting');
+  // Something else may take the free number, and what waits goes on.
+  const other = await again.pay(0, 'cc');
+  assert.deepEqual([other.status, other.body.again, line.pool.size], [200, false, 2]);
+  line.mine();
+  line.mine();
+  assert.equal((await again.pay(2, 'bb')).status, 200, 'paid once more because somebody asked for it');
+});
+
+// Catches: a wallet that says "sent" for good after the network lost its payments, and never sends anything again.
+test('what the network lost can be paid again under the same number', async () => {
+  const line = waitingLine();
+  const { pay } = walletAt({ rpc: line.rpc });
+  const [first, second] = [await pay(0, 'aa'), await pay(1, 'bb')];
+  line.forget(first.body.hash);
+  line.forget(second.body.hash);
+  const anew = await pay(0, 'bb');
+  assert.deepEqual([anew.status, anew.body.again, line.pool.size], [200, false, 1]);
+  assert.equal((await pay(0, 'bb')).body.again, true);
 });
 
 const transfer = (net) => ({ message: { hyperliquidChain: net } });
