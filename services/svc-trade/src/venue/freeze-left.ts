@@ -10,8 +10,11 @@ import {
 } from '@intafaced/contracts/trade-venue-freeze-procedures';
 import { add, compare, formatAmount, min, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import {
+  closedBy,
+  standsAsExit,
   VENUE_ORDER_FINAL,
   venueClientOrderId,
+  type StandingExit,
   type UserVenue,
   type UserVenueAccount,
   type UserVenueFill,
@@ -62,7 +65,8 @@ export class SqlFreezeLeftStore implements FreezeLeftStore {
   constructor(private readonly sql: Sql) {}
 
   async stops(userId: string, since: Date): Promise<readonly OwnStop[]> {
-    const rows = await this.sql`
+    const { sql } = this;
+    const rows = await sql`
       SELECT id, venue_id, owner, symbol, 'sell' AS closes, COALESCE(exit_quantity, quantity) AS size, trigger_price AS price,
         CASE WHEN status IN ('cancelled', 'cancelling') THEN updated_at END AS ended_at
       FROM trade.user_venue_spot_conditionals
@@ -93,7 +97,8 @@ export class SqlFreezeLeftStore implements FreezeLeftStore {
   }
 
   async entriesThatWait(userId: string) {
-    const rows = await this.sql`
+    const { sql } = this;
+    const rows = await sql`
       SELECT venue_id, entry_key FROM trade.user_venue_entry_exits WHERE user_id = ${userId} AND kind = 'stop_loss' AND status = 'waiting'`;
     return entryRow
       .array()
@@ -176,11 +181,11 @@ export class FreezeLeft {
     known: { readonly stops: readonly OwnStop[]; readonly entries: ReadonlySet<string>; readonly markets: readonly UserVenueMarket[] },
   ): Promise<Left> {
     const markets = new Map(known.markets.map((one) => [one.symbol, one]));
-    const open = (await venue.openOrders(account)).value.filter(
-      (one) => !VENUE_ORDER_FINAL[one.status] && compare(one.remaining, ZERO) > 0,
-    );
-    const opens = (one: UserVenueOrder) => !one.reduceOnly && !(markets.get(one.symbol)?.kind === 'spot' && one.side === 'sell');
-    const orders = open.filter(opens).map((one): OpeningOrder => ({
+    // An exit for the whole of a trade stands at the exchange with nothing in `remaining`, so it is only left out where something opens.
+    const standing = (await venue.openOrders(account)).value.filter((one) => !VENUE_ORDER_FINAL[one.status]);
+    const opens = (one: UserVenueOrder) =>
+      compare(one.remaining, ZERO) > 0 && !one.reduceOnly && !(markets.get(one.symbol)?.kind === 'spot' && one.side === 'sell');
+    const orders = standing.filter(opens).map((one): OpeningOrder => ({
       account,
       venueOrderId: one.venueOrderId,
       venueClientOrderId: one.venueClientOrderId,
@@ -217,17 +222,21 @@ export class FreezeLeft {
       const base = isCoin(symbol) ? (market?.baseAsset ?? null) : null;
       const position = positions.value.find((one) => one.symbol === symbol && one.side === (closes === 'sell' ? 'long' : 'short'));
       const held = base === null ? position?.size : balances?.value.find((one) => one.asset === base)?.total;
-      const others = [
-        ...of(open, (one) => one.side)
-          .filter((one) => one.trigger?.role === 'stop_loss' && !opensInstead(one, base !== null) && one.waitsForEntry !== true)
-          .map((one) => one.remaining),
+      const side = closes === 'sell' ? 'long' : 'short';
+      const others: StandingExit[] = [
+        ...standing.flatMap((one) =>
+          one.trigger && (base === null ? standsAsExit({ symbol, side }, one, 'stop_loss') : sellsCoin(one, symbol))
+            ? [{ trigger: one.trigger.price, size: one.remaining, limit: false }]
+            : [],
+        ),
         ...of(
           known.stops.filter((one) => one.endedAt === null),
           (one) => one.closes,
-        ).map((one) => one.size),
+        ).map((one) => ({ trigger: one.price, size: one.size, limit: false, ours: true })),
       ];
       const inMarket = fills.value.filter((one) => one.symbol === symbol);
-      let bare = sub(heldAllAlong(held ?? ZERO, inMarket, { since: endedAt, closes, base }), others.reduce(add, ZERO));
+      const stayed = heldAllAlong(held ?? ZERO, inMarket, { since: endedAt, closes, base });
+      let { bare } = closedBy({ side, size: stayed }, 'stop', others);
       for (const one of gone) {
         const size = min(one.size, bare);
         if (compare(size, market?.lotSize ?? ZERO) < 0 || compare(size, ZERO) <= 0) continue;
@@ -248,8 +257,13 @@ export class FreezeLeft {
   }
 }
 
-/** A stop that isn't tied to closing is an entry, except where only a coin that is there can be sold. */
-const opensInstead = ({ reduceOnly }: UserVenueOrder, isCoin: boolean): boolean => !reduceOnly && !isCoin;
+/** A stop for a coin stands without the word that it only closes: it can only sell what is there. */
+const sellsCoin = (one: UserVenueOrder, symbol: string): boolean =>
+  one.symbol === symbol &&
+  one.side === 'sell' &&
+  one.waitsForEntry !== true &&
+  one.trigger?.state === 'waiting' &&
+  one.trigger.role === 'stop_loss';
 
 export function venueFreezeRouter(left: FreezeLeft | null | undefined) {
   return router({

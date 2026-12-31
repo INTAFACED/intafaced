@@ -8,9 +8,11 @@ import {
   type UserVenueAccount,
   type UserVenueBalance,
   type UserVenueFill,
+  type UserVenueMarket,
   type UserVenueOrder,
   type UserVenuePosition,
 } from '@intafaced/venue-contracts';
+import { partial } from '@intafaced/service-kit/testing';
 import { venueFreezeLeftSchema } from '@intafaced/contracts/trade-venue-freeze-procedures';
 import { createTradeDatabase } from '../trade-database.testkit.js';
 import { FreezeLeft, SqlFreezeLeftStore } from './freeze-left.js';
@@ -46,33 +48,37 @@ describe('what a freeze leaves standing, on Postgres', () => {
       if (one === 'silent') throw new Error('TEST: the exchange does not answer');
       return one;
     };
-    const says = <T>(value: T) => ({ value, asOf: later(1) });
-    const venue = {
-      venue: { id: VENUE },
+    const says = <T>(value: T) => ({ venueId: VENUE, value, asOf: later(1) });
+    const venue = partial<UserVenue>({
+      venue: partial<UserVenue['venue']>({ id: VENUE }),
       markets: async () =>
         says([
-          { symbol: 'SOL-USDC', kind: 'spot', baseAsset: 'SOL', lotSize: a('0.01') },
-          { symbol: 'BTC-PERP', kind: 'perpetual', baseAsset: 'BTC', lotSize: a('0.001') },
+          partial<UserVenueMarket>({ symbol: 'SOL-USDC', kind: 'spot', baseAsset: 'SOL', lotSize: a('0.01') }),
+          partial<UserVenueMarket>({ symbol: 'BTC-PERP', kind: 'perpetual', baseAsset: 'BTC', lotSize: a('0.001') }),
         ]),
       openOrders: async (of: UserVenueAccount) =>
         says(
-          (ofAccount(of).orders ?? []).map((one) => ({
-            venueOrderId: '1',
-            venueClientOrderId: '0x01',
-            symbol: 'BTC-PERP',
-            side: 'buy',
-            price: a('50000'),
-            remaining: a('0.01'),
-            status: 'open',
-            reduceOnly: false,
-            ...one,
-          })),
+          (ofAccount(of).orders ?? []).map((one) =>
+            partial<UserVenueOrder>({
+              venueOrderId: '1',
+              venueClientOrderId: '0x01',
+              symbol: 'BTC-PERP',
+              side: 'buy',
+              price: a('50000'),
+              remaining: a('0.01'),
+              status: 'open',
+              reduceOnly: false,
+              ...one,
+            }),
+          ),
         ),
       positions: async (of: UserVenueAccount) =>
         says(
-          (ofAccount(of).positions ?? []).map(
-            (one) => ({ ...one, size: a(one.size), entryPrice: a(one.entry) }) as unknown as UserVenuePosition,
-          ),
+          (ofAccount(of).positions ?? []).map((one) => ({
+            ...partial<UserVenuePosition>({ symbol: one.symbol, side: one.side }),
+            size: a(one.size),
+            entryPrice: a(one.entry),
+          })),
         ),
       balances: async (of: UserVenueAccount) =>
         says(Object.entries(ofAccount(of).coins ?? {}).map(([asset, total]) => ({ asset, total: a(total) }) as UserVenueBalance)),
@@ -91,7 +97,7 @@ describe('what a freeze leaves standing, on Postgres', () => {
               }) as UserVenueFill,
           ),
         ),
-    } as unknown as UserVenue;
+    });
     const common = { userId, venueId: VENUE, owner, agentAddress: `0x${'a1'.repeat(20)}`, region: 'DE', failure: null, cancelReason: null };
     const ends = async (move: (reason: string) => Promise<boolean>, reason: string | null) => {
       if (reason !== null) expect(await move(reason)).toBe(true);
@@ -233,9 +239,30 @@ describe('what a freeze leaves standing, on Postgres', () => {
     expect(await sizes(again)).toEqual([['2', '90']]);
     // A new one of ours over 2, and one of another 0.5 at the exchange.
     const beside = {
-      orders: [{ symbol: 'SOL-USDC', side: 'sell', remaining: a('0.5'), trigger: { role: 'stop_loss', price: a('80') } } as never],
+      orders: [
+        {
+          symbol: 'SOL-USDC',
+          side: 'sell',
+          remaining: a('0.5'),
+          trigger: { role: 'stop_loss', state: 'waiting', price: a('80') },
+        } as never,
+      ],
     };
     expect(await sizes({ coins: { SOL: '3' }, ...beside }, { triggerPrice: a('85') })).toEqual([['0.5', '90']]);
+  });
+
+  // Catches: a trade told as bare although a stop for all of it stands at the exchange, which writes such a one with nothing in `remaining`.
+  it('knows a stop for the whole of a trade, and one that no longer waits', async () => {
+    const sizes = async (role: string, state: string) => {
+      const stop = { side: 'sell', reduceOnly: true, remaining: ZERO, trigger: { price: a('56000'), role, state } as never } as const;
+      const w = world({ main: { positions: [{ symbol: 'BTC-PERP', side: 'long', size: '0.015', entry: '58000' }], orders: [stop] } });
+      await w.tradeStop();
+      const { stops, orders } = await w.left();
+      return [stops.map(({ size }) => size), orders];
+    };
+    expect(await sizes('stop_loss', 'waiting')).toEqual([[], []]);
+    expect(await sizes('stop_loss', 'failed')).toEqual([['0.015'], []]);
+    expect(await sizes('take_profit', 'waiting')).toEqual([['0.015'], []]);
   });
 
   // Catches: an order that can still open something and isn't named, one that only closes and is, and a silence taken for "nothing".
