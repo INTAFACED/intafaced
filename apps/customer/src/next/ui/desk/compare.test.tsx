@@ -23,6 +23,11 @@ vi.mock('./boxes/Boxes', () => ({
     return (
       <>
         <output>{market}</output>
+        <div data-box="chart2">
+          <section className="chart" data-market="ETH-PERP">
+            <canvas tabIndex={0} />
+          </section>
+        </div>
         <button type="button" data-review onClick={() => review({ ...buy, market })} />
         <input aria-label="Amount" />
         <button type="button" data-sol onClick={() => go('desk', 'SOL-PERP')} />
@@ -199,6 +204,33 @@ const field = () => document.querySelector<HTMLInputElement>('dialog[open] input
     await search(words);
     await stands(() => expect(title()).toBe(BETTER));
   };
+
+// Catches: after Escape the next key acts on the desk market instead of the chart that opened Search.
+test('Search returns the keyboard to the same chart only while it still shows the same listing', async () => {
+  const canvas = document.querySelector('canvas')!;
+  await act(async () => canvas.focus());
+  await search('');
+  expect(document.activeElement).toBe(field());
+  await press('Escape');
+  expect(field()).toBeNull();
+  expect(document.activeElement).toBe(canvas);
+
+  await search('');
+  canvas.closest<HTMLElement>('.chart')!.dataset.market = 'SOL-PERP';
+  await press('Escape');
+  expect(field()).toBeNull();
+  expect(document.activeElement).not.toBe(canvas);
+});
+
+// Catches: restoring an independent chart over an explicit destination from Search.
+test('opening a comparison result leaves the keyboard off the old chart', async () => {
+  const canvas = document.querySelector('canvas')!;
+  await act(async () => canvas.focus());
+  await compares();
+  await act(async () => button('Open BTC').click());
+  await stands(() => expect(field()).toBeNull());
+  expect(document.activeElement).not.toBe(canvas);
+});
 
 // Catches: "No matches" on the desk for what Home and Markets answer.
 test.each(['compare btc eth', 'btc vs eth', 'Which did better, btc or eth?'])('answers “%s” as Home does', async (words) => {

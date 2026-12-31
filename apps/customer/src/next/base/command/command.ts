@@ -603,7 +603,7 @@ export class Command {
     }
     const all = kept.flatMap((g) => g.rows),
       mine = menu && all.find((r) => r.id === menu.row.id);
-    this.show({ groups: kept, rows: all, at, menu: menu && mine ? this.menuOf(mine, menu.text, menu.at) : null });
+    this.show({ groups: kept, rows: all, at, menu: menu && mine ? this.menuOf(mine, menu.text, menu) : null });
   }
   choose(at: number): void {
     if (at >= 0 && at < this.s.rows.length && at !== this.s.at) this.show({ at, hint: null, menu: null });
@@ -834,25 +834,29 @@ export class Command {
     if (!row || this.s.step !== 'list') return;
     const at = this.s.rows.findIndex((r) => r.id === row.id);
     if (at >= 0 && at !== this.s.at) this.show({ at });
-    this.put({ menu: this.menuOf(this.s.rows[at] ?? row, '', 0), hint: null });
+    this.put({ menu: this.menuOf(this.s.rows[at] ?? row, ''), hint: null });
   }
-  private menuOf(row: Row, text: string, at: number): MenuNow {
+  private menuOf(row: Row, text: string, prior?: MenuNow): MenuNow {
     const q = text.trim().toLowerCase(),
       all = actsOf(this.seen, row);
     const acts = q
       ? all.filter((a) =>
           q.split(/\s+/).every((w) =>
-            a.title
+            (a.title + ' ' + (a.also ?? ''))
               .toLowerCase()
               .split(/[^\p{L}\p{N}]+/u)
               .some((x) => x.startsWith(w)),
           ),
         )
       : all;
-    return { row, text, acts, at: Math.max(0, Math.min(at, acts.length - 1)) };
+    // Feed updates can insert a Close action ahead of an alert. If the choice went away,
+    // leave Enter unassigned until the trader moves or edits the filter.
+    const selected = prior?.acts[prior.at];
+    const at = prior ? acts.findIndex((a) => a.id === selected?.id && a.title === selected.title) : 0;
+    return { row, text, acts, at };
   }
   menuType(text: string): void {
-    if (this.s.menu) this.put({ menu: this.menuOf(this.s.menu.row, text, 0) });
+    if (this.s.menu) this.put({ menu: this.menuOf(this.s.menu.row, text) });
   }
   menuChoose(at: number): void {
     const m = this.s.menu;

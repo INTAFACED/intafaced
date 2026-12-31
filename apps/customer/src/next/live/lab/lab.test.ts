@@ -499,6 +499,44 @@ it('says from the first moment after a reload that a kept yes is on its way', as
   expect(said.at(-1)).toMatchObject({ goes: false, unfinished: { coin: 'BTC' } });
 });
 
+// Catches: a test that waits for its past prices, gone without a word because the sign-in was renewed in one of those minutes (seen on the beta, 30 Dec 2026).
+it('goes on when the sign-in runs out while it waits, and loses no yes by it', async () => {
+  vi.useFakeTimers();
+  const ranOut: ApiResult<never> = { ok: false, reason: 'unauthorized', message: 'expired', status: 401 };
+  let all: readonly LabGoing[] = [];
+  const going = {
+    read: () => ({ is: 'known', value: all, at: 1 }) as const,
+    watch: () => () => undefined,
+    set: (next: typeof all) => void (all = next),
+  };
+  // Of the questions for the idea the first and the third meet a sign-in that just ran out, and so does the first one for its test.
+  const { lab, sent } = labOf(({ method, path }, nth) => {
+    if (method !== 'POST') return undefined;
+    if (path === '/v1/ideas') return nth === 1 || nth === 3 ? ranOut : nth < 5 ? refused('lab.collecting') : undefined;
+    return path.endsWith('/tests') && nth === 1 ? ranOut : undefined;
+  }, going);
+  const read = await lab.read(SAID);
+  if (!read.ok) throw new Error(read.words);
+  const asked = lab.confirm(read.value.id);
+  await vi.advanceTimersByTimeAsync(6_500);
+  expect(all).toHaveLength(1);
+  expect(lab.goes.read()).toMatchObject({ value: true });
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect((await asked).ok).toBe(true);
+  expect(sent('/v1/ideas')).toHaveLength(5);
+  expect(all).toEqual([]);
+
+  // It stays run out: they are asked to sign in, and the yes is still there for the page after that.
+  const shut = labOf(({ method, path }) => (method === 'POST' && path === '/v1/ideas' ? ranOut : undefined), going),
+    again = await shut.lab.read(SAID);
+  if (!again.ok) throw new Error(again.words);
+  const no = shut.lab.confirm(again.value.id);
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(await no).toMatchObject({ ok: false, door: true });
+  expect(shut.sent('/v1/ideas')).toHaveLength(2);
+  expect(all).toHaveLength(1);
+});
+
 // Catches: the wait for a coin's past ends with "isn't answering" because the lab was away for one of its questions (#20448).
 it('waits on when one question in between is turned away at the door', async () => {
   vi.useFakeTimers();

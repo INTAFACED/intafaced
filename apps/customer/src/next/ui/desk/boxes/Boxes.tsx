@@ -2,6 +2,7 @@ import { recordedOffered } from '../../../base/recorded';
 import { guestTitle } from '../parts/guest-title';
 import { PreviewCanvas, usePreviewMarket } from '../ChartPreview';
 // Any box can be anything, and it stays where I put it.
+import { Window } from '../look';
 import { useFinish } from '../look/finish';
 import {
   Activity,
@@ -39,6 +40,7 @@ import { boxOf, type Now, Store } from './store';
 import { BoxMenu, Mark } from './BoxMenu';
 import { Pop } from './Pop';
 import { useKeys } from './keys';
+import { WindowKeys } from './WindowKeys';
 import { useWaits } from '../waits';
 import './boxes.css';
 import './narrow.css';
@@ -73,6 +75,7 @@ export type Bench = {
   hand: Hand;
   windows: Map<Id, Window>;
   homes: Map<Id, () => void>;
+  separate: boolean;
   second: (on: string) => Bench;
   room: (id: string) => void;
 };
@@ -119,13 +122,14 @@ export function Bench({ children, bolder }: { children: ReactNode; bolder?: bool
       ];
     };
     const kept = p.kept?.<unknown>('desk:boxes', null) ?? null;
-    const make = (store: Store): Bench => ({
+    const make = (store: Store, separate = false): Bench => ({
+      separate,
       store,
       hand: new Hand(store),
       windows: new Map(),
       homes: new Map(),
       room: () => {},
-      second: (on) => make(new Store(kinds, kept, undefined, top, { on, opener: store })),
+      second: (on) => make(new Store(kinds, kept, undefined, top, { on, opener: store }), true),
     });
     const room = typeof window !== 'undefined' ? roomOf(window, opens.current ?? undefined) : null;
     // The bars above and below, as `desk.css` puts them on whole dots. One point off, and the whole desk is drawn and laid out twice as it opens.
@@ -463,17 +467,30 @@ const Content = memo(function Content({
     return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
+  // Group 1 is shared even when the other window looks like a self-contained desk.
+  const outside = bench.separate || at !== id,
+    ask = outside && sends(box.kind) && box.link === 1,
+    [pending, request] = useState<{ from: string; to: string; at: Id } | null>(null);
+  // A switch is only valid while the same sender and order are still in front.
+  if (pending && (!ask || !shown || pending.at !== at || pending.from !== main)) request(null);
   const frame = useMemo(
     () => ({
       tabs: tabs ? <TabRow g={g} /> : null,
-      mark: marked || (at !== id && (part?.market || sends(box.kind))) ? <Mark id={at} /> : null,
+      mark: marked || (outside && (part?.market || sends(box.kind))) ? <Mark id={at} outside={outside} /> : null,
       menu: <BoxMenu id={at} />,
     }),
-    [tabs, g, marked, part, box.kind, at, id],
+    [tabs, g, marked, part, box.kind, at, outside],
   );
-  const here = useMemo(
+  const here = useMemo<typeof shell>(
     () => ({
       ...shell,
+      // Rows and the market picker in the list head must ask the same question.
+      go: ask
+        ? (page, to, detail) => {
+            if (page === 'desk' && to && to !== main) request({ from: main, to, at });
+            else shell.go(page, to, detail);
+          }
+        : shell.go,
       // In a box that has a market of its own, "find a market" means this box.
       popup: (what: Parameters<typeof shell.popup>[0], text?: string) => {
         if (what === 'search' && !text && box.link !== 1)
@@ -485,7 +502,7 @@ const Content = memo(function Content({
       workspace: full ? ('Chart focus' as const) : ('Trading' as const),
       layout: () => store.fill(id),
     }),
-    [shell, box.link, id, full, store, hand],
+    [shell, box.link, id, full, store, hand, ask, main, at],
   );
   const toTrade = useToTrade();
   if (!part || !seen.current) return null;
@@ -493,7 +510,7 @@ const Content = memo(function Content({
   // One press on a position turns the desk to that trade; the same press again brings back what stood there.
   const go = (m: string) => {
     if (box.kind === 'positions') toTrade(m);
-    else if (box.link === 1) shell.go('desk', m);
+    else if (box.link === 1) here.go('desk', m);
     else {
       store.market(at, m);
       if (sends(box.kind) && box.link && !store.joined(box.link, null, true))
@@ -526,6 +543,29 @@ const Content = memo(function Content({
             )}
           </Guard>
         </Shell.Provider>
+        {pending && (
+          <Window title="Change the order market?" close={() => request(null)}>
+            <p className="statement">
+              {name} is linked to the order. Group 1 will switch from {pending.from} to {pending.to} in every linked window.
+            </p>
+            <p>
+              To explore separately, keep {base(main)} and choose another group in the {name} header.
+            </p>
+            <button type="button" data-start onClick={() => request(null)}>
+              Keep {pending.from} <kbd>Esc</kbd>
+            </button>
+            <button
+              type="button"
+              className="primary"
+              onClick={() => {
+                request(null);
+                shell.go('desk', pending.to);
+              }}
+            >
+              Change order to {pending.to}
+            </button>
+          </Window>
+        )}
       </FrameContext.Provider>
     </Activity>
   );
@@ -642,7 +682,8 @@ function Away({ id, host, sized }: { id: Id; host: HTMLElement; sized: (id: Id, 
       window.removeEventListener('pagehide', home);
     };
   }, [host, id, store, windows, homes, sized]);
-  return null;
+  const win = windows.get(id);
+  return win && !win.closed ? <WindowKeys win={win} /> : null;
 }
 
 /** The extra of round one: the same desk with what is open beside it. */

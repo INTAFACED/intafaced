@@ -234,6 +234,8 @@ export interface Undo {
 }
 export interface Act {
   id: string;
+  /** Other words for this action in the filter. */
+  also?: string;
   title: string;
   /** Works while the box is open, also with the list of actions closed. */
   key?: 'enter' | 'mod+enter' | 'alt+enter' | 'mod+s' | 'mod+c' | 'mod+shift+f' | 'mod+.' | 'mod+z';
@@ -1963,6 +1965,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         'alert',
         'Tell me at a price…',
         say(t.market, (n) => `alert ${n} `),
+        { also: 'alert notify notification' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${typable(t.market, names.by)} -10` });
       const watchingNow = val(plug.watchlist.read());
@@ -2024,6 +2027,7 @@ export function actsOf(s: Seen, r: Row): readonly Act[] {
         'alert',
         'Tell me at a price…',
         say(m, (n) => `alert ${n} `),
+        { also: 'alert notify notification' },
       );
       act('what if', 'What if it moves…', { to: 'line', text: `what if ${m ? typable(m, names.by) : id} -10` });
       act(

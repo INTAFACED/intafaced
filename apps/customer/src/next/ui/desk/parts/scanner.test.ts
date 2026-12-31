@@ -207,9 +207,13 @@ test('a press shows that market, and the order stands still under the hand', asy
   await draw({ sort: 'funding' });
   await draw({ sort: 'volume' }); // the layout takes a step back
   expect(by()).toBe('volume');
-  // a kept choice that nobody knows any more falls back
+  // Missing choices keep their old defaults. Explicit unsupported rules must not run as those defaults.
+  await draw({});
+  expect(by()).toBe('turnover');
   await draw({ sort: 'gone' as never, span: 7 as never });
-  expect(document.querySelector('th[aria-sort]')!.getAttribute('data-col')).toBe('turnover');
+  expect(document.querySelector('th[aria-sort]')).toBeNull();
+  expect(order()).toEqual([]);
+  expect(document.querySelector('[role=status]')!.textContent).toContain('Unsupported scan rule');
   await act(async () => root.unmount());
 });
 

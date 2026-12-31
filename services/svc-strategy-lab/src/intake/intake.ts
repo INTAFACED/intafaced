@@ -377,6 +377,15 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
           why: talk !== null && 'why' in talk ? talk.why : `the lab ${UNKNOWN} here`,
         },
       ]);
+    // "Risk 2% per trade, target 2R" alone: what is missing is when to buy.
+    if (
+      talk !== null &&
+      'why' in talk &&
+      talk.why.startsWith(NO_ENTRY) &&
+      got.problems.length > 0 &&
+      got.problems.every((p) => /^risk/i.test(p.text))
+    )
+      refuseFirst([{ line: null, text: '', why: talk.why }]);
     const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
     if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
     refuseFirst(got.problems);

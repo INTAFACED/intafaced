@@ -29,6 +29,8 @@ export class Market {
   asked: string[] = [];
   /** Other markets of the same candle length. */
   readonly others = new Map<string, readonly CandleRow[]>();
+  /** Markets where a trade has only its own money behind it, and the widest stop that holds there. */
+  readonly widestStops = new Map<string, string>();
   /** Funding rates of a market that began on another day than the first one. */
   readonly ownRates = new Map<string, ReadonlyMap<number, string>>();
 
@@ -70,7 +72,8 @@ export class Market {
   }
 
   private answer(url: URL): object | null {
-    if (url.pathname === '/past/coins') return { coins: [this.coin, ...this.others.keys()] };
+    if (url.pathname === '/past/coins')
+      return { coins: [this.coin, ...this.others.keys()], widestStops: Object.fromEntries(this.widestStops) };
     const coin = url.searchParams.get('coin') ?? '';
     const candles = coin === this.coin ? this.candles : this.others.get(coin);
     if (candles === undefined) return null;

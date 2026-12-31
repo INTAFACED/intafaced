@@ -35,6 +35,8 @@ export const REFUSALS = {
   'lab.hash_wrong': 'CONFLICT',
   'lab.market_unknown': 'BAD_REQUEST',
   'lab.market_differs': 'BAD_REQUEST',
+  /** There the exchange closes a trade by force before a stop so far away is met, so a test with it would promise too much. */
+  'lab.stop_too_wide': 'BAD_REQUEST',
   'lab.period_invalid': 'BAD_REQUEST',
   'lab.period_too_short': 'BAD_REQUEST',
   'lab.period_too_early': 'BAD_REQUEST',
