@@ -1,8 +1,0 @@
-await S.payFriend(W.me, W.handle, 15, 'Dinner'); const t0=Date.now(); let last='',n=0,wrong=0,shot=false;
-while(Date.now()-t0<42000){const b=(await page.locator('body').innerText()).replace(/\s+/g,' '); n++;
- const all=/Everything you have (\$[\d,.]+)/.exec(b)?.[1], m=/It began with.*?You have now (\$[\d,.]+)/.exec(b);
- if(all!==m?.[1]) wrong++;
- const s=`${all} | ${m?.[0]}`; if(s!==last){last=s; print(((Date.now()-t0)/1000).toFixed(1)+' s', s);}
- if(!shot&&/Not listed yet/.test(b)){shot=true; await page.getByText('Not listed yet').first().scrollIntoViewIfNeeded(); await t.snap('month-not-listed');}
- await kit.wait(400);}
-print('looks',n,'different',wrong,'shot',shot);
