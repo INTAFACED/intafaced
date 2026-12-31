@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).slice(0,3000) + ' | ' + page.url();
+await page.goto(new URL('/your-ai', page.url()).href);
+await page.waitForTimeout(6000);
+await t.snap('ai-room');
+return (await page.locator('main').allInnerTexts().catch(()=>[])).join('\n').slice(0,2500) + ' | ' + page.url();
