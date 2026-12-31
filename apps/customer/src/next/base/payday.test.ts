@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { PastPay } from '../plug/payday.ts';
-import { earned, replayPay, type Budget } from './payday.ts';
+import { earned, enoughForMonth, replayPay, type Budget } from './payday.ts';
 
 const at = (day: string) => Date.parse(day + 'T00:00:00Z');
 const plan: Budget = { fee: '1', startingCash: '5', rent: '100', day: 31, amount: '50', rule: 'percent' };
@@ -71,4 +71,12 @@ it('compares one bill at the end of a short history without inventing a due date
   expect(replayPay(short, now, { ...rent, day: 20 }).ifDueNow).toBeNull();
   const gain = { ...short, trades: [trade('2026-12-05', '1600'), trade('2026-12-30', '200')] };
   expect(replayPay(gain, now, rent)).toMatchObject({ paydays: 1, net: '1800', ifDueNow: { withPay: '0', without: '-800' } });
+});
+
+it('gives a lower bound for a month, rounding up and leaving room for the fee', () => {
+  const bill = { ...plan, rent: '800', amount: '25' };
+  expect(enoughForMonth(bill)).toBe('3200');
+  expect(enoughForMonth({ ...bill, amount: '100' })).toBe('801');
+  expect(enoughForMonth({ ...bill, amount: '30' })).toBe('2666.67');
+  expect(enoughForMonth({ ...bill, rule: 'dollars' })).toBeNull();
 });

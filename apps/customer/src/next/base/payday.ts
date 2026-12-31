@@ -21,6 +21,14 @@ export function earned(net: Dec, high: Dec, rule: Pick<Budget, 'rule' | 'amount'
   return round(min(room, ask), 6, 'floor');
 }
 
+// The least new profit that could fund one month's bill in one unobstructed payday.
+// A recovery from a loss earns nothing until the previous high has been reached.
+export function enoughForMonth(plan: Budget): Dec | null {
+  if (plan.rule !== 'percent' || cmp(plan.amount, '0') <= 0 || cmp(plan.amount, '100') > 0) return null;
+  const byShare = div(mul(plan.rent, '100', 'ceil'), plan.amount, 'ceil');
+  return round(max(add(plan.rent, plan.fee), byShare), 2, 'ceil');
+}
+
 function openAt(past: PastPay, at: Time) {
   return [
     ...new Set([
@@ -70,6 +78,8 @@ export function replayPay(past: PastPay, now: Time, plan: Budget) {
   const full = periods.filter((p) => p.at - p.week === 7 * DAY);
   return {
     fee: plan.fee,
+    needed: enoughForMonth(plan),
+    share: plan.amount,
     days: Math.max(0, (today - start) / DAY),
     net,
     paydays: periods.filter((p) => cmp(p.pay, '0') > 0).length,

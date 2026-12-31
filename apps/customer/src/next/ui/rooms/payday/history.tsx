@@ -218,14 +218,27 @@ function Plan({
   const now = Date.now();
   const today = Math.floor(now / DAY) * DAY;
   const start = Math.max(today - 90 * DAY, Math.ceil((past.from ?? 0) / DAY) * DAY);
-  if (!past.trades.some((t) => t.closedAt >= start && t.closedAt < today))
-    return <Sample words="No closed trades in the available full days. Today’s trades count after midnight UTC." />;
+  if (!past.trades.some((t) => t.closedAt >= start && t.closedAt < today)) {
+    const recent = past.trades.some((t) => t.closedAt >= today && t.closedAt <= now);
+    const empty = !outside && !past.trades.length && past.from === null;
+    return (
+      <Sample
+        words={
+          recent
+            ? 'Today’s trades join the replay after midnight UTC.'
+            : empty
+              ? 'You haven’t closed a trade yet, so there’s nothing to look back on.'
+              : 'No trades closed in the days we could read.'
+        }
+      />
+    );
+  }
   const result = ok ? replayPay(past, now, { fee, startingCash, rent, rule, amount, day: Number(day) }) : null;
   return (
     <>
       {gaps.length ? <p>Partial history · {gaps.join(' · ')}</p> : null}
       {result ? (
-        <Answer name={name.trim()} result={result} />
+        <Answer name={name.trim()} result={result} outside={outside} />
       ) : (
         <p role="alert">Check the bill, day (1–31), starting cash, fee and payday. A share can’t exceed 100%.</p>
       )}
@@ -237,7 +250,8 @@ function Plan({
         </span>
       </label>
       <p className="pd-note">
-        {sample ? 'Example' : outside ? 'Public trades · before funding' : 'Your closed trades'} · Estimate only. Nothing moves.
+        {sample ? 'Example' : outside ? 'Public trades · before funding' : 'Your closed trades'} ·{' '}
+        {result?.ifDueNow ? 'Bill tested as due now. ' : ''}Estimate only. Nothing moves.
       </p>
       <details className="pd-options">
         <summary>Change assumptions</summary>

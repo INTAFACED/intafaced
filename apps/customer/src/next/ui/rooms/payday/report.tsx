@@ -41,48 +41,60 @@ function Price({ market, price }: { market: string; price: Dec }): JSX.Element {
   return m ? <span data-own="">{waitsAt(m, price)}</span> : <Money n={price} />;
 }
 
-export function Answer({ name, result: r }: { name: string; result: Replay }): JSX.Element {
-  const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? '0';
+function Dollars({ n }: { n: Dec }): JSX.Element {
+  const whole = cmp(round(n, 0, 'half-up'), n) === 0;
+  const text = useCovered(cash(n, false, whole ? 0 : 2));
+  return !whole && cmp(abs(n), '0.01') < 0 ? <Money n={n} /> : <strong>{text}</strong>;
+}
+const monthDay = (at: Time) => new Date(at).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'long' });
+
+export function Answer({ name, result: r, outside }: { name: string; result: Replay; outside: boolean }): JSX.Element {
+  const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? r.charges.at(-1)!.withPay;
   const short = cmp(balance, '0') < 0;
   const lost = cmp(r.net, '0') < 0;
+  const who = outside ? 'they' : 'you';
   return (
     <div className="pd-verdict" aria-live="polite">
       <h3>
         {name}{' '}
-        {short ? (
+        {short && r.paydays === 0 ? (
+          'wouldn’t have been covered'
+        ) : short ? (
           <>
-            would be <Money n={abs(balance)} /> short
+            would have been <Dollars n={abs(balance)} /> short{r.after ? ' on ' + monthDay(r.after.at) : ''}
           </>
         ) : (
-          'would be covered'
+          <>
+            would have been covered{r.charges.length > 1 ? ' every month' : ''}, with <Dollars n={balance} /> left
+          </>
         )}
-        {r.ifDueNow
-          ? ' if due now'
-          : r.after
-            ? ' on ' + date(r.after.at)
-            : r.charges.length > 1
-              ? ' every month'
-              : ' on ' + date(r.charges[0]!.at)}
         .
       </h3>
       <p>
-        {r.days} {r.days === 1 ? 'day' : 'days'} ·{' '}
+        In {r.days === 1 ? 'one day' : 'these ' + r.days + ' days'} {who}{' '}
         {cmp(r.net, '0') === 0 ? (
-          'Broke even'
+          'broke even'
         ) : (
           <>
-            {lost ? 'Lost' : 'Gained'} <Money n={abs(r.net)} />
+            {lost ? 'lost' : 'gained'} <Dollars n={abs(r.net)} />
           </>
-        )}{' '}
-        ·{' '}
+        )}
         {r.paydays ? (
           <>
-            <Money n={r.paid} /> from {r.paydays} {r.paydays === 1 ? 'payday' : 'paydays'}
+            {' '}
+            and could have set aside <Dollars n={r.paid} /> in {r.paydays} {r.paydays === 1 ? 'payday' : 'paydays'}.
           </>
+        ) : lost && r.periods.every((w) => cmp(w.change, '0') <= 0) ? (
+          ', so there was no payday.'
         ) : (
-          'No paydays'
+          '. There was no payday.'
         )}
       </p>
+      {short && r.needed !== null ? (
+        <p>
+          At {r.share}%, one month would need at least <Dollars n={r.needed} /> in new gains above the last high.
+        </p>
+      ) : null}
     </div>
   );
 }

@@ -48,7 +48,7 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
         </HouseIs.Provider>,
       ),
     );
-    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would be $400.00 short on 1 Apr.');
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been $400 short on 1 April.');
     expect(el.querySelectorAll('select')).toHaveLength(0);
     expect([...el.querySelectorAll('input')].filter((input) => !input.closest('details'))).toHaveLength(1);
     expect(el.querySelector('details.pd-evidence')?.hasAttribute('open')).toBe(false);
@@ -63,7 +63,7 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     });
     expect(el.textContent).not.toContain('Rent · first shortfall');
     await seeWeeks(el);
-    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would be covered every month');
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been covered every month, with $500 left');
     expect(el.textContent).toContain('Rent · first shortfall');
     expect(el.textContent).toContain('With paydayNone');
     expect(el.textContent).toContain('$2,000.00');
@@ -72,7 +72,7 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     expect(plug.readPayHistory).not.toHaveBeenCalled();
     await act(async () => el.querySelectorAll('nav button')[0]!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(el.textContent).toContain('What does your month cost?');
-    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would be $400.00 short on 1 Apr.');
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been $400 short on 1 April.');
     await act(async () => el.querySelector('header button')!.dispatchEvent(new MouseEvent('click', { bubbles: true })));
     expect(close).toHaveBeenCalled();
   } finally {
@@ -110,7 +110,7 @@ it('offers an example without trades and answers a short public history before t
         </HouseIs.Provider>,
       ),
     );
-    expect(el.textContent).toContain('No closed trades');
+    expect(el.textContent).toContain('You haven’t closed a trade yet');
     await act(async () => [...el.querySelectorAll('button')].find((b) => b.textContent === 'Try an example')!.click());
     expect(el.textContent).toContain('made-up trades');
     expect(el.querySelector('.pd-verdict')).not.toBeNull();
@@ -122,12 +122,13 @@ it('offers an example without trades and answers a short public history before t
     });
     await act(async () => el.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
     const verdict = el.querySelector('.pd-verdict')?.textContent;
-    expect(verdict).toContain('Rent would be $800.00 short if due now.');
+    expect(verdict).toContain('Rent wouldn’t have been covered.');
     expect(verdict).toContain('27 days');
-    expect(verdict).toContain('Lost $31,553.00');
+    expect(verdict).toContain('they lost $31,553, so there was no payday.');
     await seeWeeks(el);
     expect(el.textContent).toContain('16,265.27');
-    expect(verdict).toContain('No paydays');
+    expect(verdict).toContain('at least $3,200');
+    expect(el.textContent).toContain('Bill tested as due now');
     expect(el.textContent).toContain('Nvidia');
     expect(el.textContent).not.toMatch(/NVDA-PERP|16,265\.268191|No bill fell due/);
     expect(el.querySelector('select')).toBeNull();
