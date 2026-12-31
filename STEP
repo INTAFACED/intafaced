@@ -1,4 +1,7 @@
-const seen = [];
-page.on('request', (r) => { const u = decodeURIComponent(r.url()); if (/overview|personalPay|peoplePay|people-pay|\/v1\//i.test(u)) seen.push(new URL(u).pathname.slice(0,80)); });
+await page.route('**/api/people-pay/v1/overview*', r => r.fulfill({status:503, contentType:'application/json', body:'{"code":"down","message":"down"}'}));
 await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(15000);
-print([...new Set(seen)].slice(0,30));
+await t.snap('pay-unread');
+print((await page.locator('body').innerText()).slice(0,400));
+await page.unroute('**/api/people-pay/v1/overview*');
+await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(12000);
+print((await page.locator('body').innerText()).slice(0,300));
