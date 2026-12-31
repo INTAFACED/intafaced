@@ -5,6 +5,7 @@ import { add, cmp, div, max, min, mul, round, sub } from './dec.ts';
 const DAY = 86_400_000;
 
 export interface Budget {
+  fee: Dec;
   starts: Dec;
   rent: Dec;
   day: number;
@@ -13,9 +14,9 @@ export interface Budget {
 }
 
 /** Only a closed week earns a payday. Losses offset later wins, including across a month end. */
-export function earned(net: Dec, high: Dec, rule: Pick<Budget, 'rule' | 'amount'>): Dec {
+export function earned(net: Dec, high: Dec, rule: Pick<Budget, 'rule' | 'amount' | 'fee'>): Dec {
   const fresh = max('0', sub(net, high));
-  const room = max('0', sub(fresh, '1'));
+  const room = max('0', sub(fresh, rule.fee));
   const ask = rule.rule === 'dollars' ? rule.amount : mul(fresh, div(rule.amount, '100', 'floor'), 'floor');
   return round(min(room, ask), 6, 'floor');
 }
@@ -68,6 +69,7 @@ export function replayPay(past: PastPay, now: Time, plan: Budget) {
   }
   const full = periods.filter((p) => p.at - p.week === 7 * DAY);
   return {
+    fee: plan.fee,
     start,
     today,
     periods,

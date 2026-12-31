@@ -130,6 +130,11 @@ function Mine(): JSX.Element {
 
 const valid = (n: string) => /^\d{1,14}(?:\.\d{1,6})?$/.test(n) && isDec(n);
 function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Element {
+  const ways = useLive(usePlug().money?.ways ?? NOT_YET);
+  const observed =
+    ways.is === 'known' ? ways.value.find((w) => w.from === 'trading' && w.to === 'spending' && w.asset === 'USDC')?.fee : null;
+  const [assumed, setFee] = useState<string | null>(null);
+  const fee = assumed ?? observed ?? '1';
   const [name, rename] = useState('Rent');
   const [rent, cost] = useState('1000');
   const [starts, set] = useState('1000');
@@ -138,6 +143,7 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
   const [amount, pay] = useState('25');
   const ok =
     name.trim() &&
+    valid(fee) &&
     valid(starts) &&
     valid(rent) &&
     cmp(rent, '0') > 0 &&
@@ -146,6 +152,7 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
     (rule === 'dollars' || cmp(amount, '100') <= 0);
   return (
     <>
+      <p>Edit the example amounts to match your bill and the cash you had at the start.</p>
       <div className="pd-grid">
         <label>
           Monthly bill
@@ -180,16 +187,20 @@ function Plan({ past, outside }: { past: PastPay; outside: boolean }): JSX.Eleme
           {rule === 'percent' ? 'Share (%)' : 'Up to ($)'}
           <input inputMode="decimal" value={amount} onChange={(e) => pay(e.target.value)} />
         </label>
+        <label>
+          Assumed fee ($)
+          <input inputMode="decimal" value={fee} onChange={(e) => setFee(e.target.value)} />
+        </label>
       </div>
       {ok ? (
         <Report
           name={name.trim()}
           past={past}
-          result={replayPay(past, Date.now(), { starts, rent, rule, amount, day: Number(day) })}
+          result={replayPay(past, Date.now(), { fee, starts, rent, rule, amount, day: Number(day) })}
           outside={outside}
         />
       ) : (
-        <p role="alert">Name a bill and enter positive amounts. Cash can start at zero. A share can’t exceed 100%.</p>
+        <p role="alert">Name a bill and enter positive amounts. Cash and fees can be zero. A share can’t exceed 100%.</p>
       )}
     </>
   );

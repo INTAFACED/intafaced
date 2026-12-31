@@ -3,7 +3,7 @@ import type { PastPay } from '../plug/payday.ts';
 import { earned, replayPay, type Budget } from './payday.ts';
 
 const at = (day: string) => Date.parse(day + 'T00:00:00Z');
-const plan: Budget = { starts: '5', rent: '100', day: 31, amount: '50', rule: 'percent' };
+const plan: Budget = { fee: '1', starts: '5', rent: '100', day: 31, amount: '50', rule: 'percent' };
 const trade = (day: string, result: string) => ({ market: 'BTC', openedAt: at(day) - 100, closedAt: at(day), result });
 const past: PastPay = {
   from: at('2026-01-02'),
@@ -20,9 +20,9 @@ it('pays only the new high after losses and charges rent on the last day of Febr
   expect(r.after).toEqual({ at: at('2026-02-28'), without: '-195', withPay: '-85' });
 });
 it('leaves room for the fee and rounds down to the actual withdrawal step', () => {
-  expect(earned('10000000000000000.1234569', '10000000000000000', { rule: 'dollars', amount: '8' })).toBe('0');
-  expect(earned('10000000000000001.1234569', '10000000000000000', { rule: 'dollars', amount: '8' })).toBe('0.123456');
-  expect(earned('40', '0', { rule: 'dollars', amount: '8' })).toBe('8');
+  expect(earned('10000000000000000.1234569', '10000000000000000', { fee: '1', rule: 'dollars', amount: '8' })).toBe('0');
+  expect(earned('10000000000000001.1234569', '10000000000000000', { fee: '1', rule: 'dollars', amount: '8' })).toBe('0.123456');
+  expect(earned('40', '0', { fee: '1', rule: 'dollars', amount: '8' })).toBe('8');
 });
 it('shows which withdrawal overlapped an open trade and holds that Friday only', () => {
   const r = replayPay(

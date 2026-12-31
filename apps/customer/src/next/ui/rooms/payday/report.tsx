@@ -1,6 +1,6 @@
 import { useState, type JSX } from 'react';
 import { dayDate, clockTime } from '../../../../shared/time.ts';
-import { abs, cmp } from '../../../base/dec.ts';
+import { abs, round, cmp } from '../../../base/dec.ts';
 import type { replayPay } from '../../../base/payday.ts';
 import { useCovered } from '../../../base/veil.ts';
 import type { Dec, Time } from '../../../plug.ts';
@@ -11,7 +11,7 @@ type Replay = ReturnType<typeof replayPay>;
 const date = (at: Time) => dayDate(at, 'UTC');
 const stamp = (at: Time) => date(at) + ' · ' + clockTime(at, 'UTC', { seconds: true });
 function Money({ n }: { n: Dec }): JSX.Element {
-  return <strong>{useCovered(cash(n, false, cmp(abs(n), '0.01') < 0 && cmp(n, '0') !== 0 ? 6 : 2))}</strong>;
+  return <strong>{useCovered(cash(n, false, cmp(round(n, 2, 'half-up'), n) === 0 ? 2 : 6))}</strong>;
 }
 
 function Evidence({ past, from, to, markets }: { past: PastPay; from: Time; to: Time; markets?: readonly string[] }): JSX.Element {
@@ -90,8 +90,8 @@ export function Report({ name, past, result: r, outside }: { name: string; past:
         </h3>
       ) : null}
       <p>
-        Each Friday at midnight, take from gains above the last paid high, leaving $1 for the fee. Skip if a trade was open. A trade with no
-        start date counts as open throughout. Bills follow payday, on the last day if needed.
+        Each Friday at midnight, take from gains above the last paid high, leaving <Money n={r.fee} /> for the assumed fee. Skip if a trade
+        was open. A trade with no start date counts as open throughout. Bills follow payday, on the last day if needed.
       </p>
       <p>Estimate only. Trades stay the same. Past stops and margin are unknown. Other withdrawals don’t add to bill money.</p>
       {danger.length ? (
