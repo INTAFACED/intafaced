@@ -1,5 +1,4 @@
-await page.getByRole('button', { name: /^\$10 a week/ }).click(); await kit.wait(500); print('AFTER PRESS', (await words(page)).slice(45, 700)); await t.snap('sell-after-press');
-print('LINE', await page.getByLabel('What you sell, and for how much').inputValue());
-globalThis.free = await make('Coaching $10 a week, 7 days free'); print(JSON.stringify(free));
-globalThis.fast = await make('Morning notes $5 a minute'); print(JSON.stringify(fast));
-await p.goto(o + '/my/get-paid/buy-' + free.code); await kit.wait(3500); print('FREE PAGE', (await words(p)).slice(45, 1500)); await b.snap('free-page');
+await press(p, /^Hold to join/); await kit.wait(2500); print('FREE JOINED', (await words(p)).slice(62, 1100)); await b.snap('free-joined');
+await p.goto(o + '/my/get-paid/buy-' + fast.code); await press(p, /^Hold to join/); await p.getByText(/You’re a member/).waitFor({ timeout: 25000 }).catch(() => print('not on yet')); print('FAST', (await words(p)).slice(62, 1100));
+await page.goto(free.url); await kit.wait(2500); print('SELLER FREE', (await words(page)).slice(62, 1500));
+await p.goto(o + '/you'); await kit.wait(2500); print('YOU', p.url(), (await words(p)).slice(0, 1200)); print(JSON.stringify((await kit.pressable(p)).slice?.(0, 1500)));
