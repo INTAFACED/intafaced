@@ -1,4 +1,6 @@
-import type { Connector, TestIdea as Test } from '../../../plug/rooms/ai.ts';
+import { sentence } from './sentence.ts';
+export { sentence };
+import type { Connector } from '../../../plug/rooms/ai.ts';
 import { z } from 'zod';
 import { assistantProposal } from '@intafaced/contracts/identity-assistant-procedures';
 import template from './connector.mjs?raw';
@@ -47,13 +49,6 @@ export function download(invite: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 30000);
   return true;
-}
-
-export function sentence(p: Test): string {
-  if (p.rule === 'sma_above_hold')
-    return `Buy ${p.market} on the 1 minute chart when the ${p.fast} SMA is above the ${p.slow} SMA, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
-  const average = p.rule === 'ema_cross' ? 'EMA' : 'SMA';
-  return `Buy ${p.market} on the 1 hour chart when the ${p.fast} ${average} crosses above the ${p.slow} ${average}, sell when it crosses back below, stop at ${p.stopPercent}%. Start with $${p.money} and use $${p.order} per trade.`;
 }
 
 export const job: Connector['job'] = (job, now) => ({

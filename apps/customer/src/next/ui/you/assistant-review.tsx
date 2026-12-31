@@ -49,7 +49,7 @@ export function ReviewRun({ job, inbox, lab, testId, idea, limits }: Props) {
           test: testId,
           name: t.name,
           coin: idea.market,
-          candleMs: 3600000,
+          candleMs: idea.interval === '1m' ? 60_000 : 3_600_000,
           money: idea.money,
           each: idea.order,
           stop: idea.stopPercent,
