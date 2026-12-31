@@ -30,7 +30,7 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
-import { createRuns } from './copy/runs';
+import { runsLater } from './copy/runs-later';
 import { later } from './later';
 import { followLater } from './follow-later';
 import type { AloneAsk, AlonePart } from '../plug/alone';
@@ -46,6 +46,7 @@ import { forVisitors } from './copy/visitor';
 import { whileLooking } from './copy/while-looking';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper, noticeScope } from './kept';
+import { setupSoon } from './setup/soon';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
@@ -346,7 +347,10 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 
 // ---------------------------------------------------------------- the contract
 
-const kept = keeper(userId);
+/** What they arranged, on every computer they sign in on. */
+const setup = setupSoon({ api: () => api.read(), userId }),
+  kept = keeper(userId, { follow: setup.follow });
+if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
   if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
@@ -818,17 +822,23 @@ function accountIsAnother(): void {
     () => undefined,
   );
 }
-const runs = createRuns({
-  api: () => api.read(),
-  owner,
-  changed: accountIsAnother,
-  came() {
-    const { address } = owner.read();
-    if (address) reloadAccountReads(address);
-  },
-  alone: (address, work) => alone(navigator.locks, address, work, true),
-  unanswered: depositUnanswered,
-});
+const runs = runsLater(
+  later(() =>
+    import('./copy/runs').then(({ createRuns }) =>
+      createRuns({
+        api: () => api.read(),
+        owner,
+        changed: accountIsAnother,
+        came() {
+          const { address } = owner.read();
+          if (address) reloadAccountReads(address);
+        },
+        alone: (address, work) => alone(navigator.locks, address, work, true),
+        unanswered: depositUnanswered,
+      }),
+    ),
+  ),
+);
 const { which, ...ownCopy } = createCopy({
   pendingElsewhere,
   api: () => api.read(),

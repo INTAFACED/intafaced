@@ -41,14 +41,18 @@ function Price({ market, price }: { market: string; price: Dec }): JSX.Element {
   return m ? <span data-own="">{waitsAt(m, price)}</span> : <Money n={price} />;
 }
 
-function Dollars({ n }: { n: Dec }): JSX.Element {
+export function Dollars({ n }: { n: Dec }): JSX.Element {
   const whole = cmp(round(n, 0, 'half-up'), n) === 0;
   const text = useCovered(cash(n, false, whole ? 0 : 2));
   return !whole && cmp(abs(n), '0.01') < 0 ? <Money n={n} /> : <strong>{text}</strong>;
 }
 
 export function Answer({ name, result: r, outside }: { name: string; result: Replay; outside: boolean }): JSX.Element {
-  const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? r.charges.at(-1)!.withPay;
+  const closest = r.charges.reduce<(typeof r.charges)[number] | null>(
+    (low, bill) => (!low || cmp(bill.withPay, low.withPay) < 0 ? bill : low),
+    null,
+  );
+  const balance = r.after?.withPay ?? r.ifDueNow?.withPay ?? closest!.withPay;
   const short = cmp(balance, '0') < 0;
   const atBill = r.after ?? r.charges.at(-1);
   const onTime = atBill ? sub(atBill.withPay, atBill.without) : r.paid;
@@ -65,9 +69,14 @@ export function Answer({ name, result: r, outside }: { name: string; result: Rep
           <>
             would have been <Dollars n={abs(balance)} /> short{r.after ? ' on ' + dayHeading(r.after.at, 'UTC') : ''}
           </>
+        ) : closest && r.charges.length > 1 ? (
+          <>
+            would have been covered {r.charges.length === 2 ? 'both times' : 'all ' + r.charges.length + ' times'}. The closest was{' '}
+            <Dollars n={closest.withPay} />, on {dayHeading(closest.at, 'UTC')}
+          </>
         ) : (
           <>
-            would have been covered{r.charges.length > 1 ? ' every month' : ''}, with <Dollars n={balance} /> left
+            would have been covered, with <Dollars n={balance} /> left
           </>
         )}
         .

@@ -26,7 +26,7 @@ export interface Payee {
 export type Every = 'day' | 'week' | 'month';
 /** What moves money, now or by itself later. `amount` is what they get. `opened`: when its form was opened, so one form is one payment. */
 export type PayDraft =
-  | { do: 'pay'; to: Payee; amount: Dec; note?: string; opened: Time }
+  | { do: 'pay'; assistantJob?:string; to: Payee; amount: Dec; note?: string; opened: Time }
   | { do: 'repeat'; to: Payee; amount: Dec; note?: string; every: Every; times: number; opened: Time }
   | { do: 'link'; amount: Dec; note?: string; days: number; opened: Time }
   /** Pays what somebody asked for. */

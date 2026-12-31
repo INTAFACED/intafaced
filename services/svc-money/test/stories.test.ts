@@ -15,7 +15,8 @@ import { expect, it } from 'vitest';
 import { Service, USD } from './support/world.js';
 
 /**
- * Random stories, with nodes that are late, wrong or silent, blocks that are taken back, and a service that ends and begins again. The parts of the app
+ * Random stories, with nodes that are late, wrong, silent or on a branch that is gone, blocks that are taken back, and two copies of the service, each of
+ * which ends and begins again. The parts of the app
  * pay from the same wallets at once, and one of them puts money into savings. The judge never asks the service what is true: it keeps its own list of
  * what was agreed to, and reads the token.
  *
@@ -77,6 +78,7 @@ class Story {
     this.agreed.filter((one) => one.wallet === wallet && this.canGo(one, slack)).reduce((sum, one) => sum + this.most(one), 0n);
 
   // ---------------------------------------------------------------- what people do
+  private readonly copy = (): string => this.dice.one([this.s.url, ...this.s.others.map(({ url }) => url)]);
   private terms(room: Room, given: bigint): Terms {
     const now = this.s.network.seconds;
     const saves = room === 'save';
@@ -99,7 +101,7 @@ class Story {
   private async take(room: Room, who: { userId: string; wallet: string }, takes: Terms[]): Promise<TakeAnswer | null> {
     for (let left = 4; left > 0; left--) {
       try {
-        return await this.s.door(room).take({ userId: who.userId, wallet: who.wallet, takes });
+        return await this.s.door(room, this.copy()).take({ userId: who.userId, wallet: who.wallet, takes });
       } catch (err) {
         if (!(err instanceof MoneyUnanswered)) throw err;
       }
@@ -172,17 +174,59 @@ class Story {
     }
   }
 
+  /** Whoever isn't the owner gets nothing, and hears nothing. */
+  private async stranger(): Promise<void> {
+    const who = this.some(() => true);
+    if (who === undefined) return;
+    const room = this.dice.one(ROOMS);
+    const other = { userId: '00000000-0000-4000-8000-0000000000ff', wallet: who.wallet };
+    const said = await this.take(room, other, [this.terms(room, 100n)]);
+    if (said !== null) expect(said, this.story()).toEqual({ ok: false, code: 'money.other_owner' });
+    await expect(this.s.door(room, this.copy()).purse(other), this.story()).rejects.toThrow();
+    const read = await this.s
+      .door(who.room, this.copy())
+      .read({ ...other, key: who.terms.key })
+      .catch(() => null);
+    expect(read, this.story()).toBeNull();
+  }
+  /** One end on the branch that the network leaves, and the other on the one that stays. */
+  private async otherEnd(): Promise<void> {
+    const one = this.some((it) => it.room !== 'save' && it.terms.validFrom === null && this.canGo(it, 60));
+    if (one === undefined) return;
+    const { s, dice } = this;
+    const signed = dice.one(one.signed);
+    const cancelFirst = dice.chance(0.5);
+    this.told.push(`${one.terms.key} was ${cancelFirst ? 'cancelled, and then paid' : 'paid, and then cancelled'}`);
+    one.cancelled = true;
+    const ends = [() => s.cancel(one.wallet, one.terms.nonce), () => s.pay(one.wallet, signed)];
+    const [first, then] = cancelFirst ? ends : ends.reverse();
+    await sure(first)();
+    await this.look();
+    await s.takeBack(1);
+    await sure(then)();
+    await this.look();
+  }
+  private look = async (): Promise<void> => {
+    const { running, others } = this.s;
+    await this.dice
+      .one([running, ...others.map((it) => it.running)])
+      .watch.look()
+      .catch(() => undefined);
+  };
+
   async step(): Promise<void> {
     const { s, dice } = this;
     const what = dice.byWeight(
-      ['buy', 'pay', 'cancel', 'lower', 'again', 'pass', 'back', 'restart', 'look'] as const,
-      (it) => ({ buy: 6, pay: 5, cancel: 1, lower: 1, again: 2, pass: 2, back: 1, restart: 0.4, look: 4 })[it],
+      ['buy', 'pay', 'cancel', 'lower', 'again', 'stranger', 'other end', 'pass', 'back', 'restart', 'look'] as const,
+      (it) => ({ buy: 6, pay: 5, cancel: 1, lower: 1, again: 2, stranger: 1, 'other end': 1, pass: 2, back: 1, restart: 0.4, look: 4 })[it],
     );
     if (what === 'buy') return this.buy();
     if (what === 'pay') return this.pay();
     if (what === 'lower') return this.lowerOne();
     if (what === 'again') return this.askAgain();
-    if (what === 'look') return void (await s.running.watch.look().catch(() => undefined));
+    if (what === 'stranger') return this.stranger();
+    if (what === 'other end') return this.otherEnd();
+    if (what === 'look') return this.look();
     if (what === 'cancel') {
       const one = this.some((it) => it.room !== 'save' && this.canGo(it, 20));
       if (one === undefined) return;
@@ -197,7 +241,7 @@ class Story {
     }
     this.told.push('it began again');
     s.provider.calm = true;
-    await s.again();
+    await s.again(dice.chance(0.5) ? s.url : this.copy());
     s.provider.calm = false;
   }
 
@@ -246,7 +290,7 @@ class Story {
 it.each(Array.from({ length: HOW_MANY }, (_, i) => FIRST + i))(
   'story %i: nobody is promised more than there is, and every dollar that left has one receipt',
   async (seed) => {
-    const service = await Service.start({ shaky: seed });
+    const service = await Service.start({ shaky: seed, copies: 2 });
     try {
       const story = new Story(service, seed);
       for (let i = 0; i < STEPS; i++) await story.step();

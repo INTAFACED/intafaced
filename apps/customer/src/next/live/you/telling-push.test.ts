@@ -6,7 +6,7 @@ import {
   NOTIFY_REMOVE_TARGET,
   NOTIFY_VERIFY_TARGET,
 } from '@intafaced/contracts/notify-procedures';
-import { NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
+import { NOTIFY_SET_CATEGORY_PREF, NOTIFY_SET_MUTE } from '@intafaced/contracts/notify-notify-procedures';
 import type { ApiClient } from '../../../shared/api';
 import { buildChannels } from '../../../features/notifications/screen/channels';
 import { channelState } from '../../../features/notifications/screen/prefs';
@@ -317,7 +317,7 @@ describe('device push setup and cross-user isolation', () => {
     expect(readPushOwner()).toBeNull();
   });
 
-  it('unlocks device push setup only when svc-notify reports push configured and available, and hides non-urgent category toggles for push', async () => {
+  it('unlocks device push setup only when svc-notify reports push configured and available, and offers it for fills and alerts alone', async () => {
     const rows: Told['rows'] = (['security', 'orders', 'price_alerts', 'promotions'] as const).flatMap((category) =>
       (['in_app', 'email', 'push', 'sms'] as const).map((channel) => ({
         category,
@@ -356,7 +356,7 @@ describe('device push setup and cross-user isolation', () => {
     expect(channelState('push', probed.push.facts)).toBe('noTarget');
     expect(tellingOf({ channels: probed, rows, telegram }, null).ways.find((w) => w.way === 'push')?.state).toBe('not set up');
 
-    // Once verified on this browser -> channelState is 'on', push.here is true, and per-category toggles never list 'push'.
+    // Once verified on this browser -> channelState is 'on', push.here is true, and only fills and alerts list 'push'.
     const verified = buildChannels(
       [
         { channel: 'email', configured: false, available: false },
@@ -370,14 +370,21 @@ describe('device push setup and cross-user isolation', () => {
     const told = tellingOf({ channels: verified, rows, telegram }, ENDPOINT);
     expect(told.ways.find((w) => w.way === 'push')).toMatchObject({ state: 'on', here: true });
     for (const item of told.about) {
-      expect(item.can).not.toContain('push');
+      expect(item.can.includes('push')).toBe(item.id === 'orders' || item.id === 'price_alerts');
     }
 
-    // Price alerts never claim push delivery and refuse turning push on, even when device push is verified and available.
+    // An alert says it reaches the device, and its switch is the one of price alerts there.
+    const chosen: unknown[] = [];
     const storeOf = <T>(value: T) => ({ read: () => value, watch: () => () => {} });
     const loading = storeOf({ missing: 'loading' as const });
     const alerts = createAlerts({
-      api: () => fakeApi({}),
+      api: () =>
+        fakeApi({
+          [NOTIFY_SET_CATEGORY_PREF.name]: (input) => {
+            chosen.push(input);
+            return { ok: true, data: { rows: rows.map((row) => ({ ...row, enabled: false })), locked: false } };
+          },
+        }),
       userId: storeOf<string | null>('user-a'),
       kept: loading,
       rang: loading,
@@ -396,8 +403,9 @@ describe('device push setup and cross-user isolation', () => {
       permission: () => 'granted',
     });
     const alertWays = alerts.ways.read();
-    expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email']);
-    expect(await alerts.turn('push', true)).toMatchObject({ refused: 'next.alert_way' });
+    expect('value' in alertWays ? alertWays.value.map((w) => w.id) : []).toEqual(['here', 'email', 'push']);
+    expect(await alerts.turn('push', false)).toEqual({ done: true });
+    expect(chosen).toMatchObject([{ category: 'price_alerts', channel: 'push', enabled: false }]);
   });
 
   it('gives the iPhone Home Screen step only on non-standalone iOS, stays clean on Android Chrome and iOS Home Screen, and adds the Brave restart note only on Brave', () => {

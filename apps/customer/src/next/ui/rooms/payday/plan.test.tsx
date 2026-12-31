@@ -23,7 +23,9 @@ it('distinguishes a bill still waiting for money from an unconfirmed payment at 
   const held = { ...rent, leavesAt: '2027-01-12T10:00:00.000Z' };
   for (const now of [at - 1, at + 1]) expect(billWords(held, now)).toContain('leaves on 2027-01-12 at 10:00 UTC');
   expect(billWords(held, at + 36_000_000)).toContain('Waiting for the bank receipt');
-  expect(billWords({ ...waiting, why: 'day' }, at - 1)).toContain('We set it aside tomorrow');
+  const limited = billWords({ ...waiting, why: 'day' }, at - 1);
+  expect(limited).toContain('as soon as there’s room under the limit');
+  expect(limited).not.toMatch(/tomorrow|midnight/i);
   expect(billWords(waiting, at)).toContain('Past due');
   expect(billWords(waiting, at)).toContain('retry automatically');
   expect(billWords(waiting, at + 86_400_000)).not.toContain('retry automatically');

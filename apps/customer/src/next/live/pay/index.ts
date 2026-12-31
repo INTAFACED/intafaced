@@ -561,15 +561,18 @@ export function createPay(deps: PayDeps): Pay {
   const mapped = <T, R>(r: ApiResult<T>, f: (x: T) => R): ApiResult<R> => (r.ok ? { ok: true, data: f(r.data) } : r);
   /** One form is one payment, however often it is reviewed. */
   const idFor = (user: string, d: Exclude<PayDraft, { do: 'answer' }>): string =>
-    idOf(
-      user,
-      d.opened,
-      d.do,
-      d.amount,
-      d.note ?? '',
-      ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
-      ...(d.do === 'repeat' ? [d.every, d.times] : []),
-    );
+    // Personal Pay scopes each supplied id to its creator. Opening a proposal on a second device reviews the same payment.
+    d.do === 'pay' && d.assistantJob
+      ? d.assistantJob
+      : idOf(
+          user,
+          d.opened,
+          d.do,
+          d.amount,
+          d.note ?? '',
+          ...(d.do === 'link' ? [d.days] : [d.to.handle.toLowerCase()]),
+          ...(d.do === 'repeat' ? [d.every, d.times] : []),
+        );
   /** Makes it. Nothing leaves for it before it is signed. */
   async function make(user: string, d: PayDraft, saw: string | undefined): Promise<ApiResult<Made>> {
     if (d.do === 'answer')

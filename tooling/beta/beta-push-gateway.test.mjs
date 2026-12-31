@@ -7,6 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { generateVAPIDKeys } from 'web-push';
 import {
+  ALLOWED_PUSH_KINDS,
   buildWirePayload,
   createPushGatewayServer,
   ensurePushSecrets,
@@ -146,7 +147,16 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
   assert.deepEqual(evil, { title: 'BTC has no stop', body: 'BTC has no stop.' });
   assert.equal('href' in evil, false);
 
-  // Wire payload is strictly { title, body, href? } — never adds kind or extra metadata even for verify.
+  // Amounts travel only beside the text without them, and a danger is never one that can wait.
+  const fill = { title: 'Order filled', body: 'buy 2 ETH', quiet: { title: 'Order filled', body: 'buy •••• ETH' }, calm: true };
+  assert.deepEqual(buildWirePayload(fill), {
+    title: 'Order filled',
+    body: 'buy •••• ETH',
+    full: { title: 'Order filled', body: 'buy 2 ETH' },
+    calm: true,
+  });
+
+  // The rest of the wire payload is strictly { title, body, href? } — never adds kind or extra metadata even for verify.
   const verify = buildWirePayload({
     title: 'Confirm notifications',
     body: 'Code 123456',
@@ -162,6 +172,14 @@ test('buildWirePayload carries only screen sentence and safe same-site href, nev
     data: { href: '/trade/futures?symbol=BTC-PERP\r\nX-Injected: 1' },
   });
   assert.deepEqual(crlf, { title: 'T', body: 'B' });
+});
+
+test('the gateway takes exactly the kinds the service sends to a phone', () => {
+  const file = new URL('../../services/svc-notify/src/channels/channel.ts', import.meta.url);
+  const list = /const PHONE_KINDS[^{]*\{([^}]*)\}/.exec(fs.readFileSync(file, 'utf8'))?.[1] ?? '';
+  const kinds = [...list.matchAll(/^\s*'([^']+)':/gm)].map((one) => one[1]);
+  assert.ok(kinds.length > 10);
+  assert.deepEqual([...ALLOWED_PUSH_KINDS].sort(), kinds.sort());
 });
 
 test('ensurePushSecrets creates VAPID keypair and token once with mode 0600 and reuses them', async () => {
@@ -317,7 +335,7 @@ test('gateway enforces auth, closed host list, idempotency across retries/restar
     assert.equal(unauth.status, 401);
 
     // Non-urgent or missing kind -> 422 kind_not_allowed, zero outbound sends
-    for (const badKind of [undefined, 'trade.fill', 'wallet.received', 'transfer.received', 'alert.price.crossed', 'trade.urgent.promo']) {
+    for (const badKind of [undefined, 'wallet.received', 'transfer.received', 'news.product', 'trade.urgent.promo']) {
       const refused = await postJson(`${baseUrl}/push`, {
         headers: { authorization: `Bearer ${secrets.token}`, 'idempotency-key': `k-bad-kind-${String(badKind)}` },
         body: { channel: 'push', ...(badKind === undefined ? {} : { kind: badKind }), to: goodSub, title: 'Filled', body: 'Filled 1 BTC' },
