@@ -167,8 +167,10 @@ test('#11353: a read goes to the node of the chain it names, and to no other', a
 
 test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, once per nonce, and is the wallet’s own', async () => {
   const sentRaw = [];
+  let has = '0xde0b6b3a7640000';
   const rpc = async (method, params) => {
     if (method === 'eth_chainId') return '0x14a34';
+    if (method === 'eth_getBalance') return has;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';
     if (method === 'eth_maxPriorityFeePerGas') return '0x1';
@@ -202,11 +204,17 @@ test('J-wallet-24 #4: a transaction is signed and sent only after the passkey, o
   const parsed = viem.parseTransaction(sentRaw[0]);
   assert.equal(parsed.chainId, 84532);
   assert.equal(parsed.nonce, 0);
+  // Catches: a stop that is undone because something else went into the block before it and made it dearer.
+  assert.equal(parsed.gas, 75_000n);
   assert.equal((await viem.recoverTransactionAddress({ serializedTransaction: sentRaw[0] })).toLowerCase(), wallet.address.toLowerCase());
   const again = await send({ transaction });
   assert.deepEqual([again.status, again.body.hash, again.body.again, sentRaw.length], [200, first.body.hash, true, 1]);
   assert.equal((await send({ transaction: { ...transaction, chainId: 1, nonce: 1 } })).body.error, 'wrong_chain');
   assert.equal(sentRaw.length, 1);
+  // Catches: a wallet with just enough for the fee that can send nothing any more.
+  has = `0x${(50_000n * parsed.maxFeePerGas).toString(16)}`;
+  assert.equal((await send({ transaction: { ...transaction, data: '0x', nonce: 1 } })).status, 200);
+  assert.equal(viem.parseTransaction(sentRaw[1]).gas, 50_000n);
 });
 
 // Catches: money, a right or the key itself out of a wallet that signs by itself, although its person's account is paused.
