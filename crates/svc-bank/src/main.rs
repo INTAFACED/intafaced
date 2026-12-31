@@ -156,11 +156,17 @@ fn partner_wiring(env: &BankEnv) -> Result<Wiring, String> {
             Store::Pool(pool) => {
                 let p = p.with_journal(Box::new(Postgres(pool)));
                 Some(match env.str("BANK_MONEY_URL") {
-                    Some(url) => p.asking(MoneyHttp::new(
-                        url,
-                        signs_for(env, "svc-money")?,
-                        Box::new(UreqFetch::new()),
-                    )),
+                    Some(url) => {
+                        let signer = match env.str("BANK_MONEY_SIGNING") {
+                            // Too short a word would be refused at every payment, so the bank says it at its start.
+                            Some(word) if word.len() < 32 => {
+                                return Err("BANK_MONEY_SIGNING needs 32 characters or more".into());
+                            }
+                            Some(word) => CallSigner::new("svc-bank", "svc-money", word, None),
+                            None => signs_for(env, "svc-money")?,
+                        };
+                        p.asking(MoneyHttp::new(url, signer, Box::new(UreqFetch::new())))
+                    }
                     None => p,
                 })
             }

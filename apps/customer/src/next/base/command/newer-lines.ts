@@ -13,7 +13,7 @@ import { val, type Row, type Seen } from './rows.ts';
 import { marketBy } from './typed.ts';
 import { amountOf } from './words.ts';
 
-const make = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
+export const make = (id: string, title: string, note: string, off: string | null, means: string, more: Partial<Row> = {}): Row => ({
   id,
   title,
   note,
@@ -41,10 +41,11 @@ const TRAIL = /^(?!(?:what|how|why|when|if|alert|tell)\b)(?!.*\b(?:days?|weeks?|
     /^(?:trail|trailing|stops?|stop-?loss|loss|sl|on|for|my|the|a|an|by|at|of|with|set|put|add|use|make|start|please|behind|below|above|to|price|it|its|this|trade|position|long|short|distance|follow|following|and)$/;
 export const trails = (text: string): boolean => TRAIL.test(text.trim());
 
-const NEW =
-    /^(?:(?:please|pls|i want to|i'd like to|can you|let's|lets|go)\s+)*(?:(buy|open|enter)|long|short|put(?=\s+\$?\d[\d.,]*k?(?![\d.,k]*\s?(?:%|percent))))\b/i,
-  FOLLOWS =
-    /[\s,]*\b(?:(?:and|with|plus|using|use|set)\s+)*(?:(?:an?|the|my)\s+)?(?:(\d[\d.,]*\s?(?:%|percent))\s+)?trail(?:ing)?(?:\s+(?:the|my|a|it))?(?:\s+(?:stop(?:[- ]?loss)?|sl|loss))?(?:\s+(?:of|at|by|is|with))*(?:\s+(\$?\d[\d.,]*\s?(?:%|percent)?))?(?=[\s,.!]|$)/i;
+/** A new trade, by its first word. */
+export const NEW =
+  /^(?:(?:please|pls|i want to|i'd like to|can you|let's|lets|go)\s+)*(?:(buy|open|enter)|long|short|put(?=\s+\$?\d[\d.,]*k?(?![\d.,k]*\s?(?:%|percent))))\b/i;
+const FOLLOWS =
+  /[\s,]*\b(?:(?:and|with|plus|using|use|set)\s+)*(?:(?:an?|the|my)\s+)?(?:(\d[\d.,]*\s?(?:%|percent))\s+)?trail(?:ing)?(?:\s+(?:the|my|a|it))?(?:\s+(?:stop(?:[- ]?loss)?|sl|loss))?(?:\s+(?:of|at|by|is|with))*(?:\s+(\$?\d[\d.,]*\s?(?:%|percent)?))?(?=[\s,.!]|$)/i;
 /**
  * "Long btc 1000 with a 2% trailing stop": a new trade whose stop follows the price. The reader of trades knows the same line with a plain stop, which is
  * where this one begins. `away` null: the distance is missing, or isn't a percentage.

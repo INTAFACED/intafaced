@@ -13,6 +13,7 @@ import { OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
+import { Month } from './month.tsx';
 import { arrives, partsSay, byDay, EXAMPLE, isExample, stateOf, timeOf } from './says.ts';
 import './room.css';
 
@@ -78,56 +79,62 @@ function Yours({ at }: { at: string }): JSX.Element {
 }
 
 function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
-  const { Box, has, go, to } = useHere(),
-    { offers, came, buys, needs, short } = morning,
-    sells = offers.length > 0 || came.length > 0;
+  const { Box, to } = useHere(),
+    { offers, came, buys, needs, short, ahead } = morning,
+    sells = offers.length > 0 || came.length > 0,
+    [line, type] = useState(''),
+    ways = <Ways morning={morning} />;
   return (
-    <div className={`gr${sells ? '' : ' fresh'}`}>
+    <div className={`gr${sells ? ' full' : ' fresh'}`}>
       <div className="gr-col">
         <Box className="gr-main">
           {sells ? <Arrived morning={morning} late={late} /> : null}
-          <Sell first={!sells} />
+          {ahead && ahead.count > 0 ? (
+            <div className="gr-ahead">
+              <p>
+                <span>Signed for the month ahead</span>
+                <b>{sum(ahead.amount)}</b>
+              </p>
+              <Month ahead={ahead} />
+            </div>
+          ) : null}
+          <Sell first={!sells} text={line} type={type} />
+          {sells ? ways : null}
         </Box>
-        {needs.length + short.length > 0 ? <Needs morning={morning} /> : null}
-        {morning.practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null}
-        {has('till') ? (
-          <Box>
-            <button type="button" className="gr-row gr-way" onClick={() => go('till')}>
-              <i className="rk-dot" aria-hidden>
-                <Sign of="card" />
-              </i>
-              <span>
-                <b>Take a payment</b>
-                <small>Somebody stands in front of you. Type the sum, and they scan it.</small>
-              </span>
-              <Sign of="go" />
-            </button>
-          </Box>
-        ) : null}
+        {sells ? null : ways}
       </div>
       {sells ? (
         <div className="gr-col">
-          <Box title="What came in" className="gr-list">
+          {needs.length + short.length > 0 ? <Needs morning={morning} /> : null}
+          <Box title="What came in" className="gr-list last">
             {came.length === 0 ? <p className="rk-note">Nothing since yesterday. It stands here seconds after somebody pays.</p> : null}
             {came.map((c) => (
               <CameRow key={c.id} came={c} press={() => to(`paid-${c.code}.${c.id}`)} />
             ))}
             {morning.more > 0 ? <p className="rk-note">And {morning.more} more, counted above.</p> : null}
           </Box>
-          {morning.ahead ? <Next ahead={morning.ahead} offers={offers} to={to} /> : null}
         </div>
+      ) : needs.length + short.length > 0 ? (
+        <Needs morning={morning} />
       ) : null}
       {sells || buys.length > 0 ? (
         <div className="gr-col">
-          {offers.length > 0 ? (
-            <Box title="Your links" className="gr-list">
+          {ahead ? <Next ahead={ahead} offers={offers} to={to} /> : null}
+          {sells ? (
+            <Box title="Your links" className={`gr-list${buys.length > 0 ? '' : ' last'}`}>
               {offers.map((o) => (
                 <OfferRow key={o.id} offer={o} press={() => to(`link-${o.id}`)} />
               ))}
+              {offers.length < FEW ? (
+                <div className="gr-ideas">
+                  <p className="rk-note">{offers.length === 0 ? 'One line makes a link that people pay by.' : 'Something else to sell?'}</p>
+                  <Tries press={type} />
+                </div>
+              ) : null}
             </Box>
           ) : null}
           {buys.length > 0 ? (
-            <Box title="What you pay for" className="gr-list">
+            <Box title="What you pay for" className="gr-list last">
               {buys.map((p) => (
                 <button key={p.id} type="button" className="gr-row" onClick={() => to(`mine-${p.id}`)}>
                   <Letter of={p.leader.handle ?? p.title} dim={p.state === 'over'} />
@@ -146,6 +153,37 @@ function Home({ morning, late }: { morning: Morning; late: boolean }): JSX.Eleme
         </div>
       ) : null}
     </div>
+  );
+}
+/** Under so many links there is room for ideas. */
+const FEW = 3;
+/** The other ways in: whoever stands in front of them, and a look at how it goes. Of one pane where they already sell. */
+function Ways({ morning: { offers, came, practice } }: { morning: Morning }): JSX.Element | null {
+  const { Box, has, go } = useHere(),
+    till = has('till') ? (
+      <button type="button" className="gr-row gr-way" onClick={() => go('till')}>
+        <i className="rk-dot" aria-hidden>
+          <Sign of="card" />
+        </i>
+        <span>
+          <b>Take a payment</b>
+          <small>Somebody stands in front of you. Type the sum, and they scan it.</small>
+        </span>
+        <Sign of="go" />
+      </button>
+    ) : null,
+    example = practice && !offers.some((o) => isExample(o) && o.state === 'open') ? <Example /> : null;
+  if (!till && !example) return null;
+  return offers.length > 0 || came.length > 0 ? (
+    <div className="gr-ways">
+      {till}
+      {example}
+    </div>
+  ) : (
+    <>
+      {till ? <Box>{till}</Box> : null}
+      {example ? <Box>{example}</Box> : null}
+    </>
   );
 }
 function Arrived({ morning, late }: { morning: Morning; late: boolean }): JSX.Element {
@@ -238,7 +276,7 @@ const members = ({ members: { now, fresh, left } }: Morning): string | null =>
 
 /** A link of its own to see how it goes. Nobody made up ever stands among the members of one they send out. */
 function Example(): JSX.Element {
-  const { engine, Box, to } = useHere(),
+  const { engine, to } = useHere(),
     [opened] = useState(() => Date.now()),
     { busy, no, run } = useGo(),
     make = (): void =>
@@ -252,7 +290,7 @@ function Example(): JSX.Element {
         return engine.make({ opened, title: EXAMPLE, amount: '50', kind: 'member', every: 'month', group: id });
       }).then((offer) => offer && to(`link-${offer.id}`));
   return (
-    <Box>
+    <>
       <button type="button" className="gr-row gr-way" disabled={busy} onClick={make}>
         <i className="rk-dot" aria-hidden>
           <Sign of="people" />
@@ -264,13 +302,12 @@ function Example(): JSX.Element {
         <Sign of="go" />
       </button>
       <No words={no} />
-    </Box>
+    </>
   );
 }
 /** What somebody sells, in one line. What was understood stands under it, and only the press makes the link. */
-function Sell({ first }: { first: boolean }): JSX.Element {
+function Sell({ first, text, type }: { first: boolean; text: string; type(line: string): void }): JSX.Element {
   const { engine, to } = useHere(),
-    [text, type] = useState(''),
     // One line is one link, however often it is pressed and whatever happens to the answer.
     [opened, open] = useState(() => Date.now()),
     { busy, no, run } = useGo(),

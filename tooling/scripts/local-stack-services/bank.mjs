@@ -1,4 +1,5 @@
 import { SITE as TEST_SITE } from '../walk-payment-site.mjs';
+import { edgeRooms } from '../../beta/beta-rooms-list.mjs';
 import { publicName } from '../public-words.mjs';
 import { loadProfile } from '../owner-settings.mjs';
 import { userVenueKind } from '../local-test-venue.mjs';
@@ -60,7 +61,15 @@ function testPayIn(chain) {
   };
 }
 
-export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain }) => ({
+/**
+ * Who counts what leaves a person's wallet and Spending together. Named only where it runs, so it opens for the bank with its room. From then on no payment
+ * leaves Spending without its yes.
+ */
+function sharedDay({ moneyRooms }, { MONEY_URL } = edgeRooms()) {
+  return MONEY_URL && moneyRooms ? { BANK_MONEY_URL: MONEY_URL, BANK_MONEY_SIGNING: moneyRooms } : {};
+}
+
+export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGIN, testChain, cardIssuer }) => ({
   name: 'bank',
   rust: true,
   env: () => ({
@@ -85,6 +94,8 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     ...(PUBLIC_ORIGIN === TEST_SITE && secrets.moneyRooms
       ? { BANK_TEST_SALES_URL: 'http://127.0.0.1:4064', BANK_TEST_SALES_SIGNING: secrets.moneyRooms }
       : {}),
+    ...sharedDay(secrets),
+    ...cardIssuer,
     ...addressBookCap(),
     ...offrampCooling(),
     BANK_DESTINATION_SANCTIONS: LOCAL_TEST_SANCTIONED_DESTINATION,

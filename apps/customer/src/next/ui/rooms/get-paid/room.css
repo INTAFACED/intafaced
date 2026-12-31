@@ -46,6 +46,77 @@
     overflow: hidden auto;
   }
 }
+/* Somebody who sells sees the whole room: three panes down to its foot, and what is in them begins at the top. */
+.glass .gr.full > .gr-col > :is(.gr-main, .last) {
+  flex: 1 1 auto;
+}
+.glass .gr.full .gr-main {
+  gap: 20px;
+}
+.gr-ways {
+  display: grid;
+  gap: 2px;
+  margin: auto -12px -10px;
+  padding-top: 10px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.1);
+  & .gr-row.gr-way {
+    padding: 9px 12px;
+  }
+}
+.gr-ahead {
+  display: grid;
+  gap: 10px;
+  & > p {
+    display: flex;
+    justify-content: space-between;
+    font-size: var(--rk-small);
+    color: var(--w2);
+  }
+  & b {
+    font-weight: 560;
+    color: var(--w1);
+  }
+}
+.gr-month {
+  & > div {
+    display: flex;
+    align-items: flex-end;
+    height: 64px;
+  }
+  & i {
+    flex: 1;
+    display: flex;
+    align-items: flex-end;
+    height: 100%;
+    padding: 0 1.5px;
+    & b {
+      width: 100%;
+      border-radius: 3px 3px 1px 1px;
+      background: rgba(var(--t3), 0.42);
+    }
+    &.none b {
+      height: 2px !important;
+      background: rgba(var(--t3), 0.14);
+    }
+    &.on b {
+      background: var(--w1);
+    }
+  }
+  & p {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
+}
+.gr-ideas {
+  display: grid;
+  gap: 4px;
+  margin: 6px 18px 14px;
+  padding-top: 12px;
+  border-top: var(--hl) solid rgba(var(--t3), 0.1);
+}
 .gr-main {
   display: flex;
   flex-direction: column;
