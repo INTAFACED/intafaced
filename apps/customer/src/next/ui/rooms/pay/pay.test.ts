@@ -84,7 +84,7 @@ describe('a card and a bill', () => {
 describe('what goes out in the next days', () => {
   const now = Date.parse('2026-12-01T10:00:00Z'),
     day = 86_400_000;
-  const weekly = {
+  const weekly: PayItem = {
     id: 'r',
     kind: 'repeat',
     way: 'out',
@@ -92,8 +92,14 @@ describe('what goes out in the next days', () => {
     amount: '55.10',
     note: 'Cleaning',
     who: { handle: 'wayan', was: null, lastPaid: null },
+    at: now - 3 * day,
+    final: false,
+    waits: null,
+    ends: null,
+    may: [],
+    proof: null,
     each: [-3, 4, 11, 45].map((d) => ({ at: now + d * day, state: d < 0 ? 'arrived' : 'planned' })),
-  } as unknown as PayItem;
+  };
   const bill = (id: string, days: number, stage: 'reserved' | 'waiting' | 'paid' | 'cancelled') => ({
     id,
     name: id,

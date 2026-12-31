@@ -14,6 +14,7 @@ import {
   type AssistantReview,
   type AssistantResult,
 } from '@intafaced/contracts/identity-assistant-procedures';
+import { normalized, fits } from './assistant-terms.js';
 import { guidance } from './assistant-progress.js';
 import { securityLockHolds } from '../auth/security-lock.js';
 
@@ -50,7 +51,7 @@ type Row = {
 };
 function view(row: Row, version: string | null, now: number): AssistantJob {
   const state = row.ended_at ? 'ended' : row.ends_at.getTime() <= now ? 'expired' : version !== row.control_version ? 'locked' : 'open';
-  return assistantJob.parse({
+  const job = assistantJob.parse({
     id: row.id,
     pairing: row.pairing,
     until: row.ends_at.toISOString(),
@@ -62,6 +63,7 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
+  return { ...job, proposals: job.proposals.map(normalized) };
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
   const job = view(row, version, now);
@@ -85,17 +87,22 @@ async function clock(tx: TransactionSql) {
 export function propose(job: AssistantJob, call: AssistantCall, now: number): AssistantReply {
   if (job.state !== 'open' || call.tool === 'hello') return unavailable;
   if (call.tool === 'access' || call.tool === 'status' || call.tool === 'watch') return { ok: true, job };
-  const old = job.proposals.find((p) => p.tool === call.tool);
-  if (old) return JSON.stringify(old) === JSON.stringify(call) ? { ok: true, job } : { ok: false, reason: 'changed' };
+  if (call.tool !== 'test' && call.tool !== 'prepare_run' && call.tool !== 'prepare_payment') return invalid;
+  const proposal = normalized(call);
+  const old = job.proposals.find((p) => p.tool === proposal.tool);
+  if (old) return JSON.stringify(normalized(old)) === JSON.stringify(proposal) ? { ok: true, job } : { ok: false, reason: 'changed' };
   if (call.tool === 'test') {
     const minute = call.interval === '1m';
-    if (call.fast >= call.slow || minute !== (call.days === 2) || minute !== (call.rule === 'sma_above_hold')) return invalid;
+    if (!fits(call) || call.fast >= call.slow || minute !== (call.days === 2) || minute !== (call.rule === 'sma_above_hold'))
+      return invalid;
   }
   if (call.tool === 'prepare_run') {
-    if (!job.proposals.some((p) => p.tool === 'test')) return { ok: false, reason: 'wrong_order' };
+    const idea = job.proposals.find((p) => p.tool === 'test');
+    if (!idea) return { ok: false, reason: 'wrong_order' };
+    if (!fits(idea, call)) return invalid;
     if (Date.parse(call.until) <= now || Date.parse(call.until) > Date.parse(job.until)) return { ok: false, reason: 'expired' };
   }
-  return { ok: true, job: assistantJob.parse({ ...job, proposals: [...job.proposals, call] }) };
+  return { ok: true, job: assistantJob.parse({ ...job, proposals: [...job.proposals, proposal] }) };
 }
 
 async function waiting(tx: TransactionSql, userId: string, version: string | null) {
@@ -153,7 +160,7 @@ export class AssistantJobs {
       const job = ownerView(row, version, now);
       const idea = job.proposals.find((p) => p.tool === 'test');
       const limits = job.proposals.find((p) => p.tool === 'prepare_run');
-      if (job.stopped || !job.reviewedTest || !idea || !limits || Date.parse(limits.until) <= now) return null;
+      if (job.stopped || !job.reviewedTest || !idea || !limits || !fits(idea, limits) || Date.parse(limits.until) <= now) return null;
       if (!job.checked || job.checked[0]?.testId !== job.reviewedTest) return null;
       if (job.results?.some((shared, i) => shared.testId !== job.checked?.[i]?.testId)) return null;
       return { testId: job.reviewedTest, idea, limits, checks: job.checked };
@@ -251,7 +258,7 @@ export class AssistantJobs {
         const now = await clock(tx);
         const job = ownerView(row, version, now);
         const { idea, limits, testId } = input.review;
-        if (job.stopped || job.state !== 'open' || Date.parse(limits.until) <= now) return unavailable;
+        if (job.stopped || job.state !== 'open' || !fits(idea, limits) || Date.parse(limits.until) <= now) return unavailable;
         if (
           !isDeepStrictEqual(job.checked, checks) ||
           !isDeepStrictEqual(input.review.checks, checks) ||
