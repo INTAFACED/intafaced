@@ -72,8 +72,10 @@ export const STATE: Record<PayState, readonly [string, Tone]> = {
 const CUT: readonly [string, Tone] = ['Nothing was sent', 'doubt'];
 export const stateOf = (x: Pick<PayItem, 'state' | 'cut'>): readonly [string, Tone] => (x.cut ? CUT : STATE[x.state]);
 /** It is over, and no money changed hands: its amount is struck out wherever it stands in a list. */
-export const nothingMoved = (x: Pick<PayItem, 'state' | 'cut'>): boolean =>
-  !!x.cut || ['never left', 'stopped', 'said no', 'taken back'].includes(x.state);
+export const nothingMoved = (x: Pick<PayItem, 'state' | 'cut' | 'each'>): boolean =>
+  // One that repeats can be stopped after some of its times went out, or while nobody can say so of one.
+  !x.each?.some((one) => !['planned', 'never left', 'stopped'].includes(one.state)) &&
+  (!!x.cut || ['never left', 'stopped', 'said no', 'taken back'].includes(x.state));
 const untilOf = (x: PayItem): string =>
   x.ends ? `, until ${new Date(x.ends).toDateString() === new Date().toDateString() ? dayOf(x.ends) : fullDay(x.ends)}` : '';
 /** Before somebody is paid a second time: what is still open towards them. */

@@ -4,6 +4,8 @@ import type { PocketCard } from '../../../plug/rooms/card.ts';
 import type { TillBill } from '../../../plug/rooms/pay.ts';
 import type { PayItem } from '../../../plug/pay.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
+import type { SpendNow } from '../../../plug/spend.ts';
+import { nothingMoved } from '../../pay/words.ts';
 import { dueOf } from './next.tsx';
 import { cantPay, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
@@ -137,6 +139,15 @@ describe('what goes out in the next days', () => {
       ).all,
     ).toHaveLength(0);
   });
+});
+// Catches: a weekly payment that went out twice and was then stopped, struck out as if nobody had been paid.
+it('strikes an amount only where nothing went out', () => {
+  const each = (...all: PayItem['state'][]) => all.map((state, at) => ({ at, state }));
+  expect(nothingMoved({ state: 'never left' })).toBe(true);
+  expect(nothingMoved({ state: 'stopped', each: each('stopped', 'never left') })).toBe(true);
+  for (const went of ['arrived', 'on its way', 'unsure'] as const)
+    expect(nothingMoved({ state: 'stopped', each: each(went, 'stopped') })).toBe(false);
+  expect(nothingMoved({ state: 'arrived' })).toBe(false);
 });
 it('says where the money lies, and names what couldn’t be read', () => {
   const say = (wallet: string | null, spending: string | null, bills: SpendNow['bills'] = null) =>

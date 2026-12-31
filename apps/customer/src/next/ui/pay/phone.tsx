@@ -163,18 +163,19 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         step={f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined}
         press={press}
         answer={f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
-        note={noteOf(f)}
+        note={noteOf(f, lack)}
       >
         {asking ? 'Asking' : f.does}
       </GoBar>
     </>
   );
 }
-function noteOf(f: Form): ReactNode {
+function noteOf(f: Form, lack: Dec | null): ReactNode {
   if (f.way !== 'pay') return `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`;
   if (f.now?.off) return <span className="warn">{f.now.off}</span>;
   if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
-  return f.now ? `${sum(f.now.most!)} in your wallet` : null;
+  // Too little is said at the amount, with the same figure.
+  return f.now && lack === null ? `${sum(f.now.most!)} in your wallet` : null;
 }
 
 /** Those who are chosen, those they know as faces to press, and a field for everybody else. */

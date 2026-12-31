@@ -201,6 +201,16 @@
     text-decoration: line-through;
   }
 }
+/* The figure over the form says it already. */
+.py-flow .has {
+  display: none;
+}
+/* A form needs the height: what goes out later comes back with the line, instead of both panes being cut through a row. */
+@media (max-height: 1240px) {
+  .glass .py-left:has(.py-flow) > .py-next {
+    display: none;
+  }
+}
 /* Panes end where their content ends, and what lies behind them shows. */
 .glass .py-next {
   flex: 0 1 auto;
