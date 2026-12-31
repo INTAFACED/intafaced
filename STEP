@@ -1,2 +1,34 @@
-const { still } = await import(`${process.cwd()}/tooling/life/still.mjs`);
-await still({ t, kit, print, part: 'trading', key: "-----BEGIN PUBLIC KEY-----\nMIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnyn2D07pMdpnVzUpck6b\nSrMDTbgL+nV1YgknlzB3kJDSCYpU7hON3yIN0tHG1l+6g6ZL3tDuOJi1pkBNrGcb\nes+nZhEEiui9RrkRQ4PEgsSRd7SbCykPSGdgo0h7GQmqm4ie1TYWAYmD0FfY2rJG\n6Uf/y9GVv0MkuFj+LUk7sCoIjD4WbQqvUrmk+bQ7FsyWqXsprtJIw0+QalJu0fDW\n6fh1MONwhD0gSs2OJkXWI9/9TuWcNm7CqG879XL11TcBmpP2AYrxVBnFqFb4HdBq\nXjYE0F4QyVPF4i155k8lx/z7xHnLRBkZ0wiQk4S4kmMgfxc64r3+o3andGNee/lw\nmwIDAQAB\n-----END PUBLIC KEY-----\n" });
+const {createRequire}=await import('node:module')
+const {mkdtempSync}=await import('node:fs')
+const base=process.cwd(), root=base+'/apps/customer'
+const req=createRequire(root+'/package.json')
+const {build}=await import(req.resolve('vite'))
+const {firstNames,firstFiles}=await import(root+'/deployment/first-files.mjs')
+const outDir=mkdtempSync('/tmp/first-pages-')
+const modules={}
+process.chdir(root)
+try {
+  await build({root,logLevel:'silent',build:{outDir,emptyOutDir:false},plugins:[{name:'desk-start',generateBundle(_o,b){
+    for(const f of Object.values(b)) if(f.type==='chunk') modules['/'+f.fileName]=f.moduleIds.filter(id=>/next\/live\/money\/(months(-shared|-kept|-spending)?|statements)\.ts$/.test(id)).map(id=>id.split('/').at(-1))
+  }}]})
+  print('Bytes',firstFiles(outDir))
+  const pages=firstNames(outDir)
+  for (const [name,files] of Object.entries(pages)) print(name,files.flatMap(f=>modules[f]||[]))
+  print('Later',Object.keys(modules).filter(f=>!pages.desk.includes(f)).flatMap(f=>modules[f]))
+} finally {process.chdir(base)}
+const requested=()=>page.evaluate(()=>performance.getEntriesByType('resource').filter(f=>/\/statements-[^/]*\.js/.test(f.name)).length)
+print('Statement files before Money',await requested())
+await t.go('/money')
+const words=page.locator('.money .months:visible').first()
+await words.waitFor({timeout:15000})
+const sheet=words.locator('.mo-line.last').first()
+const seen=await sheet.waitFor({timeout:12000}).then(()=>true,()=>false)
+print('Statement files after Money',await requested())
+print('Ending shown',seen)
+if(seen) {
+  const [saved]=await Promise.all([page.waitForEvent('download',{timeout:6000}),words.getByText('Save it as a file',{exact:true}).first().click()])
+  const {readFileSync}=await import('node:fs')
+  const file=readFileSync(await saved.path(),'utf8')
+  print('Statement downloaded',/\.csv$/.test(saved.suggestedFilename()),file.includes('At the start,'),file.includes('Trading,'))
+} else print('New account',/first month|money comes in|just begun/.test(await words.innerText()))
+
