@@ -109,7 +109,7 @@ impl Way {
     /// The owner's freeze and the security lock stop whatever leaves, and whatever would lie free again: a freeze can mean that
     /// somebody else is in the account. What was set aside stays set aside until the account is open.
     fn asks_the_owner(self) -> bool {
-        false && self != Way::Stays
+        self != Way::Stays
     }
 
     /// What a day has room for this way. `None`: it is not counted.
