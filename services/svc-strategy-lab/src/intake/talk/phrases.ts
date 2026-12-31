@@ -19,6 +19,8 @@ export class Unclear extends Error {
 
 /** The words are known, and what they say cannot be meant so. Then nobody else's reading of them counts either. */
 export class Doubt extends Unclear {}
+/** A doubt that the words alone show, wherever the reading stops. It says best what is missing, so a person sees this reason. */
+export class Asked extends Doubt {}
 
 /** For whom a condition is worked out: "crosses the 50 EMA" is upwards for whoever buys, and downwards for whoever then sells. */
 export interface Asking {
