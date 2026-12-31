@@ -13,24 +13,7 @@ import { counted } from '../../../base/results-said';
 import { tradeResults } from '../../../base/trade-results';
 import type { RealPast, RealTrade, RealTrades as Real } from '../../../plug/real-trades';
 import { Window } from '../card';
-import {
-  Engine,
-  Pair,
-  Tabs,
-  base,
-  called,
-  cash,
-  clock,
-  day,
-  price,
-  tone,
-  units,
-  useFeed,
-  usePlug,
-  useShell,
-  useStored,
-  val,
-} from '../core';
+import { Engine, Pair, Tabs, base, called, cash, clock, day, price, tone, units, usePlug, useShell, useStored } from '../core';
 import { Table } from './History';
 import { PickBar, Results, usePick } from './Results';
 import './real-trades.css';
