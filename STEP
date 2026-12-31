@@ -1,6 +1,12 @@
-await page.getByLabel('Price grouping').selectOption('');
-await page.setViewportSize({ width: 1710, height: 980 });
+await page.setViewportSize({ width: 1440, height: 900 });
+await page.getByText('Trades', { exact: true }).first().click();
 await page.waitForTimeout(2500);
-print(await page.evaluate(() => [...document.querySelectorAll('[role=tab],.tabs button')].map((b) => b.textContent).join('|')));
-print(await page.evaluate(() => [!!document.querySelector('.prints'), !!document.querySelector('.printsList')]));
-await t.snap('wide');
+print(await page.evaluate(() => document.querySelector('.prints')?.innerText.slice(0, 200) ?? 'none'));
+await t.snap('tape');
+const s = page.getByLabel('Smallest trade shown');
+print(await s.count());
+await s.selectOption('10000');
+await page.waitForTimeout(6000);
+print(await page.evaluate(() => [...document.querySelectorAll('.prints .printsList .level')].slice(0, 12).map((r) => r.innerText.replace(/\n/g, ' '))));
+print(await page.evaluate(() => document.querySelector('.prints .printsList').innerText.slice(0, 200)));
+await t.snap('tape-10k');
