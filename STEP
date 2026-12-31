@@ -1,1 +1,3 @@
-await page.goto('/home'); await t.settle(); await kit.wait(2500); await t.snap('e9-home'); print('HOME',(await body()).slice(0,300)); print(await kit.pressable(page));
+print('TIME',new Date().toISOString(),await sums());
+await kit.clock('2027-01-02T00:03:00Z'); await kit.wait(25000); print('AFTER 2 JAN',await sums());
+print('ACCOUNT',((await look('/uc/account','h1-jan2-account',3500)).match(/Your account is frozen.{0,2300}/)??[(await body()).slice(0,300)])[0]);
