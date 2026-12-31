@@ -76,6 +76,8 @@ export class Look {
     const { story } = this;
     if (card.took !== true) return;
     const wrong = await this.stays(async () => {
+      // A bank can have called a transfer off by itself since they looked at it last.
+      await story.listsWires(card.owner);
       const said = await story.at.app(card.owner.id, 'cards.partnerHeld', { cardId: card.id, limit: 20, reads: true });
       const figures = at(said?.data, 'figures');
       if (said?.status !== 200 || figures === null || figures === undefined) return null;
@@ -103,6 +105,7 @@ export class Look {
     const [held, free] = [at(said?.data, 'figures', 'held'), at(said?.data, 'figures', 'available')];
     story.say(`${who.name} looks early: ${said === null ? 'no answer' : `${said.status} ${String(free)} free, ${String(held)} held`}`);
     if (story.heard !== before || said?.status !== 200 || typeof free !== 'string') return;
+    await story.listsWires(who);
     const off = this.off.get(who.id) ?? 0n;
     if (![...story.free(who)].some((one) => one + off === centsOf(free)))
       story.wrong(

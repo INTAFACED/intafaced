@@ -356,7 +356,10 @@ const wasShut = (story: Story, who: Somebody, when: number): boolean =>
   (story.at.identity.times.get(who.id) ?? []).some(({ since, until }) => since <= when && (until === null || when < until));
 
 /** Every transfer to another bank comes to its end, and the other bank has each of them once or not at all. */
-async function outside(story: Story, until: (what: string, is: () => Promise<boolean>, most?: number) => Promise<boolean>): Promise<void> {
+async function outside(
+  story: Story,
+  { until, night }: { until: (what: string, is: () => Promise<boolean>, most?: number) => Promise<boolean>; night: () => Promise<void> },
+): Promise<void> {
   const { rail } = story.at;
   if (rail === null) return;
   const ENDS: Readonly<Record<Wire['payee']['token'], string>> = { us: 'arrived', returned: 'returned', stopped: 'stopped' };
@@ -370,9 +373,17 @@ async function outside(story: Story, until: (what: string, is: () => Promise<boo
         await story.stopsWire(wire);
         continue;
       }
+      // One that waits does so for money, or for a day that has room for it. And of one that arrived the bank asks again only after a while.
+      if (wire.stage === 'waiting') await story.funds(who, wire.cents);
+      let tries = 0;
       await until(
         `${wire.name} is ${wire.stage} and comes to no end`,
         async () => {
+          tries++;
+          if (tries % 5 === 0 && (wire.stage === 'waiting' || wire.stage === 'arrived')) {
+            await night();
+            await story.keeps();
+          }
           if (wire.stage === 'reserved' || wire.stage === 'waiting') await story.tellsWire(wire);
           // Days go by on the other side, and the bank asks there again.
           if (GONE.includes(wire.stage)) await rail.tell({ advance: 4 * DAY_MS });
@@ -453,7 +464,7 @@ async function settles(
   await night();
   await until('not everybody has their money back after a night', async () => (await story.keeps(), town.isWhole));
   await look.all();
-  await outside(story, until);
+  await outside(story, { until, night });
   // A bill whose day is here goes now, and one that was called off comes back.
   for (const who of story.people)
     for (const bill of who.bills)

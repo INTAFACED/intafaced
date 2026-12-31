@@ -42,6 +42,9 @@ const counted = (cents: bigint, isOut: readonly boolean[], isLate: readonly bool
   ...(isOut.includes(true) && isLate.includes(true) ? [cents] : []),
   ...(isOut.includes(false) || isLate.includes(false) ? [0n] : []),
 ];
+/** It left, or its day has come and nobody has said yet whether it did. */
+const mayBeGone = (one: Wire | Dated): boolean =>
+  one.wasGone !== null || (outOf(one).includes(true) && ('due' in one ? Date.parse(one.due) : one.firstMs) <= Date.now());
 const sure = (took: boolean | null): readonly boolean[] => (took === null ? [true, false] : [took]);
 
 /** All that can have left somebody's Spending in the last day, by what happened. Whatever came back didn't leave. `but`: leave this one out. */
@@ -53,7 +56,7 @@ export function leftToday(story: Story, who: Somebody, but?: object): Ways {
     if (one !== but && one.isNow) ways = adds(ways, counted(one.cents, outOf(one), lately(story, one.asked, one.wasOut)));
   // Something kept for later that went to somebody new within its first day counts twice: when it was set aside, and with what leaves.
   for (const one of [...who.bills, ...who.wires.filter(({ isNow }) => !isNow)])
-    if (one !== but && one.wasGone !== null && lately(story, one.asked, one.wasOut).includes(true)) ways = adds(ways, [0n, one.cents]);
+    if (one !== but && mayBeGone(one) && lately(story, one.asked, one.wasOut).includes(true)) ways = adds(ways, [0n, one.cents]);
   for (const purchase of story.purchases.values()) {
     if (purchase === but || story.cardOf(purchase.card)?.owner !== who) continue;
     const ask = purchase.heard.find(({ notice }) => notice.is === 'ask');
