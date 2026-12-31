@@ -1,7 +1,4 @@
-const main = async () => (await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,520);
-await page.getByRole('button', { name: /A month goes by/ }).click(); await page.waitForTimeout(9000);
-print('MONTH', await main());
-await page.getByRole('button', { name: /Everything is lent out/ }).click(); await page.waitForTimeout(9000);
-print('DRY', await main()); await t.snap('s4-dry');
-await page.getByRole('button', { name: /Borrowers pay back/ }).click(); await page.waitForTimeout(8000);
-print('CALM', (await main()).slice(0,160));
+await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(6000);
+print((await page.locator('body').innerText()).split('Desk\n').slice(1).join('Desk\n').slice(0,1200));
+await t.snap('s5-pay');
+print(typeof open, typeof user, Object.keys(kit).join(' '));
