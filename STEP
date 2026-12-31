@@ -1,5 +1,8 @@
-await page.getByRole('button', { name: 'Add the bot' }).click();
-await page.waitForTimeout(5000);
-await t.snap('dc-chat');
-const body = await page.locator('body').innerText();
-return body.slice(0,1800) + '\nBUTTONS ' + JSON.stringify(await kit.pressable(page)).slice(0,1200);
+await page.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(4000);
+const room = (await page.locator('.gr').first().innerText());
+await t.snap('dc-ready');
+const link = page.getByRole('link', { name: 'See what they see' });
+const href = await link.getAttribute('href');
+const ctx = await page.context().browser().newContext({ ...{ ignoreHTTPSErrors: true }, viewport: { width: 1280, height: 860 } }).catch(e=>null);
+return room.slice(0,900) + '\nHREF ' + href + ' ' + await link.getAttribute('target') + ' ctx ' + !!ctx;
