@@ -3,7 +3,7 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Pay a person',
   called: ['pay', 'send to a friend', 'split a bill', 'request money', 'payment link', 'repeat payment', 'standing order'],
-  for: 'Pays somebody by name, asks for money, splits a bill, repeats a payment or makes a link to collect.',
+  for: 'Pays by name, asks for money, splits a bill, repeats a payment or makes a link.',
   never: [
     'The wallet signs exactly what was read.',
     'One form is one payment, however often it is pressed.',
