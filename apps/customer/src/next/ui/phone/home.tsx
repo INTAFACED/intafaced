@@ -1584,7 +1584,7 @@ export const Tile = memo(function Tile({
         {/* In a tile a long name would lose its end, and what is left names nothing. */}
         {a.name && a.name.length > 10 ? (
           <b>
-            <span aria-hidden>{calls(a).short}</span>
+            <span aria-hidden>{calls(a).brief}</span>
             <span className="unseen">{a.name}</span>
           </b>
         ) : (

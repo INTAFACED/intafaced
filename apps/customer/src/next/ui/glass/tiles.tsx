@@ -274,7 +274,7 @@ function One({
           <span className="t-name">
             <Face of={a.symbol} share={a.group === 'stock'} />
             <b data-least={name.least}>
-              <Fits {...name} />
+              <Fits of={name.of} short={name.brief} least={name.least} />
             </b>
           </span>
           {then ? <span className={then.tone}>{then.change}</span> : <Moved id={a.main} />}
