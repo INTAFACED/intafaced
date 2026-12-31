@@ -1,5 +1,4 @@
-await page.goto('/uc/account'); await t.settle(); await kit.wait(2500); print('BEFORE',await brief());
-await page.getByRole('button',{name:'Pay now',exact:true}).first().click(); await kit.wait(1500); print('ASKED',((await body()).match(/You decide.{0,420}/)??[])[0]); await t.snap('i2-pay-now'); print((await kit.pressable(page)).match(/button "(Pay|Confirm|Back|Take|Hold)[^"]*"/g));
-const go=page.getByRole('button',{name:/^(Pay \$|Pay it|Confirm|Yes|Pay now|Hold to pay)/}).last(); print('press',await go.innerText()); await go.click({delay:1300}); await kit.wait(2500); print('SAID',((await body()).match(/You decide.{0,300}/)??[(await body()).slice(60,360)])[0]); 
-for(let i=0;i<3;i++){await kit.wait(7000); print(await brief());}
-print('MONEY',((await look('/money','i3-money',3000)).match(/What moved lately.{0,700}/)??[])[0]);
+print('ALLOW',await kit.allowTrading(t).then(()=>'ok',no)); print('CLOSE ETH after opening', JSON.stringify(await t.close('ETH').catch(no)).slice(0,220)); print(kit.bookLine(await kit.venueBook(user)));
+print('PAY FRIEND', (await payGo('name',10,'Coffee').catch(no)).slice(0,200)); await kit.wait(6000); print(await brief());
+print('CARD ask 5', await ask('ask','shop-9',5,{shop:cafe})); 
+await page.goto('/money'); await t.settle(); await page.getByRole('tab',{name:'Activity'}).click(); await kit.wait(3500); print('ACTIVITY',page.url(),(await body()).match(/Everything that happened.{0,1300}/)?.[0]??(await body()).slice(0,900)); await t.snap('i4-activity');
