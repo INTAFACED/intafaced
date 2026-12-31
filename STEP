@@ -1,5 +1,8 @@
 globalThis.P = print;
 {
-await mine(O.page); P("NOW", await say(O.page,330), "inside", await usd(safe), "wallet", await usd(O.address));
+/* The new button on the device that holds no key, and what they are told; then payments are stopped and money can't go in. */
+const p = O.page; await p.goto(U+'/my/limits'); await p.waitForTimeout(6000); P('ROOM', (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1100)); await O.snap('o1-room');
+await p.getByRole('button',{name:'Stop now'}).last().click(); await p.waitForTimeout(4000); await mine(p); await sendIn(p,'10').catch(e=>P('send in', String(e).slice(0,120))); P('SEND IN WHILE STOPPED', await say(p,700), 'inside', await usd(safe), 'wallet', await usd(O.address)); await O.snap('o2-in-while-stopped');
+await mine(p); await back(p,'20').catch(e=>P('back', String(e).slice(0,120))); P('BACK WHILE STOPPED inside', await usd(safe), 'wallet', await usd(O.address));
 
 }
