@@ -1,0 +1,18 @@
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP').catch(()=>{});
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await form.waitFor();
+await form.getByRole('button',{name:'Buy / Long',exact:true}).click();
+await form.getByRole('button',{name:'market',exact:true}).click();
+const box=(n)=>form.getByRole('textbox',{name:n});
+await box('Size').fill('1000');
+print('boxes', await form.locator('.toggles').innerText());
+await form.getByRole('checkbox',{name:'Trailing'}).check();
+await page.waitForTimeout(800);
+print('after', (await form.innerText()).replace(/\s+/g,' ').slice(0,700));
+await box('Auto-sell distance').click();
+await page.waitForTimeout(300);
+await t.snap('ticket');
+await form.getByRole('button',{name:/^Review/}).click();
+await page.waitForTimeout(1500);
+print('review', (await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+await t.snap('review');
