@@ -1,1 +1,5 @@
-print('url '+page.url()); await t.snap('c2'); print('mains '+(await page.locator('main').count())+' '+(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+await t.snap('d1-list');
+const p = await home('phone');
+const see = async (x, q, n) => { const c = q.getByText('An idea ended by itself').first(); await c.waitFor({timeout:15000}).catch(()=>print(n+' NO CARD')); await q.waitForTimeout(1500);
+ const card = q.locator('.idea-ended').first(); if (await card.count()) { await card.scrollIntoViewIfNeeded(); print(n+': '+(await card.innerText()).replace(/\n+/g,' | ')); } await x.snap(n); };
+await Promise.all([ (async()=>{ await page.goto('https://app.local-test.invalid/'); await see(t, page, 'd1-home'); })(), (async()=>{ await p.page.goto('https://app.local-test.invalid/'); await see(p, p.page, 'd1-home'); })() ]);
