@@ -56,7 +56,7 @@ export function useAfford(plug: Plug, draft: Draft, v?: Preview | null, still = 
       // A plan that can't be read may hold a bill that nobody sees here.
       bills: plug.bills ? (plug.payPlan && plan.is !== 'known' ? null : fresh(plug.payPlan ? billsForReview(own, plan, now) : own)) : [],
       impact: whole.impact ?? null,
-      free: { shown: shownOpenSums(whole).freeAfter, exact: whole.after?.free ?? null },
+      free: { availableAfter: shownOpenSums(whole).freeAfter, exactAfterFree: whole.after?.free ?? null },
       told,
       name: (m) => nameOf(plug, m),
       now,

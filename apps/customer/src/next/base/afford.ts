@@ -25,7 +25,7 @@ export interface AffordFacts {
   /** What the order does to the bills while the trades are open. What they hold can't go to a bill. Null: nobody knows it. */
   readonly impact: DraftImpact | null;
   /** `Available after`, as the screen shows it and to the last digit: the missing dollars are counted from it. */
-  readonly free: { readonly shown: Dec | null; readonly exact: Dec | null };
+  readonly free: { readonly availableAfter: Dec | null; readonly exactAfterFree: Dec | null };
   /** The warning beside it already names the bill that falls short. */
   readonly told?: boolean;
   readonly name: (market: MarketId) => string;
@@ -73,7 +73,7 @@ export function afford(f: AffordFacts): Afford | null {
     adds = v.effect === 'adds',
     stop = stopOf(v),
     heldOpen = f.positions?.some((p) => p.market !== draft.market) ? 'your trades' : 'this trade',
-    lacks = f.impact && firstShort(f.impact, { availableAfter: f.free.shown, exactAfterFree: f.free.exact }),
+    lacks = f.impact && firstShort(f.impact, f.free),
     // One shortfall on a screen, and it is the one that counts only what can leave.
     missing = lacks && !f.told ? ` ${missingWords(f, f.impact!, lacks, heldOpen)}` : '',
     say = (words: string, short = false): Afford => ({ words: words + missing, short: short || missing !== '' });
