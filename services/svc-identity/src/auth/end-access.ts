@@ -4,7 +4,8 @@ import type { ApiKeyRevokedBy } from '@intafaced/contracts/api-keys';
 type Request =
   | { kind: 'assistant'; id?: string }
   | { kind: 'keys' | 'panic'; cause: Extract<ApiKeyRevokedBy, 'owner' | 'delegate' | 'support'> }
-  | { kind: 'freeze' };
+  /** `opens`: the account opens again after a break-in, and everybody signs in anew. That is no freeze, and no device is told so. */
+  | { kind: 'freeze'; opens?: true };
 type End = (tx: Queryable, user: string, request: Request) => Promise<number>;
 
 /** Each permission has an end. A single disconnect is narrower than an account-wide stop.
@@ -25,7 +26,7 @@ export const accessEnds = {
   sessions: async (tx, user, r) => {
     if (r.kind !== 'freeze' && r.kind !== 'panic') return 0;
     return (
-      await tx`UPDATE sessions SET revoked=true,ended_by_freeze=${r.kind === 'freeze'} WHERE user_id=${user} AND revoked=false RETURNING id`
+      await tx`UPDATE sessions SET revoked=true,ended_by_freeze=${r.kind === 'freeze' && !r.opens} WHERE user_id=${user} AND revoked=false RETURNING id`
     ).length;
   },
   api_keys: async (tx, user, r) => {
