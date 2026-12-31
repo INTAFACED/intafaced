@@ -1,4 +1,5 @@
-await page.keyboard.press('Escape');
-await t.ask('get a card'); await t.draws(40); await page.keyboard.press('Enter'); await t.draws(150);
-await t.snap('card');
-print((await kit.pressable(page)).toString().slice(0,900));
+await t.go('/money'); await t.draws(40);
+print(await t.out(30));
+await t.draws(200);
+await t.snap('after-out');
+print(await page.getByRole('button',{name:/^Your wallet/}).first().innerText());
