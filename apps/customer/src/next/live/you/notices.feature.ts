@@ -26,6 +26,7 @@ export default {
   code: [
     'apps/customer/src/next/live/you/inbox.ts',
     'apps/customer/src/next/live/you/telling.ts',
+    'apps/customer/src/next/live/you/telling-words.ts',
     'services/svc-notify/src/notify-service.ts',
     'services/svc-notify/src/channels/channel.ts',
     'apps/customer/public/push-sw.js',

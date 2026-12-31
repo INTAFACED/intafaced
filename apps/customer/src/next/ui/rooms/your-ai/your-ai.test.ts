@@ -62,7 +62,9 @@ describe('the room of your AI', () => {
   it('says that a start which ended before it traded is over, and where its money is', () => {
     const one = job({ state: 'ended' });
     expect(lineOf(one, 'never', NOW, '0')).toBe('Over. It never traded and holds no money');
-    expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100 is still in its account');
+    expect(lineOf(one, 'never', NOW, '100')).toBe('Over. It never traded, and $100.00 is still in its account');
+    expect(lineOf(one, 'never', NOW, '99.628866')).toBe('Over. It never traded, and $99.62 is still in its account');
+    expect(lineOf(one, 'never', NOW, '0.008866')).toBe('Over. It never traded and holds less than a cent');
     // What lies there can't be read, so nothing is said of it.
     expect(lineOf(one, 'never', NOW, null)).toBe('Over. It never traded');
     // Catches: "holds no money" while the money they signed for is still on its way there.
@@ -115,8 +117,16 @@ describe('the room of your AI', () => {
   // Catches: a button that lets it trade where the service has not opened that.
   // Catches: a sum of the last days alone, under an average that counts the first ones. Whoever multiplies the two finds that they don't agree.
   it('names both parts of its test, each with its own days and trades', () => {
-    const made = (net: string, trades: number): LabResult =>
-      ({ start: '500', net, gross: net, trades, costs: {}, trust: null }) as Partial<LabResult> as LabResult;
+    const made = (net: string, trades: number, ended: 'end' | 'rule' = 'rule'): LabResult =>
+      ({
+        start: '500',
+        net,
+        gross: net,
+        trades,
+        costs: {},
+        trust: null,
+        list: (trades ? [{ ended }] : []) as Partial<LabResult['list'][number]>[] as LabResult['list'],
+      }) as Partial<LabResult> as LabResult;
     expect(backOf({ days: 90 }, made('-15.82', 25), made('-1.62', 12))).toBe(
       'Its test. After costs this would have lost $1.62 in 12 trades on the last 27 days, and lost $15.82 in 25 trades on the first 63 days.',
     );
@@ -125,6 +135,13 @@ describe('the room of your AI', () => {
     );
     expect(backOf({ days: 90 }, made('-15.82', 25), made('0', 0))).toBe(
       'Its test. It traded nothing on the last 27 days, and lost $15.82 in 25 trades on the first 63 days.',
+    );
+    // Catches: eleven trades in the sum and ten in the average, and nobody says which one is missing.
+    expect(backOf({ days: 90 }, made('-3.89', 11, 'end'), null)).toBe(
+      'Its test. After costs this would have lost $3.89 in 11 trades on the first 63 days. Counted here, but not in the average above: the trade that was still open at the end.',
+    );
+    expect(backOf({ days: 90 }, made('-3.89', 11, 'end'), made('-1', 4, 'end'))).toContain(
+      'the two trades that were still open at the end.',
     );
   });
   it('offers the start only where the service lets something start', () => {

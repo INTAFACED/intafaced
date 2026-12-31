@@ -4,7 +4,7 @@ import { encodeFunctionData, parseAbi } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { USD } from './support/chain.js';
 import { beginOf, Line } from './support/line.js';
-import { until, usd, World, type Human } from './support/world.js';
+import { until, usd, World, type Human, type Order } from './support/world.js';
 
 /** Each payment has its own share of what comes out of savings, and "it is there" is said about all that it needs. */
 let w: World, line: Line;
@@ -19,11 +19,14 @@ afterAll(async () => {
   line?.end();
 });
 afterEach(() => line.clear());
-const asks = async (who: Human, need: string): Promise<string> => {
+const asks = async (who: Human, need: string, pays?: Order): Promise<string> => {
   const id = randomUUID();
-  await w.ok(who, call.SAVINGS_FILL, { body: { id, need } });
+  await w.ok(who, call.SAVINGS_FILL, { body: { id, need, ...(pays && { pays: pays.nonce }) } });
   return id;
 };
+/** So many payments, each with a number of its own, as the app has them before it asks for the money. */
+const orders = async <const T extends readonly unknown[]>(...of: T): Promise<{ [I in keyof T]: Order }> =>
+  (await Promise.all(of.map(() => w.order()))) as { [I in keyof T]: Order };
 /** Until the service has asked the network a second time what has come for this payment, so it waits. Or until it has its answer. */
 async function looksTwice(its: Promise<unknown>): Promise<void> {
   for (let i = 0; i < 2; i++) {
@@ -40,21 +43,22 @@ const became = (who: Human, id: string) =>
 // Catches: two windows that both read "pay now" about the same dollars.
 it('two at once: each has its own, and both can be paid', async () => {
   const ada = await w.saver(500, '0');
+  const [a, b] = await orders('a', 'b');
   const stop = line.stopAt('eth_estimateGas', beginOf('bringBack'));
-  const ids = [await asks(ada, '250')];
+  const ids = [await asks(ada, '250', a)];
   await stop.here;
   // Whoever looks at a third one reads how much of the wallet and of what is coming isn't for them.
   // What is coming out for the first one can't come back a second time.
   expect(await w.see(ada)).toMatchObject({ free: '0', spokenFor: '250', savings: { canLeaveNow: '250', why: 'on_its_way' } });
-  ids.push(await asks(ada, '250'));
+  ids.push(await asks(ada, '250', b));
   expect(await w.see(ada)).toMatchObject({ spokenFor: '500' });
   stop.goOn();
   for (const id of ids) expect(await became(ada, id)).toMatchObject({ state: 'there' });
   expect(await w.see(ada)).toMatchObject({ free: '500', spokenFor: '500' });
   expect(await w.has(ada)).toBe(usd(500));
-  expect(await w.pay(ada, '250')).toBe(true);
+  expect(await w.pay(ada, '250', a)).toBe(true);
   await w.look(ada, 'the first one to be paid', (seen) => seen.spokenFor === '250');
-  expect(await w.pay(ada, '250')).toBe(true);
+  expect(await w.pay(ada, '250', b)).toBe(true);
   await w.look(ada, 'both to be paid', (seen) => seen.spokenFor === '0');
 });
 it('two at once, and only one of them can be paid: the second is told so', async () => {
@@ -71,18 +75,20 @@ it('two at once, and only one of them can be paid: the second is told so', async
 // Catches: a second window that is told of the dollars the first one is just about to pay with, and money brought out again for what was paid long ago.
 it('the first one has its money and hasn’t paid yet: the second one brings its own, and after a payment nothing more than it needs', async () => {
   const fay = await w.saver(1_000, '0');
-  expect(await w.fill(fay, '300')).toMatchObject({ state: 'there' });
-  expect(await w.fill(fay, '200')).toMatchObject({ state: 'there' });
+  const [a, b] = await orders('a', 'b');
+  expect(await w.fill(fay, '300', { pays: a })).toMatchObject({ state: 'there' });
+  expect(await w.fill(fay, '200', { pays: b })).toMatchObject({ state: 'there' });
   expect(await w.has(fay)).toBe(usd(500));
-  expect([await w.pay(fay, '300'), await w.pay(fay, '200')]).toEqual([true, true]);
+  expect([await w.pay(fay, '300', a), await w.pay(fay, '200', b)]).toEqual([true, true]);
   expect(await w.fill(fay, '100')).toMatchObject({ state: 'there' });
   expect(await w.has(fay)).toBe(usd(100));
 });
 // Catches: "it is there" about money that somebody else was promised before, once less lies in the wallet than was promised.
 it('they moved away what was promised to a shop: savings bring that as well, and both can be paid', async () => {
   const jon = await w.saver(1_000, '0');
-  expect(await w.fill(jon, '400')).toMatchObject({ state: 'there' });
-  const promised = await w.promise(jon, '400');
+  const [a] = await orders('a');
+  expect(await w.fill(jon, '400', { pays: a })).toMatchObject({ state: 'there' });
+  const promised = await w.promise(jon, '400', a);
   const transfer = parseAbi(['function transfer(address to, uint256 amount) returns (bool)']);
   await w.chain.as(jon.wallet, USD, encodeFunctionData({ abi: transfer, args: [`0x${'7e'.repeat(20)}`, usd(300)] }));
   expect(await w.fill(jon, '200')).toMatchObject({ state: 'there' });
@@ -94,13 +100,14 @@ it('they moved away what was promised to a shop: savings bring that as well, and
 // Catches: something else they paid in between, taken for the payment that the money in the wallet is still waiting for.
 it('something else that they paid doesn’t pay for the first of two', async () => {
   const ivy = await w.saver(1_000, '0');
-  expect(await w.fill(ivy, '200')).toMatchObject({ state: 'there' });
-  expect(await w.pay(ivy, '200')).toBe(true);
+  const [a, b, c] = await orders('a', 'b', 'c');
+  expect(await w.fill(ivy, '200', { pays: a })).toMatchObject({ state: 'there' });
+  expect(await w.pay(ivy, '200', a)).toBe(true);
   await w.chain.mint(ivy.wallet.address, usd(150));
   expect(await w.pay(ivy, '100')).toBe(true);
-  expect(await w.fill(ivy, '300')).toMatchObject({ state: 'there' });
-  expect(await w.fill(ivy, '200')).toMatchObject({ state: 'there' });
-  expect([await w.pay(ivy, '300'), await w.pay(ivy, '200')]).toEqual([true, true]);
+  expect(await w.fill(ivy, '300', { pays: b })).toMatchObject({ state: 'there' });
+  expect(await w.fill(ivy, '200', { pays: c })).toMatchObject({ state: 'there' });
+  expect([await w.pay(ivy, '300', b), await w.pay(ivy, '200', c)]).toEqual([true, true]);
 });
 // Catches: a no about money that is there, because somebody began a payment before and let it be.
 it('they let the first one be: what lies in the wallet for it can pay the next', async () => {
@@ -121,6 +128,12 @@ it('told no, and it came after all: it is there for the next two, and both can b
   await w.chain.automine(true);
   await w.chain.mine(1);
   await until('it to come after all', () => w.has(lea), { good: (has) => has === usd(400) });
+  // Said for good: nobody keeps it for this payment any more, so nobody may read "pay now" about it either.
+  await w.look(lea, 'it to be listed', (seen) => seen.moves[0]?.state === 'arrived');
+  expect(await w.ok(lea, call.SAVINGS_FILL_READ, { at: { id } })).toMatchObject({
+    state: 'not_there',
+    move: { state: 'arrived', why: 'ran_out' },
+  });
   for (const need of ['500', '500']) expect(await w.fill(lea, need)).toMatchObject({ state: 'there' });
   expect([await w.pay(lea, '500'), await w.pay(lea, '500')]).toEqual([true, true]);
 });
@@ -224,10 +237,11 @@ it('what was paid and what comes back for it land in one block, and a node’s c
 // Catches: the same dollars told to two payments, because one that is paid long since still counts as waiting for its money after a block was taken back.
 it('paid, and the block that its money came in is taken back: the next two need nearly everything, and both can be paid', async () => {
   const kim = await w.saver(1_000);
-  expect(await w.fill(kim, '300')).toMatchObject({ state: 'there' });
+  const [a, b, c] = await orders('a', 'b', 'c');
+  expect(await w.fill(kim, '300', { pays: a })).toMatchObject({ state: 'there' });
   await w.roundsByHand(async (round) => {
     await w.chain.mint(kim.wallet.address, usd(400));
-    expect(await w.pay(kim, '300')).toBe(true);
+    expect(await w.pay(kim, '300', a)).toBe(true);
     await round();
     await w.chain.replace(3);
     // It goes out again only later. The payment is in a block again before that.
@@ -235,10 +249,10 @@ it('paid, and the block that its money came in is taken back: the next two need 
     await w.chain.again();
     expect(await w.has(kim)).toBe(usd(300));
     await round();
-    const first = await asks(kim, '500');
+    const first = await asks(kim, '500', b);
     await round();
     await round();
-    const second = asks(kim, '590');
+    const second = asks(kim, '590', c);
     await looksTwice(second);
     await w.sendsAgainIn(kim, -60);
     await round();
@@ -247,6 +261,6 @@ it('paid, and the block that its money came in is taken back: the next two need 
     await round();
     await round();
     for (const one of [first, id]) expect((await w.ok(kim, call.SAVINGS_FILL_READ, { at: { id: one } })).state).toMatch(/^(there|enough)$/);
-    expect([await w.pay(kim, '500'), await w.pay(kim, '590')]).toEqual([true, true]);
+    expect([await w.pay(kim, '500', b), await w.pay(kim, '590', c)]).toEqual([true, true]);
   });
 });

@@ -1,5 +1,8 @@
 import type { LeavesDoor } from '@intafaced/money-contract';
 import { practiceRunner, savingsPlace } from '@intafaced/savings-pool';
+import { parseAmount } from '@intafaced/ledger-client/money';
+import { withdrawalAssetOf } from '@intafaced/venue-contracts';
+import { TestVenueSimulator } from '@intafaced/venue-sim';
 import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { loadArtifact } from '../chain/artifacts.js';
@@ -72,7 +75,8 @@ it.each<[string, Act, string | null]>([
   ['the network’s own coin with something beside it', goes({ to: SHOP, value: '0x1', data: '0x1234' }), null],
 ])('asks before it signs %s', async (_, act, amount) => {
   expect(await pays(act)).toBeNull();
-  expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: { from: 'wallet', wallet: MINE, nonce: 7, to: SHOP, amount } });
+  const coin = amount === null ? null : dollars;
+  expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: { from: 'wallet', coin, wallet: MINE, nonce: 7, to: SHOP, amount } });
   ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
   expect(await pays(act)).toBe('off');
   ask.mockResolvedValueOnce({ no: 'over_day', left: '1', again: null });
@@ -164,9 +168,33 @@ const handedIn = (more: object = {}, primaryType = 'TransferWithAuthorization', 
     { from: MINE, to: SHOP, value: '5000000', validAfter: '0', validBefore: String(AN_HOUR), nonce: `0x${'AB'.repeat(32)}`, ...more },
     domain,
   );
+// Catches: $50,000 that leave at once beside a limit of $1,000, because the wallet has them on the network that the exchange takes them in from.
+it('counts every dollar coin that the settings name, by its own network, and lets nobody we don’t know fetch any of them', async () => {
+  const theirs = { chainId: ELSEWHERE.chainId, token: ELSEWHERE.token };
+  const domain = { chainId: theirs.chainId, verifyingContract: theirs.token };
+  const there = (data: Hex): Act => goes({ chainId: theirs.chainId, to: theirs.token, data });
+  ask.mockResolvedValue({ no: 'over_day', left: '1', again: null });
+  expect(await pays(there(transfer(SHOP, 50_000_000_000n)))).toBe('over day');
+  const send = { from: 'wallet', coin: theirs, wallet: MINE, nonce: 7, to: SHOP, amount: '50000' };
+  expect(ask).toHaveBeenLastCalledWith({ userId: ME, send });
+  expect(await pays(handedIn({}, undefined, domain))).toBe('over day');
+  expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: expect.objectContaining({ from: 'signature', coin: theirs, amount: '5' }) });
+  ask.mockResolvedValue({ no: null, left: null, again: null });
+  const permit2 = { chainId: theirs.chainId, verifyingContract: `0x${'22'.repeat(20)}` };
+  for (const act of [
+    there(encodeFunctionData({ abi: erc20Abi, functionName: 'approve', args: [SHOP, 1n] })),
+    typed('Permit', { spender: SHOP, value: '1' }, domain),
+    typed('PermitTransferFrom', { permitted: { token: theirs.token, amount: '1' }, spender: SHOP }, permit2),
+    typed('Order', { sellToken: theirs.token, receiver: SHOP }),
+    // Their savings are on one network. Whatever stands at that address on another isn't theirs.
+    typed('Permit', { spender: SAVINGS, value: '1' }, domain),
+  ])
+    expect([act, await pays(act)]).toEqual([act, 'over day']);
+});
+
 // Catches: a payment by signature that whoever signed it hands in alone, so that no part of the app and no limit ever hears of it.
 it('counts a payment that others hand in before it is signed, by the number that the coin takes once', async () => {
-  const send = { from: 'signature', wallet: MINE, nonce: `0x${'ab'.repeat(32)}`, to: SHOP, amount: '5', validFrom: null };
+  const send = { from: 'signature', coin: dollars, wallet: MINE, nonce: `0x${'ab'.repeat(32)}`, to: SHOP, amount: '5', validFrom: null };
   const diesAt = new Date(AN_HOUR * 1000).toISOString();
   for (const [act, says] of [
     [handedIn(), {}],
@@ -194,7 +222,9 @@ it('counts a payment that others hand in before it is signed, by the number that
 
 const exchange = (name: string, message: object) => typed(`HyperliquidTransaction:${name}`, { hyperliquidChain: 'Testnet', ...message });
 const practice = (kind: string, payload: object) =>
-  typed('Action', { venue: 'practice', kind, payload: JSON.stringify(payload), nonce: '1798726750251' });
+  typed('Action', { venue: 'practice', kind, payload: JSON.stringify(payload), nonce: '1798726750251000' });
+const THEN = 1_798_726_750;
+const at = (second: number) => new Date(second * 1_000).toISOString();
 // Catches: a stranger who is paid straight out of trading, while payments are stopped or the day's limit is used up.
 it.each<[string, (to: string) => Act, string | null]>([
   ['a withdrawal', (destination) => exchange('Withdraw', { destination, amount: '9500.5', time: 1798726750251 }), '9500.5'],
@@ -210,13 +240,28 @@ it.each<[string, (to: string) => Act, string | null]>([
     (destination) => exchange('SendAsset', { destination, token: 'USDC:0x01', amount: '5', nonce: 1798726750251 }),
     '5',
   ],
+  [
+    'another dollar coin of the exchange, of which it splits a cent finer than a dollar coin can',
+    (destination) => exchange('SpotSend', { destination, token: 'USDT0:0x03', amount: '5.00000001', time: 1798726750251 }),
+    '5.000001',
+  ],
+  [
+    'a third one',
+    (destination) => exchange('SpotSend', { destination, token: 'USDE:0x04', amount: '5.10000000', time: 1798726750251 }),
+    '5.1',
+  ],
+  ['another dollar coin in practice', (destination) => practice('withdraw', { asset: 'USDH', amount: '60', destination }), '60'],
   ['another coin', (destination) => exchange('SpotSend', { destination, token: 'HYPE:0x02', amount: '5', time: 1798726750251 }), null],
   ['a withdrawal in practice', (destination) => practice('withdraw', { asset: 'USDC', amount: '60', destination }), '60'],
   ['dollars to another account in practice', (destination) => practice('usd_send', { asset: 'USDC', amount: '60', destination }), '60'],
 ])('asks before trading pays somebody: %s', async (_, to, amount) => {
   ask.mockResolvedValueOnce({ no: 'over_day', left: '1', again: null });
   expect(await pays(to(SHOP))).toBe('over day');
-  const send = { from: 'trading', wallet: MINE, nonce: 1798726750251, to: SHOP, amount };
+  // Each exchange has numbers of its own, and takes one for a time of its own.
+  const act = to(SHOP);
+  const isPractice = act.is === 'typed' && act.primaryType === 'Action';
+  const time = { validFrom: isPractice ? null : at(THEN - 86_400), diesAt: at(THEN + 1 + 2 * 86_400) };
+  const send = { from: 'trading', wallet: MINE, nonce: isPractice ? 1798726750251000 : 1798726750251, to: SHOP, amount, ...time };
   expect(ask).toHaveBeenLastCalledWith({ userId: ME, send });
   ask.mockRejectedValueOnce(new Error('no answer'));
   expect(await pays(to(SHOP))).toBe('limit unanswered');
@@ -225,6 +270,36 @@ it.each<[string, (to: string) => Act, string | null]>([
   expect(await pays(to(MINE.toUpperCase().replace('0X', '0x')))).toBeNull();
   if (amount !== null) expect(await pays(to(testSpending(ME)))).toBeNull();
   expect(ask).not.toHaveBeenCalled();
+});
+
+// Catches: a limit that reads the numbers of the practice exchange as days far ahead, because a test made them up instead of asking the exchange.
+it('says of what the real practice exchange prepares until when that same exchange would take it', async () => {
+  const sim = new TestVenueSimulator({ clock: () => new Date(), markets: [] });
+  const account = { venueId: sim.venue.id, owner: MINE, subAccount: null };
+  sim.deposit(account, 'USDC', parseAmount('10000'), 'seed');
+  for (const intent of [
+    {
+      kind: 'withdraw',
+      asset: withdrawalAssetOf({}, 'USDC'),
+      amount: parseAmount('1000'),
+      destination: SHOP,
+      withdrawalKey: 'withdraw:me:1',
+    },
+    { kind: 'usd_send', asset: 'USDC', amount: parseAmount('1000'), destination: SHOP, sendKey: 'send:me:2' },
+  ] as const) {
+    const before = Date.now();
+    const { typedData, expiresAtMs, nonce } = await sim.prepare(account, { address: MINE, role: 'owner' }, intent);
+    if (expiresAtMs === undefined || nonce === undefined)
+      throw new Error('the practice exchange has to say its number and until when it takes it');
+    ask.mockClear();
+    expect(await pays({ is: 'typed', from: MINE, ...(typedData as object) } as Act)).toBeNull();
+    const send = ask.mock.calls[0]?.[0].send;
+    expect(send).toMatchObject({ from: 'trading', nonce: Number(nonce), to: SHOP, amount: '1000', validFrom: null });
+    const last = Date.parse(send !== null && send !== undefined && send.from === 'trading' ? send.diesAt : '');
+    expect(last).toBeGreaterThanOrEqual(expiresAtMs);
+    expect(last).toBeLessThan(expiresAtMs + 1_000);
+    expect(expiresAtMs).toBeGreaterThan(before);
+  }
 });
 
 // Catches: a stranger who is paid while the gate reads the owner's own address, or another coin, out of a field that nobody signs.
@@ -237,7 +312,10 @@ it('reads only what is signed, whatever stands beside it', async () => {
   ]) {
     ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
     expect(await pays(act)).toBe('off');
-    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: { from: 'trading', wallet: MINE, nonce: 1, to: SHOP, amount: '5' } });
+    expect(ask).toHaveBeenLastCalledWith({
+      userId: ME,
+      send: expect.objectContaining({ from: 'trading', wallet: MINE, nonce: 1, to: SHOP, amount: '5' }),
+    });
   }
   ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
   expect(await pays(beside(typed('Order', { receiver: SHOP }), { taker: MINE }))).toBe('off');

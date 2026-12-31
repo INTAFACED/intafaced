@@ -1799,7 +1799,7 @@ test('money that leaves trading while the desk is hidden makes the size smaller 
 });
 
 // Catches: a frozen account that is offered "Allow trading" and hears only after the press why nothing can be sent (#20077), or that can't close any more.
-test('a frozen account hears why nothing can be sent before any press, and still closes where this browser may trade', async () => {
+test('a frozen account hears why nothing can be sent before any press, and still closes at the market, which the wallet signs', async () => {
   const start = vi.fn(async () => {}),
     action = () => document.querySelector<HTMLButtonElement>('.orderAction .cta')!,
     line = () => document.querySelector('.orderAction small')!.textContent,
@@ -1822,9 +1822,15 @@ test('a frozen account hears why nothing can be sent before any press, and still
     expect(action().textContent).toContain('Review');
     expect(action().disabled).toBe(true);
     await only();
-    // Letting this browser trade is refused too while it is frozen, so a close isn't led there either.
-    expect(line()).toContain('trading can’t be allowed');
+    // Letting this browser trade is refused too while it is frozen, so a close isn't led there: the wallet signs it.
+    expect(line()).not.toMatch(/frozen|Allow/);
+    expect(action().textContent).not.toContain('Allow');
+    expect(action().disabled).toBe(false);
+    await press('limit');
+    expect(line()).toContain('a trade closes only at the market');
     expect(action().disabled).toBe(true);
+    await press('market');
+    expect(action().disabled).toBe(false);
     await showTicket([position]);
     expect(line()).not.toContain('frozen');
     expect(action().disabled).toBe(false);

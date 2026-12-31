@@ -36,6 +36,7 @@ import {
 import { Payday } from '../rooms/payday/index.tsx';
 import { BillsPane } from './money-bills.tsx';
 import { Costs, Lately, Months, Years } from './money-lately.tsx';
+import { takeOff } from './loan-off.ts';
 import { CENT, Picture } from './money-picture.tsx';
 import { GlassFromWallet } from '../from-wallet/glass.tsx';
 import { usePay } from '../pay/here.ts';
@@ -309,6 +310,7 @@ const SHORT: Readonly<Record<string, string>> = {
   'Dollars in trading': 'Dollars',
   'Coins in trading': 'Coins',
   'Coins less your loan': 'Coins less loan',
+  'Dollars less your loan': 'Less your loan',
   'Behind your trades': 'Trades',
   'Behind your orders': 'Orders',
 };
@@ -360,17 +362,13 @@ function useSlices(): readonly Slice[] {
       });
   }
   for (const p of places) {
-    // What is owed is no part of a whole, so in the bar it is taken off the coins that stand behind it.
     const loan = p.stuck.find((x) => x.why === 'loan');
     for (const x of byName && p.where === 'wallet' ? byName.stuck : p.stuck) {
       if (x === loan) continue;
-      const less = loan && x.why === 'coins';
       all.push({
         id: `${p.where}-${x.why}-${x.words}`,
-        name: less
-          ? 'Coins less your loan'
-          : (heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where]),
-        amount: less ? add(x.amount, loan.amount) : x.amount,
+        name: heldName(byName && p.where === 'wallet' ? { mayLeave: byName.amount } : p, x) ?? ALL[p.where],
+        amount: x.amount,
         is: 'held',
         ...(p.where === 'orders' ? { stays: true as const } : {}),
         ...(p.where === 'savings' ? { earns: true as const } : {}),
@@ -379,6 +377,7 @@ function useSlices(): readonly Slice[] {
         to: placePage(p.where),
       });
     }
+    if (loan) takeOff(loan.amount, p.where, all);
   }
   holdings
     .filter((h) => h.onItsWay && h.value)

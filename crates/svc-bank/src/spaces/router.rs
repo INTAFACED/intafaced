@@ -639,10 +639,7 @@ pub fn answer(
             )
         }
         "partnerHolds" => home::partner_holds(&money, user),
-        "spendingDay" => money
-            .held(user)
-            .ok_or_else(crate::partner::partner_down)?
-            .spending_day(user, text(input, "day"), now),
+        "spendingDay" => custody.spending_day(user, text(input, "day"), now),
         "partnerPast" => home::partner_past(&money, user, input),
         "assets.list" => home::assets_list(w.ledger.as_ref()),
         other => Err(Refusal::Trpc(TrpcError::plain(

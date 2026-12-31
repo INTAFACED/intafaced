@@ -71,7 +71,8 @@ export function Rule({ idea }: { idea: TestIdea }): JSX.Element {
 }
 /** What the coin cost on the days that are open. The closed ones show nothing, so that nobody looks at them by accident. */
 function Price({ coin, step, from, until }: { coin: string; step: Step; from: number; until: number }): JSX.Element | null {
-  const live = usePlug().candles(coin, step),
+  // An idea names the coin, and prices go by the market that a run trades.
+  const live = usePlug().candles(`${coin}-PERP`, step),
     all = useKnown(live),
     asked = useRef(0),
     start = all?.[0]?.t ?? null;
@@ -102,7 +103,7 @@ function Price({ coin, step, from, until }: { coin: string; step: Step; from: nu
   ) : null;
 }
 /** The days before anything was tested: how many are looked at, and how many stay closed. */
-function Days({ idea, until }: { idea: TestIdea; until: number | null }): JSX.Element {
+export function Days({ idea, until }: { idea: TestIdea; until: number | null }): JSX.Element {
   const { open, closed } = daysOf(idea),
     from = until === null ? null : until - idea.days * DAY;
   return (

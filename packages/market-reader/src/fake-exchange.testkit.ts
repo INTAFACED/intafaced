@@ -8,7 +8,7 @@ interface Sent {
 export class FakeSocket implements ReaderSocket {
   onopen: (() => void) | null = null;
   onmessage: ((event: { data: unknown }) => void) | null = null;
-  onclose: (() => void) | null = null;
+  onclose: ReaderSocket['onclose'] = null;
   onerror: (() => void) | null = null;
   readonly sent: Sent[] = [];
   closed = false;

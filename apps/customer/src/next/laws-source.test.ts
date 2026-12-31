@@ -1873,7 +1873,7 @@ live/money/then.ts
   =early → made.size | made
   =empty → value
   =ends → value
-  =equity → value
+  =equity → add#0:gross | add#1:owes
   =explained → value.moved | value ×4
   =fees → value
   =first → value ×2
@@ -3919,10 +3919,8 @@ live/risk/worst-days.ts
   =raw → value
   =worstDaysOf → value
 live/rooms/borrow/asked.ts
-  =behind → behind
-  isAsked() same#0 → amount | most
-  isAsked() same#1 → amount | behind.most | behind
-  isAsked() → behind ×2
+  isAsked() same#0 → amount | behind.amount | behind
+  isAsked() same#1 → amount | behind.amount | behind
 live/rooms/borrow/index.ts
   .amount → amount ×2
   .free → free
@@ -10812,7 +10810,6 @@ ui/rooms/borrow/phone.tsx
 ui/rooms/borrow/words.ts
   # stands behind it. It sta → needs | coin
   , # from here, the exchange → fall
-  =agreed → min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
   =costSays → round·2·ceil | round#0:cost
   =day → div·ceil | div#0:mul·ceil | max#0:owed | mul#1:yearly
   =lacks → sub#0:div·ceil | add#0:owed | add#1:amount | div#1:most | sub#1:worth
@@ -10829,7 +10826,7 @@ ui/rooms/borrow/words.ts
   about # → round·2·ceil | round#0:value
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
   isn’t enough for #, the least there is. → least
-  takes() → round·8·ceil | round#0:div·ceil | div#0:lacks | div#1:price
+  takes() → max#0:needs | min#0:free | min#1:round·8·ceil | mul#0:needs | round#0:mul·ceil
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
@@ -11228,7 +11225,7 @@ live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
 live/you/telling-sends.ts → 0 | 5
-live/you/telling.ts → 1 | 0
+live/you/telling-words.ts → 1 | 0
 live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
 live/you/wallets.ts → 0 | 11
@@ -11352,7 +11349,7 @@ ui/desk/parts/StopKeys.tsx → 2 | 3
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1
-ui/desk/parts/plan.ts → 11 | 6
+ui/desk/parts/plan.ts → 11 | 5
 ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
 ui/desk/parts/scanner-rules.ts → 2 | 0

@@ -4,12 +4,16 @@ import type { Arrived, Chat } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { nowOf, staleSeconds } from './app.js';
 import { transact } from './db.js';
+import { inChat, takeFree } from './free.js';
 import { oneAtATime } from './purse.js';
 import { Busy, ChatNo, type Arrival, type ChatAdapter, type Heard, type Place, type Where } from './chat/types.js';
 import type { SeatIs } from './judge.js';
-import { isUnsigned, verdictOn, wholes, type GroupRow, type MemberRow, type Whole } from './rows.js';
+import { isSold, isTrial, isUnsigned, verdictOn, wholes, type GroupRow, type MemberRow, type Whole } from './rows.js';
 import { mayStillLand, settle } from './settle.js';
 
+/** "8 January", by the network's clock. */
+const dayOf = (at: bigint): string =>
+  new Date(Number(at) * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 /** Whoever comes to the door is seen to in this round. Everybody else in turn, so a group of thousands is walked through without a pause. */
 const A_ROUND = 100;
 const HEAR_SECONDS = 20;
@@ -176,22 +180,34 @@ export class Doorman {
         ? 'Say yes first, on the page you got this from. Then open me again.'
         : 'Your place here has ended. You can join again on the page where you joined.';
     // A place is one person's, from the first account on that opened its door. Another one of theirs gets a new door, on the page where they joined.
-    const [mine] = await sql<{ id: string }[]>`
-      UPDATE members SET account = ${one.account}, name = CASE WHEN user_id IS NULL AND NOT brought THEN ${one.name} ELSE name END
-      WHERE id = ${member.id} AND door = ${one.code} AND (account IS NULL OR account = ${one.account}) RETURNING id`;
-    if (!mine)
+    const now = nowOf(this.app) ?? 0n;
+    const isFree = isTrial(w) && w.member.free_until > now && !w.payments.some(isSold);
+    const how = await transact(sql, async (tx): Promise<'theirs' | 'taken' | 'had'> => {
+      const [mine] = await tx<{ id: string }[]>`
+        SELECT id FROM members WHERE id = ${member.id} AND door = ${one.code} AND (account IS NULL OR account = ${one.account}) FOR UPDATE`;
+      if (!mine) return 'taken';
+      // Whoever had their free days here comes in by this place all the same, on the day it is paid for.
+      if (isFree && !(await takeFree(tx, w.offer, { who: [inChat(chat, one.account)], member: member.id }))) return 'had';
+      await tx`
+        UPDATE members SET account = ${one.account}, name = CASE WHEN user_id IS NULL AND NOT brought THEN ${one.name} ELSE name END
+        WHERE id = ${member.id}`;
+      return 'theirs';
+    });
+    if (how === 'had')
+      return `You had your free days here already, so this place opens on ${dayOf(w.member.free_until)}, when its first payment goes. Open me again then.`;
+    if (how === 'taken')
       return 'Somebody has opened this door already. If it was you with another account, get a new door on the page where you joined.';
     if (one.enter) {
       if (w.member.seat === 'refused') return PUT_OUT;
       const place = { id: w.group.chat_id, role: w.group.role_id };
-      const how = await one.enter(place);
-      if (how === 'full') return 'You are in as many servers as the chat allows. Leave one of them, then open this again.';
-      if (how === 'banned') {
+      const came = await one.enter(place);
+      if (came === 'full') return 'You are in as many servers as the chat allows. Leave one of them, then open this again.';
+      if (came === 'banned') {
         await sql`UPDATE members SET seat = 'refused' WHERE id = ${member.id}`;
         return PUT_OUT;
       }
       // They may have left and come back by themselves before anybody noticed.
-      const again = how === 'came' || (await adapter.look(place, one.account, w.member.seen_in_at)) === 'out';
+      const again = came === 'came' || (await adapter.look(place, one.account, w.member.seen_in_at)) === 'out';
       // Coming in is asking to come in, also for somebody who left before. The doorman opens the rooms in its next round.
       await sql`UPDATE members SET seat = 'asked', chat_asked_at = NULL WHERE id = ${member.id} AND seat <> 'refused' AND (seat <> 'in' OR ${again})`;
     }

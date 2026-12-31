@@ -8,6 +8,7 @@ import {
   forSchema,
   keySchema,
   leavesSchema,
+  nonceSchema,
   openSchema,
   payAmountSchema,
   promiseSchema,
@@ -163,10 +164,13 @@ export const MONEY_PURSE = defineProcedure({
   name: 'money.purse.read',
   path: '/s2s/v1/purse',
   refusals: { ...CALL, ...OWNER },
-  input: z.object({ userId: userSchema, wallet: walletSchema }).strict(),
+  /** `numbers`: of payments that this wallet may be about to make. */
+  input: z.object({ userId: userSchema, wallet: walletSchema, numbers: z.array(nonceSchema).max(100).optional() }).strict(),
   output: purseSchema,
   samples: [
     { verdict: 'accept', input: { userId: NINA, wallet: WALLET } },
+    { verdict: 'accept', input: { userId: NINA, wallet: WALLET, numbers: [`0x${'1f'.repeat(32)}`] } },
+    { verdict: 'refuse', input: { userId: NINA, wallet: WALLET, numbers: ['1'] } },
     { verdict: 'refuse', input: { userId: NINA, wallet: WALLET.toUpperCase() } },
   ],
 });
@@ -232,8 +236,10 @@ export const MONEY_DAY_READ = defineProcedure({
   ],
 });
 
-const send = { from: 'wallet', wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
+const coin = { chainId: 84532, token: `0x${'d0'.repeat(20)}` };
+const send = { from: 'wallet', coin, wallet: WALLET, nonce: 7, to: sample.to, amount: '4.5' } as const;
 const handedIn = { ...send, from: 'signature', nonce: sample.nonce, validFrom: null, diesAt: sample.diesAt } as const;
+const { coin: _, ...paidOut } = { ...handedIn, from: 'trading', nonce: 1798761600000000 } as const;
 /**
  * Asked right before a wallet that we made signs something that pays somebody. `send` null: it lets somebody fetch money who counts it themselves, or a coin
  * that nobody counts. From a `signature` its number is the token's, and a promise that is taken for that number later speaks for it, so it counts once. `nonce`: the number of the transaction. Under one number only one can ever go, so the highest that was asked for under it
@@ -250,7 +256,11 @@ export const MONEY_LEAVES = defineProcedure({
   output: z.object({ no: z.enum(['off', 'over_day']).nullable(), left: sumSchema.nullable(), again: z.string().datetime().nullable() }),
   samples: [
     { verdict: 'accept', input: { userId: NINA, send } },
-    { verdict: 'accept', input: { userId: NINA, send: { ...send, amount: null } } },
+    { verdict: 'accept', input: { userId: NINA, send: { ...send, coin: null, amount: null } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, amount: null } } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...send, coin: null } } },
+    { verdict: 'accept', input: { userId: NINA, send: paidOut } },
+    { verdict: 'refuse', input: { userId: NINA, send: { ...paidOut, diesAt: undefined } } },
     { verdict: 'accept', input: { userId: NINA, send: null } },
     { verdict: 'accept', input: { userId: NINA, send: handedIn } },
     { verdict: 'refuse', input: { userId: NINA, send: { ...handedIn, nonce: 7 } } },

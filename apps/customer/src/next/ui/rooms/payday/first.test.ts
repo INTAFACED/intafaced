@@ -124,3 +124,10 @@ it('promises no payday while the account is frozen', () => {
   ])
     expect(said(told)).toContain('once your account is open and you say yes');
 });
+// Catches: "to spend" over money that a freeze holds.
+it('calls nothing spendable while the account is frozen', () => {
+  const told = leftOver(lies('700', { halted: true }), [bill('reserved', '20')]);
+  expect(told.sum).toBe('700');
+  expect(said(told)).toContain('Frozen until you open your account');
+  expect(said(leftOver(lies('700', { halted: true }), [bill('waiting', '20')]))).not.toContain('to spend');
+});

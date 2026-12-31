@@ -5,6 +5,11 @@ import { freeMoments } from './free.ts';
 import { NOT_YET } from './known.ts';
 import { usePart } from './use-live.ts';
 
+/** Our service places nothing new for a frozen account, and allows no browser to trade. */
+export const FROZEN_NEW = 'Your account is frozen, so no new order can be sent. You can open it again in your account.',
+  FROZEN_HERE = 'Your account is frozen, so trading can’t be allowed in this browser. You can open it again in your account.',
+  FROZEN_LIMIT = 'Your account is frozen, so a trade closes only at the market.';
+
 /** Without an answer about the account the signs are asked for all the same after this long, however busy the page is. */
 const STANDS_MS = 3_000;
 /** Where a page has stood once, a sign that is drawn anew, as in the next room, waits for nothing. */

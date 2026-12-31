@@ -4,9 +4,9 @@ import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/mon
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import type { App } from './app.js';
 import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
-import { heldFor } from './held.js';
+import { pauseOf } from './held.js';
 import type { Head } from './network.js';
-import { canLeave, canPut, isSame, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
+import { canLeave, canPut, isSame, mayCome, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
 
 const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
 const keyOf = (id: string): string => `save:${id}`;
@@ -25,26 +25,30 @@ export function nowBy({ newest }: Head): bigint {
   return now > newest.time ? now : newest.time;
 }
 /**
- * Written down before anything is sent, so a crash at any point leaves a trace that the next round goes by.
+ * One that was given up and can still happen, and that would do as well: it brings no less than is needed and no more than is meant to come. What takes over
+ * its number takes over all that was ever sent under it, and our contract takes a number once. So of the two only one happens, whichever it is.
  *
- * One that was given up can still happen until a final block is past its time. So what comes out next takes over its number, and with it all that was ever
- * sent under it: our contract takes a number once, and whichever of the two it is, money comes out once.
+ * With any other amount it stays what it is, and what it could still take of the savings can't come out for something else before it is over.
  */
+export const heirTo = (picture: Picture, { units, least = units }: Pick<NewMove, 'units' | 'least'>): MoveRow | undefined =>
+  mayCome(picture).find((one) => one.way === 'out' && BigInt(one.least) >= least && BigInt(one.units) <= units);
+/** Written down before anything is sent, so a crash at any point leaves a trace that the next round goes by. */
 export async function write(app: App, tx: Db, { picture, move }: { picture: Picture; move: NewMove }): Promise<string> {
   const { plan, person, head } = picture;
   if (plan === undefined) throw new Error('a move without a plan');
   const id = randomUUID();
   const before = nowBy(head) + BigInt(app.settings.env.SAVINGS_MOVE_SECONDS);
+  const heir = move.way === 'in' ? undefined : heirTo(picture, move);
   const [left] =
-    move.way === 'in'
+    heir === undefined
       ? []
-      : await tx<Pick<MoveRow, 'id' | 'run' | 'sent_tx'>[]>`
-          SELECT id, run, sent_tx FROM moves m WHERE user_id = ${person.user_id} AND way = 'out' AND over IS NULL AND gave_up IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run = m.run AND r.wallet = m.wallet AND r.way = m.way) ORDER BY created_at LIMIT 1 FOR UPDATE`;
+      : await tx<Pick<MoveRow, 'id' | 'run' | 'sent_tx' | 'sent_nonce'>[]>`
+          SELECT id, run, sent_tx, sent_nonce FROM moves m WHERE id = ${heir.id} AND over IS NULL
+            AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.run = m.run AND r.wallet = m.wallet AND r.way = m.way) FOR UPDATE`;
   if (left) await tx`UPDATE moves SET over = gave_up, run = ${runOf(`${left.id}/given up`)} WHERE id = ${left.id}`;
-  await tx`INSERT INTO moves (id, user_id, plan_id, wallet, way, everything, because, units, least, run, sent_tx, before)
+  await tx`INSERT INTO moves (id, user_id, plan_id, wallet, way, everything, because, units, least, run, sent_tx, sent_nonce, before)
     VALUES (${id}, ${person.user_id}, ${plan.id}, ${person.wallet}, ${move.way}, ${move.everything ?? false}, ${move.because}, ${move.units.toString()},
-      ${(move.least ?? move.units).toString()}, ${left?.run ?? runOf(id)}, ${left?.sent_tx ?? null}, ${before})`;
+      ${(move.least ?? move.units).toString()}, ${left?.run ?? runOf(id)}, ${left?.sent_tx ?? null}, ${left?.sent_nonce ?? null}, ${before})`;
   return id;
 }
 
@@ -119,7 +123,26 @@ export async function hold(app: App, move: MoveRow, held: Held): Promise<void> {
   if (row?.over != null) await letGo(app, move);
 }
 /** Held just now: whatever lies above their level waits as if it had come after that. */
-export const waitsAnew = (db: Db, userId: string) => db`UPDATE people SET over_since = NULL, held_at = now() WHERE user_id = ${userId}`;
+const waitsAnew = (db: Db, userId: string) => db`UPDATE people SET over_since = NULL, held_at = now() WHERE user_id = ${userId}`;
+/**
+ * Why nothing of theirs moves by itself now. Null: it may. Asked right before each move, neither in nor back: whoever froze their account may have done it
+ * because somebody else empties that wallet. So the wait begins with the end of the freeze, also of one that came and went between two of our looks, and
+ * what was decided before it (`since`) never goes.
+ *
+ * What a person asks for themselves is never asked about: to switch it off, or to have something in the wallet to pay with. It only goes to them.
+ */
+export async function stillFor(app: App, userId: string, since?: Date): Promise<Held | null> {
+  const { sql, settings } = app;
+  const { held, ended } = await pauseOf(app, userId);
+  if (held !== null) await waitsAnew(sql, userId);
+  if (held !== null || ended === null) return held;
+  const isNews =
+    secondsSince(ended) < settings.env.SAVINGS_SETTLE_SECONDS &&
+    (
+      await sql`UPDATE people SET over_since = NULL, held_at = ${ended} WHERE user_id = ${userId} AND (held_at IS NULL OR held_at < ${ended}) RETURNING 1`
+    ).length > 0;
+  return isNews || (since !== undefined && ended > since) ? 'frozen' : null;
+}
 /** At our start: nobody gets a yes for a dollar before what we had promised is known there too. */
 export async function carry(app: App): Promise<void> {
   if (app.carried) return;
@@ -143,7 +166,7 @@ export async function carry(app: App): Promise<void> {
 
 // ---------------------------------------------------------------- what moves by itself
 
-/** When something of theirs last moved, or they last asked for money to pay with. */
+/** When something of theirs last moved, or they last asked for money to pay with. `asked`: or when that came. */
 export interface Last {
   readonly out: Date | null;
   /** Under the plan that holds now, and it wasn't given up before it was sent. */
@@ -166,7 +189,7 @@ export async function lastOf(db: Db, { user_id: userId, over_since: since }: Per
       max(created_at) FILTER (WHERE way = 'in' AND plan_id = ${id} AND NOT (${neverSent})) AS in,
       max(created_at) FILTER (WHERE plan_id = ${id} AND ${neverSent}) AS "gaveUp",
       count(*) FILTER (WHERE ${neverSent} AND plan_id = ${id} AND created_at >= ${since} AND ${sinceItWorked})::int AS tries,
-      (SELECT max(created_at) FROM fills WHERE user_id = ${userId}) AS asked
+      (SELECT max(GREATEST(created_at, came_at)) FROM fills WHERE user_id = ${userId}) AS asked
     FROM moves WHERE user_id = ${userId}`;
   const { tries, ...rest } = row ?? { out: null, in: null, asked: null, gaveUp: null, tries: 0 };
   const [missed] =
@@ -234,9 +257,11 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   if (plan === undefined) return null;
   // Switched off, what is inside doesn't wait for something that is still going in. That comes out after it.
   if (picture.going.some((move) => plan.off_at === null || move.way === 'out')) return null;
-  const pays = canLeave(app, picture);
+  // Switched off, whatever may still come is part of what comes back.
+  const pays = canLeave(app, picture, []);
   // A pool that has just refused isn't asked again at once.
   const rested = secondsSince(last.out) >= settings.env.SAVINGS_RETRY_SECONDS;
+  const isAwake = secondsSince(person.held_at) >= settings.env.SAVINGS_SETTLE_SECONDS;
   if (plan.off_at !== null)
     return pays > 0n && rested && (pays >= settings.least || pays === position.worth)
       ? { move: { way: 'out', because: 'off', units: pays, least: 0n, everything: true } }
@@ -246,9 +271,11 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   const { has, free } = purse;
   const [keep, most] = [BigInt(plan.keep), BigInt(plan.most)];
   // Only once it is well below, so that no small payment brings a move of its own.
-  if (free * 2n < keep && rested) {
-    const units = pays < keep - free ? pays : keep - free;
-    if (units >= settings.least) return { move: { way: 'out', because: 'level', units } };
+  if (free * 2n < keep && rested && isAwake) {
+    const wanted = (can: bigint): NewMove => ({ way: 'out', because: 'level', units: can < keep - free ? can : keep - free });
+    const same = wanted(pays);
+    const move = heirTo(picture, same) === undefined ? wanted(canLeave(app, picture, mayCome(picture))) : same;
+    if (move.units >= settings.least) return { move };
   }
   if (!canPut(app, picture)) return null;
   // What is inside goes on earning until it lands, so a little room stays below the most.
@@ -269,8 +296,7 @@ export async function level(app: App, person: PersonRow): Promise<void> {
   const what = await wish(app, picture, await lastOf(sql, picture.person, picture.plan));
   // Asked in each round while something waits, so that no freeze passes unseen and the wait goes on over it.
   const isByItself = what === null ? picture.person.over_since !== null : 'over' in what || what.move.because === 'level';
-  if (isByItself && picture.plan.off_at === null && (await heldFor(app, person.user_id)) !== null)
-    return void (await waitsAnew(sql, person.user_id));
+  if (isByItself && picture.plan.off_at === null && (await stillFor(app, person.user_id)) !== null) return;
   if (what === null) return;
   await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
