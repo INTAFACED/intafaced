@@ -8,17 +8,18 @@ import {
 } from '@intafaced/events';
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '@intafaced/i18n';
+import { partial } from '@intafaced/service-kit/testing';
 import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
-import { NotificationDispatcher } from './dispatch.js';
+import { NotificationDispatcher, tagOf } from './dispatch.js';
 import { subscribeNotificationEvents } from './events.js';
 import { NotifyService, type CreateResult } from './notify-service.js';
 import { MemoryCommandLog } from './preferences/account.js';
 import { CategoryPrefs, type CategoryPrefStore } from './preferences/categories.js';
 import { planOutOfApp } from './preferences/gate.js';
-import { renderQuiet } from './channels/render.js';
+import { renderInboxCopy, renderQuiet } from './channels/render.js';
 import { EMPTY_MUTE_PREFS, type ChannelMutePrefs } from './preferences/mute.js';
 import { pushKeyPolicy } from './push-key.js';
 import { MemoryNotifyStore, type Notification } from './store.js';
@@ -724,6 +725,58 @@ describe('one order is one notice', () => {
     ]);
     expect([one!.readAt, other!.readAt]).toEqual([null, expect.any(Date)]);
     expect(await notify.unreadCount(PERSON)).toBe(1);
+  });
+
+  // Catches: a message that names the newest part of an order as if it were the order, and hundreds of copies of the same fills.
+  it('says what the whole order did, and keeps its fills once', async () => {
+    const { bus, list } = await inbox();
+    await bus.publish('venueOrderFilled', filled('one', [fill(1, '9')]));
+    await bus.publish('venueOrderFilled', filled('one', [{ ...fill(2, '6'), price: '3.05', amount: '3', result: '0.2', fee: '0.03' }]));
+    const [one] = await list();
+    // (1 × 3.02 + 3 × 3.05) / 4 = 3.0425
+    expect(one!.params).toMatchObject({ qty: '4', price: '3.043', result: '0.3', fee: '0.04', stillOpen: '6' });
+    expect(one!.params.fills).toHaveLength(2);
+  });
+
+  // Catches: a buzz every half minute for three hours, and an order over time that ends without a word.
+  it('tells a phone of an order over time when it starts and when it ends, and keeps the total between them', async () => {
+    const store = new MemoryNotifyStore();
+    const pushed: { title: string; tag: string | undefined; body: string }[] = [];
+    const notify = new NotifyService(
+      store,
+      { fanoutEnabled: true },
+      partial<NonNullable<ConstructorParameters<typeof NotifyService>[2]>>({
+        dispatcher: partial<NotificationDispatcher>({
+          dispatch: async (row, opts) => {
+            if (opts?.outOfApp) pushed.push({ ...renderInboxCopy(row, 'en'), ...{ tag: tagOf(row).tag } });
+            return { notificationId: row.id, outcomes: [], retry: false };
+          },
+        }),
+      }),
+    );
+    const bus = new MemoryEventBus('svc-trade');
+    await subscribeNotificationEvents(bus, notify);
+    const { result: _r, fee: _f, stillOpen: _s, asset: _a, ...bought } = filled('spread:7', [fill(1, '0')]);
+    const piece = (n: number, last = false): Filled => {
+      const { result: _made, fee: _paid, stillOpen: _left, ...one } = fill(n, '0');
+      return { ...bought, fillKey: `${bought.fillKey}#${n}`, amount: '1', fills: [one], spread: { total: '4', last } };
+    };
+    for (const n of [1, 2, 3]) await bus.publish('venueOrderFilled', piece(n));
+    expect(pushed.map(({ title, body }) => [title, body])).toEqual([
+      ['Your spread order started, ANT-PERP', 'buy 1 of 4 on ANT-PERP at 3.02.'],
+    ]);
+    expect((await notify.list({ userId: PERSON, limit: 20, unreadOnly: false })).items).toMatchObject([
+      { params: { qty: '3', ofTotal: '4' } },
+    ]);
+    await bus.publish('venueOrderFilled', piece(4, true));
+    // the same end, read again
+    await bus.publish('venueOrderFilled', piece(4, true));
+    expect(pushed.slice(1).map(({ title, body }) => [title, body])).toEqual([
+      ['Your spread order is done, ANT-PERP', 'buy 4 of 4 on ANT-PERP at 3.02.'],
+      ...pushed.slice(2).map(({ title, body }) => [title, body]),
+    ]);
+    // one name for one message: the end stands beside the start and rings, and told twice it is still one
+    expect(new Set(pushed.map(({ tag }) => tag)).size).toBe(2);
   });
 
   // Catches: the notices of a copy that stay unread after it was cleared, and the ones of the person's own account that go with them.
