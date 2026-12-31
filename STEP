@@ -1,9 +1,1 @@
-const read = async (name) => {
-  await t.go('/my').catch(()=>{});
-  if (!page.url().endsWith('/my')) await page.goto('https://app.local-test.invalid/my');
-  await page.getByRole('button', { name: new RegExp('^' + name) }).first().click();
-  await t.draws(30); await page.waitForTimeout(2000);
-  await t.snap(name.replace(/ /g,'-').toLowerCase());
-  return '== ' + name + ' ' + page.url() + '\n' + (await page.locator('main, [role=main], body').last().innerText()).slice(0,900);
-};
-return [await read('Card'), await read('Take a payment'), await read('Get paid')].join('\n');
+return [kit.another.toString().slice(0,600), kit.signUp.toString().slice(0,200), 'getFunded: ' + kit.getFunded.toString().slice(0,200)].join('\n---\n');
