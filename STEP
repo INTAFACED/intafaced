@@ -1,11 +1,9 @@
-page.setDefaultTimeout(20000);
-const T0=Date.now();
-for (const [c,s,n,o] of [['BTC','long',510,{target:53500}],['ETH','long',400,{}],['SOL','short',300,{}]]) { const a=Date.now(); try { print(c, String(await t[s](c,n,o)).slice(0,130), Date.now()-a,'ms'); } catch(e){ print('ERR',c,String(e).slice(0,300)); } }
-// BTC's stop trails: its row -> the stop -> Trailing -> review -> confirm
-await t.go('/trade/futures?symbol=BTC-PERP');
-await page.waitForTimeout(2500);
-print(kit.bookLine(await kit.venueBook(user)), Date.now()-T0);
-const pos = page.getByRole('row').filter({hasText:/BTC/}).filter({has: page.getByRole('button')});
-print('rows', await pos.count(), (await pos.allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,200)).join(' || '));
-print('buttons', (await page.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent||'').trim().slice(0,50)))).filter(x=>/stop|trail|half|close|exit/i.test(x)).join(' | '));
-await t.snap('three');
+page.setDefaultTimeout(15000);
+await page.getByRole('button',{name:'Edit BTC exits'}).click();
+const d = page.getByRole('dialog').last();
+await d.getByRole('checkbox',{name:/Trailing/}).or(d.getByLabel('Trailing')).first().click();
+await page.waitForTimeout(600);
+print(await kit.squash(d));
+for (let i=0;i<3;i++){ const b=d.getByRole('button',{name:/^(Review|Confirm)/, disabled:false}).last(); if(!(await b.isVisible().catch(()=>false))) {await page.waitForTimeout(1500); if(!(await b.isVisible().catch(()=>false))) break;} const nm=await b.innerText(); const a=Date.now(); await b.click(); await page.waitForTimeout(3000); print('pressed', nm.replace(/\s+/g,' '), '->', (await kit.squash(d).catch(()=>'closed')).slice(0,500)); if(/^Confirm/.test(nm)) break; }
+await t.snap('trail');
+print(kit.bookLine(await kit.venueBook(user)));
