@@ -1,5 +1,5 @@
 /** The page behind a link. Whoever opens it sees who is paid, how much and when, pays from a wallet of their own, and gets into the group. No account. */
-import type { Arrived, Page as Sold, Payment, Purchase, Trading } from '@intafaced/get-paid-contract';
+import type { Arrived, Page as Sold, Payment, Purchase } from '@intafaced/get-paid-contract';
 import { FIRST_MINUTES, OPEN_ARRIVE } from '@intafaced/get-paid-contract';
 import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { NO_YES, takeBack, toRoom } from '../get-paid/back';
@@ -23,8 +23,7 @@ import {
   when,
   who,
 } from '../get-paid/words';
-import { useRecordPage } from '../get-paid/record-page';
-import { tradingSays } from '../get-paid/trading-says';
+import { Trades } from '../get-paid/trades';
 import { Pane, Pool } from '../ui/glass/pool';
 import { ask } from './calls';
 import { Fund, isEnough, Left, TopUp } from './from-exchange';
@@ -161,21 +160,6 @@ const Alone = ({ title, children }: { title: string; children: ReactNode }): JSX
   </main>
 );
 
-function Trades({ trading }: { trading: Trading }): JSX.Element {
-  const { head, more } = tradingSays(trading),
-    whole = useRecordPage(trading.record);
-  return (
-    <p className="gp-trades">
-      <b>{head}</b>
-      <small>{more}</small>
-      {whole ? (
-        <a href={whole} target="_blank" rel="noreferrer">
-          See every trade
-        </a>
-      ) : null}
-    </p>
-  );
-}
 function What({ page, bought }: { page: Sold; bought: Purchase | null }): JSX.Element {
   const { leader, group, invoice } = page,
     name = who(leader.handle);
