@@ -30,20 +30,20 @@ export function useLack(amount: Dec | null): Dec | null {
   return amount !== null && most !== null && cmp(amount, most) > 0 ? sub(amount, most) : null;
 }
 /** Where the dollars for a payment can come from: Spending first, which takes nothing for it, and else trading. */
-const SOURCES = [
+export const SOURCES = [
   ['spending', 'Spending'],
   ['trading', 'trading'],
 ] as const;
 const nameOfSource = (m: Move): string => (m.from.where === 'spending' ? 'Spending' : 'trading');
 /** Dollars that left one of them for the wallet. The wallet can show them some seconds after they arrived, so until then they are still coming. */
-function useComing(): Move | undefined {
+export function useComing(): Move | undefined {
   const arrives = (m: Move): boolean =>
     m.state === 'moving' || m.state === 'asking' || (m.state === 'arrived' && Date.now() - (m.endedAt ?? 0) < 30_000);
   return useKnown(usePlug().money?.moves)?.find(
     (m) => m.asset === 'USDC' && SOURCES.some(([from]) => m.from.where === from) && m.to.where === 'wallet' && arrives(m),
   );
 }
-const comes = (m: Move): string =>
+export const comes = (m: Move): string =>
   m.state === 'asking'
     ? `We are finding out whether your money left ${nameOfSource(m)}. Don’t bring it a second time.`
     : `${m.arrives === null ? 'Your money' : sum(m.arrives)} is on its way from ${nameOfSource(m)}. You can pay as soon as it is in your wallet.`;
