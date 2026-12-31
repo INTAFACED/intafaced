@@ -4,10 +4,4 @@ const hold = async (p, name) => { const b = p.getByRole('button', { name }).filt
 const enter = async (p) => { await p.goto(kit.PUBLIC + '/login?redirect=/uc/account'); await p.waitForTimeout(3500); await p.getByLabel('Email, phone or handle').first().fill(globalThis.me_); await p.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.waitForTimeout(5000); const on = p.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await p.waitForTimeout(5000); };
 const books = async (label) => { const s = (await W.tool('/standing', { owner: me.id })).body; out.push(label + ': free ' + s.free + ', beside ' + s.beside); };
 const vis = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).first();
-const p = page;
-await books('before the skip');
-await tried('skip', async () => { await vis(p, 'Skip this month').click(); await p.waitForTimeout(400); await t.snap('s2-skip'); const q = await p.locator('.pd-check').filter({ hasText: 'Leave out' }).innerText(); await vis(p, /^Skip 31/).click(); await p.waitForTimeout(9000); await t.snap('s2-skipped'); return q + ' >>> ' + (await p.locator('dialog.pd-sheet').innerText()).slice(0, 1100); });
-await books('after the skip');
-await p.waitForTimeout(12000); await books('12 s later');
-await tried('phone', async () => { globalThis.ph ??= await home('phone'); const q = ph.page; await q.goto(kit.PUBLIC + '/money'); const s = q.locator('.pd-start').first(); await s.waitFor({ timeout: 20000 }); await s.click(); await q.waitForTimeout(3500); await ph.snap('s2-phone'); return (await q.locator('.pd-sheet, .pd-inline').first().innerText()).slice(0, 900); });
-return out.join('\n');
+await books('minutes later'); const o = (await me.read('bankPay.orders')); out.push(JSON.stringify(o.orders ?? o).slice(0, 1500)); return out.join('\n');
