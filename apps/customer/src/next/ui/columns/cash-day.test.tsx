@@ -114,3 +114,14 @@ it('does not read someone else’s day', async () => {
   expect(document.querySelector('details')).toBeNull();
   expect(read).not.toHaveBeenCalled();
 });
+
+it('shows a receipt from an earlier reserve without a second debit', async () => {
+  await show(
+    known({ ...complete(), fromAside: [{ id: 'held', at: Date.now(), words: 'Paid from money set aside · School', amount: '-800' }] }),
+  );
+  const text = await expand();
+  expect(text).toContain('Already counted when set aside');
+  expect(text).toContain('School$800.00');
+  expect(text).not.toContain('−$800.00');
+  expect(text).toContain('Free cash now$1,000.00');
+});
