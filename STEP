@@ -1,3 +1,11 @@
 const q = t.page; const vis = (l) => l.filter({ visible: true }).first();
 const FRIEND = '0x' + 'ab'.repeat(19) + '01';
-print(await q.evaluate(() => [...document.querySelectorAll('input,textarea,button')].filter((e) => e.offsetParent).slice(-34).map((e, i) => `${e.tagName}.${e.className} [${e.getAttribute('aria-label') ?? ''}|${e.placeholder ?? ''}] ${(e.innerText || e.value || '').replace(/\n/g, ' ')}`).join('\n')));
+await vis(q.getByPlaceholder('0x…')).fill(FRIEND); await kit.wait(800);
+const amount = q.getByPlaceholder('0', { exact: true }).filter({ visible: true }).last();
+await amount.fill('300'); await kit.wait(6000);
+const tail = () => q.evaluate(() => { const s = document.body.innerText.replace(/\n+/g, ' | '); return s.slice(s.indexOf('To an address, on its network')).slice(0, 1100); });
+print('A ' + (await tail()));
+const go = vis(q.locator('button.m-go'));
+print('GO ' + (await go.innerText()) + ' ' + (await go.isEnabled()));
+if (await go.isEnabled()) { await go.click(); await kit.wait(7000); print('B ' + (await tail())); }
+await t.snap('gate-300-laptop');
