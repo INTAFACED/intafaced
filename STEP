@@ -1,8 +1,6 @@
-const c=globalThis.c, p=c.page;
-await p.getByRole('button',{name:'Sign the next ones'}).click(); await p.waitForTimeout(5000);
-const hold=p.getByRole('button',{name:/^Hold to/});
-if (await hold.count()) { await hold.first().hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(10000); }
-await c.snap('c-sign-frozen-phone');
+t = await home('phone'); const p=t.page;
+await t.go('/money'); await p.getByRole('button',{name:/^Get paid/}).click(); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/2 members/}).last().click(); await p.waitForTimeout(6000);
+await t.snap('leader-members-phone');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-const btn=await p.locator('button:visible').evaluateAll(els=>els.map(e=>e.innerText.replace(/\s+/g,' ')));
-return 'AFTER SIGN: '+txt.slice(0,900)+'\n'+btn.join(' | ').slice(0,400);
+return 'LEADER PHONE: '+(txt.match(/Members[\s\S]{0,250}/)||[''])[0];
