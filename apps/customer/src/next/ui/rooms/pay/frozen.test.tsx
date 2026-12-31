@@ -1,0 +1,83 @@
+// @vitest-environment happy-dom
+import { act, type ComponentProps, type JSX } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { still } from '../../../base/still.ts';
+import type { Account, Known, Plug } from '../../../plug.ts';
+import type { Place } from '../../../plug/money.ts';
+import type { SpendNow } from '../../../plug/spend.ts';
+import type { PayNow } from '../../../plug/pay.ts';
+import type { Standing } from '../../../plug/person.ts';
+import { HouseIs } from '../../columns/kit.tsx';
+import { useAllLeaves, useLeaves } from '../../columns/leaves.ts';
+import { Can, CanSend } from './parts.tsx';
+
+const partial = <T,>(one: Partial<T>): T => one as T,
+  known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
+const wallet = partial<Place>({ where: 'wallet', read: 'known', at: 0, stuck: [], value: '564', mayLeave: '564' });
+const plugOf = (is: Standing['is']): Plug =>
+  partial<Plug>({
+    account: still(known(partial<Account>({}))),
+    positions: still(known([])),
+    person: partial<NonNullable<Plug['person']>>({ standing: still(known(partial<Standing>({ is }))) }),
+    spend: partial<NonNullable<Plug['spend']>>({
+      now: still(
+        known(
+          partial<SpendNow>({
+            now: '981.51',
+            parts: [
+              { pocket: 'spending', amount: '417.51' },
+              { pocket: 'wallet', amount: '564' },
+            ],
+          }),
+        ),
+      ),
+    }),
+    pay: partial<NonNullable<Plug['pay']>>({ now: still(known(partial<PayNow>({ most: '564' }))) }),
+    money: partial<NonNullable<Plug['money']>>({ mayLeave: still(known('7008.69')), gaps: still(known([])) }),
+  });
+function Leaves(): JSX.Element {
+  const [all, one] = [useAllLeaves(), useLeaves(wallet)];
+  return (
+    <p>
+      {all?.label}: {all?.amount}. {one?.label}: {one?.amount}. {String(all?.now || one?.now)}
+    </p>
+  );
+}
+let root: Root;
+const says = async (is: Standing['is'], what: JSX.Element): Promise<string> => {
+  await act(async () =>
+    root.render(<HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is) })}>{what}</HouseIs>),
+  );
+  await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
+  return document.body.textContent ?? '';
+};
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+  document.body.innerHTML = '<div></div>';
+  root = createRoot(document.body.firstElementChild!);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+// Catches: "You can spend $981.51" and "$7,008.69 of it can leave now" beside "Your account is frozen", where every press is then refused.
+it('promises nothing to spend, to send or to move while the account is frozen, and still says where the money is', async () => {
+  const spend = await says('frozen', <Can />);
+  expect(spend).toContain('$0.00');
+  expect(spend).toContain('Your account is frozen, so nothing goes out.');
+  expect(spend).toContain('$417.51 is in Spending and $564.00 in your wallet.');
+  expect(spend).not.toContain('981.51');
+  const send = await says('frozen', <CanSend />);
+  expect(send).toContain('$0.00');
+  expect(send).toContain('Your account is frozen');
+  expect(await says('frozen', <Leaves />)).toBe('Can leave once your account is open: 7008.69. Could leave: 564. false');
+});
+it('says the same sums as before while it is open', async () => {
+  expect(await says('open', <Can />)).toContain('$981.51');
+  expect(await says('open', <CanSend />)).toContain('$564.00');
+  expect(await says('open', <Leaves />)).toBe('Can leave now: 7008.69. Can leave now: 564. true');
+});
