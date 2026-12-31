@@ -1,3 +1,0 @@
-const q=p2.page; print(new Date().toISOString());
-await q.getByRole('button',{name:/^Add an authenticator/}).click(); await kit.wait(1500);
-print((await kit.pressable(q)).slice(-420)); print((await q.locator('body').innerText()).slice(-900)); 
