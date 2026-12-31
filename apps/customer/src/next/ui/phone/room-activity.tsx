@@ -189,9 +189,9 @@ export function ActivityRoom(): JSX.Element {
       ) : null}
       {days?.some((d) => !d.missingFees && Number(d.booked)) ? <Bars days={days} on={on} pick={pick} /> : null}
       <Results />
+      {!one && (what === 'all' || what === 'money') ? <Win open={(id) => open({ k: 'move', id }, -1)} /> : null}
       {plug.real && !plug.borrowed ? <Real real={plug.real} /> : null}
       {asks ? <AsksTrading className="further" /> : null}
-      {!one && (what === 'all' || what === 'money') ? <Win open={(id) => open({ k: 'move', id }, -1)} /> : null}
       <div className="filter">
         <Lens<NonNullable<ActivityAsk['what']>>
           of={[

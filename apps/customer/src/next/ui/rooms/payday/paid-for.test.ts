@@ -97,11 +97,21 @@ describe('What this win paid for', () => {
   });
   it('stops before another deposit and counts a withdrawal ahead of a payment', () => {
     const added = payment('spent:arrival:income', 120_000, '25', { from: { where: 'outside', address: null }, to: { where: 'spending' } });
-    expect(paidFor(plan, [...rows, added], { ...balance, value: '156.25', mayLeave: '156.25' }, sums)?.lines.map((x) => x.part)).toEqual([
-      '3.5',
-    ]);
+    expect(paidFor(plan, [...rows, added], { ...balance, value: '156.25', mayLeave: '156.25' }, sums)).toBeNull();
     const moved = payment('spending:1', 80_000, '1', { to: { where: 'wallet' } });
     expect(paidFor(plan, [...rows, moved], { ...balance, value: '130.25', mayLeave: '130.25' }, sums)?.lines[0]?.part).toBe('4.5');
+  });
+  it('uses the sending browser’s id only when Activity resolves the same withdrawal and accounts for every hold', () => {
+    const local = { ...deposit, id: 'on-this-browser' };
+    const held = { ...rent, waits: '800', state: 'moving' as const, endedAt: null };
+    const account = { ...balance, value: '946.50', mayLeave: '146.50' };
+    const list = [local, held, cafe];
+    expect(paidFor(plan, list, account, sums)).toBeNull();
+    const win = paidFor(plan, list, account, sums, local.id);
+    expect(win?.held.map((h) => h.part)).toEqual(['800']);
+    expect(win?.lines.map((l) => l.part)).toEqual(['3.5']);
+    expect(paidFor(plan, list, { ...account, mayLeave: '146.51' }, sums, local.id)).toBeNull();
+    expect(paidFor(plan, [local, cafe], account, sums, local.id)).toBeNull();
   });
   it('requires the actual credited Friday transfer and a winning week covering the fee', () => {
     for (const other of [
