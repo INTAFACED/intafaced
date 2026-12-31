@@ -1,7 +1,6 @@
 /** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
 import type { ClientFailure, NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
-import { clockTime } from '../../../../shared/time';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
@@ -61,8 +60,7 @@ export const pay: Pay = async (call, owner, count, how) => {
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'down' && !sent.nothingSent) return { is: 'lost' };
     const at = sent.failure === 'twice' ? sent.at : undefined;
-    if (at !== undefined) return { ...no('wallet.twice', WORDS.twice.replace('before', `at ${clockTime(at)}`)), at };
-    return no(`wallet.${sent.failure}`, WORDS[sent.failure]);
+    return { ...no(`wallet.${sent.failure}`, WORDS[sent.failure]), ...(at === undefined ? {} : { at }) };
   }
   const { chainId, ...asked } = call;
   const sent = await sign({ kind: 'transaction', ...asked, nonce: `0x${count.toString(16)}` }, chainId);

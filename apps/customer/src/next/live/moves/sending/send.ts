@@ -1466,7 +1466,9 @@ export function createSending(deps: SendingDeps) {
       }
       if (sent.refused === 'wallet.twice' && one.passed === null) {
         // Confirming this one again would pay twice as soon as the first is in. So it is over, and whoever wants another one is asked with a review of its own.
-        end(kept, one.id, sent.words, { sentAt: sent.at ?? now(), count: null, doubt: true });
+        const words =
+          sent.at === undefined ? sent.words : sent.words.replace('exactly this before', `exactly this at ${clockTime(sent.at)}`);
+        end(kept, one.id, words, { sentAt: sent.at ?? now(), count: null, doubt: true });
         return turned;
       }
       kept.change(one.id, { is: 'sign', sentAt: null, count: null, why: sent.words });
