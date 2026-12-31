@@ -36,6 +36,8 @@ const REST_S = 180;
 /** So long what came out for a payment stays in the wallet. */
 const SETTLE_S = 3;
 
+const isThere = <T>(it: T | null): it is T => it !== null;
+
 let w: World, judge: Judge, lossy: string, line: Line;
 beforeAll(async () => {
   w = await World.create({ SAVINGS_MOVE_SECONDS: '20', SAVINGS_PAYING_SECONDS: '20', SAVINGS_SETTLE_SECONDS: String(SETTLE_S) }, 2);
@@ -241,16 +243,21 @@ class Story {
     }
   }
   /**
-   * Later: whether what they were told has to hold still. It doesn't once the network took blocks back, or once something was to go into savings again after
-   * the wait that everybody has to pay. Here a payment can take longer than that when the network stands still. What goes in any sooner is no excuse.
+   * Later: whether what they were told has to hold still. It doesn't once the network took blocks back, or once money went into savings again after the wait
+   * that everybody has to pay. That is what the network shows, or svc-money, which has laid it aside for that. Here a payment can take longer than the wait
+   * when the network stands still. What goes in any sooner is no excuse.
    */
-  private stays({ who }: Told): () => Promise<boolean> {
-    const [replaced, asked] = [this.replaced, Date.now()];
-    const decided = () => this.awake(() => w.moves(who));
+  private async stays(told: Told): Promise<() => Promise<boolean>> {
+    const ins = async (): Promise<number> => (await judge.went(told)).filter((one) => one.way === 'in').length;
+    const laid = () =>
+      until('svc-money to say what is laid aside', () => w.money.forSavings(told.who.key).catch(() => null), { good: isThere });
+    const [replaced, before, asked] = [this.replaced, await ins(), Date.now()];
     return async () => {
-      const [refused, isReplaced] = [Date.now(), replaced !== this.replaced];
-      const isWhy = (at: number) => at >= asked + SETTLE_S * 1_000 && at <= refused;
-      return !isReplaced && !(await decided()).some((move) => move.way === 'in' && isWhy(move.created_at.getTime()));
+      if (replaced !== this.replaced) return false;
+      const [refused, due] = [Date.now(), asked + SETTLE_S * 1_000];
+      if (refused < due) return true;
+      const isLaid = (await laid()).some((at) => at >= due && at <= refused);
+      return !isLaid && (await ins()) === before;
     };
   }
   /** As the app pays when the wallet alone has too little. */
@@ -259,7 +266,7 @@ class Story {
     const { free, savings } = await this.knows(who);
     const need = units(free) + this.someOf(savings.canLeaveNow);
     if (need === 0n) return;
-    const same = this.stays(told);
+    const same = await this.stays(told);
     const said = await this.brings(told, need, true);
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if (said !== 'there' && said !== 'enough') return;
@@ -277,7 +284,7 @@ class Story {
     const all = units(free) + (this.chance(0.3) ? most : this.someOf(toAmount(most)));
     const one = (all * BigInt(20 + Math.floor(this.rand() * 61))) / 100n;
     const needs = [one, all - one].filter((need) => need > 0n);
-    const same = this.stays(told);
+    const same = await this.stays(told);
     const said = await Promise.all(needs.map((need) => this.brings(told, need, false)));
     this.say(
       `${who.key} needs ${needs.map(toAmount).join(' and ')} at once, has ${free} and ${savings.canLeaveNow} inside: ${said.join(', ')}`,
