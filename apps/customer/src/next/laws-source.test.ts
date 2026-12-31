@@ -4897,7 +4897,7 @@ ui/columns/money.tsx
   =why → deposits | withdrawals | trading | funding | fees
   You can send up to # from your trading accoun → most
   You have now → now.all
-  Your coins → ahead ×3 | ahead.change
+  Your coins → ahead ×3 | ahead.change | ahead.byIdeas
   Your trades, exits inside → ahead ×2
   a=Dollars → amount
   b=<Fact → end | amount

@@ -119,6 +119,7 @@ export interface If {
   move: number;
   change: number;
   /** Of that, in the open trades. */ trades: number;
+  /** Of that, in what their ideas hold. */ byIdeas: number;
   ends: WhatIf['positions'];
   /** Where a waiting order opens a trade on the way. */ opened: NonNullable<WhatIf['opened']>;
   /** The coins of which something is sold or bought on the way. */ own: readonly CoinThere[];
@@ -158,7 +159,7 @@ export const uncountedWords = (plug: Plug): string =>
         ? 'Waiting for the newest figures. It comes back by itself.'
         : 'Your trades can’t be read right now, so this isn’t known.';
 /** What a move does to everything in the total. `byIdeas`: what the trades of their ideas make of it, which is in `change` too. Null: not known. */
-interface Projected extends IfMoved {
+export interface Projected extends IfMoved {
   readonly byIdeas: Dec | null;
   readonly stopped: readonly IdeaStopped[];
 }
@@ -215,6 +216,7 @@ function ifAt(move: number, x: ReturnType<typeof projectAll>): If {
     move,
     change: toPixel(x.change ?? x.coins),
     trades,
+    byIdeas: toPixel(x.byIdeas ?? '0'),
     ends: x.ends,
     opened: x.opened,
     own: x.own,
