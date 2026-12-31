@@ -39,8 +39,6 @@ export interface Box {
   kept?: MarketId | null;
   /** What the desk found for it last, so that a reload shows the same charts in the same places. */
   found?: MarketId;
-  /** Markets of small charts a hand took away beside it. The desk would offer them first again, and this chart keeps its own market instead. */
-  passed?: readonly MarketId[];
 }
 export type Boxes = Readonly<Record<Id, Box>>;
 export interface Desk {
@@ -95,7 +93,7 @@ export const metaOf = (part: { kind: string; least: Meta['least']; likes: Meta['
 });
 export type Kinds = ReadonlyMap<string, Meta>;
 export const kinds: Kinds = new Map(Object.entries(KINDS).map(([kind, of]) => [kind, metaOf({ kind, ...of })]));
-export const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
+const small = (b: Box): boolean => b.kind === 'chart' && b.link === 0;
 /** Where six or more charts stand around the main one, each may be this narrow: it still shows its candles and its price. */
 const SMALL = 205;
 export function knows(boxes: Boxes, kinds: Kinds): Know {
@@ -501,17 +499,14 @@ export interface Shows {
   lent?: ReadonlyMap<Id, MarketId>;
   /** What its charts in windows of their own show. It counts as shown here. */
   out?: readonly MarketId[];
-  /** On somebody else's account: what `Box.passed` says there. */
-  passed?: Map<Id, readonly MarketId[]>;
   /** The same desk a moment ago. A chart that may go on showing its market keeps it, so that only one changes under somebody's eyes. */
   was?: Boxes;
 }
 /**
  * Every small chart nobody chose a market for shows one of the first of `top`: never the one in front, and never one that stands there
  * already. One that was kept before a person's choice was marked gives way too, but only while its market stands there a second time.
- * A chart that stayed when another one was taken away keeps its market, unless one that nobody took away comes before it.
  */
-export function filled(d: Desk, { top, main, out = [], lent, passed, was }: Shows): Desk {
+export function filled(d: Desk, { top, main, out = [], lent, was }: Shows): Desk {
   const all = Object.entries(d.boxes).filter(([, b]) => small(b)),
     taken = new Set<MarketId | null>([main, ...out]),
     fixed = new Map<Id, MarketId>();
@@ -523,18 +518,12 @@ export function filled(d: Desk, { top, main, out = [], lent, passed, was }: Show
       taken.add(own);
     }
   const open = all.filter(([id]) => !fixed.has(id)),
-    free = top.filter((m) => !taken.has(m)),
+    next = top.filter((m) => !taken.has(m)).slice(0, open.length),
     shows = new Map<Id, MarketId>();
-  // What stands under somebody's eyes goes before what only stood there once.
-  for (const [id, b] of [...open.filter(([id]) => was?.[id]), ...open.filter(([id]) => !was?.[id])]) {
-    const before = was?.[id] ? was[id].market : lent ? null : (b.found ?? null),
-      over = (lent ? passed?.get(id) : b.passed) ?? [],
-      ahead = before ? free.indexOf(before) : -1;
-    if (!before || ahead < 0 || [...shows.values()].includes(before)) continue;
-    if (free.slice(0, ahead).filter((m) => !over.includes(m)).length < open.length) shows.set(id, before);
+  for (const [id, b] of open) {
+    const before = was?.[id] ? was[id].market : lent ? null : (b.found ?? null);
+    if (before && next.includes(before)) shows.set(id, next.splice(next.indexOf(before), 1)[0]!);
   }
-  const kept = [...shows.values()],
-    next = free.filter((m) => !kept.includes(m));
   for (const [id] of open) if (!shows.has(id) && next.length) shows.set(id, next.shift()!);
   const now = open.flatMap(([id, b]) => {
     const market = shows.get(id) ?? (lent ? null : b.market);
@@ -559,34 +548,10 @@ export const asKept = (d: Desk): Desk => ({
     Object.entries(d.boxes).map(([id, b]) => {
       if (!small(b)) return [id, itsOwn(b)];
       const market = b.kept === undefined ? b.market : b.kept;
-      return [id, { ...itsOwn(b), market, ...(b.found && !market ? { found: b.found } : {}), ...(b.passed ? { passed: b.passed } : {}) }];
+      return [id, { ...itsOwn(b), market, ...(b.found && !market ? { found: b.found } : {}) }];
     }),
   ),
 });
-/**
- * `next`, where a hand has taken small charts away from `d`: each one that stays, and that the desk would now give another market, remembers which
- * ones come before its own. On somebody else's account `shows.passed` remembers it, and the person's own layout holds only their own.
- */
-export function passing(d: Desk, next: Desk, shows: Shows): Desk {
-  const { top, main, lent, passed } = shows,
-    boxes = { ...next.boxes },
-    was = Object.entries(d.boxes).filter(([, b]) => small(b)),
-    stay = was.filter(([id]) => boxes[id] && small(boxes[id])),
-    shown = [main, ...stay.map(([, b]) => b.market)];
-  if (stay.length === was.length) return next;
-  const then = filled(asKept(next), { ...shows, was: d.boxes }).boxes;
-  for (const [id, { market }] of stay) {
-    const b = boxes[id]!,
-      at = top.indexOf(market!),
-      ahead = top.slice(0, at).filter((m) => !shown.includes(m)),
-      moves = at > 0 && then[id]!.market !== market;
-    if (moves) passed?.set(id, ahead);
-    // What the person's own desk would do can't be asked while somebody else's trades stand on it. What its charts showed is known.
-    const own = lent ? was.flatMap(([one, x]) => (one === id ? x.passed : x.found) ?? []) : ahead;
-    if ((lent || moves) && !b.hand && own.length) boxes[id] = { ...b, passed: own };
-  }
-  return { ...next, boxes };
-}
 
 // ---------------------------------------------------------------- how many charts
 
@@ -819,8 +784,6 @@ export function readDesk(x: unknown, kinds: Kinds): Desk | null {
     };
     // Written for a version that shows only what stands there (`written`). Here it is found again.
     if (b['ours'] === true && small(boxes[id])) boxes[id] = searched(boxes[id]);
-    if (Array.isArray(b['passed']) && small(boxes[id]))
-      boxes[id] = { ...boxes[id], passed: b['passed'].slice(0, 64).filter((m) => text(m)) };
   }
   const used = new Set<Id>(),
     tree = readNode(x['tree'], boxes, used, new Set(), 0);

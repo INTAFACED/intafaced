@@ -51,6 +51,7 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   spent: 'Nothing was made.',
   chain: 'Nothing was made.',
   in_doubt: 'Nothing was made.',
+  twice: 'Nothing was made.',
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
@@ -62,6 +63,7 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   spent: 'Its key was shown once already. It isn’t shown a second time.',
   chain: 'Nothing changed.',
   in_doubt: 'Nothing changed.',
+  twice: 'Nothing changed.',
 };
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');

@@ -24,9 +24,10 @@ JNYDwEN6Jl83
 PEM
 cd apps/customer
 T=src/next/live/from-wallet/order-stories.test.ts; V="node node_modules/vitest/vitest.mjs run $T --testTimeout=1200000"
+for S in 30013007 30013022 30019005 30019031 30013002 30013033 30019021 30016006; do [ "$MACHINE" = 1 ] && WALLET=test SEED=$S STORIES=1 SHORT=0 OUT=$O/0.jsonl TELL=$O/0.log timeout 200 $V >> $O/0.txt 2>&1; done
 for k in 1 2 3; do
   S=$(( ${BASE:-30000000} + MACHINE * 10000 + k * 3000 ))
-  (WALLET=test SEED=$S STORIES=${N:-40} SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 900 $V >> $O/$k.txt 2>&1) &
+  (WALLET=test SEED=$S STORIES=${N:-1000} SHORT=0 OUT=$O/$k.jsonl TELL=$O/$k.log timeout 900 $V >> $O/$k.txt 2>&1) &
 done; wait
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

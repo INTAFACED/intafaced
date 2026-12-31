@@ -7,9 +7,6 @@
     reason = "a test: a failure is the point"
 )]
 
-#[path = "automations_pay_yourself_db/bank.rs"]
-mod bank_receipts;
-
 use crate::support;
 
 use std::cell::Cell;

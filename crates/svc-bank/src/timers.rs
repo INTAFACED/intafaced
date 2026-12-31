@@ -41,10 +41,7 @@ pub fn bank_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
     matches!(raw("APP_ENV"), Some("dev" | "test"))
         && raw("BANK_TEST_PARTNER") == Some("test")
-        && (raw("RAIL_BANK") == Some("stand-in")
-            || (raw("RAIL_BANK").is_none_or(str::is_empty)
-                && raw("RAIL_BANK_STATUS") == Some("unavailable")
-                && !service_kit::posture::is_production_posture(&env.raw)))
+        && raw("RAIL_BANK") == Some("stand-in")
 }
 pub fn weekly_enabled(env: &BankEnv) -> bool {
     let raw = |k: &str| env.raw.get(k).map(String::as_str);
@@ -114,22 +111,6 @@ pub fn every(
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn only_a_test_stack_can_finish_transfers_without_a_provider() {
-        let mut env = BankEnv {
-            json: service_kit::json::Json::Null,
-            raw: Default::default(),
-        };
-        env.raw.insert("APP_ENV".into(), "test".into());
-        env.raw.insert("BANK_TEST_PARTNER".into(), "test".into());
-        assert!(!bank_enabled(&env));
-        env.raw
-            .insert("RAIL_BANK_STATUS".into(), "unavailable".into());
-        assert!(bank_enabled(&env));
-        env.raw.insert("APP_ENV".into(), "production".into());
-        assert!(!bank_enabled(&env));
-    }
-
     #[test]
     fn till_worker_uses_the_same_raw_settings_as_the_receiver() {
         let mut env = BankEnv {

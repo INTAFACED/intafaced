@@ -460,12 +460,10 @@ describe('paying somebody', () => {
       most = () => known(s.pay.now.read()).most;
     s.list.set({ ...emptyOverview, held: '3', free: '97' });
     expect(most()).toBe('97');
-    expect(known(s.pay.now.read()).promised).toBe('3');
     // and where those dollars lie: on another network nobody is paid by name (#20463)
     expect(known(s.pay.now.read()).chainId).toBe(emptyOverview.standing.chainId);
     s.list.set({ ...emptyOverview, held: '0', free: null });
     expect(most()).toBeNull();
-    expect(known(s.pay.now.read()).promised).toBeUndefined();
     s.list.set({ ...emptyOverview, held: '0', free: '100' });
     const r = await reviewed(s);
     expect(r.have).toEqual({ before: '100', after: '80' });

@@ -1,4 +1,4 @@
-import { moment } from '../../base/moment';
+import { moment } from '../../base/reviews';
 import { cmp, sub } from '../../base/dec';
 import type { Live } from '../../plug';
 import type { Rules } from '../../plug/rest';

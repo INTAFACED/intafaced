@@ -1,5 +1,3 @@
-import { tradersWords } from './traders-words.ts';
-
 /**
  * Words for what stands on the desk alone: its scans, its chart's indicators and times, its boxes, keys and layouts. Home hands them to the desk's own
  * Search and the phone says where it is. Which of these the desk really has, only its own Search answers.
@@ -21,7 +19,7 @@ const THINGS: readonly RegExp[] = [
   /^(?:hotkeys?|(?:keyboard )?shortcuts?|key ?binds?|(?:bigger|smaller|larger) (?:text|font|letters)|(?:text|font) size)$/,
 ];
 export function onDesk(text: string): boolean {
-  const t = tradersWords(text)
+  const t = text
     .trim()
     .toLowerCase()
     .replace(/[?!.]+$/, '')

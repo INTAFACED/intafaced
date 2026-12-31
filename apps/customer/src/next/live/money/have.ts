@@ -181,36 +181,45 @@ function parts(amount: Scaled, of: readonly Kept[], rest: string): StuckPart[] {
  * What a place keeps back, told apart: what the person set aside for a bill or paid with by card, by its own name, and only the rest as its keeper's.
  * Together they stay what is kept back, also in the moment when one of the two answers is newer than the other.
  */
-function setAside(all: readonly Aside[], kept: Stuck, worth: (coin: Coin) => Scaled | null): Stuck[] {
+function setAside(
+  all: readonly Aside[],
+  kept: Stuck,
+  worth: (where: 'spending', coin: Coin) => { readonly value: Scaled | null },
+): [Stuck[], Stuck] {
   let unnamed = dec(kept.amount) ?? ZERO;
-  const words = ({ bill }: Aside): string => (bill ? `${bill.name}, due ${dayDate(bill.due)}` : 'a bill');
-  const due = ({ bill }: Aside): number => bill?.due ?? 9e15;
-  const told = (['bills', 'card'] as const).flatMap((why): Stuck[] => {
-    const parts: StuckPart[] = [];
-    const its = all.filter((one) => one.for === why).sort((a, b) => due(a) - due(b));
-    for (const one of its) {
-      const amount = least(worth(one.coin) ?? ZERO, unnamed);
-      if (amount <= ZERO) continue;
-      unnamed = sub(unnamed, amount);
-      parts.push({ id: one.id, words: words(one), market: null, amount: str(amount), free: null });
-    }
-    const [first, second] = parts;
-    const bill = its.find(({ id }) => id === first?.id)?.bill;
-    return first
-      ? [
-          {
-            why,
-            words: why === 'card' ? 'Held for card purchases' : `Set aside for ${second ? `${parts.length} bills` : first.words}`,
-            amount: str(sumOf(parts.map(({ amount }) => dec(amount)!))),
-            until: null,
-            ...(bill ? { bill } : {}),
-            ...(why === 'bills' && second ? { parts } : {}),
-          },
-        ]
-      : [];
-  });
-  return [...told, { ...kept, amount: str(unnamed) }];
+  const due = (one: Aside): number => one.bill?.due ?? Infinity;
+  const told = (why: Aside['for'], says: (first: Aside, many: number) => string): Stuck[] => {
+    const rows = all
+      .filter((one) => one.for === why)
+      .sort((a, b) => (due(a) === due(b) ? 0 : due(a) - due(b)))
+      .flatMap((one) => {
+        const amount = least(worth('spending', one.coin).value ?? ZERO, unnamed);
+        if (amount <= ZERO) return [];
+        unnamed = sub(unnamed, amount);
+        return [{ one, amount }];
+      });
+    const first = rows[0]?.one;
+    if (!first) return [];
+    return [
+      {
+        why,
+        words: says(first, rows.length),
+        amount: str(sumOf(rows.map(({ amount }) => amount))),
+        until: null,
+        ...(first.bill ? { bill: first.bill } : {}),
+        ...(why === 'bills' && rows.length > 1
+          ? { parts: rows.map(({ one, amount }) => ({ id: one.id, words: billWords(one), market: null, amount: str(amount), free: null })) }
+          : {}),
+      },
+    ];
+  };
+  const rows = [
+    ...told('bills', (first, many) => `Set aside for ${many > 1 ? `${many} bills` : billWords(first)}`),
+    ...told('card', () => 'Held for card purchases'),
+  ];
+  return [rows, { ...kept, amount: str(unnamed) }];
 }
+const billWords = ({ bill }: Aside): string => (bill ? `${bill.name}, due ${dayDate(bill.due)}` : 'a bill');
 
 export function haveOf(seen: Seen, now: number): Have {
   const gaps: Gap[] = [];
@@ -419,15 +428,8 @@ export function haveOf(seen: Seen, now: number): Have {
         : leaves === null
           ? { why: 'check', words: UNSAID, amount: str(value), until: null }
           : { why: 'other', words: `${own.label} keeps it back`, amount: str(sub(value, leaves)), until: null };
-      place(
-        'spending',
-        own.label,
-        null,
-        value,
-        stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, (coin) => worth('spending', coin).value) : [stuck],
-        late ? 'old' : 'known',
-        at,
-      );
+      const [theirs, rest] = stuck.why === 'other' && !own.stays ? setAside(own.aside ?? [], stuck, worth) : [[], stuck];
+      place('spending', own.label, null, value, [...theirs, rest], late ? 'old' : 'known', at);
     } else {
       if (seen.spending.missing === 'unread') gap('spending', 'spending', 'Spending couldn’t be read');
       place('spending', '', null, ZERO, [], 'unknown', now);

@@ -396,8 +396,7 @@ if (await postgresAvailable(url)) {
     expect((await jobs.ask(proof(test))).ok).toBe(false);
     await jobs.decide(a.id, { action: 'stop' });
   });
-  const closure = ['before disconnect', 'after disconnect', 'after expiry'];
-  it.each(closure)('pins the exact review until Stop and keeps the owner’s closure receipt %s', async (when) => {
+  it('pins exactly the reviewed version and terms until Stop, scoped to the owner and test machines', async () => {
     const c = connector();
     const { proof } = c;
     const local = new AssistantJobs(db.sql, true, true);
@@ -479,33 +478,15 @@ if (await postgresAvailable(url)) {
     await local.stopped({ ...event, exposure: closing });
     expect(await local.ask(proof({ tool: 'watch' }))).toMatchObject({ job: { stopped: { exposure: later } } });
     const exposure = { at: new Date(Date.parse(endedAt) + 2000).toISOString(), state: 'closed' } as const;
-    if (when === 'after disconnect') await local.decide(a.id, { action: 'end', id });
-    if (when === 'after expiry')
-      await db.sql`UPDATE assistant_jobs SET created_at=clock_timestamp()-interval '2 hours',ends_at=clock_timestamp()-interval '1 hour' WHERE id=${id}`;
     await local.stopped({ ...event, exposure });
     await local.stopped({ ...event, reason: 'strategy_failed' });
     const status = await local.ask(proof({ tool: 'watch' }));
-    if (when === 'before disconnect') {
-      expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
-      expect(status).toMatchObject({ advice: { owner: expect.stringContaining('no positions or pending orders') } });
-    } else {
-      expect(status.ok).toBe(false);
-      expect((await local.list(a.id)).jobs.find((j) => j.id === id)).toMatchObject({
-        state: when === 'after expiry' ? 'expired' : 'ended',
-        proposals: [],
-        stopped: { exposure },
-      });
-    }
+    expect(status).toMatchObject({ ok: true, job: { stopped: { at: endedAt, reason: 'daily_loss', exposure } } });
+    expect(status).toMatchObject({ advice: { owner: expect.stringContaining('no positions or pending orders') } });
     expect(JSON.stringify(status)).not.toContain(hostile);
     expect(await local.review(a.id, id)).toBeNull();
     await local.decide(a.id, { action: 'stop' });
     expect(await local.review(a.id, id)).toBeNull();
-    const receipt = (await local.list(a.id)).jobs.find((j) => j.id === id);
-    expect(receipt).toMatchObject({ state: 'ended', proposals: [], stopped: { at: endedAt, reason: 'daily_loss', exposure } });
-    expect(receipt?.reviewedTest).toBeUndefined();
-    expect(receipt?.checked).toBeUndefined();
-    expect((await local.list(b.id)).jobs.some((j) => j.id === id)).toBe(false);
-    expect((await local.ask(proof({ tool: 'watch' }))).ok).toBe(false);
   });
   it('serializes conflicting drafts, scopes to one owner and fences replays, revocation and control changes', async () => {
     const { pairing, proof } = connector();

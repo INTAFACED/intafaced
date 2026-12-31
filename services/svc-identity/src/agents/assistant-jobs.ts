@@ -66,18 +66,12 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
-  return withCurrentExposure({ ...job, proposals: job.proposals.map(normalized) }, now);
-}
-function withCurrentExposure(job: AssistantJob, now: number): AssistantJob {
   const seen = job.stopped?.exposure;
   if (seen?.state === 'closing' && now - Date.parse(seen.at) > 30000) seen.state = 'unknown';
-  return job;
+  return { ...job, proposals: job.proposals.map(normalized) };
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
   const job = view(row, version, now);
-  // Only the signed-in owner keeps the stop receipt after a disconnect or expiry.
-  if (version === row.control_version && (job.state === 'ended' || job.state === 'expired') && row.run_stopped)
-    return withCurrentExposure(assistantJob.parse({ ...job, stopped: row.run_stopped }), now);
   return job.state === 'open' && row.owner_checks ? assistantJob.parse({ ...job, checked: row.owner_checks }) : job;
 }
 /** The account's version while it may act, or null. */
@@ -155,10 +149,8 @@ export class AssistantJobs {
   }: PayloadOf<'strategyRunEnded'> | PayloadOf<'assistantRunObserved'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
-    // Trading can report the final position after the owner disconnected and
-    // erased the review. Only a run event for this exact owner and job counts.
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND (reviewed_test IS NOT NULL OR ended_at IS NOT NULL)
+      AND reviewed_test IS NOT NULL AND ended_at IS NULL AND ends_at>clock_timestamp()
       AND (run_stopped IS NULL OR (
         run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
         AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'

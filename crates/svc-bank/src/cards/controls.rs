@@ -54,12 +54,6 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     {
         return Err(changed());
     }
-    // A narrowing edit never needs an outside answer. A stale edit cannot
-    // widen the current limits, even if the old screen suggested otherwise.
-    let permission = (cap > before
-        || (old.merchant.is_some() && old.merchant != new.merchant)
-        || (old.category.is_some() && old.category != new.category))
-        .then(|| d.t.custody.observe(&who.user_id));
     with_lock(d.store(), "card-notice", &card.id, || {
         let current = own(d, &who.user_id, id)?;
         let merchant = current.only_merchant.as_deref();
@@ -93,7 +87,7 @@ pub(super) fn change(d: &Deps<'_>, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
                 ));
             }
             crate::transfers::ports::assert_security_lock_open(
-                permission.as_ref().ok_or_else(changed)?,
+                d.t.w.lock.as_ref(),
                 &who.user_id,
                 "a higher card limit",
             )?;

@@ -3,10 +3,9 @@
  * with. Nothing of it sends, closes or cancels anything, and no amount stands in it that wasn't typed.
  */
 import { deeds } from './deeds.ts';
-import { marketRow, marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
+import { marketsOf, placeRow, steps, type Group, type Row, type Seen } from './rows.ts';
 import { plain } from './match.ts';
-import { lacking } from './over-time.ts';
-import { placesNamed } from './room-names.ts';
+import { notYet } from './not-yet.ts';
 import { soundsLikeQuestion } from './shared-words.ts';
 
 /** Words traders use for the same thing. A word finds everything its line finds. */
@@ -105,7 +104,7 @@ const MOST = 5;
 export function closeBy(s: Seen, typed: string): Group[] {
   const names = marketsOf(s.plug),
     here = s.here ? names.by.get(s.here) : undefined,
-    missing = lacking(s, typed),
+    missing = notYet(typed),
     /** Who asks something wants to know it. No trade is offered as an answer. */
     elsewhere = missing ? null : (s.host.elsewhere?.(typed) ?? null),
     question = !missing && !elsewhere && soundsLikeQuestion(typed.trim().toLowerCase()),
@@ -116,13 +115,6 @@ export function closeBy(s: Seen, typed: string): Group[] {
       .filter((w) => !EMPTY.has(w))
       .flatMap((w) => names.calls.get(w) ?? [])
       .find((m) => m.kind === 'perp'),
-    /** The coin whose chart was asked for. Bitcoin counts here, though it is the coin of the lines anyway. */
-    drawn =
-      named ??
-      plain(typed)
-        .split(' ')
-        .flatMap((w) => (w === 'btc' ? (names.calls.get(w) ?? []) : []))
-        .find((m) => m.kind === 'perp'),
     coin = (named?.base ?? (here?.kind === 'perp' ? here.base : 'btc')).toLowerCase(),
     asked = wordsIn(missing ? missing.like : elsewhere ? 'markets chart' : typed),
     trades = s.plug.mode !== 'watching',
@@ -137,24 +129,15 @@ export function closeBy(s: Seen, typed: string): Group[] {
     }),
     /** While they look at somebody else's account no order can be written there. */
     may = (text: string): boolean => (trades && !question) || !/^(?:long|short|stop|alert|scale)\b/.test(text),
-    found: { row: Row; score: number }[] = [],
-    /** What a name from elsewhere leads to here: "metamask", "debit card". */
-    called = missing || elsewhere ? [] : placesNamed(typed),
-    leads: Row[] = [];
+    found: { row: Row; score: number }[] = [];
   const add = (row: Row, score: number): void => {
-    if (called.includes(row.id) && !row.off && !TAKES.test(row.id) && !leads.some((r) => r.id === row.id)) leads.push(row);
     if (score > 0 && !row.off && !TAKES.test(row.id) && !found.some((x) => x.row.id === row.id)) found.push({ row, score });
   };
   for (const [text, note, words] of LINES) if (may(text)) add(line(text.replace('{coin}', coin), note), near(asked, '', words));
   for (const p of s.places()) if (!p.exactScan) add(placeRow(s, p), near(asked, p.title, `${p.also ?? ''} ${(p.called ?? []).join(' ')}`));
   for (const x of steps(s)) add(x.row, near(asked, x.row.title, x.also));
   for (const x of deeds(s, names)) if (!x.about) add(x.row, near(asked, x.row.title, x.names.words.join(' ')));
-  leads.sort((a, b) => called.indexOf(a.id) - called.indexOf(b.id));
-  const first = [
-      ...(missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')),
-      ...(elsewhere && drawn ? [marketRow(s, drawn, names.by)] : []),
-      ...leads,
-    ],
+  const first = (missing?.lines ?? []).filter(may).map((text) => line(text.replace('{coin}', coin), 'Closest to it')),
     best = found.sort((a, b) => b.score - a.score || a.row.title.length - b.row.title.length).map((x) => x.row),
     /** Nothing of it is known at all: where most things begin. */
     start = (['long {coin} ', 'alert {coin} '] as const)

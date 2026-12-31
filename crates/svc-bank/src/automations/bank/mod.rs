@@ -380,7 +380,7 @@ impl Bank {
         order
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
-        let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
+        let outgoing = orders::run(self, d).and(new_payee::tell(d, None));
         outgoing.and(incoming::run(self, d))
     }
 }

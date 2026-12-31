@@ -103,15 +103,15 @@ export function why(reason?: string, waiting?: string): string {
 function words(reason?: string): string {
   switch (reason) {
     case 'day':
-      return 'That’s what is left of this card’s daily limit.';
+      return 'Your remaining daily allowance is lower.';
     case 'month':
-      return 'That’s what is left of this card’s monthly limit.';
+      return 'Your remaining monthly allowance is lower.';
     case 'limit':
-      return 'That’s your limit for one purchase.';
+      return 'Your limit per purchase is lower than Spending.';
     case 'leaving':
       return 'Cards, bank payments and sends share one limit for 24 hours. This is what’s left of it.';
     case 'spending':
-      return 'All of it can go in one purchase.';
+      return 'Only Spending can pay. Money set aside is already excluded.';
     case 'frozen':
       return 'Frozen. A purchase already approved can still settle.';
     case 'closed':

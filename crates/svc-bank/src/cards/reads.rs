@@ -571,7 +571,7 @@ pub fn test_card_holds<'a>(
         book,
         terms,
         partner: Some(partner),
-        lock: d.t.custody.lock,
+        lock: d.t.w.lock.as_ref(),
         pay_in: d.t.partner.pay_in.as_ref(),
         now: d.now(),
     })

@@ -152,16 +152,8 @@ pub(super) fn decline_claimed(
 pub fn authorize(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {
     m.d.assert_module_enabled()?;
     m.d.assert_issuer_may_mutate()?;
-    let card = crate::cards::read_card(m.d, &ask.card_id)?;
-    m.d.with_card_lock(&card, |d| {
-        decide_locked(
-            &Moves {
-                d,
-                round_up: m.round_up,
-            },
-            ask,
-        )
-    })
+    let id = crate::cards::read_card(m.d, &ask.card_id)?.id;
+    crate::locks::with_lock(m.store(), "card-notice", &id, || decide_locked(m, ask))
 }
 
 fn decide_locked(m: &Moves<'_>, ask: &Ask) -> Result<Auth, Refusal> {

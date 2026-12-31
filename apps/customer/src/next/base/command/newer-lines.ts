@@ -113,11 +113,11 @@ export function trailLine(s: Seen, names: Shelf, text: string): Row | null {
     at = validTrail(by) ? trailStart(by, held.side, held.mark, step) : null;
   if (!on || !at) return off('That is too far. The stop would stand below zero.');
   const draft: Draft = { do: 'protect', market: held.market, stop: at, target: 'keep', trail: by },
-    problem = s.plug.preview(draft).problems.find((x) => x.weight === 'stops' && !x.reading)?.words ?? null;
+    problem = s.plug.preview(draft).problems.find((x) => x.weight === 'stops')?.words ?? null;
   return make(
     'trail',
     `${label(on, names.by)}: the stop follows the price`,
-    `${trailBehind(by, held.side, (x) => price(x, step(x)))} · begins at ${price(at, step(at))}`,
+    `${trailBehind(by, held.side, (x) => price(x, step(x)))} · now ${price(at, step(at))}`,
     problem,
     `${held.market}|${by.by}|${by.away}`,
     { of: [held.market], ...(problem ? {} : { acts: [{ id: 'review', title: 'Review', do: { to: 'review', draft } }] }) },
@@ -234,7 +234,7 @@ export function watchLine(s: Seen, names: Shelf, text: string): Row | null {
       [`alert ${coin} rsi below 30`, `alert ${coin} funding above 0.01%`],
     );
   if (more || [!!averages.length, !!long, !!fact, !!famous].filter(Boolean).length > 1) return off('One condition at a time.');
-  if (!m) return off(rest ? `I don’t know “${rest}”.` : 'Which market?', rest ? [] : ['btc', 'eth'].map((x) => `${text.trim()} ${x}`));
+  if (!m) return off(rest ? `I don’t know “${rest}”.` : 'Which market?');
   const size = number && amountOf(number[2]!),
     // Whoever says "down 5%" means below minus five.
     typed = size && `${number![1] || (move && way === 'below') ? '-' : ''}${plainDec(size)}`,

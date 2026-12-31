@@ -37,7 +37,6 @@ import { venueClientOrderId } from '@intafaced/venue-contracts';
 import { accountStanding, accountTurn as stands, clearsWithAccount, watchAccountTurns } from '../../../shared/account-stands';
 import type { ApiClient } from '../../../shared/api';
 import { inCompany, untilBeat } from '../../../shared/together';
-import { goodUntil } from '../../base/good-until';
 import { stopNoun } from '../../base/stop-words';
 import type { Draft, Guard, Hold, Known, Live, MarketId, Outcome, Preview, Problem, Refused, Reviewed, Short, Underway } from '../../plug';
 import type { Rules } from '../../plug/rest';
@@ -118,11 +117,6 @@ import {
 const PAGE = Math.round(performance.timeOrigin * 1000).toString(36);
 let reviews = 0;
 const REVIEW_MS = 30_000;
-/**
- * One that only makes a trade smaller goes out this much longer: a slow account or a page that stood still never shuts the way out. It is judged on the
- * newest account before it leaves, its size and its worst price stay what was read, and its key was made with it, so it never goes twice.
- */
-const CLOSE_GOES_MS = 30_000;
 const LOOK_MS = 4_000;
 const LOOKED_AT_MS = 12_000;
 const AT_ONCE = 3;
@@ -1094,15 +1088,13 @@ export function createOrders(deps: OrdersDeps) {
     // Two tabs can review the same market on the same tick. The shared book needs a distinct name for each review.
     const name = `${wide ? 'all' : each[0]!.made.plan.market}-${PAGE}-${Date.now().toString(36)}-${++reviews}`;
     const said = from === null ? words : `${words} Your account can't be read right now: this is how it was at ${clock(from)}.`;
-    const until = Date.now() + REVIEW_MS;
     const reviewed = frozen({
       id: name,
       draft,
       preview: structuredClone(wide ? preview : atMost(draft, preview)),
       words: said,
       // Counted from here, where it is shown, and not from when its reading began: a slow answer took that time from whoever reads it.
-      until,
-      ...(each.every(({ made: { plan } }) => plan.closes && !tradesCoins(plan.market)) ? { goesUntil: until + CLOSE_GOES_MS } : {}),
+      until: Date.now() + REVIEW_MS,
       ...(changed.length > 0 ? { changed } : {}),
     }) as Reviewed;
     made.set(reviewed, {
@@ -1255,7 +1247,7 @@ export function createOrders(deps: OrdersDeps) {
     underway?: Underway,
   ): Promise<Outcome> {
     // The one place that asks how old it is: at the press, and never while it is on its way.
-    if (Date.now() >= goodUntil(reviewed)) return refused(REVIEW_OLD);
+    if (Date.now() >= reviewed.until) return refused(REVIEW_OLD);
     const reads = wide ? oneMoment(each[0]!.owner) : undefined;
     const press = underway && onePress(underway);
     const answers = await Promise.all(

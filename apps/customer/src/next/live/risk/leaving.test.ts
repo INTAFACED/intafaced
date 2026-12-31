@@ -5,7 +5,6 @@ import { createRisk } from './index';
 
 const watched = vi.hoisted(() => new Set<string>());
 const refresh = vi.hoisted(() => ({ failed: false }));
-const exchange = vi.hoisted(() => ({ up: null as { venue: { practice: true }; severalTargets: true } | null }));
 vi.mock('../services', async (original) => {
   const services = await original<typeof import('../services')>();
   const { hurtFixture } = await import('../../../features/trade/risk/__fixtures__/hurt-fixture');
@@ -35,7 +34,7 @@ vi.mock('../services', async (original) => {
     owner: store({ address: '0xme', unknown: false }, 'owner'),
     userId: store('ann', 'user'),
     listing: store(good([]), 'listing'),
-    venueStatus: { ...store(exchange, 'status'), read: () => ({ up: exchange.up }) },
+    venueStatus: store({ up: null }, 'status'),
     read: (key: string) =>
       key.startsWith('p:')
         ? { ...store(positions, key), read: () => (refresh.failed ? stale : positions) }
@@ -109,18 +108,4 @@ it('reserves the full account check for the open question and drops its reads on
   expect(deep()).toEqual([]);
   expect(plug.walkAway.read()).toEqual(summary);
   home();
-});
-
-// Catches: the full look before somebody leaves saying that a stop goes with a smaller target, where the exchange holds each on its own. Only the short one knew.
-it('both looks at the account know that a stop stays when a target for a part is hit', async () => {
-  const { lightReading, reading } = await import('./own');
-  const around = { closed: () => null, silent: () => false, now: Date.now() };
-  const looks = () => [reading, lightReading].map((look) => look((s) => s.read(), around)?.partTargets);
-  expect(looks()).toEqual([false, false]);
-  exchange.up = { venue: { practice: true }, severalTargets: true };
-  try {
-    expect(looks()).toEqual([true, true]);
-  } finally {
-    exchange.up = null;
-  }
 });

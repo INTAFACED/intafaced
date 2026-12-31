@@ -39,9 +39,8 @@ import {
 } from './rows.ts';
 import { answered } from './words.ts';
 import { closeBy } from './close-by.ts';
-import { lacking } from './over-time.ts';
+import { notYet } from './not-yet.ts';
 import { answered as wasAnswered, leftUnanswered, unanswered } from './unanswered.ts';
-import { goodUntil } from '../good-until.ts';
 import { MOD_WORDS } from '../keys.ts';
 import { borrowedNow } from '../borrowed.ts';
 
@@ -457,7 +456,7 @@ export class Command {
       menu: null,
       hint,
     });
-    if (lacking({ plug: this.plug }, text)) this.lacks(text);
+    if (notYet(text)) this.lacks(text);
   }
   /** Figures that follow a price are kept fresh in their own row. Nothing else moves. */
   private follow(rows: readonly Row[]): void {
@@ -986,7 +985,7 @@ export class Command {
         if (turn === this.turn && this.s.review?.state === 'ready')
           this.put({ hint: 'This is too old to send. Press Enter to check it again.' });
       },
-      Math.max(0, goodUntil(v.reviewed) - this.now()),
+      Math.max(0, v.reviewed.until - this.now()),
     );
   }
   /** Sends what stands in the review, once. */
@@ -994,7 +993,7 @@ export class Command {
     const v = this.s.review;
     if (!this.s.open || this.s.step !== 'review' || v?.state !== 'ready' || !v.reviewed) return;
     if (!this.armed || this.now() < this.armed) return this.no('Read it first.');
-    if (this.now() >= goodUntil(v.reviewed)) return this.look(v.draft);
+    if (this.now() >= v.reviewed.until) return this.look(v.draft);
     const turn = this.turn;
     this.put({ review: { ...v, state: 'sending', words: 'On its way.', awake: false }, hint: null });
     const end = (o: Outcome): void => {
@@ -1083,7 +1082,7 @@ export class Command {
       return once(() => {
         if (review.state === 'ready') {
           if (enter === 'mod+enter') this.confirm();
-          else if (review.reviewed && this.now() >= goodUntil(review.reviewed)) this.look(review.draft);
+          else if (review.reviewed && this.now() >= review.reviewed.until) this.look(review.draft);
           else if (enter === 'enter') this.no(`${MOD_WORDS} with Enter sends it.`);
         } else if (enter === 'enter' && review.state === 'refused') this.look(review.draft);
         else if (enter === 'enter' && (review.state === 'done' || review.state === 'unanswered')) this.close();

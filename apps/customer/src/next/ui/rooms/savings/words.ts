@@ -60,8 +60,6 @@ export function moveNow(one: Move): string {
 }
 /** What goes in at the yes, by what the wallet has now. */
 export function firstMove(now: SavingsNow, keep: Dec): string | null {
-  if (now.held === 'frozen') return 'Your account is frozen, so nothing can go in. Open it again first, under “Your account”.';
-  if (now.held !== null) return 'We can’t check right now whether your account is frozen. Until we can, nothing goes in.';
   if (now.free === null) return null;
   const over = sub(now.free, keep);
   if (cmp(over, now.offers.leastMove) < 0)

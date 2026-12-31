@@ -142,26 +142,6 @@ it.each(['protectionAgent', 'builderFeeApproval'] as const)('closes at once when
 });
 
 // Catches: "Hold to long BTC" beside two blanks, because one question of ten hung until its time was up.
-// Catches: a way out that a slow account shut, and one that goes twice or bigger than it was read.
-it('lets a close go for half a minute more than its review speaks, once and never bigger, and nothing else', async () => {
-  const { x, tab } = slow();
-  await soon(tab.send(await reviewed(tab, buy)));
-  const [out, more] = [await reviewed(tab, half), await reviewed(tab, buy)];
-  expect(more.goesUntil).toBeUndefined();
-  expect(out.goesUntil! - out.until).toBe(30_000);
-  const before = x.state.submits;
-  await vi.advanceTimersByTimeAsync(more.until - Date.now());
-  expect(await soon(tab.send(more))).toMatchObject({ result: 'refused', code: 'next.review_old' });
-  await vi.advanceTimersByTimeAsync(out.goesUntil! - Date.now() - 1);
-  const both = Promise.all([tab.send(out), tab.send(out)]);
-  for (const one of await soon(both)) expect(one).toMatchObject({ result: 'accepted', filled: '0.2' });
-  expect(x.state.submits).toBe(before + 1);
-  const late = await reviewed(tab, half);
-  await vi.advanceTimersByTimeAsync(late.goesUntil! - Date.now());
-  expect(await soon(tab.send(late))).toMatchObject({ result: 'refused', code: 'next.review_old' });
-  expect(x.state.submits).toBe(before + 1);
-});
-
 it('offers no trade beside what it would leave free, unread, and has it at the next try', async () => {
   const { x } = slow();
   let away = true;

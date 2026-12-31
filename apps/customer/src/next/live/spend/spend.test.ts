@@ -6,7 +6,7 @@ import type { Known } from '../../plug';
 import type { Place, Way } from '../../plug/money';
 import type { PayNow } from '../../plug/pay';
 import type { DueBill, PaydayPlan } from '../../plug/payday';
-import type { Have, Network } from '../money/have';
+import type { Have } from '../money/have';
 import type { Around } from '../risk/dangers';
 import { ownOf } from '../risk/own.testkit';
 import type { Own } from '../risk/walk';
@@ -24,7 +24,6 @@ const coin = (asset: string, amount: string, more = {}): Have['holdings'][number
   partial<Have['holdings'][number]>({ asset, amount, where: 'wallet', ...more });
 const NO_PAY: Known<PayNow> = { is: 'loading' };
 const pays = (most: string, chainId = 1): Known<PayNow> => known({ most, chainId, off: null, links: false });
-const PAID: PayNow = { most: '20', chainId: 1, off: null, links: true };
 const lacking = (dollars: string): Place['stuck'] => [
   partial<Place['stuck'][number]>({
     why: 'coins',
@@ -97,65 +96,6 @@ describe('what can be paid with now', () => {
     expect(at([wallet, savings], { is: 'unknown', why: '' })).toMatchObject(unread);
     expect(at([wallet, place('savings', '0', { read: 'unknown' })], pays('100'))).toMatchObject(unread);
     expect(at([wallet], pays('100')).parts).toHaveLength(1);
-  });
-  // Catches: $80 signed away in a link still counted as money to spend, and $200 of another coin promised at a shop (red team, 31 Dec 2026).
-  it('leaves out what is promised already, and a coin in Spending that nothing is paid with', () => {
-    const places = [place('spending', '250'), place('wallet', '100')];
-    const holdings = [
-      coin('USDC', '50', { where: 'spending', value: '50' }),
-      coin('USDT', '200', { where: 'spending', value: '200' }),
-      coin('USDC', '100'),
-    ];
-    expect(pocketsOf({ places, holdings }, pays('20'), null, true)).toMatchObject({
-      now: '70',
-      atShop: '50',
-      parts: [
-        { pocket: 'spending', amount: '50' },
-        { pocket: 'wallet', amount: '20' },
-      ],
-    });
-    expect(pocketsOf({ places, holdings }, known({ ...PAID, promised: '80' }), null, true)).toMatchObject({ now: '70', promised: '80' });
-    // another coin that can't leave Spending either takes nothing from the wallet
-    expect(pocketsOf({ places: [place('spending', '0'), places[1]!], holdings }, pays('20'), null, true)?.now).toBe('20');
-    // the service is a block behind the wallet: never more than what is there
-    expect(pocketsOf({ places, holdings }, pays('900'), null, true)?.now).toBe('150');
-    // nobody can say what is promised: the wallet is named as unread, and nothing of it counts
-    for (const pay of [known(partial<PayNow>({ most: null, chainId: 1, off: null, links: true })), { is: 'unknown', why: '' } as const])
-      expect(pocketsOf({ places, holdings }, pay, null, true)).toMatchObject({
-        now: '50',
-        parts: [{}, { pocket: 'wallet', amount: null }],
-      });
-  });
-  // Catches: $200 in another coin gone from the figure without a word, or counted as if a payment by name could take it.
-  it('names dollars that a payment by name can’t take, and counts only the others', () => {
-    const places = [place('wallet', '300')];
-    const holdings = [coin('USDC', '100', { value: '100' }), coin('USDT', '200', { value: '200' })];
-    expect(pocketsOf({ places, holdings }, pays('100'), null, true)).toMatchObject({ now: '100', elsewhere: '200' });
-    const on = (chainId: number, amount: string, gas = '1'): Network => ({
-      chainId,
-      name: `${chainId}`,
-      unread: [],
-      gas: 'ETH',
-      coins: {
-        at: 1,
-        value: [
-          { asset: 'USDC', amount, sure: true },
-          { asset: 'USDC', amount: '7', sure: false },
-          { asset: 'ETH', amount: gas, sure: true },
-        ],
-      },
-    });
-    const far = { places, holdings: [coin('USDC', '300', { value: '300' })], networks: [on(1, '100'), on(2, '200'), on(4, '50', '0')] };
-    expect(pocketsOf(far, pays('20'), null, true)).toMatchObject({ now: '20', elsewhere: '200' });
-    expect(pocketsOf(far, pays('100', 3), null, true)).toMatchObject({ now: '0', elsewhere: '300' });
-    // where nobody is paid by name, all of it can still be sent
-    expect(pocketsOf(far, NO_PAY)).toEqual(expect.not.objectContaining({ elsewhere: expect.anything() }));
-    expect(pocketsOf(far, NO_PAY)?.now).toBe('300');
-  });
-  it('waits for what is promised before it says a first figure, where payments are signed here', () => {
-    expect(part().now.read()).toMatchObject({ value: { now: '100' } });
-    expect(part({ signs: still(known(true)) }).now.read()).toEqual({ is: 'loading' });
-    expect(part({ signs: still(known(true)), pay: still(pays('30')) }).now.read()).toMatchObject({ value: { now: '30' } });
   });
   it('names what the bank laid aside for bills, and only that', () => {
     const bill = (stage: DueBill['stage'], amount: string): DueBill =>

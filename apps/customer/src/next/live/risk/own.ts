@@ -172,7 +172,6 @@ export function reading(get: Get, { closed, silent, now }: Pick<Around, 'closed'
     // What lies with their ideas is counted and judged by its name (`live/also.ts`), so it is no account that nobody knows.
     subAccountsInUse: has(subs) && has(ideas) ? subs.value.filter((one) => !ideas.value.includes(one)).length : null,
     ...untold(get(venueStatus).up?.venue.practice === true, listed.value),
-    partTargets: get(venueStatus).up?.severalTargets === true,
     silent,
     closed,
   };

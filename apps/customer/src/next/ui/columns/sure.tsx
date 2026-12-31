@@ -61,7 +61,6 @@ import { MadeOf } from './home.tsx';
 import { marginDone, marginRows } from './margin.ts';
 import { baseOf, coinOf, needs, type Page } from './trail.ts';
 import { useSafeNote } from './alone.ts';
-import { goodUntil } from '../../base/good-until.ts';
 import { renew, soonEnough } from '../../base/use-hold.ts';
 import { takeReview } from '../../base/warm-review.ts';
 import { leftFor, useHeard } from './left.ts';
@@ -119,7 +118,7 @@ export function Anew({ children }: { children: ReactNode }): JSX.Element {
  * while the review that stands there is still good. Once its time is over its figures stay, the button is off, and one sentence says why, until an answer is
  * there. Only somebody who says no takes it away. `none`: what hasn't happened yet, in the words of what was asked.
  */
-export function useReview<D, R extends { until: number; goesUntil?: number; id: string }>(
+export function useReview<D, R extends { until: number; id: string }>(
   draft: D,
   ask: (d: D) => Promise<R | Refused>,
   still: boolean,
@@ -218,7 +217,7 @@ export function useReview<D, R extends { until: number; goesUntil?: number; id: 
   useEffect(() => {
     if (!r) return;
     const t = asleepMs > 0 || needsWake.current ? setTimeout(() => wake(true), Math.max(0, asleepMs)) : undefined,
-      gone = setTimeout(() => over(true), Math.max(0, goodUntil(r) - Date.now())),
+      gone = setTimeout(() => over(true), Math.max(0, r.until - Date.now())),
       // never under a hand that is already holding: that hold would end and send nothing
       end = renew(r.until, () => next((n) => n + 1), undefined, soonEnough(took.current));
     return () => {

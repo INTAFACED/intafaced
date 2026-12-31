@@ -65,7 +65,7 @@ export interface Own {
   /** The same dollars back every market, also those of another list. False: such a market says itself what backs it. */
   readonly onePot: boolean;
   /** The exchange takes targets for a part, and a stop stays on the rest when one of them is hit. */
-  readonly partTargets: boolean;
+  readonly partTargets?: boolean;
   /** Markets that take no new position now. */
   readonly full: readonly MarketId[] | null;
   /** Orders the exchange works off piece by piece. */

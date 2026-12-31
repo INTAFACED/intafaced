@@ -12,25 +12,22 @@ import {
   periodSaid,
   periodStart,
   tradeResults,
-  withRisk,
   type Period,
   type TradeResults,
 } from '../trade-results.ts';
 import { money, percent } from '../format.ts';
-import { riskSaid } from '../results-said.ts';
 import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
 import { room } from './deeds.ts';
 import { val, type Seen } from './rows.ts';
 import { cash } from './words.ts';
 
-type Which = 'averageR' | 'winRate' | 'averageWin' | 'averageLoss' | 'average' | 'profitFactor' | 'payoff' | 'drawdown';
+type Which = 'winRate' | 'averageWin' | 'averageLoss' | 'average' | 'profitFactor' | 'payoff' | 'drawdown';
 const WHAT: readonly (readonly [words: string, of: Which, name: string])[] = [
   ['win ?rate|hit ?rate|winning percentage|strike rate', 'winRate', 'Win rate'],
   ['(?:average|avg|mean) (?:win(?:ner|ning trade)?|profit|gain)', 'averageWin', 'Average win'],
   ['(?:average|avg|mean) (?:loss|loser|losing trade)', 'averageLoss', 'Average loss'],
-  ['(?:average|avg|mean) r(?: multiple)?|r multiple', 'averageR', 'Average R'],
-  ['(?:average|avg|mean) (?:trade|result)|expectancy|expected value', 'average', 'Average trade'],
+  ['(?:average|avg|mean) (?:trade|result|r)|expectancy|expected value', 'average', 'Average trade'],
   ['profit ?factor', 'profitFactor', 'Profit factor'],
   [
     'pay ?off(?: ratio)?|risk[ /]?(?:to )?reward(?: ratio)?|win ?loss ratio|win\\/loss(?: ratio)?',
@@ -74,11 +71,10 @@ const NOTES = /^(?:(?:show|open|see|find)(?: me)? )?(?:my |the |a )?(?:(?:trade 
 const SETUPS = /^(?:(?:show|see|find)(?: me)? )?(?:my |the )?(best|worst) setups?\b(.*)$|^(?:which|what)(?: of my)? setups?\b(.*)$/;
 const EARN =
   /\b(?:is|are|was|were|do|does|did|has|have|me|most|more|least|earn(?:s|ed)?|makes?|made|works?|worked|wins?|won|loses?|lost|costs?|pays?|paid|best|worst|money|profit(?:s|able)?)\b/g;
-const joined = new WeakMap<object, WeakMap<object, Live<unknown>>>();
+const joined = new WeakMap<object, Live<unknown>>();
 /** An answer names one thing to wait for, and a setup's needs two: nothing else on the page may have asked for the notes yet. One for each feed, so it stays watched. */
 function both(trades: Live<unknown>, notes: Live<unknown>): Live<unknown> {
-  const beside = joined.get(trades) ?? new WeakMap<object, Live<unknown>>(),
-    there = beside.get(notes);
+  const there = joined.get(trades);
   if (there) return there;
   const one: Live<unknown> = {
     read: () => notes.read(),
@@ -90,7 +86,7 @@ function both(trades: Live<unknown>, notes: Live<unknown>): Live<unknown> {
       };
     },
   };
-  joined.set(trades, beside.set(notes, one));
+  joined.set(trades, one);
   return one;
 }
 /** "Which setup earns money", "note": what the kinds of trade they named came to, the best one first. */
@@ -156,24 +152,16 @@ export function myResults(s: Seen, names: Shelf, t: string) {
   const { plug } = s,
     feed = plug.money?.trades ?? plug.trades;
   if (!feed || val(plug.who.read())?.as !== 'person') return null;
-  // What a trade risked is measured by a feed of its own. Without it nobody knows an R, and the average in dollars never stands in for it.
-  const measured = of === 'averageR' ? plug.measured : undefined;
-  if (of === 'averageR' && !measured) return null;
   const now = feed.read(),
-    risks = measured?.read(),
-    known = risks && val(risks),
-    read = val(now),
-    all = !measured ? read : read && known ? withRisk(read, known) : null,
-    from = measured ? both(feed, measured) : feed,
+    all = val(now),
     said = [name, ...only.said].filter(Boolean).join(' '),
     whose = besideTheirs(plug) ? 'Your own account · ' : '';
   // Every answer leads on: where none does, Home and the phone don't show it at all.
   const more = [{ id: 'past', title: 'See your closed trades', do: room(s, 'activity') }];
-  if (!all)
-    return { title: now.is === 'loading' || risks?.is === 'loading' ? 'Loading' : 'Not known right now', note: whose + said, from, more };
+  if (!all) return { title: now.is === 'loading' ? 'Loading' : 'Not known right now', note: whose + said, from: feed, more };
   const r = tradeResults(closedIn(all, only.of(s.now()))),
     v: Dec | null = r[of];
-  if (!r.count) return { title: 'No closed trade', note: whose + said, from, more };
+  if (!r.count) return { title: 'No closed trade', note: whose + said, from: feed, more };
   const missing = val(plug.money?.untold?.read())?.length ?? 0;
   return {
     title: titleOf(of, v, r),
@@ -185,14 +173,13 @@ export function myResults(s: Seen, names: Shelf, t: string) {
     ]
       .filter(Boolean)
       .join(' · '),
-    from,
+    from: feed,
     more,
     ...(v === null ? {} : { copy: v }),
   };
 }
 function titleOf(of: Which, v: Dec | null, r: TradeResults): string {
   if (of === 'profitFactor' || of === 'payoff') return v === null ? (r.lost ? 'No winner yet' : 'No losing trade yet') : money(v);
-  if (of === 'averageR') return v === null ? 'None of them had a stop to count from' : riskSaid(v);
   if (v === null) return of === 'averageWin' ? 'No winner yet' : 'No losing trade yet';
   return of === 'winRate' ? percent(v, { places: 0 }).replace(/^\+/, '') : `${cash(v, true)} USDC`;
 }

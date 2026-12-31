@@ -446,10 +446,9 @@ export function createPay(deps: PayDeps): Pay {
     return str(left < ZERO ? ZERO : left);
   };
   const now = live(whose, (get): Answer<PayNow> =>
-    map(overview(get), ({ standing: s, held }) => ({
+    map(overview(get), ({ standing: s }) => ({
       most: withSavings(get),
       ...inSavings(joins(get)),
-      ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
       chainId: s.chainId,
       off: !get(deps.runs)
         ? AWAY
