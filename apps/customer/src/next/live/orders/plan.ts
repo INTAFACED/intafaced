@@ -360,7 +360,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
   if (draft.spread && !terms?.spread) return no('next.spread', terms?.error ?? 'Check the spread terms again.');
   const spread = terms?.spread;
   const entry =
-    terms?.entry ??
+    terms?.description ??
     (order.type === 'market'
       ? `${buys} ${shown(order.size)} ${coin} at market, ${order.side === 'buy' ? 'at no more' : 'at no less'} than ${shown(order.price)}.`
       : `${buys} ${shown(order.size)} ${coin} at ${shown(order.price)} or better${intent.timeInForce === 'ALO' ? ', post only: the exchange turns it down if it would trade at once' : ''}.`);

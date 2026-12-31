@@ -67,6 +67,6 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
       total: order.size,
     });
   if (!spread || !pieces?.each) return { error: 'Check the size of each piece.' };
-  const entry = `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. No stop covers new fills automatically. Stopping leaves fills open.`;
-  return { spread, entry };
+  const description = `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. No stop covers new fills automatically. Stopping leaves fills open.`;
+  return { spread, description };
 }

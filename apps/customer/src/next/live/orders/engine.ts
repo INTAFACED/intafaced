@@ -68,7 +68,7 @@ import {
   uncancelled,
 } from './holds';
 import { asExchange, endsFirst } from './ends';
-import { isCoin, judgeCoin, ofCoin, sameCoinTerms, sellsAtAgreed } from './coin';
+import { isCoin, ofCoin, sellsAtAgreed } from './coin-kind';
 import { keepLine, lookAt, owes, setOn, type KeepStep } from './keep';
 import { bringRarer, isRarer, rarerNow } from './rarer-later';
 import { judgeMargin, marginTo } from './margin';
@@ -539,7 +539,7 @@ export function createOrders(deps: OrdersDeps) {
     const show = (facts: Facts) => {
       known.set(market, facts);
       // Somebody with an order that waits may pull it at any moment.
-      if (facts.orders.length > 0) void bringRarer().catch(() => undefined);
+      if (facts.orders.length > 0 || isCoin(facts)) void bringRarer().catch(() => undefined);
       began.set(market, asked);
       const n = looks.read();
       looks.set({ is: 'known', value: n.is === 'known' ? n.value + 1 : 1, at: Date.now() });
@@ -798,7 +798,8 @@ export function createOrders(deps: OrdersDeps) {
           allow && offer ? { ...problem, words: whyNot?.(allow) ?? problem.words, next: offer(allow) } : problem,
         ),
     });
-    if (isRarer(draft) && !rarerNow()) {
+    const coin = ofCoin(draft, facts);
+    if ((coin || isRarer(draft)) && !rarerNow()) {
       // Its figures stand as soon as the arithmetic is here. A line that dropped is asked again at the next look.
       void bringRarer().then(
         () => looks.set({ is: 'known', value: Date.now(), at: Date.now() }),
@@ -806,8 +807,7 @@ export function createOrders(deps: OrdersDeps) {
       );
       return unread(facts.market.symbol);
     }
-    const coin = ofCoin(draft, facts);
-    if (coin) return offered(judgeCoin(coin, facts));
+    if (coin) return offered(rarerNow()!.judgeCoin(coin, facts));
     if (draft.do === 'close') return judgeClose(draft, facts).preview;
     if (draft.do === 'protect') return judgeProtect(draft, facts).preview;
     if (draft.do === 'margin') return judgeMargin(draft, facts).preview;
@@ -898,7 +898,7 @@ export function createOrders(deps: OrdersDeps) {
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
-    if (isRarer(draft)) await bringRarer().catch(() => undefined);
+    if (isRarer(draft) || ofCoin(draft, facts)) await bringRarer().catch(() => undefined);
     const planned = planOf(draft, facts, depthFor(draft, market));
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
@@ -1412,7 +1412,7 @@ export function createOrders(deps: OrdersDeps) {
       if (!quote.ok) return refused(notSent({ kind: 'refused', code: quote.code, message: quote.message, beforeWallet: true })!);
       const next = mine.plan.priced(quote.data.value, seen);
       if ('refused' in next) return refused(next);
-      if (!sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
+      if (!rarerNow()?.sameCoinTerms(mine.plan, next.preview, quote.data.value, step.intent.side))
         return refused({
           refused: 'next.coin_terms_changed',
           words: `The terms changed. Nothing was sent. ${next.words} Review it again.`,
