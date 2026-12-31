@@ -69,14 +69,16 @@ export const BANK_PAY_SAVE = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+const dollars = z.string().regex(/^\d+(?:\.\d+)?$/);
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
   name: 'bank.bankPay.quote',
   path: 'bankPay.quote',
   input: price.pick({ payee: true, minor: true }),
   output: price.extend({
+    // `nowLeft`: the room for what goes within a day, shared with the card and all else that leaves. `dayLeft`: what can still be set aside for bills.
     preview: z
-      .object({ atMs: z.string(), perDollar: unit, dayLeft: z.string().regex(/^\d+(?:\.\d+)?$/), leavesMs: z.string().optional() })
+      .object({ atMs: z.string(), perDollar: unit, dayLeft: dollars, nowLeft: dollars, leavesMs: z.string().optional() })
       .optional(),
   }),
   samples: [

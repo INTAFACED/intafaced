@@ -38,6 +38,7 @@ export interface OfferRow {
   readonly bill_to: string | null;
   readonly lines: NonNullable<Offer['invoice']>['lines'] | null;
   readonly due_at: Date | null;
+  readonly shop: string | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
   readonly created_at: Date;
@@ -116,6 +117,8 @@ export const termsOf = (p: PaymentRow): Terms => ({
   validBefore: p.valid_before,
   nonce: p.nonce,
 });
+/** Paid by one, and then by nobody else. */
+export const isOnlyOnce = ({ kind }: Pick<OfferRow, 'kind'>): boolean => kind === 'invoice' || kind === 'sale';
 /** What really came, where it came, and otherwise what was asked for. */
 export const cameUnits = (p: PaymentRow): bigint => BigInt(p.seen_units ?? p.units);
 export const isIn = (p: Pick<PaymentRow, 'outcome' | 'seen'>): boolean => p.outcome === 'paid' || (p.outcome === null && p.seen === 'paid');

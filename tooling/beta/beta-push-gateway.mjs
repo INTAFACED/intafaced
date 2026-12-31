@@ -55,6 +55,7 @@ export const ALLOWED_PUSH_KINDS = new Set([
   'trade.wait.ended',
   'alert.price.crossed',
   'alert.funding.crossed',
+  'alert.watch.crossed',
 ]);
 
 /** Closed allowlist of official browser push vendor hosts (Google, Mozilla, Apple, Microsoft). */

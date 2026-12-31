@@ -4,7 +4,7 @@
  * stop or an order is another one, and every few minutes, because a program can be let in elsewhere.
  */
 import { useEffect, useState } from 'react';
-import { endedNow } from '../../base/also.ts';
+import { alsoNow, bareIdea, endedNow, walkBeside } from '../../base/also.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
@@ -34,6 +34,17 @@ export function useUnconfirmed(plug: Plug, trades: boolean): string | null {
   const at = oldSince(positions, orders, dangers, leaving, account);
   return at === null ? null : `Your current risk can’t be confirmed. Your account was last read ${readAt(at)}. We keep checking.`;
 }
+/** What goes on beside the account. Heard only when something is said differently for it, and not at every price. */
+function useBeside(plug: Plug): Also {
+  usePart(plug.also ?? NONE, (all: Also) =>
+    JSON.stringify([
+      all.unread,
+      all.coming,
+      all.ideas.map(({ run }) => [run.id, run.leaving, run.holds?.map((one) => [one.coin, !!one.stop])]),
+    ]),
+  );
+  return alsoNow(plug.also?.read());
+}
 /**
  * The verdict of the full check. Null: `asks` is false, there is no such check here, it hasn't answered yet, or what it was given from can't be read any
  * more. Nobody may say "leave it alone" then, and once it is read again the check has to answer again.
@@ -45,7 +56,8 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
     ),
     orders = usePart(plug.orders ?? NONE, (all) => all.map((o) => o.id).join()),
     who = useLive(plug.who ?? NONE),
-    key = [known(trades), known(orders), known(who)?.name].join('|'),
+    also = useBeside(plug),
+    key = [known(trades), known(orders), known(who)?.name, bareIdea(also)?.run.id, also.unread.join(), also.coming].join('|'),
     now = asks && trades.is !== 'old' && orders.is !== 'old',
     [said, tell] = useState<{ source: unknown; key: string; walk: Walk } | null>(null);
   useEffect(() => {
@@ -73,7 +85,8 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
       stop();
     };
   }, [now, source, key]);
-  return now && said?.source === source && said?.key === key ? said.walk : null;
+  // The check was asked a while ago, and what an idea holds is of now.
+  return now && said?.source === source && said?.key === key ? (walkBeside(said.walk, also) ?? null) : null;
 }
 /** What the safe money says to such a card. `clear`: nothing speaks against an all-clear. `words`: what is missing, to stand before the card's own. */
 export interface SafeNote {
@@ -83,8 +96,20 @@ export interface SafeNote {
   readonly reading: boolean;
 }
 const CLEAR: SafeNote = { clear: true, words: '', reading: false };
-/** The same shortfall as in "Am I safe?". Not read yet, or not readable: no all-clear either, and nothing is said of an amount. */
+/**
+ * The same shortfall as in "Am I safe?", and what an idea holds without a stop, which stands in no list of their trades. Not read yet, or not readable: no
+ * all-clear either, and nothing is said of an amount. What couldn't be read is named by what stays when they leave.
+ */
 export function useSafeNote(plug: Plug): SafeNote {
+  const [safe, also] = [useShortNote(plug), useBeside(plug)],
+    bare = bareIdea(also);
+  if (bare) return { clear: false, words: `${safe.words}Your idea holds ${bare.coin}, and nothing protects it. `, reading: false };
+  if (also.ideas.some(({ run }) => run.leaving))
+    return { clear: false, words: `${safe.words}The last order of your idea has no answer yet. `, reading: false };
+  if (also.unread.length) return { ...safe, clear: false, reading: false };
+  return also.coming ? { ...safe, clear: false, reading: safe.clear || safe.reading } : safe;
+}
+function useShortNote(plug: Plug): SafeNote {
   const source = plug.safeMoney?.status,
     said = usePart(source ?? NONE, safeAgainst),
     coming = usePart(source ?? NONE, (s) => !!s.coming),

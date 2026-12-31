@@ -30,7 +30,7 @@ import { asksNext, asksSafe, dealNamed, formsOf, lastNamed, namedIn } from './st
 import { ReadSum, readsTrading } from './read-told.tsx';
 import { useKept } from '../columns/kept.ts';
 import { notHere, notPaid, paidAsk, paidThen } from '../../base/paid-then.ts';
-import { asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
+import { asksOpen, asksRisk, asksToWalk, notKnown, toldOf } from './stage-told.ts';
 import { Dated, whatIf } from './sums.tsx';
 
 const ASKS =
@@ -151,6 +151,9 @@ export function useAskedTime(plug: Plug, text: string): object {
     deals = useAll(deal?.lists ?? [], deal?.key ?? ''),
     cut = useLive<unknown>((deal && plug.money?.cut) || NEVER),
     trade = useLive<unknown>(risk || last || OPEN.test(t) ? plug.positions : NEVER),
+    /** An idea can hold a trade too. What nobody listens to is never read, and then "none" couldn't be said. */ goes = useLive<unknown>(
+      risk || OPEN.test(t) || asksOpen(t) || /\bfunding\b/i.test(t) ? (plug.also ?? NEVER) : NEVER,
+    ),
     stops = useLive<unknown>(risk ? (plug.owned ?? NEVER) : NEVER),
     holdings = useLive<unknown>(risk ? plug.holdings : NEVER),
     risks = useLive<unknown>(risk ? (plug.dangers ?? NEVER) : NEVER),
@@ -195,7 +198,26 @@ export function useAskedTime(plug: Plug, text: string): object {
     waits = !!plug.rest?.answers && here.is !== 'known';
   // An answer with a price in it says of when that is, and has to hear of it although nothing arrives any more.
   const aged = useAge((t && plug.quotes) || NEVER)?.say;
-  const all = [here, time, trade, stops, holdings, risks, safe, gaps, markets, unread, paidFor, events, booked, whole, before, deals, cut];
+  const all = [
+    here,
+    time,
+    trade,
+    goes,
+    stops,
+    holdings,
+    risks,
+    safe,
+    gaps,
+    markets,
+    unread,
+    paidFor,
+    events,
+    booked,
+    whole,
+    before,
+    deals,
+    cut,
+  ];
   return useKept([...all, orders, quotes, alerts, moves, rates, traded, ways, may, lies, held, aged], () =>
     aged || waits || leaves || costs || risk || last || deal || needsMe || mine || pays || past ? {} : time,
   );
