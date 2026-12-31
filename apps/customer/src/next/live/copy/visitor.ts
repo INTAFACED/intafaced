@@ -13,7 +13,7 @@ import { beforeOfOwn, type AskBefore } from './before';
 import { foundOf } from './index';
 import { keep, KEPT_MS, keptOne, type Kept } from './kept';
 import { lookOnly } from './look-only';
-import { failed, LENT_LATE, LENT_OFTEN, NONE_LENT, NOT_LENT, NOT_SENT, type Reading } from './words';
+import { failed, LENT_LATE, LENT_OFTEN, NONE_LENT, NOT_LENT, NOT_SENT, STANDS_ASKS, type Reading } from './words';
 
 export interface VisitorDeps {
   api(): ApiClient;
@@ -62,8 +62,14 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   let turn = 0;
   let was: 'visitor' | 'person' | null = null;
   let carrying = false;
+  /** Signed in, and something may stand in their account already: what they pasted stays, and asks them before it takes its place. */
+  let asks: string | null = null;
+  let taking: Promise<CopyNow | null> | null = null;
 
-  const put = (one: Kept | null) => keep((kept = one));
+  const put = (one: Kept | null) => {
+    asks = null;
+    keep((kept = one));
+  };
   const drop = () => {
     turn += 1;
     put(null);
@@ -72,7 +78,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   const told = (reading: Reading, { looks }: Pick<Kept, 'looks'>): CopyNow => {
     if (reading.state === 'waiting' || reading.state === 'reading') return { at: 'reading', ahead: reading.ahead, made: null };
     const found = foundOf(reading);
-    if (found) return { at: 'read', found, asks: null, refused: null, made: null, visiting: true, ...(looks && { looks }) };
+    if (found) return { at: 'read', found, asks, refused: null, made: null, visiting: true, ...(looks && { looks }) };
     return { at: 'failed', ...failed(reading), others: reading.others, made: null };
   };
 
@@ -132,7 +138,19 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
     }
   }
 
-  /** Signed in: the same account is read for them, and the copy comes by itself where nobody has traded yet. What they saw stays until it is there. */
+  /** The same account is read for them, and the copy comes by itself where nobody has traded yet. `yes`: they were asked already, and pressed. */
+  async function bring(of: Kept, at: number, yes: boolean): Promise<CopyNow | null> {
+    for (let again = 0; ; again++) {
+      const then = await theirs.read(of.from);
+      if (at !== turn || then === null) return null;
+      if (then.at === 'read' && then.asks !== null && yes) return theirs.copy();
+      if (then.at !== 'failed' || !PASSES.has(then.why) || again >= AGAIN_MOST) return then;
+      await pause(AGAIN_MS);
+      if (at !== turn || who.read() === 'visitor') return null;
+    }
+  }
+
+  /** Signed in: what they saw stays until their copy is there. */
   async function carry(of: Kept): Promise<void> {
     if (carrying) return;
     carrying = true;
@@ -150,17 +168,28 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
     try {
       const stands = await settled();
       if (at !== turn || owner.read().address === null) return;
-      // Somebody who only looked at an account and has a copy already, or may have one, didn't ask for another.
-      if (stands?.at !== 'none' && !of.wants) return;
-      for (let again = 0; ; again++) {
-        const then = await theirs.read(of.from);
-        if (at !== turn || then === null) return;
-        if (then.at !== 'failed' || !PASSES.has(then.why) || again >= AGAIN_MOST) return;
-        await pause(AGAIN_MS);
-        if (at !== turn || who.read() === 'visitor') return;
+      // Somebody who only looked at an account and has a copy already, or may have one, didn't press for another: neither goes without a word.
+      if (stands?.at !== 'none' && !of.wants) {
+        asks = STANDS_ASKS;
+        const seen = shown();
+        if (seen.at === 'read') say({ ...seen, asks });
+        return;
       }
+      await bring(of, at, false);
     } finally {
       carrying = false;
+      stop();
+      if (at === turn && asks === null) drop();
+    }
+  }
+
+  /** Their yes to that question. */
+  async function take(of: Kept): Promise<CopyNow | null> {
+    const at = turn;
+    const stop = theirs.now.watch(() => undefined);
+    try {
+      return await bring(of, at, true);
+    } finally {
       stop();
       if (at === turn) drop();
     }
@@ -198,6 +227,7 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
   const visits = () => who.read() === 'visitor';
   const ofOwn = beforeOfOwn(api, owner);
   const looking = () => !!kept?.looks && shown().at === 'read';
+  const asking = () => asks !== null && shown().at === 'read';
   /** For a reading that our service forgot, the one it made of the same account since: it takes a new version while somebody looks around. */
   const since = new Map<string, { readonly visitor: string; readonly id: string; readonly done: boolean }>();
   /** Whose reading it is counts, not who they are: on their way in they still look at what they read as a visitor. */
@@ -307,12 +337,14 @@ export function forVisitors({ api, who, theirs, owner }: VisitorDeps): CopyPart 
     async copy() {
       // Only a look: what our service last read for their own account is another one, and this is no yes to that.
       if (looking()) return shown();
+      // What our service last read for their own account isn't the one on this page.
+      if (kept && asking()) return (taking ??= take(kept).finally(() => (taking = null)));
       if (!visits()) return theirs.copy();
       if (kept && shown().at === 'read') put({ ...kept, wants: true, until: Date.now() + KEPT_MS });
       return shown();
     },
     async clear(yes) {
-      return visits() || looking() ? drop() : theirs.clear(yes);
+      return visits() || looking() || asking() ? drop() : theirs.clear(yes);
     },
     async forget() {
       return visits() ? drop() : theirs.forget();

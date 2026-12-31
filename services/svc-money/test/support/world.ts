@@ -142,9 +142,15 @@ export class Service implements MoneyWorld {
     return running;
   }
   /** The process ends in the middle of whatever it does, and another one begins on the same tables. */
-  async again(): Promise<void> {
-    await this.running.close();
-    this.running = await this.serve(Number(this.env.HTTP_PORT));
+  async again(url = this.url): Promise<void> {
+    const other = this.others.findIndex((one) => one.url === url);
+    if (other < 0) {
+      await this.running.close();
+      this.running = await this.serve(Number(this.env.HTTP_PORT));
+    } else {
+      await sure(this.others[other]).running.close();
+      this.others[other] = { url, running: await this.serve(Number(new URL(url).port)) };
+    }
   }
   async stop(): Promise<void> {
     await Promise.all([this.running, ...this.others.map(({ running }) => running)].map((one) => one.close()));
