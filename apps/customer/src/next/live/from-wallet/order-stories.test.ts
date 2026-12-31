@@ -58,11 +58,14 @@ const freshSender = async (): Promise<Sender> => {
   return { sendAsOwner, nextNumber, stillOut, whatBecame, walletOf };
 };
 
-const real = { setTimeout: globalThis.setTimeout, clearTimeout: globalThis.clearTimeout, navigator: globalThis.navigator };
 beforeAll(async () => {
-  const [{ createFromWallet }, pay] = await Promise.all([import('./index'), import('../moves/sending/pay')]);
+  const [{ createFromWallet }, pay, { createSending }] = await Promise.all([
+    import('./index'),
+    import('../moves/sending/pay'),
+    import('../moves/sending/send'),
+  ]);
   await import('../../../features/protocol/embedded-wallet/wallet-door');
-  load = { create: createFromWallet, pay, sender: async () => senders.pop() ?? freshSender() };
+  load = { create: createFromWallet, pay, pays: createSending, sender: async () => senders.pop() ?? freshSender() };
 });
 afterAll(() => void vi.useRealTimers());
 
@@ -100,27 +103,32 @@ async function plays(story: Story): Promise<Told> {
       await clock.runs(after);
       await world.plays(move);
       await clock.runs(0);
-      for (const page of tabs) judge.cards(page);
+      for (const page of tabs) (judge.cards(page), judge.rows(page));
     }
     // Nothing goes wrong any more, and whatever can still arrive does.
     await clock.runs(20_000);
     world.calms();
     for (let n = 0; n < 5; n += 1) {
       await clock.runs(60_000);
-      for (const page of tabs) judge.cards(page);
+      for (const page of tabs) (judge.cards(page), judge.rows(page));
     }
     await clock.runs(11 * 60_000);
     judge.ends();
     // Whoever wants to order something now can.
     for (const page of [tabs[0]!, tabs[2]!]) {
-      let said: Awaited<ReturnType<typeof world.orders>> = null;
-      for (let n = 0; n < 5 && !(said?.ok && !said.words); n += 1) {
-        let isDone = false;
-        void world.orders(page, ASKS[2]!, true).then((one) => ((said = one), (isDone = true)));
-        for (let k = 0; k < 40 && !isDone; k += 1) await clock.runs(15_000);
+      type Said = { readonly ok: boolean; readonly words: string; readonly code?: string };
+      let last: Said | null = null;
+      for (let n = 0; n < 6 && !(last?.ok && !last.words); n += 1) {
+        const said: Said[] = [];
+        void world.orders(page, ASKS[2]!, true).then((one) => void said.push(one ?? { ok: false, words: 'no answer' }));
+        for (let k = 0; k < 40 && said.length === 0; k += 1) await clock.runs(15_000);
+        last = said[0] ?? null;
+        // What is still open there is the thing that they are sent to.
+        if (!last?.ok)
+          for (let which = 0; which < 2; which += 1)
+            (await world.plays({ does: 'go on', tab: page === tabs[0] ? 0 : 2, which }), await clock.runs(45_000));
         await clock.runs(20_000);
       }
-      const last = said as { ok: boolean; words: string; code?: string } | null;
       if (!(last?.ok && !last.words))
         judge.wrong('locked out', `${page.name} can’t order any more: ${last?.code ?? ''} ${last?.words ?? 'no answer'}`);
     }
@@ -163,7 +171,10 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
       const { faults, log, ordered: n } = await plays(story);
       ordered += n;
       if (process.env['TELL'])
-        appendFileSync(process.env['TELL'], `story ${seed}, ${story.wallet}: ${JSON.stringify(story.moves)}\n${log.join('\n')}\n`);
+        appendFileSync(
+          process.env['TELL'],
+          `story ${seed}, ${story.wallet}, ${story.had}: ${JSON.stringify(story.moves)}\n${log.join('\n')}\n`,
+        );
       if (process.env['OUT']) appendFileSync(process.env['OUT'], `${JSON.stringify({ seed, wallet: story.wallet, faults })}\n`);
       for (const { kind, words } of faults)
         if (found.get(kind)?.at(-1)?.seed !== seed) found.set(kind, [...(found.get(kind) ?? []), { seed, words }]);
@@ -191,4 +202,3 @@ describe(`${SEEDS.length} random stories of orders from a wallet, the last from 
     expect.fail(`${about}\n${all.join('\n')}`);
   });
 });
-void real;
