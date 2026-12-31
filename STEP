@@ -1,4 +1,4 @@
-t = await home('phone'); await t.go('/lab').catch(()=>{});
+t = await home('laptop'); await t.go('/lab').catch(()=>{});
 const run = async (p, words, name) => {
   const no = p.getByRole('button',{name:'No, change the words'});
   if (await no.count()) await no.first().click();
@@ -12,5 +12,5 @@ const run = async (p, words, name) => {
   await t.snap(name);
   return words + ' (' + Math.round((Date.now()-t0)/1000) + 's) => ' + x.slice(0,3000).replace(/\n+/g,' | ');
 };
-const A = await run(t.page || page, 'buy btc for 100 dollars every day at noon, sell a week later, stop 20%', 'yes-money');
+const A = await run(t.page || page, 'buy btc with a third of my money when it falls 10% in a week, stop 15%', 'yes-third');
 return A;
