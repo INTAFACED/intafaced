@@ -475,8 +475,12 @@ fn a_restart_returns_only_unwritten_daily_attempts_and_fences_late_writes() {
         detail: Vec::new(),
     };
     c.execute("INSERT INTO bank.daily_attempts(key,user_id,tries,amount,retry_at) VALUES ('posted','ada',0,15,now()),('unsure','ada',1,15,now())",&[]).unwrap();
-    let claims =
-        std::collections::HashMap::from([("posted".to_owned(), 0), ("unsure".to_owned(), 1)]);
+    let claims = c
+        .query("SELECT key,attempt FROM bank.daily_attempts", &[])
+        .unwrap()
+        .iter()
+        .map(|r| (r.get(0), r.get(1)))
+        .collect();
     book.write_claimed(1, &[entry("posted")], &claims).unwrap();
     let calls = Arc::new(Mutex::new(Vec::new()));
     for _ in 0..2 {
@@ -493,6 +497,13 @@ fn a_restart_returns_only_unwritten_daily_attempts_and_fences_late_writes() {
         assert_eq!(answers.len(), 1);
         assert!(answers[0].contains("unsure~1"));
     }
+    // Even reuse of the same external name after a restart cannot give
+    // an old in-flight writer the right to consume a newer attempt.
+    c.execute(
+        "INSERT INTO bank.daily_attempts(key,user_id,tries,amount) VALUES ('unsure','ada',1,15)",
+        &[],
+    )
+    .unwrap();
     assert!(book.write_claimed(2, &[entry("unsure")], &claims).is_err());
     assert_eq!(book.from(1).unwrap(), vec![entry("posted")]);
 }

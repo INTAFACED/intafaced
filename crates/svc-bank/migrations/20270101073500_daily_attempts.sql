@@ -2,6 +2,7 @@
 -- The move consumes its attempt atomically. Otherwise the worker can return it.
 CREATE TABLE bank.daily_attempts (
     key text PRIMARY KEY,
+    attempt bigint GENERATED ALWAYS AS IDENTITY,
     user_id text NOT NULL,
     tries bigint NOT NULL CHECK (tries BETWEEN 0 AND 4294967295),
     amount numeric(38,18) NOT NULL CHECK (amount > 0),

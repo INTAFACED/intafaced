@@ -10,6 +10,7 @@ pub(super) struct Pending {
     pub user: String,
     pub key: String,
     pub tries: u32,
+    pub attempt: i64,
     pub amount: Amount,
 }
 #[derive(Default)]
@@ -38,11 +39,12 @@ impl Day {
         work.active.extend(keys.iter().cloned());
         Ok(Claim(&self.work, keys))
     }
-    pub(super) fn remember(&self, user: &str, w: &Went, tries: u32) {
+    pub(super) fn remember(&self, user: &str, w: &Went, tries: u32, attempt: i64) {
         self.later(Pending {
             user: user.to_owned(),
             key: w.key.clone(),
             amount: w.amount,
+            attempt,
             tries,
         });
     }
@@ -63,11 +65,11 @@ impl Day {
         partner: &TestPartner,
         user: &str,
         key: &str,
-        tries: u32,
+        (tries, attempt): (u32, i64),
         amount: Amount,
         now: Instant,
     ) -> bool {
-        match partner.close_attempt(key, tries) {
+        match partner.close_attempt(key, attempt) {
             Err(_) => return false,
             Ok(false) => return true,
             Ok(true) => (),
@@ -75,7 +77,7 @@ impl Day {
         if self.there.back(user, &name(key, tries), amount).is_err() {
             return false;
         }
-        if partner.end_attempt(key, tries).is_err() {
+        if partner.end_attempt(key, attempt).is_err() {
             return false;
         }
         if self.told(key).is_none_or(|old| old.tries <= tries) {
@@ -83,6 +85,7 @@ impl Day {
                 key,
                 Told {
                     tries: tries.saturating_add(1),
+                    attempt: 0,
                     counted: false,
                     back: Amount::ZERO,
                     at: now,
@@ -138,7 +141,18 @@ impl TestPartner {
             };
             match made {
                 Ok(true) => day.returns(&p.user),
-                Ok(false) if day.give_back(self, &p.user, &p.key, p.tries, p.amount, now) => (),
+                Ok(false)
+                    if day.give_back(
+                        self,
+                        &p.user,
+                        &p.key,
+                        (p.tries, p.attempt),
+                        p.amount,
+                        now,
+                    ) =>
+                {
+                    ()
+                }
                 _ => day.later(p),
             }
         }

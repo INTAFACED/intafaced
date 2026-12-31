@@ -304,7 +304,7 @@ pub struct Book {
     boot: String,
     /// Where the moves last. Without one the book lives as long as its process.
     journal: Option<Box<dyn Journal>>,
-    day_claims: HashMap<String, u32>,
+    day_claims: HashMap<String, i64>,
     /// How many rows of the journal this book has counted.
     read: i64,
     /// There may be rows that this book hasn't counted yet. Until it has read them it says nothing and moves nothing.

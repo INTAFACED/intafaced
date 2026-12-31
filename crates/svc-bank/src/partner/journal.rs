@@ -75,7 +75,7 @@ pub trait Journal: Send + std::fmt::Debug {
         &mut self,
         next: i64,
         entries: &[Entry],
-        _claims: &std::collections::HashMap<String, u32>,
+        _claims: &std::collections::HashMap<String, i64>,
     ) -> Result<(), Unwritten> {
         self.write(next, entries)
     }
@@ -237,7 +237,7 @@ impl Journal for Postgres {
         &mut self,
         next: i64,
         entries: &[Entry],
-        claims: &std::collections::HashMap<String, u32>,
+        claims: &std::collections::HashMap<String, i64>,
     ) -> Result<(), Unwritten> {
         let mut values: Vec<Box<dyn ToSql + Sync>> = Vec::new();
         let mut rows: Vec<String> = Vec::new();
@@ -305,9 +305,9 @@ impl Journal for Postgres {
             }
         }
         for e in entries {
-            if let Some(tries) = claims.get(&e.made.key) {
-                let n=tx.execute("DELETE FROM bank.daily_attempts WHERE key=$1 AND tries=$2 AND NOT returning_amount",
-                &[&e.made.key,&i64::from(*tries)]).map_err(|_|Unwritten::No)?;
+            if let Some(attempt) = claims.get(&e.made.key) {
+                let n=tx.execute("DELETE FROM bank.daily_attempts WHERE key=$1 AND attempt=$2 AND NOT returning_amount",
+                &[&e.made.key,attempt]).map_err(|_|Unwritten::No)?;
                 if n != 1 {
                     return Err(Unwritten::No);
                 }
