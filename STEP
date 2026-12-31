@@ -1,4 +1,4 @@
-await page.getByLabel('Who or what you pay').fill('trader_20b31cb58ad6 20');
-await page.waitForTimeout(3000); print(await kit.pressable(page));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-print(await kit.pressable(page)); await t.snap('form'); print((await page.locator('body').innerText()).slice(-900));
+await page.getByRole('button',{name:'Every week'}).click(); await page.waitForTimeout(800);
+print(await kit.pressable(page));
+await page.getByRole('button',{name:/^Review/}).click(); await page.waitForTimeout(3000);
+print(await kit.pressable(page)); await t.snap('review'); print((await page.locator('body').innerText()).slice(60,1100));
