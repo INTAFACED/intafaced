@@ -86,7 +86,7 @@ export const SAVINGS = [
         await page.close();
       }
     },
-    after: (s, w) => s.parts['paid from the wallet'] === dollars(650),
+    after: (s) => s.parts['paid from the wallet'] === dollars(650),
   },
   {
     name: 'some of the savings go to Spending',

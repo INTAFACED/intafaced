@@ -39,6 +39,8 @@ const WORDS: Readonly<Record<string, string>> = {
   nothing_waiting: 'There is nothing to bring back.',
   other_app: 'Another app may still use this money, so it stays there for now.',
   not_practice: 'There is none to get here.',
+  frozen: 'You froze everything, so nothing new is ordered. What already waits can still be ended.',
+  freeze_unknown: 'We couldn’t check whether your account is frozen, so nothing was ordered. Try again in a moment.',
 };
 export function refusalOf(no: No): Refusal {
   const code = no.code ?? `next.${no.reason}`;

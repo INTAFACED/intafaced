@@ -2,6 +2,7 @@
  * Every move of a person's money, once: a transfer between two of their own places stands in the list of each, and is one move here.
  * What a move did is written in amounts, so that going back from today's balance through these moves gives the balance of an earlier day.
  */
+import type { SpendingRow } from '@intafaced/contracts/bank-spending-procedures';
 import { coinName } from '@intafaced/contracts/coin-name';
 import type { VenueOwnMoves } from '@intafaced/contracts/protocol-venue-account';
 import { add, dec, str, sub, times, ZERO, type Scaled } from '../../../data/decimal';
@@ -14,6 +15,7 @@ import { perObject } from '../store';
 import { calledHere, isDollar } from './past';
 import type { IdeaMade, IdeaMoves } from './ideas';
 import type { ProtectedMoves } from './protected';
+import { spentOf } from './spent';
 
 export interface Leg {
   readonly where: Where;
@@ -76,7 +78,7 @@ export interface Moved {
   /** Paid by name or over a link, or for their own key's fees: `other` is an address that nobody chose, and nobody is offered it to send to. */
   readonly between?: true;
   /** The row of the service that knows how far it is. */
-  readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own };
+  readonly row?: { readonly left: Left } | { readonly landing: Landing } | { readonly spending: Own } | { readonly spent: SpendingRow };
   readonly proof?: NonNullable<Move['proof']>;
   /** That it came out of their own wallet is what is likely (`walletTo`), and the wallet's list hasn't said so yet. No sum of what came in stands on it. */
   readonly likely?: true;
@@ -199,6 +201,8 @@ export interface Lists {
   readonly passed: readonly Passed[];
   readonly costs?: readonly Cost[];
   readonly own: readonly Own[];
+  /** What was paid from Spending by card, as a bill or by bank, and what came in there by bank. */
+  readonly spent?: readonly SpendingRow[];
   /** Where a deposit into trading is sent, and where a payment into Spending is. */
   readonly door: string | null;
   readonly till?: string | null;
@@ -410,7 +414,12 @@ const ideaOf = perObject((one: IdeaMade): Moved => {
 });
 
 export function movedOf(all: Lists): Moved[] {
-  const out: Moved[] = [...all.fills.map(tradeOf), ...all.funding.map(fundingOf), ...(all.ideas?.made ?? []).map(ideaOf)];
+  const out: Moved[] = [
+    ...all.fills.map(tradeOf),
+    ...all.funding.map(fundingOf),
+    ...(all.ideas?.made ?? []).map(ideaOf),
+    ...(all.spent ?? []).map(spentOf),
+  ];
   const used = new Set<string>();
   const isProtected = (address: string | null): boolean => all.protected?.at.includes(low(address)) === true;
   const isSavings = (address: string): boolean => all.savings?.includes(low(address)) === true;
@@ -837,7 +846,8 @@ export function movedOf(all: Lists): Moved[] {
   // ---- what is left happened in the wallet alone
   const alone = new Map<string, Passed[]>();
   for (const one of all.passed) {
-    if (used.has(one.id)) continue;
+    // what the pool writes down as theirs is no coin that came or went: the dollars that moved for it stand beside it
+    if (used.has(one.id) || (one.token && isSavings(one.token))) continue;
     const list = alone.get(one.hash);
     if (list) list.push(one);
     else alone.set(one.hash, [one]);

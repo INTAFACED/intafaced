@@ -60,6 +60,8 @@ export interface Chain {
   empty: (wallet: Address) => Promise<unknown>;
   /** Every payment between these two, as the token has written them down. */
   transfers: (from: Address, to: Address) => Promise<bigint[]>;
+  /** How many payments left this wallet after that block, to anybody or to this one. */
+  leftSince: (from: Address, block: bigint, to?: Address) => Promise<number>;
   /** Somebody we don't know sends this. It fails when the network refuses it. */
   stranger: (to: Address, data: Hex) => Promise<unknown>;
   /** The network takes back its newest blocks, and everything that was in them is forgotten. */
@@ -122,9 +124,18 @@ export async function startChain(): Promise<Chain> {
     empty: async (wallet: Address) => {
       await anvil.impersonateAccount({ address: wallet });
       await anvil.setBalance({ address: wallet, value: parseEther('1') });
-      const has = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
       const spends = createWalletClient({ ...at, account: wallet });
-      return landed(await spends.writeContract({ address: USD, abi: SPEND, functionName: 'transfer', args: [rich.account.address, has] }));
+      // A payment of theirs can come between reading the balance and spending it, and the token refuses more than is left. So it is read again.
+      for (let tries = 1; ; tries += 1) {
+        const has = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
+        const args = [rich.account.address, has] as const;
+        // With its gas said, the network isn't asked beforehand, and one that is refused stands in a block like any other.
+        const hash = await spends.writeContract({ address: USD, abi: SPEND, functionName: 'transfer', args, gas: 100_000n });
+        const receipt = await read.waitForTransactionReceipt({ hash, pollingInterval: 30 });
+        if (receipt.status === 'success') return receipt;
+        const left = await read.readContract({ address: USD, abi: TOKEN_ABI, functionName: 'balanceOf', args: [wallet] });
+        if (left >= has || tries === 5) throw new Error(`the transaction ${hash} failed`);
+      }
     },
     transfers: async (from: Address, to: Address) => {
       const logs = await read.getContractEvents({
@@ -136,6 +147,10 @@ export async function startChain(): Promise<Chain> {
         strict: true,
       });
       return logs.map((l) => l.args.value);
+    },
+    leftSince: async (from: Address, block: bigint, to?: Address) => {
+      const args = to === undefined ? { from } : { from, to };
+      return (await read.getContractEvents({ address: USD, abi: TOKEN_ABI, eventName: 'Transfer', args, fromBlock: block + 1n })).length;
     },
     stranger: async (to: Address, data: Hex) => landed(await rich.sendTransaction({ to, data })),
     replace: async (depth: number) => {

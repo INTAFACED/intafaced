@@ -1,5 +1,7 @@
 /** The forms at the right of the chart: buy, sell, long, short, a stop, a target, an alert, one order. What they ask of the engine is what they always asked; the review comes in their own place. */
-import { alertSubtext, hasPlace, isOpen } from '../../base/alerts.ts';
+import { alertSubtext, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
+import { TRAIL_WAYS, trailBehind, trailLabel, TRAILS } from '../../base/trail.ts';
+import { useTrail } from '../../base/use-trail.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
@@ -58,6 +60,7 @@ import { costs, gets, makes } from '../columns/cents.ts';
 import { plainly } from '../columns/number.ts';
 import { useMarginForm, type End as Ending, type Way } from '../columns/margin.ts';
 import { baseOf, known } from '../columns/trail.ts';
+import { Condition, KINDS } from '../alerts/later.ts';
 import { Lens } from './parts.tsx';
 import { others, useShown } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
@@ -1074,14 +1077,27 @@ function One({
       mark && m ? toStep(mul(mark, String(1 + (down ? -share : share)), 'half-up'), m.priceStep(mark), 'half-up') : '',
     weighs = { value: p?.coin ? null : p?.value, equity: account?.equity, room: p?.room },
     offer = useKept([stops, m?.id, !!mark, !!p, !!account], () => (mark && m ? by(stops ? Number(stopAway('0.05', weighs)) : 0.1) : ''));
+  const trails = useKnown(plug.trails) === true,
+    follows = useTrail({
+      offered: trails && stops && !!p && !p.coin,
+      side: p?.side,
+      stop: p?.stop,
+      mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+      pulled: stops ? at : undefined,
+    }),
+    { trail } = follows;
   const from = at ?? p?.[what]?.trigger ?? offer,
     [text, set] = useState<string | null>(null),
-    value = text ?? from,
-    price = good(value);
-  const draft: Draft | null = price && p ? endAt(p, what, price) : null,
+    value = trail ? trail.away : (text ?? from),
+    price = trail ? follows.at : good(value);
+  const was = exitChange(p, what, price),
+    { now, part } = was,
+    changed = trail ? follows.changed || !!part : was.changed || (follows.changed && !!price),
+    action = changed ? 'Review' : trail ? `Your ${stopNoun(p?.side)} follows like this` : was.action;
+  const draft: Draft | null = trail ? follows.draft(market) : price && p ? endAt(p, what, price) : null,
     v = draft ? plug.preview(draft) : null,
     trouble = worst(v?.problems),
-    { now, part, changed, action } = exitChange(p, what, price),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1109,7 +1125,7 @@ function One({
               word: onLine(what, changed ? { moves: !!now } : null, brings && makes(brings), !!ahead, p.coin ? 'coin' : p.side),
               kind: what,
               bright: true,
-              drag: still ? undefined : set,
+              drag: still ? undefined : trail ? follows.pull : set,
             },
           ]
         : []),
@@ -1154,20 +1170,31 @@ function One({
           set={turn}
         />
       </Head>
+      {follows.offered ? (
+        <Lens
+          label={`How the ${stopNoun(p.side)} stands`}
+          of={TRAIL_WAYS}
+          on={trail ? 'follows' : 'price'}
+          set={(way) => follows.follow(way === 'follows')}
+        />
+      ) : null}
       <Big
-        label={endLabel(what, up, !p.coin)}
-        dollars
+        key={trail ? 'follows' : 'price'}
+        label={trail ? trailLabel(p.side) : endLabel(what, up, !p.coin)}
+        {...(trail?.by === 'percent' ? { unit: '%' } : { dollars: true })}
         value={value}
-        set={set}
+        set={trail ? (x) => follows.away(x) : set}
         go={go}
         wrong={trouble?.weight === 'stops'}
         under={
           <>
             {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
             <span>
-              {share && price && mark
-                ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
-                : ' '}
+              {trail && price
+                ? `${changed ? `Begins at ${priced(m, price)}, then` : `Now ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
+                : share && price && mark
+                  ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
+                  : ' '}
             </span>
             <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
           </>
@@ -1176,9 +1203,13 @@ function One({
       <Picks
         label="How far away"
         near
-        on={value}
-        of={(stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)}
-        set={set}
+        on={trail?.by === 'price' ? '' : value}
+        of={
+          trail
+            ? TRAILS.map((x) => [`${x}%`, x] as const)
+            : (stops ? stopsAway(weighs) : [0.05, 0.1, 0.15, 0.25, 0.5]).map((x) => [percent(x), by(Number(x))] as const)
+        }
+        set={trail ? (x) => follows.away(x, 'percent') : set}
       />
       <div className="f-if">
         {/* One that can't be set makes nothing: why stands right below. */}
@@ -1394,6 +1425,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
     [said, tell] = useState<{ words: string; good: boolean } | null>(null),
     [took, gone] = useState(false),
     [saves, save] = useState(false),
+    [kind, choose] = useState('price'),
     /** Counts what is typed, so that a late answer about another price doesn't stand under this one. */ typed = useRef(0);
   const by = (x: number): Dec => (mark && m ? toStep(mul(mark, String(1 + x), 'half-up'), m.priceStep(mark), 'half-up') : ''),
     offer = useRef(''),
@@ -1412,7 +1444,9 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
   useShown({
     lines: [
       ...others(all),
-      ...(price && !stands && !saves ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }] : []),
+      ...(kind === 'price' && price && !stands && !saves
+        ? [{ id: 'new:alert', price, word: 'Tell me', kind: 'new' as const, bright: true, drag: put }]
+        : []),
     ],
   });
   const go = async (): Promise<void> => {
@@ -1494,47 +1528,82 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       <Head more={<small>It only tells you, it trades nothing</small>}>
         <b>Tell me</b>
       </Head>
-      <Big
-        label={`When ${a?.name ?? id} reaches`}
-        dollars
-        value={value}
-        set={put}
-        go={() => void go()}
-        wrong={!stands && !!look?.problem}
-        under={
-          <>
-            <span>{look?.away && !said ? `${pct(look.away, 1, false)} from here` : ' '}</span>
-            <span>
-              {past && !said ? `Would have rung ${past.at.length === 1 ? 'once' : `${past.at.length} times`} in ${past.days} days` : ''}
-            </span>
-          </>
-        }
-      />
-      <Picks
-        label="How far away"
-        near
-        on={value}
-        of={[-0.1, -0.05, -0.02, 0.02, 0.05, 0.1].map((x) => [`${x < 0 ? '−' : '+'}${Math.abs(x * 100)}%`, by(x)] as const)}
-        set={put}
-      />
-      <Small label="Your own words" wide value={note} set={write} placeholder="Take half off here" go={() => void go()} />
-      {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
-      {door ? (
-        <Say>Sign in first. An alert is kept with your account.</Say>
-      ) : (
-        <div role="status" className="alert-said">
-          {saves ? (
-            <Say>Being saved. It doesn’t watch yet.</Say>
-          ) : said ? (
+      {m && plug.daily && !door ? (
+        <Picks
+          label="What it follows"
+          on={kind}
+          of={KINDS}
+          set={(x) => {
+            choose(x);
+            tell(null);
+          }}
+        />
+      ) : null}
+      {kind === 'more' && said ? (
+        <>
+          <div role="status" className="alert-said">
             <Say warn={!said.good} lead={said.good}>
               {said.words}
             </Say>
-          ) : null}
-        </div>
-      )}
-      <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
-        {saves ? 'Being saved…' : stands ? 'It is set' : 'Set it'}
-      </Press>
+          </div>
+          <Press press={() => tell(null)}>Set another</Press>
+        </>
+      ) : null}
+      {kind === 'more' && m && !said ? (
+        <Condition
+          plug={plug}
+          market={m}
+          done={(x) => {
+            gone(false);
+            tell({ words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.`, good: true });
+          }}
+        />
+      ) : null}
+      {kind === 'price' ? (
+        <>
+          <Big
+            label={`When ${a?.name ?? id} reaches`}
+            dollars
+            value={value}
+            set={put}
+            go={() => void go()}
+            wrong={!stands && !!look?.problem}
+            under={
+              <>
+                <span>{look?.away && !said ? `${pct(look.away, 1, false)} from here` : ' '}</span>
+                <span>
+                  {past && !said ? `Would have rung ${past.at.length === 1 ? 'once' : `${past.at.length} times`} in ${past.days} days` : ''}
+                </span>
+              </>
+            }
+          />
+          <Picks
+            label="How far away"
+            near
+            on={value}
+            of={[-0.1, -0.05, -0.02, 0.02, 0.05, 0.1].map((x) => [`${x < 0 ? '−' : '+'}${Math.abs(x * 100)}%`, by(x)] as const)}
+            set={put}
+          />
+          <Small label="Your own words" wide value={note} set={write} placeholder="Take half off here" go={() => void go()} />
+          {look?.problem && !said ? <Say warn>{look.problem}</Say> : null}
+          {door ? (
+            <Say>Sign in first. An alert is kept with your account.</Say>
+          ) : (
+            <div role="status" className="alert-said">
+              {saves ? (
+                <Say>Being saved. It doesn’t watch yet.</Say>
+              ) : said ? (
+                <Say warn={!said.good} lead={said.good}>
+                  {said.words}
+                </Say>
+              ) : null}
+            </div>
+          )}
+          <Press press={() => void go()} off={!price || !!look?.problem || stands || saves} step={door}>
+            {saves ? 'Being saved…' : stands ? 'It is set' : 'Set it'}
+          </Press>
+        </>
+      ) : null}
       {alerts?.watched === 'while open' ? <Say>We watch only while this page is open.</Say> : null}
       {mine.length ? (
         <Group name="Your alerts" more="press one to take it away">
@@ -1549,15 +1618,7 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
                 {...(isOpen(x) ? {} : { press: () => void drop(x), title: 'Take it away' })}
                 warn={x.state === 'blind'}
                 face={<Face of={b} share={k?.group === 'stock'} />}
-                name={
-                  x.on
-                    ? x.on.what === 'move'
-                      ? 'A big day'
-                      : x.on.what === 'funding'
-                        ? 'Dear to hold'
-                        : 'Near liquidation'
-                    : priced(k, x.price)
-                }
+                name={x.on ? followsName(x.on) : priced(k, x.price)}
                 {...(more ? { more } : {})}
                 b={x.on ? '' : on ? <Away id={x.market} to={x.price} /> : x.state === 'rang' && x.rang ? when(x.rang.at) : ''}
               />

@@ -6,6 +6,7 @@ import type { Time } from '../../plug';
 import type { End, Move, MoveStep, Somebody, Where } from '../../plug/money';
 import type { Moved } from './moved';
 import { NOBODY, type Names } from './names';
+import { spentMove } from './spent';
 
 export const PLACE: Record<Where, string> = {
   trading: 'your trading account',
@@ -67,6 +68,7 @@ const step = (words: string, at: Time | null, state?: MoveStep['state']): MoveSt
 });
 
 export function moveOf(one: Moved, now: Time): Move {
+  if (one.row && 'spent' in one.row) return spentMove(one, one.row.spent);
   const { from, to } = ends(one);
   const [left, landing, spending] = [
     one.row && 'left' in one.row ? one.row.left : null,

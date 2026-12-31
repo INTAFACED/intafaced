@@ -1,5 +1,6 @@
+import { supplier } from './supplier.mjs';
 import { recovery } from './issuer-recovery.mjs';
-import { maker } from './maker.mjs';
+import { maker, collection } from './maker.mjs';
 /** Independent TEST issuer. Only its parent can arrange a fault or advance the test clock.
  * No payment credentials, account balances or external hosts here. */
 import { createHmac, timingSafeEqual } from 'node:crypto';
@@ -28,6 +29,7 @@ db.exec(`PRAGMA journal_mode=WAL;
   CREATE TABLE IF NOT EXISTS clock (id INTEGER PRIMARY KEY, offset INTEGER NOT NULL);
   INSERT OR IGNORE INTO clock VALUES(1,0);`);
 const now = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
+const metal = collection(db, env.RAIL_MAKER, { now, key: secret });
 const sample = maker(db, env.RAIL_MAKER, now);
 const sign = (stamp, raw) =>
   createHmac('sha256', secret)
@@ -44,6 +46,7 @@ function signed(req, raw) {
 const faults = new Map();
 const running = new Map();
 const lookup = (id) => db.prepare('SELECT * FROM events WHERE id=?').get(id);
+const fulfill = supplier(db, lookup);
 const save = db.prepare('UPDATE events SET result=?,advice=? WHERE id=? AND result IS NULL');
 async function post(raw, ms) {
   const res = await fetch(new URL('/test-issuer/notice', bank), {
@@ -145,6 +148,16 @@ async function handle(req, res) {
   } catch {
     return reply(res, 400, {});
   }
+  if (event?.is === 'metal') {
+    const fault = faults.get(event.card);
+    faults.delete(event.card);
+    if (fault === 'fail') return reply(res, 503, {});
+    if (fault === 'slow') await new Promise((done) => setTimeout(done, 2500));
+    const result = metal(event);
+    if (fault === 'drop') return res.destroy();
+    if (fault === 'duplicate') metal(event);
+    return result ? reply(res, 200, result) : reply(res, 400, {});
+  }
   if (event?.is === 'sample') {
     const result = sample(event);
     return result ? reply(res, 200, result) : reply(res, 400, {});
@@ -160,18 +173,24 @@ async function handle(req, res) {
   )
     return reply(res, 400, {});
   const { id } = event;
+  if (event.is === 'ask' && event.medium === 'metal' && !lookup(id) && metal({ card: event.card, action: 'metalRead' })?.state !== 'active')
+    return reply(res, 409, { state: 'inactive' });
   const at = now();
-  const payload = JSON.stringify({ ...event, at, answerBy: Date.now() + 2000 });
-  db.prepare('INSERT OR IGNORE INTO events(id,request,day,payload) VALUES(?,?,?,?)').run(
-    id,
-    raw,
-    new Date(at).toISOString().slice(0, 10),
-    payload,
-  );
-  const row = lookup(id);
-  if (row.request !== raw) return reply(res, 409, {});
   const fault = faults.get(id);
   faults.delete(id);
+  const record = (step) => {
+    const payload = JSON.stringify({ ...step, at, answerBy: Date.now() + 2000 });
+    db.prepare('INSERT OR IGNORE INTO events(id,request,day,payload) VALUES(?,?,?,?)').run(
+      id,
+      raw,
+      new Date(at).toISOString().slice(0, 10),
+      payload,
+    );
+    return true;
+  };
+  if (!fulfill(event, fault, record)) return reply(res, 503, { state: 'pending' });
+  const row = lookup(id);
+  if (row.request !== raw) return reply(res, 409, {});
   await run(id, fault);
   const done = lookup(id);
   if (done.delivered === -1) return reply(res, 409, { state: 'refused' });

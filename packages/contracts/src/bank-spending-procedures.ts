@@ -1,0 +1,36 @@
+import { z } from 'zod';
+import { defineProcedure } from './procedure.js';
+
+const cents = z.string().regex(/^-?(?:0|[1-9]\d{0,14})$/);
+/** One payment out of Spending or into it. The same payment always has the same `id`, however far it is. */
+export const spendingRowSchema = z.object({
+  id: z.string().min(1).max(200),
+  /** `bill`: to the practice biller. `bank`: a bank transfer, also one for a bill. `arrival`: it came in by bank. */
+  kind: z.enum(['card', 'bill', 'bank', 'arrival']),
+  atMs: z.string().regex(/^\d{1,15}$/),
+  /** The shop or the payee, as the bank knows them. */
+  name: z.string().nullable(),
+  asset: z.string(),
+  /** What it is about, in cents. */
+  cents,
+  /** How much of it isn't in Spending now: it left, or is held or set aside. Below zero: it came in. */
+  gone: cents,
+  stage: z.enum(['held', 'set_aside', 'on_way', 'paid', 'partly_returned', 'returned', 'released', 'review']),
+  /** The number of the invoice that it pays. */
+  reference: z.string().nullable(),
+});
+export type SpendingRow = z.infer<typeof spendingRowSchema>;
+
+/** Everything that somebody paid from Spending or was paid into it by bank, the newest first. What they move between their own places isn't here. */
+export const BANK_SPENDING_LIST = defineProcedure({
+  service: 'svc-bank',
+  module: 'bank',
+  transport: 'trpc',
+  refusals: {},
+  name: 'bank.spending.list',
+  kind: 'query',
+  path: 'spending.list',
+  access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
+  /** `more`: there are older ones that aren't in it. */
+  output: z.object({ rows: z.array(spendingRowSchema), more: z.boolean() }),
+});

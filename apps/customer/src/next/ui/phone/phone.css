@@ -1410,6 +1410,13 @@ body {
     --bp: 6px;
   }
 }
+.ph .results .filter {
+  padding: 6px 12px 0;
+}
+/* The trades behind a line stand under its name. */
+.ph .results .ended {
+  padding-inline-start: 37px;
+}
 .ph .markets .filter .lens {
   --bh: 36px;
   --bf: 12.5px;

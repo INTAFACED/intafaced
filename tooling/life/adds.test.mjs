@@ -1,7 +1,7 @@
 // Would the sum notice? A life that adds up, and one mistake at a time put into it.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { adds, cents, line, said } from './adds.mjs';
+import { adds, cents, line, said, unexplained } from './adds.mjs';
 
 const [me, route, exchange, payer, friend, buyer] = ['0xme', '0xroute', '0xexchange', '0xpayer', '0xfriend', '0xbuyer'];
 const life = { me, id: 'u1', route, exchange, payer, begun: cents('10000'), cards: ['c1'], banked: cents('75') };
@@ -47,6 +47,19 @@ test('a whole life adds up', () => {
   const s = adds(good(), life);
   assert.equal(s.off, 0n, line(s));
   assert.equal(s.parts['on its way'], 0n);
+});
+
+/** What Activity lists of that life: 15.00 of the shop's 23.50 stay paid, 100 went to the landlord, 120 is set aside, and 75 came in by bank. */
+const listed = () => ['1500', '10000', '12000', '0', '-7500'].map((gone) => ({ gone }));
+test('the list explains every cent that is not in Spending any more', () => {
+  const s = adds(good(), life);
+  assert.equal(unexplained(listed(), s, 'u1'), 0n);
+});
+test('a payment that is missing, twice or a cent off shows', () => {
+  const s = adds(good(), life);
+  assert.equal(unexplained(listed().slice(1), s, 'u1'), 15_000_000n);
+  assert.equal(unexplained([...listed(), { gone: '1500' }], s, 'u1'), -15_000_000n);
+  assert.equal(unexplained([...listed(), { gone: '1' }], s, 'u1'), -10_000n);
 });
 
 /** The same life, and 100 of the wallet lay in savings, earned a tenth of a cent, and 30 of it came back. */

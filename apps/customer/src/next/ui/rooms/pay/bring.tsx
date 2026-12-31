@@ -74,7 +74,7 @@ function Much({
       <h3>
         You have {cash(source.most)} in {source.name}
       </h3>
-      <div className="py-much">
+      <div className="py-sum">
         <label>
           <em>$</em>
           <input

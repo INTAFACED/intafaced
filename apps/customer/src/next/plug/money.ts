@@ -274,6 +274,8 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
+  returned?: true;
   /** It arrived in trading while another account of theirs stood there. The one that stands there now never got it. */
   elsewhere?: true;
   /** Where the money is this moment, and the sentence that says so. Never empty, also when something went wrong. */
@@ -358,6 +360,14 @@ export interface Day {
 
 // ---------------------------------------------------------------- what happened
 
+export interface TradeOnPaper extends Trade {
+  readonly setup?: string | null;
+  readonly note: string;
+  /** See `plug/measured.ts`. */
+  readonly risk?: Dec | null;
+  readonly against: Dec | null;
+  readonly favour: Dec | null;
+}
 export interface ActivityAsk {
   from?: Time;
   to?: Time;
@@ -601,7 +611,12 @@ export interface Money {
   years?: Live<readonly Year[]>;
   /** A statement or an activity list as a file for the person. */
   file(
-    of: { statement: string } | { year: string } | { activity: ActivityAsk },
+    of:
+      | { statement: string }
+      | { year: string }
+      | { activity: ActivityAsk }
+      /** These closed trades and no others, with what the person wrote on them. `gaps`: what the list on their screen leaves out, in its own words. */
+      | { trades: readonly TradeOnPaper[]; gaps: readonly string[] },
   ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
 

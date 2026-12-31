@@ -13,6 +13,11 @@ export default {
   reads: ['position', 'price', 'permission'],
   changes: ['protection'],
   code: [
+    'apps/customer/src/next/base/trail.ts#trailStart',
+    'apps/customer/src/next/live/orders/trail.ts#beginTrail',
+    'apps/customer/src/next/live/orders/rules.ts#judgeProtect',
+    'apps/customer/src/next/ui/desk/parts/TrailField.tsx#TrailField',
+    'apps/customer/src/next/base/use-trail.ts#useTrail',
     'packages/venue-contracts/src/trail.ts#trailOn',
     'services/svc-trade/src/venue/protections.ts#trailing_stop',
     'services/svc-trade/src/venue/protection-store.ts#setBest',
@@ -20,6 +25,7 @@ export default {
   ],
   marks: ['trailing_stop', 'trailingDistance', 'trailingPercent', 'trailsStops'],
   proof: [
+    'apps/customer/src/next/live/orders/trailing-stop.test.ts',
     'packages/venue-contracts/src/trail.test.ts',
     'packages/venue-practice/src/trail.test.ts',
     'services/svc-trade/src/venue/protections.test.ts',

@@ -13,6 +13,7 @@ import {
   refuseTestVenueOutsideTest,
   entryWithExitsOf,
   entryWithExitsProblem,
+  takesSeveralTargets,
   atMost,
   isTriggerEntry,
   marketFeeRates,
@@ -427,6 +428,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       cancelsPerAction: CANCELS_PER_ACTION,
       movesTriggersInPlace: true,
       trailsStops: true,
+      severalTargets: true,
       scheduledCancel: { minLeadMs: SCHEDULED_CANCEL_LEAD_MS },
       ...(this.paysOn ? { withdrawalChainId: this.paysOn.chainId, withdrawalNetworks: [this.paysOn] } : {}),
     };
@@ -1522,8 +1524,17 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
           if (!group && order.trigger) this.refuse('not_offered', 'a stop or a target goes with the entry it belongs to, or on its own');
           if (!arrived) this.checkOne(state, order);
         }
-        const problem = group && entryWithExitsProblem(group);
+        const problem = group && entryWithExitsProblem(group, { severalTargets: takesSeveralTargets(this.venue) });
         if (problem) this.refuse('not_offered', problem);
+        // Each part is an order of its own when its price is reached, and would be turned down there for its size. So it is said before.
+        const small = group?.exits.some(
+          ({ amount, trigger }) => trigger && amount < group.entry.amount && compare(mul(amount, trigger.price), MIN_ORDER_NOTIONAL) < 0,
+        );
+        if (small)
+          this.refuse(
+            'order_below_venue_min',
+            `each take profit is an order of its own, worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}`,
+          );
         return;
       }
       case 'replace_order': {
@@ -1581,6 +1592,8 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         if (intent.asset !== ASSET) this.refuse('not_offered', `only ${ASSET} moves between your accounts: sell a coin first`);
         if (toMoney(intent.amount) !== intent.amount) this.refuse('venue_rejected', 'a move has at most 6 decimal places');
         this.besideOf(state, intent.subAccount);
+        // One that was made already is told what became of it, whatever the account could spare by now.
+        if (!arrived && !this.store.ownMoveAsked(state.no, intent.moveKey.trim())) this.checkSpares(state, intent);
         return;
       case 'cancel_order':
       case 'update_isolated_margin':
@@ -1722,6 +1735,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       if (before) return this.movedAlready(no, { before, prepared, intent, digest });
       return this.changeBoth([no, beside.no], (mainTx, besideTx) => {
         const [from, to] = into ? [mainTx, besideTx] : [besideTx, mainTx];
+        this.checkSpares(mainTx.state, intent);
         const leaves = atLeastZero(this.leavesOf(from.state, this.riskNow(from.state)));
         if (compare(intent.amount, leaves) > 0)
           this.refuse(
@@ -2329,7 +2343,20 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     return this.venue.id === PRACTICE_VENUE_ID;
   }
 
-  private roomToWithdraw(state: AccountState, out: Amount) {
+  /** Dollars that go to an account beside the main one stand behind its trades no longer, just like those that are paid out. */
+  private checkSpares(main: AccountState, { direction, amount }: SubAccountTransferIntent): void {
+    if (!this.protectsWithdrawals || direction !== 'into_sub_account') return;
+    const room = this.roomToWithdraw(main, amount, ZERO);
+    if (room?.allowed) return;
+    this.refuse(
+      'insufficient_balance',
+      room?.most == null
+        ? 'How much your open trades can spare is not known right now.'
+        : `Your open trades can spare up to ${formatAmount(room.most)} ${ASSET}.${room.why ? ` ${room.why}` : ''}`,
+    );
+  }
+
+  private roomToWithdraw(state: AccountState, out: Amount, fee = WITHDRAWAL_FEE) {
     try {
       const risk = this.riskNow(state);
       const now = this.clock();
@@ -2352,7 +2379,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
             return rate.known ? rate.value : null;
           },
         },
-        out,
+        { out, fee },
       );
     } catch {
       return null;
@@ -2377,7 +2404,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
 
   async withdrawal(account: UserVenueAccount, nonce: string): Promise<AsOf<UserVenueWithdrawal | null>> {
     const s = this.of(account);
-    return this.about(s, this.store.withdrawal(s.no, nonce));
+    return this.about(s, this.store.withdrawalBy(s.owner, nonce));
   }
 
   async deposits(account: UserVenueAccount): Promise<AsOf<readonly UserVenueDeposit[]>> {

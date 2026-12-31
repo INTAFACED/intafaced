@@ -1,4 +1,5 @@
 // What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
+import { unexplained } from './adds.mjs';
 import { cents, said, until, wait } from './world.mjs';
 import { text } from './steps.mjs';
 
@@ -15,7 +16,10 @@ export async function moneySays(p) {
   const body = await text(page.locator('body'));
   const wallet = amount(body, 'Your wallet Only you have the key');
   const dollars = amount(body, 'Your wallet Only you have the key \\$[\\d,.]+ Dollars') ?? 0n;
+  const at = body.indexOf('Your wallet Only you have the key');
   return {
+    // Its own words, for whoever has to find out why no amount stands there.
+    row: at < 0 ? 'no wallet on the page' : body.slice(at, at + 160),
     all: amount(body, 'Everything you have'),
     trading: amount(body, 'Trading Kept by INTAFACED(?:, [−+]\\$[\\d,.]+ in 24h)?'),
     wallet: dollars,
@@ -25,6 +29,12 @@ export async function moneySays(p) {
     canSpend: amount(body, 'You can spend'),
   };
 }
+
+/** Money as it stands there now, in its own words. */
+export const moneyWords = async (p) => {
+  const body = await text(p.t.page.locator('body'));
+  return body.slice(Math.max(0, body.indexOf('Everything you have')), body.indexOf('Everything you have') + 900);
+};
 
 /** Waits until the app shows what is there, and says what it doesn't: a list of words, empty when all of it is right. */
 export async function appKnows(p, s, { seconds = 12 } = {}) {
@@ -43,14 +53,45 @@ export async function appKnows(p, s, { seconds = 12 } = {}) {
       ['what is kept back', a.kept, parts['Spending, set aside'] + (dust ? parts.trading : 0n)],
       ['everything they have', a.all, own + (a.coins ?? 0n)],
     ];
+    if (a.wallet !== parts.wallet && a.coins === null) tells.push([`the wallet has no amount beside it (“${a.row}”)`, null, parts.wallet]);
     if (a.canSpend !== null) tells.push(['what they can spend', a.canSpend, parts.wallet + free]);
     wrong = tells
       .filter(([, app, is]) => !near(app, is))
       .map(([what, app, is]) => `${what}: the app says ${app === null ? 'nothing' : said(app)}, there is ${said(is)}`);
     return !wrong.length;
   };
-  await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => {});
-  return wrong;
+  if (await until('the app shows what is there', right, { seconds, every: 1500 }).catch(() => false)) return [];
+  const first = wrong;
+  // A wrong amount that rights itself is another fault than one that stays.
+  const from = Date.now();
+  const later = await until('the app shows it later', right, { seconds: 60, every: 1500 }).catch(() => false);
+  return [...first, later ? `right after ${Math.round(seconds + (Date.now() - from) / 1000)} s` : `still so after ${seconds + 60} s`];
+}
+
+/** Whether Activity's list explains Spending to the cent, asked until it does. Null: it does, or this version has no such list. */
+export async function listKnows(p, ask) {
+  let off = null;
+  const right = async () => {
+    const { rows, more } = await p.read('spending.list');
+    if (more) return 'longer than one page';
+    const s = await ask();
+    off = unexplained(rows, s, p.id);
+    return off === 0n && 'right';
+  };
+  // A version without the list needn't be waited for.
+  if (
+    await p.read('spending.list').then(
+      () => false,
+      (e) => e.status === 404,
+    )
+  )
+    return null;
+  try {
+    await until('the list explains what is in Spending', right, { seconds: 12, every: 1500 });
+    return null;
+  } catch (e) {
+    return off === null ? null : `${said(off)} of Spending stands in no line of the list, or in two`;
+  }
 }
 
 /** Every line of Activity, and which of these payments stands there not at all or more than once. */
