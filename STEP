@@ -1,9 +1,8 @@
-const l = await home('laptop'); const q = l.page;
-await q.getByText('Protected money').first().click(); await q.waitForTimeout(6000);
-await l.snap('account-after');
-const s=(await q.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); print(s.slice(s.indexOf('Activity'), s.indexOf('Activity')+900));
-const p = P2;
-await p.getByRole('button',{name:/^Use 0x/}).click(); await p.waitForTimeout(6000);
-const b=p.getByRole('button',{name:/^Hold to/}).last(); if (await b.count()) { await b.scrollIntoViewIfNeeded(); const box=await b.boundingBox(); print('hold:', await b.innerText()); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up(); }
-await p.waitForTimeout(20000); await N.snap('named-again');
-print(await tail2(900));
+const q = F1.page;
+await q.goto(kit.PUBLIC+'/home'); await q.waitForTimeout(7000);
+await F1.snap('f1-home');
+const g = q.getByText('Everything you can do').first(); await g.click(); await q.waitForTimeout(3000);
+await q.getByText('Get paid',{exact:true}).first().click(); await q.waitForTimeout(6000);
+await F1.snap('getpaid');
+const s=(await q.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…'); print(s.slice(-1500));
+print(await q.locator('button:visible, input:visible, select:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-30).map(e=>e.tagName+':'+(e.innerText||e.placeholder||e.getAttribute('aria-label')||'').slice(0,50))));
