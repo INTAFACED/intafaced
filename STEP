@@ -1,8 +1,8 @@
 t = await home(); const p = t.page; p.setDefaultTimeout(4000);
-await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
-await t.go('/desk').catch(async (e) => { print(e.message.slice(0,200)); await p.getByRole('button', { name: /Desk/ }).first().click(); });
-await p.waitForTimeout(1500);
-await p.keyboard.press('Control+k'); await p.waitForTimeout(500); await p.keyboard.type('e'); await p.waitForTimeout(500);
+await p.setViewportSize({ width: 1440, height: 900 }); await p.keyboard.press('Escape'); await p.keyboard.press('Escape');
+await p.getByRole('button', { name: /^Desk$|Open the desk/ }).or(p.getByRole('link', { name: /^Desk$|Open the desk/ })).first().click();
+await p.waitForTimeout(2500);
+await p.keyboard.press('Control+k'); await p.waitForTimeout(600); await p.keyboard.type('e'); await p.waitForTimeout(500);
 for (let i = 0; i < 20; i++) await p.keyboard.press('ArrowDown');
 await p.waitForTimeout(300);
 print(await p.evaluate(() => ({ url: location.pathname, dialogs: [...document.querySelectorAll('dialog[open]')].map((d) => { const r = d.getBoundingClientRect(); return [d.className, r.x|0, r.y|0, r.width|0, r.height|0, d.querySelectorAll('[role=option]').length]; }) })));
