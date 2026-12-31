@@ -1,3 +1,0 @@
-try{
-if(t.utcNext)throw Error('Already moved the test clock');const next=new Date('2027-01-01T04:00:00Z');if(+next<Date.now())throw Error('Verify day');t.utcNext=true;await kit.clock(next.toISOString());print('clock',new Date().toISOString());t.steady=async target=>{const box=target.page.locator('.cash-day:visible').first();await box.hover();await box.filter({hasText:'Since 08:00 · 1 Jan'}).filter({hasText:'Free cash now'}).waitFor({timeout:45000}).catch(()=>{});return t.words(target)};print(await Promise.all([t.steady(t),t.steady(t.mobile)]));await t.snapCash('earnings')
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
