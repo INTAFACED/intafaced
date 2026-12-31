@@ -1,4 +1,3 @@
-await t.snap('tape-none');
-print(await t.long('ETH', 15000, { stop: false, leverage: 5 }));
-await page.waitForTimeout(1500);
-print(page.url());
+print(await page.evaluate(() => [...document.querySelectorAll('.prints .printsList .level')].slice(0, 12).map((r) => r.innerText.replace(/\n/g, ' '))));
+print(await page.evaluate(() => [...document.querySelectorAll('.prints .tapeFrom')].map((r) => r.value)));
+await t.snap('tape-eth');
