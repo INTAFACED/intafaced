@@ -273,12 +273,12 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
     for (const p of left) {
       const [done] = await tx`
         UPDATE payments SET was_units = CASE WHEN signature IS NOT NULL AND units <> ${p.units} THEN was_units || units ELSE was_units END, units = ${p.units},
-          signature = ${good.get(p.id) ?? null}, signed_at = now()
-        WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL AND sent_at IS NULL AND stop_asked_at IS NULL AND dead_at IS NULL RETURNING id`;
+          signature = ${good.get(p.id) ?? null}, signed_at = now(), sent_at = CASE WHEN problem IS NULL THEN sent_at END
+        WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL AND stop_asked_at IS NULL AND dead_at IS NULL RETURNING id`;
       if (!done) throw over('It changed at this very moment. Look at it again.');
     }
-    // The free days begin when it is signed, and not when somebody looked at it.
-    if (isNew && now.member.free_until === 0n && first.covers_from !== null && first.covers_from > time)
+    // The free days begin when it is signed, and not when somebody looked at it. Whoever was brought and comes after the day they had paid for has them too.
+    if (isNew && first.covers_from !== null && first.covers_from > time && first.covers_from > now.member.free_until)
       await tx`UPDATE members SET free_until = ${first.covers_from} WHERE id = ${now.member.id}`;
   });
   return answer(app, buyer, id);

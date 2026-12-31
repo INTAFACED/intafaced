@@ -172,9 +172,8 @@ export function caseOf({ member, offer, group, payments, backs }: Whole, now: bi
 }
 /** Nothing has become of it yet, and nobody has stopped it. */
 const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
-/** Signed for more than it costs now, and never sent. */
-const isDearer = (p: PaymentRow, offer: OfferRow): boolean =>
-  isIdle(p) && p.signature !== null && p.sent_at === null && BigInt(p.units) > BigInt(offer.units);
+/** Signed for more than it costs now. Also when it was tried already: it has one number, so whichever of the two the network takes, it takes no other. */
+const isDearer = (p: PaymentRow, offer: OfferRow): boolean => isIdle(p) && p.signature !== null && BigInt(p.units) > BigInt(offer.units);
 /** The last signed month is the next one, or has come. */
 export const isNearEnd = ({ offer, payments, member }: Whole, now: bigint): boolean =>
   offer.kind === 'member' &&
