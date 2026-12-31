@@ -1,6 +1,4 @@
-const L = globalThis.laptop, P = globalThis.phonePage;
-const run = await globalThis.tool('prepare_run', {maxOpen:'100',maxLeverage:'1',dailyLoss:'10',totalLoss:'25',ordersPerMinute:6,until:'2026-12-31T21:30:00Z'});
-await L.getByRole('button',{name:'Test the first 63 days'}).click();
-for (let i=0;i<24;i++){ await L.waitForTimeout(10000); const b = await L.locator('body').innerText(); if (/It would have|Open the last 27|too early|Too early/i.test(b)) break; }
-await t.snap('ai-tested-laptop');
-return { run: JSON.stringify(run).slice(0,200), body: (await L.locator('body').innerText()).slice(90,2600), p: await kit.pressable(L) };
+const L = globalThis.laptop;
+await L.getByRole('button',{name:'Check it before it trades'}).click(); await L.waitForTimeout(6000);
+await t.snap('ai-check-laptop');
+return { body: (await L.locator('body').innerText()).slice(600,2800), p: await kit.pressable(L) };
