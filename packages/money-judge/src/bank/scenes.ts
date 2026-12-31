@@ -1,6 +1,7 @@
 import type { Look } from './look.js';
-import type { Card, Dated, Somebody, Visit } from './people.js';
+import { dollars, type Card, type Dated, type Somebody, type Visit } from './people.js';
 import type { Story } from './story.js';
+import { at } from './wires.js';
 
 export interface Stage {
   readonly story: Story;
@@ -164,5 +165,40 @@ export const SCENES: Readonly<Record<string, Scene>> = {
         await story.keeps();
         await story.listsWires(ada);
       });
+  },
+  'the first money arrives while the bank starts again': async (stage) => {
+    const { story } = stage;
+    const play = new Play(stage);
+    const { chain, bank } = story.at;
+    const waits = (ms: number) => new Promise((go) => setTimeout(go, ms));
+    const arrives = (who: Somebody, cents: bigint): void => {
+      who.arrivals.push({ ...chain.sends(chain.placeOf(who.id), cents), cents, took: null });
+      story.say(`${dollars(cents)} are on their way to ${who.name}, for the first time`);
+    };
+    const [ada, ben, cleo] = [play.ada, play.ben, sure(story.people[2])];
+    await play.step(async () => {
+      // One has been seen for a while and isn't sure yet, one comes in the last moment, and one while nobody looks.
+      arrives(ada, 1_100n);
+      await waits(2_000);
+      arrives(ben, 1_200n);
+      await waits(300);
+      bank.kill();
+      story.say('(the bank loses its power)');
+      arrives(cleo, 1_300n);
+      await waits(5_000);
+      await story.starts();
+      // The bank finds it by itself, before anybody reminds it of these people.
+      for (const who of [ada, ben, cleo])
+        await story.stays(
+          `the first money of ${who.name} isn't found`,
+          async () => {
+            const said = await story.at.app(who.id, 'payYourself.summary', { reads: true });
+            const credits = at(said?.data, 'credits');
+            return Array.isArray(credits) && credits.some((one) => who.arrivals.some(({ tx }) => at(one, 'txHash') === tx));
+          },
+          15_000,
+        );
+      await story.keeps();
+    }, false);
   },
 };
