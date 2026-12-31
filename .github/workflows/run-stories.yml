@@ -3,13 +3,13 @@
 name: Random stories
 on:
   push:
-    branches: [judge/takes-over]
+    branches: [judge/takes-over-2]
 
 permissions:
   contents: read
 
 concurrency:
-  group: judge-takes-over
+  group: judge-takes-over-2
   cancel-in-progress: true
 
 jobs:
@@ -56,39 +56,3 @@ jobs:
           name: stories-${{ matrix.machine }}
           path: ${{ runner.temp }}/stories
           retention-days: 7
-  again:
-    name: Again
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      max-parallel: 5
-      matrix:
-        machine: [1]
-    env:
-      TURBO_TELEMETRY_DISABLED: 1
-      MACHINE: ${{ matrix.machine }}
-      TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:5432/intafaced_trade_test
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Postgres, in memory
-        run: |
-          docker run -d --name pg --network host --shm-size 1g --tmpfs /var/lib/postgresql/data:rw,size=6g -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=intafaced_trade_test \
-            postgres:16-alpine -c fsync=off -c synchronous_commit=off -c full_page_writes=off -c max_connections=300 -c max_wal_size=1GB -c wal_level=minimal -c max_wal_senders=0
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
-      - run: node_modules/.bin/turbo run build --filter='@intafaced/svc-trade^...' --output-logs=errors-only
-      - name: Again, with the old judge and the new one
-        working-directory: services/svc-trade
-        run: |
-          mkdir -p "$RUNNER_TEMP/stories"
-          J=src/quant/live-run/runs-judge.testkit.ts; cp $J /tmp/new.ts
-          sed 's/SELECT min(reached_at) AS at/SELECT max(reached_at) AS at/' /tmp/new.ts > /tmp/old.ts
-          for which in old new old new old new; do cp /tmp/$which.ts $J
-            RUNS=1 SEED=90940131 timeout 300 ../../node_modules/.bin/vitest run --reporter=dot src/quant/live-run/random-runs.pg.test.ts > /tmp/said 2>&1; echo "$which $?"; grep -aoE "Error[^:]*: seed [0-9]+: .{0,140}" /tmp/said | sort -u | head -2; done; true
