@@ -1,7 +1,5 @@
-const seen=[];
-const on = async r => { if (/bank/i.test(r.url()) && !/\.(js|css)/.test(r.url())) { let b=''; try{b=(await r.text()).slice(0,200)}catch{} seen.push([r.status(), r.url().replace(/^https?:\/\/[^/]+/,''), b]); } };
-page.on('response', on);
-await page.waitForTimeout(12000);
-page.off('response', on);
-const u = page.url().replace(/^https?:\/\/[^/]+/,'');
-return {u, has: await page.getByText('Pay an invoice').count(), seen: seen.slice(0,8)};
+await page.getByRole('tab',{name:'Home'}).first().click();
+await page.waitForTimeout(8000);
+await t.snap('home-idea');
+const txt = await page.locator('body').innerText();
+return {text: txt.slice(0,1500), sliders: await page.locator('[role=slider]:visible, input[type=range]:visible').evaluateAll(e=>e.map(x=>[x.getAttribute('aria-label'),x.getAttribute('aria-valuetext'),x.getAttribute('aria-valuemin'),x.getAttribute('aria-valuemax')]))};
