@@ -1,4 +1,5 @@
 /** Everything of mine that stands at a price: what it is called, how sure it is, and what dragging it would ask for. */
+import { pulledTo, trailShown } from '../../../base/trail.ts';
 import { alertStateShort, isOpen } from '../../../base/alerts.ts';
 import { madeInCents } from '../../../base/total.ts';
 import type { Alert } from '../../../plug/markets.ts';
@@ -114,7 +115,11 @@ export function marksOf(m: Mine): Mark[] {
         kind: g.kind,
         value: g.trigger,
         name,
-        ...(whole || g.state !== 'armed' ? {} : { extra: m.share(div(covers, p.size, 'floor')) }),
+        ...(!whole && g.state === 'armed'
+          ? { extra: m.share(div(covers, p.size, 'floor')) }
+          : g.trail
+            ? { extra: `trails ${trailShown(g.trail)}` }
+            : {}),
         ink: g.state === 'lost' ? 'risk' : g.kind === 'stop' ? 'warn' : 'up',
         firm: sure && g.state === 'armed', // a moved stop takes the place of every other, whichever of them was pulled
         drag: sure && (only || g.kind === 'stop') && g.state === 'armed',
@@ -130,7 +135,7 @@ export function marksOf(m: Mine): Mark[] {
         kind,
         value: e.trigger,
         name: (kind === 'stop' ? 'Stop' : 'Target') + (sure ? '' : '?'),
-        ...(e.covers ? { extra: m.share(e.covers) } : {}),
+        ...(e.covers ? { extra: m.share(e.covers) } : e.trail ? { extra: `trails ${trailShown(e.trail)}` } : {}),
         ink: kind === 'stop' ? 'warn' : 'up',
         firm: sure,
         drag: sure,
@@ -274,7 +279,7 @@ export function asks(mark: Mark, to: Dec, p: Position | undefined, now: Dec): Dr
   if (mark.kind === 'order' && mark.id) return { do: 'change order', orderId: mark.id, price: to };
   if (!p) return null;
   const kind = mark.kind === 'entry' ? exitAt(p, to, now) : mark.kind;
-  if (kind === 'stop') return { do: 'protect', market: p.market, stop: to, target: 'keep' };
+  if (kind === 'stop') return pulledTo({ ...p, mark: now }, to);
   if (kind === 'target') return { do: 'protect', market: p.market, stop: 'keep', target: to };
   return null;
 }
