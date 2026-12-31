@@ -1,5 +1,7 @@
-const box = page.getByRole('textbox', { name: 'Amount $' }).first();
-await box.scrollIntoViewIfNeeded(); await box.fill('5000'); await page.waitForTimeout(3000);
-await t.snap('gh-phone-over');
+t = await home('laptop'); await t.go('/money'); await t.close('ETH'); await t.close('BTC');
+await t.go('/money'); await page.waitForTimeout(2000);
+await t.out(1500);
+await page.waitForTimeout(15000);
+await t.go('/money'); await page.waitForTimeout(3000);
 const s = await page.evaluate(() => document.body.innerText);
-return s.split('\n').filter(l=>/needs? .*behind|auto-sell|can go|can leave|Review|Only|more than/i.test(l)).join(' | ');
+return s.split('\n').filter(l=>/wallet|USDC|can leave|Spending|limit/i.test(l)).join(' | ') + '\nPRESS: ' + (await kit.pressable(page)).slice(0,2500);
