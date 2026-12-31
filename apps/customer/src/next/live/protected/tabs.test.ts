@@ -18,7 +18,7 @@ import type { Store } from '../store';
 import { createProtected, type ProtectedDeps } from '.';
 import { protectedLater } from './later';
 import { later } from '../later';
-import { NO_ANSWER, NOT_SAID, OTHER_CONTRACT, SWITCHED_OFF } from './words';
+import { NO_ANSWER, NOT_SAID, OTHER_CONTRACT, stillSends, SWITCHED_OFF } from './words';
 
 const [CHAIN, CONTRACT, SAFE, WALLET, SHOP] = [
   84_532,
@@ -267,6 +267,46 @@ it.each([
   expect(codeOf(await a.send(one))).toBe('done');
   expect(codeOf(await b.send(two))).toBe('next.moved_on');
   expect(net.in).toHaveLength(1);
+});
+
+// Catches: somebody whose wallet has something out that never gets there, who reads "wait" and not how to get free.
+it('says what frees the everyday wallet when something else of it is still on its way', async () => {
+  let stillOut = true;
+  const a = tab({ waits: async () => stillOut });
+  expect(await a.send(await looked(a, pay))).toEqual({
+    result: 'refused',
+    code: 'next.still_sending',
+    words: expect.stringContaining('load this page again and send anything else from that wallet: that takes its place') as string,
+  });
+  // One that they brought lets them do it themselves.
+  expect(stillSends(false).words).toContain('cancel it in your wallet');
+  expect(net.in).toHaveLength(0);
+  stillOut = false;
+  expect(codeOf(await a.send(await looked(a, pay)))).toBe('done');
+});
+
+// Catches: the same payment twice, because the network forgot it together with the one before it, and the second one takes the number of that one.
+it('goes in the place of one that the network forgot, and never beside it', async () => {
+  const [numbers, now] = [[] as number[], { waits: false }],
+    a = tab({
+      pay: async (_, __, nonce) => (numbers.push(nonce), { is: 'lost' }),
+      became: async () => ({ is: 'waits', hash: null, words: null }),
+      waits: async () => now.waits,
+    }),
+    press = async (order: ProtectedOrder = pay) => codeOf(await a.send(await looked(a, order)));
+  net.wallet = 1;
+  expect(await press()).toBe('unanswered');
+  // With the same number only one of the two goes in, but something else of that wallet still could beside it.
+  now.waits = true;
+  expect(await press()).toBe('next.still_sending');
+  now.waits = false;
+  expect(await press()).toBe('unanswered');
+  // The one before it is forgotten too, so the next number is lower, and both could go in. Something else may.
+  net.wallet = 0;
+  expect(await press()).toBe('next.still_sending');
+  expect(numbers).toEqual([1, 1]);
+  expect(await press({ ...pay, amount: '2' })).toBe('unanswered');
+  expect(numbers).toEqual([1, 1, 0]);
 });
 
 // Catches: "The limit is set." for one that only waits, or the other way round, because something changed between the review and the network.

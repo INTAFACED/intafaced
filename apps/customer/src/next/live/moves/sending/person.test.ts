@@ -133,6 +133,42 @@ describe('sending to somebody out of the wallet', () => {
     ).toEqual(['asking', 'left']);
   });
 
+  // Catches: "it is in your wallet" about one that waits under another number than the wallet was asked to give it.
+  it('asks for one of a brought wallet only by the number that the network shows', async () => {
+    const w = world({ wallet: '80' });
+    w.state.ours = false;
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    const { hash, count } = w.chain.sent[0]!;
+    // The network hasn't shown it, so what is free under the number it was asked to have says nothing.
+    w.became.mockImplementation(async (_, __, { nonce }) => (nonce === null ? { is: 'waits', hash, words: null } : { is: 'unseen' }));
+    for (const minutes of [1, 30]) {
+      vi.setSystemTime(T0 + minutes * MINUTE);
+      await tab.look();
+      expect(w.kept(), `${minutes}`).toMatchObject([{ is: 'left', tx: hash, count: null }]);
+    }
+    w.became.mockResolvedValueOnce({ is: 'waits', hash, words: null, nonce: count + 3 });
+    vi.setSystemTime(T0 + 31 * MINUTE);
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'left', count: count + 3 }]);
+    vi.setSystemTime(T0 + 32 * MINUTE);
+    await tab.look();
+    expect(w.became.mock.lastCall?.[2]).toMatchObject({ nonce: count + 3, hash });
+  });
+
+  // Catches: a payment that stands as on its way for good, because no network ever showed it.
+  it('says after an hour that nobody knows what became of one that no network ever showed', async () => {
+    const w = world({ wallet: '80' });
+    w.state.ours = false;
+    const tab = w.tab();
+    await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+    w.became.mockResolvedValue({ is: 'waits', hash: w.chain.sent[0]!.hash, words: null });
+    vi.setSystemTime(T0 + 61 * MINUTE);
+    await tab.look();
+    expect(w.kept()).toMatchObject([{ is: 'over', ended: 'not known', doubt: true }]);
+    expect(w.row().move?.words).not.toMatch(/in your wallet/);
+  });
+
   it('never says that it didn’t leave on a network nobody lists, once the network took a payment', async () => {
     const w = world({ wallet: '80' });
     // One that they brought: only what the network shows can tell.

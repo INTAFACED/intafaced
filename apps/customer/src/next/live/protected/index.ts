@@ -73,6 +73,7 @@ import {
   refusalOf,
   resting,
   SENDING,
+  stillSends,
   UNREAD,
   whyNot,
   whyShut,
@@ -571,6 +572,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     readonly ahead: number;
     /** While somebody takes the money, a stop waits for nothing: it comes right behind whatever went before it. */
     readonly urgent: boolean;
+    /** What to say while something else is in the way. */
+    readonly still?: Refused;
   }
   const isUrgent = ({ order }: Sealed): boolean => order.do === 'stop' || order.do === 'alive';
   /**
@@ -589,11 +592,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return now.ok ? (now.data.state === 'failed' ? 'over' : now.data.state) : null;
   }
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
-  async function before({ from, chainId, data, nonce, ahead, urgent }: Coming): Promise<ProtectedOutcome | null> {
+  async function before({ from, chainId, data, nonce, ahead, urgent, still = SENDING }: Coming): Promise<ProtectedOutcome | null> {
     const one = flying(from, chainId);
     if (urgent && one?.data !== data) return null;
     // This browser doesn't know what is on its way, as after a sign-out. It can be the very same payment.
-    if (!one) return ahead > 0 && !urgent ? refuse(SENDING) : null;
+    if (!one) return ahead > 0 && !urgent ? refuse(still) : null;
     const state = await stateOf(one);
     if (state === null) return refuse(UNREAD);
     if (state === 'done') {
@@ -605,9 +608,10 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
       land(from);
       return null;
     }
-    // Its number is still free, so the new one takes that number and only one of the two can ever go in.
-    if (state !== 'waiting' && nonce <= one.nonce) return null;
-    if (state !== 'unseen') return refuse(SENDING);
+    // With its very number only one of the two can ever go in. With a lower one both can, and then it may not be the same thing twice.
+    const isEither = nonce === one.nonce || (nonce < one.nonce && one.data !== data);
+    if (state !== 'waiting' && (urgent || (isEither && ahead === 0))) return null;
+    if (state !== 'unseen' || nonce <= one.nonce) return refuse(still);
     land(from);
     refresh();
     return refuse(MOVED_ON);
@@ -640,7 +644,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const nonce = await deps.next(from, chainId);
     const waits = nonce === null ? null : await deps.waits(from, chainId, nonce);
     if (nonce === null || waits === null) return refuse(UNREAD);
-    const stop = await before({ from, chainId, data, nonce, ahead: waits ? 1 : 0, urgent });
+    const stop = await before({ from, chainId, data, nonce, ahead: waits ? 1 : 0, urgent, still: stillSends(deps.made(from)) });
     if (stop) return stop;
     const holds = await balanceOf(node, from);
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));

@@ -61,6 +61,7 @@ import type {
 import type { Became, Next, Node, Paid, Waits } from '../moves/sending/send';
 import type { Reading } from '../services';
 import { derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
+import { getsFree } from '../orders/words';
 import { wayHomeFile } from './home';
 import { notesOf } from './notes';
 import {
@@ -258,11 +259,7 @@ const ENDS_MOVED = no(
 const beforeIt = (isOurs: boolean): Refused =>
   no(
     'next.on_its_way',
-    `Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute. ${
-      isOurs
-        ? 'If it still isn’t there after five minutes, send anything else from this wallet: that takes its place.'
-        : 'If it never gets there, cancel it in your wallet.'
-    }`,
+    `Nothing was ordered just now. Something from your wallet is still on its way to the network, and it may be this very order. Once it is there, you find it in Money, under “From your wallet”. Look again in a minute. ${getsFree(isOurs)}`,
   );
 const STILL_COUNTS = no(
   'next.on_its_way',
@@ -1905,11 +1902,13 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
       ask = b && askOf(r.desk, b);
     if (!b || !ask) return GONE;
     const x = await review(ask);
-    if ('refused' in x) return x;
+    if ('refused' in x) return nothingMore(x);
     const s = sealed.get(x);
     if (!s || changed(r)) return OTHER;
     const o = await go(x, s, { agreed: [], instead: b.id, earlier: b.before });
-    return o.result === 'refused' ? no(o.code, o.words) : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
+    return o.result === 'refused'
+      ? nothingMore(no(o.code, o.words))
+      : { ok: true, ...(o.result === 'unanswered' ? { words: o.words } : {}) };
   }
   const allow = (to: 'needed' | 'nothing') =>
     alone<{ ok: true } | Refused>(
