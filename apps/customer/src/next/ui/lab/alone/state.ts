@@ -10,6 +10,7 @@ import type { AloneAsk, AlonePart, AloneResult, AloneRun, AloneStep } from '../.
 import type { LabTest } from '../../../plug/lab.ts';
 import { useKept } from '../../columns/kept.ts';
 import { known } from '../../columns/trail.ts';
+import { whyOf } from '../parts.tsx';
 import { exact } from '../words.ts';
 import {
   amountsOf,
@@ -39,6 +40,7 @@ export type View =
 const LOADING = still<never>({ is: 'loading' });
 const EMPTY = { money: '', each: '', day: '', total: '' } as const;
 const fresh = (): Form => ({ id: crypto.randomUUID(), typed: EMPTY, candle: false, knows: false, bigger: null });
+const READS = 'Reading what it does.';
 const ANY: Room = { mostEach: null, least: null, leaves: null, times: null };
 
 const broughtBack = (a: Awaited<ReturnType<AlonePart['bringBack']>>): { words: string; good: boolean } =>
@@ -166,6 +168,8 @@ export function useAlone(plug: Plug) {
     view,
     look,
     run,
+    /** What its page says while there is nothing of it to show. One that was started a moment ago isn't in the list yet: that never reads as gone. */
+    missing: whyOf(runs, READS) ?? (view?.is === 'run' && view.id === trades ? READS : 'It isn’t there any more.'),
     result: result as ReturnType<typeof useLive<AloneResult>>,
     busy,
     step,

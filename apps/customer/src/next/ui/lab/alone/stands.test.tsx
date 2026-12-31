@@ -525,6 +525,23 @@ it('starts another one beside one that stands only after a press that says so', 
   expect(asked.map((one) => one.beside)).toEqual([['first']]);
 });
 
+// Catches: "It isn’t there any more." on the page of an idea that was given its money a moment ago, because the list was read before it (#21003).
+it('never calls one that has just begun gone', async () => {
+  let at!: ReturnType<typeof useAlone>;
+  function Form(): JSX.Element {
+    at = useAlone(plugWith({ start: async (ask) => ({ is: 'trades', id: ask.id }), runs: still(known([])) }));
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  await show(<Form />);
+  await act(async () => at.open('t'));
+  for (const [what, value] of Object.entries({ money: '500', each: '100', day: '20', total: '100' }))
+    await act(async () => at.form(TEST, null, '1000').set(what as 'money', value));
+  await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  expect([at.view?.is, at.run, at.missing]).toEqual(['run', null, 'Reading what it does.']);
+  await act(async () => at.look({ is: 'run', id: 'never' }));
+  expect(at.missing).toBe('It isn’t there any more.');
+});
+
 // Catches: "$500.00 goes into that account" while the wallet is asked for $1.60, and a page that never says where the rest came from.
 it('says what lies in the account it takes over, before the start, while it is signed and on its page', async () => {
   const line = (): string => box.querySelectorAll('.alone-signs li')[2]!.textContent!,
