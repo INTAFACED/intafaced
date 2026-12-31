@@ -1,3 +1,4 @@
+import { trial } from './try.ts';
 import {
   BANK_CARDS_LIST,
   BANK_CARDS_SET_STATUS,
@@ -18,7 +19,7 @@ function controls(c: PocketCard | CardSettings) {
     ...(c.onlyCategory ? { onlyCategory: c.onlyCategory } : {}),
   };
 }
-export function createCard({ userId, api, again, alone, address }: RoomDeps): CardPart {
+export function createCard({ userId, api, again, alone, address, moved }: RoomDeps): CardPart {
   let pending: { user: string; id: string } | undefined;
 
   const signed = () => {
@@ -37,6 +38,7 @@ export function createCard({ userId, api, again, alone, address }: RoomDeps): Ca
     return check;
   };
   const engine: CardPart = {
+    ...trial({ api, userId, moved }),
     categories: [
       { code: '5411', name: 'Groceries' },
       { code: '5812', name: 'Restaurants' },

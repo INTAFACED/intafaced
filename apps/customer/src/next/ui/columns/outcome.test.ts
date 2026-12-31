@@ -2,7 +2,7 @@ import { expect, test } from 'vitest';
 import { carried } from '../../base/carried.ts';
 import type { Move, Way } from '../../plug/money.ts';
 import { listed } from './cents.ts';
-import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn } from './outcome.ts';
+import { dueWords, feeAhead, feeOf, hasLeft, outcomeOf, sumIn, whenEnded } from './outcome.ts';
 
 const MARA = { where: 'somebody', address: '0x1234567890abcdef1234567890abcdef12345678', name: 'Mara' } as const;
 const move = (x: Partial<Move> = {}): Move => ({
@@ -27,6 +27,13 @@ const move = (x: Partial<Move> = {}): Move => ({
   canStop: false,
   proof: null,
   ...x,
+});
+
+test('a credit without a time stays complete and shows no time in the list', () => {
+  const deposit = move({ kind: 'deposit', to: { where: 'trading' }, steps: [{ words: 'Arrived', state: 'done', at: null }] });
+  expect(whenEnded(deposit)).toBe('');
+  expect(whenEnded({ ...deposit, steps: [{ words: 'Arrived', state: 'done', at: 1 }] })).toBe(whenEnded(move()));
+  expect(whenEnded(move())).not.toBe('');
 });
 
 test('what arrived leads, and what left stands under it with its fee', () => {

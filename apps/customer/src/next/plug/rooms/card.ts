@@ -57,6 +57,8 @@ export interface CardReport {
   notices:CardNotice[];
 }
 export interface CardPart {
+  tillReady(): Promise<boolean>;
+  tryOut(cardId:string): Promise<void>;
   first(): Promise<string>;
   settings(card:PocketCard,next:CardSettings):Promise<void>;
   report(cardId:string):Promise<CardReport>;

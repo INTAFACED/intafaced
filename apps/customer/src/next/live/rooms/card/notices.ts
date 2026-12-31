@@ -62,7 +62,11 @@ function explain(n: Event, frozen: boolean): Detail {
   }
 }
 export function explainNotices(rows: readonly Event[], frozen: boolean): CardNotice[] {
-  return rows.map((n) => ({ ...n, ...explain(n, frozen) }));
+  const refused = new Map(rows.filter((n) => n.kind === 'ask' && n.approved === false).map((n) => [n.purchase, n]));
+  return rows.map((n) => {
+    const request = n.kind === 'advice' && n.received && n.approved === false ? refused.get(n.purchase) : undefined;
+    return { ...n, reason: request?.reason ?? n.reason, ...explain(request ?? n, frozen) };
+  });
 }
 export function why(reason?: string): string {
   switch (reason) {
