@@ -149,7 +149,7 @@ function cellOf(row: Row, col: Sort, { span, from, covers }: Basis): ReactNode {
         </span>
       );
     case 'interest':
-      return row.interest === null || row.interestPrice === null || row.interestFrom === null ? (
+      return row.interest === null || row.interestFrom === null ? (
         <None why="No earlier open interest of this market was noted yet." />
       ) : (
         <>
@@ -158,16 +158,20 @@ function cellOf(row: Row, col: Sort, { span, from, covers }: Basis): ReactNode {
             v={row.interest}
             plain
             out={stands(row, col)}
-            title={`Contracts open since ${clock(row.interestFrom)}: ${pct(row.interest)}. The price went ${wayWords(row.interestPrice)} in that time: ${pct(row.interestPrice)}.`}
+            title={`Contracts open since ${clock(row.interestFrom)}: ${pct(row.interest)}. ${row.interestPrice === null ? 'The price in that time isn’t known right now.' : `The price went ${wayWords(row.interestPrice)} in that time: ${pct(row.interestPrice)}.`}`}
           />
-          <i
-            className={'with ' + tone(row.interestPrice, 'percent')}
-            role="img"
-            aria-label={`Price ${wayWords(row.interestPrice)}`}
-            title={`Price ${wayWords(row.interestPrice)} ${pct(row.interestPrice)} since ${clock(row.interestFrom)}`}
-          >
-            {way(row.interestPrice)}
-          </i>
+          {row.interestPrice === null ? (
+            <i className="with" />
+          ) : (
+            <i
+              className={'with ' + tone(row.interestPrice, 'percent')}
+              role="img"
+              aria-label={`Price ${wayWords(row.interestPrice)}`}
+              title={`Price ${wayWords(row.interestPrice)} ${pct(row.interestPrice)} since ${clock(row.interestFrom)}`}
+            >
+              {way(row.interestPrice)}
+            </i>
+          )}
         </>
       );
     case 'funding':
