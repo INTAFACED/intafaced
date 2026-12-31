@@ -101,6 +101,66 @@ const GIVES: Readonly<Record<string, Act>> = {
   'any sentence': { is: 'message' },
   'its key': { is: 'key' },
 };
+const ACTION = field('string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce');
+/** One order that only closes, as the practice exchange takes it from the wallet itself. */
+const closes = (over: Readonly<Record<string, unknown>> = {}): Act => ({
+  is: 'typed',
+  from: MINE,
+  domain: { name: 'INTAFACED Practice', version: '1', chainId: 421_614 },
+  primaryType: 'Action',
+  types: { Action: ACTION },
+  message: {
+    venue: 'practice',
+    owner: MINE,
+    subAccount: '',
+    signer: MINE,
+    signerRole: 'owner',
+    kind: 'place_order',
+    nonce: '1',
+    payload: JSON.stringify({
+      kind: 'place_order',
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      type: 'market',
+      amount: '0.5',
+      price: '60000',
+      timeInForce: 'IOC',
+      reduceOnly: true,
+      clientOrderKey: 'close:1',
+      builderFee: null,
+      expiresAfter: String(SINCE.getTime() + 300_000),
+      ...over,
+    }),
+  },
+});
+// Catches: a freeze that traps somebody in a trade that loses, and a hole in it that lets anything but that one order through.
+describe('a trade that only closes', () => {
+  beforeEach(() => void (pause = { now: true, changedAt: BEGAN }));
+  it('is signed while the account is frozen, for whoever signed in since', async () => {
+    expect(await asks(closes())).toBeNull();
+    expect(await asks(closes(), BEFORE)).toBe('old ticket');
+    signIn = { userId: ME, isOpen: false, since: BEGAN.toISOString() };
+    expect(await asks(closes())).toBe('signed out');
+    signIn = { userId: OTHER, isOpen: true, since: BEGAN.toISOString() };
+    expect(await asks(closes())).toBe('signed out');
+  });
+  it('stays where nobody can say whose account it is, or whether it is frozen', async () => {
+    signIn = 'nobody can say';
+    expect(await asks(closes())).toBe('unanswered');
+    signIn = { userId: ME, isOpen: true, since: BEGAN.toISOString() };
+    pause = 'nobody can say';
+    expect(await asks(closes())).toBe('unanswered');
+  });
+  it('is the only order: one that opens, rests, waits, lasts longer or names another wallet stays', async () => {
+    const day = String(SINCE.getTime() + 86_400_000);
+    const trigger = { price: '59000', source: 'mark', role: 'stop_loss' };
+    for (const over of [{ reduceOnly: false }, { timeInForce: 'GTC' }, { trigger }, { expiresAfter: day }, { expiresAfter: undefined }])
+      expect(await asks(closes(over))).toBe('frozen');
+    expect(await asks({ ...closes(), from: SHOP } as Act)).toBe('frozen');
+    expect(await asks({ ...closes(), domain: undefined } as Act)).toBe('frozen');
+  });
+});
+
 /** These only take back. */
 const BACK: Readonly<Record<string, Act>> = {
   'a right to fetch a coin ends': goes({ data: approve(0n) }),

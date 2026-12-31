@@ -65,6 +65,7 @@ import {
   isReversal,
   cancelsTakenTogether,
   tradesSignedByOf,
+  closesAtOnce,
   fastWithdrawalRefusal,
   withdrawalChainOf,
   type PreparedVenueAction,
@@ -734,6 +735,19 @@ const lapsesAt = ({ expiresAtMs, signedExpiryMs }: PreparedVenueAction): number 
   return signedExpiryMs === undefined ? expiresAtMs + NONCE_WINDOW_MARGIN_MS : signedExpiryMs + SIGNED_EXPIRY_MARGIN_MS;
 };
 
+/**
+ * The owner's wallet signs this one order itself, and it only closes: no newer proof that the wallet is theirs is needed than that very signature, which is
+ * checked before anything leaves. Only where they proved it before, so nobody asks for another person's. A frozen account couldn't give a new proof.
+ */
+const provesItself = (
+  { signer, owner, intent }: { readonly signer?: VenueSigner; readonly owner: string; readonly intent: VenueIntent },
+  why: unknown,
+): boolean =>
+  why instanceof UserVenueDoorError &&
+  why.code === 'trade.wallet_connection_expired' &&
+  signer?.role === 'owner' &&
+  signer.address.toLowerCase() === owner.toLowerCase() &&
+  closesAtOnce(intent);
 const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -1558,6 +1572,7 @@ export class UserVenueDoor {
       severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
       tradesSignedBy: tradesSignedByOf(venue.venue),
+      ownerSignsCloses: venue.venue.ownerSignsCloses === true,
       withdrawalChainId: withdrawalChainOf(venue.venue),
       withdrawalNetworks: venue.venue.withdrawalNetworks ?? [],
       scheduledCancel: venue.venue.scheduledCancel
@@ -3220,11 +3235,14 @@ export class UserVenueDoor {
     userId: string;
     owner: string;
     intent: VenueIntent;
+    signer?: VenueSigner;
     caller?: DoorCaller;
   }): Promise<void> {
     if (!requiresLiveWalletConnection(req.intent, req.caller)) return;
     if (this.deps.walletConnection) {
-      await this.deps.walletConnection.assertLive(req.userId, req.owner);
+      await this.deps.walletConnection.assertLive(req.userId, req.owner).catch((err: unknown) => {
+        if (!provesItself(req, err)) throw err;
+      });
       if (req.intent.kind === 'withdraw') {
         const destination = (req.intent.destination ?? '').trim().toLowerCase();
         if (!ADDRESS_RE.test(destination)) invalid('destination must be a wallet address (0x and 40 hex)');
@@ -3534,7 +3552,7 @@ export class UserVenueDoor {
 
     if (!parallelAdmission) {
       if (req.signer.role === 'agent') await this.assertSessionKeyOfThisSignIn(principal, req.signer.address);
-      await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+      await this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
       // Before their confirmation is used up. What was signed before may be on its way, and only its own answer says what became of it.
       if (movesMoneyAway(intent) && !(await this.deps.store.find(principal.userId, key))?.signature)
@@ -3563,7 +3581,7 @@ export class UserVenueDoor {
       }
     } else {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
-      walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, caller });
+      walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       existingRead = this.deps.store.find(principal.userId, key);
       identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { account: null, intent }) : null;
       sessionCheck?.catch(() => undefined);
@@ -4801,6 +4819,7 @@ export class UserVenueDoor {
             userId: principal.userId,
             owner: row.prepared.account.owner,
             intent: row.prepared.intent,
+            signer: row.prepared.signer,
             caller,
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared),

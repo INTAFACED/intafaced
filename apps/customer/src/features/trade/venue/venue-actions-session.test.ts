@@ -58,6 +58,7 @@ beforeEach(() => {
     sign,
     connect: async () => ({ ok: true }),
     session: () => session,
+    on: { venueId: 'practice', test: true },
     say: (words: string) => words,
   };
   actions = createVenueActions(() => acting, planMemory({ holds: () => true, wroteDown: () => true, words: '' }));
@@ -76,6 +77,74 @@ const order = (key: string) =>
     clientOrderKey: key,
     builderFee: null,
   }) as const;
+
+describe('a close that the wallet signs by itself', () => {
+  const close = (key: string, over: object = {}) =>
+    ({ ...order(key), side: 'sell', type: 'market', timeInForce: 'IOC', reduceOnly: true, ...over }) as unknown as ReturnType<typeof order>;
+  const field = (names: string) => names.split(',').map((name) => ({ name, type: 'string' }));
+  /** What the practice exchange gives the wallet to sign for an order. `over`: what a service says that means something else. */
+  const asks = (intent: object, over: object = {}) => ({
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 421_614 },
+    types: { Action: field('venue,owner,subAccount,signer,signerRole,kind,payload,nonce') },
+    primaryType: 'Action',
+    message: {
+      venue: 'practice',
+      owner: OWNER,
+      subAccount: '',
+      signer: OWNER,
+      signerRole: 'owner',
+      kind: 'place_order',
+      payload: JSON.stringify({ ...intent, expiresAfter: '1798700000000', ...over }),
+      nonce: '7',
+    },
+  });
+  const gives = (over: object = {}) =>
+    venue.prepare.mockImplementationOnce(async (input) => {
+      const given = answer(input.intent.clientOrderKey ?? 'k', input.signer);
+      Object.assign(given.data.prepared, { venueId: 'practice', typedData: asks(input.intent, over) });
+      return given;
+    });
+  beforeEach(() => {
+    session = { tradesSignedBy: 'session_key', live: null, closesByWallet: true };
+  });
+
+  // Catches: somebody in a frozen account who is asked for a trading key that the freeze refuses them.
+  it('goes without any key, once, and a second try after a lost answer is the same signature', async () => {
+    gives();
+    venue.submit.mockResolvedValueOnce({ ok: false, reason: 'uncertain', message: 'lost' } as never);
+    expect(await actions.run(close('close:a'), { venueId: 'practice' })).toMatchObject({ kind: 'unknown' });
+    expect(venue.prepare.mock.calls[0]![0].signer).toEqual({ role: 'owner', address: OWNER });
+    gives();
+    await actions.resend(close('close:a'));
+    expect(venue.submit.mock.calls.map((one) => one[1])).toEqual([venue.submit.mock.calls[0]![1], venue.submit.mock.calls[0]![1]]);
+    expect(sign).toHaveBeenCalledTimes(1);
+  });
+  // Catches: a wallet that signs whatever our service hands it under the name of a close.
+  it.each([
+    ['may open a trade', { reduceOnly: false }],
+    ['is for more', { amount: '0.002' }],
+    ['is the other side', { side: 'buy' }],
+    ['is another market', { symbol: 'ETH-PERP' }],
+    ['may close at a worse price', { price: '1' }],
+    ['is another order', { clientOrderKey: 'close:else' }],
+  ])('isn’t signed when what comes back %s', async (_, over) => {
+    gives(over);
+    expect(await actions.run(close('close:b'), { venueId: 'practice' })).toMatchObject({ kind: 'refused' });
+    expect([sign.mock.calls.length, venue.submit.mock.calls.length]).toEqual([0, 0]);
+  });
+  // Catches: an order that opens, or a stop, that goes out with the wallet's name because closes may.
+  it('is the only one: any other order still needs a trading key', async () => {
+    const trigger = { price: '900', source: 'mark', role: 'stop_loss' };
+    for (const other of [
+      order('order:o'),
+      close('close:g', { timeInForce: 'GTC' }),
+      close('close:t', { trigger }),
+      close('o', { reduceOnly: false }),
+    ])
+      expect(await actions.run(other)).toMatchObject({ kind: 'refused' });
+    expect(venue.prepare).not.toHaveBeenCalled();
+  });
+});
 
 describe('the desk signs with a live trading session key', () => {
   it('an order is prepared for the key, signed by it here with no wallet prompt, and its bytes recover to the key', async () => {

@@ -246,14 +246,14 @@ export function createTestWalletProvider({
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
     if (action === 'sendtx') return sendTransaction(w, payload, body.ticket);
-    const { primaryType, types, message } = payload?.typedData ?? {};
+    const { domain, primaryType, types, message } = payload?.typedData ?? {};
     const held = await heldNow(
       w,
       body.ticket,
       action === 'sign'
         ? { is: 'message' }
         : action === 'signtyped'
-          ? { is: 'typed', from: w.address, primaryType, types, message }
+          ? { is: 'typed', from: w.address, domain, primaryType, types, message }
           : { is: 'key' },
     );
     if (held !== null) return kept(held);

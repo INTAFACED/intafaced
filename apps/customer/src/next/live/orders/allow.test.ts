@@ -341,3 +341,53 @@ it('the ticket says why the permission didn’t come, until it did', async () =>
   no = null;
   expect(asked()).toMatchObject([{ words: expect.stringMatching(/^A limit order can fill in parts\./) }]);
 });
+
+// Catches: a freeze that keeps somebody in a trade, a close that promises what a frozen account can't do beside it, and one that says yes to more.
+describe('in a frozen account', () => {
+  const stand = (closesByWallet: (lacks: boolean) => Promise<boolean>, isFrozen = true) => {
+    const x = exchange();
+    x.place({ symbol: 'BTC-PERP', side: 'buy', type: 'market', amount: '0.4', price: '51000', timeInForce: 'IOC' });
+    const session = { tradesSignedBy: 'session_key' as const, live: null, ...(isFrozen ? { closesByWallet: true } : {}) };
+    const tab = x.tab({ offer: (what) => ({ words: what, start: async () => {} }), tradingFirst: () => true, closesByWallet });
+    return { x, tab, session };
+  };
+  const half: Draft = { do: 'close', market: 'BTC-PERP', share: '0.5', kind: 'market' };
+  it('closes a part and then the rest without a key, and says what stays', async () => {
+    const asked = vi.fn(async () => true);
+    const { x } = stand(asked);
+    const tab = x.tab({ tradingFirst: () => true, closesByWallet: asked, acting: x.byWallet });
+    for (const [draft, left] of [
+      [half, '0.2'],
+      [{ do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' }, '0'],
+    ] as const) {
+      const seen = await tab.review(draft);
+      if ('refused' in seen) throw new Error(seen.words);
+      expect(seen.words).toMatch(/About [\d,.]+ USDC comes free again\. Your account is frozen: this only closes, and the dollars stay/);
+      expect(await tab.send(seen)).toMatchObject({ result: 'accepted' });
+      expect(x.held('BTC-PERP')).toBe(left);
+    }
+    expect(asked).toHaveBeenCalledWith(true);
+    expect(x.took.slice(1).every((one) => one.reduceOnly)).toBe(true);
+  });
+  it('says no to a price of its own and to a stop that moves, and still asks for a key to open anything', async () => {
+    const { x } = stand(async () => true);
+    const tab = x.tab({ tradingFirst: () => true, closesByWallet: async () => true, acting: x.byWallet });
+    expect(await tab.review({ ...half, kind: 'limit', price: '52000' } as Draft)).toMatchObject({ refused: 'next.frozen_only_now' });
+    expect(await tab.review({ ...half, stopTo: '49000' } as Draft)).toMatchObject({ refused: 'next.frozen_only_closes' });
+    const open: Draft = {
+      do: 'open',
+      market: 'BTC-PERP',
+      side: 'long',
+      size: { in: 'base', amount: '0.1' },
+      kind: 'market',
+      stop: '48000',
+      target: 'none',
+    };
+    expect(await tab.review(open)).toMatchObject({ refused: 'trade.venue_session_needed' });
+  });
+  it('asks for the key as before where the account isn’t frozen', async () => {
+    const { tab } = stand(async () => false, false);
+    for (const draft of [half, { do: 'close all' } as Draft])
+      expect(await tab.review(draft)).toMatchObject({ refused: 'trade.venue_session_needed' });
+  });
+});

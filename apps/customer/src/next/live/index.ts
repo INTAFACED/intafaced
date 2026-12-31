@@ -146,6 +146,7 @@ const access = createAccess(
       const user = userId.read();
       return user === null ? null : statusRead(user);
     },
+    frozen: (ask) => isFrozen(ask),
   },
   { address: connected, sign, watch: walletNow.watch },
 );
@@ -180,6 +181,7 @@ const orders = createOrders({
   offer: (what) => offer(what),
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
+  closesByWallet: access.closesByWallet,
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
@@ -1089,6 +1091,22 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
+const FROZEN_WITHIN_MS = 3_000;
+/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer. Null: nobody could say. */
+function isFrozen(ask: boolean): Promise<boolean | null> {
+  const said = (): boolean | null => {
+    const now = you.standing.read();
+    return 'value' in now ? now.value.is === 'frozen' : null;
+  };
+  if (!ask || said() !== null) return Promise.resolve(said());
+  let stop = () => {};
+  return new Promise<boolean | null>((resolve) => {
+    const hear = () => said() !== null && resolve(said());
+    setTimeout(() => resolve(said()), FROZEN_WITHIN_MS);
+    stop = you.standing.watch(hear);
+    hear();
+  }).finally(() => stop());
+}
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,

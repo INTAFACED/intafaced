@@ -280,7 +280,7 @@ test('a wallet asks before it signs anything at all, and signs nothing without a
     [() => byTicket('sign', { message: 'hello' }), { is: 'message' }],
     [
       () => byTicket('signtyped', { typedData }),
-      { is: 'typed', from: address, primaryType: 'TakeBack', types, message: typedData.message },
+      { is: 'typed', from: address, domain: typedData.domain, primaryType: 'TakeBack', types, message: typedData.message },
     ],
     [() => byPasskey('sign', { message: 'hello' }), { is: 'message' }],
     [() => byPasskey('recovery', { passkey: passkey('another').wire }), { is: 'key' }],

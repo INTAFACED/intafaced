@@ -426,6 +426,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
       entersOnTrigger: true,
       figureStaleAfterMs: FIGURES_OLD_AFTER_MS,
       tradesSignedBy: 'session_key',
+      ownerSignsCloses: true,
       signsExpiry: true,
       reduceOnly: { oversized: 'caps' },
       agentValidityMaxMs: AGENT_VALIDITY_MAX_MS,

@@ -44,6 +44,8 @@ export interface Person {
   watch(onChange: () => void): () => void;
   /** Shared `/venue/status` read when signed in, so access never opens a second poll beside `services.statusRead`. */
   status?: () => Store<Reading<{ value: VenueStatus }>> | null;
+  /** Whether their account is frozen. `ask`: it may be waited for. Null: nobody could say. */
+  frozen?: (ask: boolean) => Promise<boolean | null>;
 }
 export interface Wallet {
   address(): string | null;
@@ -158,9 +160,27 @@ export function createAccess(person: Person, wallet: Wallet) {
   const owner = () => (person.userId() ? wallet.address() : null);
   const chain = () => status()?.chainId ?? 0;
   const byKey = () => status()?.tradesSignedBy === 'session_key';
+  /** The wallet signs a close by itself (`closesByWallet`), as it was found out last. */
+  let byWallet = false;
+  /** Our service said that it is frozen when a permission was asked for, whatever was read a minute ago. */
+  let saidFrozen = false;
+  /**
+   * Whether a close goes with the wallet's own signature for that one order. A freeze ends every key and gives no new one, and somebody still has to get
+   * out of a trade that loses. `lacks`: no key is here that could sign it. Where nobody can say whether it is frozen it goes that way too: such a
+   * signature lets nobody do anything else, so it is never the riskier one.
+   */
+  async function closesByWallet(lacks: boolean): Promise<boolean> {
+    byWallet =
+      byKey() &&
+      status()?.ownerSignsCloses === true &&
+      owner() !== null &&
+      (saidFrozen || (lacks ? (await person.frozen?.(true)) !== false : (await person.frozen?.(false)) === true));
+    return byWallet;
+  }
   const session = (): SessionSigning => ({
     tradesSignedBy: status()?.tradesSignedBy ?? 'owner_wallet',
     live: byKey() && keyFor(current, held) === 'use' ? held : null,
+    ...(byWallet ? { closesByWallet: true } : {}),
   });
   const connect: Acting['connect'] = async (address) => {
     const answer = await connectWallet(createVenueWalletApi(person.api()), address, (request) => wallet.sign(request, chain()));
@@ -358,6 +378,8 @@ export function createAccess(person: Person, wallet: Wallet) {
     of = null;
     held = null;
     current = null;
+    byWallet = false;
+    saidFrozen = false;
     up.set({ is: 'loading' });
     now.set({ is: 'loading' });
     heard();
@@ -502,9 +524,13 @@ export function createAccess(person: Person, wallet: Wallet) {
           hold: (key) => void (held = key),
           forget: () => void (held = null),
         });
-        if (result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused')) return ended(null);
+        if (result.kind === 'joined' || (result.kind === 'sent' && result.answer !== 'refused')) {
+          saidFrozen = false;
+          return ended(null);
+        }
         if (result.kind === 'rejected') return { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' };
         if ('code' in result && result.code === NOT_WHAT_WAS_ASKED) return { refused: result.code, words: SAY['Not what was asked'] };
+        if ('code' in result) saidFrozen = result.code === 'trade.account_frozen_self';
         const detail = 'message' in result ? result.message : (result.detail ?? '');
         return { refused: ('code' in result ? result.code : null) ?? 'next.not_allowed', words: detail || 'The exchange did not take it.' };
       }
@@ -620,6 +646,7 @@ export function createAccess(person: Person, wallet: Wallet) {
     end,
     look,
     mayTrade,
+    closesByWallet,
     start(): () => void {
       const stopAnswering = answerSessionKeyAsks();
       const page = typeof document === 'undefined' ? null : document;

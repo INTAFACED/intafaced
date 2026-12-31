@@ -1,4 +1,4 @@
-import { venueClientOrderId } from '@intafaced/venue-contracts';
+import { closesAtOnce, venueClientOrderId } from '@intafaced/venue-contracts';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import {
   matchesOwnerActionTypedData,
@@ -196,11 +196,14 @@ export interface SendPreparedOptions {
 }
 type PreparedElsewhere = Pick<PreparedAnswer, 'actionKey' | 'prepared'> & Partial<Pick<PreparedAnswer, 'signed' | 'lastOutcome'>>;
 
-/** An approval that says itself what it allows. */
-const approvalOf = (intent: VenueIntent | SentOrder | null): ExpectedOwnerAction | undefined =>
-  intent?.kind === 'approve_builder_fee' && 'builder' in intent
-    ? { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps }
-    : undefined;
+/** What says itself what the wallet is asked for: our fee, or a close that goes without any key (`closesByWallet`). */
+const askedOf = (intent: VenueIntent | SentOrder | null, byWallet: boolean): ExpectedOwnerAction | undefined => {
+  if (intent?.kind === 'approve_builder_fee' && 'builder' in intent)
+    return { kind: intent.kind, builder: intent.builder, maxFeeBps: intent.maxFeeBps };
+  if (!byWallet || intent?.kind !== 'place_order' || !('price' in intent) || !closesAtOnce(intent)) return undefined;
+  const { symbol, side, amount, price, clientOrderKey } = intent;
+  return { kind: 'close', symbol, side, amount, price, clientOrderKey };
+};
 
 /**
  * What the exchange shows an order under. Of several sent as one, that is the first one that isn't an exit. A cancel names the order it
@@ -264,7 +267,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
     { action: { intent } }: LeaveToSend,
     p: PreparedAnswer['prepared'],
     signer: DeskSigner,
-    expects: ExpectedOwnerAction | undefined = approvalOf(intent),
+    expects: ExpectedOwnerAction | undefined = askedOf(intent, now.session()?.tradesSignedBy === 'session_key'),
   ): Promise<KeptSignature | ActionResult> => {
     const { say } = now;
     if (signer.role === 'agent') {
@@ -368,7 +371,7 @@ export function createVenueActions(acting: () => Acting, memory: SendMemory): Ve
       if (!owner) return { kind: 'wallet_failed', message: say('Signer not on venue network') };
       const refusal = now.refusal?.(intent);
       if (refusal) return refusal;
-      const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key));
+      const choice = chooseSigner(signedKindOf(intent), owner, now.session(), signers.get(key), intent);
       if ('needs' in choice) return { kind: 'refused', code: SESSION_NEEDED, message: say('Session needed'), beforeWallet: true };
       const signer = choice.signer;
       const leave = await memory.before({ intent, key, whole: opts.whole, venueId: opts.venueId });

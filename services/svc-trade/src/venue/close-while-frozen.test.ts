@@ -1,0 +1,295 @@
+/** A frozen account has no trading key left. Its owner still gets out of a trade: with the wallet's own signature for that one order. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keccak256, toHex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import type { Principal } from '@intafaced/auth';
+import { signedClose } from '@intafaced/contracts/signed-close';
+import { formatAmount, parseAmount } from '@intafaced/ledger-client/money';
+import type { PlaceUserOrderIntent, PreparedVenueAction, VenueSignature, VenueSubmitOutcome } from '@intafaced/venue-contracts';
+import type { TestVenueTypedData } from '@intafaced/venue-sim';
+import { PracticeStore, PracticeVenue } from '@intafaced/venue-practice';
+import { ActionGuards } from './action-guard.js';
+import { InMemoryPositionOpenings } from './position-openings.js';
+import { InMemoryPreparedActionStore } from './prepared-action-store.js';
+import { MemoryTradingRestrictionRead } from './trading-restriction.js';
+import { UserVenueDoor } from './user-venue-door.js';
+import { MemoryVenueListingStore } from './venue-listing-store.js';
+import { StoreVenueRoutingGate } from './venue-listing.js';
+import { MemoryWalletConnectionGate } from './wallet-connection.testkit.js';
+
+const a = parseAmount;
+const START = Date.parse('2026-12-31T12:00:00.000Z');
+const ETH = 'ETH-PERP';
+const USER = '11111111-1111-4111-8111-1111111c105e';
+const principal = {
+  sub: USER,
+  userId: USER,
+  sid: '33333333-3333-4333-8333-3333333c105e',
+  scopes: ['trade:read', 'trade:write'],
+  tier: 'basic',
+  mfa: false,
+  expiresAt: new Date(START + 6_000_000),
+} as Principal;
+const wallet = privateKeyToAccount(keccak256(toHex('intafaced TEST wallet close while frozen')));
+const session = privateKeyToAccount(keccak256(toHex('intafaced TEST session close while frozen')));
+const owner = wallet.address.toLowerCase();
+const byWallet = { role: 'owner' as const, address: owner };
+const byKey = { role: 'agent' as const, address: session.address.toLowerCase() };
+const signed = async (prepared: PreparedVenueAction): Promise<VenueSignature> => {
+  const { signer } = prepared;
+  const signature = await (signer.role === 'agent' ? session : wallet).signTypedData(prepared.typedData as TestVenueTypedData);
+  return { digest: prepared.digest, signature, signedBy: signer.address };
+};
+const BUILDER = '0x00000000000000000000000000000000000000b3';
+const FROZEN = { code: 'trade.account_frozen_self' };
+
+let clock = START;
+let made = 0;
+/** What becomes of an answer of the exchange on its way back. */
+let wire: 'open' | 'answer lost';
+let sent: string[];
+let store: PracticeStore;
+let practice: PracticeVenue;
+let restriction: MemoryTradingRestrictionRead;
+let wallets: MemoryWalletConnectionGate;
+let actions: InMemoryPreparedActionStore;
+let door: UserVenueDoor;
+
+const order = (over: Partial<PlaceUserOrderIntent>): PlaceUserOrderIntent => ({
+  kind: 'place_order',
+  symbol: ETH,
+  side: 'buy',
+  type: 'market',
+  amount: a('2'),
+  price: a('3100'),
+  timeInForce: 'IOC',
+  reduceOnly: false,
+  builderFee: null,
+  clientOrderKey: `order:${owner}:eth:${(made += 1)}`,
+  ...over,
+});
+const close = (amount: string, over: Partial<PlaceUserOrderIntent> = {}) =>
+  order({ side: 'sell', amount: a(amount), price: a('2900'), reduceOnly: true, ...over });
+const account = { venueId: 'practice', owner, subAccount: null };
+const held = async () => {
+  const { value } = await practice.positions(account, { fresh: true });
+  return value.map(({ side, size }) => `${side} ${formatAmount(size)}`);
+};
+const press = async (intent: PlaceUserOrderIntent, signer: typeof byWallet | typeof byKey = byWallet) => {
+  const { actionKey, prepared } = await door.prepare(principal, { owner, signer, intent });
+  return door.submit(principal, actionKey, await signed(prepared));
+};
+
+beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: START });
+  [clock, wire, sent] = [START, 'open', []];
+  store = new PracticeStore(':memory:');
+  practice = new PracticeVenue({
+    id: 'practice',
+    displayName: 'Practice',
+    appEnv: 'test',
+    chainId: 421_614,
+    deposit: null,
+    clock: () => new Date(clock),
+    store,
+    markets: [
+      { coin: 'ETH', dex: null, szDecimals: 4, maxLeverage: 25, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 25 }] },
+    ],
+    start: a('100000'),
+    addresses: null,
+    history: {
+      candles: async () => [],
+      candlesSoFar: async ({ endMs }) => ({ rows: [], wholeToMs: endMs }),
+      fundingHistory: async () => [],
+      wideBook: async ({ coin }) => ({ coin, timeMs: clock, bids: [], asks: [] }),
+    },
+  });
+  practice.onBook({ coin: 'ETH', timeMs: clock, bids: [{ px: '2999', sz: '500' }], asks: [{ px: '3000', sz: '500' }] });
+  practice.onPrices({
+    coin: 'ETH',
+    mark: '3000',
+    oracle: '3000',
+    dayOpen: '3000',
+    funding: null,
+    openInterest: null,
+    dayBaseVolume: null,
+    dayVolume: null,
+  });
+  const submit = async (prepared: PreparedVenueAction, signature: VenueSignature): Promise<VenueSubmitOutcome> => {
+    sent.push(prepared.nonce);
+    const answer = await practice.submit(prepared, signature);
+    return wire === 'open' ? answer : { definite: false, reason: 'connection_lost' };
+  };
+  const venue = new Proxy(practice, {
+    get(target, name, receiver) {
+      if (name === 'submit') return submit;
+      const value = Reflect.get(target, name, receiver) as unknown;
+      return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+    },
+  });
+  const listings = new MemoryVenueListingStore();
+  await listings.appendListing({
+    venueId: 'practice',
+    symbol: ETH,
+    version: 1,
+    change: 'listing',
+    opensAt: new Date('2026-01-01T00:00:00.000Z'),
+    delistsAt: null,
+    routing: 'show',
+    approvalId: `test-stack-listing:practice:${ETH}`,
+    proposerId: 'TEST fixture',
+    approverId: 'TEST fixture approval',
+    executorId: 'TEST fixture',
+    reason: 'TEST fixture listing',
+    recordedAt: new Date('2026-01-01T00:00:00.000Z'),
+  });
+  restriction = new MemoryTradingRestrictionRead();
+  wallets = new MemoryWalletConnectionGate();
+  wallets.connect(USER, owner);
+  actions = new InMemoryPreparedActionStore();
+  door = new UserVenueDoor({
+    connect: async () => venue,
+    appEnv: 'test',
+    store: actions,
+    stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
+    builder: { address: BUILDER, feeBps: a('1') },
+    guards: new ActionGuards({ seed: 'intafaced unit TEST close while frozen', openings: new InMemoryPositionOpenings() }),
+    now: () => new Date(clock),
+    listings: new StoreVenueRoutingGate(listings),
+    ordersPageMax: 50,
+    slippageCapBps: 500,
+    closeSlippageBps: 1000,
+    tradingRestriction: restriction,
+    walletConnection: wallets,
+  });
+  const fee = await door.prepare(principal, {
+    owner,
+    signer: byWallet,
+    intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+    actionKey: `builder-fee:${owner}:close-while-frozen`,
+  });
+  await door.submit(principal, fee.actionKey, await signed(fee.prepared));
+  expect((await press(order({}))).outcome).toMatchObject({ accepted: true });
+  expect(await held()).toEqual(['long 2']);
+  sent = [];
+});
+afterEach(() => {
+  store.close();
+  vi.useRealTimers();
+});
+
+describe('in a frozen account', () => {
+  // Catches: a freeze that traps somebody in a trade that loses, because every key that could close it has ended and none is given.
+  it('its owner closes a part of a trade, then the rest, without any key', async () => {
+    restriction.selfFrozenUsers.add(USER);
+    expect(await door.status()).toMatchObject({ ownerSignsCloses: true });
+    expect((await press(close('0.5'))).outcome).toMatchObject({ accepted: true });
+    expect(await held()).toEqual(['long 1.5']);
+    expect((await press(close('1.5'))).outcome).toMatchObject({ accepted: true });
+    expect(await held()).toEqual([]);
+  });
+
+  // Catches: a wallet of ours that doesn't know our own close, or one that says yes to an order with a word more than a close has.
+  it('what the wallet is asked to sign is known as a close, and nothing else is', async () => {
+    const asked = async (intent: PlaceUserOrderIntent) => {
+      const { actionKey, prepared } = await door.prepare(principal, { owner, signer: byWallet, intent });
+      await door.releaseUnsent(principal, actionKey);
+      return signedClose(prepared.typedData as TestVenueTypedData, owner);
+    };
+    expect(await asked(close('0.5'))).toMatchObject({ venue: 'practice', symbol: ETH, side: 'sell', amount: '0.5', reduceOnly: true });
+    expect(await asked(order({}))).toBeNull();
+    expect(await asked(close('0.5', { type: 'limit', price: a('3300'), timeInForce: 'GTC' }))).toBeNull();
+  });
+
+  // Catches: an opening order that slips through beside a close, or a close that opens the other side because it came second.
+  it('of an order that opens and one that closes at the moment of the freeze, only the one that closes goes', async () => {
+    const opens = await door.prepare(principal, { owner, signer: byWallet, intent: order({ amount: a('5') }) });
+    const closes = await door.prepare(principal, { owner, signer: byWallet, intent: close('2') });
+    const [open, shut] = await Promise.all([signed(opens.prepared), signed(closes.prepared)]);
+    restriction.selfFrozenUsers.add(USER);
+    const [first, second] = await Promise.allSettled([
+      door.submit(principal, opens.actionKey, open),
+      door.submit(principal, closes.actionKey, shut),
+    ]);
+    expect(first).toMatchObject({ status: 'rejected', reason: FROZEN });
+    expect(second).toMatchObject({ status: 'fulfilled', value: { outcome: { accepted: true } } });
+    expect([sent.length, await held()]).toEqual([1, []]);
+    // The same order without the word that it only closes is an opening one, whoever signs it.
+    await expect(press(order({ side: 'sell', price: a('2900') }))).rejects.toMatchObject(FROZEN);
+  });
+
+  // Catches: two devices, or two presses, that sell more than is held and leave a short behind.
+  it('two closes of all of it at once leave nothing open, never the other side', async () => {
+    restriction.selfFrozenUsers.add(USER);
+    const both = await Promise.allSettled([press(close('2')), press(close('2'))]);
+    expect(both.map((one) => one.status)).toContain('fulfilled');
+    expect(await held()).toEqual([]);
+    await press(close('2')).catch(() => undefined);
+    expect(await held()).toEqual([]);
+  });
+
+  // Catches: a close that was made ready for two, and arrives when a stop or another device already closed most of it.
+  it('a close that comes when less is open than it was for takes what is left, and no more', async () => {
+    restriction.selfFrozenUsers.add(USER);
+    const { actionKey, prepared } = await door.prepare(principal, { owner, signer: byWallet, intent: close('2') });
+    const before = await practice.prepare(account, byWallet, close('1.5'));
+    expect(await practice.submit(before, await signed(before))).toMatchObject({ accepted: true });
+    expect(await held()).toEqual(['long 0.5']);
+    await door.submit(principal, actionKey, await signed(prepared));
+    expect(await held()).toEqual([]);
+  });
+
+  it('pressed twice, or sent again after its answer was lost, it closes once', async () => {
+    restriction.selfFrozenUsers.add(USER);
+    const { actionKey, prepared } = await door.prepare(principal, { owner, signer: byWallet, intent: close('0.5') });
+    const signature = await signed(prepared);
+    wire = 'answer lost';
+    const [one, two] = await Promise.allSettled([
+      door.submit(principal, actionKey, signature),
+      door.submit(principal, actionKey, signature),
+    ]);
+    expect([one.status, two.status]).toContain('fulfilled');
+    expect(await held()).toEqual(['long 1.5']);
+    wire = 'open';
+    clock += 40_000;
+    const later = await door.submit(principal, actionKey, signature).catch(() => null);
+    expect(later?.outcome.definite === true ? later.outcome.accepted : true).toBe(true);
+    expect(await held()).toEqual(['long 1.5']);
+    const { value: fills } = await practice.fills(account, new Date(0));
+    expect(fills).toHaveLength(2);
+  });
+});
+
+describe('a proof of the wallet that has run out', () => {
+  beforeEach(() => {
+    wallets.expired.add(`${USER}:${owner}`);
+    restriction.selfFrozenUsers.add(USER);
+  });
+  // Catches: a trade that can't be closed a day after the wallet was connected, because a frozen account gives no new proof.
+  it('doesn’t stop a close that the wallet signs itself', async () => {
+    expect((await press(close('2'))).outcome).toMatchObject({ accepted: true });
+    expect(await held()).toEqual([]);
+  });
+  // Catches: the same way open for any other order, for a key, or for a wallet that this person never proved.
+  it('stops everything else as before', async () => {
+    const EXPIRED = { code: 'trade.wallet_connection_expired' };
+    const nothing = async (intent: PlaceUserOrderIntent, signer: typeof byWallet | typeof byKey, no: object) => {
+      await expect(press(intent, signer)).rejects.toMatchObject(no);
+      expect(sent).toEqual([]);
+    };
+    await nothing(close('2'), byKey, EXPIRED);
+    await nothing(close('2', { type: 'limit', price: a('3300'), timeInForce: 'GTC' }), byWallet, EXPIRED);
+    await nothing(close('2', { trigger: { price: a('2950'), source: 'mark', role: 'stop_loss' } }), byWallet, EXPIRED);
+    restriction.selfFrozenUsers.clear();
+    await nothing(order({}), byWallet, EXPIRED);
+    wallets.disconnect(USER, owner);
+    await nothing(close('2'), byWallet, { code: 'trade.wallet_connection_none' });
+    wallets.connect(USER, owner);
+    wallets.sanctioned.add(owner);
+    await nothing(close('2'), byWallet, { code: 'trade.wallet_sanctioned' });
+    wallets.sanctioned.clear();
+    wallets.down = true;
+    await nothing(close('2'), byWallet, { code: 'trade.wallet_connection_unavailable' });
+    expect(await held()).toEqual(['long 2']);
+  });
+});

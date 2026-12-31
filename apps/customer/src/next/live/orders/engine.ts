@@ -96,6 +96,7 @@ import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageF
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
 import {
+  cents,
   ANOTHER_ACCOUNT,
   bothFirst,
   EXCHANGE_AWAY,
@@ -175,6 +176,8 @@ export interface OrdersDeps {
   readonly turnedDown?: (what: Offered) => string | null;
   /** The exchange said that this browser may not trade yet, asked for if nobody knows. False when nobody could say: then sending finds out, before anything is signed. */
   readonly tradingFirst?: () => boolean | Promise<boolean>;
+  /** The wallet signs this close by itself, so it needs no permission (`createAccess`). `lacks`: none is here that could sign it. */
+  readonly closesByWallet?: (lacks: boolean) => Promise<boolean>;
   /** The same for our fee: then both are asked for in one step, before an order that has one. */
   readonly feeFirst?: () => boolean;
   /** What was read ahead about our fee. Only for what a screen says while its own read is on its way: a review asks the exchange itself. */
@@ -352,6 +355,11 @@ const TIDY_WAITS_MS = 15_000;
 /** Whatever comes first: the answer, or null once this time is over. The question goes on. */
 const within = <T>(job: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([job, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
+const ONLY_NOW = refusal('next.frozen_only_now', 'Your account is frozen, so a trade closes only at the market. Nothing was sent.');
+const ONLY_CLOSES = refusal(
+  'next.frozen_only_closes',
+  'Your account is frozen, so its stop and target stay where they are. You can still close all or a part of it. Nothing was sent.',
+);
 const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
 
 const frozen = <T>(value: T): T => {
@@ -401,6 +409,7 @@ export function createOrders(deps: OrdersDeps) {
     offer,
     turnedDown: whyNot,
     tradingFirst,
+    closesByWallet,
     feeFirst: lacksFee,
     asksThem,
     shownAt,
@@ -871,11 +880,14 @@ export function createOrders(deps: OrdersDeps) {
 
   /** One market's part of a press: judged on what is true now, by our own rules, our service and the exchange. */
   async function prepare(
-    draft: Draft,
+    asked: Draft,
     market: string,
     reads?: Reads,
   ): Promise<Ready | { readonly ok: false; readonly refusal: Refusal; readonly quote?: string }> {
     const no = (why: Refusal, facts?: Facts) => ({ ok: false as const, refusal: why, quote: facts?.market.quoteAsset });
+    const draft = bareClose(asked);
+    if ('refused' in draft) return no(draft);
+    const isBare = draft !== asked;
     if (draft.do !== 'close') await tidied(market);
     const { owner } = acting();
     const stood = owner ? stands(owner) : 0;
@@ -910,9 +922,21 @@ export function createOrders(deps: OrdersDeps) {
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
     if (isRarer(draft) || ofCoin(draft, facts)) await bringRarer().catch(() => undefined);
-    const planned = planOf(draft, facts, depthFor(draft, market));
+    // Its targets can't be set anew for what stays, so they stay as they are: they can't close more than is open.
+    const planned = planOf(
+      draft,
+      isBare ? { ...facts, status: { ...facts.status, severalTargets: false } } : facts,
+      depthFor(draft, market),
+    );
     if (!planned.ok) return no(planned.refusal, facts);
     let { plan } = planned;
+    if (isBare) {
+      const [before, after] = [plan.preview.before.free, plan.preview.after.free].map((one) => dec(one));
+      const back =
+        before && after && after > before ? `About ${cents(str(sub(after, before)))} ${facts.market.quoteAsset} comes free again. ` : '';
+      const words = `${plan.words} ${back}Your account is frozen: this only closes, and the dollars stay in your trading account.`;
+      plan = { ...plan, words, steps: plan.steps.filter((step) => step.do === 'order') };
+    }
     const fee = feeRefusal(plan, facts);
     if (fee) return no(fee, facts);
     let judgedAt: string | null = null;
@@ -1158,9 +1182,18 @@ export function createOrders(deps: OrdersDeps) {
     return offeredWith(one.refusal);
   }
   /** A close doesn't wait for that answer: where nobody knows, sending finds out before anything is signed. */
-  const mayNotTrade = async ({ do: does }: Draft): Promise<boolean> => {
+  const mayNotTrade = async (draft: Draft): Promise<boolean> => {
     const asked = Promise.resolve(tradingFirst?.() ?? false);
-    return does === 'close' || does === 'close all' ? !!(await within(asked, WAITS_MS)) : asked;
+    if (draft.do !== 'close' && draft.do !== 'close all') return asked;
+    const lacks = !!(await within(asked, WAITS_MS));
+    if (draft.do === 'close' && tradesCoins(draft.market)) return lacks;
+    return !(await closesByWallet?.(lacks)) && lacks;
+  };
+  /** A close that the wallet signs by itself is one order and nothing beside it: moving a stop or taking an order back needs a key, and a freeze gives none. */
+  const bareClose = (draft: Draft): Draft | Refusal => {
+    if (draft.do !== 'close' || tradesCoins(draft.market) || !acting().session()?.closesByWallet) return draft;
+    if (draft.kind === 'limit') return ONLY_NOW;
+    return draft.stopTo !== undefined || draft.targetTo !== undefined ? ONLY_CLOSES : { ...draft, orders: 'keep' };
   };
   /** What stops it, with the step that gives what is missing. */
   function offeredWith(refusal: Refusal): Refused {

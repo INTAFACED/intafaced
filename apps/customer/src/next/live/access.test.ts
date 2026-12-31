@@ -25,6 +25,8 @@ function stand(
   wrong?: { start?: unknown; end?: unknown; fee?: unknown },
   /** So many times our service gives no answer when it is asked what the wallet is to sign for trading. */
   silent = 0,
+  /** What our service says about a freeze, and whether the exchange takes a close from the wallet itself. */
+  freeze: { frozen?: () => boolean | null; ownerSignsCloses?: boolean; startSays?: string } = {},
 ) {
   const asked: string[] = [];
   const ended: unknown[] = [];
@@ -39,6 +41,7 @@ function stand(
         available: true,
         chainId: 1,
         tradesSignedBy: 'session_key',
+        ownerSignsCloses: freeze.ownerSignsCloses ?? true,
         venue: { id: 'TEST' },
         test: true,
         builder: wrong ? { address: BUILDER, feeBps: '0.5' } : null,
@@ -100,6 +103,8 @@ function stand(
   const api: ApiClient = {
     ...createApiClient(),
     rest: async <T>(path: string, _schema: unknown, opts: { body?: unknown } = {}) => {
+      if (path === '/venue/session/start' && freeze.startSays)
+        return { ok: false, reason: 'error', code: freeze.startSays, message: 'TEST: no', status: 423 };
       if (path === '/venue/session/start' && silent > 0) {
         silent -= 1;
         asked.push(path);
@@ -115,6 +120,7 @@ function stand(
   const person = {
     userId: () => user,
     api: () => api,
+    ...(freeze.frozen ? { frozen: async () => freeze.frozen!() } : {}),
     watch(change: () => void) {
       watchers.add(change);
       return () => void watchers.delete(change);
@@ -537,4 +543,44 @@ it('keeps both on the screen until the press that gave both is done, and asks fo
   expect(askedNext(fee, 'fee')).toBe('fee');
   expect(askedNext([{ what: 'trading' }], 'trading and fee')).toBe('trading');
   expect(askedNext([{ what: 'stops' }], null)).toBeNull();
+});
+
+// Catches: somebody in a frozen account who has to open all of it to get out of one trade, and a close that asks the wallet where a key would do.
+describe('a close goes with the wallet’s own signature', () => {
+  const ready = async (freeze: Parameters<typeof stand>[5]) => {
+    const one = stand({}, [], undefined, undefined, 0, freeze);
+    const look = one.access.look();
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
+    one.waiting[0]!.answer(false);
+    await inTime(look);
+    return one.access;
+  };
+  it.each([
+    ['the account is frozen', true, true],
+    ['nobody can say whether it is', null, true],
+    ['it isn’t frozen, so a key is asked for as ever', false, false],
+  ])('when %s', async (_, frozen, does) => {
+    const access = await ready({ frozen: () => frozen });
+    expect(await access.closesByWallet(true)).toBe(does);
+    expect(access.acting().session()?.closesByWallet ?? false).toBe(does);
+    expect(access.acting().session()?.live).toBeNull();
+  });
+  it('never with a key at hand and an account that nobody calls frozen, nor on an exchange that takes no such order', async () => {
+    expect(await (await ready({ frozen: () => null })).closesByWallet(false)).toBe(false);
+    expect(await (await ready({ frozen: () => true, ownerSignsCloses: false })).closesByWallet(true)).toBe(false);
+  });
+  it('once a trading key was refused for the freeze, whatever was read about it before, and not for the next person', async () => {
+    const one = stand({}, [], undefined, undefined, 0, { frozen: () => false, startSays: 'trade.account_frozen_self' });
+    const look = one.access.look();
+    await vi.waitFor(() => expect(one.waiting).toHaveLength(1), QUICK);
+    one.waiting[0]!.answer(false);
+    await inTime(look);
+    expect(await one.access.closesByWallet(true)).toBe(false);
+    expect(await inTime(one.access.allow('trading'))).toMatchObject({ refused: 'trade.account_frozen_self' });
+    expect(await one.access.closesByWallet(true)).toBe(true);
+    const stop = one.access.start();
+    one.signedIn(false);
+    expect(one.access.acting().session()?.closesByWallet).toBeUndefined();
+    stop();
+  });
 });
