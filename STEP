@@ -1,7 +1,7 @@
 const out=await (async()=>{
 const m=ph.page;
-await m.getByRole('textbox',{name:'To'}).fill(b.user); await ph.draws(60);
+await m.getByRole('textbox',{name:'To',exact:true}).fill(b.user); await ph.draws(60);
 await m.getByRole('button',{name:'Go on'}).click(); await ph.draws(90); await ph.snap('frozen-phone-send');
-return (await m.locator('body').innerText()).split('Money\nHome')[1]?.slice(-600) + '\n' + (await kit.pressable(m)).slice(0,900)
+return (await m.locator('body').innerText()).slice(-400) + '\n' + (await kit.pressable(m)).slice(0,900)
 
 })(); throw new Error("SAY "+String(out))
