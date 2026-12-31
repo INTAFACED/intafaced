@@ -1,2 +1,2 @@
-await page.getByRole('button',{name:'Sign in again'}).click(); await page.waitForTimeout(3000); await t.snap('signin-frozen');
-return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,900)));
+await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(6000); await t.snap('signed-in-frozen');
+return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
