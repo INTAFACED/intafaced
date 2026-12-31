@@ -1,2 +1,6 @@
-await t.go('/money'); await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(4000); await t.snap('pay');
-return page.url()+'\n'+(await page.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,1500)+'\n'+(await kit.pressable(page));
+await page.getByRole('textbox',{name:/They get/}).fill('300');
+await page.getByRole('textbox',{name:'To',exact:true}).fill('0x000000000000000000000000000000000000dEaD');
+await page.waitForTimeout(3000);
+const main = page.locator('body');
+const txt=(await main.innerText()).replace(/\n+/g,' / '); const i=txt.indexOf('They get');
+return txt.slice(i-300,i+900)+'\n'+(await kit.pressable(page)).slice(1200);
