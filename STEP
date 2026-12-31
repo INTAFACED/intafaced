@@ -1,2 +1,2 @@
-t = await home('phone'); await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(9000);
-await t.snap('kept-phone'); return { url: page.url(), s: (await page.locator('body').innerText()).slice(0,3000), p: await kit.pressable(page) };
+await page.getByRole('button',{name:/^Protect your money/}).click(); await page.waitForTimeout(9000);
+await t.snap('kept-phone2'); return { url: page.url(), s: (await page.locator('body').innerText()).slice(0,3000), p: (await kit.pressable(page)).slice(0,1200), inputs: await page.locator('input,textarea').evaluateAll(a=>a.map(e=>e.getAttribute('aria-label')||e.placeholder||e.type)) };
