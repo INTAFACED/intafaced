@@ -33,9 +33,11 @@ pub(crate) enum Way {
     Away,
     /// Out of a pot, to whom it was set aside for. It counted on the day it was set aside.
     Settled,
+    /// Out of a pot, back into free Spending.
+    Back,
     /// To the owner's own wallet.
     OwnWallet,
-    /// Between the owner's own balances, back to the owner, or back to whoever paid it in by mistake.
+    /// Between the owner's own balances, back from outside, or back to whoever paid it in by mistake.
     Stays,
 }
 
@@ -47,7 +49,7 @@ pub(crate) fn way(from: &AccountRef, to: &AccountRef) -> Way {
         Way::OwnWallet
     } else if pot(from) {
         if to.user_id == from.user_id && !pot(to) {
-            Way::Stays
+            Way::Back
         } else {
             Way::Settled
         }
@@ -59,7 +61,8 @@ pub(crate) fn way(from: &AccountRef, to: &AccountRef) -> Way {
 }
 
 impl Way {
-    /// The owner's freeze and the security lock stop whatever leaves. What comes back stays possible: a shut account must not trap money.
+    /// The owner's freeze and the security lock stop whatever leaves, and whatever would lie free again: a freeze can mean that
+    /// somebody else is in the account. What was set aside stays set aside until the account is open.
     fn asks_the_owner(self) -> bool {
         self != Way::Stays
     }
@@ -116,7 +119,7 @@ impl State {
                     }
                     left = add(left, m.amount)?;
                 }
-                Way::Stays => {
+                Way::Back => {
                     if let Some(in_it) = m
                         .from
                         .space_id
@@ -128,7 +131,7 @@ impl State {
                         left = sub(left, back)?;
                     }
                 }
-                Way::Settled | Way::OwnWallet => {}
+                Way::Settled | Way::OwnWallet | Way::Stays => {}
             }
         }
         Ok(left)
@@ -142,7 +145,7 @@ impl State {
         now: Instant,
     ) -> Result<Move, Refusal> {
         let way = way(&req.from, &req.to);
-        if way != Way::Stays && self.book.by_key(&req.key).is_none() {
+        if !matches!(way, Way::Stays | Way::Back) && self.book.by_key(&req.key).is_none() {
             self.known(&req.from.user_id)?;
             // Whoever hasn't got the money is told that first, by the move itself.
             if allowance == Allowance::Daily
@@ -329,11 +332,15 @@ mod tests {
         AccountRef::main("ada", "USDC")
     }
 
-    fn bill(id: &str) -> AccountRef {
+    fn pot_of(space: &str) -> AccountRef {
         AccountRef {
-            space_id: Some(format!("bill:{id}")),
+            space_id: Some(space.to_owned()),
             ..main()
         }
+    }
+
+    fn bill(id: &str) -> AccountRef {
+        pot_of(&format!("bill:{id}"))
     }
 
     fn with(amount: &str) -> TestPartner {
@@ -434,7 +441,7 @@ mod tests {
     }
 
     #[test]
-    fn a_shut_account_lets_nothing_out_and_everything_back() {
+    fn a_shut_account_lets_nothing_out_and_nothing_lie_free_again() {
         let p = with("100");
         let lock = MemoryIdentity::default();
         hold(&p, &lock, "dinner", "20").unwrap();
@@ -461,6 +468,8 @@ mod tests {
                 (main(), AccountRef::main("bob", "USDC")),
                 (main(), bill("rent")),
                 (bill("rent"), payouts_account("USDC")),
+                (bill("rent"), main()),
+                (pot_of("bank-pay:loan"), main()),
                 (main(), AccountRef::main(PARTNER_CHAIN_OUT_OWNER, "USDC")),
             ] {
                 assert_eq!(
@@ -468,8 +477,6 @@ mod tests {
                     says
                 );
             }
-            p.ask_the_owner(&lock, "new", way(&bill("rent"), &main()), "ada")
-                .unwrap();
         }
         let step = |key, step, amount| {
             p.card_step(&lock, key, step, "ada", "USDC", amt(amount), T)
