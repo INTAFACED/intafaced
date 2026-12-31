@@ -2,6 +2,8 @@ import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
 import type { ShopNotice } from './town.js';
+import type { Arrival } from './exchange.js';
+import type { Paid } from './wallets.js';
 
 /** Money that came or went under a key of its own. `took` is null until somebody heard what became of it. */
 export interface Moved {
@@ -47,6 +49,15 @@ export interface Wire {
   wantsOff: boolean;
   /** Calls for it that are still on their way. */
   flying: number;
+  shown?: Shown | null;
+}
+/** What the app shows of something that waited while its owner had shut everything: they say whether it goes now, or comes back. */
+export interface Shown {
+  readonly name: string;
+  readonly amount: string;
+  readonly dueAt: string;
+  /** Until when it was shut. */
+  readonly pause: string;
 }
 export type Status = 'active' | 'frozen' | 'closed';
 export class Card {
@@ -78,6 +89,7 @@ export interface Dated {
   readonly asked: number;
   wasOut: number | null;
   wasGone: number | null;
+  shown?: Shown | null;
 }
 /** What a shop shows at its till. Whoever has the code can pay it, and one of them does. */
 export interface Till {
@@ -110,7 +122,11 @@ export interface Visit {
 }
 export class Somebody {
   readonly funds: Moved[] = [];
+  /** What was sent to their Spending over the network, by themselves or by the exchange. */
+  readonly arrivals: Arrival[] = [];
   readonly spends: Moved[] = [];
+  /** Out of their wallet, to people and by links. */
+  readonly pays: Paid[] = [];
   readonly cards: Card[] = [];
   readonly bills: Dated[] = [];
   readonly sends: Passed[] = [];
