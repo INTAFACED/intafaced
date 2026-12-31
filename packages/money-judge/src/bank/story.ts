@@ -188,10 +188,14 @@ export class Story implements Listens {
     if (took === true || (took === false && again === undefined)) card.took = took;
   }
   async sets(card: Card, to: Status): Promise<void> {
+    // Two at the same moment, and nobody outside could say which one came last.
+    if (card.isChanging) return;
+    card.isChanging = true;
     const change = card.status.begins(to, Date.now());
     const said = await this.app(card.owner, 'cards.setStatus', { cardId: card.id, status: to });
     if (said?.status === 200) change.over(Date.now());
     else if (Story.took(said) === false) change.never();
+    card.isChanging = false;
   }
   /** They shut everything, or open it again. The bank asks each time, so it holds at once. */
   shuts(who: Somebody): void {
@@ -235,6 +239,8 @@ export class Story implements Listens {
   }
   async tellsBill(bill: Dated, action: 'reserve' | 'cancel'): Promise<void> {
     if (action === 'cancel') bill.wantsOff = true;
+    const isFirst = !bill.isAsked;
+    bill.isAsked = true;
     const said = await this.app(bill.owner, 'payYourself.bill', {
       action,
       id: bill.id,
@@ -244,7 +250,7 @@ export class Story implements Listens {
     });
     const stage = at(said?.data, 'stage');
     if (typeof stage === 'string') this.hearsStage(bill, stage);
-    else if (Story.took(said) === false && bill.took === null && action === 'reserve') bill.stage = 'refused';
+    else if (Story.took(said) === false && isFirst) bill.stage = 'refused';
   }
   /** What the bank says of the bill now. What was paid stays paid, and what was called off never goes. */
   hearsStage(bill: Dated, stage: string): void {
@@ -387,7 +393,10 @@ export class Story implements Listens {
     const kept = visit.taken - visit.back;
     if (kept <= 0n) return void (visit.isOver = true);
     if (visit.disputed > 0n) return this.follows(visit, dice.one(['won', 'lost'] as const), { cents: visit.disputed });
-    if (dice.chance(0.25) && visit.back === 0n && visit.taken <= visit.cents) return this.follows(visit, 'dispute', { cents: kept });
+    // They can only ask back what they paid themselves, and that is less where the programme paid some of it.
+    const [stands, ...others] = visit.purchase.stands();
+    if (dice.chance(0.25) && visit.back === 0n && others.length === 0 && stands !== undefined && stands.paid > 0n)
+      return this.follows(visit, 'dispute', { cents: stands.paid });
     return this.follows(visit, 'refund', { cents: some(kept) });
   }
 

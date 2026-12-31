@@ -15,6 +15,7 @@ export type Status = 'active' | 'frozen' | 'closed';
 export class Card {
   took: boolean | null = null;
   readonly status = new Setting<Status>('active');
+  isChanging = false;
   constructor(
     readonly id: string,
     readonly owner: Somebody,
@@ -34,6 +35,7 @@ export interface Dated {
   isOff: boolean;
   /** What the bank last said of it. */
   stage: string | null;
+  isAsked?: boolean;
   /** They asked to call it off. */
   wantsOff: boolean;
 }

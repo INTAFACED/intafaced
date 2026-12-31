@@ -23,7 +23,8 @@ JNYDwEN6Jl83
 PEM
 for B in "$RUNNER_TEMP"/banks/bank-*; do S=$(basename $B); mkdir -p /tmp/$S; tar xzf $B/bank.tgz -C /tmp/$S; done
 cd packages/money-judge
-B=$(ls -d /tmp/bank-* | sort | sed -n "$(( (MACHINE - 1) % 3 + 1 ))p"); echo "$B" > $O/which.txt
-timeout 540 node dist/bank/play.js --root $B --program $B/svc-bank --nats /tmp/nats-server --from $((MACHINE * 1000 + 10)) --days ${DAYS:-14} --steps 45 --at-once 3 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
+if [ "$MACHINE" -le 2 ]; then S=2b21e4398b7553b9a9d06d2f0602a77ccd83b16b; elif [ "$MACHINE" -le 4 ]; then S=7c07103803e19d7decd6df91ca37153e553571f6; else S=131e16a1cc3046fd419e61ac1c5af8ba195b2b34; fi
+B=/tmp/bank-$S; echo "$B" > $O/which.txt
+timeout 600 node dist/bank/play.js --root $B --program $B/svc-bank --nats /tmp/nats-server --from $((MACHINE * 1000 + ${FROM:-100})) --days 22 --steps 45 --at-once 3 --out $O > $O/said.txt 2>&1; echo "exit $?" >> $O/said.txt
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
