@@ -1,4 +1,4 @@
-const S=["buy ton if it's green 3 days straight, stop 6%","buy btc if it's green 3 days straight, stop 6%","buy ton if it's green 3 days in a row, stop 6%","buy ton when it is green 3 days straight, stop 6%","buy ton if it's red 3 days straight, stop 6%","buy sol when its open today is 3% above the price, stop 3%","buy bnb when it's 3% under its open, sell at the close of the day, stop 3%","buy btc when it closes above yesterday's high, exit end of day, stop 2%","long btc after it broke yesterday's high, exit end of day, stop 2%","buy btc when it closes above yesterday's high, sell at midnight, stop 2%"]; const out=[];
+const S=["buy ton if it falls 5% in a day, stop 6%","buy sol if it's green 3 days straight, stop 6%","buy gram if it's green 3 days straight, stop 6%","buy sol when it's 3% below today's open, sell at the end of the day, stop 3%"]; const out=[];
 const pg = () => t.page || page;
 for (let i=0;i<S.length;i++){
   const p = pg();
@@ -12,7 +12,7 @@ for (let i=0;i<S.length;i++){
   const a = x.indexOf('Your idea, in your own words'); if (a>=0) x=x.slice(a+40);
   for (const stop of ['\nWith what\n','\nOr begin with one','\nBitcoin, day by day']) { const b=x.indexOf(stop); if(b>=0) x=x.slice(0,b); }
   out.push('#'+i+' '+S[i]+' => '+x.replace(/\n+/g,' | '));
-  if ([0,7].includes(i)) await t.snap('v'+i);
+  if ([0].includes(i)) await t.snap('w'+i);
 }
 return out.join('\n');
 
