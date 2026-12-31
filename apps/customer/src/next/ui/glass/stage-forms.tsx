@@ -1498,13 +1498,33 @@ export function AlertForm({ id, market, at }: { id: string; market: MarketId; at
       <Head more={<small>It only tells you, it trades nothing</small>}>
         <b>Tell me</b>
       </Head>
-      {m && plug.daily && !door ? <Picks label="What it follows" on={kind} of={KINDS} set={choose} /> : null}
-      {kind === 'more' && m ? (
+      {m && plug.daily && !door ? (
+        <Picks
+          label="What it follows"
+          on={kind}
+          of={KINDS}
+          set={(x) => {
+            choose(x);
+            tell(null);
+          }}
+        />
+      ) : null}
+      {kind === 'more' && said ? (
+        <>
+          <div role="status" className="alert-said">
+            <Say warn={!said.good} lead={said.good}>
+              {said.words}
+            </Say>
+          </div>
+          <Press press={() => tell(null)}>Set another</Press>
+        </>
+      ) : null}
+      {kind === 'more' && m && !said ? (
         <Condition
           plug={plug}
           market={m}
           done={(x) => {
-            choose('price');
+            gone(false);
             tell({ words: `Set. You hear from us: ${a?.name ?? id}, ${x.on?.says ?? `at ${priced(m, x.price)}`}.`, good: true });
           }}
         />

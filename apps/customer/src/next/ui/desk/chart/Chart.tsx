@@ -62,8 +62,7 @@ import { Stage, type Card, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
-import { begin, linesOf, study, WATCH_FRAMES, type Draft, type WatchFrame } from '../../alerts/draft';
+import { DEPENDS_ON_START, fit, INKS, nameOf, STUDIES, studyOf, type Used } from './studies';
 import { later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
@@ -256,9 +255,9 @@ function View({
   const [menu, open] = useState<{ x: number; y: number; price: Dec; mark: Mark | null; drawing: Drawing | null } | null>(null);
   const [asked, askAlert] = useState<AskedAlert | null>(null);
   const asksAlert: Asks | undefined = plug.daily?.alerts
-    ? (el, first) => {
+    ? (el, on) => {
         const r = boxOf(el);
-        askAlert({ x: r.x, y: r.bottom + 4, first });
+        askAlert({ x: r.x, y: r.bottom + 4, on, step: chosen.step });
       }
     : undefined;
   const { drawings, latest, keep } = useDrawings(m.id);
@@ -499,13 +498,7 @@ function View({
               stage={stage}
               drawings={drawings}
               write={write}
-              asks={
-                asksAlert &&
-                ((el, d) => {
-                  const first = onLine(d, chosen.step, setup.scale);
-                  if (first) asksAlert(el, first);
-                })
-              }
+              asks={asksAlert && ((el, line) => asksAlert(el, { line, log: setup.scale === 'log' }))}
             />
             {asked && <AskAlert {...asked} m={m} close={() => askAlert(null)} />}
             <Normal stage={stage} m={m} />
@@ -866,29 +859,7 @@ function Today({ m }: { m: Market }) {
   ) : null;
 }
 const AskAlert = later<AskedAlert & { m: Market; close: () => void }>(() => import('./AskAlert').then((x) => x.AskAlert));
-/** The timeframe of this chart, when an alert can follow it. */
-const frameOf = (iv: string): WatchFrame => WATCH_FRAMES.find((x) => x === iv) ?? '1h';
-/** An alert on this study: on its own height, or where the price meets it when it lies over the price. Null: nothing of it can be followed. */
-function onStudy(u: Used, iv: string): Draft | null {
-  const line = linesOf(study(u.id, u.p))[0]?.line;
-  if (line === undefined) return null;
-  const side = study(u.id, u.p, line),
-    frame = frameOf(iv);
-  return studyOf(u.id)?.on === 'price' ? begin({ is: 'price' }, { frame, way: 'through', than: side }) : begin(side, { frame });
-}
-/** An alert where the price meets a line that was drawn. It goes on past both ends, straight as it stood on this chart. */
-function onLine(d: Drawing, iv: string, scale: string): Draft | null {
-  const [from, to] = d.at;
-  if (!from || !to || from.t === to.t || !['line', 'ray', 'channel'].includes(d.shape)) return null;
-  const line = {
-    is: 'line',
-    from: { t: from.t, p: from.p },
-    to: { t: to.t, p: to.p },
-    ...(scale === 'log' ? { log: true as const } : {}),
-  } as const;
-  return begin({ is: 'price' }, { frame: frameOf(iv), way: 'through', than: line });
-}
-type Asks = (el: Element, first: Draft) => void;
+type Asks = (el: Element, on: AskedAlert['on']) => void;
 function Legends({
   stage,
   chosen,
@@ -909,7 +880,7 @@ function Legends({
     const s = studyOf(u.id);
     if (!s) return null;
     const values = u.hidden ? [] : stage.values(u, r.place),
-      alert = asks && onStudy(u, chosen.step);
+      alert = DEPENDS_ON_START.has(u.id) ? undefined : asks;
     return (
       <>
         <Drop
@@ -960,7 +931,7 @@ function Legends({
                 <button
                   type="button"
                   onClick={(e) => {
-                    asks(e.currentTarget, alert);
+                    alert(e.currentTarget, { study: u });
                     close();
                   }}
                 >

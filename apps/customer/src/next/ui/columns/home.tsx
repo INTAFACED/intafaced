@@ -95,7 +95,7 @@ function tradeAhead(p: Position, what: 'stop' | 'target', dangers: Known<readonl
 function useOtherLines(plug: Plug): void {
   usePart(plug.money?.moves ?? (NONE as never), moveLines);
   usePart(plug.daily?.alerts ?? (NONE as never), (alerts: Alerts) =>
-    JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, !!a.on, a.why])),
+    JSON.stringify(alerts.list.map((a) => [a.id, a.market, a.state, a.price, a.on?.says, a.why])),
   );
   usePart(plug.money?.gaps ?? (NONE as never), (all: readonly Gap[]) => all.some((g) => g.id === 'trading' && !g.aside));
   usePart(plug.fromWallet?.items ?? (NONE as never), (all: readonly WalletOrder[]) =>

@@ -26,9 +26,8 @@ import {
   updateAlertReplySchema,
 } from '@intafaced/contracts/notify-room';
 import { WAIT_ANSWERED, WAIT_MOVED } from '@intafaced/contracts/alert-wait';
-import type { Watch } from '@intafaced/contracts/alert-watch';
+import { sameWatch, type Watch } from '@intafaced/contracts/alert-watch';
 import { z } from 'zod';
-import { sameValue } from '../../../next/base/known';
 import { parsesAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import {
   NOTIFY_MUTE_PREFS,
@@ -180,7 +179,7 @@ export function isIntent(
   if (intent.watch || row.watch)
     return (
       row.marketId === intent.marketId &&
-      sameValue(row.watch ?? null, intent.watch ?? null) &&
+      sameWatch(row.watch ?? null, intent.watch ?? null) &&
       (row.frequency ?? 'once') === (intent.frequency ?? 'once') &&
       (row.message ?? '') === (intent.message ?? '') &&
       (intent.expiresAt === undefined || (row.expiresAt != null && Date.parse(row.expiresAt) === Date.parse(intent.expiresAt)))
@@ -318,7 +317,7 @@ export function updatePriceAlert(api: ApiClient, id: string, edit: AlertEdit, us
               row.userId === userId &&
               (edit.targetPrice === undefined || canonicalPrice(row.targetPrice) === canonicalPrice(edit.targetPrice)) &&
               (edit.condition === undefined || row.condition === edit.condition) &&
-              (edit.watch === undefined || sameValue(row.watch, edit.watch)) &&
+              (edit.watch === undefined || sameWatch(row.watch ?? null, edit.watch)) &&
               (edit.name === undefined || (row.name ?? null) === edit.name) &&
               (edit.message === undefined || (row.message ?? null) === edit.message) &&
               (edit.source === undefined || (row.source ?? 'mark') === edit.source) &&

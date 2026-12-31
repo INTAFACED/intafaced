@@ -1,20 +1,26 @@
 /** An alert on what was pressed on the chart: a study, or a line somebody drew. */
-import { useLayoutEffect, useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { Market } from '../../../plug';
 import { roomOf } from '../../../base/size';
 import { Condition } from '../../alerts/Condition';
-import type { Draft } from '../../alerts/draft';
+import { onLine, onStudy } from '../../alerts/draft';
+import type { Drawing } from './drawings';
+import type { Used } from './studies';
 import { useShell, usePlug } from '../core';
 
 export interface AskedAlert {
   readonly x: number;
   readonly y: number;
-  readonly first: Draft;
+  readonly on:
+    { readonly study: Used } | { readonly line: Drawing; /** On a chart whose prices stand by their share. */ readonly log: boolean };
+  /** The timeframe of the chart. */
+  readonly step: string;
 }
-export function AskAlert({ x, y, first, m, close }: AskedAlert & { m: Market; close: () => void }) {
+export function AskAlert({ x, y, on, step, m, close }: AskedAlert & { m: Market; close: () => void }) {
   const plug = usePlug(),
     { tell } = useShell(),
-    ref = useRef<HTMLDivElement>(null);
+    ref = useRef<HTMLDivElement>(null),
+    [first] = useState(() => ('study' in on ? onStudy(on.study, step) : onLine(on.line.at, step, on.log)));
   useLayoutEffect(() => {
     const el = ref.current!;
     el.showPopover();

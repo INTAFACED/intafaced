@@ -104,6 +104,20 @@ export function begin(what: WatchSide, from?: Partial<Draft>): Draft {
   const first = what.is === 'study' ? FIRST[what.id] : undefined;
   return first && plainly.than.is === 'level' ? { ...plainly, way: first[0], value: first[1] } : plainly;
 }
+/** The timeframe of a chart, when an alert can follow it. */
+const frameOf = (step: string): WatchFrame => WATCH_FRAMES.find((x) => x === step) ?? '1h';
+/** An alert on a study of the chart: on its own height, or where the price meets it when it lies over the price. */
+export function onStudy(u: { readonly id: string; readonly p: readonly number[] }, step: string): Draft {
+  const side = study(u.id, u.p, linesOf(study(u.id, u.p))[0]?.line),
+    frame = frameOf(step);
+  return onPrice(side) ? begin({ is: 'price' }, { frame, way: 'through', than: side }) : begin(side, { frame });
+}
+/** An alert where the price meets a line that was drawn. It goes on past both ends. An end beside a candle, as past the last one, has a broken time. */
+export function onLine(at: readonly { readonly t: number; readonly p: number }[], step: string, log: boolean): Draft {
+  const [from, to] = at.map(({ t, p }) => ({ t: Math.round(t), p }));
+  const than: WatchSide = from && to ? { is: 'line', from, to, ...(log ? { log: true as const } : {}) } : NUMBER;
+  return begin({ is: 'price' }, { frame: frameOf(step), way: 'through', than });
+}
 const sideOf = (key: string): WatchSide =>
   key === 'price'
     ? { is: 'price' }
@@ -146,6 +160,8 @@ export function levelOf(what: WatchSide, typed: string): string | null {
   const text =
     at?.[1]
       ?.replace('−', '-')
+      // "0,005" is a share written with a comma, "2,900" a price in thousands.
+      .replace(/^(-?0),/, '$1.')
       .replace(/,(?=\d{3}(\D|$))/g, '')
       .replace(',', '.') ?? '';
   if (!at || !isDec(text)) return null;

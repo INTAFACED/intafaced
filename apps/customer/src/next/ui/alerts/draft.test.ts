@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
 import type { Candle } from '../../plug.ts';
 import type { Alert } from '../../plug/markets.ts';
-import { against, askOf, begin, compareWith, follow, levelOf, ofAlert, study, watchOf, would, worth } from './draft.ts';
+import { watchSchema } from '@intafaced/contracts/alert-watch';
+import { against, askOf, begin, compareWith, follow, levelOf, ofAlert, onLine, onStudy, study, watchOf, would, worth } from './draft.ts';
 
 const FUNDING = { is: 'fact', fact: 'funding' } as const;
 const INTEREST = { is: 'fact', fact: 'interest' } as const;
@@ -80,4 +81,19 @@ it('counts how often it would have rung on finished candles', () => {
   expect(would(watch, candles.slice(0, 15), 200 * hour)).toBeNull();
   expect(worth({ is: 'price' }, candles, null)).toBe('90');
   expect(worth(FUNDING, candles, null)).toBeNull();
+});
+
+// Catches: a line that ends past the last candle refused by our service, and a small share with a comma read as thousands.
+it('takes over what was pressed on the chart, and a comma as it is meant', () => {
+  const at = [
+    { t: 1_000.4, p: 3000 },
+    { t: 5_000.7, p: 2950.5 },
+  ];
+  const line = watchOf(onLine(at, '15m', true));
+  expect(line).toMatchObject({ frame: '15m', way: 'through', than: { from: { t: 1000 }, to: { t: 5001, p: 2950.5 }, log: true } });
+  expect(watchSchema.safeParse(line).success).toBe(true);
+  expect(onLine(at, '3m', false).frame).toBe('1h');
+  expect(onStudy({ id: 'rsi', p: [7] }, '4h')).toMatchObject({ what: { id: 'rsi', set: [7] }, value: '30', frame: '4h' });
+  expect(onStudy({ id: 'ema', p: [50] }, '1d')).toMatchObject({ what: { is: 'price' }, way: 'through', than: { id: 'ema', set: [50] } });
+  expect([levelOf(FUNDING, '0,005'), levelOf({ is: 'price' }, '2,900')]).toEqual(['0.00005', '2900']);
 });

@@ -145,7 +145,7 @@
   --cond-h: 44px;
   --cond-r: 6px;
   gap: 10px;
-  margin: 10px var(--pad) 0;
+  margin: 10px 12px 0;
   font-size: 13px;
   line-height: 18px;
   & input,
