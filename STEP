@@ -1,6 +1,5 @@
 const c=globalThis.c, p=c.page;
-await p.getByRole('button',{name:'Go on'}).click().catch(()=>{}); await p.waitForTimeout(3000);
-await p.goto('https://app.local-test.invalid/my/get-paid/buy-pFEFqwWzCE6kS6yI'); await p.waitForTimeout(10000);
-await c.snap('c-receipt-frozen');
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(10000);
+await c.snap('c-money-frozen-due');
 const txt=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-return 'PURCHASE: '+txt.slice(80,900);
+return new Date().toISOString()+' WALLET: '+(txt.match(/Your wallet \/ [\s\S]{0,60}/g)||[]).join(' || ')+' handle '+(txt.match(/@trader_\w+/)||[''])[0];
