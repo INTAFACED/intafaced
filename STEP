@@ -1,6 +1,6 @@
-await page.locator('button:visible', { hasText: 'Show it these figures' }).click(); await page.waitForTimeout(3000);
-await page.locator('button:visible', { hasText: 'Open the last 27 days' }).click(); await page.waitForTimeout(15000); await t.snap('g-closed');
-const st = await globalThis.ai('status');
-const run = await globalThis.ai('prepare_run', { maxOpen: '100', maxLeverage: '1', dailyLoss: '20', totalLoss: '50', ordersPerMinute: 10, until: new Date(Date.now() + 3*3600e3).toISOString() });
-await page.waitForTimeout(8000); await t.snap('g-asks');
-return { status: JSON.stringify(st.job?.results?.map(r => ({ kind: r.kind, net: r.net, trades: r.trades }))), run: run.ok ?? run.error, text: await page.evaluate(() => document.body.innerText.replace(/\n+/g,' | ').slice(0,2000)) };
+await page.locator('button:visible', { hasText: 'Open them now' }).click(); await page.waitForTimeout(15000); await t.snap('g-final');
+const body = () => page.evaluate(() => document.body.innerText.replace(/\n+/g,' | '));
+const a = await body();
+await page.locator('button:visible', { hasText: 'Check it before it trades' }).click(); await page.waitForTimeout(6000); await t.snap('g-check');
+const b = await body();
+return { a: a.slice(0,1100), b: b.slice(b.indexOf('It asks to trade'), b.indexOf('What it may do')) };
