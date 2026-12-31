@@ -259,7 +259,9 @@ describe('must not act on a misreading', () => {
   // "all" right before one name is all of that one, and never the rest. It opens nothing where nothing is held.
   for (const line of ['close all btc', 'close all my btc', 'close all of my bitcoin', 'exit all btc'])
     reads(line, { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
-  reads('sell all my eth', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
+  // Who sells what is theirs doesn't buy a short back: that is a close, and it says so.
+  refuses('sell all my eth', /no ETH in trading to sell.*is a short/);
+  reads('close all my eth', { do: 'close', market: 'ETH-PERP', share: '1', kind: 'market' });
   refuses('sell all my doge', /no DOGE/i);
   refuses('close everything btc', /everything|keep one/i);
   refuses('close all btc eth', /everything|markets|one/i);

@@ -109,7 +109,7 @@ export function moneyDoor(at: MoneyAddress): MoneyDoor {
     carry: async (what) => (await ask(MONEY_CARRY, what)).held,
     read: (whose) => orNull(ask(MONEY_PROMISE_READ, whose)),
     letGo: (whose) => orNull(ask(MONEY_LET_GO, whose)),
-    purse: (whose) => ask(MONEY_PURSE, whose),
+    purse: ({ numbers, ...whose }) => ask(MONEY_PURSE, { ...whose, ...(numbers === undefined ? {} : { numbers: [...numbers] }) }),
     givesBack: async (what) => {
       try {
         return await ask(MONEY_GIVES_BACK, what);

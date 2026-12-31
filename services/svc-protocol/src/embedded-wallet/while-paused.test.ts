@@ -293,7 +293,7 @@ it('asks last what its person said about payments, and only for what would be si
 
 describe('a loan on their own coins', () => {
   const [MINUTE, NOW] = [60_000, SINCE.getTime()];
-  const said = { amount: '50.5', asset: 'USDC', kind: 'repay', moveKey: 'loan:1', expiresAfter: String(NOW + 5 * MINUTE) };
+  const said = { amount: '50.5', asset: 'USDC', kind: 'repay', moveKey: 'loan:1', changes: 1, expiresAfter: String(NOW + 5 * MINUTE) };
   const THERE = 'string venue,string owner,string subAccount,string signer,string signerRole,string kind,string payload,string nonce';
   const act = (more: Readonly<Record<string, unknown>> = {}, payload: unknown = said, fields = THERE): Act => ({
     is: 'typed',
@@ -328,7 +328,8 @@ describe('a loan on their own coins', () => {
   });
   // Catches: money that leaves, or a new loan, by a signature that only looks like a pay-back.
   it.each<[string, Act]>([
-    ['a new loan', act({ kind: 'borrow' }, { ...said, kind: 'borrow', behind: { asset: 'BTC', most: '1' } })],
+    ['a new loan', act({ kind: 'borrow' }, { ...said, kind: 'borrow', behind: { asset: 'BTC', amount: '1' } })],
+    ['one for a loan that nobody read', act({}, { ...said, changes: undefined })],
     ['money to an address', act({ kind: 'withdraw' }, { ...said, kind: 'withdraw', destination: SHOP })],
     ['a payment under its name', act({}, { ...said, kind: 'usd_send', destination: SHOP })],
     ['its words under another name', act({ kind: 'usd_send' })],

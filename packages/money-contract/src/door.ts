@@ -73,7 +73,8 @@ export interface MoneyDoor {
    * answer on. Where its number is taken already, it stays as it is. Go by what the answer says of it.
    */
   letGo(whose: Whose & { readonly key: string }): Promise<MoneyPromise | null>;
-  purse(whose: Whose): Promise<Purse>;
+  /** `numbers`: payments that may be about to leave this wallet. The answer says which of them are `settled`, read at the same moment as the rest. */
+  purse(whose: Whose & { readonly numbers?: readonly string[] }): Promise<Purse>;
   /**
    * For shops alone, and before the wallet signs that money goes back. With a yes, one payment under this number to this wallet, of no more than this and for
    * no longer, counts for no limit. The same words again are the same announcement, and it ends with its number. It is a yes already while the network

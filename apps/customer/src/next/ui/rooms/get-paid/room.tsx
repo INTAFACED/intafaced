@@ -514,7 +514,7 @@ function Needs({ morning: { needs, short, came, offers } }: { morning: Morning }
             onClick={() => press?.()}
           >
             <i className="rk-dot" aria-hidden>
-              <Sign of={n.what === 'twice' || n.what === 'stray' ? 'in' : 'people'} />
+              <Sign of={n.what === 'twice' || n.what === 'stray' || n.what === 'back' ? 'in' : 'people'} />
             </i>
             <span>
               <b className="wraps">{n.words}</b>

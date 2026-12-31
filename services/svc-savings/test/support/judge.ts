@@ -42,6 +42,8 @@ export interface Told {
    * same breath had its yes from before, and the rule below asks for that.
    */
   readonly still: { at: number; from: bigint; to: bigint | null; may: ReadonlySet<string> }[];
+  /** They opened it again at the first of these moments, and had been told that nothing moves by itself before the second. */
+  readonly quiet: { readonly at: number; readonly to: number }[];
   /** They were told that it is off, from this moment on until they switch it on again. */
   readonly off: { readonly at: number; readonly to: number | null }[];
   /** For each payment that money was to come out for: what was to bring it, one for each time they asked. `alone`: they did nothing else meanwhile. */
@@ -49,7 +51,7 @@ export interface Told {
   /** Payments that were promised to somebody, by their number. */
   readonly paid: Map<Hex, { readonly amount: string; readonly diesAt: bigint }>;
 }
-export const toldOf = (who: Human): Told => ({ who, still: [], off: [], came: [], paid: new Map() });
+export const toldOf = (who: Human): Told => ({ who, still: [], quiet: [], off: [], came: [], paid: new Map() });
 /**
  * Says what became of a person's money. It asks the network, and holds against it what the page said. None of it comes from how the service works: each rule
  * is something a person would say of their own money.
@@ -183,6 +185,9 @@ export class Judge {
       const isByItself = one.way === 'in' || (move?.because === 'level' && Date.parse(move.at) <= one.at);
       if (isByItself && !open.some(({ at }) => at <= one.at && at > one.at - JUST_NOW_MS))
         wrong.push(`something was sent ${one.way} by itself, and nobody had just said that the account isn't frozen`);
+      // "I froze it because somebody empties my wallet. Give me time to look."
+      const early = isByItself ? told.quiet.find(({ at, to }) => one.at >= at && one.at < to) : undefined;
+      if (early) wrong.push(`something was sent ${one.way} by itself ${one.at - early.at} ms after they opened the account again`);
     }
     return isSure ? [...wrong, ...(await this.page(told, seen))] : wrong;
   }

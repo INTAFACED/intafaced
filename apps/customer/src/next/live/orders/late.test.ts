@@ -496,14 +496,25 @@ describe('what is said once the exchange has answered', () => {
   // Catches: an old stop that couldn't be taken away behind a close that was told already, and nobody hears of it.
   it('leaves nothing unsaid that went wrong behind it', async () => {
     const { x, now, tab } = await open();
-    x.place({ symbol: BTC, side: 'sell', type: 'limit', price: '60000', amount: '0.1' });
     const made = await reviewed(tab, { ...close, orders: 'cancel' } as Draft);
     now.takes = 3_000;
     x.faults.set(BTC, 'cancels');
     expect((await timed(tab.send(made))).said).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(stopsOf(x)).toEqual(['48000']);
     const stop = tab.start();
     await vi.advanceTimersByTimeAsync(60_000);
     stop();
     expect(tab.told.read()).toMatchObject({ value: [{ market: BTC, reached: true, words: expect.stringContaining('cancels are down') }] });
+  });
+
+  // Catches: "closed" while an order that opens a trade again couldn't be taken back, and the page says so only a while later.
+  it('says it in the answer itself where an order stays that could open a trade', async () => {
+    const { x, tab } = await open();
+    x.place({ symbol: BTC, side: 'sell', type: 'limit', price: '60000', amount: '0.1' });
+    const made = await reviewed(tab, { ...close, orders: 'cancel' } as Draft);
+    x.faults.set(BTC, 'cancels');
+    const { said } = await timed(tab.send(made));
+    expect(said).toMatchObject({ result: 'accepted', filled: '0.4' });
+    expect(JSON.stringify(said)).toContain('cancels are down');
   });
 });

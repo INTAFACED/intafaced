@@ -40,7 +40,8 @@ export const BANK_SPENDING_DAY = defineProcedure({
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
   input: z.object({ day: z.string().regex(/^\d{4}-\d\d-\d\d$/) }).strict(),
   output: z.discriminatedUnion('held', [
-    z.object({ held: z.literal(false) }),
+    // Only explicit absence makes Spending count as zero in the day's total.
+    z.object({ held: z.literal(false), noAccount: z.literal(true).optional() }),
     z.object({
       held: z.literal(true),
       day: z.string(),

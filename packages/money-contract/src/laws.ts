@@ -471,6 +471,43 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
     },
   ],
   [
+    'a payment is settled by its number and never by its amount: once it is promised, has gone or can’t go any more',
+    async (world) => {
+      const [people, shop, mine] = [world.door('people-pay'), world.door('get-paid'), world.wallet()];
+      await world.give(mine, '20');
+      const [paid, same, short, month] = [
+        terms(world, '6'),
+        terms(world, '6'),
+        terms(world, '3', { diesAt: later(world, 100) }),
+        terms(world, '2', { validFrom: later(world, 2 * DAY), diesAt: later(world, 3 * DAY) }),
+      ];
+      const all = [paid, same, short, month];
+      const settled = async (of: readonly Terms[]) => {
+        const said = await people.purse({ userId: NINA, wallet: mine, numbers: all.map((one) => one.nonce) });
+        assert.deepEqual(
+          said.settled,
+          of.map((one) => one.nonce),
+        );
+        return said.promised;
+      };
+      await settled([]);
+      await yes(people, from(mine, paid));
+      // Whichever part of the app promised it. What only goes on a later day isn't in what is promised, so it isn't settled either.
+      await yes(shop, from(mine, short, month));
+      assert.equal(await settled([paid, short]), '9');
+      await world.pay(mine, paid);
+      await world.pass(4);
+      assert.equal(await settled([paid, short]), '3');
+      await world.pass(1_000);
+      assert.equal(await settled([paid, short]), '0');
+      // Taken back at the token before anybody promised it here: it can't go any more.
+      await world.cancel(mine, same.nonce);
+      await world.pass(4);
+      await settled([paid, same, short]);
+      assert.equal((await people.purse({ userId: NINA, wallet: mine })).settled, undefined);
+    },
+  ],
+  [
     'what was carried and contradicts what stands here holds up its own wallet, until neither of the two can go, and nobody else’s',
     async (world) => {
       const [people, shop, mine, theirs] = [world.door('people-pay'), world.door('get-paid'), world.wallet(), world.wallet()];
