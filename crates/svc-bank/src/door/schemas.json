@@ -4099,6 +4099,17 @@
         ["onlyCategory", 477],
         ["previous", 490]
       ]
+    },
+    {
+      "t": "enum",
+      "values": ["read", "order", "send", "receive", "activate"]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["cardId", 3],
+        ["action", 492]
+      ]
     }
   ],
   "inputs": {
@@ -4205,6 +4216,7 @@
     "cards.bill": 482,
     "cards.openBill": 483,
     "cards.payBill": 484,
-    "cards.changeLimits": 491
+    "cards.changeLimits": 491,
+    "cards.sample": 493
   }
 }

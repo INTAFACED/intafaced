@@ -129,3 +129,17 @@ export const BANK_CARDS_TILL_READY = defineProcedure({
   access: { caller: 'scope', scope: 'bank:read', module: 'bank' },
   output: z.object({ ready: z.boolean() }),
 });
+
+export const BANK_CARDS_SAMPLE = defineProcedure({
+  ...base,
+  name: 'bank.cards.sample',
+  kind: 'mutation',
+  path: 'cards.sample',
+  access: { caller: 'scope', scope: 'bank:write', module: 'bank' },
+  input: z.object({ cardId: z.string().guid(), action: z.enum(['read', 'order', 'send', 'receive', 'activate']) }),
+  output: z.object({ simulated: z.literal(true), state: z.enum(['none', 'ordered', 'sent', 'delivered', 'activated']) }),
+  samples: [
+    { verdict: 'accept', input: { cardId: '11111111-1111-4111-8111-111111111111', action: 'order' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
