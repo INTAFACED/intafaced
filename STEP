@@ -1,4 +1,7 @@
-await t.go('/money'); await page.waitForTimeout(6000);
-await t.snap('money-after-back');
-const x = await page.locator('main, body').first().innerText();
-return x.split('\n').slice(8,22).join(' / ') + '\n' + x.slice(x.indexOf('What moved lately'), x.indexOf('What moved lately')+250);
+const st = await t.ctx.storageState();
+await p.ctx.addCookies(st.cookies);
+for (const o of st.origins) if (o.origin === new URL(page.url()).origin) await p.page.evaluate(ls=>{for(const {name,value} of ls) localStorage.setItem(name,value)}, o.localStorage);
+await p.page.reload(); await p.page.waitForTimeout(8000);
+await p.snap('phone-in');
+const x = await p.page.locator('body').innerText();
+return new URL(p.page.url()).pathname+'\n'+x.slice(0,600);
