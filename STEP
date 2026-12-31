@@ -1,5 +1,2 @@
-t = await home('laptop'); page = t.page;
-await t.go('/money'); await t.draws(30);
-await page.getByRole('button', { name: /^Pay$/ }).first().click(); await t.draws(40);
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click(); await page.waitForTimeout(4000);
 await t.snap('pay'); print(await kit.pressable(page));
