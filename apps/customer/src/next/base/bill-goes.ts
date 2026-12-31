@@ -9,7 +9,7 @@ import type { BankOrder } from '../plug/rooms/bank.ts';
 const DAY_MS = 86_400_000;
 /** What the bank says of one bill, the same for one of the list and for one that goes by bank transfer. */
 export type BillLike =
-  | Pick<DueBill, 'stage' | 'dueAt' | 'leavesAt' | 'pause' | 'releaseFrozen' | 'why' | 'wait'>
+  | (Pick<DueBill, 'dueAt' | 'leavesAt' | 'pause' | 'releaseFrozen' | 'why' | 'wait'> & { stage: DueBill['stage'] | 'draft' })
   | Pick<BankOrder, 'stage' | 'dueMs' | 'leavesMs' | 'pause' | 'why' | 'wait'>;
 /** Why one that is still to leave hasn't yet. Null: nothing is in its way. */
 export type Wait = 'day' | 'new' | 'turn' | 'money' | 'bank' | null;
@@ -60,6 +60,7 @@ export function billGoes(b: BillLike, now = Date.now(), frozen = false): BillGoe
       return { is: 'going' };
     case 'cancelling':
       return { is: 'ending', held: frozen || ('dueAt' in b && !!b.releaseFrozen) };
+    case 'draft':
     case 'waiting':
     case 'reserved':
     case 'checking':
@@ -114,6 +115,14 @@ export function billSays(b: BillLike, now = Date.now(), frozen = false): string 
     return at > now
       ? `The bank can set it aside from ${billTime(at)}. Until then the money stays free in Spending.`
       : 'Checking whether the bank has set it aside.';
+  }
+  if (b.stage === 'draft') {
+    if (wait === 'money') return 'There isn’t enough free in Spending. If you confirm, the bank will wait for the full amount.';
+    if (wait === 'bank') return 'The bank couldn’t confirm when this bill can leave.';
+    const after = from > dueOf(b) ? ` It could leave from about ${billTime(from)}.` : '';
+    if (wait === 'new') return 'This may miss its due time because the recipient is new.' + after;
+    if (wait === 'day') return `${LIMIT[b.wait?.limit ?? 'some']} has no room for it yet.${after}`;
+    return null;
   }
   if (from + DAY_MS <= now) return 'The due day has passed. Wait for the bank to confirm payment or release before paying another way.';
   if (set === null) return 'Checking with the bank whether it is set aside.';

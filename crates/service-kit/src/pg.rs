@@ -294,7 +294,19 @@ impl Pool {
                     }
                     continue;
                 }
-                return Ok(out(client, state));
+                // A synchronous client can miss a disconnect while idle. Check
+                // it outside the pool mutex and before any caller's statement.
+                // Only the checkout is repeated, never the caller's work.
+                let mut conn = out(client, state);
+                if conn.client()?.is_valid(Duration::from_secs(2)).is_ok() {
+                    return Ok(conn);
+                }
+                conn.discard();
+                drop(conn);
+                state = self.lock();
+                if state.closed {
+                    return Err(DbError("pool closed".to_owned()));
+                }
             }
             if state.open < self.max || state.held.contains_key(&me) {
                 state.open += 1;
