@@ -1,1 +1,8 @@
-await page.getByRole('button',{name:/^Your AI None/}).click(); await page.waitForTimeout(3000); await t.snap('ai-empty-laptop'); return { url: page.url(), p: await kit.pressable(page), body: (await page.locator('body').innerText()).slice(0,2000) };
+const fs = await import('node:fs'), os = await import('node:os'), path = await import('node:path'), cp = await import('node:child_process');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByRole('button',{name:'Connect your assistant'}).click()]);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-')); const file = path.join(dir, dl.suggestedFilename()); await dl.saveAs(file);
+const run = cp.spawn(process.execPath, [file], { cwd: dir }); let err = ''; run.stderr.on('data', d => err += d);
+await page.waitForTimeout(8000);
+await t.snap('ai-six-words-laptop');
+globalThis.first = { run, dir };
+return { name: dl.suggestedFilename(), err, alive: run.exitCode === null, body: (await page.locator('.ai-connect').innerText()) };
