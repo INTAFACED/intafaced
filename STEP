@@ -1,7 +1,5 @@
 try{
-if(!t.approved)throw Error('not open');if(await t.find(page,/^Good$/).isVisible())await t.hit(page,/^Good$/);await t.go('/home');
-t.notice=target=>target.page.locator('.need:visible').filter({hasText:'Unpaid during the freeze'});
-t.check=async target=>{const n=t.notice(target);await n.first().waitFor({timeout:11000}).catch(()=>{});if(await n.count())await n.first().scrollIntoViewIfNeeded();await target.snap('notice',{scale:'css'});return [await n.allInnerTexts(),await t.cues(target.page)]};
-print('laptop',await t.check(t));
-t.mobile=await home('phone');print('phone',await t.check(t.mobile));
+t.goReview=async target=>{const n=t.notice(target);if(await n.count()!==1)throw Error('Check notice');await n.click({timeout:5500});const p=target.page;await t.find(p,/^Take it back$/).waitFor({timeout:8500});return [await t.cues(p),await t.find(p,/^Pay now$/).isEnabled(), await p.getByText('You decide this',{exact:true}).filter({visible:true}).count()]};
+print('laptop',await t.goReview(t));print('phone',await t.goReview(t.mobile));
+print('activity',await t.cash(t));await t.snap('before',{scale:'css'});await t.go('/home');await t.notice(t).first().waitFor({timeout:7000});print('back',await t.notice(t).allInnerTexts());
 }catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
