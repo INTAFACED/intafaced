@@ -7,7 +7,7 @@ import { preprocessCSS, resolveConfig } from 'vite';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account, Hold, Holding, Known, Live, Plug, Position, Who } from '../../plug.ts';
 import type { Line } from '../../plug/lines.ts';
-import type { Gap, Money, MoneyDraft } from '../../plug/money.ts';
+import type { Activity as ActivityData, Gap, Line as MoneyLine, Money, MoneyDraft } from '../../plug/money.ts';
 import type { Leaving } from '../../plug/waits.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Times } from '../columns/times.tsx';
@@ -323,7 +323,16 @@ test('the one sentence and its button have the same room in a card that asks for
 test('says why no open trade is there: not connected, or not read', () => {
   const { plug, times, open } = makePlug();
   const gaps = cell<readonly Gap[]>(known([]));
-  const none = { ...cell<never>({ is: 'loading' }), older: async () => false };
+  // What it traded from the wallet itself stands on Home, though nobody can say what the day came to.
+  const line = partial<MoneyLine>({
+    id: 'ordered:1',
+    at: Date.now() - 60_000,
+    what: 'trade',
+    state: 'done',
+    market: 'ETH-USDC',
+    words: 'ETH-USDC bought',
+  });
+  const told = { ...cell<ActivityData>(known(partial<ActivityData>({ lines: [line], gaps: [], more: false }))), older: async () => false };
   const now = {
     ...plug,
     positions: cell<readonly Position[]>({ is: 'unknown', why: '' }),
@@ -333,7 +342,7 @@ test('says why no open trade is there: not connected, or not read', () => {
       ways: cell<never>({ is: 'loading' }),
       mayLeave: cell<never>({ is: 'loading' }),
       places: cell<never>({ is: 'loading' }),
-      activity: () => none,
+      activity: () => told,
     }),
   };
   const draw = (): void =>
@@ -351,4 +360,5 @@ test('says why no open trade is there: not connected, or not read', () => {
   act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
   expect(box.textContent).toContain('This wallet isn’t connected for trading, so none can be seen here.');
   expect(box.textContent).not.toContain('They may still be open');
+  expect(box.querySelector('.while')?.textContent).toMatch(/ETH.* bought/);
 });

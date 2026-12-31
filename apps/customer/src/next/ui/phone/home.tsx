@@ -1626,6 +1626,18 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
     sum = (v: Dec): JSX.Element => (blank ? <span className="dim">–</span> : <span className={tone(v)}>{cash(v, true)}</span>),
     moved = (v: Dec): boolean => Number(v) !== 0;
   if (quiet && !did.length && !(is && moved(is.made))) return null;
+  // They stand there also when nobody can say what the day came to: that they happened is known.
+  const happened = did.map((e) => (
+    <Line
+      key={e.id}
+      className="thin"
+      to={{ k: 'line', id: e.id }}
+      face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
+      name={swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}
+      mid={<span className="lm" />}
+      b={<span className="dim">{when(e.at)}</span>}
+    />
+  ));
   return (
     <Pane className="while" label="Since you left">
       <Title
@@ -1642,7 +1654,10 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
         {away ? `Since you left, ${long(Date.now() - from)} ago` : 'In the last 24 hours'}
       </Title>
       {!is || !t ? (
-        <WhatChanged of={[plug.account, of]} />
+        <>
+          {happened}
+          <WhatChanged of={[plug.account, of]} />
+        </>
       ) : (
         <>
           {t.each.map((x) => (
@@ -1680,17 +1695,7 @@ export function While({ quiet }: { quiet: boolean }): JSX.Element | null {
           {trades ? (
             <Line className="thin" to={{ k: 'activity' }} face={<Sign of="chart" />} name="Your trades and other fees" b={sum(is.trades)} />
           ) : null}
-          {did.map((e) => (
-            <Line
-              key={e.id}
-              className="thin"
-              to={{ k: 'line', id: e.id }}
-              face={<Face of={baseOf(plug, e.market!)} share={isShare(plug, e.market!)} />}
-              name={swapped(plug, e) ?? byItsStop(e, ended, baseOf(plug, e.market!)) ?? plain(e.words)}
-              mid={<span className="lm" />}
-              b={<span className="dim">{when(e.at)}</span>}
-            />
-          ))}
+          {happened}
           {without ? (
             <p className="words">{without}</p>
           ) : !t.each.length && !moved(t.rest) && !trades && !did.length ? (
