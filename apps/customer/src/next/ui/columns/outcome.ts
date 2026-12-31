@@ -5,7 +5,7 @@ import { A_LINK, YOUR_LINK } from '../../base/pay-link-names.ts';
 import type { Dec } from '../../plug.ts';
 import type { End, Move, MoneyPreview, Way } from '../../plug/money.ts';
 import { costs, exact } from './cents.ts';
-import { day, hour, many, plain } from './kit.tsx';
+import { day, hour, many, plain, when } from './kit.tsx';
 
 export interface Outcome {
   /** What the figure is: "Mara received", "Should arrive in your wallet". */
@@ -148,6 +148,12 @@ export function outcomeOf(m: Move): Outcome {
     default:
       return { lead: 'Not credited', figure: left, under: 'Nothing arrived in trading', line: `Not credited: ${left}` };
   }
+}
+
+// A completed move stays off the open list even while its receipt has no time of credit.
+export function whenEnded(m: Move): string {
+  const at = m.state === 'arrived' && m.to.where === 'trading' ? m.steps.at(-1)?.at : m.endedAt;
+  return at === undefined || at === null ? '' : when(at);
 }
 
 /** The one time that counts for a move that is on its way: when it should be there, as a clock says it. */
