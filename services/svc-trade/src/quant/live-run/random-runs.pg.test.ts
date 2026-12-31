@@ -973,7 +973,11 @@ class Story {
   private nextScene(): (() => Promise<void>) | undefined {
     if (this.deck.length === 0) {
       this.deck.push(...this.scenes);
-      if (this.alone !== null) this.deck.push(() => this.withoutTrouble(() => this.standsAlone()));
+      if (this.alone !== null)
+        this.deck.push(
+          () => this.withoutTrouble(() => this.standsAlone()),
+          () => this.withoutTrouble(() => this.exchangeTakesOver()),
+        );
       // Each story begins with another one, so a few stories in a row hold them all.
       if (this.first !== null) {
         const [first] = this.deck.splice(this.first % this.deck.length, 1);
@@ -1516,13 +1520,7 @@ class Story {
     const run = await this.startWhole({ ...ROOMY, stopPercent: wide });
     if (run.key === null || run.over !== null) return;
     const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!.place;
-    if (alone === 'by hand') {
-      const leverageBps = r.one([40, 20, 10, 5])! * 10_000;
-      const intent = { kind: 'update_leverage' as const, symbol: 'BTC-PERP', leverageBps, marginMode: 'isolated' as const };
-      await this.asks(`by hand: ${leverageBps / 10_000}x alone on ${place.slice(0, 6)}`, () => this.w.press(intent, place, this.on));
-      this.judge.theirHand(place);
-      await this.pass(1);
-    }
+    if (alone === 'by hand') await this.standsAloneByHand(place, r.one([40, 20, 10, 5])!);
     const want = r.one(['long', 'short'] as const)!;
     await this.hears(run, want);
     await this.tick(2);
@@ -1539,6 +1537,50 @@ class Story {
       await this.judge.stands();
     }
     await this.tick();
+  }
+
+  private async standsAloneByHand(place: string, leverage: number) {
+    const intent = {
+      kind: 'update_leverage' as const,
+      symbol: 'BTC-PERP',
+      leverageBps: leverage * 10_000,
+      marginMode: 'isolated' as const,
+    };
+    await this.asks(`by hand: ${leverage}x alone on ${place.slice(0, 6)}`, () => this.w.press(intent, place, this.on));
+    this.judge.theirHand(place);
+    await this.pass(1);
+  }
+
+  /**
+   * The price jumps past the stop and past where the exchange closes by force. Where little is left of the money behind the trade the exchange keeps it,
+   * and what was lost beyond that money it covers. What the idea says it made is what its account lost, either way.
+   */
+  private async exchangeTakesOver() {
+    const { r, alone } = this;
+    const run = await this.startWhole(ROOMY);
+    if (run.key === null || run.over !== null) return;
+    const place = (await this.judge.stored()).find((one) => one.run_id === run.asked.runId)!.place;
+    if (alone === 'by hand') await this.standsAloneByHand(place, r.one([40, 20, 10])!);
+    await this.hears(run, r.one(['long', 'short'] as const)!);
+    await this.tick(2);
+    const [held] = await this.judge.open(place);
+    if (!held?.liquidationPrice.known) return this.count('taken over: opens nothing');
+    // What has to stand behind it at that price, as a part of what it is worth. Below two thirds of it the exchange takes all.
+    const least = 1 / (2 * (typeof alone === 'number' ? alone : 40));
+    const beyond = r.one([0.1, 0.5, 0.7, 0.9, 1.5, 3])! * least;
+    const forcedAt = Number(formatAmount(held.liquidationPrice.value));
+    await this.price((forcedAt * (1 + (held.side === 'long' ? -beyond : beyond))) / this.mark - 1);
+    await this.tick(2);
+    const [all, { value: fills }] = [await this.judge.made(place), await this.exchange.fills(this.judge.at(place), new Date(0))];
+    const byTrades = fills.reduce((sum, one) => {
+      const money = mul(one.price, one.amount);
+      return sub(one.side === 'buy' ? sub(sum, money) : add(sum, money), add(one.venueFee, one.builderFee));
+    }, ZERO);
+    if (!(await this.holds(run)))
+      this.count(
+        near(all, byTrades) ? 'taken over: nothing beside' : compare(all, byTrades) > 0 ? 'taken over: covered' : 'taken over: kept',
+      );
+    if (r.is(0.5)) await this.openPages([run]);
   }
 
   /** What an idea left open they close with their own wallet, and not always with the first order they are shown. */
