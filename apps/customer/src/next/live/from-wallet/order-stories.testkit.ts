@@ -62,7 +62,7 @@ type Address = `0x${string}`;
 type Result<T> = ApiResult<T>;
 const { desk, quote } = EXAMPLES;
 const { poller, vaultRelayer } = desk.contracts as { poller: Address; vaultRelayer: Address };
-const [USDC, WETH] = [desk.tokens[0]!.address as Address, desk.tokens[1]!.address as Address];
+const USDC = desk.tokens[0]!.address as Address;
 /** The same keys on every machine. They hold nothing. */
 const OWNER = privateKeyToAccount(viem.keccak256(viem.stringToHex('order stories: sam')));
 export const ME = OWNER.address.toLowerCase() as Address;
@@ -302,7 +302,6 @@ export const ASKS: readonly WalletAsk[] = [
   { do: 'repeat', side: 'buy', coin: 'ETH', give: '100', every: 'week', times: 4, opened: 1 },
   { do: 'stop', side: 'sell', coin: 'ETH', give: '1', price: '1800', days: 30, opened: 1 },
 ];
-const bySending = (ask: WalletAsk): boolean => ask.do === 'repeat' || ask.do === 'stop';
 
 interface Dice {
   readonly is: Wallet;
@@ -514,7 +513,7 @@ const takesAway = (data: string): boolean => /^0x095ea7b3[0-9a-f]{64}0{64}$/i.te
 /** It sends them to where the order stands, or to press the same once more. */
 const TO_LOOK = /look at it again in a moment|nothing was sent\. try again/i;
 const DENIES = /nothing (?:more )?(?:was (?:ordered|sent)|left|of this one left)|never took effect|it never got there/i;
-const ORDERS_ONLY = /nothing was ordered/i;
+const ORDERS_ONLY = /nothing was ordered|nothing of this one left/i;
 /** They may still know that something else went before. */
 const NO_MORE = /nothing more was sent/i;
 /** These send nobody to order again: they say where to look first. */
@@ -589,7 +588,13 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
       const run = page.run;
       const press = owns.get(id);
       if (!run || !press) return;
-      const other = sent.find((one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press);
+      // One that comes after a number which nobody has any more waits for good, and no network counts it.
+      const numbers = new Set([...chain.waiting.values()].map(nonceOf));
+      const isCounted = (n: number): boolean =>
+        n < chain.usedBelow(0) || (numbers.has(n) && (n === chain.usedBelow(0) || isCounted(n - 1)));
+      const other = sent.find(
+        (one) => run.beside.has(one.hash) && chain.waiting.has(one.hash) && one.press !== press && isCounted(one.nonce),
+      );
       if (other) wrong('beside', `the order of ${short(press)} leaves while that of ${short(other.press)} still waits in the network`);
     },
     /** `data`: what the transaction does. */
@@ -690,6 +695,11 @@ export function judgeOf(chain: Network, clock: Clock, log: (words: string) => vo
             `${short(press)} stands there as “${words}. ${now.words}”, and the payment of ${short(other.press)} went out with its number`,
           );
       }
+    },
+    /** Everything that stands on this page now. */
+    sees(page: Page): void {
+      this.cards(page);
+      this.rows(page);
     },
     /** The card of an order that this page has kept itself says that nothing was ordered. */
     cards(page: Page): void {
@@ -850,7 +860,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   };
   const nodeOf =
     (page: () => Page): NodeRead =>
-    (method, params, chainId) =>
+    async (method, params, chainId) => { const t0=clock.now(); const got = await
       gets(page(), async () => {
         if (how.isSilent) return undefined;
         if ((method as string) === 'eth_call') return calls(params[0] as { to: string; data: string });
@@ -860,6 +870,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         if (method !== 'eth_getTransactionReceipt' || !said) return said;
         return { ...(said as object), status: judge.bad.has(String(params[0])) ? '0x0' : '0x1', logs: [] };
       });
+      if (process.env['TRACE']) log(`   ~ ${page().name} ${method} ${JSON.stringify(params).slice(0,90)} (asked ${((t0)/1000).toFixed(1)}) = ${JSON.stringify(got)?.slice(0,200)}`); return got; };
 
   // ---- our service for orders
   let drafted = 0;
@@ -1076,6 +1087,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     return { ok: true, data: is };
   };
   const serves = async (page: Page, method: string, path: string, body: Record<string, unknown>): Promise<Result<unknown>> => {
+    if (process.env['TRACE'] && !(method==='GET')) log(`   ~ ${page.name} SERVICE ${method} ${path} ${JSON.stringify(body).slice(0,200)}`);
     if (path === '/v1/desk') return { ok: true, data: desk };
     if (path === '/v1/wallets') return { ok: true, data: { wallets: [{ wallet: ME, provenAt: '2026-12-01T00:00:00.000Z' }] } };
     if (path === '/v1/quotes') return { ok: true, data: { ...quote, sellAmount: body['sellAmount'] } };
@@ -1096,6 +1108,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         if (!begun.delete(old)) return says('onchain_desk.put_away');
         away.add(old);
       }
+      // oxlint-disable-next-line garden/no-double-cast -- the stand-in keeps what the page sent, as it is
       if (!begun.has(id)) begun.set(id, { ...(body as unknown as BegunView), id, beganAt: seconds(), placed: false });
       return { ok: true, data: { kept: true } };
     }
@@ -1129,7 +1142,6 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const apiOf = (page: Page) => ({
     scopedRest: (_module: string, path: string, _schema: unknown, opts: { method?: string; body?: unknown } = {}) =>
       gets(page, async (): Promise<Result<unknown>> => {
-        if (/begun/.test(path)) log(`?? ${page.name} ${path.slice(-30)} ${JSON.stringify(opts.body ?? {}).replace(/0x([0-9a-f]{6})[0-9a-f]+/g, '$1').slice(0, 200)} ${JSON.stringify([...begun.keys()].map((x) => x.slice(2, 8)))} away ${JSON.stringify([...away].map((x) => x.slice(2, 8)))}`);
         if (how.service === 'down') return { ok: false, reason: 'error', status: 503, message: '' };
         if (how.service === 'before') return LOST;
         const answer = await serves(
@@ -1178,6 +1190,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       fee: chain.at.price * 3n,
     });
     const no = chain.take(raw);
+    // oxlint-disable-next-line garden/no-double-cast -- a word that a wallet uses and the type doesn’t name
     if (no) return { status: 'failed', reason: 'refused', message: 'Your wallet didn’t send it. Nothing left.' } as unknown as SignResult;
     highest = Math.max(highest, nonce);
     const hash = viem.keccak256(raw);
@@ -1233,6 +1246,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         { coin: 'USDC', token: USDC, decimals: 6, has: 5_000n * 10n ** 18n },
         { coin: 'ETH', token: null, decimals: 18, has: 10n ** 18n },
       ].map((one) => ({ ...one, chainId: CHAIN, network: 'Test' }));
+    // oxlint-disable-next-line garden/no-double-cast -- only what a payment to somebody asks for
     return {
       ...hookup.pays(load.pay),
       api: () => ({ call: async () => ({ ok: true, data: gate }) }),
@@ -1275,6 +1289,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       const at = queue.findIndex((one) => one.name === lock);
       if (at >= 0) queue.splice(at, 1)[0]!.go();
     };
+    // oxlint-disable-next-line garden/no-double-cast -- the one way in which the app asks for a lock
     const request = (async (lock: string, opts: LockOptions, work: (lock: object | null) => Promise<unknown>) => {
       const page = pageNow();
       if (page.isOver) return never();
@@ -1366,6 +1381,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
     const user = store<string | null>('sam');
     const sender = await load.sender();
     const made = store<ReturnType<Page['made']['read']>>(null);
+    // oxlint-disable-next-line garden/no-double-cast -- the page is filled in below, before anybody sees it
     const self = {
       name,
       device,
@@ -1414,19 +1430,10 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
         api: () => apiOf(page) as never,
         userId: user,
         address: derive((get) => get(page.walletNow).address),
+        // oxlint-disable-next-line garden/no-double-cast -- every wallet here is asked in the same way, whatever it signs
         sign: ((request: never) => page.sign(request)) as unknown as FromWalletDeps['sign'],
         sends: store(true),
         ...hookup.deps(load.pay),
-        waits: async (...x: [string, number, number | null]) => {
-          const said = await (load.pay.waits as (...y: unknown[]) => Promise<boolean | null>)(...x);
-          log(`?? ${name} waits(${String(x[2])}) = ${String(said)}`);
-          return said;
-        },
-        became: async (...x: unknown[]) => {
-          const said = await (load.pay.became as unknown as (...y: unknown[]) => Promise<unknown>)(...x);
-          log(`?? ${name} became ${JSON.stringify(x[2])} = ${JSON.stringify(said).slice(0, 120)}`);
-          return said as never;
-        },
         read: read as FromWalletDeps['read'],
         again,
         goings: page.goings,
@@ -1466,7 +1473,8 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
   const closes = (page: Page): void => {
     page.isOver = true;
     page.device.pages.delete(page);
-    for (const one of [...page.device.held.values()]) if (one.page === page) one.free();
+    const held = Array.from(page.device.held.values(), (one) => one).filter((one) => one.page === page);
+    for (const one of held) one.free();
   };
   const tabs: Page[] = [];
 
@@ -1589,7 +1597,7 @@ export function worldOf(story: Story, clock: Clock, load: Load, log: (words: str
       if (move.does === 'sign out') {
         const all = [...page.device.pages];
         log(`they sign out on the ${page.device.name}`);
-        for (const key of [...page.device.kept.keys()]) if (key.startsWith('intafaced.next.sam.')) page.device.kept.delete(key);
+        for (const key of page.device.kept.keys()) if (key.startsWith('intafaced.next.sam.')) page.device.kept.delete(key);
         const [here, ...others] = [page, ...all.filter((one) => one !== page)];
         const leaves = (one: Page) =>
           turn.run(one, () => (one.sender.walletOf(null), one.user.set(null), one.made.set(null), one.walletNow.set(NOT_OPEN)));
