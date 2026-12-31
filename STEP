@@ -4,14 +4,7 @@ const { privateKeyToAccount } = await import(process.cwd() + '/apps/customer/nod
 const inp = () => q.locator('.k-in input:not([type=checkbox])').first();
 const row = (name) => h.k(q).locator('button.y-row',{hasText:name}).first();
 const box = () => q.locator('.k-in').last();
-await inp().fill('2000'); await q.getByRole('button',{name:'Look at it once more'}).last().click(); await q.waitForTimeout(9000);
-for (const c of await box().locator('label.k-check').all()) await c.click();
-await h.hold(q, box(), /Hold/); await q.waitForTimeout(18000);
-print('IN', await h.say(q, 160));
-globalThis.keeper = null; globalThis.safe = null;
-q.on('response', async (r) => { if (/protectedAccount\.(where|followed)/.test(r.url())) { const x = await r.text().catch(()=> ''); keeper = /"keeper":"(0x[0-9a-fA-F]{40})"/.exec(x)?.[1] ?? keeper; safe = /"account":"(0x[0-9a-fA-F]{40})"/.exec(x)?.[1] ?? safe; } });
-await h.open(q,'kept money');
-print('found', !!keeper, !!safe);
+await h.open(q);
 await row('Send back').click(); await q.waitForTimeout(1500);
 await inp().fill('100'); await box().getByRole('button',{name:/Look at it/}).click(); await q.waitForTimeout(7000); await h.hold(q, box(), /Hold/); await q.waitForTimeout(15000);
 print('BACK 100', await h.say(q, 200));
