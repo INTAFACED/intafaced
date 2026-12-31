@@ -1,8 +1,5 @@
 const s = globalThis.__third, p = s.page;
-await p.getByRole('button',{name:'Go on'}).click(); await p.waitForTimeout(4000);
-await s.snap('home-frozen');
-await p.getByRole('button',{name:/Frozen/}).first().click(); await p.waitForTimeout(3500);
-await p.getByRole('button',{name:'Open it again',exact:true}).first().click(); await p.waitForTimeout(3000);
-await p.getByRole('button',{name:'Open it again',exact:true}).first().click().catch(()=>{}); 
-const list = await kit.pressable(p); print(list.match(/button "[^"]*(Open|Hold|passkey)[^"]*"/gi));
-await s.snap('open-it');
+await p.getByRole('button',{name:'Open it',exact:true}).click(); await p.waitForTimeout(8000);
+await s.snap('opened');
+print((await p.locator('body').innerText()).match(/[^\n]*(frozen|Frozen|Pay now|wasn|Not paid|passkey)[^\n]*/g));
+print(await kit.pressable(p).then(x=>x.match(/button "[^"]*(Pay|Not paid|trader|\$5)[^"]*"/g)));
