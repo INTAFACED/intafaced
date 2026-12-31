@@ -7,7 +7,7 @@ import { useCovered } from '../../../base/veil.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, payable } from '../../../base/payday-bills.ts';
-import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
+import type { BillEstimate, DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
 import { BankLine, BillAccount, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
@@ -65,6 +65,8 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const [amount, setAmount] = useState('');
   const [day, date] = useState('');
   const [ask, review] = useState<Exclude<PaydayEdit, { kind: 'skip' }> | null>(null);
+  const [estimate, setEstimate] = useState<BillEstimate | null | undefined>();
+  const estimating = useRef('');
   const [busy, wait] = useState(false);
   const [status, tell] = useState('');
   const [stopping, stop] = useState<string | null>(null);
@@ -129,7 +131,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     review(null);
     if (change.kind === 'bill' && change.action === 'cancel') stop(change.id);
     if (typeof saved === 'object' && 'paid' in saved) {
-      tell('Already paid to the simulated biller. The payment can’t be cancelled. Receipt · ' + saved.paid);
+      tell('Already paid to a made-up company. It can’t be cancelled any more. Receipt · ' + saved.paid);
       return;
     }
     if (saved === 'frozen') {
@@ -149,7 +151,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
       return;
     }
     if (saved === 'controls') {
-      tell('This bill is above your extra-checks allowance. Review your limits before trying again.');
+      tell(REFUSED.controls);
       return;
     }
     if (saved === 'releasing') {
@@ -172,8 +174,22 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     tell('');
     stand(change.kind === 'wallet' ? 'wallet' : change.kind === 'rule' ? 'friday' : change.action === 'cancel' ? change.id : 'bill');
     review(change);
+    if (change.kind === 'bill' && change.action === 'reserve' && plug.previewBill) {
+      setEstimate(undefined);
+      estimating.current = change.id;
+      void plug
+        .previewBill(change)
+        .catch(() => null)
+        .then((result) => {
+          if (estimating.current === change.id) setEstimate(result);
+        });
+    }
   };
-  const open = plan.bills ?? [];
+  const checkingDay = ask?.kind === 'bill' && ask.action === 'reserve' && !!plug.previewBill;
+  const awaitingDay = checkingDay && (estimate?.id !== ask.id || !!estimate.refused);
+  const open = plan.bills ?? [],
+    // What they called off is out of the way. The one they call off now keeps its place, with its answer.
+    off = open.filter((b) => b.stage === 'cancelled' && b.id !== stopping && b.id !== spot);
   const said = updated ? '' : status;
   /** The question and its answer, beside what was pressed. */
   const asked = (here: string): JSX.Element | null => {
@@ -183,15 +199,28 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     const mine = spot === here || (here === 'end' && gone);
     if (!mine || (!ask && !said)) return null;
     return (
-      <div className="pd-check">
+      <div className="pd-check" ref={checkingDay ? showBillReview : undefined}>
         {ask ? (
           <>
             <p>{question(ask)}</p>
+            {checkingDay ? (
+              awaitingDay ? (
+                <p role="status">
+                  {estimate?.refused
+                    ? REFUSED[estimate.refused]
+                    : estimate === null
+                      ? 'The bank couldn’t check this date. Go back and review the bill again.'
+                      : 'Checking when the bill can leave…'}
+                </p>
+              ) : estimate?.wait ? (
+                <p role="status">{billSays({ ...estimate, stage: 'draft' })}</p>
+              ) : null
+            ) : null}
             <div className="pd-do">
               <button type="button" className="press quiet" disabled={busy} onClick={() => review(null)}>
                 Back
               </button>
-              <button type="button" className="press" disabled={busy || asking} onClick={() => void save(ask)}>
+              <button type="button" className="press" disabled={busy || asking || awaitingDay} onClick={() => void save(ask)}>
                 {busy || asking ? 'Checking…' : 'Confirm'}
               </button>
             </div>
@@ -199,6 +228,88 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
         ) : null}
         {said ? <p role="status">{said}</p> : null}
       </div>
+    );
+  };
+  const line = (b: DueBill): JSX.Element => {
+    const order = desk.is?.home.orders.find((o) => o.id === b.id);
+    const to = desk.is?.home.payees.find((p) => p.id === order?.payee);
+    const goes = billGoes(b, Date.now(), halted);
+    if (goes.is === 'asks')
+      return (
+        <MissedPayment
+          key={b.id + goes.freeze}
+          bill={b}
+          account={b.bankRouted ? order?.payee : undefined}
+          recipient={
+            b.bankRouted
+              ? to && order && sameMiss(b, order)
+                ? to.name + ' · •••• ' + to.tail + (order.reference ? ' · ' + order.reference : '')
+                : null
+              : 'A made-up company'
+          }
+          refresh={desk.again}
+        />
+      );
+    if (b.bankRouted)
+      return (
+        <Row key={b.id} at={b.dueAt} name={b.name} amount={b.amount}>
+          {order?.leftMs && Math.abs(Number(order.leftMs) - Date.parse(b.dueAt)) < 120_000 ? null : <p>Due {clockTime(b.dueAt)}</p>}
+          {order && desk.is ? (
+            <BankLine
+              desk={desk.is}
+              order={order}
+              refresh={desk.again}
+              frozen={halted}
+              again={
+                halted || open.some((x) => x.stage !== 'cancelled' && sameName(x, b) && Date.parse(x.dueAt) > Date.parse(b.dueAt))
+                  ? undefined
+                  : {
+                      label: b.name,
+                      fill(next) {
+                        form.current?.fill(next);
+                        if (!bill.current) return;
+                        bill.current.open = true;
+                        bill.current.scrollIntoView?.({ block: 'start' });
+                      },
+                    }
+              }
+            />
+          ) : (
+            <p>Waiting for the bank receipt. Don’t pay again.</p>
+          )}
+        </Row>
+      );
+    return (
+      <Fragment key={b.id}>
+        <Row
+          at={b.dueAt}
+          name={b.name}
+          amount={b.amount}
+          act={
+            ['waiting', 'reserved', 'checking'].includes(b.stage) ? (
+              <button
+                type="button"
+                className="press quiet"
+                disabled={!!ask}
+                onClick={() => start({ kind: 'bill', action: 'cancel', id: b.id, name: b.name, amount: b.amount, dueAt: b.dueAt })}
+              >
+                Cancel bill
+              </button>
+            ) : null
+          }
+        >
+          <p>
+            {b.stage === 'paid' && b.receipt ? (
+              <>
+                Paid to a made-up company · <ReceiptNo of={b.receipt} name="receipt" />
+              </>
+            ) : (
+              billWords(b, Date.now(), halted)
+            )}
+          </p>
+        </Row>
+        {asked(b.id)}
+      </Fragment>
     );
   };
   const others = pending || !rule || rule.earnings === 'paused' ? [] : (plan.paydayWallets ?? []).filter((w) => w !== source);
@@ -328,88 +439,13 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           </Opens>
         ) : null}
         {plan.bills ? null : <p>Your bills can’t be read right now. What is set aside stays set aside.</p>}
-        {open.map((b) => {
-          const order = desk.is?.home.orders.find((o) => o.id === b.id);
-          const to = desk.is?.home.payees.find((p) => p.id === order?.payee);
-          const goes = billGoes(b, Date.now(), halted);
-          if (goes.is === 'asks')
-            return (
-              <MissedPayment
-                key={b.id + goes.freeze}
-                bill={b}
-                account={b.bankRouted ? order?.payee : undefined}
-                recipient={
-                  b.bankRouted
-                    ? to && order && sameMiss(b, order)
-                      ? to.name + ' · •••• ' + to.tail + (order.reference ? ' · ' + order.reference : '')
-                      : null
-                    : 'Simulated biller'
-                }
-                refresh={desk.again}
-              />
-            );
-          if (b.bankRouted)
-            return (
-              <Row key={b.id} at={b.dueAt} name={b.name} amount={b.amount}>
-                {order?.leftMs && Math.abs(Number(order.leftMs) - Date.parse(b.dueAt)) < 120_000 ? null : <p>Due {clockTime(b.dueAt)}</p>}
-                {order && desk.is ? (
-                  <BankLine
-                    desk={desk.is}
-                    order={order}
-                    refresh={desk.again}
-                    frozen={halted}
-                    again={
-                      halted || open.some((x) => x.stage !== 'cancelled' && sameName(x, b) && Date.parse(x.dueAt) > Date.parse(b.dueAt))
-                        ? undefined
-                        : {
-                            label: b.name,
-                            fill(next) {
-                              form.current?.fill(next);
-                              if (!bill.current) return;
-                              bill.current.open = true;
-                              bill.current.scrollIntoView?.({ block: 'start' });
-                            },
-                          }
-                    }
-                  />
-                ) : (
-                  <p>Waiting for the bank receipt. Don’t pay again.</p>
-                )}
-              </Row>
-            );
-          return (
-            <Fragment key={b.id}>
-              <Row
-                at={b.dueAt}
-                name={b.name}
-                amount={b.amount}
-                act={
-                  ['waiting', 'reserved', 'checking'].includes(b.stage) ? (
-                    <button
-                      type="button"
-                      className="press quiet"
-                      disabled={!!ask}
-                      onClick={() => start({ kind: 'bill', action: 'cancel', id: b.id, name: b.name, amount: b.amount, dueAt: b.dueAt })}
-                    >
-                      Cancel bill
-                    </button>
-                  ) : null
-                }
-              >
-                <p>
-                  {b.stage === 'paid' && b.receipt ? (
-                    <>
-                      Paid to simulated biller · <ReceiptNo of={b.receipt} name="receipt" />
-                    </>
-                  ) : (
-                    billWords(b, Date.now(), halted)
-                  )}
-                </p>
-              </Row>
-              {asked(b.id)}
-            </Fragment>
-          );
-        })}
+        {open.filter((b) => !off.includes(b)).map(line)}
+        {off.length ? (
+          <details className="pd-off">
+            <summary>{off.length} cancelled</summary>
+            {off.map(line)}
+          </details>
+        ) : null}
         {reminders?.map((r) => (
           <Row
             key={'reminder:' + r.id}
@@ -441,7 +477,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
             Asking the bank again. Nothing can be changed until it answers.
           </p>
         ) : null}
-        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="It leaves Spending on its day. You can cancel until then.">
+        <Opens box={bill} mark={<Plus />} name="Set aside a bill" under="Check when it can leave. You can cancel before it goes.">
           {desk.is?.open ? (
             <BillAccount
               key={generation}
@@ -487,8 +523,12 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
                   Review bill
                 </button>
               </div>
-              <Delay amount={amount} date={day} />
-              <p>It goes to the simulated biller.</p>
+              {!checkingDay ? (
+                <>
+                  <Delay amount={amount} date={day} />
+                  <p>No bank is connected here, so it goes to a made-up company. Nobody real is paid.</p>
+                </>
+              ) : null}
             </>
           )}
           {asked('bill')}
@@ -520,6 +560,17 @@ function Friday({ rule }: { rule: NonNullable<PaydayPlan['rule']> }): JSX.Elemen
     </>
   );
 }
+const REFUSED = {
+  controls: 'This bill is above your extra-checks allowance. Review your limits before trying again.',
+  day: 'That’s more than can be set aside for bills in one day. Choose a smaller amount.',
+  locked: 'The bank’s security lock is on. Try again when it lifts.',
+  frozen: 'Your account is frozen. Try again after you unfreeze it.',
+  date: 'Check the bill name and amount. Choose a future date within the next 366 days.',
+};
+// Keep the question and both buttons above the phone’s bottom bar.
+function showBillReview(el: HTMLDivElement | null) {
+  el?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
+}
 function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
   if (ask.kind === 'wallet')
     return (
@@ -543,10 +594,15 @@ function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
         every Friday for review?
       </>
     );
+  if (ask.action === 'reserve')
+    return (
+      <>
+        Set aside <Money n={ask.amount} /> for {ask.name} and pay it to a made-up company by itself? Due {billTime(Date.parse(ask.dueAt))}.
+      </>
+    );
   return (
     <>
-      {ask.action === 'cancel' ? 'Cancel' : 'Set aside and pay'} {ask.name}, <Money n={ask.amount} />, on {billTime(Date.parse(ask.dueAt))}
-      {ask.action === 'reserve' ? ' to the simulated biller' : ''}?
+      Cancel {ask.name}, <Money n={ask.amount} />, due {billTime(Date.parse(ask.dueAt))}?
     </>
   );
 }

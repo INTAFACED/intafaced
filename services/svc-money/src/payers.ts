@@ -283,7 +283,10 @@ const isTimeout = (err: unknown): boolean => err instanceof Error && 'code' in e
  * Something leaves their Spending, and counts from now on. Whoever asks stands at a till: it is answered at once, or said that it couldn't be, and then
  * nothing was counted.
  */
-export async function takeDay(app: App, asked: Left & { counts: Elsewhere['counts']; happened: boolean }): Promise<DayAnswer> {
+export async function takeDay(
+  app: App,
+  asked: Left & { counts: Elsewhere['counts']; happened: boolean; lookup?: true | undefined },
+): Promise<DayAnswer> {
   const { userId, key, amount, counts, happened } = asked;
   const units = toUnits(amount);
   try {
@@ -291,6 +294,7 @@ export async function takeDay(app: App, asked: Left & { counts: Elsewhere['count
       await tx`SELECT set_config('lock_timeout', '250ms', true), set_config('statement_timeout', '400ms', true)`;
       await onePerson(tx, userId);
       const [before] = await tx<ElsewhereRow[]>`SELECT * FROM elsewhere WHERE key = ${key}`;
+      if (asked.lookup && before === undefined) throw new Refusal('money.not_found', 'No amount was counted under this name.');
       if (before !== undefined && (before.user_id !== userId || BigInt(before.units) !== units)) throw otherMove();
       if (before !== undefined && before.back === before.units)
         throw new Refusal('money.over', 'All of this came back. Another try takes another key.');
