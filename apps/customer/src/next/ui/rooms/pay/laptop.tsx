@@ -19,6 +19,7 @@ import { DUE, GoesOut, useDue } from './next.tsx';
 import { Lately, OpenOnes, useOpenOnes } from './open.tsx';
 import { AtShop, Bill, CanSend, Examples, Line, People, Ways, type Begins } from './parts.tsx';
 import '../../glass/money.css';
+import { Invoice } from './invoice.tsx';
 import './pay.css';
 
 export function Pay(props: ScreenProps<PayPart>): JSX.Element {
@@ -51,7 +52,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     }, []),
     begins: Begins = {
       people: (asked) => {
-        if (bill) to('');
+        if (bill || kind === 'invoice') to('');
         set((was) => ({ n: (was?.n ?? 0) + 1, asked, over: null }));
       },
       address: (address) => open('pay', { k: 'send', to: address, name: null }),
@@ -61,7 +62,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       },
       bring(page) {
         if (page.k !== 'suremoney' && page.k !== 'move') return;
-        if (bill) to('');
+        if (bill || kind === 'invoice') to('');
         set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: page }));
       },
     };
@@ -75,7 +76,9 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
     <div className={`py${fresh ? ' fresh' : ''}`}>
       <div className="py-left">
         <Pane className="py-main" label="Pay">
-          {bill ? (
+          {kind === 'invoice' && id ? (
+            <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+          ) : bill ? (
             <Bill
               engine={engine}
               id={bill}
@@ -104,7 +107,7 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
           <OpenOnes
             of={between.open}
             answer={(item) => {
-              if (bill) to('');
+              if (bill || kind === 'invoice') to('');
               set((was) => ({ n: (was?.n ?? 0) + 1, asked: {}, bare: true, over: { k: 'surepay', draft: { do: 'answer', item } } }));
             }}
           />
@@ -118,7 +121,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         {fresh ? (
           <Pane label="Also between people">
             <Title>Also between people</Title>
-            <Ways begins={begins} />
+            <Ways
+              begins={begins}
+              bank={engine.bank}
+              invoice={() => {
+                end();
+                to('invoice/new');
+              }}
+            />
           </Pane>
         ) : null}
       </div>
@@ -142,12 +152,19 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
         {pay && !fresh ? (
           <Pane label="Also between people">
             <Title>Also between people</Title>
-            <Ways begins={begins} />
+            <Ways
+              begins={begins}
+              bank={engine.bank}
+              invoice={() => {
+                end();
+                to('invoice/new');
+              }}
+            />
             <Title>Type it as you’d say it</Title>
             <Examples
               press={(text) => {
                 end();
-                if (bill) to('');
+                if (bill || kind === 'invoice') to('');
                 say(({ n }) => ({ n: n + 1, text }));
               }}
             />
