@@ -178,7 +178,7 @@ export function caseOf({ member, offer, group, payments, backs }: Whole, now: bi
 export const isUnsigned = ({ payments }: Pick<Whole, 'payments'>): boolean =>
   payments.every((p) => p.signature === null && p.seen === null && p.outcome !== 'paid');
 /** Nothing has become of it yet, and nobody has stopped it. */
-const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
+export const isIdle = (p: PaymentRow): boolean => p.stop_asked_at === null && p.dead_at === null && p.outcome === null && p.seen === null;
 /**
  * What they read isn't there to be signed any more. Nobody signed anything of it, and its first payment can't be made now: whoever signs the later ones
  * would begin with one that is weeks away. Or it ran out before they signed the next months, and those would never let them in again. Either way they open

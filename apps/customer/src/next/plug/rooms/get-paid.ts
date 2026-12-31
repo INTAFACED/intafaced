@@ -21,7 +21,7 @@ import type {
 } from '@intafaced/get-paid-contract';
 import type { Dec, Live, Refused } from '../../plug';
 
-export type { Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Sale, Seat };
+export type { Ahead, Back, Came, Chat, Every, Group, Member, Morning, Needs, Offer, Page, Payment, PracticeChat, Purchase, Sale, Seat };
 
 export type Done<T> = { readonly done: T } | Refused;
 /** `opened`: when the form was opened. The same form sent again, whatever happened to the answer, is the same link. */
