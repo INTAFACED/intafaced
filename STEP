@@ -1,1 +1,0 @@
-await pays(70, print); await t.snap('money-70'); print('=== then 60'); await pays(60, print);
