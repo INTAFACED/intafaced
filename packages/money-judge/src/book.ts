@@ -91,6 +91,8 @@ export class Book {
    * and what left it on the other, so what is free says nothing until then.
    */
   replaced = 0;
+  /** So far everything was final when every service had looked last. After a jump of a month none of them knows the new time at once. */
+  seen = 0;
   readonly complaints: Complaint[] = [];
   readonly log: string[] = [];
   readonly deals: Deal[] = [];

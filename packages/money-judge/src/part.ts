@@ -31,6 +31,8 @@ export interface Act {
 export interface Part {
   readonly front: Pick<Front<never>, 'faults' | 'late' | 'calls' | 'arrive'>;
   readonly acts: readonly Act[];
+  /** People pay nothing by it themselves on this day: the other parts do. */
+  readonly isQuiet?: boolean;
   /** Once, as soon as it runs. */
   begins(): Promise<void>;
   /** After each step: some of what it says is read, and held against the book. */

@@ -872,10 +872,14 @@ export class GetPaid implements Part {
     for (const o of this.offers) {
       const isDear = (b: Buy): boolean =>
         [...b.parts.values()].some(({ deal, agreed }) => mayGo(deal) && (agreed ?? deal.units) > least(o.prices));
-      const all = this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
-      if (o.isEnded || o.code === null || all.length === 0) continue;
+      const all = (): Buy[] => this.buys.filter((b) => b.offer === o && !b.isStopped && isDear(b));
+      if (o.isEnded || o.code === null || all().length === 0) continue;
       await this.price(o, least(o.prices));
-      for (const b of all) await this.goesOn(b, { all: true });
+      // Right after a start it hasn't seen the network yet and says so, and then they press again.
+      for (let i = 0; i < 6 && all().length > 0; i++) {
+        await this.town.rounds();
+        for (const b of all()) await this.goesOn(b, { all: true });
+      }
     }
   }
   /** By what people did and what the network has, and never by what the service says. */

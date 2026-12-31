@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
+import { CALM, Dice, ORDINARY, Provider, RARE, RpcError, secondOf, Usdc, World, type ProviderOptions } from '@intafaced/pretend-chain';
 import { messageOf } from '@intafaced/feature-kit';
 import { Book, usd, type Complaint } from './book.js';
 import { LinkVault } from './link-vault.js';
@@ -86,6 +86,8 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const stations: Station[] = [];
   const heads: number[] = [];
   const parts: Part[] = [];
+  /** Parts by which people pay nothing themselves today. */
+  const quiet = new Set<string>();
   const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
   // Each knows from the beginning which of the others are there.
   for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
@@ -124,15 +126,21 @@ export async function playDay(options: DayOptions): Promise<Day> {
       stations.push(station);
       own.push(station);
     }
-    parts.push(part.open(town, own));
+    const opened = part.open(town, own);
+    parts.push(opened);
+    if (opened.isQuiet === true) quiet.add(part.name);
   }
   const everyPart = (does: (part: Part) => Promise<unknown>) => Promise.all(parts.map(does));
 
   /** Every service that runs has looked at the network from beginning to end since now. */
   const rounds = async (most = 5_000): Promise<boolean> => {
     const from = [...heads];
+    const final = secondOf(world.final);
     for (const end = Date.now() + most; Date.now() < end; await sleep(4))
-      if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) return true;
+      if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) {
+        book.seen = final;
+        return true;
+      }
     return false;
   };
   const power = (service: string): { on: boolean; starts: number } => {
@@ -285,12 +293,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
     deals: book.deals.length,
     moved: usdc.movements().length,
     went: Object.fromEntries(
-      options.parts.flatMap(({ kind: { name, givesBack } }) =>
-        [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
-          const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
-          return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
-        }),
-      ),
+      options.parts
+        .filter(({ kind }) => !quiet.has(kind.name))
+        .flatMap(({ kind: { name, givesBack } }) =>
+          [false, ...(givesBack === true ? [true] : [])].map((isBack) => {
+            const own = book.deals.filter((d) => d.part === name && d.isBack === isBack);
+            return [isBack ? `${name}, what goes back` : name, [own.length, own.filter(book.everPaid).length]];
+          }),
+        ),
     ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
