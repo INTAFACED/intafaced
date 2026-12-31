@@ -10,7 +10,7 @@ import { derive, has, type Answer, type Get, type Store } from '../store';
 import type { Coin } from './have';
 import type { Way } from './once';
 import { isDollar } from './past';
-import { createPlaceMemory } from './place-memory';
+import { createPlaceMemory, HAD_NONE, isPast } from './place-memory';
 import { wallet } from './reads';
 
 /** Something this browser sends out of a protected account to the person's own wallet. */
@@ -64,13 +64,14 @@ const accounts = derive((get): Answer<readonly Account[] | null> => {
   if (!joined || user === null) return NOTHING;
   if (joined.again) movedOut(user, inWallet(get));
   const now = get(joined.accounts);
-  if (!has(now)) return memory.last(user)?.length === 0 ? NOTHING : now;
+  if (!has(now)) return now.missing === 'unread' && memory.last(user)?.length === 0 ? { ...now, why: HAD_NONE } : now;
   const all = now.value ?? [];
   memory.keep(
     user,
     all.map((one) => low(one.address)),
   );
-  return all.length > 0 ? now : NOTHING;
+  if (all.length > 0) return now;
+  return isPast(now) ? { missing: 'unread', why: HAD_NONE } : NOTHING;
 });
 /** A key of theirs opens it, or it names their everyday wallet. That they only said so is no proof, and what lies there is then in no sum. */
 const isProven = ({ key, everyday }: Account, wallet: string | null): boolean =>
@@ -150,10 +151,10 @@ export const protectedMoves: Store<ProtectedMoves> = derive((get) => {
     ),
   };
 });
-/** Whether it is still read where their protected money lies, and nobody knows it from before. */
+/** Whether it is still read where their protected money lies, and this browser knows no place from before. */
 export const asksWhere = (get: Get): boolean => {
   const [user, now] = [get(userId), get(accounts)];
-  return !has(now) && now.missing === 'loading' && (user === null || memory.last(user) === null);
+  return !has(now) && now.missing === 'loading' && (user === null || !memory.last(user)?.length);
 };
 
 /** So long after it left, the wallet it went to can still be read as it was before. */

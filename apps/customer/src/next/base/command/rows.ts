@@ -49,10 +49,11 @@ import { addsTo, changesOrder } from './what-is-there.ts';
 import { ordinary } from './ordinary.ts';
 import { morningRow } from './morning-said.ts';
 import { lacking, overTime, readOverTime, spreads } from './over-time.ts';
+import { ownSale, ownThing, plainSale } from './own-sale.ts';
 import { ADDRESS, fill, plainly, soundsLikeATrade, usedIn, USING, wordProblem, blanksOf } from './lines.ts';
 import { type Shelf, callsOf, label, shelf } from './markets.ts';
 import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits, namedOnce, plain, speaksOf, typedOf } from './match.ts';
-import { isPersonalWord, type Mine, type Word } from './mine.ts';
+import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
 import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
@@ -630,7 +631,8 @@ export function askWord(s: Wording, word: string, line0: string): Ask {
       const wrong = wordProblem(w, isMarket);
       if (wrong) return { field: 'word', words: wrong };
       // An own line may be edited with its blanks in it.
-      const { line: shape, first } = blanksOf(l, isMarket);
+      const { line: shape, first: said } = blanksOf(l, isMarket),
+        first = examplesOf(shape, said);
       if (!l || (!/\{\w+\}/.test(shape) && !soundsLikeATrade(shape) && !s.isRow(l, names)))
         return { field: 'line', words: 'Write it as you would type it.' };
       if (word && (!editing || !('line' in editing) || s.mine.word(word) !== editing))
@@ -652,7 +654,8 @@ export function askWord(s: Wording, word: string, line0: string): Ask {
           };
       }
       const next: Word = { word: w, line: shape, first: { ...(was && 'first' in was ? was.first : {}), ...first } };
-      if (isPersonalWord(next)) return { field: 'line', words: 'Keys, recovery phrases and personal details can’t be saved.' };
+      if (isPersonalWord(next))
+        return { field: 'line', words: 'Keys, recovery phrases, personal details and an amount to pay out can’t be saved.' };
       return {
         to: 'stay',
         said: `Saved. Type “${w}”${/\{market\}/.test(shape) ? `, or “${w} eth”` : ''}.`,
@@ -675,7 +678,7 @@ function askAlias(s: Seen, r: Row): Ask {
         (s.mine.word(w) && s.mine.wordFor(r.id) !== w ? `“${w}” is already one of your words.` : null);
       if (wrong) return { field: 'word', words: wrong };
       const next: Word = { word: w, row: r.id, title: r.title };
-      if (isPersonalWord(next)) return { field: 'word', words: 'Personal details can’t be saved.' };
+      if (isPersonalWord(next)) return { field: 'word', words: 'Personal details and an amount to pay out can’t be saved.' };
       return { to: 'stay', run: () => void s.mine.keep(next) };
     },
   };
@@ -712,7 +715,9 @@ function askOrder(s: Seen, o: Order, m: Market | null): Ask {
 const wants = (names: Shelf, text: string): string => wished(text, (w) => names.calls.has(w) || names.said.has(w));
 
 function lineRow(s: Seen, typed: string, names: Shelf): Row | null {
-  const text = addsTo(s, names, typed) ?? typed;
+  const theirs = ownSale(typed, (w) => !!(names.calls.get(w) ?? names.said.get(w))?.length) !== null || ownThing(typed) !== null,
+    // "Dump my btc" is a sale like any other.
+    text = addsTo(s, names, typed) ?? (theirs && !overTime(typed) ? plainSale(typed) : typed);
   if (changesOrder(text)) return null;
   // A stop that follows, several targets and an alert on an indicator have a row of their own.
   if ((trails(text) && !newWithTrail(text)) || (severalTargets(text) && !newWithTargets(text)) || asksWatch(text)) return null;
@@ -1278,7 +1283,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   );
   const typedNow = typedConflict || lineWins ? null : typedDirect,
     rawLine = typedConflict ? null : lineWins ? fallbackLine : typedNow ? null : lineRow(s, text, names),
-    matchedOrderRef = rawLine?.off ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
+    /** What is asked of a sale of theirs stays: no order and no button that shares its words stands in its place. */ sale =
+      ownSale(text, (w) => !!(names.calls.get(w) ?? names.said.get(w))?.length) !== null || ownThing(text) !== null,
+    matchedOrderRef = rawLine?.off && !sale ? list(s.plug.orders).some((o) => orderRefFit(typed, o) !== null) : false,
     line = matchedOrderRef ? null : rawLine;
   if (line?.id === 'step:none') return [{ title: 'Trade', rows: [line] }];
   // No word beside the number says dollars, so only who read the whole sentence can tell: "risk 1.000", "withdraw 1.000 for the rent".
@@ -1359,7 +1366,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
           weight: 0,
         });
   }
-  const said = line?.thing.is === 'line' && line.thing.said.draft ? null : saidRow(s, text);
+  const said = line?.thing.is === 'line' && (line.thing.said.draft || sale) ? null : saidRow(s, text);
   if (said) {
     // The desk understood every word, so a line that found no trade in them has nothing to add.
     for (let i = hits.length - 1; i >= 0; i--) if (hits[i]!.part === 'line' || hits[i]!.part === 'more') hits.splice(i, 1);

@@ -11,7 +11,7 @@ import { walletOf, type Who } from './people.js';
 import { signedBy } from './network.js';
 import { seenNow, withMoney } from './purse.js';
 import { isHeld, isStill, linksWhere, linkTermsOf, type LinkRow, type LinkView } from './rows.js';
-import { goesBack, linkOf } from './views.js';
+import { goesBack, linkOf, readBy } from './views.js';
 
 const PUT_IN_SECONDS = 3_600n;
 const notOpen = (why: string) => new Refusal('personal_pay.link_not_open', why);
@@ -64,9 +64,10 @@ export async function createLink(
   const [row] = await linksWhere(sql, sql`l.given = ${input.id} AND l.owner = ${who.id}`);
   if (!row) throw new Error('a link that was made is gone');
   const toSign = !row.is_signed && row.outcome === null && !isHeld(row) ? [{ id: row.given, typedData: putInWords(app, row) }] : [];
-  return { link: linkOf(app, row, who.id), toSign };
+  return { link: await seen(app, who, row), toSign };
 }
 
+const seen = (app: App, who: Who, row: LinkView): Promise<Link> => readBy(app, who.id, (reader) => linkOf(app, row, reader));
 type Words = ToSign & { readonly typedData: Parameters<typeof signedBy>[1] };
 /** The signature for exactly this. */
 async function theOne(from: Address, { id, typedData }: Words, signatures: readonly Signed[]): Promise<Hex> {
@@ -91,7 +92,7 @@ export async function signLink(app: App, who: Who, { code, signatures }: { code:
         return waitsAs(now);
       });
   if (no !== null) await app.promises?.take(no);
-  return linkOf(app, await byCode(app, code), who.id);
+  return seen(app, who, await byCode(app, code));
 }
 async function writeDown(
   app: App,
@@ -124,7 +125,7 @@ export async function readLink(app: App, who: Who, code: string) {
   const row = await byCode(app, code);
   // A link that its sender hasn't filled yet is nobody else's business.
   if (row.signature === null && row.owner !== who.id) throw new Refusal('personal_pay.not_found', 'There is no link here.');
-  const link = linkOf(app, row, who.id);
+  const link = await seen(app, who, row);
   const { wallet } = await app.people.me(who);
   const claim = link.can.includes('collect') && wallet !== null ? claimTypedData(place(app), row.link_id, wallet) : null;
   return { link, claim };
@@ -149,7 +150,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
     // Their own first press, in another service of ours, is nobody else.
     if (!first && (await byCode(app, code)).collect_to !== me.wallet) throw notOpen('Somebody else was first with this link.');
   }
-  return linkOf(app, await byCode(app, code), who.id);
+  return seen(app, who, await byCode(app, code));
 }
 
 /** Also while it is on its way in: whether it got there or not, it comes back and stays. */
@@ -180,5 +181,5 @@ export async function takeBack(app: App, who: Who, { code, signatures }: { code:
       WHERE id = ${row.id} AND collect_signature IS NULL AND back_signature IS NULL AND outcome IS NULL RETURNING id`;
     if (!done && (await byCode(app, code)).back_signature === null) throw notOpen('Somebody collected it at this very moment.');
   }
-  return linkOf(app, await byCode(app, code), who.id);
+  return seen(app, who, await byCode(app, code));
 }

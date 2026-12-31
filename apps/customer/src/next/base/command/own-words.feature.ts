@@ -8,5 +8,5 @@ export default {
   reads: ['setup'],
   changes: ['setup', 'ticket'],
   code: ['apps/customer/src/next/base/command/mine.ts', 'apps/customer/src/next/base/command/lines.ts'],
-  proof: ['apps/customer/src/next/base/command/named.test.ts', 'apps/customer/src/next/base/command/own-money.test.ts'],
+  proof: ['apps/customer/src/next/base/command/command.test.ts'],
 } satisfies Feature;

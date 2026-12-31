@@ -69,12 +69,22 @@ async function itsOwn(url: string): Promise<string> {
   return Object.assign(new URL(url), { username: 'svc_get_paid', password: 'test' }).href;
 }
 
+/** Whoever pressed “Freeze everything”, and when somebody pressed the other one. */
+class Frozen extends Set<string> {
+  readonly thawed = new Map<string, Date>();
+  override delete(id: string): boolean {
+    if (this.has(id)) this.thawed.set(id, new Date());
+    return super.delete(id);
+  }
+  override clear(): void {
+    this.forEach((id) => this.delete(id));
+  }
+}
 /** A real Postgres, a real chain, the real service, the practice town beside it, and a stand-in for who people are, which believes the front door alone. */
 export class World {
   readonly door = pretendFrontDoor();
   readonly people = new Map<string, Human>();
-  /** Whoever pressed “Freeze everything”. */
-  readonly frozen = new Set<string>();
+  readonly frozen = new Frozen();
   /** When the service last heard of somebody that they haven't. */
   readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
@@ -221,7 +231,7 @@ export class World {
         const owners = [...this.people.values()].filter((p) => p.wallet.address.toLowerCase() === owned).map((p) => p.id);
         return void (this.unowned ? say(503, { code: 'protocol.unavailable' }) : say(200, { wallet: owned, owners }));
       }
-      const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
+      const [, asked, freeze] = /^\/internal\/(self-freeze|account-pause)\/([^/]+)$/.exec(req.url ?? '') ?? [];
       if (freeze !== undefined) {
         const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
           rawBody: { retained: true, bytes: Buffer.alloc(0) },
@@ -233,7 +243,9 @@ export class World {
         if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
         const frozen = this.frozen.has(freeze);
         if (!frozen) this.cleared.set(freeze, Date.now());
-        return void say(200, { userId: freeze, frozen, since: frozen ? new Date().toISOString() : null });
+        const since = frozen ? '2026-12-31T00:00:00.000Z' : null;
+        if (asked === 'self-freeze') return void say(200, { userId: freeze, frozen, since });
+        return void say(200, { userId: freeze, now: frozen, changedAt: since ?? this.frozen.thawed.get(freeze)?.toISOString() ?? null });
       }
       const me = this.people.get(read({ headers: req.headers }).principal?.userId ?? '');
       if (me === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });

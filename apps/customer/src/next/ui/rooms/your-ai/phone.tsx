@@ -49,10 +49,13 @@ export function YourAIPhone(props: ScreenProps<Connector>): JSX.Element {
   return signedIn === false ? (
     <div className="aip">
       <Pane className="ai-main" label="Your AI">
-        <Outside door={props.door} />
+        <Outside door={props.door} phone />
       </Pane>
       <Part name="What you could ask it">
         <Example phone />
+      </Part>
+      <Part name="How it works">
+        <Why />
       </Part>
     </div>
   ) : (
@@ -77,7 +80,6 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
           ) : (
             <Connect inbox={inbox} engine={engine} phone refuse={refuse} done={() => to('')} />
           )}
-          {at === NEW ? null : <Why />}
         </Pane>
         {!words && othersOf(room).length ? (
           <Part name="Before">
@@ -87,6 +89,11 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
         <Part name="What you could ask it">
           <Example phone />
         </Part>
+        {at === NEW ? null : (
+          <Part name="How it works">
+            <Why />
+          </Part>
+        )}
       </div>
     );
   return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} refused={refused} />;
@@ -107,7 +114,7 @@ function Job({
 }): JSX.Element {
   const { lab, alone } = plug,
     tests = useTests(job),
-    { idea, limits, payment, asks, shut, again } = whatOf(room, job, tests.first);
+    { idea, limits, payment, asks, shut, again, refused: turnedDown } = whatOf(room, job, tests.first);
   return (
     <div className="aip">
       <Pane className="ai-main" label="Its idea">
@@ -130,7 +137,13 @@ function Job({
       ) : null}
       {idea && limits && asks && lab && alone ? (
         <Part name="It asks to trade by itself">
-          <AsksToRun {...{ job, inbox, lab, alone, idea, limits, again, hold }} testId={tests.first} key={`${tests.first} ${tests.last}`} />
+          <AsksToRun
+            {...{ job, inbox, lab, alone, idea, limits, again, hold }}
+            refused={turnedDown}
+            stands={!!room.entry}
+            testId={tests.first}
+            key={`${tests.first} ${tests.last}`}
+          />
         </Part>
       ) : null}
       {idea && limits && shut ? (

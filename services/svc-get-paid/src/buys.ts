@@ -13,7 +13,7 @@ import { addressWaits, DAY, HOUR, isForLater, monthsFrom, READY } from './months
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
 import { inTheirAccount, notFrozen, ownersOf, walletOf, type Buyer, type Who } from './people.js';
-import { saidNo, unseen } from './promises.js';
+import { heldBack, saidNo, unseen } from './promises.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
@@ -21,6 +21,7 @@ import {
   isNearEnd,
   isOnlyOnce,
   isSaid,
+  isSkipped,
   isTooLate,
   isTrial,
   isUnsigned,
@@ -237,11 +238,14 @@ async function notTwice(app: App, tx: Db, { offer, wallet, but }: { offer: Offer
   )) {
     // Whoever was brought is in before they sign, and may open their link as often as they like.
     if (isUnsigned(w)) continue;
-    const { state } = judge(caseOf(w, seenNow(app).time));
-    if (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going' || state === 'to_fund')
+    const { time } = seenNow(app);
+    // It was handed to the network before a freeze kept it back, and until its time is over it can still arrive.
+    const isOut = w.payments.some((p) => p.skipped_at !== null && p.was_sent && p.outcome === null && p.valid_before > time);
+    const { state } = judge(caseOf(w, time));
+    if (isOut || (offer.kind === 'member' ? state !== 'over' && state !== 'to_sign' : state === 'going' || state === 'to_fund'))
       throw new Refusal(
         'get_paid.have_it',
-        offer.kind === 'member' ? 'This wallet is a member already.' : 'Your payment for this is on its way.',
+        offer.kind === 'member' && !isOut ? 'This wallet is a member already.' : 'Your payment for this is on its way.',
       );
   }
 }
@@ -344,8 +348,9 @@ function fromTheFirst(rows: readonly PaymentRow[], signatures: readonly Signed[]
     throw new Refusal('get_paid.signatures_missing', 'Something isn’t signed yet. Nothing was sent.');
   return wanted;
 }
+type Yes = { id: string; signatures: readonly Signed[]; payNow?: boolean | undefined };
 /** Written down first and sent afterwards, so an answer that got lost changes nothing. */
-export async function sign(app: App, buyer: Buyer, asked: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+export async function sign(app: App, buyer: Buyer, asked: Yes): Promise<Purchase> {
   try {
     return await signOnce(app, buyer, asked);
   } catch (err) {
@@ -358,7 +363,7 @@ export async function sign(app: App, buyer: Buyer, asked: { id: string; signatur
     return purchaseOf(app, now);
   }
 }
-async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Purchase> {
+async function signOnce(app: App, buyer: Buyer, { id, signatures, payNow = false }: Yes): Promise<Purchase> {
   const before = await whole(app, buyer, id);
   const rows = toSignOf(before);
   // Signed already: the same press again, whatever it costs by now. The later months that nobody has signed yet have nothing to do with it.
@@ -367,6 +372,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string
       (p) =>
         p.id === s.id &&
         p.signature !== null &&
+        !isSkipped(p) &&
         (p.signature.toLowerCase() === s.signature.toLowerCase() || !rows.some((r) => r.id === s.id)),
     );
   if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
@@ -377,6 +383,11 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string
   const wallet = before.member.wallet;
   if (!first || wallet === null) throw notFound();
   if (isTooLate(before, time)) throw tooLate();
+  // The words are the same as before the freeze, so the same signature fits. That they want it now has to be said beside it.
+  const wants = (all: readonly PaymentRow[]) => {
+    if (!payNow && all.some((p) => isSkipped(p) && signatures.some((s) => s.id === p.id))) throw heldBack();
+  };
+  wants(rows);
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
   // Asked only once the signature has shown whose wallet it is: whether an account is frozen is nobody else's to learn.
   const owners = buyer.userId === null ? await ownersOf(app, wallet) : [buyer.userId];
@@ -409,6 +420,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string
     if (left.some((p) => said(p) !== said(rows.find((r) => r.id === p.id))))
       throw over('It changed at this very moment. Look at it again.');
     if (left.length === 0) return;
+    wants(left);
     const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
     const { covers_from: from, valid_before } = first;
     /** They pay at once, also where another service of ours made the words and is some seconds ahead of this one. */
@@ -455,7 +467,7 @@ async function signOnce(app: App, buyer: Buyer, { id, signatures }: { id: string
       const [done] = await tx`
         UPDATE payments SET was_units = CASE WHEN signature IS NOT NULL AND units <> ${p.units} THEN was_units || units ELSE was_units END, units = ${p.units},
           signature = ${good.get(p.id) ?? null}, signed_at = now(), sent_at = CASE WHEN problem IS NULL THEN sent_at END,
-          by_user = ${payer}, asks = ${no !== null}, take_no = ${no}, asked_units = ${asked}, no_code = NULL
+          by_user = ${payer}, asks = ${no !== null}, take_no = ${no}, asked_units = ${asked}, no_code = NULL, skipped_at = NULL
         WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL AND stop_asked_at IS NULL AND dead_at IS NULL RETURNING id`;
       if (!done) throw over('It changed at this very moment. Look at it again.');
     }

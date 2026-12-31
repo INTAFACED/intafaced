@@ -167,6 +167,11 @@ export class Network {
     const [newest, final] = await Promise.all([this.block({ blockTag: 'latest' }), this.block({ blockTag: 'finalized' })]);
     return { newest, final };
   }
+  /** How many transactions this address has made, as of this block. `pending`: with those that wait for one. */
+  readonly madeBy = (address: Address, at: Pick<Block, 'hash'> | 'pending'): Promise<bigint> =>
+    this.client
+      .getTransactionCount(at === 'pending' ? { address, blockTag: 'pending' } : { address, blockHash: at.hash, requireCanonical: true })
+      .then(BigInt);
   readonly newest = (): Promise<Block> => this.block({ blockTag: 'latest' });
   readonly newestNumber = (): Promise<bigint> => this.client.getBlockNumber({ cacheTime: 0 });
   /**

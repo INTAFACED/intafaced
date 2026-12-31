@@ -4,7 +4,7 @@ import type { Page, PracticeChat, Purchase, Signed, ToSign } from '@intafaced/ge
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
 import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
-import { beginsAt, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop } from '../get-paid/may-sign';
+import { beginsAt, isKeptBack, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop } from '../get-paid/may-sign';
 import { freeUsed, INVITE_USED, isAhead, isBought, total } from '../get-paid/words';
 import { ask, boughtHere, browserOf, chatAccount, mark, privateLink, rememberBought, takePrivate, type Own } from './calls';
 import { openAddress, openMade, openTheirAddress, openWallet, watchWallets, type Payer } from './wallets';
@@ -281,7 +281,7 @@ export function usePayPage(code: string | null) {
           put({ place: null });
           return wrong;
         }
-        return finish(has, page, await signAll(payer, toSign));
+        return finish(has, page, { signatures: await signAll(payer, toSign) });
       }
       const { own, made } = await make(page, payer, {
         ...(name.trim() === '' ? {} : { name: name.trim() }),
@@ -316,7 +316,7 @@ export function usePayPage(code: string | null) {
         waits: payer.made !== undefined,
       });
       if (wrong !== null) return anew(wrong);
-      return finish(own, page, await signAll(payer, toSign));
+      return finish(own, page, { signatures: await signAll(payer, toSign) });
     });
   const take = ({ id, key: by }: Own, page: Page, bought: Purchase): null => {
     if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
@@ -326,10 +326,14 @@ export function usePayPage(code: string | null) {
     put({ bought, place: null });
     return null;
   };
-  const finish = async ({ id, key: by }: Own, page: Page, signatures: readonly Signed[] | string): Promise<string | null> => {
+  const finish = async (
+    { id, key: by }: Own,
+    page: Page,
+    { signatures, ...yes }: { signatures: readonly Signed[] | string; payNow?: true },
+  ): Promise<string | null> => {
     if (typeof signatures === 'string') return signatures;
     put({ doing: 'Sending it' });
-    const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures }, key: by });
+    const signed = await ask(get.OPEN_BUY_SIGN, { params: { id }, body: { signatures, ...yes }, key: by });
     // Signed and unanswered may still have been taken: it is looked up under the same number, and never made anew.
     if (signed.ok) return take({ id, key: by }, page, signed.value);
     if (!signed.lost) {
@@ -436,7 +440,11 @@ export function usePayPage(code: string | null) {
           begins: beginsAt(bought),
         });
         if (wrong !== null) return wrong;
-        return finish({ id: bought.id, key: key() }, page, await signAll(payer, toSign));
+        const isKept = toSign.some(({ id }) => isKeptBack(said.value.purchase, id));
+        return finish({ id: bought.id, key: key() }, page, {
+          signatures: await signAll(payer, toSign),
+          ...(isKept ? { payNow: true } : {}),
+        });
       }),
     );
   const stop = () =>

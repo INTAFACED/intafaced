@@ -31,12 +31,14 @@ import {
   dueAfter,
   groupBy,
   isByCard,
+  isDearer,
   isGone,
   isIn,
   isNearEnd,
   isOnlyOnce,
   isProven,
   isSaid,
+  isSkipped,
   isSold,
   isStray,
   isTrial,
@@ -44,7 +46,6 @@ import {
   NOBODY,
   payingOf,
   priceOf,
-  toSignOf,
   unfunded,
   verdictOn,
   wholes,
@@ -101,21 +102,30 @@ function paymentOf(app: App, p: PaymentRow, { verdict, backs }: { verdict: Verdi
   };
 }
 
+/** Why something to give back was given up before it left. It is given back anew, or not at all. */
+const GIVEN_UP: ReadonlyMap<string | null, { readonly why: 'frozen' | null; readonly words: string }> = new Map([
+  ['money.frozen', { why: 'frozen', words: 'your account was frozen' }],
+  ['money.off', { why: null, words: 'you had stopped payments from your wallet' }],
+]);
+const givenUp = (b: PaymentRow) => (b.dead_at !== null && b.signature === null && b.seen === null ? GIVEN_UP.get(b.no_code) : undefined);
 /** Money that goes back waits until the payment itself is there for good. Otherwise the network could take the one back and keep the other. */
 export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<Back> {
   const [who] = await app.sql<{ name: string }[]>`SELECT name FROM members WHERE id = ${b.member_id}`;
   // svc-money has to see for itself that the payment is there for good, a moment after we do.
   const waits = pay.outcome !== 'paid' || (b.asks && b.problem === null);
-  const said = stateOfPayment(payingOf(b), {
-    verdict: {
-      held: new Map(waits ? [[b.id, 'final' as const]] : []),
-      dies: new Set(isGone(pay) ? [b.id] : []),
-      excuses: new Set(),
-      send: new Set(),
-    },
-    now: nowOf(app),
-    sends: app.sends === 'on',
-  });
+  const kept = givenUp(b);
+  const said = kept
+    ? { state: 'stopped' as const, why: kept.why }
+    : stateOfPayment(payingOf(b), {
+        verdict: {
+          held: new Map(waits ? [[b.id, 'final' as const]] : []),
+          dies: new Set(isGone(pay) ? [b.id] : []),
+          excuses: new Set(),
+          send: new Set(),
+        },
+        now: nowOf(app),
+        sends: app.sends === 'on',
+      });
   return {
     id: b.given ?? b.id,
     payment: pay.id,
@@ -268,7 +278,8 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       // Whoever was brought is in already, and has still to sign for the time after the day they have paid for.
       const state = verdict.state !== 'over' && isUnsigned(w) ? 'to_sign' : verdict.state;
       const running = state !== 'over' && state !== 'to_sign' && member.stop_asked_at === null && offer.state !== 'ended';
-      const cheaper = running && toSignOf(w).some((p) => p.signature !== null);
+      const skipped = running && payments.some(isSkipped);
+      const cheaper = running && payments.some((p) => isDearer(p, price));
       const again = running && now !== null && isNearEnd(w, now);
       const soon = next !== null && now !== null && next.validAfter - now <= LASTS[offer.every ?? 'month'].soon;
       const due = payments.find((p) => verdict.send.has(p.id) && !isIn(p));
@@ -276,7 +287,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
       if (running && !isByCard(w)) can.push('stop');
-      if (cheaper || again) can.push('renew');
+      if (skipped || cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
       if (running && (seat?.state === 'ask' || (seat?.state === 'left' && seat.door !== null))) can.push('door');
       return {
@@ -299,7 +310,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
                 soon,
               },
         // Whoever has left is asked first whether they want to go on at all.
-        asks: running && member.seat === 'left' ? 'stop' : cheaper ? 'cheaper' : again ? 'again' : null,
+        asks: running && member.seat === 'left' ? 'stop' : skipped ? 'skipped' : cheaper ? 'cheaper' : again ? 'again' : null,
         off: '0',
         freeDays: isTrial(w) ? offer.free_days : 0,
         refused: state === 'to_sign' ? (saidNo(payments.find((p) => p.signature === null)?.no_code ?? null)?.message ?? null) : null,
@@ -357,7 +368,7 @@ export function memberOf(app: App, w: Whole): Member {
     payments: payments
       .filter((p) => isSold(p) || (p.signature !== null && now !== null && dueAfter(p) < now))
       .map((p) => paymentOf(app, p, { verdict, backs }))
-      .map((p) => (p.why === 'paused' ? { ...p, why: null } : p)),
+      .map((p) => (p.why === 'paused' || p.why === 'frozen' ? { ...p, state: p.state === 'to_sign' ? 'held' : p.state, why: null } : p)),
     joinedAt: member.created_at.toISOString(),
   };
 }
@@ -593,7 +604,17 @@ function needsOf(
     const waiting = outside === 0 ? '' : outside === 1 ? ' One person waits outside.' : ` ${outside} people wait outside.`;
     needs.push({ what: 'door', words: `${g.title ?? 'Your group'}: ${g.trouble}${waiting}`, payment: null, group: g.given });
   }
-  for (const { w, p, back, coming } of lines)
+  for (const { w, p, back, coming } of lines) {
+    // One that they only looked at says nothing about what became of the others.
+    const last = w.backs.filter((b) => b.back_of === p.id && (b.signature !== null || b.dead_at !== null)).at(-1);
+    const kept = last && givenUp(last);
+    if (kept && back + coming < cameUnits(p))
+      needs.push({
+        what: 'back',
+        words: `$${toAmount(BigInt(last.units))} didn’t go back to ${w.member.name}, because ${kept.words}. Give it back again if you still want to.`,
+        payment: p.id,
+        group: null,
+      });
     if (isStray(p) && back + coming < cameUnits(p))
       needs.push({
         what: 'stray',
@@ -601,6 +622,7 @@ function needsOf(
         payment: p.id,
         group: null,
       });
+  }
   // The same wallet, the same thing, within a day. It can be meant, so it is asked and never decided.
   const once = lines.filter(({ w, p, back, coming }) => w.offer.kind === 'once' && isSaid(p) && back + coming === 0n);
   const twice = groupBy(once, ({ w }) => `${w.offer.id} ${w.member.wallet}`);

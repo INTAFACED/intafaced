@@ -10,7 +10,9 @@ import {
   MONEY_DAY_TAKE,
   MONEY_LEAVES,
   MONEY_FOR,
+  MONEY_GIVES_BACK,
   MONEY_LET_GO,
+  MONEY_NEVER_SENT,
   MONEY_OFF,
   MONEY_ON,
   MONEY_OPEN,
@@ -26,6 +28,7 @@ import type { App } from './app.js';
 import type { Settings } from './env.js';
 import * as payers from './payers.js';
 import * as promises from './promises.js';
+import * as refunds from './refunds.js';
 
 export function registerRoutes(server: FastifyInstance, app: App, { env, trust }: Pick<Settings, 'env' | 'trust'>): void {
   retainRawBody(server);
@@ -36,6 +39,10 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   serve(MONEY_CARRY, ({ req, input }) => promises.carry(app, room(req), input));
   serve(MONEY_PROMISE_READ, ({ req, input }) => promises.read(app, room(req), input));
   serve(MONEY_LET_GO, ({ req, input }) => promises.letGo(app, room(req), input));
+  serve(MONEY_GIVES_BACK, ({ req, input }) => {
+    if (room(req) !== 'get-paid') throw new Refusal('money.service_only', 'Only a shop can say that money goes back.');
+    return refunds.givesBack(app, input);
+  });
   serve(MONEY_PURSE, ({ req, input }) => {
     room(req);
     return promises.purse(app, input);
@@ -47,10 +54,11 @@ export function registerRoutes(server: FastifyInstance, app: App, { env, trust }
   serve(MONEY_DAY_BACK, ({ req, input }) => (bank(req), payers.backToDay(app, input)));
   serve(MONEY_DAY_READ, ({ req, input }) => (bank(req), payers.dayLeft(app, input.userId)));
 
-  serve(MONEY_LEAVES, ({ req, input }) => {
+  const wallets = (req: FastifyRequest): void => {
     if (asking(req) !== 'svc-protocol') throw new Refusal('money.service_only', 'Only whoever keeps the wallets we made can ask this.');
-    return payers.leaves(app, input);
-  });
+  };
+  serve(MONEY_LEAVES, ({ req, input }) => (wallets(req), payers.leaves(app, input)));
+  serve(MONEY_NEVER_SENT, ({ req, input }) => (wallets(req), payers.neverSent(app, input)));
 
   const signedIn = signedInReader(trust, env.SERVICE_NAME);
   const me = (req: FastifyRequest): string => person(signedIn, 'money', req.headers).id;

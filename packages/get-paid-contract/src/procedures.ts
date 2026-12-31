@@ -83,6 +83,8 @@ const SIGN = {
 const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
 const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
+/** It fell due while their account was frozen, and this yes is from before. */
+const HELD = { 'get_paid.held_back': 'CONFLICT' } as const;
 /** The wallet that the app gave somebody pays from their account, where they see it and can stop it. */
 const ACCOUNT = { 'get_paid.account_wallet': 'CONFLICT' } as const;
 const STOP = { ...INPUT, ...NOT_FOUND, ...SIGNATURE, ...OVER } as const;
@@ -96,6 +98,8 @@ const signaturesSamples = [
   { verdict: 'accept', input: { signatures: [{ id: ID, signature: SIGNED }] } },
   { verdict: 'refuse', input: { signatures: [] } },
 ] as const;
+/** `payNow`: they saw that it was kept back in a freeze, and want it now. A first yes that comes late doesn't say so. */
+const yes = z.object({ signatures: signaturesSchema, payNow: z.literal(true).optional() }).strict();
 const nothing = z.object({}).strict().optional();
 const nothingSamples = [
   { verdict: 'accept', input: {} },
@@ -480,11 +484,11 @@ const [readMine, readTheirs] = both(
 export const BUY_READ = defineProcedure(readMine);
 export const OPEN_BUY_READ = defineProcedure(readTheirs);
 
-const SIGNING = { method: 'POST', input: signatures, output: purchaseSchema, samples: signaturesSamples } as const;
+const SIGNING = { method: 'POST', input: yes, output: purchaseSchema, samples: signaturesSamples } as const;
 const [signMine, signTheirs] = both(
   { name: 'sign', path: '/sign' },
-  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE, ...WARD } },
-  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE, ...WARD, ...ACCOUNT } },
+  { ...SIGNING, access: signedIn, refusals: { ...WHO, ...SIGN, ...FREEZE, ...HELD, ...WARD } },
+  { ...SIGNING, access: open, refusals: { ...KEY, ...SIGN, ...FREEZE, ...HELD, ...WARD, ...ACCOUNT } },
 );
 export const BUY_SIGN = defineProcedure(signMine);
 export const OPEN_BUY_SIGN = defineProcedure(signTheirs);

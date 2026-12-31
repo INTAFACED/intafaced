@@ -37,13 +37,24 @@ const takeBack = z.strictObject({
     .max(100),
   expiresAfter: z.string().regex(/^\d{13}$/),
 });
+/** How often the loan had changed when they read it. Has it changed since, the exchange says no: what was signed for one loan never reaches a later one. */
+const changes = z.number().int().nonnegative();
 const payBack = z.strictObject({
   kind: z.literal('repay'),
   asset: z.literal('USDC'),
   amount: above,
   moveKey: z.string().min(1),
-  /** How often the loan had changed when its person read it: after another change this one is worth nothing. */
-  changes: z.number().int().nonnegative().optional(),
+  changes,
+  expiresAfter: z.string().regex(/^\d{13}$/),
+});
+const borrow = z.strictObject({
+  kind: z.literal('borrow'),
+  asset: z.literal('USDC'),
+  amount: above,
+  /** Zero: what stands behind the loan already is enough for this too. */
+  behind: z.strictObject({ asset: z.string().regex(/^\S{1,16}$/), amount: z.string().regex(/^(?:0|[1-9]\d{0,29})(?:\.\d{1,18})?$/) }),
+  moveKey: z.string().min(1),
+  changes,
   expiresAfter: z.string().regex(/^\d{13}$/),
 });
 const message = z.strictObject({
@@ -52,7 +63,7 @@ const message = z.strictObject({
   subAccount: z.literal(''),
   signer: z.string(),
   signerRole: z.literal('owner'),
-  kind: z.enum(['place_order', 'cancel_orders', 'repay']),
+  kind: z.enum(['place_order', 'cancel_orders', 'repay', 'borrow']),
   payload: z.string(),
   nonce: z.string().regex(/^\d{1,16}$/),
 });
@@ -118,4 +129,12 @@ export function signedPayBack(typed: Typed, wallet: string): SignedPayBack | nul
   const [paid, at] = [payBack.safeParse(said?.says), DOMAIN.safeParse(typed.domain)];
   if (said?.kind !== 'repay' || !paid.success || !at.success) return null;
   return { ...paid.data, venue: said.venue, chainId: at.data.chainId, nonce: said.nonce };
+}
+
+export type SignedBorrow = z.output<typeof borrow> & { readonly venue: string };
+/** Only the page asks this, before it hands the words to the wallet. While an account is frozen no wallet signs a new loan. */
+export function signedBorrow(typed: Typed, wallet: string): SignedBorrow | null {
+  const said = saidBy(typed, wallet);
+  const lent = said?.kind === 'borrow' ? borrow.safeParse(said.says) : null;
+  return said && lent?.success ? { ...lent.data, venue: said.venue } : null;
 }

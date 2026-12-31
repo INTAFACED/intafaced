@@ -711,7 +711,7 @@ const ORDER_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set([
   'move_trigger',
   'move_position',
 ]);
-const SHORT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'update_leverage', 'repay']);
+const SHORT_INTENTS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'update_leverage', 'borrow', 'repay']);
 const UNSIGNED_HOLD_MS = 15_000;
 /** An action can be given up while it is still being made ready: it is looked for this often, and this long in between. */
 const RELEASE_LOOKS = 5;
@@ -3121,29 +3121,38 @@ export class UserVenueDoor {
   private async assertStopKept(
     venue: UserVenue,
     account: UserVenueAccount,
-    { userId, intent, replacedBy }: { userId: string; intent: VenueIntent; replacedBy: string | null },
+    { userId, intent, replacedBy, allStay }: { userId: string; intent: VenueIntent; replacedBy: string | null; allStay: boolean },
   ): Promise<void> {
     const gone = new Set<string>();
     if (intent.kind === 'cancel_orders') for (const o of intent.orders) gone.add(o.venueClientOrderId.toLowerCase());
     if (intent.kind === 'cancel_order') {
       const placed = (await this.deps.store.find(userId, intent.clientOrderKey))?.prepared.intent;
-      if (placed?.kind === 'place_order' && placed.trigger?.role !== 'stop_loss') return;
+      if (placed?.kind === 'place_order' && (allStay ? !placed.trigger : placed.trigger?.role !== 'stop_loss')) return;
       gone.add(venueClientOrderId(account.venueId, intent.clientOrderKey).toLowerCase());
     }
     if (gone.size === 0) return;
     const [resting, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
     for (const position of positions.value) {
-      const stops = resting.value.filter(
+      const exits = resting.value.filter(
         (o) =>
           o.symbol === position.symbol &&
           o.reduceOnly &&
-          o.trigger?.role === 'stop_loss' &&
+          o.trigger &&
           exitProtectsNow(o) &&
           (o.side === 'sell') === (position.side === 'long'),
       );
+      const stops = exits.filter((o) => o.trigger?.role === 'stop_loss');
       const idOf = (o: UserVenueOrder) => o.venueClientOrderId?.toLowerCase() ?? null;
       // A cancel may name an order by the venue's own number: a stop is held to this rule whichever name it goes by.
       const leaving = (o: UserVenueOrder) => gone.has(idOf(o) ?? '') || gone.has(o.venueOrderId?.toLowerCase() ?? '');
+      if (allStay) {
+        if (!exits.some(leaving)) continue;
+        throw new UserVenueDoorError(
+          'while your account is frozen, or nobody can say whether it is, the stop and target of an open trade stay. Nothing was sent. You can still close the trade, and take back orders that wait',
+          'trade.venue_stop_left_open',
+          409,
+        );
+      }
       // A moved stop rests beside the old one for a moment. The two are one stop, so the old one is held against what rested before.
       const newer = replacedBy === null || gone.has(replacedBy) ? null : replacedBy;
       const covered = (orders: readonly UserVenueOrder[]) => {
@@ -3159,14 +3168,28 @@ export class UserVenueDoor {
     }
   }
 
-  /** Only where a key signs every cancel and the wallet only does when all have ended. No answer counts as frozen: then a stop stays. */
-  private async mayBeFrozen(userId: string, { venue }: Awaited<ReturnType<UserVenueDoor['venue']>>, intent: VenueIntent): Promise<boolean> {
+  /**
+   * Whether a cancel may take no stop and no target of an open trade with it. In a frozen account a yes to that isn't enough: whoever froze it may not be
+   * the one who presses. `unread`: what counts where nobody can say whether it is frozen. What our own engine tidies up isn't meant.
+   */
+  private async exitsStay(
+    userId: string,
+    intent: VenueIntent,
+    { caller, unread }: { readonly caller: DoorCaller; readonly unread: boolean },
+  ): Promise<boolean> {
     const read = this.deps.tradingRestriction;
-    if (!read || venue.ownerSignsCloses !== true || (intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders')) return false;
+    if (!read || (intent.kind !== 'cancel_order' && intent.kind !== 'cancel_orders') || !personPresses(caller)) return false;
     return read.read(userId).then(
       (gates) => gates.selfFrozen,
-      () => true,
+      () => unread,
     );
+  }
+
+  /** Asked again of what was made ready before: the freeze can have come since, and no yes from before it counts. Without an answer they stay as well. */
+  private async assertExitsStay({ userId, prepared }: StoredVenueAction, caller: DoorCaller): Promise<void> {
+    if (prepared.intent.kind !== 'cancel_order' && prepared.intent.kind !== 'cancel_orders') return;
+    if (await this.exitsStay(userId, prepared.intent, { caller, unread: true }))
+      await this.assertStopKept(await this.venue(), prepared.account, { userId, intent: prepared.intent, replacedBy: null, allStay: true });
   }
 
   private businessKey(intent: VenueIntent, actionKey: string | null | undefined): string {
@@ -3326,17 +3349,7 @@ export class UserVenueDoor {
     }
   }
 
-  /** A stop or a target of what is open: changing one opens nothing. An order nobody finds is no such one. */
-  private async changesWhatCloses(account: UserVenueAccount | null, intent: VenueIntent): Promise<boolean> {
-    if (intent.kind !== 'move_trigger' || account === null) return false;
-    const order = (await (await this.venue()).orderByClientId(account, intent.venueClientOrderId)).value;
-    return order?.reduceOnly === true;
-  }
-
-  private async assertIdentityAdmits(
-    userId: string,
-    { account, intent }: { readonly account: UserVenueAccount | null; readonly intent: VenueIntent },
-  ): Promise<IdentityOrderGates | null> {
+  private async assertIdentityAdmits(userId: string, { intent }: { readonly intent: VenueIntent }): Promise<IdentityOrderGates | null> {
     const read = this.deps.tradingRestriction;
     const kycGates = this.deps.kycGates;
     const isOrder = addsExposure(intent);
@@ -3348,7 +3361,6 @@ export class UserVenueDoor {
     const gates = read
       ? await read.read(userId).catch(async (err: unknown) => {
           if (!(err instanceof TradingRestrictionUnavailable)) throw err;
-          if (held === 'entry' && (await this.changesWhatCloses(account, intent))) return null;
           throw new UserVenueDoorError(
             isAgentGrant
               ? 'your account freeze status could not be read just now, so no agent permission is given; nothing was signed or sent'
@@ -3370,7 +3382,7 @@ export class UserVenueDoor {
           403,
         );
       }
-      if (gates.selfFrozen && !(held === 'entry' && (await this.changesWhatCloses(account, intent)))) {
+      if (gates.selfFrozen) {
         throw new UserVenueDoorError(
           isAgentGrant
             ? 'your account is frozen, so this browser can’t be allowed to trade. You can still close a trade and take back an order that waits. Your money stays in your wallet and your trading account'
@@ -3411,9 +3423,10 @@ export class UserVenueDoor {
   }
 
   /** Asked right before it is handed in: the freeze can have come while it was checked and signed. Why it waits, or null. */
-  private async heldByFreeze({ userId, prepared }: StoredVenueAction): Promise<unknown> {
-    if (heldInFreeze(prepared.intent) === null) return null;
-    return this.assertIdentityAdmits(userId, prepared).then(
+  private async heldByFreeze(row: StoredVenueAction, caller: DoorCaller): Promise<unknown> {
+    const { userId, prepared } = row;
+    const asked = Promise.all([this.assertExitsStay(row, caller), this.assertIdentityAdmits(userId, prepared)]);
+    return asked.then(
       () => null,
       (error: unknown) => error,
     );
@@ -3567,7 +3580,7 @@ export class UserVenueDoor {
       if (intent.kind === 'usd_send') intent = { ...intent, destination: await this.ownPqAccount(ownerAddress, intent.destination) };
       // Before their confirmation is used up. What was signed before may be on its way, and only its own answer says what became of it.
       if (movesMoneyAway(intent) && !(await this.deps.store.find(principal.userId, key))?.signature)
-        await this.assertIdentityAdmits(principal.userId, { account: null, intent });
+        await this.assertIdentityAdmits(principal.userId, { intent });
       if (intent.kind === 'withdraw') {
         const requestId = `venue.withdraw:${key}`;
         if (requestId.length > STEP_UP_REQUEST_ID_MAX) {
@@ -3594,7 +3607,7 @@ export class UserVenueDoor {
       sessionCheck = req.signer.role === 'agent' ? this.assertSessionKeyOfThisSignIn(principal, req.signer.address) : null;
       walletCheck = this.assertWalletConnectionLive({ userId: principal.userId, owner: ownerAddress, intent, signer: req.signer, caller });
       existingRead = this.deps.store.find(principal.userId, key);
-      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { account: null, intent }) : null;
+      identityCheck = addsExposure(intent) ? this.assertIdentityAdmits(principal.userId, { intent }) : null;
       sessionCheck?.catch(() => undefined);
       walletCheck.catch(() => undefined);
       existingRead.catch(() => undefined);
@@ -3694,21 +3707,20 @@ export class UserVenueDoor {
         : venue.venue.practice && venue.venue.protectsEachFill && group && group.entry.timeInForce !== 'IOC';
       if (protect) finalIntent = { ...finalIntent, protectEachFill: true };
     }
-    // In a frozen account a yes to that isn't enough: whoever froze it may not be the one who presses.
-    const mayBare =
-      req.removesStop === true && !(signer.role === 'owner' && (await this.mayBeFrozen(principal.userId, venue, finalIntent)));
-    if (!existing?.signature && !mayBare && !opts.agentAccount && !isApiKeyPrincipal(principal))
+    // Without an answer only a key of this sign-in goes on, and only where less stop isn't asked for.
+    const unread = signer.role === 'owner' || req.removesStop === true || isApiKeyPrincipal(principal);
+    const allStay = !existing?.signature && (await this.exitsStay(principal.userId, finalIntent, { caller, unread }));
+    if (!existing?.signature && (allStay || (req.removesStop !== true && !opts.agentAccount && !isApiKeyPrincipal(principal))))
       await this.assertStopKept(venue, account, {
         userId: principal.userId,
         intent: finalIntent,
         replacedBy: typeof req.replacedBy === 'string' ? req.replacedBy.toLowerCase() : null,
+        allStay,
       });
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
     if (existing) {
-      if (existing.signature === null && (finalIntent.kind === 'approve_agent' || heldInFreeze(finalIntent) !== null)) {
-        await this.assertIdentityAdmits(principal.userId, { account, intent: finalIntent });
-      }
+      if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
       const again = this.reuse(existing, account, signer, finalIntent);
       if (existing.signature !== null) return again;
@@ -3742,7 +3754,7 @@ export class UserVenueDoor {
     let identityGates: Awaited<ReturnType<UserVenueDoor['assertIdentityAdmits']>> = null;
     await checkAll([
       triggerCheck ?? eachOrder(finalIntent, (order) => this.assertTriggerEntry(venue, order, req.slippageBps)),
-      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { account, intent: finalIntent })).then((gates) => {
+      (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent })).then((gates) => {
         identityGates = gates;
       }),
       admitPlaceCheck ?? eachOrder(finalIntent, (order) => this.admitPlace(venue.venue.id, order)),
@@ -4214,7 +4226,7 @@ export class UserVenueDoor {
     caller?: DoorCaller,
   ): Promise<void> {
     const [venue, account] = await Promise.all([this.venue(), this.account(owner)]);
-    await this.assertIdentityAdmits(principal.userId, { account, intent });
+    await this.assertIdentityAdmits(principal.userId, { intent });
     await this.dailyLossAdmits({ principal, venue, account, intent, caller });
   }
 
@@ -4838,6 +4850,7 @@ export class UserVenueDoor {
             caller,
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared),
+          this.assertExitsStay(row, caller ?? {}),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
@@ -4935,7 +4948,7 @@ export class UserVenueDoor {
       }
       const sent = signed.signature as VenueSignature;
       const removes = await this.removesAgent(venue, signed.prepared);
-      const held = await this.heldByFreeze(signed);
+      const held = await this.heldByFreeze(signed, caller ?? {});
       if (held !== null) {
         if (row.signature) {
           // It may have gone through before the freeze, so this is no refusal. It only isn't sent once more.

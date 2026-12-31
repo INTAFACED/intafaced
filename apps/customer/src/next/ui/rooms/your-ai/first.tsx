@@ -1,6 +1,11 @@
 /** Before anything is connected: one thing they could ask for, the rule it would write down, and the days that rule would be tested on, with their real prices. It says nothing of a result, because nobody tested it. */
-import { useState, type JSX } from 'react';
+import { useContext, useState, type JSX } from 'react';
+import { sentence } from '../../../base/assistant-sentence.ts';
+import { NOT_YET } from '../../../base/known.ts';
+import { labRuns, labWords, toIdeaPage } from '../../../base/lab-of.ts';
+import { useLive } from '../../../base/use-live.ts';
 import type { TestIdea } from '../../../plug/rooms/ai.ts';
+import { HouseIs } from '../../columns/kit.tsx';
 import { Copy } from '../../you/kept/copy.tsx';
 import { Chips } from '../family.tsx';
 import { Days, Rule } from './idea.tsx';
@@ -32,7 +37,10 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
   const [coin, look] = useState<Coin>('BTC'),
     [until] = useState(() => Math.floor(Date.now() / DAY) * DAY),
     idea = exampleOf(coin),
-    words = askOf(idea);
+    words = askOf(idea),
+    { plug, leave } = useContext(HouseIs);
+  // Only where the Lab runs, which `labRuns` reads from it.
+  useLive(plug.nextDoor ?? NOT_YET);
   return (
     <div className="ai-example">
       <Chips of={COINS} on={coin} set={(next) => look(next)} label="The coin it is about" />
@@ -52,6 +60,18 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
       <Rule idea={idea} />
       <Days idea={idea} until={until} />
       <p className="rk-note">One example. Whether it would have paid is what the Lab finds out, after every cost.</p>
+      {leave && labRuns(plug) ? (
+        <button
+          type="button"
+          className={phone ? 'press' : 'press quiet'}
+          onClick={() => {
+            labWords.say(sentence(idea));
+            toIdeaPage(leave);
+          }}
+        >
+          Test this idea in the Lab
+        </button>
+      ) : null}
     </div>
   );
 }

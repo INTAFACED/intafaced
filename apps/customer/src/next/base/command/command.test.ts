@@ -7,9 +7,9 @@ import type { Money, Results } from '../../plug/money.ts';
 import type { Before, Security, Telling } from '../../plug/person.ts';
 import { Command, UNSEEN } from './command.ts';
 import { did } from './did.ts';
-import { blanksOf, idea } from './lines.ts';
+import { blanksOf, fill, idea } from './lines.ts';
 import { label, shelf } from './markets.ts';
-import { Mine, shelfOf } from './mine.ts';
+import { Mine, shelfOf, type Word } from './mine.ts';
 import { askOwn } from './own.ts';
 import { amountOf, describe as describeDraft } from './words.ts';
 
@@ -961,6 +961,45 @@ it('keeps a saved trade and row alias until their own actions change them', () =
   box.type('undo');
   expect(box.read().rows.some((r) => r.id === 'step:undo')).toBe(false);
   expect(box.mine.word('quick')).toEqual(original);
+});
+
+// Catches: "withdraw 500" saved under a word, searched or done, and its 500 kept in the browser and the account although the page says it never is.
+it('keeps the deed of a payout under a word, and nowhere how much', () => {
+  const bag = new Map<string, string>();
+  vi.stubGlobal('localStorage', partial<Storage>({ getItem: (k) => bag.get(k) ?? null, setItem: (k, v) => void bag.set(k, v) }));
+  // What an older version wrote down loses its amount too, and the word stays.
+  bag.set(
+    'intafaced:command',
+    JSON.stringify({
+      uses: { 'place:money': { points: 1, at: 1, texts: ['cash out 770', 'money'] } },
+      words: [{ word: 'rent', line: 'withdraw {amount}', first: { amount: '770' } }],
+      recent: ['cash out 770', 'btc'],
+      last: { row: 'line', act: 'review', text: 'withdraw 770' },
+    }),
+  );
+  const mine = new Mine(shelfOf(plug), () => 1);
+  expect(mine.kept).toEqual({
+    uses: { 'place:money': { points: 1, at: 1, texts: ['money'] } },
+    words: [{ word: 'rent', line: 'withdraw {amount}', first: {} }],
+    recent: ['btc'],
+  });
+  for (const line of ['withdraw 770', 'cash out 770', 'send 770', 'move 770 to my wallet', 'take 770 out', 'transfer $770 to my wallet'])
+    expect(mine.keep({ word: 'rent', ...blanksOf(line, () => false) }), line).toBe(true);
+  expect(mine.keep({ word: 'twice', ...blanksOf('withdraw 770 and 771', () => false) })).toBe(false);
+  mine.last({ row: 'line', act: 'review', text: 'cash out 770' });
+  mine.used('place:money', 'move 770 to my wallet');
+  mine.recent('transfer 770 to my wallet');
+  expect([...bag.values()].join()).not.toMatch(/77[01]/);
+  // The word still works: it asks how much, each time.
+  expect(fill(mine.word('rent') as Extract<Word, { line: string }>, '')).toMatchObject({ missing: 'How much?', ghost: '' });
+  // Saved a second time, with another amount, it is the same word.
+  const rent = (line: string) => askOwn(plug, null, '').done({ word: 'rent', line });
+  expect(rent('transfer $771 to my wallet')).toMatchObject({ to: 'stay' });
+  // An order keeps its size, and margin that comes back into the account goes nowhere.
+  expect(mine.keep({ word: 'scalp', ...blanksOf('long btc 500', (t) => t === 'btc') })).toBe(true);
+  expect(mine.word('scalp')).toMatchObject({ first: { market: 'btc', amount: '500' } });
+  mine.last({ row: 'line', act: 'review', text: 'take 20 margin out of btc' });
+  expect(mine.kept.last?.text).toBe('take 20 margin out of btc');
 });
 
 // Catches: a private key, 12-word recovery phrase or email persisted to localStorage through command last-action or shortcut storage;

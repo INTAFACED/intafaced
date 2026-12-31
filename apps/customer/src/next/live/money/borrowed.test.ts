@@ -57,6 +57,19 @@ describe('what somebody has', () => {
     expect(shown.holdings.filter(({ asset }) => asset === 'BTC').map(({ cents }) => cents)).toEqual(['9000']);
     expect(totalOf(shown.holdings.map(({ cents }) => cents ?? null))).toBe('9100');
   });
+
+  // Catches: "$0 you borrowed" while interest goes on.
+  it('never writes a debt smaller than it is', () => {
+    for (const [owed, said] of [
+      ['0.004', '-0.01'],
+      ['200.123456', '-200.13'],
+      ['200.12', '-200.12'],
+    ] as const) {
+      const have = haveOf(seen({ coins: coins('300'), leaves: '300', owed }), NOW);
+      const { stuck } = trades({ ...have, ...written(have) });
+      expect(stuck.find(({ why }) => why === 'loan')?.amount).toBe(said);
+    }
+  });
 });
 
 const move = (moveId: string, kind: Apart['with'], direction: 'in' | 'out', asset: string, amount: string, debt: string, days: number) => ({
