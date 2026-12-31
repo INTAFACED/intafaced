@@ -1,5 +1,8 @@
 t = await home('phone'); page = t.page;
-await page.getByText('Protect your money',{exact:true}).first().click().catch(async()=>{ await page.goto('https://app.local-test.invalid/uc/account'); }); await page.waitForTimeout(8000);
+const room = async () => { await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(8000);
+  const send = page.getByRole('button',{name:'Send in',exact:true});
+  if (!(await send.count())) { await page.getByRole('button',{name:/^(Nothing is protected|Protect your money|Protected money|\$[\d,.]+ protected)|protected/i}).first().click(); await page.waitForTimeout(7000); } };
+await room();
 await page.getByRole('button',{name:/^A day out of it/}).click(); await page.waitForTimeout(3000);
 const big = page.getByText('$2,000',{exact:true}).filter({visible:true}); if (await big.count()) await big.last().click(); await page.waitForTimeout(3000);
 await t.snap('limit');
