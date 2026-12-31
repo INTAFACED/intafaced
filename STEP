@@ -1,1 +1,4 @@
-const d=page.getByRole('dialog'); print('dialogs',await d.count(), (await kit.squash(d.last()).catch(()=>'none')).slice(0,400)); print(page.url());
+// after the silence: what the desk says, and one opening order pressed late
+print((await page.locator('body').innerText()).match(/(\d+ s old|not checked|Checking your account)/g));
+for (const c of ['ETH','SOL','BTC']) print(String(await t.close(c)).slice(0,200));
+print(kit.bookLine(await kit.venueBook(user)));
