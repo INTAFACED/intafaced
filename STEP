@@ -1,4 +1,3 @@
 const p = await open('phone'); const pg = p.k;
-const box = pg.getByRole('textbox',{name:/A friend/});
-for (const a of ['1','2','3']) { await box.fill('0x'+a.repeat(40),{timeout:8000}); await box.locator('xpath=ancestor::*[.//button[normalize-space()="Add"]][1]').getByRole('button',{name:'Add',exact:true}).first().click({timeout:8000}); await pg.waitForTimeout(1500); }
-return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-900) + ' ### ' + (await pg.getByRole('button').allInnerTexts()).join(' / ').slice(-200);
+await pg.getByRole('button',{name:'Look at it once more'}).click({timeout:8000}); await pg.waitForTimeout(6000);
+return (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700) + ' ### ' + (await pg.getByRole('button').allInnerTexts()).filter(x=>x).join(' / ').slice(-200);
