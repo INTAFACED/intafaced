@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/personal-pay-contract';
+import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { unseen } from '../src/promises.js';
@@ -95,7 +96,9 @@ it('a yes that got lost for longer than the first of them had: that one is misse
   const { toSign } = await w.ok(ann, call.REPEATS_CREATE, { body: { id, to: 'bob', amount: '4', note: '', every: 'day', times: 3 } });
   line.losesAnswer = /takes$/;
   line.isCutAfter = true;
-  await w.ok(ann, call.REPEAT_SIGN, { at: { id }, body: await w.sign(ann, toSign) });
+  const signed = await w.ok(ann, call.REPEAT_SIGN, { at: { id }, body: await w.sign(ann, toSign) });
+  // Nobody knows of a yes yet, also not for the ones of the next days.
+  expect(signed.payments.map(({ payment }) => payment.waitsFor)).toEqual(['service', 'service', 'service']);
   await w.wait(86_405n);
   await w.chain.finish();
   await until('the first to be over there', async () => (await purse(ann)).later.length, { good: (left) => left === 1 });
@@ -123,18 +126,19 @@ it('a press that nobody answered hears how it stands when the one before it was 
   if (promises === null) throw new Error('nobody is asked');
   // Within one copy of the service they come one after the other.
   const { running, url } = await w.another();
-  for (const [record, press] of [
+  const presses: [ProcedureRecord, typeof payment | typeof byLink][] = [
     [call.LINK_SIGN, byLink],
     [call.PAYMENT_SIGN, payment],
-  ] as const) {
+  ];
+  for (const [record, press] of presses) {
     // While this one waits for its answer the other one goes all the way through the other copy, and then there is no answer.
     const free = async () => {
       Reflect.deleteProperty(promises, 'free');
-      await w.ok(ivy, record, { ...press, by: url });
+      expect((await w.ask(ivy, record, { ...press, by: url })).status).toBe(200);
       throw unseen();
     };
     Object.defineProperty(promises, 'free', { configurable: true, value: free });
-    expect(await w.ok(ivy, record, press)).toMatchObject({ amount: record === call.LINK_SIGN ? '3' : '2' });
+    expect(await w.ask(ivy, record, press)).toMatchObject({ status: 200, json: { amount: record === call.LINK_SIGN ? '3' : '2' } });
     expect(Object.hasOwn(promises, 'free')).toBe(false);
   }
   await running.close();

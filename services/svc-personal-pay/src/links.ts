@@ -86,8 +86,8 @@ export async function signLink(app: App, who: Who, { code, signatures }: { code:
     : await writeDown(app, who, { row, signatures }).catch(async (err: unknown) => {
         // The press before this one can have written it down in the meantime. Then it goes on, whatever this one met.
         if (!(err instanceof Refusal)) throw err;
-        const now = await own(app, who, code);
-        if (!now.is_signed) throw err;
+        const [now] = await linksWhere(app.sql, app.sql`l.id = ${row.id}`);
+        if (!now?.is_signed) throw err;
         return waitsAs(now);
       });
   if (no !== null) await app.promises?.take(no);

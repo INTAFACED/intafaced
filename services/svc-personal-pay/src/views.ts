@@ -79,9 +79,12 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
       ? null
       : state === 'sending' || state === 'stopping'
         ? waiting(p, app)
-        : frozen && state === 'planned' && p.sent_tx === null && p.valid_after > (app.head?.time ?? 0n) + SOON_SECONDS
-          ? 'frozen'
-          : null,
+        : // Nobody has agreed to it yet, so it doesn't read as if it were settled.
+          state === 'planned' && p.asked_signature !== null
+          ? 'service'
+          : frozen && state === 'planned' && p.sent_tx === null && p.valid_after > (app.head?.time ?? 0n) + SOON_SECONDS
+            ? 'frozen'
+            : null,
     reminders: asked ? { count: p.reminders, nextAt: pays ? null : (nextAt?.toISOString() ?? null) } : null,
     bill: p.bill_given !== null && p.bill_title !== null ? { id: p.bill_given, title: p.bill_title } : null,
     // Whoever is paid sees the payment, and not how often more of them were promised.

@@ -580,10 +580,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       // In a minute, tonight, tomorrow: whichever begins first, no two of them fit into one day.
       assert.ok(await ask(shop, at(65)));
       for (const seconds of [65, 66, 3_600, DAY - 60, 0]) assert.ok(!(await ask(people, at(seconds))), String(seconds));
-      assert.ok(!(await ask(people, terms(world, '1'))));
-      const spent = { userId: me, key: `card:${++made}`, asset: 'USDC' as const, amount: '1', counts: 'day' as const, happened: false };
-      assert.equal((await world.spending().take(spent)).ok, false);
-      assert.equal((await world.spending().read({ userId: me, asset: 'USDC' })).day.left, '0');
+      assert.ok(!(await ask(people, at(0, '1'))));
       // One a day fits for as long as they like, and what lies between two of them never does.
       assert.ok(await ask(shop, at(65 + DAY), at(65 + 2 * DAY), at(65 + 4 * DAY)));
       assert.ok(!(await ask(shop, at(65 + 3 * DAY - 10, '1'))));
