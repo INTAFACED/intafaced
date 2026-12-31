@@ -193,10 +193,17 @@ export interface Account {
 
 export type Side = 'long' | 'short';
 
+/** How far a stop follows behind the best price its trade has seen: "2" percent, or "150" in the market's price. It never goes back. */
+export interface Trail {
+  by: 'percent' | 'price';
+  away: Dec;
+}
 /** The stop or the target on an open position. Of several it is the one the price meets first, and the figures count each for what it closes. */
 export interface Exit {
   orderId: string;
+  /** Where it goes off now. With `trail` the exchange moves it. */
   trigger: Dec;
+  trail?: Trail;
   /** What the whole trade makes or loses if it fires, fees included. Null too when a part of the position would stay open (`covers`). */
   result: Dec | null;
   /** What it closes of what is still open makes or loses there, counted as `Position.profit` is: what already closed isn't in it. */
@@ -219,6 +226,8 @@ export interface Guard {
   orderId: string;
   kind: 'stop' | 'target';
   trigger: Dec;
+  /** It follows the price, and `trigger` is where it stands now. */
+  trail?: Trail;
   limit?: Dec;
   /** How much of the position it covers, in base. */
   covers: Dec;
@@ -301,6 +310,7 @@ export interface Order {
   filled: Dec | { remaining: Dec };
   price: Dec | null;
   trigger: Dec | null;
+  trail?: Trail;
   closesOnly: boolean;
   at: Time;
   /** We don't know when it was placed; `at` is when it was read. */
@@ -688,6 +698,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
        */
       marginMode?: 'cross' | 'isolated';
       stop: Dec | 'none';
+      /** The stop follows the price this far behind it. `stop` is then where it begins, which the engine works out again itself. */
+      trail?: Trail;
       target: Dec | 'none';
       /**
        * Only counts when it adds to a position that has a stop, and brings none of its own: whether the added part gets that stop too, signed
@@ -751,8 +763,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'flip'; market: MarketId }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
-  /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
-  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }
+  /** `trail`: the stop follows the price, and `stop` is where it begins, as for a new trade. `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
+  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true; trail?: Trail }
   /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
   | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
@@ -873,6 +885,8 @@ export interface Preview {
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
+  /** The stop follows the price: `exits.stop` is where it begins. */
+  trail?: Trail;
   /**
    * Only where a stop is changed: the one that stands until then for the whole position, read together with this, and what the whole trade makes there.
    * Null: there is no stop. Absent: there are several, or one for a part, and no one price says where it stood.

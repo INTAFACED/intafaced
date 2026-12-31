@@ -1,0 +1,137 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Draft, Outcome, Reviewed } from '../../plug';
+import type { Orders } from './engine';
+import { exchange } from './exchange.testkit';
+import { trailBegins, trailTo } from './trail';
+
+const BTC = 'BTC-PERP';
+beforeEach(() => {
+  vi.useFakeTimers({ now: Date.parse('2026-12-31T00:00:00.000Z'), shouldAdvanceTime: true, advanceTimeDelta: 200 });
+  return () => vi.useRealTimers();
+});
+async function reviewed(tab: Orders, draft: Draft): Promise<Reviewed> {
+  const made = await tab.review(draft);
+  if ('refused' in made) throw new Error(`${made.refused}: ${made.words}`);
+  return made;
+}
+async function press(tab: Orders, draft: Draft): Promise<Outcome> {
+  let done = false;
+  const job = reviewed(tab, draft).then((made) => tab.send(made));
+  const mark = () => void (done = true);
+  job.then(mark, mark);
+  while (!done) await vi.advanceTimersByTimeAsync(100);
+  const answer = await job;
+  await vi.advanceTimersByTimeAsync(1_000);
+  return answer;
+}
+const TWO = { by: 'percent', away: '2' } as const;
+const buy = (over: object = {}): Draft => ({
+  do: 'open',
+  market: BTC,
+  side: 'long',
+  size: { in: 'base', amount: '0.4' },
+  kind: 'market',
+  stop: '48000',
+  target: 'none',
+  ...over,
+});
+const follow = (trail: { by: 'percent' | 'price'; away: string }): Draft => ({
+  do: 'protect',
+  market: BTC,
+  stop: 'keep',
+  trail,
+  target: 'keep',
+});
+const world = () => {
+  const x = exchange();
+  x.state.trails = true;
+  return { x, tab: x.tab(), stops: () => x.resting(BTC).filter((o) => o.trigger?.role === 'stop_loss') };
+};
+
+describe('a stop that follows the price', () => {
+  it('goes out with the order as one stop, says who moves it, and closes the trade where the price turned', async () => {
+    const { x, tab, stops } = world();
+    const made = await reviewed(tab, buy({ trail: TWO }));
+    expect(made.preview).toMatchObject({ trail: TWO, exits: { stop: '49000' } });
+    expect(made.words).toContain(
+      'It follows 2% behind the highest price BTC reaches and only ever moves up. The exchange moves it, so it goes on when INTAFACED is closed or down.',
+    );
+    expect(await press(tab, buy({ trail: TWO }))).toMatchObject({ result: 'accepted' });
+    expect(stops()).toMatchObject([{ amount: '0.4', trigger: { price: '49000', trail: { by: 'percent', retracement: '2' } } }]);
+    x.priceTo(BTC, '55000');
+    x.priceTo(BTC, '54000');
+    expect(stops()[0]?.trigger?.price).toBe('53900');
+    x.priceTo(BTC, '53900');
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  it('takes the place of a stop that stands: the new one first, then the old one goes, and one is left', async () => {
+    const { x, tab, stops } = world();
+    await press(tab, buy());
+    const [old] = stops();
+    const made = await reviewed(tab, follow(TWO));
+    expect(made.words).toContain('After that the auto-sell at 48,000 is cancelled.');
+    expect(made.preview).toMatchObject({ trail: TWO, exits: { stop: '49000' }, stood: { stop: '48000' } });
+    expect(await press(tab, follow(TWO))).toMatchObject({ result: 'accepted' });
+    expect(stops()).toMatchObject([{ trigger: { price: '49000', trail: { retracement: '2' } } }]);
+    expect(stops()[0]!.venueClientOrderId).not.toBe(old!.venueClientOrderId);
+    expect(x.cancels).toHaveLength(1);
+  });
+
+  it('changes its distance, goes back to a fixed price, and comes off', async () => {
+    const { tab, stops } = world();
+    await press(tab, buy({ trail: TWO }));
+    await press(tab, follow({ by: 'price', away: '500' }));
+    expect(stops()).toMatchObject([{ trigger: { price: '49500', trail: { by: 'price', retracement: '500' } } }]);
+    await press(tab, { do: 'protect', market: BTC, stop: '49000', target: 'keep' });
+    expect(stops()).toHaveLength(1);
+    expect(stops()[0]!.trigger).toMatchObject({ price: '49000' });
+    expect(stops()[0]!.trigger!.trail).toBeUndefined();
+    await press(tab, { do: 'protect', market: BTC, stop: 'none', target: 'keep' });
+    expect(stops()).toEqual([]);
+  });
+
+  it('does nothing when it follows at that distance already, also after the price has moved', async () => {
+    const { x, tab } = world();
+    await press(tab, buy({ trail: TWO }));
+    x.priceTo(BTC, '55000');
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await tab.review(follow({ by: 'percent', away: '2.0' }))).toMatchObject({ refused: 'next.no_change' });
+  });
+
+  it('is dragged to another distance, and keeps following', async () => {
+    const { tab, stops } = world();
+    await press(tab, buy({ trail: TWO }));
+    expect(await press(tab, { do: 'change order', orderId: stops()[0]!.venueClientOrderId!, price: '48500' })).toMatchObject({
+      result: 'accepted',
+    });
+    expect(stops()).toMatchObject([{ trigger: { price: '48500', trail: { by: 'percent', retracement: '3' } } }]);
+  });
+
+  it('is refused where the exchange has none, and no plain stop or bare order goes out in its place', async () => {
+    const { x, tab } = world();
+    x.state.trails = false;
+    expect(await tab.review(buy({ trail: TWO }))).toMatchObject({ refused: 'next.trail_not_offered' });
+    expect(x.resting()).toEqual([]);
+    expect(x.held(BTC)).toBe('0');
+  });
+
+  it('refuses a distance that is none', async () => {
+    const { tab } = world();
+    for (const away of ['0', '-1', '100', '2.005', ''])
+      expect(await tab.review(buy({ trail: { by: 'percent', away } })), away).toHaveProperty('refused');
+  });
+});
+
+describe('the sums of a trail', () => {
+  it('begins behind the price of a long and above that of a short', () => {
+    expect(trailBegins(TWO, 'long', '50000', { tickSize: '1' })).toBe('49000');
+    expect(trailBegins(TWO, 'short', '50000', { tickSize: '1' })).toBe('51000');
+    expect(trailBegins({ by: 'price', away: '60000' }, 'long', '50000', { tickSize: '1' })).toBeNull();
+  });
+  it('turns a place on the chart into a distance, and has none on the wrong side', () => {
+    expect(trailTo(TWO, 'long', '50000', '48500')).toEqual({ by: 'percent', away: '3' });
+    expect(trailTo({ by: 'price', away: '10' }, 'short', '50000', '50750')).toEqual({ by: 'price', away: '750' });
+    expect(trailTo(TWO, 'long', '50000', '50500')).toBeNull();
+  });
+});

@@ -2154,7 +2154,9 @@ export function createOrders(deps: OrdersDeps) {
     if (size === null) return { ...answered, protected: again !== null, parts: [part(words, 'done'), ...lines] };
     const side = intent.side === 'buy' ? 'sell' : 'buy';
     const others = again !== null && exitsOn(again.position, again.orders, 'stop_loss').length > 0;
-    const set = await placeExit({ do: 'exit', words: '', role: 'stop_loss', side, size, at: stop.trigger, symbol: market }, note);
+    const follows = withExits.intent.orders.find((one) => one.trigger?.role === 'stop_loss')?.trigger?.trail;
+    const trail = follows ? { trail: { by: follows.by, away: follows.retracement } } : {};
+    const set = await placeExit({ do: 'exit', words: '', role: 'stop_loss', side, size, at: stop.trigger, ...trail, symbol: market }, note);
     if (set.is === 'unanswered') return set;
     const second =
       set.is === 'taken'
@@ -2183,11 +2185,13 @@ export function createOrders(deps: OrdersDeps) {
       venue().createProtection({
         owner,
         symbol: step.symbol,
-        kind: step.role,
         side: step.side,
         quantity: canonical(step.size),
         triggerSource: 'mark',
-        triggerPrice: step.at,
+        ...(step.trail
+          ? { kind: 'trailing_stop', [step.trail.by === 'percent' ? 'trailingPercent' : 'trailingDistance']: canonical(step.trail.away) }
+          : { kind: step.role, triggerPrice: step.at }),
+        ...(step.replaces ? { replaces: step.replaces } : {}),
         clientOrderId: protectionClientId(Date.now(), exitsMade++),
         signer: choice.signer,
       }),

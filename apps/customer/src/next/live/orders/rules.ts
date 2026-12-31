@@ -34,13 +34,14 @@ import {
   type VenueOrder,
   type VenuePosition,
 } from '../../../features/trade/plain';
-import type { Draft, Preview, Problem, Short } from '../../plug';
+import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
 import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, type Facts, type Frees } from './facts';
 import { guardsOf, metFirst, type Closing } from './guards';
+import { beginTrail, legWith, sameTrail, trailOf } from './trail';
 import { carriedBy, evenAt, leaves, ourWayOut, stillOf, toStep, up, wayOutBps, wholeAt, type First } from './so-far';
 import { cents, coinOf, feeFirst, feeWords, passedWords, shown, waitsForPrices } from './words';
 
@@ -372,7 +373,22 @@ function oldStop(draft: Pick<Open, 'side'>, f: Facts): { readonly at: string; re
  * goes along as a stop of the order's own: signed together, so the added part is never open without it. Where nobody chose it and it can't
  * stand there, the order stays as it was written, and the reason is said.
  */
-export function judgeOpen(draft: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+export function judgeOpen(asked: Open, f: Facts, depth: Depth | null = null): Judged<OpenOrder> {
+  const { trail } = asked;
+  if (!trail) return judgeStill(asked, f, depth);
+  // Until it fills, a limit order has seen no other price than its own. The exchange starts there too, or at the price of now where that is less good.
+  const mark = f.market.mark.known ? f.market.mark.value : null;
+  const [own, now] = [dec(asked.kind === 'limit' ? asked.price : null), dec(mark)];
+  const from = own === null || own <= ZERO || now === null ? mark : str((asked.side === 'long') === own < now ? own : now);
+  const begins = beginTrail(trail, asked.side, from, f);
+  const { cover: _with, ...alone } = asked;
+  const judged = judgeAmount({ ...alone, stop: begins.ok ? begins.at : 'none' }, f, depth);
+  if (begins.ok) return { ...judged, preview: { ...judged.preview, trail } };
+  const problems: Found[] = [{ field: 'stop', code: begins.code, words: begins.words, weight: 'stops' }, ...judged.problems];
+  return { problems, order: null, preview: { ...judged.preview, problems } };
+}
+
+function judgeStill(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
   return withOldStop(draft, f, {
     judge: (stop) => judgeAmount({ ...draft, stop }, f, depth),
     say: (order, says) => ({ ...order, ending: (end) => says(order.ending(end)) }),
@@ -648,7 +664,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
         WRONG_SIDE,
         `For a ${draft.side}, the ${kind === 'stop_loss' ? stopNoun(draft.side) : name} has to be ${(kind === 'take_profit') === (side === 'buy') ? 'above' : 'below'} ${shown(against)}.`,
       );
-    else exits.push([kind, canonical(at)]);
+    else {
+      exits.push(legWith(kind, at, kind === 'stop_loss' ? draft.trail : undefined));
+    }
   }
   if (exits.length > 0 && !signsExitsWithEntry({ status, market }, false, exits))
     stops(
@@ -993,7 +1011,7 @@ export function judgeClose(draft: Close, f: Facts, exactly?: string): Judged<Clo
   ] as const) {
     if (wanted === undefined || whole) continue;
     const placed = wanted === 'entry' ? evenOf(position, f, first) : { ok: true as const, at: wanted };
-    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    const change = placed.ok ? exitFor(position, f, role, { at: placed.at }) : placed;
     if (!change.ok) stops(field, change.code, change.words);
     else {
       to[role] = canonical((placed as { at: string }).at);
@@ -1187,7 +1205,14 @@ function afterClose(
 }
 
 export type ExitChange =
-  | { readonly kind: 'place'; readonly role: ExitLeg[0]; readonly at: string }
+  /** `replaces`: the old one, which goes once this one stands. `trail`: it follows the price from there. */
+  | {
+      readonly kind: 'place';
+      readonly role: ExitLeg[0];
+      readonly at: string;
+      readonly trail?: Trail;
+      readonly replaces?: string;
+    }
   | { readonly kind: 'move'; readonly order: VenueOrder; readonly role: ExitLeg[0]; readonly at: string }
   | { readonly kind: 'drop'; readonly order: VenueOrder; readonly role: ExitLeg[0] };
 export interface ProtectOrder {
@@ -1388,7 +1413,16 @@ export function evenOf(position: VenuePosition, f: Facts, first?: First): Placed
 }
 
 /** One stop or target for the whole position at this price: what has to change for it, or why it can't stand there. */
-function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: string): Placed<{ readonly changes: ExitChange[] }> {
+interface WantedExit {
+  readonly at: string;
+  readonly trail?: Trail | undefined;
+}
+function exitFor(
+  position: VenuePosition,
+  f: Facts,
+  role: ExitLeg[0],
+  { at: wanted, trail }: WantedExit,
+): Placed<{ readonly changes: ExitChange[] }> {
   const { market } = f;
   const coin = coinOf(market.symbol);
   const name = role === 'stop_loss' ? 'stop' : 'target';
@@ -1407,13 +1441,17 @@ function exitFor(position: VenuePosition, f: Facts, role: ExitLeg[0], wanted: st
   const now = exitsOn(position, f.orders, role);
   // One that is for all of it is moved, also when a part has closed since: only one for the whole position may rest at a time.
   const all = now.filter((one) => compare(dec(one.remaining) ?? ZERO, dec(position.size) ?? ZERO) >= 0);
-  const whole = all.find((one) => canonical(one.trigger!.price) === at) ?? all[0];
+  const there = (one: VenueOrder) => sameTrail(trailOf(one), trail) && (trail !== undefined || canonical(one.trigger!.price) === at);
+  const whole = all.find(there) ?? all[0];
   const others = now.filter((one) => one !== whole).map((order) => ({ kind: 'drop', order, role }) as const);
-  if (whole)
-    return {
-      ok: true,
-      changes: [...(canonical(whole.trigger!.price) === at ? [] : [{ kind: 'move', order: whole, role, at } as const]), ...others],
-    };
+  if (whole && there(whole)) return { ok: true, changes: others };
+  // One that follows the price isn't moved by us, and none is made to follow where it stands: the new one takes its place, and then the old one goes.
+  if (whole && (trail || trailOf(whole))) {
+    const replaces = whole.venueClientOrderId;
+    const place = { kind: 'place', role, at, ...(trail ? { trail } : {}), ...(replaces ? { replaces } : {}) } as const;
+    return { ok: true, changes: [place, { kind: 'drop', order: whole, role }, ...others] };
+  }
+  if (whole) return { ok: true, changes: [{ kind: 'move', order: whole, role, at }, ...others] };
   // The new one stands before an old one goes, so the position is never without.
   return { ok: true, changes: [{ kind: 'place', role, at }, ...others] };
 }
@@ -1447,7 +1485,9 @@ function stoodAt(position: VenuePosition, f: Facts, whole: (makes: Scaled | null
   return { stood: { stop: one.at, makes: whole(guardedAt(position, f, 'stop_loss')) } };
 }
 
-export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
+export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
+  // Whatever is written beside a trail, the stop changes, and where it begins is worked out below.
+  const draft: Protect = asked.trail ? { ...asked, stop: '0' } : asked;
   const { market } = f;
   const coin = coinOf(market.symbol);
   const problems: Found[] = [];
@@ -1470,9 +1510,14 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       changes.push(...exitsOn(position, f.orders, role).map((order) => ({ kind: 'drop', order, role }) as const));
       continue;
     }
-    const placed = wanted === 'entry' ? evenOf(position, f) : { ok: true as const, at: wanted };
-    if (placed.ok && wanted === 'entry') stopAt = placed.at;
-    const change = placed.ok ? exitFor(position, f, role, placed.at) : placed;
+    const trail = role === 'stop_loss' ? draft.trail : undefined;
+    const placed = trail
+      ? beginTrail(trail, position.side, mark, f)
+      : wanted === 'entry'
+        ? evenOf(position, f)
+        : { ok: true as const, at: wanted };
+    if (placed.ok && (trail || wanted === 'entry')) stopAt = placed.at;
+    const change = placed.ok ? exitFor(position, f, role, { at: placed.at, trail }) : placed;
     if (change.ok) changes.push(...change.changes);
     else problems.push({ field, code: change.code, words: change.words, weight: 'stops' });
     if (change.ok && draft.nearer && role === 'stop_loss') {
@@ -1504,7 +1549,7 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
   /** Counted from now like the stop itself. */
   const makesThere = ahead(atReach);
   /** The one exit that is asked for, by itself. */
-  const asked = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
+  const only = draft.target === 'keep' ? stop.makes : draft.stop === 'keep' ? target.makes : null;
   return {
     problems,
     order: problems.length > 0 ? null : { position, changes },
@@ -1517,13 +1562,14 @@ export function judgeProtect(draft: Protect, f: Facts): Judged<ProtectOrder> {
       size: position.size,
       value: valueOf(position.size, mark),
       exits: { stop: stop.at, target: target.at },
+      ...(draft.trail && stop.at !== null && draft.stop !== 'keep' ? { trail: draft.trail } : {}),
       ...stoodAt(position, f, whole),
       ifStop: whole(stop.makes),
       ifTarget: whole(target.makes),
       aheadIfStop: ahead(stop.makes),
       aheadIfTarget: ahead(target.makes),
       ...reaches(position.side === 'long' ? 'buy' : 'sell', reach, makesThere, endOf(position)),
-      ...(asked !== null && sum ? { fromEntry: str(sub(asked, dec(sum.carried)!)) } : {}),
+      ...(only !== null && sum ? { fromEntry: str(sub(only, dec(sum.carried)!)) } : {}),
       ...(sum?.parted ? { restIfStop: decOrNull(stop.makes), restIfTarget: decOrNull(target.makes), carriedByRest: sum.carried } : {}),
     },
   };

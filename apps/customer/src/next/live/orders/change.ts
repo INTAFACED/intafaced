@@ -5,7 +5,7 @@
  * order twice from two devices only knows new orders.
  */
 import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderIntent, type VenueOrder } from '../../../features/trade/plain';
-import type { Draft, Preview } from '../../plug';
+import type { Draft, Preview, Trail } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
 import { freed } from './aside';
@@ -14,6 +14,7 @@ import { attachedExits, exitsOf, isExit, kindOf, orderFill } from './guards';
 import { owes } from './keep';
 import { cancelStep, CHANGED, first, newDraft, no, plan, same, sameBehind, unchanged, type Planned, type Step } from './plan';
 import { blank, judgeClose, judgeOpen, type Found, type OpenOrder } from './rules';
+import { legWith, trailOf, trailTo } from './trail';
 import { coinOf, shown, type Refusal } from './words';
 
 type Change = Extract<Draft, { do: 'change order' }>;
@@ -72,13 +73,20 @@ export function planChange(draft: Change, f: Facts): Planned {
       'next.stop_not_together',
       'Part of this order has filled, and changing it would take the stop off that part. Cancel the rest instead: your position keeps what protects it.',
     );
-  const at = (role: 'stop' | 'target') => exits.find((o) => kindOf(o.trigger!.role) === role)?.trigger?.price;
-  const legs = (['stop', 'target'] as const).flatMap((role): ExitLeg[] => {
-    const trigger = at(role);
-    return trigger ? [[role === 'stop' ? 'stop_loss' : 'take_profit', canonical(trigger)]] : [];
-  });
-  const judged = judge(order, { price, left, stop: at('stop'), target: at('target') }, withoutIt(f, order));
+  const legOf = (role: 'stop' | 'target') => exits.find((o) => kindOf(o.trigger!.role) === role);
+  const guard = legOf('stop');
+  const trail = (guard && trailOf(guard)) ?? undefined;
+  const at = (role: 'stop' | 'target') => legOf(role)?.trigger?.price;
+  const judged = judge(order, { price, left, stop: at('stop'), target: at('target'), trail }, withoutIt(f, order));
   if ('refused' in judged) return { ok: false, refusal: judged };
+  // One that follows the price begins behind the new price of its entry.
+  const [stopAt, targetAt] = [trail ? (judged.preview.ownAt?.stop ?? judged.preview.exits?.stop) : at('stop'), at('target')];
+  if (trail && !stopAt)
+    return no('next.stop_not_together', 'Its stop follows the price, and where it would begin can’t be told now. Nothing is changed.');
+  const legs: ExitLeg[] = [
+    ...(stopAt ? [legWith('stop_loss', stopAt, trail)] : []),
+    ...(targetAt ? [legWith('take_profit', targetAt)] : []),
+  ];
 
   const base = keys.replacement(owner, market.symbol, newDraft());
   const intent: OrderIntent = {
@@ -187,7 +195,7 @@ export function planChange(draft: Change, f: Facts): Planned {
 /** By the rules of a new order of the same kind. It has to keep waiting: one that would trade at once is a market order. */
 export function judge(
   order: VenueOrder,
-  { price, left, stop, target }: { price: string; left: string; stop?: string; target?: string },
+  { price, left, stop, target, trail }: { price: string; left: string; stop?: string; target?: string; trail?: Trail | undefined },
   f: Facts,
 ): Refusal | { preview: Preview; before: (preview: Preview) => Preview; ending?: OpenOrder['ending'] } {
   const market = f.market.symbol;
@@ -209,6 +217,7 @@ export function judge(
           price,
           stop: stop ?? 'none',
           target: target ?? 'none',
+          ...(trail ? { trail } : {}),
         },
         f,
       );
@@ -278,5 +287,11 @@ function moveExit(draft: Change, order: VenueOrder, f: Facts): Planned {
     return no('next.not_here', `A ${kind} covers the whole position. Close a part of the position instead.`);
   if (draft.price === undefined) return no('next.no_change', 'Say where it should go.');
   const to = draft.price;
+  const [trail, position] = [trailOf(order), positionIn(f)];
+  if (trail && kind === 'stop' && position && f.market.mark.known) {
+    // It keeps following: where it is put says how far behind.
+    const next = trailTo(trail, position.side, f.market.mark.value, to);
+    if (next) return plan({ do: 'protect', market: f.market.symbol, stop: to, trail: next, target: 'keep' }, f);
+  }
   return plan({ do: 'protect', market: f.market.symbol, stop: kind === 'stop' ? to : 'keep', target: kind === 'target' ? to : 'keep' }, f);
 }

@@ -8,7 +8,8 @@ import { exitStands, readOrderBack } from './exit-read-back';
 import type { ExitKind } from './ticket-exits';
 import { canonical, exitSource } from './venue-protect-logic';
 
-export type ExitLeg = readonly [ExitKind, string];
+/** What it is, its price, and how far it follows the price where it does. */
+export type ExitLeg = readonly [ExitKind, string, { readonly by: 'price' | 'percent'; readonly retracement: string }?];
 
 const ENTRY_LEG = ':entry';
 const SETTLES_MS = 60_000;
@@ -46,7 +47,7 @@ export function sentTogether(entry: OrderIntent, exits: readonly ExitLeg[], offe
   if (!signsExitsWithEntry(offer, entry.reduceOnly, exits) || !entry.clientOrderKey.endsWith(ENTRY_LEG)) return null;
   const actionKey = entry.clientOrderKey.slice(0, -ENTRY_LEG.length);
   const side = entry.side === 'buy' ? 'sell' : 'buy';
-  const legs = exits.map(([kind, typed]) => {
+  const legs = exits.map(([kind, typed, trail]) => {
     const trigger = canonical(typed);
     const worst = exitWorstPrice(side, trigger, market.tickSize, status.closeSlippageBps ?? 0);
     const order: OrderIntent = {
@@ -60,7 +61,7 @@ export function sentTogether(entry: OrderIntent, exits: readonly ExitLeg[], offe
       reduceOnly: true,
       clientOrderKey: `${actionKey}:${kind}`,
       parentClientOrderKey: entry.clientOrderKey,
-      trigger: { price: trigger, source: 'mark', role: kind },
+      trigger: { price: trigger, source: 'mark', role: kind, ...(trail ? { trail } : {}) },
       builderFee: null,
     };
     return { order, exit: { kind, trigger, worst, id: venueClientOrderId(status.venue.id, order.clientOrderKey) } };
