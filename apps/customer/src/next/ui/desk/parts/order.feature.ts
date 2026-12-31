@@ -19,7 +19,7 @@ export default {
   ],
   for: 'Writes one order for a futures market with its size, price, leverage, stop and target, and leads to the review.',
   never: [
-    'A price, a letter or a panel never sends anything: only the review does.',
+    'A price, a letter or a panel sends nothing: only the review does, or one-click trading.',
     'Each ticket and market keeps its own unsent draft.',
     'A stop signed with an entry goes with it or the order doesn’t go.',
   ],
