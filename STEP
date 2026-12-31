@@ -1,7 +1,4 @@
-await t.go('/home'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/Test an idea/}).first().click({timeout:10000}); await page.waitForTimeout(4000);
-await page.locator('button:visible').filter({hasText:/5 minute chart/}).first().click({timeout:10000}); await page.waitForTimeout(8000);
+await page.getByRole('button',{name:'See how it does'}).click({timeout:10000}); await page.waitForTimeout(10000);
 let s=(await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const b = page.locator('button:visible').filter({hasText:/It trades by itself/}); if (await b.count()) { await b.first().click(); await page.waitForTimeout(6000); s=(await page.locator('body').innerText()).replace(/\n+/g,' | '); }
 await t.snap('g-traded2');
-return new Date().toISOString() + ' ' + await page.evaluate(()=>new Date().toISOString()) + ' ### ' + s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+500) + ' ... ' + (/What it did \| \d[\s\S]{0,500}/.exec(s)??[''])[0] + ' ... ' + (/Every trade[\s\S]{0,500}/.exec(s)??[''])[0];
+return await page.evaluate(()=>new Date().toISOString()) + ' ### ' + s.slice(s.indexOf('Desk')+4, s.indexOf('Desk')+500) + ' ... ' + (/What it did \| \d[\s\S]{0,500}/.exec(s)??[''])[0] + ' ... ' + (/Every trade[\s\S]{0,500}/.exec(s)??[''])[0];
