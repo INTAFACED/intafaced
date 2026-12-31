@@ -1,0 +1,7 @@
+await t.go('/my/get-paid'); await kit.wait(2500);
+await page.getByRole('button',{name:/See it with an example/}).click(); await page.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
+print('A',(await page.locator('body').innerText()).slice(60,1100));
+await page.getByRole('button',{name:/Let them in/}).click(); await kit.wait(14000);
+print('B',(await page.locator('body').innerText()).slice(300,1300));
+await page.setViewportSize({width:1710,height:980}); await t.snap('ex-link'); globalThis.link=await page.getByRole('link',{name:'See what they see'}).getAttribute('href');
+await t.go('/my/get-paid'); await kit.wait(2500); await t.snap('ex-home'); print('C',(await page.locator('body').innerText()).slice(60,1500));
