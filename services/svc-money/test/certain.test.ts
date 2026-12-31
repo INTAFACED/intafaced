@@ -297,8 +297,10 @@ it('a node that is behind can’t say that there isn’t enough', async () => {
   await s.network.blocks(5);
   await s.look();
   let behind = 1;
-  network.newest = async () => (behind-- > 0 ? before : real.newest());
-  network.has = async (of, block) => (block.number <= before.number ? 0n : real.has(of, block));
+  Object.assign(network, {
+    newest: async () => (behind-- > 0 ? before : real.newest()),
+    has: async (...[of, block]: Parameters<typeof real.has>) => (block.number <= before.number ? 0n : real.has(of, block)),
+  });
   const door = s.door('people-pay');
   expect((await door.take({ userId: USER, wallet, takes: [terms(s, '6')] })).ok).toBe(true);
   // If every node is behind, nobody knows, and the same payment can still get its yes.
