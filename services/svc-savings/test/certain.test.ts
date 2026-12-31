@@ -4,7 +4,7 @@ import { PRACTICE_POOL_ABI } from '@intafaced/savings-pool';
 import { encodeFunctionData, maxUint256, parseAbi, type Hex } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { USD } from './support/chain.js';
-import { beginOf, Line } from './support/line.js';
+import { beginOf, Line, only } from './support/line.js';
 import { units, until, usd, World, type Human } from './support/world.js';
 
 /** What was handed to the network is over only once nothing can bring it back, whatever its clock says and however often somebody asks. */
@@ -73,12 +73,16 @@ it('the pool runs dry in the very moment it is sent: it says so at once, and the
 // Catches: savings that can't be left because something is still going in, and money that nobody can spend meanwhile.
 it('switched off while something is about to go in: it stays in the wallet, free at once, and all the rest comes back', async () => {
   const cid = await w.saver(1_000);
-  const stop = line.stopAt('eth_estimateGas', beginOf('putIn'));
+  const stop = line.stopAt('eth_estimateGas', beginOf('putIn'), ...only(cid, usd(400)));
+  const began = Date.now();
   await w.chain.mint(cid.wallet.address, usd(400));
   await stop.here;
+  const isLaidAside = async () => (await w.money.forSavings(cid.key)).some((at) => at >= began);
+  expect(await isLaidAside()).toBe(true);
   const { overview } = await w.ok(cid, call.SAVINGS_OFF);
   expect(overview.moves.some((move) => move.way === 'in' && move.state === 'sending')).toBe(false);
   expect(overview.free).toBe('600');
+  expect(await isLaidAside()).toBe(false);
   stop.goOn();
   await w.look(cid, 'all of it to be back', (seen) => seen.state === 'off');
   expect(await w.has(cid)).toBeGreaterThanOrEqual(usd(1_400) - 1n);
@@ -86,7 +90,7 @@ it('switched off while something is about to go in: it stays in the wallet, free
 });
 it('switched off while something is going in already: what is inside doesn’t wait for it, and that comes back as well', async () => {
   const dan = await w.saver(1_000);
-  const stop = line.stopAt('eth_sendRawTransaction', beginOf('putIn'));
+  const stop = line.stopAt('eth_sendRawTransaction', beginOf('putIn'), ...only(dan, usd(400)));
   await w.chain.mint(dan.wallet.address, usd(400));
   await stop.here;
   await w.chain.automine(false);
