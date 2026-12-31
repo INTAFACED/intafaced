@@ -1,1 +1,1 @@
-let y=''; const s0=Date.now(); while(Date.now()-s0<40000){ y=await B(); if(/It holds [\d.]+ ZEC|closed at|It is over/.test(y)) break; await kit.wait(2500);} print(new Date().toISOString(), y.slice(100,480), '|', y.match(/What it did \d.{0,300}/)?.[0], '|', y.match(/Every trade .{0,160}/)?.[0], '|', y.match(/left out, and why.{0,160}/)?.[0]); await t.snap('next-day');
+const y=await B(); print(new Date().toISOString(), y.match(/It trades by itself.{0,200}/)?.[0], '|', y.match(/What it did \d.{0,500}/)?.[0]);
