@@ -197,7 +197,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
     const mine = spot === here || (here === 'end' && gone);
     if (!mine || (!ask && !said)) return null;
     return (
-      <div className="pd-check">
+      <div className="pd-check" ref={checkingDay ? showBillReview : undefined}>
         {ask ? (
           <>
             <p>{question(ask)}</p>
@@ -548,6 +548,10 @@ function Friday({ rule }: { rule: NonNullable<PaydayPlan['rule']> }): JSX.Elemen
       . Next on {dayOf(rule.nextRunAt)}, {clockTime(rule.nextRunAt)}.
     </>
   );
+}
+// Keep the question and both buttons above the phone’s bottom bar.
+function showBillReview(el: HTMLDivElement | null) {
+  el?.scrollIntoView?.({ block: 'center', behavior: 'instant' });
 }
 function question(ask: Exclude<PaydayEdit, { kind: 'skip' }>): JSX.Element {
   if (ask.kind === 'wallet')
