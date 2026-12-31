@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: judge-stories-copies
+  group: judge-stories-of-run
   cancel-in-progress: true
 
 jobs:

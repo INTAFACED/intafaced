@@ -395,7 +395,7 @@ function assumed({ sum, terms, tape }: Rests): FollowAnswer['assumed'] {
     {
       what: 'smallest_order',
       value: SMALLEST_ORDER,
-      words: `The exchange takes no order below $${SMALLEST_ORDER}, unless it closes the whole position. What is too small waits until it is large enough.`,
+      words: `The exchange takes no order below $${SMALLEST_ORDER}, unless it closes the whole position. A long with a stop needs a little more, so that its stop is still large enough when the price has fallen. What is too small waits until it is large enough.`,
     },
     {
       what: 'share',

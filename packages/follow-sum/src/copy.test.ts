@@ -138,6 +138,25 @@ const opened = () => decided(heard(begins(ZERO, 0, ZERO), trade('buy', '50', '0'
 
 it('takes the same part of its money as the trader of theirs', () => expect(opened()).toMatchObject({ want: $('5'), n: 1, why: null }));
 
+// Catches: a copy that is told as sent, and refused at the exchange's door because its stop would sell for less than the smallest order.
+it('opens no long whose stop would be too small to be taken once it is met', () => {
+  const STOP = { ...TWENTY, stop: $('0.1') };
+  const want = (side: 'buy' | 'sell', theirs: string, terms: typeof TWENTY = STOP) => {
+    const { want: to, why } = decided(heard(begins(ZERO, 0, ZERO), trade(side, theirs, '0'), 1), mine('0'), terms);
+    return { to, why };
+  };
+  // $10 / (0.9 x 0.9) is a little under $12.35.
+  expect(want('buy', '1.23')).toEqual({ to: ZERO, why: 'too_small' });
+  expect(want('buy', '1.24')).toEqual({ to: $('0.124'), why: null });
+  // A short is worth more at its stop, and without a stop nothing has to be large enough later.
+  expect(want('sell', '1')).toEqual({ to: $('-0.1'), why: null });
+  expect(want('buy', '1', TWENTY)).toEqual({ to: $('0.1'), why: null });
+  // Each part has a stop of its own. What goes off is judged by today.
+  const has = decided(heard(begins(ZERO, 0, ZERO), trade('buy', '50', '0'), 1), mine('0'), STOP);
+  const then = (side: 'buy' | 'sell', size: string) => decided(heard(has, trade(side, size, '50'), 2), mine('5'), STOP).want;
+  expect([then('buy', '1.23'), then('buy', '1.24'), then('sell', '1')]).toEqual([$('5'), $('5.124'), $('4.9')]);
+});
+
 // Catches: somebody who comes in the middle of a trade and is put into it at another price, or never into the next one.
 it('leaves alone what the trader held before, until they are out of it or on the other side', () => {
   const old = begins($('50'), 0, $('100'));

@@ -86,6 +86,19 @@ it('what was said stays the most in one market and in all, also after a gain', (
   expect(bought({ mostPerMarket: $('10') }).after).toBe($('20'));
 });
 
+// Catches: a sum that counts trades the running copy leaves alone, because their stop would be under the smallest order.
+it('counts no long whose stop would be too small once it is met', () => {
+  const tape = (side: 'buy' | 'sell', size: string) => made({}, [[30, side, size]]);
+  const got = (side: 'buy' | 'sell', size: string, stop: Terms['stop']) => {
+    const { all, tooSmall } = walk(tape(side, size), { ...STOPS, stop });
+    return [all[0]?.after ?? ZERO, tooSmall];
+  };
+  expect(got('buy', '1.23', $('0.1'))).toEqual([ZERO, 1]);
+  expect(got('buy', '1.24', $('0.1'))).toEqual([$('0.124'), 0]);
+  expect(got('sell', '1.23', $('0.1'))).toEqual([$('-0.123'), 0]);
+  expect(got('buy', '1.23', null)).toEqual([$('0.123'), 0]);
+});
+
 // Catches: a fall that jumps past the stop and is still told as if somebody had bought there.
 it('fills at the first price beyond it when the hour begins there', () => {
   const tape = made({ 4: { close: '70' }, 5: { open: '70', close: '70' } }, [[30, 'buy', '50']]);
