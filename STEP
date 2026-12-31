@@ -1,12 +1,10 @@
 globalThis.P = print;
 {
-P('heir', HEIR.address.slice(0,8), await txs(HEIR.address), 'gas', await gwei());
+globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
 
 }
 {
-const h = HEIR.page; while (Date.now()-tS < 108000) await h.waitForTimeout(2000);
-await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000);
-const i = () => h.locator('input[aria-label^="A friend"]'); for (const a of [O.address, F1.address, F2.address]) { await i().fill(a); await h.locator('.k-set').last().getByRole('button',{name:'Add'}).first().click(); await h.waitForTimeout(1200); }
-await h.locator('.k-set').last().getByRole('button',{name:'Look at it once more'}).last().click(); await h.waitForTimeout(8000); await tick(h.locator('.k-set').last()); await hold(h, h, /^Hold/); await h.waitForTimeout(14000); await mine(h); print('HEIR HAS IT', await say(h,200));
+/* The heir owns the account with a wallet we made: something waits, the heir freezes everything, and stops it. */
+const p = HEIR.page; await raise(p,'5000'); await freeze(HEIR,'h1'); await mine(p); P('PAGE', await say(p,900)); await HEIR.snap('h2-page'); await back(p,'30').catch(e=>P('back', String(e).slice(0,200))); P('inside', await usd(safe), 'wallet', await usd(HEIR.address)); await stopWatch(HEIR,'h3-heir-stops-while-frozen'); P('STOPPED BY THE HEIR', await k(p).locator('.k-warn').count(), await txs(HEIR.address));
 
 }
