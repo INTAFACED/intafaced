@@ -1,0 +1,5 @@
+await t.go('/get-paid');
+await page.waitForTimeout(4000);
+console.log(page.url());
+console.log((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('l01-home');
