@@ -1,4 +1,3 @@
-await t.go('/home').catch(()=>{}); 
-await page.getByText('Set a daily limit on what can leave.').last().click(); await page.waitForTimeout(6000);
-await t.snap('limit')
-return page.url()+'\n'+(await page.locator('main').last().innerText()).slice(0,1800)
+await page.waitForTimeout(5000);
+await t.snap('limit2')
+return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,3000)
