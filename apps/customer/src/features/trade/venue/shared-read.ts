@@ -711,7 +711,8 @@ function firstAnswer(entry: Entry, load: Load<unknown>, signal: AbortSignal, ove
         clearTimeout(timer);
         again();
       }
-      send(own.signal).then(
+      const answer = async () => send(own.signal);
+      answer().then(
         (result) => {
           if (!open.delete(own)) return;
           const failure = result !== null && !result.ok ? result : null;
