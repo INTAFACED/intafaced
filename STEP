@@ -1,9 +1,6 @@
-await page.getByRole('button', {name:'Set it up'}).click();
-await t.draws(90);
-await t.snap('m5');
-const after = (await page.locator('[role=dialog], main').last().innerText()).slice(0,1200);
 await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
 await t.go('/home');
-await t.ask('my alerts'); await page.keyboard.press('Enter'); await t.draws(90);
-await t.snap('m6');
-return {after, url: page.url(), alerts: (await page.locator('main').last().innerText()).slice(0,1500)};
+const a = await t.ask('same morning as yesterday'); await page.keyboard.press('Enter'); await t.draws(90);
+await t.snap('m7');
+const txt = (await page.locator('[role=dialog], main').last().innerText()).slice(0,1500);
+return {a, txt};
