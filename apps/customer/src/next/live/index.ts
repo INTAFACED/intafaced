@@ -71,7 +71,7 @@ import { createDoor, type AtDoor } from './door';
 import { takeFromMail } from './door/from-mail';
 import { ownWallet } from './door/own-wallet';
 import { withFailed } from './moves/owned';
-import { nodeFor, pay as payFrom, paysItself } from './moves/sending/pay';
+import { became, next as nextFrom, nodeFor, pay as payFrom, paysItself, waits as waitsFrom } from './moves/sending/pay';
 import { createMoves } from './moves';
 import { withMoves } from './moves/listed';
 import { alone } from './moves/sending/alone';
@@ -481,6 +481,9 @@ const fromWallet = fromWalletLater(
         quiet: paysItself,
         sends: walletSends,
         pay: payFrom,
+        next: nextFrom,
+        waits: waitsFrom,
+        became,
         read: (key, load, everyMs, retryMs) => read(key, load, everyMs, undefined, retryMs),
         again: reloadVenueReads,
         goings,
@@ -519,6 +522,9 @@ const protectedEngine = later(() =>
       sends: walletSends,
       sign,
       pay: payFrom,
+      next: nextFrom,
+      waits: waitsFrom,
+      became,
       async reach(address, chainId) {
         if (walletNow.read().chainId !== chainId) await wallet.switchNetwork(chainId);
         return nodeFor(address, chainId);

@@ -24,7 +24,7 @@ import { handInLimit } from '../keeper/hand-in.js';
 import { EmbeddedWalletRefusedError, type EmbeddedWalletRow, type EmbeddedWalletStore } from './embedded.js';
 import type { SignatureCounter } from './may-sign.js';
 import { askNode, nodePost, type NodePost, type WalletNodes } from './node-read.js';
-import { handedInOf, type SendStore } from './sends.js';
+import { signedOf, type SendStore } from './sends.js';
 
 export interface WalletNodeSendDeps {
   /** Who has which wallet. A person can have two. */
@@ -39,6 +39,9 @@ export interface WalletNodeSendDeps {
 }
 
 const no = (why: string) => new EmbeddedWalletRefusedError(WALLET_SEND_REFUSED, `${why} Nothing was sent.`);
+
+export const closedAlready = () =>
+  new EmbeddedWalletRefusedError(WALLET_SEND_CLOSED, 'It was pressed again since, or it came too late. This one doesn’t go in.');
 
 const nobodys = () =>
   new EmbeddedWalletRefusedError(WALLET_NODE_NO_WALLET, 'This person has no made wallet that sends here. Nothing was sent.');
@@ -107,15 +110,14 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
     if ('wrong' in by) throw no(by.wrong);
     const wallet = await theirs(walletOf, userId, by.signer);
     const of = { wallet: wallet.address, chainId };
-    const at = now();
-    const one = handedInOf(signed, chainId, at);
+    const one = signedOf(signed, chainId);
     const { hash } = one;
     if (!mayHandIn(userId, hash))
       throw new EmbeddedWalletRefusedError(
         WALLET_SEND_TOO_MANY,
         'So many were sent within an hour that this one has to wait. Nothing was sent.',
       );
-    if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, at);
+    if (!wallet.test) await counted(userId, { chainId, unsigned: unsignedOf(signed) }, now());
     const ask = (method: string, params: unknown[]) => askNode(post, { url, chainId, method, params });
     const on = await ask('eth_chainId', []);
     if (typeof on.result !== 'string' || !/^0x[0-9a-fA-F]{1,16}$/.test(on.result) || Number(BigInt(on.result)) !== chainId)
@@ -131,8 +133,7 @@ export function walletNodeSender(deps: WalletNodeSendDeps) {
           result.hash.toLowerCase() === hash,
         () => false,
       );
-    if ((await sends.handIn(of, id, one)) === 'closed')
-      throw new EmbeddedWalletRefusedError(WALLET_SEND_CLOSED, 'It was pressed again since, or it came too late. This one doesn’t go in.');
+    if ((await sends.handIn(of, id, one)) === 'closed') throw closedAlready();
     if (await known()) return { hash };
     const answer = await ask('eth_sendRawTransaction', [signed]).catch(() => null);
     if (typeof answer?.result === 'string' && answer.result.toLowerCase() === hash) return { hash };

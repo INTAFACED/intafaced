@@ -28,6 +28,7 @@ export interface Failed {
   readonly nothingSent?: boolean;
   readonly neverComes?: boolean;
   readonly waits?: WaitsFor;
+  readonly look?: string;
 }
 /** What the ones that asked read before the words. Any other is `INTERNAL`. */
 const CODES: Partial<Record<ClientFailure, number>> = {
@@ -44,7 +45,7 @@ const CODES: Partial<Record<ClientFailure, number>> = {
 async function failureError(failed: Failed, sends = false): Promise<ProviderRpcError> {
   const { failure, nothingSent = false, neverComes = false } = failed;
   const isOpen = sends && !nothingSent && !neverComes;
-  const words = await import('./owner-words').then(
+  const words = await import('./wallet-door').then(
     ({ providerWords }) => providerWords(failed),
     () =>
       isOpen
@@ -188,7 +189,7 @@ export function embeddedProvider(options: EmbeddedProviderOptions): Eip1193Provi
         const count = quantity(await client.read('eth_getTransactionCount', [address, 'pending'], chainId));
         if (count === null) throw new ProviderRpcError(DISCONNECTED, "The wallet's nonce could not be read. Nothing more was sent.");
         // Whoever keeps a book of its own names the number, and after a lost answer names the same one again. A later one would leave a gap.
-        const named = tx.nonce === undefined ? count : quantity(tx.nonce);
+        const named = tx.nonce === undefined ? await (client.next?.(chainId) ?? count) : quantity(tx.nonce);
         if (named === null || named > count)
           throw new ProviderRpcError(INVALID_PARAMS, 'That is not this wallet’s next number. Nothing more was sent.');
         const sent = await client.sendTransaction(walletId, {

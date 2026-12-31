@@ -1,10 +1,11 @@
 /** Who answers for a network, and how a payment leaves the person's own wallet: the one we made for them, or the one their browser brings. */
-import type { ClientFailure, NodeRead, WaitsFor } from '../../../../features/protocol/embedded-wallet/provider-client';
+import type { NodeRead } from '../../../../features/protocol/embedded-wallet/provider-client';
+import { readNonce } from '../../../../features/protocol/embedded-wallet/venue-deposit';
 import { createEmbeddedWalletApi, embeddedWalletClient } from '../../../../features/protocol/plain';
 import { api, made, walletNow } from '../../services';
 import { said } from '../../orders/words';
 import { sign } from '../../wallet';
-import type { Node, Paid, Pay } from './send';
+import type { Became, Next, Node, Paid, Pay, Waits } from './send';
 
 /** The wallet we made for them, or the one that was made before it: both are ours, and both go the same way. */
 const ours = (address: string) => {
@@ -35,47 +36,70 @@ export function nodeFor(address: string, chainId: number): Node | null {
   };
 }
 
-type Loaded = typeof import('../../../../features/protocol/embedded-wallet/owner-words');
-/** `more`: what is said of a day or a time, loaded once something failed. Without it the rest is still true. */
-const WORDS: Readonly<Record<ClientFailure, (more: Loaded | null, waits?: WaitsFor) => string>> = {
-  down: () => 'The service that keeps your wallet didn’t answer. Nothing left. Try again.',
-  passkey: () =>
-    'Your passkey didn’t confirm it. Nothing left. If it isn’t on this device, press again and point the phone that has it at the code your browser shows.',
-  refused: () => 'Your wallet didn’t send it. Nothing left.',
-  busy: () => 'Your wallet is asked too often right now. Nothing left. Try again in a minute.',
-  unsupported: () => 'Your wallet can’t send this. Nothing left.',
-  spent: (more) => `${more?.spentWords() ?? 'Your wallet can confirm nothing more this month.'} Nothing left.`,
-  share_used: (more) => `${more?.shareUsedWords() ?? 'Your wallet has confirmed all it can this month.'} Nothing left.`,
-  chain: () => 'The network turned it down before it was sent. Nothing left.',
-  in_doubt: (more, waits) =>
-    more?.waitsWords(waits) ?? 'An earlier transaction of your wallet is still on its way. Nothing more was sent. Try again in a minute.',
-  replaced: () =>
-    'Another transaction of your wallet went in instead of this one. Nothing of this one left. Do it again if you still want it.',
-  fee_rose: () => 'The network’s fee went up in that moment. Nothing left. Press again.',
-  real_network: () => 'This wallet sends test money only for now. Nothing left.',
-  fee: () => 'Your wallet has too little ETH there for the network’s fee. Nothing left. Add some, then press again.',
-  not_as_shown: () => 'What came back signed wasn’t what you confirmed, so we didn’t hand it on. Nothing left.',
-};
 /** It was sent, so nobody says that nothing left, and it is over. */
 const TOOK_ITS_PLACE =
   'Another transaction of your wallet went in instead of this one, so this one can’t go in any more. Do it again if you still want it.';
 const no = (refused: string, words: string): Paid => ({ is: 'no', refused, words });
 
+const clientOf = (address: string) => {
+  const own = ours(address);
+  if (!own?.wallet || !own.provider) return null;
+  const { read, door } = createEmbeddedWalletApi(api.read());
+  return { client: embeddedWalletClient(own.provider, own.wallet, read, door), id: own.wallet.providerWalletId };
+};
+const wordsOf = () => import('../../../../features/protocol/embedded-wallet/wallet-door').catch(() => null);
+
+/**
+ * The number that the next payment takes. Of the wallet we made our service knows what waits under it, and whether that gives its number back. It says nothing
+ * about what is on its way.
+ */
+export const next: Next = async (address, chainId) => {
+  const own = clientOf(address);
+  if (own) return (await own.client?.next?.(chainId)) ?? null;
+  const node = nodeFor(address, chainId);
+  return node && readNonce(node as Parameters<typeof readNonce>[0], address);
+};
+
+/** Of a wallet that they brought only the network can be asked, and that is all there is to know. */
+export const waits: Waits = async (address, chainId) => {
+  const own = clientOf(address);
+  if (own) return (await own.client?.waits?.(chainId)) ?? null;
+  const node = nodeFor(address, chainId);
+  const used = await node?.('eth_getTransactionCount', [address, 'latest']).catch(() => null);
+  const sent = node && (await readNonce(node as Parameters<typeof readNonce>[0], address));
+  return typeof used === 'string' && /^0x[0-9a-f]+$/i.test(used) && sent !== null ? sent > Number(used) : null;
+};
+
+/** What became of a payment whose answer got lost. Null: only the network can be asked, because it isn't a wallet that we made. */
+export const became: Became = async (call, owner, count) => {
+  const own = clientOf(owner);
+  if (!own) return null;
+  const now = await own.client?.became?.({ ...call, nonce: count }).catch(() => null);
+  if (!now) return { is: 'unknown', words: null };
+  if (now.ok) return { is: 'sent', hash: now.data.hash };
+  if (now.nothingSent) return { is: 'never' };
+  if (now.failure === 'replaced') return { is: 'replaced' };
+  return {
+    is: 'unknown',
+    words: now.look ? ((await wordsOf())?.lostWords(now) ?? null) : null,
+    ...(now.waits ? { until: now.waits.until } : {}),
+  };
+};
+
 export const pay: Pay = async (call, owner, count) => {
-  const own = ours(owner);
-  if (own?.wallet && own.provider) {
-    const { read, door } = createEmbeddedWalletApi(api.read());
-    const client = embeddedWalletClient(own.provider, own.wallet, read, door);
+  const own = clientOf(owner);
+  if (own) {
+    const { client } = own;
     if (!client) return no('next.wallet_away', 'The service that keeps this wallet can’t be reached here. Nothing left. Try again later.');
-    const sent = await client.sendTransaction(own.wallet.providerWalletId, { ...call, nonce: count });
+    const sent = await client.sendTransaction(own.id, { ...call, nonce: count });
     if (sent.ok) return { is: 'sent', hash: sent.data.hash };
     if (sent.failure === 'replaced' && !sent.nothingSent) return no('wallet.replaced', TOOK_ITS_PLACE);
-    const words = await import('../../../../features/protocol/embedded-wallet/owner-words').catch(() => null);
+    const words = await wordsOf();
     if (!sent.nothingSent) {
-      const why = sent.waits && words?.waitsWords(sent.waits);
+      const why = words?.lostWords(sent);
       return { is: 'lost', ...(why ? { words: why } : {}) };
     }
-    return no(`wallet.${sent.failure}`, WORDS[sent.failure](words, sent.waits));
+    return no(`wallet.${sent.failure}`, words?.payWords(sent.failure, sent.waits) ?? 'Your wallet didn’t send it. Nothing left.');
   }
   const { chainId, ...asked } = call;
   const sent = await sign({ kind: 'transaction', ...asked, nonce: `0x${count.toString(16)}` }, chainId);

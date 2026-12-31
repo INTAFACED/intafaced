@@ -1,5 +1,5 @@
 // What a person hears when a wallet doesn't send: of ours for certain, of any other wallet as before.
-import { describe, expect, it, vi } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { embeddedProvider } from '../embedded-wallet/embedded-provider';
 import type { SendResult, EmbeddedWalletClient } from '../embedded-wallet/provider-client';
 import { runSignRequest, type Eip1193Provider, type SignRequest } from './eip1193';
@@ -27,6 +27,9 @@ const theirsThat = (fails: () => Promise<unknown>): Eip1193Provider =>
       method === 'eth_chainId' ? `0x${CHAIN.toString(16)}` : method === 'eth_accounts' ? [ME] : fails(),
   });
 const run = (wallet: Eip1193Provider, ms = 1_000) => runSignRequest(wallet, ME, SEND, ms, CHAIN);
+
+// The words come when something failed. On a busy machine loading them takes longer than the second a wallet has here.
+beforeAll(async () => void (await import('../embedded-wallet/wallet-door')), 60_000);
 
 describe('our own wallet', () => {
   // Catches: "Nothing was signed or sent." about something that may be on its way.

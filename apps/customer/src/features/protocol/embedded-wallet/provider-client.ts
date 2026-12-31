@@ -7,7 +7,7 @@ import { madeWalletSendsOn } from '@intafaced/contracts/made-wallet-networks';
 import { base64url } from '../../session/plain';
 import { visitNow } from './leaving';
 import { LOST, NOT_THERE } from './nothing-sent';
-import type { OwnerSignerDeps } from './owner-signer';
+import type { ownerSigner, OwnerSignerDeps } from './owner-signer';
 import type { WalletDoor } from './owner-transaction';
 
 type Viem = typeof import('./provider-client-viem');
@@ -87,6 +87,8 @@ export interface NotKnown {
   readonly failure: 'down' | 'unsupported';
   readonly nothingSent?: undefined;
   readonly waits?: WaitsFor;
+  /** Something else has its number, and nobody can say for certain what. On this address it can be looked up. */
+  readonly look?: string;
 }
 /** It was sent, and another one went in instead of it for good. So it is over, and still nobody may be told that nothing was sent. */
 export interface NeverComes {
@@ -107,6 +109,12 @@ export interface EmbeddedWalletClient {
   exportKey(walletId: string): Promise<ClientResult<{ privateKey: string }>>;
   addRecoveryPasskey(walletId: string): Promise<ClientResult<{ passkeys: number }>>;
   sendTransaction(walletId: string, transaction: WalletTransaction): Promise<SendResult>;
+  /** The number that a new transaction takes. What waits doesn't follow from it. Null: nobody could say. Left out: it can only sign. */
+  next?(chainId: number): Promise<number | null>;
+  /** Whether something can still go in beside the next one. Null: nobody could say. */
+  waits?(chainId: number): Promise<boolean | null>;
+  /** What became of one whose answer got lost. Whoever hears that nothing was sent can rely on it: our service closed it. */
+  became?(transaction: WalletTransaction): Promise<SendResult>;
   read(method: ChainReadMethod, params: unknown[], chainId: number): Promise<unknown>;
 }
 
@@ -202,10 +210,48 @@ const UNLOADED = { ok: false, failure: 'down', nothingSent: true } as const;
 /** On a network where a made wallet never sends that is certain, also when nothing more could be loaded. */
 const notThere = ({ chainId }: WalletTransaction): SendResult | null => (madeWalletSendsOn(chainId) ? null : NOT_THERE);
 
+type Signs = Pick<ReturnType<typeof ownerSigner>, 'signMessage' | 'signTypedData' | 'sendTransaction'>;
+/** What signs is a part of its own that comes after the page stands. Each press remembers whose visit it began in before it waits for anything. */
+function signsWith(part: () => Promise<Signs>): Pick<EmbeddedWalletClient, keyof Signs> {
+  const loaded = () => part().catch(() => null);
+  return {
+    signMessage: async (walletId, message, visit = visitNow()) => (await loaded())?.signMessage(walletId, message, visit) ?? UNLOADED,
+    signTypedData: async (walletId, typedData, visit = visitNow()) =>
+      (await loaded())?.signTypedData(walletId, typedData, visit) ?? UNLOADED,
+    // Without that part nobody can say whether something of theirs went out before this page was loaded.
+    sendTransaction: async (walletId, transaction, visit = visitNow()) =>
+      notThere(transaction) ?? (await loaded())?.sendTransaction(walletId, transaction, visit) ?? LOST,
+  };
+}
+
 export interface OwnerProviderWallet {
   address: string;
   providerWalletId: string;
   signerTicket?: string | undefined;
+}
+
+/** What our service knows of the transactions of this wallet. */
+function asksOf({ wallet, read, door }: { wallet?: OwnerProviderWallet | null; read?: NodeRead; door?: WalletDoor }) {
+  if (!wallet || !read || !door) return {};
+  const part = () => import('./wallet-door');
+  return {
+    next: (chainId: number) =>
+      part().then(
+        ({ nextNumber }) => nextNumber({ read, door }, wallet.address, chainId),
+        () => null,
+      ),
+    waits: (chainId: number) =>
+      part().then(
+        ({ stillOut }) => stillOut({ read, door }, wallet.address, chainId),
+        () => null,
+      ),
+    became: (transaction: WalletTransaction) =>
+      part().then(
+        ({ whatBecame }) =>
+          whatBecame({ read, door, viem: defaultLoadViem }, { address: wallet.address, walletId: wallet.providerWalletId }, transaction),
+        () => LOST,
+      ),
+  };
 }
 
 export function ownerProviderClient(
@@ -213,24 +259,17 @@ export function ownerProviderClient(
 ): EmbeddedWalletClient {
   const unsupported = async () => ({ ok: false as const, failure: 'unsupported' as const });
   const loadViem = deps.loadViem ? once(deps.loadViem) : defaultLoadViem;
-  // What signs is a part of its own that comes after the page stands, and is there before anybody can press.
+  // It is there before anybody can press.
   if (deps.wallet) void Promise.all([loadViem(), loadSigner()]).catch(() => {});
-  const signer = async () => (await loadSigner()).ownerSigner({ assert: assertWalletPasskey, ...deps, loadViem });
 
-  // Each remembers whose visit it began in before it waits for anything.
   return {
     // Without somebody to read the network and hand it in, every transaction is turned away.
     ...(deps.door && deps.read ? {} : { signsOnly: true as const }),
     createPasskey: deps.create ?? createWalletPasskey,
-    signMessage: async (walletId, message, visit = visitNow()) =>
-      (await signer().catch(() => null))?.signMessage(walletId, message, visit) ?? UNLOADED,
-    signTypedData: async (walletId, typedData, visit = visitNow()) =>
-      (await signer().catch(() => null))?.signTypedData(walletId, typedData, visit) ?? UNLOADED,
+    ...signsWith(async () => (await loadSigner()).ownerSigner({ assert: assertWalletPasskey, ...deps, loadViem })),
+    ...asksOf(deps),
     exportKey: unsupported,
     addRecoveryPasskey: unsupported,
-    // Without it nobody can say whether something of theirs went out before this page was loaded.
-    sendTransaction: async (walletId, transaction, visit = visitNow()) =>
-      notThere(transaction) ?? (await signer().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST,
     read: deps.read ?? (async () => undefined),
   };
 }
@@ -247,16 +286,11 @@ function testClient(deps: {
   return {
     ...(deps.door ? {} : { signsOnly: true as const }),
     createPasskey: createWalletPasskey,
-    signMessage: async (walletId, message, visit = visitNow()) =>
-      (await client().catch(() => null))?.signMessage(walletId, message, visit) ?? UNLOADED,
-    signTypedData: async (walletId, typedData, visit = visitNow()) =>
-      (await client().catch(() => null))?.signTypedData(walletId, typedData, visit) ?? UNLOADED,
+    ...signsWith(client),
+    ...asksOf(deps),
     exportKey: async (walletId, visit = visitNow()) => (await client().catch(() => null))?.exportKey(walletId, visit) ?? UNLOADED,
     addRecoveryPasskey: async (walletId, visit = visitNow()) =>
       (await client().catch(() => null))?.addRecoveryPasskey(walletId, visit) ?? UNLOADED,
-    // The same one may be out from before.
-    sendTransaction: async (walletId, transaction, visit = visitNow()) =>
-      notThere(transaction) ?? (await client().catch(() => null))?.sendTransaction(walletId, transaction, visit) ?? LOST,
     read: async (...one) => (await client().catch(() => null))?.read(...one),
   };
 }

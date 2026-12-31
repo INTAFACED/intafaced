@@ -48,7 +48,7 @@ import {
 } from './embedded.js';
 import { signatureCounter } from './may-sign.js';
 import { walletNodeReader, type NodePost, type WalletNodes } from './node-read.js';
-import { nodeThatSends, theirs, walletNodeSender, walletsOf } from './node-send.js';
+import { closedAlready, nodeThatSends, theirs, walletNodeSender, walletsOf } from './node-send.js';
 import {
   MemoryPaidSignatureStore,
   PAID_SIGNATURE_CEILING_UNSET,
@@ -136,11 +136,10 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
   const walletOf = walletsOf(deps.store, deps.seconds);
   const send = walletNodeSender({ ...node, walletOf, sends, counted: counter.sent, now });
   const whatWentIn = async (of: { wallet: Address; chainId: number }, from: number) => ({
-    handedIn: (await sends.handedIn(of, from)).map(({ at, maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
+    handedIn: (await sends.handedIn(of, from)).map(({ maxFeePerGas, maxPriorityFeePerGas, ...one }) => ({
       ...one,
       maxFeePerGas: maxFeePerGas.toString(),
       maxPriorityFeePerGas: maxPriorityFeePerGas.toString(),
-      agoMs: Math.max(0, now().getTime() - at.getTime()),
     })),
   });
   const guarded = async <T>(work: () => Promise<T>): Promise<T> => {
@@ -183,7 +182,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
       guarded(async () => {
         nodeThatSends(node.nodes, press.chainId);
         const { address } = await theirs(walletOf, ctx.principal.userId, press.wallet);
-        await sends.open({ ...press, wallet: address }, now());
+        if ((await sends.open({ ...press, wallet: address })) === 'closed') throw closedAlready();
         // After it is open: whatever goes in from now on, for this number, is of this press.
         return whatWentIn({ chainId: press.chainId, wallet: address }, from);
       }),

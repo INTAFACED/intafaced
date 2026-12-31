@@ -68,6 +68,7 @@ import {
   type Place,
   type Popup,
 } from './core';
+import { useWatchSession, type WatchSession } from './parts/watch-session';
 import { searchChart, chartInFocus } from './chart-focus';
 import { DeskKeys } from './DeskKeys';
 import { Bench, Bolder, Desk } from './boxes/Boxes';
@@ -82,7 +83,7 @@ import { AGAIN, useLook, useDeskReader } from './look-up';
 import { Pulse } from './after';
 import { finish, useFinish, type FinishId } from './look/finish';
 import mark from './mark.svg';
-import { LeftToday } from './Moved';
+import { LeftToday } from './LeftToday';
 import { useRecorded } from './recorded/now';
 import { Times } from './recorded/Times';
 import { recordedOn } from '../../base/recorded';
@@ -142,12 +143,23 @@ const ShortcutsModal = modalLater<{ guide: boolean }>(() => import('./Workspace'
 const NO_PROPS = {};
 const CommandsModal = modalLater<ComponentProps<typeof import('./Commands').Commands>>(() => import('./Commands').then((m) => m.Commands));
 /** The search is a field from the key press on. Until its files are here it only takes the letters, and hands them over. */
+function DeskSearch({ opened, ...props }: Omit<ComponentProps<typeof SearchModal>, 'alerts'> & { opened: boolean }) {
+  const { observer, alerts } = useWatchSession();
+  return (
+    <>
+      {observer}
+      {opened && <SearchModal {...props} alerts={alerts} />}
+    </>
+  );
+}
 function SearchModal({
+  alerts,
   shut,
   first,
   reader,
   chart,
 }: {
+  alerts: WatchSession;
   chart: ReturnType<typeof searchChart>;
   shut: () => void;
   first: string;
@@ -190,7 +202,7 @@ function SearchModal({
     type(text);
   }, [entry, first, reader]);
   if (way.is) {
-    const props = { initial: words, opening, chart, ...reader };
+    const props = { initial: words, opening, chart, alerts, ...reader };
     if (!startedWaiting) return createElement(way.is, { shut, props });
     // Keep the native dialog (and the lock on the desk) across the handoff. Only its contents change.
     return (
@@ -627,6 +639,29 @@ const useSharp = () => {
   return useSyncExternalStore(resized, () => (size === null ? sharpOf() : (devicePixelRatio || 1) * size));
 };
 type TicketQuestion = NonNullable<DeskEventState['limit']> | Intent;
+function ticketOpener(on: Element | null) {
+  if (!(on instanceof HTMLInputElement) || on.readOnly || on.selectionStart === null || on.selectionEnd === null) return null;
+  const ticket = on.closest<HTMLElement>('.summit .workArea .ticket'),
+    label = on.closest<HTMLElement>('[data-label]')?.dataset.label,
+    market = ticket?.dataset.market;
+  if (!ticket || !market || !label) return null;
+  const { value, selectionStart, selectionEnd, selectionDirection } = on;
+  return {
+    escape: false,
+    restore() {
+      if (
+        !document.contains(on) ||
+        !ticket.contains(on) ||
+        ticket.dataset.market !== market ||
+        on.closest<HTMLElement>('[data-label]')?.dataset.label !== label
+      )
+        return;
+      if (on.value !== value || on.readOnly || on.disabled || on.closest('[hidden],[inert]')) return;
+      on.focus({ preventScroll: true });
+      if (document.activeElement === on) on.setSelectionRange(selectionStart, selectionEnd, selectionDirection ?? 'none');
+    },
+  };
+}
 function purpose(intent: Intent) {
   if (intent.example) return 'for the example order';
   if (intent.action === 'Focus size') return 'to focus Size';
@@ -944,7 +979,11 @@ function WorkspaceApp({
     [forgetQuestion],
   );
   // The work area becomes inert before the native Search dialog can remember its opener.
-  const beforeSearch = useRef<HTMLElement | null>(null);
+  const beforeSearch = useRef<HTMLElement | ReturnType<typeof ticketOpener>>(null);
+  const signedIn = val(useFeed(p.who))?.as === 'person';
+  useLayoutEffect(() => {
+    beforeSearch.current = null;
+  }, [noticeAccount, signedIn]);
   const go = useCallback(
     (page: Page, market?: string, part?: string) => {
       beforeSearch.current = null;
@@ -971,7 +1010,7 @@ function WorkspaceApp({
     if (next === 'search') {
       const chart = searchChart(),
         on = document.activeElement;
-      beforeSearch.current = chart && on instanceof HTMLElement ? on : null;
+      beforeSearch.current = chart && on instanceof HTMLElement ? on : ticketOpener(on);
       seed({ text, chart });
     }
     show(next);
@@ -982,7 +1021,12 @@ function WorkspaceApp({
     beforeSearch.current = null;
     // A new dialog, a chosen destination or a replaced chart owns its own keys.
     const chart = command.chart;
-    if (modal || under || !chart || !to || document.activeElement !== document.body || !document.contains(to)) return;
+    if (modal || under || !to || document.activeElement !== document.body) return;
+    if (!(to instanceof HTMLElement)) {
+      if (to.escape) to.restore();
+      return;
+    }
+    if (!chart || !document.contains(to)) return;
     if (to.closest('[hidden],[inert]') || to.closest<HTMLElement>('[data-box]')?.dataset.box !== chart.id) return;
     if (to.closest<HTMLElement>('.chart')?.dataset.market === chart.market) to.focus({ preventScroll: true });
   }, [modal, command.chart, under]);
@@ -1022,7 +1066,6 @@ function WorkspaceApp({
     stood.current = null;
     if (to?.isConnected && (!document.activeElement || document.activeElement === document.body)) to.focus({ preventScroll: true });
   }, [modal]);
-  const signedIn = val(useFeed(p.who))?.as === 'person';
   // Whose desk this is no longer counts from the press on: nothing of it stays open meanwhile.
   const signOut = useMemo(
     () =>
@@ -1229,6 +1272,14 @@ function WorkspaceApp({
           <Bolder on={!!bolder} />
           <div
             className="summit"
+            onKeyDownCapture={(e) => {
+              const to = beforeSearch.current;
+              if (to && !(to instanceof HTMLElement)) to.escape = e.key === 'Escape' && !e.nativeEvent.isComposing;
+            }}
+            onClickCapture={() => {
+              const to = beforeSearch.current;
+              if (to && !(to instanceof HTMLElement)) to.escape = false;
+            }}
             data-finish={finish.read()}
             style={{ '--px': 1 / sharp + 'px', '--one': Math.max(1, Math.round(sharp)) / sharp + 'px' } as CSSProperties}
           >
@@ -1253,7 +1304,7 @@ function WorkspaceApp({
                 </button>
               </Card>
             )}
-            {modal === 'search' && <SearchModal shut={shutModal} first={command.text} chart={command.chart} reader={reader} />}
+            <DeskSearch opened={modal === 'search'} shut={shutModal} first={command.text} chart={command.chart} reader={reader} />
             {modal === 'settings' && <SettingsModal shut={shutModal} props={NO_PROPS} />}
             {modal === 'lists' && p.daily && <ListsModal shut={shutModal} props={{ daily: p.daily }} />}
             {(modal === 'keys' || modal === 'keyGuide') && <ShortcutsModal shut={shutModal} props={{ guide: modal === 'keyGuide' }} />}

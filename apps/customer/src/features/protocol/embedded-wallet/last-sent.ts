@@ -33,7 +33,7 @@ export const waitsUntil = (handed: readonly Handed[]): number => Math.max(...han
 
 export type Ask = (method: Parameters<NodeRead>[0], params: unknown[]) => Promise<unknown>;
 /** Null: the node says that it has nothing. Undefined: nobody answered, or with something that is no answer. */
-const itself = (answer: unknown, hash: string, name: string): Record<string, unknown> | null | undefined => {
+export const itself = (answer: unknown, hash: string, name: string): Record<string, unknown> | null | undefined => {
   if (answer === null) return null;
   if (typeof answer !== 'object') return undefined;
   const one = answer as Record<string, unknown>;

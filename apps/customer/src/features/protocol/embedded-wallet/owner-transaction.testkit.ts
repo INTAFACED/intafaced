@@ -11,13 +11,31 @@ export type Raw = `0x02${string}`;
 export const hex = (value: bigint | number): `0x${string}` => `0x${value.toString(16)}`;
 const nonceOf = (raw: Raw): number => viem.parseTransaction(raw).nonce ?? 0;
 
-/** A network with one account that matters. It keeps to what every network does: one transaction for a number, and the same one twice is once. */
-export function network(id: number = CHAIN) {
+/** One block: how many of the account were in after it, and which of its transactions it has. One that is replaced never comes back under its name. */
+interface Block {
+  readonly used: number;
+  readonly hash: string;
+  readonly has: readonly string[];
+}
+interface Chain {
+  readonly mined: Map<string, Raw>;
+  readonly waiting: Map<string, Raw>;
+  readonly latest: number;
+  readonly blocks: readonly Block[];
+}
+
+/**
+ * A network with one account that matters. It keeps to what every network does: one transaction for a number, and the same one twice is once. `wallet`: its
+ * address. Without it the signature tells whose a transaction is.
+ */
+export function network(id: number = CHAIN, wallet?: string) {
   let mined = new Map<string, Raw>();
   let waiting = new Map<string, Raw>();
   const ever = new Set<string>();
-  /** What a dearer one of the same number took the place of. */
+  /** What another one of the same number took the place of. */
   const outbid = new Map<string, Raw>();
+  /** The node never takes these, and says so in words that nobody knows. */
+  const barred = new Set<string>();
   const at = {
     latest: 0,
     /** So many were in blocks at some time, also in one that was replaced. */
@@ -29,26 +47,34 @@ export function network(id: number = CHAIN) {
     dead: false,
     /** It answers as it was before the last block. */
     behind: false,
-    /** It answers this, whatever it is asked about a transaction. */
+    /** It answers this, whatever it is asked about a transaction. A function gets what is true. */
     lies: undefined as unknown,
+    /** It turns away what it gets, in words that nobody knows. `for good`: that very one also later on. */
+    odd: null as 'for now' | 'for good' | null,
   };
-  /** How many of this account were in after each block, and which block that is. One that is replaced never comes back under its name. */
   let made = 0;
   let sunk = 0;
-  const block = (used: number) => ({ used, hash: `0x${(made += 1).toString(16).padStart(64, '0')}` });
-  let blocks = [block(0), block(0), block(0), block(0)];
-  let old = { mined, waiting, latest: 0, blocks };
+  const block = (used: number, has: readonly string[] = []): Block => ({
+    used,
+    hash: `0x${(made += 1).toString(16).padStart(64, '0')}`,
+    has,
+  });
+  let blocks: readonly Block[] = [block(0), block(0), block(0), block(0)];
+  const save = (): Chain => ({ mined: new Map(mined), waiting: new Map(waiting), latest: at.latest, blocks });
+  let old = save();
   const asked: string[] = [];
-  const next = (now: { latest: number; waiting: Map<string, Raw> }): number => {
+  const next = (now: Pick<Chain, 'latest' | 'waiting'>): number => {
     const numbers = new Set([...now.waiting.values()].map(nonceOf));
     let n = now.latest;
     while (numbers.has(n)) n += 1;
     return n;
   };
+  const senderOf = async (raw: Raw): Promise<string> =>
+    (wallet ?? (await viem.recoverTransactionAddress({ serializedTransaction: raw }))).toLowerCase();
   const read: NodeRead = async (method, params, chainId) => {
     asked.push(method);
     if (at.dead || chainId !== id) return undefined;
-    const now = at.behind ? old : { mined, waiting, latest: at.latest, blocks };
+    const now: Chain = at.behind ? old : { mined, waiting, latest: at.latest, blocks };
     const hash = String(params[0]);
     if (method === 'eth_chainId') return hex(id);
     if (method === 'eth_blockNumber') return hex(now.blocks.length - 1);
@@ -63,9 +89,18 @@ export function network(id: number = CHAIN) {
       return then === undefined ? undefined : hex(then);
     }
     if (method === 'eth_getTransactionReceipt' || method === 'eth_getTransactionByHash') {
-      if (at.lies !== undefined) return at.lies;
-      if (method === 'eth_getTransactionReceipt') return now.mined.has(hash) ? { status: '0x1', transactionHash: hash } : null;
-      return now.mined.has(hash) || now.waiting.has(hash) ? { hash } : null;
+      const raw = now.mined.get(hash) ?? now.waiting.get(hash);
+      const height = now.blocks.findIndex(({ has }) => has.includes(hash));
+      const lies = at.lies;
+      const place = height < 0 ? { blockNumber: null, blockHash: null } : { blockNumber: hex(height), blockHash: now.blocks[height]!.hash };
+      const isReceipt = method === 'eth_getTransactionReceipt';
+      const said =
+        !raw || (isReceipt && height < 0)
+          ? null
+          : isReceipt
+            ? { transactionHash: hash, ...place, from: await senderOf(raw), status: '0x1' }
+            : { hash, ...place, from: await senderOf(raw), nonce: hex(nonceOf(raw)) };
+      return typeof lies === 'function' ? lies(said) : lies === undefined ? said : lies;
     }
     if (method === 'eth_estimateGas') return at.gas === null ? undefined : hex(at.gas);
     if (method === 'eth_gasPrice') return hex(at.price);
@@ -73,12 +108,19 @@ export function network(id: number = CHAIN) {
     if (method === 'eth_getBalance') return hex(at.has);
     return undefined;
   };
+  /** What was in the blocks from there on isn't in one any more. */
+  const without = (deep: number) => {
+    const under = blocks.slice(0, blocks.length - deep);
+    const used = under.at(-1)?.used ?? 0;
+    const out = [...mined].filter(([, raw]) => nonceOf(raw) >= used);
+    return { under, used, out, still: new Map([...mined].filter(([, raw]) => nonceOf(raw) < used)) };
+  };
   const undo = (): void => {
     for (const [hash, raw] of mined) if (!old.mined.has(hash)) waiting.set(hash, raw);
     mined = new Map(old.mined);
     at.latest = old.latest;
     blocks = old.blocks;
-    old = { mined, waiting: new Map(waiting), latest: at.latest, blocks };
+    old = save();
   };
   return {
     at,
@@ -100,6 +142,8 @@ export function network(id: number = CHAIN) {
       if (mined.has(hash) || waiting.has(hash)) return null;
       const one = viem.parseTransaction(raw as Raw);
       const nonce = one.nonce ?? 0;
+      if (at.odd === 'for good') barred.add(hash);
+      if (at.odd || barred.has(hash)) return 'the pool has no room for it';
       if (nonce < at.latest) return 'nonce too low';
       if ((one.maxFeePerGas ?? 0n) < at.price) return 'max fee per gas less than block base fee';
       if ((one.gas ?? 0n) * (one.maxFeePerGas ?? 0n) + (one.value ?? 0n) > at.has) return 'insufficient funds for gas * price + value';
@@ -117,7 +161,8 @@ export function network(id: number = CHAIN) {
       return null;
     },
     mine() {
-      old = { mined: new Map(mined), waiting: new Map(waiting), latest: at.latest, blocks };
+      old = save();
+      const has: string[] = [];
       for (;;) {
         const one = [...waiting].find(
           ([, raw]) => nonceOf(raw) === at.latest && (viem.parseTransaction(raw).maxFeePerGas ?? 0n) >= at.price,
@@ -125,10 +170,11 @@ export function network(id: number = CHAIN) {
         if (!one) break;
         waiting.delete(one[0]);
         mined.set(...one);
+        has.push(one[0]);
         at.latest += 1;
         at.most = Math.max(at.most, at.latest);
       }
-      blocks = [...blocks, block(at.latest)];
+      blocks = [...blocks, block(at.latest, has)];
     },
     /** Its last block is replaced by one without this wallet: what was in it waits again. */
     undo,
@@ -137,26 +183,60 @@ export function network(id: number = CHAIN) {
       const newer = [...mined].filter(([hash]) => !old.mined.has(hash));
       const swaps = [...outbid].flatMap(([hash, raw]) => {
         const by = newer.find(([, other]) => nonceOf(other) === nonceOf(raw));
-        return by && !mined.has(hash) ? [{ hash, raw, by: by[0] }] : [];
+        return by && !mined.has(hash) ? [{ hash, raw, by }] : [];
       });
       if (swaps.length === 0) return;
       undo();
       for (const { hash, raw, by } of swaps) {
-        waiting.delete(by);
+        waiting.delete(by[0]);
+        outbid.set(...by);
         waiting.set(hash, raw);
       }
       this.mine();
     },
     /** So many of its last blocks are replaced, and what was in them is only in the newest one now. */
     sinks(deep: number) {
-      const used = blocks.at(-1 - deep)?.used ?? 0;
-      const moved = [...mined].filter(([, raw]) => nonceOf(raw) >= used);
-      blocks = [...blocks.slice(0, -deep), ...Array.from({ length: deep - 1 }, () => block(used)), block(at.latest)];
-      const before = new Map([...mined].filter(([, raw]) => nonceOf(raw) < used));
-      old = { mined: before, waiting: new Map([...waiting, ...moved]), latest: used, blocks: blocks.slice(0, -1) };
+      const { under, used, out, still } = without(deep);
+      const has = out.map(([hash]) => hash);
+      blocks = [...under, ...Array.from({ length: deep - 1 }, () => block(used)), block(at.latest, has)];
+      old = { mined: still, waiting: new Map([...waiting, ...out]), latest: used, blocks: blocks.slice(0, -1) };
       sunk += 1;
     },
-    /** How often that happened. */
+    /** Its head goes back by so many blocks. What is in the block that is the last one now has nothing on it any more, and that block can be replaced too. */
+    goesBack(deep: number) {
+      const { under, used, out, still } = without(deep);
+      for (const one of out) waiting.set(...one);
+      [blocks, mined, at.latest] = [under, still, used];
+      const last = without(1);
+      old = { mined: last.still, waiting: new Map([...waiting, ...last.out]), latest: last.used, blocks: last.under };
+      sunk += 1;
+    },
+    /**
+     * Another chain wins for a while: from `deep` blocks ago on it has another one of each number, where there is one, and that only in the last block but one.
+     * What comes back lets the first chain win again, with the very blocks that it had.
+     */
+    forks(deep: number): () => void {
+      const first = save();
+      const { under, used, out, still } = without(deep);
+      const others = out.map((one) => [...outbid].find(([hash, raw]) => !mined.has(hash) && nonceOf(raw) === nonceOf(one[1])) ?? one);
+      const has = others.map(([hash]) => hash);
+      const latest = used + others.length;
+      mined = new Map([...still, ...others]);
+      for (const [hash] of others) waiting.delete(hash);
+      at.latest = latest;
+      const empty = Array.from({ length: Math.max(deep - 2, 0) }, () => block(used));
+      blocks = [...under, ...empty, block(latest, has), block(latest)];
+      old = { mined: still, waiting: new Map([...waiting, ...others]), latest: used, blocks: blocks.slice(0, -2) };
+      sunk += 1;
+      return () => {
+        for (const [hash, raw] of waiting) if (!first.waiting.has(hash) && nonceOf(raw) >= first.latest) first.waiting.set(hash, raw);
+        ({ mined, waiting, blocks } = { ...first, mined: new Map(first.mined), waiting: new Map(first.waiting) });
+        at.latest = first.latest;
+        old = save();
+        sunk += 1;
+      };
+    },
+    /** How often so many blocks were replaced at once. */
     get sunk() {
       return sunk;
     },
@@ -188,7 +268,8 @@ export interface Door {
 export const OPEN_MS = 10 * 60_000;
 
 /**
- * Our service as `svc-protocol` does it. A press that is open has a row, and it is either handed in or closed, only once and in the same step that answers. It is written down as handed in before the network gets anything, and taken back only for what surely never went.
+ * Our service as `svc-protocol` does it. A press has one row for good: open, handed in or closed, and it is handed in or closed only once, in the same step
+ * that answers. What is closed is never open again. It is written down as handed in before the network gets anything, and closed when it surely never went.
  */
 export function ourService(chain: Network, wallet: string, now: () => number, id: number = CHAIN) {
   type Does = 'takes' | 'refuses' | 'dies after' | 'dies before' | 'is late';
@@ -198,27 +279,36 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
     may: null as Awaited<ReturnType<WalletDoor['maySign']>>,
     slow: null as Promise<void> | null,
     away: false,
+    /** Whatever carries the requests brings each of them a second time, later on. */
+    twice: false,
   };
   let notes: Handed[] = [];
-  /** What is closed has no row any more. */
-  const rows = new Map<string, { readonly press: PressRow; readonly at: number; is: 'open' | 'handed in' }>();
+  const rows = new Map<string, { readonly press: PressRow; readonly at: number; is: 'open' | 'handed in' | 'closed' }>();
   const counted: Parameters<WalletDoor['maySign']>[0][] = [];
   const handed: string[] = [];
   const late: (() => void)[] = [];
   const isTheirs = (of: string): boolean => of.toLowerCase() === wallet.toLowerCase();
   const tells = (from: number): readonly Handed[] => notes.filter(({ nonce }) => nonce >= from);
   const closes = (which: (press: PressRow) => boolean): void => {
-    for (const [of, { press, is }] of rows) if (is === 'open' && which(press)) rows.delete(of);
+    for (const row of rows.values()) if (row.is === 'open' && which(row.press)) row.is = 'closed';
   };
-  const opens = (press: PressRow): void => {
-    closes((one) => one.nonce === press.nonce && one.id !== press.id);
-    if (!rows.has(press.id)) rows.set(press.id, { press, at: now(), is: 'open' });
+  /** One that it knows already stays what it is. False: that one is over. */
+  const opens = (press: PressRow): boolean => {
+    const known = rows.get(press.id);
+    if (known) return known.is !== 'closed';
+    closes((one) => one.nonce === press.nonce);
+    rows.set(press.id, { press, at: now(), is: 'open' });
+    return true;
   };
+  /** Also one that it never saw. Where nobody could read what it does, it closes only that one, and any other of its number may be it. */
   const shuts = (press: PressRow): { isOut: boolean } => {
-    const isSame = (one: { readonly nonce: number; readonly call: string | null }): boolean =>
-      one.nonce === press.nonce && (press.call === null || one.call === null || one.call === press.call);
-    closes((one) => one.id === press.id || isSame(one));
-    return { isOut: notes.some(isSame) };
+    if (!rows.has(press.id)) rows.set(press.id, { press, at: now(), is: 'closed' });
+    const isIts = (one: PressRow): boolean =>
+      one.id === press.id || (one.nonce === press.nonce && (press.call === null || one.call === press.call));
+    closes((one) => one.id === press.id || (press.call !== null && isIts(one)));
+    return {
+      isOut: [...rows.values()].some((row) => row.is !== 'closed' && isIts(row.press) && (row.is !== 'open' || now() - row.at < OPEN_MS)),
+    };
   };
   const give = (press: string, signed: string): Gave => {
     const { to, value = 0n, data = '0x', nonce = 0, maxFeePerGas = 0n, maxPriorityFeePerGas = 0n } = viem.parseTransaction(signed as Raw);
@@ -227,7 +317,7 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
     const isFirst = !notes.some((one) => one.hash === hash);
     if (isFirst) {
       const row = rows.get(press);
-      if (row?.is !== 'open' || row.press.nonce !== nonce || row.press.call !== call || now() - row.at > OPEN_MS)
+      if (row?.is !== 'open' || row.press.nonce !== nonce || row.press.call !== call || now() - row.at >= OPEN_MS)
         return { is: 'no', failure: 'in_doubt' };
       row.is = 'handed in';
       notes = [{ hash, nonce, call, to: to!, maxFeePerGas, maxPriorityFeePerGas, at: now() }, ...notes];
@@ -239,7 +329,7 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
     if (!little && !/insufficient funds/.test(said)) return { is: 'unknown' };
     if (isFirst) {
       notes = notes.filter((one) => one.hash !== hash);
-      rows.delete(press);
+      for (const row of rows.values()) if (row.press.id === press) row.is = 'closed';
     }
     return { is: 'no', failure: little ? 'fee_rose' : 'chain' };
   };
@@ -247,6 +337,7 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
   const answers = <T>(does: () => T): T | null => {
     if (service.away || service.does === 'dies before' || service.does === 'refuses') return null;
     if (service.does === 'is late') return (late.push(does), null);
+    if (service.twice) late.push(does);
     const answer = does();
     return service.does === 'dies after' ? null : answer;
   };
@@ -260,7 +351,7 @@ export function ourService(chain: Network, wallet: string, now: () => number, id
       return service.away || !isTheirs(of) ? null : tells(from);
     },
     async open(_chain, press, from) {
-      return isTheirs(press.wallet) ? answers(() => (opens(press), tells(from))) : null;
+      return isTheirs(press.wallet) ? answers(() => (opens(press) ? tells(from) : null)) : null;
     },
     async close(_chain, press) {
       return isTheirs(press.wallet) ? answers(() => shuts(press)) : null;
