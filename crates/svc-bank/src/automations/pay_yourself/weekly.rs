@@ -49,7 +49,7 @@ pub(super) fn prepare(d: &Deps<'_>, r: &Rule, out: &mut RunDue) -> Result<(), Re
         out.unread += 1;
         return Ok(());
     };
-    if read.venue_id != "practice"
+    if read.venue_id != "intafaced-practice"
         || read.as_of.0 < end.0
         || *net != read.realised
         || r.earning_owner.as_ref().is_some_and(|a| a != owner)

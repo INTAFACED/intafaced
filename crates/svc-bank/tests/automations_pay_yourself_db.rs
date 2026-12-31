@@ -184,7 +184,7 @@ impl RealisedSource for Trade {
     ) -> Result<Read, Refusal> {
         let mut answer = self.realised(user_id, asset, since, Some(until))?;
         if let Read::Realised(r) = &mut answer {
-            r.venue_id = "practice".to_owned();
+            r.venue_id = "intafaced-practice".to_owned();
             r.as_of = until;
         }
         Ok(answer)

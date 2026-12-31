@@ -229,7 +229,7 @@ impl TradeRealised {
             return unread();
         };
         if net
-            && (venue_id != "practice"
+            && (venue_id != "intafaced-practice"
                 || !matches!(body.get("basis"),Some(Json::String(b)) if b=="net")
                 || until.is_none_or(|end| as_of.0 < end.0))
         {
