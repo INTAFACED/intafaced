@@ -1,5 +1,1 @@
-print((await q.locator('.k-set').last().innerText()).slice(-900));
-print((await q.locator('.y-wrong,[role=alert]').allInnerTexts()));
-const b = (await q.screenshot({ type:'jpeg', quality:80 })).toString('base64');
-const s = await t2.page.context().newPage(); await s.setViewportSize({width:390,height:844}); await s.setContent(`<body style="margin:0"><img style="width:100%" src="data:image/jpeg;base64,${b}">`);
-print('main key coin on ours', await ask(rpcOurs,'eth_getBalance',[wB.sends[0].params[0].to,'latest']), 'on other', await ask(rpcOther,'eth_getBalance',[wB.sends[0].params[0].to,'latest']));
+await q.waitForTimeout(20000); print((await q.locator('.k-set').last().innerText()).slice(-420)); other.kill();
