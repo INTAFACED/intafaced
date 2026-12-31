@@ -9,8 +9,7 @@ import { isApple } from './base/keys';
 import { openVeil } from './base/veil';
 import { askFirstChart, begin, comeAlong, Front } from './front';
 import { openPlug } from './live';
-import { takeGuestLetter } from './live/door/guest-letter';
-import { takeMailLink } from './live/door/mail-links';
+import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
 
@@ -28,8 +27,7 @@ function emptyPage() {
 }
 
 /** Only somebody who comes by a link in a mail sees one of these. */
-const FromMail = lazy(() => import('./enter/from-mail').then((one) => ({ default: one.FromMail })));
-const LetterPage = lazy(() => import('./enter/letter').then((one) => ({ default: one.LetterPage })));
+const ByMail = lazy(() => import('./enter/by-mail').then((one) => ({ default: one.ByMail })));
 
 /** The door calls it while it still asks who this is, so that the page this address opens is there when the answer is. It draws nothing. */
 export { comeAlong };
@@ -49,12 +47,13 @@ export function open(visitor = false): void {
   // The colour of what is selected is worked out for every element, so the sheets say it only once there is a selection (`ui/glass/glass.css`).
   addEventListener('selectstart', () => document.documentElement.toggleAttribute('data-selects', true), { capture: true, once: true });
   const leave = (to: string): void => history.replaceState(null, '', to),
-    link = takeMailLink(location, leave, createApiClient),
-    letter = link ? null : takeGuestLetter(location, leave, createApiClient);
-  if (link || letter) {
+    from = takeByMail(location, leave);
+  if (from) {
     root.render(
       <Whole>
-        <Suspense>{link ? <FromMail link={link} /> : <LetterPage mine={letter!} />}</Suspense>
+        <Suspense>
+          <ByMail from={from} leave={leave} api={createApiClient} />
+        </Suspense>
       </Whole>,
     );
     return;

@@ -9,6 +9,7 @@ import { SUPPORT_GUEST_VERIFY } from '@intafaced/contracts/support-guest-verify-
 import type { ApiClient } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale.ts';
 import { mayHaveHappened, wordsOf, type Failed } from '../you/parts';
+import { IN_HASH, IN_SEARCH } from './by-mail';
 import { isGone, WRITE_AGAIN } from './guest-letter';
 
 export interface Says {
@@ -100,8 +101,6 @@ const letter = (token: string, api: Api): MailLink => ({
   },
 });
 
-const IN_SEARCH = new Set(['/confirm-email', '/status/confirm', '/status/manage', '/status/unsubscribe']);
-const IN_HASH = new Set(['/freeze/confirm', SUPPORT_GUEST_VERIFY_PATH]);
 export function takeMailLink(from: Pick<Location, 'pathname' | 'search' | 'hash'>, leave: (to: string) => void, api: Api): MailLink | null {
   const path = from.pathname.replace(/(.)\/+$/, '$1');
   if (!IN_SEARCH.has(path) && !IN_HASH.has(path)) return null;
