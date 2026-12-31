@@ -1,10 +1,10 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const out = {};
-await page.goto('https://app.local-test.invalid/money');
-await page.waitForTimeout(6000);
+await page.getByRole('button', { name: /^Wallet for orders \$/ }).first().click();
+await page.waitForTimeout(5000);
+await t.snap('gh-w8-orders');
 let x = clean(await page.locator('body').innerText());
-const i = x.search(/From your wallet|from your wallet/);
-out.money = x.slice(Math.max(0, i - 100), i + 700);
-out.press = (await kit.pressable(page)).slice(0, 1800);
-await t.snap('gh-w7-money');
+const i = x.search(/Stopped|Your orders/);
+out.text = x.slice(Math.max(0, i - 400), i + 700);
+out.press = (await kit.pressable(page)).slice(-1200);
 return out;
