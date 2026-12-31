@@ -2083,13 +2083,7 @@ export function prepareCardFiles(state, create = true) {
       }
       continue;
     }
-    if (
-      !st.isFile() ||
-      st.nlink !== 1 ||
-      st.uid !== process.getuid() ||
-      st.mode & 0o022 ||
-      (suffix === '.signing' && (st.mode & 0o077 || st.size !== 32))
-    )
+    if (!st.isFile() || st.nlink !== 1 || st.uid !== process.getuid() || st.mode & 0o077 || (suffix === '.signing' && st.size !== 32))
       throw new Error('The TEST card files must belong to this stack.');
   }
 }
@@ -3444,12 +3438,21 @@ const siteRow = (name, port, pid, state) => [name, port, pid ?? '-', profileOff(
 
 export async function adapterHealthRow(name, { procs, wanted, alive = ownedAlive, get = httpGet, state = STATE }) {
   if (name === ISSUER && wanted[name]) {
+    const closed = (why) => {
+      const running = alive(procs[name]);
+      return [
+        name + ' (TEST)',
+        PORTS[name],
+        running ? procs[name].pid : '-',
+        running ? 'DOWN (TEST card company still running with rejected ' + why + ')' : 'off (cards closed: check TEST ' + why + ')',
+      ];
+    };
     try {
       prepareCardFiles(state, false);
-      if (procs.bank?.cardClosed) return [name + ' (TEST)', PORTS[name], '-', 'off (cards closed: check TEST settings)'];
     } catch {
-      return [name + ' (TEST)', PORTS[name], '-', 'off (cards closed: check TEST files)'];
+      return closed('files');
     }
+    if (procs.bank?.cardClosed) return closed('settings');
   }
   if (!procs[name] && wanted[name]) return [name + ' (TEST)', PORTS[name], '-', 'DOWN'];
   if (!procs[name] || (!wanted[name] && !alive(procs[name]))) return [`${name} (TEST)`, PORTS[name], '-', 'off (not started)'];
@@ -4334,12 +4337,7 @@ export async function cmdRevive(
     defs = () => serviceDefs(readJson(P.secrets)),
     service = startNodeService,
     venue = startTestVenue,
-    issuer = () =>
-      syncIssuer(
-        defs()
-          .find((d) => d.name === 'bank')
-          ?.env(),
-      ),
+    issuer = syncIssuer,
     customer = startCustomer,
     hosted = runsInHost,
     refused = fail,
@@ -4350,16 +4348,22 @@ export async function cmdRevive(
   await take();
   await refuse();
   const known = defs();
+  const pair = (names.includes('bank') || names.includes(ISSUER)) && issuerHere(publicOrigin());
+  const bank = pair ? known.find((d) => d.name === 'bank')?.env?.() : undefined;
+  const closed = bank?.RAIL_ISSUER_STATUS === 'unavailable';
+  const restartBank = pair && Boolean(procs().bank?.cardClosed) !== closed;
   const start = (name) => {
     const def = known.find((d) => d.name === name);
-    if (name === ISSUER && issuerHere(publicOrigin())) return issuer;
+    if (name === ISSUER && pair) return () => issuer(bank);
+    if (name === 'bank' && def && bank) return () => service({ ...def, env: () => bank });
     if (/^test-venue(-b)?$/.test(name)) return () => venue(name);
     if (name === 'customer') return () => customer();
     return def && (def.rust || !hosted(name)) ? () => service(def) : null;
   };
-  const ordered = names.includes('bank') && issuerHere(publicOrigin()) ? [...new Set([ISSUER, ...names])] : names;
-  const closed = ordered.includes(ISSUER) && known.find((d) => d.name === 'bank')?.env?.().RAIL_ISSUER_STATUS === 'unavailable';
-  const ended = ordered.filter((name) => !alive(procs()[name]) || (closed && name === ISSUER));
+  // startNodeService restarts the bank when its settings change. Revive
+  // both sides with the same decision, even if only the issuer was named.
+  const ordered = pair ? [...new Set([ISSUER, ...(restartBank ? ['bank'] : []), ...names])] : names;
+  const ended = ordered.filter((name) => !alive(procs()[name]) || (closed && name === ISSUER) || (restartBank && name === 'bank'));
   const whole = ended.filter((name) => !start(name));
   if (whole.length) return refused(`${whole.join(', ')}: can't be started alone; run a whole start`, 2);
   for (const name of ended) {

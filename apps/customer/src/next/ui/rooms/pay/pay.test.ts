@@ -10,7 +10,7 @@ import { linkTo, nameIn } from '../../pay/my-code.tsx';
 import type { Way } from '../../../plug/money.ts';
 import { lands, leavesFor, sourceOf } from './bring.tsx';
 import { dueOf } from './next.tsx';
-import { cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
+import { billSays, cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -134,6 +134,12 @@ describe('a card and a bill', () => {
     seller: false,
     cardId: null,
   };
+  it('never labels a buyer’s purchase with a card belonging to the seller', () => {
+    const paid = { ...bill, state: 'paid' as const, seller: true };
+    const now = { card, lost: false, bill: paid };
+    expect(billSays(now).means).not.toContain(card.panTail);
+    expect(billSays({ ...now, bill: { ...paid, mine: true, cardId: card.id } }).means).toContain(card.panTail);
+  });
   it('says why a card can’t pay it before anybody presses', () => {
     expect(cantPay(card, bill)).toBeNull();
     expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Pays at most $100 at once');

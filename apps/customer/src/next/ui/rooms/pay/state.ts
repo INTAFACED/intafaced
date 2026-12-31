@@ -152,10 +152,16 @@ export function useBill(engine: PayPart, id: string) {
     once = useRef(false),
     // The card that was pressed stays the card of this bill, also when no answer came: another one would be a second payment.
     card =
-      all.find((x) => x.id === (bill?.state === 'declined' ? (pressed ?? chosen ?? bill.cardId) : (bill?.cardId ?? pressed ?? chosen))) ??
-      (bill ? all.find((x) => cantPay(x, bill) === null) : undefined) ??
-      all[0] ??
-      null,
+      bill && !canBePaid(bill)
+        ? bill.mine
+          ? (all.find((x) => x.id === bill.cardId) ?? null)
+          : null
+        : (all.find(
+            (x) => x.id === (bill?.state === 'declined' ? (pressed ?? chosen ?? bill.cardId) : (bill?.cardId ?? pressed ?? chosen)),
+          ) ??
+          (bill ? all.find((x) => cantPay(x, bill) === null) : undefined) ??
+          all[0] ??
+          null),
     cardId = card?.id ?? null,
     report = useAsked(
       useCallback(async (): Promise<CardReport | null> => (cardId ? engine.card.report(cardId) : null), [engine, cardId]),
@@ -198,7 +204,7 @@ export function useBill(engine: PayPart, id: string) {
 }
 export type BillNow = ReturnType<typeof useBill>;
 /** What stands under the sum of a bill, and what it means for whoever reads it. */
-export function billSays(now: BillNow): { readonly state: string; readonly means: string | null } {
+export function billSays(now: Pick<BillNow, 'bill' | 'card' | 'lost'>): { readonly state: string; readonly means: string | null } {
   const { bill } = now;
   if (!bill)
     return now.lost
@@ -218,14 +224,25 @@ export function billSays(now: BillNow): { readonly state: string; readonly means
     case 'paid':
       return {
         state: 'Paid',
-        means: now.card ? `With ${now.card.purpose?.trim() || 'Everyday'}, •• ${now.card.panTail}. The shop knows.` : 'The shop knows.',
+        means:
+          bill.mine && now.card && bill.cardId === now.card.id
+            ? `With ${now.card.purpose?.trim() || 'Everyday'}, •• ${now.card.panTail}. The shop knows.`
+            : bill.mine
+              ? 'The shop knows.'
+              : 'The payment was collected.',
       };
     case 'refunded':
-      return { state: 'Paid, and all of it came back', means: 'The shop gave it back to your card.' };
+      return {
+        state: 'Paid, and all of it came back',
+        means: bill.mine ? 'The shop gave it back to your card.' : 'The money went back to the buyer.',
+      };
     case 'partially_refunded':
-      return { state: 'Paid, and a part came back', means: 'Your card shows how much.' };
+      return { state: 'Paid, and a part came back', means: bill.mine ? 'Your card shows how much.' : 'Part went back to the buyer.' };
     case 'partially_paid':
-      return { state: 'The shop took a part of it', means: 'Your card shows how much. Ask the shop before you pay the rest.' };
+      return {
+        state: 'The shop took a part of it',
+        means: bill.mine ? 'Your card shows how much. Ask the shop before you pay the rest.' : 'Part of the payment was collected.',
+      };
     case 'declined':
       return { state: 'The card was refused', means: 'Nothing was taken. Your card says why, and you can try again or with another card.' };
     case 'expired':
