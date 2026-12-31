@@ -214,17 +214,32 @@ impl super::custody::Custody<'_> {
     ) -> Result<Json, Refusal> {
         let start = zod_datetime(&format!("{date}T00:00:00Z"), false)
             .filter(|s| *s <= now && s.iso().starts_with(date))
-            .ok_or_else(partner_down)?;
-        let absent = || Json::obj([("held", Json::Bool(false)), ("noAccount", Json::Bool(true))]);
-        let Some(partner) = self.partner else {
-            // Spending is switched off for this installation.
-            return Ok(absent());
-        };
-        let rows = partner.lock().statement(user, start, now)?;
-        match rows {
-            Some(day) => day.view(self.store, user, date),
-            None => Ok(absent()),
+            .ok_or_else(|| {
+                super::refuse("bank.validation_failed", "Choose today or an earlier date.")
+            })?;
+        if let Some(partner) = self.partner {
+            let rows = partner.lock().statement(user, start, now)?;
+            if let Some(day) = rows {
+                return day.view(self.store, user, date);
+            }
         }
+        // The bank may have been switched off after use. Its journal outlives that
+        // setting. Ask outside the partner lock and only for this person's rows.
+        let recorded = with(self.store, |c| {
+            c.query_opt(
+                "SELECT 1 FROM bank.partner_moves WHERE from_user=$1 OR to_user=$1 LIMIT 1",
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+        })
+        .map_err(|_| partner_down())?;
+        if recorded.is_some() {
+            return Err(partner_down());
+        }
+        Ok(Json::obj([
+            ("held", Json::Bool(false)),
+            ("noAccount", Json::Bool(true)),
+        ]))
     }
 }
 

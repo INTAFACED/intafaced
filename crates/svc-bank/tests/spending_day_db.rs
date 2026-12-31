@@ -250,19 +250,29 @@ fn a_closed_bank_confirms_absence_only_for_a_valid_day() {
         read(&k, HOLDER, "1970-01-01"),
         Json::obj([("held", Json::Bool(false)), ("noAccount", Json::Bool(true))])
     );
+    let ask = |date: &str| {
+        call(
+            &k,
+            HOLDER,
+            CUSTOMER,
+            "spendingDay",
+            &Json::obj([("day", Json::str(date))]),
+        )
+    };
     for date in ["1970-01-07", "1970-02-30"] {
-        assert_ne!(
-            call(
-                &k,
-                HOLDER,
-                CUSTOMER,
-                "spendingDay",
-                &Json::obj([("day", Json::str(date))])
-            )
-            .0,
-            200
-        );
+        assert_eq!(ask(date).0, 400);
     }
+    // The installation used to offer Spending. Only its former customer has an unprovable statement.
+    k.db.client().execute(
+        "INSERT INTO bank.partner_moves(seq,key,id,kind,from_user,to_user,asset,amount,moved_at_ms)
+         VALUES(1,'first','first','fund','source',$1,'USDC',10,1)",
+        &[&HOLDER],
+    ).unwrap();
+    assert_eq!(ask("1970-01-01").0, 503);
+    assert_eq!(
+        read(&k, OTHER, "1970-01-01").get("noAccount"),
+        Some(&Json::Bool(true))
+    );
 }
 
 #[test]
