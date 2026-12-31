@@ -1,0 +1,16 @@
+const out = [];
+const tried = async (what, f, p = t) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1700)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 400)); await p.snap('fail-' + what.replace(/\W+/g, '-')); } };
+const hold = async (p, name) => { const b = p.getByRole('button', { name }).filter({ visible: true }).first(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); };
+const enter = async (p) => { await p.goto(kit.PUBLIC + '/login?redirect=/uc/account'); await p.waitForTimeout(3500); await p.getByLabel('Email, phone or handle').first().fill(globalThis.me_); await p.getByRole('button', { name: 'Passkey', exact: true }).click(); await p.waitForTimeout(5000); const on = p.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) await on.first().click(); await p.waitForTimeout(5000); };
+const books = async (label) => { const s = (await W.tool('/standing', { owner: me.id })).body; out.push(label + ': free ' + s.free + ', beside ' + s.beside); };
+const vis = (p, name) => p.getByRole('button', { name }).filter({ visible: true }).first();
+globalThis.W = await import('file://' + process.cwd() + '/tooling/life/world.mjs');
+await tried('fund', async () => { const { person, tool, until } = W; const p = globalThis.me ??= person(t, 'buyer'); await page.goto(kit.PUBLIC + '/money'); await until('person', async () => p.id, { seconds: 30 }); await tool('/set', { owner: p.id, custody: 'off' }); await until('Spending', async () => (await tool('/standing', { owner: p.id, open: true })).status === 200, { seconds: 40 }); return (await tool('/fund', { owner: p.id, fundId: 'look:buyer', assetId: 'USDC', amount: '200' })).status; });
+globalThis.ph = await home('phone');
+await Promise.all([[page, t], [ph.page, ph]].map(([p, k], i) => tried(i ? 'phone' : 'laptop', async () => {
+  const at = (l) => p.getByLabel(l).filter({ visible: true }).first();
+  await p.goto(kit.PUBLIC + '/my/till'); await at('Amount in dollars').waitFor({ timeout: 15000 }); await p.waitForTimeout(1200); await k.snap('till-1-start');
+  await at('Amount in dollars').fill('12.50'); await p.getByPlaceholder('Coffee and a pastry').filter({ visible: true }).first().fill('Two lunches'); await p.waitForTimeout(400); await k.snap('till-2-typed'); await vis(p, /Show code for/).click(); await p.waitForTimeout(4500); await k.snap('till-3-code');
+  await p.goto(kit.PUBLIC + '/my/pay'); await p.waitForTimeout(4500); await k.snap('pay-1');
+  await p.goto(kit.PUBLIC + '/my/your-ai'); await p.waitForTimeout(4500); await k.snap('your-ai-1'); return p.url(); }, k)));
+return out.join('\n');
