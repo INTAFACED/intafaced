@@ -1311,7 +1311,7 @@
     padding-inline: 0;
     border-radius: 0;
   }
-  & .y-row small {
+  & .y-row .name small {
     margin-left: 0;
     white-space: normal;
     text-wrap: pretty;
@@ -1319,6 +1319,9 @@
 }
 .you.phone .y-left-over {
   overflow: visible;
+  & .y-row .name small {
+    margin-left: 0;
+  }
 }
 .sh-body.you > .y-left-over {
   margin-top: 22px;

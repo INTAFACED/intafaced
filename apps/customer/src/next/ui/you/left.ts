@@ -100,6 +100,30 @@ function tradeOf(p: Position): { readonly name: string; readonly more: string; r
 /** A bill that fell due while the account was frozen: from then on only the person says what becomes of it. */
 const isAsked = (pause: string | undefined): boolean => /^\d+$/.test(pause ?? '');
 
+/** What is true of a payment that has left, or may have. Null: it hasn't, or it is over. One that arrived stays here for as long as it isn't final: somebody who got in may have sent it a minute ago. */
+function leftSays(x: Pick<PayItem, 'state' | 'ends' | 'settles'>, frozen: boolean): string | null {
+  switch (x.state) {
+    case 'on its way':
+      return frozen ? 'It left before you froze your account.' : 'It has left already.';
+    case 'unsure':
+      return 'It may have left already. Nobody can say yet.';
+    case 'not there':
+      return x.ends ? 'It never reached us, and it may still go out for a few minutes.' : null;
+    case 'stopping':
+      return `You stopped it, and the network has to confirm that. ${x.settles ? `That usually takes ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : ''}Until then it can still go out.`;
+    case 'arrived':
+      return 'It has arrived already.';
+    case 'collecting':
+      return 'Somebody is collecting it, and it can’t be taken back any more.';
+    case 'collected':
+      return 'Somebody has collected it already.';
+    case 'going back':
+      return 'It is on its way back to you.';
+    default:
+      return null;
+  }
+}
+
 export function leftOf(from: LeftFrom, frozen: boolean): Left {
   const runs: LeftLine[] = [],
     waits: LeftLine[] = [],
@@ -124,19 +148,11 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
       what = (['stop', 'take back'] as const).find((act) => x.may.includes(act)),
       next = x.each?.find((e) => e.state === 'planned')?.at ?? (x.state === 'planned' ? x.at : null),
       day = next === null ? '' : `${x.kind === 'repeat' ? 'Next on' : 'Set for'} ${fullDay(next)}. `;
-    if (x.state === 'on its way' && x.waits !== 'frozen')
-      runs.push({ id, face: 'out', name, more: frozen ? 'It left before you froze your account.' : 'It has left already.', at: PAY });
-    else if (x.state === 'stopping')
-      runs.push({
-        id,
-        face: 'clock',
-        name,
-        more: `You stopped it, and the network has to confirm that. ${x.settles ? `That usually takes ${x.settles === 1 ? 'a minute' : `${x.settles} minutes`}. ` : ''}Until then it can still go out.`,
-        at: PAY,
-      });
-    else if (x.state === 'unsure' && x.waits !== 'frozen')
-      runs.push({ id, face: 'out', name, more: 'It may have left already. Nobody can say yet.', at: PAY });
-    else if (frozen)
+    // Kept back by the freeze, whatever else is said of it.
+    const kept = x.waits === 'frozen' && ['on its way', 'unsure', 'planned', 'runs', 'waits'].includes(x.state),
+      left = kept ? null : leftSays(x, frozen);
+    if (left) runs.push({ id, face: x.state === 'stopping' ? 'clock' : 'out', name, more: left, at: PAY });
+    else if (frozen && (kept || x.state === 'planned' || x.state === 'runs' || x.state === 'waits'))
       waits.push({
         id,
         face: 'clock',
@@ -145,6 +161,19 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
         at: PAY,
         ...(what && { stop: { of: 'paid', item: x.id, what } }),
       });
+    // One time of a repeat can be on its way while the rest of it waits.
+    if (x.kind === 'repeat' && x.state !== 'stopping')
+      for (const one of x.each ?? []) {
+        const says = one.waits || one.state === 'arrived' ? null : leftSays({ state: one.state, ends: null }, frozen);
+        if (says)
+          runs.push({
+            id: `${id} ${one.at}`,
+            face: 'out',
+            name: `${short(x.amount)} to ${to}, of ${fullDay(one.at)}`,
+            more: says,
+            at: PAY,
+          });
+      }
   }
   for (const m of of(from.moves) ?? [])
     if (LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking'))

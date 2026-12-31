@@ -208,6 +208,41 @@ describe('what a freeze leaves', () => {
     ]);
     expect(leftOf({ trades: { is: 'unknown', why: '' } }, true).unread).toEqual(['your open trades']);
   });
+  // Catches: "it doesn't go out while your account is frozen" over money that is with somebody else already, which the network could still undo.
+  it('never says of money that is gone that the freeze keeps it', () => {
+    const day = Date.parse('2027-01-08T12:00:00Z'),
+      left = leftOf(
+        {
+          paid: known([
+            paid({ id: 'there', state: 'arrived', amount: '500', note: null }),
+            paid({ id: 'taken', kind: 'link', state: 'collected', note: null }),
+            paid({ id: 'taking', kind: 'link', state: 'collecting', note: null }),
+            paid({ id: 'home', kind: 'link', state: 'back', note: null }),
+            paid({ id: 'no', state: 'never left' }),
+            paid({ id: 'open link', kind: 'link', who: null, state: 'waits', note: null }),
+            paid({
+              id: 'weekly',
+              kind: 'repeat',
+              state: 'runs',
+              every: 'week',
+              note: null,
+              each: [
+                { at: day - 7 * 86_400_000, state: 'on its way' },
+                { at: day, state: 'planned' },
+              ],
+            }),
+          ]),
+        },
+        true,
+      );
+    expect(left.runs.map((x) => [x.id, x.more])).toEqual([
+      ['paid there', 'It has arrived already.'],
+      ['paid taken', 'Somebody has collected it already.'],
+      ['paid taking', 'Somebody is collecting it, and it can’t be taken back any more.'],
+      [`paid weekly ${day - 7 * 86_400_000}`, 'It left before you froze your account.'],
+    ]);
+    expect(left.waits.map((x) => x.id)).toEqual(['paid open link', 'paid weekly']);
+  });
   // Catches: "it may have left already" over a payment that they stopped themselves a moment ago.
   it('says of a payment they stopped that it can still go out until that is certain', () => {
     const [it] = leftOf({ paid: known([paid({ kind: 'repeat', state: 'stopping', every: 'week', settles: 2 })]) }, true).runs;
