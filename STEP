@@ -1,8 +1,12 @@
-const q = globalThis.p2; const d = q.locator('dialog[open]').last();
-const box = d.locator('input').first();
+const q = globalThis.p2;
+const box = q.getByRole('textbox', { name: /A friend/ });
 for (let i = 1; i <= 3; i++) {
   await box.fill('0x' + String(i).repeat(40));
-  await d.getByRole('button', { name: /^Add/ }).first().click(); await q.waitForTimeout(1500);
+  await q.getByRole('button', { name: 'Add', exact: true }).first().click(); await q.waitForTimeout(2000);
 }
+await q.screenshot({ path: '/tmp/walk-886/gh/p2-friends.png' });
+const d = q.locator('dialog[open]').last();
 print((await d.innerText()).replace(/\n+/g,' | ').slice(0,900));
-print(JSON.stringify(await d.locator('button').allInnerTexts()));
+await q.getByRole('button', { name: 'Look at it once more' }).click(); await q.waitForTimeout(3000);
+print('---', (await q.locator('dialog[open]').last().innerText()).replace(/\n+/g,' | ').slice(0,900));
+print(JSON.stringify(await q.locator('dialog[open] button').allInnerTexts()));
