@@ -1,8 +1,0 @@
-const d = await open('laptop'); const p = d.page;
-await d.long('BTC', 500, { stop: undefined });
-await d.go('/trade/futures?symbol=BTC-PERP'); const c = p.getByRole('application', { name: /BTC chart/ }).first(); await c.waitFor(); await p.waitForTimeout(3500);
-const b = await c.boundingBox(); await d.snap('before'); let hit = null, seen = new Set();
-const wide = () => p.evaluate(() => document.querySelector('.atPointer.wide')?.textContent ?? '');
-for (const fx of [0.5, 0.2, 0.75]) for (let y = b.y + 30; y < b.y + b.height - 40 && !hit; y += 4) { await p.mouse.move(b.x + b.width * fx, y); await p.waitForTimeout(60); const w = await wide(); if (w) seen.add(w.slice(0, 60)); if (/stop|auto-sell/i.test(w)) hit = [b.x + b.width * fx, y]; }
-print('lines met: ' + JSON.stringify([...seen]));
-if (hit) { print('at rest: ' + (await wide())); await p.mouse.down(); await p.mouse.move(hit[0], hit[1] - 14, { steps: 8 }); await p.waitForTimeout(300); print('pulled: ' + (await wide())); await d.snap('pulled'); await p.mouse.up(); await p.waitForTimeout(1500); print('let go: ' + (await p.getByRole('dialog').last().innerText().catch(() => 'no dialog')).replace(/\s+/g, ' ').slice(0, 220)); await d.snap('let-go'); }
