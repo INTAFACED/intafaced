@@ -16,18 +16,8 @@ const crash = async (A, w) => {
 };
 const small = (p) => p.evaluate(() => { let out = []; for (const [k, v] of Object.entries(localStorage)) if (k.endsWith('desk:boxes')) { const s = JSON.parse(v).all.find((x) => x.id === 'open'); const x = s?.at?.laptop; if (x) out.push(['chart2', 'chart3'].map((i) => `${i}=${x.boxes[i]?.market ?? '-'}`).join(' ')); } return out.join(' ; ') || 'nothing kept'; });
 const pos = async (p) => ((await desk(p)).match(/(ETH|ZEC) 15m box@947,\d+/g) ?? []).join(' ');
-for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
-const names = async (p) => (await desk(p)).split(' | ').map((s) => s.split('@')[0].replace(' box', '')).join(', ');
-await leaveViewer(); let A = await openA();
-const w = await popOut(A, 'Watchlist box'); print('out:', await names(A));
-for (const item of ['Scanner', 'Depth', 'Trade flow', 'Large trades', 'Volume by price', 'Technicals', 'Hourly volume', 'Performance', 'Exposure', 'Watchlist', 'Chart', 'Chart', 'Chart', 'Chart']) {
-  await A.getByRole('button', { name: 'Add a box' }).click(); await sleep(400);
-  const it = A.locator('[role^=menu] button, [role^=menuitem]').filter({ hasText: new RegExp(`^${item}`) }).last();
-  if (!(await it.count())) { await A.keyboard.press('Escape'); continue; }
-  await it.click().catch(() => {}); await sleep(900); await A.keyboard.press('Escape'); await sleep(300);
-}
-print('filled:', await names(A));
-print('tabs:', await A.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((e) => e.innerText.replace(/\n/g, ' ')).join(', ')));
-await crash(A, w);
-await view('c6-full-desk-back'); print('after:', await names(page));
-print('tabs:', await page.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((e) => e.innerText.replace(/\n/g, ' ')).join(', ')));
+await view('c6b-now');
+await page.getByRole('button', { name: 'Add a box' }).click(); await sleep(800);
+print(await t.snap('addmenu'));
+print(await page.evaluate(() => [...document.querySelectorAll('[role=dialog], [role=menu], [popover]')].map((e) => e.innerText.replace(/\n/g, ' | ')).join(' // ').slice(0, 800)));
+await page.keyboard.press('Escape');
