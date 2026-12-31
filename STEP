@@ -1,31 +1,15 @@
 const {until}=await import(process.cwd()+'/tooling/life/world.mjs');
-if((await t.orders()).length)throw Error('Order exists');
-const {plan,form}=await t.openBill(page); t.plan=plan; t.form=form;
-t.review=async (form,label,minute)=>{
- const date=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
- for(const [name,v] of [['Bill name',label],['Recipient name','Test Apartment'],['Account or IBAN','0000000001'],['Bank code','000000000'],['Amount with currency','USD 12.34'],['Due date',date],[/Due time/,'11:'+minute]])await form.getByLabel(name).fill(v,{timeout:6000});
- await form.getByText('Review bill',{exact:true}).click({timeout:6000});
- const hold=form.locator('.hold');await hold.waitFor({timeout:16000});
- const words=await form.innerText();
- print('Review',words);if(!words.includes('Test Apartment')||!words.includes('$12.34'))throw Error('Terms');
- await hold.scrollIntoViewIfNeeded();return hold;
-};
-const first=await t.review(form,'Rent','20');
-await t.snap('01-first');
-await first.press('Enter',{delay:1800});
-await form.getByText('Another bill').waitFor({timeout:18000});
-await t.books('RENT',8866,1234,0);
-await form.getByText('Another bill').click();
-const second=await t.review(form,'Water','21');
-await t.snap('02-another');
-if(await second.getAttribute('aria-disabled')!=='true')throw Error('Needs a choice first');
-if((await t.orders()).length!==1)throw Error('Expected one on review');
-await form.getByRole('checkbox',{name:/Set aside another/}).check({timeout:6000});
-if(await second.getAttribute('aria-disabled')==='true')throw Error('Choice did not stick');
-await second.press('Enter',{delay:1800});
-await form.getByText('Another bill').waitFor({timeout:18000});
-await t.books('BOTH',7632,2468,0);
-await form.getByText('Another bill').click();
-await t.snap('03-both');
-const all=await t.orders();print('Held',all.map(o=>[o.billLabel,o.stage,o.debit]));
-if(all.length!==2||!all.every(o=>o.stage==='reserved')||Math.abs(Number(all[0].dueMs)-Number(all[1].dueMs))!==60000)throw Error('Receipts');
+const {plan}=await t.openBill(page);
+const all=await t.orders();
+if(all.length!==2||!all.every(o=>o.stage==='reserved'))throw Error('Check current bills');
+for(let remaining=1;remaining>=0;remaining--){
+ const cancel=plan.getByRole('button',{name:'Cancel bill',exact:true}).first();
+ await cancel.waitFor({timeout:15000});
+ await cancel.click();
+ const confirm=plan.getByText('Confirm cancellation',{exact:true}).first();await confirm.waitFor();await confirm.click();
+ await until('Release',async()=>(await t.orders()).filter(o=>o.stage==='cancelled').length===2-remaining,{seconds:35,every:1400});
+ await t.books('RETURNED',10100-1234*remaining,1234*remaining,0);
+ await plan.getByText('Cancelled.',{exact:true}).first().waitFor({timeout:16000});
+}
+await t.snap('04-put-back');
+print('Final receipts',(await t.orders()).map(o=>[o.billLabel,o.stage,o.debit]));
