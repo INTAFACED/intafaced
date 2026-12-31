@@ -1,3 +1,4 @@
+import { until } from '@intafaced/feature-test-kit';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { units, usd, World } from './support/world.js';
 
@@ -74,6 +75,8 @@ it('what the network didn’t take goes in soon after, and until then the page s
   // Catches: "it should have gone in already" on a page whose money is in savings.
   const had = await w.runs(cid, 'in');
   await w.waited(cid, SETTLE);
+  // What was promised for the first try is free once no block can bring it any more.
+  await w.chain.finish();
   await w.look(cid, 'the second try to arrive', (seen) => seen.moves.filter((m) => m.way === 'in' && m.state === 'arrived').length > had);
   await w.rounds(cid);
   expect(await w.runs(cid, 'in')).toBe(had + 1);
@@ -87,6 +90,7 @@ it('what the network didn’t take and they spent then is waited for no more', a
   await w.look(dan, 'the new money to be seen', (seen) => seen.next !== null);
   await w.goesInTooLate(dan, usd(400));
   await w.look(dan, 'the miss to be said', (seen) => seen.next?.again === true);
-  expect(await w.pay(dan, '400')).toBe(true);
+  await w.chain.finish();
+  await until('what was promised to be free again', () => w.pay(dan, '400'), { good: (paid) => paid });
   await w.look(dan, 'nothing to be waited for', (seen) => seen.next === null);
 });
