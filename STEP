@@ -1,0 +1,2 @@
+const cp = await import('node:child_process'); const sh=(c)=>{const r=cp.spawnSync('bash',['-c',c],{encoding:'utf8'});return (r.stdout+r.stderr).slice(-1500)};
+print(sh('pwd; ls; git status --short | head; git log --oneline -1; nproc; uptime; ls apps/customer/dist | head -3'));
