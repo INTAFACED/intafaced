@@ -1,11 +1,14 @@
 globalThis.P = print;
 {
-const P1 = [["fills up or nothing", "value = less && holds !== null && holds < less.under ? less.value : most;", "value = most;"], ["its own fee forgotten", "under: much + GIVING_GAS * BigInt(good.maxFeePerGas)", "under: much"], ["the stop queues", "const ahead = urgent && deps.paysAhead(from);", "const ahead = false;"], ["always goes ahead, also where it can't", "const ahead = urgent && deps.paysAhead(from);", "const ahead = urgent;"], ["a brought wallet hears nothing", "if (brought) return BROUGHT;", ""], ["the heir hears nothing", "return asHeir && !lets(get, 'heir') ? NO_HEIR_YET : begins(order) ? notYet(get) : null;", "return begins(order) ? notYet(get) : null;"], ["asked only at the look", "const later = heldUp(order);", "const later = null;"], ["whose wallet isn't known, and goes", "return brought === null ? WHOSE_UNREAD : get(deps.sends)", "return get(deps.sends)"]];
-const cp = await import('node:child_process'), fs_ = await import('node:fs'); const cwd = process.cwd(), dir = 'apps/customer/src/next/live/protected/'; const sh = (c) => cp.execSync(c, { cwd, encoding:'utf8', maxBuffer: 1<<26 });
-sh('git fetch -q --depth 1 origin build/protected-which-wallet'); const at = (f) => sh('git show FETCH_HEAD:'+dir+f); const src = at('index.ts'), te = at('key-stays.test.ts');
-const all = [...P1, ['nothing planted','','']]; all.forEach(([n,x,y],i) => { fs_.writeFileSync(dir+`planted${i}.ts`, x ? src.replace(x,()=>y) : src); fs_.writeFileSync(dir+`planted${i}.test.ts`, te.replace("ProtectedDeps } from '.';", `ProtectedDeps } from './planted${i}';`)); });
-const out = (await new Promise((ok) => cp.exec('node_modules/.bin/vitest run src/next/live/protected/planted 2>&1', { cwd: cwd+'/apps/customer', maxBuffer: 1<<27, timeout: 480000 }, (e, o) => ok(o)))).replace(/\x1b\[[0-9;]*m/g,'');
-all.forEach(([n],i) => { const red = [...out.matchAll(new RegExp('FAIL +src/next/live/protected/planted'+i+'\\.test\\.ts > (.*)','g'))].map(m=>m[1]); P(red.length ? 'CAUGHT' : 'MISSED', n, red.length, '|', (red[0]??'').slice(0,130)); }); P(out.slice(-400));
-for (const [i] of all.entries()) for (const x of ['','.test']) fs_.rmSync(dir+`planted${i}${x}.ts`);
+globalThis.acc = async (p) => { await p.goto(U+'/home'); await p.waitForTimeout(5000); if (await p.getByRole('button',{name:'Close this page'}).count()) { await p.getByRole('button',{name:'Close this page'}).last().click(); await p.waitForTimeout(1500); } await p.locator('button[data-goes=account]:visible').first().click(); await p.waitForTimeout(3500); };
+
+}
+{
+const { installTestWallet, TEST_WALLET } = await import(process.cwd()+'/apps/customer/tests/real-app/test-wallet.mjs');
+globalThis.B = await Promise.all(['phone','laptop'].map((size) => kit.owner(size, 'own-'+size, async (t) => { await installTestWallet(t.page, { chainId: 84532, rpcUrl: rpcOurs }); })));
+for (const [t,size] of [[B[0],'phone'],[B[1],'laptop']]) { const p = t.page; p.setDefaultTimeout(9000); for (let i=0;i<20 && !t.madeWallet();i++) await p.waitForTimeout(1000);
+  await p.goto(U+'/home'); await p.waitForTimeout(5000); await (size==='phone' ? acc(p) : p.goto(U+'/uc/account')); await p.waitForTimeout(4000); const w = p.locator('button:visible', { hasText: /^Your wallet/ }); if (!(await w.count())) P('buttons', p.url(), await btns(p)); else { await w.last().click(); await p.waitForTimeout(2500); }
+  P(size, 'CARD', (await p.locator('dialog[open], [role=dialog]').last().innerText().catch(()=>'none')).slice(0,600).replace(/\n+/g,' / '));
+  await p.getByRole('button',{name:new RegExp(TEST_WALLET.name)}).last().click().catch(()=>P('no such wallet')); await p.waitForTimeout(5000); await openKept(p); P(size, 'WITH THEIRS', await say(p,900)); await t.snap('protect'); }
 
 }
