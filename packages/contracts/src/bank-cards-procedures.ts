@@ -7,6 +7,14 @@ const base = { service: 'svc-bank', module: 'bank', transport: 'trpc', refusals:
 
 export const stepUpApprovalField = z.string().min(1).max(128).optional();
 
+export const cardFinish = z.object({
+  image: z
+    .string()
+    .max(1400000)
+    .regex(/^data:image\/webp;base64,[A-Za-z0-9+/]+=*$/)
+    .nullable(),
+});
+
 export const cardOutput = z.object({
   id: z.string(),
   assetId: assetIdSchema,
