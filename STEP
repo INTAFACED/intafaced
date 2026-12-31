@@ -1,0 +1,6 @@
+const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs');
+if(!t.me){const me=t.me=person(t,'me');await t.go('/home');await t.go('/money');await until('account',async()=>me.id,{seconds:30});}
+await t.go('/my/ai');
+await page.locator('.ai').first().waitFor({timeout:12000});
+print('room ready',await page.getByRole('button',{name:'Connect your assistant',exact:true}).count());
+if(!await page.locator('.ai-words').count())print((await page.locator('.ai').first().innerText()).slice(0,400));
