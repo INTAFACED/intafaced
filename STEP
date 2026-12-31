@@ -1,11 +1,1 @@
-t = await home('phone');
-await t.page.getByRole('button', { name: 'Activity' }).first().click();
-await t.page.waitForTimeout(6000);
-await t.snap('phone-results');
-const n = t.page.getByText('Your results').first();
-await n.scrollIntoViewIfNeeded();
-print(await t.page.evaluate(() => document.querySelector('[aria-label="Your results"]')?.innerText));
-await page.goto(new URL('/activity', page.url()).href);
-await page.waitForTimeout(6000);
-await page.getByRole('button', { name: 'Activity' }).first().click().catch(() => {});
-await page.waitForTimeout(5000);
+await t.snap('mac'); await page.setViewportSize({width:1710,height:980}); await page.waitForTimeout(1500); await t.snap('mac-wide');
