@@ -596,3 +596,22 @@ describe('an answer about a trader', () => {
     expect([plain.words, 'look' in plain]).toEqual(['Open it.', false]);
   });
 });
+
+describe('a message about an idea at work', () => {
+  // Catches: one that names only the coin, so that a press opens BTC and not the idea that stopped.
+  it.each(['trade.strategy_run.ended', 'trade.strategy_run.permission_ends'])('says which idea it is: %s', (kind) => {
+    const one = messageOf(
+      partial<Notification>({
+        id: 'n',
+        kind,
+        title: 'Dip buyer has stopped trading',
+        body: 'Nothing of it is open.',
+        severity: 'action',
+        readAt: null,
+        createdAt: '2026-12-31T06:00:00Z',
+        params: { name: 'Dip buyer', runId: 'r1', symbol: 'BTC-PERP' },
+      }),
+    );
+    expect(one).toMatchObject({ idea: 'r1', market: 'BTC-PERP', about: 'order' });
+  });
+});
