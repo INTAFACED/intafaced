@@ -1,4 +1,6 @@
 const b = globalThis.b, page = b.page;
-try { await kit.signIn(b, b.who); } catch (e) { print('sign in: '+String(e).split('\n')[0].slice(0,160)); }
-await page.waitForTimeout(5000); await page.goto(kit.PUBLIC + '/uc/account'); await page.waitForTimeout(7000);
-print(page.url()); const s = await page.locator('body').innerText(); const i=s.search(/frozen/i); print(s.slice(Math.max(0,i-200),i+2200)); print(await kit.pressable(page)); await b.snap('frozen-account');
+await page.getByRole('button',{name:'Stop',exact:true}).click(); await page.waitForTimeout(12000);
+let s = await page.locator('body').innerText(); print(s.slice(s.indexOf('Your account is frozen'), s.indexOf('How you get in')));
+await b.go('/my/pay'); await page.waitForTimeout(6000); s = await page.locator('body').innerText(); print(s.slice(60,1200)); await b.snap('frozen-pay');
+for (let i=0;i<100;i++){ if(/Stopped, \d/.test(await page.locator('body').innerText())) break; await page.waitForTimeout(5000); }
+s = await page.locator('body').innerText(); const i=s.indexOf('Stopped,'); print('--- after'); print(i<0?'not yet':s.slice(i-80,i+200));
