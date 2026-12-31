@@ -1,5 +1,6 @@
-const who=t.user??{};print('TYPE',typeof t.user,typeof who==='object'?Object.keys(who).join(' '):'');
-const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
-await page.goto('/my/limits');await page.waitForTimeout(4000);print('DAY',(await txt(page)).slice(70,180));
-const c=page.getByRole('button',{name:/^\$100 a day/});if(await c.count()===0){await page.getByRole('button',{name:'$100',exact:true}).click();await page.waitForTimeout(1500);}
-print((await page.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,300));
+const a=await kit.another('laptop','ann');globalThis.ann=a;const p=a.page;const txt=async(q)=>(await q.locator('body').innerText()).replace(/\s+/g,' ');
+await a.out(500);
+await p.goto('/my/limits');await p.waitForTimeout(3500);await p.getByRole('button',{name:'$100',exact:true}).click();await p.waitForTimeout(800);await p.getByRole('button',{name:/^\$100 a day/}).click();await p.waitForTimeout(3500);print('DAY',(await txt(p)).slice(70,180));
+await p.goto('/uc/account');await p.waitForTimeout(3000);await p.getByRole('button',{name:/^Freeze everything/}).first().click();
+const h=p.getByRole('button',{name:/^Hold to freeze/}).first();await h.waitFor();await p.locator('input[type=password]').last().fill(a.who.password);await h.click({delay:2500});await p.waitForTimeout(5000);
+print('AFTER',p.url().replace(/^https?:..[^/]+/,''),(await txt(p)).slice(0,250));
