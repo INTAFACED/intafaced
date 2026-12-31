@@ -27,7 +27,6 @@ import {
   type Signed,
   type ToSign,
 } from '@intafaced/personal-pay-contract';
-import { openSchema } from '@intafaced/money-contract/schemas';
 import { payWithSavings, type Overview as SavingsOverview } from '@intafaced/savings-contract';
 import type { infer as ZodInfer, ZodType } from 'zod';
 import { compare, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
@@ -36,7 +35,8 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { dollars, limitSays, STOPPED } from './limit-says';
+import { dollars, limitSays } from './limit-says';
+import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
   AskDraft,
@@ -79,7 +79,6 @@ import { AWAY, refusalOf } from './words';
 const PATH = 'people-pay';
 const ASK_DAYS = 7;
 const OVERVIEW_MS = 12_000;
-const WARD_MS = 20_000;
 /** A service that isn't there is asked again now and then. */
 const AWAY_MS = 60_000;
 /** A review is of the moment: what is in the wallet changes. */
@@ -218,21 +217,6 @@ export function createPay(deps: PayDeps): Pay {
     const one = get(reading(user));
     if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
     return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
-  };
-  /** Whether they stopped payments themselves. The same reading as the room that stops them, so a press there is known here at once. Unread: nothing is said of it. */
-  const isStopped = (get: Get): boolean => {
-    const user = get(userId);
-    if (user === null) return false;
-    const ward = deps.read(
-      `next-money-open:${user}`,
-      async (signal) => {
-        const one = await api().scopedRest('money', '/v1/open', openSchema, { signal });
-        return userId.read() === user ? one : { ok: false as const, reason: 'aborted' as const, message: '' };
-      },
-      WARD_MS,
-      AWAY_MS,
-    );
-    return (get(ward).data?.ward.offSince ?? null) !== null;
   };
   /** One that was here and fell silent stays: somebody's money can be under way there, and that part says that it can't be read. */
   const here = derive((get): Known<boolean> => {
@@ -503,31 +487,28 @@ export function createPay(deps: PayDeps): Pay {
     return str(left < ZERO ? ZERO : left);
   };
   const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
+  const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
+    if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
+    if (!day?.limited || day.left === null) return {};
+    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    return { today, keeps: { left: day.left, words: limitSays(today) } };
+  };
   const now = live(whose, (get): Answer<PayNow> =>
-    map(overview(get), ({ standing: s, held, day }) => {
-      const today = day?.limited && day.left !== null ? { left: day.left, more: moreOf(day.frees[0]) } : null,
-        // Whoever counts a day is also who holds a stop. Where nobody counts, nobody is asked.
-        stopped = today !== null && isStopped(get);
-      return {
-        most: withSavings(get),
-        ...asSaved(joins(get)),
-        ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
-        ...(today
-          ? { today, keeps: stopped ? { left: '0', words: STOPPED, stop: true } : { left: today.left, words: limitSays(today) } }
-          : {}),
-        chainId: s.chainId,
-        off: !get(deps.runs)
-          ? AWAY
-          : s.service === 'off'
-            ? 'Payments between people are stopped right now. Asking still works.'
-            : stopped
-              ? STOPPED
-              : s.seesNetwork
-                ? null
-                : 'The network can’t be seen right now, so nothing can be paid. Asking still works.',
-        links: s.links,
-      };
-    }),
+    map(overview(get), ({ standing: s, held, day }) => ({
+      ...keepsOf(day),
+      most: withSavings(get),
+      ...asSaved(joins(get)),
+      ...((dec(held) ?? ZERO) > ZERO ? { promised: held } : {}),
+      chainId: s.chainId,
+      off: !get(deps.runs)
+        ? AWAY
+        : s.service === 'off'
+          ? 'Payments between people are stopped right now. Asking still works.'
+          : s.seesNetwork
+            ? null
+            : 'The network can’t be seen right now, so nothing can be paid. Asking still works.',
+      links: s.links,
+    })),
   );
   /** What the wallet itself has for a payment, and what can join it from the savings this second. */
   const savings = asksSavings(deps),
@@ -633,6 +614,8 @@ export function createPay(deps: PayDeps): Pay {
       amount = totalOf(d),
       n = amount === null ? null : dec(amount),
       most = freeNow.read();
+    // Before any amount, and alone: no other one goes either.
+    if (here?.stopped) return [{ field: 'account', words: STOPPED, weight: 'stops' }];
     if (here?.off) all.push({ field: 'account', words: here.off, weight: 'stops' });
     if (n !== null && most !== null && compare(n, dec(most)!) > 0)
       all.push({

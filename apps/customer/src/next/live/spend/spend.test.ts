@@ -180,14 +180,13 @@ describe('what can be paid with now', () => {
     expect(of('100', { left: '40', everything: false }).today).toBe('140');
     expect(of('100').today).toBe('1861');
     // Catches: "You can spend $1,500.00" to somebody who stopped payments from their wallet. Spending goes on: a card pays from there.
-    const stop = { left: '0', words: 'You stopped them.', stop: true } as const,
-      halted = (has: boolean) =>
-        pocketsOf(
-          { places: [...(has ? [place('spending', '1761')] : []), place('wallet', '300')], holdings },
-          known(partial<PayNow>({ most: '300', off: 'You stopped them.', links: true, today: { left: '1000', more: null }, keeps: stop })),
-        );
-    expect(halted(false)).toMatchObject({ now: '300', today: '0', stopped: 'You stopped them.' });
-    expect(halted(true)).toMatchObject({ now: '2061', today: '1761', stopped: 'You stopped them.' });
+    const halted = (has: boolean) =>
+      pocketsOf(
+        { places: [...(has ? [place('spending', '1761')] : []), place('wallet', '300')], holdings },
+        known(partial<PayNow>({ most: '300', off: null, links: true, stopped: true })),
+      );
+    expect(halted(false)).toMatchObject({ now: '300', today: '0', stopped: true });
+    expect(halted(true)).toMatchObject({ now: '2061', today: '1761', stopped: true });
   });
   it('names dollars that a payment by name can’t take, and counts only the others', () => {
     const places = [place('wallet', '300')];

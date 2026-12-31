@@ -276,6 +276,10 @@ it('says what is held by any part of the app, and how much of the day is left', 
   expect(Math.abs(Date.parse(day?.frees[0]?.from ?? '') - Date.parse(standing.asOf!) - 90_000_000)).toBeLessThan(300_000);
   expect(await w.no(tom, call.PAYMENT_SIGN, await made(tom, { to: 'uma', amount: '1.000001' }))).toBe('409 personal_pay.over_day');
   expect(await w.balance(dan)).toBe(0n);
+  // Whoever stopped payments hears it before they fill a form in.
+  expect(day?.off).toBeUndefined();
+  await say(tom, 'off');
+  expect((await w.ok(tom, call.OVERVIEW_READ)).day?.off).toBe(true);
 });
 
 // Catches: a payment that stands still, or is signed and never sent, while svc-money is away.

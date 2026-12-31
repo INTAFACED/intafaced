@@ -17,7 +17,7 @@ import { Can, CanSend } from './parts.tsx';
 const partial = <T,>(one: Partial<T>): T => one as T,
   known = <T,>(value: T): Known<T> => ({ is: 'known', value, at: Date.now() });
 const wallet = partial<Place>({ where: 'wallet', read: 'known', at: 0, stuck: [], value: '564', mayLeave: '564' });
-const plugOf = (is: Standing['is']): Plug =>
+const plugOf = (is: Standing['is'], stopped = false): Plug =>
   partial<Plug>({
     account: still(known(partial<Account>({}))),
     positions: still(known([])),
@@ -27,7 +27,8 @@ const plugOf = (is: Standing['is']): Plug =>
         known(
           partial<SpendNow>({
             now: '981.51',
-            today: '100',
+            today: stopped ? '417.51' : '100',
+            ...(stopped ? { stopped } : {}),
             parts: [
               { pocket: 'spending', amount: '417.51' },
               { pocket: 'wallet', amount: '564' },
@@ -43,6 +44,7 @@ const plugOf = (is: Standing['is']): Plug =>
             most: '564',
             today: { left: '100', more: { from: Date.now() + 3_600_000, amount: '900' } },
             keeps: { left: '100', words: 'Your limit' },
+            ...(stopped ? { stopped } : {}),
           }),
         ),
       ),
@@ -58,9 +60,11 @@ function Leaves(): JSX.Element {
   );
 }
 let root: Root;
-const says = async (is: Standing['is'], what: JSX.Element): Promise<string> => {
+const says = async (is: Standing['is'], what: JSX.Element, stopped = false): Promise<string> => {
   await act(async () =>
-    root.render(<HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is) })}>{what}</HouseIs>),
+    root.render(
+      <HouseIs value={partial<ComponentProps<typeof HouseIs>['value']>({ plug: plugOf(is, stopped), leave: vi.fn() })}>{what}</HouseIs>,
+    ),
   );
   await act(async () => void (await vi.advanceTimersByTimeAsync(5_000)));
   return document.body.textContent ?? '';
@@ -90,6 +94,18 @@ it('promises nothing to spend, to send or to move while the account is frozen, a
   expect(send).toContain('$0.00');
   expect(send).toContain('Your account is frozen');
   expect(await says('frozen', <Leaves />)).toBe('Can leave once your account is open: 7008.69. Could leave: 564. false');
+});
+// Catches: "You can send now $564" to somebody who stopped payments.
+it('says that nothing can be sent once they stopped payments, and where they let them go again', async () => {
+  const send = await says('open', <CanSend />, true);
+  expect(send).toContain('$0.00');
+  expect(send).toContain('You stopped payments, so nothing goes out.');
+  expect(send).toContain('Let them go again');
+  expect(send).not.toContain('564');
+  // A card still pays from Spending, so "nothing goes out" would be wrong over its figure.
+  expect(await says('open', <Can />, true)).toMatch(
+    /^You can spend now\$417\.51\$981\.51 is there in all\. You stopped payments from your wallet, so only Spending pays\./,
+  );
 });
 // Catches: "You can spend $981.51" to somebody in a queue whose limit then lets no more than $100 go, all in one figure and its small print.
 it('leads with what can go now while it is open, and names under it what there is and until when the limit keeps it', async () => {

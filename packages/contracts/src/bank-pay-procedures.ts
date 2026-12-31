@@ -46,6 +46,13 @@ const order = price.extend({
     .regex(/^[1-9]\d*$/)
     .optional(),
   why: z.literal('day').optional(),
+  wait: z
+    .object({
+      reason: z.enum(['day', 'firstDay', 'spending', 'frozen', 'bank', 'sent', 'checking']),
+      fromMs: z.string().optional(),
+      limit: z.enum(['1000', '5000']).optional(),
+    })
+    .optional(),
   pause: z.string().optional(),
   leavesMs: z.string().optional(),
 });
@@ -129,7 +136,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
       .string()
       .regex(/^[1-9]\d{0,12}$/)
       .optional(),
-    firstMs: z.string().regex(/^[1-9]\d{0,12}$/),
+    firstMs: z.string().regex(/^(?:now|[1-9]\d{0,12})$/),
   }),
   output: order,
   samples: [

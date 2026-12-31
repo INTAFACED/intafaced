@@ -17,8 +17,6 @@ export const limitSays = ({ left, more }: NonNullable<PayNow['today']>, at = Dat
     ? `Your limit lets nothing more go now.${next ? ` It lets ${next}.` : ''}`
     : `Your limit lets ${dollars(left)} go now${next ? `, and ${next}` : ''}.`;
 };
-/** Before anybody presses. */
-export const STOPPED = 'You stopped payments from your wallet. “What can leave” turns them on again.';
 /** The same words wherever they are about to pay: in Pay, and to an address in Money. */
 export const OFF = 'You stopped payments from your wallet. Nothing was sent. “What can leave” turns them on again.';
 /** Why so much can't leave now. `much` null: no limit counts it. Null: nothing speaks against it. */
