@@ -1,1 +1,10 @@
-for (const a of [N.page]) print(await ask('eth_gasPrice'), await ask('eth_getBalance', ['0x0394Db9e35Bfc14900E7463081DE986F264178B1','latest']).then(x=>Number(BigInt(x))/1e18));
+globalThis.P = print;
+globalThis.prot = async (t, cutIt) => { const p = t.page; await openKept(p); await k(p).getByRole('button',{name:'Make my main key'}).click(); await p.waitForTimeout(6000);
+  for (const a of [O.address, HEIR.address, '0x'+'5c'.repeat(20)]) { await k(p).locator('input[aria-label^="A friend"]').fill(a); await k(p).getByRole('button',{name:'Add'}).first().click(); await p.waitForTimeout(1500); }
+  await k(p).getByRole('button',{name:'Look at it once more'}).click(); await p.waitForTimeout(8000); await cutIt(p); };
+const n0 = signs.length, tx = async (t) => Number(await ask('eth_getTransactionCount',[t.address,'latest']));
+const a0 = await tx(F1);
+await prot(F1, async (p) => { await cutOn(p,'embeddedWallet\\.send|protectedAccount\\.follow', 3); await hold(p, k(p), /Hold to protect/); await p.waitForTimeout(5000); if (await card(p)) { P('card'); await k(p).getByRole('button',{name:'Look at it once more'}).click().catch(()=>{}); await p.waitForTimeout(7000); await hold(p, k(p), /Hold to protect/);} await p.waitForTimeout(22000); print('ANA lost', await cutOff(p), '|', await say(p, 300)); });
+print('ANA tx', a0, '->', await tx(F1), signs.slice(n0)); const n1 = signs.length, b0 = await tx(F2);
+await prot(F2, async (p) => { const w = p.waitForRequest((q)=>/embeddedWallet\.send/.test(q.url()), { timeout: 30000 }).catch(()=>null); hold(p, k(p), /Hold to protect/).catch(()=>{}); await p.waitForTimeout(5500); if (await card(p)) { P('card'); await k(p).getByRole('button',{name:'Look at it once more'}).click().catch(()=>{}); await p.waitForTimeout(7000); hold(p, k(p), /Hold to protect/).catch(()=>{}); } const got = await w; await p.goto('about:blank').catch(()=>{}); await p.waitForTimeout(4000); await p.keyboard.up('Enter').catch(()=>{}); await openKept(p); print('BEN page gone', !!got, '|', await say(p, 300)); });
+print('BEN tx', b0, '->', await tx(F2), signs.slice(n1));
