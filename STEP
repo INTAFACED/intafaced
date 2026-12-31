@@ -1,7 +1,7 @@
-await page.context().unrouteAll({behavior:'ignoreErrors'});
 const got=[];
-await page.context().route(u=>/\/api\/v1\/together/.test(u.href), async route=>{ const rq=route.request(); if(got.length<3){ const r=await route.fetch(); got.push([rq.method(), rq.url().replace(/^https?:\/\/[^/]+/,'').slice(0,300), (rq.postData()||'').slice(0,600), r.status(), (await r.text()).slice(0,500)]); return route.fulfill({response:r}); } return route.continue(); });
+const on = async r => { const u=r.url(); if (/\/api\/v1\/together/.test(u) && got.length<2) { let b=''; try{b=(await r.text()).slice(0,900)}catch(e){b=String(e)} got.push([r.request().method(), u.replace(/^https?:\/\/[^/]+/,'').slice(0,500), (r.request().postData()||'').slice(0,600), r.status(), r.fromServiceWorker(), b]); } };
+page.on('response', on);
 await page.goto(new URL('/home', page.url()).href);
-await page.waitForTimeout(9000);
-await page.context().unrouteAll({behavior:'ignoreErrors'});
+await page.waitForTimeout(10000);
+page.off('response', on);
 return got;
