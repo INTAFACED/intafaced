@@ -1,3 +1,5 @@
+t = await home('phone'); await t.go('/money'); await t.draws(60);
 await page.getByText('Pay yourself').first().click(); await t.draws(60);
 await t.snap('payyourself');
-return (await page.locator('body').innerText()).slice(0,4000)
+const s = await page.locator('.pd-inline').first().innerText();
+return { s, billForm: await page.getByText('Set aside a bill').count() }
