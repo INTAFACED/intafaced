@@ -53,6 +53,8 @@ import {
   exitProtectsNow,
   takesExitsWithEntry,
   takesTriggerEntry,
+  trailProblem,
+  trailsStops,
   isTriggerEntry,
   triggerEntryProblem,
   triggerFiresAbove,
@@ -1105,6 +1107,8 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   if (!TIMES_IN_FORCE.has(i.timeInForce)) invalid('timeInForce must be GTC, IOC or ALO');
   if (typeof i.reduceOnly !== 'boolean') invalid('reduceOnly must be true or false');
   if (typeof i.clientOrderKey !== 'string') invalid('clientOrderKey must be the business key of this order');
+  const follows = trailProblem(intent);
+  if (follows) invalid(follows);
   if (i.label !== undefined && i.label !== null) {
     if (typeof i.label !== 'string' || !VENUE_ORDER_LABEL_RE.test(i.label)) {
       throw new UserVenueDoorError('A label is up to 36 letters, digits and . _ : - with no spaces.', 'trade.order_label_invalid', 400);
@@ -1535,6 +1539,7 @@ export class UserVenueDoor {
       amendsInPlace: venue.venue.amendsInPlace === true,
       replacesCarryBuilderFee: venue.venue.replacesCarryBuilderFee !== false,
       movesTriggersInPlace: venue.venue.movesTriggersInPlace === true,
+      trailsStops: trailsStops(venue.venue),
       replacedOrdersPostOnly: venue.venue.replacedOrdersPostOnly === true,
       cancelsPerAction: cancelsTakenTogether(venue.venue),
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,

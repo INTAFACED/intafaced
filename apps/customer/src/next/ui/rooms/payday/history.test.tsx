@@ -63,7 +63,9 @@ it('shows both bill outcomes, clears them for a public reading and returns to my
     });
     expect(el.textContent).not.toContain('Rent · first shortfall');
     await seeWeeks(el);
-    expect(el.querySelector('.pd-verdict')?.textContent).toContain('Rent would have been covered every month, with $500 left');
+    expect(el.querySelector('.pd-verdict')?.textContent).toContain(
+      'Rent would have been covered all 3 times. The closest was $500, on 1 April.',
+    );
     expect(el.textContent).toContain('Rent · first shortfall');
     expect(el.textContent).toContain('With paydayNone');
     expect(el.textContent).toContain('$2,000.00');
@@ -220,6 +222,44 @@ it('keeps an edited bill and weekly details through a refresh, hiding the old es
     expect(el.querySelector<HTMLDetailsElement>('.pd-evidence')!.open).toBe(true);
     expect(el.textContent).toContain('Weekly results and paydays');
     expect(el.querySelector('.pd-verdict')!.textContent).not.toBe(answer);
+  } finally {
+    act(() => root.unmount());
+    el.remove();
+    vi.useRealTimers();
+  }
+});
+
+it('names the tightest covered bill even when the last bill and closing cash look better', async () => {
+  vi.setSystemTime(new Date('2026-12-31T12:00:00Z'));
+  const el = document.body.appendChild(document.createElement('div'));
+  const root = createRoot(el);
+  const trades = ['2026-11-03', '2026-12-09'].map((day) => {
+    const closedAt = Date.parse(day + 'T12:00:00Z');
+    return partial<Trade>({ market: 'BTC', openedAt: closedAt - 1, closedAt, result: '3840' });
+  });
+  const plug = partial<Plug>({
+    positions: live([]),
+    fills: live([]),
+    seen: partial<NonNullable<Plug['seen']>>({ activity: live(partial<Drawn>({ trades, gaps: [], untold: [] })) }),
+  });
+  try {
+    await act(async () =>
+      root.render(
+        <HouseIs.Provider value={partial<House>({ plug })}>
+          <History inline close={() => {}} />
+        </HouseIs.Provider>,
+      ),
+    );
+    const cash = el.querySelectorAll<HTMLInputElement>('.pd-options input')[2]!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(cash, '837.60');
+      cash.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await seeWeeks(el);
+    expect(el.textContent).toContain('$197.60');
+    expect(el.querySelector('.pd-verdict h3')?.textContent).toBe(
+      'Rent would have been covered both times. The closest was $37.60, on 1 November.',
+    );
   } finally {
     act(() => root.unmount());
     el.remove();
