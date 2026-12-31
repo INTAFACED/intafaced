@@ -29,7 +29,7 @@ import {
 } from '../core';
 import { useBars } from '../chart';
 import { ticketDraft, typedWait } from './typed';
-import { Closes, waitsOn } from './index';
+import { Closes, waitsOn } from './row';
 
 /** The last candles, the line it waits at, and the candle it waits for. */
 function Candles({ market, when }: { market: string; when: When }) {

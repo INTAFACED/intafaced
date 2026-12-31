@@ -593,6 +593,27 @@ describe('an order that waits for a condition', () => {
     expect('draft' in own && own.draft).toMatchObject({ stop: '1400' });
   });
 
+  // Catches: "if btc …, buy eth $500 stop 2%" that keeps ETH's stop of today, because only the price of BTC was moved to see what is a distance.
+  it('keeps the distance too when the order is in another market than the one it waits for', async () => {
+    const { state, page, happens } = world();
+    const tab = page();
+    const lines = [
+      'if btc rsi goes below 30 on 1h, buy eth $500 stop 2%',
+      'if btc falls to 44k, buy eth $500 stop 2%',
+      'if btc rsi goes below 25 on 1h, buy eth $500 stop 1400 target 5%',
+    ];
+    for (const line of lines) await typed(tab, line);
+    expect(asks('createWait', state.asked).map((one) => (one as { wait: { plan: unknown } }).wait.plan)).toMatchObject([
+      { symbol: 'ETH-PERP', stopAway: '2' },
+      { symbol: 'ETH-PERP', stopAway: '2' },
+      { symbol: 'ETH-PERP', stop: '1400', targetAway: '5' },
+    ]);
+    expect(tab.waits.look(lines[1]!, null)).toMatchObject({ act: 'long ETH, 500 USDC, stop 2% away' });
+    state.moved = { 'ETH-PERP': '1455.3' };
+    happens();
+    expect(listed(tab).map(({ draft }) => (draft?.do === 'open' ? draft.stop : null))).toContain('1426.2');
+  });
+
   it('waits once for the same condition, and beside one for a price', async () => {
     const { page } = world();
     const tab = page();

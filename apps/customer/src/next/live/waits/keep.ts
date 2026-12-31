@@ -80,7 +80,7 @@ export function toKeep(ask: WaitAsk, { owner, market, positions }: Around): Wait
   const ofOne = draft.do === 'close' || draft.do === 'protect';
   if (ofOne && positions === null) return no('account', 'Your positions are still being read. Try again in a moment.');
   const held = (ofOne && positions?.find((one) => one.market === about)) || null;
-  const plan = planOf(draft, held, (when.is === 'watch' && ask.away) || {});
+  const plan = planOf(draft, held, ask.away ?? {});
   if ('refused' in plan) return plan;
   const sentence = ask.line.trim();
   if (!sentence || sentence.length > WAIT_SENTENCE_LONGEST) return no('line', 'That line is too long to keep. Write it shorter.');

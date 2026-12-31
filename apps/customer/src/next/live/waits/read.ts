@@ -35,6 +35,28 @@ export const shifted = (look: Look, id: MarketId, price: Amount, preview?: Look[
   best: (one) => (one === id ? { bid: price, ask: price } : look.best(one)),
 });
 
+const NO_PRICE = 'Name the price of the order, or leave it out: then it goes at the market.',
+  NO_STOP = 'Name the price of the stop. Nobody knows where the price will be then.';
+
+/** The market an order is for. Not always the one it waits for: "if btc falls below 60k, buy eth". */
+const aimOf = (d: Draft, look: Look, m: Market): Market => ('market' in d && d.market ? look.market(d.market) : null) ?? m;
+
+/**
+ * What was said as a distance, by the same words read at another price of the order's own market: whatever moves along. Nobody knows that price
+ * at the moment it happens, so the distance is kept and the price worked out then.
+ */
+function distances(d: Draft, mark: Amount, read: (price: Amount) => Said, m: Market): { price: boolean; away: Away } {
+  const other = read(toStep(m, mark + mark / 20n)).draft,
+    at = (draft: Draft | null, one: string): unknown =>
+      draft && one in draft ? (draft as unknown as Record<string, unknown>)[one] : undefined,
+    far = (one: 'stop' | 'target'): Away => {
+      const is = at(d, one);
+      if (is === undefined || is === 'none' || is === 'keep' || is === at(other, one)) return {};
+      return { [one]: text(round(div(abs(parse(is as Dec) - mark), mark) * 100n, 2)) };
+    };
+  return { price: at(d, 'price') !== undefined && at(d, 'price') !== at(other, 'price'), away: { ...far('stop'), ...far('target') } };
+}
+
 const IF = '(?:if|when|once|whenever|as soon as)';
 const TELL = /^(?:then\s+)?(?:please\s+)?(?:tell|alert|notify|ping|warn|remind|wake|let)\b[^,]*$/i;
 /** The one number of a condition, or null. `far`: "5 %", away from now. */
@@ -397,18 +419,41 @@ export function readWait({ mine: s, look, all, now, at: doesAt }: Reads, line: s
   if (wrong && /takes no stop/.test(wrong.words) && bare !== act) on.unshift(whole(`${bare} no stop`));
   if (!d || wrong) return { ...sofar, problem: typing ? 'What then?' : (wrong?.words ?? 'What then?'), next: on.slice(0, 4) };
   if (d.do === 'withdraw' || d.do === 'leverage' || d.do === 'margin') return { ...sofar, problem: 'Only a trade can wait.', next: [] };
+  // In its own market the price of that moment is known now. In another one it is not.
+  const aim = aimOf(d, look, m),
+    aimed = aim.id === m.id ? null : look.mark(aim.id);
+  let kept: Away = {};
+  if (aim.id !== m.id) {
+    if (aimed === null) return { ...sofar, problem: `No price for ${aim.base} yet.`, next: [] };
+    const apart = distances(
+      d,
+      aimed,
+      (at) =>
+        say(
+          s,
+          shifted(look, aim.id, at, (draft) => doesAt(draft, aim.id, text(at))),
+          all,
+          act,
+          m!.id,
+        ),
+      aim,
+    );
+    if (apart.price) return { ...sofar, problem: NO_PRICE, next: [] };
+    if (d.do !== 'open' && (apart.away.stop || apart.away.target)) return { ...sofar, problem: NO_STOP, next: [] };
+    kept = apart.away;
+  }
   const does = doesAt(d, m.id, text(there)),
     no = does.problems.find((y) => y.weight === 'stops');
-  if (no) return { ...sofar, act: actWords(d, look.market), does, problem: no.words, next: on.slice(0, 4) };
-  const ask: WaitAsk = { line: said, market: m.id, when, draft: d };
+  if (no) return { ...sofar, act: actWords(d, look.market, kept), does, problem: no.words, next: on.slice(0, 4) };
+  const ask: WaitAsk = { line: said, market: m.id, when, draft: d, ...(kept.stop || kept.target ? { away: kept } : {}) };
   const warned = [...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words ?? null;
   return {
     ...sofar,
-    act: actWords(d, look.market),
+    act: actWords(d, look.market, kept),
     ask,
     does,
-    effect: effectOf(d, does, m),
-    ...termsOf(s, m, d, does),
+    effect: effectOf(d, does, aim),
+    ...termsOf(s, aim, d, does),
     warns: first(s, m, mark, there, d) ?? warned,
     problem: null,
     next: [],
@@ -490,44 +535,38 @@ function onWatch(
     };
   if (new RegExp(`\\b(?:${IF})\\b`, 'i').test(act)) return { ...sofar, problem: 'One “if” in a line.' };
   if (mark === null) return { ...sofar, problem: `No price for ${m.base} yet.` };
-  const read = (price: Amount): Said =>
+  const read = (of: Market, price: Amount): Said =>
     say(
       s,
-      shifted(look, m.id, price, (draft) => doesAt(draft, m.id, text(price))),
+      shifted(look, of.id, price, (draft) => doesAt(draft, of.id, text(price))),
       all,
       act,
-      m.id,
+      m!.id,
     );
-  const x = read(mark),
+  const x = read(m, mark),
     wrong = x.problems.find((y) => y.weight === 'stops'),
     d = x.draft,
     typing = (wrong?.words ?? '').startsWith('What about ');
   if (!d || wrong)
     return { ...sofar, problem: typing ? 'What then?' : (wrong?.words ?? 'What then?'), next: x.next.map((y) => whole(y)).slice(0, 4) };
   if (d.do === 'withdraw' || d.do === 'leverage' || d.do === 'margin') return { ...sofar, problem: 'Only a trade can wait.' };
-  // The same words at another price: what moves along was said as a distance, and is worked out again when it happens.
-  const other = read(toStep(m, mark + mark / 20n)).draft,
-    moves = (one: 'stop' | 'target' | 'price'): boolean => {
-      const [a, b] = [d, other].map((draft) => (draft && one in draft ? (draft as Record<string, unknown>)[one] : undefined));
-      return a !== undefined && a !== 'none' && a !== 'keep' && a !== b;
-    };
-  if (moves('price')) return { ...sofar, problem: 'Name the price of the order, or leave it out: then it goes at the market.' };
-  if (d.do !== 'open' && (moves('stop') || moves('target')))
-    return { ...sofar, problem: 'Name the price of the stop. Nobody knows where the price will be then.' };
-  const far = (at: Dec): Dec => text(round(div(abs(parse(at) - mark), mark) * 100n, 2)),
-    away: Away =
-      d.do === 'open' ? { ...(moves('stop') ? { stop: far(d.stop) } : {}), ...(moves('target') ? { target: far(d.target) } : {}) } : {};
-  const does = doesAt(d, m.id, text(mark)),
+  const aim = aimOf(d, look, m),
+    aimed = look.mark(aim.id);
+  if (aimed === null) return { ...sofar, problem: `No price for ${aim.base} yet.` };
+  const { price, away } = distances(d, aimed, (at) => read(aim, at), aim);
+  if (price) return { ...sofar, problem: NO_PRICE };
+  if (d.do !== 'open' && (away.stop || away.target)) return { ...sofar, problem: NO_STOP };
+  const does = doesAt(d, aim.id, text(aimed)),
     no = does.problems.find((y) => y.weight === 'stops');
   if (no) return { ...sofar, act: actWords(d, look.market, away), does, problem: no.words };
-  const effect = effectOf(d, does, m);
+  const effect = effectOf(d, does, aim);
   return {
     ...sofar,
     act: actWords(d, look.market, away),
     ask: { line: said, market: m.id, when, draft: d, ...(away.stop || away.target ? { away } : {}) },
     does,
     effect: effect && `At the price now: ${effect}`,
-    ...termsOf(s, m, d, does),
+    ...termsOf(s, aim, d, does),
     warns: [...does.problems, ...x.problems].find((y) => y.weight === 'warns')?.words ?? null,
   };
 }
