@@ -1,0 +1,11 @@
+page.setDefaultTimeout(20000);
+const T0=Date.now();
+for (const [c,s,n,o] of [['BTC','long',510,{target:53500}],['ETH','long',400,{}],['SOL','short',300,{}]]) { const a=Date.now(); try { print(c, String(await t[s](c,n,o)).slice(0,130), Date.now()-a,'ms'); } catch(e){ print('ERR',c,String(e).slice(0,300)); } }
+// BTC's stop trails: its row -> the stop -> Trailing -> review -> confirm
+await t.go('/trade/futures?symbol=BTC-PERP');
+await page.waitForTimeout(2500);
+print(kit.bookLine(await kit.venueBook(user)), Date.now()-T0);
+const pos = page.getByRole('row').filter({hasText:/BTC/}).filter({has: page.getByRole('button')});
+print('rows', await pos.count(), (await pos.allInnerTexts()).map(x=>x.replace(/\s+/g,' ').slice(0,200)).join(' || '));
+print('buttons', (await page.getByRole('button').evaluateAll(b=>b.map(x=>(x.getAttribute('aria-label')||x.textContent||'').trim().slice(0,50)))).filter(x=>/stop|trail|half|close|exit/i.test(x)).join(' | '));
+await t.snap('three');
