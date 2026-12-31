@@ -1,7 +1,5 @@
-await page.keyboard.press('Control+k'); await page.waitForTimeout(1500);
-const read=async()=>(await page.getByRole('dialog').first().innerText().catch(e=>'closed')).replace(/\n+/g,' ').slice(0,900);
-print(await read()); await t.snap('leaders-actions');
-await page.getByRole('option',{name:/Open scan rules/}).or(page.getByText('Open scan rules',{exact:true})).first().click(); await page.waitForTimeout(4000);
-print('dialog', await read());
-print((await page.locator('body').innerText()).replace(/\n+/g,' ').match(/.{0,80}(Scanner|Beats BTC|Outperform).{0,200}/)?.[0]);
-await t.snap('rules-open');
+await page.locator('button:has-text("BTC leaders")').last().click(); await page.waitForTimeout(1500);
+const d=page.locator('[popover]:visible, [role=dialog]:visible').last();
+print((await d.innerText().catch(e=>e.message)).replace(/\n+/g,' | ').slice(0,900));
+print(await d.locator('button,input,select').evaluateAll(x=>x.map(i=>(i.tagName+':'+(i.getAttribute('aria-label')||i.innerText||i.placeholder||'')).replace(/\n/g,' '))));
+await t.snap('scan-menu');
