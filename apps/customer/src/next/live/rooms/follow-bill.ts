@@ -19,7 +19,7 @@ export async function payAndFollow({ api, userId, moved }: Deps, terms: Terms, c
     ).catch(() => null);
     if (userId.read() !== user) throw problem();
     if (!result?.ok) {
-      if (!result || last) continue;
+      if (!result || result.reason === 'uncertain' || result.reason === 'unreachable' || result.reason === 'invalid_response') continue;
       throw problem();
     }
     const bill = result.data;
