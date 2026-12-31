@@ -1,4 +1,5 @@
 globalThis.P = print;
 {
-const r = N.page; await mine(r); await row(r,'Everyday wallet').click(); await r.waitForTimeout(2500); await k(r).getByRole('button',{name:'Switch it off'}).last().click(); await r.waitForTimeout(7000); print('OFF', (await say(r,900)).slice(0,700)); await hold(r, k(r), /^Hold/); await r.waitForTimeout(16000); await mine(r); print('OFF THEN', await say(r,500)); print('THIEF after it is switched off', await thief(keys.get(O.address.toLowerCase()), '0x'+'bad0'.repeat(10), 0.01), 'inside', await usd(safe)); await N.snap('13-off');
+const h = HEIR.page; await h.goto(U+'/uc/account?kept=helped'); await h.waitForTimeout(8000); print('HEIR', await say(h, 1200)); print((await btns(h)).slice(-300)); await HEIR.snap('2-helped');
+const r = N.page; await row(r,'Heir').click(); await r.waitForTimeout(2500); print('OWNER HEIR', (await say(r,1300)).slice(300)); print(await k(r).locator('button').allInnerTexts());
 }
