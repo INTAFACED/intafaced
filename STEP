@@ -1,16 +1,1 @@
-const fits = () => page.locator('table').filter({ hasText: 'At stop' }).first();
-const watch = async () => (await page.locator('body').innerText()).split('All markets')[1].split('Most traded')[0].replace(/\s+/g,' ');
-const state = async (label) => {
-  const h = (await page.locator('body').innerText()).match(/\n([A-Z0-9]+-PERP)\n([\d,.]+)/);
-  print(label, page.url().split('/').slice(3).join('/'), '| head', h && h.slice(1).join(' '), '| sel', (await fits().locator('tr.selected').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')), '| watch', await watch());
-};
-await state('start');
-for (const c of ['ETH','SOL','ZEC','BTC']) {
-  const t0 = Date.now();
-  await page.getByRole('row').filter({ hasText: new RegExp('^\\s*'+c+'\\b') }).first().click().catch(async e => { print('row press failed', c, e.message.slice(0,200)); });
-  await page.waitForFunction(c => document.body.innerText.includes(c + '-PERP'), c, { timeout: 15000 }).catch(()=>print('no head for', c));
-  print(c, 'ready ms', Date.now()-t0);
-  await page.waitForTimeout(1500);
-  await state(c);
-}
-await t.snap('after-switches');
+print(await page.evaluate(() => { const el=[...document.querySelectorAll('b,span,div,td')].find(e=>e.textContent==='Watchlist'||e.textContent==='Most traded'); let h=el; for(let i=0;i<4;i++) h=h.parentElement; const s=[...h.querySelectorAll('*')].find(e=>e.childElementCount===0&&e.textContent==='ETH'); let x=s, out=[]; for(let i=0;i<4;i++){ out.push(x.tagName+'.'+x.className+' role='+x.getAttribute('role')); x=x.parentElement;} return out.join(' < '); }));
