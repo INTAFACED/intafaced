@@ -1,4 +1,7 @@
-await t.go('/pay').catch(async e=>{print(String(e)); await page.goto('https://app.local-test.invalid/pay')});
-await t.snap('pay0');
-print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
-print(Object.keys(kit).join(' '), Object.keys(t).join(' '), typeof user==='function'?JSON.stringify(Object.keys(user())):JSON.stringify(Object.keys(user)));
+print(await t.out(500));
+const p2 = await kit.another('laptop','second');
+globalThis.p2=p2;
+print(Object.keys(p2).join(' '));
+await p2.page.getByRole('button',{name:/^Your account/}).first().click().catch(e=>print(String(e).slice(0,200)));
+await kit.wait(1500);
+print((await p2.page.locator('body').innerText()).slice(0,900));
