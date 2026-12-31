@@ -1,2 +1,4 @@
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000); await t.snap('phone-thawed-savings');
-return (await page.evaluate(()=>new Date().toISOString().slice(11,19)))+'\n'+(await page.evaluate(()=>document.body.innerText)).slice(0,700);
+await page.setViewportSize({width:1440,height:900}); await page.waitForTimeout(2000);
+await t.go('/money'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/^Get paid/}).first().click(); await page.waitForTimeout(4000); await t.snap('getpaid-empty');
+return (await page.evaluate(()=>document.body.innerText)).slice(0,900);
