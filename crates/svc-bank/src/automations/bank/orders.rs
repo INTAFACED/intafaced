@@ -486,7 +486,13 @@ pub(super) fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             .collect::<Result<_, _>>()?,
     ))
 }
-fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<Json, Refusal> {
+fn process(
+    bank: Option<&Bank>,
+    d: &Deps<'_>,
+    user: &str,
+    plan: &str,
+    n: i64,
+) -> Result<Json, Refusal> {
     let load = || -> Result<Order, Refusal> {
         let row = with(d.store(), |c| {
             c.query_opt(
@@ -513,8 +519,16 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         {
             return before.view(d);
         }
-        let sending = !before.sent && before.stage != "cancelling";
-        let allowed = if sending { may_pay(d, user) } else { Ok(()) };
+        // A temporarily closed test bank can still release an expired or
+        // cancelled reservation. No new hold or dispatch may start here.
+        let sending = bank.is_some() && !before.sent && before.stage != "cancelling";
+        let allowed = if bank.is_none() {
+            Err(unavailable())
+        } else if sending {
+            may_pay(d, user)
+        } else {
+            Ok(())
+        };
         let checks = dated::Checks::read(d, user, before.amount(), sending);
         let custody = d.t.custody.observed(&checks.observed);
         let (order, ask) = with_lock(d.store(), "bank-pay", plan, || {
@@ -565,9 +579,9 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
         }
         break (order, ask);
     };
-    if !ask {
+    let Some(bank) = bank.filter(|_| ask) else {
         return order.view(d);
-    }
+    };
     // The rail knows this one immutable reference. A late answer cannot overtake
     // a later observation. A missing answer leaves the claimed attempt for lookup.
     let Ok(answer) = order.ask(d, bank) else {
@@ -588,7 +602,7 @@ fn process(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str, n: i64) -> Result<
     current.view(d)
 }
 pub(super) fn first(bank: &Bank, d: &Deps<'_>, user: &str, plan: &str) -> Result<Json, Refusal> {
-    process(bank, d, user, &plan.to_ascii_lowercase(), 0)
+    process(Some(bank), d, user, &plan.to_ascii_lowercase(), 0)
 }
 pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<Json, Refusal> {
     let plan = id.to_ascii_lowercase();
@@ -598,14 +612,17 @@ pub(super) fn cancel(bank: &Bank, d: &Deps<'_>, user: &str, id: &str) -> Result<
         })
     })?;
     for row in pending {
-        process(bank, d, user, &plan, row.get(0))?;
+        process(Some(bank), d, user, &plan, row.get(0))?;
     }
     list(d, user)
 }
-pub(super) fn run(bank: &Bank, d: &Deps<'_>) -> Result<(), Refusal> {
+pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let now = d.now().0;
     let rows = with(d.store(), |c| {
-        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1 ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now]).map_err(|e|pg(&e))
+        c.query(&format!("SELECT p.id::text,p.user_id,o.occurrence::int8 FROM bank.bank_orders o JOIN bank.bank_plans p ON o.plan=p.id WHERE {ACTIVE} AND o.retry_ms<=$1
+        AND ($2 OR (o.stage='cancelling' OR (o.stage IN ('waiting','reserved','submitting') AND o.due_ms<=$1))
+            AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=o.id AND b.sent_at IS NULL))
+        ORDER BY o.retry_ms,o.id LIMIT 16"),&[&now,&bank.is_some()]).map_err(|e|pg(&e))
     })?;
     for row in rows {
         match process(bank, d, row.get(1), row.get(0), row.get(2)) {

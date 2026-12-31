@@ -208,3 +208,37 @@ fn an_expired_bank_order_without_a_dispatch_finishes_releasing_its_reservation()
         assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
     }
 }
+
+#[test]
+fn a_closed_test_bank_finishes_a_saved_cancellation_but_never_starts_a_payment() {
+    let settings = [
+        ("BANK_TEST_PARTNER".to_owned(), "test".to_owned()),
+        ("RAIL_BANK_STATUS".to_owned(), "unavailable".to_owned()),
+    ]
+    .into_iter()
+    .collect();
+    let Some(k) = with_settings(Opts::default(), settings) else {
+        return;
+    };
+    let mut db = k.db.client();
+    let payee = uuid();
+    db.execute("INSERT INTO bank.test_payees(id,user_id,token,name,country,tail,currency) VALUES($1::text::uuid,$2,'gb','Test Cottage','GB','0001','GBP')",&[&payee,&HOLDER]).unwrap();
+    let now = k.door.now().0;
+    let cancelling = uuid();
+    let waiting = uuid();
+    for (id, status) in [(&cancelling, "cancelling"), (&waiting, "waiting")] {
+        db.execute("INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee) VALUES($1::text::uuid,$2,'Rent',12.52,now(),$3,now(),true,'gb')",&[&id,&HOLDER,&status]).unwrap();
+        db.execute("INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,source,cadence,times,first_ms) VALUES($1::text::uuid,$2,$3::text::uuid,1001,1252,'bill','once',1,$4)",&[&id,&HOLDER,&payee,&now]).unwrap();
+        db.execute("INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms,stage) VALUES($1::text::uuid,$1::text::uuid,0,$2,0,$3)", &[&id,&now,&status]).unwrap();
+    }
+    let pocket = format!("bill:{cancelling}");
+    k.money().fund(HOLDER, None, "USDC", "27.48");
+    k.money().fund(HOLDER, Some(&pocket), "USDC", "12.52");
+    for _ in 0..2 {
+        k.door.run_bank_orders().unwrap();
+        assert_eq!(stage(&k, &cancelling), "cancelled");
+        assert_eq!(stage(&k, &waiting), "waiting");
+        assert_eq!(k.money().holds(HOLDER, Some(&pocket), "USDC"), "0");
+        assert_eq!(k.money().holds(HOLDER, None, "USDC"), "40");
+    }
+}
