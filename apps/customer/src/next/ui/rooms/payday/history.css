@@ -139,7 +139,7 @@
   font-size: 16px;
 }
 /* One line until something is pasted, then as tall as that, to a point. */
-.pd-sheet textarea {
+.pd-sheet .pd-grid textarea {
   field-sizing: content;
   height: auto;
   min-height: var(--pd-field);
@@ -147,6 +147,11 @@
   padding: 8px 11px;
   line-height: 1.35;
   resize: none;
+}
+@supports not (field-sizing: content) {
+  .pd-sheet .pd-grid textarea {
+    height: 84px;
+  }
 }
 .pd-sheet label:has(+ label > textarea) {
   align-self: start;
