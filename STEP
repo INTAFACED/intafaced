@@ -9,10 +9,4 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='cbbe7e79'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 if(globalThis.me) globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-const page=me.t.page; const plan=page.getByRole('region',{name:'Weekly payday'}); await plan.getByRole('button',{name:'Review payday'}).click(); await kit.wait(2500); lap((await S.text(plan)).slice(0,900));
-for(const b of await plan.getByRole('checkbox').all()) if(await b.isVisible()) await b.check();
-const names=await plan.getByRole('button').allInnerTexts(); lap(names); await t.snap('payday-review');
-const go=plan.getByRole('button',{name:/^(Sign|Send|Move|Confirm|Hold)/}).first(); lap(await go.count());
-if(await go.count()){ const n=await go.innerText(); if(/Hold/.test(n)) await go.click({delay:1300}); else await go.click();
-for(let i=0;i<14;i++){await kit.wait(1500); const s=await add('payday '+i); if(i%4===3) lap((await S.text(plan)).slice(0,260)); if(Number(s?.parts['Spending, free'])>40e6) break;} }
-lap(await me.read('payYourself.summary').then(x=>x.moves)); lap((await S.text(plan)).slice(0,900));
+await add('payday later'); lap(await me.read('payYourself.summary').then(x=>x.moves)); const plan=me.t.page.getByRole('region',{name:'Weekly payday'}); lap((await S.text(plan)).slice(0,400));
