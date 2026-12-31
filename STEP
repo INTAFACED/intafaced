@@ -1,5 +1,1 @@
-console.log(await t.out(500));
-await t.go('/money'); await page.waitForTimeout(3000);
-await t.snap('money-after-out');
-await page.getByRole('button', { name: /^Savings/ }).click(); await page.waitForTimeout(3000);
-console.log(await page.locator('body').innerText());
+return await page.evaluate(()=>document.body.innerText.slice(0,3000));
