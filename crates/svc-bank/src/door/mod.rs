@@ -140,6 +140,7 @@ pub struct DoorConfig {
 }
 
 pub struct BankDoor {
+    transfer_bank: Option<crate::automations::bank::Bank>,
     issuer_notices: Option<crate::cards::network::Receiver>,
     secret: Option<String>,
     services: ServiceAuth,
@@ -218,6 +219,7 @@ impl BankDoor {
             None
         };
         Ok(BankDoor {
+            transfer_bank: crate::automations::bank::Bank::setting(&config.env)?,
             issuer_notices: crate::cards::network::Receiver::setting(&config.env)?,
             secret,
             services: config.services,
@@ -331,6 +333,22 @@ impl BankDoor {
     pub fn with_automations(mut self, wiring: crate::automations::Wiring) -> BankDoor {
         self.automations = wiring;
         self
+    }
+
+    pub fn run_till_jobs(&self) -> Result<(), crate::errors::Refusal> {
+        if let Some(receiver) = self.issuer_notices.as_ref() {
+            self.cards_deps(self.now(), |d| {
+                crate::cards::network::bill::run(d, receiver)
+            })?;
+        }
+        Ok(())
+    }
+
+    pub fn run_bank_orders(&self) -> Result<(), crate::errors::Refusal> {
+        if let Some(bank) = self.transfer_bank.as_ref() {
+            self.automations_deps(self.now(), |d| bank.run(d))?;
+        }
+        Ok(())
     }
 
     pub fn automations_deps<T>(
@@ -495,6 +513,18 @@ impl BankDoor {
             Slice::Ramps => self
                 .ramps_deps(ctx.now, |d| crate::ramps::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Ramps))),
+            Slice::Automations if ctx.call.path.starts_with("bankPay.") => {
+                let Some(bank) = self.transfer_bank.as_ref() else {
+                    return Err(not_ported(Slice::Automations));
+                };
+                self.automations_deps(ctx.now, |d| bank.answer(d, ctx))
+                    .map(Some)
+                    .map_err(|r| {
+                        crate::errors::to_trpc(r, || {
+                            service_kit::approvals::random_uuid().unwrap_or_default()
+                        })
+                    })
+            }
             Slice::Automations => self
                 .automations_deps(ctx.now, |d| crate::automations::router::answer(d, ctx))
                 .unwrap_or_else(|| Err(not_ported(Slice::Automations))),

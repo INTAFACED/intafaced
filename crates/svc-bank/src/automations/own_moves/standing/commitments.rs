@@ -10,7 +10,7 @@ use service_kit::json::Json;
 use service_kit::money::{Amount, format_amount, parse_amount};
 use service_kit::time::Instant;
 
-const FUND: &str = "active-account:v1";
+pub(super) const FUND: &str = "active-account:v1";
 
 pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) -> Json {
     let dollars = |a| Json::str(format_amount(a));
@@ -40,11 +40,14 @@ pub(super) fn save(book: &Book, holds: &CardHoldBook, user: &str, orders: &Out) 
         })
         .collect();
     for (key, open) in backing::open(book, user, ASSET) {
+        let expires = book
+            .by_key(&key)
+            .map_or(0, |entry| entry.moved_at.0.saturating_add(7 * 86_400_000));
         cards.push(Json::Array(vec![
             Json::str(key),
             dollars(open),
             dollars(Amount::ZERO),
-            Json::int(0),
+            Json::int(expires),
             Json::str("issuer"),
         ]));
     }
@@ -188,7 +191,7 @@ pub(super) fn restore(
         return Err(not_yet());
     }
     if total.is_zero() {
-        state.open_currency(user, ASSET, now)?;
+        state.fund_nothing(user, FUND, ASSET, now)?;
         return Ok(Json::Bool(true));
     }
     // All destinations must fit before funding makes the restore final.
@@ -314,6 +317,7 @@ mod tests {
             )
             .unwrap();
         let saved = save(&state.book, &CardHoldBook::default(), "a", &orders);
+        assert_eq!(saved.compact().matches("604800010").count(), 2);
         let mut saved = saved;
         if let Json::Object(ref mut fields) = saved {
             fields.push(("amount".into(), Json::str("47")));

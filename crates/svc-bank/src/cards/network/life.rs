@@ -6,6 +6,7 @@ pub(super) struct Purchase {
     pub charged: i64,
     pub returned: i64,
     pub excess: i64,
+    pub standby: i64,
     pub disputed: i64,
     pub deadline: i64,
     pub closed: bool,
@@ -51,12 +52,17 @@ pub(super) fn plan(prior: Option<Purchase>, event: Notice, cents: i64, at: i64) 
                 p.closed = true;
             }
         }
+        // A delayed request is answered with a refusal. It can no longer
+        // reserve money for a presentation already booked by the issuer.
+        Notice::Ask(_) => {}
         Notice::Advice(approved) => {
             if !approved {
                 out.release = p.held;
                 p.held = 0;
                 p.closed = true;
-            } else if prior.is_none() || p.closed && p.charged == 0 {
+                p.standby = 0;
+            } else if prior.is_none() {
+                p.standby = cents;
                 out.review = cents;
                 p.closed = true;
             }
@@ -66,19 +72,24 @@ pub(super) fn plan(prior: Option<Purchase>, event: Notice, cents: i64, at: i64) 
                 p.deadline = at.checked_add(TEST_WINDOW)?;
             }
             out.capture = cents.min(p.held);
-            out.review = cents - out.capture;
-            p.excess = p.excess.checked_add(out.review)?;
+            let uncovered = cents - out.capture;
+            let matched = p.standby.min(uncovered);
+            p.standby -= matched;
+            out.review = uncovered - matched;
+            p.excess = p.excess.checked_add(uncovered)?;
             p.charged = p.charged.checked_add(out.capture)?;
             p.held -= out.capture;
             if last {
+                p.standby = 0;
                 out.release = p.held;
                 p.held = 0;
                 p.closed = true;
             }
         }
-        Notice::Release if prior.is_some() && cents <= p.held => {
-            out.release = cents;
-            p.held -= cents;
+        Notice::Release if prior.is_some() => {
+            out.release = cents.min(p.held);
+            p.held -= out.release;
+            p.standby = p.standby.saturating_sub(cents - out.release).max(0);
             p.closed = p.held == 0;
         }
         Notice::Dispute
@@ -95,11 +106,14 @@ pub(super) fn plan(prior: Option<Purchase>, event: Notice, cents: i64, at: i64) 
             p.disputed = 0;
         }
         Notice::Refund if p.deadline != 0 => {
-            out.refund = cents.min(p.charged - p.returned);
+            // Reduce what the programme covered first. Only return what
+            // actually left Spending, including across partial refunds.
+            let offset = cents.min(p.excess);
+            p.excess -= offset;
+            let rest = cents - offset;
+            out.refund = rest.min(p.charged - p.returned);
             p.returned += out.refund;
-            let surplus = cents - out.refund;
-            out.review = surplus.saturating_sub(p.excess).max(0);
-            p.excess -= surplus.min(p.excess);
+            out.review = rest - out.refund;
         }
         _ => return None,
     }
@@ -122,7 +136,7 @@ mod tests {
         let e = plan(Some(d), Notice::Refund, 500, 5).unwrap();
         let f = plan(Some(e.after), Notice::Won, 2000, 6).unwrap();
         assert_eq!(e.refund + f.refund, 2000);
-        assert_eq!(f.review, 500);
+        assert_eq!((e.refund, e.after.excess, f.review), (300, 0, 300));
         assert!(plan(Some(f.after), Notice::Won, 2000, 7).is_none());
     }
     #[test]
@@ -150,6 +164,39 @@ mod tests {
                 2 + cents % 47 + cents % 73
             );
             assert_eq!(c.after.held, 0);
+        }
+    }
+
+    #[test]
+    fn presentations_do_not_add_a_second_obligation() {
+        let a = plan(None, Notice::Advice(true), 1299, 1).unwrap();
+        let b = plan(Some(a.after), Notice::Clear(false), 500, 2).unwrap();
+        let c = plan(Some(b.after), Notice::Clear(true), 799, 3).unwrap();
+        assert_eq!(a.review + b.review + c.review, 1299);
+        assert_eq!((c.after.standby, c.after.excess), (0, 1299));
+        let r = plan(Some(c.after), Notice::Refund, 1299, 4).unwrap();
+        assert_eq!((r.refund, r.after.excess, r.after.standby), (0, 0, 0));
+    }
+    #[test]
+    fn release_clamps_to_open_hold_and_old_messages_cannot_reopen_it() {
+        let a = plan(None, Notice::Ask(true), 2000, 1).unwrap();
+        let b = plan(Some(a.after), Notice::Clear(false), 500, 2).unwrap();
+        let c = plan(Some(b.after), Notice::Release, 2000, 3).unwrap();
+        assert_eq!((c.release, c.after.held), (1500, 0));
+        let clean = plan(Some(a.after), Notice::Release, 2000, 2).unwrap();
+        let late = plan(Some(clean.after), Notice::Advice(true), 2000, 4).unwrap();
+        assert_eq!((late.review, late.after), (0, clean.after));
+        let clear = plan(None, Notice::Clear(true), 2000, 3).unwrap();
+        let ask = plan(Some(clear.after), Notice::Ask(true), 2000, 4).unwrap();
+        assert_eq!((ask.hold, ask.after), (0, clear.after));
+    }
+    #[test]
+    fn a_refunded_tip_is_not_a_second_credit() {
+        for extra in [0, 200] {
+            let a = plan(None, Notice::Ask(true), 2000, 1).unwrap();
+            let b = plan(Some(a.after), Notice::Clear(true), 2000 + extra, 2).unwrap();
+            let c = plan(Some(b.after), Notice::Refund, 200, 3).unwrap();
+            assert_eq!((c.refund, c.after.excess), (200 - extra, 0));
         }
     }
 }

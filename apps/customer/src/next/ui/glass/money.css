@@ -169,6 +169,10 @@
       display: inline;
     }
   }
+  /* Five that stand this close share the line by the length of their names, as more of them always do. */
+  .money .m-keys:has(> :nth-child(5)) button {
+    flex: 1 1 auto;
+  }
 }
 @container (max-width: 540px) {
   .money .m-keys:has(> :nth-child(4)) em {
@@ -332,6 +336,17 @@
     padding-inline-start: 39px;
   }
 }
+/* Two on a laptop: beside its sign the longer names would be cut, so the sign goes. */
+@container vessel (max-width: 192px) {
+  .money .aparts:has(.vessel + .vessel) .v-head {
+    & .face {
+      display: none;
+    }
+    & strong {
+      padding-inline-start: 10px;
+    }
+  }
+}
 .money .aparts:has(.vessel:nth-child(3)) {
   flex-wrap: nowrap;
   gap: 8px;
@@ -355,6 +370,23 @@
   }
   & .v-head strong {
     padding-inline-start: 4px;
+  }
+}
+/* Three on a laptop: a sum of six digits in the narrowest is never cut, so the longer names give it what they have to spare. */
+@media (max-width: 1400px) {
+  .money .aparts:has(.vessel:nth-child(3)) {
+    & .vessel {
+      flex-grow: 1.2;
+    }
+    & .vessel.ideas {
+      flex-grow: 1;
+    }
+    & .v-head {
+      padding-inline: 0;
+    }
+    & .v-head strong {
+      font-size: 13.5px;
+    }
   }
 }
 .money .offers {

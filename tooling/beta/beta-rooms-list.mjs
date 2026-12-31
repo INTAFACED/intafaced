@@ -241,6 +241,41 @@ const EVERY_ROOM = [
     },
   },
   {
+    name: 'get-paid',
+    is: 'Get paid',
+    edge: 'GET_PAID_URL',
+    port: 4064,
+    service: 'svc-get-paid',
+    schema: 'get_paid',
+    connections: 4,
+    heapMb: 384,
+    reaches: [],
+    waitsOnBeta: 'it moves money, and has to pass on a test machine first',
+    settings: {
+      GET_PAID_PRACTICE: 'on',
+      GET_PAID_COIN: 'USDC',
+      IDENTITY_URL: here(stack.identity),
+      PROTOCOL_URL: here(stack.protocol),
+    },
+    // The chat with the doorman in it, and the made-up people who buy.
+    practice: {
+      setting: 'GET_PAID_PRACTICE',
+      port: 6264,
+      run: ['--import', 'tsx', 'test/practice-town/server.ts'],
+      told: ({ port, keep }) => ({ TOWN_PORT: String(port), TOWN_SERVICE: here(4064), TOWN_KEEP: keep }),
+      settings: {
+        // packages/config lets only this one stand on a chain of this machine. It opens nothing here: a room is told what is in this list alone.
+        APP_ENV: 'dev',
+        // The same dollars as between people, on the beta's own chain, which also gives the coins for the fees. So no key is kept.
+        GET_PAID_RPC_URL: here(chain.gate),
+        GET_PAID_TOKEN: '0x000000000000000000000000000000000000d011',
+        GET_PAID_TOWN_URL: here(6264),
+        GET_PAID_TELEGRAM_API: `${here(6264)}/telegram`,
+        GET_PAID_TELEGRAM_LINK: `${here(6264)}/telegram`,
+      },
+    },
+  },
+  {
     name: 'onchain',
     is: 'On-chain orders',
     // On the beta with test money since its repairs were checked (project-state decision PR #5925).
