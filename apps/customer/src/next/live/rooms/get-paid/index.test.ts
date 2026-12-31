@@ -37,6 +37,8 @@ async function sale(change: { to?: string; value?: string } = {}) {
       leader,
       group: null,
       invoice: null,
+      shop: null,
+      dueAt: null,
       shut: null,
       network,
       practice: true,
