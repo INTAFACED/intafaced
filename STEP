@@ -1,9 +1,6 @@
 const out=await (async()=>{
 const p=t.page;
-await p.setViewportSize({width:1440,height:900}); await t.draws(60);
-await t.go('/money').catch(()=>{}); await t.draws(30);
-await p.getByText('Your account',{exact:true}).first().click(); await t.draws(90);
-await p.getByRole('button',{name:'Open it again'}).first().click(); await t.draws(90); await t.snap('open-ask');
-return (await p.locator('body').innerText()).slice(-700) + '\n' + (await kit.pressable(p)).slice(-700)
+await p.getByRole('button',{name:/^Open it$/}).click(); await t.draws(150); await kit.wait(6000); await t.snap('opened');
+return (await p.locator('body').innerText()).slice(0,900) + '\n...\n' + (await p.locator('body').innerText()).slice(-400)
 
 })(); throw new Error("SAY "+String(out))
