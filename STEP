@@ -1,6 +1,2 @@
-print((await payGo('name',20,'Gym','Every week')).slice(0,200)); print((await payGo('link',15,'Taxi')).slice(0,200));
-await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); const sheet=page.getByRole('dialog').last();
-for (const [n,a,d] of [['Rent','120','2027-01-02'],['Power','30','2027-01-20']]) { if(!(await sheet.getByLabel('Bill name').isVisible().catch(()=>false))) await sheet.getByText('Set aside a bill',{exact:true}).click(); await kit.wait(500); await sheet.getByLabel('Bill name').fill(n); await sheet.getByLabel('Bill in dollars').fill(a); await sheet.getByLabel('Due date (UTC)').fill(d); await kit.wait(400); await sheet.getByRole('button',{name:'Review bill'}).click(); await sheet.getByRole('button',{name:'Confirm'}).click(); await kit.wait(2500);} 
-print('ask',await ask('ask','shop-1',23.5,{shop:cafe}),await ask('ask','shop-2',9.99,{shop:{...cafe,name:'Book Shop'}}));
-await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2500);
-await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(3000); print('FORM',(await body()).match(/What happened Freeze everything.{0,1200}/)?.[0]); await t.snap('1-freeze-form'); print('sums',await sums());
+print('CARDS',str((await me.read('cards.list',{limit:50})).map(c=>[c.id.slice(0,6),c.status]))); print('sums',await sums());
+print((await look('/my/card','0-card',4000)).slice(60,900));
