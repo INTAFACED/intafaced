@@ -1,6 +1,7 @@
 import type { LeavesDoor } from '@intafaced/money-contract';
 import { encodeFunctionData, erc20Abi, parseAbi, type Address, type Hex } from 'viem';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { loadArtifact } from '../chain/artifacts.js';
 import type { Act, Transaction } from './while-paused.js';
 import { leavesFromSetting, testSpending, whatLeaves } from './what-leaves.js';
 
@@ -217,6 +218,41 @@ it('asks nobody about coins that go from the wallet into their own protected acc
   ])
     expect(await to(ME, act)).toBe('limit unanswered');
   expect(await to(ME.replace(/4/g, '5'), goes({ data: transfer(own_, 5n) }))).toBe('limit unanswered');
+});
+
+// Catches: a way round "stop payments" through protected money, and a stop there that waits for an answer.
+it('holds what protected money pays somebody else while payments are stopped, and never what protects it', async () => {
+  const { abi } = loadArtifact('AccountKeeper');
+  const [account, ZERO] = [`0x${'5a'.repeat(20)}`, `0x${'0'.repeat(40)}`];
+  const keeper = (functionName: string, args: readonly unknown[]) =>
+    goes({ to: KEEPER, data: encodeFunctionData({ abi, functionName, args }) });
+  const out = (to: string): readonly Act[] => [
+    keeper('pay', [account, DOLLARS, to, 5n]),
+    keeper('paySlowly', [account, DOLLARS, to, 5n]),
+    keeper('leave', [account, to]),
+  ];
+  for (const act of out(SHOP)) {
+    ask.mockResolvedValueOnce({ no: 'off', left: null, again: null });
+    expect(await pays(act)).toBe('off');
+    // Its own limit counts it.
+    expect(ask).toHaveBeenLastCalledWith({ userId: ME, send: null });
+    expect(await pays(act)).toBeNull();
+    ask.mockRejectedValueOnce(new Error('no answer'));
+    expect(await pays(act)).toBe('limit unanswered');
+  }
+  ask.mockClear().mockRejectedValue(new Error('no answer'));
+  for (const act of [
+    ...out(MINE),
+    keeper('pay', [account, DOLLARS, TRADING, 5n]),
+    keeper('stop', [account, 0n, [], []]),
+    keeper('alive', [account]),
+    keeper('accept', [account]),
+    keeper('setDaily', [account, ZERO]),
+    keeper('recover', [account, SHOP, false, 0n, [], []]),
+    keeper('inherit', [account]),
+  ])
+    expect(await pays(act)).toBeNull();
+  expect(ask).not.toHaveBeenCalled();
 });
 
 it('makes the address of somebody’s Spending as the bank’s own test does', () => {

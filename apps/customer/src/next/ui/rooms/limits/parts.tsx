@@ -61,7 +61,7 @@ export function Daily({ engine, head }: LimitsNow): JSX.Element {
       </p>
       <p className="rk-note">
         What stays yours isn’t counted: money for trading, for Spending, and for your protected money once we have known its main key for 24
-        hours. What you pay out of protected money has the limit you gave it there.
+        hours. What protected money pays out has the limit you gave it there.
       </p>
     </>
   );
