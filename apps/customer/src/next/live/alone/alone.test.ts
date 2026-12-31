@@ -282,6 +282,25 @@ it('names a payment that repeats and what is still being closed, and says off to
       },
       { off: false, tradesNothing: true, acts: [{ state: 'needs' }] },
     ],
+    // Taken back before it traded, and nobody could read what still lies there.
+    ...(
+      [
+        { money: null, permission: true },
+        { money: '0', permission: null },
+      ] as const
+    ).map(
+      (left) =>
+        [
+          {
+            ...OFF,
+            isOff: false,
+            tradesNothing: false,
+            runs: [{ ...closing, isClosing: false, isCertain: false, left: { arrives: null, ...left } }],
+            unread: ['start_left'],
+          },
+          { off: false, tradesNothing: false, acts: [{ state: 'unread' }], unread: ['What is left of a start you took back'] },
+        ] as const,
+    ),
     [
       { ...OFF, isOff: false, others: [{ kind: 'recurring_buy', id: 'b', trades: false, isOnItsWay: true }] },
       { off: false, tradesNothing: false, acts: [{ kind: 'recurring_buy', state: 'leaving' }] },
