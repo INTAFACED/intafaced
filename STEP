@@ -1,14 +1,15 @@
+await page.unrouteAll({behavior:'ignoreErrors'});
+await page.waitForTimeout(1500);
+print('before: '+(await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(-300));
 const sent=[];
-await page.route('**/api/v1/venue/**', async (route)=>{
-  const r=route.request(), u=r.url(), body=r.postData()||'';
-  if(r.method()!=='POST'||u.includes('/preview')) return route.fallback();
-  sent.push(u.replace(/^.*venue/,'')+' '+body.slice(0,160));
-  if(/place_order|"type":"order"/.test(body)) { const res=await route.fetch(); sent.push('  reached: '+res.status()+' '+(await res.text()).slice(0,200)); return route.abort('connectionreset'); }
-  return route.fallback();
+await page.route('**/api/v1/venue/submit**', async (route)=>{
+  const body=route.request().postData()||''; sent.push(body.slice(0,90));
+  if(/"actionKey":"(leverage|margin)/.test(body)) return route.fallback();
+  const res=await route.fetch(); sent.push('  reached: '+res.status()+' '+(await res.text()).slice(0,160)); return route.abort('connectionreset');
 });
 print(await t.long('BTC', 1000, {limit:'40000', stop:false, send:false}));
 await page.locator('dialog button.primary').last().click();
-await page.waitForTimeout(6000);
+await page.waitForTimeout(5000);
 await t.snap('no-answer');
 print(sent.join('\n'));
-print(await page.locator('dialog').last().innerText().catch(()=>'no dialog'));
+print((await page.locator('dialog').last().innerText().catch(()=>'no dialog')).slice(-500));
