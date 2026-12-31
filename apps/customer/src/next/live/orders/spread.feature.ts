@@ -5,7 +5,7 @@ export default {
   for: 'Buy or sell a perpetual in pieces, follow fills and pause or stop the rest.',
   never: [
     'One review creates one schedule. Every piece has its own permanent key. Only exchange fills count.',
-    'Stopping leaves positions open. Say that incoming fills have no automatic stop.',
+    'Stopping leaves fills and their stop open. A protected piece cannot fill without its stop, even after a restart.',
   ],
   note: 'INTAFACED places the pieces while the browser is closed. Each price limit starts from that piece’s own quote.',
   reads: ['price', 'permission', 'protection'],
@@ -15,7 +15,12 @@ export default {
     'apps/customer/src/next/live/orders/spreads.ts#spreads',
     'services/svc-trade/src/venue/venue-algo.ts#startSpread',
     'services/svc-trade/src/venue/spread.ts#spreadPlan',
+    'packages/venue-practice/src/venue.ts#spreadPiece',
   ],
   marks: ['spreadSize', 'TRADE_SPREAD_START', 'SpreadRows', 'startSpread'],
-  proof: ['apps/customer/src/next/live/orders/spread.test.ts', 'services/svc-trade/src/venue/spread.test.ts'],
+  proof: [
+    'apps/customer/src/next/live/orders/spread.test.ts',
+    'services/svc-trade/src/venue/spread.test.ts',
+    'packages/venue-practice/src/spread-stop.test.ts',
+  ],
 } satisfies Feature;

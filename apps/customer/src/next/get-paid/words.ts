@@ -89,6 +89,11 @@ export function standing(p: Purchase): string {
       return 'We can’t see the network right now, so we can’t say. Nothing is lost.';
   }
 }
+/** Asked before somebody stops, so it must never read as if it had happened. */
+export const askStop = ({ paidUntil, every }: Pick<Purchase, 'paidUntil' | 'every'>): string =>
+  paidUntil === null
+    ? 'Stop it? Then nothing is charged, and your place is gone.'
+    : `Stop it? Then nothing more is charged, and you stay in until ${when(paidUntil, every)}.`;
 export const seatSays: Record<Seat['state'], string> = {
   link: 'The group’s bot waits for you',
   ask: 'Ask to join, and the bot lets you in',

@@ -5,6 +5,7 @@ import type { SpreadOrder } from '@intafaced/contracts/trade-spread-procedures';
 import { TradeError } from '../spot/types.js';
 import type { VenueAlgoOrder } from './venue-algo-store.js';
 
+export const spreadStopKey = (row: Pick<VenueAlgoOrder, 'id'>) => 'spread-stop:' + row.id;
 export const PIECE_MS = 30_000;
 export const venueAlgoKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) =>
   `venue-algo:${row.owner}:${row.clientKey}:${slice}`;
@@ -64,6 +65,9 @@ export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, U
     symbol: row.symbol,
     side: row.side,
     totalQty: formatAmount(row.totalQty),
+    ...(row.stop ? { stop: formatAmount(row.stop.trigger) } : {}),
+    ...(row.failure === 'stop-ended' ? { stopEnded: true } : {}),
+    ...(!active && row.status !== 'cancelling' ? { endedAt: row.updatedAt.toISOString() } : {}),
     minutes: row.durationMs / 60_000,
     vary: row.varySize ?? false,
     slipBps: row.spreadBps,
