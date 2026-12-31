@@ -544,9 +544,9 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       since.gave.push(one);
       return one;
     },
-    /** Whoever hands in said to this press what is out, or nothing. */
-    hearsOut(run: Run, isAnswer: boolean): void {
-      run.askedAt = isAnswer ? step() : null;
+    /** Whoever hands in said to this press what is out, as it was at that moment, or nothing. */
+    hearsOut(run: Run, when: number | null): void {
+      run.askedAt = when;
     },
     /** Whoever hands in has it on its list from now on. */
     opens(run: Run, id: string): void {
