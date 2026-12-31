@@ -1,1 +1,25 @@
-print((await page.locator('body').innerText()).slice(0, 900), page.url()); await t.snap('lab-laptop');
+const SIZE='laptop';
+const SAY = [
+ ['script', 'coin: AAVE\ntf: 4h\nentry_long: close > donchian_high(18) and macd_hist(12,26,9) > 0\nexit_rule: close < sma(close, 50)\nmax_hold: 20 bars\nstop_loss: 4.5%\nleverage: 1x'],
+ ['nextclose', 'BTC 1d buy when RSI is below 30. Sell at the next close, stop 3%'],
+ ['atr', 'BTC 1d buy when ATR / close > 0.02, stop 3%'],
+ ['vol1h', 'SOL 1h buy when volume is higher than yesterday, stop 3%'],
+ ['range1h', "BTC 1h buy when it closes in the bottom 10% of the day's range, sell after 3 hours, stop 3%"],
+ ['outside', 'ETH 4h buy on an outside bullish bar, sell when close < 0.95 * sma(20), stop 4%'],
+ ['asc', 'BTC 15m buy when the last 3 closes are ascending and close > highest(high, 24)[1], hold 4 candles, stop 2%'],
+ ['roc', 'BTC 1d buy when the rate of change over 14 days is above 5, get out at the first oversold reading on RSI 14, stop 5%'],
+];
+if (!page.url().includes('/lab')) await t.go('/lab');
+for (const [name, words] of SAY) {
+  const field = page.locator('textarea').first();
+  if (!(await field.isVisible().catch(() => false))) { print(name, 'no field'); break; }
+  await field.fill(words);
+  await page.getByRole('button', { name: 'Read it back to me' }).first().click();
+  await page.waitForFunction(() => !/Read it back to me/.test(document.body.innerText) || /No, change the words|Say it another way|Add it here/.test(document.body.innerText), null, { timeout: 45000 }).catch(() => print(name, 'slow'));
+  await page.waitForTimeout(2500);
+  const text = await page.locator('body').innerText();
+  const from = text.indexOf('Test an idea', text.indexOf('Desk'));
+  print(`=== ${name}\n${text.slice(from, from + 1100)}`);
+  await t.snap(`${SIZE}-${name}`);
+  await t.go('/money'); await t.go('/lab'); await page.waitForTimeout(800);
+}
