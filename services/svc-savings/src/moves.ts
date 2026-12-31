@@ -1,0 +1,241 @@
+import { randomUUID } from 'node:crypto';
+import { MoneyUnanswered, toAmount, toInstant, type Terms } from '@intafaced/money-contract';
+import { keccak256, toHex, type Address, type Hex } from 'viem';
+import type { App } from './app.js';
+import { onePersonAtATime, transact, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
+import { canLeave, canPut, openMoves, pictureOf, purseOf, type Picture } from './holding.js';
+
+const runOf = (id: string): Hex => keccak256(toHex(`intafaced/savings/run/${id}`));
+const keyOf = (id: string): string => `save:${id}`;
+
+export interface NewMove {
+  readonly way: 'in' | 'out';
+  readonly because: 'level' | 'payment' | 'off';
+  readonly units: bigint;
+  readonly everything?: boolean;
+}
+/** Written down before anything is sent, so a crash at any point leaves a trace that the next round goes by. */
+export async function write(app: App, tx: Db, { picture, move }: { picture: Picture; move: NewMove }): Promise<string> {
+  const { plan, person, head } = picture;
+  if (plan === undefined) throw new Error('a move without a plan');
+  const id = randomUUID();
+  // The network's last block can be a while ago, and a time counted from there can be over before it is sent.
+  const now = BigInt(Math.floor(Date.now() / 1_000));
+  const before = (now > head.newest.time ? now : head.newest.time) + BigInt(app.settings.env.SAVINGS_MOVE_SECONDS);
+  await tx`INSERT INTO moves (id, user_id, plan_id, wallet, way, everything, because, units, run, before)
+    VALUES (${id}, ${person.user_id}, ${plan.id}, ${person.wallet}, ${move.way}, ${move.everything ?? false}, ${move.because}, ${move.units.toString()},
+      ${runOf(id)}, ${before})`;
+  return id;
+}
+
+// ---------------------------------------------------------------- promises
+
+export const termsOf = (move: Pick<MoveRow, 'id' | 'units' | 'run' | 'before'>, savings: Address): Terms => ({
+  key: keyOf(move.id),
+  amount: toAmount(BigInt(move.units)),
+  to: savings,
+  toUser: null,
+  nonce: move.run,
+  validFrom: null,
+  diesAt: toInstant(move.before),
+  what: { kind: 'saving', title: 'Into your savings', payee: null },
+  refunds: null,
+});
+/**
+ * Before anything goes in: what is on its way into savings can't be paid to somebody at the same time. True: it may be sent. The same question again is
+ * the same promise, so an answer that got lost costs nothing.
+ */
+export async function promise(app: App, move: MoveRow): Promise<boolean> {
+  if (move.promised_at !== null) return true;
+  const { sql, money, network } = app;
+  try {
+    const said = await money.take({ userId: move.user_id, wallet: move.wallet, takes: [termsOf(move, network.savings)] });
+    if (said.ok) {
+      await sql`UPDATE moves SET promised_at = now() WHERE id = ${move.id}`;
+      return true;
+    }
+    // They have paid somebody meanwhile, or let nothing leave their wallet. The next look decides anew, after the same wait.
+    const isOff = said.code === 'money.off';
+    await sql`UPDATE moves SET over = ${isOff ? 'wallet_off' : 'ran_out'} WHERE id = ${move.id} AND promised_at IS NULL`;
+    if (isOff || said.code === 'money.not_enough') await sql`UPDATE people SET over_since = NULL WHERE user_id = ${move.user_id}`;
+    if (!isOff && said.code !== 'money.not_enough') app.log.warn({ code: said.code, move: move.id }, 'a promise was refused');
+  } catch (err) {
+    if (!(err instanceof MoneyUnanswered)) throw err;
+    app.log.warn({ err: err.message }, 'a promise could not be asked for');
+  }
+  return false;
+}
+/** Nothing of it was ever sent, and nothing will be: whoever keeps the promises needn't wait for its end. */
+export async function letGo(app: App, move: Pick<MoveRow, 'id' | 'way'>): Promise<void> {
+  if (move.way === 'in')
+    await app.money
+      .letGo(keyOf(move.id))
+      .catch((err: unknown) => app.log.warn({ err }, 'a promise that isn’t needed is kept until its end'));
+}
+/** At our start: nobody gets a yes for a dollar before what we had promised is known there too. */
+export async function carry(app: App): Promise<void> {
+  if (app.carried) return;
+  const { sql, money, network } = app;
+  const open = await sql<MoveRow[]>`
+    SELECT m.* FROM moves m LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
+    WHERE m.way = 'in' AND m.promised_at IS NOT NULL AND m.over IS NULL AND r.run IS NULL ORDER BY m.created_at`;
+  for (let i = 0; i < open.length; i += 100)
+    await money.carry({
+      rows: open.slice(i, i + 100).map((move) => ({
+        userId: move.user_id,
+        wallet: move.wallet,
+        signedAt: move.created_at.toISOString(),
+        ...termsOf(move, network.savings),
+      })),
+      last: false,
+    });
+  await money.carry({ rows: [], last: true });
+  app.carried = true;
+}
+
+// ---------------------------------------------------------------- what moves by itself
+
+/** When something of theirs last moved, or they last asked for money to pay with. */
+export interface Last {
+  readonly out: Date | null;
+  /** Under the plan that holds now, and it wasn't given up before it was sent. */
+  readonly in: Date | null;
+  readonly asked: Date | null;
+  /** A move into savings was given up before it was sent, whatever the reason. */
+  readonly gaveUp: Date | null;
+  /** What should have gone in since they have had more than their level and since something last did, and wasn't taken: how often, and the last of them. */
+  readonly tries: number;
+  readonly missed: Pick<MoveRow, 'units' | 'before' | 'promised_at' | 'created_at'> | null;
+}
+export async function lastOf(db: Db, { user_id: userId, over_since: since }: PersonRow, plan: PlanRow | undefined): Promise<Last> {
+  const id = plan?.id ?? null;
+  const neverSent = db`way = 'in' AND over IS NOT NULL AND sent_tx IS NULL`;
+  // What went in after it is what they were waiting for.
+  const sinceItWorked = db`created_at > COALESCE((SELECT max(w.created_at) FROM moves w WHERE w.user_id = ${userId} AND w.plan_id = ${id}
+    AND w.way = 'in' AND NOT (w.over IS NOT NULL AND w.sent_tx IS NULL)), '-infinity')`;
+  const [row] = await db<Omit<Last, 'missed'>[]>`
+    SELECT max(created_at) FILTER (WHERE way = 'out') AS out,
+      max(created_at) FILTER (WHERE way = 'in' AND plan_id = ${id} AND NOT (${neverSent})) AS in,
+      max(created_at) FILTER (WHERE plan_id = ${id} AND ${neverSent}) AS "gaveUp",
+      count(*) FILTER (WHERE ${neverSent} AND plan_id = ${id} AND created_at >= ${since} AND ${sinceItWorked})::int AS tries,
+      (SELECT max(created_at) FROM fills WHERE user_id = ${userId}) AS asked
+    FROM moves WHERE user_id = ${userId}`;
+  const { tries, ...rest } = row ?? { out: null, in: null, asked: null, gaveUp: null, tries: 0 };
+  const [missed] =
+    tries === 0
+      ? []
+      : await db<
+          MoveRow[]
+        >`SELECT * FROM moves WHERE user_id = ${userId} AND ${neverSent} AND plan_id = ${id} ORDER BY created_at DESC LIMIT 1`;
+  return { ...rest, tries, missed: missed ?? null };
+}
+/** What a payment of a moment ago leaves to wait for when somebody switches it on now. */
+export function firstFrom(app: App, { asked }: Pick<Last, 'asked'>): Date | null {
+  const { SAVINGS_SETTLE_SECONDS: settle, SAVINGS_PAYING_SECONDS: paying } = app.settings.env;
+  const wait = Math.min(settle, paying) * 1_000;
+  return asked !== null && asked.getTime() + wait > Date.now() ? new Date(asked.getTime() + wait) : null;
+}
+/**
+ * From when on what lies above their level goes in. The one place that decides it: the service goes by it and the page says it. Null: there is nothing to
+ * wait for, because there is no more than their level.
+ */
+export function goesInFrom(app: App, { since, plan, last }: { since: Date | null; plan: PlanRow; last: Last }): Date | null {
+  if (since === null) return null;
+  const { SAVINGS_SETTLE_SECONDS: settle, SAVINGS_RETRY_SECONDS: retry } = app.settings.env;
+  const signed = plan.signed_at?.getTime() ?? 0;
+  const after = (at: Date | null, seconds: number): number => (at === null ? 0 : at.getTime() + seconds * 1_000);
+  // What they were told is there to pay with stays there, whatever else they changed since.
+  const waits = [
+    since.getTime(),
+    last.asked !== null && last.asked.getTime() < signed ? (firstFrom(app, last)?.getTime() ?? 0) : after(last.asked, settle),
+  ];
+  // The first time, right after it was switched on, they are looking. Else it waits, so that nothing moves back and forth.
+  const isFirst = last.in === null && since.getTime() - signed < settle * 1_000;
+  if (!isFirst) waits.push(after(since, settle), after(last.out, settle), after(last.in, settle));
+  // It wasn't taken: soon once more, and later each time. What was promised for it is held until its time is over.
+  if (last.missed !== null) {
+    waits.push(after(last.missed.created_at, Math.min(retry * 2 ** Math.min(last.tries - 1, 10), Math.max(settle, retry))));
+    if (last.missed.promised_at !== null) waits.push((Number(last.missed.before) + HELD_S) * 1_000);
+  }
+  // They had paid somebody, or let nothing leave their wallet: that isn't asked again at once.
+  else waits.push(after(last.gaveUp, settle));
+  return new Date(Math.max(...waits));
+}
+const HELD_S = 15,
+  /** So long at most what was missed counts as the reason why the wallet has less free. */
+  HELD_AT_MOST_S = 1_800;
+/**
+ * The wallet has less free because of what is still promised for a move that never went out. `lies`: what lies in it above their level, promised or
+ * not. When that is too little, they spent it, and nothing of it waits any more.
+ */
+export const isHeld = ({ missed }: Last, { lies, least }: { lies: bigint; least: bigint }): boolean =>
+  missed?.promised_at != null && lies >= least && Date.now() < (Number(missed.before) + HELD_AT_MOST_S) * 1_000;
+
+const secondsSince = (at: Date | null | undefined): number => (at == null ? Infinity : (Date.now() - at.getTime()) / 1000);
+
+/** Between how things are and how the person wants them. Null: nothing moves. */
+type Wish = { readonly move: NewMove } | { readonly over: 'since' | 'no' } | null;
+
+/** What there is to do for one person now. Everything it goes by is of one block, and nothing is on its way. */
+async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
+  const { plan, position, person } = picture;
+  const { settings } = app;
+  if (plan === undefined || picture.going.length > 0) return null;
+  const pays = canLeave(app, picture);
+  // A pool that has just refused isn't asked again at once.
+  const rested = secondsSince(last.out) >= settings.env.SAVINGS_RETRY_SECONDS;
+  if (plan.off_at !== null)
+    return pays > 0n && rested && (pays >= settings.least || pays === position.worth)
+      ? { move: { way: 'out', because: 'off', units: pays, everything: true } }
+      : null;
+  const purse = await purseOf(app, person);
+  if (purse === null) return null;
+  const { has, free } = purse;
+  const [keep, most] = [BigInt(plan.keep), BigInt(plan.most)];
+  // Only once it is well below, so that no small payment brings a move of its own.
+  if (free * 2n < keep && rested) {
+    const units = pays < keep - free ? pays : keep - free;
+    if (units >= settings.least) return { move: { way: 'out', because: 'level', units } };
+  }
+  if (!canPut(app, picture)) return null;
+  // What is inside goes on earning until it lands, so a little room stays below the most.
+  const room = most - position.worth - position.worth / 1_000n;
+  const units = free - keep < room ? free - keep : room;
+  if (units < settings.least)
+    return person.over_since === null || isHeld(last, { lies: has - keep, least: settings.least }) ? null : { over: 'no' };
+  if (person.over_since === null) return { over: 'since' };
+  const from = goesInFrom(app, { since: person.over_since, plan, last });
+  return from !== null && from.getTime() <= Date.now() ? { move: { way: 'in', because: 'level', units } } : null;
+}
+
+/** One person's money, brought to where they want it. */
+export async function level(app: App, person: PersonRow): Promise<void> {
+  const picture = await pictureOf(app, person);
+  if (picture === null || picture.plan === undefined) return;
+  const { sql } = app;
+  const what = await wish(app, picture, await lastOf(sql, picture.person, picture.plan));
+  if (what === null) return;
+  await transact(sql, async (tx) => {
+    await onePersonAtATime(tx, person.user_id);
+    if ('over' in what) {
+      await tx`UPDATE people SET over_since = ${what.over === 'since' ? new Date() : null} WHERE user_id = ${person.user_id}`;
+      return;
+    }
+    // Another device or service of ours may have begun something, or switched it off, since we looked.
+    const [again] =
+      await tx`SELECT 1 FROM plans WHERE id = ${picture.plan?.id ?? ''} AND (off_at IS NOT NULL) = ${picture.plan?.off_at != null}
+      AND NOT EXISTS (SELECT 1 FROM plans newer WHERE newer.user_id = ${person.user_id} AND newer.signature IS NOT NULL AND newer.number > ${picture.plan?.number ?? 0n})`;
+    if (again === undefined || (await openMoves(tx, person.user_id)).length > 0) return;
+    // A move that landed since our look is in no list of open ones, and what we saw is from before it.
+    if (await landedAfter(tx, person, picture)) return;
+    // They asked for money to pay with since our look: the wait began anew, and this would take it from under them.
+    const [now] = await tx<{ over_since: Date | null }[]>`SELECT over_since FROM people WHERE user_id = ${person.user_id}`;
+    if (what.move.way === 'in' && now?.over_since?.getTime() !== person.over_since?.getTime()) return;
+    await write(app, tx, { picture, move: what.move });
+  });
+}
+/** Something of theirs landed in a block after the one this picture is of. */
+export async function landedAfter(tx: Db, person: PersonRow, picture: Picture): Promise<boolean> {
+  const [row] = await tx`SELECT 1 FROM runs WHERE wallet = ${person.wallet} AND block > ${picture.head.newest.number} LIMIT 1`;
+  return row !== undefined;
+}

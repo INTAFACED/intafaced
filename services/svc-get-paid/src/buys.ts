@@ -2,7 +2,7 @@ import { hexOf, lowerHex, Refusal } from '@intafaced/feature-kit';
 import type { Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { FIND_LASTS_SECONDS, findData, MOST_MONTHS } from '@intafaced/get-paid-contract';
 import type { Address, Hex } from 'viem';
-import type { App } from './app.js';
+import { nowOf, type App } from './app.js';
 import { transact, type Db } from './db.js';
 import { hashOf, idFrom, newCode, nonceOf, ownId } from './ids.js';
 import { judge } from './judge.js';
@@ -10,11 +10,13 @@ import { sumOf } from './money.js';
 import { HOUR, monthsFrom } from './months.js';
 import { signedBy } from './network.js';
 import { madeBefore } from './offers.js';
-import { walletOf, type Buyer, type Who } from './people.js';
+import { notFrozen, walletOf, type Buyer, type Who } from './people.js';
 import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
 import {
   caseOf,
   isNearEnd,
+  isOnlyOnce,
+  isTooLate,
   isUnsigned,
   termsOf,
   toSignOf,
@@ -28,6 +30,7 @@ import { purchaseOf, shutOf } from './views.js';
 
 const notFound = () => new Refusal('get_paid.not_found', 'There is nothing here.');
 const over = (why: string) => new Refusal('get_paid.over', why);
+const tooLate = () => over('This took too long. Open the link again.');
 const wrongSignature = () => new Refusal('get_paid.signature_wrong', 'The signature doesn’t fit. Nothing was sent.');
 const SHUT: Record<NonNullable<ReturnType<typeof shutOf>>, string> = {
   closed: 'Nobody new is taken here right now.',
@@ -198,6 +201,8 @@ async function seated(
   { offer, buyer, asked, hash }: { offer: OfferRow; buyer: Buyer; asked: Asked; hash: string },
 ): Promise<MemberRow> {
   if (asked.invite !== undefined && offer.kind === 'member') {
+    // Whoever is signing for it at this moment has it. The next line looks only once they are done.
+    await tx`SELECT 1 FROM members WHERE offer_id = ${offer.id} AND invite = ${asked.invite} FOR UPDATE`;
     const [theirs] = await tx<MemberRow[]>`
       UPDATE members SET given = ${asked.id}, buyer = ${buyer.of}, user_id = ${buyer.userId}, wallet = ${asked.wallet}, request_hash = ${hash}
       WHERE offer_id = ${offer.id} AND invite = ${asked.invite} AND (buyer IS NULL
@@ -219,10 +224,9 @@ export async function shutNow(app: App, db: Db, offer: OfferRow) {
     offer.group_id === null
       ? []
       : await db<{ chat_id: string | null; trouble: string | null }[]>`SELECT chat_id, trouble FROM groups WHERE id = ${offer.group_id}`;
-  const [taken] =
-    offer.kind !== 'invoice'
-      ? []
-      : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL)))) LIMIT 1`;
+  const [taken] = !isOnlyOnce(offer)
+    ? []
+    : await db`SELECT 1 FROM payments WHERE offer_id = ${offer.id} AND kind = 'pay' AND (outcome = 'paid' OR (outcome IS NULL AND (seen = 'paid' OR (signature IS NOT NULL AND dead_at IS NULL)))) LIMIT 1`;
   return shutOf(app, offer, { group: group ?? null, paid: taken !== undefined });
 }
 
@@ -241,7 +245,7 @@ export async function words(app: App, buyer: Buyer, id: string): Promise<{ purch
       now = await whole(app, buyer, id);
     }
   }
-  const rows = member(now) ? toSignOf(now) : [];
+  const rows = member(now) && !isTooLate(now, nowOf(app) ?? 0n) ? toSignOf(now) : [];
   // Somebody who has stopped, or been put out, gets nothing more to sign for this one.
   return { purchase: await purchaseOf(app, now), toSign: rows.map((p) => ({ id: p.id, typedData: app.network.payData(termsOf(p)) })) };
 }
@@ -284,24 +288,32 @@ export async function sign(app: App, buyer: Buyer, { id, signatures }: { id: str
   // Signed already: the same press again. The later months that nobody has signed yet have nothing to do with it.
   const has = (s: Signed) => before.payments.some((p) => p.id === s.id && p.signature !== null) && !rows.some((p) => p.id === s.id);
   if (rows.length === 0 || (signatures.length > 0 && signatures.every(has))) return purchaseOf(app, before);
+  await notFrozen(app, buyer.userId);
   await keepUp(app);
   const { time } = seenNow(app);
   if (!member(before)) throw over('This one is over. Nothing was signed away.');
   const [first] = rows;
   const wallet = before.member.wallet;
   if (!first || wallet === null) throw notFound();
-  if (before.payments[0]?.signature === null && first.valid_before <= time) throw over('This took too long. Open the link again.');
+  if (isTooLate(before, time)) throw tooLate();
   const good = await fitting(fromTheFirst(rows, signatures), signatures, (p) => app.network.payData(termsOf(p)));
+  const said = (p: PaymentRow | undefined) => p && JSON.stringify(app.network.payData(termsOf(p)));
   await withMoney(app, wallet, async (tx, enough) => {
     await oneAtATime(tx, `offer:${before.offer.id}`);
+    await tx`SELECT 1 FROM members WHERE id = ${before.member.id} FOR UPDATE`;
     const [now] = await wholes(tx, tx`m.id = ${before.member.id}`, 1);
-    if (!now || now.member.wallet !== wallet) throw notFound();
+    if (!now || now.member.wallet !== wallet || now.member.buyer !== buyer.of || now.member.given !== before.member.given) throw notFound();
     if (!member(now)) throw over('This one is over. Nothing was signed away.');
     // The price changed while they were signing: what they read isn't what it costs now, so they read it again.
     if (now.offer.units !== before.offer.units) throw over('The price has just changed. Look at it again.');
     const left = toSignOf(now).filter((p) => good.has(p.id));
+    // The same number can stand for other days by now. Only what they read is ever written down as signed.
+    if (left.some((p) => said(p) !== said(rows.find((r) => r.id === p.id))))
+      throw over('It changed at this very moment. Look at it again.');
     if (left.length === 0) return;
     const isNew = !now.payments.some((p) => p.signature !== null || p.seen !== null);
+    // Time went on since they were asked, and so did the network.
+    if (isTooLate(now, seenNow(app).time)) throw tooLate();
     if (isNew) {
       const shut = await shutNow(app, tx, now.offer);
       if (shut !== null) throw new Refusal('get_paid.over', SHUT[shut]);

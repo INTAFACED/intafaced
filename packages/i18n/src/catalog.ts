@@ -418,6 +418,9 @@ export const en = {
   'notify.pay.transfer_received.body': 'You received {amount} {assetId}.',
   'notify.pay.transfer_sent.title': 'Payment sent',
   'notify.pay.transfer_sent.body': 'You sent {amount} {assetId}.',
+  'notify.bank.bill_new_payee.title': 'New bill of {amount} {assetId}',
+  'notify.bank.bill_new_payee.body':
+    '“{name}” is set up, and you’ve never paid them before. The money leaves on {leavesAt} (UTC) at the earliest. If this wasn’t you, cancel the bill and freeze your account.',
   'notify.trade.recurring_buy_suspended.title': 'Recurring buy paused: not enough {asset}',
   'notify.trade.recurring_buy_suspended.body':
     'Your recurring buy needed {amount} {asset} and your venue account had {free} {asset} free, so nothing was bought. It resumes by itself once the funds arrive.',
@@ -439,10 +442,10 @@ export const en = {
   'notify.channel.footer': 'You are receiving this because you confirmed this address for account alerts.',
   'notify.alert.price.crossed.title': 'Price alert',
   'notify.alert.price.crossed.body': '{marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
-  'notify.alert.price.fired.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}.',
+  'notify.alert.price.fired.body': '{market} went {direction} {targetPrice}. The price was {markPrice}.',
   'notify.alert.price.crossed.named.title': '{name}',
   'notify.alert.price.crossed.message.body': '{message}',
-  'notify.alert.price.fired.note.body': '{market} crossed {direction} {targetPrice} (mark {markPrice}) at {firedAt}. {message}',
+  'notify.alert.price.fired.note.body': '{message} {market} went {direction} {targetPrice}. The price was {markPrice}.',
   'notify.alert.price.fired.bid.body': '{market} crossed {direction} {targetPrice} (best bid {markPrice}) at {firedAt}.',
   'notify.alert.price.fired.bid.note.body': '{market} crossed {direction} {targetPrice} (best bid {markPrice}) at {firedAt}. {message}',
   'notify.alert.price.fired.ask.body': '{market} crossed {direction} {targetPrice} (best ask {markPrice}) at {firedAt}.',
@@ -483,6 +486,27 @@ export const en = {
     'You asked: “{sentence}”. You wrote it when we traded on another exchange, and its prices and your position there don’t count here. Nothing was sent. Type it again if you still want it.',
   'notify.alert.funding.crossed.title': 'Funding watch',
   'notify.alert.funding.crossed.body': 'Funding watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
+  'notify.alert.watch.crossed.title': '{market}: {condition}',
+  'notify.alert.watch.crossed.closed.body': 'The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.note.body': '{message} The {frame} candle closed with it at {reading}. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.late.body':
+    'The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.closed.late.note.body':
+    '{message} The {frame} candle closed with it at {reading}, at {firedAt}. We couldn’t tell you then. The price was {markPrice}.',
+  'notify.alert.watch.crossed.price_closed.body': 'The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.note.body': '{message} The {frame} candle closed at {reading}. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.late.body':
+    'The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.price_closed.late.note.body':
+    '{message} The {frame} candle closed at {reading}, at {firedAt}. We couldn’t tell you then. {other} was at {than}.',
+  'notify.alert.watch.crossed.touched.body':
+    'It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.touched.note.body':
+    '{message} It is at {reading} on the {frame} candle, which isn’t finished yet. The price is {markPrice}.',
+  'notify.alert.watch.crossed.price.body': 'The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.price.note.body': '{message} The price is {reading}. {other} is at {than}.',
+  'notify.alert.watch.crossed.fact.body': 'It is at {reading} now. The price is {markPrice}.',
+  'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',

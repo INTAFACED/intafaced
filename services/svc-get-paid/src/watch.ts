@@ -3,6 +3,7 @@ import { messageOf } from '@intafaced/feature-kit';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import { staleSeconds, type App } from './app.js';
 import type { Db } from './db.js';
+import { Line } from './line.js';
 import type { Head, Trace } from './network.js';
 import { termsOf, wholes, type PaymentRow } from './rows.js';
 import { settle } from './settle.js';
@@ -18,6 +19,8 @@ type Still = () => Promise<void>;
 /** What is written down about it, before it goes out and afterwards. */
 interface Steps {
   readonly still: Still;
+  /** The last question before it goes, to whoever knows. False: it stays here. */
+  readonly may: () => Promise<boolean>;
   /** False: it must not go out any more. */
   readonly write: (tx: Hex) => Promise<boolean>;
   readonly sent: () => PromiseLike<unknown>;
@@ -43,6 +46,8 @@ export class Watch {
   private readonly stopAt: (point: StopPoint) => void;
   /** Whoever sends and isn't heard of for this long loses its turn, in milliseconds. */
   private readonly silence: number;
+  /** What nothing can take back. */
+  private readonly line: Line;
   constructor(
     private readonly app: App,
     private readonly relayer: PrivateKeyAccount | null,
@@ -50,6 +55,7 @@ export class Watch {
   ) {
     this.stopAt = how.stopAt ?? (() => undefined);
     this.silence = how.silence ?? 120_000;
+    this.line = new Line(app.network.headers);
   }
 
   start(): void {
@@ -75,7 +81,7 @@ export class Watch {
   async look(): Promise<void> {
     const { app } = this;
     if (app.practice !== null) await this.keepTime();
-    const head = await app.network.head();
+    const head = notBehind(app.head, await app.network.head());
     const asked = Date.now();
     await this.lookAtPayments(head);
     // Only once everything was read: until then nobody is told anything newer.
@@ -103,12 +109,16 @@ export class Watch {
       UPDATE payments SET looked_at = now() WHERE id IN (
         SELECT id FROM payments WHERE outcome IS NULL AND (valid_after < ${head.time} OR stop_signature IS NOT NULL OR seen IS NOT NULL)
         ORDER BY looked_at NULLS FIRST, id LIMIT ${A_ROUND}) AND outcome IS NULL RETURNING *`;
+    await this.prove(open, head);
     await sideBySide(open, async (p) => {
       try {
         const now = await network.paymentAt(termsOf(p), head);
         if (now === null) {
-          // Unused in the newest block, and too late for any block that could still come.
-          const outcome = p.valid_before <= head.finalTime ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
+          // Seen, and its block still stands: whoever says this is behind.
+          if (p.seen_block !== null && (await network.headers(p.seen_block, p.seen_block))[0]?.hash === p.seen_block_hash) return;
+          // Unused in a block that nothing can take back, and too late for any that comes after it.
+          const never = p.valid_before <= head.final.time && (await network.isUnused(termsOf(p), head.final.hash));
+          const outcome = never ? (p.stop_asked_at === null ? 'missed' : 'stopped') : null;
           if (p.seen !== null || outcome !== null)
             await sql`
               UPDATE payments SET seen = NULL, seen_units = NULL, seen_at = NULL, seen_tx = NULL, seen_block = NULL, seen_block_hash = NULL, sent_at = NULL,
@@ -116,7 +126,7 @@ export class Watch {
           return;
         }
         const { is, trace, units, time } = now;
-        const outcome = this.forGood(p, trace, { head, same: p.seen === is }) ? is : null;
+        const outcome = p.seen === is && this.forGood(p, trace) ? is : null;
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
@@ -128,9 +138,18 @@ export class Watch {
       }
     });
   }
+  /** Back to the oldest block that one of these waits for. */
+  private async prove(open: readonly PaymentRow[], { final }: Head): Promise<void> {
+    const waits = open.flatMap((p) => (p.seen_block !== null && p.seen_block <= final.number ? [p.seen_block] : []));
+    if (waits.length === 0) return;
+    const down = waits.reduce((a, b) => (b < a ? b : a));
+    await this.line.follow(final, down).catch((err: unknown) => {
+      this.app.log.warn({ err: messageOf(err) }, 'what is final could not be read');
+    });
+  }
   /** Seen the same way in an earlier round too, in a block that nothing can take back. */
-  private forGood(was: { readonly seen_block_hash: Hex | null }, trace: Trace, { head, same }: { head: Head; same: boolean }): boolean {
-    return same && was.seen_block_hash === trace.blockHash && trace.block <= head.finalBlock;
+  private forGood(was: { readonly seen_block_hash: Hex | null }, { block, blockHash }: Trace): boolean {
+    return was.seen_block_hash === blockHash && this.line.at(block) === blockHash;
   }
 
   /**
@@ -172,6 +191,7 @@ export class Watch {
     const { sql, settings } = this.app;
     const [last] = await sql<{ problem: string | null }[]>`
       SELECT problem FROM payments WHERE outcome IS NULL AND sent_at > now() - ${settings.GET_PAID_RETRY_SECONDS * 3 + 30} * interval '1 second'
+        AND problem IS DISTINCT FROM 'paused'
       ORDER BY sent_at DESC LIMIT 1`;
     return last?.problem === 'network' ? 'waiting' : 'on';
   }
@@ -213,6 +233,7 @@ export class Watch {
    */
   private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { sql, network } = this.app;
+    const free = this.asksOnce(head);
     for (const p of await this.dueNow(head)) {
       const stops = p.stop_signature;
       const data =
@@ -224,6 +245,8 @@ export class Watch {
         { to: network.at.token, data },
         {
           still,
+          // What somebody takes back goes in any case: it keeps their money where it is.
+          may: async () => stops !== null || free(p),
           /**
            * This row has the last word before anything goes out: never one that was stopped a moment ago, never at a price that has just been signed
            * anew, and never for somebody who went out of the group since the judge looked, or of whom the chat hasn't said for a while that they are in it.
@@ -252,8 +275,41 @@ export class Watch {
     }
   }
 
+  /**
+   * Nothing leaves somebody who has frozen everything of theirs: no month they signed long ago, and nothing they give back. They are asked for right
+   * before it goes, each time, and when nobody can say it, it stays here too. It goes once they have thawed it, if its time isn't over by then. What
+   * comes to them comes all the same. Once nobody has answered, the others of this round wait as well, so whoever has no account isn't kept waiting.
+   */
+  private asksOnce({ time }: Head): (p: PaymentRow) => Promise<boolean> {
+    const { sql, freeze, log } = this.app;
+    let silent = false;
+    return async (p) => {
+      const payer = await this.payerOf(p);
+      if (payer === null) return true;
+      let frozen: boolean | null = null;
+      if (!silent)
+        frozen = await freeze.frozen(payer).catch((err: unknown) => {
+          silent = true;
+          log.warn({ err: messageOf(err) }, 'nobody says whether an account is frozen');
+          return null;
+        });
+      if (frozen === false) return true;
+      await sql`
+        UPDATE payments SET sent_at = now(), problem = 'paused', short_since = CASE WHEN ${frozen === true} THEN coalesce(short_since, ${time}) ELSE short_since END
+        WHERE id = ${p.id} AND outcome IS NULL AND seen IS NULL`;
+      return false;
+    };
+  }
+  /** The account whose money it is. Null: they have none here, and only their wallet can say no. */
+  private async payerOf(p: PaymentRow): Promise<string | null> {
+    if (p.kind === 'back') return p.owner;
+    const [row] = await this.app.sql<{ payer: string | null }[]>`
+      SELECT coalesce(m.user_id, (SELECT user_id FROM people WHERE wallet = ${p.from_wallet} LIMIT 1)) AS payer FROM members m WHERE m.id = ${p.member_id}`;
+    return row?.payer ?? null;
+  }
+
   /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  private async submit(relayer: PrivateKeyAccount, call: Call, { still, write, sent, fail }: Steps): Promise<void> {
+  private async submit(relayer: PrivateKeyAccount, call: Call, { still, may, write, sent, fail }: Steps): Promise<void> {
     const { app } = this;
     const { client, at } = app.network;
     await still();
@@ -273,6 +329,7 @@ export class Watch {
         maxFeePerGas: fees.maxFeePerGas * 2n,
         maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
       });
+      if (!(await may())) return;
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
       if (!(await write(keccak256(raw)))) return;
@@ -288,6 +345,16 @@ export class Watch {
       await fail(refused ? 'refused' : 'network').catch(() => undefined);
     }
   }
+}
+
+/**
+ * Another node can answer this time, and be behind. Then it says nothing about now: whoever's next payment is due stays due, and what is there stays there.
+ * The network itself is never behind for long. A branch that takes another one's place is as long, and brings its own time.
+ */
+export function notBehind(was: Head | null, now: Head): Head {
+  if (was === null) return now;
+  if (now.block < was.block) throw new Error('the node that answered is behind');
+  return now.final.number < was.final.number ? { ...now, final: was.final } : now;
 }
 
 async function sideBySide<T>(all: readonly T[], work: (one: T) => Promise<void>): Promise<void> {

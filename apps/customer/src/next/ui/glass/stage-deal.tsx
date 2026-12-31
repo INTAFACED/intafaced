@@ -11,6 +11,8 @@ import { AGAIN, lostOf, useAgain } from '../columns/again.ts';
 import { signed, standsOf, useDeal, type Told } from '../columns/deal.tsx';
 import { at as priceAt, nameOf, type Said } from '../columns/deal-words.ts';
 import type { DealPage } from '../columns/landed.ts';
+import { TradeNote } from '../columns/note.tsx';
+import { reachTitle, useReach } from '../columns/reach.ts';
 import { GuardedNow } from '../columns/record.tsx';
 import { Why } from '../columns/state.tsx';
 import { coinOf } from '../columns/trail.ts';
@@ -103,7 +105,8 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
     coin = coinOf(house.plug, market),
     all = p ? coverAll(p) : null,
     name = coin.k === 'coin' ? coin.id : b,
-    again = useAgain(lostOf(d));
+    again = useAgain(lostOf(d)),
+    reach = useReach(house.plug, d);
   if (!d) return <Why what="This trade" of={[t.live]} />;
   /** `leads`: the one thing to do about this trade, bright only when it is certain that it lacks something. */
   const act = (w: string, press: () => void, leads = false): JSX.Element => (
@@ -143,6 +146,20 @@ export function DealSide({ market, id }: DealPage): JSX.Element {
                 <span className={x.whole ? `${tone(x.value, 6)} whole` : ''}>{x.says}</span>
               </Tell>
             ))}
+          </Group>
+        ) : null}
+        {reach.length ? (
+          <Group name={reachTitle(reach)}>
+            {reach.map((x) => (
+              <Tell key={x.name} name={x.name}>
+                <span className={x.value ? tone(x.value) : ''}>{x.says}</span>
+              </Tell>
+            ))}
+          </Group>
+        ) : null}
+        {house.plug.notes && d.openedAt !== null ? (
+          <Group name="Your note">
+            <TradeNote key={d.openedAt} of={{ market, openedAt: d.openedAt }} />
           </Group>
         ) : null}
         {t.asked.length ? (

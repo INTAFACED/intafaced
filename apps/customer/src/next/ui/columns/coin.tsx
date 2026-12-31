@@ -1,4 +1,5 @@
 /** One coin, share or metal: where its price stands between your own things, what of it is yours, and how it moves. */
+import { trailShown } from '../../base/trail.ts';
 import { useWalletHas } from '../from-wallet/form.ts';
 import { waitsWell, walletSays } from '../from-wallet/words.ts';
 import { makes } from './cents.ts';
@@ -49,6 +50,7 @@ import {
 import { known, placePage } from './trail.ts';
 import { useKept } from './kept.ts';
 import { useNearest } from './nearest.ts';
+import { useIdeasAt } from './ideas-at.ts';
 import { SOME, Why, notKnownOf, useCoinUnread } from './state.tsx';
 
 const SPANS = [
@@ -80,7 +82,7 @@ const stopWord = (p: Position, line = false): string => {
     case 'none':
       return noStopStatus(p.side);
     case 'whole':
-      return stopCap(p.side);
+      return stopCap(p.side) + (p.stop?.trail ? `, follows by ${trailShown(p.stop.trail)}` : '');
   }
 };
 /** What its result is counted from, as `atExit` chose it. Nothing where no result stands beside it. */
@@ -95,7 +97,18 @@ export function useMarks(a: Asset | null): readonly Mark[] {
   const plug = usePlug();
   useLive(plug.orders);
   const marks = (x: Position) =>
-    [x.market, x.entry, x.stop?.trigger, x.stop?.covers, x.stop?.bare, x.size, x.target?.trigger, x.guardsRead, several(x)].join('|');
+    [
+      x.market,
+      x.entry,
+      x.stop?.trigger,
+      x.stop?.trail?.away,
+      x.stop?.covers,
+      x.stop?.bare,
+      x.size,
+      x.target?.trigger,
+      x.guardsRead,
+      several(x),
+    ].join('|');
   const coinMark = (x: Owned) => [x.market, x.stop?.trigger, x.stop?.covers, x.stopsRead, x.size].join('|');
   usePart(plug.positions, (p) => p.map(marks).join());
   usePart(plug.owned ?? NONE, (all) => all.map(coinMark).join());
@@ -139,10 +152,36 @@ export function useMarks(a: Asset | null): readonly Mark[] {
     return out;
   });
 }
+/** What an idea of theirs does with this coin, without them. A press opens that idea. */
+function CoinIdeas({ a }: { a: Asset }): JSX.Element | null {
+  const { all, unread, open } = useIdeasAt(a.markets);
+  if (!all.length && !unread) return null;
+  return (
+    <>
+      <Part name={all.length > 1 ? 'Your ideas trade it' : all.length ? 'Your idea trades it' : 'Your ideas'} />
+      {all.map((x) => (
+        <Row
+          key={x.id}
+          id={`idea:${x.id}`}
+          {...(open ? { press: () => open(x.id) } : {})}
+          face={<Sign of="chart" />}
+          name={
+            <>
+              {x.name}
+              <small className="under">{x.says}</small>
+            </>
+          }
+        />
+      ))}
+      {unread ? <Words>{unread}</Words> : null}
+    </>
+  );
+}
 const PLACE = {
   wallet: 'your wallet',
   trading: 'trading',
   spending: 'spending',
+  savings: 'savings',
   protected: 'protected money',
   ideas: 'your ideas',
   orders: 'your wallet for orders',
@@ -361,6 +400,7 @@ export function Yours({ a, rows }: { a: Asset; rows: number }): JSX.Element {
           {waits.left ? <Row id="orders:all" press={waits.open} name={`${many(String(waits.left))} more, further away`} /> : null}
         </>
       ) : null}
+      <CoinIdeas a={a} />
       {alerts.length ? (
         <>
           <Part name="Tells you" a="at" b="" c="away" />

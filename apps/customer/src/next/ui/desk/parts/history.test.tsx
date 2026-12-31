@@ -4,7 +4,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { askAgain } from '../../../base/recorded';
-import type { Event, Fill, Known, Live, Market, Past, Plug, Quote, Range, Who } from '../../../plug';
+import type { Event, Fill, Known, Live, Market, Past, Plug, Quote, Range, Trade, Who } from '../../../plug';
 import type { Before } from '../../../plug/copy';
 import type { Money, Results } from '../../../plug/money';
 import { Engine, Shell } from '../core';
@@ -421,11 +421,11 @@ test('History of a lent account has closed trades with their day, and of a paste
     ['BTC', 'long', '+$11.75', '20 Dec'],
     ['ETH', 'short', '−$0.004', '19 Dec'],
   ]);
-  expect(tabs()).toEqual(['Closed trades']);
+  expect(tabs()).toEqual(['Closed trades', 'Results']);
   expect(document.querySelector('.historyNav small')?.textContent).toBe('After fees, before funding · since 3 Dec');
 
   await shown(`0x${'c0'.repeat(20)}`);
-  expect(tabs()).toEqual(['Closed trades', 'Fills']);
+  expect(tabs()).toEqual(['Closed trades', 'Results', 'Fills']);
   await act(async () => [...document.querySelectorAll<HTMLButtonElement>('.historyNav button')].at(-1)!.click());
   // what a coin brought when it was sold isn't told: it is not an entry
   expect([...document.querySelectorAll('tbody td')].map((cell) => cell.textContent).slice(0, 6)).toEqual([
@@ -629,4 +629,58 @@ test('shows plain cancellation reasons in History Orders without repeating the s
     'filled',
   ]);
   expect(rows.map((r) => r.dataset.orderRef)).toEqual(['v-1-2', 'v-1-4', '0x3333', '0x4444']);
+});
+
+// Catches: the list beside the results held only the trades of the last week, so a win rate of a month could not be looked up trade by trade.
+test('a figure in Results opens exactly the trades it is made of, also those older than the seven-day list', async () => {
+  localStorage.clear();
+  const now = Date.now(),
+    DAY = 86_400_000,
+    ended = (id: string, side: Trade['side'], result: string, daysAgo: number): Trade =>
+      partial<Trade>({
+        id,
+        market: 'BTC-PERP',
+        side,
+        size: '0.1',
+        entry: '60000',
+        exit: '60100',
+        result,
+        ended: 'by hand',
+        openedAt: now - daysAgo * DAY - 7_200_000,
+        closedAt: now - daysAgo * DAY,
+      }),
+    week = [ended('a', 'long', '10', 1)],
+    every = [...week, ended('b', 'short', '-4', 12), ended('c', 'long', '2.5', 20), ended('d', 'long', '99', 80)],
+    plug = partial<Plug>({
+      who: IN,
+      fills: known([]),
+      events: known([]),
+      trades: known(week),
+      money: partial<Money>({ trades: known(every) }),
+    });
+  await act(async () =>
+    root.render(
+      <Engine.Provider value={plug}>
+        <Shell.Provider value={{ go: () => undefined } as never}>
+          <Activity />
+        </Shell.Provider>
+      </Engine.Provider>,
+    ),
+  );
+  const press = (find: (b: HTMLButtonElement) => boolean) =>
+    act(async () => [...document.querySelectorAll<HTMLButtonElement>('button')].find(find)!.click());
+  await press((b) => b.textContent === 'Closed trades');
+  const results = () => [...document.querySelectorAll('tbody tr')].map((row) => row.querySelectorAll('td')[5]?.textContent);
+  expect(results()).toEqual(['+$10.00', '−$4.00', '+$2.50']);
+  expect(document.querySelector('.resultsPick small')?.textContent).toBe('3 trades +$8.50');
+
+  await press((b) => b.textContent === 'Results');
+  const by = document.querySelector<HTMLSelectElement>('[aria-label="Compare by"]')!;
+  await act(async () => {
+    by.value = 'Side';
+    by.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await press((b) => b.getAttribute('aria-label') === 'Long: show 2 trades');
+  expect(results()).toEqual(['+$10.00', '+$2.50']);
+  expect(document.querySelector('.resultsPick small')?.textContent).toBe('2 trades +$12.50');
 });

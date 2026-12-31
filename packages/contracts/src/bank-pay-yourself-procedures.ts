@@ -48,6 +48,7 @@ export const ruleView = z.object({
 });
 
 const datedBill = z.object({
+  bankRouted: z.boolean().optional(),
   releaseFrozen: z.boolean().optional(),
   id: z.string(),
   name: z.string(),
@@ -57,6 +58,8 @@ const datedBill = z.object({
   receipt: z.string().nullable(),
   /** Why it still waits although the money is there: today's allowance is used up, tomorrow it is set aside. */
   why: z.literal('day').optional(),
+  /** A larger bill to somebody never paid before leaves later than its day: a day after it was set up. */
+  leavesAt: z.string().optional(),
 });
 export const payYourselfSummaryView = z.object({
   payIn: z.union([

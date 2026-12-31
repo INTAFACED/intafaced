@@ -30,10 +30,10 @@ import { cell } from './cell';
 import * as account from './account';
 import { standing, whatIf } from './act';
 import { createCopy } from './copy';
-import { createRuns } from './copy/runs';
-import { later } from './later';
+import { runsLater } from './copy/runs-later';
+import { asks, later, UNSENT } from './later';
 import { followLater } from './follow-later';
-import type { AloneAsk } from '../plug/alone';
+import type { AloneAsk, AlonePart } from '../plug/alone';
 import { aloneLater } from './alone/later';
 import type { LabGoing } from './lab';
 import { createAlso, ownIdeas, withAlso } from './also';
@@ -46,6 +46,7 @@ import { forVisitors } from './copy/visitor';
 import { whileLooking } from './copy/while-looking';
 import { lazyDeals } from './deal/lazy';
 import { accountScope, keeper, noticeScope } from './kept';
+import { setupSoon } from './setup/soon';
 import { createLists, readLists } from './lists';
 import { createSaid } from './lines/said';
 import { createSafeMoneyPart, createSafeMoneyRemote, readSafeMoney } from './lines/safe';
@@ -53,7 +54,8 @@ import * as market from './market';
 import * as money from './money';
 import { asksWhich } from './money/copied';
 import { lastWeeksOf } from './money/drawn';
-import { billsForReview, dailyWinPrompt, paydayLimit, matchesPayday, payable } from '../base/payday-bills';
+import { paydayAllowed, spendPart } from './spend/plug';
+import { billsForReview, dailyWinPrompt, matchesPayday } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
 import { everyFundingKey, leftRead } from './money/lists';
@@ -85,6 +87,7 @@ import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
 import type { Token } from './protected/view';
 import { asksIdeas, countsIdeas } from './money/ideas';
+import { joinsSavings } from './money/savings';
 import { ideaReads } from './money/ideas-reads';
 import { asksOrdersWallet } from './money/orders-wallet';
 import { asksProtected } from './money/protected';
@@ -267,17 +270,13 @@ const {
 } = createMoves({
   payday: {
     allowed(key, owner, amount) {
-      const plan = payPlan.read();
-      const limit = paydayLimit(plug);
-      return (
-        access.status()?.venue.practice === true &&
-        !!safeMoneyUser.read() &&
-        plan.is === 'known' &&
-        matchesPayday(plan.value, key, owner, amount) &&
-        !!limit &&
-        payable(amount, limit.trading.read()) === amount &&
-        limit.mayLeave(amount)
-      );
+      return paydayAllowed(plug, payPlan.read(), {
+        key,
+        owner,
+        amount,
+        practice: access.status()?.venue.practice === true,
+        signedIn: !!safeMoneyUser.read(),
+      });
     },
     async recorded(key, owner, amount, nonce) {
       const who = safeMoneyUser.read();
@@ -349,7 +348,10 @@ const opensFirst = <T extends { readonly problems: readonly Problem[] }>(said: T
 
 // ---------------------------------------------------------------- the contract
 
-const kept = keeper(userId);
+/** What they arranged, on every computer they sign in on. */
+const setup = setupSoon({ api: () => api.read(), userId }),
+  kept = keeper(userId, { follow: setup.follow });
+if (typeof window !== 'undefined') setup.start();
 /** One of a person's own reads as it is now. `why` is said when nobody could read it. */
 function told<T>(one: Reading<T>, why: string): Answer<T> {
   if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
@@ -477,6 +479,7 @@ const pay = payLater(
         waits: payWaits,
         made: kept<readonly MadeHere[]>('pay-made', []),
         runs: payRuns,
+        saves: savesNow,
       }),
     ),
   ),
@@ -608,6 +611,14 @@ asksProtected({
 });
 
 asksIdeas(ideaReads);
+const savesNow = runsNow('savings'),
+  /** What it reads comes in a file of its own, and only for somebody who is signed in where savings run. */
+  savingsNow = later(() =>
+    import('./rooms/savings/reading').then(({ asksSavings }) =>
+      asksSavings({ api: () => api.read(), userId, read: (key, load, everyMs) => read(key, load, everyMs), again: reloadVenueReads }),
+    ),
+  );
+joinsSavings({ runs: savesNow, said: savingsNow.live((now) => now.said) });
 const byItself = countsIdeas(
   aloneLater(
     later(async () => {
@@ -636,7 +647,19 @@ const byItself = countsIdeas(
     }),
   ),
 );
-const also = createAlso({ alone: byItself, fromWallet, pay });
+/** Which ended ideas Home has nothing more to say about. Another tab may have added one, so it is read again before one is written. */
+const settledIdeas = kept<readonly string[]>('ideas-settled', []);
+const settled: NonNullable<AlonePart['settled']> = {
+  read: settledIdeas.read,
+  watch: settledIdeas.watch,
+  add(name) {
+    settledIdeas.look();
+    const now = settledIdeas.read(),
+      names = 'value' in now ? now.value : [];
+    if (!names.includes(name)) settledIdeas.set([...names, name].slice(-200));
+  },
+};
+const also = createAlso({ alone: byItself, fromWallet, pay, rooms: nextDoor });
 const [leaving, walkAway] = [withAlso(risk.leaving, also), withAlso(risk.walkAway, also)];
 
 const FUEL_MS = 15_000;
@@ -815,17 +838,23 @@ function accountIsAnother(): void {
     () => undefined,
   );
 }
-const runs = createRuns({
-  api: () => api.read(),
-  owner,
-  changed: accountIsAnother,
-  came() {
-    const { address } = owner.read();
-    if (address) reloadAccountReads(address);
-  },
-  alone: (address, work) => alone(navigator.locks, address, work, true),
-  unanswered: depositUnanswered,
-});
+const runs = runsLater(
+  later(() =>
+    import('./copy/runs').then(({ createRuns }) =>
+      createRuns({
+        api: () => api.read(),
+        owner,
+        changed: accountIsAnother,
+        came() {
+          const { address } = owner.read();
+          if (address) reloadAccountReads(address);
+        },
+        alone: (address, work) => alone(navigator.locks, address, work, true),
+        unanswered: depositUnanswered,
+      }),
+    ),
+  ),
+);
 const { which, ...ownCopy } = createCopy({
   pendingElsewhere,
   api: () => api.read(),
@@ -1108,6 +1137,7 @@ const oneLine = createLines({
 const said = remembered('said', createSaid(oneLine.lines, safeMoney.status));
 
 const goingTests = kept<readonly LabGoing[]>('lab-going', []);
+const tradeNotes = later(() => import('./notes').then(({ notes }) => notes));
 const labEngine = later(async () => {
   const { createLab } = await import('./lab');
   return createLab({
@@ -1154,6 +1184,7 @@ const plug: Plug = {
     return practice() ? 'practice' : 'test';
   },
   who,
+  trails: derive((get): Known<boolean> => ({ is: 'known', value: get(venueStatus).up?.trailsStops === true, at: 0 })),
   markets: reader.tells(market.markets),
   quotes: market.quotes,
   quote: market.quote,
@@ -1164,6 +1195,7 @@ const plug: Plug = {
   prints: market.prints,
   candles: market.candles,
   lately: market.lately,
+  interestSince: market.interestSince,
   account: money.ownAccount,
   worth: (range, of) => (of === 'everything' ? line(range) : then.worth(range, of)),
   change: then.change,
@@ -1176,11 +1208,7 @@ const plug: Plug = {
   seen: { ...seen, said },
   money: liveMoney,
   safeMoney,
-  spend: {
-    now: spend.live((part) => part.now),
-    trading: spend.live((part) => part.trading),
-    mayLeave: (out) => spend.here()?.mayLeave(out) ?? false,
-  },
+  spend: spendPart(spend),
   ownWallets,
   lastPicture: lastPicture.keep,
   /** Only play money can be a copy. One that stood at the last visit says so before the exchange has. */
@@ -1210,6 +1238,11 @@ const plug: Plug = {
   trades,
   records,
   deal: lazyDeals(() => import('./deal').then(({ createDeal }) => createDeal(orders))),
+  notes: {
+    read: tradeNotes.live((now) => now.read),
+    write: (note, was, whose) => asks(tradeNotes, UNSENT)((now) => now.write(note, was, whose)),
+  },
+  measured: lazyLive(() => import('./measured').then(({ measured }) => measured)),
   past: account.past,
   events: account.events,
   dangers: liveDangers,
@@ -1252,7 +1285,7 @@ const plug: Plug = {
     later(() => import('./replay').then(({ createReplay }) => createReplay(() => api.read(), owner))),
     owner,
   ),
-  alone: byItself,
+  alone: { ...byItself, settled },
   also,
   lab: labLater(labEngine),
   follow: followLater(

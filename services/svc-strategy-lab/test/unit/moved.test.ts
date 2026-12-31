@@ -4,6 +4,7 @@ import type { Expr } from '@intafaced/strategy-lab-contract';
 import { MARKETS, bellTimes, type Bell, type MarketName } from '../../src/format/market-hours.js';
 import { ZONE_NAMES, localTime, utcOf, type ZoneName } from '../../src/format/local-time.js';
 import { draftFrom, draftOrOffers } from '../../src/intake/intake.js';
+import { draftOf } from '../../src/lab/ideas.js';
 import { Refusal } from '../../src/refusal.js';
 
 const LISTED = 'BTC ETH SOL SUI LINK AAVE ADA UNI AVAX XRP DOGE TON OP ARB SEI TAO NEAR BNB LTC DOT'.split(' ');
@@ -70,6 +71,28 @@ describe('ideas in ordinary words', () => {
       ['when it is 22:00 UTC', 'when it is 08:00 UTC', 'Each trade is $300'],
     ],
     ['buy sol every evening at 8, sell every morning at 7, stop 3%', ['when it is 20:00 UTC', 'when it is 07:00 UTC']],
+    // Small hours, and 12, stay at night; Friday night at 2 lies on Saturday.
+    ['buy btc every night at 2, sell every night at 9, stop 3%', ['Buy (go long) when it is 02:00 UTC', 'when it is 21:00 UTC']],
+    ['buy btc at 11 at night, sell at 2 at night, stop 3%', ['Buy (go long) when it is 23:00 UTC', 'when it is 02:00 UTC']],
+    ['buy btc at night at 3, sell at 12 at night, stop 3%', ['Buy (go long) when it is 03:00 UTC', 'when it is 00:00 UTC']],
+    ['buy btc every night at 12, sell every evening at 5, stop 3%', ['Buy (go long) when it is 00:00 UTC', 'when it is 17:00 UTC']],
+    [
+      'buy btc friday night at 2, sell sunday night at 12, stop 3%',
+      ['when it is Saturday and it is 02:00 UTC', 'when it is Monday and it is 00:00 UTC'],
+    ],
+    ['buy btc friday night at 10, sell after 6 hours, stop 3%', ['when it is Friday and it is 22:00 UTC']],
+    [
+      'buy btc between 1 and 4 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 01:00 UTC or later and it is before 04:00 UTC'],
+    ],
+    [
+      'buy btc between 12 and 2 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 00:00 UTC or later and it is before 02:00 UTC'],
+    ],
+    [
+      'buy btc between 8 and 11 at night if rsi is below 40, sell after 6 hours, stop 3%',
+      ['it is 20:00 UTC or later and it is before 23:00 UTC'],
+    ],
     [
       'wait for eth to fall 6% from its top of the last week then buy, stop 5%, take 6%',
       ['more than 6% below the highest high of the 168 candles'],
@@ -255,8 +278,43 @@ describe('ideas in ordinary words', () => {
       expect(asShare.strategy).toMatchObject({ stopPercent: '5', size: { percentOfMoney: '40' } });
       expect(stop?.changed.join(' ')).toContain('taken as your stop');
       expect(share?.changed.join(' ')).toContain('share of all your money');
+      // Whoever has to choose never reads that all of it is clear but the stop, with one of the two taken for them.
+      const no = ((): unknown => {
+        try {
+          return draftOf({ from: 'words', text }, LISTED);
+        } catch (error) {
+          return error;
+        }
+      })();
+      expect(no).toMatchObject({ code: 'lab.incomplete', more: { offers: [stop, share] } });
+      expect(no).not.toHaveProperty('more.understood');
     },
   );
+  it('without a stop and with nothing else open, what was understood stands beside the question', () => {
+    expect(() => draftOf({ from: 'words', text: 'buy sol when RSI is below 30' }, LISTED)).toThrow(
+      expect.objectContaining({ more: expect.objectContaining({ understood: expect.arrayContaining([expect.stringContaining('RSI')]) }) }),
+    );
+  });
+  it.each([
+    ['Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below, stop 5%', '20 SMA', '50 EMA'],
+    ['Buy BTC when it closes above the 50 EMA and above the 20 SMA, sell when it closes below, stop 5%', '50 EMA', '20 SMA'],
+    ['Buy BTC when it closes above the 200 EMA and the 20 EMA, sell when it closes back below it, stop 5%', '200 EMA', '20 EMA'],
+    ['short eth when it closes below the 20 sma and below the 50 ema, cover when it closes above, stop 5%', '20 sma', '50 ema'],
+  ])('a way out that could mean either of two lines is asked about: %s', (text, one, other) => {
+    const offers = offersFor(text);
+    expect(offers.map(({ changed }) => changed.join(' '))).toEqual([expect.stringContaining(one), expect.stringContaining(other)]);
+    const [first, second] = offers.map((offer) => JSON.stringify(read(offer.text).strategy.signal));
+    expect(first).not.toBe(second);
+  });
+  it.each([
+    ['Buy BTC when it is above the 200 EMA and closes above the 20 EMA, sell when it closes back below, stop 5%', '20 candles'],
+    ['Buy BTC when it crosses above the 20 SMA while above the 200 EMA, sell when it crosses back below, stop 5%', '20 candles'],
+    ['Buy BTC when it closes above the 20 SMA and above the 50 EMA, sell when it closes below the 50 EMA, stop 5%', '50 candles'],
+    ['Buy BTC when it closes above the 50 EMA and volume is above its 20 day average, sell when it closes below, stop 5%', '50 candles'],
+  ])('where the words say which line, nothing is asked: %s', (text, line) => {
+    const [out] = draftOrOffers({ from: 'words', text }, LISTED).readBack.filter((one) => one.startsWith('Leave'));
+    expect(out).toContain(line);
+  });
 });
 
 describe('no text keeps the reader busy', () => {
@@ -273,6 +331,7 @@ describe('no text keeps the reader busy', () => {
     ['falling', 'been falling for 4 hours '.repeat(100)],
     ['words before a colon', `${'some words '.repeat(200)}daily: buy`],
     ['hours', 'between 9 and 11 '.repeat(150)],
+    ['lines', `buy ${'above the 20 sma and above the 50 ema '.repeat(50)} ${'sell when it closes below it '.repeat(40)}`],
   ])('%s', (_, text) => {
     const began = performance.now();
     try {
@@ -376,7 +435,11 @@ describe('days', () => {
   it.each([
     "long btc after it broke yesterday's high, exit end of day, stop 2%",
     "buy btc when it closes above yesterday's high, sell at midnight, stop 2%",
-  ])('the end of a day that is already over is asked about: %s', (text) => expect(() => read(text)).toThrow(Refusal));
+    'buy btc on daily candles if rsi is below 30, sell at midnight utc, stop 2%',
+  ])('the end of a day that is already over is asked about, with what would work: %s', (text) => {
+    expect(() => read(text)).toThrow(Refusal);
+    expect(() => read(text)).toThrow('Say "sell after 1 day"');
+  });
   it('seen by the hour, the end of the day is the same day', () =>
     expect(said('buy sol when it is down 5% in a day, sell at the end of the day, stop 2%')).toContain(
       'Leave the long position when it is 00:00 UTC',

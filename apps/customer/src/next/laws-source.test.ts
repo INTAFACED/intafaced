@@ -815,7 +815,7 @@ live/index.ts
   .soFar → value
   .told → told
   .tradingStays → up
-  .value → value ×5
+  .value → value ×5 | up
   .venue → up ×2
   .venueId → up
   .visits → value
@@ -2841,7 +2841,7 @@ live/orders/rules.ts
   .closes → sub#0:of | sub#1:bare
   .equity → summary.equity | equity ×3
   .free → free ×3 | add#0:behind
-  .fromEntry → sub#0:brings | sub#0:asked
+  .fromEntry → sub#0:brings | sub#0:only
   .ifStop → makes
   .ifTarget → whole | makes
   .leverage → leverage
@@ -2928,7 +2928,7 @@ live/orders/rules.ts
   =share → size.amount | size | share
   =size → size.amount | size ×4 | lotSize
   =sizedAt → bid
-  =stop → stop ×2
+  =stop → stop ×2 | ownAt.stop
   =stopAt → stop
   =sum → soFar ×4
   =taken → was
@@ -4575,7 +4575,7 @@ ui/columns/coin.tsx
   =brings → open
   =coinMark → stop.trigger | stop ×2 | stop.covers | size
   =fromWallet → price
-  =marks → entry | stop.trigger | stop ×3 | stop.covers | stop.bare | size | target.trigger | target
+  =marks → entry | stop.trigger | stop ×4 | trail.away | stop.covers | stop.bare | size | target.trigger | target
   =sold → sold
   =stop → stop
   =waiting → price | size | filled
@@ -6209,6 +6209,7 @@ ui/desk/parts/Book.tsx
   =cap → max#0:limit
   =count → min#0:rows | max#0:na | max#1:nb
   =fine → sizeStep
+  =here → plain#0:price
   =level → max#1:max·1 | max#1:lines
   =long → mark
   =max → max#0:a | max#1:b
@@ -6233,25 +6234,25 @@ ui/desk/parts/Book.tsx
   Mark# → mark
   Price grouping → mul·half-up | mul#0:tick
   View only Set limit · # ## → price
-  View only Your order · Ask Bid · Limit at · # ## → price | total ×3 | min·3 ×2 | min#1:fine ×2
   data-price=View only Set limit · # ## → price
-  data-price=View only Your order · Ask Bid · Limit at · # ## → price
+  data-price=· View only Ask Bid · Limit at · # ## → price
   decimals() → min#0:most | min#1:max·0
   heavy=<Trade → size
   inset(0 0 #px) → max·0
-  key=View only Your order · Ask Bid · Limit at · # ## → price
-  limitPrices() set#1 → price
-  limitPrices() → add#0:price
+  key=<div → price
+  key=· View only Ask Bid · Limit at · # ## → price
   onChange=Price grouping → target.value | target
+  onChange=Smallest trade shown → target.value | target
   onClick=View only Set limit · # ## → price
-  onClick=View only Your order · Ask Bid · Limit at · # ## → price
+  onClick=· View only Ask Bid · Limit at · # ## → price
   onScroll=<div → min#0:length
   sizeIn() short#0 → size
   sumOf() short#0 → all
-  title=View only Your order · Ask Bid · Limit at · # ## → size
+  title=· View only Ask Bid · Limit at · # ## → size
   useWay() → last ×2
   value=<option → mul·half-up | mul#0:tick
   · Limit at# → price
+  · View only Ask Bid · Limit at · # ## → price | total ×3 | min·3 ×2 | min#1:fine ×2
   …Paused No asks No bids Grouped Spread → last
   ▲ Bids → pct·0 | share
 ui/desk/parts/ContextPanels.tsx
@@ -6647,9 +6648,9 @@ ui/desk/parts/Scanner.tsx
   .which → target.value | target
   .width → least
   : #. The price went → interest
-  =Line → basis.from ×2
+  =Line → basis.from ×2 | basis.covers ×2
+  =days → days.value
   =noted → interest
-  =pool → volume ×2
   =room → least
   =times → toFixed·0 | toFixed·1
   Among the most extreme here. → v | digits
@@ -6841,7 +6842,7 @@ ui/desk/parts/Ticket.tsx
   · Both fees# → inAndOut.fees
   · Slippage# → inAndOut.slippage
   …Now Liq. No liq. at this size Equity → value | ownIfStop | margin | shares | waits | worst | freeAfter | before.equity | before
-  …Use → issue | warning | safeBase
+  …Use → issue | warning | safeBase | stopValue | x
   …of → covers
   …opened at → ifStop | near | ifTarget
 ui/desk/parts/UnitPick.tsx
@@ -6901,6 +6902,14 @@ ui/desk/parts/flow-tools.ts
   largestOf() → worth
   lasting() → max·1
   volumeAtPrice() → low | high
+ui/desk/parts/own-here.tsx
+  , of # → size
+  =at → toStep#0:price | toStep#1:step | plain#0:price
+  =left → sub#0:size | sub#1:filled | filled.remaining | filled
+  =partly → filled ×2
+  Change order → price
+  Your # orders here# → size
+  at # → price
 ui/desk/parts/plan.ts
   .amount → max#1:minValue | div·floor | div#0:sizeValue
   .countTo → max#0:fewest | min#0:most | min#1:n
@@ -6979,12 +6988,13 @@ ui/desk/parts/portfolio-risk-sums.ts
   inDollars() → mul·half-up | mul#0:amount | mul#1:rate
 ui/desk/parts/scanner-feed.ts
   .watch → add#0:f
-  =tick → quotes.value
+  =tick → value | quotes.value
   alike() every#0 → value
   alike() → value ×3
 ui/desk/parts/scanner-rules.ts
   () set#1 → places.size
-  () → mark
+  () → told ×2 | mark | from
+  .at → from
   .busy → volume
   .day → change24h
   .high → high
@@ -6994,20 +7004,23 @@ ui/desk/parts/scanner-rules.ts
   .open → openInterest
   .price → mark
   .rate → funding.rate | funding
+  .rsi → toFixed·12
   .turnoverHour → hour
   .volume → volume24h
   = → mark
   =every → funding
   =far → max·0
   =from → max#0:t
-  =held → places.size
+  =held → places.size | change
   =high → high24h | max#0:high | max#1:mark
   =hour → min#0:last
   =low → low24h | min#0:low | min#1:mark
-  =mark → mark ×3 | places.size
+  =mark → mark ×4 | places.size
   =n → v
+  =one → told
   =rate → funding.rate | funding
   =stands → out
+  =then → mark
   =told → openInterest
   =valueOf → v
   =volume → volume24h
@@ -7030,6 +7043,10 @@ ui/desk/parts/scans.ts
   vs BTC #h# .show → strength
 ui/desk/parts/shared-link.ts
   =recordOf → shared
+ui/desk/parts/tape-from.ts
+  =rows → value
+  =same → from
+  =worth → mul·floor | mul#0:price | mul#1:size
 ui/desk/protection.ts
   .full → size
   .less → sub#0:was | sub#1:result ×3 | sub#0:previous | sub#0:makes
@@ -8527,7 +8544,7 @@ ui/glass/stage-forms.tsx
   taking # away# .still → price ×2
   to #. → price
   to=<Away → price
-  under=<Big → pct·1 | share
+  under=<Big → x | pct·1 | share
   under=Put into this trade Take out of this trade → most
   under=Worth → size
   under=You sell → gets
@@ -9322,7 +9339,7 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
-  # is on its way from tradi → arrives
+  # is on its way from → arrives
   .who → to ×3
   =all → round·2·ceil | add#0:lack | add#1:fee
   =before → open
@@ -9332,16 +9349,18 @@ ui/pay/acts.ts
   =who → from
   A link with # → amount
   All # together# → total
-  Bring # from trading first → all
+  Bring # from → all
+  In the link → amount
   In your wallet, after the first In your wallet → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
   It costs you → fee
   Pay # → to ×2
+  Take # → amount
   You allow one payment of # to → amount
   You put # aside for whoever opens → amount
-  In the link → amount
   payments of # to → amount
   titleOf() short#0 → amount ×3
-  useComing() find#0 → from | to
+  useComing() find#0 → to
+  useComing() some#0 → from
   useLack() → sub#0:amount | sub#1:most
 ui/pay/between.tsx
   .flexGrow → amount
@@ -9674,7 +9693,7 @@ ui/phone/forms.tsx
   =terms → value.leverage | value ×2
   =then → after
   =usual → equity
-  =value → trigger
+  =value → away | trigger
   =way → from ×2 | to
   =ways → to | most
   All it costs, fees included → cost
@@ -11190,7 +11209,7 @@ ui/desk/look-up.ts → 0 | 1
 ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
 ui/desk/parts/ActivityNotice.tsx → 6 | 0
-ui/desk/parts/Book.tsx → 17 | 5
+ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
 ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
@@ -11223,6 +11242,7 @@ ui/desk/parts/portfolio-risk-sums.ts → 20 | 3
 ui/desk/parts/scanner-feed.ts → 1 | 0
 ui/desk/parts/scanner-rules.ts → 2 | 0
 ui/desk/parts/scans.ts → 7 | 9
+ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 5 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/waits/index.tsx → 11 | 7

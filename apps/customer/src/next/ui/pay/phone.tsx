@@ -36,7 +36,6 @@ import {
   stateOf,
   runsSay,
   short,
-  STATE,
   sum,
   whoSees,
   withOf,
@@ -48,6 +47,7 @@ import {
   COLLECTS,
   DOES,
   factsOf,
+  holds,
   GOES,
   GOING,
   tooLittle,
@@ -60,6 +60,7 @@ import {
   useSurePay,
 } from './acts.ts';
 import { Before } from './before.tsx';
+import { MyCode } from './my-code.tsx';
 import './pay.css';
 
 const TABS: readonly (readonly [PayWay, string])[] = [
@@ -156,6 +157,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
             {refused}
           </p>
         ) : null}
+        {f.way === 'ask' ? <MyCode says="Or tell them your name. They can also scan this." go={(to) => open(to, at)} /> : null}
         <div className="sh-end" />
       </div>
       <GoBar
@@ -163,18 +165,19 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         step={f.way === 'pay' && !f.missing ? (wallet ?? bring) : undefined}
         press={press}
         answer={f.bad ? f.bad.words : f.same && f.way === 'split' ? `${sum(f.same)} each` : null}
-        note={noteOf(f)}
+        note={noteOf(f, lack)}
       >
         {asking ? 'Asking' : f.does}
       </GoBar>
     </>
   );
 }
-function noteOf(f: Form): ReactNode {
+function noteOf(f: Form, lack: Dec | null): ReactNode {
   if (f.way !== 'pay') return `Nothing leaves your account. They can pay for ${LINK_DAYS} days, or say no.`;
   if (f.now?.off) return <span className="warn">{f.now.off}</span>;
   if (f.now?.most === null) return 'What you can pay with couldn’t be read right now.';
-  return f.now ? `${sum(f.now.most!)} in your wallet` : null;
+  // Too little is said at the amount, with the same figure.
+  return f.now && lack === null ? holds(f.now) : null;
 }
 
 /** Those who are chosen, those they know as faces to press, and a field for everybody else. */
@@ -544,9 +547,9 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
       {x.kind === 'repeat' && x.each ? (
         <ol className="pay-each">
           {x.each.map((e) => (
-            <li key={e.at} className={STATE[e.state][1]}>
+            <li key={e.at} className={stateOf(e)[1]}>
               <span>{fullDay(e.at)}</span>
-              <b>{STATE[e.state][0]}</b>
+              <b>{stateOf(e)[0]}</b>
             </li>
           ))}
         </ol>

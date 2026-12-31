@@ -99,6 +99,21 @@ describe('where money is that moves', () => {
     });
   });
 
+  // Catches: "pSAVE sent, it has no price" beside every dollar that goes into savings (test machine, 31 Dec 2026).
+  it('shows dollars that go into savings as moved, and says nothing of what the pool writes down for them', () => {
+    const [OURS, POOL] = [`0x${'5a'.repeat(20)}`, `0x${'b0'.repeat(20)}`];
+    const all = movedOf({
+      ...none,
+      savings: [OURS, POOL],
+      passed: [
+        { ...passed('out', 'USDC', '899', 1, hash('d')), with: OURS },
+        { ...passed('in', 'pSAVE', '898.99', 1, hash('d')), id: 'share', token: POOL, sure: false },
+      ],
+    });
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ kind: 'own', to: 'savings', asset: 'USDC', amount: '899' });
+  });
+
   // Catches: 0.50005183 ETH told as sent, or as what arrived, because the network took its fee in the very coin that was sent.
   it('names what the network took beside the amount, whatever coin was sent', () => {
     const costs = [cost(hash('d'), '0.00005183', 1)];

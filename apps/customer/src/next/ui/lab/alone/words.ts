@@ -1,10 +1,13 @@
 /** What is said where a tested idea trades by itself: why it may not, what the typed limits come to, and how it does against its test. Pure. */
 import { abs, add, cmp, div, inUnits, isDec, isZero, max, mul, plain, round, sign, sub } from '../../../base/dec.ts';
+import { holdingOf } from '../../../base/also.ts';
+import { stopNoun, stopNouns } from '../../../base/stop-words.ts';
 import { centsTo } from '../../../base/total.ts';
-import type { Dec, Time } from '../../../plug.ts';
+import type { Dec, Known, Side, Time } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AloneResult, AloneRun, AloneStep, LeftOpen } from '../../../plug/alone.ts';
 import type { LabResult, LabRow, LabStep, LabTest } from '../../../plug/lab.ts';
 import type { Rules } from '../../../plug/rest.ts';
+import type { FromTrading } from '../../../plug/spend.ts';
 import { countOf, dayAmong, dollars, exact, figure, pct, shortDay, STEP, toneOf } from '../words.ts';
 
 const DAY_MS = 86_400_000;
@@ -97,6 +100,10 @@ export interface Room {
   readonly mostEach: Dec | null;
   readonly least: Dec | null;
   readonly leaves: Dec | null;
+  /** Why that is less than a new trade could use (`heldWords`). Not there: it isn't, or nobody can say. */
+  readonly held?: string | null;
+  /** What lies in each account that it can take over (`AlonePart.free`). Then only the rest has to be free. */
+  readonly lies: readonly (Dec | null)[] | null;
   readonly times: number | null;
 }
 /** An order may fill this much worse than the price of its signal, in percent. The service counts it into what a trade can lose. */
@@ -137,8 +144,16 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
     { money, each, day, total } = is,
     wrong: Partial<Record<Field, string>> = {};
   for (const k of Object.keys(is) as Field[]) if (form.typed[k].trim() && is[k] === null) wrong[k] = 'An amount in dollars, above zero.';
-  if (money && room.leaves !== null && cmp(money, room.leaves) > 0)
-    wrong.money = `You have ${exact(round(room.leaves, 2, 'floor'), false)} free.`;
+  if (money && room.leaves !== null) {
+    const there = liesNext(money, room.lies) ?? '0',
+      more = sub(money, there);
+    if (cmp(more, LEAST_MOVE) >= 0 && cmp(more, room.leaves) > 0)
+      // `more` goes up to the next cent, so that it never reads as something they have.
+      wrong.money =
+        cmp(there, '0.01') < 0
+          ? haveWords(room)
+          : `${exact(round(there, 2, 'floor'), false)} is in its account from an earlier idea, so ${exact(round(more, 2, 'ceil'), false)} more has to go in. ${room.held ?? `You have ${cut(room.leaves)} free.`}`;
+  }
   if (each) {
     if (room.mostEach !== null && cmp(each, room.mostEach) > 0) wrong.each = `One trade can be ${exact(room.mostEach, false)} at most.`;
     // The size is rounded down to what the exchange counts in, so a trade of exactly its smallest order can fall under it.
@@ -152,6 +167,47 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
   if (total && money && cmp(total, money) >= 0) wrong.total = `Less than the ${exact(money, false)} it gets.`;
   else if (total && day && cmp(total, day) < 0) wrong.total = 'At least what it may lose in a day.';
   return wrong;
+}
+/** What they have. Where an earlier idea left more, also the amount from which the next one goes on with that, because less gets an account of its own. */
+export function haveWords({ leaves, lies, held }: Pick<Room, 'leaves' | 'lies' | 'held'>): string {
+  if (leaves === null) return '';
+  const left = leftIn(lies),
+    has = held ?? `You have ${cut(leaves)} free.`;
+  if (!left) return has;
+  return held && isNothing(leaves)
+    ? `${has} What an earlier idea left can still be used: say ${exact(left, false)}.`
+    : `${has} From ${exact(left, false)} on, what an earlier idea left counts too.`;
+}
+/** Down to the cent, as every amount that somebody has. */
+const cut = (amount: Dec): string => exact(round(amount, 2, 'floor'), false);
+const isNothing = (amount: Dec): boolean => cmp(amount, '0.01') < 0;
+/** What stands around the money that can't go to an idea. */
+export interface Around {
+  /** What a new trade may use: the figure that the order form shows. */
+  readonly free: Dec | null;
+  /** How many trades are open. */
+  readonly open: number;
+  /** Those of them that nothing closes at a loss, by the name of their coin. */
+  readonly bare: readonly { readonly name: string; readonly side: Side }[];
+  /** What the check of the open trades says about money that leaves trading. */
+  readonly told: Known<FromTrading | null>;
+}
+/**
+ * The order form shows what a new trade may use, and only what may leave trading can go to an idea. Where that is less, "$0.00 free" would be a second
+ * answer to the same question. So this says what holds the money and what to do about it. Null: it isn't less, or nobody can say.
+ */
+export function heldWords(leaves: Dec | null, { free, open, bare, told }: Around): string | null {
+  if (leaves === null || free === null || cmp(round(free, 2, 'floor'), round(max(leaves, '0'), 2, 'floor')) <= 0) return null;
+  if (!isNothing(leaves)) return open > 0 ? `${cut(leaves)} can go to it now. Your open trades need the rest of your ${cut(free)}.` : null;
+  const none = `None of your ${cut(free)} can go to it`,
+    says = told.is === 'known' || told.is === 'old' ? told.value : null;
+  if (says?.held === 'missing' && bare.length === 1)
+    return `${none} while your ${bare[0]!.name} trade has no ${stopNoun(bare[0]!.side)}. Set one on that trade first.`;
+  if (says?.held === 'missing' && bare.length)
+    return `${none} while ${bare.length} of your trades have no ${stopNouns(bare.map((one) => one.side))}: ${bare.map((one) => one.name).join(', ')}. Set one on each first.`;
+  if (says?.held === 'missing' && says.words) return `${none} yet. ${says.words} That has to be settled first.`;
+  // Until that check has answered nobody knows what helps.
+  return `${none} right now.${open > 0 && told.is !== 'loading' ? ' Your open trades hold it. Closing one, or a part of it, can free some.' : ''}`;
 }
 const SHARES: readonly (readonly [part: Dec, name: string])[] = [
   ['0.1', 'A tenth'],
@@ -173,8 +229,12 @@ export function picksFor(what: Field, form: Form, test: LabTest, room: Room, tes
     of = (whole: Dec | null): Quick[] =>
       whole === null ? [] : SHARES.map(([part, name]) => ({ name, value: round(mul(whole, part, 'floor'), 2, 'floor') }));
   let all: readonly Quick[];
-  if (what === 'money') all = of(room.leaves);
-  else if (what === 'each') {
+  if (what === 'money') {
+    const left = leftIn(room.lies);
+    all = left
+      ? [...of(room.leaves).filter((one) => cmp(one.value, left) !== 0), { name: 'What an earlier idea left', value: left }]
+      : of(room.leaves);
+  } else if (what === 'each') {
     const same = money && tested.each && round(div(mul(money, tested.each, 'floor'), tested.money, 'floor'), 2, 'floor');
     // The same amount under two names would light up twice.
     all = [
@@ -224,6 +284,8 @@ export const bigWords = ({ money, each }: Pick<AloneAsk, 'money' | 'each'>, test
  * and on a phone that is out of sight from the button.
  */
 export function missingIn(form: Form, test: LabTest, know: Know | null, room: Room, asksSize = false): string | null {
+  // No amount can go in, so nothing else on the page is worth filling in before that.
+  if (room.held && room.leaves !== null && isNothing(room.leaves) && leftIn(room.lies) === null) return room.held;
   if (know && !form.knows) return 'Say yes to what its test found first.';
   const left = FIELDS.filter(([what]) => !form.typed[what].trim()).map(([what]) => MISSING[what]);
   if (left.length === FIELDS.length) return 'These four amounts are yours to say. Nothing is filled in for you.';
@@ -322,14 +384,22 @@ export function goesOf(money: Dec, there: Dec): Goes | null {
     lies = cmp(sub(money, there), LEAST_MOVE) < 0 ? all : round(there, 2, 'floor');
   return { there: lies, more: sub(all, lies) };
 }
-/** What goes in, as far as anybody can say before the service was asked: it takes the fullest free account that holds no more than this. Null: nobody can. */
-export function goesNext(money: Dec, free: readonly (Dec | null)[] | null): Goes | null {
+/** What lies in the account that the service would give it: the fullest free one that holds no more than this. '0': a new one. Null: nobody can say. */
+function liesNext(money: Dec, free: readonly (Dec | null)[] | null): Dec | null {
   if (free === null || free.includes(null)) return null;
   const fits = (free as readonly Dec[]).filter((one) => sign(one) >= 0 && cmp(one, money) <= 0);
-  return goesOf(
-    money,
-    fits.reduce((a, b) => max(a, b), '0'),
-  );
+  return fits.reduce((a, b) => max(a, b), '0');
+}
+/** The least that takes over the fullest free account, in cents. Null: less than a cent lies there, or nobody can say. */
+function leftIn(free: readonly (Dec | null)[] | null): Dec | null {
+  if (free === null || free.includes(null)) return null;
+  const most = (free as readonly Dec[]).reduce((a, b) => max(a, b), '0');
+  return cmp(most, '0.01') < 0 ? null : round(most, 2, 'ceil');
+}
+/** What goes in, as far as anybody can say before the service was asked. Null: nobody can. */
+export function goesNext(money: Dec, free: readonly (Dec | null)[] | null): Goes | null {
+  const there = liesNext(money, free);
+  return there === null ? null : goesOf(money, there);
 }
 const MOVED = /^Your wallet moved ([\d.]+) /;
 /** What a wallet moved into the account of an idea, as our service noted it. Null: nothing yet, or its note is no longer among the last ones. */
@@ -600,9 +670,9 @@ export const kindsOf = (now: AloneNow): readonly Kind[] =>
       },
     ];
   });
-/** What an idea holds, in half a sentence. Null: it isn't known, which doesn't mean that it holds nothing. */
-export const holdingOf = (holds: AloneRun['holds']): string | null =>
-  holds && (holds.length ? holds.map((one) => `${one.size} ${one.coin} ${one.side === 'long' ? 'bought' : 'sold short'}`).join(', ') : '');
+/** Why one is over, in the service's own sentence. Null: it isn't over, or its last signature never came, so there was nothing to end. */
+export const endedBecause = (run: Pick<AloneRun, 'state' | 'why' | 'began'>): string | null =>
+  run.state !== 'over' ? null : (run.why ?? (run.began === null ? null : 'Why it ended can’t be read right now.'));
 /** An idea without its last signature: it can't trade before that. */
 const waits = (runs: readonly AloneRun[], one: AloneActs): boolean =>
   one.kind === 'strategy' && one.state === 'on' && runs.find((r) => r.id === one.id)?.state === 'waiting';

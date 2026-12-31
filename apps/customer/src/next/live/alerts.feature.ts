@@ -1,0 +1,46 @@
+import type { Feature } from '../feature';
+
+export default {
+  name: 'Price alerts',
+  called: [
+    'indicator alert',
+    'liquidation alert',
+    'whale alert',
+    'large trade alert',
+    'alert',
+    'notify me when',
+    'price alert',
+    'funding alert',
+    'tell me when',
+  ],
+  for: 'Tells a person when a price, an indicator, a drawn line, funding or open interest gets there, also with the app closed.',
+  never: [
+    'It protects nothing and never sends an order.',
+    'Only our service’s own answer makes it one that watches.',
+    'What can’t be worked out never rings.',
+    'The number it judges is the chart’s number for the same candle.',
+  ],
+  note: 'Everything but a price is a `watch`; the kinds funding, liquidation and whale are older and refused on an exchange’s market.',
+  reads: ['price', 'setup'],
+  changes: ['alert', 'message'],
+  rooms: ['alerts'],
+  code: [
+    'apps/customer/src/next/live/alerts.ts#createAlerts',
+    'services/svc-notify/src/alerts/service.ts#assertListed',
+    'services/svc-notify/src/alerts/service.ts#quoteRoute',
+    'services/svc-notify/src/alerts/evaluate.ts',
+    'services/svc-notify/src/alerts/watches.ts#judgeWatch',
+    'packages/conditions/src/judge.ts#readings',
+    'packages/contracts/src/alert-watch.ts#watchSchema',
+    'apps/customer/src/next/ui/phone/forms.tsx#AlertForm',
+    'apps/customer/src/next/ui/glass/stage-ask.ts',
+  ],
+  marks: ['SOURCED_ALERT_KINDS', 'NOTIFY_CREATE_ALERT', 'NOTIFY_CREATE_WATCH'],
+  proof: [
+    'apps/customer/src/next/live/alerts.test.ts',
+    'apps/customer/src/next/ui/glass/stage-alerts.test.tsx',
+    'services/svc-notify/src/alerts/trade-http-mark.test.ts',
+    'services/svc-notify/src/alerts/watches.test.ts',
+    'packages/conditions/src/judge.test.ts',
+  ],
+} satisfies Feature;

@@ -17,6 +17,7 @@ import { createPortal, flushSync } from 'react-dom';
 import { borrowedNow } from '../../base/borrowed.ts';
 import type { Command, Row as Found } from '../../base/command/index.ts';
 import { leadsThere } from '../../base/command/rows.ts';
+import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
 import { NOTHING } from '../../base/nowhere.ts';
@@ -411,7 +412,10 @@ export function Finds({
           />
         ))
       ) : one ? null : (
-        <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
+        <>
+          <Nearest c={cmd.c} text={typed.text} />
+          <p className="words">{typed.hint ?? (typed.loading ? 'Reading…' : `Try “${suggestion}”.`)}</p>
+        </>
       )}
     </>,
     list,

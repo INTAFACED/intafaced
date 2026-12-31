@@ -31,6 +31,7 @@ const AT: Record<Where, string> = {
   wallet: 'in your wallet',
   trading: 'in trading',
   spending: 'to spend',
+  savings: 'in savings',
   protected: 'in protected money',
   ideas: 'with your ideas',
   orders: 'in your wallet for orders',

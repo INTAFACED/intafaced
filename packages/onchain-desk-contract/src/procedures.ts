@@ -42,6 +42,9 @@ const PRICE = {
   'onchain_desk.no_fresh_price': 'SERVICE_UNAVAILABLE',
 } as const;
 
+/** Nothing new is ordered for somebody who froze their account, nor while nobody can say whether they did. What is there can always be ended. */
+const FROZEN = { 'onchain_desk.frozen': 'FORBIDDEN', 'onchain_desk.freeze_unknown': 'SERVICE_UNAVAILABLE' } as const;
+
 /** The last transaction of this wallet is not counted yet, so amounts worked out now would be wrong. */
 const COUNTING = { 'onchain_desk.still_counting': 'CONFLICT' } as const;
 
@@ -154,6 +157,7 @@ export const ORDERS_DRAFT = defineProcedure({
   access,
   refusals: {
     ...COUNTING,
+    ...FROZEN,
     ...BUSY,
     ...OWN,
     ...CHAIN,
@@ -201,6 +205,7 @@ export const ORDERS_SUBMIT = defineProcedure({
   path: '/v1/orders',
   access,
   refusals: {
+    ...FROZEN,
     ...BUSY,
     ...OWN,
     ...CHAIN,
@@ -307,6 +312,7 @@ export const ORDER_CANCEL = defineProcedure({
 });
 
 const PLAN = {
+  ...FROZEN,
   ...BUSY,
   ...OWN,
   ...COUNTING,
@@ -480,6 +486,7 @@ export const ORDER_BEGIN = defineProcedure({
   params: z.object({ wallet: z.string() }),
   access,
   refusals: {
+    ...FROZEN,
     ...BUSY,
     ...OWN,
     ...PAIR,

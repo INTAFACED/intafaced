@@ -73,6 +73,8 @@ const schema = serviceEnvSchema
       IDENTITY_FOUNDER_INVITE_EXPIRES_AT: founderInviteVar(parseInviteExpiry),
       IDENTITY_TRADE_ADMISSION_SECRET: z.string().min(32).optional(),
       IDENTITY_PAY_ADMISSION_SECRET: z.string().min(32).optional(),
+      /** Opens one door and no other: whether an account is frozen. For services of ours that don't hold INTERNAL_SERVICE_SECRET. */
+      IDENTITY_FREEZE_READ_SECRET: z.string().min(32).optional(),
       IDENTITY_WS_AUTHORITY_SECRET: z.string().min(32).optional(),
       IDENTITY_EDGE_AUTHORITY_SECRET: z.string().min(32).optional(),
       /** Registration open? §11 gates this behind the drop sequence.
@@ -114,6 +116,7 @@ const schema = serviceEnvSchema
       /** The owner's stream-token lifetime, whole seconds from 1 to 3600 (J-developer-09 #2): how long a token from `POST /api/v1/stream/token` opens the private stream. Blank = unset: every mint refuses `identity.stream_token_ttl_unset`. */
       IDENTITY_STREAM_TOKEN_TTL_SECONDS: z.string().optional().default(''),
       PAY_URL: z.string().url().optional(),
+      IDENTITY_PAY_URL: z.string().url().optional(),
       IDENTITY_LAB_URL: z.string().url().optional(),
       PASSKEY_MAX_PER_ACCOUNT: z.preprocess((v) => {
         if (v === undefined || v === null) return undefined;

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import type { Address, Hex } from 'viem';
 import type { Db } from './db.js';
 import type { Terms } from './network.js';
@@ -33,6 +34,8 @@ export interface PaymentRow {
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: Outcome | null;
+  /** The last time we handed it to the network. Null: we never did. */
+  readonly sent_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   /** What whoever pays had seen of a changed name when they got its words. */
@@ -76,6 +79,8 @@ export interface LinkRow {
   readonly seen_tx: Hex | null;
   readonly seen_block_hash: Hex | null;
   readonly outcome: 'collected' | 'returned' | 'missed' | null;
+  /** The last time we handed its next step to the network: putting it in, or, from the moment somebody signs for it, collecting it. Null: we never did. */
+  readonly sent_tx: Hex | null;
   readonly sent_at: Date | null;
   readonly problem: string | null;
   readonly collected_at: Date | null;
@@ -101,6 +106,13 @@ export const linkTermsOf = (l: LinkRow) => ({
   amount: BigInt(l.units),
   expiresAt: l.expires,
 });
+
+/**
+ * Whether it is still what somebody signed for. Its id says nothing about that: what nobody confirmed is dropped, and something else can be made under the
+ * same one while a signature is looked at.
+ */
+export const isStill = <T extends PaymentRow | LinkRow>(now: T | undefined, then: T, termsFor: (one: T) => unknown): now is T =>
+  now !== undefined && now.request_hash === then.request_hash && isDeepStrictEqual(termsFor(now), termsFor(then));
 
 /** What this person calls it: their own id where they made it, and ours otherwise. */
 export const paymentId = (p: Pick<PaymentRow, 'id' | 'given' | 'creator'>, me: string): string =>

@@ -188,6 +188,8 @@ import { parseWaveSize, WaitlistService } from './waitlist/waitlist-service.js';
 import { registerAffiliateProducerAccrue } from './affiliates/producer-accrue.js';
 import { registerBusinessDirectoryRoutes, sqlBusinessDirectory } from './business-directory.js';
 import { registerHolderNameCheck } from './holder-name-check.js';
+import { bankFreezes, registerBankFreezes } from './auth/bank-freezes.js';
+import { registerSelfFreezeRead } from './self-freeze-read.js';
 import { createNavigatorSessionStore } from './agents/navigator-session-store.js';
 import { registerNavigatorSessionRoutes } from './agents/navigator-session-routes.js';
 import { subscribeXpEvents } from './events.js';
@@ -688,6 +690,12 @@ const embeddedWalletMaker = turnkeyFromSettings({
 });
 const embeddedWalletRoute = embeddedWalletRouteFromSettings(env.IDENTITY_EMBEDDED_WALLET_WALKERS, env.IDENTITY_EMBEDDED_WALLET_OWNER_WALK);
 const assistantJobs = new AssistantJobs(sql, testNetworksAllowed(), isExplicitDevOrTest(process.env.APP_ENV));
+const assistantPositions = isExplicitDevOrTest(process.env.APP_ENV)
+  ? followStops(
+      () => bus.subscribe('assistantRunObserved', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-positions' }),
+      () => app.log.warn('assistant.waiting_for_positions'),
+    )
+  : null;
 const assistantEnd = isExplicitDevOrTest(process.env.APP_ENV)
   ? followStops(
       () => bus.subscribe('strategyRunEnded', (notice) => assistantJobs.stopped(notice), { durable: 'identity-assistant-ended' }),
@@ -743,7 +751,7 @@ export const appRouter = mergeRouters(
   createClosureOpsRouter(sql),
   createApiKeyAccountRouter(sql, auth),
   createApiKeyRevokeAllRouter(sql),
-  createAssistantRouter(assistantJobs, env.IDENTITY_LAB_URL),
+  createAssistantRouter(assistantJobs, env.IDENTITY_LAB_URL, env.IDENTITY_PAY_URL),
   createDeveloperKeysRouter({
     sql,
     gate: auth,
@@ -1230,19 +1238,18 @@ app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/
   return { userId, id, review };
 });
 
-app.get<{ Params: { userId: string } }>('/internal/self-freeze/:userId', async (req, reply) => {
-  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service === null) {
-    return reply.code(401).send({ error: 'service credentials required', code: 'identity.unauthenticated' });
-  }
-  const userId = req.params.userId;
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId)) {
-    return reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });
-  }
-  const state = await auth.selfFreezeState(userId);
-  if (!state) {
-    return reply.code(404).send({ error: 'account not found', code: 'identity.account_not_found' });
-  }
-  return state;
+registerBankFreezes(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  s2s: doorS2s,
+  read: (userId) => bankFreezes(sql, userId),
+});
+
+registerSelfFreezeRead(app, {
+  internalSecret: env.INTERNAL_SERVICE_SECRET,
+  bodyBind: env.INTERNAL_SERVICE_BODY_BIND,
+  readSecret: env.IDENTITY_FREEZE_READ_SECRET,
+  s2s: doorS2s,
+  stateOf: (userId) => auth.selfFreezeState(userId),
 });
 
 app.get<{ Params: { userId: string }; Querystring: { rail?: string; assetId?: string } }>(
@@ -1437,6 +1444,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(lapseTimer);
       await closeWhenAnswered(app);
       await lapseSweep;
+      await assistantPositions?.unsubscribe();
       await assistantEnd?.unsubscribe();
       await xpSub.unsubscribe();
       await bus.close();

@@ -196,7 +196,7 @@ export class SignalRuns {
   async exposureAtStop(userId: string, runId: string): Promise<'closed' | 'closing' | 'unknown'> {
     const run = await this.deps.runs.find(userId, runId);
     if (!run || run.state !== 'stopped' || !run.stoppedAt || !(await this.store.stillOwnsAccount(run))) return 'unknown';
-    const terms = await this.store.terms(run);
+    if ((await this.store.unsettled(run)).some((order) => !order.reduceOnly)) return 'unknown';
     const account = accountOf(run),
       venue = await this.deps.door.venue();
     const [orders, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
@@ -206,10 +206,14 @@ export class SignalRuns {
       if (!Number.isFinite(at) || at < run.stoppedAt.getTime() || at > now || now - at > 5000) return 'unknown';
     }
     if (!(await this.store.stillOwnsAccount(run))) return 'unknown';
-    if (positions.value.some((p) => compare(p.size, ZERO) !== 0))
-      return terms?.wantsFlat && holdsPermission(run, this.deps.now()) ? 'closing' : 'unknown';
+    const pending = await this.store.unsettled(run);
+    if (pending.some((order) => !order.reduceOnly)) return 'unknown';
+    if (positions.value.some((p) => compare(p.size, ZERO) !== 0)) {
+      const [terms, latest] = await Promise.all([this.store.terms(run), this.deps.runs.find(userId, runId)]);
+      return terms?.wantsFlat && latest && holdsPermission(latest, this.deps.now()) ? 'closing' : 'unknown';
+    }
     // An order without an answer may still open something, and nobody knows yet whether it did.
-    return orders.value.length || (await this.store.unsettled(run)).length ? 'unknown' : 'closed';
+    return orders.value.length || pending.length ? 'unknown' : 'closed';
   }
 
   /** One look at a run, and what follows from it. */
@@ -640,9 +644,14 @@ export class SignalRuns {
     return this.open(r, { terms, signal }, { venue, hands });
   }
 
+  /** Until when a signal may still open something: soon after its candle, and never after the end that its person chose. */
+  private opensUntil(terms: SignalTerms, signal: RunSignal): Date {
+    const until = signal.candle.getTime() + Math.min(ENTRY_LASTS_MS, terms.intervalMs / 4);
+    return new Date(Math.min(until, terms.endsAt?.getTime() ?? Number.POSITIVE_INFINITY));
+  }
+
   private isLate(terms: SignalTerms, signal: RunSignal): boolean {
-    const age = this.deps.now().getTime() - signal.candle.getTime();
-    return age > Math.min(ENTRY_LASTS_MS, terms.intervalMs / 4);
+    return this.deps.now() > this.opensUntil(terms, signal);
   }
 
   private async open(
@@ -658,6 +667,8 @@ export class SignalRuns {
       if (this.isLate(terms, signal)) return 'not opened: too long after the signal';
       // The order of these matters: whatever is let through or ends after the first of them makes the rest old.
       const { revision } = await this.store.person(person);
+      // What was held when this look began can be old: another process may have opened for an earlier signal since.
+      if ((await this.openOf(venue, r)).some((one) => one.symbol === terms.symbol)) return null;
       const at = this.deps.now();
       const isNew = this.beganToday(r, at);
       const own = await this.look(venue, accountOf(r));
@@ -707,7 +718,7 @@ export class SignalRuns {
       });
       if (admitted.is === 'stale') continue;
       if (admitted.is === 'overtaken') return 'not opened: something newer came in after it';
-      if (admitted.is === 'existing' || admitted.is === 'not_running') return null;
+      if (admitted.is === 'existing' || admitted.is === 'waits' || admitted.is === 'not_running') return null;
       if (admitted.is === 'refused') {
         const { limit, message } = admitted.refusal;
         const outcome = `not opened: ${message}`;
@@ -719,7 +730,11 @@ export class SignalRuns {
           await this.stop(r, reason, true);
         return outcome;
       }
-      const sent = await this.send(r, admitted.order, { hands, intent: entryWithStop(admitted.order, plan) });
+      const sent = await this.send(r, admitted.order, {
+        hands,
+        intent: entryWithStop(admitted.order, plan),
+        until: this.opensUntil(terms, signal),
+      });
       return sent.is === 'accepted' ? 'opened' : sent.is === 'refused' ? `not opened: ${sent.why}` : null;
     }
     return null;
@@ -773,7 +788,16 @@ export class SignalRuns {
   private async send(
     r: LiveRunRecord,
     order: SignalOrder,
-    { hands, intent }: { hands: RunHands; intent: PlaceUserOrderIntent | PlaceUserOrdersIntent },
+    {
+      hands,
+      intent,
+      until,
+    }: {
+      readonly hands: RunHands;
+      readonly intent: PlaceUserOrderIntent | PlaceUserOrdersIntent;
+      /** The exchange itself refuses it from then on, however long it was on its way. A close is never too late. */
+      readonly until?: Date;
+    },
   ): Promise<Sent> {
     const { door } = this.deps;
     const refused = async (why: string): Promise<Sent> =>
@@ -782,7 +806,13 @@ export class SignalRuns {
     try {
       const { prepared } = await door.prepare(
         hands.principal,
-        { owner: r.owner, subAccount: r.subAccount, signer: { role: 'agent', address: r.agentAddress }, intent },
+        {
+          owner: r.owner,
+          subAccount: r.subAccount,
+          signer: { role: 'agent', address: r.agentAddress },
+          intent,
+          ...(until && { requestDeadline: until.toISOString() }),
+        },
         { liveRun: true },
       );
       const { account, signer } = prepared;

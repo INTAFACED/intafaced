@@ -60,6 +60,7 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
   name: 'identity',
   env: () => ({
     ...c('svc-identity', PORTS.identity),
+    ...(edgeRooms().PERSONAL_PAY_URL ? { IDENTITY_PAY_URL: edgeRooms().PERSONAL_PAY_URL } : {}),
     ...(edgeRooms().LAB_URL ? { IDENTITY_LAB_URL: edgeRooms().LAB_URL } : {}),
     DATABASE_URL: dbUrl('svc_identity', secrets),
     ...(process.env.LOCAL_STACK_IDENTITY_REFRESH_RECOVERY_SECONDS
@@ -89,6 +90,8 @@ const service = ({ c, secrets, dbUrl, urlOf, PORTS, STATE, CUSTOMER_LOCALHOST_OR
       : {}),
     IDENTITY_TRADE_ADMISSION_SECRET: secrets.tradeAdmission,
     IDENTITY_PAY_ADMISSION_SECRET: secrets.payAdmission,
+    // What the rooms that send for a person hold (`moneyRooms` in tooling/beta/beta-rooms-list.mjs) also says whether that person froze their account.
+    IDENTITY_FREEZE_READ_SECRET: secrets.moneyRooms,
     IDENTITY_EDGE_AUTHORITY_SECRET: secrets.edgeAuthority,
     IDENTITY_WS_AUTHORITY_SECRET: secrets.wsAuthority,
     IDENTITY_ACTION_APPROVAL_TTL_SECONDS: '600',

@@ -4,9 +4,10 @@ import { act, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { still } from '../../../base/still.ts';
-import type { Known, Plug, Who } from '../../../plug.ts';
+import type { Account, Known, Plug, Position, Who } from '../../../plug.ts';
 import type { AloneActs, AloneAsk, AloneNow, AlonePart, AloneResult, AloneRun, AloneStarted } from '../../../plug/alone.ts';
 import type { LabResult, LabTest } from '../../../plug/lab.ts';
+import type { FromTrading, SpendPart } from '../../../plug/spend.ts';
 import type { Lab } from '../state.ts';
 import { AloneList, Did, Everything, Limits, RunHead, RunTrades, Start, StopIt, Unexplained } from './parts.tsx';
 import { useAlone } from './state.ts';
@@ -42,6 +43,7 @@ const RUN: AloneRun = {
   ended: 2,
   why: 'You stopped it.',
   ownLimit: false,
+  byItself: false,
   signals: [],
   log: [],
 };
@@ -147,6 +149,33 @@ it('has their wallet close what is still open once the permission of an idea is 
   await show(<One />);
   await press('Stop it and close with your wallet');
   expect(did).toEqual(['stop r', 'back r and close']);
+});
+
+// Catches: a list of ended ideas that doesn't say why each one ended, and money of an older one cut off its end (#21003).
+it('says in the list why each one ended, in the words of its own page, and keeps every one whose money still lies there', async () => {
+  const why = 'What you let it lose in total is used up.',
+    empty = { ...RUN, made: null, worth: null },
+    all = [
+      { ...empty, id: 'a', why },
+      { ...empty, id: 'b' },
+      { ...empty, id: 'c' },
+      { ...empty, id: 'd' },
+      { ...empty, id: 'e', why: null },
+      { ...RUN, id: 'f', name: 'The old one' },
+    ];
+  const List = ({ most }: { most: number }): JSX.Element => (
+    <AloneList alone={useAlone(plugWith({ runs: still(known(all)) }))} most={most} stops={false} />
+  );
+  await show(<List most={4} />);
+  const rows = (): string[] => [...box.querySelectorAll('.lab-idea')].map((one) => one.textContent ?? '');
+  expect(rows()).toHaveLength(4);
+  expect(rows()[0]).toContain('The old one');
+  expect(rows()[1]).toContain(why);
+  expect(rows()[2]).toContain('You stopped it.');
+  await show(<List most={6} />);
+  expect(rows().at(-1)).toContain('Why it ended can’t be read right now.');
+  await show(<RunHead run={all[0]!} result={null} />);
+  expect(box.textContent).toContain(why);
 });
 
 const Stops = ({ run }: { run: AloneRun }): JSX.Element => (
@@ -414,6 +443,70 @@ it.each<[string, AloneRun['state'] | null, AloneRun, string]>([
   expect(said()).toBeUndefined();
 });
 
+// Catches: a form that knows what lies in the account and still refuses for lack of free money (#21034).
+it('starts with what an earlier idea left and only the rest from the free money, once both are known', async () => {
+  const asked: AloneAsk[] = [],
+    typed = { money: '1100', each: '200', day: '50', total: '200' } as const;
+  let at!: ReturnType<typeof useAlone>;
+  function Form({ plug }: { plug: Plug }): JSX.Element {
+    at = useAlone(plug);
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  const plugOf = (part: Partial<AlonePart>): Plug => ({
+      ...plugWith({
+        runs: still(known([RUN])),
+        free: still(known(['1000'])),
+        start: async (ask) => (asked.push(ask), { is: 'trades', id: ask.id }),
+        ...part,
+      }),
+      account: still(known(partial<Account>({ withdrawable: '300' }))),
+    }),
+    submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!,
+    said = () => box.querySelector('#alone-about-money')!.textContent;
+  // Nobody can say it while either of the two can't be read, so it is judged by the whole amount.
+  await show(<Form plug={plugOf({ free: LOADING })} />);
+  await act(async () => at.open('t'));
+  for (const [what, value] of Object.entries(typed))
+    await act(async () => at.form(TEST, null, '1000').set(what as keyof typeof typed, value));
+  expect([said(), submit().disabled]).toEqual(['You have $300.00 free.', true]);
+  await show(<Form plug={plugOf({ runs: LOADING })} />);
+  expect([said(), submit().disabled]).toEqual(['You have $300.00 free.', true]);
+  await show(<Form plug={plugOf({})} />);
+  expect(submit().disabled).toBe(false);
+  expect(box.textContent).toContain('$1,000.00 is in that account from an earlier idea, and $100.00 more goes in');
+  await act(async () => submit().click());
+  expect(asked.map((one) => one.money)).toEqual(['1100']);
+});
+
+// Catches: a form that says "$0.00 free" while an open trade without an auto-sell holds everything, on the desktop or on the phone (#21113).
+it.each([false, true])('names the open trade that holds the money, and lets it start once that is settled (phone: %s)', async (phone) => {
+  let at!: ReturnType<typeof useAlone>;
+  function Form({ plug }: { plug: Plug }): JSX.Element {
+    at = useAlone(plug);
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} phone={phone} />;
+  }
+  const plugOf = (withdrawable: string, stop: Position['stop'], trading: Partial<FromTrading>): Plug => ({
+      ...plugWith({ runs: still(known([])), free: still(known([])) }),
+      account: still(known(partial<Account>({ free: '4104.32', withdrawable }))),
+      positions: still(known([partial<Position>({ market: 'BTC-PERP', side: 'long', size: '0.01', stop, guardsRead: 'known' })])),
+      spend: partial<SpendPart>({ trading: still(known(partial<FromTrading>(trading))) }),
+    }),
+    why = 'None of your $4,104.32 can go to it while your BTC trade has no auto-sell. Set one on that trade first.',
+    about = () => box.querySelector('#alone-about-money')!.textContent,
+    footer = () => box.querySelector('footer p')!.textContent,
+    submit = () => box.querySelector<HTMLButtonElement>('button[type=submit]')!;
+  await show(<Form plug={plugOf('0', null, { held: 'missing', words: 'Your BTC trade has no auto-sell.' })} />);
+  await act(async () => at.open('t'));
+  expect([about(), footer()]).toEqual([why, why]);
+  for (const [what, value] of Object.entries({ money: '100', each: '50', day: '10', total: '50' }))
+    await act(async () => at.form(TEST, null, '1000').set(what as 'money', value));
+  expect([about(), footer(), submit().disabled]).toEqual([why, why, true]);
+  expect(box.textContent).not.toContain('$0.00 free');
+  await show(<Form plug={plugOf('4100', partial<NonNullable<Position['stop']>>({ trigger: '1' }), { held: 'free', words: null })} />);
+  expect(about()).toBe('$4,100.00 can go to it now. Your open trades need the rest of your $4,104.32.');
+  expect(submit().disabled).toBe(false);
+});
+
 // Catches: a yes to one size that lets a larger one through, or that comes back by itself after the number was changed.
 it('asks again for every other size, and never twice for the same one', async () => {
   const asked: AloneAsk[] = [];
@@ -499,6 +592,23 @@ it('starts another one beside one that stands only after a press that says so', 
   await show(<Form runs={[first]} />);
   await act(async () => submit().click());
   expect(asked.map((one) => one.beside)).toEqual([['first']]);
+});
+
+// Catches: "It isn’t there any more." on the page of an idea that was given its money a moment ago, because the list was read before it (#21003).
+it('never calls one that has just begun gone', async () => {
+  let at!: ReturnType<typeof useAlone>;
+  function Form(): JSX.Element {
+    at = useAlone(plugWith({ start: async (ask) => ({ is: 'trades', id: ask.id }), runs: still(known([])) }));
+    return <Start alone={at} lab={partial<Lab>({ rows: LOADING.read() })} test={TEST} result={RESULT} />;
+  }
+  await show(<Form />);
+  await act(async () => at.open('t'));
+  for (const [what, value] of Object.entries({ money: '500', each: '100', day: '20', total: '100' }))
+    await act(async () => at.form(TEST, null, '1000').set(what as 'money', value));
+  await act(async () => box.querySelector<HTMLButtonElement>('button[type=submit]')!.click());
+  expect([at.view?.is, at.run, at.missing]).toEqual(['run', null, 'Reading what it does.']);
+  await act(async () => at.look({ is: 'run', id: 'never' }));
+  expect(at.missing).toBe('It isn’t there any more.');
 });
 
 // Catches: "$500.00 goes into that account" while the wallet is asked for $1.60, and a page that never says where the rest came from.

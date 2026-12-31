@@ -117,6 +117,14 @@ export interface Print {
   unsided?: true;
 }
 /** For drawing only, so these are plain numbers. Never work out money from them. */
+export interface InterestSince {
+  /** What it really counts from: later than asked for where nothing older was noted. */
+  from: Time;
+  /** "0.0125": 1.25% more contracts than then. */
+  change: Dec;
+  /** The mark price then. */
+  mark: Dec;
+}
 export interface Candle {
   t: Time;
   o: number;
@@ -193,10 +201,17 @@ export interface Account {
 
 export type Side = 'long' | 'short';
 
+/** How far a stop follows behind the best price its trade has seen: "2" percent, or "150" in the market's price. It never goes back. */
+export interface Trail {
+  by: 'percent' | 'price';
+  away: Dec;
+}
 /** The stop or the target on an open position. Of several it is the one the price meets first, and the figures count each for what it closes. */
 export interface Exit {
   orderId: string;
+  /** Where it goes off now. With `trail` the exchange moves it. */
   trigger: Dec;
+  trail?: Trail;
   /** What the whole trade makes or loses if it fires, fees included. Null too when a part of the position would stay open (`covers`). */
   result: Dec | null;
   /** What it closes of what is still open makes or loses there, counted as `Position.profit` is: what already closed isn't in it. */
@@ -219,6 +234,8 @@ export interface Guard {
   orderId: string;
   kind: 'stop' | 'target';
   trigger: Dec;
+  /** It follows the price, and `trigger` is where it stands now. */
+  trail?: Trail;
   limit?: Dec;
   /** How much of the position it covers, in base. */
   covers: Dec;
@@ -301,6 +318,7 @@ export interface Order {
   filled: Dec | { remaining: Dec };
   price: Dec | null;
   trigger: Dec | null;
+  trail?: Trail;
   closesOnly: boolean;
   at: Time;
   /** We don't know when it was placed; `at` is when it was read. */
@@ -459,7 +477,7 @@ export interface Holding {
   cents?: Dec;
   change24h: Dec | null;
   /** `ideas`: with the ideas that trade by themselves. `orders`: in their wallet, on the network of its own where orders from it trade. */
-  where: 'wallet' | 'trading' | 'spending' | 'protected' | 'ideas' | 'orders';
+  where: 'wallet' | 'trading' | 'spending' | 'savings' | 'protected' | 'ideas' | 'orders';
   /** What the coins that are there did in the last 24 hours, fees included, and only since they were bought. Null: not known. */
   day?: Dec | null;
   /** `day` to the last digit, where that one is in the whole cents that come to the sum of the day. Only for a share (`dayGainOf`), never shown as an amount. */
@@ -688,6 +706,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
        */
       marginMode?: 'cross' | 'isolated';
       stop: Dec | 'none';
+      /** The stop follows the price this far behind it. `stop` is then where it begins, which the engine works out again itself. */
+      trail?: Trail;
       target: Dec | 'none';
       /**
        * Only counts when it adds to a position that has a stop, and brings none of its own: whether the added part gets that stop too, signed
@@ -751,8 +771,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'flip'; market: MarketId }
   /** `share` "0.5" closes half of each matched position and leaves stops and resting orders in place. Absent or "1" closes all of each and cancels its resting orders. */
   | { do: 'close all'; except?: readonly MarketId[]; only?: readonly MarketId[]; share?: Dec }
-  /** `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
-  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true }
+  /** `trail`: the stop follows the price, and `stop` is where it begins, as for a new trade. `nearer`: never further away. Where a stop for this trade stands nearer to the price already, it stays, and that is said. */
+  | { do: 'protect'; market: MarketId; stop: Dec | 'entry' | 'none' | 'keep'; target: Dec | 'none' | 'keep'; nearer?: true; trail?: Trail }
   /** One press for several open trades: a stop for all of each, every one judged, sent and answered by itself. None of them moves a stop further away. */
   | { do: 'protect all'; stops: readonly { market: MarketId; stop: Dec }[] }
   | { do: 'change order'; orderId: string; price?: Dec; size?: Dec }
@@ -873,6 +893,8 @@ export interface Preview {
   /** The stop and the target that stand on the position afterwards; null inside: there is none. Null: no position is left. `ifStop` and
    * `ifTarget` are what the whole trade makes there, fees included. A limit order changes nothing here until it fills. */
   exits?: { stop: Dec | null; target: Dec | null } | null;
+  /** The stop follows the price: `exits.stop` is where it begins. */
+  trail?: Trail;
   /**
    * Only where a stop is changed: the one that stands until then for the whole position, read together with this, and what the whole trade makes there.
    * Null: there is no stop. Absent: there are several, or one for a part, and no one price says where it stood.
@@ -887,9 +909,10 @@ export interface Preview {
   /**
    * Only for a draft with `cover`, where the stop of the position leaves out what this order adds: that `stop`, the size it `adds`, and whether
    * it was for all of the position. `taken`: it goes out with the order, and every figure here counts it. Not taken, the added part has no stop:
-   * `why` says what keeps it from standing there, and without `why` it is an offer.
+   * `why` says what keeps it from standing there, and without `why` it is an offer. Where the stop there follows the price, `trail` says that this one
+   * follows as far behind, and `stop` is where it begins; `still` says that this one stays where it is.
    */
-  cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string };
+  cover?: { stop: Dec; adds: Dec; was: 'all' | 'part'; taken: boolean; why?: string; trail?: Trail; still?: true };
   /** Only when it adds to a position or waits for its price: the stop and the target of this order alone. `exits` names the ones that are met first,
    * also older ones, and nothing yet for an order that waits. */
   ownAt?: { stop: Dec | null; target: Dec | null };
@@ -1217,6 +1240,9 @@ export interface Plug {
   /** `practice`: play money at real prices. `test`: INTAFACED on a test network. `watching`: somebody's public address, read only. */
   readonly mode: 'practice' | 'test' | 'watching';
 
+  /** The exchange itself lets a stop follow the price. Absent or false: no screen offers it. */
+  trails?: Live<boolean>;
+
   who: Live<Who>;
   markets: Live<readonly Market[]>;
   quotes: Live<Readonly<Record<MarketId, Quote>>>;
@@ -1234,6 +1260,11 @@ export interface Plug {
    * exchange for nothing. A market it has no day of is missing here; its own `candles` have it.
    */
   lately?: Live<Readonly<Record<MarketId, readonly Candle[]>>>;
+  /**
+   * How the contracts open in every market changed over the last 1, 4 and 24 hours, by those hours. Our service notes it for everybody, also while no
+   * desk is open. A market that can't be told is missing. Empty: this exchange notes none.
+   */
+  interestSince?: Live<Readonly<Record<number, Readonly<Record<MarketId, InterestSince>>>>>;
 
   /** The market that stands large on the glass now: its candles are asked for before all others. Null: none does. */
   glass?(market: MarketId | null): void;
@@ -1424,6 +1455,10 @@ export interface Plug {
   leaving?: Live<import('./plug/waits.ts').Leaving>;
   /** The same summary plus the 24-hour check. Only watch while answering "Can I walk away?". */
   walkAway?: Live<import('./plug/waits.ts').Leaving>;
+  /** Why each trade was taken, in the person's own words, and its setup: `plug/notes.ts`. Absent on an account that isn't theirs. */
+  notes?: import('./plug/notes.ts').Notes;
+  /** What each closed trade risked and how far it went while open: `plug/measured.ts`. Only watch it where that is shown. */
+  measured?: Live<import('./plug/measured.ts').Measured>;
   /** A trade that somebody shared, and a link to one of the own ones: `plug/shared.ts`. */
   shared?: import('./plug/shared.ts').Shared;
   /** Orders that leave the money in the person's own wallet until it trades: `plug/from-wallet.ts`. */
@@ -1440,7 +1475,7 @@ export interface Plug {
   more?: import('./plug/more.ts').More;
   /** What trades without them, such as a tested idea, and the press that stops all of it: `plug/alone.ts`. Absent where nothing can. */
   alone?: import('./plug/alone.ts').AlonePart;
-  /** What of theirs is open beside the trades of the account and goes on by itself: `plug/also.ts`. */
+  /** What of theirs is open beside the trades of the account: `plug/also.ts`. */
   also?: Live<import('./plug/also.ts').Also>;
   /** Historical clock for an isolated desk. Quote delivery can be recent while the price is historical. */
   replayAt?: Time;

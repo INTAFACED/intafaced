@@ -51,6 +51,7 @@ export const NAME: Record<Where, string> = {
   trading: 'Trading',
   wallet: 'Your wallet',
   spending: 'Spending',
+  savings: 'Savings',
   protected: 'Protected money',
   ideas: 'Your ideas',
   orders: 'Wallet for orders',
@@ -59,6 +60,7 @@ const SIGN: Record<Where, string> = {
   trading: 'chart',
   wallet: 'wallet',
   spending: 'card',
+  savings: 'grows',
   protected: 'shield',
   ideas: 'find',
   orders: 'clock',
@@ -313,6 +315,9 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
         ) : null}
         {where === 'ideas' && leave ? (
           <Row id="ideas" press={() => toIdeaPage(leave)} face={<Sign of="find" />} name="Open your ideas" />
+        ) : null}
+        {where === 'savings' && leave ? (
+          <Row id="savings" press={() => leave({ room: 'more', part: 'savings' })} face={<Sign of="go" />} name="Open your savings" />
         ) : null}
         <Part name="What lies here" a="amount" b="worth" c="24h" />
         {mine

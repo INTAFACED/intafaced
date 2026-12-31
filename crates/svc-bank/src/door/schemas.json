@@ -4024,7 +4024,8 @@
         ["shop", 63],
         ["category", 476],
         ["minor", 481],
-        ["cardId", 3]
+        ["cardId", 3],
+        ["medium", 511]
       ]
     },
     {
@@ -4103,13 +4104,14 @@
     },
     {
       "t": "enum",
-      "values": ["read", "order", "send", "receive", "activate"]
+      "values": ["read", "order", "send", "receive", "activate", "metalRead", "metalOrder", "metalActivate"]
     },
     {
       "t": "object",
       "shape": [
         ["cardId", 3],
-        ["action", 492]
+        ["action", 492],
+        ["proof", 509]
       ]
     },
     {
@@ -4210,7 +4212,10 @@
         ["firstMs", 498],
         ["times", 494],
         ["cadence", 499],
-        ["source", 503]
+        ["source", 503],
+        ["reference", 505],
+        ["previousInvoice", 505],
+        ["billLabel", 507]
       ]
     },
     {
@@ -4220,6 +4225,65 @@
     {
       "t": "optional",
       "in": 244
+    },
+    {
+      "t": "optional",
+      "in": 506
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 48
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 508
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 510
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 12
+        },
+        {
+          "k": "max_length",
+          "n": 12
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 512
+    },
+    {
+      "t": "enum",
+      "values": ["metal"]
     }
   ],
   "inputs": {

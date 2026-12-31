@@ -9,14 +9,19 @@ import {
 } from '@intafaced/contracts/bank-pay-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPart } from '../../../plug/rooms/bank.ts';
-export function bankPay({ api, userId, moved }: CheckoutDeps): BankPart {
+class BankRefusal extends Error {
+  override name = 'BankRefusal';
+}
+export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
   async function request<T>(run: () => Promise<{ ok: false; code?: string | undefined } | { ok: true; data: T }>) {
     const user = userId.read();
     if (!user) throw new Error('Sign in to open your payments.');
     const answer = await run();
     if (userId.read() !== user) throw new Error('Open payments again for this account.');
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
-      throw new Error('That’s more than can leave Spending in one day. Nothing was saved. Choose a smaller amount.');
+      throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
+    if (!answer.ok && answer.code === 'bank.partner_move_conflict')
+      throw new BankRefusal('A bill with this name and date already exists. Check it before setting aside more.');
     if (!answer.ok) throw new Error('The bank hasn’t confirmed this. Check your transfers before trying again.');
     return answer.data;
   }
@@ -34,11 +39,15 @@ export function bankPay({ api, userId, moved }: CheckoutDeps): BankPart {
     async schedule(plan) {
       const receipt = await request(() => api().call(BANK_PAY_SCHEDULE, plan));
       moved();
+      const who = userId.read();
+      if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return receipt;
     },
     async cancel(id) {
       const orders = await request(() => api().call(BANK_PAY_CANCEL, { id }));
       moved();
+      const who = userId.read();
+      if (who) again('next-money-pay-yourself:' + who, 'next-money-partner-holds:' + who, 'next-money-spaces:' + who);
       return orders;
     },
     orders: () => request(() => api().call(BANK_PAY_ORDERS, undefined)),

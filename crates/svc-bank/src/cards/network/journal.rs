@@ -108,7 +108,9 @@ fn refused(partner: &TestPartner, key: &str, e: Refusal) -> Result<String, Refus
 
 // Never process another message on this card until the last plan has a receipt.
 // A partner key already used before an interruption gets exactly the same move.
-fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusal> {
+mod retire;
+pub(crate) use retire::run as retire;
+fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner, issuing: bool) -> Result<(), Refusal> {
     let row = with(d.store(), |c| {
         c.query_opt(
             "SELECT event_id,hold,capture,release,refund,body,purchase,held FROM bank.card_notices
@@ -155,7 +157,11 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
             let parsed = service_kit::json::parse(&body).ok();
             let refused_now = match parsed.as_ref().and_then(|v| Event::read(v, &body)) {
                 Some(e)
-                    if e.card == card.id && e.id == id && e.kind == "ask" && e.cents == units =>
+                    if issuing
+                        && e.card == card.id
+                        && e.id == id
+                        && e.kind == "ask"
+                        && e.cents == units =>
                 {
                     decide(d, card, &e, partner)?
                 }
@@ -207,6 +213,34 @@ fn finish(d: &Deps<'_>, card: &Card, partner: &TestPartner) -> Result<(), Refusa
             }
         }
         held.card_move(&key, step, &card.user_id, &card.asset_id, amount, d.now())?;
+    }
+    // A reservation is not the approval. Only a completed ask can be read
+    // back as a yes. Once that answer is saved, later settlement is unchanged.
+    if row.get::<_, i64>(1) > 0 {
+        let reason = crate::transfers::ports::assert_security_lock_open(
+            d.t.custody.lock,
+            &card.user_id,
+            "approving this card purchase",
+        )
+        .err()
+        .map(|err| match err {
+            Refusal::Bank(b) => b.row.code,
+            _ => "bank.security_lock_unavailable",
+        });
+        if let Some(reason) = reason {
+            // Save the decision before returning the money. If interrupted,
+            // the same release is retried, even if the account is open again.
+            with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.card_notices SET reason=$2,release=hold,hold=0,held=0,closed=true
+                  WHERE event_id=$1 AND NOT done AND hold>0",
+                    &[&id, &reason],
+                )
+                .map(|_| ())
+                .map_err(|e| pg(&e))
+            })?;
+            return finish(d, card, partner, issuing);
+        }
     }
     with(d.store(), |c| {
         c.execute(
@@ -280,7 +314,7 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
         {
             return Ok(None);
         }
-        finish(d, &card, partner)?;
+        finish(d, &card, partner, true)?;
         if let Some(old) = read(d, e)? {
             return Ok(answer(e, &old));
         }
@@ -298,7 +332,7 @@ pub(super) fn receive(d: &Deps<'_>, e: &Event<'_>) -> Answer {
         if !insert(d, e, p, reason)? {
             return Ok(None);
         }
-        finish(d, &card, partner)?;
+        finish(d, &card, partner, true)?;
         Ok(read(d, e)?.and_then(|r| answer(e, &r)))
     })
 }

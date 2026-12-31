@@ -36,10 +36,12 @@ function planOf(draft: Draft, held: Held | null): WaitPlan | Refused {
       if (!held) return no('gone', 'You have no position there to protect.');
       if (draft.target !== 'keep' || draft.stop === 'none' || draft.stop === 'keep')
         return only('For a position only a stop at a price can wait.');
+      if (draft.trail) return only('A stop that follows the price can’t wait here. Name its price.');
       if (draft.stop === 'entry') return only('Name the price of the stop. “Entry” can’t wait here.');
       return { do: 'stop', symbol: draft.market, side: held.side, price: draft.stop };
     case 'open': {
       if (draft.leverage !== undefined) return only('It goes out at the leverage this market has then. Leave the leverage out.');
+      if (draft.trail) return only('A trade that waits takes a stop at a price. One that follows is set once it is open.');
       if (draft.when !== undefined || (draft.lasts ?? 'rests') !== 'rests' || draft.closesOnly || draft.slip !== undefined)
         return only('A trade that waits takes a size, a price, a stop and a target, and nothing more.');
       const { size, stop, target } = draft;

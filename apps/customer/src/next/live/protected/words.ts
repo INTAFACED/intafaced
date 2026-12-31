@@ -48,6 +48,10 @@ export const nobodyOf = (one: No, name: string): Refused =>
 
 export const KEY_WORDS: Readonly<Record<MainKeyFailure, Refused>> = {
   unsupported: no('next.no_main_key', 'This device can’t hold a main key. Use a newer phone or browser, and don’t settle for less here.'),
+  'another passkey': no(
+    'next.another_passkey',
+    'That passkey isn’t a main key. If your device offers more than one, take the one called “INTAFACED main key”. If there is none, the main key isn’t on this device.',
+  ),
   cancelled: no('next.main_key_cancelled', 'Your device didn’t confirm it. Nothing was sent.'),
   'not the same': no(
     'next.main_key_changed',

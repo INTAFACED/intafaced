@@ -85,6 +85,8 @@ let claim: string;
 let follows: Record<string, unknown>[];
 /** What the friend's wallet was given to sign, and what happens just before it answers. */
 let signs: { primaryType: string; message: Record<string, unknown> }[];
+/** What a wallet that isn't open says in place of signing. */
+let shut: string | null;
 let whileSigning: () => void;
 let watches: boolean;
 let waits: ProtectedAccountView['waiting'];
@@ -269,6 +271,7 @@ beforeEach(() => {
     true,
     false,
   ];
+  shut = null;
   [left, sent, state, nextCheck, landed, gas] = [[], [], null, null, 'done', 10n ** 18n];
   const storage = {
     getItem: () => null,
@@ -329,6 +332,7 @@ beforeEach(() => {
     sign: async (request) => {
       if (request.kind !== 'typedData') throw new Error('only a friend signs here');
       const { primaryType, message } = request.typedData;
+      if (shut) return { status: 'failed', reason: 'not_connected', message: shut };
       signs.push({ primaryType, message: { ...message } });
       return { status: 'signed', signature: `0x${'1'.repeat(130)}` };
     },
@@ -549,7 +553,7 @@ describe('what is signed is what the page said', () => {
 
   // Catches: a review of 0.0000018 ETH after which the everyday wallet gives 20 ETH and the main key signs for 5.
   describe('and costs no more', () => {
-    const rich = { ...good, has: `${BigInt(good.costs) * 4n}` },
+    const rich = { ...good, has: `${BigInt(good.costs) * 5n}` },
       times = (n: bigint, by: bigint, of = rich) => ({ ...of, maxFeePerGas: String((2_000_000n * n) / by) }),
       then = async (later: ProtectedAccountCheck, first: ProtectedAccountCheck = rich) => {
         nextCheck = first;
@@ -590,10 +594,18 @@ describe('what is signed is what the page said', () => {
     });
     it('gives what was said at the most', async () => {
       const { reviewed, out, gifts } = await then(times(11n, 10n, { ...good, has: '0' }), good);
-      expect(reviewed.gift).toMatchObject({ amount: '0.0000072', first: true });
+      expect(reviewed.gift).toMatchObject({ amount: '0.000009', first: true });
       expect(out.result).toBe('done');
       expect(gifts).toHaveLength(1);
-      expect(BigInt(/"value":\s*"?(0x[0-9a-f]+)/i.exec(gifts[0]!)?.[1] ?? '0x0')).toBe(7_200_000_000_000n);
+      expect(BigInt(/"value":\s*"?(0x[0-9a-f]+)/i.exec(gifts[0]!)?.[1] ?? '0x0')).toBe(9_000_000_000_000n);
+    });
+    // Catches: "the next thing it signs fills that up", and after it the main key has too little again.
+    it('leaves the main key enough for a stop once this one is paid', async () => {
+      const costs = BigInt(good.costs),
+        has = costs * 3n,
+        { gifts } = await then({ ...good, has: `${has}` }, { ...good, has: `${has}` }),
+        gift = BigInt(/"value":\s*"?(0x[0-9a-f]+)/i.exec(gifts[0] ?? '')?.[1] ?? '0x0');
+      expect(has + gift - costs).toBeGreaterThanOrEqual(costs * 4n);
     });
   });
 
@@ -1229,6 +1241,14 @@ describe('the word of a friend', () => {
     const seen = await looksAt();
     change();
     expect(await plug.vouch(seen)).toMatchObject({ result: 'refused', code: 'protected.asked_anew' });
+    expect(signs).toEqual([]);
+  });
+  // Catches: "Your wallet didn’t sign it. Try again." again and again, to a friend whose wallet has to be opened first.
+  it('says what the wallet says when it isn’t open', async () => {
+    state = stateOf(hers, null, named);
+    const seen = await looksAt();
+    shut = 'Open your wallet first.';
+    expect(await plug.vouch(seen)).toMatchObject({ result: 'refused', words: shut });
     expect(signs).toEqual([]);
   });
   // Catches: a friend's account in the list of whoever signs in on the same browser next.

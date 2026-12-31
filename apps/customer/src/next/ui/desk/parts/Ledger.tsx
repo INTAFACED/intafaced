@@ -1,3 +1,4 @@
+import { trailShown } from '../../../base/trail.ts';
 import { guestTitle } from './guest-title';
 import { madeInCents } from '../../../base/total.ts';
 import { coverAll, coverOf } from '../../../base/cover.ts';
@@ -19,6 +20,7 @@ import { aged, asRead, coverage, urgency, useNearLiquidation } from '../protecti
 import { Head } from '../look';
 import { pressRow } from '../look/walk';
 import { AfterLine } from '../after';
+import { Note } from '../after/Note';
 import { UsualLine, takes, usualFor, useUsual } from './UsualStop';
 import { useWaits, WaitRow } from '../waits';
 import { recordedOffered } from '../../../base/recorded';
@@ -160,8 +162,12 @@ const PositionRow = memo(function PositionRow({
             aria-label={'Edit ' + base(r.market) + ' exits'}
             onClick={() => popup({ edit: r })}
           >
-            {stop.full ? price(stop.trigger, m) : stop.status === 'After liquidation' ? 'Late ' + price(stop.trigger, m) : stop.status} /{' '}
-            {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
+            {stop.full
+              ? price(stop.trigger, m) + (r.stop?.trail ? ` trails ${trailShown(r.stop.trail, (x) => price(x, m))}` : '')
+              : stop.status === 'After liquidation'
+                ? 'Late ' + price(stop.trigger, m)
+                : stop.status}{' '}
+            / {target.full ? price(target.trigger, m) : target.status === 'No target' ? 'None' : target.status}{' '}
             {!watching && <Icon name="edit" size={11} />}
           </button>
         </td>
@@ -174,6 +180,7 @@ const PositionRow = memo(function PositionRow({
           )}
           {!watching && (
             <div className="rowActions">
+              <Note of={r} icon />
               <button
                 className="reverse"
                 title="Reverse position"

@@ -1,5 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+import { verifyServiceHeaders } from '@intafaced/contracts/service-auth';
 import {
   freePort,
   pretendFrontDoor,
@@ -53,6 +54,7 @@ export interface Stranger {
   /** Who they are in the chat, where that isn't the same text. */
   readonly account?: string;
 }
+const accountOf = (who: Human | Stranger): string => ('browser' in who ? (who.account ?? who.browser) : newKey());
 type Asked = { params?: Record<string, string>; body?: unknown; query?: string };
 
 /** As the beta gives a room its database (`roleSql` in tooling/beta/beta-rooms.mjs): one schema, few connections, and no right to anything else. */
@@ -68,6 +70,12 @@ async function itsOwn(url: string): Promise<string> {
 export class World {
   readonly door = pretendFrontDoor();
   readonly people = new Map<string, Human>();
+  /** Whoever pressed “Freeze everything”. */
+  readonly frozen = new Set<string>();
+  /** When the service last heard of somebody that they haven't. */
+  readonly cleared = new Map<string, number>();
+  /** Nobody says whether anybody has. */
+  silent = false;
   running: Running | null = null;
   url = '';
   private count = 0;
@@ -131,6 +139,7 @@ export class World {
       GET_PAID_TOWN_URL: chat,
       IDENTITY_URL: at,
       PROTOCOL_URL: at,
+      INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
     });
     Object.assign(world.env, world.door.settings);
     world.answerForPeople();
@@ -186,6 +195,20 @@ export class World {
     this.who.on('request', (req, res) => {
       const say = (status: number, body: unknown) =>
         res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
+      const freeze = /^\/internal\/self-freeze\/(.+)$/.exec(req.url ?? '')?.[1];
+      if (freeze !== undefined) {
+        const asks = verifyServiceHeaders(req.headers, this.env.INTERNAL_SERVICE_SECRET ?? '', {
+          rawBody: { retained: true, bytes: Buffer.alloc(0) },
+          mode: 'require',
+        });
+        if (this.silent) return void req.socket.destroy();
+        if (asks.service !== 'svc-get-paid') return void say(401, { code: 'identity.unauthenticated' });
+        const theirs = [...this.people.values()].find((p) => p.id === freeze);
+        if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
+        const frozen = this.frozen.has(freeze);
+        if (!frozen) this.cleared.set(freeze, Date.now());
+        return void say(200, { userId: freeze, frozen, since: frozen ? new Date().toISOString() : null });
+      }
       const me = this.people.get(read({ headers: req.headers }).principal?.userId ?? '');
       if (me === undefined) return void say(401, { error: { data: { code: 'UNAUTHORIZED' } } });
       const { pathname } = new URL(req.url ?? '/', 'http://people');
@@ -335,13 +358,19 @@ export class World {
   chat(account: string, door: string, what: string): Promise<call.PracticeChat> {
     return this.ok(null, call.PRACTICE_CHAT, { body: { door, account, do: what } });
   }
-  async buy(who: Human | Stranger, code: string, more: Record<string, unknown> = {}): Promise<string> {
-    const id = randomUUID();
+  async buy(
+    who: Human | Stranger,
+    code: string,
+    { id = randomUUID(), ...more }: { id?: string; [more: string]: unknown } = {},
+    /** What happens between reading it and signing it. */
+    meanwhile?: () => Promise<unknown>,
+  ): Promise<string> {
     const open = 'browser' in who;
     const { toSign } = await this.ok(who, open ? call.OPEN_BUYS_CREATE : call.BUYS_CREATE, {
       params: { code },
       body: { id, ...(open ? { wallet: who.wallet.address, name: '@sam' } : {}), ...more },
     });
+    await meanwhile?.();
     await this.sign(who, id, toSign);
     return id;
   }
@@ -354,8 +383,7 @@ export class World {
   read = (who: Human | Stranger, id: string): Promise<call.Purchase> =>
     this.ok(who, 'browser' in who ? call.OPEN_BUY_READ : call.BUY_READ, { params: { id } });
   /** Goes through the door of the chat as this buyer, who is `account` there. */
-  async join(who: Stranger, id: string): Promise<void> {
-    const { account = who.browser } = who;
+  async join(who: Human | Stranger, id: string, account = accountOf(who)): Promise<void> {
     const at = await this.read(who, id);
     const door = at.seat?.door ?? '';
     await this.chat(account, door, 'open');
