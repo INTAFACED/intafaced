@@ -1,6 +1,4 @@
-const part = async () => { const x = await page.locator('body').innerText(); const a = x.indexOf('Closed trades'); return x.slice(a, a+1100).split('\nOrder\nCross')[0].replace(/\n+/g,' ¦ '); };
-await page.getByRole('button',{name:'Weekday: Thursday. Show all again'}).click(); await t.draws(20);
-const after = await part();
-await page.waitForTimeout(240000);
-await t.draws(30); await t.snap('closed-later');
-return {after, later: await part()};
+t = await home('phone');
+await t.draws(30);
+await page.getByRole('button',{name:'Activity'}).or(page.getByRole('link',{name:'Activity'})).last().click(); await t.draws(40); await page.waitForTimeout(8000); await t.snap('activity');
+return (await page.locator('body').innerText()).slice(0,2500).replace(/\n+/g,' ¦ ');
