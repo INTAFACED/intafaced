@@ -1,1 +1,4 @@
-return (await page.locator('body').innerText()).slice(0,3500);
+await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
+await page.waitForTimeout(3000);
+await t.snap('desk');
+return page.url();
