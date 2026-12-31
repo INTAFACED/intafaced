@@ -1,5 +1,3 @@
-await t.go('/my/pay'); await t.settle?.();
-page.on('response', async r => { if (/personal-pay|people-pay|\/overview/.test(r.url())) print(r.status(), new URL(r.url()).pathname, (await r.text().catch(()=>'')).slice(0,700)); });
-await page.waitForTimeout(12000);
-print(page.url()); print((await page.locator('body').innerText()).slice(0,2500));
-await t.snap('pay-start');
+print(await t.out(300));
+await t.go('/my/pay');
+print(Object.keys(kit).join(' ')); print(Object.keys(t).join(' '));
