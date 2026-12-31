@@ -1,8 +1,21 @@
-globalThis.P = print;
-{
-/* What was asked for is done after its wait, each by its own button. */
-const p = O.page; await mine(p); await raise(p,'900'); const t0 = Date.now(); while (Date.now()-t0 < 66000) await p.waitForTimeout(2000);
-globalThis.doIt = async (re, tag) => { await mine(p); const part = k(p).locator('.k-warn > div').filter({ hasText: re }).first(); await part.getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); P('DO IT', (await part.innerText()).replace(/\n+/g,' / ').slice(0,500)); await hold(p, part, /^Hold/); await p.waitForTimeout(14000); await mine(p); P('DONE', tag, await say(p,260), 'inside', await usd(safe), 'wallet', await usd(O.address)); await O.snap(tag); };
-await doIt(/900 USDC a day can leave/, 'f2-limit-is-900'); await doIt(/600 USDC go to/, 'f3-the-600-went'); await back(p,'200');
-
-}
+const look = () => page.evaluate(() => {
+  const all = (s) => [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length);
+  const said = all('.because span').map((x) => /needs? \$([\d,]+\.\d\d) more behind/.exec(x.textContent)?.[1]).find(Boolean) ?? null;
+  const row = all('.v-group').find((x) => x.querySelector('.name')?.textContent.trim() === 'Kept back');
+  return { said, kept: row?.querySelector('.n')?.textContent.replace('$', '').trim() ?? null };
+});
+const watch = async (name, from) => {
+  await page.goto(new URL('/money', page.url()).href);
+  for (let n = 0; n < 40 && !(await look()).kept; n++) await page.waitForTimeout(500);
+  const seen = [];
+  for (let n = 0; n < 30; n++) {
+    await kit.price('BTC', (from + n * 1.7).toFixed(1));
+    await page.waitForTimeout(1000);
+    seen.push(await look());
+  }
+  const whole = seen.filter((x) => x.said && x.kept);
+  const apart = whole.filter((x) => x.said !== x.kept);
+  print(`${name}: ${whole.length} readings, ${new Set(whole.map((x) => x.kept)).size} different amounts, ${apart.length} apart ${JSON.stringify(apart.slice(0, 6))} e.g. ${JSON.stringify(seen.slice(-2))}`);
+};
+print(await t.long('BTC', 45000, { leverage: 40, stop: 57000 }));
+await watch('one trade', 60000);
