@@ -1,10 +1,8 @@
 globalThis.P = print;
 {
-const r = N.page, n0 = signs.length;
-await k(r).locator('input[aria-label^="Your heir"]').fill(HEIR.address); await k(r).getByRole('button',{name:'Add'}).last().click(); await r.waitForTimeout(1500);
-await k(r).getByRole('button',{name:'Look at it once more'}).last().click(); await r.waitForTimeout(8000); print('LOOK', (await say(r, 3000)).slice(-1300)); await N.snap('8-take');
-const w = r.waitForRequest((q)=>/protectedAccount\.send/.test(q.url()), { timeout: 40000 }).catch(()=>null); hold(r, k(r), /Hold to take it back/).catch(()=>{}); const got = await w; await r.goto('about:blank').catch(()=>{}); await r.waitForTimeout(3000); await r.keyboard.up('Enter').catch(()=>{});
-await mine(r); print('page gone while taking', !!got, await say(r, 700)); await N.snap('9-back'); print('signs', signs.slice(n0));
-const K = keys.get(O.address.toLowerCase()), bad='0x'+'bad0'.repeat(10); print('THIEF with the copied everyday key', await thief(K, bad, 0.01));
-await mine(O.page); print('OLD PHONE', await say(O.page, 900)); await O.snap('14-old-phone');
+const r = N.page; globalThis.bad = null; await r.reload(); await r.waitForTimeout(7000); if (!(await r.locator('.k-set').count())) await mine(r);
+r.on('response', async (x) => { if (/turnkey/.test(x.url())) print('PROVIDER', x.status(), await x.text().catch(()=> '')); });
+r.on('request', async (x) => { if (/turnkey/.test(x.url()) && x.method()==='POST') { const h = await x.allHeaders(); const s = JSON.parse(h['x-stamp-webauthn'] ?? '{}'); print('credential', String(s.credentialId).slice(0,12)); } });
+const now = (await N.keep()).credentials; print('here', now.map(c=>[c.rpId, c.userName, Buffer.from(c.credentialId,'base64').toString('base64url').slice(0,12), c.signCount]), 'creds', creds.map(c=>[c.userName, Buffer.from(c.credentialId,'base64').toString('base64url').slice(0,12)]));
+await k(r).getByRole('button',{name:'Hand it in'}).last().click(); await r.waitForTimeout(8000); await hold(r, k(r), /Hold to hand it in/); await r.waitForTimeout(9000); print('card', await r.locator('dialog[open]').allInnerTexts(), await say(r,600));
 }
