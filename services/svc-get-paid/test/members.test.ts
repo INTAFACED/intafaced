@@ -243,6 +243,30 @@ describe('a member', () => {
     expect(await w.balance(sam)).toBe(usd(450));
   });
 
+  // Catches: the same dollars promised twice, because what was stopped after it had arrived no longer counts once the network takes its block back.
+  it('what the network took back after they stopped keeps its dollars while it can still arrive again', async () => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week', amount: '40' });
+    const { offer: other } = await w.club(maya, { every: 'week', amount: '30' });
+    const sam = await w.stranger(60);
+    await w.chain.mine(4);
+    const id = await w.buy(sam, offer.code);
+    await w.join(sam, id);
+    await w.until('the first week to arrive', sam, id, (p) => p.payments[0]?.state === 'arrived');
+    await w.ok(sam, call.OPEN_BUY_STOP, { params: { id }, body: {} });
+    await w.chain.replace(3);
+    await w.until('its block to be gone', sam, id, (p) => p.payments[0]?.state === 'stopping');
+    await w.rounds();
+    expect(await w.balance(sam)).toBe(usd(60));
+    const again = () =>
+      w.ask(sam, call.OPEN_BUYS_CREATE, { params: { code: other.code }, body: { id: randomUUID(), wallet: sam.wallet.address } });
+    expect((await again()).status).toBe(409);
+    // Once its time is over it can't come any more, and the dollars are theirs again.
+    await w.wait(2n * 3_600n);
+    await w.rounds();
+    expect((await again()).status).toBeLessThan(300);
+  });
+
   // Catches: a buyer who is told that nothing was signed, because the answer to a yes that was heard got lost.
   it('the same yes a second time changes nothing, and signs no month that wasn’t in it', async () => {
     const maya = await w.person('maya');

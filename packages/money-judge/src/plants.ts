@@ -369,6 +369,12 @@ const GET_PAID: readonly Plant[] = [
     by: '',
   },
   {
+    name: 'what was sent and then stopped leaves its dollars free',
+    file: 'purse.js',
+    from: '(dead_at IS NULL OR (was_sent AND valid_before > ${now}))',
+    by: 'dead_at IS NULL',
+  },
+  {
     name: 'more goes back than came',
     file: 'backs.js',
     from: 'const counts = backs.filter(',
