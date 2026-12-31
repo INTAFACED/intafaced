@@ -1,5 +1,7 @@
 const out = [];
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
-await tried('place', async () => { globalThis.neu ??= await kit.another('phone', 'neu'); const p = neu.page; await p.goto(inv); await p.getByRole('button', { name: /wallet made here/ }).click({ timeout: 20000 }); await p.locator('.gp-first').waitFor({ timeout: 15000 }); await p.getByRole('button', { name: 'Sign and join' }).click(); await p.waitForTimeout(3500); return (await p.locator('.gp-act').innerText()).slice(0, 160); });
-await tried('not them', async () => { await page.goto(members); const b = page.getByRole('button', { name: 'Not them?' }).first(); await b.waitFor({ timeout: 20000 }); await b.click(); await page.locator('.gr-sure').waitFor(); await page.waitForTimeout(500); await t.snap('g-sure'); });
+await Promise.all([
+tried('sure', async () => { await page.addStyleTag({ content: '.glass .gr-sure > .press{--bh:32px}' }); await page.waitForTimeout(300); await t.snap('h-sure'); return page.locator('.gr-sure .press').evaluateAll((a) => a.map((e) => [e.getBoundingClientRect().height, e.getBoundingClientRect().top])); }),
+tried('top', async () => { const p = lap.page; await p.goto(weekly); await p.locator('.gp-top').waitFor({ timeout: 20000 }); await p.addStyleTag({ content: '.gp-page .gp-top.calm{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}' }); await p.waitForTimeout(400); await lap.snap('h-top'); }),
+]);
 return out.join('\n');
