@@ -10,5 +10,9 @@ const startHere = async (p) => {
   await p.getByRole('button',{name:'Let it trade',exact:true}).click(); await p.waitForTimeout(12000);
 };
 const runText = async (p) => { const b = await p.locator('body').innerText(); const i = b.indexOf('Back'); return b.slice(i, i+650); };
-await page.getByRole('button',{name:'Stop it and close'}).click(); await page.waitForTimeout(15000); print(await runText(page));
-print(await page.locator('button:visible').evaluateAll(els=>els.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ')+(e.disabled?' (off)':'')).filter(x=>x.length<60)));
+await page.getByRole('button',{name:/Bring its .* back/}).click(); await page.waitForTimeout(8000);
+let b = await page.locator('body').innerText(); print((b.match(/\$[\d.]+ is back[^\n]*/)||['(no back line)'])[0]);
+await t.go('/lab'); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/above 1000|price is above/}).first().click(); await page.waitForTimeout(8000);
+await startHere(page); print(await runText(page));
+b = await page.locator('body').innerText(); const i=b.indexOf('What it did\n0'); print(b.slice(i, i+400)); await t.snap('second-run-first-moment');
