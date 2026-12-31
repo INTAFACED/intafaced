@@ -1611,6 +1611,32 @@ fn an_account_that_began_with_nothing_is_given_nothing_back_when_the_book_lasts(
         assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
         assert_eq!(field(&rent(&b), "stage"), Json::str("reserved"));
     }
+
+    // The bank dies after it paid and before it wrote that down. The next start finds the payment and makes no second one.
+    set_now("2026-11-20T00:00:01Z");
+    let b = lasting();
+    tick_bills(&b);
+    let paid = rent(&b);
+    assert_eq!(field(&paid, "stage"), Json::str("paid"));
+    drop(b);
+    for _ in 0..2 {
+        db.client()
+            .execute(
+                "UPDATE bank.dated_bills SET stage='reserved',receipt=NULL,sent_at=NULL,retry_at='epoch'",
+                &[],
+            )
+            .unwrap();
+        let b = lasting();
+        restore_bill_bank(
+            &b,
+            r#"{"restore":{"amount":"100","sent":"0","spaces":[["bill:11000000-0000-4000-8000-000000000000","50"]],"cards":[],"outgoing":[]}}"#,
+        );
+        tick_bills(&b);
+        assert_eq!(rent(&b), paid);
+        assert_eq!(partner_usdc(&b, ADA), Some(amt("50")));
+        let bank = b.door.partner().partner.as_ref().unwrap();
+        assert_eq!(bank.lock().book.amount(&payouts_account("USDC")), amt("50"));
+    }
 }
 
 #[test]
