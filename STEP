@@ -1,9 +1,9 @@
-const g = globalThis.ctxg?.pages()[0] ?? t.browser.contexts().flatMap(c=>c.pages()).find(p=>/\/pay\//.test(p.url()));
-print('guest page', !!g, t.browser.contexts().length);
-if (g) {
-const body = async () => { const x = await g.locator('body').innerText(); const i=x.indexOf('What happens'); return x.slice(0, i<0?1500:i); };
-const btns = async () => (await g.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
-await g.bringToFront();
-await g.getByRole('button',{name:'Sign and join'}).click({force:true}); await g.waitForTimeout(25000);
-print('AFTER SIGN:', await body()); print('BUTTONS', await btns());
-}
+const g = t.browser.contexts().flatMap(c=>c.pages()).find(p=>/\/pay\//.test(p.url()) && true);
+const pages = t.browser.contexts().flatMap(c=>c.pages()).filter(p=>/\/pay\//.test(p.url()));
+let m; for (const p of pages) { if ((await p.locator('body').innerText()).includes('You’re a member')) m=p; }
+print('member page', !!m, pages.length);
+const body = async () => { const x = await m.locator('body').innerText(); const i=x.indexOf('Network fee'); return x.slice(i, i+900); };
+const btns = async () => (await m.getByRole('button').allInnerTexts()).filter(Boolean).join(' | ').slice(0,500);
+await m.bringToFront();
+await m.getByRole('button',{name:'Stop', exact:true}).click({force:true}); await m.waitForTimeout(4000);
+print('AFTER STOP PRESS:', await body()); print('BUTTONS', await btns());
