@@ -23,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-style-31' && github.sha || 'latest' }}
+  group: strangers-windows-${{ github.ref_name }}-${{ github.ref_name == 'strangers-windows/brave-align-31' && github.sha || 'latest' }}
   cancel-in-progress: true
 
 env:
@@ -31,7 +31,7 @@ env:
   # Run the same pinned probes against both production TEST builds.
   PROBE: 101e39de757b0495d63cbe532fdca5d24d7b7165
   PARENT_PRODUCT: 7b144f60ab49376afcfe68776d92da873f3feab7
-  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-style-31' && 'f3d4a57a31182c8aaf3b4f6ea52f95cda78f09e7' || github.sha }}
+  PRODUCT: ${{ github.ref_name == 'strangers-windows/brave-align-31' && 'f3d4a57a31182c8aaf3b4f6ea52f95cda78f09e7' || github.sha }}
 
 jobs:
   build-practice-js:
@@ -49,7 +49,7 @@ jobs:
         run: |
           if ! [[ "$WANTED" =~ ^([1-9]|1[0-2])$ ]]; then echo "::error::shards must be 1 to 12"; exit 1; fi
           lanes=$(seq -s, 1 "$WANTED")
-          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-style-31 ]]; then
+          if [[ "$GITHUB_REF_NAME" == strangers-windows/brave-align-31 ]]; then
             test "$VISIBILITY" = true
             lanes='"visibility"'
           fi
@@ -180,7 +180,7 @@ jobs:
           persist-credentials: false
           path: .steady
           sparse-checkout-cone-mode: false
-          sparse-checkout: /tooling/strangers/brave-phase.mjs
+          sparse-checkout: /tooling/strangers/brave-aligned.mjs
       - name: Use the pinned paired Windows probes
         if: env.PRODUCT != github.sha
         shell: bash
@@ -190,7 +190,7 @@ jobs:
           cp .windows-tests/tooling/strangers/{brave-visibility,brave-current,brave-desk,brave-review,brave-marks,windows-replay}.mjs tooling/strangers/
           git diff --exit-code -- apps packages crates services
           test "$(git -C .steady rev-parse HEAD)" = "$GITHUB_SHA"
-          cp .steady/tooling/strangers/brave-phase.mjs tooling/strangers/
+          cp .steady/tooling/strangers/brave-aligned.mjs tooling/strangers/
           echo "Product $PRODUCT, probes $PROBE, workflow $GITHUB_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -306,8 +306,7 @@ jobs:
           if (!$browser) { throw 'Brave executable missing' }
           Write-Host "Brave $($browser.VersionInfo.ProductVersion)"
           "WINDOWS_BRAVE=$($browser.FullName)" | Out-File $env:GITHUB_ENV -Encoding utf8 -Append
-      - name: Compare Search response and chart closes with moving prices in headed Windows Brave
-        id: paired
+      - name: Compare Windows Search by in-page BTC receipt and measure practice stream recovery
         if: matrix.shard == 'visibility'
         shell: bash
         run: |
@@ -321,23 +320,7 @@ jobs:
           export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
           export TEST_STREAM_PORT="$ws_port"
           export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-current.mjs soak layout
-      - name: Additional sustained Search workload on candidate with a fresh TEST stack
-        if: ${{ !cancelled() && matrix.shard == 'visibility' && (steps.paired.outcome == 'success' || steps.paired.outcome == 'failure') }}
-        shell: bash
-        run: |
-          echo "Start separate sustained diagnostic"
-          export LOCAL_STACK_STATE="$RUNNER_TEMP/strangers-steady-state"
-          ws_port=$(node --input-type=module -e 'import { STACK_PORTS } from "./tooling/scripts/local-test-facts.mjs"; console.log(STACK_PORTS.ws)')
-          export CUSTOMER_WS_URL="http://127.0.0.1:$ws_port"
-          # Use the complete public list built into the dev/test stack. No private settings for this job.
-          rows=$(node --input-type=module -e 'import {screeningListFromRows} from "./packages/config/dist/screening.js"; console.log(screeningListFromRows().regions.map(r=>r.region).join(","))')
-          test -n "$rows"
-          export INTAFACED_SANCTIONS_REGIONS="$rows"
-          export INTAFACED_SANCTIONS_LIST_SOURCE="local-test:public-config-rows"
-          export TEST_STREAM_PORT="$ws_port"
-          export CUSTOMER_WS_URL="http://127.0.0.1:43907"
-          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-phase.mjs soak layout
+          node tooling/strangers/windows-practice-stack.mjs --run node tooling/strangers/brave-aligned.mjs soak layout
       - name: Exercise the current Windows Brave desk
         if: matrix.shard == 'current' || matrix.shard == 'soak' || matrix.shard == 'keyboard' || matrix.shard == 'marks'
         env:
