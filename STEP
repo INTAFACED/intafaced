@@ -1,9 +1,10 @@
-try{ print(String(await kit.venueMoney(user))) }catch(e){print(e.message)}
-await page.reload(); await page.waitForTimeout(6000);
-const f=page.locator('.orderForm').first();
-const vals=()=>f.locator('input:not([type=checkbox])').evaluateAll(x=>x.map(i=>i.value));
-print('after reload', await vals(), (await f.innerText()).replace(/\n+/g,' ').match(/Enter a[^.]*\.( *Set size to \$[\d,.]+)?/)?.[0]);
-await f.getByRole('button',{name:'10%',exact:true}).click(); await page.waitForTimeout(800); print('10%', await vals(), (await f.innerText()).replace(/\n+/g,' ').match(/Available \$[\d,.]+/)?.[0]);
-await f.getByRole('button',{name:'USDC',exact:true}).click(); await page.waitForTimeout(800);
-print('unit menu', await page.getByRole('option').allInnerTexts(), await page.getByRole('menuitem').allInnerTexts(), await page.getByRole('menuitemradio').allInnerTexts(), await f.locator('button').allInnerTexts());
-await t.snap('unit-menu');
+const f=()=>page.locator('.orderForm').first();
+const vals=()=>f().locator('input:not([type=checkbox])').evaluateAll(x=>x.map(i=>i.value));
+const txt=async()=>(await f().innerText()).replace(/\n+/g,' ').slice(0,200);
+const pick=async re=>{ await page.getByRole('button',{name:'Size in'}).first().click(); await page.waitForTimeout(700); print(await page.locator('[data-unit-menu] [role=option]').allInnerTexts()); await page.locator('[data-unit-menu] [role=option]').filter({hasText:re}).first().click(); await page.waitForTimeout(800); };
+await f().locator('input:not([type=checkbox])').first().fill('');
+await pick(/^BTC/); print('BTC unit', await vals(), await txt());
+await page.reload(); await page.waitForTimeout(6000); print('reload', await vals(), await txt()); await t.snap('unit-btc');
+await pick(/Loss|\$ at|lose/i); print('loss unit', await vals(), await txt());
+await page.reload(); await page.waitForTimeout(6000); print('reload', await vals(), await txt());
+await pick(/USDC/); print('usdc', await vals(), await txt());
