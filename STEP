@@ -1,30 +1,13 @@
-const ctx = page.context(), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
-const url = 'https://app.local-test.invalid/trade/futures';
-const desk = (p) => p.evaluate(() => [...document.querySelectorAll('button[aria-label$=" box"]')].map((b) => { const r = b.getBoundingClientRect(); return `${b.getAttribute('aria-label')}@${Math.round(r.x)},${Math.round(r.y)}`; }).join(' | '));
-const view = async (tag) => { await page.goto(url); await t.settle(); await sleep(2500); print(tag, await desk(page)); print(await t.snap(tag)); };
-const leaveViewer = () => page.goto('about:blank');
-const openA = async () => { const A = await ctx.newPage(); await A.goto(url); await A.getByRole('button', { name: 'Order box' }).waitFor(); await sleep(3000); return A; };
-const popOut = async (A, box) => { await A.getByRole('button', { name: box, exact: true }).first().click(); const got = ctx.waitForEvent('page', { timeout: 20000 }); await A.getByText('Own window').first().click(); const w = await got; await sleep(2500); return w; };
-const crash = async (A, w) => {
-  const died = new Promise((r) => { A.once('crash', () => r(true)); setTimeout(() => r(false), 8000); });
-  const c = await ctx.newCDPSession(A); c.send('Page.crash').catch(() => {});
-  const main = await died;
-  const popAlive = w.isClosed() ? false : await Promise.race([w.evaluate(() => 1).then(() => true, () => false), sleep(3000).then(() => false)]);
-  print(`crashed: main ${main}, its window still answering ${popAlive}`);
-  await A.close().catch(() => {}); await w.close().catch(() => {});
-};
-const small = (p) => p.evaluate(() => { let out = []; for (const [k, v] of Object.entries(localStorage)) if (k.endsWith('desk:boxes')) { const s = JSON.parse(v).all.find((x) => x.id === 'open'); const x = s?.at?.laptop; if (x) out.push(['chart2', 'chart3'].map((i) => `${i}=${x.boxes[i]?.market ?? '-'}`).join(' ')); } return out.join(' ; ') || 'nothing kept'; });
-const pos = async (p) => ((await desk(p)).match(/(ETH|ZEC) 15m box@947,\d+/g) ?? []).join(' ');
-for (const p of ctx.pages()) if (p !== page) await p.close().catch(() => {});
-const names = async (p) => (await desk(p)).split(' | ').map((s) => s.split('@')[0].replace(' box', '')).join(', ');
-await leaveViewer(); let A = await openA();
-const w = await popOut(A, 'Watchlist box'); print('out:', await names(A));
-for (let round = 0; round < 2; round++) for (const item of ['Scanner', 'Depth', 'Trade flow', 'Large trades', 'Volume by price', 'Technicals', 'Hourly volume', 'Performance', 'Exposure']) {
-  await A.getByRole('button', { name: 'Add a box' }).click(); await sleep(300);
-  await A.getByText(item, { exact: true }).last().click({ timeout: 4000 }).catch(() => print('no', item)); await sleep(700); await A.keyboard.press('Escape'); await sleep(200);
+for (const size of ['laptop', 'phone']) {
+  const o = await open(size);
+  await o.page.goto(new URL('/lab', o.page.url()).href);
+  const field = o.page.locator('.lab-say textarea').filter({ visible: true }).first();
+  await field.waitFor({ timeout: 30000 });
+  await field.fill("BTC 1h buy when it closes in the bottom 10% of the day's range, sell after 3 hours, stop 3%");
+  await field.press('Enter');
+  await o.page.getByText('needs candles of one day').filter({ visible: true }).first().waitFor({ timeout: 40000 });
+  await o.page.waitForTimeout(800);
+  print(size + ': ' + (await o.page.locator('body').innerText()).split('\n').filter((l) => /candles of one day|once a day|1d buy|Bollinger/.test(l)).join(' | '));
+  print(await o.snap('range-' + size));
+
 }
-print('filled:', await names(A));
-await crash(A, w);
-await view('c6-full-desk-back'); print('after:', await names(page));
-print('tabs:', await page.evaluate(() => [...document.querySelectorAll('[role=tab]')].map((e) => e.innerText.replace(/\n/g, ' ')).join(', ')));
