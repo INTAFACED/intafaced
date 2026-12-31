@@ -1,4 +1,4 @@
-await page.getByText('Freeze everything', { exact: true }).first().click();
-await t.draws(5);
+await page.getByRole('button', { name: /^Freeze everything/ }).click();
+await t.draws(8);
 await t.snap('freeze-ask');
 return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,1500) + '\n--- ' + (await page.locator('button:visible').allInnerTexts()).filter(Boolean).join(' | ').slice(0,600);
