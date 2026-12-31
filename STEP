@@ -1,56 +1,34 @@
-const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs');
-if(!t.me){const me=t.me=person(t,'me');await t.go('/home');await t.go('/money');await until('account',async()=>me.id,{seconds:30});}
-await t.go('/my/ai');
-await page.locator('.ai').first().waitFor({timeout:12000});
-await page.getByRole('button',{name:'Connect your assistant',exact:true}).waitFor({timeout:18000});
-try{
-if (t.client) return;
-t.child?.stdin.end();
-const arrival = page.waitForEvent('download', { timeout: 15000 });
-await page.getByRole('button', { name: /^(Save it again|Make a new file|Connect your assistant)$/ }).click({ timeout: 9000 });
-const download = await arrival;
-await page.waitForTimeout(600); 
-const { mkdtempSync, writeFileSync } = await import('node:fs');
-const dir = mkdtempSync('/tmp/assistant-client-'); const path=await download.path();
-const route = kit.here.door.split(':')[1];
-writeFileSync(dir + '/tester.mjs', `import { request } from 'node:https';
-globalThis.fetch=(url,opts)=>new Promise((resolve,reject)=>{
- const u=new URL(url);
- if(u.origin!=='https://app.local-test.invalid'||u.pathname!=='/api/identity/trpc/assistant.ask')return reject(Error('Only the tester app'));
- const r=request({hostname:'127.0.0.1',port:${route},servername:u.hostname,headers:{...opts.headers,host:u.hostname},method:opts.method,path:u.pathname,signal:opts.signal},res=>{
- const parts=[];res.on('data',x=>parts.push(x));res.on('end',()=>resolve(new Response(Buffer.concat(parts),{status:res.statusCode})));
- });
- r.on('error',reject);r.end(opts.body);
-});`);
-const { spawn } = await import('node:child_process'); const { createInterface } = await import('node:readline');
-const c = t.client = spawn(process.execPath, ['--import', dir + '/tester.mjs', path], { env: { NODE_EXTRA_CA_CERTS: process.env.RUNNER_TEMP + '/door/cert.pem' }, stdio: ['pipe', 'pipe', 'ignore'] });
-const replies = createInterface({ input: c.stdout })[Symbol.asyncIterator]();
-globalThis.ask = async (req) => { c.stdin.write(JSON.stringify(req) + '\n'); const a = await kit.within(20000, replies.next(), 'No reply from connector'); if (a.done) throw Error('Connector exited'); return JSON.parse(a.value); };
-let n = 10; globalThis.call = async (name, args = {}) => { const r = await globalThis.ask({ jsonrpc: '2.0', id: n++, method: 'tools/call', params: { name, arguments: args } }); return r.result?.content?.[0]?.text ?? JSON.stringify(r); };
-const ready = await globalThis.ask({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18' } });
-const listing = await globalThis.ask({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-await page.getByText('Does your assistant show these six words?').waitFor({ timeout: 15000 });
-const words = (await page.locator('.ai-words li').allInnerTexts()).map((x) => x.trim()).join(' ');
-
-
-if(words.split(' ').length!==6 || !ready.result.instructions.includes(words))throw Error("Connection unavailable");
-await page.getByRole('button',{name:/^They match/}).click();
-const disconnect=page.getByRole('button',{name:'Disconnect',exact:true});
-await disconnect.waitFor({timeout:20000});
-const action=async(name,args)=>JSON.parse(await globalThis.call(name,args));
-const draft=await action('prepare_payment',{handle:'apartment',amount:'12',asset:'USDC',note:'Lunch'});
-if(!draft.ok)throw Error("No draft");
-await page.locator('.ai-asks').waitFor({timeout:18000});
-const list=()=>t.me.module('identity','read')('assistant.list');
-const before=await list();
-if(before.jobs.length!==1||before.jobs[0].proposals.length!==1)throw Error("Check initial state");
-print('One connection and one payment draft, no approval');
-await disconnect.click();
-await page.locator('.ai-asks').waitFor({state:'hidden',timeout:18000});
-await page.reload();
-await page.getByRole('button',{name:'Connect your assistant',exact:true}).waitFor({timeout:18000});
-const after=await list();
-if(after.jobs.some(j=>j.state==='open'||j.proposals.length)||await page.locator('.ai-asks').count())throw Error("Still connected or drafted");
-print("After disconnect and reload, no open jobs, no draft");
-await t.snap('after-disconnect');
-}finally{ t.client?.stdin.end() }
+// "Your real trades" with made-up answers: twenty coins, eight trades in the first. Nobody's address is read.
+const p = await home('phone');
+const from = Date.now(), names = ['BTC','ETH','SOL','DOGE','XRP','AVAX','LINK','ARB','OP','SUI','APT','NEAR','LTC','BCH','ADA','DOT','ATOM','UNI','AAVE','CRV'];
+const trades = [...names, ...Array(7).fill('BTC')].map((c, i) => ({ symbol: `${c}-PERP`, side: 'long', openedAt: new Date(from - (i + 2) * 36e5).toISOString(), closedAt: new Date(from - (i + 1) * 36e5).toISOString(), size: '1', entry: '100', exit: '102', made: '2', fees: '0.1', funding: '0', fundingWhole: true, liquidated: false }));
+const past = { address: '0x' + 'a'.repeat(40), byKey: false, others: [], state: 'here', failure: null, version: 1, coming: null, from: new Date(from - 9e8).toISOString(), trades, cut: 0, open: 0, apart: '0', fundingApart: '0', coinFills: 0, olderUnread: false };
+await p.page.route('**/*accountLook.trades*', (route) => {
+  const one = { result: { data: { past } } };
+  return route.fulfill({ json: new URL(route.request().url()).searchParams.has('batch') ? [one] : one });
+});
+await p.go('/money/activity');
+const card = p.page.getByRole('region', { name: 'Your real trades', exact: true });
+await card.getByRole('textbox', { name: 'Public address' }).fill(past.address);
+await card.getByRole('button', { name: 'Show', exact: true }).tap();
+const all = card.getByRole('button', { name: /^Show all/ });
+await all.waitFor();
+const measure = () => p.page.evaluate(() => {
+  const main = [];
+  for (const b of document.querySelectorAll('.ph .further')) {
+    const pane = b.closest('.pane'), r = b.getBoundingClientRect(), c = (pane ?? b.parentElement).getBoundingClientRect();
+    main.push({ text: b.textContent.trim(), in: pane?.getAttribute('aria-label') ?? 'the page', width: r.width, height: r.height,
+      left: r.left - c.left, right: c.right - r.right, off: (r.left + r.right - c.left - c.right) / 2, below: c.bottom - r.bottom,
+      wide: innerWidth, sideways: document.documentElement.scrollWidth - innerWidth });
+  }
+  return main;
+});
+print(JSON.stringify(await measure()));
+await all.scrollIntoViewIfNeeded();
+await p.snap('real-all');
+await card.locator('button.ln-row').filter({ hasText: 'BTC' }).first().tap();
+const more = card.getByRole('button', { name: 'Show more' });
+await more.waitFor();
+print(JSON.stringify(await measure()));
+await more.scrollIntoViewIfNeeded();
+await p.snap('real-behind');
