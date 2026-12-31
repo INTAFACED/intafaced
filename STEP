@@ -1,11 +1,24 @@
-globalThis.P = print;
-{
-globalThis.K1 = (await O.keep()).credentials.find((x)=>x.userName==="INTAFACED main key"); const id = Buffer.from(K1.credentialId,'base64').toString('base64'); await O.ctx.addInitScript((id) => { const get = navigator.credentials.get.bind(navigator.credentials); navigator.credentials.get = (o) => { const k = o.publicKey; if (k && !(k.allowCredentials?.length) && k.extensions?.prf) return get({ ...o, publicKey: { ...k, allowCredentials: [{ type:'public-key', id: Uint8Array.from(atob(id), (x)=>x.charCodeAt(0)) }] } }); return get(o); }; }, id);
-
-}
-{
-await mine(O.page); const p = O.page; await k(p).locator('.k-warn').getByRole('button',{name:'My main key is on this device'}).click(); await p.waitForTimeout(6000); P('KEY', (await say(p,260)));
-P('owner has', await eth(await ownerOf())); await k(p).getByRole('button',{name:'Stop it'}).first().click(); await p.waitForTimeout(7000); P('LOOK', (await say(p,900)).match(/Everything that waits[\s\S]*?Hold[^/]*/)?.[0] ?? await say(p,600)); P('owner has', await eth(await ownerOf())); await O.snap('e4-look'); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); P('STOPPED WHILE FROZEN', await say(p,200), 'waits', await k(p).locator('.k-warn').count(), 'inside', await usd(safe), await txs(O.address)); await O.snap('e5-stopped');
-await row(p,'Everyday wallet').click(); await p.waitForTimeout(2000); P('EVERYDAY', await bx(p,500)); const off = box(p).getByRole('button',{name:/Switch it off|Look at it/}); if (await off.count()) { await off.last().click(); await p.waitForTimeout(7000); P('OFF LOOK', await bx(p,500)); await hold(p, box(p), /^Hold/); await p.waitForTimeout(14000); } await mine(p); P('OFF THEN', (await say(p,900)).match(/Everyday wallet \/ [^/]*/)?.[0]); await O.snap('e6-off');
-
-}
+const look = () => page.evaluate(() => {
+  const text = document.body.innerText.replace(/\s+/g, ' ');
+  return {
+    said: /needs? \$([\d,]+\.\d\d) more behind/.exec(text)?.[1] ?? null,
+    kept: /Kept back\s*\$([\d,]+\.\d\d)/.exec(text)?.[1] ?? null,
+  };
+});
+const watch = async (name, from) => {
+  await page.goto(`${home}/money`).catch(() => page.goto('/money'));
+  await page.getByText(/more behind (it|them)/).first().waitFor({ timeout: 30000 });
+  const seen = [];
+  for (let n = 0; n < 24; n++) {
+    await kit.price('BTC', from + n * 1.7);
+    await page.waitForTimeout(1100);
+    seen.push(await look());
+  }
+  const whole = seen.filter((x) => x.said && x.kept);
+  const apart = whole.filter((x) => x.said !== x.kept);
+  print(`${name}: ${whole.length} readings, ${new Set(whole.map((x) => x.kept)).size} different amounts, ${apart.length} apart`, JSON.stringify(apart.slice(0, 8)), JSON.stringify(seen.slice(0, 2)));
+};
+print(await t.long('BTC', 45000, { leverage: 40, stop: 57000 }));
+await watch('one trade', 60000);
+print(await t.short('ETH', 3000, { stop: 3200 }));
+await watch('two trades', 60001);
