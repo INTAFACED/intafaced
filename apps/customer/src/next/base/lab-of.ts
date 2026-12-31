@@ -107,3 +107,8 @@ export const labMarket = {
     for (const tell of watchers) tell();
   },
 };
+/** What an address of the lab asks for: the market an idea begins at, and one idea at work. */
+export function labLeads({ market, part }: Pick<Visit, 'market' | 'part'>): void {
+  labMarket.set(market);
+  if (part) aloneAsked.run(part);
+}

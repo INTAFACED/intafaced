@@ -69,6 +69,14 @@ function urgentNoticeTitleKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   return `notify.trade.urgent.${payload.danger}.title_${payload.side}`;
 }
 
+/** The page of one idea that trades by itself. `visitAt` in the app reads this address. */
+const ideaPage = (runId: string): string => `/lab?run=${runId}`;
+/** "Is being closed" only while a trade of it is. Where nobody could say, the message sends them to look. */
+function runEndedBodyKey({ reason, exposure }: PayloadOf<'strategyRunEnded'>): MessageKey {
+  const body = `notify.trade.strategy_run.ended.body_${reason}` as const;
+  return !exposure || exposure.state === 'unknown' ? body : `${body}_${exposure.state}`;
+}
+
 function urgentNoticeBodyKey(payload: PayloadOf<'venueUrgentNotice'>): string {
   const most = payload.costIsMost === true ? '_most' : '';
   if (payload.danger === 'forced_close') {
@@ -1089,9 +1097,9 @@ export async function subscribeNotificationEvents(
           userId: payload.userId,
           kind: 'trade.strategy_run.ended',
           titleKey: 'notify.trade.strategy_run.ended.title',
-          bodyKey: `notify.trade.strategy_run.ended.body_${payload.reason}`,
+          bodyKey: runEndedBodyKey(payload),
           params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
-          href: '/trade/futures',
+          href: ideaPage(payload.runId),
           severity: 'action',
           sourceSubject: strategyRunEnded.subject,
           sourceIdempotencyKey: payload.endKey,
@@ -1110,7 +1118,7 @@ export async function subscribeNotificationEvents(
           titleKey: `notify.trade.strategy_run.permission.title_${payload.when}`,
           bodyKey: `notify.trade.strategy_run.permission.body_${payload.when}`,
           params: { name: payload.name, runId: payload.runId, symbol: payload.symbol },
-          href: '/trade/futures',
+          href: ideaPage(payload.runId),
           severity: 'action',
           sourceSubject: strategyPermissionEnds.subject,
           sourceIdempotencyKey: payload.noticeKey,

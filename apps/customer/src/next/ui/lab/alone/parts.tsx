@@ -445,7 +445,7 @@ export function RunHead({ run, result }: { run: AloneRun; result: AloneResult | 
               An order left before it ended and has no answer yet, so it may still open something.
               {run.closing ? ' Whatever that opens is closed at once.' : ''}
             </b>
-          ) : run.closing ? (
+          ) : run.closing && run.holds?.length ? (
             'What it held is still being closed.'
           ) : (
             <>

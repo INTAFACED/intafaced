@@ -351,6 +351,7 @@ services:
       FOLLOW_URL: ${FOLLOW_URL:-}
       PERSONAL_PAY_URL: ${PERSONAL_PAY_URL:-}
       GET_PAID_URL: ${GET_PAID_URL:-}
+      MONEY_URL: ${MONEY_URL:-}
       ONCHAIN_DESK_URL: ${ONCHAIN_DESK_URL:-}
       EDGE_PAGE_ROOMS: ${EDGE_PAGE_ROOMS:-}
     ports: ['127.0.0.1:4000:4000']
@@ -1018,7 +1019,7 @@ services:
       <<: *needs-schema
 
   # What is promised out of a person's own wallet, once for every part of the app that pays from it, so no dollar is promised twice. It holds no money
-  # and no key, and only our own services ask it. Its network and who pays from the wallets (MONEY_ROOMS) are in .env.d/svc-money.env.
+  # and no key. Our own services ask it, and its owner what stands there. Its network and who pays from the wallets (MONEY_ROOMS) are in .env.d/svc-money.env.
   # OFF BY DEFAULT: it starts only under `--profile money`, and it refuses every network but a test one.
   svc-money:
     <<: *app
@@ -1027,7 +1028,7 @@ services:
     command: ['node', 'services/svc-money/dist/index.js']
     env_file: [{ path: '${SETTINGS_DIR:-./.env.d}/svc-money.env', required: false }]
     environment:
-      <<: [*service-env, *internal-secret]
+      <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-money
       HTTP_PORT: '4062'
       DATABASE_URL: postgres://svc_money:${SVC_MONEY_DB_PASSWORD:-svc_money}@postgres:5432/intafaced
