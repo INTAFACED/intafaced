@@ -1,4 +1,7 @@
-await t.go('/'); await page.reload(); await page.waitForTimeout(5000);
-await t.go('/money'); await page.waitForTimeout(6000);
-await t.snap('money-protected');
-print((await page.locator('.money').first().innerText()).replace(/\n+/g,' | ').slice(0,700));
+const q = globalThis.p2;
+const keys = await q.evaluate(() => Object.keys(localStorage));
+print('phone keys', JSON.stringify(keys.filter(k=>/protect|vault|kept|account|key/i.test(k))));
+print('laptop height', JSON.stringify(page.viewportSize()), 'cards', await page.locator('.aparts .vessel').count());
+await page.getByRole('button', { name: /Move it to your wallet/ }).first().click(); await page.waitForTimeout(2000);
+await t.snap('move-sheet');
+print((await page.locator('body').innerText()).split('\n').filter(x=>/move|wallet|amount|hold|sign/i.test(x)).slice(0,20).join(' | '));
