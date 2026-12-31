@@ -1,0 +1,6 @@
+try{
+if(t.startedCash)throw Error('Already opened');t.startedCash=true;
+t.words=async target=>(await target.page.locator('.cash-day:visible').allInnerTexts()).join('\n').replace(/0x[0-9a-f]+/gi,'address').slice(0,680);
+t.cash=async target=>{await target.go('/money/activity');const box=target.page.locator('.cash-day:visible').first();await box.waitFor({timeout:28000});if(!await box.evaluate(el=>el.open))await box.locator('summary').click();await box.getByText('Free cash now',{exact:true}).waitFor({timeout:14000}).catch(()=>{});return await t.words(target)};
+print('open',await t.cash(t));
+}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
