@@ -45,11 +45,26 @@ async function broken(url: string, depth: number): Promise<number> {
  * The practice network at `url` takes back its newest blocks, and forgets everything that was in them.
  *
  * What is sent in that very moment can end up in a block on top of one that Anvil has just thrown away. No real network has a block without the one before
- * it, and nobody who follows blocks can ever get across such a gap. So those go as well.
+ * it, and nobody who follows blocks can ever get across such a gap. So those go as well. Anvil can also trip over it and refuse, and then it is asked again.
  */
 export async function takeBack(url: string, depth: number): Promise<void> {
-  for (let [left, tries] = [depth, 0]; left > 0; left = await broken(url, depth)) {
-    if (++tries > TRIES) throw new Error('the practice network has a block without the one before it');
-    await ask(url, [['anvil_reorg', left, []], ['anvil_dropAllTransactions']]);
+  const [top] = (await ask(url, [['eth_getBlockByNumber', 'latest', false]])) as [Block];
+  const at = `0x${(heightOf(top) - depth + 1).toString(16)}`;
+  const [first] = (await ask(url, [['eth_getBlockByNumber', at, false]])) as [Block];
+  let refused: unknown;
+  for (let [left, tries] = [depth, 0]; left > 0;) {
+    if (++tries > TRIES) throw new Error('the practice network has a block without the one before it', { cause: refused });
+    refused = undefined;
+    await ask(url, [['anvil_reorg', left, []], ['anvil_dropAllTransactions']]).catch((error: unknown) => {
+      refused = error;
+    });
+    left = await broken(url, depth);
+    if (left > 0 || refused === undefined) continue;
+    // Refused, and all of it fits together. So either it has happened all the same, or the first one that had to go still stands.
+    const [now, there] = (await ask(url, [
+      ['eth_getBlockByNumber', 'latest', false],
+      ['eth_getBlockByNumber', at, false],
+    ])) as [Block, Block | null];
+    if (there?.hash === first.hash) left = heightOf(now) - heightOf(first) + 1;
   }
 }
