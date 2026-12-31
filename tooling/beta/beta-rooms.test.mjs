@@ -334,7 +334,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
       .filter((one) => one.waitsOnBeta)
       .map((one) => one.name)
       .sort(),
-    ['get-paid', 'money', 'savings'],
+    ['money', 'savings'],
     'those whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
@@ -353,7 +353,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain', 'get-paid', 'money', 'savings'];
+  const waits = ['onchain', 'money', 'savings'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
