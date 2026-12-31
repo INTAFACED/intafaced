@@ -1,10 +1,2 @@
-const c=globalThis.c, p=c.page;
-await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(8000);
-const m=(await p.locator('body').innerText()).replace(/\n+/g,' / ');
-const before=(m.match(/Your wallet \/ [\s\S]{0,60}/)||[''])[0];
-await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(2000);
-await p.getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(2000);
-await p.getByRole('textbox',{name:/Your password/}).fill(c.who.password);
-const bt=p.getByRole('button',{name:'Hold to freeze'}); await bt.hover(); await p.mouse.down(); await p.waitForTimeout(3000); await p.mouse.up(); await p.waitForTimeout(8000);
-await c.snap('c-frozen');
-return new Date().toISOString()+' wallet before: '+before+' | frozen: '+(await p.locator('body').innerText()).includes('Your account is frozen');
+await kit.clock('2027-01-08T00:00:00Z'); await page.waitForTimeout(100000);
+return new Date().toISOString();
