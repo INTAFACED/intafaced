@@ -1,6 +1,6 @@
 const pg = t.page;
-await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href);
-await pg.waitForTimeout(5000);
-await t.snap('gh-kept-phone');
+await pg.getByRole('button', { name: 'My main key is on this device' }).click();
+await pg.waitForTimeout(4000);
+await t.snap('gh-kept-phone-mine');
 const main = await pg.locator('body').innerText();
-return { text: main.slice(main.indexOf('Not while') , main.indexOf('Not while') + 1500), press: (await kit.pressable(pg)).slice(0, 1500) };
+return { text: main.slice(main.indexOf('Your account\n') , main.indexOf('Your account\n') + 1500), press: (await kit.pressable(pg)).slice(0, 2000) };
