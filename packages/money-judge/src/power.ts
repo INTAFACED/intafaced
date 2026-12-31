@@ -29,7 +29,7 @@ export interface StationOptions {
  * goes through here, and whoever plays the network says when it was asked something.
  */
 export class Station {
-  /** Changes with each start, as at a real restart behind the same front door. */
+  /** The same after each start, so whoever asks it goes on finding it there. */
   url = '';
   starts = 0;
   readonly said: string[] = [];
@@ -39,6 +39,9 @@ export class Station {
   private cut: (Cut & { left: number }) | null = null;
 
   constructor(private readonly options: StationOptions) {}
+  get name(): string {
+    return this.options.name;
+  }
 
   get on(): boolean {
     return this.child !== null;
@@ -56,7 +59,7 @@ export class Station {
     this.line ??= await this.openLine();
     const at = this.line.address();
     if (at === null || typeof at === 'string') throw new Error('the line to the database has no port');
-    const port = await freePort();
+    if (this.url === '') this.url = `http://127.0.0.1:${await freePort()}`;
     const { command, folder, env, name } = this.options;
     const database = Object.assign(new URL(this.options.database), { hostname: '127.0.0.1', port: String(at.port) }).href;
     const [program, ...words] = command;
@@ -67,7 +70,7 @@ export class Station {
         HOME: process.env.HOME,
         NODE_COMPILE_CACHE: process.env.NODE_COMPILE_CACHE,
         ...env,
-        HTTP_PORT: String(port),
+        HTTP_PORT: new URL(this.url).port,
         DATABASE_URL: database,
       },
       stdio: ['ignore', 'pipe', 'pipe'],
@@ -83,7 +86,6 @@ export class Station {
     child.once('exit', () => {
       if (this.child === child) this.child = null;
     });
-    this.url = `http://127.0.0.1:${port}`;
     await until(
       `${name} to be ready`,
       () =>

@@ -1,13 +1,17 @@
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import { claimTypedData } from '@intafaced/personal-pay-vault';
-import { lower, secondOf, type Block, type Dice } from '@intafaced/pretend-chain';
-import type { Address, Hex } from 'viem';
+import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
+import type { Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 import { unitsOf, usd, type Book, type Deal } from '../book.js';
 import { Front, type Heard } from '../front.js';
-import { pretendKey, type Human, type People } from '../people.js';
+import type { Act, Part, PartKind, Town } from '../part.js';
+import { pretendKey, type Human } from '../people.js';
+import type { Station } from '../power.js';
 
 type Words = call.ToSign;
 interface Order {
@@ -41,20 +45,88 @@ interface LinkOrder extends Order {
 
 const RUNNING = new Set<call.PaymentState>(['to_sign', 'asked', 'planned', 'sending', 'arrived', 'stopping', 'unclear']);
 
+export const PEOPLE_PAY: PartKind = {
+  service: 'svc-personal-pay',
+  settings: ({ seed, people, usdc, folder }, node) => {
+    const keyFile = join(folder, 'relayer.json');
+    writeFileSync(keyFile, JSON.stringify({ relayer: pretendKey(`${seed} relayer`) }), { mode: 0o600 });
+    return {
+      ...people.door.settings,
+      PERSONAL_PAY_RPC_URL: node,
+      PERSONAL_PAY_TOKEN: usdc.address,
+      PERSONAL_PAY_RELAYER_KEY_FILE: keyFile,
+      PERSONAL_PAY_POLL_MS: '20',
+      PERSONAL_PAY_RETRY_SECONDS: '1',
+      IDENTITY_URL: people.url,
+      PROTOCOL_URL: people.url,
+    };
+  },
+  open: (town, stations) => new PeoplePay(town, stations),
+};
+
 /** How people use paying each other: `services/svc-personal-pay`, by its written calls and as the app signs. */
-export class PeoplePay {
-  readonly front: Front;
+export class PeoplePay implements Part {
+  readonly front: Front<Human>;
+  readonly acts: readonly Act[];
   readonly pays: Pay[] = [];
   readonly repeats: Repeat[] = [];
   readonly links: LinkOrder[] = [];
   private count = 0;
 
   constructor(
-    private readonly parts: { readonly book: Book; readonly people: People; readonly dice: Dice; readonly token: Address },
-    stations: ConstructorParameters<typeof Front>[1]['stations'],
+    private readonly parts: Town,
+    stations: readonly Station[],
   ) {
-    this.front = new Front('personal_pay', { ...parts, stations });
+    const { book, people } = parts;
+    this.front = new Front(parts, {
+      prefix: 'personal_pay',
+      stations,
+      proof: (who) => people.door.says(who.key),
+      nameOf: (who) => who.key,
+      reads: (who, about, said) => book.reads(who, about, said),
+    });
+    this.acts = this.does();
   }
+  private does(): Act[] {
+    const { dice, people } = this.parts;
+    const who = (): Human => dice.one(people.all);
+    /** Mostly what is new: an old one has had its turns. */
+    const some =
+      <T>(list: () => readonly T[], work: (one: T) => Promise<unknown>) =>
+      async (): Promise<unknown> => {
+        const from = dice.chance(0.8) ? list().slice(-4) : list();
+        return from.length === 0 ? undefined : work(dice.one(from));
+      };
+    const [pays, repeats, links] = [() => this.pays, () => this.repeats, () => this.links];
+    return [
+      { weight: 20, does: () => this.send(who()) },
+      { weight: 6, does: () => this.ask(who()) },
+      { weight: 3, does: () => this.bill(who()) },
+      { weight: 4, does: () => this.repeat(who()) },
+      { weight: 6, does: () => this.makeLink(who()) },
+      { weight: 8, does: some(pays, (p) => this.goesOn(p)) },
+      {
+        weight: 12,
+        does: some(
+          () => this.pays.filter((p) => p.asked !== null),
+          (p) => this.goesOn(p),
+        ),
+      },
+      { weight: 4, does: some(repeats, (r) => this.repeatGoesOn(r)) },
+      { weight: 3, does: some(links, (l) => this.linkGoesOn(l)) },
+      { weight: 9, does: some(links, (l) => this.collect(who(), l)) },
+      { weight: 4, does: some(links, (l) => this.takeBack(l)) },
+      { weight: 7, does: some(pays, (p) => this.stop(p)) },
+      { weight: 3, does: some(repeats, (r) => this.stopRepeat(r)) },
+      { weight: 4, does: some(pays, (p) => this.ends(p)) },
+      { weight: 3, does: some(pays, (p) => this.otherTerms(p)) },
+      { weight: 4, does: () => this.snoop() },
+      { weight: 5, does: () => this.outcomes(3) },
+    ];
+  }
+  private reading = (all: readonly Human[]) => Promise.all(all.map((h) => this.overview(h))).then(() => undefined);
+  begins = (): Promise<void> => this.reading(this.parts.people.all);
+  looks = (): Promise<void> => this.reading(this.parts.people.all.filter(() => this.parts.dice.chance(0.5)));
   private get book(): Book {
     return this.parts.book;
   }
@@ -78,7 +150,7 @@ export class PeoplePay {
     const { dice, people } = this.parts;
     const [to, units, id, marker] = [dice.one(this.others(who)).handle, this.amount(who), randomUUID(), this.marker()];
     const deal = this.book.add({ name: `send ${marker}`, kind: 'pay', who, payees: [], units, note: marker });
-    this.book.secret(marker, `the note of ${who.key}'s payment`, (h) => h === who || (deal.payees.includes(h) && this.wasPaid(deal)));
+    this.book.secret(marker, `the note of ${who.key}'s payment`, (h) => h === who || (deal.payees.includes(h) && this.book.everPaid(deal)));
     this.book.secret(id, `the id of ${who.key}'s payment`, (h) => h === who);
     let saw: string | undefined;
     const make = async (): Promise<Heard> => {
@@ -101,17 +173,6 @@ export class PeoplePay {
     const found = heard.is === 'yes' ? call.PEOPLE_LOOKUP.output.parse(heard.json) : null;
     return found?.found === true ? found.changed?.sawChange : undefined;
   }
-  private wasPaid = (deal: Deal): boolean => this.moves(deal).next().done === false;
-  private *moves(deal: Deal): Generator<string> {
-    for (const block of [...this.everyBlock])
-      for (const nonce of deal.numbers) if (this.book.usdc.fate(deal.who.address, nonce, block) === 'used') yield nonce;
-  }
-  /** The newest blocks of the branch that wins and of those that were left. */
-  private get everyBlock() {
-    const { world } = this.book;
-    return [world.chain, ...world.left].map((branch) => branch.newest);
-  }
-
   /** The person goes on with it, from wherever it is: they get its words, look at them and sign. */
   async goesOn(pay: Pay): Promise<void> {
     const { dice, people } = this.parts;
@@ -159,7 +220,7 @@ export class PeoplePay {
       words.map(async (one, i) => {
         const { deal, to } = dealOf(one, i);
         const { message: m, primaryType, domain } = one.typedData;
-        const { token, book } = { token: this.parts.token, book: this.book };
+        const { token, book } = { token: this.parts.usdc.address, book: this.book };
         const fits =
           primaryType === (deal.kind === 'link' ? 'ReceiveWithAuthorization' : 'TransferWithAuthorization') &&
           domain.chainId === book.world.chainId &&
@@ -266,7 +327,7 @@ export class PeoplePay {
     this.book.secret(
       marker,
       `the note of ${who.key}'s repeat`,
-      (h) => h === who || (payees.includes(h) && [...deals.values()].some(this.wasPaid)),
+      (h) => h === who || (payees.includes(h) && [...deals.values()].some((d) => this.book.everPaid(d))),
     );
     this.book.secret(id, `the id of ${who.key}'s repeat`, (h) => h === who);
     const body = { id, to, amount: usd(units), note: marker, every: dice.one(['day', 'day', 'week', 'month'] as const), times };
@@ -558,7 +619,7 @@ export class PeoplePay {
       if (heard.is !== 'yes') continue;
       const { answer, final } = call.OUTCOME_READ.output.parse(heard.json);
       if (answer === 'paid')
-        book.must('4 receipts', this.wasPaid(pay.deal), () => `${pay.deal.name} is said to be paid, and no block ever held it`);
+        book.must('4 receipts', this.book.everPaid(pay.deal), () => `${pay.deal.name} is said to be paid, and no block ever held it`);
       if (answer === 'not_paid' && final) pay.deal.over ??= 'not paid';
       if (answer === 'not_paid' && !final)
         book.must('9 a no is a no', !taken, () => `${pay.deal.name} was taken, and is said not to be paid, without a doubt`);
@@ -567,15 +628,6 @@ export class PeoplePay {
 
   // ------------------------------------------------------------------ the end of the day
 
-  /** The next time something signed becomes due or is over, in the network's seconds. */
-  nextTime(): number | null {
-    const now = BigInt(this.book.world.seconds);
-    const times = this.book.deals
-      .filter((d) => d.signed && d.over === null && !this.wasPaid(d))
-      .flatMap((d) => [d.validAfter + 1n, d.validBefore]);
-    const next = times.filter((t) => t > now).sort((a, b) => (a < b ? -1 : 1))[0];
-    return next === undefined ? null : Number(next);
-  }
   /** What isn't settled although nothing goes wrong any more. */
   async unsettled(): Promise<string[]> {
     const left: string[] = [];
@@ -593,14 +645,9 @@ export class PeoplePay {
     return left;
   }
   /** All is over: what they are told is all of what happened, and what was promised was kept. */
-  async last(late: ReadonlySet<Deal>): Promise<void> {
+  async last(): Promise<void> {
     const { book } = this;
     const all = book.usdc.movements();
-    for (const deal of book.deals) {
-      const moved = book.moved(deal, all).length > 0;
-      // They had the money by then, and nobody stopped it. `late`: its time was over before that.
-      if (deal.yes && !deal.stopping && !late.has(deal)) book.must('8 settles', moved, () => `${deal.name} was taken and never left`);
-    }
     for (const who of this.parts.people.all) {
       const heard = await this.front.ask(who, call.OVERVIEW_READ);
       if (heard.is !== 'yes') continue;
