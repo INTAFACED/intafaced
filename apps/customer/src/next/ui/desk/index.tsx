@@ -107,7 +107,6 @@ import { Mark } from '../you/bits.tsx';
 import { usePress } from '../../base/press';
 import { pageSize, sharpOf } from '../../base/size';
 import { clockTime, dayDate } from '../../base/shared';
-import { taken, WEIRD } from '../../base/felt-here';
 import { prices, TRADES_LATE, usePrices, useUnsure } from '../../base/prices';
 import { HandsContext, type Hands } from './parts';
 import { cap, keys } from '../../base/keys';
@@ -587,8 +586,9 @@ function Footer() {
       >
         {keys('mod K')} Search
       </button>
-      {taken() && (
-        <button data-goes="search" onClick={() => popup('search', WEIRD)}>
+      {/* felt-here.ts says what this mark on the page means. Its own file would be one more for the first picture. */}
+      {document.documentElement.dataset['felt'] && (
+        <button data-goes="search" onClick={() => popup('search', 'weird: ')}>
           That was weird
         </button>
       )}

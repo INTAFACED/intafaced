@@ -1,7 +1,5 @@
-/** What the first picture needs of "weird: …": whether anybody takes it, and our words for it. What sends it (felt.ts) comes with the first one that is sent. */
+/** What Search and the door need of "weird: …": whether anybody takes it, and our words for it. What sends it (felt.ts) comes with the first one that is sent. */
 export const SENT = 'Sent. Keep trading.';
-/** What the word on the desk writes into Search. */
-export const WEIRD = 'weird: ';
 export interface Came {
   words: string;
   good: boolean;
