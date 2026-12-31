@@ -630,7 +630,11 @@ export class RunsJudge {
    * What their person does there by hand after that counts for the idea that had it last.
    */
   async parts(place: string, said: readonly { readonly run: string; readonly made: Amount }[]): Promise<void> {
-    const first = Math.min(...said.map(({ run }) => this.began.get(run)?.at ?? Infinity));
+    // Also one whose person never heard that it began, because their account was frozen in that moment.
+    const started = (await this.stored())
+      .filter(({ run_id }) => said.some(({ run }) => run === run_id))
+      .flatMap((one) => one.started_at ?? []);
+    const first = Math.min(...started.map((at) => at.getTime()), Infinity);
     const [sum, made] = [
       said.reduce((all, one) => add(all, one.made), ZERO),
       sub(await this.made(place), await this.madeByHand(place, first)),
