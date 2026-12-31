@@ -4,23 +4,5 @@ const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const body = async () => { const x = await pg.locator('body').innerText(); const i = x.lastIndexOf('\nActivity\n'); return clean(x.slice(i + 10)); };
 await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href);
 await pg.waitForTimeout(8000);
-const out = {};
-await pg.getByRole('button', { name: /^Send back/ }).click();
-await pg.getByRole('textbox', { name: /much/i }).last().fill('800');
-await pg.waitForTimeout(2000);
-await t.snap('gh-k11-over-typed');
-out.typed = (await body()).split('A day out of it')[0].slice(-500);
-await pg.getByRole('button', { name: 'Look at it once more' }).last().click();
-await pg.waitForTimeout(6000);
-await t.snap('gh-k11-review');
-out.review = (await body()).split('A day out of it')[0].slice(-900);
-const hold = pg.getByRole('button', { name: /^Hold to/ }).last();
-if (await hold.count()) {
-  out.holdName = await hold.innerText();
-  await hold.click({ delay: 2500 });
-  await pg.waitForTimeout(25000);
-  await t.snap('gh-k11-asked');
-  out.after = (await body()).slice(0, 1200);
-  out.press = (await kit.pressable(pg)).slice(0, 800);
-}
-return out;
+await t.snap('gh-k12-ready');
+return { top: (await body()).slice(0, 500), press: (await kit.pressable(pg)).slice(0, 800) };
