@@ -1,3 +1,5 @@
-await page.getByRole('button',{name:/Sending from trading costs/}).click(); await page.waitForTimeout(3000);
-await t.snap('send-from-trading')
-return page.url()+'\n'+(await page.locator('body').innerText()).slice(0,900)+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(-1200)
+await page.getByRole('textbox',{name:'To'}).last().fill('0x1111111111111111111111111111111111111111');
+await page.getByRole('textbox',{name:'Amount $'}).last().fill('150'); await page.waitForTimeout(3000);
+const main = await page.locator('main').last().innerText();
+await t.snap('send-150')
+return main.slice(main.indexOf('People')-100, main.indexOf('People')+1500)+'\n----\n'+JSON.stringify(await kit.pressable(page)).slice(-500)
