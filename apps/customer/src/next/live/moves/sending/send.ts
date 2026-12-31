@@ -1682,11 +1682,19 @@ export function createSending(deps: SendingDeps) {
     );
     moved();
   }
+  /** A network can lose what it took. The wallet we made hands it in only there, so when its number is free again nobody has the payment any more. */
+  async function lost(kept: Book, one: Entry, read: Node): Promise<void> {
+    if (!deps.ours(one.owner) || one.count === null || now() - (one.sentAt ?? one.at) < WALLET_MS) return;
+    const next = await readNonce(read, one.owner);
+    if (next === null || next > one.count) return;
+    end(kept, one.id, 'The network lost this payment, so the money is in your wallet.', { doubt: true }, 'left');
+    moved();
+  }
   async function mined(kept: Book, one: Entry, seen: readonly VenueDeposit[]): Promise<void> {
     if (seen.some((each) => low(each.txHash) === one.tx)) return kept.change(one.id, { endedAt: now() }, 'left');
     const read = node(one.owner, one.door!.chainId);
     const receipt = read && parseReceipt(await read('eth_getTransactionReceipt', [one.tx]).catch(() => null));
-    if (!receipt) return;
+    if (!receipt) return read ? lost(kept, one, read) : undefined;
     if (receipt.status === 'success') kept.change(one.id, { endedAt: now() }, 'left');
     else
       end(kept, one.id, 'The network turned it down. The money is in your wallet; only the network’s fee is gone.', { back: true }, 'left');
