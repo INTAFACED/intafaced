@@ -1,5 +1,4 @@
-const addr = async () => (await (await page.waitForResponse(r=>/payYourself\.summary/.test(r.url()), {timeout:30000})).json()).result.data.payIn.address;
-const p = addr(); await page.reload(); const a = await p; await t.draws(200);
-await t.go('/money').catch(()=>{}); await t.draws(100);
-await t.ask(`send 12.34 to ${a}`); await t.draws(60);
-await t.snap('send-ask');
+await page.keyboard.press('Enter'); await t.draws(100);
+const hide = s => s.replace(/0x[0-9a-fA-F…\.]{4,}/g,'0x…');
+print(hide((await page.locator('[role=dialog]:visible').last().innerText().catch(async()=> (await page.locator('body').innerText()).slice(0,900))).replace(/\n/g,' ')).slice(0,900));
+print(hide(JSON.stringify(await page.locator('[role=dialog]:visible button, button:visible').evaluateAll(e=>e.map(b=>(b.textContent||'').trim()).filter(s=>/send|confirm|sign|review/i.test(s))))));
