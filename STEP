@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'By link'}).click(); await t.draws(30);
-await page.getByRole('textbox',{name:/They get|Amount|\$/}).first().fill('20').catch(()=>{});
-await t.draws(30); await t.snap('link-form');
-const txt=(await page.locator('body').innerText()); return txt.slice(txt.indexOf('Move\nPeople'))+'\n'+JSON.stringify(await kit.pressable(page)).slice(-900);
+await page.getByRole('tab',{name:'Home'}).click(); await t.draws(20);
+await page.getByRole('button',{name:/Everything you can do/}).first().click(); await t.draws(15); await page.getByRole('button',{name:/^Pay A person/}).first().click(); await t.draws(40);
+await page.getByRole('button',{name:/^Money in a link/}).click(); await t.draws(40); await t.snap('link-form');
+const txt=(await page.locator('body').innerText()); return page.url()+'\n'+txt.slice(-1500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(-900);
