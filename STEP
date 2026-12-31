@@ -1,4 +1,5 @@
-await t.go('/money'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:/^Spending/}).first().click(); await page.waitForTimeout(3000); await t.snap('a-spending');
-const a=(await page.locator('body').innerText()).slice(-2000);
-return {url:page.url(), a};
+await page.getByRole('button',{name:'Back'}).first().click().catch(()=>{}); await page.waitForTimeout(800);
+const f = page.getByRole('button',{name:'Keep separate'}).first();
+const input = f.locator('xpath=ancestor::*[.//input][1]//input').first();
+await input.fill('1200'); await f.click(); await page.waitForTimeout(4000); await t.snap('a-keep');
+const a=(await page.locator('body').innerText()); return {a:a.slice(a.indexOf('Safe money')-600)};
