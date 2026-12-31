@@ -55,7 +55,11 @@ afterEach(() => {
 function world(
   strategyRuns?: boolean,
   venueId = 'practice',
-  { tradingRestriction, store = new InMemoryPreparedActionStore() }: Partial<Pick<UserVenueDoorDeps, 'tradingRestriction' | 'store'>> = {},
+  {
+    tradingRestriction,
+    store = new InMemoryPreparedActionStore(),
+    lends = false,
+  }: Partial<Pick<UserVenueDoorDeps, 'tradingRestriction' | 'store'>> & { readonly lends?: boolean } = {},
 ) {
   const file = new PracticeStore(':memory:');
   files.push(file);
@@ -82,6 +86,7 @@ function world(
       { coin: 'BTC', dex: null, szDecimals: 5, maxLeverage: 40, onlyIsolated: false, marginTiers: [{ from: '0', maxLeverage: 40 }] },
     ],
     start: a('10000'),
+    lends,
     addresses: null,
     history: {
       candles: async () => [],
@@ -106,7 +111,7 @@ function world(
     ...(tradingRestriction && { tradingRestriction }),
     stepUp: { require: async () => ({ stepUpEventId: 'unused', consumedAt: null, replayed: false }) },
     builder: { address: '0x00000000000000000000000000000000000000b1', feeBps: a('1') },
-    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP'], venueId)),
+    listings: new StoreVenueRoutingGate(listedTestStore(['BTC-PERP', ...(lends ? ['BTC-USDC'] : [])], venueId)),
     now,
     dailyLoss: new DailyLossGuard({ store: limits, now, days: strategyRuns ? new PersonDayCounter() : undefined }),
     ...(strategyRuns === undefined ? {} : { strategyRuns }),
@@ -168,6 +173,31 @@ it('gives nobody an account beside their own while strategies are off', async ()
     expect((await w.venue.subAccounts(w.main)).value).toEqual([]);
     expect(await w.equity()).toBe('10000');
   }
+});
+
+// Catches: a loan that the exchange knows and our own door doesn't let through, one that is lent twice when the same wish is pressed again, and one that
+// is lent while it is switched off.
+it('borrows on a coin and pays back through the door, each wish once', async () => {
+  const w = world(false, 'practice', { lends: true });
+  w.venue.onLoanRate('0.05');
+  await w.press({ kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
+  await w.press(w.order('buy', '0.05', { symbol: 'BTC-USDC', type: 'limit', timeInForce: 'GTC' }));
+  const borrow: VenueIntent = {
+    kind: 'borrow',
+    asset: 'USDC',
+    amount: a('300'),
+    behind: { asset: 'BTC', most: a('0.03') },
+    moveKey: 'loan:one',
+  };
+  const repay: VenueIntent = { kind: 'repay', asset: 'USDC', amount: a('300'), moveKey: 'repay:one' };
+  const owed = async () => (await w.venue.balances(w.main)).value.find(({ asset }) => asset === 'USDC')?.owed;
+  for (let press = 0; press < 2; press += 1) expect(await w.press(borrow)).toMatchObject({ definite: true, accepted: true });
+  expect(await owed()).toBe(a('300'));
+  for (let press = 0; press < 2; press += 1) expect(await w.press(repay)).toMatchObject({ definite: true, accepted: true });
+  expect(await owed()).toBe(0n);
+
+  const off = world(false);
+  await expect(off.press({ ...borrow })).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
 });
 
 // Catches: a switch that changes what a person meets who trades by hand: another price, another balance, or a daily limit that counts otherwise.
@@ -588,6 +618,7 @@ describe('while somebody has their account frozen', () => {
   it('knows of every kind that moves money to another account', () => {
     const kinds = Object.keys(WHILE_FROZEN) as VenueIntent['kind'][];
     expect(kinds.filter((kind) => movesMoneyAway({ kind })).toSorted()).toEqual([
+      'borrow',
       'move_position',
       'staking_delegate',
       'staking_transfer',

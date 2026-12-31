@@ -71,8 +71,12 @@ it('asks only the closed list, and nothing a caller adds travels with it', () =>
     coin: 'BTC',
     nSigFigs: 3,
   });
+  expect(JSON.parse(infoBody({ type: 'borrowLendReserveState', token: 7, ...extra } as never))).toEqual({
+    type: 'borrowLendReserveState',
+    token: 0,
+  });
   for (const figures of [1, 5, '3', null]) expect(() => infoBody({ type: 'l2Book', coin: 'BTC', figures } as never)).toThrow('2, 3 or 4');
-  for (const type of ['clearinghouseState', 'userFills', 'order', '__proto__'])
+  for (const type of ['clearinghouseState', 'userFills', 'order', 'borrowLend', 'borrowLendUserState', '__proto__'])
     expect(() => infoBody({ type, ...extra } as never)).toThrow('does not ask this');
   for (const type of ['userEvents', 'orderUpdates', 'webData2'])
     expect(() => streamMessage('subscribe', { type, ...extra } as never)).toThrow('does not subscribe');

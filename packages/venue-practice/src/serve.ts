@@ -20,6 +20,7 @@ export { PRACTICE_VENUE_ID };
 const TICK_MS = 1_000;
 const LISTING_AGAIN_MS = 5_000;
 const LISTING_EVERY_MS = 600_000;
+const LOAN_RATE_EVERY_MS = 600_000;
 const REPORT_EVERY_MS = 60_000;
 const COPY_EVERY_MS = 3_600_000;
 /** Longer than any order takes that waits for nothing more. */
@@ -50,6 +51,8 @@ export interface PracticeServerOptions {
   readonly coins: readonly string[] | null;
   readonly dexs: readonly string[];
   readonly noStart?: readonly string[];
+  /** Whether dollars are lent on coins here. Off until somebody says so: what was lent before still costs its interest and can be paid back. */
+  readonly lends?: boolean;
   readonly log?: (line: Record<string, unknown>) => void;
   readonly reader?: Omit<MarketReaderOptions, 'events' | 'dexs' | 'warn' | 'kept'>;
   /** How a public account of the real exchange is read. Null: none can be copied here. */
@@ -121,6 +124,7 @@ export async function startPracticeServer(
     },
     start: parseAmount(options.start),
     noStart: options.noStart ?? [],
+    lends: options.lends ?? false,
     addresses,
     interest,
     warn,
@@ -145,6 +149,22 @@ export async function startPracticeServer(
       warn(`the real market's list was not read: ${error instanceof Error ? error.message : String(error)}`);
     }
     if (!closed) again = setTimeout(() => void listMarkets(), next);
+  };
+
+  let rateAgain: NodeJS.Timeout | null = null;
+  /** Before each full hour ends its rate is known. Nobody asks while nothing is lent and nothing is owed. */
+  const readLoanRate = async (): Promise<void> => {
+    let next = LOAN_RATE_EVERY_MS;
+    try {
+      if (options.lends || store.anyOwed()) {
+        const yearly = await reader.loanRate();
+        if (!closed) venue.onLoanRate(yearly);
+      }
+    } catch (error) {
+      next = LISTING_AGAIN_MS;
+      warn(`what a loan costs was not read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (!closed) rateAgain = setTimeout(() => void readLoanRate(), next);
   };
 
   const answer = userVenueHandler(venue, {
@@ -234,6 +254,7 @@ export async function startPracticeServer(
     clearInterval(reporter);
     clearInterval(copier);
     if (again) clearTimeout(again);
+    if (rateAgain) clearTimeout(rateAgain);
     const gone = new Promise<void>((resolve) => server.close(() => resolve()));
     // An order may wait for its live book: it is refused, and its owner hears that before the connection goes.
     venue.stopWaiting();
@@ -254,6 +275,7 @@ export async function startPracticeServer(
     server.listen(options.port, host, () => resolve());
   });
   await listMarkets();
+  void readLoanRate();
   // The first who has no address of their own finds a few books there already.
   if (addresses) void venue.borrowedBooks();
   const address = server.address();

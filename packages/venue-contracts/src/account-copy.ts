@@ -24,6 +24,8 @@ export type AccountCopyRefusal =
   | 'has_traded'
   /** Money is leaving the account or arriving on it right now. */
   | 'money_on_its_way'
+  /** Something borrowed on the account isn't paid back. */
+  | 'still_owed'
   /** The reading is too old or gone. It has to be read again. */
   | 'read_again';
 
