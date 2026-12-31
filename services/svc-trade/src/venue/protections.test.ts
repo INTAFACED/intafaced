@@ -2160,6 +2160,20 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       await send(await p.prepareAgent(person, owner));
     });
 
+    // Catches: a stop that could not be handed over ends without a word on why.
+    it('says why, when the key had ended before the stop could go to the exchange', async () => {
+      const stop = await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
+      const ended = vi.spyOn(ServerAgentKeys.prototype, 'signingKeyFor').mockResolvedValue(null);
+      await press();
+      ended.mockRestore();
+      expect(await atExchange()).toEqual([]);
+      expect(await store.get(USER, stop)).toMatchObject({
+        status: 'cancelled',
+        cancelReason: 'account_frozen',
+        failure: 'it could not go to the exchange: your agent permission had ended already',
+      });
+    });
+
     it('hands a stop on the index to the exchange at the same price, once, and it closes there after the key has ended', async () => {
       const stop = await arm({ kind: 'stop_market', triggerSource: 'index', triggerPrice: '2900' });
       await press();

@@ -511,7 +511,7 @@ export class VenueProtections implements AgentUse {
     }
     if (row?.status !== 'armed') return true;
     const venue = await this.deps.door.venue();
-    if (venue.venue.id !== row.venueId) return true;
+    if (venue.venue.id !== row.venueId) throw staysHere('it stands at an exchange that is not connected now');
     const account: UserVenueAccount = { venueId: row.venueId, owner: row.owner, subAccount: null };
     const held = await heldPositions(venue, account, row.createdAt);
     if (positionEnded(row, held)) {
@@ -520,11 +520,12 @@ export class VenueProtections implements AgentUse {
     }
     const market = (await venue.markets(null)).value.find((m) => m.symbol === row.symbol);
     const wanted = triggerNow(row);
-    if (!market || wanted === null || !(market.triggerSources ?? []).includes('mark')) return true;
+    if (wanted === null) throw staysHere('it had seen no price to follow yet');
+    if (!market || !(market.triggerSources ?? []).includes('mark')) throw staysHere(`the exchange holds no stop for ${row.symbol}`);
     if (!market.mark.known || (market.feed.known && market.feed.value.state === 'stale')) return false;
     // Never further from the price than what they set.
     const trigger = row.side === 'sell' ? ceilTo(wanted, market.tickSize) : floorTo(wanted, market.tickSize);
-    if (trigger <= ZERO) return true;
+    if (trigger <= ZERO) throw staysHere('its price is not above zero');
     const key = handOverKey(row);
     const sent = await this.signedOver(row);
     if (!sent && reached(row.side, market.mark.value, trigger)) {
@@ -534,9 +535,9 @@ export class VenueProtections implements AgentUse {
       return (await this.deps.store.get(userId, id))?.status !== 'firing';
     }
     const admitted = await admitEngineOrder(this.deps, row);
-    if ('refusal' in admitted) return true;
+    if ('refusal' in admitted) throw staysHere(admitted.refusal);
     const signing = await this.signing(row);
-    if (!signing) return true;
+    if (!signing) throw staysHere('your agent permission had ended already');
     const size = held.signed.get(row.symbol) ?? ZERO;
     // Another stop of theirs for the whole trade may stand there already. Both stay, as they set it: whichever is reached first closes.
     const beside = (await venue.openOrders(account)).value
@@ -1606,8 +1607,12 @@ const clientIdOf = (venueId: string, key: string): string | null => {
 
 const handOverKey = (row: EngineProtection) => `protection:${row.owner}:stop_market:frozen-${row.id}`;
 
+/** Said with the stop when a freeze ends it here and the exchange can't have it. */
+const staysHere = (why: string) => new ProtectionError('trade.protection_final', `it could not go to the exchange: ${why}`, 409);
+
 /** An exchange that is away, prices that are missing or an order still on its way pass. Every other no stays one. */
 function mayTakeLater(err: unknown): boolean {
+  if (err instanceof ProtectionError) return err.status >= 500;
   if (err instanceof VenueRefusalError) return err.refusal.code === 'feed_stale' || err.refusal.code === 'venue_down';
   if (err instanceof UserVenueDoorError) return err.status >= 500 || err.code === 'trade.venue_market_busy';
   return true;
