@@ -1,27 +1,36 @@
 /** The main key itself: where it is, and how it gets to a new phone while the old one still works. Then no friend has to do anything. */
 import { useState, type JSX } from 'react';
 import type { Refused } from '../../../plug.ts';
-import type { Account, MainKey as Key } from '../../../plug/protected.ts';
+import type { Account, MainKey as Key, Request } from '../../../plug/protected.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { Press } from '../bits.tsx';
 import { linkHandOver } from './ends.ts';
 import { Copy } from './copy.tsx';
 import { Heard, Order } from './order.tsx';
-import { ByItself, KeyLine } from './protect.tsx';
+import { ByItself, CantSend, KeyLine } from './protect.tsx';
 import { same, short } from './said.ts';
 
-/** This browser forgets the key with every sign-out, and the device doesn't. */
-export function FindKey({ account }: { account: Account | null }): JSX.Element | null {
+/**
+ * This browser forgets the key with every sign-out, and the device doesn't. So wherever these pages can stand without the account it is for, this stands
+ * there too, whatever wallet is open or none: nothing begins by it, and the account comes with everything that can be done there, first of all the stop.
+ * `account`: the one that stands there. Null: none does, or it is about another one.
+ */
+export function FindKey({ account, small }: { account: Account | null; small?: boolean }): JSX.Element | null {
   const part = usePlug().protected,
+    all = useKnown(part?.accounts) ?? null,
+    asked = useKnown(part?.mine) ?? [],
+    [found, setFound] = useState<string | null>(null),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
   if (!part) return null;
   const find = async (): Promise<void> => {
     setBusy(true);
     say(null);
+    setFound(null);
     const out = await part.findKey();
     setBusy(false);
     if ('refused' in out) say(out);
+    else if (!account) setFound(out.address);
     else if (account && !same(out.address, account.owner) && !same(out.address, account.next?.key))
       say({
         refused: 'next.another_key',
@@ -31,11 +40,25 @@ export function FindKey({ account }: { account: Account | null }): JSX.Element |
   return (
     <>
       {said ? <Heard of={said} /> : null}
-      <Press quiet off={busy} press={() => void find()}>
+      {found ? (
+        <p className="y-say" role="status">
+          {foundWords(found, all, asked)}
+        </p>
+      ) : null}
+      <Press quiet off={busy} {...(small ? { small } : {})} press={() => void find()}>
         {busy ? 'Your device asks you…' : 'My main key is on this device'}
       </Press>
     </>
   );
+}
+/** `all`: null while nobody can say which accounts there are. */
+function foundWords(key: string, all: readonly Account[] | null, asked: readonly Request[]): string {
+  const one = all?.find(({ owner, next }) => same(owner, key) || same(next?.key, key));
+  if (one) return `It is the key of ${one.name ?? 'your account'}, ${short(one.address)}.`;
+  if (!all) return `Your main key ${short(key)} is here. Its account can’t be read yet.`;
+  return asked.some(({ newKey }) => same(newKey, key))
+    ? `With the main key ${short(key)} you asked your friends to bring you back. Go on under “I lost my main key”.`
+    : `The main key ${short(key)} is here, and no protected account listens to it. If your device offers more than one, take the other.`;
 }
 /** On the device that is to hold it from now on: the old one said yes, and this one has to say it too. */
 export function TakeOver({ account, phone }: { account: Account; phone: boolean }): JSX.Element | null {
@@ -56,11 +79,14 @@ export function TakeOver({ account, phone }: { account: Account; phone: boolean 
 export function MainKey({ account, phone }: { account: Account; phone: boolean }): JSX.Element {
   const part = usePlug().protected,
     key = useKnown(part?.key) ?? null,
+    onlySigns = useKnown(part?.offer)?.onlySigns === true,
     more = (useKnown(part?.accounts) ?? []).some((one) => one.key === 'main' && one.address !== account.address),
     [busy, setBusy] = useState(false),
     [said, say] = useState<Refused | null>(null);
   if (account.key === 'wallet, closed')
     return <p className="y-say">A wallet of yours owns this account. Open it here first, then give the account a main key of its own.</p>;
+  // That wallet would have to send what names the new key, so nobody is asked for their face for it before it can.
+  if (account.key === 'wallet' && onlySigns) return <CantSend />;
   // A computer that somebody trades on is the last place for it, so there it is only said where it goes on.
   if (account.key === 'main' || (!phone && account.key !== 'wallet'))
     return (

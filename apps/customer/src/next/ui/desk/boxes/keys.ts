@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { composing, isApple } from '../../../base/keys';
-import { away } from './window';
+import { withWindows } from './store';
 import type { useBench } from './Boxes';
 import { partOf } from './Boxes';
 import type { Side } from './layout';
@@ -141,7 +141,7 @@ export function useKeys(bench: ReturnType<typeof useBench>, ref: RefObject<HTMLE
           case 'KeyW':
             return store.close([id], name);
           case 'KeyO':
-            return away(bench, id, name);
+            return withWindows(store, (it) => it.away(bench, id, name));
           case 'KeyB':
             return document.querySelector<HTMLElement>('[data-back]')?.click();
           case 'KeyM':

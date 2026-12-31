@@ -567,6 +567,93 @@ it('re-runs a named scan into independent charts with the saved times and studie
   expect(store.read().desks).toEqual(before.desks);
 });
 
+const repeatSearch = () =>
+  act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: '.', ctrlKey: true, bubbles: true, cancelable: true })));
+
+// Catches repeating the opposite action because the same menu slot now says Stop.
+it('never turns a watch off by repeating the action that started it', async () => {
+  save('ann', scan('1', 'Morning Breakouts', breakout));
+  await asks('scan Morning Breakouts');
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true })));
+  expect(told.at(-1)).toContain('Watching Morning Breakouts');
+  await asks('watch morning breakouts');
+  expect(said().join(' ')).not.toMatch(/again:.*stop watching/i);
+  await repeatSearch();
+  expect(told.at(-1)).toContain('Watching Morning Breakouts');
+  await asks('my scans');
+  expect(rows()[0]?.textContent).toContain('Watching on this desk');
+  expect(went).toEqual([]);
+});
+
+// Catches replacing the first chart with a different leader before the trader has seen the new ranking.
+it('repeats a scan into a fresh preview and only moves its charts on Enter', async () => {
+  const [first] = await prepareCharts();
+  const read = vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: ranked('80', '20'), at: Date.now() });
+  await asks('scan Morning Breakouts charts');
+  await enter();
+  const market = () => bench.store.read().desk.boxes[first!]?.market;
+  expect(market()).toBe('ETH-PERP');
+  read.mockReturnValue({ is: 'known', value: ranked('20', '80'), at: Date.now() });
+  await asks('');
+  await repeatSearch();
+  expect(market()).toBe('ETH-PERP');
+  expect(document.querySelector('[role=option][aria-selected=true]')?.textContent).toContain('Chart 2 → SOL');
+  await enter();
+  expect(market()).toBe('SOL-PERP');
+  read.mockReturnValue({ is: 'known', value: {}, at: Date.now() });
+  await asks('');
+  await repeatSearch();
+  expect(rows()[0]?.textContent).toContain('No confirmed matches');
+  await enter();
+  expect(market()).toBe('SOL-PERP');
+  expect(went).toEqual([]);
+});
+
+// Catches a second chart being mistaken for a second match, or a trip to Scanner moving the charts.
+it('offers both directions between scan rules and a partial chart preview', async () => {
+  await prepareCharts();
+  vi.spyOn(quotes, 'read').mockReturnValue({ is: 'known', value: { 'ETH-PERP': ranked('80', '20')['ETH-PERP']! }, at: Date.now() });
+  const menu = async (words: string) => {
+    await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
+    const action = [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act')].find((e) => e.textContent?.includes(words));
+    expect(action).toBeDefined();
+    await act(async () => action!.click());
+  };
+  await asks('scan Morning Breakouts');
+  const before = bench.store.read().desk;
+  await menu('Check matches for charts');
+  expect(rows()[0]?.textContent).toMatch(/Chart 2 → ETH .*Chart 3 outside results/);
+  expect(bench.store.read().desk).toEqual(before);
+  await menu('Open scan rules');
+  expect(panels('scanner')[0]?.dataset['scan']).toBe('r');
+  expect(went).toEqual([]);
+});
+
+// Catches an empty preview left waiting for another key after the first live prices arrive.
+it('refreshes a visible scan from the shared market feed and stops when Search closes', async () => {
+  await prepareCharts();
+  const listeners = new Set<() => void>();
+  let prices: Known<Readonly<Record<string, Quote>>> = { is: 'loading' };
+  Object.assign(plug, {
+    quotes: {
+      read: () => prices,
+      watch: (f: () => void) => (listeners.add(f), () => void listeners.delete(f)),
+    },
+  });
+  await asks('scan Morning Breakouts charts');
+  expect(rows()[0]?.textContent).toContain('Waiting for current');
+  await act(async () => {
+    prices = { is: 'known', value: ranked('80', '20'), at: Date.now() };
+    for (const f of listeners) f();
+  });
+  expect(rows()[0]?.textContent).toContain('Chart 2 → ETH');
+  await enter();
+  expect(document.querySelector('.commandFoot [role=status]')?.textContent).toContain('just changed');
+  await act(async () => look(null));
+  expect(listeners.size).toBe(0);
+  expect(went).toEqual([]);
+});
+
 // Catches: an old quote painted as a current result, or a different symbol sliding into the selection just before Enter.
 it('refuses a changed ranking, old prices, no matches and a desk with only linked charts', async () => {
   const ids = await prepareCharts(),
@@ -642,10 +729,38 @@ it('previews the full BTC leaders request, saves the rules and can stop the watc
   expect(bench.store.read().desks.links).toEqual(original);
   expect(known.find((x) => x.name === 'BTC leaders')?.set.when).toHaveLength(3);
   expect(told.join(' ')).toContain('Watching BTC leaders');
+  const leaders = () => rows().find((r) => r.querySelector('.k-title')?.textContent === 'BTC leaders');
+  await asks('my scans');
+  expect(leaders()?.textContent).toContain('Watching on this desk');
   await asks('stop watching btc leaders');
   expect(rows()[0]?.textContent).toContain('Stop BTC leaders notifications');
   await enter();
   expect(told.join(' ')).toContain('Stopped watching BTC leaders');
+  await asks('my scans');
+  expect(leaders()?.textContent).toContain('Watch off');
+  expect(went).toEqual([]);
+});
+
+// A quiet market is a reason to watch. Never silently repurpose Enter or move a chart.
+it('offers a separate watch action when BTC leaders has no confirmed matches', async () => {
+  await prepareCharts();
+  Object.assign(plug, { lately: live({}) });
+  const before = bench.store.read().desk;
+  await asks('btc leaders charts and notify');
+  expect(rows()[0]?.textContent).toContain('No confirmed matches');
+  expect(rows()[0]?.textContent).toContain('watch btc leaders');
+  await enter();
+  expect(known).toHaveLength(0);
+  await act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true })));
+  const action = [...document.querySelectorAll<HTMLElement>('.inkmenu .k-act')].find((e) =>
+    e.textContent?.includes('Watch BTC leaders without changing charts'),
+  );
+  expect(action).toBeDefined();
+  await act(async () => action!.click());
+  expect(told.join(' ')).toContain('Watching BTC leaders');
+  expect(bench.store.read().desk).toEqual(before);
+  await asks('btc leaders charts and notify');
+  expect(rows()[0]?.textContent).toContain('Watching on this desk');
   expect(went).toEqual([]);
 });
 

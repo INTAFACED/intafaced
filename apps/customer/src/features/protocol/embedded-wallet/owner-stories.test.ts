@@ -405,11 +405,16 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     const asksOut = async <T>(chainId: number, what: string, ask: (from: Door) => Promise<T>): Promise<T | null> => {
       if (run) rules.door(run, what, chainId);
       const ours = session(chainId)?.ours;
-      const left = once(async () => (turnsAway ? null : ((ours && (await ask(ours.door))) ?? null)));
+      /** When it was asked there. The answer can take a while to get back, and what happens in the meantime isn't in it. */
+      let when = 0;
+      const left = once(async () => {
+        when = rules.step();
+        return turnsAway ? null : ((ours && (await ask(ours.door))) ?? null);
+      });
       await stops('what is out', left);
       const told = await left();
       if (run) {
-        rules.hearsOut(run, told !== null);
+        rules.hearsOut(run, told === null ? null : when);
         run.silence ||= told === null;
       }
       if (told) await pause(page, 'what is out');

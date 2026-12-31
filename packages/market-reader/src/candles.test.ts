@@ -646,3 +646,49 @@ it('has every minute that passed while its question waited for its turn', async 
   expect(real).toHaveLength(31);
   expect(rows).toEqual(real);
 });
+
+// Catches: loading more than a million bars during a restart dropped entire markets while their one repair was queued.
+// The answer then went into a discarded chart. The next scan queued the same repair all over again.
+it('keeps the repair of every busy line across the hour when the saved charts together exceed the cache', async () => {
+  const hour = TODAY + 3_600_000;
+  const since = hour - 120_000;
+  const half = 1_800_000;
+  const symbols = Array.from({ length: 346 }, (_, i) => 'M' + i);
+  const history = ['30m', '1d', '5m', '15m', '1h'].map((interval) => {
+    const step = intervalMsOf(interval);
+    const fromMs = Math.floor(since / step) * step - 699 * step;
+    return { interval, fromMs, wholeToMs: since, rows: Array.from({ length: 700 }, (_, i) => bar(fromMs + i * step)) };
+  });
+  const asks: string[] = [];
+  const pending: (() => void)[] = [];
+  const candles = new Candles(
+    {
+      ask: ({ coin, interval, startMs }) => {
+        asks.push(coin);
+        const answer = new Promise<RealCandle[]>((resolve) =>
+          pending.push(() => {
+            const step = intervalMsOf(interval);
+            resolve(Array.from({ length: Math.floor((Date.now() - startMs) / step) + 1 }, (_, i) => bar(startMs + i * step)));
+          }),
+        );
+        return { answer, sentMs: Date.now, want() {} };
+      },
+      waitMs: () => 1_000,
+    },
+    Date.now,
+    { load: (coin) => history.map((h) => ({ ...h, coin })), save() {} },
+  );
+  const read = (coin: string) => candles.soFar({ coin, interval: '30m', startMs: hour - 342 * half, endMs: Date.now(), turn: 'lines' });
+  vi.setSystemTime(hour - 60_000);
+  for (const coin of symbols) {
+    candles.hears(coin, Date.now());
+    expect((await read(coin)).wholeToMs).toBe(since);
+  }
+  candles.save();
+  vi.setSystemTime(hour + 20 * 60_000);
+  for (const finish of pending) finish();
+  await vi.advanceTimersByTimeAsync(0);
+  const known = await Promise.all(symbols.map(read));
+  expect(known.filter((line) => line.wholeToMs >= hour)).toHaveLength(symbols.length);
+  expect(asks).toEqual(symbols);
+});

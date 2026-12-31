@@ -167,7 +167,8 @@ export function Moves({ name = 'Money you moved' }: { name?: string }): JSX.Elem
 }
 /** What went between you and one person before. */
 export function Between({ to, name }: { to: string; name: string | null }): JSX.Element {
-  const a = useKnown(usePlug().money?.activity({ what: 'money', text: name ?? to })),
+  // By their address. A search for "Ann" finds Anna too, and one for "May" everything of that month.
+  const a = useKnown(usePlug().money?.activity({ what: 'money', text: to })),
     lines = a?.lines.slice(0, 12) ?? [];
   if (!lines.length) return <Moves />;
   return (

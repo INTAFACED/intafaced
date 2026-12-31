@@ -259,6 +259,12 @@ export async function runBounded(tasks, limit) {
 
 class OutOfTime extends Error {}
 
+// Each step reports a failure by returning its diagnostic. An empty diagnostic would count as a pass.
+export function commandResult(code, signal, out) {
+  if (code !== 0 && !out.trim()) out = signal ? `Stopped by ${signal} before producing output` : `Exited with code ${code} without output`;
+  return { code: code ?? 1, out };
+}
+
 async function main(argv = process.argv.slice(2)) {
   const { proveOnMain } = parseCheckArgs(argv);
   const only = onlyPart(argv);
@@ -304,10 +310,10 @@ async function main(argv = process.argv.slice(2)) {
       child.stdout.on('data', (d) => (out += d));
       child.stderr.on('data', (d) => (out += d));
       child.on('error', (e) => done({ code: 1, out: String(e) }));
-      child.on('close', (code) => {
+      child.on('close', (code, signal) => {
         running.delete(child);
         if (over) stop(new OutOfTime());
-        else done({ code: code ?? 1, out });
+        else done(commandResult(code, signal, out));
       });
     });
   }
@@ -540,8 +546,7 @@ async function main(argv = process.argv.slice(2)) {
 
   if (oldCode.length) console.log(`On the code as it is on main, the changed tests say:\n  ${oldCode.join('\n  ')}\n`);
   if (skippedOldCode) console.log(PROVE_ON_MAIN_HINT);
-  if (notRun.length)
-    console.log(`(tests that skipped themselves here, mostly for want of a test database: ${notRun.join(', ')}; CI runs them)`);
+  if (notRun.length) console.log(`(tests skipped in this run: ${notRun.join(', ')})`);
   if (left) console.log(`(${left} more test files import what you changed; CI runs them)`);
   if (late.length) console.log(`(not finished in ${LIMIT_MS / 1000} s on this machine, so not checked: ${late.join(' · ')}; CI runs it)`);
   console.log(

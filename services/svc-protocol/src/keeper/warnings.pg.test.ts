@@ -115,4 +115,27 @@ describe('who follows which protected account (Postgres)', () => {
     for (const n of [34, 35, 36]) await add(at(n));
     expect(await keys()).toEqual([at(31), at(33), at(34), at(35), at(36)]);
   });
+
+  // Catches: somebody's other account that is known by a key they showed for the first one alone, and that nobody hears of once the first one goes.
+  it('leaves what somebody showed for an account that goes with their others there, and with nobody else', async () => {
+    const add = (userId: string, n: number, key: Address | null, chainId = CHAIN) =>
+      store.add({ userId, chainId, account: at(n), seenBlock: 10n, sinceBlock: 1n, key }, 20);
+    for (const n of [41, 42]) await add(ALICE, 6, at(n));
+    for (const n of [51, 42, 52, 53]) await add(ALICE, 7, at(n));
+    await add(ALICE, 8, null);
+    await add(ALICE, 7, null, 1);
+    await add(BOB, 6, null);
+    const [gone] = (await store.of(ALICE)).filter((one) => one.account === at(6));
+    await store.remove(gone!);
+    const keys = async (who: string, n: number, chainId = CHAIN) =>
+      (await store.of(who)).find((one) => one.account === at(n) && one.chainId === chainId)?.keys;
+    expect(await keys(ALICE, 6)).toBeUndefined();
+    expect(await keys(ALICE, 7)).toEqual([at(41), at(51), at(42), at(52), at(53)]);
+    expect(await keys(ALICE, 8)).toEqual([at(41), at(42)]);
+    expect([await keys(ALICE, 7, 1), await keys(BOB, 6)]).toEqual([[], []]);
+    // Their own come first: five of its own leave no room.
+    await add(ALICE, 7, at(54));
+    await store.remove((await store.of(ALICE)).find((one) => one.account === at(8))!);
+    expect(await keys(ALICE, 7)).toEqual([at(51), at(42), at(52), at(53), at(54)]);
+  });
 });

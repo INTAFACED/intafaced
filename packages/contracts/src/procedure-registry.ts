@@ -929,6 +929,7 @@ const part_protocol_procedures: readonly ProcedureRecord[] = [
 
 const part_protocol_protected_account_procedures: readonly ProcedureRecord[] = [
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_WHERE,
+  m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FILL,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOWED,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_FOLLOW,
   m_protocol_protected_account_procedures.PROTOCOL_PROTECTED_ACCOUNT_UNFOLLOW,

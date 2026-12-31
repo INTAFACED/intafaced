@@ -1,3 +1,4 @@
+import { landed as landedIn } from '@intafaced/contracts/in-a-block';
 import type { ProtectedAccountCheck } from '@intafaced/contracts/protocol-protected-account-use-procedures';
 import {
   BaseError,
@@ -133,18 +134,11 @@ export async function handIn(client: KeeperClient, raw: Hex): Promise<{ hash: He
   }
 }
 
-/** So many blocks lie on one that isn't replaced any more. */
-const DEEP = 3n;
-/** `failed` only once no block can change it: whoever hears it may do the same thing again. */
+/** The same reading of the network as the page's own. `failed` only once no block can change it: whoever hears it may do the same thing again. */
 export async function landed(client: KeeperClient, hash: Hex): Promise<'unseen' | 'waiting' | 'done' | 'failed'> {
-  const missing = (err: unknown): null => {
-    if (err instanceof BaseError && err.name.endsWith('NotFoundError')) return null;
-    throw err;
-  };
-  const receipt = await client.getTransactionReceipt({ hash }).catch(missing);
-  if (receipt?.status === 'success') return 'done';
-  if (receipt) return (await client.getBlockNumber({ cacheTime: 0 })) - receipt.blockNumber >= DEEP ? 'failed' : 'waiting';
-  return (await client.getTransaction({ hash }).catch(missing)) ? 'waiting' : 'unseen';
+  const at = await landedIn((method, params) => client.request({ method, params } as Parameters<KeeperClient['request']>[0]), hash);
+  if (!at) throw new Error('the node said nothing of this transaction that can be read');
+  return at.is;
 }
 
 /**

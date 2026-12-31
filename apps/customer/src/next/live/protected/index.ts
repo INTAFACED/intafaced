@@ -136,13 +136,15 @@ export interface ProtectedDeps {
   /** The number that the next one out of that wallet takes, and whether something can still go in beside it. */
   readonly next: Next;
   readonly waits: Waits;
-  /** What became of one whose answer got lost. Null: it isn't a wallet that we made, so only the network can be asked. */
+  /** What became of one that went out of that wallet. */
   readonly became: Became;
   /** Who answers for that network, after the wallet was asked to go there. */
   readonly reach: (address: string, chainId: number) => Promise<Node | null>;
   readonly alone: <T>(owner: string, work: () => Promise<T>) => Promise<{ done: T } | null>;
   readonly read: <T>(key: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number) => Store<Reading<T>>;
   readonly again: (...keys: string[]) => void;
+  /** Something came into the wallet by our service. */
+  readonly filled?: () => void;
   readonly tokens: Store<readonly Token[]>;
   readonly price: Store<(coin: string) => Dec | null>;
   readonly key: Keeps<MainKeyHere | null>;
@@ -519,36 +521,41 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     readonly urgent: boolean;
   }
   const isUrgent = ({ order }: Sealed): boolean => order.do === 'stop' || order.do === 'alive';
+  /**
+   * `over`: it can't go in any more. `maybe`: nobody can say, and `unseen`: the network doesn't show it. What our service hands in for the main key it is asked
+   * for itself, and out of the everyday wallet the one place answers. Null: nobody could be asked.
+   */
+  async function stateOf(one: Flight): Promise<'done' | 'over' | 'waiting' | 'maybe' | 'unseen' | null> {
+    const { chainId, from, to, value, data, nonce, hash } = one;
+    if (to !== undefined && value !== undefined) {
+      const fate = await deps.became({ chainId, to, value, data }, from, { nonce, hash });
+      if (fate.is === 'waits') return fate.again || fate.hash === null ? 'maybe' : 'waiting';
+      return fate.is === 'done' || fate.is === 'unseen' ? fate.is : 'over';
+    }
+    if (hash === null) return 'unseen';
+    const now = await api().landed(chainId, hash);
+    return now.ok ? (now.data.state === 'failed' ? 'over' : now.data.state) : null;
+  }
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
   async function before({ from, chainId, data, nonce, ahead, urgent }: Coming): Promise<ProtectedOutcome | null> {
-    let one = flying(from, chainId);
+    const one = flying(from, chainId);
     if (urgent && one?.data !== data) return null;
-    if (one?.hash === null && one.to !== undefined && one.value !== undefined) {
-      const fate = await deps.became({ chainId, to: one.to, value: one.value, data: one.data }, from, one.nonce);
-      if (fate?.is === 'sent') one = { ...one, hash: fate.hash };
-      else if (fate && fate.is !== 'unknown') {
-        land(from);
-        return null;
-      } else if (fate && nonce > one.nonce) return refuse(SENDING);
-    }
     // This browser doesn't know what is on its way, as after a sign-out. It can be the very same payment.
     if (!one) return ahead > 0 && !urgent ? refuse(SENDING) : null;
-    if (one.hash !== null) {
-      const now = await api().landed(chainId, one.hash);
-      if (!now.ok) return refuse(UNREAD);
-      if (now.data.state === 'waiting') return refuse(SENDING);
-      if (now.data.state === 'done') {
-        land(from);
-        refresh();
-        return one.data === data ? { result: 'done', words: 'It went through already.' } : null;
-      }
-      if (now.data.state === 'failed') {
-        land(from);
-        return null;
-      }
+    const state = await stateOf(one);
+    if (state === null) return refuse(UNREAD);
+    if (state === 'done') {
+      land(from);
+      refresh();
+      return one.data === data ? { result: 'done', words: 'It went through already.' } : null;
+    }
+    if (state === 'over') {
+      land(from);
+      return null;
     }
     // Its number is still free, so the new one takes that number and only one of the two can ever go in.
-    if (nonce <= one.nonce) return null;
+    if (state !== 'waiting' && nonce <= one.nonce) return null;
+    if (state !== 'unseen') return refuse(SENDING);
     land(from);
     refresh();
     return refuse(MOVED_ON);
@@ -575,7 +582,8 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   async function byWallet({ chainId, from, to, data, value, of, urgent }: Going, gone: () => boolean): Promise<ProtectedOutcome | null> {
     const node = await deps.reach(from, chainId);
     if (!node) return refuse(UNREAD);
-    const [nonce, waits] = await Promise.all([deps.next(from, chainId), deps.waits(from, chainId)]);
+    const nonce = await deps.next(from, chainId);
+    const waits = nonce === null ? null : await deps.waits(from, chainId, nonce);
     if (nonce === null || waits === null) return refuse(UNREAD);
     const stop = await before({ from, chainId, data, nonce, ahead: waits ? 1 : 0, urgent });
     if (stop) return stop;
@@ -1282,6 +1290,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           ...((later) => (later ? { notYet: later } : {}))(notYet(get)),
           device: canHoldMainKey() ? 'can hold it' : 'can’t',
           byName: get(deps.byName),
+          ...(at.value.fills === undefined ? {} : { walletFill: at.value.fills }),
         },
       };
     }),
@@ -1370,6 +1379,17 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           if (isNew && valueOf(newest.read())?.account === null) newest.set({ is: 'known', value: null, at: 0 });
         });
       return s.going;
+    },
+    async fill() {
+      const [at, user, to] = [place.read(), userId.read(), wallet.read()];
+      if (user === null) return OTHER;
+      if (!has(at) || !at.value) return UNREAD;
+      if (to === null) return NO_WALLET;
+      const now = await api().fill(at.value.chainId, to);
+      if (userId.read() !== user) return OTHER;
+      if (!now.ok) return refusalOf(now);
+      deps.filled?.();
+      return true;
     },
     async takesIn(address) {
       const [at, user, get] = [place.read(), userId.read(), ((one) => one.read()) as Get];

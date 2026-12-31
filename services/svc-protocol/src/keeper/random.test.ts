@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { appendFileSync, readFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -68,6 +69,8 @@ const SEEDS = storySeeds({
     'services/svc-protocol/contracts/keeper',
     'packages/contracts/src/protocol-protected-account-use-procedures.ts',
     'apps/customer/src/next/live/protected',
+    'apps/customer/src/features/protocol/embedded-wallet/what-became.ts',
+    'packages/contracts/src/in-a-block.ts',
   ],
 });
 const STEPS = Number(process.env.STEPS ?? 45);
@@ -91,6 +94,7 @@ const REST = [
   '../../../../apps/customer/src/next/live/moves/sending/alone.ts',
   '../../../../apps/customer/src/next/base/protected-said.ts',
   '../../../../apps/customer/src/shared/api.ts',
+  '../../../../apps/customer/src/features/protocol/embedded-wallet/what-became.testkit.ts',
 ];
 type Words = {
   protectedWords(account: Shown, sum: (of: string) => string): string;
@@ -112,7 +116,11 @@ const some = (one: string): string | null => (one === nobody ? null : one);
 
 interface Told extends Warning {
   readonly at: number;
+  /** What they had shown when this round last looked at their list. */
+  readonly shown: readonly string[] | null;
 }
+/** One round of our service: what each person had shown by its last look at their list. */
+const round = new AsyncLocalStorage<Map<string, readonly string[]>>();
 /** What somebody wants once, however often they have to press for it. */
 interface Wish {
   readonly by: Person;
@@ -158,12 +166,21 @@ class Story {
   /** What goes on while others do something else. */
   private open: Promise<unknown>[] = [];
   private accounts: Address[] = [];
+  /** The second accounts of somebody who has two on one key. */
+  private readonly twins = new Set<Address>();
+  /** Those whose warnings she stopped once. */
+  private readonly stopped = new Set<string>();
 
   constructor(
     private readonly r: Numbers,
     private readonly at: { keeper: Address; coin: Address; clients: DevChainClients; app: App & Words },
     /** Where somebody's wallet now and then only signs, or isn't open. It has numbers of its own, so that the other stories stay as they are. */
     private readonly swaps: Numbers | null = null,
+    /**
+     * Where Ann has two accounts on one main key, and the second names no wallet of hers. Now and then she stops the warnings of one and asks for them again
+     * without showing a key. It has numbers of its own too.
+     */
+    private readonly pairs: Numbers | null = null,
   ) {
     const { keeper, coin, app } = at;
     this.about = r.one(['every day', 'lost', 'taken', 'heir']);
@@ -187,7 +204,7 @@ class Story {
         walletsOf: async (user) => this.people.filter((one) => one.user === user).map((one) => one.address),
         publish: async (warning) => {
           if (!this.net.quiet && r.maybe(0.05)) throw new Error('the word wasn’t taken');
-          this.heard.push({ ...warning, at: this.heard.length });
+          this.heard.push({ ...warning, at: this.heard.length, shown: round.getStore()?.get(warning.userId) ?? null });
         },
         onError: (err) => {
           if (this.net.quiet) throw err;
@@ -232,7 +249,11 @@ class Story {
     }
     await this.net.pass(1);
     await this.net.walk();
+    // Sometimes the page's own word doesn't get through at first, and she asks to be warned by her wallet alone.
+    const byWallet = this.pairs?.maybe(0.5) === true;
+    this.ann.unheard = byWallet;
     await this.begin(this.ann);
+    if (this.pairs) await this.beginAnother(this.ann, byWallet);
     if (this.r.maybe(0.5)) await this.begin(this.r.one([this.hal, this.mal]));
     this.net.quiet = false;
     for (let step = 0; step < STEPS; step += 1) {
@@ -249,6 +270,7 @@ class Story {
         count('the wallet changes');
         this.say(`   the wallet of ${by.name}: ${by.has.read()}${by.unheard ? ', and nobody takes that they want to be warned' : ''}`);
       }
+      if (this.pairs?.maybe(0.4)) await this.warnedOrNot(this.pairs);
       await work();
       await this.judge();
     }
@@ -299,6 +321,95 @@ class Story {
     await this.judge();
     const mine = this.accounts.at(-1);
     if (mine) await this.fill(mine, BigInt(this.r.whole(200, 5000)) * USDT);
+  }
+  /** A second one that the same main key comes to hold, the way it goes in the app: with a key of its own first, which then hands it over. */
+  private async beginAnother(by: Person, byWallet: boolean): Promise<void> {
+    const [first] = by.keys;
+    const old = [...by.passkeys];
+    if (!first) throw new Error('there is no first one');
+    await by.as(async () => {
+      const made = await by.tabs[0]!.engine.makeKey();
+      if ('refused' in made) throw new Error(made.words);
+      by.keys.add(made.address.toLowerCase());
+    });
+    this.reload(by);
+    const does = async (order: Order): Promise<void> => {
+      await by.as(() => by.tabs[0]!.look());
+      expect(await this.press(by, by.tabs[0]!, { order }), `the second account: ${order.do}`).toMatchObject({ result: 'done' });
+      await this.net.walk();
+      await this.judge();
+    };
+    if (byWallet) {
+      by.unheard = false;
+      expect(await by.as(() => by.tabs[0]!.asks('follow', { chainId: chain.id, account: this.accounts[0]! }))).toBe(true);
+    }
+    await does({ do: 'protect', account: '', ...this.settings(by) });
+    const account = this.accounts.at(-1)!;
+    this.twins.add(account);
+    await does({ do: 'everyday', account, wallet: null });
+    await does({ do: 'move key', account, to: getAddress(first) });
+    const [asked] = await this.net.waits(account, (await this.net.head()).now);
+    if (!asked) throw new Error('nothing waits');
+    await this.net.pass(Number(WAITS.slow) + 1);
+    await does({ do: 'finish', account, id: asked.id });
+    by.passkeys = old;
+    await by.as(() => by.tabs[0]!.engine.findKey());
+    by.unheard = byWallet;
+    await does({ do: 'accept', account });
+    by.unheard = false;
+    if (byWallet) {
+      // The first round that could leave her out of the second one, and she shows the key at the first one just then.
+      await this.net.blocksOn(12);
+      await this.warnedOrNot(this.pairs!, 'while our service looks');
+    }
+    await this.fill(account, 500n * USDT);
+  }
+  /** Past the page or on it: the warnings of one of the two go off, or are asked for again by whoever is signed in, with a key shown or without one. */
+  private async warnedOrNot(
+    r: Numbers,
+    what: 'over to the other' | 'unfollow' | 'follow' | 'shows' | 'looks' | 'while our service looks' = r.one([
+      'over to the other',
+      'over to the other',
+      'unfollow',
+      'follow',
+      'shows',
+      'looks',
+      'while our service looks',
+    ]),
+  ): Promise<void> {
+    const { ann } = this;
+    const both = [this.accounts[0]!, ...this.twins];
+    const account = what === 'while our service looks' ? both[0]! : r.one(both);
+    count(`two accounts: ${what}`);
+    this.say(`   ann, ${account.slice(0, 8)}: ${what}`);
+    const tab = await this.ready(ann);
+    if (what === 'looks') return void (await ann.as(() => tab.look()));
+    const asks = async (how: 'unfollow' | 'follow', of: string, shown?: object): Promise<void> => {
+      if (how === 'unfollow') this.stopped.add(of);
+      const went = await ann.as(() => tab.asks(how, { chainId: chain.id, account: of, ...(shown ? { shown } : {}) })).catch(() => false);
+      count(`two accounts: ${how}${shown ? ' with the key' : ''} ${went ? 'taken' : 'refused'}`);
+    };
+    if (what === 'unfollow' || what === 'follow') return asks(what, account);
+    if (what === 'over to the other') {
+      await asks('unfollow', account);
+      await asks('follow', account);
+      await asks(
+        'unfollow',
+        both.find((one) => one !== account)!,
+      );
+      if (r.maybe(0.5)) return;
+      // Nothing else comes in between: the next round decides who stays by what is left on that list.
+      await this.net.blocksOn(12);
+      return this.tick();
+    }
+    const kept = BROWSER.localStorage.getItem(`intafaced.next.${ann.user}.main-key-shown`);
+    const shown = z
+      .object({ key: z.string(), signature: z.string() })
+      .nullable()
+      .parse(JSON.parse(kept ?? 'null'));
+    if (!shown) return;
+    if (what === 'shows') return asks('follow', account, shown);
+    await Promise.all([this.tick(), this.net.later(r.whole(0, 25)).then(() => asks('follow', account, shown))]);
   }
   private async fill(to: Address, amount: bigint): Promise<void> {
     const { clients, coin } = this.at;
@@ -401,7 +512,7 @@ class Story {
         all.push([mal.holds(state.owner) ? 0 : 0.5 * lean('taken'), 'a thief copies the key', () => this.steal()]);
       }
       // Whose it was, and isn't any more by the keys they have, wants it back.
-      const was = this.accounts[0] === account ? ann : null;
+      const was = this.accounts[0] === account || this.twins.has(account) ? ann : null;
       if (was && state.guardians.length > 0 && !this.commands(was, state))
         all.push([4, 'asks to be brought back', () => this.ask(was, account, 'lost')]);
       if (was && state.overrule > 0 && mal.holds(state.owner)) all.push([2, 'asks against a thief', () => this.ask(was, account, 'taken')]);
@@ -629,12 +740,11 @@ class Story {
     const tab = await this.ready(one);
     await one.as(() => tab.engine.follow(account));
     // They need no page of ours to ask.
-    const row = this.store.rows.find((x) => x.userId === one.user && x.account === account);
     const taken = await one.as(() => tab.asks('follow', { chainId: chain.id, account })).catch(() => false);
     if (!taken) return;
     const state = await this.net.state(account);
     expect(
-      isIn(state, [...(row?.keys ?? []), ...this.walletsOf(row ?? { userId: one.user })]),
+      isIn(state, [...this.store.shownBy(one.user), ...this.walletsOf({ userId: one.user })]),
       `${one.name} may follow what isn’t theirs`,
     ).toBe(true);
   }
@@ -671,19 +781,21 @@ class Story {
     if ((await by.as(() => tab.engine.takesIn(account))) === true) await this.fill(account, BigInt(this.r.whole(1, 500)) * USDT);
   }
   private async tick(): Promise<void> {
-    const before = [...this.store.rows];
+    // Whatever they showed by now for any of their accounts, and not only what our service noted at this one.
+    const before = this.store.rows.map((row) => ({ ...row, keys: this.store.shownBy(row.userId) }));
+    const looks = (one: ProtectedAccountWarnings): Promise<void> => round.run(new Map(), () => one.tick());
     // Our service starts anew now and then, and for a moment two of it run.
     const old = this.warnings;
     if (this.r.maybe(0.2)) this.warnings = this.watcher();
-    await Promise.all([this.warnings.tick(), ...(this.warnings !== old && this.r.maybe(0.5) ? [old.tick()] : [])]);
+    await Promise.all([looks(this.warnings), ...(this.warnings !== old && this.r.maybe(0.5) ? [looks(old)] : [])]);
     for (const one of before)
       if (!this.store.rows.some((row) => row.userId === one.userId && row.account === one.account)) {
         const state = await this.net.state(one.account, (await this.net.head()).block - 3n);
-        expect(isIn(state, [...one.keys, ...this.walletsOf(one)]), 'somebody who is in the account isn’t warned any more').toBe(false);
-        expect(
-          this.heard.some((said) => said.userId === one.userId && said.account === one.account && said.warning === 'left_out'),
-          'somebody isn’t warned any more, and nobody told them',
-        ).toBe(true);
+        const said = this.heard.findLast((x) => x.userId === one.userId && x.account === one.account && x.warning === 'left_out');
+        expect(said, 'somebody isn’t warned any more, and nobody told them').toBeDefined();
+        const keys = [...one.keys, ...(said!.shown ?? []), ...this.walletsOf(one)];
+        expect(isIn(state, keys), 'somebody who is in the account isn’t warned any more').toBe(false);
+        count('left out');
       }
   }
   private walletsOf = ({ userId }: Pick<Followed, 'userId'>): string[] =>
@@ -902,6 +1014,13 @@ class Story {
       const person = this.people.find((one) => one.user === userId)!;
       const found = all.find(({ told }) => warningKey.includes(told.key));
       if (warning === 'left_out' || warning === 'silence') continue;
+      if (warning === 'unfollowed') {
+        expect(
+          person === this.ann && this.stopped.has(account),
+          `${person.name} hears no more of an account, and never asked for that`,
+        ).toBe(true);
+        continue;
+      }
       expect(found, `${person.name} was warned of ${warning}, and it isn’t in the chain`).toBeDefined();
       const states = await Promise.all([
         net.state(getAddress(account), found!.fact.block),
@@ -918,7 +1037,7 @@ class Story {
         if (told.args.safe !== row.account || fact.block <= since || fact.block > block - 3n) continue;
         if (!warningOf(told)) continue;
         const before = await net.state(getAddress(row.account), fact.block - 1n);
-        if (isIn(before, [...row.keys, ...this.walletsOf(row)]))
+        if (isIn(before, [...this.store.shownBy(row.userId, fact.block), ...this.walletsOf(row)]))
           expect(
             this.heard.some((one) => one.userId === row.userId && one.warningKey.includes(told.key)),
             `${this.who(this.walletsOf(row)[0] ?? null)} never heard of ${told.name} in block ${fact.block}, followed since ${since} and told up to ${row.seenBlock}. Heard: ${this.heard
@@ -986,9 +1105,26 @@ function fits({ order, call: waited }: Press, { name, args, data }: Fact, coin: 
 /** With when each of them began to follow, which only the test wants to know. */
 class Followers extends MemoryFollowStore {
   readonly began = new Map<string, bigint>();
+  /** Every key that somebody showed while they followed anything, and up to which block nobody can have read with it. The judge's own list. */
+  private readonly shown: { readonly userId: string; readonly key: string; readonly block: bigint }[] = [];
+  shownBy = (userId: string, before?: bigint): string[] =>
+    this.shown.filter((one) => one.userId === userId && (before === undefined || one.block + 3n < before)).map(({ key }) => key);
+  override async of(userId: string): Promise<Followed[]> {
+    const all = await super.of(userId);
+    round.getStore()?.set(userId, this.shownBy(userId));
+    return all;
+  }
+  override async remove(row: Parameters<MemoryFollowStore['remove']>[0]): Promise<void> {
+    await super.remove(row);
+    // Whoever follows nothing any more has shown nothing.
+    if (!this.rows.some((one) => one.userId === row.userId))
+      for (let i = this.shown.length - 1; i >= 0; i -= 1) if (this.shown[i]!.userId === row.userId) this.shown.splice(i, 1);
+  }
   override async add(row: Parameters<MemoryFollowStore['add']>[0], most: number): Promise<boolean> {
     const before = this.rows.length;
     const added = await super.add(row, most);
+    if (added && row.key && !this.shown.some((one) => one.userId === row.userId && one.key === row.key))
+      this.shown.push({ userId: row.userId, key: row.key, block: row.seenBlock });
     if (this.rows.length > before) this.began.set(`${row.userId}:${row.account}`, row.seenBlock);
     return added;
   }
@@ -1124,7 +1260,12 @@ describe.skipIf(!reachable)('random stories of protected money', () => {
   it.each(SEEDS)(
     'seed %i: only what somebody confirmed goes out, once, and every word about it is true',
     async (seed) => {
-      const story = new Story(numbers(seed), at, seed % 4 === 0 ? numbers(seed + 1) : null);
+      const story = new Story(
+        numbers(seed),
+        at,
+        seed % 4 === 0 || seed % 8 === 1 ? numbers(seed + 1) : null,
+        seed % 4 === 1 ? numbers(seed + 2) : null,
+      );
       try {
         await story.run();
         if (process.env.STORY) appendFileSync(process.env.STORY, `${story.log.join('\n')}\n`);

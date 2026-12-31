@@ -252,12 +252,12 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
     },
   );
   const visit = useCallback(
-    (r: Room | 'desk' | 'door', part?: string): void => {
+    (r: Room | 'desk' | 'door', part?: string, deskSearch?: Visit['deskSearch']): void => {
       // The door lies over the room they are in, which stays as it is.
       if (r === 'door') return leave?.({ room: 'door', ...(part ? { part } : {}) });
       if (r === 'desk') {
         set([]);
-        leave?.({ room: r, ...(part ? { part } : {}) });
+        leave?.({ room: r, ...(part ? { part } : {}), ...(deskSearch ? { deskSearch } : {}) });
         return;
       }
       if (leave && gated({ room: r })) {

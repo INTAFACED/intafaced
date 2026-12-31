@@ -1,20 +1,22 @@
 // @vitest-environment happy-dom
 /** A price of another market asks before it takes the ticket, and each market keeps its one unsent order. TEST figures. */
 import './no-owner-stacks.testkit.ts';
-import { act, Activity, useLayoutEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { act, Activity, useLayoutEffect, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ONE_LINE_STORAGE_KEY } from '../../base/one-line.ts';
 import { cell } from '../../live/cell.ts';
-import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Who } from '../../plug.ts';
+import type { Account, Draft, Fill, Hold, Known, Market, Order, Plug, Position, Preview, Quote, Reviewed, Who } from '../../plug.ts';
 import type { RunsNow } from '../../plug/runs.ts';
 import { useShell } from './core.tsx';
 import { useHands } from './parts.ts';
+import { useScanWatch } from './parts/scan-watch';
+import { useScans } from './parts/scans';
 
 /** Which markets have a ticket of their own beside the one of the desk, and how often the desk was arranged anew. */
 const desk = vi.hoisted(() => {
   const watchers = new Set<() => void>();
-  let now = { beside: [] as string[], twin: false, arranged: 0, hidden: false };
+  let now = { beside: [] as string[], twin: false, arranged: 0, hidden: false, watching: false };
   return {
     read: () => now,
     watch: (f: () => void) => (watchers.add(f), () => void watchers.delete(f)),
@@ -32,7 +34,9 @@ vi.mock('./parts/Exposure', () => ({ Exposure: ({ draft }: { draft: Draft | null
 vi.mock('./boxes/Boxes', async () => {
   const { ticket: Ticket } = await import('./parts/Views');
   const box = { show: () => {}, w: 300, h: 700, chosen: {}, choose: () => {} };
+  const store = { read: () => ({ setUp: { id: 'main' } }), watch: desk.watch };
   return {
+    useBench: () => ({ store }),
     Bench: ({ children }: { children: ReactNode }) => <>{children}</>,
     Bolder: () => null,
     Desk: () => {
@@ -45,6 +49,7 @@ vi.mock('./boxes/Boxes', async () => {
       );
       return (
         <div>
+          {now.watching && <Watch />}
           <div data-main={shell.market} key={now.arranged}>
             <Activity mode={now.hidden ? 'hidden' : 'visible'}>
               <Ticket id="ticket" market={shell.market} {...box} />
@@ -66,6 +71,11 @@ vi.mock('./boxes/Boxes', async () => {
           <button type="button" data-press="ETH" onClick={() => hands.press('ETH-PERP', '3050')} />
           <button type="button" data-press="ETH short" onClick={() => hands.press('ETH-PERP', '3060', 'short')} />
           <button type="button" data-press="BTC" onClick={() => hands.press('BTC-PERP', '59000')} />
+          <button
+            type="button"
+            data-close
+            onClick={() => shell.review({ do: 'close', market: shell.market, share: '0.5', kind: 'market' })}
+          />
           <button type="button" data-warn onClick={() => shell.tell('TEST order warning')} />
           <button type="button" data-key="focus" onClick={() => shell.prepare({ action: 'Focus size', market: shell.market })} />
           <button type="button" data-key="half" onClick={() => shell.prepare({ action: 'Size 50%', market: shell.market })} />
@@ -87,14 +97,22 @@ vi.mock('./boxes/Boxes', async () => {
     },
   };
 });
-vi.mock('./Review', () => ({
-  Review: ({ draft, accepted, refused, close }: { draft: Draft; accepted(d: Draft): void; refused(d: Draft): void; close(): void }) => (
-    <div data-review={JSON.stringify(draft)}>
-      <button type="button" data-exchange="yes" onClick={() => (accepted(draft), close())} />
-      <button type="button" data-exchange="no" onClick={() => (refused(draft), close())} />
-    </div>
-  ),
-}));
+/** The desk's own review, or two buttons in its place that answer for the exchange. */
+const review = vi.hoisted(() => ({ own: false }));
+vi.mock('./Review', async (own) => {
+  const { Review: Own } = await own<typeof import('./Review')>();
+  return {
+    Review: (props: ComponentProps<typeof Own>) =>
+      review.own ? (
+        <Own {...props} />
+      ) : (
+        <div data-review={JSON.stringify(props.draft)}>
+          <button type="button" data-exchange="yes" onClick={() => (props.accepted(props.draft), props.close())} />
+          <button type="button" data-exchange="no" onClick={() => (props.refused?.(props.draft, PRESS), props.close())} />
+        </div>
+      ),
+  };
+});
 vi.mock('./boxes/DeskBar', () => ({ DeskBar: () => null }));
 vi.mock('./boxes/Rooms', () => ({ Rooms: () => null }));
 vi.mock('./Commands', () => ({ Commands: () => null }));
@@ -143,6 +161,8 @@ const answer = partial<Preview>({
   after: { equity: '10000', free: '8900', marginUsed: '100' },
 });
 const sent = vi.fn();
+/** The name of the press that `waits` and the two buttons are about. */
+const PRESS = 'press 1';
 let holds = cell<readonly Hold[]>(known([])),
   positions = cell<readonly Position[]>(known([])),
   runs = cell<RunsNow | null>(),
@@ -174,6 +194,11 @@ function makePlug(): Plug {
     send: sent,
   });
 }
+function Watch() {
+  const watch = useScanWatch(plug, useShell().tell);
+  const { scans } = useScans();
+  return <button data-watch onClick={() => watch.toggle(scans[0]!)} />;
+}
 let root: Root;
 const at = (sel: string) => document.querySelector<HTMLElement>(sel);
 const main = () => at('[data-main]')!;
@@ -203,7 +228,7 @@ const render = (p: Plug) => act(async () => root.render(<Desktop plug={p} versio
 /** Something went out in BTC, and its answer came. `orderId`: it was an order. */
 const waits = async (orderId?: string) => {
   await act(async () =>
-    holds.set(known([partial<Hold>({ market: 'BTC-PERP', since: 1, words: 'Waiting', ...(orderId ? { orderId } : {}) })])),
+    holds.set(known([partial<Hold>({ market: 'BTC-PERP', since: 1, words: 'Waiting', review: PRESS, ...(orderId ? { orderId } : {}) })])),
   );
   await act(async () => holds.set(known([])));
 };
@@ -224,11 +249,11 @@ function expectHalfWritten() {
   expect(field('Auto-close price')!.value).toBe('62500');
   expect(tick('Post only').checked).toBe(true);
 }
-/** The open desk has fetched the question's file by the time that somebody presses a price. */
-beforeAll(async () => void (await import('./PriceFrom')));
+/** The open desk has fetched the files of the question and of the review by the time that somebody presses. */
+beforeAll(async () => void (await Promise.all([import('./PriceFrom'), import('./Review')])));
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-  desk.set({ beside: [], twin: false, hidden: false });
+  desk.set({ beside: [], twin: false, hidden: false, watching: false });
   holds = cell<readonly Hold[]>(known([]));
   positions = cell<readonly Position[]>(known([]));
   runs = cell<RunsNow | null>(known(partial<RunsNow>({ now: partial<RunsNow['now']>({ id: 'run 1' }) })));
@@ -687,6 +712,48 @@ describe('two tickets that go to another market together', () => {
   const limits = () => [field('Limit price')!.value, field('Limit price', twin())!.value];
   const question = () => at('.notice')?.textContent ?? null;
 
+  // A background scan crossing used to replace the question and discard the waiting price.
+  it('still takes the price in the chosen ticket after a new match arrives and is dismissed', async () => {
+    vi.useFakeTimers();
+    const prices = (change24h: string) => known({ 'ETH-PERP': partial<Quote>({ mark: '3000', volume24h: '1000000', change24h }) });
+    const feed = cell(prices('0'));
+    Object.assign(plug, { quotes: feed });
+    localStorage.setItem(
+      'desk:practice:TEST:scans',
+      JSON.stringify([{ id: 'one', name: 'Rising', set: { floor: 0, when: [{ of: 'day', way: 'above', than: 2 }] } }]),
+    );
+    await act(async () => desk.set({ watching: true }));
+    await click(at('[data-watch]'));
+    await click(button('limit', main()));
+    await type('Limit price', '46000');
+    await click(button('limit', twin()));
+    await type('Limit price', '51500', twin());
+    await press('BTC');
+    expect(question()).toContain('Choose the BTC-PERP ticket for 59,000');
+    const tick = (change: string) =>
+      act(() => {
+        feed.set(prices(change));
+        vi.advanceTimersByTime(3000);
+      });
+    tick('0.03');
+    expect(at('.notices [role=alert]')?.textContent).toContain('Choose the BTC-PERP ticket for 59,000');
+    expect(at('.notices [role=status]')?.textContent).toContain('New matches · Rising · ETH');
+    await point(at('[aria-label="Dismiss scan notification"]')!);
+    expect(at('.notices [role=status]')).toBeNull();
+    expect(limits()).toEqual(['46000', '51500']);
+    await point(field('Size', twin())!);
+    expect(limits()).toEqual(['46000', '59000']);
+    expectOwn();
+    expect(question()).toBeNull();
+    await click(at('[data-warn]'));
+    tick('0');
+    tick('0.04');
+    expect(at('.notices [role=alert]')?.textContent).toContain('TEST order warning');
+    expect(at('.notices [role=status]')?.textContent).toContain('Rising');
+    await act(async () => who.set(known(partial<Who>({ as: 'person', name: 'OTHER TEST', blocked: null }))));
+    expect(at('.notices [role=status]')).toBeNull();
+  });
+
   describe('and one is chosen for a shortcut', () => {
     beforeEach(() => {
       seen();
@@ -1130,5 +1197,108 @@ describe('two tickets that go to another market together', () => {
     expect([field('Size')!.value, field('Size', twin())!.value]).toEqual(['250', '350']);
     await list('BTC');
     expectOwn();
+  });
+});
+
+describe('an order that went out without an answer, and then another one', () => {
+  const twin = () => at('[data-twin]')!;
+  /** What the exchange says to each order in turn. */
+  let says: ('nothing' | 'no' | 'no at once')[] = [];
+  let reviews = 0;
+  beforeEach(async () => {
+    review.own = true;
+    says = [];
+    reviews = 0;
+    await render({
+      ...plug,
+      review: async (draft) =>
+        partial<Reviewed>({ id: `review ${++reviews}`, draft, preview: answer, words: 'TEST', until: Date.now() + 60_000 }),
+      // As the engine does it: the hold stands under the name of its review before anything leaves, and ends with a no.
+      send: async (reviewed) => {
+        const now = says.shift();
+        if (!now) throw new Error('TEST: nobody asked for this order');
+        if (now === 'no at once') return { result: 'refused', code: 'TEST.no', words: 'TEST no' };
+        const { id } = reviewed;
+        holds.set(
+          known([partial<Hold>({ market: 'BTC-PERP', since: Date.now(), words: 'Waiting', review: id, orderId: `order of ${id}` })]),
+        );
+        await Promise.resolve();
+        if (now === 'nothing') return { result: 'unanswered', words: 'TEST no answer', presses: [id] };
+        holds.set(known([]));
+        return { result: 'refused', code: 'TEST.no', words: 'TEST no' };
+      },
+    });
+    await turn();
+  });
+  afterEach(() => {
+    review.own = false;
+    expect(says).toEqual([]);
+  });
+  const confirm = () => at('dialog button.primary:not(:disabled)');
+  /** Whoever pressed confirms it and puts the window away once the exchange has spoken. */
+  const goes = async (press: () => Promise<unknown>, how: (typeof says)[number]) => {
+    says.push(how);
+    await press();
+    // Its button wakes a moment after the review is there.
+    for (let i = 0; i < 100 && !confirm(); i++)
+      await act(async () => void (await vi.advanceTimersByTimeAsync(50), await new Promise(setImmediate)));
+    expect(confirm()).not.toBeNull();
+    await click(confirm());
+    await turn();
+    expect(says).toEqual([]);
+    // Not by Escape: two within 80 ms are one press to the window.
+    await click(at('dialog [aria-label="Dismiss"]'));
+    expect(at('dialog')).toBeNull();
+  };
+  const submit = (where: () => HTMLElement) => () => act(async () => where().querySelector('form')!.requestSubmit());
+  /** The exchange has shown the first order: nothing waits any more. */
+  const arrived = () => act(async () => holds.set(known([])));
+  const away = async () => {
+    await list('ETH');
+    await list('BTC');
+  };
+
+  // Catches: the order that may have arrived standing there as unsent because the exchange said no to a later one.
+  it.each(['no', 'no at once'] as const)('stays gone when the later one gets %s', async (no) => {
+    await halfWritten();
+    await goes(submit(main), 'nothing');
+    await arrived();
+    await away();
+    expect(field('Size')!.value).not.toBe('37');
+    await goes(() => click(at('[data-close]')), no);
+    await away();
+    expect(field('Size')!.value).not.toBe('37');
+    expect(main().querySelector('.keptDraft')).toBeNull();
+  });
+
+  // Catches: what somebody typed for a second order lost with the no to it, because it stood in the ticket since the first one.
+  it('gives back the second one, and in the other ticket nothing of the first', async () => {
+    await act(async () => desk.set({ twin: true }));
+    await type('Size', '237');
+    await type('Size', '321', twin());
+    await goes(submit(main), 'nothing');
+    await arrived();
+    await goes(submit(twin), 'no');
+    await away();
+    expect(field('Size')!.value).not.toBe('237');
+    expect(field('Size', twin())!.value).toBe('321');
+  });
+
+  it('gives back the same order asked for once more, when that one is refused', async () => {
+    await halfWritten();
+    await goes(submit(main), 'nothing');
+    await arrived();
+    await goes(submit(main), 'no');
+    await away();
+    expectHalfWritten();
+  });
+
+  it('gives back a first order that is refused, whether or not it left', async () => {
+    await halfWritten();
+    for (const no of ['no', 'no at once'] as const) {
+      await goes(submit(main), no);
+      await away();
+      expectHalfWritten();
+    }
   });
 });

@@ -2,6 +2,7 @@
  * What became of the last transactions that this wallet handed in. There is one answer for it, found out in one place, and every sentence and every next
  * step follows from it. Under one number the network takes one transaction, so all of one number are asked about together.
  */
+import { itself } from '@intafaced/contracts/in-a-block';
 import type { NodeRead } from './provider-client';
 
 export type Hex = `0x${string}`;
@@ -32,14 +33,6 @@ export const WAITS_MS = 5 * 60_000;
 export const waitsUntil = (handed: readonly Handed[]): number => Math.max(...handed.map(({ at }) => at)) + WAITS_MS;
 
 export type Ask = (method: Parameters<NodeRead>[0], params: unknown[]) => Promise<unknown>;
-/** Null: the node says that it has nothing. Undefined: nobody answered, or with something that is no answer. */
-export const itself = (answer: unknown, hash: string, name: string): Record<string, unknown> | null | undefined => {
-  if (answer === null) return null;
-  if (typeof answer !== 'object') return undefined;
-  const one = answer as Record<string, unknown>;
-  return typeof one[name] === 'string' && one[name].toLowerCase() === hash.toLowerCase() ? one : undefined;
-};
-
 /**
  * `handed`: every one of a single number, the newest first. `used`: how many of this wallet are in blocks, read before this. Whatever went in before that
  * has its receipt by now, so one without it can't be the one that used the number up. Null: nobody could say.

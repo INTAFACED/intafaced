@@ -20,6 +20,11 @@ const OWN: Readonly<Record<string, string>> = {
     'The wallet that is open here isn’t one this account names as a friend, or the request is over.',
   'protocol.protected_account_too_many':
     'That was a lot in one hour, so our service takes no more for a while. This wasn’t sent. Try again in an hour.',
+  'protocol.protected_account_no_fill': 'Nobody gives dollars on this network. Send some to your wallet yourself.',
+  'protocol.protected_account_not_your_wallet':
+    'Only the wallet we made for you can be filled, and another one is open here. Open that one, or send dollars to this one yourself.',
+  'protocol.protected_account_filled_today':
+    'You had as many as there are for a day. Come back tomorrow, or send some back out of your account.',
   'protocol.protected_account_call_refused': 'The network didn’t take it. Nothing changed. Try it again.',
 };
 export const refusalOf = (one: No): Refused =>
