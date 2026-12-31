@@ -1,7 +1,6 @@
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(5000);
-const hold = page.getByRole('button', { name: /^Hold/ }).first();
-print(await hold.innerText());
-await hold.focus({ timeout: 8000 });
-await page.keyboard.down('Enter'); await page.waitForTimeout(3500); await page.keyboard.up('Enter');
-await page.waitForTimeout(30000);
-await t.snap('orders-placed');
+await page.getByRole('button', { name: 'Close', exact: true }).click().catch(()=>{}); await page.waitForTimeout(1500);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(1000);
+await page.locator('dialog[open] input').first().fill('test an idea'); await page.waitForTimeout(1500);
+await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('idea1');
+print(page.url().replace(/.*invalid|.*\.com/,''), JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,50)));
