@@ -1,8 +1,0 @@
-const link = 'https://app.local-test.invalid/pay/vmCMs8vR5Q3Uwqsu';
-const ctx = await page.context().browser().newContext({ viewport: { width: 1440, height: 900 }, ignoreHTTPSErrors: true });
-const p2 = await ctx.newPage(); await p2.goto(link); await p2.getByText(/Use a wallet made here/).click({ timeout: 20000 });
-await p2.waitForTimeout(4000); print('1', (await p2.locator('body').innerText()).slice(0,900));
-const b = await p2.getByRole('button').allInnerTexts(); print('buttons', JSON.stringify(b));
-const go = p2.getByRole('button', { name: /Sign|Pay|Join/ }).last(); print('press', await go.innerText()); 
-const box = await go.boundingBox(); await go.click(); await p2.waitForTimeout(5000); print('2', (await p2.locator('body').innerText()).slice(0,1200)); print('buttons', JSON.stringify(await p2.getByRole('button').allInnerTexts()), JSON.stringify(await p2.getByRole('link').allInnerTexts()));
-globalThis.p2 = p2;
