@@ -1,45 +1,12 @@
-const { spawn } = process.getBuiltinModule('node:child_process');
-const fs = process.getBuiltinModule('node:fs');
-const { STACK_PORTS } = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs').catch(() => ({ STACK_PORTS: null }));
-const ports = STACK_PORTS ?? kit.fail('no ports');
-const laptop = await open('laptop'), phone = await open('phone');
-const says = async (one) => (await one.page.locator('.ai-connect').first().innerText()).replace(/\s+/g, ' ');
-const until = async (one, words, ms = 30000) => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const now = await says(one).catch(() => '');
-    if (words.test(now)) return now;
-    if (Date.now() > end) kit.fail(`${one.size} never said ${words}: ${now}`);
-    await kit.wait(250);
-  }
-};
-for (const one of [laptop, phone]) { await one.page.goto(kit.PUBLIC + '/my/ai'); await one.page.locator('.ai-connect').first().waitFor(); }
-const begin = async () => {
-  const [file] = await Promise.all([laptop.page.waitForEvent('download'), laptop.page.getByRole('button', { name: /Connect your assistant|Make a new file/ }).click()]);
-  const at = '/tmp/' + Date.now() + '.mjs';
-  await file.saveAs(at);
-  // This machine's public name stands only in its browser, so the file asks the same app by its own port.
-  fs.writeFileSync(at, fs.readFileSync(at, 'utf8').replaceAll(kit.PUBLIC, `http://localhost:${ports.customer}`));
-  const child = spawn(process.execPath, [at], { stdio: ['pipe', 'ignore', 'ignore'] });
-  await Promise.all([laptop, phone].map((one) => until(one, /six words\?/)));
-  return child;
-};
-let child = await begin();
-await laptop.page.route('**/assistant.decide*', (r) => r.abort());
-await laptop.page.getByRole('button', { name: 'They don’t' }).click();
-print('laptop, its own press unanswered: ' + (await until(laptop, /couldn’t confirm/)));
-await laptop.snap('1-unconfirmed');
-await laptop.page.unroute('**/assistant.decide*');
-await phone.page.getByRole('button', { name: 'They don’t' }).click();
-print('phone: ' + (await until(phone, /Not connected/)));
-print('laptop: ' + (await until(laptop, /was ended|five minutes/)));
-await laptop.snap('2-ended'); await phone.snap('2-ended');
-child.kill();
-child = await begin();
-for (const one of [laptop, phone]) print(`${one.size}, with the next one: ` + (await says(one)));
-await phone.snap('3-next');
-await laptop.page.getByRole('button', { name: 'They don’t' }).click();
-print('laptop: ' + (await until(laptop, /Not connected/)));
-print('phone: ' + (await until(phone, /was ended|Open this page/)));
-await phone.snap('4-ended-on-the-laptop');
-child.kill();
+const at = '/my/ai';
+const wall = (r) => r.fulfill({ status: 302, headers: { location: 'https://login.example.test/' } });
+const here = page.context();
+const phone = await here.browser().newContext({ storageState: await here.storageState(), viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+for (const [name, context, one] of [['laptop', here, page], ['phone', phone, await phone.newPage()]]) {
+  await context.route('**/api/identity/trpc/assistant.ask*', wall);
+  await one.goto(new URL(at, page.url()).href);
+  await one.getByText('An assistant can\u2019t connect here').filter({ visible: true }).first().waitFor({ timeout: 25000 }).catch(() => {});
+  print(name + ' buttons: ' + (await one.getByRole('button', { name: 'Connect your assistant' }).filter({ visible: true }).count()));
+  print((await one.locator('.ai-connect').filter({ visible: true }).first().innerText().catch(() => 'no room')));
+  print('jpeg ' + name + ' ' + (await one.screenshot({ type: 'jpeg', quality: 55, scale: 'css' })).toString('base64'));
+}
