@@ -1,8 +1,4 @@
-await t.go('/money');
-await page.getByRole('button', { name: /^Pay somebody/ }).click();
-await page.waitForTimeout(3000);
-await page.getByRole('textbox', { name: 'They get $' }).fill('5');
-await page.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
-await page.waitForTimeout(3000);
-await t.snap('pay-filled');
-return { press: (await kit.pressable(page)).split('button "Save it as a file",')[1] };
+await page.getByRole('button', { name: /@trader_d5a895b22f0e/ }).click();
+await page.waitForTimeout(1500);
+const p = (await kit.pressable(page)).split('button "Save it as a file",')[1];
+return { p };
