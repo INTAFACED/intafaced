@@ -1,0 +1,4 @@
+await t.go('/lab').catch(async e => console.log('go', e.message.slice(0,300)));
+await t.snap('lab');
+console.log(page.url());
+console.log((await page.locator('body').innerText()).slice(0,2500));
