@@ -62,3 +62,11 @@ export function payable(proposed: Dec, trading: Limit): Dec | null {
   const gross = min(proposed, trading.value.most);
   return cmp(gross, '0') > 0 ? gross : null;
 }
+
+/** A Friday rule owns the win. Pausing it shouldn't start daily prompts again. */
+export function dailyWinPrompt(plan: Known<PaydayPlan>): boolean | 'loading' {
+  if (plan.is === 'loading') return 'loading';
+  if (plan.is !== 'known') return false;
+  const { weekly, rule } = plan.value;
+  return !weekly || !rule || rule.earnings === 'legacy';
+}

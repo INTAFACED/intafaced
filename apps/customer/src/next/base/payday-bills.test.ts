@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { billsForReview, payable, matchesPayday } from './payday-bills.ts';
+import { billsForReview, dailyWinPrompt, payable, matchesPayday } from './payday-bills.ts';
 import type { DueBill, PaydayPlan } from '../plug/payday.ts';
 import type { Bill, Known } from '../plug.ts';
 const dueAt = '2027-01-08T00:00:00.000Z';
@@ -34,4 +34,18 @@ it('allows one smaller payday for this owner only and never treats a stale limit
   expect(matchesPayday(plan, 'week', 'alice', '51.01')).toBe(false);
   expect(matchesPayday(plan, 'week', 'bob', '23.05')).toBe(false);
   expect(matchesPayday(plan, 'week', 'alice', '0')).toBe(false);
+});
+
+it('leaves a win to Friday even while paused and keeps daily offers for a bills-only account', () => {
+  const value = { weekly: true, rule: null, moves: [] };
+  const plan = { is: 'known' as const, at, value };
+  expect(dailyWinPrompt(plan)).toBe(true);
+  expect(dailyWinPrompt({ is: 'loading' })).toBe('loading');
+  expect(dailyWinPrompt({ ...plan, is: 'old' })).toBe(false);
+  expect(dailyWinPrompt({ is: 'unknown', why: 'No answer' })).toBe(false);
+  for (const earnings of ['share', 'fixed', 'paused', 'legacy']) {
+    const rule = { earnings, weekday: 'friday', cap: '25', nextRunAt: dueAt };
+    expect(dailyWinPrompt({ ...plan, value: { ...value, rule } })).toBe(earnings === 'legacy');
+    expect(dailyWinPrompt({ ...plan, value: { ...value, rule, weekly: false } })).toBe(true);
+  }
 });
