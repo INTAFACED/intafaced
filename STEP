@@ -1,7 +1,6 @@
-const a = globalThis.A, p = a.page;
-const say = async () => (await kit.squash(p.getByRole('dialog').last())).slice(0, 800);
-const back = kit.btn(p, 'Go back'); if (await kit.vis(back)) await back.click();
-await p.getByRole('button', { name: 'Cancel BTC limit' }).first().click(); await p.waitForTimeout(2500);
-print('PLAIN:', await say()); print(await a.snap('2-plain'));
-await p.getByRole('dialog').last().getByRole('button', { name: /^Confirm|^Cancel/ }).last().dblclick(); await p.waitForTimeout(5000);
-print('THEN:', await say()); print('book', await a.book());
+const a = globalThis.A;
+const b = globalThis.B = await kit.sameAt('phone', a, a.who, { shotName: (x) => `orders-phone-${x}.webp` }), p = b.page;
+await b.go('/home');
+if (await kit.vis(kit.btn(p, 'Go on'))) await kit.btn(p, 'Go on').click();
+await p.goto(kit.PUBLIC + '/coin/ETH'); await b.settle();
+print(await kit.pressable(p)); print(await b.snap('1-eth'));
