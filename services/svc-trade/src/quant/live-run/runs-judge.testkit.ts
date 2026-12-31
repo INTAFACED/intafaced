@@ -156,7 +156,7 @@ export class RunsJudge {
   async places(): Promise<readonly string[]> {
     return (await this.of.exchange.subAccounts(this.of.world.main)).value.map((one) => one.subAccount.toLowerCase());
   }
-  private at(subAccount: string | null) {
+  at(subAccount: string | null) {
     return { ...this.of.world.main, subAccount };
   }
   async open(subAccount: string | null): Promise<readonly UserVenuePosition[]> {
