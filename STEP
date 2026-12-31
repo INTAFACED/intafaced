@@ -1,3 +1,14 @@
-await page.goto('/my/pay'); await t.settle(); await kit.wait(2500); print('PAY ROOM',(await body()).slice(0,1500)); print(await kit.pressable(page)); await t.snap('a3-pay');
-await page.goto('/money'); await t.settle(); await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait(1200); print('SHEET',await kit.squash(S.pane(page))); await t.snap('a4-paysheet');
-await page.goto('/uc/account'); await t.settle(); await kit.wait(2000); print('ACCOUNT',(await body()).slice(0,1500));
+globalThis.look=async(url,n,w=2500)=>{await page.goto(url); await t.settle(); await kit.wait(w); if(n) await t.snap(n); return body();};
+globalThis.pane=()=>S.pane(page);
+await S.toMoney(me); await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait(700);
+const go=async(kind,amount,note,often)=>{ await S.toMoney(me); await page.getByRole('button',{name:'Pay somebody',exact:true}).click(); await kit.wait(600);
+ if(kind==='link') await pane().getByRole('button',{name:'By link'}).or(pane().getByRole('tab',{name:'By link'})).or(pane().getByText('By link',{exact:true})).first().click();
+ else { const to=pane().getByRole('textbox',{name:'To',exact:true}); await to.fill('@'+w.handle); await to.press('Enter'); await kit.wait(1200); const f=pane().locator('.pay-found button').first(); if(await f.isVisible().catch(()=>false)) await f.click(); }
+ if(often) await pane().getByText(often,{exact:true}).first().click();
+ await kit.wait(500); const n=pane().getByPlaceholder('Say what it is for'); if(await n.isVisible().catch(()=>false)) await n.fill(note);
+ const m=pane().locator('input[inputmode=decimal]').first(), b=pane().locator('button.m-go').first();
+ for(let i=0;i<25&&!(await b.isEnabled());i++){ if(Number(await m.inputValue())!==amount) await m.fill(String(amount)); await kit.wait(300);} 
+ await b.click(); const h=page.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor({timeout:15000}); print(kind,often??'', (await kit.squash(pane())).slice(0,700)); await h.click({delay:1300}); await kit.wait(3500); return kit.squash(pane()); };
+globalThis.payGo=go;
+print('=>',(await go('name',20,'Gym','Every week')).slice(0,500)); await t.snap('b1-repeat');
+print('=>',(await go('link',15,'Taxi')).slice(0,500)); await t.snap('b2-link');
