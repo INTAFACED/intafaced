@@ -1,7 +1,7 @@
 // Lives one whole life with money and adds everything up after each step. step.mjs prints what starts it on a test machine.
 import { day, restartBank, said, until, wait } from './world.mjs';
 import { line, start, sum } from './sum.mjs';
-import { appKnows, moneyWords, history } from './eyes.mjs';
+import { appKnows, history, listKnows, moneyWords } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
 import { SAVINGS } from './savings.mjs';
 
@@ -35,6 +35,7 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     await line.send('Fetch.enable', { patterns });
   }
   const faults = [];
+  let explained = 0;
   const say = (words) => print(`[${Math.round((Date.now() - t0) / 1000)} s] ${words}`);
   // One gift of a dollar came in before the first look.
   const lived = steps.filter((x, i) => (bad === 'first' ? i < half : bad === 'all' || i >= half || !x.apart));
@@ -76,6 +77,9 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     });
     if (s) say(`${s.off === 0n ? 'ok ' : 'OFF'}  ${step.name} | ${line(s)}`);
     if (s && looks && day.is === goes) {
+      const list = await listKnows(w.me, () => sum(w.me, w.life));
+      if (list.wrong) say(`  ACTIVITY SAYS SOMETHING ELSE  ${list.wrong}`);
+      else if (list.there) explained++;
       const wrong = await appKnows(w.me, s);
       if (wrong.length) {
         say(`  THE APP SAYS SOMETHING ELSE  ${wrong.join('; ')}`);
@@ -89,6 +93,8 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
     const h = await history(w.me, w.events).catch((e) => ({ list: e.message, missing: [], twice: [] }));
     print(`IN THE HISTORY  not there: ${h.missing.join(', ') || 'none'} | more than once: ${h.twice.join(', ') || 'none'}\n${h.list}`);
   }
+  if (explained) print(`ACTIVITY EXPLAINED SPENDING TO THE CENT after ${explained} of ${lived.length} steps`);
+  else if (looks) print('ACTIVITY AND SPENDING WERE NOT COMPARED');
   print(
     faults.length
       ? `FAULTS\n${faults.join('\n')}`
