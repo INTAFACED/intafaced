@@ -1,2 +1,4 @@
-await page.waitForTimeout(3000); console.log('URL', page.url(), JSON.stringify(page.viewportSize()));
-await t.snap('start');
+await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click();
+await page.waitForTimeout(8000);
+await t.snap('desk');
+return await kit.pressable(page);
