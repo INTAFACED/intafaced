@@ -10,7 +10,7 @@
 import { pageZoom } from '../../base/page-zoom.ts';
 import { sleep } from '@intafaced/contracts/sleep';
 import { measured } from '../../base/boxes-ahead.tsx';
-import { freeMoments } from '../../base/free.ts';
+import { freeMoments, thinLine } from '../../base/free.ts';
 import { drawAhead, stands } from './liquid.ts';
 import { look } from './tone.ts';
 
@@ -116,6 +116,11 @@ export async function getReady(size: number, over: AbortSignal): Promise<void> {
     h = Math.round(innerHeight / size);
   // A browser that can't draw it is asked again by Home itself, which knows what to show then.
   await drawAhead(ink, { tone: look.read(), calm: Number(ink.dataset['calm']) || 0, w, h, free, gone }).catch(() => undefined);
+  await free();
+  if (gone()) return;
+  // Home asks for its search as it opens. Asked for only then, all the files that is made of are looked up in the middle of the press. Files that didn't come
+  // are asked for again there. By their own name: through the line that draws them, everybody's first files would grow.
+  if (!thinLine()) void import('./found.tsx').catch(() => undefined);
   await free();
   if (gone()) return;
   const { frame, take, dressed } = frameFor(size, pageZoom()),

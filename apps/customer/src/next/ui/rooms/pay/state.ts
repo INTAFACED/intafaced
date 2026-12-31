@@ -8,7 +8,7 @@ import type { Pocket, SpendNow } from '../../../plug/spend.ts';
 import type { PayAsked } from '../../pay/form.ts';
 import { nameIn } from '../../pay/my-code.tsx';
 import { cash } from '../../columns/kit.tsx';
-import { brief, fromMinor, useAsked } from '../family.tsx';
+import { brief, canUse, fromMinor, useAsked } from '../family.tsx';
 
 export type Meant =
   | { readonly is: 'nothing' }
@@ -136,6 +136,14 @@ export function billRoom(card: PocketCard | null, report: CardReport | null | un
     lacks = amount !== null && has !== null && cmp(amount, has) > 0,
     limited = spending !== null && has !== null && cmp(has, spending) < 0;
   return { has, spending, lacks, needsMoney: lacks && !limited && card?.status === 'active', why: limited ? report?.why : null };
+}
+/** The shop sees the smaller of the money that is free and the card's allowance. */
+export function shopSays(card: PocketCard, report: CardReport | undefined): string {
+  if (card.status === 'frozen') return 'Your card is frozen.';
+  if (card.status !== 'active') return 'Your card isn’t active.';
+  const { has } = billRoom(card, report, null, false);
+  if (has === null) return 'The amount this card can pay isn’t available right now.';
+  return isZero(has) ? 'This card can pay $0.00 right now.' : `This card can pay up to ${canUse(has)} now.`;
 }
 export function useBill(engine: PayPart, id: string) {
   const [pace, sets] = useState<number | null>(OPEN_MS),
@@ -273,7 +281,7 @@ export const sumOfBill = (bill: TillBill): string => cash(fromMinor(bill.minor))
 
 const POCKET: Record<Pocket, string> = { wallet: 'your wallet', spending: 'Spending', savings: 'Savings' };
 /** Where it lies. A person is paid from the wallet, a card pays from Spending. What can't be read is named: the figure is without it. */
-export function splitSays({ parts, bills }: Pick<SpendNow, 'parts' | 'bills'>): string {
+export function splitSays({ parts, bills, promised, elsewhere }: Pick<SpendNow, 'parts' | 'bills' | 'promised' | 'elsewhere'>): string {
   const there = parts.filter((one) => one.amount !== null && !isZero(one.amount)),
     unread = parts.filter((one) => one.amount === null).map((one) => POCKET[one.pocket]),
     earns = there.find((one) => one.pocket === 'savings'),
@@ -286,7 +294,9 @@ export function splitSays({ parts, bills }: Pick<SpendNow, 'parts' | 'bills'>): 
         : there.map((one, i) => `${cash(one.amount)} ${i ? '' : 'is '}in ${POCKET[one.pocket]}`).join(there.length > 2 ? ', ' : ' and ') +
           (there.length ? '.' : ''),
     missing = unread.length ? `It is without ${unread.join(' and ')}, which can’t be read right now.` : '',
-    // What is laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
+    // What is signed away or laid aside for bills is in none of the figures above, and whoever knows of it looks for it.
+    signed = promised ? `${cash(promised)} more is promised already, to links and payments that haven’t left yet.` : '',
+    beside = elsewhere ? `${cash(elsewhere)} more in your wallet is another coin or on another network, so it can’t pay by name.` : '',
     aside = bills ? `${cash(bills.amount)} more is set aside for ${bills.many === 1 ? bills.name : `${bills.many} bills`}.` : '';
-  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, aside].filter(Boolean).join(' ');
+  return [lies || (missing ? '' : 'Nothing is there yet.'), missing, signed, beside, aside].filter(Boolean).join(' ');
 }

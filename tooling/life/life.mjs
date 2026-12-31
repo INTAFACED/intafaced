@@ -1,7 +1,7 @@
 // Lives one whole life with money and adds everything up after each step. step.mjs prints what starts it on a test machine.
 import { day, restartBank, said, until, wait } from './world.mjs';
 import { line, start, sum } from './sum.mjs';
-import { appKnows, history, listKnows } from './eyes.mjs';
+import { appKnows, history, listKnows, promisesKnow } from './eyes.mjs';
 import { begin, Gap, LIFE } from './parts.mjs';
 import { SAVINGS } from './savings.mjs';
 
@@ -82,7 +82,9 @@ export async function live({ t, kit, print, steps = LIFE, goes = 'well', bad = '
       if (list.wrong) say(`  ACTIVITY SAYS SOMETHING ELSE  ${list.wrong}`);
       else if (list.there) explained++;
       looked++;
-      const app = await appKnows(w.me, s, { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
+      const owed = await promisesKnow(w.me, () => sum(w.me, w.life));
+      if (owed.length) say(`  THE RECEIPTS SAY SOMETHING ELSE  ${owed.join('; ')}`);
+      const app = await appKnows(w.me, () => sum(w.me, w.life), { ask: async () => (s.parts.savings ? w.me.saves('/overview') : null) });
       if (app.wrong.length) {
         say(`  THE APP SAYS SOMETHING ELSE  ${app.wrong.join('; ')}`);
         print(`  its own words then: ${app.words}`);

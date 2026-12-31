@@ -22,12 +22,12 @@ async function mine(db: Db, who: Who, id: string): Promise<{ back: PaymentRow; p
 }
 
 /** What can still go back. Whatever is signed counts until it is certain that it never goes. */
-async function leftOf(db: Db, pay: PaymentRow, except?: string): Promise<bigint> {
+export async function leftOf(db: Db, pay: PaymentRow, except?: string): Promise<bigint> {
   const backs = await db<PaymentRow[]>`SELECT * FROM payments WHERE back_of = ${pay.id} AND kind = 'back'`;
-  const counts = backs.filter((b) => b.id !== except && !isGone(b) && (b.signature !== null || b.seen !== null));
+  const counts = backs.filter((b) => b.id !== except && !isGone(b) && (b.signature !== null || b.seen !== null || b.how === 'card'));
   return cameUnits(pay) - sumOf(counts.map((b) => BigInt(b.units)));
 }
-const more = (left: bigint) =>
+export const more = (left: bigint) =>
   new Refusal(
     'get_paid.more_than_came',
     left > 0n ? `Only $${toAmount(left)} of this can still go back.` : 'All of this has gone back already.',
@@ -53,6 +53,7 @@ export async function createBack(
       await oneAtATime(tx, `backs:${pay.member_id}`);
       if (await known(tx)) return;
       if (!isIn(pay)) throw over('This hasn’t arrived, so there is nothing to give back.');
+      if (pay.how === 'card') throw over('This was paid by card. Give it back at your till.');
       if (pay.from_wallet === me.wallet) throw over('This came from your own wallet.');
       const left = await leftOf(tx, pay);
       if (units > left) throw more(left);
@@ -76,7 +77,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
     await notFrozen(app, who.id);
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
-    await withMoney(app, back.from_wallet, async (tx, enough) => {
+    await withMoney(app, termsOf(back).from, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);
       const now = await mine(tx, who, id);
       if (now.back.signature !== null) return;

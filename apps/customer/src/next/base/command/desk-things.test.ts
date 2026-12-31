@@ -16,6 +16,8 @@ it('hands over what only the desk has', () => {
     'oversold coins',
     'rsi below 30',
     'breakouts',
+    'show me markets with rising open interest',
+    'which coins are oversold right now',
     'outperforming btc',
   ]);
   expect(handed('arrange')).toEqual(['hide order book', 'add a widget', 'save layout', 'hotkeys', 'bigger text', 'reset layout']);

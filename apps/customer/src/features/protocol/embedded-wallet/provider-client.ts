@@ -19,7 +19,17 @@ function viemLoader(importer: () => Promise<Viem>): () => Promise<Viem> {
 
 const defaultLoadViem = viemLoader(() => import('./provider-client-viem'));
 
-export type ClientFailure = 'down' | 'passkey' | 'refused' | 'busy' | 'unsupported' | 'spent' | 'chain' | 'in_doubt';
+export type ClientFailure =
+  | 'down'
+  | 'passkey'
+  | 'refused'
+  | 'busy'
+  | 'unsupported'
+  | 'spent'
+  | 'chain'
+  | 'in_doubt'
+  /** The very same thing went out before, or may be on its way under another number. */
+  | 'twice';
 
 export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 
@@ -31,6 +41,8 @@ export interface WalletTransaction {
   data: string;
   value: string;
   nonce: number;
+  /** It takes the place of whatever hangs under that number, for more than that one pays. */
+  urgent?: true;
 }
 
 export type ClientResult<T> = { ok: true; data: T } | { ok: false; failure: ClientFailure; nothingSent?: true };
@@ -151,6 +163,12 @@ async function sendOnce(
   const key = `${walletId}:${transaction.chainId}`;
   const held = inDoubt.get(key);
   const inDoubtNow = { ok: false, failure: 'in_doubt', nothingSent: true } as const;
+  if (transaction.urgent) {
+    // It waits for no answer about an earlier one. Whichever of the two has that number goes in, and never both.
+    const result = await act<{ hash: string }>(walletId, 'sendtx', { transaction });
+    if (result.ok && held === transaction.nonce) inDoubt.delete(key);
+    return result;
+  }
   if (held !== undefined && held !== transaction.nonce) {
     inDoubt.delete(key);
     return inDoubtNow;
@@ -218,7 +236,8 @@ export function testProviderClient(
       if (!done || done.status >= 500) return { ok: false, failure: 'down' };
       if (done.status === 429) return { ok: false, failure: 'busy' };
       if (isSpent(done)) return { ok: false, failure: 'spent' };
-      if (done.status === 422) return { ok: false, failure: 'chain' };
+      if (done.status === 422)
+        return { ok: false, failure: (done.body as { error?: unknown } | null)?.error === 'already_waiting' ? 'twice' : 'chain' };
       if (done.status !== 200) return { ok: false, failure: 'refused' };
       return { ok: true, data: done.body as T };
     };

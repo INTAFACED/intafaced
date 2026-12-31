@@ -853,6 +853,7 @@ export type ConnectedUserVenue = UserVenue & {
 };
 
 export interface UserVenueDoorDeps {
+  readonly stopSpreads?: ((exit: { userId: string; account: UserVenueAccount; symbol: string; at: Date }) => Promise<void>) | undefined;
   readonly connect: () => Promise<ConnectedUserVenue>;
   readonly appEnv: string | undefined;
   readonly betaPosture?: string;
@@ -3248,7 +3249,7 @@ export class UserVenueDoor {
       if (room?.allowed !== true)
         throw new UserVenueDoorError(
           room?.most == null
-            ? 'How much can leave trading is not known. Nothing was sent.'
+            ? `How much can leave trading is not known.${room?.why ? ` ${room.why}` : ''} Nothing was sent.`
             : `Up to ${formatAmount(room.most)} USDC can leave trading safely.${room.why ? ` ${room.why}` : ''} Nothing was sent.`,
           'trade.venue_withdrawal_limit',
           409,
@@ -4840,6 +4841,35 @@ export class UserVenueDoor {
         if (recorded.claimCleared === true) claim.cleared = true;
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
+      }
+      // Only after this exit has been authorised and recorded. The practice exchange also
+      // checks any piece that was signed before the schedule could be turned off.
+      const exit = p.intent;
+      if (
+        p.venueId === PRACTICE_VENUE_ID &&
+        p.account.subAccount === null &&
+        exit.kind === 'place_order' &&
+        exit.reduceOnly &&
+        exit.type === 'market' &&
+        !exit.trigger &&
+        !exit.closesEntryKey &&
+        this.deps.stopSpreads
+      ) {
+        try {
+          const whole =
+            exit.practiceCloseSpread ??
+            (await venue.positions(p.account)).value.some(
+              (position) =>
+                position.symbol === exit.symbol &&
+                position.size > ZERO &&
+                position.size <= exit.amount &&
+                (position.side === 'long' ? exit.side === 'sell' : exit.side === 'buy'),
+            );
+          if (whole) await this.deps.stopSpreads({ userId: signed.userId, account: p.account, symbol: exit.symbol, at: signed.createdAt });
+        } catch {
+          // Never hold up an exit. An unconfirmed schedule remains visible with its Stop control.
+          process.stderr.write('trade.spread.stop_unconfirmed\n');
+        }
       }
       answered = this.notedRemoval(signed.prepared, removes, await venue.submit(signed.prepared, sent));
     } catch (error) {

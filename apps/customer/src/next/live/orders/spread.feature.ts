@@ -2,12 +2,13 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Spread orders',
   called: ['TWAP', 'spread over time', 'order in pieces'],
-  for: 'Buy or sell a perpetual in pieces, follow fills and pause or stop the rest.',
+  for: 'Choose Spread over time under Details, follow fills and pause or stop.',
   never: [
+    'Full market exits stop the spread. Partial exits keep it running.',
     'One review creates one schedule. Every piece has its own permanent key. Only exchange fills count.',
     'Stopping leaves fills and their stop open. A protected piece cannot fill without its stop, even after a restart.',
   ],
-  note: 'INTAFACED places the pieces while the browser is closed. Each price limit starts from that piece’s own quote.',
+  note: 'Execution continues with the browser closed. Each price limit starts from that piece’s own quote.',
   reads: ['price', 'permission', 'protection'],
   changes: ['position', 'order'],
   code: [
