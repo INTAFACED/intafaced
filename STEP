@@ -1,7 +1,10 @@
-await page.getByText('Example group').last().click();
-await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Bring them'}).first().click();
-await page.waitForTimeout(1500);
-print((await page.locator('body').innerText()).slice(-1200));
-print(JSON.stringify(await page.locator('input,textarea').evaluateAll(es=>es.map(e=>({tag:e.tagName,type:e.type,ph:e.placeholder,label:e.getAttribute('aria-label'),v:e.value})))));
-await t.snap('l06-bring');
+await page.locator('textarea').fill('@tess_demo 2027-01-15\n@finn_demo 2027-03-20');
+await page.waitForTimeout(500);
+await page.getByRole('button',{name:/^Bring 2 members/}).click();
+await page.waitForTimeout(5000);
+print((await page.locator('body').innerText()).slice(-1500));
+await page.getByText('← Get paid').first().click();
+await page.waitForTimeout(5000);
+print('---HOME---');
+print((await page.locator('body').innerText()).slice(0,3000));
+await t.snap('l07-home-leaving');
