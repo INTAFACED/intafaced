@@ -8,6 +8,7 @@ pnpm feature live/account.ts     # before you change a file: the features it bel
 pnpm feature                     # every feature, one line each
 pnpm feature --state protection  # every place that has to agree about it, and who reads or changes it
 pnpm feature --new panel         # every file a new panel, room, action, alert or key touches
+pnpm feature --guide             # the panels and keys in a person's words, for the guide
 ```
 
 It needs no packages: `node tooling/features/feature.mjs …` does the same. Its answer is worked out from the code each time and never committed. "No record" doesn't mean "not built": then it lists the files that hold the words.
@@ -19,7 +20,7 @@ It needs no packages: `node tooling/features/feature.mjs …` does the same. Its
 A record is `<name>.feature.ts` beside the code where the feature starts; for a service, a crate or a package it lies in that one's own folder, outside `src`, so no build takes it along, and without the type import, because no service may import the app. Copy [the trailing stop's](../../apps/customer/src/next/live/orders/trailing-stop.feature.ts). The fields are explained in [feature.ts](../../apps/customer/src/next/feature.ts), and the shared states and lists stand in [feature-map.ts](../../apps/customer/src/next/feature-map.ts).
 
 - **A finished feature brings its record in the same pull request.** A new panel or key of something that has one goes into that one.
-- `called` holds the words somebody would ask with. Two features can't share one.
+- `called` holds the words somebody would ask with. Two features may share one: the command shows both. A name belongs to one alone.
 - `for`, `never` and `note` have 80 words together. Write only what the code can't say. Which screens have it, which files hold it and what isn't built yet, the command finds itself.
 - `never` is what a change would break without a type or a test noticing: whose money, which order, what must be said.
 - The app's own rules for words and imports hold in a record too: no key written by hand, no model provider's name, no word that calls the app a trial.
