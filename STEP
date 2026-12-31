@@ -1,7 +1,5 @@
-t = await home('phone');
 const p = t.page;
-await p.getByText('Protect your money').first().click().catch(e=>print('no link: '+e.message.slice(0,200)));
-await p.waitForTimeout(4000);
-await t.snap('g-protect');
-print((await p.locator('body').innerText()).slice(-1500));
-print(await p.locator('button:visible').allInnerTexts());
+await p.getByRole('button',{name:'Make my main key'}).click();
+await p.waitForTimeout(6000);
+await t.snap('g-key');
+const s = (await p.locator('body').innerText()); const i = s.lastIndexOf('Protect your money'); print(s.slice(i));
