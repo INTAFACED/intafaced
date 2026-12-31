@@ -15,6 +15,7 @@ export const SERVICE_NAMES = [
   'svc-mining-pool', // left the code, but a deployed keyring still names it (as svc-market)
   'svc-money',
   'svc-notify',
+  'svc-onchain-desk',
   'svc-ops',
   'svc-p2p',
   'svc-partner-desk',
@@ -32,14 +33,7 @@ export const SERVICE_NAMES = [
 export type ServiceName = (typeof SERVICE_NAMES)[number];
 
 /** They answer, and call no other service, so they have no key. */
-export const UNSIGNED_SERVICE_NAMES = [
-  'svc-follow',
-  'svc-indexer',
-  'svc-onchain-desk',
-  'svc-payout-desk',
-  'svc-strategy-lab',
-  'svc-trader-record',
-] as const;
+export const UNSIGNED_SERVICE_NAMES = ['svc-follow', 'svc-indexer', 'svc-payout-desk', 'svc-strategy-lab', 'svc-trader-record'] as const;
 export type ServingServiceName = ServiceName | (typeof UNSIGNED_SERVICE_NAMES)[number];
 
 export type KeyUse = 's2s' | 'principal';

@@ -12,7 +12,7 @@ import {
 } from '@intafaced/onchain-desk-contract/signed';
 import { getAddress, type Address } from 'viem';
 import type { RepeatOrder } from '../app.js';
-import { tokenAt, type Token } from '../chain/network.js';
+import { DOLLARS, tokenAt, type Token } from '../chain/network.js';
 import { ONE } from '../money.js';
 
 /** What the wallet signs and sends stands in the contract package, because the screen holds it against the same. */
@@ -82,6 +82,13 @@ export function makeStop(c: StopChoice): StopTerms {
 
 /** Our contract for stops, as it stands in the events of the chain. */
 export const STOP_ORDER: Address = lowerHex(NETWORK.ours.stopOrder);
+
+/**
+ * Whether an order buys or sells for its person without them, as the switch that stops everything means it. A stop that sells a coin into dollars
+ * gets them out and stays. One that spends dollars at a price opens something.
+ */
+export const opens = ({ kind, sellToken }: { kind: 'repeat' | 'stop'; sellToken: string }): boolean =>
+  kind === 'repeat' || sellToken === DOLLARS.address;
 
 /** What was agreed, read back from the chain. */
 export type Terms = ({ kind: 'repeat' } & RepeatTerms) | ({ kind: 'stop' } & StopTerms);

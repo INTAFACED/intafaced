@@ -13,6 +13,7 @@ import { cmp, toStep } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { aheadAt, atExit, atStop } from '../../../base/exits';
 import { noStopStatus } from '../../../base/stop-words.ts';
+import { pulledTo } from '../../../base/trail.ts';
 import type { Draft, Market, Position } from '../../../plug';
 import { base, cash, makes, price, tone, usePlug, useShell, useStored, val } from '../core';
 import { nudge } from '../look/number';
@@ -40,7 +41,7 @@ export function MovingStop({ children }: { children: ReactNode }) {
   return <StopContext.Provider value={{ move, set, takers }}>{children}</StopContext.Provider>;
 }
 export const useStopMove = () => useContext(StopContext);
-const edit = (move: Move): Draft => ({ do: 'protect', market: move.row.market, stop: move.price, target: 'keep' });
+const edit = ({ row, price: to }: Move): Draft => pulledTo(row, to);
 const onSide = (r: Position, v: string) => cmp(v, '0') > 0 && cmp(v, r.mark) === (r.side === 'long' ? -1 : 1);
 
 const NOT_EVEN = 'The price isn’t past your entry with fees yet, so a stop there would fire at once.';
