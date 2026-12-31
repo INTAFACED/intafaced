@@ -1,3 +1,3 @@
-await page.getByRole('textbox',{name:/In the link/}).fill('20'); await page.getByRole('textbox',{name:'For'}).fill('rent'); await t.draws(30); await t.snap('link-filled');
+await page.getByRole('button',{name:/^Review/}).click(); await t.draws(60); await t.snap('link-review');
 const a = await kit.pressable(page);
-return (await page.locator('body').innerText()).split('Cancel')[1]?.slice(0,900)+'\n'+JSON.stringify(a).slice(-700);
+return (await page.locator('body').innerText()).split('Cancel')[1]?.slice(0,900)+'\n'+JSON.stringify(a).slice(-900);
