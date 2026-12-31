@@ -1,2 +1,0 @@
-const p2=b.page; await p2.getByRole('button',{name:'Bring $100 here'}).click(); await kit.wait(2500);
-print('SURE',p2.url(),(await p2.locator('body').innerText()).slice(60,1500)); await b.snap('bring-sure'); print(await kit.pressable(p2));
