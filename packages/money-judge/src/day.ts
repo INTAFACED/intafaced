@@ -34,6 +34,8 @@ export interface Day {
   readonly told: string;
   readonly deals: number;
   readonly moved: number;
+  /** Of each part: how many payments were meant, and how many of them a block ever held. */
+  readonly went: Readonly<Record<string, readonly [meant: number, went: number]>>;
   readonly calls: number;
   readonly starts: number;
   readonly ms: number;
@@ -61,6 +63,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   book.live = options.live ?? null;
   const people = new People(String(seed), betweenServices(seed));
   const all = ['ada', 'ben', 'cleo', 'dan'].map((name) => people.add(name));
+  people.clock = () => world.seconds;
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
   const services = new Map<string, string>();
@@ -95,12 +98,14 @@ export async function playDay(options: DayOptions): Promise<Day> {
         if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
         // With two of them the other one can have been told something newer.
         const pays = method === 'eth_sendRawTransaction' && own.length === 1 ? whoPays(params[0], book) : undefined;
-        if (pays !== undefined)
+        if (pays !== undefined) {
+          for (const part of parts) part.handsIn?.(pays);
           book.must(
             '5 off',
             people.told.get(`${part.service} ${pays.who.key}`) === false,
             () => `${pays.name} was sent, and nobody had just said that ${pays.who.key} hasn't frozen everything`,
           );
+        }
         if (!station.asks(method === 'eth_sendRawTransaction')) throw new RpcError(-32000, 'nobody is there to hear it');
       };
       providers.push(provider);
@@ -253,6 +258,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
       : '',
     deals: book.deals.length,
     moved: usdc.movements().length,
+    went: Object.fromEntries(
+      [...new Set(book.deals.map((d) => d.part))].map((part) => {
+        const own = book.deals.filter((d) => d.part === part);
+        return [part, [own.length, own.filter(book.everPaid).length]];
+      }),
+    ),
     calls: parts.reduce((sum, part) => sum + part.front.calls, 0),
     starts: stations.reduce((sum, s) => sum + s.starts, 0),
     ms: Date.now() - began,

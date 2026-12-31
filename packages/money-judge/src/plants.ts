@@ -72,6 +72,24 @@ const PEOPLE_PAY: readonly Plant[] = [
     from: "!asks(p) && (p.seen === 'paid' || p.outcome === 'paid')",
     by: '!asks(p)',
   },
+  {
+    name: 'what was due in a freeze goes by itself after it',
+    file: 'freeze.js',
+    from: 'now || (changedAt !== null && changedAt >= due)',
+    by: 'now',
+  },
+  {
+    name: 'whoever signs what a freeze held back needn’t say that they want it now',
+    file: 'payments.js',
+    from: 'if (!payNow && fresh.some(isHeld))',
+    by: 'payNow = true; if (false)',
+  },
+  {
+    name: 'held back, and it goes all the same',
+    file: 'watch.js',
+    from: 'UPDATE payments SET signature = NULL, signed_at = NULL, held_at = now()',
+    by: 'UPDATE payments SET held_at = now()',
+  },
   { name: 'anybody can read a payment', file: 'payments.js', from: ' AND ${who.id} IN (p.from_user, p.to_user)`);', by: '`);' },
   {
     name: 'refused after it was taken',

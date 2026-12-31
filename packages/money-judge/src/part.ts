@@ -37,6 +37,8 @@ export interface Part {
   unsettled(): Promise<string[]>;
   /** Whether something that was taken may rightly stay in the wallet although nobody stopped it: a month after one that was missed. */
   mayStay?(deal: Deal): boolean;
+  /** One of its services hands this to the network at this moment. */
+  handsIn?(deal: Deal): void;
   /** All is over, and what it says now has to be all of what happened. */
   last(): Promise<void>;
 }

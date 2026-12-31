@@ -46,6 +46,8 @@ export interface Deal {
   /** The service refused it, and nothing was on its way any more. Then nothing may move. */
   no: string | null;
   stopping: boolean;
+  /** A freeze can have put its signature away without a word yet, or has. It never goes by itself then: whoever got in may have signed it. */
+  held: 'maybe' | 'surely' | null;
   /** Somebody was told that it never moves any more. */
   over: string | null;
   /** It gives back what came. That is no spending, so no day counts it. */
@@ -145,6 +147,7 @@ export class Book {
       yes: false,
       no: null,
       stopping: false,
+      held: null,
       over: null,
       isBack: false,
       agreed: null,
@@ -288,7 +291,9 @@ export class Book {
     const now = BigInt(secondOf(block));
     return (
       among
-        .filter((d) => d.who === who && d.yes && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now)
+        .filter(
+          (d) => d.who === who && d.yes && d.held === null && d.over === null && d.validAfter <= now + this.soon && d.validBefore > now,
+        )
         .filter((d) => !this.ended.some((isOver) => isOver(d, block)))
         // Whoever says "as of" an earlier block can know by now that this one never goes any more.
         .filter((d) => !this.isPast(d))

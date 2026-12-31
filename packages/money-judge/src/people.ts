@@ -33,6 +33,12 @@ export class People {
   url = '';
   /** How whoever knows about a freeze answers. `silent`: not at all. `broken`: nothing that helps. */
   freezes: 'fine' | 'silent' | 'broken' = 'fine';
+  /** The network's own time. */
+  clock = (): number => Date.now() / 1000;
+  /** Somebody has just frozen everything of theirs, or ended that. */
+  readonly onFreeze: ((who: Human, is: boolean) => void)[] = [];
+  /** When they froze it last, or ended that. */
+  private readonly changed = new Map<Human, number>();
   /** What one of our services was told last about somebody. */
   readonly told = new Map<string, boolean>();
 
@@ -73,9 +79,11 @@ export class People {
   freeze(who: Human, is: boolean): void {
     const now = Date.now();
     who.frozen.begins(is, now).over(now);
+    this.changed.set(who, now);
+    for (const hears of this.onFreeze) hears(who, is);
   }
-  /** Only a service of ours is told whether somebody has. */
-  private isFrozen(req: IncomingMessage, res: ServerResponse, id: string): void {
+  /** Only a service of ours is told whether somebody has. `account-pause` says besides when that began, or when the last one ended. */
+  private isFrozen(req: IncomingMessage, res: ServerResponse, { id, about }: { id: string; about: string }): void {
     const say = (status: number, body: unknown) =>
       void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (this.freezes === 'silent') return;
@@ -86,7 +94,9 @@ export class People {
     if (service === null || who === undefined) return say(service === null ? 401 : 404, { error: 'no' });
     const frozen = who.frozen.now;
     this.told.set(`${service} ${who.key}`, frozen);
-    say(200, { userId: id, frozen, since: frozen ? new Date().toISOString() : null });
+    const at = this.changed.get(who);
+    const changedAt = at === undefined ? null : new Date(at).toISOString();
+    say(200, about === 'account-pause' ? { userId: id, now: frozen, changedAt } : { userId: id, frozen, since: frozen ? changedAt : null });
   }
 
   /** Whose accounts a wallet belongs to. Only a service of ours is told. */
@@ -112,8 +122,9 @@ export class People {
       const say = (status: number, body: unknown) =>
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
-      const [, asksFor] = /^\/internal\/self-freeze\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
-      if (asksFor !== undefined) return this.isFrozen(req, res, asksFor);
+      if (req.url === '/network-clock') return void res.writeHead(200).end(String(Math.floor(this.clock())));
+      const [, about, whom] = /^\/internal\/(self-freeze|account-pause)\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
+      if (about !== undefined && whom !== undefined) return this.isFrozen(req, res, { id: whom, about });
       const [, asked] = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '') ?? [];
       if (asked !== undefined) return this.ownersOf(req, res, asked);
       const id = read({ headers: req.headers }).principal?.userId;

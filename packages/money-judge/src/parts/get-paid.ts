@@ -63,8 +63,15 @@ const least = (all: readonly bigint[]): bigint => all.reduce((a, b) => (a < b ? 
 export const GET_PAID: PartKind = {
   service: 'svc-get-paid',
   asks: ['svc-money'],
-  // The network of a day is hours or weeks ahead of the clock within seconds. A real one never is, and there the service rightly refuses it.
-  eased: [{ file: 'watch.js', from: 'Math.floor(asked / 1000) + 120', by: 'Math.floor(asked / 1000) + 1_000_000_000' }],
+  // The network of a day is hours or weeks ahead of the clock within seconds. So the service holds its node against the network's own time here: one that
+  // says it is later than that is refused as ever.
+  eased: [
+    {
+      file: 'watch.js',
+      from: 'BigInt(Math.floor(asked / 1000) + 120)',
+      by: 'BigInt(await (await fetch(process.env.STORY_NETWORK_CLOCK)).text()) + 120n',
+    },
+  ],
   settings: ({ seed, people, usdc, folder, services }, node) => {
     const money = services.get('svc-money');
     const keyFile = join(folder, 'get-paid.json');
@@ -77,6 +84,7 @@ export const GET_PAID: PartKind = {
       GET_PAID_POLL_MS: '20',
       GET_PAID_RETRY_SECONDS: '1',
       IDENTITY_URL: people.url,
+      STORY_NETWORK_CLOCK: `${people.url}/network-clock`,
       PROTOCOL_URL: people.url,
       INTERNAL_SERVICE_SECRET: betweenServices(seed),
       INTERNAL_SERVICE_BODY_BIND: 'require',
@@ -100,6 +108,22 @@ export class GetPaid implements Part {
   private readonly most = new Map<Deal, bigint>();
   /** They heard that these didn't come through our own fault, so they stay in without having paid them. */
   private readonly excused = new Set<Deal>();
+  private readonly handed = new Set<Deal>();
+  handsIn(deal: Deal): void {
+    if (deal.part === PART) this.handed.add(deal);
+  }
+  /** Whether they had the money at some block while it could be taken, or no block fell into that time. */
+  private hadIt(deal: Deal): boolean {
+    const { world, usdc } = this.book;
+    const [from, until] = [Number(deal.validAfter), Number(deal.validBefore)];
+    const all = [world.chain, ...world.left].flatMap((branch) =>
+      Array.from({ length: branch.top + 1 }, (_, n) => branch.get(n) ?? []).flat(),
+    );
+    const own = all.filter((block) => secondOf(block) > from && secondOf(block) < until);
+    return own.length === 0 || own.some((block) => usdc.units(deal.who.address, block) >= least(deal.amounts));
+  }
+  /** Whether the token has put its number out of use, on whichever branch. */
+  private isCancelled = (deal: Deal): boolean => this.book.everUsed(deal) && !this.book.everPaid(deal);
 
   constructor(
     private readonly town: Town,
@@ -568,7 +592,14 @@ export class GetPaid implements Part {
       if (one.state === 'to_sign' && !part.deal.yes && part.deal.handing === 0 && p.refused) part.deal.no ??= p.refused;
       const told = { ...one, deal: part.deal, name: `month ${one.n} of ${name}` };
       this.payment(told);
-      if (one.why === 'ours') this.excused.add(part.deal);
+      // It never went, and they keep that time. That is so only where it wasn't their wallet: one that went in and was short all along is theirs.
+      if (one.why === 'ours') {
+        const { deal } = part;
+        book.must('4 receipts', !book.everPaid(deal), () => `${told.name}: it is said never to have gone, and a block held it`);
+        const isTheirs = this.handed.has(deal) && !this.hadIt(deal);
+        book.must('5 off', !isTheirs, () => `${told.name}: excused, and it was tried while ${b.who.key} had too little all that time`);
+        if (!isTheirs) this.excused.add(deal);
+      }
       if (this.isTaken(told, false)) part.agreed = unitsOf(one.amount);
       if ((one.state === 'arrived' || one.state === 'paid' || one.why === 'ours') && one.covers !== null) had.push(one.covers.until);
     }
@@ -602,10 +633,10 @@ export class GetPaid implements Part {
     );
     book.must('4 receipts', !p.final || FINAL.has(state), () => `${name}: ${state} for good`);
     if (state === 'arrived' || state === 'paid') this.arrived(p);
-    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final));
+    const isOver = deal.validBefore <= BigInt(secondOf(book.world.final)) || this.isCancelled(deal);
     book.must(
       '8 a no is a no',
-      state !== 'missed' || !p.final || p.why === 'ours' || isOver,
+      state !== 'missed' || !p.final || isOver,
       () => `${name}: missed for good, and it can still go until ${deal.validBefore}`,
     );
     if ((state === 'missed' || state === 'stopped') && p.final) deal.over ??= state;
@@ -860,6 +891,13 @@ export class GetPaid implements Part {
             (book.paidBy(deal) !== null) === (p.state === 'paid'),
             () => `${deal.name} is ${p.state} in the end, for ${b.who.key}`,
           );
+        // It costs less than they signed for. That may stay in the wallet only if they read why, or if its time is over by now.
+        const agreed = b.parts.get(p.id)?.agreed ?? deal?.units ?? 0n;
+        const waits = p.why === 'price' || ['to_sign', 'missed', 'stopped'].includes(p.state);
+        const isFirst = [...b.parts.values()].every((x) => x.n >= p.n || book.paidBy(x.deal) !== null);
+        const isLess = agreed > least(b.offer.prices) && isFirst && !b.isStopped && !b.offer.isEnded;
+        if (deal !== undefined && isLess && deal.yes && deal.signed && book.paidBy(deal) === null)
+          book.must('7 settles', waits, () => `${deal.name} costs less by now, and ${b.who.key} reads ${p.state}, ${p.why}`);
       }
     }
   }
