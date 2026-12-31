@@ -1,0 +1,58 @@
+const PART = 3, OF = 5, MINUTES = 7.5, TAKE = 10;
+var G = globalThis.__fifty3 ??= { done: new Map(), mine: [], seen: 0, why: {} };
+const crypto = process.getBuiltinModule('node:crypto');
+const end = Date.now() + MINUTES * 60_000, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+if (!G.bearer) { page.on('request', (r) => { const b = r.headers().authorization; if (b?.startsWith('Bearer ')) G.bearer = b; }); await page.reload(); for (let n = 0; n < 60 && !G.bearer; n += 1) await wait(500); }
+const ask = async (path, body) => { const r = await page.evaluate(async ([path, body, bearer]) => { const r = await fetch(`/api/follow/v1${path}`, { method: body ? 'POST' : 'GET', headers: { authorization: bearer, ...(body ? { 'content-type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined }); return { status: r.status, text: await r.text() }; }, [path, body ?? null, G.bearer]); if (r.status >= 300) throw new Error(`${path.slice(0, 9)} ${r.status} ${r.text.slice(0, 200)}`); return JSON.parse(r.text); };
+const info = async (body) => { for (let n = 0; n < 6; n += 1) { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); if (r.ok) return r.json(); await wait(5000 * (n + 1)); } throw new Error('info'); };
+const sha = (text) => crypto.createHash('sha256').update(text).digest('hex');
+if (!G.queue) {
+  const rows = (await (await fetch('https://stats-data.hyperliquid.xyz/Mainnet/leaderboard')).json()).leaderboardRows;
+  G.queue = rows.map((r) => ({ who: r.ethAddress.toLowerCase(), worth: Number(r.accountValue), volume: Number(Object.fromEntries(r.windowPerformances).month?.vlm ?? 0) })).filter((r) => r.worth >= 1000 && r.volume > 0)
+    .map((r) => ({ ...r, order: sha(`follow-31-dec-2026:${r.who}`) })).sort((x, y) => (x.order < y.order ? -1 : 1)).filter((r) => parseInt(r.order.slice(-6), 16) % OF === PART);
+  print('in this part', G.queue.length);
+}
+const no = (why) => { G.why[why] = (G.why[why] ?? 0) + 1; };
+const passes = async (one) => {
+  const from = Date.now() - 90 * 86_400_000, fills = await info({ type: 'userFillsByTime', user: one.who, startTime: from });
+  await wait(1200 + fills.length * 3);
+  if (!fills.length) return no('no trade');
+  if (fills.length >= 2000) return no('more than one answer');
+  const orders = new Map(); let finished = 0, here = 0, all = 0;
+  for (const f of fills) {
+    const dollars = Number(f.px) * Number(f.sz); all += dollars;
+    if (/[:@/]/.test(f.coin)) continue;
+    here += dollars;
+    const before = Number(f.startPosition), after = before + (f.side === 'B' ? 1 : -1) * Number(f.sz), dust = Math.abs(before) * 1e-9;
+    if (before !== 0 && (Math.abs(after) <= dust || before > 0 !== after > 0)) finished += 1;
+    const o = orders.get(f.oid) ?? { dollars: 0, opens: Math.abs(after) > Math.abs(before) }; o.dollars += dollars; orders.set(f.oid, o);
+  }
+  if (here < 0.95 * all) return no('markets not here');
+  if (finished < 20) return no('fewer than 20 finished');
+  if (orders.size > 1800) return no('more than 20 orders a day');
+  const opens = [...orders.values()].filter((o) => o.opens).map((o) => (o.dollars * 1000) / one.worth).sort((x, y) => x - y);
+  if (!opens.length || opens[Math.floor(opens.length / 2)] < 10) return no('too small for $1,000');
+  return { finished, orders: orders.size };
+};
+while (Date.now() < end && G.mine.length < TAKE && G.queue.length) {
+  const one = G.queue.shift(); G.seen += 1;
+  const is = await passes(one).catch((x) => no(String(x).slice(0, 60)));
+  if (!is) continue;
+  one.group = `F${PART}-${G.mine.length + 1}`; one.h = sha(one.who).slice(0, 10); one.is = is;
+  one.id = (await ask('/looks', { address: one.who, terms: { stop: '0.1' } })).id; one.at = Date.now(); G.mine.push(one);
+  print('TAKEN', one.group, one.h, one.order.slice(0, 8), JSON.stringify(is));
+}
+print('looked at', G.seen, 'taken', G.mine.length, JSON.stringify(G.why));
+while (Date.now() < end && (G.mine.length < TAKE || G.done.size < G.mine.length)) {
+  if (G.mine.length < TAKE) break;
+  for (const one of G.mine) {
+    if (G.done.has(one.id)) continue;
+    const l = await ask(`/looks/${one.id}`).catch((x) => (print(String(x).slice(0, 200)), null));
+    if (!l || l.state === 'reading') { one.seen = l && `${l.progress?.percent}% ${l.progress?.words}`; continue; }
+    const a = l.answer; G.done.set(one.id, 1);
+    const { address: _, ...bare } = l; print('LOOK ' + one.group + ' ' + one.h + ' ' + JSON.stringify(bare));
+    print('ROW ' + JSON.stringify({ g: one.group, h: one.h, is: one.is, state: l.state, why: l.why, no: l.notToFollow ?? null, verdict: a?.verdict, cannot: a?.cannot, unsure: a?.unsure, between: a?.between, left: a?.left, unknown: a?.unknown?.map((u) => u.what), unknownWords: a?.unknown?.filter((u) => a.unsure?.includes(u.what)).map((u) => u.words.slice(0, 260)), orders: a?.orders, trader: a?.trader, soFar: l.soFar && { trades: l.soFar.trades, markets: l.soFar.markets }, seconds: Math.round((Date.now() - one.at) / 1000) }));
+  }
+  await wait(4000);
+}
+print(`done ${G.done.size} of ${TAKE}`, G.mine.filter((o) => !G.done.has(o.id)).map((o) => `${o.group} ${o.seen}`).join(' | ').slice(0, 400));
