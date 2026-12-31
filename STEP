@@ -1,6 +1,4 @@
 globalThis.P = print;
 {
-const p=O.page; await freeze(O); await p.waitForTimeout(50000); const mk = async()=>[await txs(), (await ask('eth_getBalance',[O.address,'latest']))]; await keyHere(p); await k(p).getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(6000); print('FROZEN, WAIT OVER', await say(p, 420));
-await thaw(p); await keyHere(p); await p.waitForTimeout(25000); print('OPEN AGAIN, 25 s later', await say(p, 420), await txs()); await O.snap('z11-after-thaw');
-await k(p).getByRole('button',{name:'It was me, do it now'}).click(); await p.waitForTimeout(7000); print('LOOK', await say(p,520)); await hold(p, k(p), /^Hold/); await p.waitForTimeout(14000); await mine(p); print('BY HAND', await say(p,200));
+const a = await ask('eth_blockNumber'); await new Promise(r=>setTimeout(r,12000)); print(a, await ask('eth_blockNumber'), await ask('anvil_getAutomine'), await ask('anvil_nodeInfo'));
 }
