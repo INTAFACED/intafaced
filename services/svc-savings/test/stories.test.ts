@@ -1,16 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
-import { setTimeout as pause } from 'node:timers/promises';
+import type { ProcedureRecord } from '@intafaced/contracts/procedure';
 import { toAmount } from '@intafaced/money-contract';
 import * as call from '@intafaced/savings-contract';
 import type { Overview } from '@intafaced/savings-contract';
-import type { ProcedureRecord } from '@intafaced/contracts/procedure';
+import type { Hex } from 'viem';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { z } from 'zod';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
 import { Judge, toldOf, type Told } from './support/judge.js';
-import { units, usd, World, type Human } from './support/world.js';
+import { units, until, usd, World, type Human } from './support/world.js';
 
 /**
  * Random stories. A few people at once switch savings on and off, pay, get money, freeze their account and have good and bad days, each in an order of
@@ -42,6 +42,11 @@ beforeAll(async () => {
 });
 afterAll(() => w?.stop());
 
+/** How long somebody thinks, and how long bad weather lasts. Whatever is waited for goes through `until`. */
+const goesBy = (ms: number): Promise<void> =>
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the time that passes between two things is what a story is made of
+  new Promise((then) => setTimeout(then, ms));
+
 type Rand = () => number;
 /** The same numbers for the same seed. */
 function dice(seed: number): Rand {
@@ -62,6 +67,7 @@ function lane(): <T>(work: () => Promise<T>) => Promise<T> {
     return mine;
   };
 }
+type Said<T> = { readonly is: T } | { readonly no: string };
 
 class Story {
   readonly wrong: string[] = [];
@@ -84,10 +90,9 @@ class Story {
   private bad(who: Human, words: readonly string[]): void {
     for (const one of words) {
       const line = `${who.key}: ${one}`;
-      if (!this.wrong.includes(line)) {
-        this.wrong.push(line);
-        this.say(`WRONG ${line}`);
-      }
+      if (this.wrong.includes(line)) continue;
+      this.wrong.push(line);
+      this.say(`WRONG ${line}`);
     }
   }
   private chance = (of: number): boolean => this.rand() < of;
@@ -96,26 +101,30 @@ class Story {
   }
   /** Whole cents between the two. */
   private dollars = (from: number, to: number): string => (from + Math.floor(this.rand() * (to - from) * 100) / 100).toFixed(2);
+  /** So many percent of it, by the dice. */
+  private partOf = (all: string): bigint => (units(all) * BigInt(Math.floor(this.rand() * 101))) / 100n;
 
   /**
    * What the app does with a call: the same one again until there is an answer. An answer can get lost, and the next try can reach another service of ours.
-   * The name of a no, where it was refused.
+   * `no`: the name of the refusal.
    */
   private async asks<T>(
     who: Human,
     record: ProcedureRecord & { readonly output: z.ZodType<T> },
     more: { at?: Record<string, string>; body?: unknown } = {},
-  ): Promise<{ is: T } | { no: string }> {
-    for (const until = Date.now() + 90_000; ; await pause(120)) {
+  ): Promise<Said<T>> {
+    const once = async (): Promise<Said<T> | string> => {
       const by = this.chance(0.12) ? lossy : this.other !== null && this.chance(0.5) ? this.other : w.url;
       const answer = await w.ask(who, record, { ...more, by }).catch(() => null);
-      if (answer?.status === 200) return { is: record.output.parse(answer.json) };
-      const { json } = answer ?? { json: null };
+      if (answer === null) return 'nobody answered';
+      const { status, json } = answer;
+      if (status === 200) return { is: record.output.parse(json) };
       const code = typeof json === 'object' && json !== null && 'code' in json ? String(json.code) : '';
-      if (answer !== null && answer.status < 500 && code !== 'savings.unseen') return { no: code };
-      if (Date.now() > until)
-        throw new Error(`${who.key}: ${record.name} had no answer for 90 seconds (${answer?.status ?? 'nobody'} ${code})`);
-    }
+      return status < 500 && code !== 'savings.unseen' ? { no: code } : `${status} ${code}`;
+    };
+    const said = await until(`${who.key}: ${record.name} to be answered`, once, { good: (one) => typeof one !== 'string', seconds: 90 });
+    if (typeof said === 'string') throw new Error(said);
+    return said;
   }
   private async sees(who: Human): Promise<Overview> {
     const seen = await this.asks(who, call.SAVINGS_READ);
@@ -123,30 +132,25 @@ class Story {
     return seen.is;
   }
   /** Until the network can be seen. */
-  private async knows(who: Human): Promise<Overview & { free: string; savings: NonNullable<Overview['savings']> }> {
-    for (const until = Date.now() + 90_000; ; await pause(100)) {
-      const seen = await this.sees(who);
-      const { free, savings } = seen;
-      if (free !== null && savings !== null) return { ...seen, free, savings };
-      if (Date.now() > until) throw new Error(`${who.key} couldn't see their savings for 90 seconds`);
-    }
+  private async knows(who: Human): Promise<{ free: string; savings: NonNullable<Overview['savings']> }> {
+    const good = (one: Overview) => one.free !== null && one.savings !== null;
+    const { free, savings } = await until(`${who.key} to see their savings`, () => this.sees(who), { good, seconds: 90 });
+    if (free === null || savings === null) throw new Error('nobody can say');
+    return { free, savings };
   }
 
-  private async switchesOn(told: Told, keep: string): Promise<void> {
-    const { who } = told;
-    const wasFrozen = w.identity.frozen.has(who.id);
+  private async switchesOn({ who }: Told, keep: string): Promise<void> {
+    const isFrozen = w.identity.frozen.has(who.id);
     const words = await this.asks(who, call.SAVINGS_WORDS, { body: { id: randomUUID(), keep } });
     if ('no' in words) return this.bad(who, [`savings can't be switched on: ${words.no}`]);
-    const signed = await this.asks(who, call.SAVINGS_SIGN, {
-      at: { id: words.is.id },
-      body: { signatures: await w.signed(who, words.is.toSign) },
-    });
-    this.say(`${who.key} on, keeps ${keep}: ${'no' in signed ? signed.no : signed.is.state}`);
-    if ('no' in signed ? !(wasFrozen && signed.no === 'savings.frozen') : wasFrozen)
-      this.bad(who, [`switched on while it was ${wasFrozen ? '' : 'not '}frozen: ${'no' in signed ? signed.no : 'yes'}`]);
+    const { id, toSign } = words.is;
+    const signed = await this.asks(who, call.SAVINGS_SIGN, { at: { id }, body: { signatures: await w.signed(who, toSign) } });
+    const said = 'no' in signed ? signed.no : signed.is.state;
+    this.say(`${who.key} on, keeps ${keep}: ${said}`);
+    if (isFrozen !== (said === 'savings.frozen') || (!isFrozen && 'no' in signed))
+      this.bad(who, [`${isFrozen ? 'frozen' : 'not frozen'}, and switching on was answered with ${said}`]);
   }
-  private async switchesOff(told: Told): Promise<void> {
-    const { who } = told;
+  private async switchesOff({ who }: Told): Promise<void> {
     const off = await this.asks(who, call.SAVINGS_OFF);
     this.say(`${who.key} off: ${'no' in off ? off.no : off.is.overview.state}`);
     if ('no' in off) return off.no === 'savings.not_on' ? undefined : this.bad(who, [`savings can't be switched off: ${off.no}`]);
@@ -157,60 +161,68 @@ class Story {
   }
 
   /** Whoever was promised a payment fetches it. Money that was promised is there. */
-  private async collects(told: Told, nonce: `0x${string}`): Promise<void> {
-    const promised = told.paid.get(nonce);
-    if (promised === undefined) return;
+  private async collects({ who, paid }: Told, nonce: Hex): Promise<void> {
+    const terms = paid.get(nonce);
+    if (terms === undefined) return;
     let last = '';
-    for (let left = 5; left > 0; left--, await pause(1_000)) {
-      if (await this.alone(() => w.chain.used(told.who.wallet.address, nonce))) return;
-      const { amount, diesAt } = promised;
-      last = await this.alone(() => w.collect(told.who, amount, { nonce, diesAt })).then(
-        () => '',
-        (err: unknown) => String(err).split('\n')[0] ?? 'refused',
-      );
-      if (last === '') return;
-    }
-    this.bad(told.who, [`$${promised.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]);
+    const once = async (): Promise<boolean> => {
+      if (await w.chain.used(who.wallet.address, nonce)) return true;
+      try {
+        await w.collect(who, terms.amount, { nonce, diesAt: terms.diesAt });
+        return true;
+      } catch (err) {
+        last = String(err).split('\n')[0] ?? 'refused';
+        return false;
+      }
+    };
+    await until('the payment to be fetched', () => this.alone(once), { good: (is) => is, seconds: 15 }).catch(() =>
+      this.bad(who, [`$${terms.amount} was promised to somebody, and the wallet couldn't pay it: ${last}`]),
+    );
   }
   private async pays(told: Told, amount: string): Promise<boolean> {
+    const { who, paid } = told;
     if (units(amount) === 0n) return true;
-    const promised = await w.promise(told.who, amount);
-    this.say(`${told.who.key} pays ${amount}: ${promised === null ? 'refused' : 'promised'}`);
-    if (promised === null) return false;
-    told.paid.set(promised.nonce, { amount, diesAt: promised.diesAt });
+    const terms = await w.order();
+    // Kept from before the first try on: an answer that got lost may have laid it aside.
+    const no = await until(
+      `${who.key}: a payment to be answered`,
+      () => w.takes(who, amount, terms).catch((err: unknown) => (String(err).includes('Unanswered') ? undefined : String(err))),
+      { good: (one) => one !== undefined, seconds: 90 },
+    );
+    this.say(`${who.key} pays ${amount}: ${no ?? 'promised'}`);
+    if (no !== null) return false;
+    paid.set(terms.nonce, { amount, diesAt: terms.diesAt });
     // Some are fetched a while later.
-    if (this.chance(0.75)) await this.collects(told, promised.nonce);
+    if (this.chance(0.75)) await this.collects(told, terms.nonce);
     return true;
   }
   /** As the app pays when the wallet alone has too little. */
   private async paysFromBoth(told: Told): Promise<void> {
-    const { who } = told;
+    const { who, asked } = told;
     const { free, savings } = await this.knows(who);
-    const more = (units(savings.canLeaveNow) * BigInt(Math.floor(this.rand() * 101))) / 100n;
-    const need = units(free) + more;
+    const need = units(free) + this.partOf(savings.canLeaveNow);
     if (need === 0n) return;
     const [id, before] = [randomUUID(), this.replaced];
-    told.asked.set(id, need);
-    let fill = await this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } });
-    while ('is' in fill && fill.is.state === 'coming') {
-      await pause(80);
-      fill = await this.asks(who, call.SAVINGS_FILL_READ, { at: { id } });
-    }
+    asked.set(id, need);
+    // The same id again is the same question, so it says what became of it as well.
+    const fill = await until('the money to come', () => this.asks(who, call.SAVINGS_FILL, { body: { id, need: toAmount(need) } }), {
+      good: (one) => 'no' in one || one.is.state !== 'coming',
+      seconds: 90,
+    });
     const said = 'no' in fill ? fill.no : fill.is.state;
     this.say(`${who.key} needs ${toAmount(need)}, has ${free} and ${savings.canLeaveNow} inside: ${said}`);
     if ('no' in fill && !['savings.pool_short', 'savings.not_enough', 'savings.must_sign'].includes(fill.no))
       return this.bad(who, [`money for a payment was refused: ${fill.no}`]);
     if (said !== 'there' && said !== 'enough') return;
-    const paid = await this.pays(told, toAmount(need));
     // "It said that the money is there, so I can pay with it."
-    if (!paid && before === this.replaced) this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
+    if (!(await this.pays(told, toAmount(need))) && before === this.replaced)
+      this.bad(who, [`$${toAmount(need)} was said to be ${said}, and the payment was refused`]);
   }
-  private async freezes(told: Told): Promise<void> {
-    const { who, still } = told;
-    if (w.identity.frozen.has(who.id)) {
+  private async freezes({ who, still }: Told): Promise<void> {
+    const last = still.at(-1);
+    if (last && w.identity.frozen.has(who.id)) {
       const { number } = await w.chain.read.getBlock();
-      const last = still.at(-1);
-      if (last) still[still.length - 1] = { ...last, to: number };
+      still[still.length - 1] = { ...last, to: number };
       w.identity.frozen.delete(who.id);
       return this.say(`${who.key} opens the account again in block ${number}`);
     }
@@ -229,26 +241,26 @@ class Story {
   private async lives(): Promise<Told> {
     const who = await w.person();
     const told = toldOf(who);
-    await this.alone(() => w.chain.mint(who.wallet.address, usd(Number(this.dollars(100, 1_500)))));
+    const gets = async (amount: string) => {
+      await this.alone(() => w.chain.mint(who.wallet.address, usd(Number(amount))));
+      this.say(`${who.key} gets ${amount}`);
+    };
+    await gets(this.dollars(100, 1_500));
     await this.sees(who);
     if (this.chance(0.9)) await this.switchesOn(told, this.dollars(0, 400));
     for (let step = 0; step < STEPS; step++) {
       const x = this.rand();
-      if (x < 0.14) {
-        const more = this.dollars(5, 600);
-        await this.alone(() => w.chain.mint(who.wallet.address, usd(Number(more))));
-        this.say(`${who.key} gets ${more}`);
-      } else if (x < 0.27) await this.switchesOn(told, this.dollars(0, 500));
+      if (x < 0.14) await gets(this.dollars(5, 600));
+      else if (x < 0.27) await this.switchesOn(told, this.dollars(0, 500));
       else if (x < 0.37) await this.switchesOff(told);
-      else if (x < 0.5)
-        await this.pays(told, toAmount((units((await this.knows(who)).free) * BigInt(Math.floor(this.rand() * 101))) / 100n));
+      else if (x < 0.5) await this.pays(told, toAmount(this.partOf((await this.knows(who)).free)));
       else if (x < 0.69) await this.paysFromBoth(told);
       else if (x < 0.8) await this.freezes(told);
       else if (x < 0.88) {
         const what = this.among(['month', 'dry', 'calm', 'loss'] as const);
         await this.asks(who, call.SAVINGS_TRY, { body: { what } });
         this.say(`${who.key} has a day: ${what}`);
-      } else await pause(200 + this.rand() * 2_500);
+      } else await goesBy(200 + this.rand() * 2_500);
       await this.judged(told);
     }
     return told;
@@ -257,7 +269,8 @@ class Story {
   /** What happens to all of them at once. */
   private async weather(): Promise<void> {
     while (!this.over) {
-      await pause(300 + this.rand() * 2_500);
+      const ms = 300 + Math.floor(this.rand() * 2_500);
+      await goesBy(ms);
       if (this.over) return;
       const x = this.rand();
       if (x < 0.2) {
@@ -266,16 +279,15 @@ class Story {
           await w.chain.replace(depth);
           this.replaced++;
           await w.chain.mine(1);
+          // What other people had sent comes into a block again, as it does on a real network.
+          await w.chain.again();
         });
-        // What other people had sent comes into a block again, as it does on a real network.
-        await this.alone(() => w.chain.again());
         this.say(`the network took back ${depth} blocks`);
       } else if (x < 0.35) {
-        const ms = 300 + this.rand() * 2_500;
-        this.say(`the network stands still for ${Math.round(ms)} ms`);
+        this.say(`the network stands still for ${ms} ms`);
         await this.alone(async () => {
           await w.chain.automine(false);
-          await pause(ms);
+          await goesBy(ms);
           await w.chain.automine(true);
           await w.chain.mine(1);
         });
@@ -287,22 +299,21 @@ class Story {
         const point = this.among(['written', 'sent'] as const);
         await w.pause();
         const child = await w.untilPowerCut(point);
-        const cut = await Promise.race([child.gone.then(() => true), pause(6_000).then(() => false)]);
+        const wasCut = await Promise.race([child.gone.then(() => true), goesBy(6_000).then(() => false)]);
         child.end();
         await child.gone;
-        this.say(cut ? `the power was cut once something was ${point}` : 'the service was ended at once');
+        this.say(wasCut ? `the power was cut once something was ${point}` : 'the service was ended at once');
         await w.start();
       } else if (x < 0.77) {
-        const ms = 300 + this.rand() * 2_500;
-        this.say(`nobody can say for ${Math.round(ms)} ms who is frozen`);
+        this.say(`nobody can say for ${ms} ms who is frozen`);
         w.identity.silent = true;
-        await pause(ms);
+        await goesBy(ms);
         w.identity.silent = false;
       } else if (x < 0.88) {
         this.say('two services side by side');
         const { running, url } = await w.another();
         this.other = url;
-        await pause(500 + this.rand() * 3_000);
+        await goesBy(ms);
         this.other = null;
         await running.close();
       } else {
@@ -315,21 +326,21 @@ class Story {
 
   /** The weather is calm, nobody is frozen, and every pool has its money again. */
   private async rests(told: Told): Promise<void> {
-    const { who } = told;
+    const { who, paid } = told;
     if (w.identity.frozen.has(who.id)) await this.freezes(told);
     await this.asks(who, call.SAVINGS_TRY, { body: { what: 'calm' } });
-    for (const nonce of told.paid.keys()) await this.collects(told, nonce);
+    for (const nonce of paid.keys()) await this.collects(told, nonce);
     let last: string[] = [];
-    for (const until = Date.now() + REST_S * 1_000; Date.now() < until; await pause(500)) {
+    const once = async (): Promise<boolean> => {
       const seen = await this.sees(who);
-      // On the way is nothing for ever: it arrives, or its time is over.
+      // Nothing is on its way for ever: it arrives, or its time is over.
       const isMoving = seen.moves.some((move) => move.state === 'sending') || seen.state === 'starting' || seen.state === 'stopping';
       last = isMoving ? ['something is still on its way, long after everything was calm'] : await judge.atRest(told, seen);
-      if (last.length === 0) break;
-      await this.alone(() => w.chain.mine(1));
-    }
-    this.bad(who, last);
-    this.bad(who, await judge.always(told, await this.sees(who)));
+      if (last.length > 0) await this.alone(() => w.chain.mine(1));
+      return last.length === 0;
+    };
+    await until('it to come to rest', once, { good: (is) => is, seconds: REST_S, everyMs: 300 }).catch(() => this.bad(who, last));
+    await this.judged(told);
   }
 
   async play(): Promise<void> {
@@ -350,14 +361,15 @@ it.each(SEEDS)(
   'seed %i: nothing goes twice, nothing goes anywhere else, and the page says what there is',
   async (seed) => {
     const story = new Story(seed);
-    let failed = '';
+    let failed: string[] = [];
     try {
       await story.play();
     } catch (err) {
-      failed = String(err);
+      failed = [String(err)];
     }
-    if (process.env.STORIES_SAID) appendFileSync(process.env.STORIES_SAID, `seed ${seed}\n${story.log.join('\n')}\n`);
-    expect([...story.wrong, ...(failed ? [failed] : [])], `seed ${seed}\n${story.log.join('\n')}`).toEqual([]);
+    const told = `seed ${seed}\n${story.log.join('\n')}\n`;
+    if (process.env.STORIES_SAID) appendFileSync(process.env.STORIES_SAID, told);
+    expect([...story.wrong, ...failed], told).toEqual([]);
   },
   600_000,
 );

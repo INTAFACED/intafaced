@@ -370,9 +370,16 @@ export class World {
   }
   /** Another part of the app promises a payment out of the wallet. Null: it was refused. */
   async promise(who: Human, amount: string): Promise<{ nonce: Hex; diesAt: bigint } | null> {
-    const nonce = toHex(randomUUID().replaceAll('-', ''), { size: 32 });
-    const now = (await this.chain.read.getBlock()).timestamp;
-    const diesAt = now + 3_600n;
+    const terms = await this.order();
+    return (await this.takes(who, amount, terms)) === null ? terms : null;
+  }
+  /** A number for one payment, and until when it can be fetched. */
+  async order(): Promise<{ nonce: Hex; diesAt: bigint }> {
+    const { timestamp } = await this.chain.read.getBlock();
+    return { nonce: toHex(randomUUID().replaceAll('-', ''), { size: 32 }), diesAt: timestamp + 3_600n };
+  }
+  /** Asks svc-money to lay it aside. The same number again is the same payment. Null: done. Else why not. */
+  async takes(who: Human, amount: string, { nonce, diesAt }: { nonce: Hex; diesAt: bigint }): Promise<string | null> {
     const take = {
       key: `order:${nonce}`,
       amount,
@@ -385,7 +392,7 @@ export class World {
       refunds: null,
     };
     const said = await this.money.shop.take({ userId: who.id, wallet: lowerHex(who.wallet.address), takes: [take] });
-    return said.ok ? { nonce, diesAt } : null;
+    return said.ok ? null : said.code;
   }
   /** Promised, then signed by the wallet and sent by somebody. False: it was refused. */
   async pay(who: Human, amount: string): Promise<boolean> {
