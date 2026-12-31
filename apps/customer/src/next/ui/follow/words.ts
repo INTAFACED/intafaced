@@ -307,12 +307,36 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
       ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(round(onYourMoney, 2, 'floor'))} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
-const limitWords = ({ money, stoppedAt }: FollowAnswer, size: FollowTerms['size']): string =>
-  size === 'theirs'
-    ? stoppedAt === null
-      ? 'the most the exchange lets you hold'
-      : 'your loss limit'
-    : `your own limits (at most ${dollars(money)} in each market${stoppedAt === null ? '' : ', and your loss limit'})`;
+/** What holds back whoever trades as large as they do: their own limits are off then, so nothing may be called that. In a sentence, and in the chart. */
+const HELD = {
+  exchange: ['the most the exchange lets you hold', 'the exchange’s limit'],
+  stops: ['your stops', 'your stops'],
+  loss: ['your loss limit', 'your loss limit'],
+} as const;
+/** Those that did. The sentence and the chart both ask here, so that one amount never has two names. */
+function heldBy({ orders, stoppedAt }: Pick<FollowAnswer, 'orders' | 'stoppedAt'>): readonly (keyof typeof HELD)[] {
+  const own = [...(orders?.stopped ? (['stops'] as const) : []), ...(stoppedAt === null ? [] : (['loss'] as const))];
+  return orders?.limited || !own.length ? ['exchange', ...own] : own;
+}
+const inRow = (all: readonly string[], and: string): string =>
+  all.length < 2 ? all.join('') : `${all.slice(0, -1).join(', ')}${and}${all.at(-1)}`;
+function limitWords(a: FollowAnswer, size: FollowTerms['size']): string {
+  const by = heldBy(a);
+  if (size === 'theirs')
+    return inRow(
+      by.map((one) => HELD[one][0]),
+      ' and ',
+    );
+  const own = by.filter((one) => one !== 'exchange').map((one) => HELD[one][0]);
+  return `your own limits (${inRow([`at most ${dollars(a.money)} in each market`, ...own], ', and ')})`;
+}
+/** Under its column there is room for three short lines. */
+function limitName(a: FollowAnswer, size: FollowTerms['size']): string {
+  if (size === 'careful') return 'Your own limits';
+  const by = heldBy(a),
+    name = by.length > 2 ? 'the exchange’s limit and yours' : by.map((one) => HELD[one][1]).join(' and ');
+  return `${name[0]!.toUpperCase()}${name.slice(1)}`;
+}
 const TOOK: Readonly<Record<FollowStep, string>> = {
   not_followed: 'what they made with money and markets you can’t follow',
   start: 'trades they were in before you came',
@@ -512,11 +536,11 @@ export interface WayRow {
   readonly range?: FollowRange;
   readonly tone: '' | 'up' | 'down';
 }
-const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>): Readonly<Record<FollowStep, string>> => ({
+const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>, limits: string): Readonly<Record<FollowStep, string>> => ({
   not_followed: 'What you can’t follow',
   start: 'Held before you came',
   small: 'Too small to copy',
-  limits: 'Your own limits',
+  limits,
   later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
   gap: 'Gap between buy and sell',
   exchange_fee: 'Exchange fee above theirs',
@@ -525,9 +549,9 @@ const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>): Readonly<Record<FollowS
 });
 export const STEPS: readonly FollowStep[] = ['not_followed', 'start', 'small', 'limits', 'later', 'gap', 'exchange_fee', 'app_fee'];
 /** From what they made, through all that comes off, to what you would have had, and Bitcoin beside it. */
-export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds'>): readonly WayRow[] {
+export function wayOf(a: FollowAnswer, terms: Pick<FollowTerms, 'delaySeconds' | 'size'>): readonly WayRow[] {
   if (a.left === null || !a.between || a.began === null) return [];
-  const names = STEP(terms),
+  const names = STEP(terms, limitName(a, terms.size)),
     begins = sub(a.began, a.money),
     rows: WayRow[] = [
       {
@@ -576,7 +600,7 @@ export const AHEAD = 'What comes off before it is yours';
 export const spanWords = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>): string =>
   shortDay(from) === shortDay(until) ? day(until) : `${shortDay(from)} to ${day(until)}`;
 export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowStep; readonly name: string; readonly why: string }[] {
-  const names = STEP(terms),
+  const names = STEP(terms, terms.size === 'theirs' ? 'The exchange’s limit and your loss limit' : 'Your own limits'),
     WHY: Readonly<Record<FollowStep, string>> = {
       not_followed: 'Coins they hold, and markets that can’t be read here. It counts for them and never for you.',
       start:
@@ -586,7 +610,7 @@ export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowSte
       small: 'With less money than theirs, some of their orders come out smaller than the exchange takes.',
       limits:
         (terms.size === 'theirs'
-          ? 'Only your loss limit: your trades are as large beside your money as theirs are beside theirs.'
+          ? 'Your trades are as large beside your money as theirs are beside theirs, up to the most the exchange lets you hold. Your loss limit stays.'
           : `At most ${dollars(terms.money)} in each market, so one bad trade of theirs can’t take everything.`) +
         (terms.stop === null ? '' : ` And a stop on every order, ${percent(terms.stop)} from its price.`),
       later:
