@@ -96,6 +96,7 @@ const answers = z.array(z.object({ id: z.unknown() }).loose());
 
 export interface NetDeps {
   readonly url: string;
+  readonly chainId: number;
   readonly keeper: Address;
   readonly coin: Address;
   readonly r: Numbers;

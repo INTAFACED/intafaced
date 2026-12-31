@@ -7,11 +7,13 @@ export const SERVICE_NAMES = [
   'svc-bank',
   'svc-campaigns',
   'svc-edge',
+  'svc-get-paid',
   'svc-identity',
   'svc-ledger',
   'svc-market', // left the code, but a deployed keyring still names it, and a name that is unknown here stops every server at start
   'svc-matching',
   'svc-mining-pool', // left the code, but a deployed keyring still names it (as svc-market)
+  'svc-money',
   'svc-notify',
   'svc-ops',
   'svc-p2p',
@@ -31,7 +33,6 @@ export type ServiceName = (typeof SERVICE_NAMES)[number];
 /** They answer, and call no other service, so they have no key. */
 export const UNSIGNED_SERVICE_NAMES = [
   'svc-follow',
-  'svc-get-paid',
   'svc-indexer',
   'svc-onchain-desk',
   'svc-payout-desk',

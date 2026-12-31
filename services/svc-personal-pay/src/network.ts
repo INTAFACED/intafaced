@@ -195,14 +195,14 @@ export class Network {
       address: at.token,
       abi: TOKEN_ABI,
       eventName: 'Transfer',
-      args: { from: terms.from, to: terms.to },
+      args: { from: terms.from },
       blockHash: log.blockHash,
       strict: true,
     });
-    const paid = moved.some(
-      (m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1 && m.args.value === terms.units,
-    );
-    return { is: paid ? 'paid' : 'stopped', trace };
+    const next = moved.find((m) => m.transactionHash === log.transactionHash && m.logIndex === log.logIndex + 1);
+    // The token writes the two in one go, so a node that shows only the first hasn't got everything yet. That says nothing about where the money went.
+    if (next === undefined) throw new Error('the token has taken the number, and the transfer that belongs to it isn’t shown');
+    return { is: lowerHex(next.args.to) === terms.to && next.args.value === terms.units ? 'paid' : 'stopped', trace };
   }
 
   async linkAt(

@@ -322,6 +322,21 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         assert_eq!(k.held("USDC"), "0");
     }
     let ask = event("ask", "A", "2000", false);
+    assert_eq!(
+        local(&ask.replace(&c, &crate::card_ops_kit::uuid())).status,
+        409
+    );
+    k.db.client().execute("UPDATE bank.cards SET channel_abroad=false,residence_country='US' WHERE id=$1::text::uuid",&[&c]).unwrap();
+    assert_eq!(
+        local(&event("ask", "foreign", "100", false)).body,
+        r#"{"approved":false}"#
+    );
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET channel_abroad=true WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
     assert_eq!(send(&ask, "192.0.2.10").status, 401);
     assert_eq!(local(&ask).body, r#"{"approved":true}"#);
     assert_eq!(local(&ask).body, r#"{"approved":true}"#);
@@ -356,7 +371,16 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     let credit = event("refund", "E", "500", true);
     assert_eq!(local(&credit).status, 200);
     assert_eq!(local(&credit).status, 200);
-    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "85");
+    // $2 of the $5 refund cancels the part above the buyer's $20 hold.
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "83");
+    assert_eq!(
+        row(
+            &k,
+            "SELECT excess::text FROM bank.card_notices WHERE event_id='E'"
+        )[0]
+        .as_deref(),
+        Some("0")
+    );
     set_status(&k, &c, "active");
     assert_eq!(
         local(&event("ask", "F", "1", false)).body,
@@ -367,7 +391,56 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         r#"{"approved":false}"#
     );
     assert_eq!(k.held("USDC"), "0.01");
-    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "82.99");
+    let linked = |kind: &str, id: &str, amount: &str, ref_id: &str| {
+        event(kind, id, amount, true).replace(r#""ask":"A""#, &format!(r#""ask":"{ref_id}""#))
+    };
+    // The operator can stop new holds while old ones continue to settle.
+    k.db.client().execute("INSERT INTO bank.partner_stops(partner_id, stopped_kinds,revision,reason,approved_by) VALUES('test-partner',ARRAY['card_hold'],1,'Review new requests','approver-2') ON CONFLICT(partner_id) DO UPDATE SET stopped_kinds=EXCLUDED.stopped_kinds",&[]).unwrap();
+    assert_eq!(local(&linked("released", "cancel", "1", "F")).status, 200);
+    k.db.client().execute("UPDATE bank.partner_stops SET stopped_kinds=ARRAY[]::text[] WHERE partner_id='test-partner'",&[]).unwrap();
+    assert_eq!(
+        local(&event("ask", "again", "1", false)).body,
+        r#"{"approved":true}"#
+    );
+    assert_eq!(
+        local(&linked("released", "expire:again", "1", "again")).status,
+        200
+    );
+    assert_eq!(k.held("USDC"), "0");
+    let standby = linked("advice", "advice:absent", "1", "absent")
+        .replace(r#""last":true"#, r#""approved":true"#);
+    assert_eq!(local(&standby).status, 200);
+    assert_eq!(
+        local(&event("ask", "full", "1", false)).body,
+        r#"{"approved":false}"#
+    );
+    assert_eq!(local(&linked("cleared", "late", "1", "absent")).status, 200);
+    assert_eq!(
+        local(&linked("refund", "settled", "1", "absent")).status,
+        200
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "83");
+    // The same issuer purchase may be credited back on a successor, but a
+    // second refund must never pay back more than the original debit.
+    set_status(&k, &c, "closed");
+    let successor = issue(
+        &k,
+        CardAsk {
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET replaces_card_id=$2::text::uuid WHERE id=$1::text::uuid",
+            &[&successor, &c],
+        )
+        .unwrap();
+    let refund = event("refund", "successor", "1700", true).replace(&c, &successor);
+    assert_eq!(local(&refund).status, 200);
+    assert_eq!(local(&refund).status, 200);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
 }
 
 #[test]
@@ -505,44 +578,111 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     assert_ne!(pay(OTHER, "1299").0, 200);
     assert_ne!(pay(HOLDER, "1399").0, 200);
     assert_eq!(text(&check(HOLDER), "state"), "open");
+    // While the first attempt is awaiting the issuer, only that buyer
+    // and the seller see it. A confirmed refusal lets another card try.
+    let other_card = issue(
+        &k,
+        CardAsk {
+            user: Some(OTHER),
+            asset: Some("USDC"),
+            ..Default::default()
+        },
+    );
+    let pay_other = || {
+        let mut terms = request("1299", false);
+        if let Json::Object(fields) = &mut terms {
+            fields.push(("cardId".into(), Json::str(&other_card)))
+        }
+        call(&k, OTHER, CUSTOMER, "cards.payBill", &terms)
+    };
+    set_status(&k, &other_card, "frozen");
+    assert_ne!(pay_other().0, 200);
+    assert_eq!(text(&check(HOLDER), "state"), "open");
+    set_status(&k, &other_card, "active");
+    assert_eq!(text(&pay_other().ok(), "state"), "checking");
+    assert_ne!(pay(HOLDER, "1299").0, 200);
+    // A refusal already written to the bank counts before any advice arrives.
+    k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,reason,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed,done)
+      VALUES('bill-'||$1::text,$2::text::uuid,'bill-'||$1::text,'{}','ask','insufficient',1,0,0,0,0,0,0,0,0,0,0,0,true,true)",&[&id,&other_card]).unwrap();
+    assert_eq!(text(&check(OTHER), "state"), "declined");
+    assert_eq!(text(&check(HOLDER), "state"), "open");
     let door = &k.door;
-    std::thread::scope(|s| {
-        s.spawn(|| {
-            for _ in 0..3 {
-                let mut req = bank.recv_timeout(Duration::from_secs(12)).unwrap().unwrap();
-                let mut body = String::new();
-                req.as_reader().read_to_string(&mut body).unwrap();
-                let headers = req
-                    .headers()
-                    .iter()
-                    .map(|h| {
-                        (
-                            h.field.to_string().to_ascii_lowercase(),
-                            h.value.as_str().to_string(),
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                let out = door.handle_from(
-                    &Request {
-                        method: "POST",
-                        url: req.url(),
-                        headers: &headers,
-                        body: &body,
-                    },
-                    "issuer",
-                    "127.0.0.1",
-                );
-                req.respond(
-                    tiny_http::Response::from_string(out.body).with_status_code(out.status),
-                )
+    let callbacks = |age: Option<&str>| {
+        for i in 0..3 {
+            let mut req = bank.recv_timeout(Duration::from_secs(12)).unwrap().unwrap();
+            let mut body = String::new();
+            req.as_reader().read_to_string(&mut body).unwrap();
+            let headers = req
+                .headers()
+                .iter()
+                .map(|h| {
+                    (
+                        h.field.to_string().to_ascii_lowercase(),
+                        h.value.as_str().to_string(),
+                    )
+                })
+                .collect::<Vec<_>>();
+            let out = door.handle_from(
+                &Request {
+                    method: "POST",
+                    url: req.url(),
+                    headers: &headers,
+                    body: &body,
+                },
+                "issuer",
+                "127.0.0.1",
+            );
+            if i == 0
+                && let Some(id) = age
+            {
+                assert_eq!(out.body, r#"{"approved":true}"#);
+                k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&id]).unwrap();
+            }
+            if i == 2 && age.is_some() {
+                assert!(body.contains(r#""is":"released""#));
+            }
+            req.respond(tiny_http::Response::from_string(out.body).with_status_code(out.status))
                 .unwrap();
+        }
+    };
+    std::thread::scope(|s| {
+        s.spawn(|| callbacks(None));
+        // The server can answer every caller before the issuer calls back.
+        let start = std::sync::Barrier::new(16);
+        std::thread::scope(|requests| {
+            for _ in 0..16 {
+                requests.spawn(|| {
+                    start.wait();
+                    let initial = pay(HOLDER, "1299").ok();
+                    assert_eq!(text(&initial, "state"), "checking");
+                });
             }
         });
-        let _lost = pay(HOLDER, "1299");
+        k.door.run_till_jobs().unwrap();
+        k.door.run_till_jobs().unwrap();
     });
     let seller = check(OTHER);
     let buyer = check(HOLDER);
     assert_eq!(text(&seller, "state"), "paid");
+    assert_ne!(
+        call(
+            &k,
+            crate::card_ops_kit::APPROVER,
+            CUSTOMER,
+            "cards.bill",
+            &Json::obj([("id", Json::str(&id))])
+        )
+        .0,
+        200
+    );
+    assert_eq!(
+        row(
+            &k,
+            "SELECT body::jsonb#>>'{shop,online}' FROM bank.card_notices WHERE notice='ask' AND hold>0"
+        )[0]
+        .as_deref(),
+        Some("false")
+    );
     assert_eq!(text(&seller, "id"), text(&buyer, "id"));
     assert_eq!(seller.get("cardId"), Some(&Json::Null));
     assert_eq!(pay(HOLDER, "1299").ok(), buyer);
@@ -581,5 +721,86 @@ fn issuer_till_keeps_one_receipt_after_the_buyer_loses_the_answer() {
     set_status(&k, &card, "frozen");
     assert_eq!(text(&report(), "available"), "0");
     assert_eq!(text(&report(), "reason"), "frozen");
+    // Receipt truth comes from the cumulative purchase rather than from
+    // a particular clearing id, including after a split or full refund.
+    k.db.client().execute("UPDATE bank.card_notices SET charged=500,closed=false,event_id='split' WHERE notice='cleared'",&[]).unwrap();
+    assert_eq!(text(&check(OTHER), "state"), "partially_paid");
+    assert_eq!(text(&pay(HOLDER, "1299").ok(), "state"), "partially_paid");
+    k.db.client().execute("UPDATE bank.card_notices SET charged=1299,closed=true,returned=1299 WHERE notice='cleared'",&[]).unwrap();
+    assert_eq!(text(&check(HOLDER), "state"), "refunded");
+    let second = uuid();
+    let make = |second: &str, with_card: bool| {
+        let mut v = request("1299", with_card);
+        if let Json::Object(fields) = &mut v
+            && let Some((_, value)) = fields.iter_mut().find(|(key, _)| key == "id")
+        {
+            *value = Json::str(second)
+        }
+        v
+    };
+    set_status(&k, &card, "active");
+    call(&k, OTHER, CUSTOMER, "cards.openBill", &make(&second, false)).ok();
+    assert_eq!(
+        text(
+            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&second, true)).ok(),
+            "state"
+        ),
+        "checking"
+    );
+    k.db.client().execute("UPDATE bank.test_bills SET expires_at=now()-interval '10 minutes' WHERE id=$1::text::uuid",&[&second]).unwrap();
+    k.door.run_till_jobs().unwrap();
+    assert_eq!(
+        text(
+            &call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&second, true)).ok(),
+            "state"
+        ),
+        "expired"
+    );
+    let waiting: bool =
+        k.db.client()
+            .query_one(
+                "SELECT next_try IS NULL FROM bank.test_bills WHERE id=$1::text::uuid",
+                &[&second],
+            )
+            .unwrap()
+            .get(0);
+    assert!(waiting);
+    // If the checkout expires between the hold and the issuer's response,
+    // the next attempt returns that hold instead of completing the purchase.
+    let third = uuid();
+    call(&k, OTHER, CUSTOMER, "cards.openBill", &make(&third, false)).ok();
+    call(&k, HOLDER, CUSTOMER, "cards.payBill", &make(&third, true)).ok();
+    std::thread::scope(|s| {
+        s.spawn(|| callbacks(Some(&third)));
+        door.run_till_jobs().unwrap();
+        assert_eq!(k.held("USDC"), "12.99");
+        k.db.client()
+            .execute(
+                "UPDATE bank.test_bills SET next_try=now() WHERE id=$1::text::uuid",
+                &[&third],
+            )
+            .unwrap();
+        door.run_till_jobs().unwrap();
+    });
+    assert_eq!(k.held("USDC"), "0");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
+    // A prepared instruction is not a confirmed hold in customer activity.
+    k.db.client().execute("INSERT INTO bank.card_notices(event_id,card_id,purchase,body,notice,at_ms,hold,capture,release,refund,review,held,charged,returned,excess,disputed,deadline,closed)
+      VALUES('pending',$1::text::uuid,'pending','{\"minor\":\"2000\"}','ask',1,2000,0,0,0,0,2000,0,0,0,0,0,false)",&[&card]).unwrap();
+    let detail = call(
+        &k,
+        HOLDER,
+        CUSTOMER,
+        "cards.partnerHeld",
+        &Json::obj([("cardId", Json::str(&card)), ("limit", Json::int(5))]),
+    )
+    .ok();
+    let Some(Json::Array(notices)) = detail.get("notices") else {
+        panic!("activity missing")
+    };
+    let latest = notices.first().unwrap();
+    assert_eq!(text(latest, "held"), "0");
+    assert_eq!(latest.get("received"), Some(&Json::Bool(false)));
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "27.01");
     assert_eq!(k.held("USDC"), "0");
 }

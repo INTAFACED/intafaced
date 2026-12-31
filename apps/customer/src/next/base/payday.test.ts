@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import type { PastPay } from '../plug/payday.ts';
-import { earned, replayPay, type Budget } from './payday.ts';
+import { earned, enoughForMonth, replayPay, type Budget } from './payday.ts';
 
 const at = (day: string) => Date.parse(day + 'T00:00:00Z');
 const plan: Budget = { fee: '1', startingCash: '5', rent: '100', day: 31, amount: '50', rule: 'percent' };
@@ -54,4 +54,29 @@ it('excludes incomplete history, today and a close exactly at payday from that p
   );
   expect(r.periods.map((p) => p.pay)).toEqual(['0', '4']);
   expect(r.start).toBe(at('2026-01-04'));
+});
+
+it('compares one bill at the end of a short history without inventing a due date or a payday', () => {
+  const short = { ...past, from: at('2026-12-04'), trades: [trade('2026-12-05', '-16265.268191'), trade('2026-12-13', '-15287.731809')] };
+  const rent = { ...plan, day: 1, rent: '800', startingCash: '0' };
+  const now = at('2026-12-31');
+  expect(replayPay(short, now, rent)).toMatchObject({
+    days: 27,
+    net: '-31553',
+    paydays: 0,
+    charges: [],
+    ifDueNow: { without: '-800', withPay: '-800' },
+  });
+  expect(replayPay(short, now, { ...rent, startingCash: '800' }).ifDueNow?.withPay).toBe('0');
+  expect(replayPay(short, now, { ...rent, day: 20 }).ifDueNow).toBeNull();
+  const gain = { ...short, trades: [trade('2026-12-05', '1600'), trade('2026-12-30', '200')] };
+  expect(replayPay(gain, now, rent)).toMatchObject({ paydays: 1, net: '1800', ifDueNow: { withPay: '0', without: '-800' } });
+});
+
+it('gives a lower bound for a month, rounding up and leaving room for the fee', () => {
+  const bill = { ...plan, rent: '800', amount: '25' };
+  expect(enoughForMonth(bill)).toBe('3200');
+  expect(enoughForMonth({ ...bill, amount: '100' })).toBe('801');
+  expect(enoughForMonth({ ...bill, amount: '30' })).toBe('2666.67');
+  expect(enoughForMonth({ ...bill, rule: 'dollars' })).toBeNull();
 });
