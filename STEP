@@ -1,5 +1,0 @@
-const got=[]; const on=async r=>{ if(/bank\.?pay|bankPay|bank\/pay|BankPay/i.test(r.url()+ (r.request().postData()||''))) { let b=''; try{b=(await r.text()).slice(0,300)}catch{}; got.push(r.status()+' '+r.url().replace(/^https?:\/\/[^/]+/,'').slice(0,90)+' '+b); } };
-page.on('response', on);
-await t.go('/money'); await t.go('/my/pay'); await page.waitForTimeout(12000);
-page.off('response', on);
-print(got.slice(0,6).join('\n') || 'no bank pay request seen');
