@@ -7137,6 +7137,13 @@ ui/desk/waits/index.tsx
   height=<rect → max·1
   with a line at # → price
   …At the trigger → price | undefined | effect
+ui/desk/wishes.ts
+  =NAMES → short
+  =SCANS → raw
+  =THINGS → raw
+  =TIME → raw
+  =title → short
+  panel() to#0 → add#0:kind
 ui/door/about.tsx
   =was → about
   About() useEffect#0 → about
@@ -9945,6 +9952,14 @@ ui/phone/pool.tsx
   =spot → left
   Pane() useLayoutEffect#0 → add#0:current
   movers() → add#0:target
+ui/phone/results.tsx
+  # each → average
+  .cut → value
+  .untold → value
+  =Sum → of
+  =cut → money.cut
+  Win rate, # of ## → pct·1 | winRate
+  of=<Sum → result | averageWin | averageLoss | average | averageR | total ×2
 ui/phone/roll.tsx
   =k → mark
   =p → value
@@ -11285,6 +11300,7 @@ ui/desk/parts/tape-from.ts → 1 | 0
 ui/desk/protection.ts → 5 | 2
 ui/desk/shortcuts.ts → 1 | 0
 ui/desk/waits/index.tsx → 11 | 7
+ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
 ui/door/steps.tsx → 0 | 5
 ui/first/book.tsx → 19 | 29
@@ -11380,6 +11396,7 @@ ui/phone/index.tsx → 4 | 0
 ui/phone/opens.ts → 11 | 0
 ui/phone/pin.tsx → 3 | 1
 ui/phone/place.ts → 2 | 1
+ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 1 | 2
 ui/phone/room-markets.tsx → 0 | 2
