@@ -1,4 +1,6 @@
-const r = await rpc('tools/call', { name: 'access', arguments: {} });
-await page.waitForTimeout(8000);
-await t.snap('ai-words');
-return (r.result?.content ?? []).map(c=>c.text).join(' ').replace(/(\b[a-z]+[ -]){5}[a-z]+\b/i,'[six words]').slice(0,300) + '\n' + (await page.locator('body').innerText()).replace(/\n+/g, ' | ').slice(200, 1400).replace(/([a-z]+ ){5}[a-z]+/,'[words]') + '\nBUTTONS ' + (await page.locator('button').allInnerTexts()).map(s=>s.replace(/\n/g,' ').slice(0,60)).filter(Boolean).join(' / ');
+const fs = await import('node:fs'); const os = await import('node:os'); const path = await import('node:path');
+const [dl] = await Promise.all([page.waitForEvent('download'), page.getByText('Save it again').click()]);
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ai-')); const f = path.join(dir, 'c.mjs'); await dl.saveAs(f);
+const s = fs.readFileSync(f, 'utf8');
+globalThis.aiFile = f;
+return JSON.stringify({ len: s.length, origins: [...new Set(s.match(/https?:\/\/[a-zA-Z0-9.\-:]+/g))], page: new URL(page.url()).origin, fetches: [...new Set(s.match(/.{0,60}(fetch\(|\.request\().{0,80}/g))].slice(0,6) });
