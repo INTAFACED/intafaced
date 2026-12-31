@@ -1,0 +1,14 @@
+print(await t.long('BTC', 1000, {stop:false}));
+await kit.price('BTC', 61200);
+print(await t.close('BTC'));
+print(await t.short('ETH', 2000, {stop:false}));
+await kit.price('ETH', 2950);
+print(await t.close('ETH', {half:true}));
+await kit.price('ETH', 3010);
+print(await t.close('ETH'));
+print(await t.long('SOL', 1500, {stop:false}));
+await kit.price('SOL', 147);
+print(await t.close('SOL'));
+print(await t.long('SOL', 800, {stop:false}));
+await kit.price('SOL', 151.5);
+print(await t.close('SOL'));
