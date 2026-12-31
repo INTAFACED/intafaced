@@ -1,11 +1,6 @@
-page.setDefaultTimeout(8000);
-const f=page.getByRole('form',{name:'Order for BTC-PERP'}), price=f.getByRole('textbox',{name:'Limit price'}), go=f.getByRole('button',{name:/^Review/});
-await f.getByRole('checkbox',{name:'Auto-close'}).uncheck();
-let ok=false;
-for (let i=0;i<4&&!ok;i++){
-  await price.fill('45111'); await page.waitForTimeout(1200);
-  const m=(await f.getByRole('status').allInnerTexts()).join(' ').match(/above ([\d,]+)/); if(!m){print((await f.getByRole('status').allInnerTexts()));continue;}
-  const p=String(Number(m[1].replace(/,/g,''))+1); await price.fill(p); print('price', p);
-  try{ await go.click({timeout:5000}); ok=true; }catch{ print((await f.getByRole('status').allInnerTexts())); }
-}
-if(ok){ await page.waitForTimeout(500); const d=page.getByRole('dialog').last(); print(await d.innerText()); print(await d.getByRole('button').allInnerTexts()); }
+page.setDefaultTimeout(6000);
+const d=page.getByRole('dialog').last();
+await d.getByRole('button',{name:/Confirm/}).click().catch(e=>print('no confirm: '+String(e).slice(0,200)));
+await page.waitForTimeout(6000);
+for (const x of await page.getByRole('dialog').all()) if(await x.isVisible()) print('DIALOG: '+(await x.innerText()).slice(0,900));
+print((await page.getByRole('status').allInnerTexts()).join(' || ').slice(0,700)); print(await t.snap('answer1'));
