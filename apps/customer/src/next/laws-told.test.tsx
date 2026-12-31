@@ -2295,7 +2295,7 @@ const TRUE_NOW = `
 # → # SOL → $875.00 6.25
 #, amount → 25% | 50% | 75%
 #, close → 25% | 50% | 75%
-#, how much can you lose? → 0.5% | 1% | 2%
+#, how much loss is okay? → 0.5% | 1% | 2%
 #, loss at the auto-sell → 0.5% | 1% | 2% | 3%
 #, put into this trade → 15% | 20% | 30% | 50%
 #, worth → 25% | 50% | 75%
@@ -2969,7 +2969,7 @@ Hour closes below → 46,500 | 0.085
 Hourly · # bars @ desk book → −3.07% | +2.00%
 Hourly · # bars @ desk whole → +2.53%
 How many charts, now # → 50,250
-How much can you lose?: # → 1.2
+How much loss is okay?: # → 1.2
 Hyperliquid @ column wide → $13,290.67
 Hyperliquid @ column worth → $13,290.67
 Hyperliquid @ glass worth → $13,290.67
@@ -7251,7 +7251,7 @@ phone trade BTC BTC-PERP short 900 5 51200 48000 › All of it, worth All of it 
 phone trade ETH ETH-PERP long 500 → 0 0 1 0 1 0 0
 phone trade ETH ETH-PERP long 500 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 → 1 1 3 3 3 0 0
-phone trade SOL SOL-PERP short 40 153 157 › #, how much can you lose? # → 0 0 0 0 0 1 0
+phone trade SOL SOL-PERP short 40 153 157 › #, how much loss is okay? # → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › At a price → 0 0 0 0 0 1 0
 phone trade SOL SOL-PERP short 40 153 157 › Loss → 0 0 0 0 0 3 0
 phone trade SOL SOL-PERP short 40 153 157 › Worth → 0 0 0 0 0 3 0

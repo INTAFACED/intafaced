@@ -9,7 +9,7 @@ export const LOSS_SHARES = [
   ['1%', '0.01'],
   ['2%', '0.02'],
 ] as const;
-export const LOSS_QUESTION = 'How much can you lose?';
+export const LOSS_QUESTION = 'How much loss is okay?';
 export const NO_RANGE = 'Waiting for the day’s price range. You can set a stop yourself.';
 
 /** Half the observed daily range, relative to the mark. Keep the initial offer inside a quarter

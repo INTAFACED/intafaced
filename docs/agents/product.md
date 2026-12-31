@@ -142,7 +142,7 @@ node tooling/walk/walk.mjs stop g<n>
 Three things that make a check lie:
 
 - **A press inside a chart's plot is a price press.** Select a chart by its interval button or from the keyboard.
-- **The size field has another name when an order is sized by its loss:** **How much can you lose?**
+- **The size field has another name when an order is sized by its loss:** **How much loss is okay?**
 - **A second window is not a second tab.** **Own window** in a panel's menu and **In its own window** under Desks belong to the desk that opened them. A tab shares only what the browser stores. For case 6 open a second page, save a different desk in each, and reload both. A component test proves neither, so say in the pull request which of them you ran.
 
 ## One action, several ways in
