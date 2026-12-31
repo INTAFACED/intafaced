@@ -64,7 +64,7 @@ class Clock {
   }
 }
 type Order = Readonly<Record<string, unknown>>;
-type Fate = 'pays' | 'is skipped' | 'comes in a freeze' | 'finds too little' | 'is over';
+type Fate = 'pays' | 'comes too late' | 'is skipped' | 'comes in a freeze' | 'finds too little' | 'is over';
 
 /** One named bill for every month until its owner stops it, and all that can happen to it in a year. */
 class Rent {
@@ -238,7 +238,9 @@ export async function yearOfRent({ story, look }: Stage): Promise<void> {
     await does();
   };
 
-  await steps(() => story.saves(who, 'us'));
+  story.meets = () => rent.reads();
+  // The answer can be lost, and then they save it again.
+  for (let i = 0; i < 6 && who.payees.length === 0; i++) await steps(async () => (await story.starts(), await story.saves(who, 'us')));
   await steps(() => rent.tops());
   story.say(`${who.name} pays ${rent.of.cents} cents of rent on day ${first.day} at minute ${first.minute} in ${zone}`);
   if (rent.due(0) - Date.now() < DAY + MINUTE) throw new Error('the first month is too near');
@@ -284,10 +286,21 @@ export async function yearOfRent({ story, look }: Stage): Promise<void> {
       const isAway = dice.chance(0.2);
       if (isAway) story.at.rail?.kill();
       if (isAway) story.say('(the other bank is away)');
-      // Nobody looked for some days: the bank finds it late, and then it still goes once.
-      const isLate = dice.chance(0.25);
-      if (isLate) story.at.bank.kill();
-      await rent.turns(rent.due(n) + (isLate ? dice.whole(1, 5) * DAY : 5_000));
+      // Our bank is off when its time comes. Within a day it still goes, once. After that it gives the money back, and nothing is paid behind anybody's back.
+      const late = dice.byWeight(
+        [
+          [6, 5_000],
+          [1, dice.whole(1, 22) * 60 * MINUTE],
+          [1, dice.whole(1, 5) * DAY + 60 * MINUTE],
+        ] as const,
+        ([weight]) => weight,
+      )[1];
+      if (late > MINUTE) {
+        story.at.bank.kill();
+        story.say(`(our bank is off for ${Math.round(late / 60 / MINUTE)} hours)`);
+      }
+      if (late > DAY && fate === 'pays') rent.fates[n] = 'comes too late';
+      await rent.turns(rent.due(n) + late);
       await pause(dice.whole(500, 6_000));
       story.at.bank.plan(null);
     });
