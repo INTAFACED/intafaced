@@ -368,6 +368,63 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
     );
     assert_eq!(k.held("USDC"), "0.01");
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
+
+    // The card itself is open. What stands in the way is the account, or the partner.
+    k.db.client()
+        .execute(
+            "UPDATE bank.cards SET daily_limit=NULL, monthly_limit=NULL WHERE id=$1::text::uuid",
+            &[&c],
+        )
+        .unwrap();
+    let shut = |self_frozen, locked| {
+        k.lock.0.locks.lock().unwrap().insert(
+            HOLDER.to_owned(),
+            svc_bank::transfers::ports::LockState {
+                self_frozen,
+                locked,
+                unlocks_at: None,
+            },
+        );
+    };
+    let partner = |down: bool, figures: &str| {
+        let mut state = k.door.partner().partner.as_ref().unwrap().lock();
+        let mut sw = state.board.get(HOLDER);
+        sw.down = down;
+        figures.clone_into(&mut sw.figures);
+        state.board.set(HOLDER, sw);
+    };
+    let refused = |id: &str| {
+        assert_eq!(
+            local(&event("ask", id, "100", false)).body,
+            r#"{"approved":false}"#,
+            "{id}"
+        );
+        assert_eq!(k.held("USDC"), "0.01", "{id}");
+        row(
+            &k,
+            &format!("SELECT reason FROM bank.card_notices WHERE event_id='{id}' AND done"),
+        )[0]
+        .clone()
+        .unwrap()
+    };
+    shut(true, false);
+    assert_eq!(refused("frozen"), "bank.account_frozen_self");
+    shut(false, true);
+    assert_eq!(refused("locked"), "bank.security_locked");
+    // What came before still finishes, and its money comes back.
+    assert_eq!(local(&event("refund", "H", "100", true)).status, 200);
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "85.99");
+    shut(false, false);
+    partner(true, "live");
+    assert_eq!(refused("away"), "unknown");
+    partner(false, "stale");
+    assert_eq!(refused("old"), "unknown");
+    partner(false, "live");
+    assert_eq!(
+        local(&event("ask", "open", "100", false)).body,
+        r#"{"approved":true}"#
+    );
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "84.99");
 }
 
 #[test]

@@ -373,6 +373,7 @@ impl CardHoldBook {
 
     pub(crate) fn hold_from(
         &mut self,
+        terms: &PartnerTerms,
         funds: &CardFunds<'_>,
         user_id: &str,
         asset_id: &str,
@@ -380,6 +381,7 @@ impl CardHoldBook {
         key: &str,
     ) -> Result<bool, Refusal> {
         let id = book_id(user_id, asset_id);
+        self.book_at(terms, user_id, asset_id, funds.available(user_id, asset_id));
         let drawn = self.books.get(&id).is_some_and(|b| b.drawn);
         if drawn {
             funds.move_funds(key, CardStep::Hold, user_id, asset_id, amount)?;
@@ -1222,7 +1224,9 @@ mod tests {
         ) {
             let mut b = book.lock().unwrap();
             b.standing(terms, funds, ADA, "USDC").unwrap();
-            let drawn = b.hold_from(funds, ADA, "USDC", amt(amount), key).unwrap();
+            let drawn = b
+                .hold_from(terms, funds, ADA, "USDC", amt(amount), key)
+                .unwrap();
             b.holds.insert(
                 key.to_owned(),
                 Hold {
