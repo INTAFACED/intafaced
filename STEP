@@ -6,15 +6,17 @@ const openAll = async (pg) => {
   await pg.getByText('See everything that trades without you, and stop it in one press.').first().click(); await pg.waitForTimeout(5000);
 };
 const said = async (pg, tag) => { const b=(await pg.locator('body').innerText()).replace(/\n+/g,' | '); print(tag, b.slice(0,900)); print(tag, JSON.stringify((await pg.getByRole('button').allInnerTexts()).filter(Boolean))); };
-const block = (r) => r.fulfill({status:503, contentType:'application/json', body:'{"error":{"message":"off","code":-32603,"data":{"code":"SERVICE_UNAVAILABLE","httpStatus":503}}}'});
-const match = (u) => decodeURIComponent(u.toString()).includes('strategyRuns.now');
-await page.route(match, block);
-await page.reload(); await page.waitForTimeout(8000);
-await openAll(page); await page.waitForTimeout(8000); await said(page,'UNREAD-LAPTOP'); await t.snap('unread-laptop');
-await page.unroute(match);
 const p = await home('phone');
-await openAll(p.page); await said(p.page,'PHONE'); await p.snap('all-phone');
-await p.page.route(match, block);
-await p.page.reload(); await p.page.waitForTimeout(8000);
-await openAll(p.page); await p.page.waitForTimeout(8000); await said(p.page,'UNREAD-PHONE'); await p.snap('unread-phone');
+const reopen = async () => { await p.go('/'); await p.page.waitForTimeout(3000); await openAll(p.page); };
+const match = (u) => decodeURIComponent(u.toString()).includes('strategyRuns.now');
+await p.page.route(match, (r) => r.fulfill({status:503, contentType:'application/json', body:'{"error":{"message":"off","code":-32603,"data":{"code":"SERVICE_UNAVAILABLE","httpStatus":503}}}'}));
+await p.page.reload(); await p.page.waitForTimeout(6000);
+await reopen(); await p.page.waitForTimeout(8000); await said(p.page,'UNREAD-PHONE'); await p.snap('unread-phone');
 await p.page.unroute(match);
+// the whole part of the app that reads what trades doesn't arrive
+let cut=[]; 
+await p.page.route('**/*.js', async (r) => { const res = await r.fetch(); const body = await res.text(); if (body.includes('strategyRuns.stopAll') || body.includes('alone-start:')) { cut.push(r.request().url().split('/').pop()); return r.abort(); } return r.fulfill({response:res, body}); });
+await p.page.reload(); await p.page.waitForTimeout(9000);
+try { await reopen(); await p.page.waitForTimeout(8000); await said(p.page,'NOTHING-PHONE'); await p.snap('nothing-phone'); } catch(e) { print('ERR', e.message.slice(0,300)); await p.snap('nothing-phone'); }
+print('cut', cut.join(','));
+await p.page.unroute('**/*.js'); await p.page.reload(); await p.page.waitForTimeout(6000);
