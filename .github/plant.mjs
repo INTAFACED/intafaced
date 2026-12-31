@@ -1,0 +1,13 @@
+// Puts one mistake on purpose into this throwaway copy, to see whether the tests find it.
+import { readFileSync, writeFileSync } from 'node:fs';
+
+const SRC = 'services/svc-savings/src/';
+const PLANTS = {
+  twice: ['fills.ts', /\n  if \(pays !== null && \(await wereFor\(app\.sql, outs, pays\)\)\) return 'again';/],
+  kept: ['spoken.ts', / OR EXISTS \(\s+SELECT 1 FROM fills o [\s\S]*?o\.came_at`\)\}\)\)/],
+  level: ['db.ts', / OR EXISTS \(\s+SELECT 1 FROM plans later WHERE [^)]*\)/],
+};
+const [file, what] = PLANTS[process.argv[2]];
+const text = readFileSync(SRC + file, 'utf8');
+if (!what.test(text)) throw new Error(`${file}: not there`);
+writeFileSync(SRC + file, text.replace(what, ''));
