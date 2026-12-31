@@ -1,6 +1,8 @@
-await page.getByRole('button', { name: 'Stop it' }).click();
-await page.waitForTimeout(2500);
-await t.snap('wallet-stop-1');
-const read = async () => { const b = await page.locator('body').innerText(); const i = b.indexOf('Sell 1 ETH at'); return b.slice(i, i+900).replace(/\n+/g,' | '); };
-const a = await read(); const press = (await kit.pressable(page)).slice(-400);
-return { a, press };
+await page.getByRole('button', { name: /Make certain that it can’t trade/ }).click();
+await page.waitForTimeout(3000);
+const hold = page.getByRole('button', { name: /^Hold to/ });
+if (await hold.count()) { await hold.hover(); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); }
+await page.waitForTimeout(12000);
+await t.snap('wallet-stop-2');
+const b = await page.locator('body').innerText(); const i = b.indexOf('Sell 1 ETH at');
+return { a: b.slice(i, i+900).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(-400) };
