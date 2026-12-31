@@ -13,17 +13,19 @@ const send = async (amount, shot) => {
   if (!(await review.count()) || !(await review.first().isEnabled())) { print(amount, 'NO REVIEW', (await names()).slice(-10).join(' | '), (await text()).slice(-900)); await t.snap(shot); return false; }
   await review.first().click(); await kit.wait(4000); await t.snap(`${shot}-review`);
   for (const box of await p.getByRole('checkbox').filter({ visible: true }).all()) if (!(await box.isChecked())) await box.click();
-  await kit.wait(500);
+  const four = p.getByRole('textbox').filter({ visible: true }).last();
+  if (/last four/i.test(await text())) { await four.fill('5e5e'); }
+  await kit.wait(700);
   const h = vis(p.getByRole('button', { name: /hold/i }));
   if (!(await h.count())) { print(amount, 'NO HOLD', (await names()).slice(-10).join(' | ')); return false; }
   const box = await h.boundingBox();
   await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await kit.wait(2800); await p.mouse.up();
   return true;
 };
-globalThis.__send = send;
+const room = async () => { await t.go('/'); await vis(p.getByText('Everything you can do')).click(); await kit.wait(1500); await vis(p.getByText('What can leave')).click(); };
 if (await send('60', 'send-60')) {
   await kit.wait(1500); await t.snap('send-60-just');
-  await p.evaluate(() => { history.pushState({}, '', '/more/limits'); dispatchEvent(new PopStateEvent('popstate')); });
+  await room();
   for (let i = 0; i < 4; i++) { await kit.wait(2500); print(i, (await text()).replace(/^.*?What can leave/, 'What can leave').slice(0, 420)); }
   await t.snap('limits-60');
 }
