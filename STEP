@@ -1,35 +1,7 @@
-const fits = () => page.locator('table').filter({ hasText: 'At stop' }).first();
-const state = async (label) => {
-  const b = await page.locator('body').innerText();
-  const h = b.match(/\n([A-Z0-9]+)-PERP\n([\d,.]+)/);
-  const w = (await page.locator('button.watchrow').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' '));
-  const f = (await fits().locator('tr.selected').allInnerTexts()).map(s=>s.replace(/\s+/g,' '));
-  const ticket = b.match(/\n([A-Z0-9]+)\n\s*Order\n/);
-  print(label, '| head', h && h[1]+' '+h[2], '| ticket', ticket && ticket[1], '| sel', f, '| watch', w);
-};
-const go = async (c) => {
-  await page.evaluate((c) => { window.__t0 = 0; window.__ready = null; const tick = () => { if (!window.__t0) return requestAnimationFrame(tick); if (document.body.innerText.includes(c + '-PERP')) window.__ready = performance.now() - window.__t0; else requestAnimationFrame(tick); }; addEventListener('pointerdown', () => { window.__t0 = performance.now(); }, { once: true, capture: true }); requestAnimationFrame(tick); }, c);
-  await page.locator('button.watchrow').filter({ hasText: new RegExp('^' + c) }).first().click();
-  await page.waitForFunction(() => window.__ready !== null, null, { timeout: 15000 });
-  return Math.round(await page.evaluate(() => window.__ready));
-};
-const sample = () => page.evaluate(() => {
-  const w = [...document.querySelectorAll('button.watchrow')].slice(0,3).map(b => b.innerText.split(/\s+/).slice(0,2));
-  const t = [...document.querySelectorAll('table')].find(t => t.innerText.includes('At stop'));
-  const f = [...t.querySelectorAll('tbody tr')].map(r => r.innerText.split(/\s+/).slice(0,2));
-  return w.map(([c, p]) => { const x = f.find(r => r[0] === c); return c + ' ' + p + '/' + (x ? x[1] : '-'); }).join('  ');
-});
-print('close', JSON.stringify(await t.close('ETH')).slice(0,300));
-await page.waitForTimeout(3000);
-for (let i = 0; i < 12; i++) { print(i*2, 's', await sample()); await page.waitForTimeout(2000); }
-print((await page.locator('body').innerText()).match(/What fits[^\n]*/)[0], '| head rows', (await fits().locator('tbody tr').allInnerTexts()).slice(0,3).map(s=>s.replace(/\s+/g,' ')));
-// hide the tab, come back, press at once
-const vis = (v) => page.evaluate((v) => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => v === 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); }, v);
-for (const [c, away] of [['SOL', 2600], ['BTC', 2600], ['ETH', 20000]]) {
-  await vis('hidden'); await page.waitForTimeout(away); await vis('visible');
-  print('back after', away, c, 'ready ms', await go(c));
-  print(await sample()); await page.waitForTimeout(4000); await state('  4 s later'); print(await sample());
-}
-// cut line
-await t.page.context().setOffline(true); await page.waitForTimeout(15000); await t.snap('offline'); print('offline', await sample(), (await fits().locator('tbody tr').allInnerTexts()).slice(0,2).map(s=>s.replace(/\s+/g,' ')));
-await t.page.context().setOffline(false); await page.waitForTimeout(8000); print('online', await sample()); await state('online'); await page.waitForTimeout(4000); print(await sample()); await t.snap('online');
+const cls = () => page.evaluate(() => { const a = [...document.querySelectorAll('button.watchrow')]; const c = {}; for (const b of a) { const s = b.querySelectorAll(':scope > span'); const k = s[1] ? s[1].className : '?'; c[k] = (c[k]||0)+1; } return JSON.stringify(c) + ' rows ' + a.length + ' | ' + a.slice(0,2).map(b=>b.innerText.replace(/\s+/g,' ')).join(', '); });
+print('before', await cls());
+await t.page.context().setOffline(true);
+for (const s of [3, 8, 15, 30]) { await page.waitForTimeout(s === 3 ? 3000 : s === 8 ? 5000 : s === 15 ? 7000 : 15000); print(s, 's offline', await cls()); }
+await t.snap('offline-long');
+await t.page.context().setOffline(false);
+for (const s of [3, 10]) { await page.waitForTimeout(s === 3 ? 3000 : 7000); print(s, 's online', await cls()); }
