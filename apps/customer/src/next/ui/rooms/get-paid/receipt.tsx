@@ -47,11 +47,7 @@ export function Receipt({ code, id }: { code: string; id: string }): JSX.Element
             <h2>From {came.from}</h2>
             <Sum>{sum(came.amount)}</Sum>
             <p className="rk-note">
-              {gone
-                ? 'All of it went back.'
-                : came.final
-                  ? 'In your wallet, for good.'
-                  : 'In your wallet. It is certain in a few minutes, and until then nothing can be given back.'}
+              {gone ? 'All of it went back.' : came.final ? 'In your wallet, for good.' : 'In your wallet. It is certain in a few minutes.'}
             </p>
           </div>
           <dl className="gr-facts">
