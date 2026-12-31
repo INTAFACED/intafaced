@@ -1,8 +1,6 @@
 const clean = (x) => x.replace(/0x[0-9a-fA-F…]{6,}/g, '0x…');
 const body = async () => { const x = clean(await page.locator('body').innerText()); const i = x.lastIndexOf('From my wallet'); return x.slice(i, i + 1400); };
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000);
-await page.getByRole('button', { name: /^Order from your own wallet/ }).click();
-await page.waitForTimeout(4000);
+if (!(await page.getByRole('dialog').count())) { await page.getByRole('button', { name: /^Order from your own wallet/ }).click(); await page.waitForTimeout(3000); }
 await page.getByRole('tab', { name: 'From my wallet' }).click();
 await page.getByRole('tab', { name: 'At a price' }).click();
 await page.waitForTimeout(1000);
