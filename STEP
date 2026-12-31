@@ -1,0 +1,10 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+await tried('order', () => t.long('ETH', 300, { limit: '1500', stop: '1400' }));
+await tried('money1', async () => { await t.go('/money'); await page.waitForTimeout(6000); await t.snap('w1-order'); return page.locator('.because').allInnerTexts(); });
+await tried('trade', () => t.long('BTC', 600, { stop: false }));
+await tried('money2', async () => { await t.go('/money'); await page.waitForTimeout(6000); await t.snap('w2-both'); return page.locator('.because').allInnerTexts(); });
+await tried('book', async () => JSON.stringify(await kit.venueMoney(user)).slice(0, 900));
+globalThis.ph = await home('phone');
+await tried('phone', async () => { const p = globalThis.ph.page; await globalThis.ph.go('/money'); await p.waitForTimeout(6000); await globalThis.ph.snap('w-phone'); return p.locator('.because').allInnerTexts(); });
+return out.join('\n');
