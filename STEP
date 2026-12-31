@@ -1,7 +1,3 @@
 try{
-t.shield=async(who,n)=>{const br=t.views[who];return br.snap(n,{scale:'css',maskColor:'#233040',mask:[br.page.locator('.cm:visible,.card-face:visible,[class*="card-art"]:visible,[class*="plastic"]:visible')]})};
-const again=await t.plan('L');if(!again.includes('Test Apartment · 000000000 0000000001')||!again.includes('They get USD 800.00')||!again.includes('Leaves 1 Jan, 01:02.')){print('CURRENT',again.slice(0,547));return}
-await t.hold('L','Hold to set aside','rentPlaced');await page.waitForTimeout(2900);print('AFTER',(await t.plan('L')).slice(0,648));await t.photo('L','22-set-aside');
-await t.p.waitForTimeout(1500);print('PAY',(await t.facts('P',null))[2].slice(0,442));await t.shield('P','23-pay-after-rent');
-print('MONEY',await t.sums('L','24-after-rent'));await t.shop.go('/my');await t.s.waitForTimeout(1600);print('SHOP',(await t.facts('S',null))[2].split('\n').filter(x=>/get paid|payment|shop|card|invoice|till|bank|sell/i.test(x)).slice(0,23));await t.shield('S','25-shop-menu');
+await t.views.P.go('/my/pay');await t.p.waitForTimeout(1800);await t.shield('P','26-reopened-pay');print('Pay',(await t.facts('P',null))[2].slice(0,668));await t.tap('S','Take a payment');await t.s.waitForTimeout(1700);print('Till',(await t.facts('S',null))[2].slice(-850),await t.fields('S'));await t.shield('S','27-till');await t.tap('P','At a shop');await t.p.waitForTimeout(1500);print('Card controls',(await t.facts('P',null))[2].slice(0,780),await t.cardlook('P'));
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
