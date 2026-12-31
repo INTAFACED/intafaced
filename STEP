@@ -1,16 +1,12 @@
-try{
-const status=JSON.parse(await globalThis.call('status')); if(!status.ok || status.job?.proposals?.length)return 'has a proposal already';
-const idea=JSON.parse(await globalThis.call('test',{market:'BTC',interval:'1m',days:2,rule:'sma_above_hold',fast:2,slow:3,money:'480',order:'45',stopPercent:'2'}));
-if(!idea.ok)return 'No test: '+idea.reason;
-t.until=new Date(Date.now()+18*60000).toISOString();
-const run=JSON.parse(await globalThis.call('prepare_run',{maxOpen:'100',maxLeverage:'2',dailyLoss:'10',totalLoss:'25',ordersPerMinute:4,until:t.until}));
-print('run proposal',run.ok,run.reason,t.until);
-const test=page.getByRole('button',{name:/^Test the first/});
-const watch=async res=>{if(res.url().includes('/api/lab/v1/tests/')&&res.status()===200){const j=await res.json();if(j.state==='done')t.trial={network:j.data?.network,from:j.from,to:j.to,trades:j.trades?.length,total:j.money?.end}}};
-page.on('response',watch);
-await test.click({timeout:25000});
-await page.locator('.ai-answer').first().waitFor({timeout:95000});await page.waitForTimeout(3000);page.off('response',watch);
-print('test',t.trial,(await page.locator('.ai-answer').innerText()).slice(0,200),(await page.locator('.ai-side').innerText()).slice(0,260));await t.snap('01-trial');
-const share=page.getByRole('button',{name:'Show it these figures',exact:true});if(await share.isVisible()){await share.click();await page.waitForTimeout(4000);}
-print('choices',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,300));
-}catch(e){print('stopped',e.name,(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,200))}
+const check=page.getByRole('button',{name:'Check it before it trades'});
+const actions=async()=>print('actions',(await page.locator('.ai button').allTextContents()).join(' | ').slice(0,350));
+if(!await check.waitFor({state:"visible",timeout:19000}).then(()=>true,()=>false)){await actions();print('proposal pane',await page.locator('.ai-asks').first().innerText({timeout:3000}).catch(()=>''));return;}
+await check.click();await page.waitForTimeout(4000);
+const hold=page.locator('.ai-side button',{hasText:/^Hold to let it trade/}).last();
+if(!await hold.waitFor({state:'visible',timeout:15000}).then(()=>true,()=>false)){print('owner review',(await page.locator('.ai-side').innerText()).slice(0,550));return;}
+await t.snap('02-owner');
+const agree=async()=>{await hold.scrollIntoViewIfNeeded();const b=await hold.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.waitForTimeout(2300);await page.mouse.up();};
+await agree();await page.waitForTimeout(11000);
+if(await hold.isVisible() && /lost|loss|poor|losing|down|even so|enough|few|trust|certain/i.test(await page.locator('.ai-side').innerText())){await agree();await page.waitForTimeout(12000);}
+await actions();print('run now',(await page.locator('.ai-main').innerText()).slice(0,380),(await page.locator('.ai-side').innerText()).slice(0,320));
+await t.snap('03-started');
