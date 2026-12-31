@@ -1,2 +1,4 @@
-await kit.clock('2027-01-08T00:00:00Z'); await page.waitForTimeout(100000);
-return new Date().toISOString();
+await t.go('/markets'); await t.go('/money'); await page.getByRole('button',{name:/^Get paid/}).click(); await page.waitForTimeout(8000);
+await t.snap('leader-after');
+const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
+return txt.slice(0,1500)+'\n'+(await kit.pressable(page)).slice(300,1200);
