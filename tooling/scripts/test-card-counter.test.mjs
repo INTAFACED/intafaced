@@ -3,14 +3,14 @@ import { test } from 'node:test';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { betaPaths, stackSettings, stackEnv, BETA_SLOT } from '../beta/beta-host.mjs';
+import { READ_AT_START, betaPaths, stackSettings, stackEnv, BETA_SLOT } from '../beta/beta-host.mjs';
 import { PUBLIC_ORIGIN } from '../beta/beta-front.mjs';
 import { slotPorts } from './local-test-facts.mjs';
 import { allowCounter, counterSwitch, COUNTER } from './test-card-counter.mjs';
 
 test('the ordinary test switch still refuses every public origin, including the beta', () => {
   const env = { LOCAL_STACK_TEST_CARD_ISSUER: 'on' };
-  assert.equal(allowCounter({ origin: null, env }), true);
+  assert.equal(allowCounter({ origin: null, env }), false);
   assert.equal(allowCounter({ origin: null, env: {} }), false);
   for (const origin of [PUBLIC_ORIGIN, 'https://another.test', PUBLIC_ORIGIN + '.example.org'])
     assert.equal(allowCounter({ origin, env }), false);
@@ -70,6 +70,10 @@ test('only the named practice services in the beta checkout can use its separate
     assert.equal(allowCounter({ ...args, ...override }), false);
   for (const [name, value] of Object.entries({
     LOCAL_STACK_SLOT: '0',
+    LOCAL_STACK_USER_VENUE: 'other',
+    UNLISTED_OPTION: 'present',
+    NODE_OPTIONS: 'other',
+    HTTPS_PROXY: 'other',
     LOCAL_STACK_STATE: root,
     LOCAL_STACK_TEST_CARD_ISSUER: 'on',
     LOCAL_STACK_BETA_CARD_COUNTER: 'on',
@@ -81,6 +85,8 @@ test('only the named practice services in the beta checkout can use its separate
     assert.equal(allowCounter({ ...args, env: { ...env, [name]: value } }), false, name);
   }
   for (const [name, value] of Object.entries({
+    UNLISTED_OPTION: 'present',
+    ALL_PROXY: 'other',
     BANK_TEST_PARTNER: 'other',
     BANK_CARD_ISSUER: 'other',
     BANK_CARD_SIM_PARTNER_JSON: '{}',
@@ -95,6 +101,17 @@ test('only the named practice services in the beta checkout can use its separate
   })) {
     assert.equal(allowCounter({ ...args, bank: { ...bank, [name]: value } }), false, name);
   }
+  const localEnv = {
+    LOCAL_STACK_SLOT: String(BETA_SLOT),
+    LOCAL_STACK_STATE: state,
+    LOCAL_STACK_USER_VENUE: 'practice',
+    LOCAL_STACK_TEST_CARD_ISSUER: 'on',
+  };
+  const local = { ...args, origin: null, env: localEnv };
+  assert.equal(allowCounter({ ...local, bank: { ...bank, APP_ENV: 'production' } }), false);
+  assert.equal(allowCounter({ ...local, bank: { ...bank, UNLISTED_OPTION: 'present' } }), false);
+  assert.equal(allowCounter({ ...local, env: { ...localEnv, LOCAL_STACK_USER_VENUE: 'other' } }), false);
+  assert.equal(allowCounter({ ...local, env: { ...localEnv, UNLISTED_OPTION: 'present' } }), false);
   const data = path.join(state, 'data');
   fs.mkdirSync(data);
   const localKey = path.join(data, 'test-card-issuer.signing');
@@ -104,4 +121,14 @@ test('only the named practice services in the beta checkout can use its separate
   assert.equal(allowCounter(args), true);
   fs.unlinkSync(file);
   assert.equal(allowCounter(args), false);
+});
+
+test('the host reads the counter rules afresh on a switch', () => {
+  assert.ok(READ_AT_START.some((p) => path.basename(p) === 'test-card-counter.mjs'));
+});
+test('the test issuer follows the bank through stops, switches and settings changes', () => {
+  const stack = fs.readFileSync(new URL('./local-test-stack.mjs', import.meta.url), 'utf8');
+  const body = (name) => stack.split('function ' + name + '(')[1]?.split('\n}')[0] ?? '';
+  for (const name of ['cmdStop', 'cmdSwitch', 'restartNames', 'healthTable']) assert.match(body(name), /test-card-issuer/, name);
+  assert.doesNotMatch(body('cmdStart'), /if \(has\('bank'\)\) await startCardIssuer/);
 });
