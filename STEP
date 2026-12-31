@@ -1,15 +1,9 @@
 const p = await home('phone'); const pg=p.page;
-await pg.waitForTimeout(2000);
-const s = pg.locator('[aria-label="The time, or a move of every price"]:visible').first();
-await s.focus();
-for (let i=0;i<2;i++) await pg.keyboard.press('PageDown');
-await pg.waitForTimeout(1500);
-let out={a:(await pg.locator('body').innerText()).slice(0,300), v: await s.getAttribute('aria-valuetext')};
+await pg.waitForTimeout(3000);
 const cdp = await p.ctx.newCDPSession(pg);
 const touch=(type,x,y)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:type==='touchEnd'?[]:[{x,y}]});
-await touch('touchStart',330,200); for(let x=330;x>=60;x-=15){await touch('touchMove',x,200); await pg.waitForTimeout(40);} await pg.waitForTimeout(1500);
-await p.snap('phone-fall-touch');
-out.held=(await pg.locator('body').innerText()).slice(0,600);
-out.v2= await s.getAttribute('aria-valuetext');
+const out={};
+await touch('touchStart',238,190);
+for (const [x,n] of [[286,'10'],[258,'19']]) { for(let i=1;i<=6;i++){await touch('touchMove', x+(6-i)*3, 190); await pg.waitForTimeout(60);} await pg.waitForTimeout(1500); await p.snap('phone-fall-'+n); out[n]=(await pg.locator('body').innerText()).slice(0,350); }
 await touch('touchEnd');
 return out;
