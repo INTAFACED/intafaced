@@ -1,15 +1,11 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,2600)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-const hold = async (p, name, ms = 2300) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-await tried('freeze', async () => {
-  await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(5000);
-  await page.getByRole('button', { name: /^Freeze everything/ }).click(); await page.waitForTimeout(3500); await t.snap('w6-form');
-  out.push('press: ' + JSON.stringify(await kit.pressable(page)).slice(-300));
-  await hold(page, /Hold to freeze/); await page.waitForTimeout(7000); await t.snap('w6-done');
-  return (await kit.squash(page.locator('body'))).slice(-900);
-});
-await tried('in again', async () => {
-  const b = page.getByRole('button', { name: 'Sign in again' }); if (await b.count()) await b.click(); await page.waitForTimeout(5000);
-  await t.snap('w6-door'); return page.url() + ' ' + JSON.stringify(await kit.pressable(page)).slice(0, 700) + (await kit.squash(page.locator('body'))).slice(-500);
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,3200)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
+await tried('passkey in', async () => {
+  await page.goto(new URL('/login?redirect=/uc/account', page.url()).href); await page.waitForTimeout(5000);
+  await page.getByLabel('Email, phone or handle').first().fill('trader_da788cbe152c');
+  await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(6000); await t.snap('w8-in');
+  const on = page.getByRole('button', { name: /^(Go on|Continue)/ }); if (await on.count()) { out.push('go on: ' + (await kit.squash(page.getByRole('dialog').last())).slice(0, 500)); await on.first().click(); await page.waitForTimeout(4000); }
+  await page.waitForTimeout(8000); await t.snap('w8-frozen');
+  out.push(page.url()); return (await kit.squash(page.locator('.y-hero, .you').first())).slice(0, 3000);
 });
 return out.join('\n');
