@@ -1,9 +1,10 @@
 const out = []; const T0 = Date.now();
 const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1300)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
 const hold = async (p, name, ms = 2300) => { const b = p.getByRole('button', { name }).last(); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(ms); await p.mouse.up(); };
-const d = page.locator('dialog.pd-sheet');
-await tried('frozen review', async () => { await d.getByRole('button', { name: 'Review payday' }).click(); await page.waitForTimeout(4000); await t.snap('w4-review-frozen'); return (await d.innerText()).slice(0, 700); });
-await tried('acc', async () => { await page.goto(new URL('/uc/account', page.url()).href); await page.waitForTimeout(8000); await t.snap('w4-frozen'); return (await kit.squash(page.locator('.y-left-over').first())).slice(0, 1000); });
-await tried('open', async () => { await page.getByRole('button', { name: /^Open it again/ }).first().click(); await page.waitForTimeout(2500); await page.getByRole('button', { name: 'Open it', exact: true }).click(); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Confirm with my passkey' }).click(); await page.waitForTimeout(8000); await t.snap('w12-opened'); return (await kit.squash(page.locator('.y-hand').last())).slice(0, 700); });
-await tried('missed', async () => { await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(6000); await t.go('/money'); await page.waitForTimeout(5000); await t.snap('w4-money'); await page.getByRole('button', { name: 'Pay yourself' }).first().click(); await page.waitForTimeout(3500); await t.snap('w4-missed'); return (await d.innerText()).slice(0, 1200); });
+const d = page.locator('dialog.pd-sheet'), row = () => d.locator('.pd-row').filter({ hasText: 'Rent' }).first();
+const ph = globalThis.ph ??= await home('phone');
+await tried('phone', async () => { await home('phone'); const p = ph.page; if (await p.getByRole('button', { name: 'Sign in' }).count()) { await p.goto(new URL('/login', p.url()).href); } return p.url(); });
+await tried('pay now', async () => { await row().getByRole('button', { name: 'Pay now' }).click(); await page.waitForTimeout(500); await t.snap('w5-ask'); const w = (await row().innerText()); await row().getByRole('button', { name: 'Confirm' }).click(); await page.waitForTimeout(6000); await t.snap('w5-asked'); return w + ' ==> ' + (await d.innerText()).slice(0, 900); });
+await tried('later', async () => { await page.waitForTimeout(40000); await page.reload(); await page.waitForTimeout(6000); await t.go('/money'); await page.waitForTimeout(3000); await page.getByRole('button', { name: 'Pay yourself' }).first().click(); await page.waitForTimeout(3500); await t.snap('w5-paid'); return (await d.innerText()).slice(300, 1200); });
+await tried('head', async () => { await page.locator('dialog .x').click(); return (await kit.squash(page.locator('main').last())).slice(0, 300); });
 return out.join('\n');
