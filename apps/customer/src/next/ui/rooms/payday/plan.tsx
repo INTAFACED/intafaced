@@ -8,7 +8,7 @@ import type { MoneyReviewed } from '../../../plug/money.ts';
 import { paydayLimit, payable } from '../../../base/payday-bills.ts';
 import type { DueBill, PaydayEdit, PaydayPlan } from '../../../plug/payday.ts';
 import { Sign, useKnown, usePlug } from '../../columns/kit.tsx';
-import { BankLine, BillAccount, billTime, useBankDesk } from './bill-account.tsx';
+import { BankLine, BillAccount, billTime, useBankDesk, type BillForm } from './bill-account.tsx';
 import { ReceiptNo } from '../family.tsx';
 import { OnItsWay, underWay, useFollowed } from './on-its-way.tsx';
 import { comesIn, dayOf, leftOver, moneyOf, promised, readyOf } from './first.ts';
@@ -50,6 +50,7 @@ export function PracticePlan({ setup }: SetupProps): JSX.Element | null {
   return <Plan plan={week.plan} setup={setup} asking={week.is === 'old'} />;
 }
 
+const sameName = (a: DueBill, b: DueBill) => a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
 function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & SetupProps): JSX.Element {
   const plug = usePlug();
   const halted = useHalted();
@@ -71,8 +72,9 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
   const saving = useRef(false);
   const friday = useRef<HTMLDetailsElement>(null);
   const bill = useRef<HTMLDetailsElement>(null);
+  const form = useRef<BillForm>(null);
   useImperativeHandle(setup, () => (draft: BillDraft) => {
-    if (ask || saving.current) return 'Finish the open review below first.';
+    if (ask || saving.current || form.current?.held()) return 'Finish the open review below first.';
     if (!friday.current || !bill.current) return 'Check the current plan before making changes.';
     choose(draft.rule === 'percent' ? 'share' : 'fixed');
     type(draft.amount);
@@ -348,7 +350,24 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
               <Row key={b.id} at={b.dueAt} name={b.name} amount={b.amount}>
                 {order?.leftMs && Math.abs(Number(order.leftMs) - Date.parse(b.dueAt)) < 120_000 ? null : <p>Due {clockTime(b.dueAt)}</p>}
                 {order && desk.is ? (
-                  <BankLine desk={desk.is} order={order} refresh={desk.again} />
+                  <BankLine
+                    desk={desk.is}
+                    order={order}
+                    refresh={desk.again}
+                    again={
+                      halted || open.some((x) => x.stage !== 'cancelled' && sameName(x, b) && Date.parse(x.dueAt) > Date.parse(b.dueAt))
+                        ? undefined
+                        : {
+                            label: b.name,
+                            fill(next) {
+                              form.current?.fill(next);
+                              if (!bill.current) return;
+                              bill.current.open = true;
+                              bill.current.scrollIntoView?.({ block: 'start' });
+                            },
+                          }
+                    }
+                  />
                 ) : (
                   <p>Waiting for the bank receipt. Don’t pay again.</p>
                 )}
@@ -424,6 +443,7 @@ function Plan({ plan, setup, asking }: { plan: PaydayPlan; asking: boolean } & S
           {desk.is ? (
             <BillAccount
               key={generation}
+              form={form}
               desk={desk.is}
               listed={open}
               seed={{ label: name, amount, day }}

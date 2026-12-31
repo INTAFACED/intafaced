@@ -13,6 +13,7 @@ import type {
   Payment,
   Purchase,
   Seat,
+  Trading,
   Why,
 } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
@@ -22,6 +23,7 @@ import { sumOf, toAmount } from './money.js';
 import { LASTS } from './months.js';
 import { saidNo } from './promises.js';
 import { freeAt, lies } from './purse.js';
+import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
   cameUnits,
@@ -164,7 +166,7 @@ async function leaders(app: App, offers: readonly OfferRow[]): Promise<(o: Offer
     handle: by.get(o.owner)?.handle ?? null,
     since: (by.get(o.owner)?.since ?? o.created_at).toISOString(),
     wallet: o.to_wallet,
-    record: null,
+    trading: null,
   });
 }
 const invoiceOf = (o: OfferRow) =>
@@ -178,6 +180,11 @@ const networkOf = ({ network: { at }, settings }: App) => ({
   token: at.token,
   coin: settings.GET_PAID_COIN,
 });
+/** Whoever pays a bill or stands at a till isn't choosing somebody by how they trade. */
+async function tradingOf({ trading, practice }: App, { kind, code, owner }: OfferRow): Promise<Trading | null> {
+  if (trading === null || kind === 'invoice' || kind === 'sale') return null;
+  return practice !== null && practice.example === code ? EXAMPLE_TRADING : trading.of(owner);
+}
 export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group: GroupRow | null; shut: Page['shut'] }): Promise<Page> {
   const leader = await leaders(app, [offer]);
   return {
@@ -188,7 +195,7 @@ export async function pageOf(app: App, offer: OfferRow, { group, shut }: { group
     every: offer.every,
     freeDays: offer.free_days,
     months: offer.kind === 'member' ? MOST_MONTHS : 1,
-    leader: leader(offer),
+    leader: { ...leader(offer), trading: await tradingOf(app, offer) },
     group: group === null ? null : { chat: group.chat, title: group.title, ready: group.chat_id !== null && group.trouble === null },
     invoice: invoiceOf(offer),
     shop: offer.shop,
@@ -541,6 +548,7 @@ export async function morningOf(app: App, me: string, since: Date): Promise<Morn
     buys: await purchasesOf(app, bought),
     practice: app.practice !== null,
     example: app.practice?.example ?? null,
+    trading: (await app.trading?.read(me)) ?? null,
     network: networkOf(app),
   };
 }

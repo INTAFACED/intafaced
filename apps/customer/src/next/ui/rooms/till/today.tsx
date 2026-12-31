@@ -21,6 +21,8 @@ export interface Day {
   readonly unsure: number;
   /** Other payments came in that aren't in this list, so nobody can say that this is all of today. */
   readonly partly: boolean;
+  /** The newest read failed, so a sale can be missing here. */
+  readonly old?: boolean;
 }
 export function dayOf({ came, more, since }: Pick<Morning, 'came' | 'more' | 'since'>, now: number): Day {
   const today = dayIn(now),
@@ -55,16 +57,18 @@ const stateOf = (one: Came): string =>
           ? 'given back'
           : `${cash(one.back)} given back`;
 
-/** `null` while nothing was sold today: the form alone is what somebody needs then. */
+/** `null` as long as nobody can say what today brought. */
 export function useToday({ sales, owner }: TillPart): Day | null {
   const morning = useLive(sales.morning),
     now = useNow();
   if (!owner.read() || !('value' in morning)) return null;
-  const day = dayOf(morning.value, now);
-  return day.sales.length || day.strays.length ? day : null;
+  const day = { ...dayOf(morning.value, now), old: morning.is === 'old' };
+  // Nothing in the list, and others that aren't in it: then nobody knows that nothing was sold.
+  return !anyIn(day) && (day.partly || day.old) ? null : day;
 }
+export const anyIn = (day: Day): boolean => day.sales.length + day.strays.length > 0;
 export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.Element {
-  const { sales, strays, took, returned, kept, unsure, partly } = day,
+  const { sales, strays, took, returned, kept, unsure, partly, old } = day,
     many = sales.length - unsure,
     owed = add('0', ...strays.filter((one) => one.final).map((one) => one.left)),
     lines = strays.length ? [...sales, ...strays].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : sales;
@@ -74,10 +78,11 @@ export function Today({ day, to }: { day: Day; to(where: string): void }): JSX.E
         <h2>{partly ? 'Newest today' : 'Today'}</h2>
         <Sum>{cash(kept)}</Sum>
         <p>
-          {many === 1 ? '1 sale' : `${many} sales`}
+          {!lines.length ? 'Nothing sold yet. Each sale stands here once it’s paid.' : many === 1 ? '1 sale' : `${many} sales`}
           {isZero(returned) ? '' : ` · ${cash(took)} taken, ${cash(returned)} given back`}
           {unsure ? ` · ${unsure} more being confirmed` : ''}
         </p>
+        {old ? <p role="status">Couldn’t check just now. A new sale can be missing here.</p> : null}
         {isZero(owed) ? null : <p>{cash(owed)} more came that isn’t a sale. Give it back.</p>}
       </header>
       <ul>

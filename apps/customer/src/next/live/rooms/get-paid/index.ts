@@ -27,6 +27,9 @@ import {
   PRACTICE_DOLLARS,
   PRACTICE_PEOPLE,
   SALE_READ,
+  TRADING_HIDE,
+  TRADING_SHOW,
+  tradingData,
   type Came,
   type Member,
   type Morning,
@@ -369,6 +372,30 @@ export function createGetPaid(
       look(`members:${offer}`);
       return 'done' in done ? { done: done.done.members } : done;
     });
+  const showTrading: GetPaidPart['showTrading'] = () =>
+    act('Getting it ready', (user) =>
+      withWallet(async (wallet) => {
+        const now = morning.read(),
+          leader = 'value' in now ? now.value.trading?.leader : null;
+        if (!('value' in now) || !leader) return no('next.unread', AWAY);
+        const at = Math.floor(Date.now() / 1000),
+          signatures = await signAll(
+            [{ id: 'trading', typedData: tradingData({ wallet, leader, at, network: now.value.network }) }],
+            user,
+            wallet,
+          );
+        if ('refused' in signatures) return signatures;
+        const done = await sure(TRADING_SHOW, {}, { wallet, at, signature: signatures[0]?.signature });
+        look();
+        return done;
+      }),
+    );
+  const hideTrading: GetPaidPart['hideTrading'] = () =>
+    act('Taking it off', async () => {
+      const done = await sure(TRADING_HIDE, {});
+      look();
+      return done;
+    });
   /** One that nobody signed in time is over, and the next one of the same amount has the next number. On two devices it is the same one. */
   const backFor = async (user: string, { id: payment, left, backComing }: Came, amount: string) => {
     for (let again = 0; ; again++) {
@@ -425,6 +452,7 @@ export function createGetPaid(
 
   return {
     user: userId,
+    wallet: deps.address,
     morning,
     members: membersOf,
     sale: saleOf,
@@ -438,6 +466,8 @@ export function createGetPaid(
     arrive,
     bring,
     inviteAgain,
+    showTrading,
+    hideTrading,
     giveBack,
     place,
     buy,

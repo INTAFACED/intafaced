@@ -1,7 +1,17 @@
 import { Blocks, lowerHex, type BlockName, type Header } from '@intafaced/feature-kit';
 import type { Room } from '@intafaced/money-contract';
 import { savingsPlace } from '@intafaced/savings-pool';
-import { createPublicClient, defineChain, http, parseAbi, type Address, type Hex, type PublicClient } from 'viem';
+import {
+  BaseError,
+  ContractFunctionZeroDataError,
+  createPublicClient,
+  defineChain,
+  http,
+  parseAbi,
+  type Address,
+  type Hex,
+  type PublicClient,
+} from 'viem';
 import type { Settings } from './env.js';
 
 export const TOKEN_ABI = parseAbi([
@@ -41,6 +51,9 @@ export interface Payment extends Numbered {
 export type Fate =
   | { readonly is: 'moved'; readonly block: Block; readonly tx: Hex; readonly log: number; readonly units: bigint }
   | { readonly is: 'stopped'; readonly block: Block };
+
+const saidNothing = (err: unknown): boolean =>
+  err instanceof BaseError && err.walk((one) => one instanceof ContractFunctionZeroDataError) !== null;
 
 const PAGE = 5_000n;
 const MOST_PAGES = 400;
@@ -108,16 +121,23 @@ export class Network {
   /** Which of these numbers have been taken, as of this block, each by its `nameOf`. */
   async taken(numbers: readonly Numbered[], at: Block): Promise<ReadonlySet<string>> {
     const said = await Promise.all(
-      numbers.map(({ room, wallet, nonce }) =>
-        this.client.readContract({
-          address: this.keeper(room),
-          abi: TOKEN_ABI,
-          functionName: 'authorizationState',
-          args: [wallet, nonce],
-          blockHash: at.hash,
-          requireCanonical: true,
-        }),
-      ),
+      numbers.map(async ({ room, wallet, nonce }) => {
+        const keeper = this.keeper(room);
+        const there = { blockHash: at.hash, requireCanonical: true } as const;
+        try {
+          return await this.client.readContract({
+            address: keeper,
+            abi: TOKEN_ABI,
+            functionName: 'authorizationState',
+            args: [wallet, nonce],
+            ...there,
+          });
+        } catch (err) {
+          if (!saidNothing(err) || (await this.client.getCode({ address: keeper, ...there })) !== undefined) throw err;
+          // As of this block the contract isn't there yet, so it has taken nothing. On a new network, or with new savings, the final block is that old.
+          return false;
+        }
+      }),
     );
     return new Set(numbers.flatMap((one, i) => (said[i] ? nameOf(one) : [])));
   }

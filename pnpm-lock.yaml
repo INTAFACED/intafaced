@@ -1513,9 +1513,15 @@ importers:
       '@intafaced/money-contract':
         specifier: workspace:*
         version: link:../../packages/money-contract
+      '@intafaced/money-math':
+        specifier: workspace:*
+        version: link:../../packages/money-math
       '@intafaced/personal-pay-contract':
         specifier: workspace:*
         version: link:../../packages/personal-pay-contract
+      '@intafaced/trader-record-contract':
+        specifier: workspace:*
+        version: link:../../packages/trader-record-contract
       fastify:
         specifier: ^5.12.10
         version: 5.12.10

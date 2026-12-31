@@ -105,9 +105,12 @@ export function openSays(x: PayItem): string {
           ? `${what} may still go out${untilOf(x)}.`
           : `${what} didn’t get through. You can try that one again.`;
 }
-/** Under the review: what comes to them anyway. Nothing has to be agreed to. */
-export function runsSay(x: PayItem): string {
-  const next = x.each?.find((e) => e.state === 'planned');
+/** Under the review of `id`: what comes to them anyway. Nothing has to be agreed to. A time of that very repeat that wasn't paid is no payment beside it. */
+export function runsSay(x: PayItem, id: string): string {
+  const next = x.each?.find((e) => e.state === 'planned'),
+    missed = x.each?.find((e) => e.id === id);
+  if (missed)
+    return `This is the payment of ${fullDay(missed.at)} that wasn’t made. ${next ? `The next one goes by itself on ${fullDay(next.at)}.` : 'No other one follows.'}`;
   return `You pay ${withOf(x)} ${sum(x.amount)} ${x.every ? EVERY[x.every] : 'again and again'} already${next ? `, next on ${fullDay(next.at)}` : ''}. This one goes on top of that.`;
 }
 /** Under the state on its own page: what it means for the person who reads it. */

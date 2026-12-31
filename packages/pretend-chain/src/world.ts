@@ -67,6 +67,8 @@ export interface Contract<S> {
   readonly address: Address;
   /** What `eth_getCode` says. Any text of hex digits will do. */
   readonly code?: Hex;
+  /** The block it came with: before that nobody finds anything at its address. It has always been there if nothing is said. */
+  since?: number;
   start(): S;
   copy(state: S): S;
   /** Answers with the bytes that the real contract would return, or throws `Reverted`. */
@@ -212,7 +214,11 @@ export class World {
     this.contracts.set(address, contract);
     return contract;
   }
-  contractAt = (address: Address): Contract<unknown> | undefined => this.contracts.get(lower(address));
+  /** What stood at an address as of a block, by now if none is given. */
+  contractAt = (address: Address, number = Infinity): Contract<unknown> | undefined => {
+    const contract = this.contracts.get(lower(address));
+    return contract === undefined || number < (contract.since ?? 0) ? undefined : contract;
+  };
   /** What a contract remembers as of a block, the newest one if none is given. */
   stateOf<S>(contract: Contract<S>, block: Block = this.newest): S {
     const state = block.state.contracts.get(lower(contract.address));
@@ -356,7 +362,7 @@ export class World {
       const contracts = new Map(base);
       const touched = new Set<Address>();
       const logs: Log[] = [];
-      const contract = to === null ? undefined : this.contracts.get(to);
+      const contract = to === null ? undefined : this.contractAt(to, number);
       if (to === null) return { contracts, logs, answer: this.codeOnly?.(data, contracts) ?? NOTHING };
       if (contract === undefined) return { contracts, logs, answer: NOTHING };
       const mine = () => {
@@ -381,7 +387,7 @@ export class World {
           logs.push(...inner.logs);
           return inner.answer;
         },
-        isContract: (address) => this.contracts.has(lower(address)),
+        isContract: (address) => this.contractAt(address, number) !== undefined,
         hashOf: (n) => branch.get(n)?.hash ?? null,
       };
       const answer = await contract.run(call, mine());

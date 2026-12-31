@@ -3,6 +3,7 @@ import { cmp, plain } from '../../../base/dec.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { cash } from '../../columns/kit.tsx';
 import { useOne } from '../family.tsx';
+import { SellAgain } from './again.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Buyer, Seller } from './sale.tsx';
 import './till.css';
@@ -63,6 +64,16 @@ function Start({ sales, to }: StartProps): JSX.Element {
           });
         }}
       >
+        <SellAgain
+          sales={sales}
+          off={!!busy}
+          on={{ what: title, amount: typed }}
+          pick={(one) => {
+            hush();
+            type(one.amount);
+            say(one.what);
+          }}
+        />
         <label>
           Amount
           <span className="till-amount">

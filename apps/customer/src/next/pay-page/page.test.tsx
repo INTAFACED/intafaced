@@ -19,7 +19,7 @@ const CODE = 'abcdefghijkl',
   KEY = 'k'.repeat(43),
   AT = '2026-12-31T05:00:00.000Z',
   WALLET = `0x${'ab'.repeat(20)}`;
-const leader = { handle: 'maya', since: AT, wallet: WALLET, record: null };
+const leader = { handle: 'maya', since: AT, wallet: WALLET, trading: null };
 const page = (more: Partial<Page> = {}): Page => ({
   code: CODE,
   kind: 'member',
@@ -145,6 +145,21 @@ test.each([
   expect(at.textContent).toContain('Test money. No real dollars move.');
 });
 
+test('whoever thinks of joining reads what its seller lost trading, before the price asks for anything', async () => {
+  const trading = {
+    address: WALLET,
+    from: '2026-08-08T09:14:00.000Z',
+    to: '2026-12-30T00:00:00.000Z',
+    whole: true,
+    made: '-1204.11',
+    record: 'one',
+    madeUp: false,
+  };
+  const at = await open(`/pay/${CODE}`, { page: page({ leader: { ...leader, trading } }) });
+  expect(at.textContent).toContain('Lost $1,204.11 trading, after every fee');
+  // Where the whole record is, the front door says. While it doesn't, no link leads nowhere.
+  expect(at.textContent).not.toContain('See every trade');
+});
 test('before anybody signs it says how long the first one lasts, and the most a signature allows', async () => {
   const at = await open(`/pay/${CODE}`, { page: page() });
   expect(at.querySelector('.gp-price')?.textContent).toBe('$50a minute, the first lasts 3 minutes');
