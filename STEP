@@ -1,3 +1,32 @@
-const { live } = await import(`${process.cwd()}/tooling/life/life.mjs`);
-const { faults } = await live({ t, kit, print, ...{"goes":"well","bad":"all"} });
-if (faults.length) throw new Error(`${faults.length} things don't hold`);
+const d = await open('laptop'); const p = d.page;
+const canvas = () => p.getByRole('application', { name: /BTC chart/ }).first();
+const spot = async (fx, fy) => { const b = await canvas().boundingBox(); return [b.x + b.width * fx, b.y + b.height * fy]; };
+const desk = async () => { await d.go('/trade/futures?symbol=BTC-PERP'); await canvas().waitFor(); await p.waitForTimeout(2500); };
+const menu = p.getByRole('menu', { name: /^At / });
+await desk();
+// 1 the price menu, and a buy limit from it
+await p.mouse.move(...(await spot(0.5, 0.6))); await p.waitForTimeout(700);
+print('card: ' + (await p.locator('.atPointer').first().innerText().catch(() => 'none')).replace(/\s+/g, ' ').slice(0, 160));
+await d.snap('card');
+let t0 = Date.now(); await p.mouse.click(...(await spot(0.5, 0.6)), { button: 'right' }); await menu.waitFor({ timeout: 5000 });
+print(`price menu in ${Date.now() - t0} ms: ` + (await menu.innerText()).replace(/\s+/g, ' ').slice(0, 220));
+await d.snap('price-menu');
+await menu.getByRole('menuitem', { name: 'Buy limit here' }).click(); await p.waitForTimeout(600);
+print('limit price in the ticket: ' + (await p.getByRole('form', { name: 'Order for BTC-PERP' }).getByRole('textbox', { name: 'Limit price' }).inputValue().catch((e) => 'none ' + e.message.slice(0, 80))));
+// 2 indicators
+const ind = p.getByRole('button', { name: 'Indicators and comparisons' }).first(), find = p.getByRole('textbox', { name: 'Find an indicator or a market' });
+await ind.click(); await find.waitFor(); await p.keyboard.type('rsi'); print('typed at once: ' + (await find.inputValue())); await d.snap('indicators');
+await p.keyboard.press('Enter'); await p.waitForTimeout(500); await p.keyboard.press('Escape'); await p.waitForTimeout(300);
+print('RSI on the chart: ' + (await p.getByText(/^RSI/).filter({ visible: true }).count()));
+await ind.click(); print('the word is kept: ' + (await find.inputValue())); await p.keyboard.press('Escape');
+// 3 the file is late, then never comes
+let gate; const wait = new Promise((ok) => (gate = ok)); let asked = 0;
+await p.route(/\/assets\/Menus-.*\.js/, async (r) => { asked++; await wait; await r.continue().catch(() => {}); });
+await d.go('/home'); await p.reload(); await desk();
+await ind.click(); await p.waitForTimeout(700); print(`late (asked ${asked}): ` + (await p.locator('.floating.studies').filter({ visible: true }).innerText().catch(() => 'nothing')).slice(0, 80)); await d.snap('late');
+gate(); await find.waitFor({ timeout: 8000 }); await p.keyboard.type('ema'); print('came, typed: ' + (await find.inputValue())); await p.keyboard.press('Escape');
+await p.unroute(/\/assets\/Menus-.*\.js/); await p.route(/\/assets\/Menus-.*\.js/, (r) => r.abort());
+await p.reload(); await desk();
+await p.mouse.click(...(await spot(0.5, 0.6)), { button: 'right' }); await p.waitForTimeout(4000);
+print('never comes: ' + (await p.locator('.later').filter({ visible: true }).allInnerTexts()).join(' / ').replace(/\s+/g, ' ')); await d.snap('never');
+await p.unroute(/\/assets\/Menus-.*\.js/);
