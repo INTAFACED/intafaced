@@ -1,0 +1,2 @@
+await t.go('/money'); await t.snap('money-before');
+console.log((await page.locator('main').innerText()).slice(0,2500));
