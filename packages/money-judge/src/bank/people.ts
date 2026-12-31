@@ -2,6 +2,8 @@ import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
 import type { ShopNotice } from './town.js';
+import type { Arrival } from './exchange.js';
+import type { Paid } from './wallets.js';
 
 /** Money that came or went under a key of its own. `took` is null until somebody heard what became of it. */
 export interface Moved {
@@ -45,6 +47,8 @@ export interface Wire {
   wasOut: number | null;
   wasGone: number | null;
   wantsOff: boolean;
+  /** When they said that it goes after all, once a freeze had held it. The bank counts it on that day. */
+  resumed?: { readonly asked: number; readonly known: number | null };
   /** Calls for it that are still on their way. */
   flying: number;
   shown?: Shown | null;
@@ -84,6 +88,8 @@ export interface Dated {
   isAsked?: boolean;
   /** They asked to call it off. */
   wantsOff: boolean;
+  /** When they said that it goes after all, once a freeze had held it. The bank counts it on that day. */
+  resumed?: { readonly asked: number; readonly known: number | null };
   readonly asked: number;
   wasOut: number | null;
   wasGone: number | null;
@@ -120,7 +126,11 @@ export interface Visit {
 }
 export class Somebody {
   readonly funds: Moved[] = [];
+  /** What was sent to their Spending over the network, by themselves or by the exchange. */
+  readonly arrivals: Arrival[] = [];
   readonly spends: Moved[] = [];
+  /** Out of their wallet, to people and by links. */
+  readonly pays: Paid[] = [];
   readonly cards: Card[] = [];
   readonly bills: Dated[] = [];
   readonly sends: Passed[] = [];

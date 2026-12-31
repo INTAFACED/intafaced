@@ -20,6 +20,7 @@ import {
   type Wire,
 } from './people.js';
 import { Purchase, type Heard } from './purchase.js';
+import { WALLET_ROOMS, type Paid } from './wallets.js';
 import type { Answer, BankTown, Listens, Notice, Post, ShopNotice } from './town.js';
 import { at, parsed, type Said } from './wires.js';
 
@@ -68,6 +69,8 @@ export class Story implements Listens {
   step = 0;
   /** When each night was over. Whatever was asked for before it is more than a day old. */
   readonly nights: number[] = [];
+  /** When last something was lost between the bank and svc-money. What was counted then and never left stays counted for its day: too much, never too little. */
+  rough = 0;
   /** Nothing goes wrong any more. */
   calm = false;
   /** Nothing gets lost by chance: a scene says itself what goes wrong. */
@@ -126,6 +129,11 @@ export class Story implements Listens {
   isHeard(): boolean {
     return this.calm || this.isScene || !this.dice.chance(0.1);
   }
+  isDayHeard(): boolean {
+    if (this.calm || this.isScene || !this.dice.chance(0.04)) return true;
+    this.rough = Date.now();
+    return false;
+  }
   sent(notice: Notice): (said: Said | null) => void {
     const id = notice.is === 'ask' || typeof notice.ask !== 'string' ? notice.id : notice.ask;
     const purchase = this.purchases.get(id) ?? new Purchase(id, notice.card);
@@ -171,7 +179,7 @@ export class Story implements Listens {
   }
 
   // ---- what people do in the app
-  private async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
+  async app(who: Somebody, path: string, input: Readonly<Record<string, unknown>>): Promise<Answer | null> {
     const number = ++this.calls;
     const isFirst = ++this.asking === 1 && this.flying === 0;
     const { heard } = this;
@@ -189,7 +197,7 @@ export class Story implements Listens {
     return isLost ? null : said;
   }
   /** A yes is a yes. A clear refusal of money that is in nobody's book yet is a no. Whatever else came leaves it open. */
-  private static took(said: Answer | null): boolean | null {
+  static took(said: Answer | null): boolean | null {
     if (said === null) return null;
     if (said.status === 200) return true;
     return said.status >= 500 || /unavailable|outcome|unclear|pending/.test(said.code ?? '') ? null : false;
@@ -209,6 +217,7 @@ export class Story implements Listens {
   /** Turned away for the day, although by everything that happened there was still room for it. */
   private hasRoom(who: Somebody, said: Answer | null, { cents, one, isBill }: { cents: bigint; one: object; isBill: boolean }): void {
     if (said?.code !== OVER_THE_DAY || !this.alone.has(said)) return;
+    if (this.at.wallets !== null && this.rough > (this.nights.at(-1) ?? 0)) return;
     const [used, limit] = isBill ? [most(setAsideToday(this, who, one)), BILLS_A_DAY] : [most(leftToday(this, who, one)), A_DAY];
     if (used + cents <= limit)
       this.wrong(
@@ -216,6 +225,25 @@ export class Story implements Listens {
         `${who.name} may not send ${dollars(cents)} today, and only ${dollars(used)} can have gone`,
         `room ${who.name}`,
       );
+  }
+  /** Out of their wallet, in one part of the app or the other. */
+  async pays(who: Somebody, cents: bigint, again?: Paid): Promise<void> {
+    const { wallets } = this.at;
+    if (wallets === null) return;
+    const to = this.dice.one(this.people.filter((one) => one !== who));
+    const one = again ?? wallets.meant(who, to, { room: this.dice.one(WALLET_ROOMS), cents });
+    if (again === undefined) who.pays.push(one);
+    const from = Date.now();
+    const { took, code } = await wallets.pays(who, one);
+    this.calls++;
+    this.say(`${who.name} pays ${dollars(one.cents)} out of their wallet in ${one.room}${again === undefined ? '' : ', again'}: ${code}`);
+    const before = one.took;
+    if (before === true && took === false) this.wrong('4 as it is', `${dollars(one.cents)} was promised, and then ${code}`, one.key);
+    if (took === true && before !== true && who.frozen.between(from, Date.now()).every(Boolean))
+      this.wrong('3 shut', `${who.name} paid ${dollars(one.cents)} out of their wallet while everything was frozen`, one.key);
+    Story.settles(one, took, again === undefined);
+    if (one.took === true && before !== true) one.known = Date.now();
+    else if (one.took !== null) one.known ??= Date.now();
   }
   async funds(who: Somebody, cents: bigint, again?: Moved): Promise<void> {
     const one: Moved = again ?? { key: `fund-${randomUUID()}`, cents, took: null, asked: Date.now(), known: null };
@@ -500,7 +528,7 @@ export class Story implements Listens {
   }
   /** A bank gives a bill back by itself once its day is long over, and only its list says so. */
   async listsBills(who: Somebody): Promise<void> {
-    if (who.bills.length === 0) return;
+    if (who.bills.length === 0 && who.wires.length === 0) return;
     const said = await this.at.app(who.id, 'payYourself.summary', { reads: true });
     const rows = at(said?.data, 'bills');
     for (const row of Array.isArray(rows) ? rows.filter(isRecord) : []) {
@@ -517,6 +545,8 @@ export class Story implements Listens {
       ? { name, amount, dueAt, pause }
       : null;
   }
+  /** What was held by a freeze and found no money when they wanted it to go. */
+  readonly lacks = new Set<Dated | Wire>();
   /** It still lay there while everything was shut. Now they look at it: it goes at once, or it comes back. */
   async reviews(one: Dated | Wire, action: 'resume' | 'release'): Promise<Answer | null> {
     const { shown, owner } = one;
@@ -529,6 +559,8 @@ export class Story implements Listens {
       ...('payee' in one && action === 'resume' ? { account: one.payee.id } : {}),
     });
     if (action === 'release' && Story.took(said) !== false) one.wantsOff = true;
+    if (action === 'resume' && Story.took(said) !== false) one.resumed = { asked: from, known: said?.status === 200 ? Date.now() : null };
+    if (action === 'resume' && said?.code === 'bank.partner_insufficient_funds') this.lacks.add(one);
     if (action === 'resume' && said?.status === 200 && owner.isShut(from, Date.now()))
       this.wrong('3 shut', `${one.name} went when they looked at it, while the account was shut`, one.id);
     const stage = at(said?.data, 'stage');
@@ -550,6 +582,7 @@ export class Story implements Listens {
     if (before === 'paid' && stage !== 'paid') this.wrong('4 as it is', `${bill.name} was paid and is now ${stage}`, bill.id);
     if (before === 'cancelled' && stage !== 'cancelled')
       this.wrong('4 as it is', `${bill.name} was called off and is now ${stage}`, bill.id);
+    if (stage !== before) this.say(`${bill.name} (${dollars(bill.cents)}) is ${stage}`);
     bill.stage = stage;
     bill.isOff ||= stage === 'cancelled';
     if (stage === 'reserved' || stage === 'paid') bill.wasOut ??= Date.now();
@@ -706,10 +739,16 @@ export class Story implements Listens {
     };
   }
   plans(cut: Cut): void {
+    this.rough = Date.now();
     this.at.bank.plan(cut);
     this.say(`(the ${cut.what} goes at ${cut.at} ${cut.nth}, ${cut.side})`);
   }
   async starts(): Promise<void> {
+    const money = this.at.wallets?.station;
+    if (money?.on === false) {
+      await money.start();
+      this.say('svc-money starts');
+    }
     if (!this.at.bank.on) {
       await this.at.bank.start();
       this.say(`the bank starts, ${this.at.bank.starts}`);
@@ -729,6 +768,13 @@ export class Story implements Listens {
     if (why !== null && this.calm && this.at.bank.on) await pause(200);
   }
 
+  /** Asks until it is so. What never is stays wrong. */
+  readonly stays = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
+    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
+    this.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
+    return false;
+  };
+
   // ---- the look
   /** All that somebody can have free now, by what came and went. */
   free(who: Somebody): Set<bigint> {
@@ -740,6 +786,7 @@ export class Story implements Listens {
     };
     const maybe = (took: boolean | null, cents: bigint): readonly bigint[] => (took === null ? [0n, cents] : took ? [cents] : [0n]);
     for (const one of who.funds) adds(maybe(one.took, one.cents));
+    for (const one of who.arrivals) adds(maybe(one.took, one.cents));
     for (const one of who.spends) adds(maybe(one.took, -one.cents));
     for (const one of who.sends) adds(maybe(one.took, -one.cents));
     for (const one of this.people.flatMap((other) => other.sends)) if (one.to === who) adds(maybe(one.took, one.cents));

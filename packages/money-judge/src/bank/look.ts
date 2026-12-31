@@ -1,4 +1,4 @@
-import { A_DAY, BILLS_A_DAY, fewest, leftToday, setAsideToday, toSomebodyNew, TO_SOMEBODY_NEW } from './allowance.js';
+import { A_DAY, askedToday, BILLS_A_DAY, fewest, leftToday, setAsideToday, toSomebodyNew, TO_SOMEBODY_NEW } from './allowance.js';
 import { Card, centsOf, dollars, type Somebody } from './people.js';
 import type { Purchase } from './purchase.js';
 import { pause, Story, USD } from './story.js';
@@ -105,14 +105,18 @@ export class Look {
     const said = await story.at.app(who.id, 'cards.partnerHeld', { cardId: card.id, limit: 20, reads: true });
     const [held, free] = [at(said?.data, 'figures', 'held'), at(said?.data, 'figures', 'available')];
     story.say(`${who.name} looks early: ${said === null ? 'no answer' : `${said.status} ${String(free)} free, ${String(held)} held`}`);
-    if (story.heard !== before || said?.status !== 200 || typeof free !== 'string') return;
+    if (said?.status !== 200 || typeof free !== 'string') return;
+    // Something can have been called off by the bank itself between the two.
+    const ways = story.free(who);
     await story.listsWires(who);
     await story.listsBills(who);
+    if (story.flying > 0 || story.heard !== before) return;
+    for (const one of story.free(who)) ways.add(one);
     const off = this.off.get(who.id) ?? 0n;
-    if (![...story.free(who)].some((one) => one + off === centsOf(free)))
+    if (![...ways].some((one) => one + off === centsOf(free)))
       story.wrong(
         '4 as it is',
-        `${who.name} looks early and reads ${free} free: it can be ${[...story.free(who)].slice(0, 6).map(dollars).join(' or ')}`,
+        `${who.name} looks early and reads ${free} free: it can be ${[...ways].slice(0, 6).map(dollars).join(' or ')}`,
         `early ${who.name}`,
       );
   }
@@ -158,7 +162,12 @@ export class Look {
     await story.listsWires(who);
     await story.listsBills(who);
     const [gone, aside, fresh] = [fewest(leftToday(story, who)), fewest(setAsideToday(story, who)), toSomebodyNew(story, who)];
-    if (gone > A_DAY) story.wrong('7 a day', `${dollars(gone)} left ${who.name}'s Spending within a day`, `gone ${who.name}`);
+    const { wallets } = story.at;
+    const asked = askedToday(story, who);
+    if (wallets === null && gone > A_DAY)
+      story.wrong('7 a day', `${dollars(gone)} left ${who.name}'s Spending within a day`, `gone ${who.name}`);
+    if (asked > A_DAY)
+      story.wrong('7 a day', `${dollars(asked)} left ${who.name}'s Spending and wallet together within a day`, `both ${who.name}`);
     if (aside > BILLS_A_DAY) story.wrong('7 a day', `${who.name} set ${dollars(aside)} aside for bills within a day`, `aside ${who.name}`);
     if (fresh > TO_SOMEBODY_NEW)
       story.wrong('7 a day', `${dollars(fresh)} went from ${who.name} to people never paid before, within a day`, `new ${who.name}`);
@@ -173,6 +182,13 @@ export class Look {
         [bills, setAsideToday(story, who), BILLS_A_DAY, 'set aside for bills'],
       ] as const) {
         const can = [...ways].map((one) => (one > daily ? 0n : daily - one));
+        // Together with the wallet it can be less for a while: what came back is told to the other side only with the next question.
+        if (wallets !== null) {
+          const most_ = what === 'send' ? A_DAY - askedToday(story, who) : daily;
+          if (centsOf(says) > most_)
+            return `${who.name} reads that they can ${what} ${says} today: it can't be more than ${dollars(most_)}`;
+          continue;
+        }
         if (!can.includes(centsOf(says)))
           return `${who.name} reads that they can ${what} ${says} today: it can be ${can.slice(0, 6).map(dollars).join(' or ')}`;
       }
@@ -215,7 +231,7 @@ export class Look {
         if (rows === null) return null;
         for (const row of rows) sum += amountOf(row);
       }
-      const came = story.people.flatMap((one) => one.funds);
+      const came = story.people.flatMap((one) => [...one.funds, ...one.arrivals]);
       if (came.some((one) => one.took === null)) return null;
       const all = came.reduce((total, one) => (one.took === true ? total + one.cents : total), 0n);
       return sum === all || sum === 0n ? null : `all accounts together hold ${dollars(sum)}, and ${dollars(all)} came in`;

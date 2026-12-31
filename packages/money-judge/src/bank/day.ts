@@ -8,9 +8,11 @@ import { Look } from './look.js';
 import { A_DAY, GONE, leftToday, most } from './allowance.js';
 import { aDayOlder } from './around.js';
 import { dollars, type Card, type Dated, type Somebody, type Wire } from './people.js';
+import { Paydays } from './paydays.js';
 import { SCENES } from './scenes.js';
 import { DAY_MS, pause, Story, type Wrong } from './story.js';
 import { BankTown } from './town.js';
+import { Wallets } from './wallets.js';
 
 export interface BankDayOptions {
   readonly seed: number;
@@ -19,6 +21,8 @@ export interface BankDayOptions {
   readonly program: string;
   readonly database: string;
   readonly nats: string;
+  /** The real svc-money beside the bank, with an empty database of its own. */
+  readonly money?: { readonly folder: string; readonly database: string } | undefined;
   /** One of `SCENES` instead of what the dice say. */
   readonly scene?: string;
   readonly live?: (line: string) => void;
@@ -52,10 +56,17 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   story.live = options.live ?? null;
   const look = new Look(story);
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-bank-'));
-  const town = await BankTown.open({ ...options, folder, name: `day${seed}x${began.toString(36)}` }, story);
+  const money = options.money === undefined ? undefined : { ...options.money, seed };
+  const town = await BankTown.open({ ...options, money, folder, name: `day${seed}x${began.toString(36)}` }, story);
   story.opens(town);
   const book = postgres(options.database, { max: 1, onnotice: () => undefined });
+  const counts = money === undefined ? null : postgres(money.database, { max: 1, onnotice: () => undefined });
 
+  const paydays = new Paydays(story, async (user) => {
+    const rows = await book`UPDATE bank.pay_yourself_rules SET next_run_at = now()
+      WHERE user_id = ${user} AND earnings <> 'paused' AND next_run_at > now() RETURNING id`;
+    return rows.length > 0;
+  });
   /** Now and then somebody has more than may leave in a day, and what they do comes near its edge. */
   const isRich = town.rail !== null && dice.chance(0.45);
   const cards = (): readonly Card[] =>
@@ -135,6 +146,31 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       ...(dice.chance(0.15) ? [story.passes(to, who, { cents: cents(6_000) })] : []),
     ]);
   };
+  /** One of them, or one whose answer never came, again. */
+  const fromWallet = async (): Promise<void> => {
+    const who = story.who();
+    const open = who.pays.filter((one) => one.took === null || dice.chance(0.2));
+    if (open.length > 0 && dice.chance(0.35)) return story.pays(who, 0n, dice.one(open));
+    await story.pays(who, nearly(who, 9_000));
+  };
+  /** The same moment, from the wallet and from Spending: each of them fits alone, and often not both. */
+  const bothWays = async (): Promise<void> => {
+    const who = story.who();
+    const room = A_DAY - most(leftToday(story, who));
+    if (room < 200n) return;
+    const some = (): bigint => (room * BigInt(dice.whole(40, 100))) / 100n;
+    if (dice.chance(0.6)) await story.funds(who, room);
+    const [payee, card] = [who.payees[0], who.cards.find((one) => one.took === true)];
+    const to = dice.one(story.people.filter((one) => one !== who));
+    const ways = [
+      () => story.spends(who, some()),
+      () => story.passes(who, to, { cents: some() }),
+      ...(payee === undefined ? [] : [() => story.wires(who, payee, { minor: some(), ahead: 0, isNamed: false })]),
+      ...(card === undefined ? [] : [() => story.asks(card, some() < card.limit ? some() : card.limit, null)]),
+      () => story.pays(who, some()),
+    ];
+    await Promise.all([story.pays(who, some()), ...Array.from({ length: dice.whole(1, 2) }, () => dice.one(ways)())]);
+  };
   const wires = async (): Promise<void> => {
     if (town.rail === null) return;
     const who = story.who();
@@ -166,7 +202,9 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
   const night = async (): Promise<void> => {
     if (!town.lasts || town.rail === null) return;
     town.bank.kill();
+    town.wallets?.station.kill();
     await pause(300);
+    if (counts !== null) await Wallets.night(counts);
     await book.begin(async (tx) => {
       // The book of the partner is only ever added to. This isn't the bank writing: it is time going by.
       await tx`SET LOCAL session_replication_role = 'replica'`;
@@ -231,6 +269,16 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
       },
     },
     { weight: 6, does: passes },
+    { weight: 5, does: async () => paydays.earns(story.who()) },
+    { weight: 3, does: () => paydays.wants(story.who()) },
+    { weight: 5, does: () => paydays.comes(story.who()) },
+    { weight: 5, does: () => paydays.takesOut(story.who()) },
+    { weight: 4, does: () => paydays.exchangeWorks() },
+    { weight: 2, does: () => paydays.skips(story.who()) },
+    { weight: 3, does: async () => paydays.sendsIn(story.who()) },
+    { weight: 3, does: () => paydays.reads(story.who()) },
+    { weight: money === undefined ? 0 : 7, does: () => fromWallet() },
+    { weight: money === undefined ? 0 : 7, does: () => bothWays() },
     { weight: 9, does: wires },
     { weight: 6, does: wireGoesOn },
     { weight: 5, does: async () => story.at.rail !== null && (await story.sameAgain(story.who())) },
@@ -299,6 +347,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     await town.rail?.start();
     await book`INSERT INTO bank.personal_transfer_terms (asset_id, per_transfer_limit, daily_limit, fee)
       VALUES ('USDC', 100000000, 100000000, 0) ON CONFLICT (asset_id) DO UPDATE SET per_transfer_limit = 100000000, daily_limit = 100000000, fee = 0`;
+    await town.wallets?.begins(story.people);
     await town.bank.start();
     for (const who of story.people) {
       await story.funds(who, scene === undefined ? BigInt(isRich ? dice.whole(1_000, 7_000) : dice.whole(40, 300)) * 100n : 10_000n);
@@ -326,13 +375,24 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
         await story.keeps();
         await look.all();
       }
+      const { wallets } = town;
+      if (wallets !== null && dice.chance(0.5)) await wallets.grows();
+      if (wallets !== null && dice.chance(0.06)) {
+        story.rough = Date.now();
+        wallets.station.plan({ ...story.cut(), what: dice.one(['service', 'line'] as const) });
+        story.say('(svc-money breaks off at one of its next steps)');
+      }
       const isMany = dice.chance(0.25);
       await Promise.all(Array.from({ length: isMany ? dice.whole(2, 3) : 1 }, act));
       if (dice.chance(0.04) && town.bank.on) {
+        story.rough = Date.now();
         town.bank.kill();
         story.say('(the bank loses its power)');
       }
       if (dice.chance(0.6)) town.bank.plan(null);
+      if (dice.chance(0.6)) wallets?.station.plan(null);
+      if (wallets?.station.on === false && dice.chance(0.3)) story.say('(svc-money stays away)');
+      else if (wallets?.station.on === false) await story.starts();
       if (!town.bank.on || !town.issues || town.rail?.on === false) {
         await story.starts();
         if (dice.chance(0.4)) await look.early(story.who());
@@ -345,7 +405,9 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     story.say('nothing goes wrong any more');
     story.calm = true;
     town.bank.plan(null);
+    town.wallets?.station.plan(null);
     await story.starts();
+    await paydays.settles(story.stays);
     await settles(story, { look, night }, async (notice) => {
       const rows = await book`SELECT reason FROM bank.card_notices WHERE purchase = ${notice} ORDER BY seq LIMIT 1`.catch(() => null);
       return rows === null ? 'nobody could read why' : String(rows[0]?.['reason'] ?? 'no reason');
@@ -355,6 +417,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     story.wrong('6 settles', `the day ended with ${messageOf(err).slice(0, 400)}`, 'end');
   } finally {
     await book.end({ timeout: 2 });
+    await counts?.end({ timeout: 2 });
     await town.close();
     rmSync(folder, { recursive: true, force: true });
   }
@@ -364,7 +427,7 @@ export async function playBankDay(options: BankDayOptions): Promise<BankDay> {
     wrongs: story.wrongs,
     log: story.log,
     told: isRed
-      ? `${failure instanceof Error ? `${failure.stack}\n` : ''}${town.bank.said.slice(-30).join('')}\n${town.said.slice(-10).join('\n')}`
+      ? `${failure instanceof Error ? `${failure.stack}\n` : ''}${town.bank.said.slice(-30).join('')}\n${town.wallets?.station.said.slice(-10).join('') ?? ''}\n${town.said.slice(-10).join('\n')}`
       : '',
     purchases: story.purchases.size,
     calls: story.calls,
@@ -402,6 +465,7 @@ async function outside(
             since = Date.now();
           }
           await story.listsBills(who);
+          if (story.lacks.delete(wire)) await story.funds(who, wire.cents);
           if (wire.shown) await story.reviews(wire, how);
           else if (wire.stage === 'reserved' || wire.stage === 'waiting') await story.tellsWire(wire);
           // Days go by on the other side, and the bank asks there again.
@@ -436,11 +500,7 @@ async function settles(
   why: (notice: string) => Promise<string>,
 ): Promise<void> {
   const town = story.at;
-  const until = async (what: string, is: () => Promise<boolean>, most = 12_000): Promise<boolean> => {
-    for (const end = Date.now() + most; Date.now() < end; await pause(200)) if (await is()) return true;
-    story.wrong('6 settles', `it stays that ${what}`, what.replace(/\d+/g, ''));
-    return false;
-  };
+  const until = story.stays;
   story.opensAll();
   await until('not everybody has their money back after a start', async () => (await story.keeps(), town.isWhole));
   await look.all();
@@ -448,6 +508,8 @@ async function settles(
     for (const one of who.funds)
       if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.funds(who, 0n, one), one.took !== null), 4_000);
     for (const one of who.spends) if (one.took === null) await story.spends(who, 0n, one);
+    for (const one of who.pays)
+      if (one.took === null) await until(`${one.key} is unclear`, async () => (await story.pays(who, 0n, one), one.took !== null), 8_000);
     for (const one of who.sends)
       if (one.took === null)
         await until(
@@ -496,6 +558,7 @@ async function settles(
           await until(
             `${bill.name} is ${bill.shown ? 'open after they looked at it' : 'not paid on its day'}`,
             async () => {
+              if (story.lacks.delete(bill)) await story.funds(who, bill.cents);
               if (bill.shown) await story.reviews(bill, how);
               else await story.tellsBill(bill, bill.wantsOff ? 'cancel' : 'reserve');
               await story.listsBills(who);
@@ -524,7 +587,11 @@ async function settles(
     if (visit.open !== null)
       await until(`${card.owner.name}'s card gives no answer`, async () => (await story.sends(visit), visit.open === null), 4_000);
     // One line to the database can have broken without anybody using it since. Whoever finds that hears an honest no, and the next try goes through.
-    if (visit.yes !== true && !isAgain && (await why(visit.purchase.id)) === 'bank.partner_reply_lost') {
+    if (
+      visit.yes !== true &&
+      !isAgain &&
+      ['bank.partner_reply_lost', 'bank.extra_controls_unavailable'].includes(await why(visit.purchase.id))
+    ) {
       left.push(card);
       isAgain = true;
       continue;
