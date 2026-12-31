@@ -61,3 +61,35 @@ it('asks our service what lies on the chain for a wallet that opens with a passk
   expect(await one.provider.request({ method: 'eth_getBalance', params: [ADDRESS, 'latest'] })).toBe('0x2710');
   expect(read).toHaveBeenLastCalledWith('eth_getBalance', [ADDRESS, 'latest'], 84532);
 });
+
+// Catches: an account opens again, and the wallet of this page still says no to everything until somebody loads it anew.
+it('signs with a new ticket once the one it was announced with has ended', async () => {
+  vi.resetModules();
+  const { announcedWallet } = await import('./announced-wallet');
+  const asked: unknown[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init: { body: string }) => {
+      const { ticket } = JSON.parse(init.body) as { ticket: string };
+      asked.push(ticket);
+      return ticket === 'new'
+        ? new Response(JSON.stringify({ signature: '0x1234', address: ADDRESS }), { status: 200 })
+        : new Response(JSON.stringify({ error: 'ticket_old' }), { status: 403 });
+    }),
+  );
+  const renew = vi.fn(async () => 'new');
+  const noPasskey = { ...PROVIDER, noPasskey: true } as ProtocolEmbeddedWalletProvider;
+  const one = announcedWallet(noPasskey, { ...WALLET, signerTicket: 'old' }, 'Mine', undefined, undefined, undefined, renew)!;
+  await one.provider.request({ method: 'eth_requestAccounts' });
+  const typed = JSON.stringify({
+    domain: { chainId: 84532 },
+    types: { A: [{ name: 'x', type: 'uint256' }] },
+    primaryType: 'A',
+    message: { x: '1' },
+  });
+  const sign = () => one.provider.request({ method: 'eth_signTypedData_v4', params: [ADDRESS, typed] });
+  expect([await sign(), await sign()]).toEqual(['0x1234', '0x1234']);
+  expect(asked).toEqual(['old', 'new', 'new']);
+  expect(renew).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});

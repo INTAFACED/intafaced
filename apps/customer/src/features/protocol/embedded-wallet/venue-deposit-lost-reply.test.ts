@@ -119,4 +119,35 @@ describe('#13163 a send whose answer was lost', () => {
       { ok: false, failure: 'down' },
     ]);
   });
+
+  // Catches: "your wallet didn’t send it" to somebody who froze their account, and "the service didn’t answer", after which somebody asks whether it went.
+  it('says that the account is frozen, and that nobody could say, each in its own words', async () => {
+    const answers = ['frozen', 'unanswered', 'guardians'].map((why) => ({ status: 409, body: { error: 'kept_back', why } }));
+    const client = testProviderClient({ post: async () => answers.shift() ?? null, ticket: 'of this wallet' });
+    const press = () => client.sendTransaction('w1', { chainId: route.chainId, to: route.token, data: '0x', value: '0x1', nonce: 0 });
+    expect([await press(), await press(), await press()]).toEqual([
+      { ok: false, failure: 'frozen' },
+      { ok: false, failure: 'freeze_unread' },
+      { ok: false, failure: 'refused' },
+    ]);
+  });
+
+  // Catches: somebody who is back after a freeze and can’t pay until they think of loading the page anew.
+  it('asks for another ticket once theirs has ended, and signs with it from then on', async () => {
+    const used: unknown[] = [];
+    const post = async (_: string, body: unknown) => {
+      const { ticket } = body as { ticket: string };
+      used.push(ticket);
+      return ticket === 'new'
+        ? { status: 200, body: { signature: '0x1', address: '0x2' } }
+        : { status: 403, body: { error: 'ticket_old' } };
+    };
+    const tickets = [null, 'new'];
+    const renew = async () => tickets.shift() ?? null;
+    const client = testProviderClient({ post, ticket: 'old', renew });
+    expect(await client.signMessage('w1', 'hello')).toEqual({ ok: false, failure: 'refused' });
+    expect(await client.signMessage('w1', 'hello')).toMatchObject({ ok: true });
+    expect(await client.signMessage('w1', 'hello')).toMatchObject({ ok: true });
+    expect(used).toEqual(['old', 'old', 'new', 'new']);
+  });
 });
