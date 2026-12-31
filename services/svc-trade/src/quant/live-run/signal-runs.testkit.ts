@@ -331,6 +331,13 @@ export function signalWorld(
     if (!outcome.definite || !outcome.accepted) throw new Error(`the exchange did not take ${intent.kind}: ${JSON.stringify(outcome)}`);
     return outcome;
   };
+  /** The person's wallet at the exchange itself, past our service: no rule of ours can hold that back. */
+  const atTheExchange = async (intent: VenueIntent, subAccount: string | null) => {
+    const prepared = await venue.prepare({ venueId: 'practice', owner, subAccount }, { role: 'owner', address: owner }, intent);
+    const outcome = await venue.submit(prepared, await sign(prepared));
+    if (!outcome.definite || !outcome.accepted) throw new Error(`the exchange did not take ${intent.kind}: ${JSON.stringify(outcome)}`);
+    return outcome;
+  };
   const byHand = (side: 'buy' | 'sell', size: string, over: Partial<PlaceUserOrderIntent> = {}): PlaceUserOrderIntent => ({
     kind: 'place_order',
     symbol: 'BTC-PERP',
@@ -497,6 +504,7 @@ export function signalWorld(
     price,
     sign,
     press,
+    atTheExchange,
     byHand,
     agree,
     account,

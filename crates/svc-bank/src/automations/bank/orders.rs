@@ -16,13 +16,25 @@ use service_kit::money::Amount;
 use service_kit::time::Instant;
 /// A transfer that goes within a day of being asked for. It counts with whatever else leaves Spending that day. The first payment follows
 /// this rule even on a repeating plan. Later occurrences have the bill allowance.
-pub(crate) const GOES_NOW: &str = "((p.source='new' OR p.bill_label IS NOT NULL) AND o.occurrence=0 AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)";
+pub(crate) fn goes_now() -> String {
+    // A larger old rent can only be routed when the bank already
+    // requires a full day of waiting. It keeps its original bill pot.
+    format!(
+        "(o.occurrence=0 AND b.amount<={} AND o.due_ms<=floor(extract(epoch from b.set_up_at)*1000)::int8+86400000)",
+        crate::partner::DAILY_SEND
+    )
+}
 fn select() -> String {
-    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{GOES_NOW},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
+    let immediate = goes_now();
+    format!("SELECT o.id::text,o.plan::text,p.user_id,p.payee::text,t.token,t.currency,p.minor,p.debit,o.due_ms,o.stage,p.cadence,o.occurrence::int8,p.times::int8,o.retry_ms,floor(extract(epoch from b.set_up_at)*1000)::int8,b.sent_at IS NOT NULL,{immediate},(SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan),p.bill_label,o.left_ms,o.arrived_ms,b.reviewed_ms,o.repeated_from::text
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
 pub(super) const RETRY_MS: i64 = 15_000;
+/// A phone can be slightly ahead of the bank when the owner presses Pay now.
+pub(super) fn immediate(due: i64, at: i64) -> bool {
+    due <= at.saturating_add(1_000)
+}
 const ACTIVE: &str = "stage NOT IN ('cancelled','returned','stopped')";
 #[derive(PartialEq, Eq)]
 struct Order {
@@ -132,6 +144,18 @@ impl Order {
         {
             fields.push(("reference".to_owned(), Json::str(reference)));
         }
+        if self.stage == "waiting"
+            && let Some(bank) = d.t.custody.bank_for(&self.user)
+            && let Ok(free) = bank.free_now(&main, d.now())
+            && free < self.amount()
+            && bank
+                .move_by_key(&format!("dated-bill:{}:reserve", self.id))
+                .is_none()
+            && let Json::Object(fields) = &mut view
+        {
+            let missing = i128::from(self.debit) - free.scaled() / CENT;
+            fields.push(("missing".to_owned(), Json::str(missing.to_string())));
+        }
         // A later date of a repeating payment has not been tried yet.
         if self.stage == "waiting"
             && self.retry <= d.now().0.saturating_add(RETRY_MS)
@@ -218,7 +242,7 @@ impl Order {
     ) -> Result<(), Refusal> {
         let main = AccountRef::main(&self.user, "USDC");
         let mut pot = self.pot();
-        if self.goes_now && self.times > 1 {
+        if self.goes_now {
             let old = AccountRef {
                 space_id: Some(format!("{BILL}{}", self.id)),
                 ..main.clone()
@@ -335,11 +359,20 @@ impl Order {
             // After a restart that forgot, what was set aside lies there again without its old move.
             let there = held.balance(&reserve.to, d.now()).amount == Some(reserve.amount);
             match if there { Ok(()) } else { post(&reserve) } {
-                // It was asked for now, and something else took the room at the same moment. It doesn't leave by itself on another day,
-                // and says so. An invoice is paid once under its number, so that one waits for room.
+                // Something else may have taken the last dollars since review.
+                // A failed Pay now must never turn into a standing instruction.
+                Err(Refusal::Bank(b))
+                    if b.row.code == "bank.partner_insufficient_funds"
+                        && self.stage == "waiting"
+                        && immediate(self.due, d.now().0)
+                        && self.reviewed.is_none() =>
+                {
+                    self.save(d, "cancelled")?;
+                    return Err(super::short_of_money(held.free_now(&main, d.now())?));
+                }
                 Err(e)
                     if self.goes_now
-                        && self.reference.is_none()
+                        && (self.reference.is_none() || immediate(self.due, self.set_up.0))
                         && self.reviewed.is_none()
                         && self.stage == "waiting"
                         && over_the_day(&e) =>
@@ -424,11 +457,18 @@ impl Order {
                 if decision == Decision::Unknown {
                     return Err(unavailable());
                 }
-                if self.stage == "review"
-                    || decision != Decision::Ready
-                    || allowed.is_err()
-                    || checks.send.is_err()
-                {
+                if self.stage == "review" || decision != Decision::Ready {
+                    self.save(d, "cancelling")?;
+                } else if let Err(reason) = allowed.and(checks.send.clone()) {
+                    // Only a definite refusal ends this instruction. Keep the
+                    // original reference for the next lookup after a lost read.
+                    if !matches!(&reason, Refusal::Bank(b) if matches!(b.row.code,
+                        "bank.security_locked" | "bank.account_frozen_self"
+                        | "bank.sender_cannot_send" | "bank.capability_inactive"
+                        | "bank.capability_required" | "bank.extra_controls_pending"))
+                    {
+                        return Err(reason);
+                    }
                     self.save(d, "cancelling")?;
                 }
                 Ok(())
@@ -616,7 +656,7 @@ fn process(
                     !checks.observed.current(),
                     started.elapsed()
                 );
-                if over_the_day(&e) && order.stage == "cancelled" {
+                if order.stage == "cancelled" {
                     return Err(e);
                 }
                 order.save(d, &order.stage.clone())?;

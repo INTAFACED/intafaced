@@ -3,7 +3,7 @@ import { Affords } from '../columns/afford.tsx';
 import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
-import { add, neg, round, sub } from '../../base/dec.ts';
+import { add, neg, round, sign, sub } from '../../base/dec.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { useAge } from '../../base/prices.ts';
@@ -257,7 +257,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         .filter((q) => q.ends === e)
         .map((q) => baseOf(plug, q.market))
         .join(', '),
-    stops = [of('stop'), ...ownAt(own, 'stop')].filter(Boolean).join(', '),
+    stops = [of('stop'), ...ownAt(own, 'stop'), ...ideasAtStop(x?.stopped)].filter(Boolean).join(', '),
     targets = [of('target'), ...ownAt(own, 'target')].filter(Boolean).join(', '),
     gone = forced(of('liquidation') ? [of('liquidation')] : [], x?.unsure ?? false),
     fills = x ? onTheWay(plug, x) : '',
@@ -265,7 +265,8 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     // The coin share is the difference between displayed dollars, including at negative half dollars.
     all = unread ? null : round(x.change, 0, 'half-up'),
     trades = x?.trades == null ? null : round(x.trades, 0, 'half-up'),
-    coins = all === null || trades === null ? null : sub(all, trades),
+    byIdeas = x?.byIdeas == null ? '0' : round(x.byIdeas, 0, 'half-up'),
+    coins = all === null || trades === null ? null : sub(sub(all, trades), byIdeas),
     sum = (v: Dec | null): string => (v === null ? wait : cash(v, true, 0));
   useLive(plug.account);
   const openPosList = known(useLive(plug.positions)) ?? [];
@@ -273,6 +274,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
   const stopSides = [
     ...ends.filter((q) => q.ends === 'stop').map((q) => openPosList.find((p) => p.market === q.market)?.side),
     ...ownAt(own, 'stop').map(() => 'coin' as const),
+    ...(x?.stopped ?? []).map(({ side }) => side),
   ].filter((s): s is 'long' | 'short' | 'coin' => Boolean(s));
   const stopEndName =
     stopSides.length > 0 && stopSides.every((s) => s === 'long' || s === 'coin')
@@ -295,6 +297,11 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
       <Pair name="Your coins" t={tone(coins)}>
         {sum(coins)}
       </Pair>
+      {!unread && sign(byIdeas) ? (
+        <Pair name="Your ideas" t={tone(byIdeas)}>
+          {sum(byIdeas)}
+        </Pair>
+      ) : null}
       {!unread && bare.length ? <Pair name="No price now, not counted">{bare.map((h) => h.asset).join(', ')}</Pair> : null}
       {stops ? <Pair name={stopEndName}>{stops}</Pair> : null}
       {targets ? <Pair name="Reach their target">{targets}</Pair> : null}
@@ -330,6 +337,8 @@ export const notCounted = (plug: Plug, { opened }: Pick<If, 'opened'>): string =
   opened.flatMap((o) => (o.profit === null ? [baseOf(plug, o.market)] : [])).join(', ');
 /** The coins that are all sold on the way there: at a stop, or by a sale that waited. */
 export const ownAt = (own: If['own'], e: 'stop' | 'target'): string[] => own.flatMap((c) => (c.ends === e ? [`${c.asset} you own`] : []));
+/** What their ideas hold that is closed at its stop on the way there. */
+export const ideasAtStop = (stopped: If['stopped'] = []): string[] => stopped.map(({ coin }) => `${coin} of your idea`);
 /** The words for a way down and a way up, as they are typed. */
 export const FALLS =
     'falls?|fell|falling|drops?|dropped|dropping|sinks?|sank|crash(?:es|ed)?|dumps?|dumped|dips?|dipped|tanks?|tanked|plunges?|plunged|goes down|go down|went down|is down|down|loses?|lost',
