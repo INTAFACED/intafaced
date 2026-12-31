@@ -1,4 +1,4 @@
-await page.getByText('Spending',{exact:true}).first().click(); await t.draws(60);
-await t.snap('spending');
-print((await kit.pressable(page)).toString().slice(0,1200));
-print((await page.locator('body').innerText()).slice(0,2500));
+await t.go('/money'); await t.draws(30);
+await page.getByRole('button',{name:'Move it to your wallet'}).click(); await t.draws(30);
+await t.snap('move-from-trading');
+print(JSON.stringify(await page.locator('button:visible').evaluateAll(e=>e.map(b=>b.getAttribute('aria-label')||b.textContent).filter(s=>/spend|trading|wallet|from|^to/i.test(s)))));
