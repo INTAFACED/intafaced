@@ -1,5 +1,2 @@
 t = await home('phone');
-await page.waitForTimeout(5000);
-await t.snap('home');
-const m = await page.locator('body').innerText();
-return new URL(page.url()).pathname + ' | ' + page.viewportSize().width + ' | ' + m.replace(/\n+/g,' | ').slice(0,900);
+return JSON.stringify({ keys: Object.keys(t), w: t.page?.viewportSize?.() , w2: page.viewportSize()});
