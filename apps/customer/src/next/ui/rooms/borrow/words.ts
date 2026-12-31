@@ -1,5 +1,6 @@
 /** What the Borrow room says, worked out from what the exchange said. Nothing here is a promise: right before it is signed all of it is asked again. */
 import { add, cmp, div, max, min, mul, round, sign, sub } from '../../../base/dec.ts';
+import { price } from '../../../base/format.ts';
 import type { Dec } from '../../../plug.ts';
 import type { BorrowCoin, BorrowNow } from '../../../plug/rooms/borrow.ts';
 import { cash } from '../../columns/kit.tsx';
@@ -16,14 +17,14 @@ const falls = (fall: Dec): string => share(fall, 0, 'floor');
 
 /** Of the coin, how much more has to stand behind so many dollars more. Null: its price isn't known. */
 export function takes(now: BorrowNow, coin: BorrowCoin, amount: Dec): Dec | null {
-  let stands: Dec = '0';
+  let worth: Dec = '0';
   for (const one of now.coins) {
     if (sign(one.behind) === 0) continue;
     if (one.price === null) return null;
-    stands = add(stands, mul(one.behind, one.price, 'floor'));
+    worth = add(worth, mul(one.behind, one.price, 'floor'));
   }
   if (coin.price === null) return null;
-  const lacks = sub(div(add(now.owed, amount), now.most, 'ceil'), stands);
+  const lacks = sub(div(add(now.owed, amount), now.most, 'ceil'), worth);
   return sign(lacks) <= 0 ? '0' : round(div(lacks, coin.price, 'ceil'), 8, 'ceil');
 }
 /** What is agreed to: a little more than it takes now, for a price that moves until it is signed. */
@@ -50,8 +51,10 @@ export function sellsSays(now: BorrowNow): string | null {
   const [first] = only;
   if (sells.fall === null) return 'We don’t know the price right now, so we can’t say how far it is from being sold.';
   if (sign(sells.fall) <= 0) return 'The exchange is selling of it now to pay back what you owe.';
-  if (only.length === 1 && first && sells.price)
-    return `If ${first.coin} falls below ${cash(round(sells.price, cmp(sells.price, '100') < 0 ? 2 : 0, 'ceil')).replace(/\.00$/, '')}, ${falls(sells.fall)} from here, the exchange sells of it to pay you out of the loan.`;
+  if (only.length === 1 && first && sells.price) {
+    const [digits, step] = cmp(sells.price, '100') < 0 ? [2, '0.01'] : [0, '1'];
+    return `If ${first.coin} falls below $${price(round(sells.price, digits, 'ceil'), step)}, ${falls(sells.fall)} from here, the exchange sells of it to pay you out of the loan.`;
+  }
   return `If they fall ${falls(sells.fall)} together, the exchange sells of them to pay you out of the loan.`;
 }
 
@@ -77,7 +80,7 @@ export function takesSays(now: BorrowNow, coin: BorrowCoin, amount: Dec): string
 export function backStops(now: BorrowNow, amount: Dec): string | null {
   if (sign(amount) <= 0) return 'Say how much.';
   const pays = min(amount, now.owed);
-  if (now.ready !== null && cmp(pays, now.ready) > 0)
-    return `Only ${cash(round(max(now.ready, '0'), 2, 'floor'))} is free in your trading account. Move dollars there first, or pay back less.`;
+  if (now.mayLeave !== null && cmp(pays, now.mayLeave) > 0)
+    return `Only ${cash(round(max(now.mayLeave, '0'), 2, 'floor'))} is free in your trading account. Move dollars there first, or pay back less.`;
   return null;
 }

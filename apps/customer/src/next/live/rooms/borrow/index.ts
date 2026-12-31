@@ -24,7 +24,7 @@ const UNSURE = no('next.loan_unsure', 'The exchange hasn’t said yet whether th
 const DIFFERS = no('next.not_what_was_asked', 'Your wallet was handed something else than you read here. Nothing was signed.');
 
 export function createBorrow(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'ready'> & {
+  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave'> & {
     readonly box?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
     readonly wait?: (ms: number) => Promise<void>;
   },
@@ -143,7 +143,7 @@ export function createBorrow(
         if (get(userId) === null) return { missing: 'unread', why: 'Sign in to see it.', over: true };
         const owner = get(address);
         if (owner === null) return { missing: 'unread', why: 'Open your wallet to see it.' };
-        const [one, ready] = [get(loanOf(owner)), get(deps.ready)];
+        const [one, mayLeave] = [get(loanOf(owner)), get(deps.mayLeave)];
         if (!one.data) return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
         const { asset, owed, charged, yearly, most, least, coins, sells } = one.data.value;
         return {
@@ -156,7 +156,7 @@ export function createBorrow(
             least,
             coins: coins.map((c) => ({ coin: c.asset, free: c.free, behind: c.pledged, price: c.price, room: c.room })),
             sells,
-            ready,
+            mayLeave,
           },
           at: one.at,
           ...(one.failure ? { late: true } : {}),

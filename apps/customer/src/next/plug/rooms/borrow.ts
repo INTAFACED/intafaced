@@ -32,7 +32,7 @@ export interface BorrowNow {
   /** `fall`: how far the coins have to fall until the exchange sells of them, as a share of one. `price`: where that is, with a single coin. */
   readonly sells: { readonly fall: Dec | null; readonly price: Dec | null } | null;
   /** Dollars in trading that can go out, and so can pay it back. Null: not known. */
-  readonly ready: Dec | null;
+  readonly mayLeave: Dec | null;
 }
 /** What was read by the person who presses. `most`: at most so much of the coin goes behind it. */
 export interface BorrowAsk {

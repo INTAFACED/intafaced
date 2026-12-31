@@ -109,7 +109,7 @@ function world({ change = {}, box = new Map<string, string>() }: { change?: Para
       api: () => api,
       userId: always<string | null>('one'),
       address: always<string | null>(ME),
-      ready: always<string | null>('500'),
+      mayLeave: always<string | null>('500'),
       read: (() => always({ data: null, failure: null, at: 0 })) as never,
       again: vi.fn(),
       moved: vi.fn(),

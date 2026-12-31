@@ -13,7 +13,7 @@ const none: BorrowNow = {
   least: '20',
   coins: [btc, hype],
   sells: null,
-  ready: '1000',
+  mayLeave: '1000',
 };
 const behind = { ...btc, free: '0.08', behind: '0.02', room: '960' };
 const owing: BorrowNow = { ...none, owed: '200', cost: '0.004', coins: [behind, hype], sells: { fall: '0.7', price: '18000' } };
@@ -61,8 +61,8 @@ it('says what it costs and where the exchange would sell, never kinder than it i
 
 it('lets somebody pay back only what is free, and more than is owed counts as all of it', () => {
   expect(backStops(owing, '50')).toBeNull();
-  expect(backStops({ ...owing, ready: '200' }, '5000')).toBeNull();
-  expect(backStops({ ...owing, ready: '120.559' }, '200')).toBe(
+  expect(backStops({ ...owing, mayLeave: '200' }, '5000')).toBeNull();
+  expect(backStops({ ...owing, mayLeave: '120.559' }, '200')).toBe(
     'Only $120.55 is free in your trading account. Move dollars there first, or pay back less.',
   );
   expect(backStops(owing, '0')).toBe('Say how much.');

@@ -45,7 +45,7 @@ export interface RoomDeps {
   /** Who signs at the exchange, for what only the owner may do there. */
   readonly acting: () => Acting;
   /** Dollars that lie free in the trading account. Null: not known. */
-  readonly ready: Store<Dec | null>;
+  readonly mayLeave: Store<Dec | null>;
   /** The exchange lends on coins here, or this person still owes something. */
   readonly lends: Store<boolean>;
 }

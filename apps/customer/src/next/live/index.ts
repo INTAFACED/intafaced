@@ -1199,7 +1199,7 @@ const rooms = later(async () => {
       reloadAllVenueReads();
     },
     acting: access.acting,
-    ready: derive((get) => dollarsAt(get)?.free ?? null),
+    mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
   });
 });
