@@ -1,4 +1,5 @@
-print(str((await W.tool('/standing',{owner:me.id})).body)); print('wallet',await sums());
-print(str(await me.read('payYourself.summary')).slice(0,900));
-print('MONEY',(await look('/money','0-money',3500)).slice(0,1100)); print(str(await me.read('spending.list',{}).catch(e=>e.message)).slice(0,900));
-const {execSync}=await import('node:child_process'); print(execSync(`grep -h '"level":[45]0\\|err' ${W.STATE}/logs/life-svc-bank.log | tail -n 6 | cut -c1-500`,{encoding:'utf8'}));
+await S.toMoney(me); await page.getByRole('button',{name:'Pay yourself'}).first().click(); await kit.wait(1500); const sheet=page.getByRole('dialog').last();
+await sheet.getByText('Set aside a bill',{exact:true}).click(); await kit.wait(500); await sheet.getByLabel('Bill name').fill('Power'); await sheet.getByLabel('Bill in dollars').fill('30'); await sheet.getByLabel('Due date (UTC)').fill('2027-01-20'); await kit.wait(400); await sheet.getByRole('button',{name:'Review bill'}).click(); await sheet.getByRole('button',{name:'Confirm'}).click(); await kit.wait(4000); print((await kit.squash(sheet)).slice(200,700));
+print('ask',await ask('ask','shop-1',23.5,{shop:cafe}),await ask('ask','shop-2',9.99,{shop:{...cafe,name:'Book Shop'}}));
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Add a passkey/}).last().click(); await page.getByLabel('Call it').fill('My laptop'); await page.getByRole('button',{name:'Make my passkey',exact:true}).click(); await kit.wait(2500);
+await page.goto('/uc/account'); await t.settle(); await page.getByRole('button',{name:/^Freeze everything/}).first().click(); await kit.wait(3500); print('FORM',(await body()).match(/What happened Freeze everything.{0,1300}/)?.[0]); await t.snap('1-freeze-form'); print('sums',await sums());
