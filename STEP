@@ -1,0 +1,16 @@
+await page.evaluate(() => { const o = (window.__oc = { log: [], t: 0 }); addEventListener('pointerdown', () => { o.t = performance.now(); }, true); let was = ''; new MutationObserver(() => { const e = document.querySelector('.oneClickSaid'); const now = e ? e.dataset.is + '|' + e.innerText.replace(/\s+/g, ' ') : ''; if (now !== was) { was = now; o.log.push(Math.round(performance.now() - o.t) + ' ms ' + (now || 'gone')); } }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); });
+const log = async (w) => print(w + ': ' + (await page.evaluate(() => window.__oc.log.splice(0))).join(' / '));
+const wait = async (re) => page.waitForFunction((r) => new RegExp(r).test(document.querySelector('.oneClickSaid')?.dataset.is ?? ''), re, { timeout: 12000 }).catch(() => print('no answer in 12 s'));
+const line = async (w) => print(w + ': ' + (await page.evaluate(() => [...document.querySelectorAll('.oneClick,.orderAction .cta')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' || '))));
+const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
+await t.long('BTC', 200);
+await page.getByRole('button', { name: 'Desk settings' }).first().click(); await page.waitForTimeout(500);
+await page.getByRole('button', { name: /^One-click trading/ }).click(); await page.waitForTimeout(500); await t.snap('f-ask');
+await page.getByRole('button', { name: 'Turn it on', exact: true }).click(); await page.waitForTimeout(900);
+await form.getByRole('button', { name: 'limit', exact: true }).click(); await form.getByRole('textbox', { name: 'Size' }).fill('300'); await page.waitForTimeout(800); await line('size 300');
+const allow = form.getByRole('button', { name: 'Allow stops', exact: true }); if (await allow.count()) { await allow.click(); await page.waitForTimeout(5000); }
+await line('allowed');
+const rows = page.locator('.ladder .level[data-price]'); let n = await rows.count();
+const low = rows.nth(n - 1); await low.hover(); await page.waitForTimeout(400); await low.dblclick(); await wait('placed|done|no'); await log('row, double press'); await t.snap('f-row');
+const back = page.getByRole('button', { name: 'Take it back', exact: true }); await back.click(); await wait('done|no'); await log('back'); await page.waitForTimeout(600);
+n = await rows.count(); const ask = rows.nth(Math.floor(n / 2) - 1); await ask.hover(); await page.waitForTimeout(400); await line('over the ask ' + (await ask.getAttribute('data-price'))); await ask.click(); await wait('placed|done|no'); await log('ask'); await t.snap('f-ask-row');
