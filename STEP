@@ -1,24 +1,15 @@
-t.sanitise=s=>s.replace(/@?[a-zA-Z]+_\w+/g,'user').replace(/0x[0-9a-f]+/ig,'address').replace(/[a-z\d-]{24,}/ig,'item');
+if(!t.testBegin)throw Error('Missing test');
 const lab=page.locator('main.lab:visible').first();
-await t.go('/lab');await page.waitForTimeout(2200);await t.snap('01-lab');
-if(t.testBegin)throw Error('Check prior step');
-t.idea='Buy BTC on the 5 minute chart when the 5 EMA crosses above the 8 EMA, sell when it crosses back below, stop at 2%';
-const input=lab.locator('textarea:visible').first();
-await input.fill(t.idea);await input.press('Enter');
-const yes=lab.getByRole('button',{name:'Yes, test this',exact:true});
-const understood=await yes.waitFor({timeout:18000}).then(()=>true,()=>false);
-print('IDEA understood',understood,t.sanitise((await lab.innerText()).slice(0,1100)));
-await t.snap('02-understood');
-if(understood&&await yes.isEnabled()){
- t.testBegin=Date.now();await yes.click();
- const offer=lab.locator('.alone-offer:visible').first();
- const ok=await offer.waitFor({timeout:55000}).then(()=>true,()=>false);
- print('TIME offer',ok,(Date.now()-t.testBegin)/1000);
- print('IDEA answer',t.sanitise((await lab.innerText()).slice(0,1050)));
- await t.snap('03-tested');
- if(ok){
-  print('IDEA offer',await offer.innerText());
-  const go=offer.getByRole('button',{name:/Let it trade/}).first();
-  if(await go.isVisible()){await go.click();await page.waitForTimeout(1500);await t.snap('04-form');print('IDEA form',t.sanitise((await lab.locator('form:visible').first().innerText({timeout:3000})).slice(0,1500)));}
+const offer=lab.locator('.alone-offer:visible').first();
+const ok=await offer.waitFor({timeout:111000}).then(()=>true,()=>false);
+print('TIME offer',ok,(Date.now()-t.testBegin)/1000);
+print('IDEA answer',t.sanitise((await lab.innerText()).slice(0,1750)));await t.snap('04-result');
+if(ok){
+ print('IDEA offer',await offer.innerText());
+ const go=offer.getByRole('button',{name:/Let it trade/}).first();
+ if(await go.isVisible()){
+  await go.click();await page.waitForTimeout(2200);await t.snap('05-form');
+  const form=lab.locator('form:visible').first();print('IDEA form',t.sanitise((await form.innerText({timeout:3000})).slice(0,2000)));
+  print('IDEA inputs',await form.locator('input').evaluateAll(list=>list.map(l=>[l.getAttribute('aria-label'),l.placeholder,l.value])));
  }
 }
