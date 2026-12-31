@@ -1,7 +1,0 @@
-await page.setViewportSize({width:5120,height:1440});
-await page.goto('/trade/futures',{waitUntil:'domcontentloaded'});
-await page.waitForTimeout(5000);
-await page.getByText('Pro desk',{exact:true}).first().click();
-await page.waitForTimeout(9000);
-await page.mouse.move(2560,6);
-await t.snap('pro2');
