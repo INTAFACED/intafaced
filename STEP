@@ -1,0 +1,10 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1000)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 600)); } };
+const ph = globalThis.ph ??= await home('phone');
+const p = ph.page;
+await tried('trade', async () => { await kit.price('BTC', 60000); await t.long('BTC', 9000, { stop: false }); });
+await tried('withdraw', async () => { await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(8000); await ph.snap('w1-money'); await p.getByRole('button', { name: /^Withdraw/ }).filter({ visible: true }).first().click(); await p.waitForTimeout(2500); await ph.snap('w1-form'); return (await p.locator('.because').allInnerTexts()).join(' | '); });
+await tried('too much', async () => { const i = p.locator('.sh input[inputmode=decimal]').last(); await i.fill('9999'); await p.waitForTimeout(1200); await ph.snap('w1-much'); return kit.squash(p.locator('.sh').last()); });
+await tried('some', async () => { const i = p.locator('.sh input[inputmode=decimal]').last(); await i.fill('20'); await p.waitForTimeout(1200); await ph.snap('w1-some'); });
+await tried('press', async () => { await p.locator('.sh .because button').first().click(); await p.waitForTimeout(2000); await ph.snap('w1-coin'); return p.url(); });
+return out.join('\n');
