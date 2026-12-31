@@ -153,6 +153,8 @@ export class RunsJudge {
   notCopied: ReadonlySet<string> = new Set();
   /** When their person last said that a copy is to close what it holds. */
   readonly saidClose = new Map<string, number>();
+  /** What had begun by then: the clock alone can't tell what came first within one millisecond. */
+  readonly beganByThen = new Map<string, ReadonlySet<string>>();
   /** The person's own limit for the day. */
   limit: Amount | null = null;
 
@@ -829,6 +831,7 @@ export class RunsJudge {
         one.run_id !== run.run_id && one.created_at <= run.created_at && this.trader.get(one.run_id) === this.trader.get(run.run_id);
       if (!isBefore || isOn(one)) return isBefore;
       // Told once more to close after the new one began, it can have something to send again.
+      if (this.beganByThen.get(one.run_id)?.has(run.run_id)) return false;
       return (one.wants_flat || !one.is_answered) && (this.saidClose.get(one.run_id) ?? 0) <= run.created_at.getTime();
     });
   }
