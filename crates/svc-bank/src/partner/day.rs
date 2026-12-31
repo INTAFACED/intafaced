@@ -135,6 +135,7 @@ struct Told {
 pub(crate) struct Day {
     there: Box<dyn SharedDay>,
     work: Mutex<retry::Work>,
+    released: std::sync::Condvar,
     told: Mutex<HashMap<String, Told>>,
 }
 
@@ -176,6 +177,7 @@ impl Day {
         Day {
             there,
             work: Mutex::default(),
+            released: std::sync::Condvar::new(),
             told: Mutex::new(HashMap::new()),
         }
     }
@@ -191,6 +193,12 @@ impl Day {
     fn keep(&self, key: &str, told: Told) {
         let mut all = self.told.lock().unwrap_or_else(PoisonError::into_inner);
         all.retain(|_, t| t.at.0 > told.at.0.saturating_sub(KEPT_MS));
+        // A delayed take or partial return cannot undo a later answer.
+        if let Some(old) = all.get(key)
+            && (old.tries, old.counted, old.back) > (told.tries, told.counted, told.back)
+        {
+            return;
+        }
         all.insert(key.to_owned(), told);
     }
 
@@ -336,22 +344,27 @@ impl TestPartner {
         &self,
         user: &str,
         now: Instant,
-        plan: impl FnOnce(&mut State) -> Result<Vec<Went>, Refusal>,
+        plan: impl Fn(&mut State) -> Result<Vec<Went>, Refusal>,
         go: impl FnOnce(&mut State) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
         let Some(day) = &self.day else {
             return go(&mut self.lock());
         };
-        let (asks, before) = {
+        let (asks, before, _claim) = loop {
             let mut state = self.lock();
             let asks = plan(&mut state)?;
             if asks.is_empty() {
                 return go(&mut state);
             }
-            let before = state.went(user, now)?;
-            (asks, before)
+            // Plan and claim under the same book lock. A duplicate waits
+            // outside that lock and reads the completed move before retrying.
+            let keys = asks.iter().map(|w| w.key.clone()).collect();
+            if let Ok(claim) = day.claim(keys) {
+                break (asks, state.went(user, now)?, claim);
+            }
+            drop(state);
+            day.wait_for(&asks)?;
         };
-        let _claim = day.claim(asks.iter().map(|w| w.key.clone()).collect())?;
         day.ask(self, user, &asks, &before, now)?;
         let done = {
             let mut state = self.lock();

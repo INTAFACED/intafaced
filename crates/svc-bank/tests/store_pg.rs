@@ -364,7 +364,8 @@ fn a_broken_lock_session_is_replaced_before_the_next_payment() {
         space::with(&store, |c| {
             old = c.query_one("SELECT pg_backend_pid()", &[]).unwrap().get(0);
             // End this test's own session halfway through the operation.
-            let _lost = c.simple_query("SELECT pg_terminate_backend(pg_backend_pid())");
+            c.simple_query("SELECT pg_terminate_backend(pg_backend_pid())")
+                .map_err(|e| space::pg(&e))?;
             Ok(())
         })
     });
