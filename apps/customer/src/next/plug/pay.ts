@@ -185,6 +185,11 @@ export interface PayNow {
   today?: { left: Dec; more: { from: Time; amount: Dec } | null };
   /** They stopped payments from their wallet, so nothing goes before they let them go again. Left out: nobody has said so. */
   stopped?: true;
+  /**
+   * What holds money back from everybody else, in the words the form uses: that limit, or that stop. No more than `left` goes to others. Between their own
+   * places it moves all the same: that is counted by nothing and stopped by neither. Left out: nothing does.
+   */
+  keeps?: { left: Dec; words: string };
   /** The network its dollars lie on. Those on another one can't be paid by name. */
   chainId?: number;
   /** Why nothing can go now. Null: it can. */
