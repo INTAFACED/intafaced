@@ -1,4 +1,3 @@
 globalThis.P = print;
-globalThis.person2 = async (name) => { const t = await kit.owner('phone', name, async (t) => { await t.page.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; }); }); for (let i=0;i<30 && !t.madeWallet();i++) await t.page.waitForTimeout(1000); t.address = t.madeWallet()?.address; return t; };
-globalThis.O = await person2('eva'); globalThis.F1 = await person2('ana'); globalThis.F2 = await person('ben'); globalThis.HEIR = await person2('heir');
-for (const t of [O,F1,F2,HEIR]) print(t.madeWallet().id.slice(0,6));
+globalThis.card = async (q) => { const b = q.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}); if (await b.count()) { await b.click(); await q.waitForTimeout(3500); return true; } return false; };
+globalThis.fs = async (t, n=900) => (await t.page.locator('.k-set, .k-friend, [role=dialog]').last().innerText()).slice(0,n).replace(/\n+/g,' / ');
