@@ -423,6 +423,11 @@ describe('a sentence read wrongly is worse than one not read', () => {
         `(${average} is at or above the highest of ${average} over 50 candles) and (the closing price is above ${average})`,
       );
     });
+    it.each(['VWAP', 'the lower Bollinger band', 'the 50 SMA'])('%s is no price', (line) => {
+      const said = meaning(`Buy SOL when ${line} is at its lowest in 20 candles, stop 3%`);
+      expect(said).toMatch(/Buy \(go long\) when (.+) is at or below the lowest of \1 over 20 candles\./);
+      expect(said).not.toContain('the lowest low');
+    });
     it('one candle is always at its own lowest, so that is asked about', () =>
       expect(why('Buy SOL when RSI is at its lowest in 1 candle, stop 3%')).toContain('Say of how many candles'));
   });

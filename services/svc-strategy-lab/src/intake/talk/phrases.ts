@@ -192,6 +192,11 @@ function usualIn(s: string): Usual {
 /** Reads phrases from left to right. A phrase takes all its words or none of them. */
 const GREEN = line.above(line.CLOSE, line.price('open'));
 const RED = line.below(line.CLOSE, line.price('open'));
+/** An average, a band or the VWAP: it has a highest and a lowest of its own. The price's own highest and lowest are no such line. */
+const isLineOfPrice = (e: Expr): boolean => {
+  const said = JSON.stringify(e);
+  return /"fn":"(?!highest|lowest)|vwap/.test(said) && !/"fn":"(?:highest|lowest)"/.test(said);
+};
 /** How a line gets to its highest or lowest. */
 const TO = '(?:drops|falls|sinks|dips|slides|rises|climbs|jumps|goes|gets) (?:back )?to';
 const isExtremeOf = ({ left, right }: Compared): boolean =>
@@ -2126,8 +2131,8 @@ export class Phrases {
         // "RSI is below 30 and at its lowest in 20 candles".
         (this.sees('(?:is )?at (?:its|the) (?:highest|lowest)') ? spoken : null);
       if (v === null || 'num' in v.e) return null;
-      const isAverage = this.averages.has(JSON.stringify(v.e));
-      if (v.is === 'price' && !(isAverage && this.sees(`(?:is|hits|makes|reaches|sets|${TO})`))) return null;
+      const isLine = v.is === 'price' && isLineOfPrice(v.e);
+      if (v.is === 'price' && !(isLine && this.sees(`(?:is|hits|makes|reaches|sets|${TO})`))) return null;
       const got =
         this.take(
           `(?:(?:is|at|hits|makes|reaches|sets|near|on|a|an|the|its|new|fresh|${TO}) )*<n> (candle|minute|hour|day|week|month) (high|low)(?= (?:[.,;:|)]|and|then|buy|sell|go|long|short|enter|with|stop|while|when))`,
@@ -2143,8 +2148,8 @@ export class Phrases {
       const length = this.length(n, unit);
       if (length === '1') return this.fail('one candle is always at its own lowest and highest. Say of how many candles');
       const all = line.over(isHigh ? 'highest' : 'lowest', v.e, length);
-      // "... sell when it is above 55" speaks of the RSI again, and "price is above it" of the average.
-      this.last = isAverage
+      // "... sell when it is above 55" speaks of the RSI again, and "price is above it" of the line.
+      this.last = isLine
         ? { left: PRICE, right: v, up: isHigh, crosses: false }
         : { left: v, right: { e: all, is: v.is }, up: isHigh, crosses: false };
       return { is: 'so', e: { op: isHigh ? '>=' : '<=', a: v.e, b: all } };
