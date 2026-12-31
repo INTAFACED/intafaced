@@ -1,6 +1,6 @@
-const check=async(tag)=>{
- const r=await globalThis.readPosition(); const words=await page.locator('.ai').first().innerText();
- print(tag,r,'unread',words.includes('Whether it trades'), 'summary', words.match(/.{0,12}(?:stopped|Nothing was open|trade is closed|no open|finished|is over|you stopped).{0,80}/gi)?.slice(0,4));
- if(!await page.locator('.ai-words').count())await t.snap(tag);};
-await check('06-settled');await page.reload();await page.locator('.ai').first().waitFor({timeout:16000});await page.waitForTimeout(7500);
-await check('07-reloaded');
+const before=page.getByText('Before',{exact:true}).first();
+if(await before.isVisible()) await before.click();
+await page.waitForTimeout(1500);
+const choices=await page.locator('.ai button').allTextContents();print('history',choices.slice(0,8));await t.snap('08-history');
+const option=page.locator('.ai button').filter({hasText:/stopped|BTC|Without an idea|you stopped|stops|closed|not connected|Whether it trades/i}).first();
+if(await option.isVisible()){await option.click();await page.waitForTimeout(6500);print('run now',(await page.locator('.ai-main').first().innerText({timeout:1500}).catch(()=>'-')).slice(0,430),'receipt',await globalThis.readPosition());await t.snap('09-confirmed');}
