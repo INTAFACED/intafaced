@@ -1,17 +1,49 @@
 /** Above the indicators: the sets somebody saved, each one press away, and a name for what stands on this chart now. */
-import { useState } from 'react';
+import { useContext, useState, useSyncExternalStore } from 'react';
+import { BenchContext, type useBench } from '../boxes/Boxes';
 import { Icon, useStored } from '../core';
 import { alike, called, MOST, nameOf, NAME_LENGTH, onto, saved, setsOf, without, words, type ChartSet } from './chart-sets';
 import type { Used } from './studies';
 import './chart-sets.css';
 
 const NONE: readonly unknown[] = [];
+/** The same set on every chart of this desk, as one step to undo. It stands there only where the desk has more than one. */
+function OnAll({ one, bench: { store } }: { one: ChartSet; bench: ReturnType<typeof useBench> }) {
+  const { desk } = useSyncExternalStore(store.watch, store.read),
+    charts = Object.entries(desk.boxes).filter(([, box]) => box.kind === 'chart');
+  if (charts.length < 2) return null;
+  const words = `Put ${one.name} on all ${charts.length} charts`;
+  return (
+    <button
+      type="button"
+      className="tool"
+      aria-label={words}
+      title={words}
+      onClick={() =>
+        store.edit(
+          `${one.name} on ${charts.length} charts`,
+          (now) => ({
+            ...now,
+            boxes: {
+              ...now.boxes,
+              ...Object.fromEntries(charts.map(([id, box]) => [id, { ...box, chosen: { ...(box.chosen as object), studies: onto(one) } }])),
+            },
+          }),
+          { say: true },
+        )
+      }
+    >
+      All
+    </button>
+  );
+}
 export interface SetsProps {
   studies: readonly Used[];
   put(studies: readonly Used[]): void;
 }
 export function Sets({ studies, put }: SetsProps) {
-  const [raw, keep] = useStored<readonly unknown[]>('chart-sets', NONE),
+  const bench = useContext(BenchContext) as ReturnType<typeof useBench> | null,
+    [raw, keep] = useStored<readonly unknown[]>('chart-sets', NONE),
     [name, call] = useState(''),
     [gone, went] = useState<ChartSet | null>(null),
     sets = setsOf(raw),
@@ -31,6 +63,7 @@ export function Sets({ studies, put }: SetsProps) {
                   <span className="setName">{one.name}</span>
                   <small>{on ? <Icon name="check" size={12} /> : one.studies.length}</small>
                 </button>
+                {bench && <OnAll one={one} bench={bench} />}
                 <button
                   type="button"
                   className="tool"
