@@ -84,10 +84,7 @@ pub(crate) fn answer(
     let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(unavailable)?;
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
-    let p = ctx
-        .principal
-        .filter(|p| p.kid.is_none() && p.sub_account.is_none())
-        .ok_or_else(unavailable)?;
+    let p = ctx.principal.ok_or_else(unavailable)?;
     let user = &p.user_id;
     let field = |name| text(&ctx.input, name);
     if ctx.call.path == "cards.sample" {
@@ -138,8 +135,14 @@ pub(crate) fn answer(
             Err(unavailable())
         };
     }
-    if ctx.call.path != "cards.payBill" || crate::cards::step_up::enforced(d) {
+    if ctx.call.path != "cards.payBill" {
         return Err(unavailable());
+    }
+    if crate::cards::step_up::enforced(d) {
+        return Err(refuse(
+            "bank.step_up_required",
+            "Paying a bill by card needs a fresh confirmation, and that can't be asked for here yet. Nothing was paid.",
+        ));
     }
     let card = own(d, user, field("cardId"))?;
     if !card.simulated
@@ -185,9 +188,7 @@ fn sample(
     id: &str,
     action: &str,
 ) -> Result<Json, Refusal> {
-    if !matches!(action, "read" | "order" | "send" | "receive" | "activate")
-        || crate::cards::step_up::enforced(d)
-    {
+    if !matches!(action, "read" | "order" | "send" | "receive" | "activate") {
         return Err(unavailable());
     }
     let card = own(d, user, id)?;

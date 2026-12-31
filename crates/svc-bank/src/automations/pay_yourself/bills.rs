@@ -9,7 +9,7 @@ use service_kit::money::{Amount, format_amount};
 use service_kit::time::{Instant, zod_datetime};
 
 const ASSET: &str = "USDC";
-const FIELDS: &str = "id::text,user_id,label,amount::text,floor(extract(epoch from due_at)*1000)::int8,stage,receipt";
+const FIELDS: &str = "id::text,user_id,label,amount::text,floor(extract(epoch from due_at)*1000)::int8,stage,receipt,bank_routed";
 const DAY: i64 = 86_400_000;
 
 fn enabled(d: &Deps<'_>) -> bool {
@@ -26,6 +26,7 @@ struct Bill {
     due: Instant,
     stage: String,
     receipt: Option<String>,
+    routed: bool,
 }
 impl Bill {
     fn row(r: &postgres::Row) -> Result<Self, Refusal> {
@@ -37,6 +38,7 @@ impl Bill {
             due: Instant(r.try_get(4).map_err(|e| pg(&e))?),
             stage: r.try_get(5).map_err(|e| pg(&e))?,
             receipt: r.try_get(6).map_err(|e| pg(&e))?,
+            routed: r.try_get(7).map_err(|e| pg(&e))?,
         })
     }
     fn pot(&self) -> AccountRef {
@@ -84,7 +86,9 @@ impl Bill {
             ("receipt", super::opt_str(self.receipt.as_ref())),
         ]);
         let main = AccountRef::main(&self.user, ASSET);
+        // A bill that goes by bank transfer tells its own reason there.
         if self.stage == "waiting"
+            && !self.routed
             && (d.t.custody.bank_for(&self.user))
                 .is_some_and(|bank| bank.waits_for_tomorrow(&main, self.amount, d.now()))
             && let Json::Object(fields) = &mut view
