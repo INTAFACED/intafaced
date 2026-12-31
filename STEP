@@ -1,10 +1,24 @@
-const go = page.getByRole('button',{name:'Go on'});
-const n = await go.count();
-await page.evaluate(()=>{ window.__ev=[]; for (const k of ['pointerdown','click','submit']) document.addEventListener(k, e=>{ const el=e.target; window.__ev.push(k+' '+el.tagName+' "'+(el.innerText||'').slice(0,30)+'" prevented='+e.defaultPrevented+' trusted='+e.isTrusted+' connected='+el.isConnected); }, true); });
-const form = await page.evaluate(()=>{const b=[...document.querySelectorAll('button')].find(x=>x.innerText.trim()==='Go on'); return b? {dis:b.disabled, type:b.type, inForm:!!b.closest('form'), aria:b.getAttribute('aria-disabled')}:null});
+try { await t.back(); } catch (e) { }
+const half = await (async()=>{
+await t.go('/lab'); await page.waitForTimeout(3000);
+await page.locator('main button', { hasText: /1 try/ }).first().click(); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:/Let it trade by itself|Start another one/}).first().click(); await page.waitForTimeout(1500);
+const know = page.getByRole('button',{name:'I know this may be luck'}); if (await know.count()) await know.click(); await page.waitForTimeout(500);
+for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await page.getByRole('textbox',{name:l,exact:true}).fill(v);
+await page.route('**/signtyped', r => r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}));
+await page.getByRole('button',{name:'Let it trade',exact:true}).click(); await page.waitForTimeout(8000);
+await page.unroute('**/signtyped');
+return (await page.getByRole('button',{name:'Go on'}).count());
+})();
+await t.go('/money'); await page.waitForTimeout(3000);
+await t.go('/lab'); await page.waitForTimeout(2000);
+await page.locator('main button', { hasText: /Waits for your wallet/ }).first().click(); await page.waitForTimeout(8000);
+const x0 = await page.locator('main, body').first().innerText();
+await page.evaluate(()=>{ window.__ev=[]; for (const k of ['pointerdown','mouseup','click','submit']) document.addEventListener(k, e=>{ const el=e.target; window.__ev.push(k+' '+el.tagName+' "'+(el.innerText||'').slice(0,20).replace(/\n/g,' ')+'" trusted='+e.isTrusted); }, true); });
 globalThis.pr.length=0;
-await go.first().click();
-await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Go on'}).first().click();
+await page.waitForTimeout(8000);
 const ev = await page.evaluate(()=>window.__ev);
+await t.snap('first-press');
 const x = await page.locator('main, body').first().innerText(); const k=x.indexOf('What your wallet');
-return JSON.stringify({n, form, ev, pr:globalThis.pr},null,1)+'\n'+x.slice(k,k+600);
+return JSON.stringify({half, ev, pr:globalThis.pr},null,1)+'\n'+x.slice(k,k+700);
