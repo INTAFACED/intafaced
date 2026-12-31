@@ -1,7 +1,3 @@
-const out = [], main = async (n) => (await page.locator('main.rm').last().innerText()).replace(/\n+/g, ' | ').slice(0, n);
-const b = page.getByRole('button', { name: 'Show it the receipt' });
-if (!(await b.count())) return 'not yet: ' + (await main(4000)).split('It asks').slice(1).join('').slice(0, 200);
-await t.snap('v7-receipt'); await b.click(); await page.waitForTimeout(4000); await t.snap('v7-shared');
-out.push('shared ' + (await main(4000)).split('It asks').slice(1).join('').slice(0, 200));
-out.push('status ' + /"receipt":\{[^}]*\}/.exec(await globalThis.call('status'))?.[0].replace(/[0-9a-f-]{36}/, '<id>'));
-return out.join('\n');
+await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP', { waitUntil: 'commit' }); const t0 = Date.now(); let r;
+while (Date.now() - t0 < 20000) { r = await page.evaluate(() => { const x = [...document.querySelectorAll('.fits tbody tr')]; return [x.filter((y) => y.querySelector('td:last-child')?.innerText.trim()).length, x.length]; }).catch(() => [0, 0]); if (r[1] && r[0] === r[1]) break; await page.waitForTimeout(50); }
+print('What fits filled', r.join(' of '), Date.now() - t0, 'ms');
