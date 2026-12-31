@@ -1,6 +1,9 @@
-t = await home('phone'); const p = t.page, vis = (l) => l.filter({ visible: true }).first();
+t = await home('laptop'); const p = t.page, vis = (l) => l.filter({ visible: true }).first();
 const text = () => p.evaluate(() => document.body.innerText.replace(/0x[0-9a-fA-F]{8,}/g, '[address]').replace(/\n+/g, ' | '));
-await t.go('/'); await kit.wait(1500);
-await vis(p.getByRole('button', { name: /^Everything you can do/ })).click(); await kit.wait(2500);
-await vis(p.getByText('What can leave')).click(); await kit.wait(4000);
-print((await text()).slice(-1500)); await t.snap('limits');
+const left = async () => { await t.go('/'); await vis(p.getByText('Everything you can do')).click(); await kit.wait(1500); await vis(p.getByText('What can leave')).click(); await kit.wait(4000); const s = await text(); return s.replace(/^.*?In one day \| /, '').slice(0, 95) + ' ... ' + s.replace(/^.*?Can still go/, 'Can still go').slice(0, 260); };
+print('before', await left());
+await t.go('/my/get-paid'); await kit.wait(3000); await t.snap('gp-1');
+const ex = p.getByRole('button', { name: /See it with an example/ }).filter({ visible: true });
+print('example', await ex.count());
+if (await ex.count()) { await ex.first().click(); await kit.wait(8000); await t.snap('gp-2'); }
+print((await text()).slice(0, 700)); print((await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 40)).join(' | ').slice(0, 900));
