@@ -1,14 +1,11 @@
 const out = [];
-const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
-const left = async (p = page) => (await kit.squash(p.locator('.y-left-over').first())).slice(0, 1200);
-await tried('stop', async () => {
-  await page.locator('.y-left-over').getByRole('button', { name: 'Stop', exact: true }).click(); await page.waitForTimeout(700); await t.snap('w9-sure');
-  await page.getByRole('button', { name: 'Yes, stop it' }).click(); await page.waitForTimeout(5000); await t.snap('w9-stopping'); return left();
-});
-globalThis.ph = await home('phone');
+const p = globalThis.ph.page, squash = async (l) => (await kit.squash(l)).slice(0, 1800);
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,1900)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 700)); } };
 await tried('phone', async () => {
-  const p = globalThis.ph.page; await p.goto(new URL('/login?redirect=/uc/account', page.url()).href); await p.waitForTimeout(6000);
-  await globalThis.ph.snap('w9-door'); return p.url() + ' ' + JSON.stringify(await kit.pressable(p)).slice(0, 900);
+  const on = p.getByRole('button', { name: 'Go on' }); if (await on.count()) { await on.click(); await p.waitForTimeout(6000); }
+  await globalThis.ph.snap('w10-frozen'); return p.url() + ' ' + await squash(p.locator('.you').first());
 });
-await page.waitForTimeout(20000); out.push('after 30 s: ' + await left());
+await tried('scroll', async () => { await p.locator('.y-left-over').first().scrollIntoViewIfNeeded(); await p.mouse.move(200, 500); await p.mouse.wheel(0, 420); await p.waitForTimeout(1500); await globalThis.ph.snap('w10-below'); });
+await tried('open form', async () => { await p.getByRole('button', { name: /^Open it again/ }).first().click(); await p.waitForTimeout(5000); await globalThis.ph.snap('w10-open'); return await squash(p.locator('body')); });
+await tried('open form laptop', async () => { await page.getByRole('button', { name: /^Open it again/ }).first().click(); await page.waitForTimeout(3000); await t.snap('w10-open-laptop'); return (await kit.squash(page.locator('.y-hand').last())).slice(0, 900) + JSON.stringify(await kit.pressable(page)).slice(-400); });
 return out.join('\n');
