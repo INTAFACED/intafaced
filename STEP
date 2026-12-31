@@ -1,1 +1,0 @@
-const d = page.getByRole('dialog').last(); print((await d.innerText()).slice(400));
