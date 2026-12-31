@@ -5,23 +5,9 @@ const body = async () => { const x = await pg.locator('body').innerText(); const
 await pg.goto(new URL('/uc/account?kept=protect', pg.url()).href);
 await pg.waitForTimeout(8000);
 const out = {};
-const acct = await (async () => {
-  await pg.getByRole('button', { name: /^Friends/ }).click();
-  await pg.waitForTimeout(3000);
-  await pg.context().grantPermissions(['clipboard-read', 'clipboard-write']).catch(()=>{});
-  await pg.getByRole('button', { name: 'Copy the link for them' }).click();
-  await pg.waitForTimeout(1000);
-  return await pg.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
-})();
-out.link = clean(acct);
+out.phone = clean(JSON.stringify(await kit.phone())).slice(0, 1800);
 await pg.goto(new URL('/activity', pg.url()).href);
-await pg.waitForTimeout(5000);
-await t.snap('gh-k15-activity');
-out.activity = clean((await pg.locator('body').innerText())).split('\n').filter(l=>/account|limit|payment|warn|protect/i.test(l)).slice(0,30);
-if (acct.startsWith('http')) {
-  await pg.goto(acct);
-  await pg.waitForTimeout(8000);
-  await t.snap('gh-k15-helped');
-  out.helped = clean(await pg.locator('body').innerText()).split('\nActivity\n').pop().slice(0, 1200);
-}
+await pg.waitForTimeout(6000);
+out.activity = clean((await pg.locator('body').innerText())).split('\nProtected money').pop().slice(0, 100);
+const x = clean((await pg.locator('body').innerText())); const i = x.indexOf('Activity'); out.page = x.slice(-1500);
 return out;
