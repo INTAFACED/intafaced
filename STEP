@@ -1,3 +1,2 @@
 const run=async(n,f)=>{const s=Date.now(); print(n,String(await f().catch(no)).slice(0,430),((Date.now()-s)/1000).toFixed(0)+" s");};
-print('PHONE',q.url(),(await body(q)).slice(0,300)); print(await q.evaluate(()=>document.querySelectorAll('dialog,[role=dialog]').length));
-await run('CLOSE ETH laptop',async()=>JSON.stringify(await t.close('ETH'))); print(kit.bookLine(await kit.venueBook(user))); await t.snap('5-laptop-frozen-close');
+await q.goto('/home'); await kit.wait(4000); const o=q.getByRole('button',{name:/0\.0025 BTC/}).first(); print('ROW',await o.innerText().catch(no)); const t0=Date.now(); await o.click(); await kit.wait(1500); print('OPEN',await dl()); print((await kit.pressable(q)).match(/button "[^"]*(ake|ancel|Remove|Hold)[^"]*"/g)?.join(' | ')); await PH.snap('6-phone-frozen-order');
