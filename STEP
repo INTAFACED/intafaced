@@ -1,33 +1,6 @@
-const p=t.page,c=await p.context().newCDPSession(p),events=[]
-const wait=ms=>new Promise(r=>setTimeout(r,ms))
-c.on('Tracing.dataCollected',e=>events.push(...e.value))
-const css={a:'/*base*/',b:'.summit .box{contain:size layout style!important}',c:'.summit .window.ink{contain:layout style!important}',d:'.summit .desk.boxes{contain:layout style!important}',e:'.summit .ink .inkbody{contain:layout style!important}'}
-const box=async()=>p.evaluate(()=>[...document.querySelectorAll('[data-box]')].map(x=>[x.dataset.box,x.offsetWidth,x.offsetHeight,x.firstChild.offsetHeight]))
-const original=await box()
-let i=0
-for (const which of 'abcdeedcba'){
- const style=await p.addStyleTag({content:css[which]})
- await wait(200)
- if(JSON.stringify(original)!==JSON.stringify(await box()))throw Error('layout changed')
- events.length=0
- await c.send('Tracing.start',{categories:'devtools.timeline,blink.user_timing,v8,toplevel',transferMode:'ReportEvents'})
- for (let j=0;j<5;j++){
-  kit.price('BTC',60000+(i++%2)*80)
-  await p.keyboard.press('Control+k')
-  await p.locator('dialog[open] .cmdPanel input[role=combobox]:focus').waitFor({timeout:2000})
-  await p.keyboard.type('eth')
-  await wait(130)
-  await p.keyboard.press('Escape')
-  await wait(190)
- }
- const done=new Promise(r=>c.once('Tracing.tracingComplete',r));await c.send('Tracing.end');await done
- const rows=[]
- for(const k of events.filter(e=>e.name==='btn-e')){
-  const seq=events.filter(e=>e.pid===k.pid&&e.tid===k.tid&&e.ts>=k.ts-50000&&e.ts<=k.ts+115000)
-  const times=name=>seq.filter(e=>e.name===name).reduce((a,e)=>a+e.dur,0)
-  const layouts=seq.filter(e=>e.name==='Layout'&&e.dur>1700).map(e=>[Math.round(e.dur/100)/10,e.args.beginData?.dirtyObjects,e.args.beginData?.totalObjects,e.args.endData?.layoutRoots?.slice(0,2).map(r=>r.nodeId)])
-  rows.push([Math.round((seq.find(e=>e.name==='btn-h')?.ts-k.ts)/100)/10,...['Layout','UpdateLayoutTree','Paint','RunMicrotasks'].map(n=>Math.round(times(n)/100)/10),layouts])
- }
- print({which,rows})
- await style.evaluate(e=>e.remove())
+const p=t.page,fs=await import('node:fs'),assets='apps/customer/dist/assets'
+const files=fs.readdirSync(assets).filter(x=>x.endsWith('.js')).filter(x=>/function (useQuote|useMarket|FitRow|PriceCard|BuyingPower|useLive|useFeed)\(/.test(fs.readFileSync(assets+'/'+x,'utf8')))
+for(const f of files){
+ const body=fs.readFileSync(assets+'/'+f,'utf8')
+ print([f,body.match(/function (useQuote|useMarket|FitRow|PriceCard|BuyingPower|useLive|useFeed)\(.{0,150}\n.{0,100}\n.{0,100}/g)])
 }
