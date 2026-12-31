@@ -237,8 +237,9 @@ export function leftOf(from: LeftFrom, frozen: boolean): Left {
           });
       }
   }
+  // What Spending pays by card, as a bill or by bank is told from where it lives, and what a freeze does with it is known only there.
   for (const m of of(from.moves) ?? [])
-    if (LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking'))
+    if (!m.id.startsWith('spent:') && LEAVES.includes(m.kind) && !m.canStop && (m.state === 'moving' || m.state === 'asking'))
       runs.push({ id: `move ${m.id}`, face: 'out', name: m.words, more: m.now.words, at: ACTIVITY });
   const bank = of(from.bank),
     named = (payee: string | undefined): string | null => {

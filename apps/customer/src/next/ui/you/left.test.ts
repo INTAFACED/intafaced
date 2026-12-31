@@ -2,6 +2,7 @@ import { overviews } from '@intafaced/savings-contract/examples';
 import { describe, expect, it } from 'vitest';
 import type { Position } from '../../plug.ts';
 import type { AloneNow } from '../../plug/alone.ts';
+import type { Move } from '../../plug/money.ts';
 import type { PayItem } from '../../plug/pay.ts';
 import type { DueBill } from '../../plug/payday.ts';
 import type { Account } from '../../plug/protected.ts';
@@ -72,6 +73,26 @@ describe('what a freeze leaves', () => {
     expect(names(left)).toEqual({ runs: ['$11.70 at Corner Cafe', '$40 to @maya · Dinner'], decide: [], waits: ['$15 to @maya'] });
     expect(left.waits[0]!.stop).toBeUndefined();
     expect(left.unread).toEqual([]);
+  });
+  // Catches: "Payment to Corner Cafe" under "$11.70 at Corner Cafe", and a rent that waits its day among what a freeze can't stop.
+  it('names what Spending pays once, where a freeze holds it or not', () => {
+    const move = (id: string, words: string): Move =>
+      ({ id, kind: 'withdraw', words, state: 'moving', now: { where: 'spending', words: 'Set aside in Spending until its day' } }) as Move;
+    const from: LeftFrom = {
+      card: known([{ id: 'c1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]),
+      bills: bills(bill({})),
+      moves: known([
+        move('spent:card:c1', 'Payment to Corner Cafe'),
+        move('spent:bill:b1', 'Set aside for Rent'),
+        move('0xabc', 'To your bank'),
+      ]),
+    };
+    expect(names(leftOf(from, false))).toEqual({ runs: ['$11.70 at Corner Cafe', 'To your bank'], decide: [], waits: [] });
+    expect(names(leftOf(from, true))).toEqual({
+      runs: ['$11.70 at Corner Cafe', 'To your bank'],
+      decide: [],
+      waits: ['$800 for Rent'],
+    });
   });
   // Catches: a rent that fell due while everything was frozen, shown as one that simply goes out again, or not at all once the account is open.
   it('asks about a bill that fell due, during the freeze and after it', () => {
