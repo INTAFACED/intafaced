@@ -602,6 +602,9 @@ body {
   height: auto;
   min-height: 17px;
 }
+.ph .money .lead-in .kept {
+  white-space: normal;
+}
 
 /* ---- the small pieces */
 .ph .lens {

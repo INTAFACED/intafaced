@@ -22,6 +22,7 @@ import { watchSharedTrades } from '../../shared/shared-trade';
 import { visitAt } from '../places';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
+import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
@@ -109,13 +110,16 @@ import { createComing } from './say/coming';
 import { seenNow, type SayDeps } from './say/seen-now';
 import {
   answered,
-  beginAsVisitor,
   api,
+  beginAsVisitor,
+  endedByFreeze,
   firstStep,
+  freezesHere,
   made as madeNow,
   madeWallet,
   owner,
   read,
+  type Reading,
   signIn,
   statusRead,
   userId,
@@ -123,7 +127,6 @@ import {
   venueStatus,
   wallet,
   walletNow,
-  type Reading,
 } from './services';
 import { sharedLater } from './shared-link';
 import { derive, has, lazyLive, LOADING, map, perKey, type Answer, type Get, type Store } from './store';
@@ -146,6 +149,7 @@ const access = createAccess(
       const user = userId.read();
       return user === null ? null : statusRead(user);
     },
+    frozen: (ask) => isFrozen(ask),
   },
   { address: connected, sign, watch: walletNow.watch },
 );
@@ -180,6 +184,8 @@ const orders = createOrders({
   offer: (what) => offer(what),
   turnedDown: (what) => turnedDown(what),
   tradingFirst: async () => (await access.mayTrade()) === false,
+  closesByWallet: access.closesByWallet,
+  frozenNow: access.frozenNow,
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
@@ -1085,10 +1091,27 @@ const acts = later(async () => {
     userId,
     changed: () => reloadVenueReads('venue-markets', `next-me:${userId.read()}`),
     settings: settings.set,
+    freezesHere,
     person: now,
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
+const FROZEN_WITHIN_MS = 3_000;
+/** Whether their account is frozen, as the signs at the name read it. `ask`: waits for that answer. Null: nobody could say. */
+function isFrozen(ask: boolean): Promise<boolean | null> {
+  const said = (): boolean | null => {
+    const now = you.standing.read();
+    return 'value' in now ? now.value.is === 'frozen' : null;
+  };
+  if (!ask || said() !== null) return Promise.resolve(said());
+  let stop = () => {};
+  return new Promise<boolean | null>((resolve) => {
+    const hear = () => said() !== null && resolve(said());
+    setTimeout(() => resolve(said()), FROZEN_WITHIN_MS);
+    stop = you.standing.watch(hear);
+    hear();
+  }).finally(() => stop());
+}
 /** How the desk looked last, for the first moment of the next visit. */
 const lastPicture = createLastPicture({
   userId,
@@ -1255,6 +1278,12 @@ const plug: Plug = {
   nextDoor,
   payFills,
   payPlan,
+  async previewBill(bill) {
+    const who = safeMoneyUser.read();
+    if (!who || access.status()?.venue.practice !== true) return null;
+    const { previewBill } = await import('./rooms/payday/plan');
+    return previewBill(who, bill);
+  },
   async editPayday(change) {
     const who = safeMoneyUser.read();
     const plan = payPlan.read();
@@ -1378,7 +1407,11 @@ const plug: Plug = {
 const door = createDoor({
   api: () => api.read(),
   signedIn: () => userId.read() !== null,
-  watch: userId.watch,
+  watch(onChange) {
+    const stops = [userId.watch(onChange), endedByFreeze.watch(onChange)];
+    return () => stops.forEach((stop) => stop());
+  },
+  endedByFreeze: () => toldAtTheDoor() || endedByFreeze.read(),
   arrive: pageSession.commit,
   look: () => pageSession.retryRestore(),
   wallet: () => ownWallet(api.read(), madeOne, () => pick(true)),

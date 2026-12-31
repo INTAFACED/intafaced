@@ -34,6 +34,7 @@ import type { HaltView, StrategyHaltRead } from './halts.js';
 import { holdsPermission, isPermissionEnding, RunPermissions, type PermissionAsked, type PermissionSigned } from './run-permission.js';
 import type { Held, RunHands, SignalRuns } from './signal-runs.js';
 import { ends, turnAway } from './run-ends.js';
+import { neverBegan, startsLeft, type StartLeft } from './start-left.js';
 import { signalStartOf, type SignalStart } from './signal-start.js';
 import {
   liveApproveKey,
@@ -188,7 +189,7 @@ export interface RunNow {
   readonly state: LiveRunState;
   /** It may still open something. */
   readonly trades: boolean;
-  /** It was stopped, and an order that had left before that has no answer yet. */
+  /** It was stopped, and something that had left before that has no answer yet: an order, or what was signed for its start (`left.arrives`). */
   readonly isOnItsWay: boolean;
   /** False: what was asked for could not be written down for it. Asked again, it is tried again. */
   readonly isCertain: boolean;
@@ -200,6 +201,8 @@ export interface RunNow {
   readonly needsThem: boolean;
   /** It is over and something of it is still to be closed, by it or by its person, or nobody can read whether anything is open. */
   readonly isLeft: boolean;
+  /** It ended before it traded, and this is still there or may still come. Null: nothing, or it did trade. */
+  readonly left: StartLeft | null;
 }
 
 export interface LiveRunFunding {
@@ -753,9 +756,10 @@ export class LiveRuns {
     if (!stored || stored.prepared.intent.kind !== 'sub_account_transfer') return { funding: null, next: null, run: null };
     const intent = stored.prepared.intent;
     const base = { actionKey: key, asset: intent.asset, amount: intent.amount };
-    if (r.state !== 'signing' && r.state !== 'abandoned') return { funding: { ...base, state: 'moved' }, next: null, run: null };
+    // One that traded had its money. One that ended before that can have it on its way still, so the exchange is asked.
+    if (r.state !== 'signing' && !neverBegan(r)) return { funding: { ...base, state: 'moved' }, next: null, run: null };
     if (!stored.signature) {
-      if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
+      if (r.state !== 'signing') return { funding: { ...base, state: 'refused' }, next: null, run: null };
       return { funding: { ...base, state: 'to_sign' }, next: { actionKey: key, prepared: stored.prepared, signed: false }, run: null };
     }
     const outcome = stored.lastOutcome;
@@ -766,11 +770,14 @@ export class LiveRuns {
       }
       return { funding: { ...base, state: 'refused' }, next: null, run: moved.run };
     }
-    if (r.state === 'abandoned') return { funding: { ...base, state: 'refused' }, next: null, run: null };
     const answer = await this.deps.door.answerOfMove(principal, key);
     if (answer === 'refused') return this.funding(principal, r);
     if (answer === 'open')
-      return { funding: { ...base, state: 'unknown' }, next: { actionKey: key, prepared: stored.prepared, signed: true }, run: null };
+      return {
+        funding: { ...base, state: 'unknown' },
+        next: r.state === 'signing' ? { actionKey: key, prepared: stored.prepared, signed: true } : null,
+        run: null,
+      };
     const events = await this.deps.store.events(r.userId, r.runId);
     if (!events.some((e) => e.kind === 'funded')) {
       await this.log(
@@ -1239,7 +1246,10 @@ export class LiveRuns {
     return runs.filter(({ state }) => state === 'signing' || STOPPABLE.includes(state)).map(({ runId }) => runId);
   }
 
-  /** One that waits for a signature trades nothing yet, so it just ends. */
+  /**
+   * One that waits for a signature trades nothing yet, so it just ends. From then on nothing is signed for it (`assertMayTouch`), and what was signed
+   * before can still arrive: `leftOf` tells it until that is settled and gone.
+   */
   private async endsStart({ userId, runId, state }: LiveRunRecord): Promise<void> {
     if (state !== 'signing') return;
     await this.deps.store.move(userId, runId, ['signing'], {
@@ -1250,29 +1260,62 @@ export class LiveRuns {
     });
   }
 
-  /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
-  async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
-    const runs = await this.deps.store.listForUser(principal.userId);
-    // One that is over is looked at for what may still stand on its account, and there the newest speaks for all before it.
-    const seen = new Set<string>();
-    const matters = runs.filter((r) => {
-      if (r.state === 'flat' || r.state === 'abandoned' || r.state === 'ended') return false;
-      const isFirst = !seen.has(r.subAccount);
-      seen.add(r.subAccount);
-      return r.state !== 'stopped' || isFirst;
-    });
-    const asked = matters.filter((r) => only === undefined || r.runId === only);
-    return Promise.all(asked.map((r) => this.oneOfAll(principal, r, stops)));
+  /** What the starts of this person left that ended before they traded. */
+  async leftOf(principal: Principal, runs: readonly LiveRunRecord[]): Promise<ReadonlyMap<string, StartLeft>> {
+    // A start that ended halfway asked for nothing, and nothing can be brought back by its name. So it tells of nothing, and hides nothing either.
+    const begun = await this.deps.signals?.store.begun(principal.userId);
+    const real = runs.filter((r) => r.plan.length > 0 || begun?.has(r.runId));
+    return startsLeft({ door: this.deps.door, principal }, real, (runId, error) => this.unsaid(runId, error));
   }
 
-  private async oneOfAll(principal: Principal, r: LiveRunRecord, stops: { readonly closes: boolean } | null): Promise<RunNow> {
+  /** Every run of this person as it stands. `closes`: stop them all first, and close what they hold. Null: change nothing. */
+  async all(principal: Principal, stops: { readonly closes: boolean } | null, only?: string): Promise<readonly RunNow[]> {
+    const before = await this.deps.store.listForUser(principal.userId);
+    // First of all, so that whatever is signed for one of these is either there by now or never goes.
+    const waited = before.filter((r) => r.state === 'signing' && (only === undefined || r.runId === only));
+    const unsaid = new Set<string>();
+    if (stops)
+      await Promise.all(
+        waited.map((r) =>
+          this.endsStart(r).catch((error: unknown) => {
+            unsaid.add(r.runId);
+            this.unsaid(r.runId, error);
+          }),
+        ),
+      );
+    const runs = stops && waited.length > 0 ? await this.deps.store.listForUser(principal.userId) : before;
+    const left = await this.leftOf(principal, runs);
+    const justEnded = new Set(waited.map(({ runId }) => runId));
+    // One that traded and is over is looked at for what may still stand on its account, and there the newest speaks for all before it.
+    const seen = new Set<string>();
+    const matters = runs.filter((r) => {
+      if (neverBegan(r)) return justEnded.has(r.runId) || left.has(r.runId);
+      if (r.state === 'flat') return false;
+      const isFirst = !seen.has(r.subAccount);
+      seen.add(r.subAccount);
+      return (r.state !== 'stopped' && r.state !== 'ended') || isFirst;
+    });
+    const asked = matters.filter((r) => only === undefined || r.runId === only);
+    return Promise.all(
+      asked.map((r) => this.oneOfAll(principal, r, { stops, left: left.get(r.runId) ?? null, isSaid: !unsaid.has(r.runId) })),
+    );
+  }
+
+  private async oneOfAll(
+    principal: Principal,
+    r: LiveRunRecord,
+    {
+      stops,
+      left,
+      isSaid,
+    }: { readonly stops: { readonly closes: boolean } | null; readonly left: StartLeft | null; readonly isSaid: boolean },
+  ): Promise<RunNow> {
     const { signals } = this.deps;
     const { userId, runId } = r;
-    let isCertain = true;
+    let isCertain = isSaid;
     let now = r;
     const isSignals = signals !== null && signals !== undefined && (await signals.store.terms(r)) !== null;
     try {
-      if (stops) await this.endsStart(r);
       now = await this.run(userId, runId);
       if (stops && STOPPABLE.includes(now.state)) {
         // This writes one line and waits for nobody. A run that is sending right now looks at that line before anything leaves.
@@ -1299,10 +1342,11 @@ export class LiveRuns {
       }
     }
     // Asked before what is open: whatever has its answer by then is seen there.
-    const isOnItsWay = isOver && (await this.isOnItsWay(now));
+    const isOnItsWay = isOver && (left?.arrives != null || (await this.isOnItsWay(now)));
     let open: RunNow['open'] = null;
     try {
-      open = signals ? await signals.holds(now) : null;
+      // It opened nothing. What is open on its account is of whoever has that since, and is told there.
+      open = neverBegan(now) ? [] : signals ? await signals.holds(now) : null;
     } catch (error) {
       this.unsaid(runId, error);
     }
@@ -1310,7 +1354,7 @@ export class LiveRuns {
     const isClosing = wantsFlat && may && (isOnItsWay || open === null || open.length > 0);
     const [trades, needsThem] = [!isOver || isOnItsWay, isOver && !may && (open?.length ?? 0) > 0];
     const isLeft = isClosing || needsThem || (isSignals && isOver && open === null);
-    return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem, isLeft };
+    return { runId, name: r.strategyName, state: now.state, trades, isOnItsWay, isCertain, isClosing, open, needsThem, isLeft, left };
   }
 
   /** Whether an opening of a run that is over had left before that, and may still fill. What can't be read may. */

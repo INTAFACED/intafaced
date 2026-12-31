@@ -2,7 +2,7 @@ use service_kit::http::{Fetch, HttpRequest};
 use service_kit::json::{self, Json};
 use service_kit::time::Instant;
 
-use super::door::{Allowance, OVER_THE_DAY, Way, fits_a_day, way};
+use super::door::{Allowance, Way, way};
 use super::{
     AccountRef, Balance, CardStep, Move, MoveRequest, MovesQuery, PARTNER_ID, Payment,
     PaymentRequest, TestPartner, refuse,
@@ -338,12 +338,16 @@ impl Held<'_> {
             way(&req.from, &req.to),
             &req.from.user_id,
         )?;
-        self.partner.within_the_shared_day(
+        let moved = self.partner.within_the_shared_day(
             &req.from.user_id,
             now,
             |bank| bank.move_takes(req, allowance, now),
             |bank| bank.move_out(req, allowance, now),
-        )
+        )?;
+        if way(&moved.from, &moved.to) == Way::Back || super::door::came_back(&moved).is_some() {
+            self.partner.report_returns(&moved.to.user_id, now);
+        }
+        Ok(moved)
     }
 
     /// The quote says how much can still be set aside for bills. Dispatch checks again under the partner lock.
@@ -367,7 +371,7 @@ impl Held<'_> {
     ) -> Result<service_kit::money::Amount, Refusal> {
         let left = self.partner.lock().day_left(user, "USDC", now)?;
         match left {
-            Some(own) => self.partner.smaller_room(user, own),
+            Some(own) => self.partner.smaller_room(user, own, now),
             None => Ok(service_kit::money::Amount::ZERO),
         }
     }
@@ -388,32 +392,20 @@ impl Held<'_> {
         self.partner
             .lock()
             .within_today(&main, Way::Away, amount, now)?;
-        self.partner.fits_the_shared_day(user, amount)
+        self.partner.fits_the_shared_day(user, amount, now)
     }
 
-    /// The money is there, and only the day's allowance keeps it from being set aside. It goes when there is room again.
-    pub(crate) fn waits_for_tomorrow(
+    /// The local rolling window. The wallet only reports its current room.
+    pub(crate) fn room_from(
         &self,
-        from: &AccountRef,
-        pot: &AccountRef,
+        user: &str,
+        way: Way,
         amount: service_kit::money::Amount,
         now: Instant,
-    ) -> bool {
-        let way = way(from, pot);
-        let own = {
-            let mut bank = self.partner.lock();
-            if fits_a_day(&from.asset_id, amount).is_err()
-                || !bank.free_now(from, now).is_ok_and(|free| free >= amount)
-            {
-                return false;
-            }
-            bank.within_today(from, way, amount, now)
-        };
-        let shared = || match way {
-            Way::Away => self.partner.fits_the_shared_day(&from.user_id, amount),
-            _ => Ok(()),
-        };
-        matches!(own.and_then(|()| shared()), Err(Refusal::Bank(b)) if b.row.code == OVER_THE_DAY)
+    ) -> Result<Instant, Refusal> {
+        self.partner
+            .lock()
+            .room_from(&AccountRef::main(user, "USDC"), way, amount, now)
     }
 
     /// What a card may take this moment, or `None` when nobody knows.
@@ -556,6 +548,16 @@ impl Held<'_> {
 
     pub fn moves(&self, user_id: &str, q: &MovesQuery) -> Vec<Move> {
         self.partner.lock().moves(user_id, q)
+    }
+
+    pub(crate) fn spending_day(
+        &self,
+        user: &str,
+        day: &str,
+        now: Instant,
+    ) -> Result<service_kit::json::Json, Refusal> {
+        let rows = self.partner.lock().statement(user, day, now)?;
+        rows.view(self.custody.store, user, day)
     }
 
     pub fn passed_until(

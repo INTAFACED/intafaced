@@ -8,7 +8,7 @@ import type { Known, Live, Plug, Trade } from '../../plug.ts';
 import type { Activity, Day, Drawn, Line, Money } from '../../plug/money.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
 import { Lead } from './activity-best.tsx';
-import { NOTHING, RoomIs, midnight, plusDays, type Kind, type Lamp, type Room } from './activity-look.ts';
+import { NOTHING, RoomIs, keyDay, midnight, plusDays, type Kind, type Lamp, type Room } from './activity-look.ts';
 import { List } from './activity-list.tsx';
 import { ActivityRoom } from './activity.tsx';
 
@@ -56,7 +56,12 @@ const lamp: Lamp = { read: () => null, watch: () => () => {}, light: () => {} };
 let root: Root, box: HTMLElement;
 /** A room so tall that every line of the test is in sight of it, and stands on the page. */
 const tall = (): void => void vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(30_000);
-const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>, more: Partial<Room['look']> = {}): Promise<void> => {
+const choose = (
+  kind: Kind,
+  of: Record<string, ReturnType<typeof reading>>,
+  more: Partial<Room['look']> = {},
+  days: ReadonlyMap<string, Day> = new Map(),
+): Promise<void> => {
   const plug = (plugs[0] ??= partial<Plug>({
     markets: still({ is: 'known', value: [], at: 0 }),
     money: partial<Money>({ activity: (ask) => of[ask?.what ?? 'all']!.live }),
@@ -65,7 +70,7 @@ const choose = (kind: Kind, of: Record<string, ReturnType<typeof reading>>, more
     root.render(
       <HouseIs.Provider value={partial<House>({ plug })}>
         <RoomIs.Provider value={{ look: { ...NOTHING, kind, ...more }, put: () => {}, lamp }}>
-          <List days={new Map()} trades={[]} />
+          <List days={days} trades={[]} />
         </RoomIs.Provider>
       </HouseIs.Provider>,
     ),
@@ -572,4 +577,27 @@ test.each([
   );
   expect(box.querySelector('[data-line] .n')?.textContent).toBe(says);
   expect(box.querySelector('.a-head b')?.textContent).toBe(`−${says.replace(/^−| fee$/g, '')}`);
+});
+
+// Catches: "on its way" where the amount belongs, so that $800 set aside for the rent stood in no figure of the page, and a day's −$1.00 of fees read as all the cash that moved.
+test('money that waits shows its amount, and a day says which figure is trades and fees', async () => {
+  const at = midnight(Date.now()) + HOUR,
+    line = (more: Partial<Line>): Line =>
+      partial<Line>({ at, what: 'withdrawal', state: 'on its way', fee: '0', effect: '0', asset: 'USDC', more: null, ...more }),
+    rent = line({ id: 'rent', words: 'Set aside for Rent, due 2 Jan', amount: '-800' }),
+    studio = line({ id: 'studio', words: 'Payment to Studio', amount: '-210.05' }),
+    fee = line({ id: 'fee', what: 'funding', state: 'done', words: 'BTC funding', amount: '-1', effect: '-1' }),
+    made = partial<Day>({ at: midnight(at), booked: '-1', cents: '-1' });
+  tall();
+  const show = (lines: Line[]) => choose('all', { all: reading(lines) }, {}, new Map([[keyDay(at), made]]));
+  await show([rent, studio, fee]);
+  const said = (id: string) => box.querySelector(`[data-line="${id}"]`)?.textContent;
+  expect(said('rent')).toMatch(/^Set aside for Rent, due 2 Jan−\$800\.00/);
+  expect(said('studio')).toMatch(/^Payment to Studioon its way−\$210\.05/);
+  expect(box.querySelector('h3')?.textContent).toMatch(/trades and fees−\$1\.00$/);
+  // Where only trading stands under it, the figure needs no name.
+  plugs.length = 0;
+  await show([fee]);
+  expect(box.querySelector('h3')?.textContent).toMatch(/−\$1\.00$/);
+  expect(box.querySelector('h3')?.textContent).not.toContain('trades and fees');
 });

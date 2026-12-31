@@ -1,6 +1,7 @@
 import type { Pause, PauseReader, SignInReader } from '@intafaced/feature-kit';
 import type { Held } from '../keeper/while-frozen.js';
 import type { NotWith } from '../keeper/which-wallet.js';
+import { closesOrTakesBack, paysLoanBack } from './closes-a-trade.js';
 import type { Stopped } from './what-leaves.js';
 
 export interface Transaction {
@@ -24,7 +25,8 @@ export type Act =
       readonly domain: Readonly<Record<string, unknown>>;
       readonly message: Readonly<Record<string, unknown>>;
     }
-  | { readonly is: 'message' }
+  /** A sentence. How many bytes it has, as they are signed. */
+  | { readonly is: 'message'; readonly bytes: number }
   | { readonly is: 'key' };
 /** What somebody who is signed in was given instead of a passkey: when, and in which session. */
 export interface Ticket {
@@ -66,14 +68,18 @@ function takesBack(act: Act): boolean {
 /**
  * While an account is paused, the wallet we made for its person gives nothing away: no money, no right, no signature that somebody could use elsewhere, and
  * not its key. Asked right before it signs, and the answer is never kept, so it counts whoever asks and with whatever page. What only takes something back
- * goes at once. Decided by what is signed, and not by what a page calls it.
+ * goes at once, and so does what pays a loan back. Decided by what is signed, and not by what a page calls it.
  */
 export function whilePaused(deps: {
   readonly pauses: PauseReader;
   readonly signIns: SignInReader;
   readonly now?: () => number;
+  /** Somebody can borrow on their coins at the practice exchange. */
+  readonly isLent?: boolean;
   /** The contract for protected accounts on that network. It has a rule of its own for what goes there. */
   readonly keeperOn: (chainId: number) => string | undefined;
+  /** Whether a call to that contract takes nothing out and loosens nothing. */
+  readonly tightens: (call: { readonly chainId: number; readonly data: string }) => Promise<boolean>;
   readonly keptBack: (userId: string, call: { chainId: number; from: string; data: string }) => Promise<Held | NotWith | null>;
   /** What its person has said about payments, and their limit for a day. Asked last, because the answer counts it. What pays nobody it tells at once. */
   readonly pays: (userId: string, act: Act) => Promise<Stopped | null>;
@@ -91,11 +97,16 @@ export function whilePaused(deps: {
       if (known !== null && known.changedAt !== null && ticket.at <= known.changedAt) return 'old ticket';
       if (signIn !== 'unanswered' && (!signIn?.isOpen || signIn.userId !== userId)) return 'signed out';
     }
-    if (act.is === 'transaction' && toKeeper(act)) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
-    if (takesBack(act)) return null;
+    // Without an answer nobody can say whether whoever was given this ticket is still signed in with it. Only what tightens protected money waits for nobody.
+    const isOpen = ticket === null || (known !== null && signIn !== 'unanswered');
+    const isKeeper = act.is === 'transaction' && toKeeper(act);
+    if (!isOpen && !(isKeeper && (await deps.tightens(act).catch(() => false)))) return 'unanswered';
+    if (isKeeper) return (await deps.keptBack(userId, act)) ?? deps.pays(userId, act);
+    const now = (deps.now ?? Date.now)();
+    if (takesBack(act) || (deps.isLent === true && paysLoanBack(act, now))) return null;
     if (known === null || signIn === 'unanswered') return 'unanswered';
-    if (known.now) return 'frozen';
-    const isFresh = signIn !== null && (deps.now ?? Date.now)() - Date.parse(signIn.since) <= FRESH_MS;
+    if (known.now) return closesOrTakesBack(act, now) ? null : 'frozen';
+    const isFresh = signIn !== null && now - Date.parse(signIn.since) <= FRESH_MS;
     return act.is === 'key' && !isFresh ? 'sign in again' : deps.pays(userId, act);
   };
 }

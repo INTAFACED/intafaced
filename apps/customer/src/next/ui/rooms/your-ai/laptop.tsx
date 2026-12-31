@@ -1,13 +1,14 @@
 /** Your AI on the laptop: its idea with the days it was tested on, and beside it what it asks for, what it may do and what came before. */
-import type { JSX } from 'react';
+import { useState, type JSX } from 'react';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { Hold } from '../../glass/hold.tsx';
 import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import { Limits } from '../../lab/alone/parts.tsx';
 import type { ScreenProps } from '../screen.ts';
-import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx';
-import { Connect } from './connect.tsx';
+import { AsksToPay, AsksToRun, CantStart, type HoldTo } from './ask.tsx';
+import { Connect, Unwanted, type Refused } from './connect.tsx';
+import { Example } from './first.tsx';
 import { Idea, useTests } from './idea.tsx';
 import {
   Accounts,
@@ -36,6 +37,13 @@ const hold: HoldTo = ({ off, go, words }) => (
     {words}
   </Hold>
 );
+/** What they could ask it, beside the way in. */
+const Could = (): JSX.Element => (
+  <Pane className="ai-could" label="What you could ask it">
+    <Title>What you could ask it</Title>
+    <Example />
+  </Pane>
+);
 export function YourAI(props: ScreenProps<Connector>): JSX.Element {
   const signedIn = useSignedIn(props.plug);
   return signedIn === false ? (
@@ -43,6 +51,7 @@ export function YourAI(props: ScreenProps<Connector>): JSX.Element {
       <Pane className="ai-main" label="Your AI">
         <Outside door={props.door} />
       </Pane>
+      <Could />
     </div>
   ) : (
     <Yours {...props} />
@@ -50,6 +59,7 @@ export function YourAI(props: ScreenProps<Connector>): JSX.Element {
 }
 function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
   const room = useRoom(plug, at),
+    [refused, refuse] = useState<Refused | null>(null),
     { inbox, job } = room,
     words = said(room);
   if (words || !inbox)
@@ -63,6 +73,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
             {words}
           </p>
         </Pane>
+        <Could />
       </div>
     );
   if (!job)
@@ -71,31 +82,34 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
         <Pane className="ai-main" label="Your AI">
           <Accounts room={room} />
           <h2 className="ai-says">{at === NEW ? 'Connect another one' : 'Let your AI find the idea. You decide if it trades.'}</h2>
-          <Connect inbox={inbox} engine={engine} done={() => to('')} />
+          <Connect inbox={inbox} engine={engine} refuse={refuse} done={() => to('')} />
           {at === NEW ? null : <Why />}
         </Pane>
+        <Could />
         {othersOf(room).length ? (
-          <Pane label="Before">
+          <Pane className="ai-before" label="Before">
             <Title>Before</Title>
             <Others room={room} to={to} />
           </Pane>
         ) : null}
       </div>
     );
-  return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} />;
+  return <Job key={job.id} plug={plug} engine={engine} to={to} room={room} inbox={inbox} job={job} refused={refused} />;
 }
 type Props = Pick<ScreenProps<Connector>, 'plug' | 'engine' | 'to'> & {
   room: Room;
   inbox: NonNullable<Room['inbox']>;
   job: NonNullable<Room['job']>;
+  refused: Refused | null;
 };
-function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
+function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Element {
   const { lab, alone } = plug,
     tests = useTests(job),
     { idea, limits, payment, asks, shut, again } = whatOf(room, job, tests.first);
   return (
     <div className={idea ? 'ai' : 'ai calm'}>
       <Pane className="ai-main" label={idea ? 'Its idea' : 'What to tell it'}>
+        <Unwanted job={job} refused={refused} now={room.now} />
         <Accounts room={room} />
         {lab ? <Runs room={room} job={job} lab={lab} phone={false} /> : null}
         {idea && lab ? (
@@ -111,7 +125,7 @@ function Job({ plug, engine, to, room, inbox, job }: Props): JSX.Element {
           <Pane label="What it may lose">
             <Title>{room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}</Title>
             <div className="ai-pad">
-              <Limits run={room.entry} {...(limits ? { ends: whenOf(limits.until) } : {})} />
+              <Limits run={room.entry} />
               <Stops alone={room.alone} entry={room.entry} />
             </div>
           </Pane>

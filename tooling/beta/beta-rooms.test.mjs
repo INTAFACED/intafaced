@@ -479,7 +479,24 @@ test('what a room asks of another one is blank where that one waits, and its add
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
     for (const who of [[], ['get-paid', 'GET_PAID_MONEY_URL']]) assert.equal(asked(rooms, ...who), `http://127.0.0.1:${money.port}`);
-  assert.equal(asked(onBeta(waiting), 'get-paid', 'GET_PAID_MONEY_URL'), '', 'Get paid runs without it as well');
+});
+
+// Catches: a room that moves money open on the beta while nobody counts what the other rooms have promised from the same wallets.
+test('a room that can’t be without another one stays shut until that one opens, and the other one opens alone', () => {
+  const real = roomsIn(everyService());
+  const opened = (...names) =>
+    onBeta(
+      real.map((one) =>
+        ['money', 'get-paid', 'savings'].includes(one.name) ? { ...one, waitsOnBeta: names.includes(one.name) ? undefined : 'yes' } : one,
+      ),
+    )
+      .map((one) => one.name)
+      .filter((name) => ['money', 'get-paid', 'savings'].includes(name))
+      .sort();
+  assert.deepEqual(opened('get-paid', 'savings'), []);
+  assert.deepEqual(opened('money'), ['money']);
+  assert.deepEqual(opened('money', 'get-paid'), ['get-paid', 'money']);
+  assert.deepEqual(onBeta(real.filter((one) => one.name === 'get-paid').map((one) => ({ ...one, waitsOnBeta: undefined }))), []);
 });
 
 // Catches: everybody's payments refused because a part of the app that isn't running was expected to say first what it had promised.

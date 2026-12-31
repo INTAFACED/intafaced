@@ -15,6 +15,9 @@ export const times = (amount: string, count: number): string => formatAmount(mul
 export const total = (amounts: readonly string[]): string => formatAmount(add(amounts.map(parseAmount)));
 export const PER: Record<Every, string> = { month: 'a month', week: 'a week', minute: 'a minute' };
 export const NEXT: Record<Every, string> = { month: 'the next month', week: 'the next week', minute: 'the next minute' };
+/** Behind a price: ", the first 7 days free". */
+export const firstFree = (days: number): string =>
+  days === 0 ? '' : days === 1 ? ', the first day free' : `, the first ${days} days free`;
 export const CHAT = { telegram: 'Telegram', discord: 'Discord' } as const;
 const units = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const counted: Record<Every, (n: number) => string> = {
@@ -45,8 +48,13 @@ const WHY: Record<NonNullable<Payment['why']>, string> = {
   stray: 'Sent without buying here, so it bought nothing',
   funds: 'Waits for your money',
 };
+/** Signed for a later day, and nobody has agreed to it yet. */
+const isUnchecked = ({ state, why }: Pick<Payment, 'state' | 'why'>): boolean => state === 'planned' && why === 'paused';
+/** All of it still waits for a yes. Nothing is frozen, so it isn't called paused. */
+export const isChecking = ({ state, payments }: Pick<Purchase, 'state' | 'payments'>): boolean =>
+  state === 'paused' && payments.some(isUnchecked);
 export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why' | 'final'>): string {
-  if (state === 'planned' && why === 'paused') return 'Still being checked. Nothing leaves before that';
+  if (isUnchecked({ state, why })) return 'Still being checked. Nothing leaves before that';
   if (why !== null) return WHY[why];
   const say: Record<Payment['state'], string> = {
     to_sign: 'Not signed',
@@ -64,7 +72,7 @@ export function paymentSays({ state, why, final }: Pick<Payment, 'state' | 'why'
 }
 /** What the next one does on its day. While nobody has agreed to it, it isn't said to go. */
 export function nextSays({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why' | 'final'>[] }): string {
-  const waits = payments.find(({ state, why }) => state === 'planned' && why === 'paused');
+  const waits = payments.find(isUnchecked);
   return waits ? paymentSays(waits) : 'Goes by itself';
 }
 /** The wallet had enough when they signed, and hasn't any more: the same money was spent on something else first. */
@@ -81,8 +89,14 @@ export function firstOf({ payments: [first], amount, seat }: Pick<Purchase, 'pay
     ? `You have paid until ${when(first.startsAt)}. The first ${sum(amount)} leaves your wallet on that day, and nothing before it.`
     : `The time that you had paid for is over, so the first ${sum(amount)} leaves your wallet ${seat === null ? 'now' : 'once you are in'}.`;
 }
+/** Their link says free days, and they had those by another purchase. */
+export const freeUsed = (amount: string): string =>
+  `You had your free days here already, so the first ${sum(amount)} goes now. Look at it once more and press again. Nothing was signed.`;
 export const INVITE_USED =
   'Somebody has signed with this link already, or your leader has made you a new one. Ask them for it. Nothing was charged.';
+/** Something of it has come. In their free days somebody is a member and has paid nothing yet. */
+export const hasPaid = ({ payments }: { readonly payments: readonly Pick<Payment, 'state' | 'why'>[] }): boolean =>
+  payments.some(({ state, why }) => (state === 'arrived' || state === 'paid') && why !== 'stray');
 /** One sentence on where somebody stands with what they bought. */
 export function standing(p: Purchase): string {
   const { every, seat } = p,
@@ -102,16 +116,22 @@ export function standing(p: Purchase): string {
         ? `This hasn’t gone. The wallet hasn’t got ${sum(p.amount)} any more: something else was paid from it first. Put it back, and it goes by itself.`
         : `${sum(p.amount)} is on its way to ${who(p.leader.handle)}.`;
     case 'on':
+      if (p.kind === 'member' && !hasPaid(p) && p.next !== null && p.asks === 'cheaper')
+        return `You’re a member. It costs less now, ${sum(p.amount)}. Sign the lower price before ${when(p.next.at, every)}, or your place ends after that day.`;
+      if (p.kind === 'member' && !hasPaid(p) && p.next !== null)
+        return `You’re a member. The first payment goes on ${when(p.next.at, every)}, and nothing before it.`;
       return p.kind === 'member'
         ? `You’re a member. Paid until ${until}${p.payments.some(({ state, final }) => state === 'arrived' && !final) ? ', and certain in a moment' : ''}.`
         : p.payments[0]?.final === false
           ? `It has reached ${who(p.leader.handle)}, and is certain in a moment.`
           : `${p.leader.handle === null ? 'The seller' : who(p.leader.handle)} has it.`;
     case 'short': {
-      const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      const out = p.outAt === null || (seat !== null && seat.state !== 'in') ? '' : ` You stay in until ${when(p.outAt, every)}.`;
+      if (p.asks === 'cheaper') return `It costs less now, ${sum(p.amount)}. Nothing goes until you have signed the lower price.${out}`;
       return `This ${every ?? 'month'} isn’t paid yet.${out}`;
     }
     case 'paused': {
+      if (isChecking(p)) return 'You have signed, and it is still being checked. Nothing leaves your wallet before that.';
       const out = p.outAt === null ? '' : ` You stay in until ${when(p.outAt, every)}.`;
       return p.payments.some(({ why }) => why === 'door')
         ? 'The group’s chat doesn’t answer us right now, so nothing is charged. You stay in.'

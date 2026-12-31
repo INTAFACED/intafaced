@@ -102,7 +102,7 @@ function Price({ coin, step, from, until }: { coin: string; step: Step; from: nu
   ) : null;
 }
 /** The days before anything was tested: how many are looked at, and how many stay closed. */
-function Days({ idea, until }: { idea: TestIdea; until: number | null }): JSX.Element {
+export function Days({ idea, until }: { idea: TestIdea; until: number | null }): JSX.Element {
   const { open, closed } = daysOf(idea),
     from = until === null ? null : until - idea.days * DAY;
   return (

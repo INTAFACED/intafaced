@@ -3,16 +3,18 @@
 import { act, type ComponentProps, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import type { Known, Live, Plug } from '../../../plug.ts';
+import type { Known, Live, Plug, Who } from '../../../plug.ts';
 import type { AlonePart, AloneRun } from '../../../plug/alone.ts';
 import type { LabDraft, LabIdea, LabPart, LabResult, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantInbox, AssistantInvite, AssistantJob } from '../../../plug/person.ts';
 import type { Connector } from '../../../plug/rooms/ai.ts';
 import { still } from '../../../base/known.ts';
-import { HouseIs, useKnown, type House } from '../../columns/kit.tsx';
+import { day, HouseIs, hour, useKnown, type House } from '../../columns/kit.tsx';
 import { AsksToRun, type HoldTo } from './ask.tsx';
-import { commandOf, Connect } from './connect.tsx';
+import { commandOf, Connect, follow, isUnwanted } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
+import { YourAI } from './laptop.tsx';
+import { YourAIPhone } from './phone.tsx';
 import { Accounts, Others, othersOf, Runs, Stops, useRoom, whatOf } from './room.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -79,6 +81,7 @@ const idea = {
       inAll: null,
       worth: null,
       permission: null,
+      ends: null,
       needsThem: false,
       unread: false,
       began: NOW,
@@ -435,6 +438,31 @@ it('keeps a job that traded in the list after it was disconnected, and nothing o
   expect(of(over)).toBe(0);
 });
 
+// Catches: a run that goes on after "Disconnect only" and shows the later date of the exchange as its end (#21576).
+it.each([
+  ['laptop', YourAI],
+  ['phone', YourAIPhone],
+])('says when a run ends by itself also after its assistant was disconnected (%s)', async (_, Page) => {
+  const { list, runs, plug } = trading(),
+    ends = Date.parse(limits.until),
+    agreed = `It ends by itself on ${day(ends)} at ${hour(ends)}.`,
+    until = Date.parse('2027-03-31T06:00:00Z'),
+    lab = partial<LabPart>({ test: () => still({ is: 'loading' }) }),
+    props = partial<ComponentProps<typeof YourAI>>({ plug: { ...plug, lab }, engine: partial<Connector>({}), at: '', to: vi.fn() });
+  runs.now([ran({ ends, permission: { until, over: false, renews: false } })]);
+  list.now({ enabled: true, canStart: true, jobs: [{ ...job, reviewedTest: 'first', ownerSawStart: true }] });
+  const page = device(() => <Page {...props} />, plug);
+  await page.draw();
+  expect(page.says()).toContain(agreed);
+  // The service empties what the assistant wrote down once it is disconnected.
+  await act(async () =>
+    list.now({ enabled: true, canStart: true, jobs: [{ ...job, state: 'ended', proposals: [], ownerSawStart: true }] }),
+  );
+  expect(page.says()).toContain('It trades by itself');
+  expect(page.says()).toContain(agreed);
+  expect(page.says()).not.toContain('The exchange lets it trade until');
+});
+
 // Catches: "Whether it trades can't be read" under Before, for good, about a start that was taken back before it could trade (#21554).
 it('says under Before that a start which never traded is over, also when only its assistant was disconnected', async () => {
   const { list, runs, plug } = trading(),
@@ -463,29 +491,80 @@ it('says under Before that a start which never traded is over, also when only it
   expect(to).toHaveBeenCalledWith(ID);
 });
 
+/** A hundred days of prices, one every four hours. */
+const prices = partial<ReturnType<Plug['candles']>>({
+    ...still({
+      is: 'known' as const,
+      at: NOW,
+      value: Array.from({ length: 600 }, (_, i) => ({ t: NOW - (600 - i) * 14_400_000, o: 100, h: 109, l: 99, c: 100 + (i % 9), v: 1 })),
+    }),
+    older: async () => false,
+  }),
+  candles = vi.fn<Plug['candles']>(() => prices);
 function connecting() {
   const list = said<{ enabled: boolean; invite?: AssistantInvite; jobs: AssistantJob[] }>({ enabled: true, jobs: [] }),
     save = vi.fn(),
+    way = vi.fn<Connector['way']>(async () => 'open'),
+    begin = vi.fn<Connector['begin']>(async () => ({ id: ID, file: 'intafaced-7a1c8a52.mjs', save })),
     decide = vi.fn<AssistantInbox['decide']>(async () => ({ ok: true, job: null })),
     inbox: AssistantInbox = { owner: 'u1', now: list, decide },
     engine = partial<Connector>({
       matching: (invite, pairing) => (invite === ID && pairing === CODE ? 'abacus ember fjord gravel lagoon otter' : 'wrong'),
-      begin: async () => ({ id: ID, file: 'intafaced-7a1c8a52.mjs', save }),
+      way,
+      begin,
     }),
     done = vi.fn(),
-    more: Pick<ComponentProps<typeof Connect>, 'inbox' | 'engine' | 'done'> = { inbox, engine, done };
+    more: Pick<ComponentProps<typeof Connect>, 'inbox' | 'engine' | 'refuse' | 'done'> = { inbox, engine, refuse: vi.fn(), done },
+    plug = partial<Plug>({
+      who: still({ is: 'known', at: NOW, value: partial<Who>({ as: 'person' }) }),
+      person: partial<NonNullable<Plug['person']>>({
+        keys: still({ is: 'known', at: NOW, value: { assistant: inbox, list: [], most: null, permissions: [] } }),
+      }),
+      account: still({ is: 'loading' }),
+      markets: still({ is: 'loading' }),
+      candles,
+    });
   return {
     list,
     save,
+    way,
+    begin,
     decide,
     done,
     waits: (pairing: string | null = null) =>
       act(async () => list.now({ enabled: true, jobs: [], invite: { id: ID, until: new Date(NOW + 300_000).toISOString(), pairing } })),
     open: (phone = false) => device(() => <Connect {...more} phone={phone} />),
+    /** The whole room, where this page makes way for the connection as soon as it stands in the list. */
+    room: (phone: boolean) => {
+      const Room = phone ? YourAIPhone : YourAI;
+      return device(() => <Room {...{ plug, engine }} at="" to={vi.fn()} door={vi.fn()} />, plug);
+    },
   };
 }
 const words = (host: HTMLElement) => [...host.querySelectorAll('.ai-words li')].map((one) => one.textContent);
 
+// Catches: a sentence to copy that asks for something else than the rule beside it, and an example that sounds as if somebody had tested it.
+it.each([false, true])('shows somebody new one thing to ask for, on the real prices of the open days alone (phone: %s)', async (phone) => {
+  const one = connecting().room(phone);
+  await one.draw();
+  expect(one.host.querySelectorAll('.ai-days svg')).toHaveLength(1);
+  expect(one.host.querySelector('.ai-days .closed svg')).toBeNull();
+  await one.press('SOL');
+  expect(candles).toHaveBeenLastCalledWith('SOL', '4h');
+  const rule = one.host.querySelector('.ai-rule')?.textContent ?? '',
+    ask = one.host.querySelector('.ai-example q')?.textContent ?? '';
+  for (const [asked, shows] of [
+    ['buy SOL', 'Buys SOL'],
+    ['10-hour average crosses above the 50-hour', 'when the 10 SMA crosses above the 50'],
+    ['when it crosses back or 2% below', 'when it crosses back, or 2% below'],
+    ['$50 a trade', 'Uses $50'],
+    ['with $500', 'of $500'],
+  ] as const) {
+    expect(ask).toContain(asked);
+    expect(rule).toContain(shows);
+  }
+  expect(one.host.querySelector('.ai-example')?.textContent).not.toMatch(/made|lost|\+|%\s*a trade/);
+});
 it('saves a file, gives the line that starts it, and connects only what shows the six words', async () => {
   const { save, decide, done, waits, open } = connecting(),
     laptop = open();
@@ -501,6 +580,37 @@ it('saves a file, gives the line that starts it, and connects only what shows th
   await laptop.press('They match');
   expect(decide).toHaveBeenCalledWith({ action: 'pair', pairing: CODE, invite: ID, until: new Date(NOW + 3_600_000).toISOString() });
   expect(done).toHaveBeenCalledTimes(1);
+});
+// Catches: a file for an assistant that can never get through, because a sign-in only a browser passes stands in front of this address (#21597).
+it('says that no assistant gets through to this address, and makes no file for one', async () => {
+  for (const phone of [false, true]) {
+    const { way, begin, open } = connecting();
+    way.mockResolvedValue('shut');
+    const one = open(phone);
+    await one.draw();
+    expect(one.says()).toContain('An assistant can’t connect here');
+    expect(one.says()).not.toContain('Open this page on the computer');
+    expect(one.names()).toEqual([]);
+    expect(begin).not.toHaveBeenCalled();
+  }
+});
+it('asks again at the press where nobody could say, and goes on unless the way is shut', async () => {
+  const { way, begin, save, open } = connecting(),
+    laptop = open();
+  way.mockResolvedValue('unread');
+  await laptop.draw();
+  expect(laptop.names()).toContain('Connect your assistant');
+  way.mockResolvedValue('shut');
+  await laptop.press('Connect your assistant');
+  expect(begin).not.toHaveBeenCalled();
+  expect(laptop.says()).toContain('An assistant can’t connect here');
+  const other = connecting(),
+    unread = other.open();
+  other.way.mockResolvedValue('unread');
+  await unread.draw();
+  await unread.press('Connect your assistant');
+  expect(other.save).toHaveBeenCalledTimes(1);
+  expect(save).not.toHaveBeenCalled();
 });
 it('shows the same six words on the phone', async () => {
   const { waits, open } = connecting(),
@@ -555,6 +665,121 @@ it('offers a new file once the five minutes are over', async () => {
   await later(301_000);
   expect(laptop.says()).not.toContain('They match');
   expect(laptop.names()).toContain('Make a new file');
+});
+// Catches: "The five minutes for that file are over" on the laptop, beside an older warning, after the phone said that the words differ (#21566).
+it('says that a connection was ended elsewhere, and not that its time ran out', async () => {
+  const { list, decide, waits, open } = connecting(),
+    laptop = open(),
+    phone = open(true);
+  await laptop.draw();
+  await phone.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  decide.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+  await laptop.press('They don’t');
+  expect(laptop.says()).toContain('We couldn’t confirm that this connection is off');
+  await later(60_000);
+  await phone.press('They don’t');
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  // It stays so after the five minutes, too.
+  for (const passes of [0, 300_000]) {
+    await later(passes);
+    expect(laptop.says()).toContain('Not connected. This connection was ended');
+    expect(laptop.says()).not.toMatch(/five minutes|couldn’t confirm|Two steps/);
+    expect(laptop.names()).toEqual(['Make a new file']);
+    expect(phone.says()).toContain('Not connected. Something else answered');
+  }
+  // What was said of the old one doesn't stand beside the words of the next.
+  const next = { id: ID.replace('7a1c', '8b2d'), until: new Date(Date.now() + 300_000).toISOString(), pairing: CODE };
+  await act(async () => list.now({ enabled: true, jobs: [], invite: next }));
+  for (const one of [laptop, phone]) {
+    expect(one.names()).toContain('They don’t');
+    expect(one.says()).not.toContain('Not connected');
+  }
+});
+it('says that it was connected on another device, and neither that it is off nor that its time ran out', async () => {
+  const { list, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  await act(async () => list.now({ enabled: true, jobs: [job] }));
+  expect(laptop.says()).toContain('It was connected meanwhile');
+  expect(laptop.says()).not.toMatch(/five minutes|Not connected/);
+});
+// Catches: "It's connected. Now tell it what you want" and not a word more, right after they said that the words differ (#21575).
+it.each([
+  ['laptop', 'the answer comes first', false, ['changed', 'list']],
+  ['laptop', 'the list comes first', false, ['list', 'changed']],
+  ['laptop', 'the answer is lost', false, ['unavailable', 'list']],
+  ['phone', 'the answer comes first', true, ['changed', 'list']],
+  ['phone', 'the list comes first', true, ['list', 'changed']],
+] as const)('says on the %s that what they refused was connected meanwhile, where %s', async (_, __, phone, order) => {
+  const { list, decide, waits, room } = connecting(),
+    here = room(phone),
+    fresh: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: job.until, proposals: [] };
+  await here.draw();
+  await waits(CODE);
+  let answer: (reply: Awaited<ReturnType<AssistantInbox['decide']>>) => void = () => undefined;
+  decide.mockImplementationOnce(() => new Promise((tell) => void (answer = tell)));
+  await here.press('They don’t');
+  for (const next of order)
+    await act(async () => (next === 'list' ? list.now({ enabled: true, jobs: [fresh] }) : answer({ ok: false, reason: next })));
+  const warning = () => here.host.querySelector('[role=alert]')?.textContent ?? '';
+  expect(here.says()).toContain('It’s connected.');
+  expect(warning()).toContain('It was connected meanwhile');
+  expect(warning()).toContain('press “Disconnect” under “What it may do”');
+  expect(here.names()).toContain('Disconnect');
+  expect(here.host.querySelector('[aria-label="What it may do"]')).not.toBeNull();
+  // It stays until that connection is off, and goes with it.
+  await later(60_000);
+  expect(warning()).toContain('It was connected meanwhile');
+  await here.press('Disconnect');
+  expect(decide).toHaveBeenLastCalledWith({ action: 'end', id: ID });
+  await act(async () => list.now({ enabled: true, jobs: [{ ...fresh, state: 'ended' }] }));
+  expect(here.says()).not.toContain('It was connected meanwhile');
+});
+it('says nothing of the kind over a connection that nobody refused, or that they made after a refusal', async () => {
+  const { list, decide, waits, room } = connecting(),
+    here = room(false),
+    fresh: AssistantJob = { id: ID, pairing: CODE, state: 'open', until: job.until, proposals: [] };
+  await here.draw();
+  await waits(CODE);
+  await act(async () => list.now({ enabled: true, jobs: [fresh] }));
+  expect(here.says()).toContain('It’s connected.');
+  expect(here.host.querySelector('[role=alert]')).toBeNull();
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  await waits(CODE);
+  decide.mockResolvedValueOnce({ ok: false, reason: 'unavailable' });
+  await here.press('They don’t');
+  await here.press('They match');
+  await act(async () => list.now({ enabled: true, jobs: [fresh] }));
+  expect(here.says()).toContain('It’s connected.');
+  expect(here.host.querySelector('[role=alert]')).toBeNull();
+});
+it('knows a refused connection by its key, and by its being new where the key hadn’t come yet', () => {
+  const other = { ...job, id: 'other', pairing: 'o'.repeat(43) };
+  expect(isUnwanted(job, { pairing: CODE, beside: [] }, NOW)).toBe(true);
+  expect(isUnwanted(other, { pairing: CODE, beside: [] }, NOW)).toBe(false);
+  expect(isUnwanted(job, { pairing: null, beside: ['other'] }, NOW)).toBe(true);
+  expect(isUnwanted(other, { pairing: null, beside: ['other'] }, NOW)).toBe(false);
+  expect(isUnwanted(job, null, NOW)).toBe(false);
+});
+it('says that the time ran out where it did, also when the service took it from the list first', async () => {
+  const { list, waits, open } = connecting(),
+    laptop = open();
+  await laptop.draw();
+  await laptop.press('Connect your assistant');
+  await waits(CODE);
+  await later(299_000);
+  await act(async () => list.now({ enabled: true, jobs: [] }));
+  expect(laptop.says()).toContain('The five minutes for that file are over.');
+  expect(laptop.says()).not.toContain('was ended');
+});
+it('says nothing of an end while the list can’t be read', () => {
+  const was = { id: ID, ends: NOW + 300_000, made: null, beside: [], over: null };
+  expect(follow(was, { is: 'unknown', why: '' }, NOW + 60_000)).toBe(was);
+  expect(follow(was, { is: 'unknown', why: '' }, NOW + 300_000)?.over).toBe('time');
 });
 it('writes one line that any assistant can start, with nothing secret in it', () => {
   expect(commandOf('intafaced-7a1c8a52.mjs')).toBe('node "$HOME/Downloads/intafaced-7a1c8a52.mjs"');

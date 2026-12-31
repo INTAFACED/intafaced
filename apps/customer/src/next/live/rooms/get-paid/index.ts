@@ -44,8 +44,8 @@ import { openSchema } from '@intafaced/money-contract/schemas';
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
-import { toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
-import { INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
+import { beginsAt, toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { freeUsed, INVITE_USED, isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
 import { cell } from '../../cell';
@@ -142,7 +142,7 @@ export function createGetPaid(
   );
   const look = (...more: string[]): void => {
     const user = userId.read();
-    if (user !== null) deps.again(keyOf(user, 'morning'), ...more.map((what) => keyOf(user, what)));
+    if (user !== null) deps.again(keyOf(user, 'morning'), keyOf(user, 'moved'), ...more.map((what) => keyOf(user, what)));
   };
   const lookSoon = (...more: string[]): void => {
     look(...more);
@@ -253,6 +253,8 @@ export function createGetPaid(
           deps.again(keyOf('', `page:${page.code}`));
           return no('next.price_changed', 'The price has just changed. Look at it again. Nothing was signed.');
         }
+        // Free days are given once, and only the service knows whether they had them. What stands on their screen is read anew first.
+        if (invite === undefined && (purchase.freeDays ?? 0) < page.freeDays) return no('next.free_used', freeUsed(page.amount));
         return signed({
           user,
           wallet,
@@ -270,14 +272,25 @@ export function createGetPaid(
         });
       }),
     );
-  const readOf = async (purchase: Purchase, wallet: string): Promise<Done<Read>> => {
+  const readOf = async (purchase: Purchase, wallet: string, begins: number | undefined): Promise<Done<Read>> => {
     const page = await freshPage(purchase.code);
     if (!('done' in page)) return page;
     const { network } = page.done;
     // Whose link it is was read when it was bought. A page that names another wallet now is somebody else's.
     if (page.done.leader.wallet.toLowerCase() !== purchase.leader.wallet.toLowerCase())
       return no('next.differs', 'This pays another wallet than before. Nothing was signed.');
-    return { done: { wallet, to: purchase.leader.wallet, amount: purchase.amount, every: purchase.every, network, freeDays: 0 } };
+    return {
+      done: {
+        wallet,
+        to: purchase.leader.wallet,
+        amount: purchase.amount,
+        every: purchase.every,
+        network,
+        freeDays: 0,
+        waits: purchase.address !== null,
+        ...(begins === undefined ? {} : { begins }),
+      },
+    };
   };
   const renew: GetPaidPart['renew'] = (purchase, months) =>
     act('Getting it ready', (user) =>
@@ -298,7 +311,7 @@ export function createGetPaid(
           look();
           return { done: now };
         }
-        const read = await readOf(now, wallet);
+        const read = await readOf(now, wallet, beginsAt(purchase));
         return 'done' in read ? signed({ user, wallet, purchase: now, toSign, read: read.done }) : read;
       }),
     );

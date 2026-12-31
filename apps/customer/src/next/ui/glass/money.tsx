@@ -395,12 +395,13 @@ function useSlices(): readonly Slice[] {
   return all.filter((x) => toPixel(x.amount) >= CENT);
 }
 const SAYS = { held: 'held', earns: 'earns', way: 'coming', stays: 'stays there' } as const,
-  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean): string =>
+  /** `kept`: their limit or a stop holds it back from others, and between their own places it moves. */
+  says = ({ is, was, leaves, byName, stays, earns }: Slice, brief: boolean, kept: boolean): string =>
     is !== 'free'
       ? SAYS[stays ? 'stays' : earns ? 'earns' : is]
       : byName
-        ? `${leaves ? `${cash(leaves)} ` : ''}${brief ? 'by name' : 'can be paid by name'}`
-        : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${brief ? 'go' : 'leave'}`;
+        ? `${leaves ? `${cash(leaves)} ` : ''}${brief || kept ? 'by name' : 'can be paid by name'}`
+        : `${leaves ? `${cash(leaves)} ` : ''}${was ? 'could' : 'can'} ${kept && !was ? 'move' : brief ? 'go' : 'leave'}`;
 /** The sum, and one bar of all of it: first what can leave now, then what is held and by what. */
 function Total(): JSX.Element {
   const plug = usePlug(),
@@ -450,16 +451,23 @@ function Total(): JSX.Element {
               ? ' '
               : may
                 ? may.now
-                  ? byName
+                  ? may.kept
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} can leave now, ${cash(byName.amount)} more by name`
-                      : `${cash(byName.amount)} of it can be paid by name now`
-                    : `${cash(may.amount)} of it can leave now`
+                      ? `${cash(may.amount)} of it can move between your own places now`
+                      : byName && cmp(may.kept.left, '0') > 0
+                        ? `${cash(may.kept.left)} of it can be paid by name now`
+                        : ' '
+                    : byName
+                      ? cmp(may.amount, '0') > 0
+                        ? `${cash(may.amount)} can leave now, ${cash(byName.amount)} more by name`
+                        : `${cash(byName.amount)} of it can be paid by name now`
+                      : `${cash(may.amount)} of it can leave now`
                   : `${may.label}: ${cash(may.amount)}`
                 : a && !a.everything
                   ? 'The sum can’t be shown here yet.'
                   : ' ')}
         </p>
+        {may?.kept && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
         {unread.length > 1 ? (
           <p>
@@ -492,9 +500,9 @@ function Total(): JSX.Element {
                   {x.aside ? 'not counted' : <em className="share">{share(x)}</em>}
                   <em className="whole">
                     {x.aside ? ', ' : ''}
-                    {says(x, false)}
+                    {says(x, false, !!may?.kept)}
                   </em>
-                  <em className="brief">{x.aside ? '' : says(x, true)}</em>
+                  <em className="brief">{x.aside ? '' : says(x, true, !!may?.kept)}</em>
                 </small>
               </button>
             ))}
