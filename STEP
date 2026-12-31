@@ -1,4 +1,10 @@
-const seen = [];
-for (let i=0;i<10;i++){ await page.waitForTimeout(24000); const s=(await page.locator('body').innerText()).replace(/\n/g,' '); const m=s.match(/.{0,60}(new match|now match|matches OI|joined|OI up 4h:|· OI up 4h).{0,100}/gi); if(m){seen.push(...m.slice(0,4)); await t.snap('scan-ring'); if(!/Watching OI up/.test(m[0])) break;} }
-await t.snap('scan-watch-after');
-return JSON.stringify([...new Set(seen)]);
+await page.reload(); await page.waitForTimeout(10000);
+const sc = page.locator('.panel.scanner').first();
+const kept = (await sc.locator('.head').innerText().catch(e=>e.message.slice(0,100))).replace(/\n/g,' ');
+const ph = await home('phone');
+await page.waitForTimeout(1000);
+await ph.ask('OI up 4h');
+await ph.page.waitForTimeout(3000);
+await ph.snap('phone-search');
+const txt = (await ph.page.locator('body').innerText()).replace(/\n/g,' ').slice(0,900);
+return 'kept: '+kept+'\nphone: '+txt;
