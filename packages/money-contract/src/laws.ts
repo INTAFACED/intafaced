@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { MoneyUnanswered, type MoneyDoor } from './door.js';
-import type { Room, Take, Terms } from './schemas.js';
+import { MoneyUnanswered, type DayDoor, type MoneyDoor } from './door.js';
+import type { OpenPayments, Receipt, Room, Take, Terms, Ward } from './schemas.js';
 import { toInstant, toSeconds } from './units.js';
 
 /** A network and the promises kept beside it. `memory.ts` is one, and the service with a network of its own is another. */
@@ -18,6 +18,18 @@ export interface MoneyWorld {
   pass(seconds: number): unknown;
   takeBack(blocks: number): unknown;
   see(sees: boolean): unknown;
+  /** What somebody asks about their own wallet. */
+  payer(userId: string): Payer;
+  /** Whoever keeps Spending. */
+  spending(): DayDoor;
+}
+export interface Payer {
+  /** The newest first. */
+  receipts(): Promise<readonly Receipt[]>;
+  open(): Promise<OpenPayments>;
+  off(): Promise<OpenPayments>;
+  on(): Promise<Ward>;
+  day(day: string | null): Promise<Ward>;
 }
 
 const hex = (n: number, bytes: number): string => `0x${n.toString(16).padStart(bytes * 2, '0')}`;
@@ -25,6 +37,8 @@ const NINA = '6f1c2b1e-5a0d-4b52-8f0b-0f3f6b1f0a11';
 const SAM = '9b2d4c7a-1e3f-4a5b-8c6d-7e8f9a0b1c2d';
 /** Whoever is asked, each law has people, wallets and numbers of its own, so that all of them can run in one world. */
 let made = 0;
+/** Somebody nobody has asked about before. */
+const someone = (): string => `6f1c2b1e-5a0d-4b52-8f0b-${(0x0f3f_6b20_0000 + ++made).toString(16).padStart(12, '0')}`;
 const DAY = 86_400;
 
 /** Long enough for any block of before to be final. */
@@ -316,6 +330,121 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const [now] = await yes(door, from(mine, { ...turned, amount: '6' }));
       assert.deepEqual([now?.state, now?.why], ['taken', null]);
       assert.equal(await freeOf(door, mine), '0');
+    },
+  ],
+  [
+    'off means that nothing new is agreed to anywhere, and names what can still go',
+    async (world) => {
+      const [mine, me] = [world.wallet(), someone()];
+      await world.give(mine, '20');
+      const ask = (door: MoneyDoor, ...takes: Terms[]) => door.take({ userId: me, wallet: mine, takes });
+      const [people, shop, payer] = [world.door('people-pay'), world.door('get-paid'), world.payer(me)];
+      const [going, month] = [terms(world, '4'), terms(world, '5', { validFrom: later(world, 2 * DAY), diesAt: later(world, 5 * DAY) })];
+      assert.ok((await ask(people, going)).ok);
+      assert.ok((await ask(shop, month)).ok);
+      const { ward, open } = await payer.off();
+      assert.equal(ward.off, true);
+      assert.deepEqual(open.map(({ id, state }) => [id, state]).sort(), [
+        [`get-paid/${month.key}`, 'later'],
+        [`people-pay/${going.key}`, 'taken'],
+      ]);
+      for (const door of [people, shop]) assert.deepEqual(await ask(door, terms(world, '1')), { ok: false, code: 'money.off' });
+      // An answer that got lost is still the answer: this one was agreed to before.
+      assert.ok((await ask(people, going)).ok);
+      // Nobody else is stopped by it.
+      const [theirs, them] = [world.wallet(), someone()];
+      await world.give(theirs, '1');
+      assert.ok((await people.take({ userId: them, wallet: theirs, takes: [terms(world, '1')] })).ok);
+      assert.equal((await payer.on()).off, false);
+      assert.ok((await ask(shop, terms(world, '1'))).ok);
+    },
+  ],
+  [
+    'no more leaves in a day than somebody allows, in all parts of the app together, and only money that comes back is beside it',
+    async (world) => {
+      const [mine, me, payer] = ((id: string) => [world.wallet(), id, world.payer(id)] as const)(someone());
+      await world.give(mine, '100');
+      const [people, shop] = [world.door('people-pay'), world.door('get-paid')];
+      const ask = (door: MoneyDoor, ...takes: Terms[]) => door.take({ userId: me, wallet: mine, takes });
+      const tooMuch = { ok: false, code: 'money.over_day' };
+      assert.ok((await ask(people, terms(world, '30'))).ok);
+      assert.deepEqual(await payer.day('50'), { off: false, offSince: null, day: '50', used: '30', next: null });
+      assert.deepEqual(await ask(shop, terms(world, '20.000001')), tooMuch);
+      const [last] = [terms(world, '20')];
+      assert.ok((await ask(shop, last)).ok);
+      assert.deepEqual(await ask(people, terms(world, '0.000001')), tooMuch);
+      // What nobody signed never left, so it uses nothing of the day.
+      await shop.letGo(last.key);
+      assert.equal((await payer.open()).ward.used, '30');
+      // For another day: only one that is too much alone is refused today.
+      const month = (amount: string) => terms(world, amount, { validFrom: later(world, 9 * DAY), diesAt: later(world, 10 * DAY) });
+      assert.ok((await ask(shop, month('50'), month('50'))).ok);
+      assert.deepEqual(await ask(shop, month('50.000001')), tooMuch);
+      // Less holds at once, more a day later, and asking again doesn't begin the day anew.
+      assert.equal((await payer.day('40')).day, '40');
+      const more = await payer.day('90');
+      assert.deepEqual([more.day, more.next?.day], ['40', '90']);
+      assert.deepEqual((await payer.day('90')).next, more.next);
+      assert.deepEqual([(await payer.day(null)).day, (await payer.day('40')).next], ['40', null]);
+    },
+  ],
+  [
+    'the card and the wallet use up the same day, however often it is said, and what comes back to Spending gives its part back',
+    async (world) => {
+      const [mine, me] = [world.wallet(), someone()];
+      const [people, spending, payer] = [world.door('people-pay'), world.spending(), world.payer(me)];
+      await world.give(mine, '100');
+      const left = (amount: string, key = `card:${++made}`) => ({ userId: me, key, asset: 'USDC' as const, amount });
+      const take = (what: ReturnType<typeof left>, happened = false) => spending.take({ ...what, happened });
+      const wallet = async (amount: string) => (await people.take({ userId: me, wallet: mine, takes: [terms(world, amount)] })).ok;
+      const hold = left('30');
+      assert.deepEqual(await take(hold), { ok: true, limited: false, left: null });
+      assert.deepEqual([(await payer.day('50')).used, (await payer.open()).ward.used], ['30', '30']);
+      assert.deepEqual(await take(hold), { ok: true, limited: true, left: '20' });
+      assert.equal(await wallet('20.000001'), false);
+      assert.ok(await wallet('15'));
+      assert.deepEqual(await take(left('5.000001')), { ok: false, limited: true, left: '5' });
+      assert.deepEqual(await take(left('5')), { ok: true, limited: true, left: '0' });
+      await assert.rejects(take({ ...hold, amount: '31' }));
+      await assert.rejects(take({ ...hold, userId: someone() }));
+      await assert.rejects(spending.back({ ...hold, amount: '30.000001' }));
+      await assert.rejects(spending.back(left('1')));
+      for (const amount of ['10', '4', '10']) await spending.back({ ...hold, amount });
+      assert.equal((await payer.open()).ward.used, '40');
+      // It has left already, so a no would only hide it.
+      assert.deepEqual(await take(left('25'), true), { ok: true, limited: true, left: '0' });
+      assert.equal((await payer.open()).ward.used, '65');
+      assert.equal(await wallet('0.000001'), false);
+    },
+  ],
+  [
+    'a receipt names what it was for, the transfer that paid it, and what came back of it',
+    async (world) => {
+      const [mine, theirs] = [world.wallet(), world.wallet()];
+      const [me, them, door] = [someone(), someone(), world.door('get-paid')];
+      await world.give(mine, '20');
+      const paid = terms(world, '20', { to: theirs, toUser: them, what: { kind: 'purchase', title: 'A course', payee: 'sam' } });
+      assert.ok((await door.take({ userId: me, wallet: mine, takes: [paid] })).ok);
+      await world.pay(mine, paid);
+      await world.pass(4);
+      const back = terms(world, '5', { to: mine, refunds: paid.key, what: { kind: 'refund', title: 'A course', payee: null } });
+      assert.ok((await door.take({ userId: them, wallet: theirs, takes: [back] })).ok);
+      assert.deepEqual(
+        (await world.payer(me).receipts()).map(({ refunded }) => refunded),
+        ['0'],
+      );
+      await world.pay(theirs, back);
+      await world.pass(4);
+      const [one, ...rest] = await world.payer(me).receipts();
+      assert.equal(rest.length, 0);
+      assert.ok(one?.fact);
+      assert.deepEqual([one.what.title, one.fact.amount, one.refunded, one.isRefund], ['A course', '20', '5', false]);
+      assert.equal(one.refundedBy.length, 1);
+      assert.notEqual(one.refundedBy[0]?.id, one.fact.id);
+      // Whoever gives it back has that as a payment of their own, and sees nothing of what the other one paid.
+      const [given, ...others] = await world.payer(them).receipts();
+      assert.equal(others.length, 0);
+      assert.deepEqual([given?.isRefund, given?.fact?.id], [true, one.refundedBy[0]?.id]);
     },
   ],
 ];

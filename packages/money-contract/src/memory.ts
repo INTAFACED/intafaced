@@ -1,6 +1,35 @@
-import { MoneyUnanswered, type MoneyDoor, type TakeAnswer } from './door.js';
-import { again, decide, promiseOf, purseOf, UNSEEN_PURSE, type Kept, type Seen } from './rules.js';
-import { carrySchema, takeSchema, type Carry, type MoneyPromise, type Purse, type Room, type Take, type Terms } from './schemas.js';
+import { MoneyUnanswered, type DayDoor, type MoneyDoor, type TakeAnswer } from './door.js';
+import {
+  again,
+  dayNow,
+  decide,
+  NOTHING_SAID,
+  promiseOf,
+  purseOf,
+  receiptOf,
+  takeElsewhere,
+  UNSEEN_PURSE,
+  usedOf,
+  wardOf,
+  withDay,
+  type Elsewhere,
+  type Kept,
+  type Said,
+  type Seen,
+} from './rules.js';
+import {
+  carrySchema,
+  takeSchema,
+  type Carry,
+  type MoneyPromise,
+  type OpenPayments,
+  type Purse,
+  type Receipt,
+  type Room,
+  type Take,
+  type Terms,
+  type Ward,
+} from './schemas.js';
 import { toInstant, toSeconds, toUnits } from './units.js';
 
 const FINAL_AFTER = 64n;
@@ -23,6 +52,8 @@ export class MemoryMoney {
   private readonly wallets = new Map<string, bigint>();
   /** Every payment number that the token took, and the transfer it made. Null: it was cancelled. */
   private readonly used = new Map<string, Used>();
+  private readonly said = new Map<string, Said>();
+  private readonly elsewhere = new Map<string, Elsewhere & { readonly userId: string }>();
   private block = 1_000n;
   private sent = 0;
   private made = 0;
@@ -134,6 +165,83 @@ export class MemoryMoney {
     if (row) this.rows.set(`${room} ${terms.key}`, { ...row, terms, signed: [...row.signed, toUnits(terms.amount)] });
   }
 
+  private get ms(): number {
+    return Number(this.time) * 1000;
+  }
+  private readonly of = (userId: string): Kept[] => this.all().filter((one) => one.userId === userId);
+  private usedBy(userId: string): bigint {
+    return usedOf(
+      this.of(userId),
+      [...this.elsewhere.values()].filter((one) => one.userId === userId),
+      this.ms,
+    );
+  }
+  private allows(userId: string) {
+    const said = this.said.get(userId) ?? NOTHING_SAID;
+    return { off: said.offSince !== null, day: dayNow(said, this.ms), used: this.usedBy(userId) };
+  }
+  private say(userId: string, change: (said: Said) => Said): void {
+    this.said.set(userId, change(this.said.get(userId) ?? NOTHING_SAID));
+  }
+  /** What somebody asks about their own wallet. */
+  payer(userId: string) {
+    const ward = (): Ward => wardOf(this.said.get(userId) ?? NOTHING_SAID, this.usedBy(userId), this.ms);
+    const receipt = (one: Kept): Receipt =>
+      receiptOf(
+        one,
+        this.all().filter((it) => it.room === one.room && it.terms.refunds === one.terms.key),
+        this.time,
+      );
+    const open = (): OpenPayments => ({
+      ward: ward(),
+      open: this.of(userId)
+        .filter((one) => one.end === null)
+        .map(receipt),
+    });
+    return {
+      receipts: async () =>
+        this.of(userId)
+          .filter((one) => one.end !== 'never_signed')
+          .reverse()
+          .map(receipt),
+      open: async () => open(),
+      off: async () => {
+        this.say(userId, (said) => ({ ...said, offSince: said.offSince ?? this.now }));
+        return open();
+      },
+      on: async () => {
+        this.say(userId, (said) => ({ ...said, offSince: null }));
+        return ward();
+      },
+      day: async (day: string | null) => {
+        this.say(userId, (said) => withDay(said, day === null ? null : toUnits(day), this.ms));
+        return ward();
+      },
+    };
+  }
+
+  /** What whoever keeps Spending asks. */
+  spending(): DayDoor {
+    return {
+      take: async ({ userId, key, amount, happened }) => {
+        const [before, units] = [this.elsewhere.get(key), toUnits(amount)];
+        if (before && (before.userId !== userId || before.units !== units)) throw new Error('money.key_used');
+        const { day, used } = this.allows(userId);
+        if (before) return this.answered(takeElsewhere(day, used, 0n, true));
+        const said = takeElsewhere(day, used, units, happened);
+        if (said.ok) this.elsewhere.set(key, { userId, units, back: 0n, at: this.now });
+        return this.answered(said);
+      },
+      back: async ({ userId, key, amount }) => {
+        const [before, back] = [this.elsewhere.get(key), toUnits(amount)];
+        if (!before) throw new Error('money.not_found');
+        if (before.userId !== userId || back > before.units) throw new Error('money.key_used');
+        if (back > before.back) this.elsewhere.set(key, { ...before, back });
+        return this.answered(undefined);
+      },
+    };
+  }
+
   /** What one part of the app can ask. */
   door(room: Room): MoneyDoor {
     return {
@@ -158,6 +266,7 @@ export class MemoryMoney {
           numbers: all.filter((one) => one.wallet === wallet),
           refunded,
           seen: this.seen(wallet),
+          ward: this.allows(userId),
         });
         if ('no' in said) return this.answered({ ok: false, code: said.no });
         // The token took this number for something that was never promised here. It takes it for nothing else.

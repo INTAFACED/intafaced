@@ -143,3 +143,49 @@ export const purseSchema = z.object({
   later: z.array(z.object({ from: secondSchema, amount: sumSchema, what: whatSchema })),
 });
 export type Purse = z.infer<typeof purseSchema>;
+
+/** A transfer that the network shows: `<chain>:<transaction>:<number of its log>`. In every other list the same one is the same payment. */
+const transferSchema = promiseSchema.shape.fact.unwrap();
+/** What somebody paid out of their wallet, for themselves to read. */
+export const receiptSchema = z.object({
+  /** The same payment always has the same one. */
+  id: z.string().max(240),
+  ...promiseSchema.omit({ userId: true, key: true, toUser: true, refunds: true }).shape,
+  /** What came back of it so far, and the transfers that brought it. */
+  refunded: sumSchema,
+  refundedBy: z.array(transferSchema),
+  /** It gives something back itself. */
+  isRefund: z.boolean(),
+});
+export type Receipt = z.infer<typeof receiptSchema>;
+
+/** What somebody has said about everything that leaves their wallet by the app. */
+export const wardSchema = z.object({
+  /** Nothing new is agreed to. */
+  off: z.boolean(),
+  offSince: z.string().datetime().nullable(),
+  /** The most that may leave in 24 hours. What gives money back isn't counted. Null: nobody has set one. */
+  day: sumSchema.nullable(),
+  /** What was agreed to in the last 24 hours, and what of earlier has begun in them. */
+  used: sumSchema,
+  /** A higher one, or none at all, that was asked for and doesn't hold yet. */
+  next: z.object({ day: sumSchema.nullable(), from: z.string().datetime() }).nullable(),
+});
+export type Ward = z.infer<typeof wardSchema>;
+/** Something that leaves somebody's Spending. The limit is in dollars, so another currency has to be refused, and never counted as if it were one. */
+export const elsewhereSchema = z
+  .object({ userId: userSchema, key: z.string().min(1).max(200).regex(ONE_LINE), asset: z.literal('USDC'), amount: payAmountSchema })
+  .strict();
+export type Left = z.infer<typeof elsewhereSchema>;
+export const openSchema = z.object({
+  ward: wardSchema,
+  /** Everything that can still leave the wallet, today or on a later day, or that the network could still take back. */
+  open: z.array(receiptSchema),
+});
+export type OpenPayments = z.infer<typeof openSchema>;
+export const receiptsSchema = z.object({
+  receipts: z.array(receiptSchema),
+  /** Asks for the ones before these. Null: there are none. */
+  next: z.string().nullable(),
+});
+export type Receipts = z.infer<typeof receiptsSchema>;

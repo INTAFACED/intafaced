@@ -1,4 +1,4 @@
-import type { Carry, MoneyPromise, Purse, Take } from './schemas.js';
+import type { Carry, Left, MoneyPromise, Purse, Take } from './schemas.js';
 
 /** A clear no: nothing was taken, and nothing may be sent. */
 export const TAKE_NOS = [
@@ -12,6 +12,10 @@ export const TAKE_NOS = [
   /** What it gives back isn't known here, hasn't arrived, or was paid to somebody else. */
   'money.refund_unknown',
   'money.refund_too_much',
+  /** The payer has turned payments from their wallet off. */
+  'money.off',
+  /** More than the payer lets go in 24 hours. */
+  'money.over_day',
 ] as const;
 export type TakeNo = (typeof TAKE_NOS)[number];
 export type TakeAnswer = { readonly ok: true; readonly promises: readonly MoneyPromise[] } | { readonly ok: false; readonly code: TakeNo };
@@ -38,4 +42,21 @@ export interface MoneyDoor {
    */
   letGo(key: string): Promise<MoneyPromise | null>;
   purse(whose: { readonly userId: string; readonly wallet: string }): Promise<Purse>;
+}
+
+/** `left`: how much of the day there is after it. Null: nobody has set a limit. */
+export interface DayAnswer {
+  readonly ok: boolean;
+  readonly limited: boolean;
+  readonly left: string | null;
+}
+/** What whoever keeps Spending asks, so that one limit holds for the card, the bank, people and the wallet together. */
+export interface DayDoor {
+  /**
+   * Before money leaves Spending, by the key of that move. Not `ok`: nothing may leave. The same key counts once. `happened`: it left while nobody
+   * answered here, so it is counted and not judged.
+   */
+  take(what: Left & { readonly happened: boolean }): Promise<DayAnswer>;
+  /** All that has come back of it so far. Less than was said before changes nothing. */
+  back(what: Left): Promise<void>;
 }
