@@ -150,6 +150,12 @@ await sql`SELECT wait FROM notify.price_alerts LIMIT 1`.catch((cause) => {
   });
 });
 
+await sql`SELECT watch FROM notify.price_alerts LIMIT 1`.catch((cause) => {
+  throw new Error('notify.price_alerts has no watch column — run migration 20261231150000_notify_alert_watch before starting svc-notify', {
+    cause,
+  });
+});
+
 await sql`SELECT source FROM notify.alert_fires LIMIT 1`.catch((cause) => {
   throw new Error(
     'notify.alert_fires has no source column — run migration 20261222050000_notify_alert_fire_source before starting svc-notify',
@@ -523,6 +529,18 @@ const alertSweep = setInterval(() => {
 }, ALERT_SWEEP_INTERVAL_MS);
 alertSweep.unref();
 
+// Beside the prices and never in their way: reading candles takes longer than reading one price.
+const watchSweepOnce = serialSweep(async () => {
+  try {
+    const looked = await alerts.evaluateDueWatches();
+    if (looked.fired > 0) app.log.info({ ...looked }, 'svc-notify watches rang');
+  } catch (err) {
+    app.log.error({ err }, 'svc-notify watch sweep failed — studies, lines and funding were not looked at on this tick');
+  }
+});
+const watchSweep = setInterval(() => void watchSweepOnce(), ALERT_SWEEP_INTERVAL_MS);
+watchSweep.unref();
+
 const postWebhook = httpPostWebhook(webhookPolicy);
 let webhookTickRunning = false;
 const alertWebhookWorker = setInterval(() => {
@@ -614,6 +632,7 @@ for (const signal of ['SIGTERM', 'SIGINT'] as const) {
       clearInterval(reaper);
       clearInterval(channelProbe);
       clearInterval(alertSweep);
+      clearInterval(watchSweep);
       clearInterval(alertWebhookWorker);
       for (const sub of subscriptions) await sub.unsubscribe().catch(() => undefined);
       await closeWhenAnswered(app);
