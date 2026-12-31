@@ -1,4 +1,4 @@
-await page.keyboard.press('Escape'); await page.waitForTimeout(800);
-await page.getByRole('button', { name: /^Test an idea/ }).first().click(); await page.waitForTimeout(8000);
-await t.snap('idea1');
-print(page.url().replace(/.*invalid|.*\.com/,''), JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,45)));
+await page.getByRole('button', { name: /^Against the crowd/ }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /Read it back to me/ }).click().catch(()=>{}); await page.waitForTimeout(25000);
+await t.snap('idea2');
+print(JSON.stringify((await page.locator('button:visible:not([inert] *)').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(Boolean).slice(0,45)));
