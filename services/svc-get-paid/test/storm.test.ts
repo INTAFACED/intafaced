@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { setTimeout as sleep } from 'node:timers/promises';
 import * as call from '@intafaced/get-paid-contract';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { storySeeds } from '../../../tooling/vitest/seeds.mjs';
@@ -152,24 +151,23 @@ describe('a storm', () => {
           await surely(() => w.ok(maya, call.BACK_SIGN, { params: { id }, body }));
         },
       };
-      /** Who has frozen everything, and the block after which nothing may have left them. */
-      const since = new Map<Human, bigint>();
+      /** Who has frozen everything, and the block after which nothing may leave them. */
+      const since = new Map<Human, { block: bigint; way: number }>();
       const holds = async (what: string) => {
-        for (const [who, block] of since)
+        for (const [who, { block, way }] of since)
           expect(
             await w.chain.leftSince(who.wallet.address, block, who === maya ? undefined : maya.wallet.address),
             `${what}: ${told.join(', ')}`,
-          ).toBe(0);
+          ).toBeLessThanOrEqual(way);
       };
       const freezing: typeof kinds = {
         'freezes everything': async ({ who }) => {
           const one = 'browser' in who ? maya : who;
           if (since.has(one)) return;
           w.frozen.add(one.id);
-          // What was asked for a moment before is on its way.
-          // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the service is a program of its own here, and nothing says when a payment it asked about just before the freeze has left it
-          await sleep(3_000);
-          since.set(one, await w.chain.read.getBlockNumber({ cacheTime: 0 }));
+          // It sends one after the other, so at most one that it asked about just before can still be on its way.
+          const way = Date.now() - (w.cleared.get(one.id) ?? 0) < 15_000 ? 1 : 0;
+          since.set(one, { block: await w.chain.read.getBlockNumber({ cacheTime: 0 }), way });
         },
         'they thaw it': async () => {
           await holds('something left somebody who had frozen everything');

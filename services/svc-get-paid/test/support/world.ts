@@ -72,6 +72,8 @@ export class World {
   readonly people = new Map<string, Human>();
   /** Whoever pressed “Freeze everything”. */
   readonly frozen = new Set<string>();
+  /** When the service last heard of somebody that they haven't. */
+  readonly cleared = new Map<string, number>();
   /** Nobody says whether anybody has. */
   silent = false;
   running: Running | null = null;
@@ -204,6 +206,7 @@ export class World {
         const theirs = [...this.people.values()].find((p) => p.id === freeze);
         if (theirs === undefined) return void say(404, { code: 'identity.account_not_found' });
         const frozen = this.frozen.has(freeze);
+        if (!frozen) this.cleared.set(freeze, Date.now());
         return void say(200, { userId: freeze, frozen, since: frozen ? new Date().toISOString() : null });
       }
       const me = this.people.get(read({ headers: req.headers }).principal?.userId ?? '');
