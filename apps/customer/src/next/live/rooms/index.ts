@@ -7,9 +7,10 @@ import type { Live } from '../../plug';
 import type { More, MoreRoom } from '../../plug/more';
 import type { NextDoor } from '../../plug/next-door';
 import type { CardPart } from '../../plug/rooms/card';
-import type { TillPart } from '../../plug/rooms/till';
+import type { GetPaidPart } from '../../plug/rooms/get-paid';
 import type { PayPart } from '../../plug/rooms/pay';
 import type { SavingsPart } from '../../plug/rooms/savings';
+import type { TillPart } from '../../plug/rooms/till';
 import { later, type Later } from '../later';
 import type { pay } from '../moves/sending/pay';
 import type { read } from '../services';
@@ -71,6 +72,17 @@ export const ROOMS: readonly RoomOf[] = [
     under: 'pay',
     needs: ['bank'],
     engine: (deps) => import('./pay').then((m) => m.createPay(deps)),
+  }),
+  roomOf<GetPaidPart>({
+    name: 'get-paid',
+    title: 'Get paid',
+    called: ['get paid', 'sell', 'sell something', 'my sales', 'members'],
+    also: 'invoice bill link group membership subscription telegram discord earn checkout customers refund',
+    tells: 'One link for what you sell. Members, invoices and what came in.',
+    sign: 'in',
+    under: 'pay',
+    needs: ['get-paid'],
+    engine: (deps) => import('./get-paid').then((m) => m.createGetPaid(deps)),
   }),
   roomOf<CardPart>({
     name: 'card',
