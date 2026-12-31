@@ -404,8 +404,8 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
             one.call === callOf(press.asked) &&
             !since.sure.has(one.hash) &&
             !isStuck(run, one) &&
-            // Whatever took its number after it offers more than it does.
-            !before.some((other) => other.call !== one.call && other.at >= one.at),
+            // Whatever took its number after it offers more than it does, also when that is the same payment from another device.
+            !before.some((other) => other.hash !== one.hash && other.at >= one.at),
         )
       )
         wrong('needless signature', `${name(run)} was to be signed anew, and the one before could go in again`);
