@@ -1,4 +1,8 @@
-await page.goto(page.url().split('/').slice(0,3).join('/') + '/home');
-await page.getByRole('button', { name: /^Order from your own wallet|^Wallet orders/ }).first().click({ timeout: 20000 });
-await page.waitForTimeout(4000);
-return { press: (await kit.pressable(page)).slice(0,1500), t: (await page.locator('body').innerText()).slice(-800).replace(/\n+/g,' | ') };
+await page.getByRole('tab', { name: 'Sell' }).click();
+await page.waitForTimeout(1500);
+await page.getByRole('textbox', { name: /You sell/ }).fill('0.5');
+await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Review/ }).click();
+await page.waitForTimeout(6000);
+const b = await page.locator('body').innerText(); const i = b.lastIndexOf('Sell 0.5');
+return { t: b.slice(i, i+800).replace(/\n+/g,' | '), press: (await kit.pressable(page)).slice(-300) };
