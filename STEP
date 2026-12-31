@@ -1,6 +1,9 @@
 const q=p2.page;
-await kit.clock(new Date(T0+7*86400e3-10000).toISOString()); await kit.wait(30000); print(new Date().toISOString());
-await q.goto('https://app.local-test.invalid/api/identity/trpc/auth.login');
-print(await q.evaluate(b=>fetch('/api/identity/trpc/auth.login',{method:'POST',headers:{'content-type':'application/json'},body:b}).then(async r=>r.status+' '+Boolean((await r.json())?.result?.data?.accessToken)),JSON.stringify({identifier:p2.who.email,password:p2.who.password,totpCode:totp(p2.sec)})));
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2500);
-print(q.url(),(await q.locator('body').innerText()).slice(0,700));
+await q.getByRole('button',{name:/^Open it again/}).first().click(); await kit.wait(1200);
+print((await kit.pressable(q)).slice(-260));
+const pw=q.getByLabel(/^Your password/).last(); if(await kit.vis(pw)) await pw.fill(p2.who.password);
+const wait30=30000-(Date.now()%30000); await kit.wait(wait30+300);
+const dg=q.getByLabel(/digits/i).last(); if(await kit.vis(dg)) await dg.fill(totp(p2.sec));
+const o=q.getByRole('button',{name:'Open it',exact:true}); if(await kit.vis(o)) await o.click(); await kit.wait(3000);
+print((await q.locator('body').innerText()).slice(0,500)); print((await kit.pressable(q)).slice(-260)); await p2.snap('c2');
+await q.goto('https://app.local-test.invalid/home'); await kit.wait(2500); print((await q.locator('body').innerText()).slice(0,1500)); await p2.snap('c3');
