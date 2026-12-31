@@ -1,4 +1,6 @@
 const q=p2.page;
-print(await kit.comeIn(p2,p2.who).catch(e=>String(e).slice(0,300)));
-await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2500);
-print(q.url(), (await kit.pressable(q)).slice(0,1500)); await p2.snap('b4');
+await q.getByRole('button',{name:/^Open it again/}).first().click(); await kit.wait(1200);
+const o=q.getByRole('button',{name:/^Open it$/}); if(await kit.vis(o)) {const pw=q.getByLabel(/^Your password/).last(); if(await kit.vis(pw)) await pw.fill(p2.who.password); await o.click(); await kit.wait(3000);}
+print((await kit.pressable(q)).slice(0,900)); await p2.snap('b5');
+await q.goto('https://app.local-test.invalid/uc/account'); await kit.wait(2000);
+print((await kit.pressable(q)).slice(200,900));
