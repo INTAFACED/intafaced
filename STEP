@@ -1,5 +1,5 @@
 const s = globalThis.__third, p = s.page;
-await s.snap('confirm');
-await p.getByRole('button',{name:'Confirm with my passkey'}).click(); await p.waitForTimeout(10000);
-await s.snap('opened');
-print((await p.locator('body').innerText()).match(/[^\n]*(frozen|Frozen|Pay now|Not paid|is open)[^\n]*/g));
+await s.go('/money'); await p.waitForTimeout(4000);
+await s.snap('money-after');
+print(await kit.pressable(p).then(x=>x.match(/button "[^"]*(Pay|paid|trader|\$5|Answer)[^"]*"/g)));
+print((await p.locator('body').innerText()).match(/[^\n]*(Not paid|Pay now|Waits for you)[^\n]*/g));
