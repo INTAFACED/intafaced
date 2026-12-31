@@ -177,7 +177,7 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
             id: `kept ${one.address}`,
             face: 'alarm',
             name: called,
-            more: `${ours} But whoever has your everyday wallet can go to the network without us, and take ${today}. If somebody may have it, switch it off as well.`,
+            more: `${ours} The wallet we made for you gives nothing away either. But if you brought your everyday wallet, or took its key out, whoever has that key can take ${today} without us. If somebody may have it, switch it off as well.`,
             at,
             ...(frozen && (one.key === 'main' || one.key === 'wallet') && { off: one.address }),
           },
