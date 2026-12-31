@@ -254,25 +254,44 @@ it('finds a test again that was begun before the page was loaded, and starts it 
     decide = vi.fn<AssistantInbox['decide']>(async () => ({ ok: true, job: begun })),
     confirm = vi.fn(),
     reads = still<never>({ is: 'loading' }),
-    rows = still({ is: 'known' as const, at: NOW, value: [partial<LabRow>({ id: 'first', kind: 'try', state: 'running' })] }),
-    runs = still({
+    rows = still({
       is: 'known' as const,
       at: NOW,
-      value: partial<LabTest>({ id: 'first', idea: 'i1', from, state: { is: 'running' } as LabTest['state'] }),
+      value: ['other', 'first'].map((id) => partial<LabRow>({ id, kind: 'try', state: 'running' })),
     }),
+    // The newest has another stop, and the Lab calls both by the same name.
+    of = (id: string, words: string) =>
+      still({
+        is: 'known' as const,
+        at: NOW,
+        value: partial<LabTest>({ id, idea: 'i1', from, words, says: ['Buys', words], state: { is: 'running' } as LabTest['state'] }),
+      }),
+    runs = new Map([
+      ['other', of('other', 'its words, stop at 9%')],
+      ['first', of('first', 'its words')],
+    ]),
     lab = partial<LabPart>({
       ideas,
       goes,
       waits: still({ is: 'known', at: NOW, value: null }),
       tests: () => rows,
-      test: (id) => (id ? runs : reads),
+      test: (id) => runs.get(id) ?? reads,
       confirm,
     }),
     engine = partial<Connector>({
       sentence: () => 'its words',
       read: async () => ({
         ok: true,
-        draft: partial<LabDraft>({ id: 'd1', name: 'Its words', coin: 'BTC', step: '1h', until: NOW, says: [], notes: [], rates: null }),
+        draft: partial<LabDraft>({
+          id: 'd1',
+          name: 'Its words',
+          coin: 'BTC',
+          step: '1h',
+          until: NOW,
+          says: ['Buys', 'its words'],
+          notes: [],
+          rates: null,
+        }),
       }),
     }),
     inbox = partial<AssistantInbox>({ decide }),

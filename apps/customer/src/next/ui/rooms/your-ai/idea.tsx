@@ -3,9 +3,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'rea
 import { NOT_YET } from '../../../base/known.ts';
 import { useLive } from '../../../base/use-live.ts';
 import { abs, neg } from '../../../base/dec.ts';
-import type { Step } from '../../../plug.ts';
+import type { Known, Step } from '../../../plug.ts';
 import type { AssistantInbox, AssistantJob } from '../../../plug/person.ts';
-import type { LabDraft, LabLoser, LabPart, LabTest } from '../../../plug/lab.ts';
+import type { LabDraft, LabLoser, LabPart, LabRow, LabTest } from '../../../plug/lab.ts';
 import type { AssistantRunState, Connector, TestIdea } from '../../../plug/rooms/ai.ts';
 import { useKnown, usePlug } from '../../columns/kit.tsx';
 import { LabChart } from '../../lab/chart.tsx';
@@ -29,7 +29,6 @@ export function useTests(job: AssistantJob): {
   last: string;
   tried(id: string): void;
   opened(id: string): void;
-  /** What the Lab still knew of this job after the page was loaded anew. */ found(first: string, last: string): void;
 } {
   const [here, set] = useState({ of: job.id, first: '', last: '' }),
     mine = here.of === job.id ? here : { of: job.id, first: '', last: '' },
@@ -39,7 +38,6 @@ export function useTests(job: AssistantJob): {
     last: job.checked?.[1]?.testId ?? job.results?.[1]?.testId ?? mine.last,
     tried: (id) => set({ ...mine, first: id }),
     opened: (id) => set({ ...mine, last: id }),
-    found: (one, two) => set({ of: job.id, first: one, last: two }),
   };
 }
 export type Tests = ReturnType<typeof useTests>;
@@ -126,6 +124,28 @@ function Days({ idea, until }: { idea: TestIdea; until: number | null }): JSX.El
   );
 }
 
+const rowsOf = (rows: Known<readonly LabRow[]>, kind: LabRow['kind']): readonly string[] =>
+  'value' in rows ? rows.value.filter((one) => one.kind === kind && one.state !== 'failed').map((one) => one.id) : [];
+/**
+ * Which of these tests, the newest first, tested exactly this. The Lab puts ideas with other stops and amounts under one name, so only the whole
+ * sentence and the rules as the Lab read them back count. `id` is empty as long as it isn't sure.
+ */
+function useSame(
+  lab: LabPart,
+  ids: readonly string[],
+  as: { readonly words: string | null; readonly says: readonly string[] } | null,
+): { readonly id: string; readonly is: 'reading' | 'unread' | 'over' } {
+  const [others, pass] = useState<ReadonlySet<string>>(new Set()),
+    now = as ? ids.find((id) => !others.has(id)) : undefined,
+    seen = useLive(now === undefined ? NOT_YET : lab.test(now)),
+    test = now !== undefined && 'value' in seen && seen.value.id === now ? seen.value : null,
+    same = !!test && !!as?.words && test.words === as.words && test.says.join('\n') === as.says.join('\n');
+  useEffect(() => {
+    if (test && !same) pass((was) => new Set(was).add(test.id));
+  }, [test, same]);
+  return { id: same ? test.id : '', is: now === undefined ? 'over' : !test && seen.is === 'unknown' ? 'unread' : 'reading' };
+}
+
 export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobProps & { idea: TestIdea; tests: Tests }): JSX.Element {
   const first = useLive(lab.test(tests.first)),
     last = useLive(lab.test(tests.last)),
@@ -134,7 +154,7 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
     done = t?.state.is === 'done' ? t.state.result : null,
     // The closed days open once. Were they opened before this page was loaded, their answer is there already.
     rows = useLive(done && t && !tests.last ? lab.tests(t.idea) : NOT_YET),
-    opened = 'value' in rows ? rows.value.find((one) => one.kind === 'final' && one.state !== 'failed')?.id : undefined;
+    opened = useSame(lab, rowsOf(rows, 'final'), t).id;
   useEffect(() => {
     if (opened) tests.opened(opened);
   });
@@ -183,7 +203,7 @@ export function Idea({ engine, inbox, job, lab, run, phone, idea, tests }: JobPr
  * A test that was begun before this page was loaded, found again in the Lab by what it tests. Nobody starts it a second time by accident, because each
  * start counts as one more try. `is`: `looking` until the Lab has said it, `lost` when it can't be read.
  */
-function useBegun(job: AssistantJob, lab: LabPart, idea: TestIdea, draft: LabDraft | null) {
+function useBegun(engine: Connector, job: AssistantJob, lab: LabPart, idea: TestIdea, draft: LabDraft | null) {
   const asked = !!job.testProgress,
     goes = useLive(lab.goes),
     ideas = useLive(asked ? lab.ideas : NOT_YET),
@@ -201,20 +221,20 @@ function useBegun(job: AssistantJob, lab: LabPart, idea: TestIdea, draft: LabDra
           })
         : undefined,
     rows = useLive(of ? lab.tests(of.id) : NOT_YET),
-    known = of && 'value' in rows ? rows.value.filter((one) => one.state !== 'failed') : [],
-    first = known.find((one) => one.kind === 'try')?.id ?? '',
-    last = known.find((one) => one.kind === 'final')?.id ?? '',
+    // While a start of theirs still goes, what lies there is from before it.
+    on = 'value' in goes && goes.value,
+    asks = useMemo(() => (draft && !on ? { words: engine.sentence(idea), says: draft.says } : null), [draft, on, engine, idea]),
+    first = useSame(lab, of ? rowsOf(rows, 'try') : [], asks),
     read = of ? rows : ideas;
   return {
-    first,
-    last,
+    first: first.id,
     is: !asked
       ? null
-      : 'value' in goes && goes.value
+      : on
         ? 'goes'
-        : first || !draft || read.is === 'loading'
+        : first.id || !draft || read.is === 'loading' || goes.is === 'loading' || first.is === 'reading'
           ? 'looking'
-          : read.is === 'unknown'
+          : read.is === 'unknown' || first.is === 'unread'
             ? 'lost'
             : 'gone',
   } as const;
@@ -233,12 +253,12 @@ function Untested({
     asked = useRef(''),
     span = idea.days * DAY,
     { open } = daysOf(idea),
-    begun = useBegun(job, lab, idea, draft),
+    begun = useBegun(engine, job, lab, idea, draft),
     waits = useKnown(lab.waits),
     /** It was started before, and either goes on or nobody knows yet. */ held = begun.is !== null && begun.is !== 'gone' && !one.busy;
   useEffect(() => {
     if (!begun.first || one.busy === 'begin') return;
-    tests.found(begun.first, begun.last);
+    tests.tried(begun.first);
     // Their assistant asks for it, and would wait for the Lab for ever.
     if (job.testProgress === 'waiting_for_lab') void inbox.decide({ action: 'progress', id: job.id, stage: 'awaiting_share' });
   });
