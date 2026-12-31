@@ -69,7 +69,7 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
 export function useWalletAct() {
   const it = usePlug().fromWallet,
     [busy, wait] = useState<string | null>(null),
-    [bad, fail] = useState<string | null>(null),
+    /** `away`: these words say that it was put away. */ [bad, fail] = useState<{ words: string; away: boolean } | null>(null),
     [ended, end] = useState<{ id: string; state: string; what: WalletAct } | null>(null),
     once = useRef(false);
   const run = (what: string, work: () => Promise<{ ok: true; words?: string } | Refused>, then?: (words?: string) => void): void => {
@@ -82,13 +82,18 @@ export function useWalletAct() {
       .then((o) => {
         once.current = false;
         wait(null);
-        if (o.words) fail(o.words);
+        if (o.words) fail({ words: o.words, away: what === 'drop' && !('refused' in o) });
         if (!('refused' in o)) then?.(o.words);
       });
   };
   return {
     busy,
-    bad,
+    bad: bad?.words ?? null,
+    /**
+     * The same on the page of one order. It stands there also when the order has left the list (null), since a press can be what took it out. That it was put
+     * away is no longer true of one that arrived after all.
+     */
+    told: (x: WalletOrder | null): string | null => (bad && !(bad.away && x && !x.may.includes('drop')) ? bad.words : null),
     /** The end of it went out, and the list doesn't say so yet. A second press would only cost a second fee. */
     went: (x: WalletOrder): boolean => ended?.id === x.id && ended.state === x.state && x.may.includes(ended.what),
     act: (x: WalletOrder, what: WalletAct) =>
