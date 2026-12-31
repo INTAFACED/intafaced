@@ -1,6 +1,5 @@
-await page.waitForTimeout(60000);
-await page.getByRole('button',{name:/^W Weekly calls 2 members/}).click(); await page.waitForTimeout(8000);
+await page.waitForTimeout(5000);
+await page.getByRole('button',{name:/2 members/}).last().click(); await page.waitForTimeout(8000);
 await t.snap('members-after');
 const txt=(await page.locator('body').innerText()).replace(/\n+/g,' / ');
-const handles = async (x)=> (await globalThis[x].page.context().pages(), 0);
 return txt.slice(80,1200);
