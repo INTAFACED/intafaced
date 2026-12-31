@@ -1,9 +1,0 @@
-const log = []; page.on('framenavigated', (f) => log.push('nav ' + new URL(f.url()).pathname)); page.on('load', () => log.push('load')); page.on('pageerror', (e) => log.push('err ' + e.message.slice(0, 200))); page.on('console', (m) => { if (m.type() === 'error') log.push('con ' + m.text().slice(0, 200)); });
-await page.getByText('Indicator, funding, more').first().click(); await page.waitForTimeout(2500);
-print('BEFORE: ' + (await page.locator('.form').first().innerText()).replace(/\s+/g, ' ')); if (await page.getByRole('button', { name: 'Set the alert' }).isEnabled()) await page.getByRole('button', { name: 'Set the alert' }).click();
-for (let i = 0; i < 12; i++) { await page.waitForTimeout(400); log.push((await page.locator('.form').first().innerText().catch(() => 'none')).replace(/\s+/g, ' ').slice(0, 170)); }
-print([...new Set(log)].join('\n')); log.length = 0;
-await page.getByText('Set another').first().click().catch(() => {}); await page.waitForTimeout(1500); await page.getByText('Get an order ready').first().click(); await page.waitForTimeout(1500); await page.getByText('Crosses').first().click(); await page.locator('.cond-next button').first().click(); await page.waitForTimeout(2500);
-await page.getByRole('button', { name: 'Let it wait' }).click();
-for (let i = 0; i < 14; i++) { await page.waitForTimeout(300); log.push((await page.locator('.form').first().innerText().catch(() => 'none')).replace(/\s+/g, ' ').slice(0, 170)); }
-print('ORDER:\n' + [...new Set(log)].join('\n'));
