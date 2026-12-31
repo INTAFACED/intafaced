@@ -36,7 +36,6 @@ import {
   stateOf,
   runsSay,
   short,
-  STATE,
   sum,
   whoSees,
   withOf,
@@ -548,9 +547,9 @@ export function PhonePaid({ id, at }: { id: string; at: number }): JSX.Element {
       {x.kind === 'repeat' && x.each ? (
         <ol className="pay-each">
           {x.each.map((e) => (
-            <li key={e.at} className={STATE[e.state][1]}>
+            <li key={e.at} className={stateOf(e)[1]}>
               <span>{fullDay(e.at)}</span>
-              <b>{STATE[e.state][0]}</b>
+              <b>{stateOf(e)[0]}</b>
             </li>
           ))}
         </ol>
