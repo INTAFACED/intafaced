@@ -21,6 +21,7 @@ import { useLossUnit } from '../../base/use-loss-unit.ts';
 import { openPart } from '../../base/cover.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { impactLine } from '../../base/draft-impact-words.ts';
+import { useFrozen } from '../../base/frozen.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { still } from '../../base/still.ts';
 import { cover, veil } from '../../base/veil.ts';
@@ -2296,6 +2297,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    frozen = useFrozen(plug),
     ways = useKnown(money.ways) ?? [],
     [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
     ends = placesOf(plug),
@@ -2398,7 +2400,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
           off={!ready}
           step={step}
           press={() => draft && ready && open({ k: 'suremoney', draft }, at)}
-          note={way?.most ? <>{`${gets(way.most)} USDC available in ${PLACE[from]}`}</> : undefined}
+          note={way?.most ? <>{`${gets(way.most)} USDC ${frozen ? 'frozen' : 'available'} in ${PLACE[from]}`}</> : undefined}
           answer={
             bad?.weight === 'stops' ? (
               plain(bad.words)
@@ -2433,6 +2435,7 @@ export function SendForm({
     step = useStep('wallet'),
     money = plug.money!,
     open = useOpens(),
+    frozen = useFrozen(plug),
     name = nameAt(useKnown(money.people), to, was),
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
@@ -2529,7 +2532,7 @@ export function SendForm({
         note={
           way?.most ? (
             <>
-              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} available in {PLACE[from]}
+              {usd ? `${gets(way.most)} USDC` : `${many(way.most)} ${asset}`} {frozen ? 'frozen' : 'available'} in {PLACE[from]}
             </>
           ) : undefined
         }

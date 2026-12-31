@@ -257,6 +257,8 @@ test('the phone send form says each warning once', () => {
         preview: () => preview,
       }),
       holdings: live([]),
+      positions: live([]),
+      account: live(partial<Account>({})),
       markets: live([]),
     }),
     box = document.body.appendChild(document.createElement('div')),
@@ -297,6 +299,7 @@ test('the phone reviews the selected route with an amount from that source only'
     account: live(partial<Account>({})),
     markets: live([]),
     holdings: live([]),
+    positions: live([]),
   });
   const box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box),
@@ -374,6 +377,7 @@ test.each(['form', 'review'] as const)('the %s of a withdrawal tells what is in 
       who: live(partial<Who>({ as: 'person' })),
       markets: live([]),
       holdings,
+      positions: live([]),
     }),
     box = document.body.appendChild(document.createElement('div')),
     root = createRoot(box);
