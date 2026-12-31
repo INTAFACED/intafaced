@@ -10,7 +10,7 @@ import { linkTo, nameIn } from '../../pay/my-code.tsx';
 import type { Way } from '../../../plug/money.ts';
 import { lands, leavesFor, sourceOf } from './bring.tsx';
 import { dueOf } from './next.tsx';
-import { cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
+import { billRoom, billSays, cantPay, codeSays, isSent, meantBy, opensAs, splitSays } from './state.ts';
 
 const card: PocketCard = {
   id: 'c1',
@@ -22,6 +22,21 @@ const card: PocketCard = {
   replacesCardId: null,
   replacedByCardId: null,
 };
+describe('what can pay a shop bill', () => {
+  const report = { available: '5', spending: '10', held: '23.5', limit: '100', why: 'A shared limit.', notices: [] };
+  it('compares the exact price with the remaining allowance without subtracting holds twice', () => {
+    expect(billRoom(card, report, '5', false)).toMatchObject({ has: '5', lacks: false });
+    expect(billRoom(card, report, '5.01', false)).toMatchObject({ lacks: true, needsMoney: false, why: report.why });
+    expect(billRoom(card, { ...report, available: '10' }, '10.01', false)).toMatchObject({ lacks: true, needsMoney: true });
+  });
+  it('keeps an empty allowance distinct from an unreadable one, including after a missed refresh', () => {
+    expect(billRoom(card, { ...report, available: '0' }, '1', false)).toMatchObject({ has: '0', lacks: true, needsMoney: false });
+    expect(billRoom({ ...card, status: 'frozen' }, report, '1', false).has).toBe('0');
+    expect(billRoom(card, { ...report, available: null }, '1', false).has).toBeNull();
+    expect(billRoom(card, report, '1', true).has).toBeNull();
+    expect(billRoom(card, undefined, '1', false).has).toBeNull();
+  });
+});
 // Catches: a payment that waits for a frozen account shown as on its way, and "nothing was sent" about one that had gone out before.
 describe('what a frozen account says', () => {
   const pays = (some: Partial<PayItem>): PayItem => ({
@@ -134,6 +149,12 @@ describe('a card and a bill', () => {
     seller: false,
     cardId: null,
   };
+  it('never labels a buyer’s purchase with a card belonging to the seller', () => {
+    const paid = { ...bill, state: 'paid' as const, seller: true };
+    const now = { card, lost: false, bill: paid };
+    expect(billSays(now).means).not.toContain(card.panTail);
+    expect(billSays({ ...now, bill: { ...paid, mine: true, cardId: card.id } }).means).toContain(card.panTail);
+  });
   it('says why a card can’t pay it before anybody presses', () => {
     expect(cantPay(card, bill)).toBeNull();
     expect(cantPay(card, { ...bill, minor: '10001' })).toBe('Pays at most $100 at once');

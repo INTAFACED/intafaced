@@ -9,6 +9,7 @@ import { AsksToPay, AsksToRun, CantStart, whenOf, type HoldTo } from './ask.tsx'
 import { Connect } from './connect.tsx';
 import { Idea, useTests } from './idea.tsx';
 import { May, NEW, Others, Outside, Runs, Stops, Tell, Why, said, useRoom, useSignedIn, whatOf, type Room } from './room.tsx';
+import { isOn } from './state.ts';
 import '../../lab/lab.css';
 import '../../lab/alone/alone.css';
 import './your-ai.css';
@@ -88,7 +89,7 @@ function Job({
         ) : idea ? (
           <p className="rk-note">The Lab can’t be reached right now, so its idea can’t be tested.</p>
         ) : (
-          <Tell paying={!!payment} />
+          <Tell paying={!!payment} on={isOn(job, room.now)} runs={!!room.entry} />
         )}
       </Pane>
       {room.entry ? (

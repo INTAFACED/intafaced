@@ -10,6 +10,7 @@ import { digestInUid, onTheWire, orderUid, uidOf } from '../cow/order.js';
 import { orderOfStop, readTerms, type PlanParams, type Terms } from '../cow/plan.js';
 import { wire } from '../money.js';
 import { must } from '../must.js';
+import { within } from '../within.js';
 import { atOneMoment } from './db.js';
 import { together } from './together.js';
 
@@ -78,6 +79,8 @@ async function askedAgain(
   return says;
 }
 
+const NOT_ASKED: ReadonlyMap<string, Says> = new Map();
+
 /** The last block of our copy, while a node still knows it. How old it is by the clock says nothing: a network may have rested. */
 async function copyAsked(app: App, cursor: Cursor | null): Promise<Hex | null> {
   const newest = cursor && (await app.chain.latest().catch(() => null));
@@ -137,12 +140,14 @@ export async function orderViews(
     cursor: await readCursor(tx),
   }));
   const final = cursor?.final ?? 0n;
-  const says = await askedAgain(
+  const asks = askedAgain(
     app,
     // Whatever we did about it: also one that was called back or turned down, or that ran out, may have traded in its last seconds.
     rows.filter((r) => !r.fill_tx && r.gone_block === null && !r.untraded).map((r) => r.uid),
     { cursor, at: 'at' in by ? by.at : undefined },
   );
+  // Whoever asks for all of it at one block waits for that themselves. Anyone else gets each order as we last read it when the network is slow.
+  const says = 'at' in by && by.at !== undefined ? await asks : ((await within(app.settings.answersWithinMs / 3, asks)) ?? NOT_ASKED);
   return rows.map((row) => {
     const sell = token(row.sell_token);
     const buy = token(row.buy_token);

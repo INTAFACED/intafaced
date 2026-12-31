@@ -178,7 +178,8 @@ export const LIFE = [
   },
   {
     name: 'the shop takes it',
-    tells: { what: 'the shop', dollars: '23.50' },
+    // One purchase is one line. Both times the shop gives back change that line: 23.50 less 8.50 and 2.00.
+    tells: { what: 'the shop', dollars: '13.00' },
     run: (w) => cardAsk(w, 'cleared', `took-${w.ids.buy}`, 23.5, { ask: w.ids.buy, last: true }),
     after: (s) => s.parts['paid by card'] === dollars(23.5),
   },
@@ -287,7 +288,6 @@ export const LIFE = [
   },
   {
     name: 'the shop gives part of it back',
-    tells: { what: 'what the shop gave back', dollars: '8.50' },
     run: (w) => cardAsk(w, 'refund', `back-${w.ids.buy}`, 8.5, { ask: w.ids.buy }),
     after: (s) => s.parts['paid by card'] === dollars(27.75),
   },
@@ -351,7 +351,7 @@ export const LIFE = [
   },
   {
     name: 'what a shop gives back still arrives',
-    tells: { what: 'what came back to the stopped card', dollars: '2.00' },
+    tells: { what: 'what the shop gave back, on its own line', dollars: '10.50' },
     run: (w) => cardAsk(w, 'refund', `late-back-${w.ids.buy}`, 2, { ask: w.ids.buy }),
     after: (s) => s.parts['paid by card'] === dollars(25.75),
   },

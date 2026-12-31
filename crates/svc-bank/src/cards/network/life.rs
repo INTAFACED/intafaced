@@ -67,6 +67,11 @@ pub(super) fn plan(prior: Option<Purchase>, event: Notice, cents: i64, at: i64) 
                 p.closed = true;
             }
         }
+        // A final cancellation or completion cannot be reopened. Keep the
+        // late presentation for review without changing the settled amount.
+        Notice::Clear(_) if p.closed && p.standby == 0 => {
+            out.review = cents;
+        }
         Notice::Clear(last) => {
             if p.deadline == 0 {
                 p.deadline = at.checked_add(TEST_WINDOW)?;
@@ -147,6 +152,7 @@ mod tests {
         assert_eq!(n.release, 70);
         let late = plan(Some(n.after), Notice::Clear(true), 100, 4).unwrap();
         assert_eq!((late.review, late.capture), (100, 0));
+        assert_eq!(late.after, n.after);
         assert_eq!(
             plan(None, Notice::Advice(true), 100, 5).unwrap().review,
             100
@@ -190,6 +196,16 @@ mod tests {
         let ask = plan(Some(clear.after), Notice::Ask(true), 2000, 4).unwrap();
         assert_eq!((ask.hold, ask.after), (0, clear.after));
     }
+    #[test]
+    fn a_later_presentation_leaves_the_original_payment_and_return_alone() {
+        let hold = plan(None, Notice::Ask(true), 450, 1).unwrap().after;
+        let paid = plan(Some(hold), Notice::Clear(true), 450, 2).unwrap().after;
+        let late = plan(Some(paid), Notice::Clear(true), 400, 3).unwrap();
+        assert_eq!((late.after, late.capture, late.review), (paid, 0, 400));
+        let back = plan(Some(late.after), Notice::Refund, 450, 4).unwrap();
+        assert_eq!(back.refund, 450);
+    }
+
     #[test]
     fn a_refunded_tip_is_not_a_second_credit() {
         for extra in [0, 200] {

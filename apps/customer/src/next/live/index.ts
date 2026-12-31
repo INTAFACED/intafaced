@@ -1,3 +1,4 @@
+import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
  * money has one answer, worked out in one place from the services' own figures. What isn't answered says so and is never empty or zero.
@@ -1174,6 +1175,7 @@ const rooms = later(async () => {
 });
 
 const plug: Plug = {
+  spreads,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';

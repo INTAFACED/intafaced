@@ -29,6 +29,8 @@ export interface Settings {
   /** A block that may hold something of ours and shows nothing is asked again after so long. */
   readonly logsAgainMs: number;
   readonly relay: boolean;
+  /** The app gives up on an answer after 15 seconds. Before that it gets what we know without the network. */
+  readonly answersWithinMs: number;
 }
 
 export interface Log {
