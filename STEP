@@ -1,1 +1,4 @@
-return JSON.stringify({isMail: /@/.test(p.user), len: p.user.length, ft: (()=>{try{const w=kit.freshTester(); return Object.keys(w).join(',')}catch(e){return 'ERR '+e.message.slice(0,100)}})()});
+await page.getByRole('button',{name:'Add a passkey'}).first().click(); await page.waitForTimeout(3000);
+await t.snap('passkey');
+const x = await page.locator('body').innerText(); const i = x.search(/passkey/i);
+return x.slice(0,900)+'\n---\n'+(await page.locator('button:visible, input:visible').evaluateAll(es=>es.map(e=>e.tagName+':'+(e.innerText||e.type||'').replace(/\n/g,' ').slice(0,40)))).slice(-14).join(' | ');
