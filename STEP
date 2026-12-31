@@ -1,5 +1,2 @@
-await t.go('/pay').catch(async e => { console.log(e.message.slice(0,1500)); });
-await page.waitForTimeout(3000);
-console.log((await page.locator('main').innerText()).slice(0,2500));
-console.log(await page.getByRole('button').allInnerTexts());
-await t.snap('pay');
+console.log((await page.locator('body').innerText()).slice(0,3000));
+console.log((await page.getByRole('button').allInnerTexts()).join(' | '));
