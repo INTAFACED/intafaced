@@ -1,18 +1,8 @@
-import { parseChainId, toHexChainId, type Eip1193Provider, type WalletInfo } from '../../../shared/eip1193';
+import { parseChainId, ProviderRpcError, toHexChainId, type Eip1193Provider, type WalletInfo } from '../../../shared/eip1193';
 import { APP_CHAIN_ID } from '../wallet/eip1193';
 import type { ChainReadMethod, ClientFailure, EmbeddedWalletClient } from './provider-client';
 
 /** External: EIP-1193 error codes: 4001 rejected, 4100 unauthorised, 4200 unsupported, 4900/4901 disconnected. */
-class ProviderRpcError extends Error {
-  constructor(
-    readonly code: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'ProviderRpcError';
-  }
-}
-
 const USER_REJECTED = 4001;
 const UNAUTHORIZED = 4100;
 const UNSUPPORTED_METHOD = 4200;
