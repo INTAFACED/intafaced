@@ -1,8 +1,0 @@
-const at = '/my/ai';
-await page.context().route('**/api/identity/trpc/assistant.ask*', (r) =>
-  r.fulfill({ status: 302, headers: { location: 'https://login.example.test/' } }));
-await page.goto(new URL(at, page.url()).href);
-await page.getByText('An assistant can’t connect here').filter({ visible: true }).first().waitFor({ timeout: 20000 }).catch(() => {});
-print('button: ' + (await page.getByRole('button', { name: 'Connect your assistant' }).filter({ visible: true }).count()));
-print((await page.locator('.ai-connect').filter({ visible: true }).first().innerText()));
-await t.both(at);
