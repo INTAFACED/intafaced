@@ -1,7 +1,4 @@
-for (const coin of ['BTC','ZEC']) {
-  await page.getByRole('button',{name:`${coin}, change market or group`,exact:true}).last().click();
-  await t.draws(10);
-  await page.keyboard.type('ETH'); await t.draws(20); await page.keyboard.press('Enter'); await t.draws(20);
-}
-print(JSON.stringify(await page.getByRole('application',{name:/chart/}).evaluateAll(e=>e.map(a=>a.getAttribute('aria-label').slice(0,10)))));
-await t.snap('three-eth');
+await page.getByRole('application',{name:/^BTC chart/}).hover();
+await page.getByRole('button',{name:'BTC, change market or group',exact:true}).last().click();
+await t.draws(20);
+await t.snap('picker');
