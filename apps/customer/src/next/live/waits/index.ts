@@ -3,14 +3,12 @@
  * it asks. The order goes through the one review like any other, and may be looked at as often as somebody likes: only a clear no, or the
  * order itself, ends it. Right before it leaves, our service gives it to one try, so no second tab and no other device sends it too.
  */
-import { createWait, deletePriceAlert, listAlerts, type NewWait, type PriceAlert } from '../../../features/notifications/screen/notify-api';
-import { settleFailure } from '../../../features/notifications/screen/alerts-model';
+import { createWait, listAlerts, type NewWait, type PriceAlert } from '../../../features/notifications/screen/notify-api';
 import {
   giveBackUnsent,
   heardOfWaits,
   inWaitTurn,
   ownTryOf,
-  passWait,
   takeWaitHere,
   type WaitTry,
   waitTries,
@@ -27,18 +25,18 @@ import {
   type WaitProof,
   type WaitRow,
 } from '../../../features/trade/plain';
-import type { ApiClient, ApiResult } from '../../../shared/api';
+import type { ApiClient } from '../../../shared/api';
 import { isOld } from '../../base/old';
 import type { Draft, Known, Live, Market, MarketId, Outcome, Preview, Refused, Reviewed, Underway } from '../../plug';
 import type { AlertAsk } from '../../plug/markets';
 import type { Wait, WaitAsk, WaitLook, Waits, When } from '../../plug/waits';
 import { clock, MOVE_UNFINISHED } from '../orders/words';
 import { text, type Look, type Mine } from '../say/seen';
-import { sameWatch, type Watch } from '@intafaced/contracts/alert-watch';
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import { live, map, type Answer, type Get, type Store } from '../store';
-import { awayOf, draftOf, isMore, no, stillThere, whenOf, type Held } from './plan';
+import { awayOf, draftOf, isMore, KEPT, no, stillThere, whenOf, type Held } from './plan';
 import { happensAt } from './happens';
-import type { toKeep } from './keep';
+import type { toAsk } from './keep';
 import type { readThen, readWait } from './read';
 import { actWords, came, waitsFor } from './words';
 
@@ -85,7 +83,7 @@ export interface WaitsDeps {
   /** Reads one line, also while its reader is still on its way (`say/coming.ts`). */
   readonly read: typeof readWait;
   readonly readThen: typeof readThen;
-  readonly toKeep: typeof toKeep;
+  readonly toAsk: typeof toAsk;
   readonly positions: Live<readonly Held[]>;
   /** What the last read of the exchange found in this market: a review has just asked for it. Undefined: nobody knows. */
   readonly holds: (market: MarketId) => readonly Held[] | undefined;
@@ -123,26 +121,7 @@ const UNHEARD = no(
   'This one left, and no answer came, so it may have gone out. We are finding out. Nothing was sent now: if it never arrived, it asks you again.',
 );
 const UNSURE = no('unread', 'Our service didn’t confirm that this order may go now, so nothing was sent. It still asks. Review it again.');
-const WENT = no('sent', 'This one was sent, or it may have been, so it can’t be taken back here. Look at your orders and your position.');
-const KEPT = no('kept', 'That wasn’t saved, so it may still wait. Try again.');
 const FIND_OUT_MS = 3_000;
-
-type Failed = Extract<ApiResult<unknown>, { ok: false }>;
-function failed(answer: Failed): Refused {
-  const settled = settleFailure(answer);
-  if (settled.kind === 'unknown')
-    return no('unanswered', 'No answer came, so it may be waiting. Look at what waits before you type it again.');
-  switch (settled.refusal) {
-    case 'signedOut':
-      return no('sign_in', 'Sign in first. Nothing waits.');
-    case 'quotaReached':
-      return no('many', 'You have as many alerts and waiting orders as you may have. Take one away first.');
-    case 'notFound':
-      return no('gone', 'It doesn’t wait any more.');
-    default:
-      return no('refused', 'Our service didn’t take it, so nothing waits. Try again in a moment.');
-  }
-}
 
 export function createWaits(deps: WaitsDeps) {
   const words = wordsLater();
@@ -262,7 +241,12 @@ export function createWaits(deps: WaitsDeps) {
     });
   });
 
-  const around = () => ({ owner: owner(), market, positions: valueOf(positions.read()) });
+  const around = () => ({
+    owner: owner(),
+    market,
+    positions: valueOf(positions.read()),
+    mark: (id: MarketId) => deps.seen()?.look.mark(id) ?? null,
+  });
 
   function look(line: string, here: MarketId | null): WaitLook | null {
     const seen = deps.seen();
@@ -277,71 +261,34 @@ export function createWaits(deps: WaitsDeps) {
   /** What our service would refuse is refused here, before anybody lets it wait. */
   function keepable(one: WaitLook | null): WaitLook | null {
     if (!one?.ask) return one;
-    if (tells(one.ask)) return one;
-    const wait = deps.toKeep(one.ask, around());
-    return 'refused' in wait ? { ...one, ask: null, problem: wait.words } : one;
-  }
-
-  /** Only a message, about something else than one price: an alert like any other. */
-  const tells = ({ draft, when }: WaitAsk): boolean => draft === null && when.is === 'watch';
-  async function tellOf({ market: id, when, again: often }: WaitAsk): Promise<{ id: string } | Refused> {
-    if (when.is !== 'watch') return no('tell', 'Only an order can wait here.');
-    const { watch, name: says } = when,
-      mark = deps.seen()?.look.mark(id) ?? null;
-    const made = await deps.alerts.make({
-      market: id,
-      price: mark === null ? '1' : text(mark),
-      on: { watch, says },
-      ...(often ? { again: true } : {}),
-    });
-    if (!('refused' in made)) told.add(made.id);
-    return made;
+    const asked = deps.toAsk(one.ask, around(), []);
+    return 'refused' in asked ? { ...one, ask: null, problem: asked.words } : one;
   }
 
   const making = new Map<string, Promise<{ id: string } | Refused>>();
   async function keep(user: string, wait: NewWait): Promise<{ id: string } | Refused> {
     const answer = await createWait(api(), wait, user);
     again();
-    return answer.ok ? { id: answer.data.alert.id } : failed(answer);
+    return answer.ok ? { id: answer.data.alert.id } : (await import('./drop')).failed(answer);
   }
   async function make(asked: WaitAsk, mode: 'ask' | 'send' = 'ask'): Promise<{ id: string } | Refused> {
     const ask = structuredClone(asked);
     if (mode === 'send') return no('mode', 'It always asks you first. Nothing goes out by itself.');
     const user = userId();
     if (!user) return no('sign_in', 'Sign in first. Nothing waits.');
-    if (tells(ask)) return tellOf(ask);
-    const wait = deps.toKeep(ask, around());
-    if ('refused' in wait) return wait;
-    const { when } = ask;
-    const asks: NewWait = {
-      symbol: ask.market,
-      ...(when.is === 'watch'
-        ? { watch: when.watch }
-        : { direction: when.way === 'up' ? ('above' as const) : ('below' as const), targetPrice: when.price }),
-      wait,
-    };
-    const name = ({ symbol, direction, targetPrice, wait: { frame, plan, owner: whose } }: NewWait) =>
-      JSON.stringify([symbol, direction, targetPrice, frame, whose, Object.entries(plan).sort(([a], [b]) => a.localeCompare(b))]);
-    const same = `${name(asks)}${asks.watch ? JSON.stringify(asks.watch) : ''}`;
+    const rows = kept.read(),
+      it = deps.toAsk(ask, around(), 'value' in rows ? rows.value : []);
+    if ('refused' in it) return it;
+    if ('alert' in it) {
+      const made = await deps.alerts.make(it.alert);
+      if (!('refused' in made)) told.add(made.id);
+      return made;
+    }
+    const { asks, same } = it;
     // Two presses are one waiting order.
     const now = making.get(same);
     if (now) return now;
-    const rows = kept.read();
-    if (
-      'value' in rows &&
-      rows.value.some(
-        (row) =>
-          isWait(row) &&
-          waitState(row, Date.now()) === 'waiting' &&
-          sameWatch(row.watch ?? null, asks.watch ?? null) &&
-          name({
-            symbol: row.marketId,
-            ...(row.watch ? {} : { direction: row.direction, targetPrice: row.targetPrice }),
-            wait: row.wait,
-          }) === name(asks),
-      )
-    )
-      return no('same', 'It already waits for this.');
+    if (it.waits) return no('same', 'It already waits for this.');
     const going = keep(user, asks).finally(() => making.delete(same));
     making.set(same, going);
     return going;
@@ -355,7 +302,7 @@ export function createWaits(deps: WaitsDeps) {
     return row && isWait(row) ? row : null;
   }
 
-  /** The one clear no. */
+  /** The one clear no. What it says comes with the press. */
   async function drop(id: string): Promise<{ id: string; words?: string } | Refused> {
     const user = userId();
     if (user === null) return KEPT;
@@ -363,23 +310,8 @@ export function createWaits(deps: WaitsDeps) {
       const gone = await deps.alerts.remove(id);
       return 'refused' in gone ? gone : { id, words: 'It doesn’t tell you any more.' };
     }
-    const done = await inWaitTurn(id, async () => {
-      const row = await asKept(id);
-      if (row === 'unread') return KEPT;
-      if (!row || row.wait.answer === 'passed') return no('gone', 'It doesn’t wait any more.');
-      if (answered(row) || unheard(id)) return WENT;
-      if (row.wait.fired && !row.wait.moved) return null;
-      const taken = await deletePriceAlert(api(), id);
-      again();
-      if (!taken.ok) return KEPT;
-      return taken.data.deleted ? { id, words: 'It doesn’t wait any more. Nothing was sent.' } : no('gone', 'It doesn’t wait any more.');
-    });
-    if (done) return done;
-    const passed = await passWait(api(), user, id);
-    again();
-    if (!passed.ok) return KEPT;
-    // Another tab or device was first.
-    return passed.data.alert.wait?.answer === 'opened' ? WENT : { id, words: 'Taken off your list. Nothing was sent.' };
+    const { dropWait } = await import('./drop');
+    return dropWait({ api: api(), user, again, asKept, sent: (row) => answered(row) || unheard(id) }, id);
   }
 
   /** Why this waiting order can't be carried out now. Read from the service itself, not from what a screen remembers. */

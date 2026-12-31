@@ -17,7 +17,7 @@ const WORDS: Readonly<Record<string, string>> = {
   name_changed: 'Somebody else has this name now, or it changed. Choose who you mean again.',
   not_wanted: 'They don’t want to be asked for money by you.',
   asked_often: 'You asked the same person too often in one day. You can ask them again tomorrow.',
-  network_unseen: 'The network can’t be seen right now, so nothing was sent. Try again in a moment.',
+  network_unseen: 'The network can’t be seen right now. Try again in a moment. However often you press, it goes out only once.',
   not_enough: 'There isn’t enough in your wallet for this. Nothing left.',
   signature_wrong: 'The signature doesn’t fit this payment. Nothing left. Review it again.',
   signatures_missing: 'Not all of it was signed. Nothing left. Review it again.',

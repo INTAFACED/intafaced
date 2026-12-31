@@ -10,7 +10,7 @@ import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { Gap, Place, Where } from '../../plug/money.ts';
-import { inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
+import { gapLine, inCents, placesRead, pricesRead, tenthsText } from '../../base/total.ts';
 import { Guard } from '../columns/guard.tsx';
 import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../columns/leaves.ts';
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
@@ -173,7 +173,7 @@ export function MoneyRoom({ trail, back, shut }: RoomProps): JSX.Element {
           </Pane>
           {pay && form ? <BetweenYou mine={!people} /> : null}
           {form ? <GlassFromWallet /> : null}
-          {form ? <Payday /> : null}
+          {form ? <Payday on={Pane} /> : null}
           {people && !vast ? null : (form && t.mode !== 'send') || (form && wide) || side?.k === 'suremoney' || side?.k === 'move' ? (
             <Costs under={form ? <BillsPane /> : null} />
           ) : form ? (
@@ -431,7 +431,7 @@ function Total(): JSX.Element {
         ) : null}
         {(unread.length > 1 ? others : [...unread, ...others]).map((g) => (
           <p key={g.id} className="warn">
-            {g.words}
+            {gapLine(g)}
           </p>
         ))}
       </div>

@@ -52,6 +52,8 @@ const NO_KEY: Readonly<Record<ClientFailure, string>> = {
   chain: 'Nothing was made.',
   in_doubt: 'Nothing was made.',
   twice: 'Nothing was made.',
+  frozen: 'Your account is frozen. Nothing was made.',
+  freeze_unread: 'We couldn’t check whether your account is frozen. Nothing was made. Try again in a moment.',
 };
 const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   passkey:
@@ -64,12 +66,16 @@ const NO_BACKUP: Readonly<Record<ClientFailure, string>> = {
   chain: 'Nothing changed.',
   in_doubt: 'Nothing changed.',
   twice: 'Nothing changed.',
+  frozen: 'Your account is frozen, so your wallet gives nobody its key. Nothing changed.',
+  freeze_unread: 'We couldn’t check whether your account is frozen. Nothing changed. Try again in a moment.',
 };
 
 const opensWith = (provider: NonNullable<MadeBefore['provider']>): 'passkey' | 'sign-in' => (provider.noPasskey ? 'sign-in' : 'passkey');
 /** Who signs for it, or null when nothing here can. */
-const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) =>
-  provider?.id === own.provider ? embeddedWalletClient(provider, wallet, createEmbeddedWalletApi(api()).read) : null;
+const clientOf = ({ provider, wallet }: MadeBefore, own: NonNullable<Made>, api: () => ApiClient) => {
+  const { read, ticket } = createEmbeddedWalletApi(api());
+  return provider?.id === own.provider ? embeddedWalletClient(provider, wallet, read, ticket) : null;
+};
 
 export function createWallets({ api, said, readAgain, settle, mine }: WalletsDeps): Pick<Person, 'wallets'> & {
   /** Null: this order isn't about a wallet. */

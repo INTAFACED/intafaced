@@ -57,6 +57,14 @@ export const selfFreezeStateSchema = z
     userId: z.string().guid(),
     frozen: z.boolean(),
     since: z.string().datetime({ offset: true }).nullable(),
+    /**
+     * Their own freeze, the security lock and an account that we froze, taken together. `changedAt`: when it began, or when the last one ended. Null: there
+     * never was one. Left out: nobody can say.
+     */
+    paused: z
+      .object({ now: z.boolean(), changedAt: z.string().datetime({ offset: true }).nullable() })
+      .strict()
+      .optional(),
   })
   .strict();
 export type SelfFreezeState = z.infer<typeof selfFreezeStateSchema>;

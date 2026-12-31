@@ -3,8 +3,9 @@ import * as get from '@intafaced/get-paid-contract';
 import type { Page, PracticeChat, Purchase, Signed, ToSign } from '@intafaced/get-paid-contract';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DiscoveredWallet } from '../../shared/eip1193';
+import { inviteFor, keepInvite, takeInvite } from '../get-paid/invite';
 import { toGoOn, wrongToBuy, wrongToStop } from '../get-paid/may-sign';
-import { isAhead, isBought } from '../get-paid/words';
+import { INVITE_USED, isAhead, isBought } from '../get-paid/words';
 import { ask, boughtHere, browserOf, chatAccount, mark, privateLink, rememberBought, takePrivate, type Own } from './calls';
 import { openMade, openWallet, watchWallets, type Payer } from './wallets';
 
@@ -18,6 +19,12 @@ export interface Now {
   /** Why it can't be read right now. */
   readonly unread: string | null;
   readonly bought: Purchase | null;
+  /** Their leader keeps a place for them. */
+  readonly invited: boolean;
+  /** That place, with the day of its first payment. Null: it hasn't been read yet, because it belongs to a wallet. */
+  readonly place: { readonly purchase: Purchase; readonly toSign: readonly ToSign[] } | null;
+  /** Somebody else has it, so they can only come as somebody new. */
+  readonly used: boolean;
   readonly wallets: readonly DiscoveredWallet[];
   readonly payer: Payer | null;
   /** What is being done, in words for the button. */
@@ -29,13 +36,16 @@ export const playSum = ({ amount, months }: Pick<Page, 'amount' | 'months'>): st
   const [whole = '0', rest = ''] = amount.split('.');
   return String(Math.max(500, (Number(whole) + (/[1-9]/.test(rest) ? 1 : 0)) * months));
 };
-const inviteOf = (): string | undefined => new URLSearchParams(location.search).get('for') ?? undefined;
-/** The same link in our own app. Whoever was brought along keeps the place that waits for them. */
-export const inOurApp = (code: string, invite = inviteOf()): string =>
-  `/my/get-paid/buy-${code}${invite === undefined || !/^[\w-]{1,40}$/.test(invite) ? '' : `.${invite}`}`;
+/** The same link in our own app. A place that waits for them is kept in this browser and doesn't stand in the address. */
+export const inOurApp = (code: string): string => `/my/get-paid/buy-${code}`;
+/** Whoever has a place kept for them has no free days a second time, and gets in when nobody new does. */
+const forThem = (page: Page, invited: boolean): Page =>
+  invited && page.kind === 'member' ? { ...page, freeDays: 0, shut: page.shut === 'closed' ? null : page.shut } : page;
 export const codeOf = (path: string): string | null => /^\/pay\/([A-Za-z0-9_-]{12,40})\/?$/.exec(path)?.[1] ?? null;
 const isMoving = (p: Purchase): boolean =>
-  ['door', 'going', 'short'].includes(p.state) || p.payments.some((x) => ['sending', 'stopping'].includes(x.state)) || p.every === 'minute';
+  ['door', 'going', 'short', 'paused'].includes(p.state) ||
+  p.payments.some((x) => ['sending', 'stopping'].includes(x.state)) ||
+  p.every === 'minute';
 
 export function usePayPage(code: string | null) {
   const [now, set] = useState<Now>({
@@ -43,6 +53,9 @@ export function usePayPage(code: string | null) {
       nothing: code === null,
       unread: null,
       bought: null,
+      invited: code !== null && takeInvite(code) !== undefined,
+      place: null,
+      used: false,
       wallets: [],
       payer: null,
       doing: null,
@@ -62,7 +75,7 @@ export function usePayPage(code: string | null) {
   const readPage = useCallback(async (): Promise<void> => {
     if (code === null) return;
     const said = await ask(get.PAGE_READ, { params: { code } });
-    if (said.ok) put({ page: said.value, nothing: false, unread: null });
+    if (said.ok) put({ page: forThem(said.value, latest.current.invited), nothing: false, unread: null });
     else if (said.code === 'get_paid.not_found') put({ nothing: true });
     else put({ unread: said.words });
   }, [code, put]);
@@ -141,16 +154,58 @@ export function usePayPage(code: string | null) {
         const opened = await openWallet(wallet, page.network.chainId);
         if ('no' in opened) return opened.no;
         put({ payer: opened });
-        return null;
+        return openPlace(page, opened);
       }
       const made = await openMade();
       put({ doing: 'Putting dollars in it' });
       const has = await ask(get.PRACTICE_DOLLARS, { body: { wallet: made.address, amount: playSum(page) } });
       if (!has.ok) return has.words;
       put({ payer: made });
-      return null;
+      return openPlace(page, made);
     });
-  const leave = (): void => put({ payer: null, no: null });
+  /** What was made ready is for the wallet that was open then. */
+  const leave = (): void => {
+    making.current = null;
+    put({ payer: null, no: null, place: null, used: false });
+  };
+  const make = ({ code: of }: Page, payer: Payer, more: { name?: string; invite?: string }) => {
+    const own = (making.current ??= { id: crypto.randomUUID(), key: mark() });
+    return ask(get.OPEN_BUYS_CREATE, { params: { code: of }, key: own.key, body: { id: own.id, wallet: payer.address, ...more } }).then(
+      (made) => ({ own, made }),
+    );
+  };
+  /** The day of the first payment is known once the place is theirs, and they read it before they sign. Nobody is in by it yet. */
+  const openPlace = async (page: Page, payer: Payer): Promise<string | null> => {
+    const invite = inviteFor(page.code);
+    // One that is over is no reason not to come back by a new place.
+    const { invited, bought } = latest.current;
+    if (!invited || invite === undefined || (bought !== null && bought.state !== 'over')) return null;
+    put({ doing: 'Looking for your place' });
+    const { own, made } = await make(page, payer, { invite });
+    if (made.ok) {
+      if (isBought(made.value.purchase)) return take(own, page, made.value.purchase);
+      put({ place: made.value, used: false });
+      return null;
+    }
+    if (!made.lost) making.current = null;
+    if (made.code === 'get_paid.have_it') return openTheirs(page, payer);
+    if (made.code !== 'get_paid.not_found') return made.words;
+    put({ used: true });
+    return INVITE_USED;
+  };
+  const seePlace = () =>
+    act('Looking for your place', async () => {
+      const { page, payer } = latest.current;
+      return page === null || payer === null ? null : openPlace(page, payer);
+    });
+  /** They pay what everybody pays, from today on. */
+  const asNew = (): void => {
+    if (code !== null) keepInvite(code, null);
+    making.current = null;
+    latest.current = { ...latest.current, invited: false };
+    put({ invited: false, place: null, used: false, no: null });
+    void readPage();
+  };
   const readOf = (page: Page, payer: Payer) => ({
     wallet: payer.address,
     to: page.leader.wallet,
@@ -163,19 +218,31 @@ export function usePayPage(code: string | null) {
   /** `months`: so many of them are signed now. */
   const buy = ({ months, name }: { months: number; name: string }) =>
     act('Getting it ready', async () => {
-      const { page, payer } = latest.current;
+      const { page, payer, invited, place } = latest.current;
       if (page === null || payer === null) return null;
-      const own = (making.current ??= { id: crypto.randomUUID(), key: mark() });
-      const made = await ask(get.OPEN_BUYS_CREATE, {
-        params: { code: page.code },
-        key: own.key,
-        body: {
-          id: own.id,
-          wallet: payer.address,
-          ...(name.trim() === '' ? {} : { name: name.trim() }),
-          ...(inviteOf() === undefined ? {} : { invite: inviteOf() }),
-        },
-      });
+      if (invited) {
+        const has = making.current,
+          [first] = place?.purchase.payments ?? [];
+        if (place === null || has === null || first === undefined) return openPlace(page, payer);
+        if (place.purchase.amount !== page.amount) {
+          making.current = null;
+          put({ place: null });
+          await readPage();
+          return 'The price has just changed. Look at your place again. Nothing was signed.';
+        }
+        const toSign = place.toSign.slice(0, months),
+          wrong = await wrongToBuy(toSign, place.purchase, {
+            ...readOf(page, payer),
+            begins: Date.parse(first.startsAt),
+          });
+        if (wrong !== null) {
+          making.current = null;
+          put({ place: null });
+          return wrong;
+        }
+        return finish(has, page, await signAll(payer, toSign));
+      }
+      const { own, made } = await make(page, payer, name.trim() === '' ? {} : { name: name.trim() });
       if (!made.ok) {
         if (!made.lost) making.current = null;
         // Bought in another browser, or this one has forgotten it. The wallet that paid opens it.
@@ -189,18 +256,16 @@ export function usePayPage(code: string | null) {
         await readPage();
         return 'The price has just changed. Look at it again. Nothing was signed.';
       }
-      const wrong = await wrongToBuy(toSign, purchase, {
-        ...readOf(page, payer),
-        freeDays: page.freeDays,
-        invited: inviteOf() !== undefined,
-      });
+      const wrong = await wrongToBuy(toSign, purchase, { ...readOf(page, payer), freeDays: page.freeDays });
       if (wrong !== null) return wrong;
       return finish(own, page, await signAll(payer, toSign));
     });
   const take = ({ id, key: by }: Own, page: Page, bought: Purchase): null => {
     if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
     making.current = null;
-    put({ bought });
+    // The place is theirs from here on, and its link has done its work.
+    keepInvite(page.code, null);
+    put({ bought, place: null });
     return null;
   };
   const finish = async ({ id, key: by }: Own, page: Page, signatures: readonly Signed[] | string): Promise<string | null> => {
@@ -211,6 +276,7 @@ export function usePayPage(code: string | null) {
     if (signed.ok) return take({ id, key: by }, page, signed.value);
     if (!signed.lost) {
       making.current = null;
+      put({ place: null });
       return signed.words;
     }
     if (boughtHere(page.code)?.id !== id) rememberBought(page.code, { id, key: by });
@@ -333,11 +399,21 @@ export function usePayPage(code: string | null) {
       put({ bought: said.value });
       return null;
     });
+  const newDoor = () =>
+    act('One moment', async () => {
+      const { bought } = latest.current;
+      if (bought === null) return null;
+      const said = await ask(get.OPEN_BUY_DOOR, { params: { id: bought.id }, key: key() });
+      if (!said.ok) return said.words;
+      put({ bought: said.value });
+      return null;
+    });
   /** After it is over, the same page sells it again. */
   const again = (): void => {
     if (code !== null) rememberBought(code, null);
     making.current = null;
-    put({ bought: null, no: null });
+    latest.current = { ...latest.current, invited: false };
+    put({ bought: null, no: null, invited: false, place: null, used: false });
     void readPage();
   };
   const chat =
@@ -346,6 +422,6 @@ export function usePayPage(code: string | null) {
       const said = await ask(get.PRACTICE_CHAT, { body: { door, account: chatAccount(), do: what } });
       return said.ok ? said.value : { no: said.words };
     };
-  return { now, choose, leave, buy, find, own, keptIt, anew, renew, stop, stay, again, chat, look: readBought };
+  return { now, choose, leave, seePlace, asNew, buy, find, own, keptIt, anew, renew, stop, stay, newDoor, again, chat, look: readBought };
 }
 export type PayPage = ReturnType<typeof usePayPage>;

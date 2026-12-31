@@ -4897,7 +4897,7 @@ ui/columns/money.tsx
   =why → deposits | withdrawals | trading | funding | fees
   You can send up to # from your trading accoun → most
   You have now → now.all
-  Your coins → ahead ×3 | ahead.change
+  Your coins → ahead ×3 | ahead.change | ahead.byIdeas
   Your trades, exits inside → ahead ×2
   a=Dollars → amount
   b=<Fact → end | amount
@@ -5745,18 +5745,10 @@ ui/desk/boxes/words.ts
   =by → by
   =open → open | id ×2
   =size → volume24h
-ui/desk/chart/Chart.tsx
+ui/desk/chart/Cards.tsx
   , at worst# → worst
-  .do → add#0:s
-  .entry → entry
-  .hi → up
   .id → price
-  .left → max·4
-  .lo → down
-  .p → price | entry | exit
-  .volume → volume
-  =at → min#0:lit
-  =away → away | div·half-up ×2 | sub#0:price ×2 | sub#1:now | div#1:now | sub#1:mark | div#1:mark
+  =away → div·half-up ×2 | sub#0:price ×2 | sub#1:now | div#1:now | sub#1:mark | div#1:mark
   =before → stop
   =change → change
   =drafted → mark
@@ -5765,79 +5757,45 @@ ui/desk/chart/Chart.tsx
   =far → abs#0:price
   =fills → price
   =from → mark
-  =fromNow → ahead
+  =fromNow → ahead ×2
   =gone → draft.stop
-  =id → picked
-  =left → max·4 | min#0:x ×2
   =liquidation → liquidation.after | preview.liquidation
-  =list → short
   =lose → stop
-  =mark → mark ×2
+  =mark → mark
   =more → sub#0:before | sub#1:result
-  =move → entry
   =name → mark
   =nextMax → max·0 | max#1:space
   =now → mark
+  =one → price
   =own → equity
+  =parted → draft.target
   =path → toFixed·1 ×2
-  =proposed → price
-  =q → mark
   =refused → no
   =result → preview.ifStop | makes
   =room → div·half-up | sub#0:price | sub#1:liquidation | div#1:price
-  =set → price ×2
-  =setup → volume
-  =signed → v
   =size → preview.size
   =space → max#0:left | max#1:right
   =stands → stop | target
-  =step → min·1
-  =top → min#0:y
-  =v → target.value | target | s
-  =volume → toFixed·4
-  =waits → waits
+  =v → s
   =win → target
   Against now → more | abs#0:more
-  Alert at # is set → price
-  Alert at # → price
-  Alert me here → pct·1 | away | waits
-  At# → p
-  AtPrice() useLayoutEffect#0 → style.left
   Bought Sold → size | price
-  Copied# → p
-  Copy price → value
   From the price now → away
   Liquidated on the way, at# → price | liquidation
-  Long Short → size | result
-  On the price Below the chart → short
   PointCard() cash#0 → equity
   PointCard() makes#0 → worth
   PointCard() signed#0 → change
-  Reading() → toFixed·2 | abs#0:share
   Reward/risk → toFixed·2
   To liquidation → pct·1 | room
-  Today() price#0 → low24h | high24h
-  Trade played back → size | result | move
   Value of all Order value → value
-  aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
-  at → p
   at# → price
   at=<Curve → price
   at=<Untaken → price
-  className=<b → result
-  className=<small → result
   closes it on the way, at# → stop.trigger | stop | target.trigger | target
   equity=<Curve → equity
-  face=<Drop → value ×4 | toFixed·0 | round#0:value
   nst now more at risk less at risk Value of all Order value . → mark
-  onChange=<input → target.value | target
-  onChange=Find an indicator or a market → target.value | target
-  onChange=Moment → target.value | target
-  onChange=Words on the chart → target.value | target
-  onChange=Your own interval → target.value | target
-  onClick=<button → style.left | add#0:s
-  onKeyDown=<input → toFixed·3 ×2
   or more, liquidated at# → liquidation
+  price=<OneClick → price
   price=<PointActions → price
   px,# → round#0:max·4 | min#1:y
   px,#px) → round#0:max·4 | min#1:y
@@ -5850,6 +5808,52 @@ ui/desk/chart/Chart.tsx
   …kept at least lost won at both all s if it fires , from now  → price
   …kept at least lost won at both all s if it fires , from now → result
   …or more, liquidated at at its before fees → result
+ui/desk/chart/Chart.tsx
+  .hi → up
+  .left → max·4
+  .lo → down
+  .volume → volume
+  =away → away
+  =id → picked
+  =left → max·4 | min#0:x
+  =mark → mark
+  =proposed → price
+  =quoteStatus → waits
+  =set → price ×2
+  =setup → volume
+  =signed → v
+  =v → target.value | target
+  =volume → toFixed·4
+  =waits → waits
+  Alert at # is set → price
+  Alert at # → price
+  Long Short → size | result
+  Reading() → toFixed·2 | abs#0:share
+  Today() price#0 → low24h | high24h
+  aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
+  className=<small → result
+  face=<Drop → value ×4 | toFixed·0 | round#0:value
+  onChange=<input → target.value | target
+  onChange=Words on the chart → target.value | target
+  onChange=Your own interval → target.value | target
+  onClick=<button → style.left
+  onKeyDown=<input → toFixed·3 ×2
+ui/desk/chart/Menus.tsx
+  .do → add#0:s
+  =at → min#0:lit
+  =left → min#0:x
+  =list → short
+  =q → mark
+  =top → min#0:y
+  Alert me here → pct·1 | away | waits
+  At# → p
+  AtPrice() useLayoutEffect#0 → style.left
+  Copied# → p
+  Copy price → value
+  On the price Below the chart → short
+  at → p
+  onChange=Find an indicator or a market → target.value | target
+  onClick=<button → add#0:s
 ui/desk/chart/Lines.tsx
   =observer → round#0:width | round#0:height
   =path → toFixed·3 | max·1 | toFixed·2
@@ -6639,6 +6643,30 @@ ui/desk/parts/PriceStudy.tsx
   at least# → pct·2 | distance
   at → price
   className=<span → openProfit
+ui/desk/parts/RecordedTrade.tsx
+  .c → closePrice
+  .h → highPrice
+  .l → lowPrice
+  .o → openPrice
+  .value → markPrice
+  =Hour → value
+  =at → max#0:at
+  =body → max·1
+  =levels → entryPrice
+  =liq → liquidationPrice ×2
+  =mark → markPrice
+  =room → div·half-up | sub#0:markPrice | sub#1:liq | div#1:markPrice
+  Entry .value → entryPrice
+  Entry → entryPrice
+  Liq. .value → liq
+  Liquidation → liq | pct·1 | room
+  Open P&amp;L → openProfit
+  Price → markPrice
+  className=<dd → openProfit
+  height=<rect → max·1 ×2
+  x1=<line → round#0:now
+  x2=<line → round#0:now
+  y=<rect → max#0:o | max#1:c
 ui/desk/parts/Results.tsx
   .by → target.value | target
   =average → of
@@ -6771,30 +6799,6 @@ ui/desk/parts/StopKeys.tsx
   If hit , from now → stop | after
   Stop → price
   useStopKeys() useEffect#0 → add#0:one
-ui/desk/parts/TakeOver.tsx
-  .c → closePrice
-  .h → highPrice
-  .l → lowPrice
-  .o → openPrice
-  .value → markPrice
-  =Hour → value
-  =at → max#0:at
-  =body → max·1
-  =levels → entryPrice
-  =liq → liquidationPrice ×2
-  =mark → markPrice
-  =room → div·half-up | sub#0:markPrice | sub#1:liq | div#1:markPrice
-  Entry .value → entryPrice
-  Entry → entryPrice
-  Liq. .value → liq
-  Liquidation → liq | pct·1 | room
-  Open P&amp;L → openProfit
-  Price → markPrice
-  className=<dd → openProfit
-  height=<rect → max·1 ×2
-  x1=<line → round#0:now
-  x2=<line → round#0:now
-  y=<rect → max#0:o | max#1:c
 ui/desk/parts/Ticket.tsx
    fill#With an ## Use Sign in to trade Review · Market closed → open
   . at this size Equity Est. after fees of opened at opened at → value
@@ -7255,7 +7259,7 @@ ui/first/history.tsx
   …Peak → dollars·0 ×3 | hi | lo
 ui/first/parts.ts
   .remainder → sub#0:v
-  =change → round·2·half-up | add#0:trades | add#1:coins
+  =change → round·2·half-up | add#0:trades | add#1:coins | add#2:byIdeas
   =extra → sub#0:sum | sub#0:extra
   =parts → round·2·floor | round#0:v
   centsOf() → round·2·half-up
@@ -7318,7 +7322,7 @@ ui/first/scenario.tsx
   =shown → round·2·half-up | round#0:amount
   =there → value.everything | value ×2 | each
   =total → add#0:value.everything ×2 | add#0:value ×2 | add#1:change ×2
-  =values → value ×2 | add#0:value | add#1:proceeds
+  =values → value ×2 | add#0:value ×2 | add#1:proceeds | add#1:byIdeas
   At worst → answer.worst
   Coins → parts.coins
   Opened() cash#0 → change
@@ -7327,11 +7331,11 @@ ui/first/scenario.tsx
   Trades → parts.trades
   at # → price
   cashThere() cash#0 → result.dollars | result
-  className=<b → change | answer.worst
+  className=<b → change | parts.byIdeas | answer.worst
   className=<span → parts.change
   falls rises# → toFixed·10
   forecast() forEach#0 → change | value
-  forecast() set#1 → add#1:trades | add#2:got
+  forecast() set#1 → add#1:trades | add#2:got | add#1:byIdeas
 ui/first/trade-risks.tsx
   %, you lose → abs#0:change
   .change → change ×2
@@ -7908,7 +7912,7 @@ ui/glass/hero.tsx
   =points → value
   =put → left
   =right → value ×2
-  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | price ×2 | profit
+  =s → dollars·0 ×2 | whole | to | share | deposits | withdrawals | result | pct·1 | toFixed·4 | move | change ×3 | at_ | price ×2 | profit | at | sub#1:loss
   =stops → stop | target
   =t → max·0
   =then → total
@@ -8863,7 +8867,7 @@ ui/glass/stage-told.ts
   .change → sub#0:open | sub#1:profit | mul·half-up | sub#0:trigger | sub#1:mark | mul#1:size | neg#0:size
   .fee → fee
   .lines → plug | a | week | month
-  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | change | add#0:trade | add#1:coins
+  =all → amount | value ×3 | max#0:from | max#1:from | to ×3 | result ×2 | add#0:change | add#0:trade | add#1:coins | add#1:change
   =at → mul·half-up | mul#0:mark | add#1:move
   =away → daily.away
   =booked → booked
@@ -8996,8 +9000,8 @@ ui/glass/stage-told.ts
   whatWould() cmp#0 → amount
   whatWould() filter#0 → value
   whatWould() gain#0 → leverage
-  whatWould() gain#1 → makes
-  whatWould() out#2 → worst ×2
+  whatWould() gain#1 → byIdeas | makes | change
+  whatWould() out#2 → worst ×2 | add#0:worst | add#1:change
   whatWould() says#0 → leverage
   whatWould() usd#0 → abs#0:change | abs#0:all
   whyOne() pct#0 → v
@@ -9029,7 +9033,7 @@ ui/glass/sums.tsx
   =at → price
   =bare → value
   =before → add#0:n | add#1:amount
-  =coins → sub#0:all | sub#1:trades
+  =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
   =leverage → leverage ×2
   =rest → from | neg#0:amount
   =sum → x ×2 | many·5 | cash·0 | v
@@ -10895,7 +10899,7 @@ ui/sheet/rows.ts
   .lying → mark
   .mark → mark
   .value → value ×5
-  .worst → worst
+  .worst → worst ×2 | change
   =madeOf → value
   =markOf → mark
   =sumKnown → add#0:a | add#1:b
@@ -11149,8 +11153,9 @@ live/shared.ts → 28 | 11
 live/standing.ts → 1 | 0
 live/store.ts → 13 | 9
 live/trades-of.ts → 1 | 2
+live/waits/drop.ts → 2 | 4
 live/waits/happens.ts → 1 | 0
-live/waits/index.ts → 16 | 17
+live/waits/index.ts → 17 | 14
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 0
 live/waits/words.ts → 2 | 0
@@ -11247,7 +11252,9 @@ ui/desk/boxes/glide.ts → 3 | 0
 ui/desk/boxes/kinds.ts → 1 | 0
 ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
-ui/desk/chart/Chart.tsx → 17 | 11
+ui/desk/chart/Cards.tsx → 11 | 3
+ui/desk/chart/Chart.tsx → 8 | 6
+ui/desk/chart/Menus.tsx → 0 | 1
 ui/desk/chart/Lines.tsx → 0 | 1
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/feed.ts → 3 | 2
@@ -11281,13 +11288,13 @@ ui/desk/parts/MarketPeek.tsx → 4 | 1
 ui/desk/parts/Markets.tsx → 18 | 9
 ui/desk/parts/PortfolioRisk.tsx → 18 | 25
 ui/desk/parts/PriceStudy.tsx → 5 | 2
+ui/desk/parts/RecordedTrade.tsx → 1 | 2
 ui/desk/parts/Results.tsx → 1 | 4
 ui/desk/parts/ScanMenu.tsx → 0 | 4
 ui/desk/parts/Scanner.tsx → 9 | 17
 ui/desk/parts/Shared.tsx → 11 | 14
 ui/desk/parts/Snapshot.tsx → 0 | 2
 ui/desk/parts/StopKeys.tsx → 2 | 3
-ui/desk/parts/TakeOver.tsx → 1 | 2
 ui/desk/parts/Ticket.tsx → 12 | 3
 ui/desk/parts/Views.tsx → 1 | 1
 ui/desk/parts/flow-tools.ts → 2 | 1
@@ -11441,7 +11448,7 @@ const RIGHT: readonly string[] = [
   'ui/desk/PriceFrom.tsx cash(t.size) — a size, written as dollars',
   'ui/desk/after/SaidWas.tsx add(said.price, said.fees) — a price with dollars',
   'ui/desk/chart/Chart.tsx price(k.value) — dollars, written as a price',
-  'ui/desk/chart/Chart.tsx price(mark.value, m) — dollars, written as a price',
+  'ui/desk/chart/Menus.tsx price(mark.value, m) — dollars, written as a price',
   'ui/desk/parts/Levels.tsx price(r.value, m) — dollars, written as a price',
   'ui/desk/parts/Shared.tsx pct(t.result) — dollars, written as a share',
   'ui/desk/parts/scans.ts pct(row.funding, 1) — dollars, written as a share',

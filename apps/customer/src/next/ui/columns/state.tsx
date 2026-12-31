@@ -2,7 +2,7 @@
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react';
 import { add } from '../../base/dec.ts';
 import { NOT_YET, still } from '../../base/known.ts';
-import { lacks } from '../../base/total.ts';
+import { gapLine, lacks } from '../../base/total.ts';
 import { usePart, whileSeen } from '../../base/use-live.ts';
 import type { Dec, Live } from '../../plug.ts';
 import type { CopyNow } from '../../plug/copy.ts';
@@ -131,7 +131,7 @@ export const Did = ({ of, what = 'trade' }: { of: Dec | null; what?: string }): 
 export function useCounted(): Counted {
   const plug = usePlug(),
     watch = useKept([plug], () => (f: () => void) => {
-      const off = [plug.account, plug.positions, plug.holdings, plug.money?.gaps].map((l) => l && whileSeen(l.watch)(f));
+      const off = [plug.account, plug.positions, plug.holdings, plug.money?.gaps, plug.also].map((l) => l && whileSeen(l.watch)(f));
       return () => off.forEach((x) => x?.());
     });
   return useSyncExternalStore(watch, () => countedOf(plug));
@@ -178,11 +178,11 @@ export function useListedThen(): string | null {
 export const SOME = 'What could be read';
 const UNREAD = ' couldn’t be read';
 /** Each place that nobody could read, in the engine's own words. */
-export function useUnread(): readonly { id: string; words: string }[] {
+export function useUnread(): readonly { id: string; words: string; why?: string }[] {
   return useKnown(usePlug().money?.gaps)?.filter((g) => !g.aside && lacks(g.id)) ?? [];
 }
 /** Several places at once are counted, and a press names them: a sentence with all of them in it runs out of its line. The engine goes on asking by itself. */
-export function Unread({ all }: { all: readonly { id: string; words: string }[] }): JSX.Element {
+export function Unread({ all }: { all: readonly { id: string; words: string; why?: string }[] }): JSX.Element {
   const [on, set] = useState(false);
   return (
     <span className="unread">
@@ -192,7 +192,7 @@ export function Unread({ all }: { all: readonly { id: string; words: string }[] 
       {on ? (
         <span className="unread-list" role="status">
           {all.map((g) => (
-            <span key={g.id}>{g.words}</span>
+            <span key={g.id}>{gapLine(g)}</span>
           ))}
           <span className="dim">We keep asking. Nothing you have to do.</span>
         </span>
