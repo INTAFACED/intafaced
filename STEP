@@ -1,3 +1,4 @@
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(15000);
-const s=(await page.locator('body').innerText()); print(s.slice(0,200)); print(s.slice(s.indexOf('What you own'), s.indexOf('What you own')+300));
-await t.snap('home-after-link');
+const seen = [];
+page.on('request', (r) => { const u = decodeURIComponent(r.url()); if (/overview|personalPay|peoplePay|people-pay|\/v1\//i.test(u)) seen.push(new URL(u).pathname.slice(0,80)); });
+await page.goto(new URL('/my/pay', page.url()).href); await page.waitForTimeout(15000);
+print([...new Set(seen)].slice(0,30));
