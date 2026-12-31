@@ -1111,6 +1111,14 @@ export class PracticeStore {
     return r ? thaw(text(r, 'body')) : null;
   }
 
+  /** One of this person, also when it left an account of theirs that doesn't stand here now: an action is one, whichever account is there by then. */
+  withdrawalBy(owner: string, nonce: string): Withdrawn | null {
+    const sql =
+      'SELECT body FROM withdrawals JOIN accounts ON no = account WHERE nonce = ? AND (owner = ? OR (owner > ? AND owner < ?)) LIMIT 1';
+    const r = this.row(sql, nonce, owner, `${owner}${SET_ASIDE}`, `${owner}${SET_ASIDE}:`);
+    return r ? thaw(text(r, 'body')) : null;
+  }
+
   /** Those of every account that were taken out and not paid yet, the oldest first. */
   pendingWithdrawals(): { readonly no: number; readonly withdrawal: Withdrawn }[] {
     return this.rows('SELECT account, body FROM withdrawals WHERE pending = 1 ORDER BY at, account').map((r) => ({

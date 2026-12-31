@@ -20,6 +20,9 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
   if (frozen) return frozen.name + ' · stopped · reserve held until you unfreeze';
   const late = bills.find((bill) => !['cancelled', 'paid'].includes(bill.stage) && Date.parse(bill.dueAt) <= now);
   if (late) {
+    if (late.pause === 'unknown') return late.name + ' · checking account';
+    if (late.pause === 'paused') return late.name + ' · account frozen';
+    if (late.pause) return late.name + ' · review missed payment';
     if (late.stage === 'cancelling') return late.name + ' · checking release';
     if (late.stage === 'waiting') return late.name + ' · past due';
     if (late.leavesAt && Date.parse(late.leavesAt) > now) return late.name + ' · leaves at ' + late.leavesAt.slice(11, 16) + ' UTC';
@@ -27,7 +30,16 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
   }
   const held = bills.find((bill) => bill.stage === 'reserved');
   if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
-  if ((rule?.earnings === 'share' || rule?.earnings === 'fixed') && moves.some((m) => m.source === 'rule' && m.status === 'prepared'))
+  if (
+    moves.some(
+      (m) =>
+        m.source === 'rule' &&
+        m.status === 'prepared' &&
+        (rule?.earnings === 'share' ||
+          rule?.earnings === 'fixed' ||
+          (rule?.earnings === 'legacy' && !!m.owner && rule.earningOwner?.toLowerCase() === m.owner.toLowerCase())),
+    )
+  )
     return 'Review payday';
   const waiting = bills.find((bill) => bill.stage === 'waiting' || bill.stage === 'checking');
   if (waiting) return waiting.name + (waiting.stage === 'checking' ? ' · checking reserve' : ' · awaiting reserve');
@@ -48,7 +60,9 @@ function Now({ from }: { from: Live<PaydayPlan> }): JSX.Element {
       : undefined;
   const at = first?.leavesAt ? Date.parse(first.leavesAt) : 0;
   const line =
-    first?.stage === 'reserved' && at > now ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at) : paydayLine(current, now);
+    first?.stage === 'reserved' && !first.pause && at > now
+      ? first.name + ' · leaves ' + dayDate(at) + ', ' + clockTime(at)
+      : paydayLine(current, now);
   return <span>{useCovered(line)} ›</span>;
 }
 

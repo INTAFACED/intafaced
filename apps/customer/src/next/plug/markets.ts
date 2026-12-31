@@ -5,6 +5,7 @@
  * What the plug already answers isn't asked here again: a price is `plug.quote(id)`, what a person has is `plug.holdings`,
  * what happened to the account is `plug.events`, and only `plug.review` and `plug.send` move money.
  */
+import type { Watch } from '@intafaced/contracts/alert-watch';
 import type { Dec, Draft, Live, Market, MarketId, Problem, Refused, SinceClose, Time } from '../plug.ts';
 
 /** It is saved. A `Refused` says why it isn't, and then nothing changed. */
@@ -195,20 +196,19 @@ export interface ListChange {
  */
 export type AlertState = 'watching' | 'blind' | 'rang' | 'paused' | 'stopped' | 'ended' | 'saving' | 'leaving' | 'unsure';
 /**
- * What an alert listens to when it isn't a price. `move`: how far the price went within 24 hours, up or down, as a share.
- * `funding`: what a long of 1,000 dollars pays in a day; below zero it listens for being paid. `liquidation`: how near the
- * price is to the liquidation of this person's own position, as a share.
+ * What an alert follows when it isn't one price: a study of the chart, a line somebody drew, funding, open interest or the move of a day. `says` is the
+ * condition in words, "RSI 14 below 30", as the phone shows it.
  */
-export interface Listen {
-  what: 'move' | 'funding' | 'liquidation';
-  level: Dec;
+export interface Follows {
+  watch: Watch;
+  says: string;
 }
 export interface Alert {
   id: string;
   market: MarketId;
   /** With `on`: the price when it was set. */
   price: Dec;
-  on?: Listen;
+  on?: Follows;
   /** `up`: rings when the price rises to it. `down`: when it falls to it. */
   way: 'up' | 'down';
   /** The person's own words, shown when it rings. */
@@ -226,8 +226,9 @@ export interface Alert {
 /** The way follows from the price now: above it is `up`. */
 export interface AlertAsk {
   market: MarketId;
+  /** With `on` it counts for nothing: any price will do. */
   price: Dec;
-  on?: Listen;
+  on?: Follows;
   note?: string | null;
   again?: boolean;
   until?: Time | null;
@@ -392,8 +393,6 @@ export interface MarketsPart {
     change(id: string, what: Partial<Omit<AlertAsk, 'market'>>): Promise<Alert | Refused>;
     pause(id: string, paused: boolean): Promise<Done>;
     remove(id: string): Promise<Done>;
-    /** What an alert of this kind listens to, over the last month: the price, the move, the funding, the room to liquidation. */
-    past?(market: MarketId, what: 'price' | Listen['what']): Live<readonly { t: Time; v: number }[]>;
     /** When it would have rung in that time, had it stood there. Cheap: ask while the line is dragged. Null: no past to look at. */
     would?(ask: AlertAsk): { days: number; at: readonly Time[] } | null;
     after?(id: string): Live<After>;

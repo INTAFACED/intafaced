@@ -4,7 +4,8 @@ import type { Session } from '../../features/session/plain';
 
 const ANN = '11111111-1111-4111-8111-111111111111';
 const WALLET = `0x${'c'.repeat(40)}`;
-export const session = (accessToken = 'TEST') => ({ userId: ANN, accessToken, expiresAt: '2099-01-01T00:00:00.000Z' }) as Session;
+export const session = (accessToken = 'TEST', expiresAt = '2099-01-01T00:00:00.000Z') =>
+  ({ userId: ANN, accessToken, expiresAt }) as Session;
 
 /** How a service is away: nobody takes the call, the door in front says so, or it takes the call and never answers. */
 export type Away = 'refused' | 'door' | 'silent';
@@ -21,6 +22,8 @@ export function services() {
   /** What the exchange says now. */
   const now = { equity: '1000', size: '1', orders: ['a'], mark: '100', spending: '50', available: true };
   const sockets = new Set<FakeSocket>();
+  /** The only sign-in that counts. Null: any. */
+  let good: string | null = null;
 
   const read = (value: unknown): Said => ({ status: 200, body: { venueId: 'TEST', asOf: new Date().toISOString(), test: true, value } });
   const no: Said = { status: 404, body: { code: 'TEST.not_served', message: 'TEST: not served here.' } };
@@ -234,6 +237,13 @@ export function services() {
     if (is === 'door') return Response.json({ code: 'edge.upstream_unavailable', message: 'TEST: away.' }, { status: 503 });
     if (is === 'silent')
       return new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal!.reason), { once: true }));
+    if (url.pathname.endsWith('/auth.refresh')) {
+      good = 'TEST-renewed';
+      return Response.json({ result: { data: session(good) } });
+    }
+    const sent = new Headers(init?.headers).get('authorization');
+    if (sent && good !== null && sent !== `Bearer ${good}`)
+      return Response.json({ error: { message: 'TEST: over.', data: { code: 'UNAUTHORIZED', httpStatus: 401 } } }, { status: 401 });
     if (url.pathname === '/api/v1/together') return Response.json({ answers: url.searchParams.getAll('ask').map(one) });
     const said = one(href);
     return Response.json(said.body, { status: said.status });
@@ -287,6 +297,10 @@ export function services() {
     goes(how: Away, parts: readonly Part[] = ALL) {
       for (const part of parts) away.set(part, how);
       if (parts.includes('trade')) for (const one of sockets) one.end();
+    },
+    /** Every sign-in there was is over: only the one they give next counts. */
+    endsSignIns() {
+      good = '';
     },
     /** They are there again, and meanwhile everything of the account has moved. */
     comesBack(parts: readonly Part[] = ALL) {
