@@ -1,9 +1,19 @@
-const b = await page.context().newPage();
-await b.setViewportSize({ width: 1710, height: 980 });
-await b.goto(page.url()); await b.waitForTimeout(12000);
+const pages = page.context().pages(); const b = pages[pages.length - 1];
+const desk = new URL('/trade/futures?symbol=BTC-PERP', page.url()).href;
+// Tab A: the desk, 30 panels wide screen, Search open and not yet typed
+await page.setViewportSize({ width: 5120, height: 1440 });
+await page.goto(desk); await page.waitForTimeout(12000);
+await page.keyboard.press('Control+k'); await page.waitForTimeout(500);
+await page.keyboard.type('BT', { delay: 70 });
+// Tab B saves a scan meanwhile
+await b.bringToFront(); await b.goto(desk); await b.waitForTimeout(12000);
 await b.keyboard.press('Control+k'); await b.keyboard.type('scan', { delay: 60 }); await b.waitForTimeout(1500);
-const list = await b.evaluate(() => document.querySelector('dialog[open]')?.innerText.slice(0, 900));
-await b.keyboard.press('Enter'); await b.waitForTimeout(5000);
-const after = await b.evaluate(() => ({ dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 1200), buttons: [...document.querySelectorAll('button,input')].filter(e=>e.offsetParent).map(e => (e.innerText||e.getAttribute('aria-label')||e.placeholder||'').trim()).filter(t=>/scan|save|name|filter|sort|long|short/i.test(t)).join(' | ').slice(0,900) }));
-await b.screenshot({ path: '/tmp/bl-20787/gh/b.png' });
-return { list, after };
+await b.getByText('Save and open BTC leaders scan').click(); await b.waitForTimeout(4000);
+const kept = await b.evaluate(() => Object.keys(localStorage).filter(k => k.endsWith('desk:scans')).map(k => (JSON.parse(localStorage.getItem(k)) || []).length ?? 1));
+await page.bringToFront(); await page.waitForTimeout(800);
+for (let i = 0; i < 2; i++) await page.keyboard.press('Backspace');
+await page.keyboard.type('BTC leaders', { delay: 70 }); await page.waitForTimeout(2000);
+const a = await page.evaluate(() => ({ focus: document.activeElement?.getAttribute('role'), value: document.activeElement?.value, dialog: document.querySelector('dialog[open]')?.innerText.slice(0, 500) }));
+await page.screenshot({ path: '/tmp/bl-20787/gh/a-wide.png' });
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+return { kept, a, open: await page.evaluate(() => document.querySelectorAll('dialog[open]').length) };
