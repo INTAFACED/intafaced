@@ -1,7 +1,6 @@
-const read=async (name)=>{
+const started=Date.now(),hits=[],list=async resp=>{if(!resp.url().includes('strategyRuns.list'))return;const r=(await resp.json().catch(()=>null))?.result?.data?.runs?.[0];hits.push([Date.now()-started,resp.status(),r?.open?.length,r?.state]);};
+page.on('response',list);
+for(let i=0;i<7;i++){await page.waitForTimeout(4400);print('at',Date.now()-started,await page.locator('.ai button').allTextContents(),await page.evaluate(()=>document.visibilityState),hits.splice(0));}
+page.off('response',list);
 const run=(await t.me.module('trade','read')('strategyRuns.list',{})).runs.find(x=>x.account===t.acc);
-const b=await globalThis.readBook();print(name,'service',run?.state,run?.open?.length,run?.ended?.why,'venue',kit.bookLine(b),'buttons',await page.locator('.ai button').allTextContents());
-};
-try{
-await read('arrival');await page.waitForTimeout(7000);await read('7s');await t.snap('06-seven');await page.waitForTimeout(10000);await read('17s');await t.snap('06-after');
-}catch(e){print('problem',e.name,e.message?.slice(0,55));}
+print('current',run?.state,run?.open,run?.isClosing,run?.trades,run?.ended?.why);
