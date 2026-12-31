@@ -1,4 +1,4 @@
 globalThis.P = print;
-const st = (await O.keep()).state; st.cookies = st.cookies.filter(c=>c.name!=='ifc_rt'); st.origins = [];
-globalThis.L = await kit.openTester({ size:'laptop', state: st, credentials: creds.filter(c=>c.userName==='wallet'), shotName:(x)=>`laptop2-${x}.webp` }); L.address = O.address; await wire(L.ctx); await wrap(L.ctx); await kit.comeIn(L, O.who);
-const q = L.page; q.setDefaultTimeout(20000); await openKept(q); print('LAPTOP', q.url(), await say(q, 900)); print(await btns(q)); await L.snap('1');
+const p = O.page, q = L.page; globalThis.card = async (q) => { const b = q.locator('dialog[open]').getByRole('button',{name:'I have its passkey here'}); if (await b.count()) { await b.click(); await q.waitForTimeout(3500); return true; } return false; };
+await lookIn(q,'20'); await hold(q,box(q),/Hold/); await q.waitForTimeout(4000); print('laptop asked for the card', await card(q), '| wallet nonce', Number(await ask('eth_getTransactionCount',[O.address,'latest'])));
+await chk(print, O, '5 phone 10 and laptop 20 in one moment', async () => { await Promise.all([lookIn(p,'10'), lookIn(q,'20')]); await Promise.all([hold(p,box(p),/Hold/), hold(q,box(q),/Hold/)]); await p.waitForTimeout(22000); return ['PHONE', await say(p,260), 'LAPTOP', await say(q,330)]; });
