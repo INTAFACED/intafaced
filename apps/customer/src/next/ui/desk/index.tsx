@@ -97,7 +97,6 @@ import { recordedOn } from '../../base/recorded';
 import { useOverdue } from './overdue';
 import { ticketDraft } from './waits/typed';
 import { DraftKeeper, makeDrafts } from './drafts';
-import { useWake } from '../glass/wake.ts';
 import './desk.css';
 import './search.css';
 import './after/after.css';
@@ -1451,7 +1450,6 @@ function AccountScope({
 }
 /** The desk. Alone it opens as `out/desk.html`; inside the desktop it is one of its rooms. */
 function Desktop({ plug, version, ...rest }: ProductProps & { version: FinishId; bolder?: boolean }) {
-  useWake();
   useLayoutEffect(() => {
     finish.set(version);
   }, [version]);
