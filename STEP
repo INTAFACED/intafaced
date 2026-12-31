@@ -1,10 +1,11 @@
-await page.getByRole('button',{name:/Frozen/}).first().click(); await page.waitForTimeout(3000); await t.snap('phone-frozen-account');
-await page.getByRole('button',{name:/^Open it again/}).first().click(); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Open it',exact:true}).click(); await page.waitForTimeout(3000);
-const c=page.getByRole('button',{name:'Confirm with my passkey'}); if(await c.count()) await c.click();
-await page.waitForTimeout(8000);
-const a=await page.evaluate(()=>document.body.innerText);
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(3000); await t.snap('phone-savings-off');
-const s=await page.evaluate(()=>document.body.innerText);
-return a.slice(0,200)+'\n===\n'+s.slice(0,900);
+await page.getByRole('textbox').filter({visible:true}).last().fill('1000'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:'Switch on'}).click(); await page.waitForTimeout(500);
+await page.getByRole('button',{name:/Back/}).first().click();
+const t0=Date.now(); let last=''; const out=[]; let n=0;
+while(Date.now()-t0<45000){
+  const s=await page.evaluate(()=>{const b=document.body.innerText; const i=b.indexOf('Everything you have'); const k=b.indexOf('Savings'); return (i<0?'(no total)':b.slice(i,i+40).replace(/\n+/g,' '))+' || '+(k<0?'':b.slice(k,k+50).replace(/\n+/g,' '))});
+  if(s!==last){out.push((Date.now()-t0)+'ms '+s); last=s; if(n++<3) await t.snap('phone-just-on-'+n);}
+  await page.waitForTimeout(150);
+}
+await t.snap('phone-money-on');
+return out.join('\n');
