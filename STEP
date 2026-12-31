@@ -1,2 +1,0 @@
-const a = await Promise.all([pho.snap('e-now'), lap.snap('e-now'), t.snap('e-now')]);
-return [inv.length, pho.page.url(), await pho.page.locator('body').innerText().then((x) => x.slice(0, 700)), lap.page.url(), (await lap.page.locator('main').innerText()).slice(0, 300), (await page.locator('main').innerText()).slice(0, 700)].join('\n--\n');
