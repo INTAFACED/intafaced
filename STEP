@@ -1,10 +1,8 @@
-const o = await kit.openTester({ size: 'laptop', shotName: (x) => `other-${x}.webp` });
-const who = kit.freshTester();
-await kit.signUp(o, who);
-await kit.getFunded(o);
-await o.page.goto('https://app.local-test.invalid/money');
-await o.page.getByRole('button', { name: /^Pay somebody/ }).click().catch(()=>{});
-await o.page.waitForTimeout(5000);
-const text = await o.page.locator('body').innerText();
-const m = text.match(/You are @(\S+)/);
-return { handle: m && m[1], tail: text.slice(-500) };
+await t.go('/money');
+await page.getByRole('button', { name: /^Pay somebody/ }).click();
+await page.waitForTimeout(3000);
+await page.getByRole('textbox', { name: 'They get $' }).fill('5');
+await page.getByRole('textbox', { name: 'To', exact: true }).fill('trader_d5a895b22f0e');
+await page.waitForTimeout(3000);
+await t.snap('pay-filled');
+return { press: (await kit.pressable(page)).split('button "Save it as a file",')[1] };
