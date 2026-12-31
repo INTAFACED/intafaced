@@ -3,7 +3,9 @@ import type { TestDatabase } from '@intafaced/db';
 import { compare, formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { madeUpTrader, moment, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
+import { exchangeOf, RunsJudge } from './runs-judge.testkit.js';
 import type { RunKey } from './signal-store.js';
+import type { TraderWants } from './trader-runs.js';
 
 const COINS = ['BTC', 'ETH', 'SOL'];
 const DAY = 24 * 60 * 60_000;
@@ -375,6 +377,45 @@ describe('a run that follows a trader', () => {
     }
     expect((await looks(25, w.process())).held).toEqual({});
     expect(await w.state(run)).toEqual({ state: 'stopped', endReason: 'trader_unread' });
+  });
+
+  // Catches: a restart after which a copy ends more than the ten seconds early that a new process can't know of, one that holds longer for it, and a
+  // judge of the random stories who excuses more than that, or excuses it without a restart.
+  it.each([
+    { name: 'with a restart', isNew: true, after: 291 },
+    { name: 'without one', isNew: false, after: 303 },
+  ])('counts five minutes from when they were seen, at most ten seconds less after a restart ($name)', async ({ isNew, after }) => {
+    const heard: ((says: TraderWants) => void)[] = [];
+    const { w, trader, looks, run } = await follows(
+      {},
+      {
+        asksTrader: async (question) => {
+          const says = await trader.asks(question);
+          for (const one of heard) one(says);
+          return says;
+        },
+      },
+    );
+    const judge = new RunsJudge({ world: w, exchange: exchangeOf(w), sql: db.sql, mayArrive: () => false });
+    heard.push((says) => judge.hears(trader.followId, says));
+    trader.holds('BTC', '0.03');
+    // What they were seen at first is written down, and the three looks after it are not.
+    expect((await looks(4)).held).toEqual({ BTC: '0.03' });
+    const seen = w.now().getTime();
+    trader.state.isSilent = true;
+    if (isNew) judge.begins();
+    const on = isNew ? w.process() : w.first;
+    while ((await w.state(run)).state === 'running') await looks(1, on);
+    expect((w.now().getTime() - seen) / 1_000).toBe(after);
+    const says = async (early: number) => {
+      const before = judge.wrong.length;
+      await db.sql`UPDATE trade.quant_live_runs SET stopped_at = ${new Date(seen + after * 1_000 - early)} WHERE run_id = ${run.runId}`;
+      await judge.stands();
+      return judge.wrong.slice(before).filter((one) => one.includes('nobody sees their trader'));
+    };
+    expect(await says(0)).toEqual([]);
+    expect(await says(after * 1_000 - 285_000)).toHaveLength(1);
+    expect(await says(after * 1_000 - (isNew ? 289_999 : 299_999))).toHaveLength(1);
   });
 
   // Catches: a restart that ends a copy although its trader was seen just before it.
