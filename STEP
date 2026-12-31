@@ -1,12 +1,28 @@
-await page.setViewportSize({width:5120,height:1440}); await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(9000);
-const five = async () => { await page.keyboard.type('5'); await page.waitForTimeout(400); return await size().inputValue(); };
-await set(); await search('MACD'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); print('5120 MACD action:', await state(), '-> 5 gives', await five());
-await set(); await search('link panels'); await page.mouse.click(100,900); await page.waitForTimeout(1500); print('5120 press beside:', await state(), '-> 5 gives', await five());
-await set('37');
-const id = await page.evaluate(()=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu).find(m=>m.startsWith('book'))); print('book', id);
-const out = page.context().waitForEvent('page',{timeout:20000}); await page.locator(`[data-menu="${id}"]`).click(); await page.getByRole('button',{name:/Own window/}).first().click(); const win = await out; await win.waitForTimeout(3500);
-await win.locator('.boxMark').first().click(); await win.waitForTimeout(1200); await win.keyboard.type('ETH'); await win.waitForTimeout(1200); await win.keyboard.press('Enter'); await win.waitForTimeout(1500);
-const d = win.getByRole('dialog'); print('5120 book window:', (await d.count()) ? (await d.first().innerText()).replace(/\s+/g,' ').slice(0,150) : 'no question', '| ticket', await size().inputValue(), await page.locator('.ticket').first().getAttribute('data-market'));
-await win.getByRole('button',{name:/^Keep /}).click(); await win.waitForTimeout(600); print('kept', await size().inputValue()); await win.close(); await page.waitForTimeout(1000);
-await t.snap('5120-after');
-const p = await home('phone'); await p.page.goto(new URL('/trade/futures', p.page.url()).href); await p.page.waitForTimeout(8000); await p.snap('phone-trade'); print('phone: boxes', await p.page.locator('[data-panel]').count(), 'Search combobox/buttons', await p.page.getByRole('button',{name:'Search'}).count());
+// The page with protected money switched off, as our service says it then, and with a network that gives no answer. Then as it is here: open.
+let seen = 0;
+const at = '/uc/account?kept=protect';
+for (const size of ['laptop', 'phone']) {
+  const s = await open(size);
+  for (const [name, places, words] of [
+    ['off', [], /isn’t switched on here yet/],
+    ['no-answer', [{ state: 'unread', chainId: 84532 }], /gives no answer right now/],
+    ['open', null, /Make my main key|Open your everyday wallet here first|can’t send yet|Go on with your phone/],
+  ]) {
+    await s.page.unroute(/protectedAccount\.where/).catch(() => undefined);
+    if (places)
+      await s.page.route(/protectedAccount\.where/, async (route) => {
+        const url = new URL(route.request().url()), names = decodeURIComponent(url.pathname.split('/trpc/')[1]).split(','),
+          put = { result: { data: { places } } };
+        if (seen++ < 2) print('asked', url.pathname, url.search.slice(0, 60));
+        if (names.length > 1) { print('more than one in a call'); return route.continue(); }
+        const got = await route.fetch().catch((e) => { print('no answer to copy', String(e).slice(0, 200)); return null; });
+        if (got && seen < 3) print('as it is', got.status(), (await got.text()).slice(0, 200));
+        await route.fulfill({ status: 200, contentType: 'application/json', headers: got?.headers()['access-control-allow-origin'] ? { 'access-control-allow-origin': got.headers()['access-control-allow-origin'], 'access-control-allow-credentials': 'true' } : {}, body: JSON.stringify(url.searchParams.has('batch') ? [put] : put) });
+      });
+    await s.go(at);
+    const found = await s.page.getByText(words).filter({ visible: true }).first().waitFor({ timeout: 25000 }).then(() => true, () => false);
+    const text = await s.page.locator('body').innerText();
+    print(size, name, found ? 'FOUND' : 'MISSING', text.match(/[^\n]*(switched on here yet|gives no answer|Make my main key|everyday wallet|Go on with your phone|can’t be read|can’t be done here)[^\n]*/)?.[0] ?? text.slice(-300));
+    print(await s.snap(`${name}-${size}`));
+  }
+}
