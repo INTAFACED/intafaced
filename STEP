@@ -1,7 +1,6 @@
 const out=await (async()=>{
-globalThis.ph = await home('phone');
 const m=ph.page;
-await ph.draws(60); await ph.snap('frozen-phone-home');
-return (await m.locator('body').innerText()).slice(0,1200) + '\n' + await kit.pressable(m)
+await ph.go('/money'); await ph.draws(60); await kit.wait(3000); await ph.snap('frozen-phone-money');
+return (await m.locator('body').innerText()).slice(0,1500) + '\n' + await kit.pressable(m)
 
 })(); throw new Error("SAY "+String(out))
