@@ -15,8 +15,11 @@ const sheet = async () => {
   const i = m.lastIndexOf('Say how much');
   return m.slice(i, i + 250).replace(/\n+/g, ' | ');
 };
+await page.route('**/api/savings/v1/overview**', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: '{}' }));
+await page.goto(new URL('/home', page.url()).href);
+await page.waitForTimeout(8000);
 const out = {};
-out.room = await room(); await t.snap('pay-normal');
-out.sheet = await sheet(); await t.snap('sheet-normal');
+out.room = await room(); await t.snap('pay-unread');
+out.sheet = await sheet(); await t.snap('sheet-unread');
 await page.keyboard.press('Escape');
 return JSON.stringify(out, null, 1);
