@@ -25,6 +25,7 @@ export default {
   changes: ['alert', 'message'],
   rooms: ['alerts'],
   panels: ['alerts'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/AlertsBox.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#AlertForm' },
   code: [
     'apps/customer/src/next/live/alerts.ts#createAlerts',
     'services/svc-notify/src/alerts/service.ts#assertListed',

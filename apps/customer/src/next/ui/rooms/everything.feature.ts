@@ -7,6 +7,7 @@ export default {
   never: ['A room that is off isn’t offered as open.'],
   reads: ['setup', 'account'],
   rooms: ['more'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/phone.tsx' },
   code: [
     'apps/customer/src/next/ui/rooms/things.ts',
     'apps/customer/src/next/live/rooms/index.ts',

@@ -6,6 +6,7 @@ export default {
   note: 'The Partner desk pays a group’s leader at the exchange and is another thing.',
   reads: ['account', 'result'],
   changes: ['account'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['services/svc-identity/src/affiliates', 'services/svc-identity/src/rank'],
   marks: ['IDENTITY_AFFILIATES_SHARE_TAG_HIT', 'IDENTITY_RANK_GET'],
   proof: [

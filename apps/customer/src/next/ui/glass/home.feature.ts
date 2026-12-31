@@ -7,6 +7,7 @@ export default {
   never: ['One dollar counts once.', 'A place that couldn’t be read makes the total unknown, never smaller.'],
   reads: ['balance', 'position', 'protection', 'result', 'price', 'idea', 'alert', 'message'],
   rooms: ['home'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/home.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx' },
   code: [
     'apps/customer/src/next/ui/glass/home.tsx',
     'apps/customer/src/next/ui/phone/home.tsx',
