@@ -1,5 +1,5 @@
-t = await home('phone'); globalThis.pg = t.page; const page2=t.page;
-await page2.waitForTimeout(3000);
-globalThis.w2 = async (from,n=900) => { const s=await t.page.locator('body').innerText(); const i=from?s.indexOf(from):0; return s.slice(Math.max(0,i),Math.max(0,i)+n).replace(/0x[0-9a-fA-F]{4,}(…[0-9a-f]+)?/g,'0x…'); };
-await t.snap('p-home');
-return {a: await w2('',1200), bs:(await page2.locator('button:visible').allInnerTexts()).map(s=>s.replace(/\n/g,' ')).filter(Boolean).slice(0,30), tabs: await page2.getByRole('tab').allInnerTexts()};
+const pg=t.page;
+globalThis.ev2 = async () => { await pg.goto('https://app.local-test.invalid/my'); await pg.waitForTimeout(5000); };
+await pg.getByRole('button',{name:/Everything you can do/}).click(); await pg.waitForTimeout(2500);
+await pg.getByRole('button',{name:/^What can leave/}).click(); await pg.waitForTimeout(5000); await t.snap('p-limits');
+return await w2('', 1400);
