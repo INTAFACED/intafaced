@@ -1,12 +1,5 @@
 const out=[]; const p=(...a)=>out.push(a.join(' '));
-const QS=['sell my eth over 30 minutes','sell half my eth over 1 hour','sell half my eth','sell my ethereum','dump my eth','sell $50 of my eth','sell my bitcoin over 30 minutes','sell my long'];
-const read=(pg)=>pg.evaluate(()=>{const all=[...document.querySelectorAll('dialog[open], .found, .palette, [role=dialog]')].map(x=>x.innerText.trim().replace(/\s*\n\s*/g,' | ')).filter(Boolean); return (all.at(-1)??'').slice(0,230)});
-async function round(tag){
-  t = await home(); page=t.page; await t.go('/home');
-  for(const q of QS){ await t.ask(q); await page.waitForTimeout(900); p(tag,'HOME',q,'=>',await read(page)); if(q===QS[0]) await t.snap(tag+'-home'); }
-  await page.goto(new URL('/trade/futures?symbol=ETH-PERP',page.url()).href); await page.waitForTimeout(5000);
-  for(const q of QS){ for(let i=0;i<3&&await page.locator('dialog[open]').count();i++){await page.keyboard.press('Escape');await page.waitForTimeout(200);} await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.press('Control+a'); await page.keyboard.insertText(q); await page.waitForTimeout(900); p(tag,'DESK',q,'=>',await read(page)); if(q===QS[3]) await t.snap(tag+'-desk'); }
-  const ph=await home('phone'); for(const q of QS){ await ph.ask(q); await ph.page.waitForTimeout(900); p(tag,'PHONE',q,'=>',await read(ph.page)); if(q===QS[0]) await ph.snap(tag+'-phone'); }
-}
-await round("coin");
+t = await home(); page=t.page;
+p('LONG', String(await t.long('ETH',300)).slice(0,80));
+p('LONG', String(await t.long('BTC',300)).slice(0,80));
 return out.join('\n');
