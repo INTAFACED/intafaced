@@ -1,18 +1,17 @@
-for (const size of ['laptop', 'phone']) {
-  const one = await open(size);
-  await one.go('/lab');
-  for (const [name, idea] of [
-    ['issue', 'Buy SOL when RSI is at its lowest in 20 candles, stop 3%'],
-    ['thirty', 'Buy SOL when the 14 RSI is at its lowest of the last 30 candles, stop 3%'],
-  ]) {
-    const box = one.page.locator('textarea').filter({ visible: true }).first();
-    await box.waitFor({ timeout: 20000 });
-    await box.fill(idea);
-    await one.page.getByRole('button', { name: 'Read it back to me' }).filter({ visible: true }).first().click();
-    await kit.wait(5000);
-    const words = await one.page.locator('main, body').first().innerText();
-    print(size, name, '|', words.replace(/\s+/g, ' ').slice(0, 1200));
-    print(await one.snap(`${name}-${size}`));
-    if (name === 'issue') await one.go('/lab');
-  }
-}
+const w = await open('phone');
+const p = w.page;
+const idea = async (text, answer, name) => {
+  await w.go('/lab');
+  const box = p.locator('textarea').filter({ visible: true }).first();
+  await box.waitFor({ timeout: 30000 });
+  await box.fill(text);
+  await p.getByRole('button', { name: 'Read it back to me' }).filter({ visible: true }).first().click();
+  await p.getByText(answer).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+  print(name + ': ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/.{0,200}(?:over how many|10 candles|crosses above 50|over 14 candles).{0,300}/i)?.[0]);
+  print(await w.snap(name));
+};
+await idea('Buy SOL when momentum is above 5, stop 3%', /over how many/i, 'asked');
+await p.getByText('Nearly your idea').filter({ visible: true }).first().click();
+await p.getByText(/This is what will be tested/).filter({ visible: true }).first().waitFor({ timeout: 30000 });
+print('tapped: ' + (await p.locator('body').innerText()).replace(/\s+/g, ' ').match(/This is what will be tested.{0,420}/)?.[0]);
+print(await w.snap('tapped'));
