@@ -63,6 +63,8 @@ function view(row: Row, version: string | null, now: number): AssistantJob {
     ...(state === 'open' && row.run_stopped ? { stopped: row.run_stopped } : {}),
     ...(state === 'open' && row.reviewed_test && { reviewedTest: row.reviewed_test }),
   });
+  const seen = job.stopped?.exposure;
+  if (seen?.state === 'closing' && now - Date.parse(seen.at) > 30000) seen.state = 'unknown';
   return { ...job, proposals: job.proposals.map(normalized) };
 }
 function ownerView(row: Row, version: string | null, now: number): AssistantJob {
@@ -118,11 +120,22 @@ export class AssistantJobs {
     private readonly enabled: boolean,
     private readonly canStart = false,
   ) {}
-  async stopped({ userId, runId, reason, endedAt, exposure }: PayloadOf<'strategyRunEnded'>): Promise<void> {
+  async stopped({
+    userId,
+    runId,
+    reason,
+    endedAt,
+    exposure,
+  }: PayloadOf<'strategyRunEnded'> | PayloadOf<'assistantRunObserved'>): Promise<void> {
     if (!this.canStart || runId[14] !== '8') return;
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
-      AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
+      AND reviewed_test IS NOT NULL AND ended_at IS NULL AND ends_at>clock_timestamp()
+      AND (run_stopped IS NULL OR (
+        run_stopped->>'reason'=${reason} AND run_stopped->>'at'=${stopped.at}
+        AND coalesce(run_stopped#>>'{exposure,state}','unknown') <> 'closed'
+        AND coalesce((run_stopped#>>'{exposure,at}')::timestamptz,'-infinity') < ${exposure?.at ?? null}::timestamptz
+      ))`;
   }
   /** Trading needs only the identifiers, never proposals or their contents. A stop works even if pairing is disabled. */
   async connections(userId: string, stop: boolean): Promise<string[]> {

@@ -1130,6 +1130,21 @@ export const strategyRunEnded = defineEvent(
   'A strategy that traded by itself has ended without its person asking for it. svc-trade publishes before it writes that down, republishing until it is written; consumers dedupe on (endKey), so the person is told once per run.',
 );
 
+export const assistantRunObserved = defineEvent(
+  'trade',
+  'assistant_run',
+  'updated',
+  1,
+  z.object({
+    userId: userIdSchema,
+    runId: z.uuid(),
+    reason: z.enum([...strategyRunEnded.schema.shape.reason.options, 'user_stop', 'liquidated', 'account_frozen']),
+    endedAt: z.iso.datetime(),
+    exposure: z.object({ at: z.iso.datetime(), state: z.enum(['closed', 'closing', 'unknown']) }),
+  }),
+  'Current practice account observation for a connected job. Only Identity reads this, without sending another stop notification.',
+);
+
 export const strategyPermissionEnds = defineEvent(
   'trade',
   'strategy_permission',
@@ -1536,6 +1551,7 @@ export const EVENT_CATALOG = {
   venueUrgentNotice,
   venueAutoTopUpEnded,
   strategyRunEnded,
+  assistantRunObserved,
   strategyPermissionEnds,
 } as const;
 
