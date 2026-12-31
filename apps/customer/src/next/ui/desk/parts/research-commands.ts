@@ -15,7 +15,7 @@ const request =
 
 export function watchAction(scan: Scan, alerts: Watch) {
   const on = alerts.watching(scan);
-  return { title: on ? 'Stop watching for new matches' : 'Notify me of new matches on this desk', run: () => alerts.toggle(scan) };
+  return { on, title: on ? 'Stop watching for new matches' : 'Notify me of new matches on this desk', run: () => alerts.toggle(scan) };
 }
 
 /** Named destinations so a short word always rebuilds the preview against current prices. */
@@ -90,7 +90,16 @@ export function researchPlaces(
         const result = plan();
         return result ? result.off : 'Add an independent chart first.';
       },
-      now: () => [previous ? '' : 'Save scan', plan()?.now?.() ?? rules, 'Watch new matches on this desk'].filter(Boolean).join(' · '),
+      // The trader can still watch for the first arrival when there is nothing to chart.
+      ...(!off && !active ? { notify: { title: 'Watch BTC leaders without changing charts', run: start } } : {}),
+      now: () =>
+        [
+          active ? 'Watching on this desk' : previous ? '' : 'Save scan',
+          plan()?.now?.() ?? rules,
+          active || off ? '' : plan()?.off ? 'Type “watch btc leaders” to watch without charts' : 'Watch new matches on this desk',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       go: () => plan()?.go(),
     },
   ];

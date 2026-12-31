@@ -753,7 +753,10 @@ export function usePlan(m: Market, seat: Seat = '') {
     fits,
     warning,
     submit: () => {
-      if (draft && !issue && preview) shell.review(draft);
+      if (!draft || issue || !preview) return;
+      if (typedKey)
+        drafts?.asks(draft, m.id, seat, { typed: typedNow, beside, heard: { limit: events.limit, instruction: events.instruction } });
+      shell.review(draft);
     },
     /** The finger is down on that button: what the review asks goes out now. */
     begins: () => {

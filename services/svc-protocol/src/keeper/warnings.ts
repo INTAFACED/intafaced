@@ -38,6 +38,7 @@ export interface FollowStore {
   ): Promise<boolean>;
   /** The first block that anybody who follows this account knows of. */
   since(chainId: number, account: Address): Promise<bigint | null>;
+  /** What they showed for this one stays with their others on that network: the page asks for a key once, and one of those may be known by nothing else. */
   remove(row: Pick<Followed, 'userId' | 'chainId' | 'account'>): Promise<void>;
   of(userId: string): Promise<readonly Followed[]>;
   on(chainId: number): Promise<readonly Followed[]>;
@@ -310,7 +311,7 @@ export class ProtectedAccountWarnings {
     for (const row of out)
       try {
         // Whoever showed a key while this round was running is looked at with it, in the next one.
-        const now = (await this.deps.store.of(row.userId)).find((one) => one.chainId === chainId && one.account === row.account);
+        const now = withAllKeys(await this.deps.store.of(row.userId)).find((one) => one.chainId === chainId && one.account === row.account);
         if (now?.keys.some((key) => !row.keys.includes(key))) {
           out.delete(row);
           changed.add(row.account.toLowerCase());
@@ -391,11 +392,14 @@ export class ProtectedAccountWarnings {
         const word = isMade(log, all) ? null : warningOf(log);
         if (!word) continue;
         for (const row of rows) {
-          const key = `${log.key}:${safe}:${row.userId}`;
-          if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key)) continue;
+          const key = `${log.key}:${safe}:${row.userId}`,
+            // Nobody's by the keys they had then. With one they showed since, it is looked at again.
+            nobodys = `${key}:${row.keys.join()}`;
+          if (row.account.toLowerCase() !== safe || row.seenBlock >= log.block || handed.has(key) || handed.has(nobodys)) continue;
           try {
-            if (await wasIn(row, log.block)) await this.say(row, log.key, word);
-            handed.set(key, log.block);
+            const theirs = await wasIn(row, log.block);
+            if (theirs) await this.say(row, log.key, word);
+            handed.set(theirs ? key : nobodys, log.block);
           } catch (why) {
             // One word that isn't taken keeps nobody else's back.
             failed ??= { why, block: log.block };
@@ -432,8 +436,9 @@ export class ProtectedAccountWarnings {
     );
     if (state.owner === zeroAddress)
       throw refusal('NOT_FOUND', 'protocol.protected_account_unknown', 'no protected account has that address.');
-    const key = shown && (await keyOf(shown, { chainId, keeper, person: userId }));
     const known = withAllKeys(await this.deps.store.of(userId)).find((one) => one.chainId === chainId)?.keys ?? [];
+    // One that they showed for another account counts here as well, and is kept with this one: the other can leave their list.
+    const key = (shown && (await keyOf(shown, { chainId, keeper, person: userId }))) ?? known.find((one) => isIn(state, [one])) ?? null;
     // Everybody may read what stands on the chain. Being warned of it, day by day, is for those whose account it is and for those it names.
     if (!isIn(state, await this.held({ userId, keys: key ? [...known, key] : known })))
       throw refusal('FORBIDDEN', 'protocol.protected_account_not_in_it', 'this account names no wallet and no key of theirs.');
@@ -453,6 +458,9 @@ export class ProtectedAccountWarnings {
   private async leave(row: Followed, warning: 'left_out' | 'unfollowed'): Promise<void> {
     await this.say(row, `${warning}:${row.createdAt.getTime()}`, { warning, from: null });
     await this.deps.store.remove(row);
+    // Their others on that network leaned on what they showed for this one, so somebody looks whether each still names them.
+    for (const { chainId, account } of await this.deps.store.of(row.userId))
+      if (chainId === row.chainId) this.unchecked.get(chainId)?.add(account.toLowerCase());
   }
 }
 

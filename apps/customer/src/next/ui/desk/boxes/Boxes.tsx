@@ -23,7 +23,7 @@ import {
   type KeyboardEvent as Key,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
-import { base, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
+import { base, type Intent, Shell, useFeed, useMarket, usePlug, useShell, val, Tool, Icon } from '../core';
 import type { ChartChoice } from '../chart';
 import { FrameContext, type Part } from '../parts';
 import views from '../parts/index';
@@ -467,12 +467,11 @@ const Content = memo(function Content({
     return nextFrame(() => startTransition(() => hydrate(true)), win);
   }, [ready, shown, hand, id]);
   const tabs = g && g.tabs.length > 1;
-  // Group 1 is shared even when the other window looks like a self-contained desk.
+  // The order is shared even when the other window looks like a self-contained desk. Whatever would move it from there asks first.
   const outside = bench.separate || at !== id,
-    ask = outside && sends(box.kind) && box.link === 1,
-    [pending, request] = useState<{ from: string; to: string; at: Id } | null>(null);
+    [pending, request] = useState<{ from: string; to: string; at: Id; link: Box['link']; turn?: string; intent?: Intent } | null>(null);
   // A switch is only valid while the same sender and order are still in front.
-  if (pending && (!ask || !shown || pending.at !== at || pending.from !== main)) request(null);
+  if (pending && (!shown || pending.at !== at || pending.link !== box.link || pending.from !== main)) request(null);
   const frame = useMemo(
     () => ({
       tabs: tabs ? <TabRow g={g} /> : null,
@@ -484,13 +483,18 @@ const Content = memo(function Content({
   const here = useMemo<typeof shell>(
     () => ({
       ...shell,
-      // Rows and the market picker in the list head must ask the same question.
-      go: ask
+      // Rows and the market picker in the head must ask the same question.
+      go: outside
         ? (page, to, detail) => {
-            if (page === 'desk' && to && to !== main) request({ from: main, to, at });
+            if (page === 'desk' && to && to !== main) request({ from: main, to, at, link: box.link });
             else shell.go(page, to, detail);
           }
         : shell.go,
+      // An example or an order prepared for another market turns the desk to it as well.
+      prepare: (intent: Intent) => {
+        if (outside && intent.market !== main) request({ from: main, to: intent.market, at, link: box.link, intent });
+        else shell.prepare(intent);
+      },
       // In a box that has a market of its own, "find a market" means this box.
       popup: (what: Parameters<typeof shell.popup>[0], text?: string) => {
         if (what === 'search' && !text && box.link !== 1)
@@ -502,15 +506,19 @@ const Content = memo(function Content({
       workspace: full ? ('Chart focus' as const) : ('Trading' as const),
       layout: () => store.fill(id),
     }),
-    [shell, box.link, id, full, store, hand, ask, main, at],
+    [shell, box.link, id, full, store, hand, outside, main, at],
   );
   const toTrade = useToTrade();
   if (!part || !seen.current) return null;
   const View = part.view;
   // One press on a position turns the desk to that trade; the same press again brings back what stood there.
   const go = (m: string) => {
-    if (box.kind === 'positions') toTrade(m);
-    else if (box.link === 1) here.go('desk', m);
+    if (box.kind === 'positions') {
+      const { turned } = store.read(),
+        to = turned?.to === m ? turned.from : m;
+      if (outside && to !== main) request({ from: main, to, at, link: box.link, turn: m });
+      else toTrade(m);
+    } else if (box.link === 1) here.go('desk', m);
     else {
       store.market(at, m);
       if (sends(box.kind) && box.link && !store.joined(box.link, null, true))
@@ -546,10 +554,13 @@ const Content = memo(function Content({
         {pending && (
           <Window title="Change the order market?" close={() => request(null)}>
             <p className="statement">
-              {name} is linked to the order. Group 1 will switch from {pending.from} to {pending.to} in every linked window.
+              {box.kind === 'ticket' ? 'Every order panel shares one market.' : `${name} is linked to the order.`} Group 1 will switch from{' '}
+              {pending.from} to {pending.to} in every linked window.
             </p>
             <p>
-              To explore separately, keep {base(main)} and choose another group in the {name} header.
+              {part.market || sends(box.kind)
+                ? `To explore separately, keep ${base(main)} and choose another group in the ${name} header.`
+                : `To look at ${base(pending.to)} separately, keep ${base(main)} and use a chart in another group.`}
             </p>
             <button type="button" data-start onClick={() => request(null)}>
               Keep {pending.from} <kbd>Esc</kbd>
@@ -559,7 +570,9 @@ const Content = memo(function Content({
               className="primary"
               onClick={() => {
                 request(null);
-                shell.go('desk', pending.to);
+                if (pending.turn) toTrade(pending.turn);
+                else if (pending.intent) shell.prepare(pending.intent);
+                else shell.go('desk', pending.to);
               }}
             >
               Change order to {pending.to}
