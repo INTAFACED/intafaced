@@ -1,0 +1,9 @@
+const out = [];
+const tried = async (what, f) => { try { out.push(what + ': ' + JSON.stringify(await f() ?? 'ok').slice(0,500)); } catch (e) { out.push(what + ' FAILED: ' + String(e.message).slice(0, 500)); } };
+const i = page.getByLabel('What you sell, and for how much');
+await tried('fresh', async () => { await page.goto(kit.PUBLIC + '/my/get-paid'); await page.waitForTimeout(8000); await t.snap('y1-fresh'); });
+await tried('typed', async () => { await i.fill('Chess club 15 a week'); await page.waitForTimeout(600); await t.snap('y1-typed'); });
+await tried('wide', async () => { await page.setViewportSize({ width: 2560, height: 1440 }); await page.waitForTimeout(1200); await t.snap('y1-wide'); await page.setViewportSize({ width: 1440, height: 900 }); });
+const ph = globalThis.ph ??= await home('phone'); const p = ph.page;
+await tried('phone', async () => { await p.goto(kit.PUBLIC + '/my/get-paid'); await p.waitForTimeout(8000); await ph.snap('y1-phone'); await p.getByLabel('What you sell, and for how much').fill('One hour with me 120'); await p.waitForTimeout(500); await ph.snap('y1-phone-typed'); });
+return out.join('\n');
