@@ -216,6 +216,8 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const changed = (): boolean => userId.read() !== user || address.read() !== owner;
     // Another tab may have begun one for this test since this form was opened. Its number stays the only one, or its money would have no way on.
     deps.asks.look();
+    if (!ask.assistant && (ask.id[14] === '8' || asks().some((one) => one.id === ask.id && one.assistant)))
+      return no('Continue in Your AI to keep the end time and limits you chose.', true);
     const other = asks().find((one) => one.test === ask.test && one.id !== ask.id);
     // That they want another one beside those that stand was said with the first press, and it goes for the whole start.
     const beside = ask.beside ?? asks().find((one) => one.id === ask.id)?.beside ?? [],
@@ -245,6 +247,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
     const call = (with_: Signature | null) =>
       api().call(STRATEGY_RUNS_START, {
         runId: ask.id,
+        ...(ask.assistant && { assistantJob: ask.id, endsAt: ask.assistant.until }),
         owner,
         name: ask.name,
         symbol: `${ask.coin}-PERP`,
@@ -266,7 +269,7 @@ export function createAlone(deps: AloneDeps): AlonePart {
           maxLeverage: ask.limits.times,
           dailyLoss: ask.limits.day,
           totalLoss: ask.limits.total,
-          ordersPerMinute: PACE,
+          ordersPerMinute: ask.assistant?.ordersPerMinute ?? PACE,
           markets: [`${ask.coin}-PERP`],
         },
         signed: with_,

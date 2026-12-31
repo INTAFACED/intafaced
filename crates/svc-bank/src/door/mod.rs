@@ -450,6 +450,22 @@ impl BankDoor {
                 })
                 .unwrap_or_else(|| Err(not_ported(Slice::Earn)))
             }
+            Slice::Cards
+                if matches!(
+                    ctx.call.path,
+                    "cards.bill" | "cards.openBill" | "cards.payBill"
+                ) =>
+            {
+                self.cards_deps(ctx.now, |d| {
+                    crate::cards::network::bill::answer(d, ctx, self.issuer_notices.as_ref())
+                })
+                .map(Some)
+                .map_err(|e| {
+                    crate::errors::to_trpc(e, || {
+                        service_kit::approvals::random_uuid().unwrap_or_default()
+                    })
+                })
+            }
             Slice::Cards => crate::cards::router::answer(
                 &self.cards,
                 &self.transfers,

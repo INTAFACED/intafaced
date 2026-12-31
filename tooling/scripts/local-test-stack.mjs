@@ -2033,8 +2033,43 @@ async function startServices(all, { chain = testChain(), start = startNodeServic
   await Promise.all(started.values());
 }
 
+function cardIssuerSettings() {
+  if (process.env.LOCAL_STACK_TEST_CARD_ISSUER !== 'on' || publicOrigin()) return {};
+  return {
+    RAIL_ISSUER: 'stand-in',
+    RAIL_ISSUER_URL: urlOf('test-card-issuer'),
+    RAIL_ISSUER_SECRET_FILE: path.join(P.data, 'test-card-issuer.signing'),
+  };
+}
+
+async function startCardIssuer() {
+  const settings = cardIssuerSettings();
+  if (!settings.RAIL_ISSUER) return;
+  const name = 'test-card-issuer',
+    port = PORTS[name];
+  const file = path.join(REPO, 'packages/pretend-rails/src/issuer.mjs');
+  const build = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+  const url = urlOf(name) + '/health';
+  await stopForNewBuild(name, readProcs()[name], build, port);
+  if (await ownAnswer(name, readProcs()[name], url)) return;
+  if (await portOpen(port)) portTaken(port, name);
+  fs.mkdirSync(P.data, { recursive: true, mode: 0o700 });
+  if (!fs.existsSync(settings.RAIL_ISSUER_SECRET_FILE)) {
+    fs.writeFileSync(settings.RAIL_ISSUER_SECRET_FILE, crypto.randomBytes(32), { flag: 'wx', mode: 0o600 });
+  }
+  const env = {
+    ...settings,
+    APP_ENV: 'test',
+    TEST_CARD_BANK_URL: urlOf('bank'),
+    TEST_ISSUER_FILE: path.join(P.data, 'test-card-issuer.sqlite'),
+  };
+  const pid = startProc(name, [process.execPath, file], env, REPO, { build });
+  await waitHealthy(name, url, pid, 20000);
+}
+
 function serviceDefs(secrets) {
   const ctx = {
+    cardIssuer: cardIssuerSettings(),
     c: (name, port) => commonEnv(secrets, name, port),
     secrets,
     dbUrl,
@@ -3867,6 +3902,8 @@ async function cmdStart(flags) {
   const has = (name) => !only || only.includes(name) || again.includes(name);
   if (activeCustomerDist().error || !fs.existsSync(path.join(activeCustomerDist().dir, 'index.html')))
     fail('customer build missing; run with --rebuild');
+
+  if (on('bank') && has('bank')) await startCardIssuer();
 
   const printFooter = () => {
     say('');

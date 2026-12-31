@@ -187,7 +187,12 @@ const part_bank_auto_invest_procedures: readonly ProcedureRecord[] = [
   m_bank_auto_invest_procedures.BANK_AUTO_INVEST_POLICY,
 ];
 
-const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [m_bank_cards_2_procedures.BANK_CARDS_ISSUE];
+const part_bank_cards_2_procedures: readonly ProcedureRecord[] = [
+  m_bank_cards_2_procedures.BANK_CARDS_ISSUE,
+  m_bank_cards_2_procedures.BANK_CARDS_OPEN_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_BILL,
+  m_bank_cards_2_procedures.BANK_CARDS_PAY_BILL,
+];
 
 const part_bank_cards_procedures: readonly ProcedureRecord[] = [
   m_bank_cards_procedures.BANK_CARDS_PROGRAMME,

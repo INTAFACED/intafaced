@@ -10,7 +10,7 @@ use service_kit::{
 use sha2::Sha256;
 use std::collections::BTreeMap;
 
-pub(crate) struct Receiver(Vec<u8>);
+pub(crate) struct Receiver(pub(super) Vec<u8>, pub(super) Option<u16>);
 
 impl Receiver {
     pub(crate) fn setting(env: &BTreeMap<String, String>) -> Result<Option<Self>, String> {
@@ -28,7 +28,10 @@ impl Receiver {
         if bytes.len() < 32 {
             return Err("Invalid issuer signing file".into());
         }
-        Ok(Some(Self(bytes)))
+        Ok(Some(Self(
+            bytes,
+            super::client::port(env.get("RAIL_ISSUER_URL"))?,
+        )))
     }
 
     fn verified(&self, signature: &str, raw: &str, now: Instant) -> Option<()> {

@@ -162,6 +162,7 @@ export function useAlone(plug: Plug) {
       return all.find((one) => one.state !== 'over') ?? all[0] ?? null;
     },
     begun: (test: string): boolean => begunOf(test) !== null,
+    inAssistant: (test: string): boolean => !!part?.begun(test)?.assistant && begunOf(test) !== null,
     /** The form of a test: what was begun and has no end yet, or what they typed. `know`: what the lab holds against it. */
     form(test: LabTest, held: Know | null, money: Dec) {
       const begun = begunOf(test.id),

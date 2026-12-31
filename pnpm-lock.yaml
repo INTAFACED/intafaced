@@ -178,6 +178,9 @@ importers:
       '@intafaced/personal-pay-vault':
         specifier: workspace:*
         version: link:../../packages/personal-pay-vault
+      '@intafaced/rail-kit':
+        specifier: workspace:*
+        version: link:../../packages/rail-kit
       '@intafaced/spendable':
         specifier: workspace:*
         version: link:../../packages/spendable
