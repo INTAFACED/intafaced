@@ -188,7 +188,7 @@ export class Interest {
     this.told = { at, spans };
   }
   /** The service's answer, unless this desk noted clearly closer to the moment that is asked for: right after the service began, for example. */
-  private kept(now: Time, span: Span) {
+  private ofService(now: Time, span: Span) {
     const one = this.told && now - this.told.at <= TOLD_FOR_MS ? this.told.spans.get(span) : undefined,
       own = this.start(now, span);
     return one && (!own || one.from <= Math.max(own.at, now - span * HOUR) + 5 * MINUTE) ? one : null;
@@ -236,11 +236,11 @@ export class Interest {
   }
   /** Whether our service noted it, and not only this desk. */
   isTold(now: Time, span: Span): boolean {
-    return this.kept(now, span) !== null;
+    return this.ofService(now, span) !== null;
   }
   /** What a change over `span` counts from: that long ago, or as long as it has been noted. Null: only just begun. */
   from(now: Time, span: Span): Time | null {
-    return this.kept(now, span)?.from ?? this.start(now, span)?.at ?? null;
+    return this.ofService(now, span)?.from ?? this.start(now, span)?.at ?? null;
   }
   private start(now: Time, span: Span): Note | null {
     const wish = now - span * HOUR;
@@ -253,10 +253,10 @@ export class Interest {
     return found;
   }
   since(now: Time, span: Span): (id: MarketId) => Since | null {
-    const kept = this.kept(now, span);
-    if (kept)
+    const noted = this.ofService(now, span);
+    if (noted)
       return (id) => {
-        const one = kept.all[id],
+        const one = noted.all[id],
           held = num(one?.change),
           then = positive(one?.mark),
           mark = this.now.get(id)?.mark;

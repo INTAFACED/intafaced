@@ -1179,7 +1179,7 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
     if (!interest) return this.refuse('not_offered', 'nobody notes the open interest here');
     if (!Number.isInteger(hours) || hours < 1 || hours > MOST_INTEREST_HOURS)
       return this.refuse('venue_rejected', `hours is a whole number from 1 to ${MOST_INTEREST_HOURS}`);
-    const before = interest.then(this.clock().getTime(), hours);
+    const before = interest.ago(this.clock().getTime(), hours);
     const list: VenueOpenInterestChange[] = [];
     for (const m of this.traded.values()) {
       const then = before.get(m.coin);

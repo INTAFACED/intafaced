@@ -16,15 +16,15 @@ export const openInterestProcedure = (venues: OpenInterestDoors | null | undefin
       const none = { kept: false, asOf: null, spans: [] };
       if (!venues) return none;
       const door = await venues.door();
-      const reads = await Promise.all(input.hours.map((hours) => door.openInterestChanges(hours)));
-      const told = reads.filter((read) => read !== null);
+      const reads = await Promise.all(input.hours.map(async (hours) => ({ hours, read: await door.openInterestChanges(hours) })));
+      const told = reads.flatMap(({ hours, read }) => (read ? [{ hours, ...read }] : []));
       const [first] = told;
-      if (!first || told.length < reads.length) return none;
+      if (!first) return none;
       return {
         kept: true,
         asOf: first.asOf.toISOString(),
-        spans: told.map(({ value }, i) => ({
-          hours: input.hours[i]!,
+        spans: told.map(({ hours, value }) => ({
+          hours,
           markets: Object.fromEntries(
             value.map(({ symbol, since, change, markPrice }) => [
               symbol,

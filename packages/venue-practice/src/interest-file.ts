@@ -38,7 +38,7 @@ export interface KeptInterest {
   /** Each market that wasn't noted yet in these five minutes. */
   note(nowMs: number, markets: () => Iterable<InterestNow>): void;
   /** What each market held about `hours` ago, or at its first note since. A market that isn't here wasn't noted. */
-  then(nowMs: number, hours: number): ReadonlyMap<string, InterestThen>;
+  ago(nowMs: number, hours: number): ReadonlyMap<string, InterestThen>;
 }
 
 /**
@@ -66,7 +66,7 @@ export class InterestFile implements KeptInterest {
     if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
     this.db = new DatabaseSync(path);
     this.db.exec(
-      `PRAGMA page_size = ${PAGE_BYTES}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 1000; PRAGMA cache_size = -4000; PRAGMA max_page_count = ${MOST_BYTES / PAGE_BYTES}; ${SCHEMA}`,
+      `PRAGMA page_size = ${PAGE_BYTES}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 250; PRAGMA cache_size = -4000; PRAGMA max_page_count = ${MOST_BYTES / PAGE_BYTES}; ${SCHEMA}`,
     );
     this.nameStmt = this.db.prepare('INSERT INTO coins (coin, first_ms) VALUES (?, ?) RETURNING id');
     this.insertStmt = this.db.prepare('INSERT OR REPLACE INTO notes VALUES (?, ?, ?, ?)');
@@ -109,7 +109,7 @@ export class InterestFile implements KeptInterest {
     this.answers.clear();
   }
 
-  then(nowMs: number, hours: number): ReadonlyMap<string, InterestThen> {
+  ago(nowMs: number, hours: number): ReadonlyMap<string, InterestThen> {
     const minute = Math.floor(nowMs / MINUTE_MS);
     const known = this.answers.get(hours);
     if (known?.minute === minute) return known.value;
@@ -141,7 +141,7 @@ export class InterestFile implements KeptInterest {
       }
     };
     take(this.beforeStmt.iterate(wishMs - Math.max(2 * NOTE_EVERY_MS, spanMs / 20), wishMs, most));
-    for (const [id, coin] of [...missing]) {
+    for (const [id, coin] of missing) {
       const firstMs = this.coins.get(coin)?.firstMs ?? 0;
       if (firstMs > wishMs && firstMs <= newestMs) take(this.oneStmt.iterate(firstMs, id));
     }

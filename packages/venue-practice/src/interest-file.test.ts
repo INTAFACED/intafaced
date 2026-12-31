@@ -35,13 +35,13 @@ it('notes each market in every five minutes, and keeps eight days and no more', 
   run(file, T0, T0 + 9 * DAY, size);
   const now = T0 + 9 * DAY;
   for (const hours of [1, 4, 24, 192]) {
-    const then = file.then(now, hours).get('BTC')!;
+    const then = file.ago(now, hours).get('BTC')!;
     expect(now - hours * HOUR - then.atMs).toBeGreaterThanOrEqual(0);
     expect(now - hours * HOUR - then.atMs).toBeLessThanOrEqual(NOTE_EVERY_MS);
     expect(then.size).toBe(size(then.atMs));
   }
   // The oldest that is still there: eight days and an hour.
-  expect(now - file.then(now, 1_000).get('BTC')!.atMs).toBeLessThanOrEqual(8 * DAY + HOUR + NOTE_EVERY_MS);
+  expect(now - file.ago(now, 1_000).get('BTC')!.atMs).toBeLessThanOrEqual(8 * DAY + HOUR + NOTE_EVERY_MS);
 });
 
 // Catches: a restart that forgets what was noted, a gap that is filled in, and a note of yesterday told as "an hour ago".
@@ -53,13 +53,13 @@ it('loses nothing at a restart, and leaves a gap a gap', () => {
   run(file, back, back + 30 * MINUTE, () => '200');
   const now = back + 30 * MINUTE;
   // An hour ago lies in the gap: it counts from the first note behind it, and says so.
-  expect(file.then(now, 1).get('BTC')).toEqual({ atMs: back, size: '200', mark: '100' });
+  expect(file.ago(now, 1).get('BTC')).toEqual({ atMs: back, size: '200', mark: '100' });
   // Four hours ago is before it, and is still known after the restart.
-  expect(file.then(now, 4).get('BTC')).toMatchObject({ atMs: now - 4 * HOUR, size: '100' });
+  expect(file.ago(now, 4).get('BTC')).toMatchObject({ atMs: now - 4 * HOUR, size: '100' });
   // The first note of all is only just made: nothing can be told from it yet.
   file.note(now, () => [{ coin: 'NEW', size: '5', mark: '1' }]);
-  expect(file.then(now, 1).has('NEW')).toBe(false);
-  expect(file.then(now + 2 * MINUTE, 1).get('NEW')).toMatchObject({ atMs: now, size: '5' });
+  expect(file.ago(now, 1).has('NEW')).toBe(false);
+  expect(file.ago(now + 2 * MINUTE, 1).get('NEW')).toMatchObject({ atMs: now, size: '5' });
 });
 
 // Catches: one market that was away at that very moment told with the note of another, or not at all while all others are there.
@@ -71,7 +71,7 @@ it('looks a little further for a market that was away right then, and says when 
     const away = Math.abs(at - (T0 + HOUR)) <= 10 * MINUTE ? 'ETH' : null;
     file.note(at, () => all(at).filter(({ coin }) => coin !== away && (coin !== 'SOL' || at === T0 || at >= T0 + 2.5 * HOUR)));
   }
-  const then = file.then(T0 + 3 * HOUR, 2);
+  const then = file.ago(T0 + 3 * HOUR, 2);
   expect([...then].map(([coin, { atMs }]) => [coin, (atMs - T0) / MINUTE])).toEqual([
     ['BTC', 60],
     ['ETH', 75],
@@ -125,7 +125,7 @@ it('goes on trading when a note can’t be written', () => {
       note: () => {
         throw new Error('disk full');
       },
-      then: () => new Map(),
+      ago: () => new Map(),
     },
   });
   w.prices('BTC', '100000');

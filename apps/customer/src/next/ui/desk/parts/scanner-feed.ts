@@ -1,5 +1,6 @@
 /** One look at the whole market for every scanner on the desk, every three seconds at most. It listens to what the desk already reads and asks for nothing. */
 import type { Candle, Known, Live, Market, MarketId, Plug, Quote, Time } from '../../../plug';
+import { still } from '../../../base/known';
 import { onAway, unseen } from '../../../base/windows';
 import { NO_DAYS } from '../chart';
 import { HOUR, Interest } from './scanner-rules';
@@ -18,7 +19,7 @@ export interface Feed {
   watch(f: () => void): () => void;
 }
 /** An exchange of which nobody notes it. */
-const NEVER: NonNullable<Plug['interestSince']> = { read: () => ({ is: 'unknown', why: 'Nobody notes it.' }), watch: () => () => {} };
+const NEVER: NonNullable<Plug['interestSince']> = still({ is: 'unknown', why: 'Nobody notes it.' });
 /** The same markets. A new price makes a new list of the very same ones, and that is no news here. */
 function alike(a: Look['markets'], b: Look['markets']): boolean {
   if (a === b) return true;
