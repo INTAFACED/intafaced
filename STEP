@@ -1,6 +1,10 @@
-const p = await home('phone'); await p.go('/money'); await p.draws(30);
-await p.go('/trade').catch(e=>print(e.message)); await p.draws(30);
-await p.page.getByRole('option',{name:/^Ethereum/}).click().catch(async e=>{await p.page.getByText('Ethereum',{exact:true}).locator('visible=true').first().click()});
-await p.draws(40);
-print((await p.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(0,700));
-await p.snap('eth-phone');
+const p = await home('phone'); await p.go('/trade'); await p.draws(30);
+await p.page.getByRole('button',{name:/^ETH, /}).click(); await p.draws(60);
+print((await p.page.getByRole('button').allInnerTexts()).filter(x=>x.trim()).join(' | ').slice(0,500));
+await p.page.getByRole('button',{name:'Sell',exact:true}).locator('visible=true').click(); await p.draws(40);
+await p.page.getByRole('tab',{name:'From my wallet'}).click(); await p.draws(60);
+await p.page.getByRole('tab',{name:'At a price'}).click(); await p.draws(40);
+const b = await p.page.locator('body').innerText(); print(b.slice(-700).replace(/\n+/g,' · '));
+print('tabs '+(await p.page.getByRole('tab').allInnerTexts()).join(' | '));
+print('inputs '+await p.page.locator('input').locator('visible=true').count());
+await p.snap('sell-price');
