@@ -27,6 +27,6 @@ for k in 1 2 3; do docker run -d -p 127.0.0.1:854$k:8545 ghcr.io/foundry-rs/foun
 for k in 1 2 3; do timeout 60 bash -c "until curl -sf -X POST -H 'content-type: application/json' --data '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"eth_chainId\"}' http://127.0.0.1:854$k; do sleep 0.2; done" >/dev/null; done
 cd services/svc-protocol
 export REQUIRE_EVM_CHAIN=1 EVERYDAY=test LOST=1 TRACE=1
-[ "$MACHINE" = 1 ] && { i=1; for S in 45011051 45021066 45011051; do SEED=$S RUNS=1 BEHIND=1 FROZEN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$i STORY=$O/$i.log timeout 200 pnpm exec vitest run src/keeper/random.test.ts -t "seed $S: a frozen" > $O/$i.txt 2>&1; i=$((i+1)); done; }
+[ "$MACHINE" -le 2 ] && { [ "$MACHINE" = 1 ] && S=45011051 || S=45021066; for k in 1 2 3; do (for j in $(seq 15); do SEED=$S RUNS=1 BEHIND=1 FROZEN=1 PROTOCOL_RPC_URL=http://127.0.0.1:854$k timeout 200 pnpm exec vitest run src/keeper/random.test.ts -t "seed $S: a frozen" > $O/$k$j.txt 2>&1; grep -q "1 passed" $O/$k$j.txt && rm $O/$k$j.txt; done; echo done > $O/over$k) & done; wait; }
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
