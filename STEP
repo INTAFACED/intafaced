@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Ethereum 0\.01/}).first().click(); await page.waitForTimeout(5000);
-let x = await page.locator('body').innerText(); print(page.url().replace(/.*invalid/,''), x.slice(0,700).replace(/\n+/g,' / '));
-print((await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ')).filter(Boolean).slice(0,30).join(' | '));
-await t.snap('eth');
+const ph = await home('phone'); const p = ph.page; await p.waitForTimeout(8000);
+await p.getByRole('button',{name:/^Send/}).last().click(); await p.waitForTimeout(5000);
+let x = await p.locator('body').innerText(); print(p.url().replace(/.*invalid/,''), x.slice(0,900).replace(/\n+/g,' / '));
+print(await p.locator('input:visible').evaluateAll(a=>a.map(e=>[e.placeholder,e.getAttribute('aria-label')])));
+await ph.snap('send');
