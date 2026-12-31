@@ -1,10 +1,29 @@
 import { useCallback, useState, type JSX } from 'react';
 import type { CardPart } from '../../../plug/rooms/card.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { cash } from '../../columns/kit.tsx';
+import type { CardsNow } from './state.ts';
+import { cash, Sign } from '../../columns/kit.tsx';
 import { fromMinor, useAsked, useOne } from '../family.tsx';
 
-export function ShopPass({ cardId, engine }: { cardId: string; engine: CardPart }): JSX.Element {
+export function PassRow({ now, engine }: { now: CardsNow; engine: CardPart }): JSX.Element | null {
+  if (!now.makes || !engine.shopPass || !engine.passPrice || now.card?.status !== 'active') return null;
+  return (
+    <div className={`cd-row${now.passOpen ? ' open' : ''}`}>
+      <button type="button" aria-expanded={now.passOpen} onClick={now.passToggle}>
+        <span>A shop that takes only passes</span>
+        <b>{cash(fromMinor(engine.passPrice()))}</b>
+        <Sign of="go" />
+      </button>
+      {now.passOpen ? (
+        <div className="cd-body">
+          <ShopPass key={now.card.id} engine={engine} cardId={now.card.id} refresh={now.refreshPurchases} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+function ShopPass({ cardId, engine, refresh }: { cardId: string; engine: CardPart; refresh: () => Promise<void> }): JSX.Element {
+  const [returning, askReturn] = useState(false);
   const [checking, watch] = useState(false),
     one = useOne();
   const bill = useAsked(
@@ -20,7 +39,7 @@ export function ShopPass({ cardId, engine }: { cardId: string; engine: CardPart 
       try {
         await engine.shopPass!(cardId, action);
       } finally {
-        await bill.again();
+        await Promise.all([bill.again(), refresh()]);
       }
     });
   if (bill.lost !== null)
@@ -41,8 +60,8 @@ export function ShopPass({ cardId, engine }: { cardId: string; engine: CardPart 
         <>
           {state === 'declined' ? <p className="rk-warn">The purchase didn’t go through. Nothing was collected.</p> : null}
           <p className="rk-note">
-            This shop takes passes only. We’ll use Spending to get one for the exact price and use it at the till. If the pass fails, the
-            hold goes back.
+            Station Books is our own shop for trying this out. It takes passes only. We’ll buy one for the exact price from Spending and use
+            it at once. If it fails, the money comes back.
           </p>
           <Hold off={!!one.busy} go={() => act('pay')}>
             Hold to pay {price}
@@ -50,10 +69,16 @@ export function ShopPass({ cardId, engine }: { cardId: string; engine: CardPart 
         </>
       ) : state === 'paid' ? (
         <>
-          <p role="status">Pass used. Station Books received {price}.</p>
-          <Hold off={!!one.busy} go={() => act('back')}>
-            Hold to return the book
-          </Hold>
+          <p role="status">Pass used at our own till. Paid {price}.</p>
+          {!returning ? (
+            <button className="press quiet" type="button" onClick={() => askReturn(true)}>
+              Give the book back
+            </button>
+          ) : (
+            <Hold off={!!one.busy} go={() => act('back')}>
+              Hold to return the book
+            </Hold>
+          )}
         </>
       ) : state === 'refunded' ? (
         <p role="status">{price} returned to Spending.</p>

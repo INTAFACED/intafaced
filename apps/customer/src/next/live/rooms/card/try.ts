@@ -24,8 +24,9 @@ export function cafeBill(user: string, attempt = 'first') {
     category: '5812',
   };
 }
+const bookPrice = () => '1265';
 export function bookBill(user: string) {
-  return { id: reference(['station-books', user]), shop: 'Station Books', category: '5942', minor: '1265' };
+  return { id: reference(['station-books', user]), shop: 'Station Books', category: '5942', minor: bookPrice() };
 }
 
 export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId' | 'moved'>) {
@@ -42,6 +43,7 @@ export function trial({ api, userId, moved }: Pick<CheckoutDeps, 'api' | 'userId
   return {
     tillReady,
     trial: cafeOffer,
+    passPrice: bookPrice,
     async shopPass(cardId: string, action: 'open' | 'pay' | 'back' | 'read') {
       const user = userId.read();
       const failed = () => new Error('The shop hasn’t confirmed. Check this receipt again.');

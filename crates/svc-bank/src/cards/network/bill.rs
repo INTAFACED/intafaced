@@ -37,8 +37,10 @@ impl Bill {
     fn read(d: &Deps<'_>, id: &str, user: &str) -> Result<Self, Refusal> {
         with(d.store(), |c| {
             let row=c.query_opt("SELECT id::text,shop,category,minor::text,expired,payer_id IS NOT NULL,coalesce(payer_id=$2,false),owner_id=$2,
-                CASE WHEN payer_id=$2 THEN card_id::text END,CASE WHEN open_hold>0 AND state='expired' THEN 'checking' ELSE state END,attempt::text,open_hold
-                FROM bank.till_status WHERE id=$1::text::uuid
+                CASE WHEN payer_id=$2 THEN card_id::text END,CASE WHEN (open_hold>0 AND state='expired') OR
+                    (state='paid' AND EXISTS(SELECT 1 FROM bank.test_bills b WHERE b.id=s.id AND b.pass_return))
+                    THEN 'checking' ELSE state END,attempt::text,open_hold
+                FROM bank.till_status s WHERE id=$1::text::uuid
                 AND (payer_id=$2 OR owner_id=$2 OR state IN ('open','declined'))",
                 &[&id,&user]).map_err(|e|pg(&e))?.ok_or_else(unavailable)?;
             Ok(Self {
@@ -192,15 +194,17 @@ pub(crate) fn answer(
         }
         let attempt = bill.attempt.as_deref().ok_or_else(unavailable)?;
         if bill.state == "paid" {
-            // The original issuer verifies redemption. One refund, always to the original purchase.
-            issuer.send(Json::obj([
-                ("is", Json::str("refund")),
-                ("ask", Json::str(format!("bill-{attempt}"))),
-                ("id", Json::str(format!("return-bill-{attempt}"))),
-                ("card", Json::str(&card.id)),
-                ("minor", Json::str(&bill.minor)),
-                ("currency", Json::str("USD")),
-            ]));
+            // Wake the same worker. A callback must never wait behind its own request.
+            with(d.store(), |c| {
+                c.execute(
+                    "UPDATE bank.test_bills SET pass_return=true,next_try=now()
+                    WHERE id=$1::text::uuid AND attempt=$2::text::uuid AND medium='pass'
+                    AND owner_id=$3 AND payer_id=$3 AND card_id=$4::text::uuid AND NOT pass_return",
+                    &[&id, &attempt, user, &card.id],
+                )
+                .map(|_| ())
+                .map_err(|e| pg(&e))
+            })?;
         }
         return Ok(Bill::read(d, id, user)?.view());
     }

@@ -175,6 +175,7 @@ export function useCards(engine: CardPart, at: string, to: (at: string) => void)
       useCallback(() => engine.tillReady(), [engine]),
       MAKES_MS,
     ),
+    [passFor, setPass] = useState<string | null>(null),
     one = useOne();
   /** What came in while somebody looks, and how often: the card gleams, and its line comes in. */
   const seen = useRef<{ card: string | null; ids: ReadonlySet<string> } | null>(null),
@@ -196,6 +197,9 @@ export function useCards(engine: CardPart, at: string, to: (at: string) => void)
     open,
     card,
     lost: list.lost !== null,
+    passOpen: passFor === id,
+    passToggle: () => setPass(passFor === id ? null : id),
+    refreshPurchases: report.again,
     makes: makes.is ?? null,
     report: report.is ?? undefined,
     reportLost: report.lost !== null,

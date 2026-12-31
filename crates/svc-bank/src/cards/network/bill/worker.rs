@@ -67,13 +67,27 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
         c.query("WITH due AS (
     SELECT id FROM bank.test_bills WHERE next_try<=now() ORDER BY next_try,id LIMIT 16 FOR UPDATE SKIP LOCKED)
     UPDATE bank.test_bills b SET next_try=now()+interval '15 seconds' FROM due WHERE b.id=due.id
-    RETURNING b.id::text,b.payer_id,b.card_id::text,b.attempt::text,b.medium",&[]).map_err(|e|pg(&e))
+    RETURNING b.id::text,b.payer_id,b.card_id::text,b.attempt::text,b.medium,b.pass_return,b.minor::text",&[]).map_err(|e|pg(&e))
     })?;
     for row in rows {
         let id: &str = row.get(0);
         let user: &str = row.get(1);
         let card: &str = row.get(2);
         let attempt: &str = row.get(3);
+        if row.get::<_, bool>(5) {
+            issuer.send(Json::obj([
+                ("is", Json::str("refund")),
+                ("ask", Json::str(format!("bill-{attempt}"))),
+                ("id", Json::str(format!("return-bill-{attempt}"))),
+                ("card", Json::str(card)),
+                ("minor", Json::str(row.get::<_, String>(6))),
+                ("currency", Json::str("USD")),
+            ]));
+            with(d.store(), |c| {
+                c.execute("UPDATE bank.test_bills b SET next_try=NULL FROM bank.till_status s WHERE s.id=b.id AND b.id=$1::text::uuid AND b.attempt=$2::text::uuid AND s.state IN ('refunded','review','partially_refunded')",&[&id,&attempt]).map_err(|e|pg(&e))
+            })?;
+            continue;
+        }
         // A delayed answer may cross the bill's five-minute window. Release
         // the remaining reservation instead of collecting after that window.
         let expired = with(d.store(), |c| {
@@ -103,7 +117,7 @@ pub(crate) fn run(d: &Deps<'_>, issuer: &Receiver) -> Result<(), Refusal> {
             }
         }
         with(d.store(), |c| {
-            c.execute("UPDATE bank.test_bills b SET next_try=NULL FROM bank.till_status s WHERE s.id=b.id AND b.id=$1::text::uuid AND b.attempt=$2::text::uuid AND ((s.expired AND s.open_hold=0) OR NOT s.may_present)",&[&id,&attempt]).map_err(|e|pg(&e))
+            c.execute("UPDATE bank.test_bills b SET next_try=NULL FROM bank.till_status s WHERE s.id=b.id AND b.id=$1::text::uuid AND b.attempt=$2::text::uuid AND NOT b.pass_return AND ((s.expired AND s.open_hold=0) OR NOT s.may_present)",&[&id,&attempt]).map_err(|e|pg(&e))
         })?;
     }
     Ok(())

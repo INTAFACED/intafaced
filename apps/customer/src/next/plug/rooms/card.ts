@@ -78,6 +78,7 @@ export interface TestPhoneBill {
 }
 export interface CardPart {
   readonly approved: import('../../plug').Live<readonly { id: string; to: string; amount: string; since: string }[]>;
+  passPrice?():string;
   shopPass?(cardId:string,action:'open'|'pay'|'back'|'read'):Promise<import('./pay.ts').TillBill>;
   collection?(cardId:string,action:'metalRead'|'metalOrder'|'metalActivate',proof?:string):Promise<Collection>;
   sample(cardId:string,action:SampleAction):Promise<SampleState>;
