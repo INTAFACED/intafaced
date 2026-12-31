@@ -1,3 +1,0 @@
-const read = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-for (let i = 0; i < 9; i++) { await page.waitForTimeout(8000); const y = await read(); if (i % 2 === 0) print(i * 8, 's, failed', failedNow(), y.slice(y.lastIndexOf('From your wallet')).slice(0, 330)); }
-await t.snap('after');
