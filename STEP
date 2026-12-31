@@ -1,33 +1,5 @@
 try{
-if(t.provisioned)throw Error('Already open');t.provisioned=true;const boot=Date.now();t.people={};
- const {person,tool,until}=await import(process.cwd()+'/tooling/life/world.mjs')
- 
- for(const [label,who] of [['buyer',t]]){
-  const p=t.people[label]=person(who,label)
-  await who.page.goto(kit.PUBLIC+'/money')
-  await until('person',async()=>p.id,{seconds:25})
-  const open=await tool('/set',{owner:p.id,custody:'off'})
-  if(open.status!==200)throw Error('No Spending')
-  await until('Spending opens',async()=>(await tool('/standing',{owner:p.id,open:true})).status===200,{seconds:35})
-  const grant=await tool('/fund',{owner:p.id,fundId:'life:first',assetId:'USDC',amount:'146.50'})
-  print(label,'test grant',grant.status,'weekly',(await p.read('payYourself.summary')).weekly)
- }
-t.views={L:t,S:t.shop,P:await home('phone')};
-t.facts=async (who,label,mask=false)=>{
-const br=t.views[who],p=br.page;await p.waitForTimeout(1250);
-const texts=await p.locator('body').innerText();
-const scrub=s=>s.replace(/0x[0-9a-f]{8,}/gi,'address').replace(/@\w+/g,'tester').replace(/[\w.-]{18,}/g,'…');
-const focus=await p.evaluate(()=>Array.from(document.querySelectorAll('input,textarea,select')).filter(e=>e.getBoundingClientRect().width>0&&e.type!=='password').map(e=>e.getAttribute('aria-label')||e.placeholder||e.labels?.[0]?.textContent?.slice(0,38)||e.type));
-const names=await p.getByRole('button').allInnerTexts();
-if(label){const opts=mask?{mask:[p.locator('img:visible,canvas:visible,[role="img"]:visible,[class*="artwork"]:visible,[class*="card-face"]:visible,[class*="card-art"]:visible')]}:{};await br.snap(label,opts)}
-return [who,label,scrub(texts.slice(0,2100)),focus,scrub(names.filter(x=>x&&x.length<58).slice(-21).join(' | '))];
-};
-t.button=(who,name)=>t.views[who].page.getByRole('button',{name,exact:typeof name==='string'}).filter({visible:true}).first();
-t.press=async(who,name)=>t.button(who,name).press('Enter',{timeout:4200});
-t.hold=async(who,name,n)=>{if(t[n])throw Error('Already held');const b=t.button(who,name);if(!await b.isEnabled({timeout:4500}))throw Error('Read review first');t[n]=Date.now();await b.press('Enter',{timeout:4300,delay:2100})};
-t.shot=async(who,n)=>{const br=t.views[who];await br.snap(n,{mask:[br.page.locator('img:visible,canvas:visible,[role="img"]:visible,[class*="artwork"]:visible,[class*="card-face"]:visible,[class*="card-art"]:visible')]})};
-t.p=t.views.P.page;t.s=t.shop.page;
-t.photo=async(who,n)=>{const br=t.views[who],p=br.page;const body=await p.locator('body').innerText();if(/show card number|card details|choose a card|security code|choose your card|your virtual card/i.test(body))throw Error('Check art before shot');return await br.snap(n,{scale:'css'})};
+if(!t.provisioned||!t.p||t.lightsSent)throw Error('Check bank');const boot=Date.now();t.photo=async(who,n)=>{const br=t.views[who],p=br.page;const body=await p.locator('body').innerText();if(/show card number|card details|choose a card|security code|choose your card|your virtual card/i.test(body))throw Error('Check art before shot');return await br.snap(n,{scale:'css'})};
 t.text=async (who,n,len=1400)=>{const br=t.views[who];await br.page.waitForTimeout(900);if(n)await t.photo(who,n);return ((await t.facts(who,null))[2]).slice(0,len)};
 t.tail=async(who)=>{const txt=(await t.views[who].page.locator('body').innerText());return txt.slice(Math.max(0,txt.indexOf('My trades')-30),txt.indexOf('My trades')+1600)};
 
