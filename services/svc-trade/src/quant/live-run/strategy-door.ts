@@ -106,6 +106,8 @@ const LAST_SIGNALS = 20;
 const LAST_WORDS = 50;
 /** Of a copy: what it did about so many of the trader's last trades. The app shows fewer. */
 const LAST_COPIED = 20;
+/** So often a result is read until all of it is of one moment. */
+const RESULT_READS = 3;
 const HUNDRED = parseAmount('100');
 
 /**
@@ -396,6 +398,12 @@ export class StrategyDoor {
     const main: UserVenueAccount = { venueId: venue.venue.id, owner, subAccount: null };
     const held: HeldFor = { store: signals.store, userId: principal.userId, runId, at: this.deps.now() };
     const place = run ? { subAccount: run.subAccount } : await this.accountFor(principal, { venue, main, runId, money, held });
+    // A permission counts for one account. When an earlier try made one ready and died, and that account isn't to be had any more, this start is over.
+    const permission = run ? null : (await this.deps.door.stored(principal, liveApproveKey(STRATEGY, runId)))?.prepared.account.subAccount;
+    if (permission && ('sign' in place || place.subAccount !== permission.toLowerCase())) {
+      if (!('sign' in place)) await signals.store.letGo({ venueId: main.venueId, subAccount: place.subAccount }, held);
+      return refuse(...GIVEN_AWAY);
+    }
     if ('sign' in place) return { run: null, sign: place.sign, test, ...follow };
     const { subAccount } = place;
     const begins = () => this.begin(principal, { ...asked, subAccount }, { region, venue });
@@ -975,23 +983,33 @@ export class StrategyDoor {
     const later = all
       .filter((one) => one.subAccount === r.subAccount && one.startedAt !== null && one.createdAt > r.createdAt)
       .toSorted((x, y) => +x.createdAt - +y.createdAt);
-    const until = later[0]?.createdAt ?? null;
+    const until = later[0]?.startedAt ?? null;
     const isMine = (at: Date) => at >= from && (until === null || at < until);
     if (!venue.fundingPayments || !venue.ownMoves)
       return refuse('quant.live_plan_unavailable', 'the exchange does not say what was paid', 503);
-    const [baseline, fills, funding, moves, skipped, positions] = await Promise.all([
-      signals.baselineOf(r, later),
-      venue.fills(account, from),
-      venue.fundingPayments(account, from),
-      venue.ownMoves(account),
-      signals.store.skipped(r),
-      later.length === 0 ? venue.positions(account) : null,
-    ]);
-    const trades = tradesOf(fills.value.filter((one) => isMine(one.filledAt)));
-    const paid = funding.value.filter((one) => isMine(one.periodAt)).reduce((sum, one) => add(sum, one.amount), ZERO);
-    const closed = trades.flatMap(({ net }) => (net === null ? [] : [net]));
-    const markOf = (symbol: string) => positions?.value.find((one) => one.symbol === symbol)?.markPrice ?? ZERO;
-    const net = trades.reduce((sum, one) => add(add(sum, one.flow), mul(one.held, markOf(one.symbol))), paid);
+    const [baseline, moves, skipped] = await Promise.all([signals.baselineOf(r, later), venue.ownMoves(account), signals.store.skipped(r)]);
+    /** What its account made, and what the exchange lists for it. */
+    const once = async () => {
+      const before = await signals.madeInAll(r, later);
+      const [fills, funding, positions] = await Promise.all([
+        venue.fills(account, from),
+        venue.fundingPayments?.(account, from),
+        later.length === 0 ? venue.positions(account) : null,
+      ]);
+      const [did, held] = [fills.value.filter((one) => isMine(one.filledAt)), (funding?.value ?? []).filter((one) => isMine(one.periodAt))];
+      const trades = tradesOf(did);
+      const paid = held.reduce((sum, one) => add(sum, one.amount), ZERO);
+      const markOf = (symbol: string) => positions?.value.find((one) => one.symbol === symbol)?.markPrice ?? ZERO;
+      const listed = trades.reduce((sum, one) => add(add(sum, one.flow), mul(one.held, markOf(one.symbol))), paid);
+      return { did, held, trades, paid, listed, before, made: await signals.madeInAll(r, later) };
+    };
+    let read = await once();
+    // A price that moved, or a trade, between the first and the last of them: then they are of two moments.
+    for (let again = 1; again < RESULT_READS && read.before !== read.made; again += 1) read = await once();
+    const { trades, paid, listed } = read;
+    // What the account really made or lost is what counts. The trades explain it, and whatever they don't is said.
+    const net = read.made ?? listed;
+    const closed = trades.flatMap((one) => (one.net === null ? [] : [one.net]));
     // With what the account had made before it, so that the start is what stood there when the run began.
     const money = moves.value
       .filter((one) => one.movedAt <= from)
@@ -1005,6 +1023,8 @@ export class StrategyDoor {
       net: formatAmount(net),
       netPercent: compare(money, ZERO) > 0 ? formatAmount(div(mul(net, HUNDRED), money, 'half-up')) : '0',
       funding: formatAmount(paid),
+      settled: formatAmount(trades.reduce((sum, one) => add(sum, one.settled), ZERO)),
+      unexplained: formatAmount(sub(net, listed)),
       trades: trades.map((one, at) => ({
         n: at + 1,
         symbol: one.symbol,
@@ -1015,6 +1035,7 @@ export class StrategyDoor {
         closedAt: one.closedAt?.toISOString() ?? null,
         closePrice: one.closePrice === null ? null : formatAmount(one.closePrice),
         fees: formatAmount(one.fees),
+        settled: formatAmount(one.settled),
         net: one.net === null ? null : formatAmount(one.net),
       })),
       won: closed.filter((one) => compare(one, ZERO) > 0).length,
@@ -1025,8 +1046,8 @@ export class StrategyDoor {
           ? copiedOf({
               followId: terms.followId,
               money,
-              fills: fills.value.filter((one) => isMine(one.filledAt)),
-              funding: funding.value.filter((one) => isMine(one.periodAt)),
+              fills: read.did,
+              funding: read.held,
               orders: await signals.store.ordersOf(r),
               notes: await signals.store.copied(r),
               nameOf: (key) => venueClientOrderId(r.venueId, key),

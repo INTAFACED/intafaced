@@ -52,6 +52,7 @@ it('a test and a final check that broke on our side run at the next press, and c
   const idea = async () => (await lab.get('/v1/ideas')).body.ideas[0];
 
   const broke = await withBrokenCandles('test_set', () => press('tests'));
+  expect(broke.body).toMatchObject({ money: null, startMoney: '1000' });
   expect([broke.body.state, broke.body.failure]).toEqual(['failed', { code: 'lab.failed', detail: expect.stringContaining('our side') }]);
   expect((await idea()).tries).toEqual({ thisIdea: 0, thisMarket: 0, elsewhere: 0 });
   // Another one meanwhile is the first try, and the one that broke comes after it.

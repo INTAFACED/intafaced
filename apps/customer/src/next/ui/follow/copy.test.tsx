@@ -322,16 +322,14 @@ it('one that was just begun says that it begins', () => {
 
 // Catches: "it opens nothing" while it still does, and "every trade it holds has its stop" where one has none or nobody can read them.
 it('says that it opens nothing only when it opens nothing, and of stops only what stands', () => {
-  const [stopped, bare] = [
-      { side: 'long', size: '0.5', coin: 'ETH', stop: { at: '3000' } },
-      { side: 'long', size: '1', coin: 'BTC', stop: null },
-    ] as unknown as NonNullable<FollowCopy['holds']>,
+  const stopped = { side: 'long', size: '0.5', coin: 'ETH', stop: { at: '3000', loss: '20' } } as const,
+    bare = { side: 'long', size: '1', coin: 'BTC', stop: null } as const,
     says = (holds: FollowCopy['holds'], opens: boolean) => copyNow({ ...COPY, holds, sees: { upTo: NOW - 50_000, opens } }, NOW);
   // Fifty seconds old and it would still open: it follows.
-  expect(says([stopped!], true)).toMatch(/^It follows them/);
-  expect(says([stopped!], true)).not.toContain('opens nothing');
-  expect(says([stopped!], false)).toContain('it opens nothing. Every trade it holds has its stop at the exchange.');
-  expect(says([stopped!, bare!], false)).toContain('Its BTC trade has no stop right now.');
+  expect(says([stopped], true)).toMatch(/^It follows them/);
+  expect(says([stopped], true)).not.toContain('opens nothing');
+  expect(says([stopped], false)).toContain('it opens nothing. Every trade it holds has its stop at the exchange.');
+  expect(says([stopped, bare], false)).toContain('Its BTC trade has no stop right now.');
   expect(says([], false)).toContain('It holds nothing.');
   expect(says(null, false)).toContain('What it holds can’t be read right now either.');
   for (const holds of [[stopped!, bare!], [], null]) expect(says(holds, false)).not.toContain('has its stop at');
@@ -368,7 +366,7 @@ it('says what became of each of their last trades, also of one it left alone', (
   expect(more(did({ isOnItsWay: true }))).toBe('yours is on its way');
   expect(more(did({ size: null }))).toBe('what yours did can’t be read right now');
   // Nothing is known to have happened: that is what it says, and no position.
-  expect(more({ did: null })).toBe('yours hasn’t done anything yet');
+  expect(more({ did: null })).toBe('yours has done nothing so far');
   expect(more({ did: null }, NOW + 120_000)).toBe('yours stayed as it was');
   expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
   for (const phone of [false, true]) {

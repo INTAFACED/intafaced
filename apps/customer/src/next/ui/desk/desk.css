@@ -1461,11 +1461,6 @@
     background: var(--lift);
     margin-top: 8px;
   }
-  & .inkBoth {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
   & .signOut {
     padding: 5px 10px;
     background: var(--lift);
@@ -1544,54 +1539,6 @@
   }
   & .inkbody {
     padding-bottom: 6px;
-  }
-  & .inkline {
-    font-size: var(--body);
-    color: var(--soft);
-    height: 31px;
-    line-height: 31px;
-    padding: 0 8px;
-  }
-  & .inkbody p {
-    padding: 4px 9px;
-  }
-  & .command small,
-  & .pricecard small {
-    font-size: var(--body);
-  }
-  & .pricecard {
-    background: var(--lift);
-    width: 100%;
-    padding: 12px;
-    text-align: left;
-    border-radius: var(--float);
-    justify-content: space-between;
-    height: 122px;
-    margin-bottom: 7px;
-  }
-  & .pricecard > div {
-    display: grid;
-    gap: 7px;
-  }
-  & .pricecard strong {
-    font-size: var(--last);
-  }
-  & .pricecard .spark {
-    width: 63%;
-    height: 85%;
-    margin-right: 12px;
-  }
-  & .inkmenu {
-    position: absolute;
-    right: 9px;
-    bottom: 52px;
-    width: 236px;
-    display: grid;
-    padding: 6px;
-    isolation: isolate;
-    overflow: hidden;
-    border-radius: var(--float);
-    box-shadow: var(--shadow);
   }
   @media (prefers-reduced-motion: reduce) {
     & * {
@@ -2374,33 +2321,6 @@
   }
 }
 .summit {
-  & .historyNav {
-    height: 32px;
-    padding: 0 12px;
-    flex: none;
-    overflow: auto;
-    display: flex;
-    align-items: center;
-  }
-  & .historyNav > .tabs {
-    flex: 1 0 auto;
-  }
-  & .historyNav > small {
-    flex: none;
-    line-height: 27px;
-    padding-left: 12px;
-    box-shadow: var(--underline);
-  }
-  & .ledger .historyTable {
-    max-height: none;
-  }
-  & .historyTable td::first-letter {
-    text-transform: uppercase;
-  }
-  & .historyEmpty > small {
-    display: block;
-    padding: 8px 12px;
-  }
   & .rowActions {
     display: flex;
     align-items: center;
@@ -2425,29 +2345,6 @@
   }
 }
 .summit {
-  & .listEdit {
-    max-height: calc(46 * var(--vh, 1vh));
-  }
-  & .listEdit .spread {
-    min-height: 28px;
-  }
-  & .listEdit .spread:hover {
-    background: var(--lift);
-  }
-  & .importList {
-    cursor: pointer;
-    position: relative;
-  }
-  & .importList input {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    opacity: 0;
-    cursor: pointer;
-  }
-  & .importList:focus-within {
-    outline: 2px solid var(--accent);
-  }
   & .drawer a {
     color: var(--text);
   }

@@ -168,7 +168,7 @@ const inBitcoin = (got: Answer, rests: Rests): Amount | null => bitcoinAt(got, r
 
 /** What their own trades already tell, before a single price of that time is read. It is the same as in the answer that follows. */
 export function soFarOf(reading: AccountReading, terms: SumTerms): SoFar {
-  const { tape } = tapeOf(reading, [], new Map(), null);
+  const { tape } = tapeOf(reading, { markets: [], bars: new Map(), stop: null });
   const from = countedFrom(tape, terms);
   // Whoever trades ten thousand times within the hour is known only from this hour on, which has no end yet.
   const until = from < terms.untilMs ? terms.untilMs : Infinity;
@@ -417,7 +417,7 @@ export function settledAnswer(reading: AccountReading, terms: Terms, sum: SumTer
     const why = reading.role === 'trading key' || reading.role === 'vault' ? NOBODY[reading.role] : 'never_used';
     return cannotAnswer(why, terms, sum);
   }
-  const { tape } = tapeOf(reading, [], new Map(), null);
+  const { tape } = tapeOf(reading, { markets: [], bars: new Map(), stop: null });
   const cannot = settledBy(tape, sum);
   if (cannot === null) return null;
   const fromMs = countedFrom(tape, sum);

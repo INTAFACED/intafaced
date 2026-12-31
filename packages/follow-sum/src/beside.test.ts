@@ -38,6 +38,18 @@ it('names what each kind of difference took or brought', () => {
   expect(plain(against(page, orders(did('buy', '2', '100', 'a'), did('sell', '2', '90', null, { atMs: page.orders[0]!.atMs }))))).toEqual([
     ['stop', $('-80')],
   ]);
+  // The exchange took it by force at 40, and covered 15 of the loss or kept 5 of the money behind it. Both belong to that reason.
+  for (const [settled, all] of [
+    ['15', '-165'],
+    ['-5', '-185'],
+  ] as const) {
+    const forced = against(
+      page,
+      orders(did('buy', '2', '100', 'a'), did('sell', '2', '40', null, { atMs: page.orders[0]!.atMs, settled: $(settled) })),
+    );
+    expect(plain(forced)).toEqual([['stop', $(all)]]);
+    expect(forced.copy).toBe($(all) + $('60'));
+  }
   // Half of it filled, at a worse price: the two parts stand apart.
   const half = against(page, orders(did('buy', '1', '110', 'a'), did('sell', '1', '130', 'b')), '100', 'partly');
   expect(plain(half)).toEqual([

@@ -15,9 +15,10 @@ import { Refusal } from '../refusal.js';
 import { readPine } from './pine.js';
 import { CoinNames } from './coins.js';
 import { STOP } from './fixes.js';
-import { offersFor, type Lacks, type Tried } from './offers.js';
-import { Doubt, Unclear } from './talk/phrases.js';
+import { offersFor, type Held, type Lacks, type Tried } from './offers.js';
+import { Asked, Doubt, Unclear } from './talk/phrases.js';
 import { asTheyWrote } from './quote.js';
+import { startIn } from './start-money.js';
 import { plainText } from './talk/plain-text.js';
 import { NO_ENTRY, heldAgainst, readTalk, withCoins } from './talk/talk.js';
 import type { Said } from './talk/said.js';
@@ -31,6 +32,8 @@ export interface Draft {
   readonly hash: string;
   /** What the person never said and the lab filled in. */
   readonly notNamed: readonly NotNamed[];
+  /** What the test begins with, in dollars. Missing: they named none. */
+  readonly startMoney?: string;
 }
 
 const NEEDED: readonly [keyof Settings, string][] = [
@@ -106,7 +109,12 @@ function refuseFirst(problems: readonly Problem[]): void {
 /** From any way in to the strict format. Only checks and translates: nothing here runs a strategy. `listed`: the names of all markets there are. */
 export function draftFrom(request: DraftRequest, listed: readonly string[] = []): Draft {
   try {
-    return translated(request, listed);
+    const start = request.from === 'words' ? startIn(request.text, new CoinNames(listed)) : null;
+    if (start === null) return translated(request, listed);
+    const draft = translated({ ...request, text: start.rest }, listed);
+    if (draft.startMoney !== undefined && draft.startMoney !== start.money)
+      refuseFirst([{ line: null, text: start.said, why: 'you named two amounts to start with. Say the one you mean' }]);
+    return { ...draft, startMoney: start.money };
   } catch (error) {
     // Thousands of brackets inside each other. Nobody writes that, so it is not worth a parser that can.
     if (error instanceof RangeError) throw new Refusal('lab.not_understood', 'this is nested too deeply');
@@ -121,7 +129,7 @@ function heard(
   text: string,
   form: Settings,
   listed: readonly string[],
-): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean } | null {
+): { readonly said: Said } | { readonly why: string; readonly words: string; readonly doubts: boolean; readonly asks: boolean } | null {
   if (text.length > MOST_TALK) return null;
   const names = new CoinNames(listed);
   try {
@@ -130,25 +138,32 @@ function heard(
     if (error instanceof Unclear) {
       const [first = ''] = error.words.split('|');
       const words = error.goesOn ? unreadIn(wordsIn(first, names), 0, { text, names }) : asTheyWrote(error.words, text);
-      return { why: error.message, words, doubts: error instanceof Doubt };
+      return { why: error.message, words, doubts: error instanceof Doubt, asks: error instanceof Asked || error.guess !== null };
     }
     throw error;
   }
 }
-/** Whether what the first reader made of the words holds against them, seen from the outside. */
-function isSound(text: string, { rules, settings, notes }: FromWords, names: CoinNames): boolean {
-  if (rules === null || text.length > MOST_TALK) return true;
+/** What the first reader made of the words, seen from the outside: each guess in it, and whether it holds against them beside those. */
+function heldTo(text: string, { rules, settings, notes }: FromWords, names: CoinNames): Held {
+  const guesses: Unclear[] = [];
+  if (rules === null || text.length > MOST_TALK) return { guesses, holds: true };
   const s = `${withCoins(plainText(text, names), names, [])} `;
-  if (rules.enterShort !== undefined && rules.enterLong !== undefined && !/\bshort/.test(s)) return false;
+  if (rules.enterShort !== undefined && rules.enterLong !== undefined && !/\bshort/.test(s)) return { guesses, holds: false };
   if (/\bdaily (?:candle|chart|coin|btc|eth|bitcoin|\uE000)|(?:\uE000|coin_)\w+ daily\b/.test(s) && settings.interval !== '1d')
-    return false;
+    return { guesses, holds: false };
   try {
-    heldAgainst(s, { rules, settings, notes: notes.map((n) => `${n.text} ${n.why}`), lacksFurthest: false });
+    heldAgainst(s, { rules, settings, notes: notes.map((n) => `${n.text} ${n.why}`), lacksFurthest: false }, (guess) =>
+      guesses.push(guess),
+    );
   } catch (error) {
-    if (error instanceof Unclear) return false;
+    if (error instanceof Unclear) return { guesses, holds: false };
     throw error;
   }
-  return true;
+  return { guesses, holds: true };
+}
+function isSound(text: string, read: FromWords, names: CoinNames): boolean {
+  const { guesses, holds } = heldTo(text, read, names);
+  return holds && guesses.length === 0;
 }
 /** Whether both readers understood the same: the same rules, and the same settings where one of them stands in the words. */
 const isSame = (said: Said, read: FromWords, form: Settings): boolean => {
@@ -156,6 +171,8 @@ const isSame = (said: Said, read: FromWords, form: Settings): boolean => {
     const { coin, interval = assumed, size, stopPercent, takeProfitPercent } = { ...form, ...settings };
     return JSON.stringify([coin, interval, size, stopPercent, takeProfitPercent]);
   };
+  // Only the second one hears what the test begins with.
+  if (said.startMoney !== undefined) return false;
   return JSON.stringify(said.rules) === JSON.stringify(read.rules) && all(said.settings, said.assumed) === all(read.settings, said.assumed);
 };
 const UNKNOWN = 'does not know these words';
@@ -176,6 +193,7 @@ function fromTalk(said: Said, form: Settings, name: string | undefined): Draft {
       ...[...said.notes, ...usual.map(({ why }) => why)].map((why) => ({ line: null, text: '', why })),
     ],
     notNamed: usual.map((u) => u.key),
+    startMoney: said.startMoney,
   });
 }
 
@@ -184,11 +202,16 @@ export function draftOrOffers(request: DraftRequest, listed: readonly string[]):
   try {
     return draftFrom(request, listed);
   } catch (error) {
-    if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code))
+    if (request.from === 'words' && error instanceof Refusal && /^lab\.(not_understood|incomplete|format_invalid)$/.test(error.code)) {
+      const start = startIn(request.text, new CoinNames(listed));
+      const asked = start === null ? request : { ...request, text: start.rest };
+      const offers = withCoin(asked, listed, error) ?? withStop(asked, listed) ?? offersNear(asked, listed);
       throw new Refusal(error.code, error.detail, {
         ...error.more,
-        offers: withCoin(request, listed, error) ?? withStop(request, listed) ?? offersNear(request, listed),
+        // What the test begins with was understood, so it stays in whatever is offered.
+        offers: start === null ? offers : offers.map((offer) => ({ ...offer, text: `${start.said}. ${offer.text}` })),
       });
+    }
     throw error;
   }
 }
@@ -284,7 +307,14 @@ function offersNear(request: DraftRequest, listed: readonly string[]): ReturnTyp
     const lacks = (['entry', 'coin', 'stop'] as const).filter((what) => isMissing[what]);
     if (lacks.length > 0) return { lacks };
     try {
-      return { draft: fromRead(got, { form, isByDay }) };
+      return {
+        draft: fromRead(got, { form, isByDay }),
+        // What refuses their words refuses an offer made of them too, unless it can say what it took them for.
+        heldTo: (text) => {
+          const [held, talk] = [heldTo(text, got, names), heard(text, form, listed)];
+          return talk !== null && 'why' in talk && talk.doubts ? { ...held, holds: false } : held;
+        },
+      };
     } catch (error) {
       if (error instanceof Refusal) return null;
       throw error;
@@ -334,6 +364,7 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
   let settings: Settings;
   let notes: Problem[] = [];
   let name = request.name;
+  let startMoney: string | undefined;
   if (request.from === 'format') {
     let value: unknown;
     try {
@@ -361,11 +392,17 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       got.settings.interval === undefined &&
       (talk.said.assumed ?? '1h') !== '1h';
     if (talk !== null && 'said' in talk && (!isRead || isOnOther || !isSame(talk.said, got, form))) return fromTalk(talk.said, form, name);
+    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
+    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
+    // What the words alone show to be unclear says more than where the first one stopped.
     const isBlank = got.problems.length > 0 && got.problems.every((p) => p.why.includes(UNKNOWN));
     if (
       talk !== null &&
       'why' in talk &&
-      ((talk.doubts && got.problems.length === 0) || (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
+      // Read to the end, with only one thing in it that can be meant in two ways: that question is nearer than where the other one stopped.
+      (talk.asks ||
+        (talk.doubts && got.problems.length === 0) ||
+        (isBlank && !talk.why.includes(UNKNOWN) && !talk.why.startsWith(NO_ENTRY)))
     )
       refuseFirst([{ line: null, text: talk.words, why: talk.why }]);
     // The first one read it, and what it read does not hold against the words.
@@ -386,8 +423,6 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
       got.problems.every((p) => /^risk/i.test(p.text))
     )
       refuseFirst([{ line: null, text: '', why: talk.why }]);
-    const hour = got.problems.length === 0 ? null : hourWithoutPlace(request.text);
-    if (hour !== null) refuseFirst([{ line: null, text: hour, why: WHICH_HOUR }]);
     refuseFirst(got.problems);
     return fromRead(got, { form, isByDay, name });
   }
@@ -401,16 +436,21 @@ function translated(request: DraftRequest, listed: readonly string[]): Draft {
     signal = read.rules;
     settings = settled(read.settings, form);
     notes = [...read.notes];
+    ({ startMoney } = read);
     if (name === undefined && typeof read.name === 'string') name = read.name;
   }
   name ??= `${settings.coin} ${settings.interval} from ${request.from}`;
-  return finish(strategyOf({ name, signal, settings }), { notes });
+  return finish(strategyOf({ name, signal, settings }), { notes, startMoney });
 }
 
-const finish = (strategy: Strategy, { notes = [], notNamed = [] }: { notes?: Problem[]; notNamed?: readonly NotNamed[] }): Draft => ({
+const finish = (
+  strategy: Strategy,
+  { notes = [], notNamed = [], startMoney }: { notes?: Problem[]; notNamed?: readonly NotNamed[]; startMoney?: string | undefined },
+): Draft => ({
   strategy,
   readBack: readBack(strategy),
   notes,
   hash: strategyHash(strategy),
   notNamed,
+  ...(startMoney === undefined ? {} : { startMoney }),
 });

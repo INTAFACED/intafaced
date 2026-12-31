@@ -175,15 +175,17 @@ export const canFollowIn = (market: MarketReading, stop: Amount | null | undefin
   const one = marketOf(market);
   return one !== null && holdsStop(one, stop ?? null);
 };
+interface Prices {
+  readonly markets: readonly MarketReading[];
+  readonly bars: ReadonlyMap<string, ReadonlyMap<BarName, readonly BarReading[]>>;
+}
 /**
  * What was read, as the sum takes it. `gapsUnknown`: markets without a live book just now, which get the widest gap of the others. `stopFails`: markets
  * where a stop so far away wouldn't hold, so nothing is opened there.
  */
 export function tapeOf(
   reading: AccountReading,
-  markets: readonly MarketReading[],
-  bars: ReadonlyMap<string, ReadonlyMap<BarName, readonly BarReading[]>>,
-  stop: Amount | null | undefined,
+  { markets, bars, stop }: Prices & { readonly stop: Amount | null | undefined },
 ): { readonly tape: Tape; readonly gapsUnknown: number; readonly stopFails: ReadonlySet<string> } {
   const gaps = markets.flatMap(({ gapBps }) => (gapBps === null ? [] : [parseAmount(gapBps)]));
   const widest = gaps.reduce((a, b) => (a > b ? a : b), ZERO);

@@ -4,15 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { applyMigrations } from '@intafaced/db';
 import { startPostgres, until, type LocalPostgres } from '@intafaced/feature-test-kit';
-import {
-  termsSchema,
-  wantsSchema,
-  type BesideAsked,
-  type FollowBeside,
-  type Look,
-  type Terms,
-  type Wants,
-} from '@intafaced/follow-contract';
+import { termsSchema, wantsSchema, type BesideAsked, type FollowBeside, type Terms, type Wants } from '@intafaced/follow-contract';
 import { isTurn } from '@intafaced/follow-sum';
 import { formatAmount, mul, parseAmount as $, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from 'vitest';
@@ -220,7 +212,7 @@ const later = (seconds: number): void => void (world.nowMs += seconds * 1_000);
 // Catches: a trader too many, so that every copy hears of its trader too late, two who take the last place at once, and a copy that is refused what runs.
 it('takes no more traders at once than it can see in time, and always one that is followed already', async () => {
   const service = follows();
-  const answered = { terms: termsSchema.parse({}), answer: { verdict: 'less', unknown: [], says: ['x'] } } as unknown as Look;
+  const answered = { terms: termsSchema.parse({}), answer: { verdict: 'less' as const, unknown: [], says: ['x'] } };
   const who = (n: number): string => `0x${n.toString(16).padStart(40, '0')}`;
   const make = (n: number) => service.make(randomUUID(), randomUUID(), { ...answered, id: randomUUID(), address: who(n) });
   for (let n = 1; n < TRADERS_MOST; n += 1) expect(await make(n)).toMatchObject({ address: who(n) });

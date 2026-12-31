@@ -193,6 +193,17 @@ describe('an offer never passes for something else', () => {
     expect(offers.length).toBeGreaterThan(0);
     for (const offer of offers) expect(offer.text).not.toMatch(wrong);
   });
+  // Catches: "start with $10,000" called unreadable because of other words, and an idea offered in its place that begins with $1,000 (#20838).
+  it.each([
+    'Start with $10,000. Buy BTC when the moon is full and it falls 5% in a day, stop 4%',
+    'Buy BTC when it falls 5% in a day, sell when it is up 3%. Start with $10,000.',
+    'Trade Bitcoin when the moon crosses the sun: go long then. Start with $10,000 and reinvest profits.',
+  ])('%s: every idea near it begins with the same money', (text) => {
+    const offers = offersFor(text);
+    expect(offers.length).toBeGreaterThan(0);
+    expect(told(offers)).not.toContain('10000');
+    for (const offer of offers) expect(read(offer.text).startMoney, offer.text).toBe('10000');
+  });
   it('and a size that is one stays', () => {
     for (const said of [
       'buy $500 of SOL when the moon is full',
@@ -287,5 +298,97 @@ describe('found on the way', () => {
         interval: '4h',
         signal: { enterLong: { op: '<', a: { fn: 'rsi', args: [{ price: 'close' }, { num: '14' }] } } },
       });
+  });
+});
+
+describe('an offer that takes a guess names it', () => {
+  // #20831: each of these said only that it is "written in the lab's own words", and traded something else.
+  const EITHER = /both have to be so, the time and the rule\. Here either one ends the trade: 3 days after it began/;
+  it.each([
+    [
+      'Buy BTC when it falls 5% in a day, hold 3 days, then sell if it is up 2%, stop at 4%',
+      /Sell after 3 days\. .*Take profit at 2%/,
+      EITHER,
+    ],
+    ['Short BTC when it rises 5% in a day, hold 3 days, then cover if it is down 2%, stop at 4%', /Cover after 3 days\./, EITHER],
+    // Beside something that was left out, the guess is named too.
+    [
+      'Buy BTC when it falls 5% in a day, hold 3 days, then sell if it is up 2%, but not on holidays, stop at 4%',
+      /Sell after 3 days\./,
+      EITHER,
+    ],
+    [
+      'Buy BTC on the 1 hour chart when it is below the 50, take profit at 5%, stop at 3%',
+      /price is below 50\./,
+      /Here it is a price of \$50\./,
+    ],
+    ['Sell BTC when it is above the 50, take profit at 5%, stop at 3%', /price is above 50\./, /Here it is a price of \$50\./],
+    ['Buy SOL when it is below the 150 and it feels right, stop 5%', /price is below 150\./, /Here it is a price of \$150\./],
+    [
+      'Long SOL when RSI crosses above 50, short when RSI crosses below 50, only when volume is above average, stop 3%',
+      /Buy SOL when the 14 RSI crosses above 50\. /,
+      /Here it is only about going short/,
+    ],
+    ['Short ETH when price drops to the 50 EMA, stop 5%', /at or below the 50 EMA/, /the price comes up to that line/],
+  ])('%s', (text, offered, named) => {
+    const found = offersFor(text).filter((o) => offered.test(o.text));
+    expect(found.length).toBeGreaterThan(0);
+    for (const { changed } of found) expect(changed.join(' ')).toMatch(named);
+  });
+
+  it('"the 50" is offered as the average first, which is what most people mean', () => {
+    for (const [text, plain] of [
+      ['Buy BTC on the 1 hour chart when it is below the 50, take profit at 5%, stop at 3%', 'price is below the 50 EMA'],
+      ['Buy BTC when price is above the 200 and the volume is above the average, stop 5%', 'price is above the 200 EMA'],
+      ['Buy BTC when the 9 SMA crosses above the 21 SMA, sell when the price is below the 50, stop 5%', 'price is below the 50 SMA'],
+      ['Buy BTC when the price is below the 50 line, stop 5%', 'price is below the 50 EMA'],
+      // No price is below 50 and above 200, and with two averages it is an everyday rule.
+      ['Buy ETH when it is below the 50 and above the 200, stop 3%', 'price is below the 50 EMA and the price is above the 200 EMA'],
+    ] as const) {
+      const [first] = offersFor(text);
+      expect(first?.text, text).toContain(plain);
+      expect(first?.changed.join(' '), text).toContain('is taken as the average of the last');
+    }
+  });
+
+  it('what can never be so is not offered', () => {
+    for (const text of [
+      'Buy BTC when RSI is below 30 and RSI is above 40, stop 5%',
+      'Buy BTC when the price is above the 50 SMA and the price is below the 50 SMA, stop 5%',
+    ])
+      for (const offer of offersFor(text)) {
+        expect(offer.text).not.toMatch(/below 30 and .* above 40|above the 50 SMA and .* below the 50 SMA/);
+        expect(offer.changed.join(' ')).not.toMatch(/own words/);
+      }
+  });
+
+  it('the same doubt is never read past in silence', () => {
+    for (const text of [
+      'Buy BTC when it falls 5% in a day, sell after 3 days if it is up 2%, stop at 4%',
+      'Buy BTC when it falls 5% in a day, hold it a week and sell if the RSI is above 70, stop at 4%',
+      'Buy BTC when it falls 5% in a day and sell 3 days later if it is up 2%, stop at 4%',
+      'Buy BTC when it falls 5% in a day, keep it 3 days, then sell if it is up 2%, stop at 4%',
+      'Buy BTC when it falls 5% in a day. After 3 days sell if up 2%. Stop 4%',
+      'Buy BTC when it falls 5% in a day, wait 3 days, then sell at 2% profit, stop at 4%',
+    ])
+      expect(() => read(text), text).toThrow(/whether the time and the rule both have to be so/);
+    for (const text of [
+      'Buy BTC when it crosses above the 50, stop at 3%',
+      'Buy ETH when it is below the 50 and the RSI is below 30, stop at 3%',
+    ])
+      expect(() => read(text), text).toThrow(/say whether 50 is a price/);
+    // How far up it begins is not how far behind it follows.
+    expect(() => read('Buy BTC when it falls 5% in a day, trail the stop once it is up 3%, stop 4%')).toThrow(
+      /trailing stop could not be read/,
+    );
+    expect(read('Buy BTC when it falls 5% in a day, trail by 2% once it is up 5%, stop 4%').strategy.signal.kind).toBe('rules');
+    // Two ways out, a level of the RSI and a price that is one ask for nothing.
+    for (const text of [
+      'Buy BTC when it falls 5% in a day, sell after 3 days or when it is up 2%, stop at 4%',
+      'Buy BTC when it falls 5% in a day, sell at 2% profit or after 3 days, stop at 4%',
+      'Buy BTC when the 14 RSI crosses above the 50, stop at 3%',
+      'Buy SOL when it is below $50, stop at 3%',
+    ])
+      expect(read(text).strategy.signal.kind, text).toBe('rules');
   });
 });

@@ -269,20 +269,26 @@ const trade = z.object({
   closedAt: time.nullable(),
   closePrice: amount.nullable(),
   fees: amount,
-  /** After its fees. Null: still open. */
+  /** After its fees, with `settled`. Null: still open. */
   net: amount.nullable(),
+  /** The exchange closed it by force: what it covered of the loss (above zero), or kept of the money behind it (below zero). Left out: nobody said. */
+  settled: amount.optional(),
 });
 export const strategyRunResultSchema = z.object({
   runId: z.string(),
   testId: z.string().nullable(),
   from: time.nullable(),
   to: time,
-  /** What it began with and what it made since, open positions, fees and funding included. */
+  /** What it began with, and what its account really made since, open positions, fees and funding included. */
   money: amount,
   net: amount,
   netPercent: amount,
   /** Paid (below zero) or received over all of it. */
   funding: amount,
+  /** All that the exchange covered or kept when it closed trades by force. It is in the `net` of those trades. */
+  settled: amount.optional(),
+  /** What of `net` neither the trades, what is open now nor the funding explain. Not zero: the page has to say so. */
+  unexplained: amount.optional(),
   trades: z.array(trade),
   won: z.number().int(),
   lost: z.number().int(),
@@ -303,8 +309,10 @@ export const strategyRunResultSchema = z.object({
           size: amount,
           price: amount,
           fee: amount,
+          /** The exchange closed it by force: what it covered of the loss, above zero, or kept of the money behind it, below zero. */
+          settled: amount.optional(),
           at: time,
-          why: z.enum(['stop', 'limit', 'you', 'ended']).nullable(),
+          why: z.enum(['stop', 'limit', 'you', 'ended', 'forced']).nullable(),
         }),
       ),
       funding: z.array(z.object({ at: time, amount })),

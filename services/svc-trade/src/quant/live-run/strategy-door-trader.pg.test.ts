@@ -4,7 +4,7 @@ import type { Principal } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
 import { add, formatAmount, mul, parseAmount as a, sub, ZERO } from '@intafaced/ledger-client/money';
-import type { PreparedVenueAction } from '@intafaced/venue-contracts';
+import { subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { EverythingOff } from './everything-off.js';
 import { BUILDER, madeUpTrader, shownTerms, signalWorld, type SignalWorld } from './signal-runs.testkit.js';
@@ -346,5 +346,39 @@ describe('the door to following a trader', () => {
         { id: out, side: 'sell', size: copied.orders[1]!.size, isOnItsWay: false, words: null },
       ]),
     });
+  });
+
+  // Catches: a copy whose list of orders leaves out what the exchange covered when it closed one by force, and that says the person did it.
+  it('says of a trade closed by force who closed it, and what the exchange covered', async () => {
+    const { w, trader, follows } = world();
+    const caller = callerOf(w, follows);
+    const { run } = await begin(w, caller, asked(w, trader.followId));
+    const first = trader.holds('BTC', '0.09');
+    await looks(w);
+    // Its person takes most of the money out by hand, and then the price jumps past the stop and past all that is left.
+    await w.press({
+      kind: 'sub_account_transfer',
+      subAccount: run.account,
+      direction: 'out_of_sub_account',
+      asset: subAccountTransferAssetOf({}, 'USDC'),
+      amount: a('700'),
+      moveKey: `own:move:${randomUUID()}`,
+    });
+    w.wait(1_000);
+    w.price(5_000);
+    expect((await w.look(run.account)).held).toEqual({});
+    const result = await caller.result({ runId: run.runId });
+    const copied = result.copied!;
+    expect(copied.orders.map(({ id, market, side, why }) => [id, market, side, why])).toEqual([
+      [first, 'BTC', 'buy', null],
+      [null, 'BTC', 'sell', 'forced'],
+    ]);
+    expect(a(copied.orders[1]!.settled!) > 0n).toBe(true);
+    const made = copied.orders.reduce((sum, one) => {
+      const flow = mul(a(one.price), a(one.size));
+      return add(sub(add(sum, one.side === 'buy' ? sub(ZERO, flow) : flow), a(one.fee)), a(one.settled ?? '0'));
+    }, ZERO);
+    expect(formatAmount(made)).toBe(result.net);
+    expect(result).toMatchObject({ unexplained: '0', settled: copied.orders[1]!.settled });
   });
 });

@@ -383,7 +383,7 @@ export const followSchema = z.object({
 export type Follow = z.infer<typeof followSchema>;
 
 /** Why something was closed that no trade of theirs asked for. */
-export const ownNames = ['stop', 'limit', 'you', 'ended'] as const;
+export const ownNames = ['stop', 'limit', 'you', 'ended', 'forced'] as const;
 /** What a copy really did, as svc-trade tells it to its person. */
 export const besideAskedSchema = z.strictObject({
   /** What it began with. */
@@ -399,6 +399,8 @@ export const besideAskedSchema = z.strictObject({
         price: amount,
         /** All that was paid for it. */
         fee: amount,
+        /** What the exchange covered of the loss, above zero, or kept of the money behind it, below zero, when it closed it by force. */
+        settled: amount.optional(),
         at: instantSchema,
         why: z.enum(ownNames).nullable(),
       }),

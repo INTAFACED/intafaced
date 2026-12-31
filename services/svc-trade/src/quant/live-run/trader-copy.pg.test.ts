@@ -171,6 +171,25 @@ describe('a run that follows a trader', () => {
     expect((await looks()).held).toEqual({});
   });
 
+  // Catches: a trade of theirs that is copied after its time, because the exchange took seconds to say what stands on the account.
+  it('opens nothing for a trade whose time ran out while the account was read', async () => {
+    const { w, trader, looks, words } = await follows();
+    const { store } = w.first;
+    const admits = store.admitOpening.bind(store);
+    store.admitOpening = async (...order) => {
+      w.wait(2_000);
+      return admits(...order);
+    };
+    trader.holds('BTC', '0.03', 4_500);
+    expect((await looks()).held).toEqual({});
+    store.admitOpening = admits;
+    expect((await words()).at(-1)).toBe('copied: BTC-PERP: not copied, too long after their trade.');
+    expect(w.orders('place_orders').left).toBe(0);
+    // The next one, on an exchange that answers at once, is copied.
+    trader.holds('BTC', '0.02');
+    expect((await looks()).held).toEqual({ BTC: '0.02' });
+  });
+
   // Catches: an opening past a limit, one that ends the whole copy because it doesn't fit, or one that is made smaller and nobody is told.
   it.each([
     { name: 'one market', over: { mostPerMarket: '0.2' }, wants: '0.03', holds: '0.01994' },

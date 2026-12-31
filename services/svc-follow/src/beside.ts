@@ -34,6 +34,7 @@ const WORDS: Readonly<Record<Named, string>> = {
   limit: 'A limit of yours ended the copy.',
   you: 'You closed it yourself.',
   ended: 'Only one of the two had ended by then.',
+  forced: 'The exchange closed your position by force before they closed theirs.',
   before_you: 'They held it before you came.',
   too_small: 'Your part of it was less than the smallest order.',
   limited: 'Your own limits made it smaller.',
@@ -149,10 +150,13 @@ export class Besides {
       const lengths = bars.get(one.coin) ?? new Map<BarName, readonly BarReading[]>();
       bars.set(one.coin, lengths.set(one.bar, await keptBars(store, one, (span) => source.bars(span, signal))));
     }
-    const first = ready(tapeOf(reading, markets, bars, sum.stop).tape);
+    const first = ready(tapeOf(reading, { markets, bars, stop: sum.stop }).tape);
     const rates: AccountReading['rates'] = [];
     for (const ask of ratesFor(run(first, sum).untold, { untilMs })) rates.push(...(await source.rates(ask, signal)));
-    return { ready: rates.length === 0 ? first : ready(tapeOf({ ...reading, rates }, markets, bars, sum.stop).tape), words: null };
+    return {
+      ready: rates.length === 0 ? first : ready(tapeOf({ ...reading, rates }, { markets, bars, stop: sum.stop }).tape),
+      words: null,
+    };
   }
 
   private told(follow: Followed, copy: BesideAsked, { fromMs, untilMs, ready: tape }: Page & { readonly ready: Ready }): FollowBeside {
@@ -178,6 +182,7 @@ export class Besides {
           size: parseAmount(one.size),
           price: parseAmount(one.price),
           fee: parseAmount(one.fee),
+          settled: one.settled === undefined ? ZERO : parseAmount(one.settled),
           atMs: Date.parse(one.at),
           fill: known,
         };

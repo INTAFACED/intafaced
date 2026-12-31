@@ -110,6 +110,8 @@ export interface FiguresRead {
   /** Whether the person's own limit, and whether it was reached, are still what the figures say. */
   readonly isStill: (own: { readonly rule: DailyLossRecord | null; readonly reachedAt: Date | null }) => boolean;
   readonly judge: (reserved: Reserved) => LimitRefusal | null;
+  /** Why it came too late to open anything, asked once more in the step that keeps the order. */
+  readonly late?: () => string | null;
 }
 
 export type Admitted =
@@ -119,6 +121,7 @@ export type Admitted =
   | { readonly is: 'overtaken' }
   /** Something was let through, or a limit changed, since the figures were read. They are read again. */
   | { readonly is: 'stale' }
+  | { readonly is: 'late'; readonly why: string }
   | { readonly is: 'not_running' }
   | { readonly is: 'refused'; readonly refusal: LimitRefusal };
 
@@ -858,6 +861,9 @@ export class SignalStore {
     const judged = async (tx: TransactionSql, { revision, reached_at }: z.infer<typeof PersonRow>): Promise<Admitted | null> => {
       if (await this.isOvertaken(tx, order)) return { is: 'overtaken' };
       const now = read.now();
+      // The figures come from the exchange, which can take its time to say them. Up to here nothing is kept or sent.
+      const why = read.late?.() ?? null;
+      if (why !== null) return { is: 'late', why };
       if (revision !== read.revision || now.getTime() - read.at.getTime() > FIGURES_LAST_MS) return { is: 'stale' };
       if ((await this.limitsIn(tx, order, now))?.version !== read.limitsVersion) return { is: 'stale' };
       if (!read.isStill({ rule: await limitHeldBy(tx, person), reachedAt: reached_at })) return { is: 'stale' };

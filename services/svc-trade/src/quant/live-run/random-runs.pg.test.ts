@@ -1819,9 +1819,12 @@ class Story {
       await this.tick();
     }
     const said = await this.callerOn(this.w.first).get({ runId: run.asked.runId });
-    if (!said.permission?.isOver)
+    // Stopped before, by its person who keeps what it holds or by a freeze, it follows nobody any more: what is left stays theirs, with its stop.
+    const why = said.ended?.why;
+    const isTheirs = why === 'account_frozen' || (why === 'user_stop' && !run.closes);
+    if (!said.permission?.isOver && !isTheirs)
       this.must(!(await this.holds(run)), `nobody sees whom ${short(run.asked.runId)} follows for minutes, and it still holds something`);
-    if (said.ended?.why === 'trader_unread') this.count('closed unseen');
+    if (why === 'trader_unread') this.count('closed unseen');
     [this.trouble, this.isUp] = [trouble, isUp];
   }
 

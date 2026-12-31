@@ -583,7 +583,7 @@ export class RunsJudge {
         );
     }
     const [all, orders] = [await this.open(place), (await this.of.exchange.openOrders(this.at(place))).value];
-    for (const id of [...this.guards.keys()])
+    for (const id of this.guards.keys())
       if (id.startsWith(`${place} `) && !all.some(({ symbol }) => id === `${place} ${symbol}`)) this.guards.delete(id);
     for (const held of all) {
       const isLong = held.side === 'long';
@@ -627,9 +627,11 @@ export class RunsJudge {
     const has = held ? (held.side === 'long' ? held.size : sub(ZERO, held.size)) : ZERO;
     const next = side === 'buy' ? add(has, amount) : sub(has, amount);
     const all = (mine.follow_id && this.told.get(mine.follow_id)) || [];
-    const last = all.findLast(({ at }) => at <= decided)?.at;
+    // What arrives in the very moment of the decision can have come right after it. Then the word before it counts as well.
+    const last = [all.findLast(({ at }) => at <= decided)?.at, all.findLast(({ at }) => at < decided)?.at];
+    const newest = last[0] === decided ? last : last.slice(0, 1);
     const isTold = all
-      .filter(({ at, says }) => at === last && this.now - says.asOfMs <= NEWS_LASTS_MS + SECOND)
+      .filter(({ at, says }) => newest.includes(at) && this.now - says.asOfMs <= NEWS_LASTS_MS + SECOND)
       .flatMap(({ says }) => says.wants)
       .some(
         (one) =>

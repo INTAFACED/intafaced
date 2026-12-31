@@ -7,18 +7,25 @@ import { asWritten } from './plain-text.js';
 
 /** What stops the reading. The words are the person's, as the reader sees them. */
 export class Unclear extends Error {
+  /** The words are all that follows, and not only what is meant. */
+  readonly goesOn: boolean;
+  /** What a reading that goes on all the same makes of it, said to the person. Without one, no such reading may be offered. */
+  readonly guess: string | null;
   constructor(
     readonly words: string,
     why: string,
-    /** The words are all that follows, and not only what is meant. */
-    readonly goesOn = false,
+    { goesOn = false, guess = null }: { readonly goesOn?: boolean; readonly guess?: string | null } = {},
   ) {
     super(why);
+    this.goesOn = goesOn;
+    this.guess = guess;
   }
 }
 
 /** The words are known, and what they say cannot be meant so. Then nobody else's reading of them counts either. */
 export class Doubt extends Unclear {}
+/** A doubt that the words alone show, wherever the reading stops. It says best what is missing, so a person sees this reason. */
+export class Asked extends Doubt {}
 
 /** For whom a condition is worked out: "crosses the 50 EMA" is upwards for whoever buys, and downwards for whoever then sells. */
 export interface Asking {
@@ -270,7 +277,7 @@ export class Phrases {
     return got;
   }
   fail(why: string): never {
-    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, true);
+    throw new Unclear(asWritten(this.rest.split(' ').slice(0, 24).join(' ')), why, { goesOn: true });
   }
   note(why: string): void {
     if (!this.notes.includes(why)) this.notes.push(why);
