@@ -8,7 +8,7 @@
  */
 import type { KeptMonth, KeptMonths, MonthsOpening } from '@intafaced/contracts/trade-kept-months-procedures';
 import { add, dec, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
-import { utcDay } from '../../../shared/time';
+import { dayDate, utcDay } from '../../../shared/time';
 import { everywhere } from '../../base/locale';
 import type { Dec, Time } from '../../plug';
 import type { Statement } from '../../plug/money';
@@ -116,6 +116,23 @@ function unknownEdges(begins: Edge | null, ends: Edge | null): readonly string[]
     .join(' and ');
   return [`What you had at the first hour of ${unknown} isn’t known, so it ${goes}.`];
 }
+/**
+ * What a month says of the network fees in it that nobody can say. They are missing in its lines, so what lay there when it began is counted too low by
+ * them, and the kept sum it begins with isn't: the correction takes them up.
+ */
+function unsaidFees(at: readonly Time[], from: Time, corrected: Scaled): readonly string[] {
+  if (at.length === 0) return [];
+  const one = at.length === 1;
+  const days = [...new Set([...at].sort((a, b) => a - b).map((time) => dayDate(time, 'UTC')))];
+  const when = days.length > 2 ? `between ${days[0]} and ${days.at(-1)}` : `of ${days.join(' and ')}`;
+  const said = one
+    ? `The network fee ${when} isn’t known, so it isn’t in Fees.`
+    : `${at.length} network fees ${when} aren’t known, so they aren’t in Fees.`;
+  if (corrected === ZERO) return [said];
+  return [
+    `${said} The correction has ${one ? 'it' : 'them'} in it, and whatever else of the time before ${everywhere(from)} was found only later.`,
+  ];
+}
 export function monthsOf(past: Past, kept: KeptMonths): Months {
   const { moments, stopped, note, partial } = past;
   const [first, now] = [moments[0], moments.at(-1)];
@@ -153,8 +170,10 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
     }
     const { end, rounding, ...lines } = countedIn(a, b, { start, corrected });
     const opens = a.t === Date.parse(opening.at);
+    const unsaid = (past.feesUnsaid ?? []).filter((one) => one > a!.t && one <= b.t);
     const words = [
-      ...(corrected === ZERO
+      ...unsaidFees(unsaid, a.t, corrected),
+      ...(corrected === ZERO || unsaid.length > 0
         ? []
         : [`The correction is of the time before ${everywhere(a.t)} and was found only later: what is over stays as it was told.`]),
       ...(opens && stopped !== null ? [stopped] : []),

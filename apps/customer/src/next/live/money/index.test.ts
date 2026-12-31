@@ -1680,6 +1680,39 @@ describe('whose money it is', () => {
       vi.useRealTimers();
     }
   });
+  // Catches: "What happened since 1 Dec can't be told right now" for good, because one network fee of the wallet can't be read (31 Dec 2026, the beta).
+  it('tells the month that runs, also when the network doesn’t say what one transaction cost', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-24T12:00:00Z') });
+    try {
+      account('0xann', 'ann', '1020.5');
+      history('0xann');
+      w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token: '0xdollar', amount: '100' }], unread: [] }));
+      const deposit = { chainId: 84532, token: '0xdollar', asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+      w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Hyperliquid' }, chainId: 84532, deposit }, at: 2 });
+      w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+      const from = '2026-12-17T14:24:00.000Z';
+      w.answers.set('months', ok({ opening: { at: from, value: '100.02', made: '0', prices: [] }, months: [] }));
+      const cost = { hash: '0xfee', at: Date.parse('2026-12-20T09:00:00Z'), network: 'Test', asset: 'ETH', amount: null, failed: false };
+      w.answers.set('passage', ok({ network: 'Test', chainId: 84532, from: Date.parse(from), coins: null, rows: [], costs: [cost] }));
+      const { statements } = (await openStatements()).moneyWith();
+      const { drawnAccount } = await load('./index');
+      expect(statements.read()).toMatchObject({
+        value: [
+          {
+            running: true,
+            start: '100.02',
+            in: '1000',
+            corrected: '-0.02',
+            end: '1120.5',
+            note: expect.stringMatching(/^The network fee of 20 Dec isn’t known, so it isn’t in Fees\./),
+          },
+        ],
+      });
+      expect((drawnAccount.read() as unknown as { value: { everything: string } }).value.everything).toBe('1120.5');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
   // Catches: thirteen coins read one after another, so that a month's line came after half a minute.
   it('asks for the prices of every coin at once', async () => {
     account('0xann', 'ann', '1020.5');
