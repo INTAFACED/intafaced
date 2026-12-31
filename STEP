@@ -3,7 +3,7 @@ await ph.short('SOL', 500, { send:false, stop:false }).catch(e=>e.message);
 await pg.getByRole('button',{name:'Close this page'}).last().click();
 await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:'Write why you take this trade'}).last().click();
-await pg.getByLabel('Setup').last().fill('Fade');
+await pg.getByRole('textbox',{name:'Setup'}).last().fill('Fade');
 await pg.getByLabel('Why this trade').last().fill('Stretched after a fast run.');
 await ph.snap('p5-note-typed');
 await pg.getByRole('button',{name:'Save',exact:true}).last().click();
