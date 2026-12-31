@@ -5,7 +5,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { Principal } from '@intafaced/auth';
 import { TRPCError, type Context } from '@intafaced/contracts/trpc';
 import type { TestDatabase } from '@intafaced/db';
-import { add, formatAmount, parseAmount as a, sub } from '@intafaced/ledger-client/money';
+import { add, formatAmount, mul, parseAmount as a, sub } from '@intafaced/ledger-client/money';
 import { hasSubAccountReads, subAccountTransferAssetOf, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
 import { AccountInUse, assertMayTouch } from '../../venue/account-use.js';
@@ -1139,6 +1139,84 @@ describe('the door to strategies that trade by themselves', () => {
     }
     for (let look = 0; look < 3; look += 1) await w.first.runs.tick();
     expect(await caller.get({ runId: newest })).toMatchObject({ state: 'running', open: held });
+  });
+
+  // Catches: a result that leaves out what the exchange covered, or kept, when it closed a trade by force: its page said $20.68 lost, and $14.96 were gone.
+  it.each([
+    { to: 'long', px: 55_900, exchange: 'covered' },
+    { to: 'long', px: 57_300, exchange: 'kept' },
+    { to: 'short', px: 64_100, exchange: 'covered' },
+    { to: 'short', px: 62_700, exchange: 'kept' },
+  ] as const)('says to the last digit what a $to closed by force at $px cost, where the exchange $exchange something', async (one) => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w, { stopPercent: '8', limits: { ...asked(w).limits, dailyLoss: '900', totalLoss: '900' } });
+    const { run } = await begin(w, caller, start);
+    await w.signal({ userId: w.userId, runId: run.runId }, one.to);
+    await w.first.runs.tick();
+    // Its person sets by hand that only a twentieth of it stands behind the trade.
+    await w.press({ kind: 'update_leverage', symbol: 'BTC-PERP', leverageBps: 200_000, marginMode: 'isolated' }, run.account);
+    w.wait(1_000);
+    w.price(one.px);
+    expect((await w.look(run.account)).positions).toEqual([]);
+    const lost = sub((await w.look(run.account)).equity, a('1000'));
+    const result = await caller.result({ runId: run.runId });
+    expect(result).toMatchObject({
+      money: '1000',
+      net: formatAmount(lost),
+      unexplained: '0',
+      won: 0,
+      lost: 1,
+      trades: [{ net: result.net }],
+    });
+    const settled = a(result.settled!);
+    expect(one.exchange === 'covered' ? settled > 0n : settled < 0n).toBe(true);
+    const [trade] = result.trades;
+    expect(trade!.settled).toBe(result.settled);
+    // By the prices alone it is another amount, and the line of its own is just the difference.
+    const by = mul(sub(a(trade!.closePrice!), a(trade!.openPrice)), a(trade!.size));
+    expect(formatAmount(add(sub(one.to === 'long' ? by : sub(0n, by), a(trade!.fees)), settled))).toBe(result.net);
+    expect((await caller.get({ runId: run.runId })).made).toMatchObject({ today: result.net, total: result.net });
+  });
+
+  // Catches: a sum of the trades shown as the result while the account says something else, and a difference that nobody is told of.
+  it('says what its account made, and what of it the trades don’t explain', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { run } = await begin(w, caller, start);
+    await trades(w, start.runId, 'long', 60_400);
+    await trades(w, start.runId, 'short', 60_300);
+    const whole = await caller.result({ runId: run.runId });
+    expect(whole).toMatchObject({ unexplained: '0', settled: '0', trades: { length: 2 } });
+    const fills = w.venue.fills.bind(w.venue);
+    const some = vi.spyOn(w.venue, 'fills').mockImplementation(async (account, from) => {
+      const read = await fills(account, from);
+      return { ...read, value: read.value.slice(0, 2) };
+    });
+    const part = await caller.result({ runId: run.runId });
+    some.mockRestore();
+    expect(part).toMatchObject({ net: whole.net, unexplained: whole.trades[1]!.net, trades: { length: 1 } });
+  });
+
+  // Catches: a result put together from two moments, because the price moved while it was read.
+  it('reads again when the account changed in between', async () => {
+    const w = world();
+    const caller = callerOf(w);
+    const start = asked(w);
+    const { run } = await begin(w, caller, start);
+    await w.signal({ userId: w.userId, runId: run.runId }, 'long');
+    await w.first.runs.tick();
+    const positions = w.venue.positions.bind(w.venue);
+    let px = 60_100;
+    const moves = vi.spyOn(w.venue, 'positions').mockImplementation(async (account) => {
+      const read = await positions(account);
+      if (px < 60_200) w.price((px += 100));
+      return read;
+    });
+    const result = await caller.result({ runId: run.runId });
+    moves.mockRestore();
+    expect(result).toMatchObject({ unexplained: '0', net: formatAmount(sub((await w.look(run.account)).equity, a('1000'))) });
   });
 
   // Catches: a result that doesn't add up with the account, or that takes in what a later run did on the same one.

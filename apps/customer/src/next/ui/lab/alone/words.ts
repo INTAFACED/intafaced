@@ -628,3 +628,15 @@ export function onlyLeaving(now: AloneNow, runs: readonly AloneRun[]): { readonl
   };
 }
 export const madeZero = (of: Dec): boolean => isZero(round(of, 2, 'half-up'));
+
+/** The line of a trade that the exchange closed by force. What it covered or kept is in what the trade made, and no price explains it. */
+export const forcedWords = (settled: Dec): string =>
+  sign(settled) > 0
+    ? `The exchange closed it by force and covered ${exact(settled, false)} of the loss.`
+    : `The exchange closed it by force and kept the last ${exact(abs(settled), false)} that stood behind it.`;
+/** Where the trades don't come to what its account made. Null: they do, to the cent. */
+export function unexplainedWords({ unexplained }: Pick<AloneResult, 'unexplained'>): string | null {
+  if (unexplained === undefined || isZero(round(unexplained, 2, 'half-up'))) return null;
+  const [way, much] = [sign(unexplained) > 0 ? 'more' : 'less', exact(abs(unexplained), false)];
+  return `Its account made ${much} ${way} than its trades and what is open now come to. The sum above is what the account really made.`;
+}
