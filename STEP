@@ -25,7 +25,7 @@ const press = async (name) => pg.locator('.tellme button').filter({ hasText: nam
 const lead = () => pg.evaluate(() => [...document.querySelectorAll('.sh .lead')].map((e) => e.innerText).join(' || '));
 const coin = async (c) => { await pg.goto(pg.url().replace(/^(https?:\/\/[^/]+).*/, '$1/coin/' + c)); await pg.waitForTimeout(5000); };
 const alertOn = async () => { await pg.getByRole('button', { name: 'Tell me at a price' }).first().click({ timeout: 8000 }); await pg.waitForTimeout(1500); await pg.getByRole('button', { name: /^Set it$|^Set the alert$/ }).first().click({ timeout: 5000 }); await pg.waitForTimeout(3000); };
-await pg.evaluate(() => sessionStorage.setItem('walk-perm', 'granted'));
+await pg.evaluate(() => sessionStorage.setItem('walk-perm', 'granted')); await coin('XRP'); await alertOn();
 print('third alert: ' + JSON.stringify(await tellText(pg))); 
 await press('Tell me on this phone'); await pg.waitForTimeout(3500);
 const m = kit.phone().at(-1); print('the phone got: ' + m?.title); await arrives(pg, m?.body); await pg.waitForTimeout(2500);
