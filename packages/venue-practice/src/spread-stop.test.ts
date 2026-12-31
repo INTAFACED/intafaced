@@ -1,6 +1,6 @@
 import { decodeVenueWire, encodeVenueWire, type PreparedVenueAction } from '@intafaced/venue-contracts';
 import { expect, it } from 'vitest';
-import { a, market, openOf, fillsOf, person, positionOf, send, signed, world } from './practice.testkit.js';
+import { a, exit, market, order, openOf, fillsOf, person, positionOf, send, signed, world } from './practice.testkit.js';
 import { freshFiles } from './fresh-file.testkit.js';
 import { recordedOnce } from './recorded-once.testkit.js';
 
@@ -50,6 +50,22 @@ it('rolls the first fill back on a refused stop and never borrows another positi
   expect(await send(w, who, piece(true))).toMatchObject({ definite: true, accepted: false });
   expect(await fillsOf(w, who)).toHaveLength(1);
   expect(await openOf(w, who)).toHaveLength(0);
+  await send(w, who, exit('stop_loss', 'sell', { at: '98000', amount: '0.01' }));
+  const original = await openOf(w, who);
+  expect(original).toHaveLength(1);
+  expect(await send(w, who, piece(true))).toMatchObject({ definite: true, accepted: false });
+  expect(await openOf(w, who)).toEqual(original);
+});
+it('does not fill over an order that arrived after review, even on a flat market', async () => {
+  const w = setup();
+  const first = await signed(w, who, piece(true));
+  await send(w, who, order('buy', { amount: '0.01', price: '98000' }));
+  const original = await openOf(w, who);
+  expect(original).toHaveLength(1);
+  expect(await w.venue.submit(first.prepared, first.signature)).toMatchObject({ definite: true, accepted: false });
+  expect(await openOf(w, who)).toEqual(original);
+  expect(await positionOf(w, who)).toBeNull();
+  expect(await fillsOf(w, who)).toHaveLength(0);
 });
 it('a short stopped early only buys back the filled part', async () => {
   const w = setup();
