@@ -9,10 +9,8 @@ if(globalThis.me){const o=globalThis.me;if(globalThis.meV!=='c95eb421'){globalTh
 const Q=await import(process.cwd()+'/'+D+'/sum.mjs');
 globalThis.life??=await Q.start(me).then(x=>({...x}));
 const add=async(w)=>{ const s=await Q.sum(me,life).catch(e=>({e})); if(s.e){lap(w,String(s.e.stack).slice(0,600));return;} lap(w,Q.line(s)); return s; };
-life.begun=10000000000n; const tr=async(w,f)=>{try{const r=await f();lap('--',w,show(r).slice(0,900));return r}catch(e){lap('--',w,'REFUSED',e.message.slice(0,300))}};
-if(!globalThis.shop){ const s=await kit.another(); globalThis.shopT=s; globalThis.shop=W.person(s,'shop'); await s.page.goto('/money'); await kit.wait(3000); lap('second person',!!shop.id,Object.keys(s).join()); lap(await W.tool('/set',{owner:shop.id,custody:'off'}).then(r=>r.status), (await W.tool('/standing',{owner:shop.id,open:true})).status); }
-const b={id:U.qr,shop:'Warung',category:'5814',minor:'1275'};
-await tr('stall shows a QR',()=>shop.write('cards.openBill',b));
-await tr('they see it',()=>me.read('cards.bill',{id:U.qr}));
-await tr('they pay',()=>me.write('cards.payBill',{...b,cardId:U.c})); await add('paid by QR');
-await tr('stall sees',()=>shop.read('cards.bill',{id:U.qr})); lap((await W.tool('/standing',{owner:shop.id})).body);
+life.begun=10000000000n; const handle=globalThis.shopT?.who?.handle; lap(!!handle);
+lap("bill", await me.read("cards.bill",{id:U.qr})); await add("QR later");
+const before=await W.onChain(shop.address); lap('friend had',W.said(before));
+lap(await S.payFriend(me,handle,25,'Dinner')); for(let i=0;i<8;i++){await kit.wait(1500); const s=await add('friend '+i); if(await W.onChain(shop.address)>before)break;}
+lap('friend has',W.said(await W.onChain(shop.address))); lap(await me.pay('/overview').catch(e=>e.message));
