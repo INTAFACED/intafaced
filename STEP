@@ -1,9 +1,0 @@
-globalThis.F = [];
-for (let i = 0; i < 2; i++) {
-  const who = kit.freshTester(), hidden = [who.email, who.email.split('@')[0], who.token, who.handle, who.password];
-  const f = await kit.openTester({ out: '/tmp/look-21281', hidden, size: i ? 'laptop' : 'phone', state: null, credentials: [], shotName: (x) => `friend${i}-${x}.png` });
-  await kit.invite(f); await kit.signUp(f, who);
-  await kit.getFunded(f, { onWallet: (w) => { f.address = w.address; hidden.push(w.address, w.address.toLowerCase()); } });
-  globalThis.F.push(f);
-  print('friend', i + 1, 'ready');
-}
