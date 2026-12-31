@@ -20,6 +20,13 @@ test('what may never be written down is taken out, and an ordinary sentence stay
     'weird: chart jumps when I drag my stop below entry and then the price line stays there for ten seconds',
     'this is wrong, 1,250.00 USDC became 1.250',
     'i wish the pin on the chart stayed',
+    'weird: the password field did not work',
+    'bug: the code of the order is missing',
+    'bug: the password is wrong every time and the verification code never arrived',
+    'weird: my password for the app is refused on Safari',
+    'weird: the pin jumped from 104250 to 103999.5',
+    'weird: $10,000.00, 5,000.00 and 1.5 BTC, then stop, limit, market, all gone',
+    'weird: the problem is my password field',
   ])
     assert.equal(cleaned(said), said);
   const seed = 'abandon ability able about above absent absorb abstract absurd abuse access accident';
@@ -43,8 +50,34 @@ test('what may never be written down is taken out, and an ordinary sentence stay
         .join(' ')}`,
       /abandon|accident/,
     ],
+    ...[',', ', ', ' , ', ';', '|', ' - ', '/', '-', '.', '","'].map((by) => [
+      `weird: ${seed.replaceAll(' ', by)}`,
+      /abandon|ability|accident/,
+    ]),
+    ['weird: my pin number is 4821', /4821/],
+    ['weird: my pin is now 4821', /4821/],
+    ['weird: 4821 is my pin', /4821/],
+    ['weird: password Sunflower did not work', /Sunflower/],
+    ['weird: password "Sunflower Garden" did not work', /Sunflower|Garden/],
+    ['weird: my password is: Sunflower', /Sunflower/],
+    ['weird: my password is correct horse battery staple', /correct|horse|battery|staple/],
+    ['weird: my password for the app is Sunflower', /Sunflower/],
+    ['weird: i changed my password to Sunflower', /Sunflower/],
+    ['weird: Sunflower is my password', /Sunflower/],
+    ['weird: recovery code abcd-efgh was refused', /abcd|efgh/],
+    ['weird: recovery code abcd efgh was refused', /abcd|efgh/],
+    ['weird: code ABCD-EFGH was refused', /ABCD|EFGH/],
   ])
     assert.doesNotMatch(cleaned(said), gone, said);
+});
+test('what is taken out leaves the rest of the sentence', () => {
+  for (const [said, kept] of [
+    ['weird: my pin number is 4821', 'weird: my pin number is (taken out)'],
+    ['weird: password Sunflower did not work', 'weird: password (taken out) did not work'],
+    ['weird: recovery code abcd-efgh was refused', 'weird: recovery code (taken out) was refused'],
+    ['weird: my pin is 4821 and the stop jumped from 104250', 'weird: my pin is (taken out) and the stop jumped from 104250'],
+  ])
+    assert.equal(cleaned(said), kept);
 });
 test('a place or a screen that is something else is left out', () => {
   const e = feltEvent(JSON.stringify({ words: 'weird: x jumped', where: '/pay/abc?token=1#k', market: '<b>', screen: 'a\nb`' }), {

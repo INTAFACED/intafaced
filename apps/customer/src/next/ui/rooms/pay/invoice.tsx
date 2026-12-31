@@ -1,15 +1,16 @@
-import { HouseIs } from '../../columns/kit.tsx';
+import { HouseIs, useKnown, usePlug } from '../../columns/kit.tsx';
 import { cmp } from '../../../base/dec.ts';
 import { clockTime, dayDate, weekdayLong, dayHeading, yearOf } from '../../../../shared/time.ts';
 import { useContext, useCallback, useEffect, useRef, useState, type JSX } from 'react';
 import type { BankHome, BankOrder, BankPlan } from '../../../plug/rooms/bank.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { Hold } from '../../glass/hold.tsx';
-import { Chips, Letter, Sum, fromMinor, useAsked, useOne } from '../family.tsx';
+import { Chips, Letter, Sum, afterSays, fromMinor, useAsked, useOne } from '../family.tsx';
 import {
   recentPayment,
   checkInvoice,
   checkoutIn,
+  datesOf,
   inspect,
   keys,
   readInvoice,
@@ -67,14 +68,14 @@ function Receipt({
   const [confirming, confirm] = useState(false),
     action = useOne();
   const { leave } = useContext(HouseIs);
-  const recipient = home.payees.find((p) => p.id === order.payee);
+  const recipient = home.payees.find((p) => p.id === order.payee),
+    dates = datesOf(order);
   return (
     <div className="inv-block" role="status">
       <strong className="inv-who">{recipient?.name ?? 'Recipient details unavailable'}</strong>
       <p>Invoice {order.reference}</p>
       {recipient ? <p>Account •••• {recipient.tail}</p> : null}
-      {order.leftMs ? <p>Left {dateOf(order.leftMs)}</p> : null}
-      {order.arrivedMs ? <p>Arrived {dateOf(order.arrivedMs)}</p> : null}
+      {dates ? <p>{dates}</p> : null}
       <Sum>{local(order.currency, order.minor)}</Sum>
       <strong>{receiptLine(order)}</strong>
       <p>From Spending · ${fromMinor(order.debit)}</p>
@@ -139,9 +140,13 @@ function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
   return <strong>{when === 'due' ? 'Leaves ' + dateOf(String(due)) : 'Leaves now'}</strong>;
 }
 
+/** What is free in Spending. Undefined: it isn't there yet, or not told here. */
+export const useSpending = (): string | null | undefined =>
+  useKnown(usePlug().spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount;
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
 export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
   const bank = engine.bank;
+  const spending = useSpending();
   const [source, setSource] = useState(''),
     [fields, edit] = useState(() => readInvoice(''));
   const [checked, review] = useState<Checked | null>(null),
@@ -312,7 +317,6 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
         <button type="button" className="m-copy" onClick={back}>
           Back to Pay
         </button>
-        <span>Test money</span>
       </header>
       <h2>{receipt ? 'Invoice receipt' : checked ? 'Check the transfer' : 'Pay an invoice'}</h2>
       {!home ? (
@@ -409,7 +413,10 @@ export function Invoice({ engine, id, back, activity }: Props): JSX.Element {
               </p>
               <p>Due {fullDate(fields.due)}</p>
               <Sum>{'$' + fromMinor(checked.terms.debit)}</Sum>
-              <p className="rk-note">From Spending · No fee</p>
+              <p className="rk-note">
+                {spending === undefined ? 'From Spending' : `Spending has ${afterSays(spending, fromMinor(checked.terms.debit)).words}`}. No
+                fee.
+              </p>
               {checked.terms.currency !== 'USD' ? (
                 <>
                   <p className="rk-note">

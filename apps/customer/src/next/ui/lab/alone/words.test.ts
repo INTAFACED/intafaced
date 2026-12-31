@@ -25,19 +25,21 @@ import {
   keptOf,
   knowOf,
   laneOf,
-  meanOf,
-  noLane,
   lossOf,
   madeOf,
+  meanOf,
   missingIn,
+  noLane,
+  paySays,
+  stillPays,
   picksFor,
   roomWords,
   signWords,
-  whyNot,
-  wrongIn,
   type Around,
   type Form,
   type Room,
+  whyNot,
+  wrongIn,
 } from './words.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -471,4 +473,25 @@ describe('the money of an idea that takes over the account of one before it', ()
     ] as const)
       expect(did(log, money, began)).not.toContain(all);
   });
+});
+// Catches: next month's membership that goes out by itself and stands nowhere on the page that stops everything.
+it('says who gets what is signed ahead, when, and how often', () => {
+  const repeats = { id: 'r', to: 'ada', amount: '25', every: 'week', stopping: false };
+  const signed = {
+    id: 's',
+    to: 'sam',
+    amount: '49',
+    every: null,
+    stopping: false,
+    later: { what: 'A course', from: Date.UTC(2027, 0, 31, 12), more: 2 },
+  };
+  expect(paySays(signed)).toMatch(
+    /^\$49\.00 to sam for “A course”, signed for .*31.* and 2 more times after that\. You end it where you bought it\.$/,
+  );
+  expect(paySays(repeats)).toBe('$25.00 every week to ada. It ends where you pay people.');
+  expect([stillPays([repeats]), stillPays([signed]), stillPays([repeats, signed])]).toEqual([
+    'A payment that repeats goes on.',
+    'What you signed for later still goes out.',
+    'Payments that repeat go on, and what you signed for later still goes out.',
+  ]);
 });

@@ -927,3 +927,43 @@ test('says their own name where people pay each other, and offers to choose one 
     expect(box.textContent).toContain('Nobody finds you by your name now');
   }
 });
+
+// Catches: "Your wallet has $0, and this needs $10" over a payment whose $10 the wallet keeps for it.
+test('what the wallet keeps for a payment is enough for that one', async () => {
+  const review = partial<PayReviewed>({
+    id: 'a1',
+    draft: { do: 'answer', item: 'a1' },
+    to: ana,
+    amount: '18.50',
+    fee: '0',
+    have: { before: '18.50', after: '0' },
+    must: [],
+    open: [],
+    runs: [],
+    asks: 0,
+    until: Date.now() + 60_000,
+  });
+  for (const [setAside, words] of [
+    [true, null],
+    [undefined, /Your wallet has \$0/],
+  ] as const) {
+    const plug = plugOf(
+      payOf({
+        now: live({ most: '0', off: null, links: true }),
+        items: live([
+          item({ heldBack: true, may: ['finish'], state: 'not paid', kind: 'payment', way: 'out', ...(setAside ? { setAside } : {}) }),
+        ]),
+        review: async () => review,
+      }),
+    );
+    for (const face of [
+      <PhoneSurePay key="p" draft={{ do: 'answer', item: 'a1' }} at={0} />,
+      <GlassSurePay key="g" draft={{ do: 'answer', item: 'a1' }} />,
+    ]) {
+      await show(plug, face);
+      await act(async () => undefined);
+      if (words) expect(box.textContent).toMatch(words);
+      else expect(box.textContent).not.toMatch(/Your wallet has/);
+    }
+  }
+});

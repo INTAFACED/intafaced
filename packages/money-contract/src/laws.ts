@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { MoneyUnanswered, type DayDoor, type MoneyDoor } from './door.js';
-import type { OpenPayments, Receipt, Room, Take, Terms, Ward } from './schemas.js';
+import type { OpenPayments, Receipt, Room, Take, Terms, Ward, WhatFor } from './schemas.js';
 import { toAmount, toInstant, toSeconds, toUnits } from './units.js';
 
 /** A network and the promises kept beside it. `memory.ts` is one, and the service with a network of its own is another. */
@@ -32,6 +32,8 @@ export interface MoneyWorld {
 export interface Payer {
   /** The newest first. */
   receipts(): Promise<readonly Receipt[]>;
+  /** What one transaction was for. */
+  whatFor(transaction: string): Promise<WhatFor>;
   open(): Promise<OpenPayments>;
   off(): Promise<OpenPayments>;
   on(): Promise<Ward>;
@@ -544,6 +546,7 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
         off: false,
         offSince: null,
         day: '50',
+        left: '20',
         most: null,
         used: '30',
         next: null,
@@ -721,6 +724,15 @@ export const MONEY_LAWS: readonly (readonly [name: string, law: (world: MoneyWor
       const [given, ...others] = await world.payer(them).receipts();
       assert.equal(others.length, 0);
       assert.deepEqual([given?.isRefund, given?.fact?.id], [true, one.refundedBy[0]?.id]);
+      // A line of another list finds the same receipt, and only its owner does.
+      const [came] = one.refundedBy;
+      assert.ok(came);
+      const [went = '', gave = ''] = [one.fact.id, came.id].map((id) => id.split(':')[1]);
+      assert.deepEqual(await world.payer(me).whatFor(went), { paid: [one], refundOf: [] });
+      assert.deepEqual(await world.payer(me).whatFor(gave), { paid: [], refundOf: [one] });
+      assert.deepEqual(await world.payer(them).whatFor(gave), { paid: [given], refundOf: [] });
+      assert.deepEqual(await world.payer(them).whatFor(went), { paid: [], refundOf: [] });
+      assert.deepEqual(await world.payer(me).whatFor(`0x${'5a'.repeat(32)}`), { paid: [], refundOf: [] });
     },
   ],
 ];

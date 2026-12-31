@@ -61,10 +61,11 @@ describe('what a freeze leaves', () => {
         ({ id, kind: 'send', words, state: 'moving', canStop: false, now: { words: 'It waits.' } }) as Move,
       moves = known([
         move('spent:bill:b1', 'Set aside for Rent'),
-        move('spent:card:k9:c1', 'Payment to Corner Cafe'),
+        // As the bank names them: the purchase by the shop's own number, and by a count of its own among what the card approved.
+        move('spent:card:18738b18-dbb7-4f15-8710-6d0dd7111ae4:shop-1', 'Payment to Corner Cafe'),
         move('spent:bill:b2', 'Set aside for Power'),
       ]),
-      card = known([{ id: 'c1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
+      card = known([{ id: '1', to: 'Corner Cafe', amount: '11.7', since: '2026-12-31T08:00:00Z' }]);
     expect(names(leftOf({ moves, card, bills: bills(bill({})) }, true))).toEqual({
       runs: ['$11.70 at Corner Cafe', 'Set aside for Power'],
       decide: [],
@@ -292,6 +293,15 @@ describe('what a freeze leaves', () => {
     expect(of({}, false)).toMatchObject({ decide: [], runs: [{ id: 'kept 0xacc' }] });
     expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
     expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
+    // Catches: "whoever has your main key" to an heir whose wallet owns the account, and a wallet of ours that seems to be open to a thief.
+    expect(line!.more).toContain('The wallet we made for you gives nothing away either');
+    expect(line!.more).toContain('if you brought your everyday wallet, or took its key out');
+    expect(of({ everyday: null }).runs[0]!.more).toContain('Whoever has your main key can go');
+    for (const key of ['wallet', 'wallet, closed'] as const) {
+      const owned = of({ everyday: null, key }).runs[0]!.more;
+      expect(owned).toContain('The wallet that owns it gives nothing away either, if we made it for you');
+      expect(owned).not.toContain('main key');
+    }
     // Nothing in it, or nothing can leave: no alarm about it. What a key asked for before stands first.
     expect(of({ inside: '0' })).toMatchObject({ decide: [], runs: [] });
     expect(of({ restsUntil: 5 })).toMatchObject({ decide: [], runs: [] });

@@ -76,7 +76,11 @@ export function BetweenYou({ most = 8, mine = false }: { most?: number; mine?: b
     all = useBetween(pay);
   if (!pay) return null;
   const said = pay.items.read(),
-    shown = !all ? [] : mine ? [...all.needs, ...all.unsure.filter((x) => x.cut)] : [...all.needs, ...all.unsure, ...all.on, ...all.done];
+    shown = !all
+      ? []
+      : mine
+        ? [...all.needs, ...all.unsure.filter((x) => x.cut || x.state === 'not paid')]
+        : [...all.needs, ...all.unsure, ...all.on, ...all.done];
   if (mine && !shown.length) return null;
   return (
     <Pane className="pay-between" needs={mine} label={mine ? needsWords(shown) : 'Between you and others'}>
