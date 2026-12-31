@@ -1,3 +1,5 @@
-await page.getByRole('textbox').filter({visible:true}).last().fill(globalThis.who.email);
-await page.getByRole('button',{name:'Passkey',exact:true}).click(); await page.waitForTimeout(8000); await t.snap('signed-in-frozen');
-return page.url().replace(/\?.*/,'')+'\n'+(await page.evaluate(()=>document.body.innerText.slice(0,1200))).replace(/0x[0-9a-fA-F…]+/g,'[w]');
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('frozen-money');
+const m=await page.evaluate(()=>document.body.innerText);
+await page.getByRole('button',{name:/^Savings/}).click(); await page.waitForTimeout(4000); await t.snap('frozen-savings');
+const s=await page.evaluate(()=>document.body.innerText);
+return m.slice(m.indexOf('Everything'),m.indexOf('Everything')+200)+'\n...'+m.slice(m.indexOf('Savings'),m.indexOf('Savings')+200)+'\n====\n'+s.slice(0,1400)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/0x[0-9a-fA-F…]+/g,'[w]').slice(0,900);
