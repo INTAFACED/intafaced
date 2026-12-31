@@ -186,6 +186,7 @@ import {
   WITHDRAWAL_FEE,
   withdrawalProblem,
 } from './moves.js';
+import { withdrawalRoom } from './withdrawal-room.js';
 import { digestOf, practiceTypedData, signerOf } from './signing.js';
 
 /** Everything that is asked about a public account of the real exchange. */
@@ -1819,6 +1820,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         return this.accepted(null);
       case 'withdraw': {
         const { amount, destination } = intent;
+        const room = this.roomToWithdraw(tx.state, amount);
+        if (!room?.allowed)
+          this.refuse(
+            'insufficient_balance',
+            room?.most == null
+              ? 'How much can leave trading is not known.'
+              : `Up to ${formatAmount(room.most)} USDC can leave trading safely.`,
+          );
         takeOut(tx, { asset: ASSET, amount, destination, nonce });
         const leaves = this.leavesOf(tx.state, this.riskNow(tx.state));
         if (leaves < ZERO)
@@ -2252,6 +2261,41 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
   }
 
   // Dollars in from a wallet on the TEST chain, and out to one
+
+  private roomToWithdraw(state: AccountState, out: Amount) {
+    try {
+      const risk = this.riskNow(state);
+      const now = this.clock();
+      const rates = futuresRates(tierAt(volumeOf(state.volume, now)));
+      const subAccountsInUse = this.store.subAccounts(state.no).filter(({ no }) => {
+        const sub = this.loaded(no);
+        return sub.booked !== ZERO || sub.positions.size || sub.orders.size || sub.coins.size;
+      }).length;
+      return withdrawalRoom(
+        {
+          now: now.getTime(),
+          state,
+          positions: risk.positions.map((p) => this.viewOf(p)),
+          equity: risk.equity,
+          free: toMoney(atLeastZero(this.leavesOf(state, risk))),
+          subAccountsInUse,
+          market: (symbol) => this.market(symbol),
+          fee: (m) => {
+            const rate = marketFeeRates(rates, m.feeTerms).takerFeeBps;
+            return rate.known ? rate.value : null;
+          },
+        },
+        out,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  async practiceWithdrawal(account: UserVenueAccount, amount: Amount) {
+    const state = this.mainOf(account);
+    return this.about(state, this.paysOn ? this.roomToWithdraw(state, amount) : null);
+  }
 
   async withdrawalTerms(asset: string): Promise<AsOf<UserVenueWithdrawalTerms>> {
     if (!this.paysOn || asset !== ASSET) this.refuse('not_offered', this.paysOn ? `only ${ASSET} leaves the practice account` : NO_CHAIN);
