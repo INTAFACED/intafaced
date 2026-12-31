@@ -54,12 +54,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const began = Date.now();
   const { seed, steps } = options;
   const dice = new Dice(`day ${seed}`);
-  const world = new World({
-    chainId: 84532,
-    speed: 'brisk',
-    seed,
-    start: Math.floor(began / 1000) - Math.max(0, ...options.parts.map(({ kind }) => kind.begins ?? 0)),
-  });
+  const world = new World({ chainId: 84532, speed: 'brisk', seed, start: Math.floor(began / 1000) });
   const usdc = new Usdc(world, TOKEN);
   const vault = world.add(new LinkVault(world.chainId, usdc.address));
   const book = new Book(world, usdc, vault);
@@ -77,13 +72,12 @@ export async function playDay(options: DayOptions): Promise<Day> {
   const heads: number[] = [];
   const parts: Part[] = [];
   const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
-  // Before any of them opens: each has to know which others are real.
-  for (const { kind } of options.parts) services.set(kind.service, `http://127.0.0.1:${await freePort()}`);
   for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
     const own: Station[] = [];
     for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
-      const url = (own.length === 0 ? services.get(part.service) : undefined) ?? `http://127.0.0.1:${await freePort()}`;
+      const url = `http://127.0.0.1:${await freePort()}`;
+      if (own.length === 0) services.set(part.service, url);
       const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
       const station = new Station({
         name: `${part.service} ${own.length + 1}`,
@@ -236,11 +230,7 @@ export async function playDay(options: DayOptions): Promise<Day> {
     // They had the money by then, and nobody stopped it. `late`: its time was over before that.
     for (const deal of book.deals)
       if (deal.yes && !deal.stopping && !late.has(deal))
-        book.must(
-          '8 settles',
-          book.moved(deal).length > 0,
-          () => `${deal.name} was taken and never left${deal.over === null ? '' : `, and is said to be over: ${deal.over}`}`,
-        );
+        book.must('8 settles', book.moved(deal).length > 0, () => `${deal.name} was taken and never left`);
     await everyPart((part) => part.last());
   } catch (err) {
     failure = err;

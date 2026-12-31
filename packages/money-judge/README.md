@@ -2,21 +2,21 @@
 
 Plays random days over the services that promise and move money, and holds everything they say against what really happened. Nothing in the product may import it. All money in it is made up, on a chain or at a bank of its own.
 
-People pay each other, ask for money, send links, sell by a link and are paid by the week, get cards, buy in shops, set rent aside, and shut everything off. Meanwhile answers get lost or come twice, two devices press at once, the network takes blocks back, and a service or its lines to the database lose their power between any two steps. After every step the judge looks. In the end nothing goes wrong any more, and then everything has to be settled.
+People pay each other, ask for money, send links, get cards, buy in shops, set rent aside, and shut everything off. Meanwhile answers get lost or come twice, two devices press at once, the network takes blocks back, and a service or its lines to the database lose their power between any two steps. After every step the judge looks. In the end nothing goes wrong any more, and then everything has to be settled.
 
 The judge keeps a book of its own. It is written only from what people meant and what is seen outside of our services: the token's own record, and what a shop or a bank's customer heard. Nothing that a service says goes into it. Where nobody outside can know which of two things is true, both are allowed, and nothing else.
 
 ## Two kinds of day
 
-|                    | The services                                                                   | What stands beside them                                                                                                                                                                                                    |
-| ------------------ | ------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/play.ts`      | `svc-money`, `svc-personal-pay` and `svc-get-paid`, each alone or all together | the network from [pretend-chain](../pretend-chain/README.md)                                                                                                                                                               |
-| `src/bank/play.ts` | `svc-bank` with its Postgres                                                   | the test card issuer from `packages/pretend-rails`, and the loop that gives people their test money back after a start; a practice exchange and a pretend network for paydays; with `--money` a real `svc-money` beside it |
+|                    | The services                                                    | What stands beside them                                                                                                                                                                                                    |
+| ------------------ | --------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/play.ts`      | `svc-money` and `svc-personal-pay`, each alone or both together | the network from [pretend-chain](../pretend-chain/README.md)                                                                                                                                                               |
+| `src/bank/play.ts` | `svc-bank` with its Postgres                                    | the test card issuer from `packages/pretend-rails`, and the loop that gives people their test money back after a start; a practice exchange and a pretend network for paydays; with `--money` a real `svc-money` beside it |
 
 ```sh
-pnpm turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-personal-pay --filter=@intafaced/svc-get-paid
+pnpm turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-personal-pay
 cd packages/money-judge
-node dist/play.js --from 1 --days 20                                  # all of them together
+node dist/play.js --from 1 --days 20                                  # both services
 node dist/play.js --part wallet-promises --from 7 --days 1 --log      # one day of one service, told step by step
 node dist/bank/play.js --program ../../target/debug/svc-bank --days 5 # the bank (cargo build -p svc-bank, and a nats-server)
 node dist/bank/play.js --program ../../target/debug/svc-bank --scenes all
