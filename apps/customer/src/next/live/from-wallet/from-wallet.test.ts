@@ -2039,6 +2039,86 @@ describe('a transaction that never arrives', () => {
   });
 });
 
+describe('a transaction that goes in while it is looked for', () => {
+  beforeEach(() => localStorage.clear());
+  type Fate = 'goes in' | 'another one takes its number';
+  /**
+   * The wallet's answer to one transaction is lost, and it waits outside of the blocks. Then they go on in a page that was opened anew, and it goes in, or
+   * another one takes its number, right before the `at`th thing that this page asks. `away`: by then they had put it away on another device. A wallet sends
+   * nothing under a number that is used up.
+   */
+  const story = async (of: string, at: number, { away = false, fate = 'goes in' as Fate } = {}) => {
+    localStorage.clear();
+    const s = stand(),
+      r = await reviewed(s, weekly),
+      real = s.pay.getMockImplementation()!;
+    let out: { to: string; data: string } | null = null,
+      n = 0;
+    s.pay.mockImplementation(async (sent, owner, count) => {
+      if (!isAt(of, sent.to)) return real(sent, owner, count);
+      [out, s.chain.waiting] = [sent, 1];
+      return { is: 'lost' };
+    });
+    expect(await s.it.send(r, [])).toMatchObject({ result: 'unanswered', item: r.id });
+    const after = stand(
+        {
+          goings: s.goings,
+          answer: (c) =>
+            away && c.path === `/v1/wallets/${ME}/begun`
+              ? { ok: false, reason: 'error', status: 409, message: '', code: 'onchain_desk.put_away' }
+              : null,
+          each: () => {
+            n += 1;
+            if (n !== at || !out) return;
+            [s.chain.waiting, s.chain.nonce] = [0, s.chain.nonce + 1];
+            if (fate === 'goes in') s.chain.there.add(`${out.to} ${out.data}`);
+          },
+        },
+        s.chain,
+      ),
+      pays = after.pay.getMockImplementation()!;
+    after.pay.mockImplementation(async (sent, owner, count) =>
+      count < s.chain.nonce
+        ? { is: 'no', refused: 'next.wallet_failed', words: 'Your wallet didn’t send it. Nothing left.' }
+        : pays(sent, owner, count),
+    );
+    const said = await after.it.act(r.id, 'go on');
+    return { said, r, s, after, asked: n };
+  };
+  const MOMENTS = Array.from({ length: 30 }, (_, i) => i + 1);
+
+  // Catches: "nothing was ordered here", "Nothing more was sent" or "Nothing was sent" about what has just gone in, and a card that is gone with it.
+  it.each([
+    ['the order', desk.contracts.accounts, false],
+    ['the order, put away elsewhere', desk.contracts.accounts, true],
+    ['its permission', USDC, false],
+  ])('never hears that nothing went out: %s, at every moment', async (_what, of, away) => {
+    let last = 0;
+    for (const at of MOMENTS) {
+      const { said, r, s, after, asked } = await story(of, at, { away });
+      last = asked;
+      if (asked < at) break;
+      expect(said, `${at}`).toMatchObject({ ok: true });
+      expect(JSON.stringify(said), `${at}`).not.toMatch(/nothing/i);
+      expect(known(s.goings.read()), `${at}`).toMatchObject([{ id: r.id }]);
+      // Asked once more, it is found there. Nothing goes out a second time.
+      if (!away && 'words' in said) expect(await after.it.act(r.id, 'go on'), `${at}`).toMatchObject({ ok: true });
+      const all = [...s.chain.there].filter((x) => isAt(desk.contracts.accounts, x.slice(0, 42)));
+      expect(all, `${at}`).toHaveLength(1);
+    }
+    // The page asked for less than there were moments, or the last ones were never tried.
+    expect(last).toBeLessThan(MOMENTS.length);
+  });
+  // Catches: a card that never goes away, because a used number alone is taken for the order.
+  it('hears that nothing was ordered once another one has its number for good', async () => {
+    for (const at of [1, 2]) {
+      const { said, s } = await story(desk.contracts.accounts, at, { away: true, fate: 'another one takes its number' });
+      expect(said).toMatchObject({ refused: 'next.put_away' });
+      expect(known(s.goings.read())).toEqual([]);
+    }
+  });
+});
+
 describe('two tabs of one browser', () => {
   beforeEach(() => localStorage.clear());
 
