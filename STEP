@@ -1,7 +1,4 @@
-print(await t.long('SOL', 100)); print(await t.close('SOL'));
-print(await t.long('ETH', 200));
-await page.goto(new URL('/trade/futures?layout=pro&symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(8000);
-const box = page.getByLabel(/How much can you lose/i);
-await box.fill('15'); print('draft', await box.inputValue(), page.url());
-print(await page.evaluate(()=>[...document.querySelectorAll('[data-panel],[data-box]')].map(e=>(e.dataset.panel||'')+':'+(e.dataset.box||'')+':'+(e.getAttribute('aria-label')||'')).join(', ')));
+const size = page.locator('.ticket input').first();
+await size.fill('37'); print('draft', await size.inputValue(), await page.locator('.ticket').first().getAttribute('data-market'));
 print(await page.evaluate(()=>[...document.querySelectorAll('[data-menu]')].map(e=>e.dataset.menu+'='+(e.getAttribute('aria-label')||e.textContent).slice(0,30)).join(', ')));
+print(await page.evaluate(()=>[...document.querySelectorAll('[data-panel]')].map(e=>e.dataset.panel).join(', ')));
