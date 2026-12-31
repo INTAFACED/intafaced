@@ -245,6 +245,18 @@ it('names a payment that repeats and what is still being closed, and says off to
       { off: false, tradesNothing: true, pays: [{ to: 'ada', amount: '25' }] },
     ],
     [
+      {
+        ...OFF,
+        isOff: false,
+        stillActs: [{ kind: 'signed', id: 's', title: 'A course', to: 'sam', amount: '49', from: '2027-01-31T12:00:00.000Z', more: 2 }],
+      },
+      { off: false, tradesNothing: true, pays: [{ to: 'sam', every: null, later: { what: 'A course', more: 2 } }] },
+    ],
+    [
+      { ...OFF, isOff: false, unread: ['signed'] },
+      { off: false, tradesNothing: true, unread: ['Payments signed for later'] },
+    ],
+    [
       { ...OFF, isOff: false, unread: ['payment'] },
       { off: false, tradesNothing: true, unread: ['Payments that repeat'] },
     ],
