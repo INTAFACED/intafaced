@@ -1,4 +1,13 @@
 const p = P2;
-await N.snap('before-signing');
-await p.getByRole('button',{name:'Make a new main key'}).click(); await p.waitForTimeout(12000);
-print(await tail2(1000));
+await N.ctx.grantPermissions(['clipboard-read','clipboard-write']).catch(e=>print(e.message));
+await p.evaluate(()=>{ navigator.share = undefined; window.__copied=null; const w = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (s)=>{window.__copied=s; return w(s).catch(()=>{})} });
+await p.getByRole('button',{name:'Send my link'}).click(); await p.waitForTimeout(2000);
+globalThis.LINK = await p.evaluate(()=>window.__copied);
+print('got link', !!LINK, String(LINK).replace(/0x[0-9a-fA-F]+/g,'0x…').replace(/https?:\/\/[^/]+/,''));
+for (const f of [F1,F2]) {
+  const q = f.page;
+  await q.goto(LINK); await q.waitForTimeout(9000);
+  const s = (await q.locator('body').innerText()).replace(/0x[0-9a-fA-F…]+/g,'0x…');
+  print(s.slice(s.indexOf('lost their main key')-60, s.indexOf('lost their main key')+700));
+  print(await q.locator('button:visible').evaluateAll(es=>es.filter(e=>!e.closest('[inert]')).slice(-5).map(e=>e.innerText)));
+}
