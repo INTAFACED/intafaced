@@ -215,7 +215,9 @@ export class Doorman {
     const [mine] = done;
     if (!mine) return 'I’m at the door of this group already, for somebody else’s link.';
     await this.check(mine, adapter);
-    return `I’m at the door of ${place.title}. Whoever joins on your page gets in, and I see to who has to leave.`;
+    return adapter.prepare
+      ? `I’m at the door of ${place.title}. Whoever joins on your page gets the role that opens your rooms, for as long as they pay.`
+      : `I’m at the door of ${place.title}. Whoever joins on your page gets in, and I see to who has to leave.`;
   }
 
   /**
