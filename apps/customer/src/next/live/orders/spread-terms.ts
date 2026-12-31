@@ -1,5 +1,5 @@
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
-import { spreadSize } from '../../base/spread';
+import { spreadSize } from '../../base/spread-size';
 import { mul, min, round } from '../../base/dec';
 import type { Draft } from '../../plug';
 import { positionIn, type Facts } from './facts';

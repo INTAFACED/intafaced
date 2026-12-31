@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import type { Draft } from '../../plug';
-import { spreadSize } from '../../base/spread';
+import { spreadSize } from '../../base/spread-size';
 import { exchange } from './exchange.testkit';
 
 const order = {
