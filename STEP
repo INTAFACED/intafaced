@@ -1,7 +1,5 @@
-const room=page.locator('main[data-room=borrow]'),says=async()=>(await room.innerText()).replace(/\s+/g,' ');
-print(await says());
-const f=page.getByRole('textbox',{name:/Borrow on your BTC/});
-await f.fill('5000');await page.waitForTimeout(400);print('5000:',(await says()).slice(-330));
-await f.fill('200');await page.waitForTimeout(400);print('200:',(await says()).slice(-330));print(await t.snap('typed'));
-await room.getByRole('button',{name:'Borrow $200'}).click();await page.waitForTimeout(6000);
-print('after:',await says());print(await t.snap('owed'));
+const txt=async(p,sel='body')=>(await p.locator(sel).innerText()).replace(/\s+/g,' ');
+await page.goto('/money');await page.waitForTimeout(7000);print('MONEY',(await txt(page)).slice(0,1700));print(await t.snap('money'));
+await page.goto('/activity');await page.waitForTimeout(4000);print('ACT',(await txt(page)).slice(0,700));print(await t.snap('activity'));
+const ph=await home('phone');await ph.page.goto('/my/borrow');await ph.page.waitForTimeout(7000);
+print('PHONE',(await txt(ph.page)).slice(0,900));print(await ph.snap('owed'));
