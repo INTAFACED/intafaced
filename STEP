@@ -1,14 +1,13 @@
-const pg = p.page;
-await pg.unroute('**/signtyped').catch(()=>{});
-await pg.getByRole('button',{name:/1 try/}).click(); await pg.waitForTimeout(3000);
-await pg.getByRole('button',{name:/Let it trade by itself|Start another one/}).first().click(); await pg.waitForTimeout(1500);
-const know = pg.getByRole('button',{name:'I know this may be luck'}); if (await know.count()) await know.click(); await pg.waitForTimeout(500);
-for (const [l,v] of [['It gets','500'],['One trade is worth','100'],['Stop after losing in a day','50'],['Stop after losing in all','100']]) await pg.getByRole('textbox',{name:l,exact:true}).fill(v);
-globalThis.n=0;
-await pg.route('**/signtyped', r => { globalThis.n++; return r.fulfill({status:400, contentType:'application/json', body:JSON.stringify({error:{code:4001,message:'User rejected the request.'}})}); });
-await pg.getByRole('button',{name:'Let it trade',exact:true}).click();
-const t0=Date.now(); const reads=[];
-for (const at of [8,20,45,75]) { await pg.waitForTimeout(at*1000-(Date.now()-t0)); const x = await pg.locator('body').innerText(); const k=x.indexOf('What your wallet'); reads.push(at+'s: '+x.slice(k, k+600).replace(/\n+/g,' / ')); }
-await pg.getByRole('button',{name:'Go on'}).scrollIntoViewIfNeeded().catch(()=>{});
-await p.snap('rejected-75s');
-return 'signs='+globalThis.n+'\n'+reads.join('\n');
+const pg = p.page; await pg.unroute('**/signtyped');
+const moved = await p.out(9700);
+await p.go('/lab'); await pg.waitForTimeout(2000);
+await pg.getByRole('button',{name:/Waits for your wallet/}).first().click(); await pg.waitForTimeout(3000);
+let x = await pg.locator('body').innerText();
+const had = x.includes('The wallet could not complete');
+await pg.getByRole('button',{name:'Go on'}).first().click();
+const t0=Date.now(); const want='This start is over for good, and it traded nothing. Start it again from its test.'; const seen=[];
+for (const at of [10,25,50,75]) { await pg.waitForTimeout(at*1000-(Date.now()-t0)); seen.push(at+'s:'+(await pg.locator('body').innerText()).includes(want)); }
+await pg.getByText('This start is over for good').first().scrollIntoViewIfNeeded().catch(()=>{});
+await p.snap('over-75s');
+x = await pg.locator('body').innerText(); const k=x.indexOf('What your wallet');
+return 'moved: '+String(moved).slice(0,80)+'\nold msg on reopen:'+had+'\n'+seen.join(' ')+'\n'+x.slice(k-100, k+600);
