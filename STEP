@@ -1,4 +1,3 @@
 t = await home('phone'); const p = t.page; 
-await t.go('/'); await p.waitForTimeout(1500); await t.snap('p2');
-await p.getByRole('button',{name:/BTC Long/}).first().click(); await p.waitForTimeout(1500); await t.snap('p3');
-return {size:p.viewportSize(), press:(await kit.pressable(p)).slice(0,1500)};
+await p.getByRole('button',{name:'Auto-sell',exact:true}).click(); await p.waitForTimeout(1500); await t.snap('p3');
+return (await kit.pressable(p)).slice(0,900);
