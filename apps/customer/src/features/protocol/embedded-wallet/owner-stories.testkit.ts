@@ -443,15 +443,22 @@ export function judge({ at }: World, now: () => number, log: string[], isTest = 
       const over = (of: (one: Handed) => bigint) => before.reduce((most, one) => (of(one) > most ? of(one) : most), 0n);
       const upTo = (quote: bigint, last: bigint) => (quote > (last * 9n) / 8n + 1n ? quote : (last * 9n) / 8n + 1n);
       // The very same offer as an earlier one is the very same transaction, which got nowhere. So it may be more than that one offered.
-      const isSame = (one: Handed) => one.nonce === nonce && one.call === callOf(want) && one.maxFeePerGas < maxFeePerGas;
-      if (
+      const isLess = (one: Handed) =>
+        one.nonce === nonce &&
+        one.call === callOf(want) &&
+        (one.maxFeePerGas < maxFeePerGas || (one.maxFeePerGas === maxFeePerGas && one.maxPriorityFeePerGas < maxPriorityFeePerGas));
+      const isMore =
         maxFeePerGas >
-        upTo(
-          (price ?? 0n) * 2n,
-          over((one) => one.maxFeePerGas),
-        )
-      )
-        before = [...before, ...knows(run).filter(isSame)];
+          upTo(
+            (price ?? 0n) * 2n,
+            over((one) => one.maxFeePerGas),
+          ) ||
+        maxPriorityFeePerGas >
+          upTo(
+            tip ?? 0n,
+            over((one) => one.maxPriorityFeePerGas),
+          );
+      if (isMore) before = [...before, ...knows(run).filter(isLess)];
       const cost = (why: string) => wrong('cost', `${name(run)}: ${why} (gas ${gas}, fee ${maxFeePerGas}, tip ${maxPriorityFeePerGas})`);
       if (!needs || !price || has === null || has === undefined) cost('signed without knowing what it takes');
       else {

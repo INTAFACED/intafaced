@@ -1383,7 +1383,8 @@ async function story(d: Dice, modules: Module[], until?: Kind, end = true, alway
     }
     if (press.said === 'lost' && !rules.isOpen(press)) rules.wrong('never settled', `nobody ever says what became of press ${press.id}`);
   }
-  // Every screen that tells of one says the same by now.
+  // Every screen that tells of one says the same by now: whatever took a number lies deep enough.
+  happens('three blocks');
   for (const press of presses.filter((one) => one.who === 'alice' && net.at('alice', one.asked.chainId)).slice(-6)) {
     const from = log.length;
     void looks(page, press);
