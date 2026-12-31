@@ -12,7 +12,14 @@ export function recovery({ db, now, run }) {
  BEGIN INSERT OR IGNORE INTO expiries VALUES(new.id,json_extract(new.payload,'$.at')+${WEEK}); END;
  INSERT OR IGNORE INTO expiries SELECT id,json_extract(payload,'$.at')+${WEEK} FROM events WHERE json_extract(payload,'$.is')='ask' AND json_extract(result,'$.approved')=1;
  UPDATE events SET delivered=1 WHERE advice IS NULL AND json_extract(result,'$.received')=1;`);
-  const expire = db.prepare('SELECT e.id,e.payload FROM expiries x JOIN events e ON e.id=x.id WHERE x.due<=? ORDER BY x.due LIMIT 64');
+  // A shop may have collected before the deadline but lost the bank's
+  // reply. Even a retry that's not due yet takes precedence over expiry.
+  // Exclude those purchases before LIMIT so others can still finish.
+  const expire = db.prepare(`SELECT e.id,e.payload FROM expiries x JOIN events e ON e.id=x.id
+    WHERE x.due<=? AND NOT EXISTS (
+      SELECT 1 FROM events c WHERE c.delivered=0 AND json_extract(c.payload,'$.is')='cleared'
+        AND json_extract(c.payload,'$.ask')=e.id AND json_extract(c.payload,'$.card')=json_extract(e.payload,'$.card')
+    ) ORDER BY x.due LIMIT 64`);
   const follow = db.prepare(
     "SELECT payload FROM events WHERE delivered=1 AND json_extract(payload,'$.ask')=? AND json_extract(result,'$.received')=1",
   );

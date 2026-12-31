@@ -347,6 +347,84 @@ fn signed_issuer_uses_only_spending_and_resumes_after_a_lost_partner_reply() {
         };
         assert_eq!(text(&rows[0], "reason"), "bank.card_frozen");
     }
+    // A posted reservation is still awaiting the live answer. Recreate
+    // that interruption and let housekeeping run before the second read.
+    let interrupted = |id: &str| {
+        let body = event("ask", id, "100", false);
+        assert_eq!(local(&body).body, r#"{"approved":true}"#);
+        k.db.client()
+            .execute(
+                "UPDATE bank.card_notices SET done=false WHERE event_id=$1",
+                &[&id],
+            )
+            .unwrap();
+        k.door.recover_card_receipts().unwrap();
+        assert_eq!(
+            count(
+                &k,
+                "SELECT count(*) FROM bank.card_notices WHERE NOT done AND hold=100"
+            ),
+            1
+        );
+        assert_eq!(k.held("USDC"), "1");
+        body
+    };
+    let ordinary = interrupted("ordinary");
+    assert_eq!(local(&ordinary).body, r#"{"approved":true}"#);
+    assert_eq!(k.held("USDC"), "1");
+    // The issuer owns expiry at seven days. Its collection can still
+    // arrive before the bank's fallback a day later.
+    k.db.client().execute("UPDATE bank.card_notices SET recorded_at=now()-interval '169 hours' WHERE event_id='ordinary'", &[]).unwrap();
+    k.door.recover_card_receipts().unwrap();
+    assert_eq!(k.held("USDC"), "1");
+    let linked = |kind: &str, id: &str, ask: &str| {
+        event(kind, id, "100", true).replace(r#""ask":"A""#, &format!(r#""ask":"{ask}""#))
+    };
+    let collect = linked("cleared", "collected", "ordinary");
+    assert_eq!(local(&collect).status, 200);
+    assert_eq!(k.held("USDC"), "0");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "99");
+    assert_eq!(
+        local(&linked("refund", "collected-back", "ordinary")).status,
+        200
+    );
+    for (id, update) in [
+        ("less", "per_authorization_limit=0.50"),
+        ("elsewhere", "only_merchant='Other'"),
+        ("less_daily", "daily_limit=0.50"),
+    ] {
+        let pending = interrupted(id);
+        k.db.client()
+            .execute(
+                &format!("UPDATE bank.cards SET {update} WHERE id=$1::text::uuid"),
+                &[&c],
+            )
+            .unwrap();
+        assert_eq!(local(&pending).body, r#"{"approved":false}"#);
+        assert_eq!(k.held("USDC"), "0");
+        k.db.client().execute("UPDATE bank.cards SET per_authorization_limit=1000,only_merchant='Cafe',daily_limit=20.01 WHERE id=$1::text::uuid",&[&c]).unwrap();
+        assert_eq!(local(&pending).body, r#"{"approved":false}"#);
+    }
+    let stopped = interrupted("issuer-no");
+    let no = linked("advice", "advice:issuer-no", "issuer-no")
+        .replace(r#""last":true"#, r#""approved":false"#);
+    assert_eq!(local(&no).status, 200);
+    assert_eq!(local(&stopped).body, r#"{"approved":false}"#);
+    assert_eq!(k.held("USDC"), "0");
+    let early = linked("released", "early", "cancelled");
+    assert_eq!(local(&early).status, 200);
+    assert_eq!(local(&early).status, 200);
+    assert_eq!(
+        local(&event("ask", "cancelled", "100", false)).body,
+        r#"{"approved":false}"#
+    );
+    let late = linked("cleared", "cancelled-sale", "cancelled");
+    let response = local(&late);
+    assert!(response.body.contains(r#""refused":true"#));
+    assert!(response.body.contains(r#""captured":"0""#));
+    assert_eq!(local(&late).body, response.body);
+    assert_eq!(k.held("USDC"), "0");
+    assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");
     let credit = event("refund", "E", "500", true);
     assert_eq!(local(&credit).status, 503);
     assert_eq!(k.money().holds(HOLDER, None, "USDC"), "100");

@@ -474,6 +474,10 @@ impl State {
         Ok(())
     }
 
+    pub(crate) fn card_restricted(&self, user_id: &str) -> bool {
+        self.restricted.contains(user_id)
+    }
+
     /// What a card may take this moment. `None`: nobody knows, and that is never nothing.
     pub fn card_available(
         &mut self,
@@ -484,7 +488,7 @@ impl State {
         self.known(user_id).ok()?;
         let main = AccountRef::main(user_id, asset_id);
         self.book.holding(&main)?;
-        if self.restricted.contains(user_id) {
+        if self.card_restricted(user_id) {
             return Some(Amount::ZERO);
         }
         self.free_now(&main, now).ok()

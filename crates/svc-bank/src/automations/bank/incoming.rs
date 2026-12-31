@@ -12,6 +12,12 @@ use crate::{
 };
 use service_kit::money::Amount;
 pub(super) fn open(bank: &Bank, d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
+    // Save the empty account before handing out details. Recovery can find
+    // its owner even if the service stops before their first payment.
+    d.t.custody
+        .bank_for(user)
+        .ok_or_else(unavailable)?
+        .open_currency(user, "USDC", d.now())?;
     let fresh = service_kit::approvals::random_uuid().map_err(|_| unavailable())?;
     let owner:String=with(d.store(),|c|c.query_one("INSERT INTO bank.receiving_accounts(user_id,owner) VALUES($1,$2::text::uuid) ON CONFLICT(user_id) DO UPDATE SET user_id=excluded.user_id RETURNING owner::text",&[&user,&fresh]).map_err(|e|pg(&e)))?.get(0);
     let details = bank.ask(Json::obj([
@@ -64,16 +70,23 @@ fn post(
     let amount = Amount::from_scaled(i128::from(cents) * 10000000000000000);
     let partner = d.t.partner.partner.as_ref().ok_or_else(unavailable)?;
     let custody = d.t.custody.observed(observed);
-    let held = custody.bank_for(user).ok_or_else(unavailable)?;
     let key = format!("incoming:{id}:credit");
     if !recall {
         assert_stop_open(d.store(), PARTNER_ID, "bank_move")?;
         assert_posting_enabled(observed, d.store(), "bank_move", true)?;
         let mut state = partner.lock();
         state.sure()?;
+        // Older assignments may predate the empty account. We have matched
+        // the signed statement to its stored owner, account and reference.
+        // Only a successful, durable credit can restore that missing switch.
+        if state.board.knows(user) && state.board.read(user, |s| s.custody != "off") {
+            return Err(unavailable());
+        }
         state.receive(&main, &key, amount, d.now())?;
+        state.restore_spending(user);
         return Ok("credited");
     }
+    let held = custody.bank_for(user).ok_or_else(unavailable)?;
     partner.lock().sure()?;
     let prior = held.move_by_key(&key).ok_or_else(unavailable)?;
     if prior.to != main || prior.amount != amount || prior.from != pay_ins_account("USDC") {

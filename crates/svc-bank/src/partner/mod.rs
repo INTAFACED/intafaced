@@ -718,13 +718,19 @@ impl State {
         if matches!(
             e.kind,
             Kind::Fund | Kind::PayIn | Kind::Open | Kind::Purchase
-        ) && !self.board.knows(&user)
-        {
-            let mut sw = self.board.get(&user);
-            "off".clone_into(&mut sw.custody);
-            self.board.set(&user, sw);
+        ) {
+            self.restore_spending(&user);
         }
         self.book.count(e)
+    }
+
+    /// The durable book proves ownership, but never overrides an explicit switch.
+    pub(crate) fn restore_spending(&mut self, user: &str) {
+        if !self.board.knows(user) {
+            let mut sw = self.board.get(user);
+            "off".clone_into(&mut sw.custody);
+            self.board.set(user, sw);
+        }
     }
 
     /// Refuses while a move may be written that this book hasn't counted. "There is no such move" is no answer until then.

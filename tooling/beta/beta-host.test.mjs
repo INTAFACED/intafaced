@@ -346,6 +346,17 @@ test("passkeys and wallet messages work on the beta's public name: svc-identity'
     assert.equal(publicCopy(stackPublicOrigin(), TEST_ASSET_ROWS), TEST_ASSET_ROWS, 'unset: the journeys keep their TEST rows');
     process.env.LOCAL_STACK_PUBLIC_ORIGIN = origin;
     const identity = identityEnv();
+    const defs = localTestServiceEnvs(PLAN_SECRETS);
+    for (const name of ['edge', 'ws']) {
+      const env = defs.find((d) => d.name === name).env;
+      const key = name.toUpperCase() + '_TRUST_PROXY';
+      assert.equal(env[key], '127.0.0.1');
+      assert.deepEqual(
+        outsideAddresses(Object.entries(env), BETA_OWN_HOSTS).filter((a) => a.key === key),
+        [],
+      );
+      assert.equal(outsideAddresses([[key, 'example.org:80']]).length, 1);
+    }
     assert.equal(identity.WEBAUTHN_RP_ID, 'beta.intafaced.com');
     assert.equal(identity.WEBAUTHN_ORIGIN, 'https://beta.intafaced.com');
     assert.deepEqual(
@@ -1294,4 +1305,16 @@ test('a change of the list of parts brings the new copy up, so what it switches 
   const list = fileURLToPath(new URL('./beta-rooms-list.mjs', import.meta.url));
   assert.ok(READ_AT_START.includes(list));
   for (const file of READ_AT_START) assert.ok(fs.existsSync(file), `${file} is there to be compared`);
+});
+
+test('a proxy setting is an outside route even without a scheme or with a local address', () => {
+  for (const key of ['http_proxy', 'HTTPS_PROXY', 'ALL_PROXY', 'socks_proxy', 'Proxy']) {
+    const entries = [
+      [key, 'example.org:8080'],
+      [key, 'http://127.0.0.1:9000'],
+      ['NO_PROXY', 'localhost'],
+      ['HTTP_PROXY', ''],
+    ];
+    assert.deepEqual(outsideAddresses(entries), Array(2).fill({ key, scheme: 'proxy', host: 'configured' }));
+  }
 });

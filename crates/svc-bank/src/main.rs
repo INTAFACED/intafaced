@@ -72,6 +72,15 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
             }),
         ));
     }
+    if timers::receipts_only(env) {
+        out.push((
+            "Card receipts",
+            Box::new(move || {
+                door.recover_card_receipts()
+                    .map_err(|_| "The bank will check card receipts again.".to_owned())
+            }),
+        ));
+    }
     if timers::bank_enabled(env) {
         out.push((
             "Test bank transfers",
