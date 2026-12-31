@@ -1,4 +1,0 @@
-const css = `.ph .sh-body > .because{margin:8px var(--pad,0) 0;padding-bottom:0} .ph .sh-body > .because :is(button,p){padding-inline:4px}`;
-const p = ph.page; await t.long('BTC', 9000, { stop: false }); await p.goto(kit.PUBLIC + '/money'); await p.waitForTimeout(7000); await p.addStyleTag({ content: css });
-await p.getByRole('button', { name: /^Withdraw/ }).filter({ visible: true }).first().click(); await p.waitForTimeout(2000); await p.locator('.sh input[inputmode=decimal]').last().fill('20'); await p.waitForTimeout(1200); await ph.snap('w3-some');
-const f = page.locator('main'); return 'ok';
