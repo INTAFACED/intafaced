@@ -1,1 +1,1 @@
-return 'user keys: '+Object.keys(t.user||{}).join(' ')+'\nsignIn takes '+kit.signIn.length+' '+kit.comeIn.length;
+return typeof t.user+" "+(t.user&&t.user.constructor.name)
