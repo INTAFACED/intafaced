@@ -1,16 +1,7 @@
 const h = H(print);
-const { encodeFunctionData, parseAbi, createWalletClient, http, defineChain } = await import(process.cwd() + '/apps/customer/node_modules/viem/_esm/index.js');
-const { privateKeyToAccount } = await import(process.cwd() + '/apps/customer/node_modules/viem/_esm/accounts/index.js');
-const inp = () => q.locator('.k-in input:not([type=checkbox])').first();
-const row = (name) => h.k(q).locator('button.y-row',{hasText:name}).first();
-const box = () => q.locator('.k-in').last();
-await h.open(q);
-await row('Send back').click(); await q.waitForTimeout(1500);
-await inp().fill('100'); await box().getByRole('button',{name:/Look at it/}).click(); await q.waitForTimeout(7000); await h.hold(q, box(), /Hold/); await q.waitForTimeout(15000);
-print('BACK 100', await h.say(q, 200));
-const acc = privateKeyToAccount(keyOwner);
-globalThis.thiefPays = async (n) => { const chain = defineChain({ id:84532, name:'x', nativeCurrency:{name:'E',symbol:'E',decimals:18}, rpcUrls:{default:{http:[rpcOurs]}} });
-  const w = createWalletClient({ account: acc, chain, transport: http(rpcOurs) });
-  try { const hash = await w.sendTransaction({ to: keeper, data: encodeFunctionData({ abi: parseAbi(['function pay(address safe, address token, address to, uint256 amount)']), functionName:'pay', args:[safe, '0x000000000000000000000000000000000000d011', '0x'+'bad0'.repeat(10), BigInt(n)*1000000n] }) }); await new Promise(r=>setTimeout(r,3000)); return (await ask(rpcOurs,'eth_getTransactionReceipt',[hash]))?.status; } catch (e) { return 'refused: ' + String(e.shortMessage ?? e).slice(0,90); } };
-globalThis.thiefHas = async () => Number(BigInt(await ask(rpcOurs,'eth_call',[{ to:'0x000000000000000000000000000000000000d011', data:'0x70a08231'+('bad0'.repeat(10)).padStart(64,'0') },'latest'])))/1e6;
-print('THIEF with the everyday key: 1000 ->', await thiefPays(1000), '| 300 ->', await thiefPays(300), '| 101 ->', await thiefPays(101), '| 100 ->', await thiefPays(100), '| 1 ->', await thiefPays(1), '| the thief has', await thiefHas());
+// A new phone: signed in as the owner, no main key on it, and the wallet they brought isn't in it.
+globalThis.o2 = await kit.sameAt('phone', o, o.who, { shotName: (x) => `newphone-${x}.webp` });
+globalThis.r = await o2.page.context().newPage(); r.setDefaultTimeout(15000); await h.auth(r);
+await r.addInitScript(() => { window.__links = []; navigator.share = async (x) => { window.__links.push(x.url); }; });
+await h.open(r, 'lost');
+print('0', r.url(), (await r.locator('.k-set').count()) ? await h.say(r, 700) : (await r.locator('body').innerText()).slice(-500));
