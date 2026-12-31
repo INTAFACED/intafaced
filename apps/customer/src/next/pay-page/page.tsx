@@ -137,7 +137,7 @@ const SHUT: Record<NonNullable<Sold['shut']>, readonly [string, string]> = {
 const SOME = [1, 3, 6, 12] as const;
 
 /** The most that can ever be taken by what is signed now. */
-const most = (page: Sold, months: number): string =>
+const most = (page: Pick<Sold, 'amount'>, months: number): string =>
   months === 1 ? `At most ${sum(page.amount)}, once.` : `At most ${sum(times(page.amount, months))} over ${months} payments`;
 
 function Buy({
@@ -305,14 +305,14 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ) : null}
       {asks === 'cheaper' ? (
         <Ask
-          words={`It costs less now: ${sum(bought.amount)}. Sign the lower price, and the higher one is never taken.`}
+          words={`It costs less now: ${sum(bought.amount)}. Sign the lower price for what you signed before, and the higher one is never taken. Nothing is added.`}
           does="Sign the lower price"
           off={doing !== null || payer === null}
           press={() => void p.renew(AT_FIRST)}
         />
       ) : asks === 'again' ? (
         <Ask
-          words="Your last signed payment is near. Without a new one it ends by itself."
+          words={`Your last signed payment is near. Without a new one it ends by itself. ${most(bought, AT_FIRST)}.`}
           does="Sign the next ones"
           off={doing !== null || payer === null}
           press={() => void p.renew(AT_FIRST)}

@@ -34,7 +34,7 @@ import type { HttpTransport, ProcedureRecord } from '@intafaced/contracts/proced
 import type { ZodType } from 'zod';
 import { walletTypedData } from '../../../../features/trade/venue-api';
 import type { ApiResult } from '../../../../shared/api';
-import { wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
+import { toGoOn, wrongToBuy, wrongToGiveBack, wrongToStop, type Read } from '../../../get-paid/may-sign';
 import { isAhead, isBought } from '../../../get-paid/words';
 import type { Live, Refused } from '../../../plug';
 import type { Done, GetPaidPart } from '../../../plug/rooms/get-paid';
@@ -259,9 +259,7 @@ export function createGetPaid(
         }
         const read = await readOf(now, wallet);
         if (!('done' in read)) return read;
-        // Months at the old price are signed anew before any that nobody has signed yet.
-        const lower = all.filter(({ id }) => now.payments.some((p) => p.id === id && p.state !== 'to_sign')).length,
-          toSign = all.slice(0, Math.max(lower, months));
+        const toSign = toGoOn(all, now, months);
         return toSign.length === 0 ? { done: now } : signed({ user, wallet, purchase: now, toSign, read: read.done });
       }),
     );
