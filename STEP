@@ -1,8 +1,5 @@
-const inp = page.locator('input:visible');
-const v = ['500','500','100','200'];
-for (let i=0;i<4;i++) await inp.nth(i+1).fill(v[i]);
-await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click();
+for (let i=0;i<20;i++){ await page.waitForTimeout(3000); const s=await page.locator('body').innerText(); if(/Stop it|running|Hold to|Sign|Allow|Approve/i.test(s) && !/Let it trade\nNot now/.test(s)) break; }
+await t.snap('started');
 const s = await page.locator('body').innerText();
-await t.snap('limits-full');
-const a = s.indexOf('How much may it use?');
-return s.slice(a,a+1900);
+return s.slice(0,2500) + '\n' + JSON.stringify(await page.locator('button:visible').allInnerTexts());
