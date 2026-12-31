@@ -1,6 +1,14 @@
-const posts=[]; const on=(r)=>{ if(r.method()==='POST') posts.push(r.url().slice(0,110)+' '+(r.postData()||'').slice(0,90)); };
-page.on('request',on);
-print(await t.long('BTC', 1000, {send:false}));
-await t.snap('review');
-print(posts.join('\n')); print(page.url());
-print(await page.locator('dialog button').allInnerTexts());
+const sent=[];
+await page.route('**/api/v1/venue/**', async (route)=>{
+  const r=route.request(), u=r.url(), body=r.postData()||'';
+  if(r.method()!=='POST'||u.includes('/preview')) return route.fallback();
+  sent.push(u.replace(/^.*venue/,'')+' '+body.slice(0,160));
+  if(/place_order|"type":"order"/.test(body)) { const res=await route.fetch(); sent.push('  reached: '+res.status()+' '+(await res.text()).slice(0,200)); return route.abort('connectionreset'); }
+  return route.fallback();
+});
+print(await t.long('BTC', 1000, {limit:'40000', stop:false, send:false}));
+await page.locator('dialog button.primary').last().click();
+await page.waitForTimeout(6000);
+await t.snap('no-answer');
+print(sent.join('\n'));
+print(await page.locator('dialog').last().innerText().catch(()=>'no dialog'));
