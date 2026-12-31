@@ -1,7 +1,4 @@
-await t.go('/my/get-paid'); await kit.wait(2500);
-await page.getByRole('button',{name:/See it with an example/}).click(); await page.waitForURL(/link-/,{timeout:20000}); await kit.wait(1500);
-await page.getByRole('button',{name:/Let them in/}).click(); await kit.wait(14000);
-await page.setViewportSize({width:1710,height:980});
-globalThis.link=await page.getByRole('link',{name:'See what they see'}).getAttribute('href');
-print('LINK PAGE',link.replace(/\/[^/]+$/,'/…'),(await page.locator('body').innerText()).slice(60,2200)); print(await kit.pressable(page)); await t.snap('leader-link');
-await t.go('/my/get-paid'); await kit.wait(2500); print('HOME',(await page.locator('body').innerText()).slice(60,1500)); print(await kit.pressable(page)); await t.snap('leader-home');
+await page.getByRole('button',{name:/Example group/}).last().click(); await kit.wait(1500);
+await page.getByRole('button',{name:'Bring them'}).click(); await kit.wait(800);
+print('BRING',(await page.locator('body').innerText()).slice(-900)); print(await kit.pressable(page)); await t.snap('bring');
+print(await page.locator('textarea, input').evaluateAll((a)=>a.map((x)=>[x.tagName,x.placeholder,x.type,x.getAttribute('aria-label')].join('|'))));
