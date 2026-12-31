@@ -154,13 +154,13 @@ export function TopUp({ p, page, bought, address }: { p: PayPage; page: Sold; bo
 }
 
 /** What is there and is for nothing that they signed. */
-export function Left({ p, bought, address }: { p: PayPage; bought: Purchase; address: OwnAddress }): JSX.Element | null {
+export function Left({ p, page, bought, address }: { p: PayPage; page: Sold; bought: Purchase; address: OwnAddress }): JSX.Element | null {
   const [to, type] = useState(''),
     { doing, signer } = p.now,
     can = signer?.made !== undefined;
   if (!isSome(address.rest) && address.sent.length === 0) return null;
   return (
-    <div className="gp-left">
+    <div className="gp-left" data-first={bought.state === 'over' || undefined}>
       {isSome(address.rest) ? (
         <form
           onSubmit={(e) => {
@@ -177,7 +177,7 @@ export function Left({ p, bought, address }: { p: PayPage; bought: Purchase; add
             <>
               <input
                 aria-label="Where it goes"
-                placeholder="Your address for USDC on Base"
+                placeholder={`Your address for ${page.network.coin} on ${page.network.name}`}
                 value={to}
                 spellCheck={false}
                 autoComplete="off"

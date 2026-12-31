@@ -128,8 +128,8 @@ function ByLink(): JSX.Element {
                 <Mine p={p} page={page} bought={bought} open={open} />
               ) : (
                 <>
+                  {bought?.address ? <Left p={p} page={page} bought={bought} address={bought.address} /> : null}
                   <Buy p={p} page={page} was={bought} months={months} pick={pick} />
-                  {bought?.address ? <Left p={p} bought={bought} address={bought.address} /> : null}
                 </>
               )}
             </Pane>
@@ -525,7 +525,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
           Buy it again
         </button>
       ) : null}
-      {bought.address ? <Left p={p} bought={bought} address={bought.address} /> : null}
+      {bought.address ? <Left p={p} page={page} bought={bought} address={bought.address} /> : null}
       {entry ? null : <Elsewhere p={p} stops={can.includes('stop') && bought.kind === 'member'} group={seat !== null} />}
       <No words={no} />
     </>
@@ -685,7 +685,9 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
         bought?.next && bought.next.at !== day
           ? `${sum(bought.next.amount)} on ${when(bought.next.at, page.every)}`
           : `${price} for ${NEXT[page.every]}`,
-      says: 'By itself, and never more than you signed. If your wallet is short you are told, and you stay in for a while.',
+      says: sends
+        ? 'By itself out of your address, and never more than you signed. If it isn’t there by then you are told, and you stay in for a while.'
+        : 'By itself, and never more than you signed. If your wallet is short you are told, and you stay in for a while.',
       is: 'later',
     },
     {

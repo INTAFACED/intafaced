@@ -422,6 +422,8 @@ export function usePayPage(code: string | null) {
       const said = await ask(get.OPEN_BUY_STOP, { params: { id: bought.id }, key: key() });
       if (!said.ok) return said.words;
       await readBought();
+      // They choose anew how they pay, if they do.
+      if (bought.address) put({ payer: null });
       if (said.value.toSign.length === 0) return null;
       if (payer === null) return null;
       const wrong = await wrongToStop(said.value.toSign, bought, { wallet: payer.address, network: page.network });
