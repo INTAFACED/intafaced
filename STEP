@@ -1,2 +1,5 @@
-await t.snap('desk-after-full-orders');
-const b = await page.locator('body').innerText(); const i=b.indexOf('Open orders'); return {pos: b.slice(i-100, i+1500), spread: (b.match(/Buy spread[\s\S]{0,200}/)||[])[0], head: (b.match(/Position Long[^\n]*/)||[])[0]};
+const h = page.getByText('History',{exact:true}); const n = await h.count(); 
+for (let i=0;i<n;i++){ if (await h.nth(i).isVisible()) { await h.nth(i).click(); break; } }
+await page.waitForTimeout(3000);
+await t.snap('desk-history');
+const b = await page.locator('body').innerText(); const i=b.indexOf('Positions'); return b.slice(i, i+2500);
