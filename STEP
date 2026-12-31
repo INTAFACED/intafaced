@@ -1,8 +1,13 @@
-t = await home(); page = t.page;
-await page.getByRole('textbox', { name: 'It gets' }).fill('1100'); await page.waitForTimeout(500);
-await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(30000);
+await page.goto('https://app.local-test.invalid/lab'); await page.waitForTimeout(6000);
+const see = page.getByRole('button', { name: 'See its test' });
+if (!(await see.count())) { await page.getByRole('button', { name: /^Buy BTC on the 1 hour/ }).first().click().catch(()=>{}); await page.waitForTimeout(3000); }
+if (await see.count()) { await see.click(); await page.waitForTimeout(3000); }
+const open = page.getByRole('button', { name: /^Let it trade by itself/ });
+if (await open.count()) { await open.first().click(); await page.waitForTimeout(3000); }
+await page.getByRole('button', { name: 'I know that is too little to go by' }).click();
+for (const [name, v] of [['It gets','1100'],['One trade is worth','100'],['Stop after losing in a day','100'],['Stop after losing in all','200']]) await page.getByRole('textbox', { name }).fill(v);
+await page.waitForTimeout(1000);
+await page.getByRole('button', { name: 'Let it trade', exact: true }).click(); await page.waitForTimeout(25000);
 await t.snap('08-second-runs');
 const all = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print(all.slice(60,500)); print(all.slice(all.lastIndexOf('What it did'), all.lastIndexOf('What it did') + 700));
-await t.go('/money'); await page.waitForTimeout(6000);
-print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700));
+print(all.slice(60,420)); print(all.slice(-900));
