@@ -295,6 +295,34 @@ impl Journal for Postgres {
     }
 }
 
+/// From which block on this bank looks at a chain, kept beside the book.
+pub struct SinceBlock(pub Pool);
+
+impl super::pay_in::Since for SinceBlock {
+    fn first(&self, chain_id: u64, genesis: &str, now: u64) -> Result<u64, String> {
+        let whole = |n: u64| i64::try_from(n).map_err(|e| e.to_string());
+        let mut conn = self.0.get().map_err(|e| e.0)?;
+        let client = conn.client().map_err(|e| e.0)?;
+        let failed = |e: postgres::Error| StoreError::from(&e).message;
+        client
+            .execute(
+                "INSERT INTO bank.pay_in_since (chain_id, genesis, first_block) \
+                 SELECT $1, $2, CASE WHEN EXISTS (SELECT 1 FROM bank.pay_in_since WHERE chain_id = $1) THEN 0 ELSE $3 END \
+                 ON CONFLICT (chain_id, genesis) DO NOTHING",
+                &[&whole(chain_id)?, &genesis, &whole(now)?],
+            )
+            .map_err(failed)?;
+        let first: i64 = client
+            .query_one(
+                "SELECT first_block FROM bank.pay_in_since WHERE chain_id = $1 AND genesis = $2",
+                &[&whole(chain_id)?, &genesis],
+            )
+            .and_then(|row| row.try_get(0))
+            .map_err(failed)?;
+        u64::try_from(first).map_err(|e| e.to_string())
+    }
+}
+
 /// The same rows in memory, for tests that begin the bank anew over one book.
 #[cfg(test)]
 #[derive(Debug, Clone, Default)]
