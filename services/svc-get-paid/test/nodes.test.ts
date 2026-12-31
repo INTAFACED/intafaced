@@ -121,4 +121,32 @@ describe('several nodes behind one address', () => {
     await w.until('the first week', tom, second.id, (p) => p.payments[0]?.state === 'arrived');
     expect(await w.balance(maya)).toBe(usd(50));
   });
+
+  it('the same money promised twice arrives once, and nobody is told before that it has', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(50);
+    // It is signed here and on its way out. In that moment the whole wallet goes to somebody else.
+    const held = nodes.hold('eth_sendRawTransaction');
+    const id = await w.buy(sam, offer.code);
+    await held.asked;
+    await w.chain.empty(sam.wallet.address);
+    const said: string[] = [];
+    const looks = async () => {
+      const now = await w.read(sam, id);
+      said.push(`${now.state} ${now.payments[0]?.state}`);
+      return now;
+    };
+    await looks();
+    held.go();
+    await until('the wallet to be short', looks, { good: (p) => p.payments[0]?.why === 'money' });
+    await w.rounds(3);
+    await looks();
+    expect(said.filter((s) => !/^going (sending|held)$/.test(s))).toEqual([]);
+    expect([await w.balance(maya), (await w.ok(maya, call.MORNING_READ)).came]).toEqual([0n, []]);
+    await w.chain.mint(sam.wallet.address, usd(50));
+    await until('it to go by itself', () => w.balance(maya), { good: (has) => has === usd(50) });
+    await w.rounds(3);
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50)]);
+  });
 });
