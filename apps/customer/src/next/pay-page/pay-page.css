@@ -313,6 +313,12 @@
   gap: 10px;
   padding-top: 12px;
   border-top: 0.5px solid var(--hair);
+  /* Nothing was bought, so their money comes before the next way to pay. */
+  &[data-first] {
+    padding: 0 0 14px;
+    border-top: 0;
+    border-bottom: 0.5px solid var(--hair);
+  }
   & form {
     display: grid;
     gap: 8px;
