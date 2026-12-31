@@ -1,3 +1,4 @@
-const p = await home('phone');
-const now = await p.page.evaluate(() => [...document.querySelectorAll('button')].map((b) => b.innerText.replace(/\n/g, ' ')).filter((x) => /RSI|alert|rang/i.test(x)));
-return { now, at: new Date().toISOString() };
+print(await kit.price('ETH', '2900').catch((e) => 'x ' + String(e).slice(0, 200)));
+await t.page.waitForTimeout(75000);
+print(new Date().toISOString());
+return 'low';
