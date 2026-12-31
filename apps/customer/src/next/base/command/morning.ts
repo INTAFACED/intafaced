@@ -185,7 +185,7 @@ function sizes(s: Seen, part: string, markets: readonly Market[], i: number): Mo
 
 /** A line of Search as a line here. */
 const asLine = (row: Row, i: number, id: string): MorningLine => {
-  const go = row.acts.find((a) => a.id === 'make' || a.id === 'review' || a.id === 'set') ?? row.acts[0],
+  const go = row.acts?.find((a) => a.id === 'make' || a.id === 'review' || a.id === 'set') ?? row.acts?.[0],
     first = row.off ? { note: '', off: null } : warns(go?.do);
   return {
     id,
@@ -194,7 +194,7 @@ const asLine = (row: Row, i: number, id: string): MorningLine => {
     note: [row.note, first.note].filter(Boolean).join(' · '),
     off: row.off ?? first.off ?? (go ? null : 'This can’t be set here.'),
     // It is read to its end, and only what is there now stands against it.
-    ...((first.off || (row.off && row.acts.some((a) => a.id === 'make'))) && { skips: true as const }),
+    ...((first.off || (row.off && row.acts?.some((a) => a.id === 'make'))) && { skips: true as const }),
     next: row.next ?? [],
     ...(go && !row.off && !first.off && { run: () => carry(go.do) }),
   };
@@ -296,7 +296,7 @@ function one(s: Seen, part: string, i: number, id: string, markets: readonly Mar
       part: i,
       title: place.title,
       note: place.now?.() ?? 'On the desk',
-      off: place.off?.() ?? null,
+      off: place.off ?? null,
       next: [],
       leaves: true,
       run: async () => (place.go(), { words: place.title, good: true }),
@@ -359,7 +359,7 @@ export function morningOf(s: Seen, parts: readonly string[], struck: ReadonlySet
         part: i,
         title: `Charts: ${bases.join(', ')}${c.frame ? ` on ${c.frame}` : ''}`,
         note: place.now?.() ?? '',
-        off: place.off?.() ?? null,
+        off: place.off ?? null,
         next: [],
         leaves: true,
         run: async () => (place.go(), { words: `Charts: ${bases.join(', ')}`, good: true }),

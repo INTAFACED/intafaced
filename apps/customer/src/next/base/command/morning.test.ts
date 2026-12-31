@@ -1,7 +1,8 @@
 /** A whole morning in one sentence: how it is taken apart, what each part would do, and that one press does exactly that. TEST figures. */
 import { describe, expect, it, vi } from 'vitest';
-import type { Candle, Known, Live, Market, Plug, Position, Preview, Said } from '../../plug.ts';
-import type { AlertAsk, Alerts } from '../../plug/markets.ts';
+import type { Candle, Known, Live, Market, Plug, Position, Preview, Quote, Said } from '../../plug.ts';
+import type { Alert, AlertAsk, Alerts } from '../../plug/markets.ts';
+import type { Rules } from '../../plug/rest.ts';
 import { morningAsked, morningOf, partsOf, setMorning, type Ran } from './morning.ts';
 import type { Host, Place, Seen } from './rows.ts';
 
@@ -22,40 +23,41 @@ function person(more: { positions?: readonly Position[]; mark?: string; high?: n
     done: unknown[] = [],
     went: string[] = [],
     lists: (readonly string[])[] = [],
-    alerts = Object.assign(live(partial<Alerts>({ watched: 'always' })), {
+    alerts = partial<NonNullable<Plug['daily']>['alerts']>({
+      ...live(partial<Alerts>({ watched: 'always' })),
       look: () => ({ way: 'up' as const, away: '0.01', problem: null }),
       make: async (ask: AlertAsk) => {
         asks.push(ask);
-        return { id: `a${asks.length}`, price: ask.price };
+        return partial<Alert>({ id: `a${asks.length}`, price: ask.price });
       },
-      remove: async () => ({}),
+      remove: async () => partial({}),
     }),
     candles = live<readonly Candle[]>([
       { t: TODAY - DAY, o: 90_000, h: more.high ?? 95_000, l: 88_000, c: 91_000, v: 1 },
       { t: TODAY, o: 91_000, h: 99_000, l: 90_500, c: 91_500, v: 1 },
     ]);
-  const plug = {
+  const plug = partial<Plug>({
     mode: 'practice',
     markets: live(['BTC', 'ETH', 'SOL'].map(market)),
     positions: live(more.positions ?? []),
     orders: live([]),
     dangers: live([]),
-    account: live(null),
+    account: { read: () => ({ is: 'unknown', why: '' }), watch: () => () => {} },
     watchlist: Object.assign(live(['BTC-PERP']), { set: (next: readonly string[]) => void lists.push(next) }),
-    quote: () => live({ mark: more.mark ?? '91500' }),
-    candles: () => candles,
-    daily: { alerts },
-    rest: {
-      rules: live(partial({ done: null })),
-      before: () => ({ takes: ['It can’t be made shorter.'] }),
+    quote: () => live(partial<Quote>({ mark: more.mark ?? '91500' })),
+    candles: () => Object.assign(candles, { older: async () => false }),
+    daily: partial<NonNullable<Plug['daily']>>({ alerts }),
+    rest: partial<NonNullable<Plug['rest']>>({
+      rules: live(partial<Rules>({ done: null })),
+      before: () => partial<ReturnType<NonNullable<NonNullable<Plug['rest']>['before']>>>({ takes: ['It can’t be made shorter.'] }),
       do: async (order: unknown) => {
         done.push(order);
         return { result: 'done', words: 'No new trades.' };
       },
-    },
+    }),
     say: (line: string): Said => ({ draft: { do: 'open', line } as never, parts: [], problems: [], next: [] }),
     preview: (): Preview => partial<Preview>({ problems: [], value: '5000', size: '2.5' }),
-  } as unknown as Plug;
+  });
   const host = partial<Host>({
     here: () => null,
     says: (text) =>
