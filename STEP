@@ -1,3 +1,4 @@
-await page.keyboard.press('Enter'); await page.waitForTimeout(5000);
-await t.snap('card-room')
-return page.url()+'\n'+(await page.locator('main').last().innerText()).slice(0,1500) + '\n----\n' + JSON.stringify(await kit.pressable(page)).slice(0,3000)
+await t.go('/home').catch(()=>{}); 
+await page.getByText('Set a daily limit on what can leave.').last().click(); await page.waitForTimeout(6000);
+await t.snap('limit')
+return page.url()+'\n'+(await page.locator('main').last().innerText()).slice(0,1800)
