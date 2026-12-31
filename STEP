@@ -1,3 +1,5 @@
-await page.waitForTimeout(150000); await t.snap('ai-tested2');
+const until=new Date(Date.now()+2*3600e3).toISOString();
+const h=await globalThis.botAsk(page,{tool:'prepare_run',maxOpen:'50',maxLeverage:'1',dailyLoss:'25',totalLoss:'25',ordersPerMinute:5,until});
+await page.waitForTimeout(8000); await t.snap('ai-run-ready');
 const s=await page.evaluate(()=>document.body.innerText);
-return s.slice(s.indexOf('Activity'),s.indexOf('It asks you to pay'))+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
+return JSON.stringify({ok:h.ok,reason:h.reason})+'\n'+s.slice(s.indexOf('Activity'),s.indexOf('It asks you to pay')).slice(-900)+'\nbuttons: '+(await page.getByRole('button').filter({visible:true}).allInnerTexts()).join(' | ').replace(/\n+/g,' ').slice(-400);
