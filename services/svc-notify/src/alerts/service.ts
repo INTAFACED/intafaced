@@ -2,7 +2,7 @@ import type { AlertOwnerValues, AlertPlan } from './owner-values.js';
 import type { CreateResult, NotifyService } from '../notify-service.js';
 import { acceptAlertMark, outOfAppRequiredRefusal } from './accepted-mark.js';
 import type { Watch } from '@intafaced/contracts/alert-watch';
-import { wrongWith, type Where } from '@intafaced/conditions';
+import { wrongWithWatch, type Where } from '@intafaced/conditions';
 import { WAIT_ANSWERED, WAIT_MOVED, type AlertWait } from '@intafaced/contracts/alert-wait';
 import { compareDecimalStrings, isValidPositivePrice } from './decimal.js';
 import { evaluatePriceAlert, evaluateWhaleAlert } from './evaluate.js';
@@ -586,7 +586,7 @@ export class AlertService {
     );
   }
   private assertWatch(watch: Watch): void {
-    const wrong = wrongWith(watch.what) ?? wrongWith(watch.than);
+    const wrong = wrongWithWatch(watch);
     if (wrong) throw new AlertValidationError('alert.watch_impossible', wrong);
   }
   private async priceNow(marketId: string, now: Date): Promise<string> {

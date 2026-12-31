@@ -217,7 +217,7 @@ it('Postgres keeps an alert on a study, apart from the prices, and judges it on 
   await store.judgedTo(made.id, at(30));
   await store.judgedTo(made.id, at(20));
   expect((await store.get('watch-pg', made.id))?.checkedAt).toEqual(at(30));
-  await expect(store.create({ ...input, kind: 'price', targetPrice: '3000', watch })).rejects.toThrow('price_alerts_kind_ck');
+  await expect(db.sql`UPDATE notify.price_alerts SET watch = NULL WHERE id = ${made.id}`).rejects.toThrow('price_alerts_kind_ck');
   await store.markFired('watch-pg', made.id, at(40));
   expect((await store.activeWatches()).filter((one) => one.userId === 'watch-pg')).toEqual([]);
 });

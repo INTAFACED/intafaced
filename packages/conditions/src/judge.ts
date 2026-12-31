@@ -2,7 +2,7 @@
  * Whether a condition holds, on candles as the chart has them. What can't be worked out is `null`, "nobody can tell", and it never counts as a change:
  * a condition rings when it was known not to hold and is known to hold now.
  */
-import type { Watch, WatchSide } from '@intafaced/contracts/alert-watch';
+import { WATCH_FRAME_MS, type Watch, type WatchSide } from '@intafaced/contracts/alert-watch';
 import { columns, studyOf, type Candle, type Columns, type Line } from './studies.js';
 
 export type Where = 'below' | 'at_or_above';
@@ -38,6 +38,21 @@ export function wrongWith(side: WatchSide): string | null {
   if (study.inputs.some((input, i) => outside(side.set[i], input))) return 'not the numbers it takes';
   if (study.inputs.some((input, i) => !input.step && !Number.isInteger(side.set[i]))) return 'not the numbers it takes';
   return null;
+}
+
+/** Why this condition can't be watched, or null. A period that is longer than what is read would begin in its middle and say another number. */
+export function wrongWithWatch(watch: Watch): string | null {
+  const wrong = wrongWith(watch.what) ?? wrongWith(watch.than);
+  if (wrong !== null || watch.frame === null) return wrong;
+  const frameMs = WATCH_FRAME_MS[watch.frame];
+  return [watch.what, watch.than].some((side) => leastFor(side, frameMs) > MOST_CANDLES - 2)
+    ? 'it looks further back than this timeframe is read'
+    : null;
+}
+/** Without so many candles a study has no number at all, or a wrong one. */
+function leastFor(side: WatchSide, frameMs: number): number {
+  if (side.is !== 'study') return 1;
+  return side.id === 'vwap' ? Math.ceil(((side.set[0] ?? 1) * DAY) / frameMs) : side.set.reduce((sum, one) => sum + one, 0);
 }
 
 /** How many candles this condition has to see so that it says the chart's number. */
@@ -96,7 +111,7 @@ export type Verdict =
 
 /**
  * On the close: the first finished candle that began at `since` or later and turned the condition round, against the candle before it.
- * `candles` holds finished ones only.
+ * `candles` holds finished ones only. One that can't be worked out, before a study has enough candles, is stepped over: it never can be, later on either.
  */
 export function atClose(watch: Watch, candles: readonly Candle[], since: number): Verdict {
   let last: Verdict = { is: 'unknown' },
@@ -106,7 +121,10 @@ export function atClose(watch: Watch, candles: readonly Candle[], since: number)
     before = seen;
     if (!was || seen.t < since) continue;
     const where = whereOf(seen.what, seen.than);
-    if (where === null) return { is: 'unknown' };
+    if (where === null) {
+      last = { is: 'unknown' };
+      continue;
+    }
     if (rings(watch.way, whereOf(was.what, was.than), where)) return { is: 'rings', seen, where };
     last = { is: 'quiet', where, seen };
   }

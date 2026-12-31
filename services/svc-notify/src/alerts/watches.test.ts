@@ -198,11 +198,40 @@ describe('an alert on more than one price', () => {
     });
   });
 
+  // Catches: an alert on the close judged on the candle that still runs, because one that looks at every moment read it, or a last trade that is missed.
+  it('judges a close on finished candles only, also beside an alert that looks all the time', async () => {
+    const { make, look, price, messages } = rig();
+    await make(lineAt(9000));
+    await make({ ...RSI, what: { is: 'price' }, than: { is: 'level', value: '2900' } });
+    price(2950);
+    for (const minutes of [21, 40, 59.95]) expect(await look(minutes)).toBe(0);
+    price(2950, TOP); // the candle's last trade came after it was read
+    price(2800, TOP + HOUR);
+    for (const minutes of [60.05, 60.1, 61, 90, 119]) expect(await look(minutes)).toBe(0);
+    expect(await look(121)).toBe(1);
+    expect((await messages())[0]!.body).toBe('The 1h candle closed at 2,800. The other one was at 2,900.');
+  });
+
+  // Catches: an alert on a coin with few candles that stays silent for good, because the first ones can never have a number.
+  it('steps over candles that can’t be worked out, and rings once there are enough', async () => {
+    const { make, look, price, hours } = rig();
+    hours.splice(0, 390);
+    await make(RSI);
+    for (let hour = 0; hour < 12; hour++) {
+      price(3000 + hour * 5, TOP + hour * HOUR);
+      expect(await look(hour * 60 + 61)).toBe(0);
+    }
+    price(1000, TOP + 12 * HOUR);
+    expect(await look(12 * 60 + 61)).toBe(1);
+  });
+
   // Catches: a study the chart doesn't have, or a condition kept with the old side it stood on after an edit.
   it('refuses what can’t be worked out, and starts anew when it is changed', async () => {
     const { alerts, make, look, world } = rig();
     await expect(make({ ...RSI, what: { is: 'study', id: 'rsi', set: [0], line: 0 } })).rejects.toThrow('not the numbers it takes');
     await expect(make({ ...RSI, what: { is: 'study', id: 'obv', set: [], line: 0 } })).rejects.toThrow('where the chart begins');
+    const vwap: Watch = { ...RSI, what: { is: 'price' }, than: { is: 'study', id: 'vwap', set: [30], line: 0 }, frame: '15m' };
+    await expect(make(vwap)).rejects.toThrow('further back');
     const made = await make(FUNDING);
     await look(21);
     await alerts.edit(USER, made.id, { watch: { ...FUNDING, than: { is: 'level', value: '0.00001' } } });

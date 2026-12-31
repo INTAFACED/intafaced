@@ -83,12 +83,14 @@ export class CandleShelf {
       last = kept?.candles.at(-1);
     if (kept && kept.count >= wanted && kept.look === look.getTime() && kept.before === before.getTime()) return kept;
     if (kept && last && kept.count >= wanted && before.getTime() - last.t < PAGE * frameMs) {
-      // From the last one on, because it may not have been finished when it was read.
-      const fresh = await this.page(symbol, frame, { since: new Date(last.t), before });
+      // From the one before the last on: both may have been read before their last trades were in.
+      const fresh = await this.page(symbol, frame, { since: new Date(Math.min(last.t, before.getTime()) - frameMs), before });
       if (!fresh) return null;
       if (fresh.venueId === kept.venueId) {
         const from = fresh.candles[0]?.t ?? Infinity;
-        const candles = [...kept.candles.filter((one) => one.t < from), ...fresh.candles].slice(-Math.max(kept.count, wanted) - 2);
+        const candles = [...kept.candles.filter((one) => one.t < from && one.t < before.getTime()), ...fresh.candles].slice(
+          -Math.max(kept.count, wanted) - 2,
+        );
         return this.keep(key, { ...fresh, candles, count: kept.count, before: before.getTime(), look: look.getTime() });
       }
       this.held.delete(key);
@@ -159,7 +161,9 @@ export async function judgeWatch(
     next = plus(boundary(from, frameMs), frameMs),
     last = boundary(plus(now, -CANDLE_SETTLES_MS), frameMs);
   if (next > last) return { kind: 'hold', where: null, judgedTo: null };
-  const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count: count + 1, before: last, look: now });
+  // After a long silence the closes nobody judged yet have to be there too.
+  const missed = Math.round((last.getTime() - next.getTime()) / frameMs);
+  const read = await reader.shelf.read({ symbol: marketId, frame: watch.frame, count: count + 1 + missed, before: last, look: now });
   if (!read) return { kind: 'unread', detail: 'the candles can’t be read' };
   if (read.asOf < plus(last, CANDLE_SETTLES_MS)) return { kind: 'unread', detail: 'the candles are older than the close they should tell' };
   const newest = read.candles.at(-1);
