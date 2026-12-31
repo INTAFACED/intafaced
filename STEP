@@ -1,3 +1,1 @@
-console.log(JSON.stringify(page.viewportSize()), page.url());
-await t.snap('a-start');
-console.log((await page.locator('body').innerText()).slice(0,2500));
+return { v: page.viewportSize(), url: page.url(), text: (await page.locator('body').innerText()).slice(0,1500) };
