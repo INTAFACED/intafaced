@@ -1,1 +1,5 @@
-for (const q of ['alert me when eth rsi below 30','average r','Show me BTC on the 15 minute chart','Show me markets with rising open interest','win rate this month','bail at -5']) { try { print('Q',q,'=>',String(await t.ask(q)).replace(/\s*\n\s*/g,' | ').slice(0,420)); } catch(e){ print('ERR',q,String(e).slice(0,200)); } }
+await page.waitForSelector('.tile .t-top b', { timeout: 30000 });
+print(await t.long('BTC', 1000)); await t.go('/home'); await page.waitForSelector('.tile .t-top b', { timeout: 30000 });
+for (const [w, h] of [[1024,900],[1440,900],[1561,900],[1710,980],[1920,1080],[2560,1300],[2720,900],[5120,1300]]) { await page.setViewportSize({ width: w, height: h }); await page.waitForTimeout(700);
+ print(w, await page.evaluate(() => { const tiles = [...document.querySelectorAll('.home .tile .t-top')].filter((e) => e.offsetWidth).map((e) => { const f = e.querySelector('.fits'), v = [...f.children].filter((s) => getComputedStyle(s).opacity !== '0').at(-1); return `${v.getBoundingClientRect().width > f.getBoundingClientRect().width + 0.95 ? '!!CUT ' : ''}${v.textContent}`; });
+ const own = [...document.querySelectorAll('.home .coins .have .name')].map((n) => `${n.innerText.replace(/\s+/g, ' ')} ${n.scrollWidth}/${n.clientWidth}${n.scrollWidth > n.clientWidth ? ' CUT' : ''}`); return `tiles: ${tiles.join(', ')} || own: ${own.join(', ')}`; })); }
