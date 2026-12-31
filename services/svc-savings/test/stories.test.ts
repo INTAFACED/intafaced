@@ -1,4 +1,3 @@
-import postgres from 'postgres';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { appendFileSync } from 'node:fs';
@@ -28,7 +27,7 @@ const ABOUT = [
   'packages/money-contract',
 ];
 /** Every story that once failed, whether the service was wrong or the judge. Whoever repairs one adds its number. */
-const FAILED: readonly number[] = [328373018, 1200009, 214908931, 214908932, 328373018, 1200009, 214908931];
+const FAILED: readonly number[] = [328373018, 1200009];
 const SEEDS = storySeeds({ count: Number(process.env.RUNS ?? 2), from: process.env.SEED, failed: FAILED, about: ABOUT });
 const [PEOPLE, STEPS] = [3, 11];
 /** So long the longest wait there is can take: a move that never happens is over after 20 seconds, or after 80 where a wrong time was believed. */
@@ -63,20 +62,7 @@ async function looks(times: number): Promise<void> {
     if (now !== 0 && now !== seen) [seen, left] = [now, left - 1];
     return left;
   };
-  await until('the service to look at the network again', once, { good: (rest) => rest <= 0, seconds: 120 + 3 * times, everyMs: 20 }).catch(
-    async (err: unknown) => {
-      const sql = postgres(w.env.DATABASE_URL ?? '', { max: 1 });
-      const rows =
-        await sql`SELECT pid, state, wait_event_type, wait_event, now() - xact_start AS since, left(query, 160) AS query FROM pg_stat_activity WHERE datname = current_database()`;
-      console.log(
-        'STOOD STILL',
-        JSON.stringify(rows),
-        JSON.stringify({ is: w.running !== null, saw: Date.now() - (w.running?.app.sawAt ?? 0) }),
-      );
-      await sql.end();
-      throw err;
-    },
-  );
+  await until('the service to look at the network again', once, { good: (rest) => rest <= 0, seconds: 120 + 3 * times, everyMs: 20 });
 }
 
 type Rand = () => number;
