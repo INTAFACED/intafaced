@@ -4,6 +4,7 @@ import type { Known, Plug } from '../../plug.ts';
 import { cell } from '../cell.ts';
 import { createRealTrades } from './real-trades.ts';
 
+const partial = <T>(one: Partial<T>): T => one as T;
 const ADDRESS = `0x${'ab'.repeat(20)}`;
 const OTHER = `0x${'cd'.repeat(20)}`;
 const one = {
@@ -50,7 +51,7 @@ function world(answers: (input: { address: string | null; seen: number | null; v
     return answer === 'lost' ? { ok: false } : { ok: true, data: { past: answer } };
   };
   const real = createRealTrades({
-    api: () => ({ call }) as unknown as ApiClient,
+    api: () => partial<ApiClient>({ call: call as ApiClient['call'] }),
     who: { read: () => (who.read() as { value: string | null }).value, watch: who.watch },
     last: { read: last.read, watch: last.watch, set: (next) => last.set(known(next)) },
   });
@@ -137,7 +138,7 @@ describe('the engine of the window', () => {
     const { real } = world(() => null);
     const send = vi.fn();
     const mine = { who: 1, markets: 2, quotes: 3, money: {}, notes: {}, measured: {}, trades: {}, send, review: send, person: {} };
-    const desk = real.desk(mine as unknown as Plug, ADDRESS);
+    const desk = real.desk(Object.assign(partial<Plug>({}), mine), ADDRESS);
     for (const part of ['money', 'notes', 'measured', 'trades', 'person', 'copy', 'look'] as const) expect(desk[part]).toBeUndefined();
     expect(desk.mode).toBe('watching');
     expect(await desk.send({} as never, {} as never)).toMatchObject({ result: 'refused' });

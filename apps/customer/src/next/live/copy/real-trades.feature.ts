@@ -3,14 +3,13 @@ import type { Feature } from '../../feature';
 export default {
   name: 'Your real trades',
   called: ['my real trades', 'past trades of an address', 'import my trades', 'real results'],
-  for: 'Paste the public address you already trade with and read what really made you money and what lost it, each figure opening its trades.',
+  for: 'Paste the public address you trade with and read what made you money and what lost it, each figure opening its trades.',
   never: [
-    'No key or signature is asked for, and nothing can be sent from this window.',
-    'It never shows anything of the person’s own account, and is never taken for it.',
-    'The address stays with that person: in no link, log or public place.',
-    'Every sum is that of the exchange’s fills. What stands in no trade is named beside it.',
+    'No key or signature is asked for, and nothing can be sent from it.',
+    'Nothing of the person’s own account is shown in it, and it is never taken for that.',
+    'The address stands in no link, log or public place.',
+    'What stands in no trade is named beside the sums.',
   ],
-  note: 'The window has an engine of its own (realDesk), with nothing in it but these trades. The sums are those of Trade results.',
   reads: ['result', 'price'],
   changes: [],
   code: [
