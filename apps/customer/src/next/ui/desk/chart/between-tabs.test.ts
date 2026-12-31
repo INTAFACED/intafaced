@@ -7,7 +7,7 @@ import type { Known, Live, Market, Plug, Quote } from '../../../plug.ts';
 import { Engine, Shell } from '../core.tsx';
 import { HandsContext, type Hands } from '../parts.ts';
 import { Chart } from './Chart.tsx';
-import { did, type Drawing, type Drawings, newId, NONE, openKept, together } from './drawings.ts';
+import { did, type Drawings, newId, NONE, openKept, together } from './drawings.ts';
 import { Stage } from './stage.ts';
 
 // Two tabs of one browser: each page has its own keeper and its own charts, and only localStorage is the same.
