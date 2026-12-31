@@ -1,6 +1,5 @@
-t = await home('laptop'); page = t.page;
-print(await t.close('BTC').catch(e=>'close: '+e.message.slice(0,200)));
-await t.go('/'); await page.getByText('Test an idea').first().click(); await page.waitForTimeout(3000);
-print((await page.locator('main.desk').innerText()).replace(/\n+/g,' | ').slice(0,900));
-print(await page.locator('main.desk textarea, main.desk input').evaluateAll(a=>a.map(e=>e.tagName+':'+(e.placeholder||e.getAttribute('aria-label')))));
+await page.waitForTimeout(3000);
 await t.snap('lab-empty');
+print(page.url());
+print((await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,1500));
+print(await page.locator('textarea, input, [contenteditable]').evaluateAll(a=>a.map(e=>e.tagName+':'+(e.placeholder||e.getAttribute('aria-label')))));
