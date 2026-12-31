@@ -405,7 +405,7 @@ describe('a run that follows a trader', () => {
     trader.state.isSilent = true;
     if (isNew) judge.begins();
     const on = isNew ? w.process() : w.first;
-    while ((await w.state(run)).state === 'running') await looks(1, on);
+    while ((await w.state(run))?.state === 'running') await looks(1, on);
     expect((w.now().getTime() - seen) / 1_000).toBe(after);
     const says = async (early: number) => {
       const before = judge.wrong.length;
