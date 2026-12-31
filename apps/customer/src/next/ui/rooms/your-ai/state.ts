@@ -1,0 +1,105 @@
+/** What the room of their assistant knows: where a job stands, and what is said of it. It works out nothing about money or orders: those come from the Lab and from what trades by itself. */
+import type { AssistantJob } from '../../../plug/person.ts';
+import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
+import { short } from '../../pay/words.ts';
+
+export type Limits = Extract<AssistantJob['proposals'][number], { tool: 'prepare_run' }>;
+export type Payment = Extract<AssistantJob['proposals'][number], { tool: 'prepare_payment' }>;
+export const ideaOf = (job: AssistantJob): TestIdea | undefined => job.proposals.find((p): p is TestIdea => p.tool === 'test');
+export const limitsOf = (job: AssistantJob): Limits | undefined => job.proposals.find((p): p is Limits => p.tool === 'prepare_run');
+export const paymentOf = (job: AssistantJob): Payment | undefined => job.proposals.find((p): p is Payment => p.tool === 'prepare_payment');
+
+/** Open, and its time isn't over. */
+export const isOn = (job: AssistantJob, now: number): boolean => job.state === 'open' && Date.parse(job.until) > now;
+
+/** Something of it may still trade or hold something, or nobody can say that it doesn't. */
+export const mayTrade = (run: AssistantRunState): boolean => run !== 'not_started' && run !== 'closed';
+
+/** The four steps of a job, in their order. The number is how many of them are behind it. */
+export const STEPS = ['Idea', 'First test', 'Closed days', 'Trades'] as const;
+export const behind = (test: { readonly first: boolean; readonly last: boolean }, run: AssistantRunState): number =>
+  run !== 'not_started' ? 4 : test.last ? 3 : test.first ? 2 : 1;
+
+/** The days it is tested on, and those that stay closed until somebody opens them once. */
+export const daysOf = (idea: Pick<TestIdea, 'days'>): { readonly open: number; readonly closed: number } =>
+  idea.days === 2 ? { open: 1, closed: 1 } : { open: 63, closed: 27 };
+export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
+
+/** The rule in its parts, each a thing that happens. */
+export function ruleOf(idea: TestIdea): readonly (readonly [string, string])[] {
+  const kind = idea.rule === 'ema_cross' ? 'EMA' : 'SMA',
+    holds = idea.rule === 'sma_above_hold';
+  return [
+    [
+      `Buys ${idea.market}`,
+      holds ? `while the ${idea.fast} ${kind} is above the ${idea.slow}` : `when the ${idea.fast} ${kind} crosses above the ${idea.slow}`,
+    ],
+    ['Sells', holds ? `${idea.stopPercent}% below, or at the end` : `when it crosses back, or ${idea.stopPercent}% below`],
+    ['Looks', idea.interval === '1m' ? 'every minute' : 'every hour'],
+  ];
+}
+
+type Stop = NonNullable<AssistantJob['stopped']>;
+/** Why a run ended, where the run itself can't be read. */
+export const STOPPED: Record<Stop['reason'], string> = {
+  user_stop: 'you stopped it',
+  liquidated: 'the exchange closed its trade by force',
+  account_frozen: 'its account was frozen',
+  attempts_exhausted: 'an order kept failing',
+  daily_loss: 'it reached its limit for a day',
+  total_loss: 'it reached its limit in all',
+  person_daily_loss: 'you reached your own limit for a day',
+  unprotected: 'a trade had no stop',
+  strategy_failed: 'the idea itself broke',
+  day_unread: 'what it lost that day couldn’t be read',
+  service_away: 'the service was away',
+  end_time: 'its time was over',
+};
+
+/** One line for a job in the list, from what is known now. A review alone never says that something trades. */
+export function lineOf(job: AssistantJob, run: AssistantRunState, now: number): string {
+  if (run === 'running') return 'Trades by itself';
+  if (run === 'waiting') return 'Waits for your wallet';
+  if (run === 'stopping') return 'Stopped, and still closing its trade';
+  if (run === 'open') return 'Stopped, and a trade is still open';
+  if (run === 'closed') return 'Stopped, nothing is open';
+  if (run === 'unknown') return 'Whether it trades can’t be read';
+  if (job.state === 'locked') return 'Locked';
+  if (!isOn(job, now)) return job.state === 'ended' ? 'Disconnected' : 'Its time is over';
+  if (limitsOf(job)) return 'Asks to trade by itself';
+  if (paymentOf(job)) return 'Asks you to pay';
+  if (ideaOf(job)) return 'Has an idea for you';
+  return 'Connected, no idea yet';
+}
+/** What waits for them comes first, then what trades, then the newest. */
+export function firstOf(
+  jobs: readonly AssistantJob[],
+  runs: (job: AssistantJob) => AssistantRunState,
+  now: number,
+): AssistantJob | undefined {
+  const rank = (job: AssistantJob): number => {
+    const run = runs(job);
+    if (run === 'open' || run === 'stopping') return 0;
+    if (isOn(job, now)) return job.proposals.length ? 1 : 3;
+    return run === 'running' || run === 'waiting' ? 2 : 9;
+  };
+  return [...jobs]
+    .map((job) => ({ job, rank: rank(job) }))
+    .filter((one) => one.rank < 9)
+    .sort((a, b) => a.rank - b.rank || Date.parse(b.job.until) - Date.parse(a.job.until))[0]?.job;
+}
+
+/** What was open when it stopped, as far as anybody saw it. A closed job never says by itself that nothing is open. */
+export const EXPOSED: Record<'closed' | 'closing' | 'unknown', string> = {
+  closed: 'Nothing was open any more.',
+  closing: 'Its trade was still being closed.',
+  unknown: 'Whether a trade is still open can’t be read right now.',
+};
+/** "$50 at a time, at most $100 open": what a run may do, each with its name. */
+export const allowsOf = (idea: TestIdea, limits: Limits): readonly (readonly [string, string])[] => [
+  ['Gets', short(idea.money)],
+  ['Each trade', short(idea.order)],
+  ['Open at once', `${short(limits.maxOpen)}, up to ${limits.maxLeverage}×`],
+  ['Stops after losing', `${short(limits.dailyLoss)} in a day or ${short(limits.totalLoss)} in all`],
+  ['Orders', `${limits.ordersPerMinute} a minute at most`],
+];
