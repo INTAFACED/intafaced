@@ -1,2 +1,1 @@
-const u = t.user;
-return 'user type ' + typeof u + (typeof u === 'function' ? ' ' + u.toString().slice(0,200) : '') + ' | wallet ' + typeof t.wallet + ' | has user.password ' + Boolean(u && u.password) + ' | keep ' + t.keep.toString().slice(0,200);
+return Object.getOwnPropertyNames(t.user||{}).join(',') + ' | proto ' + Object.getOwnPropertyNames(Object.getPrototypeOf(t.user)||{}).slice(0,10).join(',');
