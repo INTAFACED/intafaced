@@ -1,2 +1,17 @@
-const b = await page.locator('body').innerText(); print(b.slice(-2500));
-print(await page.getByRole('button',{name:'Let it trade',exact:true}).isEnabled());
+const prep = async (tp, sizeName) => {
+  const p = tp.page;
+  await tp.go('/lab'); await p.waitForTimeout(3000);
+  await p.getByRole('button',{name:/RSI/}).first().click().catch(async()=>{ await p.getByText(/Buy BTC on the 1 hour chart when the 14 RSI/).last().click(); });
+  await p.waitForTimeout(8000);
+  await p.getByRole('button',{name:'Let it trade by itself'}).first().click(); await p.waitForTimeout(3000);
+  const k = p.getByRole('button',{name:'I know that is too little to go by'}); if (await k.isVisible().catch(()=>false)) await k.click();
+  await p.waitForTimeout(1500);
+  await p.getByRole('textbox',{name:/It gets/}).fill('100');
+  await p.getByRole('textbox',{name:/One trade is worth/}).fill('50');
+  await p.getByRole('textbox',{name:/in a day/}).fill('20');
+  await p.getByRole('textbox',{name:/in all/}).fill('40');
+  await p.waitForTimeout(2000);
+  print(sizeName, 'ready:', await p.getByRole('button',{name:'Let it trade',exact:true}).isEnabled());
+  return p;
+};
+const ph = await home('phone'); await prep(ph, 'phone'); await ph.snap('alone-ready');
