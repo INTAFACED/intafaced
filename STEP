@@ -1,6 +1,6 @@
-await t.go('/money').catch(e=>console.log(e.message.slice(0,60)));
-await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /^Order from your own wallet/ }).first().click(); await page.waitForTimeout(6000);
+await page.goto('https://app.local-test.invalid/login?redirect=%2Fhome'); await page.waitForTimeout(3000);
+await page.getByLabel('Email, phone or handle').fill('trader_1e2aa2f1ff05');
+await page.getByRole('button', { name: 'Passkey', exact: true }).click(); await page.waitForTimeout(9000);
 let s = await page.locator('body').innerText();
-await t.snap('wallet-order');
-return page.url()+'\n'+s.slice(0,2200)+'\n'+JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,900);
+await page.getByRole('button', { name: 'Go on' }).click().catch(()=>{});
+return page.url()+'\n'+s.slice(0,600)+'\n'+JSON.stringify(await page.locator('button:visible').allInnerTexts()).slice(0,900);
