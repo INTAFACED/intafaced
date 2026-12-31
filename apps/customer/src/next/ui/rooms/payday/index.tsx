@@ -39,10 +39,13 @@ export function paydayLine(current: Known<PaydayPlan>, now: number): string {
     )
   )
     return 'Review payday';
+  // A bill without its money needs somebody. One that is set aside needs nobody.
+  const waiting = bills.find((bill) => bill.stage === 'waiting');
+  if (waiting) return waiting.name + ' · not set aside yet';
   const held = bills.find((bill) => bill.stage === 'reserved');
   if (held) return held.name + ' · ' + cash(held.amount) + ' set aside';
-  const waiting = bills.find((bill) => bill.stage === 'waiting' || bill.stage === 'checking');
-  if (waiting) return waiting.name + (waiting.stage === 'checking' ? ' · being checked' : ' · not set aside yet');
+  const asked = bills.find((bill) => bill.stage === 'checking');
+  if (asked) return asked.name + ' · being checked';
   return QUESTION;
 }
 

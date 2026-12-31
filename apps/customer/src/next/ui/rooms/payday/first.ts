@@ -13,6 +13,8 @@ export interface Told {
   readonly figure?: true;
   /** Its name, where the amount is another thing than the usual one. */
   readonly name?: string;
+  /** What is missing is told to the cent above: with a cent less the bill would still wait. */
+  readonly missing?: true;
   /** Under it. `[amount]` parts are written by the one who draws, so that hiding amounts hides them too. */
   readonly under: readonly (string | { readonly of: Dec })[];
 }
@@ -33,8 +35,9 @@ export function readyOf({ moves, rule }: PaydayPlan): { readonly move: PaydayPla
 export function comesIn(plan: PaydayPlan): Told {
   const { rule } = plan,
     { move, may } = readyOf(plan);
-  if (move && may) return { sum: move.amount, words: '', under: ['This week’s payday, waiting for your yes'] };
-  if (move) return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
+  if (move && may) return { sum: move.amount, words: '', under: ['waiting for your yes, its fee included'] };
+  if (move && rule?.earnings !== 'paused')
+    return { sum: null, words: 'On hold', under: ['An older payday that wasn’t checked against your losses'] };
   if (!rule) return { sum: null, words: 'Nothing yet', under: ['You haven’t chosen a Friday'] };
   if (rule.earnings === 'paused') return { sum: null, words: 'Paused', under: ['No Friday pays out until you choose one again'] };
   if (plan.paydayUnread) return { sum: null, words: 'Can’t be checked', under: ['Not all of your trading results can be read'] };
@@ -65,19 +68,20 @@ export function promised(bills: readonly DueBill[] | undefined): Told {
 }
 /**
  * Free Spending is without what is set aside already. What still waits to be set aside comes off it here, so nobody spends it twice.
- * `free` null: it can't be read. Undefined: this person has no Spending yet.
+ * `inSpending` null: it can't be read. Undefined: this person has no Spending yet.
  */
-export function leftOver(read: Dec | null | undefined, bills: readonly DueBill[] | undefined): Told {
-  if (read === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
-  if (read === undefined && !bills?.some((b) => b.stage === 'waiting'))
+export function leftOver(inSpending: Dec | null | undefined, bills: readonly DueBill[] | undefined): Told {
+  if (inSpending === null) return { sum: null, words: 'Can’t be read', under: ['Free Spending isn’t there right now'] };
+  if (inSpending === undefined && !bills?.some((b) => b.stage === 'waiting'))
     return { sum: null, words: 'Nothing yet', under: ['Your Spending is still empty'] };
-  const free = read ?? '0';
+  const free = inSpending ?? '0';
   if (!bills) return { sum: free, words: '', under: ['Free in Spending, without knowing your bills'] };
   const waits = bills.filter((b) => b.stage === 'waiting'),
     asked = bills.filter((b) => b.stage === 'checking'),
     need = total(waits),
     after = sub(free, need);
-  if (cmp(after, '0') < 0) return { sum: sub(need, free), name: 'Still missing', words: '', under: [`in Spending, for ${named(waits)}`] };
+  if (cmp(after, '0') < 0)
+    return { sum: sub(need, free), name: 'Still missing', missing: true, words: '', under: [`in Spending, for ${named(waits)}`] };
   if (asked.length)
     return { sum: after, words: '', under: [`in Spending, while ${named(asked)} ${asked.length === 1 ? 'is' : 'are'} being checked`] };
   return {

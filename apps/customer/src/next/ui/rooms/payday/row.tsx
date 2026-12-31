@@ -9,9 +9,10 @@ import { cash } from '../../columns/kit.tsx';
 import type { Told } from './first.ts';
 import { ReviewMoney } from './report.tsx';
 
-/** To the cent below: a cent too many would be one that isn't there. */
+/** What is there to the cent below, what is missing to the cent above. */
+export const figureOf = ({ sum, missing }: Told): string => (sum === null ? '' : cash(round(sum, 2, missing ? 'ceil' : 'floor')));
 function Big({ of }: { of: Told }): JSX.Element {
-  const text = useCovered(of.sum === null ? '' : cash(round(of.sum, 2, 'floor')));
+  const text = useCovered(figureOf(of));
   if (of.sum === null) return <b className={of.figure ? 'pd-big' : 'pd-big says'}>{of.words}</b>;
   const [whole, cents] = text.split('.');
   return (
