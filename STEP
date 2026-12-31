@@ -1,7 +1,7 @@
-await t.settle?.(); 
-const txt = async () => (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-print('LAPTOP', await txt());
-await t.snap('home');
-const p = await home('phone'); await p.page.waitForTimeout(3000);
-await p.snap('home');
-print('PHONE', (await p.page.locator('body').innerText()).replace(/\n+/g,' | '));
+const read = () => page.locator('.doors-card, nav.doors').allInnerTexts();
+await page.waitForTimeout(8000); print('after 8s', await read());
+await t.go('/money'); await t.go('/'); await page.waitForTimeout(3000); print('after room change', await read());
+await page.reload(); await page.waitForTimeout(9000); print('after reload', await read());
+await page.setViewportSize({width:1280,height:800}); await page.waitForTimeout(1500); print('1280x800', await read()); await t.snap('home-1280');
+await page.setViewportSize({width:1920,height:1080}); await page.waitForTimeout(1500); print('1920x1080', await read()); await t.snap('home-1920');
+await page.setViewportSize({width:1440,height:900});
