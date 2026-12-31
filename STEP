@@ -1,3 +1,7 @@
 try{
-await t.views.P.go('/my/pay');await t.p.waitForTimeout(1800);await t.shield('P','26-reopened-pay');print('Pay',(await t.facts('P',null))[2].slice(0,668));await t.tap('S','Take a payment');await t.s.waitForTimeout(1700);print('Till',(await t.facts('S',null))[2].slice(-850),await t.fields('S'));await t.shield('S','27-till');await t.tap('P','At a shop');await t.p.waitForTimeout(1500);print('Card controls',(await t.facts('P',null))[2].slice(0,780),await t.cardlook('P'));
+await t.shield('P','28-before-card');
+if(t.requestCard||!(await t.button('P','Get this card').isVisible()))throw Error('Check before issue');t.requestCard=Date.now();await t.press('P','Get this card');await t.p.waitForTimeout(2100);
+print('CARD',(await t.facts('P',null))[2].slice(0,1180),await t.fields('P'),await t.cardlook('P'));await t.shield('P','29-card-terms');
+print('SHOP buttons',(await t.facts('S',null))[4]);await t.s.getByLabel(/Amount/).filter({visible:true}).last().fill('12.35');await t.s.getByLabel('What for?').first().fill('Noodles for two');await t.shield('S','30-till-fields');
+await t.press('L','Close');await t.go('/my');await page.waitForTimeout(1800);print('MENU',(await page.locator('body').innerText()).split('\n').filter(x=>/card|pay|freeze|bank|shop|lost|secure|phone|account|cash|terminal/i.test(x)).slice(0,27));await t.shield('L','31-menu');
 }catch(e){print('STOP',String(e.message).split('\n')[0].slice(0,115))}
