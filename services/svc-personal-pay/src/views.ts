@@ -24,14 +24,14 @@ const personOf = (now: string | null, then: string, me: boolean): Person => ({
 /** What the network says goes first. Only `outcome` is for good; until then nothing here says that something is over. */
 export function stateOf(app: App, p: PaymentView): PaymentState {
   if (p.outcome !== null) return p.outcome;
-  if (p.signature === null && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
+  if (!p.is_signed && p.seen === null) return p.kind === 'ask' || p.kind === 'share' ? 'asked' : 'to_sign';
   if (!sees(app)) return 'unclear';
   if (p.seen === 'paid') return 'arrived';
   if (p.seen === 'stopped' || p.stop_asked_at !== null) return 'stopping';
   return p.valid_after >= (app.head?.time ?? 0n) ? 'planned' : 'sending';
 }
 export const nextReminder = (p: PaymentView): Date | null =>
-  p.outcome !== null || p.signature !== null || p.reminders >= MOST_REMINDERS
+  p.outcome !== null || p.is_signed || p.reminders >= MOST_REMINDERS
     ? null
     : new Date((p.reminded_at ?? p.created_at).getTime() + DAY_MS);
 
@@ -108,7 +108,7 @@ export function repeatOf(app: App, repeat: RepeatRow, rows: readonly PaymentView
   const payments = [...rows].sort((a, b) => (a.place ?? 0) - (b.place ?? 0));
   const [first] = payments;
   if (!first) throw new Error('a repeat without payments');
-  const [over, signed] = [payments.every((p) => p.outcome !== null), payments.some((p) => p.signature !== null || p.seen !== null)];
+  const [over, signed] = [payments.every((p) => p.outcome !== null), payments.some((p) => p.is_signed || p.seen !== null)];
   const state: Repeat['state'] = over
     ? repeat.stop_asked_at !== null
       ? 'stopped'
@@ -158,7 +158,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
   const back = goesBack(l, app.head?.time ?? 0n);
   const state: Link['state'] =
     l.outcome ??
-    (l.signature === null && l.seen === null
+    (!l.is_signed && l.seen === null
       ? 'to_sign'
       : !sees(app)
         ? 'unclear'
@@ -215,9 +215,9 @@ export async function heldBy(
   const from = wallet === undefined ? db`` : db`AND from_wallet = ${wallet}`;
   const later = (seen: string) => (after === undefined ? db`` : db`OR (seen = ${seen} AND seen_block > ${after})`);
   const [row] = await db<{ units: string }[]>`
-    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND signature IS NOT NULL
+    SELECT ((SELECT coalesce(sum(units), 0) FROM payments WHERE from_user = ${me} AND is_signed
         AND ((outcome IS NULL AND seen IS NULL) ${later('paid')}) ${from} ${before === null ? db`` : db`AND valid_after < ${before}`})
-      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND signature IS NOT NULL
+      + (SELECT coalesce(sum(units), 0) FROM links WHERE owner = ${me} AND is_signed
         AND ((outcome IS NULL AND seen IS NULL) ${later('open')}) ${from}))::text AS units`;
   return BigInt(row?.units ?? '0');
 }
@@ -259,7 +259,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
   const view = (rows: readonly PaymentView[]) => rows.map((p) => paymentOf(app, p, me));
   const asks = (p: PaymentView) => p.kind === 'ask' || p.kind === 'share';
   /** Asked for, and neither signed nor paid. */
-  const open = (p: PaymentView) => asks(p) && p.signature === null && p.seen === null;
+  const open = (p: PaymentView) => asks(p) && !p.is_signed && p.seen === null;
   // What a repeat will pay some day is nothing that whoever is paid can count on, so it isn't shown before it is there.
   const came = theirs.filter((p) => !asks(p) && (p.seen === 'paid' || p.outcome === 'paid'));
   return {

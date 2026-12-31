@@ -63,7 +63,7 @@ export async function createLink(
   const { sql } = app;
   const [row] = await linksWhere(sql, sql`l.given = ${input.id} AND l.owner = ${who.id}`);
   if (!row) throw new Error('a link that was made is gone');
-  const toSign = row.signature === null && row.outcome === null ? [{ id: row.given, typedData: putInWords(app, row) }] : [];
+  const toSign = !row.is_signed && row.outcome === null ? [{ id: row.given, typedData: putInWords(app, row) }] : [];
   return { link: linkOf(app, row, who.id), toSign };
 }
 
@@ -128,7 +128,7 @@ export async function collect(app: App, who: Who, { code, signature }: { code: s
 
 /** Also while it is on its way in: whether it got there or not, it comes back and stays. */
 const canGoBack = (row: LinkRow): void => {
-  if (row.outcome !== null || (row.seen !== 'open' && row.seen !== null) || row.signature === null || row.collect_signature !== null)
+  if (row.outcome !== null || (row.seen !== 'open' && row.seen !== null) || !row.is_signed || row.collect_signature !== null)
     throw notOpen('This money can’t be taken back: it is on its way already.');
 };
 /**

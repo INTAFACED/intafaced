@@ -22,7 +22,7 @@ export async function leave(app: App, who: Who, given: string): Promise<Outcome>
   const id = givenId(given);
   await transact(app.sql, async (tx) => {
     await onePersonAtATime(tx, who.id);
-    const untouched = tx`signature IS NULL AND seen IS NULL AND outcome IS NULL`;
+    const untouched = tx`NOT is_signed AND seen IS NULL AND outcome IS NULL`;
     const payments = await tx<Gone[]>`
       DELETE FROM payments WHERE given = ${id} AND creator = ${who.id} AND kind = 'send' AND ${untouched} RETURNING id, promised_at`;
     const links = await tx<Gone[]>`DELETE FROM links WHERE given = ${id} AND owner = ${who.id} AND ${untouched} RETURNING id, promised_at`;
