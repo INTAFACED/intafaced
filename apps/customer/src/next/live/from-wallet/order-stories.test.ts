@@ -9,8 +9,7 @@
  * A story that fails is told again with everything left out that it doesn't need. SHORT=0 leaves that away.
  */
 import { appendFileSync } from 'node:fs';
-// oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the stories have a clock of their own; this only lets a slow machine finish what it is at
-import { setTimeout as breathes } from 'node:timers/promises';
+import { setImmediate as breathes } from 'node:timers/promises';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { storySeeds } from '../../../../../../tooling/vitest/seeds.mjs';
 import {
@@ -128,8 +127,8 @@ async function plays(story: Story): Promise<Told> {
         void world.orders(page, ASKS[2]!, true).then((one) => void said.push(one ?? { ok: false, words: 'no answer' }));
         for (let k = 0; k < 40 && said.length === 0; k += 1) {
           await clock.runs(15_000);
-          // What this machine itself is late with isn't the page's doing.
-          if (k > 20) await breathes(20);
+          // What this machine itself is still at isn't the page's doing.
+          for (let turns = 0; k > 20 && turns < 200; turns += 1) await breathes();
         }
         last = said[0] ?? null;
         // They are sent to what is still open there. If that doesn't get them further, anything else that they send takes its place.

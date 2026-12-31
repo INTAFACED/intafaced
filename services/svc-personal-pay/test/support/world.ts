@@ -120,7 +120,7 @@ export class World {
   }
   /** From the next start on it promises its payments at svc-money. */
   async withMoney(): Promise<Money> {
-    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD });
+    this.money = await Money.on(await this.postgres.database('money_test'), { url: this.chain.url, token: USD }, this.door.settings);
     Object.assign(this.env, this.money.settings);
     return this.money;
   }

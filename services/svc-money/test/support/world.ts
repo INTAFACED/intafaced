@@ -2,20 +2,41 @@ import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { hexOf, sure } from '@intafaced/feature-kit';
-import { freePort, startPostgres, type LocalPostgres } from '@intafaced/feature-test-kit';
-import { moneyDoor, ROOMS, toSeconds, toUnits, type MoneyDoor, type Room, type Terms } from '@intafaced/money-contract';
-import type { MoneyWorld } from '@intafaced/money-contract/laws';
+import { freePort, pretendFrontDoor, startPostgres, type LocalPostgres } from '@intafaced/feature-test-kit';
+import { callHttpRecord } from '@intafaced/contracts/procedure-http';
+import {
+  dayDoor,
+  MONEY_DAY,
+  MONEY_OFF,
+  MONEY_ON,
+  MONEY_OPEN,
+  MONEY_RECEIPTS,
+  moneyDoor,
+  ROOMS,
+  toSeconds,
+  toUnits,
+  type DayDoor,
+  type MoneyDoor,
+  type Receipt,
+  type Room,
+  type Terms,
+} from '@intafaced/money-contract';
+import type { MoneyWorld, Payer } from '@intafaced/money-contract/laws';
 import { anyMix, CALM, Provider, Usdc, USDC_ABI, World } from '@intafaced/pretend-chain';
 import postgres from 'postgres';
 import { encodeFunctionData, type Address } from 'viem';
 import { generatePrivateKey, privateKeyToAccount, type PrivateKeyAccount } from 'viem/accounts';
 import { readSettings } from '../../src/env.js';
 import { build, type Running } from '../../src/server.js';
+import { PretendSavings } from './savings.js';
 
 const HERE = fileURLToPath(new URL('../..', import.meta.url));
 export const USD: Address = '0x000000000000000000000000000000000000d011';
 const ANYBODY: Address = '0x00000000000000000000000000000000000a11ce';
-const SERVICE = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid' } as const satisfies Record<Room, string>;
+const SERVICE = { 'people-pay': 'svc-personal-pay', 'get-paid': 'svc-get-paid', save: 'svc-savings' } as const satisfies Record<
+  Room,
+  string
+>;
 const MOVE = [
   { name: 'from', type: 'address' },
   { name: 'to', type: 'address' },
@@ -43,24 +64,30 @@ export interface Options {
   readonly shaky?: number;
   /** Nobody has said yet what they had promised before. */
   readonly notCarried?: boolean;
+  /** Other settings of the service. */
+  readonly env?: Readonly<Record<string, string>>;
 }
 
 /** The real service with a Postgres of its own, asked over HTTP, and the pretend network with Circle's dollars. */
 export class Service implements MoneyWorld {
   running!: Running;
   private readonly keys = new Map<string, PrivateKeyAccount>();
+  private readonly people = new Map<string, string>();
   private constructor(
     readonly network: World,
     readonly usdc: Usdc,
+    readonly savings: PretendSavings,
     readonly provider: Provider,
     readonly database: string,
     private readonly server: LocalPostgres,
     readonly env: Record<string, string>,
+    private readonly front: ReturnType<typeof pretendFrontDoor>,
   ) {}
 
-  static async start({ shaky, notCarried = false }: Options = {}): Promise<Service> {
+  static async start({ shaky, notCarried = false, env = {} }: Options = {}): Promise<Service> {
     const network = new World({ chainId: 84532, speed: 'brisk', seed: shaky ?? 1 });
     const usdc = new Usdc(network, USD);
+    const savings = new PretendSavings(network, usdc);
     await network.blocks(40);
     const provider = new Provider(network, shaky === undefined ? CALM : { ...anyMix(shaky), seed: shaky });
     // It has to be there at the start. What goes wrong goes wrong later.
@@ -73,7 +100,8 @@ export class Service implements MoneyWorld {
       env: { ...process.env, DATABASE_URL: database },
     });
     if (done.status !== 0) throw new Error(`the tables could not be made:\n${done.stdout}${done.stderr}`);
-    const service = new Service(network, usdc, provider, database, server, {
+    const front = pretendFrontDoor();
+    const own = {
       APP_ENV: 'test',
       NODE_ENV: 'test',
       LOG_LEVEL: 'fatal',
@@ -85,7 +113,10 @@ export class Service implements MoneyWorld {
       MONEY_POLL_MS: '60000',
       INTERNAL_SERVICE_SECRET: randomBytes(32).toString('hex'),
       INTERNAL_SERVICE_BODY_BIND: 'require',
-    });
+      ...front.settings,
+      ...env,
+    };
+    const service = new Service(network, usdc, savings, provider, database, server, own, front);
     service.running = await service.serve(port);
     if (!notCarried) for (const room of ROOMS) await service.door(room).carry({ rows: [], last: true });
     provider.calm = false;
@@ -118,6 +149,42 @@ export class Service implements MoneyWorld {
     return sure(this.env.INTERNAL_SERVICE_SECRET);
   }
   door = (room: Room): MoneyDoor => moneyDoor({ url: this.url, service: SERVICE[room], secret: this.secret, timeoutMs: 20_000 });
+
+  spending = (): DayDoor => dayDoor({ url: this.url, secret: this.secret, timeoutMs: 20_000 });
+  someone = (): string => {
+    const name = `p${this.people.size}`;
+    const id = this.front.account(name);
+    this.people.set(id, name);
+    return id;
+  };
+  /** Through the front door, as the app asks. */
+  payer(userId: string): Payer {
+    const sign = () => this.front.says(sure(this.people.get(userId)));
+    const errorOf = (path: string, status: number, body: string) => new Error(`${path} answered ${status} ${body}`);
+    // The app sends `{}` with a call that takes nothing.
+    const fetcher: typeof fetch = (to, init) => fetch(to, init?.method === 'POST' ? { ...init, body: init.body ?? '{}' } : init);
+    const at = { baseUrl: this.url, sign, errorOf, fetcher };
+    return {
+      receipts: async () => {
+        const all: Receipt[] = [];
+        for (let next: string | null = null; ;) {
+          const query: string = next === null ? '' : `?before=${next}`;
+          const page = await callHttpRecord(MONEY_RECEIPTS, {
+            ...at,
+            input: undefined,
+            fetcher: (to, init) => fetch(`${String(to)}${query}`, init),
+          });
+          all.push(...page.receipts);
+          next = page.next;
+          if (next === null) return all;
+        }
+      },
+      open: () => callHttpRecord(MONEY_OPEN, { ...at, input: undefined }),
+      off: () => callHttpRecord(MONEY_OFF, { ...at, input: undefined }),
+      on: () => callHttpRecord(MONEY_ON, { ...at, input: undefined }),
+      day: (day) => callHttpRecord(MONEY_DAY, { ...at, input: { day } }),
+    };
+  }
 
   // ---------------------------------------------------------------- MoneyWorld
 

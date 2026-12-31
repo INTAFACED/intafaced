@@ -1211,6 +1211,15 @@ registerTradingRestrictionRoute(app, {
   kyc: tradingRestrictionKyc,
 });
 
+app.post('/internal/assistant-connections', async (req, reply) => {
+  if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
+    return reply.code(401).send({ error: 'service credentials required' });
+  const input = z.strictObject({ userId: z.uuid(), stop: z.boolean() }).safeParse(req.body);
+  if (!input.success) return reply.code(400).send({ error: 'unavailable' });
+  const { userId, stop } = input.data;
+  return { userId, stop, connections: await assistantJobs.connections(userId, stop) };
+});
+
 app.get<{ Params: { userId: string; id: string } }>('/internal/assistant-review/:userId/:id', async (req, reply) => {
   if (serviceOfRequest(req, env.INTERNAL_SERVICE_SECRET, env.INTERNAL_SERVICE_BODY_BIND, doorS2s).service !== 'svc-trade')
     return reply.code(401).send({ error: 'service credentials required' });

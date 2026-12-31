@@ -5,7 +5,7 @@ import type { ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { AloneAsk, AloneNow } from '../../plug/alone';
 import type { Reading } from '../services';
-import type { Store } from '../store';
+import type { Answer, Store } from '../store';
 import { createAlone, type AloneDeps } from '.';
 
 const partial = <T>(one: Partial<T>): T => one as T;
@@ -119,7 +119,9 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
     address = cell<string | null>(OWNER),
     rooms = cell<boolean | null>(true),
     acts = cell<Known<boolean>>(known(false)),
-    asks = cell<Known<readonly AloneAsk[]>>(known([]));
+    asks = cell<Known<readonly AloneAsk[]>>(known([])),
+    /** What the exchange lists for the open wallet. */
+    accounts = cell<Answer<readonly string[]>>({ value: [ACCOUNT], at: 1 });
   const view = (runId: unknown, state: string) => ({ runId, state, account: ACCOUNT, ended: null });
   const call = async (record: { path: string }, input: Record<string, unknown>): Promise<ApiResult<unknown>> => {
     calls.push({ path: record.path, input });
@@ -141,6 +143,7 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
       partial<ReturnType<AloneDeps['api']>>({ call: call as never, scopedRest: async () => ({ ok: true, data: world.wallets as never }) }),
     userId,
     address,
+    accounts: (get) => get(accounts),
     venue: () => (say.venue ? { id: 'practice', chainId: 1337, fee: { to: FEE, mostBps: '2.5' } } : null),
     sign: async (request: SignRequest): Promise<SignResult> => {
       signs.push(JSON.stringify(request));
@@ -173,7 +176,7 @@ function tradesOf(steps: readonly ReturnType<typeof toSign>[] = STEPS, browser: 
     },
     wait: async () => undefined,
   });
-  return { alone, calls, signs, world, rooms, say, userId, address };
+  return { alone, calls, signs, world, rooms, say, userId, address, accounts };
 }
 /** What our service was asked to start. Before that it is asked what stands already. */
 const startsOf = (one: ReturnType<typeof tradesOf>): readonly Record<string, unknown>[] =>
@@ -807,4 +810,52 @@ it('asks trading to stop even when the assistant cannot confirm disconnection', 
   one.world.answers = (path) => (path === 'assistant.decide' ? { ok: true, data: { ok: false, reason: 'unavailable' } } : undefined);
   expect(await one.alone.stopAll(false)).toMatchObject({ ok: false, words: expect.stringContaining('Keys') });
   expect(one.calls).toContainEqual({ path: 'strategyRuns.stopEverything', input: { positions: 'keep' } });
+});
+
+// Catches: "$500.00 goes into that account" beside a wallet that is asked for $1.60, because the rest lay there already (test machine, 31 Dec 2026).
+it('says how much the wallet is really asked to move, with that very question', async () => {
+  const told: unknown[] = [],
+    steps = STEPS.map((one) => (one.step === 'move_money' ? toSign('move_money', '', { ...MOVE, amount: '1.6' }) : one)),
+    { alone } = tradesOf(steps);
+  expect(await alone.start(ASK, (now, goesIn) => void told.push([now, goesIn]))).toEqual({ is: 'trades', id: RUN });
+  expect(told).toEqual([
+    ['open_account', undefined],
+    ['app_fee', undefined],
+    ['move_money', '1.6'],
+    ['let_it_trade', undefined],
+  ]);
+});
+// Catches: an amount that is said to lie there already, from an account that the next idea can't get or that nobody could read.
+it('knows what lies in the accounts that the next idea can take over, and says so only of those', async () => {
+  const other = `0x${'5'.repeat(40)}`,
+    older = { ...ENDED, runId: 'older', made: null, worth: null },
+    freeWith = async (runs: readonly unknown[], accounts?: Answer<readonly string[]>): Promise<unknown> => {
+      const one = tradesOf();
+      one.world.ours = { runs };
+      if (accounts) one.accounts.set(accounts);
+      one.alone.free.watch(() => undefined);
+      await vi.waitFor(() => expect(one.alone.free.read().is).not.toBe('loading'));
+      const free = one.alone.free.read();
+      return free.is === 'known' ? free.value : free.is;
+    };
+  // An account that went from one to the next counts once, and the newest says what lies there.
+  expect(await freeWith([ENDED, older])).toEqual(['412.5']);
+  expect(await freeWith([{ ...ENDED, account: ACCOUNT.toUpperCase().replace('0X', '0x') }])).toEqual(['412.5']);
+  for (const used of [
+    { ...ENDED, state: 'running' },
+    { ...ENDED, state: 'waiting' },
+    { ...ENDED, isClosing: true },
+    { ...ENDED, isOnItsWay: true },
+    { ...ENDED, open: [{ symbol: 'BTC-PERP', side: 'long', size: '1', stop: null }] },
+    // Another wallet of theirs has it, and this one can't give it away.
+    { ...ENDED, account: other },
+  ])
+    expect(await freeWith([used])).toEqual([]);
+  expect(await freeWith([{ ...ENDED, runId: 'newer', state: 'running' }, ENDED])).toEqual([]);
+  expect(await freeWith([{ ...ENDED, made: null, worth: null }])).toEqual([null]);
+  expect(await freeWith([{ ...ENDED, open: null }])).toEqual([null]);
+  // Without one that is over there is nothing to take over. With one, nobody can say it before the exchange answered.
+  const unread = { missing: 'unread', why: 'x' } as const;
+  expect(await freeWith([], unread)).toEqual([]);
+  expect(await freeWith([ENDED], unread)).toBe('unknown');
 });

@@ -101,7 +101,7 @@ export function shutOf(
   { group, paid }: { group: Pick<GroupRow, 'chat_id' | 'trouble'> | null; paid: boolean },
 ): Page['shut'] {
   if (offer.kind === 'invoice' && paid) return 'paid';
-  if (offer.state !== 'open') return 'closed';
+  if (offer.state !== 'open') return offer.state;
   if (offer.due_at !== null && offer.due_at.getTime() <= Date.now()) return 'overdue';
   if (group !== null && (group.chat_id === null || group.trouble !== null)) return 'door';
   return app.sends === 'on' && sees(app) ? null : 'service';

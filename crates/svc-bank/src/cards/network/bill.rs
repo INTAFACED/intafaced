@@ -84,10 +84,7 @@ pub(crate) fn answer(
     let issuer = issuer.filter(|r| r.1.is_some()).ok_or_else(unavailable)?;
     d.assert_module_enabled()?;
     d.assert_issuer_may_mutate()?;
-    let p = ctx
-        .principal
-        .filter(|p| p.kid.is_none() && p.sub_account.is_none())
-        .ok_or_else(unavailable)?;
+    let p = ctx.principal.ok_or_else(unavailable)?;
     let user = &p.user_id;
     let field = |name| text(&ctx.input, name);
     if ctx.call.path == "cards.sample" {
@@ -116,7 +113,7 @@ pub(crate) fn answer(
             c.execute("INSERT INTO bank.test_bills AS b(id,owner_id,shop,category,minor) VALUES ($1::text::uuid,$2,$3,$4,$5)
                 ON CONFLICT (id) DO UPDATE SET expires_at=now()+interval '5 minutes'
                 WHERE b.owner_id=excluded.owner_id AND b.shop=excluded.shop AND b.category=excluded.category AND b.minor=excluded.minor
-                  AND b.shop='Test Cafe' AND b.category='5812' AND b.minor=450 AND b.expires_at<=now()
+                  AND b.shop='Corner Cafe' AND b.category='5812' AND b.minor=450 AND b.expires_at<=now()
                   AND (b.payer_id IS NULL OR (b.payer_id=b.owner_id AND EXISTS (
                     SELECT 1 FROM bank.purchase_status s WHERE s.card_id=b.card_id AND s.purchase='bill-'||b.attempt::text
                     AND s.closed AND s.deadline=0 AND s.held=0 AND s.charged=0 AND s.excess=0 AND s.standby=0
@@ -138,8 +135,14 @@ pub(crate) fn answer(
             Err(unavailable())
         };
     }
-    if ctx.call.path != "cards.payBill" || crate::cards::step_up::enforced(d) {
+    if ctx.call.path != "cards.payBill" {
         return Err(unavailable());
+    }
+    if crate::cards::step_up::enforced(d) {
+        return Err(refuse(
+            "bank.step_up_required",
+            "Paying a bill by card needs a fresh confirmation, and that can't be asked for here yet. Nothing was paid.",
+        ));
     }
     let card = own(d, user, field("cardId"))?;
     if !card.simulated
@@ -185,9 +188,7 @@ fn sample(
     id: &str,
     action: &str,
 ) -> Result<Json, Refusal> {
-    if !matches!(action, "read" | "order" | "send" | "receive" | "activate")
-        || crate::cards::step_up::enforced(d)
-    {
+    if !matches!(action, "read" | "order" | "send" | "receive" | "activate") {
         return Err(unavailable());
     }
     let card = own(d, user, id)?;
