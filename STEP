@@ -1,5 +1,6 @@
 await page.keyboard.press('Escape'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
 const box = page.getByRole('combobox').first();
-for (const [r, n] of [['alert me when eth rsi below 30','rsi-alert'],['win rate','win'],['what moved most today','moved'],['long btc 5000 stop 2%','long'],['how much can i withdraw','wd']]) {
-  await box.fill(''); await box.fill(r); await page.waitForTimeout(900); await t.snap(n);
+for (const r of ['win rate','win rate this month','average win','profit factor','25% of 8500','my results']) {
+  await box.fill(''); await box.fill(r); await page.waitForTimeout(700);
+  print(r + ' => ' + await page.evaluate(() => (document.querySelector('.found')?.innerText ?? 'no .found').replace(/\s+/g, ' ').slice(0, 200)));
 }
