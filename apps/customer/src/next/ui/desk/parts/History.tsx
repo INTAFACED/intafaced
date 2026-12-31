@@ -32,12 +32,14 @@ import { abs, cmp, isDec, isZero, neg } from '../../../base/dec';
 import { dollars } from '../../../base/dollars';
 import { dayDate } from '../../../base/shared';
 import { riskedFor, tradeResults, type Closed } from '../../../base/trade-results';
+import { noteOf } from '../../../base/use-note';
 import { booked, listed } from '../../columns/cents.ts';
+import { keep } from '../../columns/paper.tsx';
 import { Note, usePlayed, Picture, Why } from '../after';
 import { snapped } from '../chart/snap';
 import { pressRow } from '../look/walk';
 import { useBusiest } from './busiest';
-import { OwnNotes, PickBar, Results as TradeResults, usePick } from './Results';
+import { PickBar, Results as TradeResults, useGaps, usePick } from './Results';
 import { useGuest } from './TakeOver';
 import './history.css';
 
@@ -399,7 +401,10 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
     play = usePlayed(),
     known = useFeed(of),
     picked = usePick(val(known) ?? null),
-    { all, shown, measures, period, market, side, setup, only } = picked,
+    { all, shown, noted, measures, period, market, side, setup, only } = picked,
+    gaps = useGaps(picked),
+    [saved, tell] = useState(''),
+    choice = [period, market, side, setup, only?.name].join(),
     source = useMemo(() => still<typeof shown>('value' in known ? { ...known, value: shown } : known), [known, shown]),
     total = useMemo(() => tradeResults(shown).total, [shown]),
     // Only some engines know what a stop had said it would cost: without one there is nothing to put in these columns.
@@ -407,6 +412,16 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
     risked = shown.some((one) => one.risk),
     reach = (one: Trade) => measures?.get(one.closingFillId ?? ''),
     reached = shown.some((one) => reach(one)?.against);
+  useEffect(() => tell(''), [choice]);
+  const save = () => {
+    const trades = shown.map((one) => ({
+      ...one,
+      note: noteOf(noted, one)?.words ?? '',
+      against: reach(one)?.against ?? null,
+      favour: reach(one)?.favour ?? null,
+    }));
+    void keep(p.money!.file({ trades, gaps }), tell);
+  };
   return (
     <>
       <PickBar of={picked}>
@@ -415,11 +430,16 @@ function ClosedTrades({ of }: { of: Live<readonly Trade[]> }) {
             {counted(shown.length, 'trade')} <span className={tone(total)}>{cash(total, true)}</span>
           </small>
         ) : null}
+        {shown.length && p.money ? (
+          <button className="resultsSave" title="Save these trades as a file, with your setups and notes" onClick={save}>
+            {saved || 'Save as a file'}
+          </button>
+        ) : null}
       </PickBar>
       <Table
         source={source}
-        fresh={[period, market, side, setup, only?.name].join()}
-        above={all ? <OwnNotes of={picked} /> : null}
+        fresh={choice}
+        above={all && gaps.length ? <p className="resultsNotes muted">{gaps.join(' · ')}</p> : null}
         empty=""
         cols={[
           'Market',
