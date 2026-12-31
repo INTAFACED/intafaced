@@ -237,7 +237,7 @@ export const BACK_SIGN = defineProcedure({
   path: '/v1/backs/:id/sign',
   params: byId,
   access: signedIn,
-  refusals: { ...WHO, ...SIGN },
+  refusals: { ...WHO, ...SIGN, 'get_paid.more_than_came': 'CONFLICT' },
   input: signatures,
   output: backSchema,
   samples: signaturesSamples,

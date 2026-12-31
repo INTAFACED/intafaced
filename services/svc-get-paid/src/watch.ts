@@ -1,7 +1,7 @@
 import { setTimeout as sleep } from 'node:timers/promises';
 import { messageOf } from '@intafaced/feature-kit';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
-import type { App } from './app.js';
+import { staleSeconds, type App } from './app.js';
 import type { Db } from './db.js';
 import type { Head, Trace } from './network.js';
 import { termsOf, wholes, type PaymentRow } from './rows.js';
@@ -226,7 +226,7 @@ export class Watch {
           still,
           /**
            * This row has the last word before anything goes out: never one that was stopped a moment ago, never at a price that has just been signed
-           * anew, and never for somebody who went out of the group since the judge looked.
+           * anew, and never for somebody who went out of the group since the judge looked, or of whom the chat hasn't said for a while that they are in it.
            */
           write: async (tx) =>
             (
@@ -234,7 +234,8 @@ export class Watch {
                 UPDATE payments SET sent_tx = ${tx}, sent_at = now() WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}
                   AND (${stops !== null} OR (dead_at IS NULL AND units = ${p.units} AND (kind = 'back' OR EXISTS (
                     SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id
-                    WHERE m.id = member_id AND m.stop_asked_at IS NULL AND o.state <> 'ended' AND (o.group_id IS NULL OR m.seat = 'in')))))
+                    WHERE m.id = member_id AND m.stop_asked_at IS NULL AND o.state <> 'ended' AND (o.group_id IS NULL
+                        OR (m.seat = 'in' AND m.chat_asked_at > now() - ${2 * staleSeconds(this.app)} * interval '1 second'))))))
                 RETURNING id`
             ).length === 1,
           sent: () => sql`UPDATE payments SET problem = NULL, short_since = NULL WHERE id = ${p.id} AND outcome IS NULL`,

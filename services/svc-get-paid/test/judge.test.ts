@@ -139,29 +139,32 @@ it('ten thousand histories with empty wallets, lost answers, blocks that are tak
 it('a payment that is dead is never sent again, however much money comes', () => {
   const [month] = monthsFrom(START, 'week', { count: 1, first: true });
   const dead: Paying = {
-    ...{
-      id: '1',
-      n: 1,
-      units: PRICE,
-      covers: { from: month!.from, until: month!.until },
-      validAfter: month!.validAfter,
-      validBefore: month!.validBefore,
-    },
-    ...{ signed: true, stopAsked: false, dead: true, shortSince: null, seen: null, outcome: null },
+    id: '1',
+    n: 1,
+    units: PRICE,
+    covers: { from: month!.from, until: month!.until },
+    validAfter: month!.validAfter,
+    validBefore: month!.validBefore,
+    signed: true,
+    stopAsked: false,
+    dead: true,
+    shortSince: null,
+    seen: null,
+    outcome: null,
   };
   const v = judge({
-    ...{
-      kind: 'member',
-      units: PRICE,
-      offer: 'open',
-      door: true,
-      seat: 'in',
-      seatAt: null,
-      freeUntil: 0n,
-      stopAsked: false,
-      payments: [dead],
-    },
-    ...{ grace: 86_400n, trust: 180n, now: START + 5n },
+    kind: 'member',
+    units: PRICE,
+    offer: 'open',
+    door: true,
+    seat: 'in',
+    seatAt: null,
+    freeUntil: 0n,
+    stopAsked: false,
+    payments: [dead],
+    grace: 86_400n,
+    trust: 180n,
+    now: START + 5n,
   });
   expect([v.send.size, v.mayBeIn, v.state]).toEqual([0, false, 'over']);
 });

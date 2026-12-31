@@ -14,7 +14,7 @@ import { backOf } from './views.js';
 
 const over = (why: string) => new Refusal('get_paid.over', why);
 
-async function mine(app: App, who: Who, id: string, db: Db = app.sql): Promise<{ back: PaymentRow; pay: PaymentRow }> {
+async function mine(db: Db, who: Who, id: string): Promise<{ back: PaymentRow; pay: PaymentRow }> {
   const [back] = await db<PaymentRow[]>`SELECT * FROM payments WHERE given::text = ${id} AND owner = ${who.id} AND kind = 'back'`;
   const [pay] = back?.back_of ? await db<PaymentRow[]>`SELECT * FROM payments WHERE id = ${back.back_of}` : [];
   if (!back || !pay) throw notFound();
@@ -65,19 +65,19 @@ export async function createBack(
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
           ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash})`;
     });
-  const { back, pay } = await mine(app, who, asked.id);
+  const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.outcome === null && back.seen === null;
   return { back: await backOf(app, back, pay), toSign: open ? [{ id: back.id, typedData: app.network.payData(termsOf(back)) }] : [] };
 }
 
 export async function signBack(app: App, who: Who, { id, signatures }: { id: string; signatures: readonly Signed[] }): Promise<Back> {
-  const { back } = await mine(app, who, id);
+  const { back } = await mine(app.sql, who, id);
   if (back.signature === null) {
     if (back.outcome !== null || back.valid_before <= seenNow(app).time) throw over('This took too long. Start again.');
     const good = await fitting([back], signatures, (p) => app.network.payData(termsOf(p)));
     await withMoney(app, back.from_wallet, async (tx, enough) => {
       await oneAtATime(tx, `backs:${back.member_id}`);
-      const now = await mine(app, who, id, tx);
+      const now = await mine(tx, who, id);
       if (now.back.signature !== null) return;
       if (!isIn(now.pay)) throw over('This payment isn’t there any more, so there is nothing to give back.');
       // Two of them can be open side by side. Only as much as came is ever signed.
@@ -90,6 +90,6 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       if (done.length === 0) throw over('It changed at this very moment. Look at it again.');
     });
   }
-  const { back: now, pay } = await mine(app, who, id);
+  const { back: now, pay } = await mine(app.sql, who, id);
   return backOf(app, now, pay);
 }

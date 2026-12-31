@@ -1,0 +1,139 @@
+import { randomUUID } from 'node:crypto';
+import * as call from '@intafaced/get-paid-contract';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { until, usd, World, type Human } from './support/world.js';
+
+let w: World;
+beforeAll(async () => {
+  w = await World.create();
+  await w.start();
+});
+afterAll(() => w.stop());
+
+const morning = (who: Human) => w.ok(who, call.MORNING_READ);
+const back = async (leader: Human, payment: string, amount: string) => {
+  const id = randomUUID();
+  const { toSign } = await w.ok(leader, call.BACKS_CREATE, { params: { id: payment }, body: { id, amount } });
+  return w.ok(leader, call.BACK_SIGN, { params: { id }, body: await w.signed(leader.wallet, toSign) });
+};
+
+describe('one link, once', () => {
+  it('somebody without an account pays it, it arrives to the last unit, and nobody pays twice by pressing twice', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya, { amount: '49.999999' });
+    const sam = await w.stranger(100);
+    const page = await w.ok(null, call.PAGE_READ, { params: { code: offer.code } });
+    expect([page.amount, page.shut, page.leader.handle, page.leader.wallet]).toEqual([
+      '49.999999',
+      null,
+      'maya',
+      maya.wallet.address.toLowerCase(),
+    ]);
+
+    const id = randomUUID();
+    const body = { id, wallet: sam.wallet.address, name: '@sam' };
+    const [a, b] = await Promise.all([1, 2].map(() => w.ok(sam, call.OPEN_BUYS_CREATE, { params: { code: offer.code }, body })));
+    expect(a?.toSign).toEqual(b?.toSign);
+    await Promise.all([1, 2, 3].map(() => w.sign(sam, id, a?.toSign ?? [])));
+    await w.until('it to arrive', sam, id, (p) => p.state === 'on');
+    expect(await w.balance(maya)).toBe(49_999_999n);
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([49_999_999n]);
+
+    const now = await morning(maya);
+    expect(now.arrived).toBe('49.999999');
+    expect(now.came.map((c) => [c.from, c.for, c.amount, c.final])).toEqual([['@sam', 'One hour', '49.999999', false]]);
+    await w.finish();
+    expect((await morning(maya)).came[0]?.final).toBe(true);
+  });
+
+  it('whoever has somebody else’s number finds nothing there, whatever they ask', async () => {
+    const [maya, eve] = await Promise.all([w.person('maya'), w.person('eve', 100)]);
+    const offer = await w.offer(maya);
+    const [sam, mallory] = await Promise.all([w.stranger(100), w.stranger(100)]);
+    const id = await w.buy(sam, offer.code);
+    const paid = await w.until('it to arrive', sam, id, (p) => p.state === 'on');
+    const payment = paid.payments[0]?.id ?? '';
+    const signatures = { signatures: [{ id: payment, signature: `0x${'11'.repeat(65)}` }] };
+    const params = { id };
+    for (const [who, record, body] of [
+      [mallory, call.OPEN_BUY_READ, undefined],
+      [mallory, call.OPEN_BUY_WORDS, {}],
+      [mallory, call.OPEN_BUY_STOP, {}],
+      [mallory, call.OPEN_BUY_STAY, {}],
+      [mallory, call.OPEN_BUY_SIGN, signatures],
+      [mallory, call.OPEN_BUY_STOP_SIGN, signatures],
+      [eve, call.BUY_READ, undefined],
+      [eve, call.BUY_STOP, {}],
+      [eve, call.BUY_SIGN, signatures],
+      // The leader doesn't open their buyer's purchase either.
+      [maya, call.BUY_READ, undefined],
+    ] as const)
+      expect(await w.no(who, record, { params, body }), record.name).toBe('404 get_paid.not_found');
+    for (const [record, at, body] of [
+      [call.OFFER_CHANGE, offer.id, { amount: '1' }],
+      [call.MEMBERS_READ, offer.id, undefined],
+      [call.MEMBERS_BRING, offer.id, { people: [{ name: 'x', paidUntil: '2030-01-01T00:00:00.000Z' }] }],
+      [call.BACKS_CREATE, payment, { id: randomUUID(), amount: '1' }],
+      [call.BACK_SIGN, randomUUID(), signatures],
+      [call.GROUP_READ, randomUUID(), undefined],
+    ] as const)
+      expect(await w.no(eve, record, { params: { id: at }, body }), record.name).toBe('404 get_paid.not_found');
+    expect(await w.no(null, call.OPEN_BUY_READ, { params })).toBe('401 get_paid.key_missing');
+    expect(await w.no(null, call.MORNING_READ)).toBe('401 get_paid.sign_in');
+    expect((await morning(eve)).came).toEqual([]);
+  });
+
+  it('gives back once, never more than came, and only when the payment can’t be undone any more', async () => {
+    const maya = await w.person('maya');
+    const offer = await w.offer(maya);
+    const sam = await w.stranger(50);
+    const id = await w.buy(sam, offer.code);
+    const paid = await w.until('it to arrive', sam, id, (p) => p.state === 'on');
+    const payment = paid.payments[0]?.id ?? '';
+    const waits = await back(maya, payment, '20');
+    expect([waits.state, waits.why]).toEqual(['held', 'final']);
+    // Two that are open side by side and together too much: one of them is refused.
+    const both = await Promise.allSettled([back(maya, payment, '30'), back(maya, payment, '30')]);
+    expect(both.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(await w.no(maya, call.BACKS_CREATE, { params: { id: payment }, body: { id: randomUUID(), amount: '0.000001' } })).toBe(
+      '409 get_paid.more_than_came',
+    );
+    expect(await w.balance(sam)).toBe(0n);
+    await w.finish();
+    await until('it to be back', () => w.balance(sam), { good: (has) => has === usd(50) });
+    expect(await w.balance(maya)).toBe(0n);
+    await w.rounds(5);
+    expect(await w.chain.transfers(maya.wallet.address, sam.wallet.address)).toHaveLength(2);
+    expect((await morning(maya)).came[0]).toMatchObject({ amount: '50', back: '50', left: '0' });
+  });
+
+  it('an invoice is paid once, by whoever it is for, and its lines are its amount', async () => {
+    const maya = await w.person('maya');
+    const bill = {
+      kind: 'invoice',
+      to: 'Acme',
+      dueAt: '2030-01-01T00:00:00.000Z',
+      amount: '30.03',
+      lines: [{ words: 'Coaching', count: 3, each: '10.01' }],
+    };
+    const wrong = { id: randomUUID(), title: 'December', ...bill, amount: '30' };
+    expect(await w.no(maya, call.OFFERS_CREATE, { body: wrong })).toBe('400 get_paid.lines_do_not_add_up');
+    const offer = await w.offer(maya, bill);
+    expect(offer.invoice?.number).toBe('INV-0001');
+    const [sam, lee] = await Promise.all([w.stranger(100), w.stranger(100)]);
+    const words = await Promise.all(
+      [sam, lee].map(async (who) => {
+        const id = randomUUID();
+        const { toSign } = await w.ok(who, call.OPEN_BUYS_CREATE, {
+          params: { code: offer.code },
+          body: { id, wallet: who.wallet.address },
+        });
+        return { who, id, toSign };
+      }),
+    );
+    const all = await Promise.allSettled(words.map(({ who, id, toSign }) => w.sign(who, id, toSign)));
+    expect(all.map((one) => one.status).sort()).toEqual(['fulfilled', 'rejected']);
+    await until('it to be paid', () => w.balance(maya), { good: (has) => has === 30_030_000n });
+    expect((await w.ok(null, call.PAGE_READ, { params: { code: offer.code } })).shut).toBe('paid');
+  });
+});

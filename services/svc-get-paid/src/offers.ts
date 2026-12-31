@@ -27,13 +27,13 @@ export function madeBefore(row: { readonly request_hash: string } | undefined, h
   return true;
 }
 
-export async function myOffer(app: App, who: Who, id: string, db: Db = app.sql): Promise<OfferRow> {
+export async function myOffer(db: Db, who: Who, id: string): Promise<OfferRow> {
   const [row] = await db<OfferRow[]>`SELECT * FROM offers WHERE given::text = ${id} AND owner = ${who.id}`;
   if (!row) throw notFound();
   return row;
 }
 async function oneOffer(app: App, who: Who, id: string): Promise<Offer> {
-  const [view] = await offerViews(app, [await myOffer(app, who, id)]);
+  const [view] = await offerViews(app, [await myOffer(app.sql, who, id)]);
   if (!view) throw notFound();
   return view;
 }
@@ -83,9 +83,9 @@ export async function createOffer(app: App, who: Who, input: OfferInput): Promis
 }
 
 export type Change = { amount: string } | { state: Offer['state'] } | { group: string };
-export async function changeOffer(app: App, who: Who, id: string, change: Change): Promise<Offer> {
+export async function changeOffer(app: App, who: Who, { id, change }: { id: string; change: Change }): Promise<Offer> {
   await transact(app.sql, async (tx) => {
-    const offer = await myOffer(app, who, id, tx);
+    const offer = await myOffer(tx, who, id);
     await oneAtATime(tx, `offer:${offer.id}`);
     if (offer.state === 'ended') throw over('This one has ended.');
     if ('amount' in change) {
@@ -106,7 +106,7 @@ export async function changeOffer(app: App, who: Who, id: string, change: Change
 }
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {
-  const offer = await myOffer(app, who, id);
+  const offer = await myOffer(app.sql, who, id);
   const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id}`, 2_000);
   // Somebody who only looked at what to sign is nobody's member yet.
   return { members: all.map((w) => memberOf(app, w)).filter((m) => m.brought || m.state !== 'to_sign') };
@@ -116,7 +116,7 @@ export async function bring(
   who: Who,
   { id, people }: { id: string; people: readonly { name: string; paidUntil: string }[] },
 ): Promise<{ members: Member[] }> {
-  const offer = await myOffer(app, who, id);
+  const offer = await myOffer(app.sql, who, id);
   if (offer.kind !== 'member' || offer.state === 'ended') throw over('Members can only be brought to a membership that runs.');
   await transact(app.sql, async (tx) => {
     await oneAtATime(tx, `offer:${offer.id}`);

@@ -56,7 +56,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
     return morningOf(app, me.id, new Date(Number.isFinite(asked) ? Math.min(now, Math.max(now - LONGEST_MS, asked)) : now - DAY_MS));
   });
   serve(call.OFFERS_CREATE, ({ req, input }) => offers.createOffer(app, who(req.headers), input));
-  serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), idOf(params), input));
+  serve(call.OFFER_CHANGE, ({ req, params, input }) => offers.changeOffer(app, who(req.headers), { id: idOf(params), change: input }));
   serve(call.MEMBERS_READ, ({ req, params }) => offers.membersOf(app, who(req.headers), idOf(params)));
   serve(call.MEMBERS_BRING, ({ req, params, input }) => offers.bring(app, who(req.headers), { id: idOf(params), people: input.people }));
   serve(call.BACKS_CREATE, ({ req, params, input }) => backs.createBack(app, who(req.headers), { payment: idOf(params), ...input }));
@@ -73,7 +73,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
 
   serve(call.BUYS_CREATE, ({ req, params, input }) => {
     const me = who(req.headers);
-    return buys.buySignedIn(app, me, buyerOf(me), { ...input, code: codeOf(params) });
+    return buys.buySignedIn(app, { who: me, buyer: buyerOf(me) }, { ...input, code: codeOf(params) });
   });
   serve(call.OPEN_BUYS_CREATE, ({ req, params, input }) =>
     buys.buy(app, strangerOf(req.headers), {
@@ -102,7 +102,7 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.PRACTICE_DOLLARS, ({ input }) => practice().dollars(lowerHex(input.wallet), input.amount));
   serve(call.PRACTICE_PEOPLE, async ({ req, params }) => {
     const town = practice();
-    const offer = await offers.myOffer(app, who(req.headers), idOf(params));
+    const offer = await offers.myOffer(app.sql, who(req.headers), idOf(params));
     return town.people(offer);
   });
   serve(call.PRACTICE_CHAT, ({ input }) => practice().chat(input));

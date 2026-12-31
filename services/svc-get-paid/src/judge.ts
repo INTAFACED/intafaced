@@ -102,7 +102,8 @@ export function judge(c: Case): Verdict {
       continue;
     }
     // One month is paid once. After one of them came in, whatever else covers the same time isn't sent.
-    if (p.covers !== null && paid.some((q) => q.covers !== null && q.covers.from < p.covers!.until && p.covers!.from < q.covers.until)) {
+    const { covers } = p;
+    if (covers !== null && paid.some((q) => q.covers !== null && q.covers.from < covers.until && covers.from < q.covers.until)) {
       dies.add(p.id);
       continue;
     }
@@ -124,14 +125,14 @@ export function judge(c: Case): Verdict {
   }
 
   const next = over || c.stopAsked || never ? null : (payments.find((p) => alive(p) && !dies.has(p.id) && p.validAfter >= now) ?? null);
-  return { paidUntil, inUntil, mayBeIn, send, held, dies, next, state: stateOf() };
+  return { paidUntil, inUntil, mayBeIn, send, held, dies, next, state: stateOf(now) };
 
-  function stateOf(): Purchase['state'] {
+  function stateOf(at: bigint): Purchase['state'] {
     const signed = payments.some((p) => p.signed || p.seen !== null || p.outcome !== null);
-    if (!signed && c.freeUntil <= now!)
-      return first === undefined || (first.outcome === null && now! < first.validBefore && !over) ? 'to_sign' : 'over';
+    if (!signed && c.freeUntil <= at)
+      return first === undefined || (first.outcome === null && at < first.validBefore && !over) ? 'to_sign' : 'over';
     if (!member) return paid.length > 0 ? 'on' : payments.some((p) => send.has(p.id)) ? 'going' : 'over';
-    if (paidUntil !== null && paidUntil > now!) return c.stopAsked || over ? 'ends' : 'on';
+    if (paidUntil !== null && paidUntil > at) return c.stopAsked || over ? 'ends' : 'on';
     if (promise && mayBeIn) return held.has(promise.id) ? 'door' : 'going';
     // Between two months the next one is on its way, and only a wallet that is short or a payment kept back makes it late.
     if (mayBeIn) {

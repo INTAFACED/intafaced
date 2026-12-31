@@ -2,7 +2,8 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { messageOf } from '@intafaced/feature-kit';
 import type { Chat } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
-import { nowOf } from './app.js';
+import { nowOf, staleSeconds } from './app.js';
+import { transact } from './db.js';
 import { Busy, ChatNo, type ChatAdapter, type Heard, type Place, type Where } from './chat/types.js';
 import type { SeatIs } from './judge.js';
 import { verdictOn, wholes, type GroupRow, type MemberRow, type Whole } from './rows.js';
@@ -64,7 +65,7 @@ export class Doorman {
     if (one.is === 'code') return this.code(chat, adapter, one);
     if (one.is === 'ours') {
       const [group] = await sql<GroupRow[]>`SELECT * FROM groups WHERE chat = ${chat} AND chat_id = ${one.place.id}`;
-      if (group) return this.check(group, adapter);
+      if (group) return this.check(group, adapter, true);
       // A channel can't be told a code. It belongs to whoever let us in, if they had opened us with one of their own before.
       const [waits] = await sql<GroupRow[]>`
         SELECT * FROM groups WHERE chat = ${chat} AND chat_id IS NULL AND leader_account = ${one.by} ORDER BY created_at DESC LIMIT 1`;
@@ -85,6 +86,8 @@ export class Doorman {
           'I don’t know you yet. Join on the page you got from whoever runs this group. It brings you back here.',
         );
     }
+    // Written down, so that it isn't forgotten if we stop right here.
+    if (theirs.length > 0) await sql`UPDATE members SET chat_asked_at = NULL WHERE id IN ${sql(theirs.map((m) => m.id))}`;
     for (const { id } of theirs) this.wake(id);
   }
 
@@ -97,7 +100,7 @@ export class Doorman {
       const [mine] =
         await sql`UPDATE groups SET leader_account = ${one.account} WHERE id = ${group.id} AND coalesce(leader_account, ${one.account}) = ${one.account} RETURNING id`;
       if (!mine) return;
-      if (group.chat_id === null && one.place !== null) return this.take(group, adapter, one.place, one.account);
+      if (group.chat_id === null && one.place !== null) return this.take({ ...group, leader_account: one.account }, adapter, one.place);
       if (group.chat_id === null)
         return adapter.tell(
           one.account,
@@ -124,13 +127,9 @@ export class Doorman {
   }
 
   /** The group is this leader's from now on, if they run it themselves. */
-  private async take(
-    group: GroupRow,
-    adapter: ChatAdapter,
-    place: { id: string; title: string },
-    account = group.leader_account,
-  ): Promise<void> {
+  private async take(group: GroupRow, adapter: ChatAdapter, place: { id: string; title: string }): Promise<void> {
     const { sql } = this.app;
+    const account = group.leader_account;
     const at: Place = { id: place.id, role: group.role_id };
     if (account === null || (await adapter.look(at, account)) !== 'admin') {
       if (account !== null) await adapter.tell(account, 'Only somebody who runs the group can let me in there.');
@@ -145,8 +144,11 @@ export class Doorman {
     await adapter.tell(account, `I’m at the door of ${place.title}. Whoever joins on your page gets in, and I see to who has to leave.`);
   }
 
-  /** What stops us in this group. While something does, nobody is charged for it and nobody new can buy. */
-  private async check(group: GroupRow, adapter: ChatAdapter): Promise<void> {
+  /**
+   * What stops us in this group. While something does, nobody is charged for it and nobody new can buy. `wasAway`: we may have been out of it, and then
+   * nobody told us who went meanwhile, so everybody's place is asked for anew before anybody is charged.
+   */
+  private async check(group: GroupRow, adapter: ChatAdapter, wasAway = group.trouble !== null): Promise<void> {
     const { sql } = this.app;
     if (group.chat_id === null) return;
     const place: Place = { id: group.chat_id, role: group.role_id };
@@ -156,21 +158,24 @@ export class Doorman {
     });
     // A link of before may have been taken away with the rights, so there is a new one whenever we are back.
     const link = trouble === null ? (group.trouble === null && group.link !== null ? group.link : await adapter.link(place)) : group.link;
-    await sql`UPDATE groups SET trouble = ${trouble}, link = ${link}, checked_at = now() WHERE id = ${group.id}`;
+    await transact(sql, async (tx) => {
+      await tx`UPDATE groups SET trouble = ${trouble}, link = ${link}, checked_at = now() WHERE id = ${group.id}`;
+      if (wasAway) await tx`UPDATE members m SET chat_asked_at = NULL FROM offers o WHERE o.id = m.offer_id AND o.group_id = ${group.id}`;
+    });
   }
 
   private async walk(): Promise<void> {
-    const { settings, log, practice } = this.app;
+    const { settings, log } = this.app;
     while (!this.over.signal.aborted) {
       try {
-        await this.round(practice === null ? 300 : 5);
+        await this.round(staleSeconds(this.app));
       } catch (err) {
         log.warn({ err: messageOf(err) }, 'the doorman could not make his round');
       }
       await this.rest(settings.GET_PAID_POLL_MS);
     }
   }
-  /** One round. `stale`: whoever wasn't looked at for so many seconds is looked at again. */
+  /** One round. `stale`: whoever the chat wasn't asked about for so many seconds is asked about again. */
   async round(stale: number): Promise<void> {
     const { app } = this;
     const { sql, chats } = app;
@@ -202,7 +207,7 @@ export class Doorman {
         continue;
       }
       const isDue =
-        woken.includes(member.id) || member.door_looked_at === null || Date.now() - member.door_looked_at.getTime() > stale * 1000;
+        woken.includes(member.id) || member.chat_asked_at === null || Date.now() - member.chat_asked_at.getTime() > stale * 1000;
       const good = await this.guard(group.chat, () => this.see(w, adapter, isDue));
       if (!good) this.wake(member.id);
     }
@@ -220,10 +225,13 @@ export class Doorman {
     }
   }
 
+  /** What the chat has just said about them. */
   private async seat(member: MemberRow, seat: SeatIs): Promise<void> {
-    if (member.seat === seat) return;
+    const { sql } = this.app;
     // Only if nothing else has changed it meanwhile: whoever asked to come in a moment ago is looked at once more.
-    await this.app.sql`UPDATE members SET seat = ${seat}, seat_at = ${nowOf(this.app)} WHERE id = ${member.id} AND seat = ${member.seat}`;
+    await sql`
+      UPDATE members SET chat_asked_at = now() ${member.seat === seat ? sql`` : sql`, seat = ${seat}, seat_at = ${nowOf(this.app)}`}
+      WHERE id = ${member.id} AND seat = ${member.seat}`;
   }
 
   /** `isDue`: ask the chat even if nothing has to change. */

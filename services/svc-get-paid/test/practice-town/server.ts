@@ -101,6 +101,7 @@ async function visit({ door, account, do: what }: z.infer<typeof chatAsk>): Prom
 }
 /** The doorman answers in its own time. Nobody waits long for it. */
 async function answered(me: User, had: number): Promise<void> {
+  // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- the running stand-in gives the doorman a moment to answer
   for (let i = 0; i < 30 && telegram.toldTo(me.id).length <= had; i++) await new Promise((done) => setTimeout(done, 100));
 }
 function act(what: string, chat: Chat, me: User): void {
