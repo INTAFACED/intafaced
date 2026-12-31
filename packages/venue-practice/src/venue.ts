@@ -1527,12 +1527,14 @@ export class PracticeVenue extends PracticeEngine implements UserVenue, UserVenu
         const problem = group && entryWithExitsProblem(group, { severalTargets: takesSeveralTargets(this.venue) });
         if (problem) this.refuse('not_offered', problem);
         // Each part is an order of its own when its price is reached, and would be turned down there for its size. So it is said before.
-        for (const { amount, trigger } of group?.exits ?? [])
-          if (trigger && amount < group!.entry.amount && compare(mul(amount, trigger.price), MIN_ORDER_NOTIONAL) < 0)
-            this.refuse(
-              'order_below_venue_min',
-              `each take profit is an order of its own, worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}`,
-            );
+        const small = group?.exits.some(
+          ({ amount, trigger }) => trigger && amount < group.entry.amount && compare(mul(amount, trigger.price), MIN_ORDER_NOTIONAL) < 0,
+        );
+        if (small)
+          this.refuse(
+            'order_below_venue_min',
+            `each take profit is an order of its own, worth at least ${formatAmount(MIN_ORDER_NOTIONAL)} ${ASSET}`,
+          );
         return;
       }
       case 'replace_order': {

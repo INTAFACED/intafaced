@@ -9,6 +9,7 @@ import {
   readFillPages,
   withdrawalAssetOf,
   type AsOf,
+  type PlaceUserOrderIntent,
   type UserVenueDepositRoute,
   type VenueLegOutcome,
   type VenueMarksUpdate,
