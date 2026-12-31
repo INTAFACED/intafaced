@@ -70,4 +70,23 @@ it('what the network didn’t take goes in soon after, and until then the page s
   expect(units(next?.amount ?? '0')).toBe(usd(400));
   expect(Date.parse(next?.from ?? '')).toBeLessThan(Date.now() + SETTLE * 1_000);
   expect(moves).toHaveLength(1);
+
+  // Catches: "it should have gone in already" on a page whose money is in savings.
+  const had = await w.runs(cid, 'in');
+  await w.waited(cid, SETTLE);
+  await w.look(cid, 'the second try to arrive', (seen) => seen.moves.filter((m) => m.way === 'in' && m.state === 'arrived').length > had);
+  await w.rounds(cid);
+  expect(await w.runs(cid, 'in')).toBe(had + 1);
+  expect((await w.look(cid, 'nothing to be missing', (seen) => seen.moves[0]?.state === 'arrived')).next).toBeNull();
+});
+
+// Catches: new dollars that go in at once, on the wait of others which were spent since.
+it('what the network didn’t take and they spent then is waited for no more', async () => {
+  const dan = await w.saver(1_000);
+  await w.chain.mint(dan.wallet.address, usd(400));
+  await w.look(dan, 'the new money to be seen', (seen) => seen.next !== null);
+  await w.goesInTooLate(dan, usd(400));
+  await w.look(dan, 'the miss to be said', (seen) => seen.next?.again === true);
+  expect(await w.pay(dan, '400')).toBe(true);
+  await w.look(dan, 'nothing to be waited for', (seen) => seen.next === null);
 });

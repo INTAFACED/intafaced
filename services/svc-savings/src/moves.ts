@@ -103,18 +103,21 @@ export interface Last {
   readonly asked: Date | null;
   /** A move into savings was given up before it was sent, whatever the reason. */
   readonly gaveUp: Date | null;
-  /** What should have gone in since they have had more than their level, and wasn't taken: how often, and the last of them. */
+  /** What should have gone in since they have had more than their level and since something last did, and wasn't taken: how often, and the last of them. */
   readonly tries: number;
   readonly missed: Pick<MoveRow, 'units' | 'before' | 'promised_at' | 'created_at'> | null;
 }
 export async function lastOf(db: Db, { user_id: userId, over_since: since }: PersonRow, plan: PlanRow | undefined): Promise<Last> {
   const id = plan?.id ?? null;
   const neverSent = db`way = 'in' AND over IS NOT NULL AND sent_tx IS NULL`;
+  // What went in after it is what they were waiting for.
+  const sinceItWorked = db`created_at > COALESCE((SELECT max(w.created_at) FROM moves w WHERE w.user_id = ${userId} AND w.plan_id = ${id}
+    AND w.way = 'in' AND NOT (w.over IS NOT NULL AND w.sent_tx IS NULL)), '-infinity')`;
   const [row] = await db<Omit<Last, 'missed'>[]>`
     SELECT max(created_at) FILTER (WHERE way = 'out') AS out,
       max(created_at) FILTER (WHERE way = 'in' AND plan_id = ${id} AND NOT (${neverSent})) AS in,
       max(created_at) FILTER (WHERE plan_id = ${id} AND ${neverSent}) AS "gaveUp",
-      count(*) FILTER (WHERE ${neverSent} AND plan_id = ${id} AND created_at >= ${since})::int AS tries,
+      count(*) FILTER (WHERE ${neverSent} AND plan_id = ${id} AND created_at >= ${since} AND ${sinceItWorked})::int AS tries,
       (SELECT max(created_at) FROM fills WHERE user_id = ${userId}) AS asked
     FROM moves WHERE user_id = ${userId}`;
   const { tries, ...rest } = row ?? { out: null, in: null, asked: null, gaveUp: null, tries: 0 };
@@ -161,9 +164,12 @@ export function goesInFrom(app: App, { since, plan, last }: { since: Date | null
 const HELD_S = 15,
   /** So long at most what was missed counts as the reason why the wallet has less free. */
   HELD_AT_MOST_S = 1_800;
-/** The wallet has less free because of what is still promised for a move that never went out. */
-export const isHeld = ({ missed }: Last): boolean =>
-  missed?.promised_at != null && Date.now() < (Number(missed.before) + HELD_AT_MOST_S) * 1_000;
+/**
+ * The wallet has less free because of what is still promised for a move that never went out. `over`: what is free above their level now. When that is
+ * too little also with what is held, they spent it, and nothing of it waits any more.
+ */
+export const isHeld = ({ missed }: Last, { over, least }: { over: bigint; least: bigint }): boolean =>
+  missed?.promised_at != null && over + BigInt(missed.units) >= least && Date.now() < (Number(missed.before) + HELD_AT_MOST_S) * 1_000;
 
 const secondsSince = (at: Date | null | undefined): number => (at == null ? Infinity : (Date.now() - at.getTime()) / 1000);
 
@@ -194,7 +200,8 @@ async function wish(app: App, picture: Picture, last: Last): Promise<Wish> {
   // What is inside goes on earning until it lands, so a little room stays below the most.
   const room = most - position.worth - position.worth / 1_000n;
   const units = free - keep < room ? free - keep : room;
-  if (units < settings.least) return person.over_since === null || isHeld(last) ? null : { over: 'no' };
+  if (units < settings.least)
+    return person.over_since === null || isHeld(last, { over: free - keep, least: settings.least }) ? null : { over: 'no' };
   if (person.over_since === null) return { over: 'since' };
   const from = goesInFrom(app, { since: person.over_since, plan, last });
   return from !== null && from.getTime() <= Date.now() ? { move: { way: 'in', because: 'level', units } } : null;

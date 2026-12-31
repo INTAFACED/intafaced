@@ -147,5 +147,7 @@ function nextOf(app: App, picture: Picture, { free, last }: { free: bigint; last
   const units = over < room ? over : room;
   const next = { from: from.toISOString(), again: last.tries > 0 };
   if (units >= app.settings.least) return { amount: toAmount(units), ...next };
-  return last.missed !== null && isHeld(last) ? { amount: toAmount(BigInt(last.missed.units)), ...next } : null;
+  return last.missed !== null && isHeld(last, { over, least: app.settings.least })
+    ? { amount: toAmount(BigInt(last.missed.units)), ...next }
+    : null;
 }

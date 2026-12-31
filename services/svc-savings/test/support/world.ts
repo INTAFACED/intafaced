@@ -312,6 +312,13 @@ export class World {
     const id = await write(app, app.sql, { picture, move: { way: 'in', because: 'level', units: into } });
     await app.sql`UPDATE moves SET before = ${picture.head.newest.time + 1n} WHERE id = ${id}`;
   }
+  /** As if so many seconds had passed since everything that this person did and that was done for them. */
+  async waited(who: Human, seconds: number): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { sql } = this.running.app;
+    await sql`UPDATE moves SET created_at = created_at - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
+    await sql`UPDATE people SET over_since = over_since - make_interval(secs => ${seconds}) WHERE user_id = ${who.id}`;
+  }
   /** Off, and signed, and everything is back. */
   async switchOff(who: Human): Promise<Overview> {
     const { toSign } = await this.ok(who, call.SAVINGS_OFF);
