@@ -1,3 +1,4 @@
+import { endAccess } from '../auth/end-access.js';
 import type { PayloadOf } from '@intafaced/events';
 import { createPublicKey, verify } from 'node:crypto';
 import type { Sql, TransactionSql } from 'postgres';
@@ -64,7 +65,9 @@ async function owner(tx: TransactionSql, userId: string) {
   const [user] = await tx<
     { status: string; version: string }[]
   >`SELECT status,identity_control_version::text AS version FROM users WHERE id=${userId} FOR UPDATE`;
-  return user?.status === 'active' && !(await securityLockHolds(tx, userId)) ? user.version : null;
+  if (user?.status !== 'active' || (await securityLockHolds(tx, userId))) return null;
+  const [freeze] = await tx`SELECT 1 FROM account_self_freezes WHERE user_id=${userId} AND state='frozen'`;
+  return freeze ? null : user.version;
 }
 async function clock(tx: TransactionSql) {
   const [row] = await tx<{ at: Date }[]>`SELECT clock_timestamp() AS at`;
@@ -107,6 +110,17 @@ export class AssistantJobs {
     const stopped = { at: new Date(endedAt).toISOString(), reason, ...(exposure ? { exposure } : {}) };
     await this.sql`UPDATE assistant_jobs SET run_stopped=${this.sql.json(stopped)} WHERE user_id=${userId} AND id=${runId}
       AND reviewed_test IS NOT NULL AND run_stopped IS NULL AND ended_at IS NULL AND ends_at>clock_timestamp()`;
+  }
+  /** Trading needs only the identifiers, never proposals or their contents. A stop works even if pairing is disabled. */
+  async connections(userId: string, stop: boolean): Promise<string[]> {
+    return this.sql.begin(async (tx) => {
+      if (stop) await endAccess(tx, userId, { kind: 'assistant' });
+      const rows = await tx<
+        { id: string }[]
+      >`SELECT id FROM assistant_jobs WHERE user_id=${userId} AND ended_at IS NULL AND ends_at>clock_timestamp()
+        UNION ALL SELECT id FROM assistant_invites WHERE user_id=${userId} AND ends_at>clock_timestamp()`;
+      return rows.map((row) => row.id);
+    });
   }
   async list(userId: string) {
     if (!this.enabled) return { enabled: false, jobs: [], invite: undefined };
@@ -164,7 +178,6 @@ export class AssistantJobs {
          ON CONFLICT(user_id) DO UPDATE SET id=excluded.id,ends_at=excluded.ends_at,pairing=NULL,control_version=excluded.control_version`;
         return { ok: true, job: null, invite: await waiting(tx, userId, version) };
       }
-      if (input.action === 'stop') await tx`DELETE FROM assistant_invites WHERE user_id=${userId}`;
       if (input.action === 'progress') {
         if (!this.enabled || !version) return unavailable;
         const [row] = await tx<Row[]>`SELECT * FROM assistant_jobs WHERE user_id=${userId} AND id=${input.id} FOR UPDATE`;
@@ -213,9 +226,7 @@ export class AssistantJobs {
         return { ok: true, job: { ...job, reviewedTest: testId } };
       }
       if (input.action !== 'pair') {
-        const id = input.action === 'end' ? input.id : null;
-        await tx`UPDATE assistant_jobs SET ended_at=clock_timestamp(),test_progress=NULL,owner_saw_start=false,proposals='[]'::jsonb,reviewed_test=NULL,run_stopped=NULL,lab_results=NULL
-          WHERE user_id=${userId} AND (${id}::uuid IS NULL OR id=${id}) AND ended_at IS NULL`;
+        await endAccess(tx, userId, input.action === 'end' ? { kind: 'assistant', id: input.id } : { kind: 'assistant' });
         return { ok: true, job: null };
       }
       if (!version) return unavailable;

@@ -420,7 +420,7 @@ class Story {
     return this.callerOn(this.on);
   }
   private callerOn({ door, runs, signals, live }: Process): Caller {
-    const everything = new EverythingOff({ byItself: door.byItself, runs, others: [], still: [] });
+    const everything = new EverythingOff({ paired: async () => [], byItself: door.byItself, runs, others: [], still: [] });
     const service = new StrategyDoor({
       door,
       live: runs,

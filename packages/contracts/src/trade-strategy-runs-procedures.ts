@@ -183,6 +183,7 @@ export const strategyRunsNowSchema = z.object({
   isOff: z.boolean(),
   /** Nothing of theirs trades by itself, and that was read too. With `isOff` false, what goes on is a payment or a close, or one of them could not be read. */
   tradesNothing: z.boolean(),
+  hasAssistantAccess: z.boolean().optional(),
   runs: z.array(z.object({ ...standing, isCertain: z.boolean() })),
   others: z.array(
     z.object({
