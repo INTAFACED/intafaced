@@ -1,6 +1,6 @@
 const out=await (async()=>{
 const p=t.page;
-await p.getByRole('button',{name:'Sign in again'}).click(); await t.draws(90); await t.snap('signin');
-return String(kit.signIn).slice(0,800) + '\n----\n' + String(kit.comeIn).slice(0,400) + '\n' + await kit.pressable(p)
+await p.getByRole('button',{name:'Passkey'}).click(); await t.draws(150); await kit.wait(4000); await t.snap('signed-in');
+return (await p.locator('body').innerText()).slice(0,1800) + '\n' + (await kit.pressable(p)).slice(0,900)
 
 })(); throw new Error("SAY "+String(out))
