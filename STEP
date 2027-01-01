@@ -1,9 +1,9 @@
 const r = [];
-const ph = t.page;
-await ph.keyboard.press('Escape'); await ph.keyboard.press('Escape'); await ph.waitForTimeout(500);
-await ph.getByText('Pay yourself', { exact: true }).first().click(); await ph.waitForTimeout(5000);
-const x = await ph.locator('body').innerText();
-r.push(x.slice(-1800));
-r.push((await kit.pressable(ph)).slice(0,900));
-await t.snap('payday2');
+await page.keyboard.press('Escape');
+t = await open('phone'); const ph = t.page; r.push(ph.viewportSize());
+await t.go('/lab'); await ph.waitForTimeout(4000);
+r.push((await ph.locator('body').innerText()).match(/Trading by itself[\s\S]{0,300}/)?.[0]);
+await ph.getByText('Stop everything').first().click(); await ph.waitForTimeout(2500);
+r.push((await ph.getByRole('button').allInnerTexts()).filter(s=>/stop|close|keep|everything/i.test(s)));
+await t.snap('stop-all');
 return r;
