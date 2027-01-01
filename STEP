@@ -1,2 +1,5 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:'Pay $3 now'}).click(); await t.draws(90); await s(12000); await t.draws(60); await t.snap('left-paid-phone'); print((await p.locator('body').innerText()).slice(-1000)); print((await kit.pressable(p)).slice(-500));
+const b = p.getByRole('button',{name:'Hold to pay'}); await b.scrollIntoViewIfNeeded(); await t.draws(30);
+const box = await b.boundingBox(); const cdp = await p.context().newCDPSession(p);
+await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+box.width/2,y:box.y+box.height/2}]}); for(let i=0;i<14;i++){await t.draws(20); await s(250);} await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+await s(15000); await t.draws(60); await t.snap('left-paid-phone'); print((await p.locator('body').innerText()).slice(-1200)); print((await kit.pressable(p)).slice(-400));
