@@ -1,2 +1,5 @@
 const S = kit.wait, g = X.g;
-await g.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await S(5000); print('BUYER ' + g.page.url() + ' ' + (await X.text(g.page, 1500)).slice(-700) + ' || ' + (await X.btn(g.page)).slice(-300)); await g.snap('b2-app');
+await X.hold(g.page, /^Hold to pay/); await S(7000); print('PAID ' + g.page.url() + ' ' + (await X.text(g.page, 1200)).slice(-600)); await g.snap('b3-paid');
+print('SHOP ' + page.url() + ' ' + (await X.text(page, 1500))); await t.snap('a3-paid');
+await page.goto(kit.PUBLIC + '/my/till'); await S(3000); print('TILL ' + (await X.text(page, 1500))); await t.snap('a4-till');
+await page.getByRole('button', { name: /Your dollars and suppliers/ }).click(); await S(2500); print('DOLLARS ' + page.url() + ' ' + (await X.text(page, 1500))); await t.snap('a5-dollars');
