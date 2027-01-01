@@ -1,5 +1,2 @@
-await page.setViewportSize({width:1440,height:900});
-await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(10000);
-await page.getByRole('button',{name:/^\$7 to @trader/}).first().click(); await page.waitForTimeout(6000);
-await t.snap('l-paynow');
-return [page.url(), (await page.locator('body').ariaSnapshot()).split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,900)];
+await t.snap('l-paynow2');
+return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900), await kit.pressable(page)];
