@@ -1,11 +1,6 @@
-const ph = await open('phone');
-let p = ph.page.context().pages().filter(x=>x!==ph.page && !x.isClosed()).pop();
-const d = p.locator('[role=dialog]').last();
-await d.getByRole('button',{name:'Review',exact:true}).click(); await p.waitForTimeout(3000);
-const cb = d.locator('input[type=checkbox]:visible'); if (await cb.count() && !(await cb.first().isChecked())) await d.getByText('I am not located in').click();
-await p.waitForTimeout(500);
-const h = d.getByRole('button',{name:/^Hold to deposit/});
-await h.scrollIntoViewIfNeeded(); const b = await h.boundingBox(); await p.mouse.move(b.x+b.width/2,b.y+b.height/2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up();
-await p.waitForTimeout(50000);
-await p.screenshot({path:'/tmp/w15/pics/phone-deposited.png', animations:'disabled'}).catch(()=>{});
-return (await p.locator('[role=dialog]').last().innerText().catch(()=>'-')).slice(0,700);
+await t.go('/money'); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(4000);
+await page.getByRole('button',{name:/Freeze everything/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('l-freeze-review');
+const d = page.getByRole('dialog').last();
+return page.url()+'\n'+(await page.locator('body').innerText()).split('Activity\nDesk').pop().slice(0,1800)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).filter(x=>/Freeze|Hold|Confirm|Back/.test(x)).join(' | ');
