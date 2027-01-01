@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","4","Signed in. Same fee with or without the group, whatever, join since I was sent it."]);
