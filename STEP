@@ -1,9 +1,0 @@
-const pg = t.page ?? page; const O = new URL(pg.url()).origin;
-const txt = async (q = pg) => (await q.locator('body').innerText()).replace(/\n+/g,' | ');
-const go = async (p, w = 2500) => { await pg.goto(O + p); await pg.waitForTimeout(w); };
-await go('/home'); await t.ask('everything you can do'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1800);
-const all = await txt(); print('EVERYTHING', ['Partner desk','Payout desk','A trader’s record','Share a card','Follow a trader','Borrow','Your shop'].map(x => x + ':' + all.includes(x)).join(', '), pg.url());
-await t.ask('freeze'); await pg.keyboard.press('Enter'); await pg.waitForTimeout(1500); const fz = await txt(); print('FREEZE', (fz.match(/.{0,200}Hold to freeze.{0,200}/)||[fz.slice(0,500)])[0]); await pg.keyboard.press('Escape');
-await go('/trade/futures', 3500); await pg.keyboard.press('Control+k'); await pg.waitForTimeout(400); await pg.keyboard.type('one-click trading'); await pg.waitForTimeout(900); await pg.keyboard.press('Enter'); await pg.waitForTimeout(900); const oc = await txt(); print('ONECLICK', (oc.match(/One press sends.{0,420}/)||['none'])[0]); await pg.keyboard.press('Escape');
-const c = await pg.context().browser().newContext({ ignoreHTTPSErrors: true }); const q = await c.newPage();
-try { await q.goto(O + '/sign-in', { timeout: 15000 }); await q.waitForTimeout(3000); print('SIGNIN', q.url().replace(O,''), (await txt(q)).slice(0,500)); } catch (e) { print('SIGNIN ERR', String(e).slice(0,120)); } await c.close();
