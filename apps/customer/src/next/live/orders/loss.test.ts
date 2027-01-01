@@ -234,7 +234,7 @@ it('gives the same lots as Risk at the same stop, and shows a worse fill only at
   const tab = x.tab();
   const reviewed = await tab.review(draft);
   if ('refused' in reviewed) throw Error(reviewed.words);
-  expect(reviewed.words).toContain('you could lose more, about');
+  expect(reviewed.words).toContain('you can lose more: est.');
   expect(x.took).toHaveLength(0);
   const [result] = await Promise.all([tab.send(reviewed), tab.send(reviewed)]);
   expect(result.result).toBe('accepted');
