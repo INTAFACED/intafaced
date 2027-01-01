@@ -1,5 +1,0 @@
-const c = (l) => l.evaluate((x) => x.click());
-if (await lq.locator('.k-door').count()) { await c(lq.locator('.k-door').first()); await lq.waitForTimeout(5000); } print('LAP', await say(lq, 900));
-await c(lq.locator('.k-list .y-row',{hasText:'Withdraw'}).first()); await lq.locator('.k-in').getByLabel('Amount').fill('180.01'); await lq.waitForTimeout(600); print('LOVER', (await lq.locator('.k-in').innerText()).replace(/\n+/g,' / '), await lq.locator('.k-in .k-order button').evaluate((b)=>b.disabled||b.ariaDisabled));
-const keep = t.page; t.page = lq; await t.snap('laptop-over').catch((e)=>print(String(e))); t.page = keep;
-await c(mp.getByRole('button',{name:'Confirm withdrawal'}).last()); await mp.waitForTimeout(7000); print('CONFIRM', (await k(mp).locator('.k-warn .k-order').first().innerText()).replace(/\n+/g,' / ')); await hold(mp, /Hold to confirm/); await mp.waitForTimeout(16000); print('DONE', await say(mp, 300));
