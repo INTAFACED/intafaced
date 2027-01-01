@@ -1,4 +1,6 @@
 t = await open('phone'); page = t.page ?? page;
-print(await page.evaluate(()=>[...document.querySelectorAll('[inert]')].map(e=>e.className+'|'+e.id).join(' ; ')), await page.evaluate(()=>[...document.querySelectorAll('dialog,[role=dialog]')].map(e=>e.className+':'+e.innerText.slice(0,300)).join(' ;; ')));
-await page.goto(new URL('/my/kept', page.url()).href); await page.waitForTimeout(3000); print(page.url(), (await page.locator('body').innerText()).slice(0,600));
-await t.snap('p5');
+await t.go('/money'); await page.waitForTimeout(2500);
+const b = page.getByRole('button',{name:/Protected money|Protect your money/}).first();
+await b.click({timeout:8000}); await page.waitForTimeout(3500);
+const say = async()=>print((await page.locator('dialog, [role=dialog], body').last().innerText()).slice(0,1600));
+await say(); print((await kit.pressable(page)).toString().slice(0,1500)); await t.snap('protect-2');
