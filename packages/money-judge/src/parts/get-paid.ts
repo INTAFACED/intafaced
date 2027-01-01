@@ -1259,9 +1259,10 @@ export class GetPaid implements Part {
   };
   /**
    * Whoever missed a month is out, and isn't charged for a later one that they had signed before that. Only one that never went through our own fault puts
-   * nobody out: the network has to allow that, and they have to have read it.
+   * nobody out: the network has to allow that, and they have to have read it. A service that is just starting anew tells nobody anything, so then it is asked
+   * again after the next step. In the end every one of them is there, and has to say it.
    */
-  private async isLetGo(): Promise<void> {
+  private async isLetGo(isEnd = false): Promise<void> {
     const { book } = this;
     for (const b of this.buys) {
       if (b.offer.kind !== 'member') continue;
@@ -1274,7 +1275,7 @@ export class GetPaid implements Part {
           .filter((d) => d.signed && d.no === null && d.validBefore < deal.validAfter && signedAt < d.validBefore && !book.everPaid(d));
         const theirs = missed.find((d) => !this.isOurs(d));
         book.must('5 off', theirs === undefined, () => `${deal.name} left, and ${theirs?.name} before it never did: they were out by then`);
-        if (missed.some((d) => !this.excused.has(d))) await this.read(b);
+        if (missed.some((d) => !this.excused.has(d)) && (await this.read(b)) === null && !isEnd) continue;
         const untold = missed.find((d) => !this.excused.has(d));
         book.must(
           '5 off',
@@ -1475,7 +1476,7 @@ export class GetPaid implements Part {
   async last(): Promise<void> {
     const { book } = this;
     this.holds();
-    await this.isLetGo();
+    await this.isLetGo(true);
     for (const o of this.offers) {
       if (o.code === null) continue;
       const heard = await this.front.ask(this.me(o.by), call.SALE_READ, { at: { code: o.code } });
