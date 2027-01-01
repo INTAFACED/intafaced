@@ -1,14 +1,28 @@
 await page.bringToFront();
-await t.snap('eth-after-later');
-print('Later buttons: ' + await page.getByRole('button', { name: 'Later', exact: true }).count());
-await t.ask('am i safe');
-await page.waitForTimeout(2000);
-await t.snap('safe-eth-near');
 await page.keyboard.press('Escape');
-await page.waitForTimeout(1500);
-await page.getByRole('button', { name: 'Later', exact: true }).first().click();
-await page.waitForTimeout(1000);
-await t.snap('eth-1s-after-later');
-await page.waitForTimeout(5000);
-print('after Later: ' + (await page.locator('body').innerText()).split('\n').filter((l) => /worst day|from liquidation|bills are|would cost|could cost|Account status|Needs you|couldn|can.t|saved/i.test(l)).join(' | '));
-print('mark ' + await page.evaluate(() => window.__m ?? 'reloaded'));
+print(await t.close('SOL'));
+print(await t.close('ETH'));
+print(await t.long('SOL', 45000, { stop: false, leverage: 20 }));
+print(await t.long('ETH', 45000, { stop: false, leverage: 20 }));
+await t.go('/');
+await page.waitForTimeout(8000);
+await page.evaluate(() => {
+  window.__m = 'same-page';
+  window.__log = [];
+  const read = () => {
+    const words = [...document.body.innerText.split('\n')].filter((l) => /worst day this year|from liquidation|bills are|for your bills|have no stop/i.test(l)).join(' | ') || '(none)';
+    const key = words.replace(/\$[\d,.]+/g, '$N');
+    if (window.__last !== key) { window.__last = key; window.__log.push(new Date().toISOString().slice(11, 19) + ' ' + words); }
+  };
+  read();
+  setInterval(read, 100);
+});
+const log = async () => print((await page.evaluate(() => window.__log.splice(0))).join('\n') || '(unchanged)');
+print('--- start'); await log();
+for (const n of [1, 2]) {
+  await page.getByRole('button', { name: 'Later', exact: true }).first().click();
+  await page.waitForTimeout(3000);
+  print('--- after Later ' + n); await log();
+}
+await page.waitForTimeout(60000);
+print('--- 60 s of nothing'); await log();
