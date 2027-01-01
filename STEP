@@ -1,5 +1,8 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:/^Pay somebody/}).click(); await page.waitForTimeout(3000);
-await t.snap('l-pay-stopped');
-const s = await page.locator('body').ariaSnapshot();
-return s.split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,1100);
+const pane = (await page.locator('body').innerText()).match(/You can send now[^\n]*\n?[^\n]*/)?.[0];
+await page.getByRole('button',{name:/^Let them go again/}).click(); await page.waitForTimeout(5000);
+const u = page.url(); const still = (await page.locator('body').innerText()).includes('New payments are stopped');
+// savings: take out and put in while stopped
+await page.goto('https://app.local-test.invalid/my/savings'); await page.waitForTimeout(8000);
+await page.getByRole('textbox',{name:'Keep in wallet $'}).fill('40'); await page.getByRole('textbox',{name:'Keep in wallet $'}).press('Enter'); await page.waitForTimeout(6000);
+await t.snap('l-savings-stopped');
+return [pane, u, still, (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,1100), await kit.pressable(page)];
