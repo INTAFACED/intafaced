@@ -1,1 +1,4 @@
-await t.device.touch(333, 777, 80); await kit.wait(2000); await t.device.touch(160, 641, 80); await kit.wait(3000); print(t.snap('44-add'));
+await t.device.touch(354, 110, 80); await kit.wait(3000); print(t.snap('46-home'));
+const f = await t.native.find('INTAFACED'); print(f.length);
+const r = await t.native.hand('GET', `/element/${Object.values(f.at(-1))[0]}/rect`); await t.device.touch(r.x + r.width / 2, r.y + r.height / 2 - 8, 80); await kit.wait(10000);
+print(t.snap('47-app'), JSON.stringify(t.device.pages()), (await t.native.says(2500)));
