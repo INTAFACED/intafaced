@@ -15,6 +15,11 @@ export const placeOf = (a: Account): Dec | null => (a.inTrading === undefined ? 
 export const countedIn = (all: readonly Holding[]): readonly Holding[] => all.filter((h) => !h.aside);
 /** What a coin is worth as it stands on a screen: in the cents that come to the sum above it. What is worked out from it takes the exact `value`. */
 export const inCents = (h: Pick<Holding, 'value' | 'cents'>): Dec | null => h.cents ?? h.value;
+/** What lies there as it stands on a screen: of dollars in trading also those that are borrowed, as in Money. The loan is a line of its own below zero. */
+export const liesThere = (h: Pick<Holding, 'value' | 'cents' | 'borrowed'>): Dec | null => {
+  const own = inCents(h);
+  return own !== null && h.borrowed ? add(own, h.borrowed.cents) : own;
+};
 /** What an open trade has made as it stands on a screen: in the cents that come to the open profit above it. A sum of some trades is made of these. */
 export const madeInCents = (p: Pick<Position, 'profit' | 'cents'>): Dec => p.cents ?? p.profit;
 
