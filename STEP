@@ -1,3 +1,0 @@
-const a = globalThis.all, { friend, shop, till, buys, hold, sale } = a;
-await buys('7.25', 'Vegetables', 'Hold to pay'); await kit.wait(6000);
-print('friend |', await till(friend)); print('shop |', await till(shop)); print(await shop.snap('paid-725'));
