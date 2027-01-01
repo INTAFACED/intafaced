@@ -1,2 +1,3 @@
-print((await page.locator('body').innerText()).slice(0,3500));
-print('--BUTTONS--', await page.evaluate(()=>[...document.querySelectorAll('[role=dialog] button')].map(b=>b.innerText.trim().replace(/\n/g,' ')).join(' | ')));
+print(await t.out(800));
+await page.waitForTimeout(4000); await t.go('/money'); await page.waitForTimeout(3000); await t.snap('l-money2');
+print((await page.locator('body').innerText()).slice(0,2600));
