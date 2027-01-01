@@ -1,12 +1,6 @@
-const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
-t = await open('phone'); page = t.page;
-await page.goto(new URL(page.url()).origin + '/my/pay'); await page.waitForTimeout(9000);
-await t.snap('p-pay');
-let b = await page.locator('body').innerText(); print(b.slice(0,600).replace(/\n+/g,' | '));
-await page.getByRole('button', { name: /20\.25/ }).first().click(); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /^Take back/ }).last().click(); await page.waitForTimeout(3000);
-print(String(await kit.pressable(page)).slice(-400));
-const h = page.getByRole('button', { name: /Hold to/ }).last(); if (await h.isVisible()) await hold(/Hold to/);
-await page.waitForTimeout(12000);
-await t.snap('p-takeback');
-b = await page.locator('body').innerText(); print(b.slice(-700).replace(/\n+/g,' | '));
+await page.goto(new URL(page.url()).origin + '/lab'); await page.waitForTimeout(10000);
+print(String(await kit.pressable(page)).slice(-600));
+await page.getByRole('button', { name: /^Try 1|10 SMA crosses|Buy BTC on the 1 hour chart when the 10/ }).first().click(); await page.waitForTimeout(7000);
+await t.snap('lab-stopped-idea');
+const b = await page.locator('body').innerText(); print(b.match(/.{0,250}(\$200|take|back|Take).{0,200}/gs)?.slice(0,3));
+print(String(await kit.pressable(page)).slice(-700));
