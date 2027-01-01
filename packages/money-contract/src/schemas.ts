@@ -1,3 +1,4 @@
+import { parseAmount } from '@intafaced/money-math';
 import { z } from 'zod';
 
 /**
@@ -67,6 +68,11 @@ const terms = {
   what: whatSchema,
   /** The key of the payment in the same part of the app that this one gives back. All that is given back of it is never more than it was. */
   refunds: keySchema.nullable(),
+  /**
+   * So much of it comes out of the person's savings, in the same transaction that pays: both happen or neither does. The wallet needs only the rest, and
+   * the day's limit counts all of it. Left out: the wallet pays all of it.
+   */
+  beside: payAmountSchema.optional(),
 };
 export const termsSchema = z.object(terms).strict();
 export type Terms = z.infer<typeof termsSchema>;
@@ -77,13 +83,21 @@ export const MOST_CARRIED_AT_ONCE = 100;
 const payer = { userId: userSchema, wallet: walletSchema };
 const inOrder = (one: { validFrom: string | null; diesAt: string }) =>
   one.validFrom === null || Date.parse(one.validFrom) < Date.parse(one.diesAt);
+const isPartOfIt = ({ amount, beside }: { amount: string; beside?: string | undefined }) =>
+  beside === undefined || parseAmount(beside) <= parseAmount(amount);
 const noTwice = (all: readonly { key: string; nonce: string }[]) =>
   new Set(all.map((one) => one.key)).size === all.length && new Set(all.map((one) => one.nonce)).size === all.length;
 
 /** `signedAt`: when their wallet signed it. Stopped payments that go again are new ones, so what was signed before that gets a no. */
 const askSchema = termsSchema.extend({ signedAt: z.string().datetime().optional() });
 export const takeSchema = z
-  .object({ ...payer, takes: z.array(askSchema.refine(inOrder, 'it ends before it begins')).min(1).max(MOST_AT_ONCE) })
+  .object({
+    ...payer,
+    takes: z
+      .array(askSchema.refine(inOrder, 'it ends before it begins').refine(isPartOfIt, 'more beside it than it is'))
+      .min(1)
+      .max(MOST_AT_ONCE),
+  })
   .strict()
   .refine(({ takes }) => noTwice(takes), 'the same payment twice');
 export type Take = z.infer<typeof takeSchema>;
@@ -99,7 +113,8 @@ export const carrySchema = z
         z
           .object({ ...payer, ...terms, signedAt: z.string().datetime() })
           .strict()
-          .refine(inOrder, 'it ends before it begins'),
+          .refine(inOrder, 'it ends before it begins')
+          .refine(isPartOfIt, 'more beside it than it is'),
       )
       .max(MOST_CARRIED_AT_ONCE),
     last: z.boolean(),

@@ -20,12 +20,13 @@ import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
 import { awake } from './freeze.js';
+import { cardOver, mayPayWith } from './held-cards.js';
 import { hashOf } from './ids.js';
 import { toAmount, toUnits } from './money.js';
 import { signedBy } from './network.js';
 import { wrongSignature } from './payments.js';
 import { walletOf, type Who } from './people.js';
-import { saidNo } from './promises.js';
+import { saidNo, unseen } from './promises.js';
 import { seenNow, withMoney } from './purse.js';
 
 /** How long the partner's signature for a refund is good. Nobody waits for a person here. */
@@ -39,6 +40,8 @@ export interface SpendRow {
   readonly title: string;
   readonly partner: Address;
   readonly guard: Address;
+  /** One of `held_cards`. Null: none, or the everyday one. */
+  readonly card: Hex | null;
   readonly units: string;
   readonly ours: string;
   readonly agreed: string;
@@ -224,10 +227,16 @@ export async function offer(app: App, input: z.output<(typeof SPEND_OFFER)['inpu
   const payer = input.payer === undefined ? null : lowerHex(input.payer);
   const last = input.signBefore === undefined ? null : BigInt(Math.floor(Date.parse(input.signBefore) / 1000));
   const hash = hashOf(['spend', { ...input, openFor }]);
+  if (input.card !== undefined) {
+    if (lowerHex(input.guard ?? NO_GUARD) !== lowerHex(app.network.moreCards)) throw cardOver();
+    // One that is offered already goes on as it is: this can be the second try of an answer that got lost.
+    const [there] = await app.sql`SELECT 1 FROM spends WHERE id = ${input.id}`;
+    if (!there) await mayPayWith(app.sql, { card: input.card, holder: input.userId, units });
+  }
   await app.sql`
-    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, last_moment, request_hash)
+    INSERT INTO spends (id, owner, way, payee, title, partner, guard, units, ours, agreed, sign_within, open_for, only_wallet, last_moment, card, request_hash)
     VALUES (${input.id}, ${input.userId}, ${input.way}, ${input.payee}, ${input.title}, ${lowerHex(input.partner)}, ${lowerHex(input.guard ?? NO_GUARD)},
-      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${hash}) ON CONFLICT (id) DO NOTHING`;
+      ${units.toString()}, ${ours.toString()}, ${input.agreed}, ${input.signWithin ?? 600}, ${openFor}, ${payer}, ${last}, ${input.card ?? null}, ${hash}) ON CONFLICT (id) DO NOTHING`;
   const row = await spendById(app.sql, input.id);
   if (row.request_hash !== hash) throw new Refusal('personal_pay.id_used', 'This id stands for something else already.');
   if (payer !== null && row.from_wallet === null) await fix(app, row, payer);
@@ -274,9 +283,31 @@ export async function said(app: App, input: z.output<(typeof SPEND_SAID)['input'
   return seenBy(app, row.id);
 }
 
+/**
+ * What our contract says has come back of a payment, asked before anything is locked. Somebody can have handed it a refund without us. The watch writes that
+ * down; where it has looked through all those blocks and doesn't have it, the network had shown it too little, and it looks through them again.
+ */
+async function cameBack(app: App, { id, refund: number }: { id: string; refund: string }): Promise<bigint> {
+  const row = await spendById(app.sql, id);
+  const all = await refundsOf(app.sql, id);
+  if (!isFixed(row) || all.some((r) => r.id === number || r.outcome === null)) return 0n;
+  const { finalBlock } = seenNow(app);
+  // Before the payment was there, nothing of it can have come back.
+  const isOld = row.seen_block !== null && row.seen_block <= finalBlock;
+  const [now, final] = await Promise.all([
+    app.network.refundedOf(row.spend_id),
+    isOld ? app.network.refundedOf(row.spend_id, finalBlock) : 0n,
+  ]).catch(() => {
+    throw unseen();
+  });
+  const sum = all.filter((r) => r.outcome === 'arrived').reduce((of, r) => of + BigInt(r.units), 0n);
+  if (isOld && final > sum) await app.sql`UPDATE refunds_read SET block = ${row.seen_block - 1n} WHERE block >= ${finalBlock}`;
+  return now;
+}
 /** Made once under its id. Another one of the same payment waits until this one has arrived, or its time ran out: each number follows from the one before. */
 export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['input']>) {
   const units = toUnits(input.amount);
+  const there = await cameBack(app, input);
   const made = await transact(app.sql, async (tx) => {
     const [row] = await tx<SpendRow[]>`SELECT * FROM spends WHERE id = ${input.id} FOR UPDATE`;
     if (!row) throw notFound();
@@ -293,6 +324,7 @@ export async function refund(app: App, input: z.output<(typeof SPEND_REFUND)['in
     // One that arrived in a block that isn't final counts already. Should the network take that block back, its number comes back with it, and so does ours.
     if (all.some((r) => r.outcome === null)) throw cannot('The refund before this one isn’t settled yet.');
     const before = all.filter((r) => r.outcome === 'arrived').reduce((sum, r) => sum + BigInt(r.units), 0n);
+    if (before !== there) throw cannot('Something else of it came back a moment ago, and that isn’t settled yet.');
     if (units <= 0n || before + units > BigInt(row.units)) throw wrongAmount('Nothing, or more than is left of it.');
     const number = refundId({ id: row.spend_id, before, back: units });
     const [its] = await tx<RefundRow[]>`
@@ -429,6 +461,7 @@ async function writeDown(app: App, who: Who, { row, given, proof }: { row: Spend
     // Fixed anew while the signature was looked at.
     if (now.spend_id !== row.spend_id) throw tooLate();
     if (now.is_signed) return waitsAs(now);
+    if (row.card !== null) await mayPayWith(tx, { card: row.card, holder: who.id, units: BigInt(row.units) }, row.id);
     await enough(BigInt(row.units));
     const ours = promises === null ? null : await promises.next(tx);
     const [done] = await tx`

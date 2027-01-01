@@ -37,12 +37,11 @@ type Go = (act: Act) => void;
 /** Where nothing here can stop it: what can, and where that is. */
 function whoStops({ key, next, stand }: Account): string {
   const wallet = key === 'wallet, closed',
-    open = wallet ? 'Open it here first.' : 'Connect it below if it is on this device. If not, open this on the one that holds it.';
-  if (next?.by === 'guardians' && next.yours)
-    return 'If you asked them, there is nothing to stop: go on with the phone that has your new key.';
+    open = wallet ? 'Open it here first.' : 'Connect it below if it is on this device. If not, open this page on the device that holds it.';
+  if (next?.by === 'guardians' && next.yours) return 'If you asked them, don’t stop it. Continue on the phone with your new key.';
   return next?.overrules
-    ? `Your ${wallet ? 'wallet' : 'main key'} alone can’t stop it. Together with ${stand === 1 ? 'one friend who stands' : `${stand} friends who stand`} by you it can. ${open}`
-    : `Your ${wallet ? 'wallet' : 'main key'} stops it. ${open}`;
+    ? `Your ${wallet ? 'wallet' : 'main key'} alone can’t stop it. ${stand === 1 ? 'One friend' : `${stand} friends`} must also sign for you. ${open}`
+    : `Your ${wallet ? 'wallet' : 'main key'} can stop it. ${open}`;
 }
 /** This browser knows no main key of theirs. It forgets it with every sign-out, a freeze signs out, and the device still holds it. */
 const unknownKey = ({ key }: Account): boolean => key === null || key === 'other';
@@ -67,20 +66,20 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
         <p>
           <b>
             {next.by === 'main key'
-              ? 'Your account can go to another main key now'
+              ? 'Your account can move to another main key now'
               : next.yours
-                ? 'Your friends named your new key'
-                : 'Your friends say somebody else owns this'}
+                ? 'Your friends signed for your new key'
+                : 'Your friends signed for someone else’s key'}
           </b>
           {next.by === 'guardians'
-            ? `${short(next.key)} is to have it${next.yours ? '' : ', and it isn’t a key we know as yours'}. ${restsWords(account, at) ?? ''}`
-            : `${short(next.key)} can take it over until ${at(next.until)}. If you didn’t ask for that, stop it.`}
+            ? `It would move to ${short(next.key)}${next.yours ? '' : ', a key we don’t know as yours'}. ${restsWords(account, at) ?? ''}`
+            : `${short(next.key)} can take it over until ${at(next.until)}. Not you? Stop it.`}
         </p>
       ) : null}
       {heir?.opens ? (
         <p>
-          <b>{named(heir.who)} asked for your account</b>
-          They get it on {at(heir.opens)}, unless you show that you are there.
+          <b>{named(heir.who)} claimed your account</b>
+          They can take it from {at(heir.opens)}, unless you stop it before then.
         </p>
       ) : null}
       {waiting.map((one) => (
@@ -88,8 +87,8 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
           <p>
             <b>{deedWords(one.deed)}</b>
             {account.now < one.from
-              ? `Requested by your ${owns}. You can confirm it from ${at(one.from)}. If it wasn’t you, stop it.`
-              : `Requested by your ${owns}. You can confirm it until ${at(one.until)}. If it wasn’t you, stop it.`}
+              ? `Requested by your ${owns}. You can confirm it from ${at(one.from)}. Not you? Stop it.`
+              : `Requested by your ${owns}. You can confirm it until ${at(one.until)}. Not you? Stop it.`}
           </p>
           {canStop && account.restsUntil === null && account.now >= one.from ? (
             <Order
@@ -107,23 +106,24 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
           {onlySigns ? <CantSend /> : <p>{whoStops(account)}</p>}
           {findsInWarning(account) ? <FindKey account={account} /> : null}
           {go && claimAgainst(account) ? (
-            <Press press={() => go({ do: 'key taken', id: account.address })}>I don’t have that key: my friends stop it</Press>
+            <Press press={() => go({ do: 'key taken', id: account.address })}>I don’t have that key. Ask my friends to stop it</Press>
           ) : null}
         </>
       ) : standing && (asked?.signed.length ?? 0) < account.stand ? (
         <>
           <p>
-            So many of them say it that your key alone can’t stop it. Together with{' '}
-            {account.stand === 1 ? 'one friend who stands' : `${account.stand} friends who stand`} by you it can.{' '}
-            {asked ? `${asked.signed.length} signed so far.` : ''}
+            Enough friends signed that your key alone can’t stop it. {account.stand === 1 ? 'One friend' : `${account.stand} friends`} must
+            also sign for you. {asked ? `${asked.signed.length} signed so far.` : ''}
           </p>
           {asked && ask ? (
             <>
               <Letters of={asked.letters} />
               <Press
-                press={() => void navigator.clipboard.writeText(linkTo(ask)).then(() => say('Copied. Send it to them and call them.'))}
+                press={() =>
+                  void navigator.clipboard.writeText(linkTo(ask)).then(() => say('Link copied. Send it to your friends and call them.'))
+                }
               >
-                Copy my link for them
+                Copy link for friends
               </Press>
             </>
           ) : (
@@ -133,14 +133,14 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
                 setBusy(true);
                 void part!
                   .ask(account.address, 'lost')
-                  .catch(() => ({ refused: 'next.no_answer', words: 'No answer yet. Press again.' }))
+                  .catch(() => ({ refused: 'next.no_answer', words: 'No response yet. Press again.' }))
                   .then((out) => {
                     setBusy(false);
                     if ('refused' in out) say(out.words);
                   });
               }}
             >
-              Ask friends to stand by me
+              Ask friends to sign for me
             </Press>
           )}
           {said ? <p>{said}</p> : null}
@@ -161,16 +161,15 @@ export function Warnings({ account, phone, go }: { account: Account; phone: bool
 const Tell = ({ account, who }: { account: Account; who: string }): JSX.Element => (
   <>
     <p className="y-lead">
-      Send {who} this link now. It tells them whether you have the right wallet, and they keep your address for the day you have lost this
-      phone.
+      Send {who} this link now. It shows them whether you named the right wallet, and saves your address in case you lose this phone.
     </p>
-    <Copy of={linkHelp(account.address)}>Copy the link for them</Copy>
+    <Copy of={linkHelp(account.address)}>Copy link</Copy>
   </>
 );
 /** What the easiest theft gets. With one of their wallets as its owner, as after an inheritance, that is all of it, and no everyday wallet stands before it. */
 export const riskOf = (account: Account, offer: Offer | null): string =>
   account.key === 'wallet' || account.key === 'wallet, closed'
-    ? `Whoever has ${account.key === 'wallet' ? 'the wallet that is open here' : 'the wallet that owns it'} can take ${sum(account.byMainKey.aDay)} a day, and all of it ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
+    ? `Anyone with ${account.key === 'wallet' ? 'the wallet open here' : 'the wallet that owns it'} can withdraw ${sum(account.byMainKey.aDay)} a day, and everything ${offer ? `after ${long(offer.waits.slow)}` : 'later'}`
     : !paysDaily(account)
       ? account.allowances === null || running(account).length > 0
         ? 'Your main key can take something out of it, and so can whoever has an allowance'
@@ -221,8 +220,8 @@ export function State({ go }: { go: Go }): JSX.Element | null {
             Protect your money
             <small>
               {offer?.onlySigns
-                ? 'Not with the wallet that is open here yet'
-                : 'Now whoever has your wallet’s key can take all of it at once'}
+                ? 'Not available for the wallet open here yet'
+                : 'Right now anyone with your wallet’s key can withdraw everything at once'}
             </small>
           </span>
         </button>
@@ -246,13 +245,13 @@ export function State({ go }: { go: Go }): JSX.Element | null {
               {alarm
                 ? 'Pending request. Review it now'
                 : comesHere(account)
-                  ? 'It can come to this device now'
+                  ? 'Ready to move to this device'
                   : friendsBring(account) && account.now >= account.next!.from
-                    ? 'The main key on this device can take it over now'
+                    ? 'Ready for the main key on this device to take over'
                     : protectedWords(account, sum)}
               <small>
                 {account.restsUntil !== null
-                  ? 'Nothing leaves at the moment'
+                  ? 'Withdrawals are blocked right now'
                   : isEmpty(account)
                     ? 'Only what you deposit is protected'
                     : riskOf(account, offer)}
@@ -293,7 +292,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     return (
       <div className="k-set">
         <Which {...picked} />
-        <p className="y-say">{picked.unread ?? 'The account you came for isn’t among yours right now. Choose the one you mean.'}</p>
+        <p className="y-say">{picked.unread ?? 'The account from your link isn’t in your list right now. Choose an account.'}</p>
         <FindKey account={null} />
       </div>
     );
@@ -303,11 +302,9 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       Withdraw: account.coins.map((one) => `${one.holds === null ? 'unknown' : many(one.holds)} ${one.asset}`).join(', '),
       'Daily limit':
         account.restsUntil !== null
-          ? 'nothing for now'
+          ? 'withdrawals blocked'
           : `${sum(account.coins.find((one) => one.asset === offer.dollar)?.left ?? account.canTake)} left today`,
-      Friends: account.guardians.length
-        ? `${account.need} of ${account.guardians.length} if you lose your key`
-        : 'nobody can bring you back',
+      Friends: account.guardians.length ? `${account.need} of ${account.guardians.length} if you lose your key` : 'none, no recovery',
       Heir: account.heir ? named(account.heir.who) : 'none',
       'Everyday wallet': account.everyday
         ? account.everydayUntil !== undefined && account.everydayUntil <= account.now
@@ -319,11 +316,11 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
         account.key === 'main'
           ? 'on this device'
           : account.key === 'wallet'
-            ? 'the wallet that is open here'
+            ? 'the wallet open here'
             : account.key === 'wallet, closed'
-              ? 'a wallet of yours'
+              ? 'one of your wallets'
               : account.key === 'next'
-                ? 'the new one, on this device'
+                ? 'new key, on this device'
                 : 'not connected',
     };
   return (
@@ -337,27 +334,25 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <TakeOver account={account} phone={phone} />
       <TakeBack account={account} go={go} />
       <div className="k-now">
-        <h1>{account.inside === null ? 'Not all of it can be read' : `${account.whole ? '' : 'At least '}${sum(account.inside)}`}</h1>
-        {account.whole ? null : (
-          <p>Not everything about this account could be read, so a coin or something that waits can be missing here.</p>
-        )}
+        <h1>{account.inside === null ? 'Balance can’t be read in full' : `${account.whole ? '' : 'At least '}${sum(account.inside)}`}</h1>
+        {account.whole ? null : <p>Some of this account’s data couldn’t be read. A coin or a pending request may be missing here.</p>}
         <p>
           {account.restsUntil !== null
             ? // a claim that stands is told right above, with both of its times
               account.next && alarmed(account)
-              ? 'Nothing leaves at the moment.'
+              ? 'Withdrawals are blocked right now.'
               : restsWords(account, at)
             : isEmpty(account)
-              ? 'Nothing is in it yet. Only what you deposit is protected.'
+              ? 'No balance yet. Only what you deposit is protected.'
               : `${riskOf(account, offer)}.`}
         </p>
       </div>
       {account.key === 'main' && fuel?.low ? (
         <p className="y-wrong">
-          Your main key has {atLeast(fuel.has)} {fuel.asset} for the network’s fee. That is too little to stop something in a hurry.{' '}
+          Your main key has {atLeast(fuel.has)} {fuel.asset} for network fees. That may be too little to stop a request in an emergency.{' '}
           {offer.onlySigns
-            ? `Your wallet can’t fill that up${offer.walletFill ? ' from here' : ` yet. Send some ${fuel.asset} to ${account.owner} from another one`}.`
-            : 'The next thing it signs fills that up, while your everyday wallet is open here.'}
+            ? `Your wallet can’t top it up${offer.walletFill ? ' from here' : ` yet. Send some ${fuel.asset} to ${account.owner} from another wallet`}.`
+            : 'It is topped up with the next action it signs while your everyday wallet is open here.'}
         </p>
       ) : null}
       <div className="k-list">
@@ -381,10 +376,10 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
                 ) : one !== 'Deposit' && !(one === 'Withdraw' && account.everydayHere) && !signs ? (
                   <p className="y-say">
                     {account.key === 'wallet, closed'
-                      ? 'The wallet that owns this account signs it. Open it here first.'
+                      ? 'The wallet that owns this account must sign. Open it here first.'
                       : account.key === 'next'
-                        ? 'The main key on this device signs this once it has taken the account over.'
-                        : 'Your main key signs this. Connect it above if it is on this device. If not, open this on the one that holds it.'}
+                        ? 'The main key on this device can sign this once it has taken over the account.'
+                        : 'Your main key must sign. Connect it above if it is on this device. If not, open this page on the device that holds it.'}
                   </p>
                 ) : one !== 'Deposit' && offer.onlySigns && (account.key === 'wallet' || (one === 'Withdraw' && account.key !== 'main')) ? (
                   <CantSend />
@@ -407,10 +402,10 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
             quiet
           />
           <p className="y-say">
-            Ends the everyday wallet, every allowance and everything pending, on the network itself. Only{' '}
-            {account.key === 'wallet' ? 'the wallet that owns it' : 'your main key'} names a wallet again.
+            Ends the everyday wallet, all allowances and all pending requests on the network itself. Only{' '}
+            {account.key === 'wallet' ? 'the wallet that owns it' : 'your main key'} can name a wallet again.
             {endsClaim(account)
-              ? ' It ends your friends’ claim too. Nothing leaves while that stands, so leave it alone if you asked them.'
+              ? ' It also ends your friends’ claim. If you asked them for it, don’t use this: withdrawals are already blocked.'
               : ''}
           </p>
         </div>
@@ -428,7 +423,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
       <NotMine account={account} />
       {account.key === null || account.key === 'other' ? null : (
         <>
-          <p className="y-say">Is another account of yours missing here? Its main key brings it back.</p>
+          <p className="y-say">Another account missing here? Connect its main key.</p>
           <FindKey account={null} small another />
         </>
       )}
@@ -455,15 +450,15 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
         <>
           <p className="y-lead">
             {over
-              ? `It withdraws nothing since ${dayOf(account.everydayUntil!)}. ${alone ? 'Give it a new end below' : 'Use it without an end'}, or switch it off.`
-              : `${account.everydayUntil === undefined ? 'It has no end.' : `It withdraws until ${dayOf(account.everydayUntil)}.`} Stolen? Switch it off. Then it withdraws nothing, until your main key names it again.`}
+              ? `Ended on ${dayOf(account.everydayUntil!)}, so it can’t withdraw. ${alone ? 'Set a new end date below' : 'Use it with no end date'}, or switch it off.`
+              : `${account.everydayUntil === undefined ? 'No end date.' : `Can withdraw until ${dayOf(account.everydayUntil)}.`} Stolen? Switch it off. It can’t withdraw again until your main key names it.`}
           </p>
           <Order order={{ do: 'everyday', ...of, wallet: null }} look="Switch it off" hold="Hold to switch it off" phone={phone} red />
         </>
       ) : (
         <p className="y-lead">
-          No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want here to name it'}, and
-          never one that was stolen or is still on a phone you lost.
+          No everyday wallet. {account.key === 'wallet' || offer.everyday ? 'Name one here' : 'Open the one you want to name here'}. Never
+          use one that was stolen or is still on a lost phone.
         </p>
       )}
       {account.key === 'wallet' ? (
@@ -471,8 +466,8 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
           className="k-field"
           value={other}
           onChange={(e) => setOther(e.target.value.trim())}
-          placeholder="Another wallet of yours, 0x…"
-          aria-label="The address of another wallet of yours"
+          placeholder="Another of your wallets, 0x…"
+          aria-label="Address of another of your wallets"
           spellCheck={false}
         />
       ) : null}
@@ -492,16 +487,16 @@ function Everyday({ account, offer, phone }: { account: Account; offer: Offer; p
                 label="How long it withdraws"
               />
               <p className="y-say">
-                {lasts === NO_END ? 'It withdraws until you switch it off.' : `It withdraws until ${dayOf(until)}, then you name it again.`}
+                {lasts === NO_END ? 'Can withdraw until you switch it off.' : `Can withdraw until ${dayOf(until)}. Then name it again.`}
               </p>
             </>
           ) : null}
           <Order
             order={{ do: 'everyday', ...of, wallet: theirs, ...ends }}
             look={
-              account.key === 'wallet' ? 'Use this one' : !same_ ? `Use ${short(theirs)}` : alone ? 'Set this end' : 'Use it without an end'
+              account.key === 'wallet' ? 'Use this one' : !same_ ? `Use ${short(theirs)}` : alone ? 'Set end date' : 'Use with no end date'
             }
-            hold={!same_ ? 'Hold to use this one' : alone ? 'Hold to set this end' : 'Hold to use it without an end'}
+            hold={!same_ ? 'Hold to use this one' : alone ? 'Hold to set end date' : 'Hold to use with no end date'}
             phone={phone}
             quiet
             off={!theirs || (same_ && !alone && account.everydayUntil === undefined)}
@@ -627,8 +622,8 @@ function Change({
           className="k-field"
           value={other}
           onChange={(e) => setOther(e.target.value.trim())}
-          placeholder="To which wallet of yours, 0x…"
-          aria-label="The address of the wallet it goes to"
+          placeholder="Your receiving wallet, 0x…"
+          aria-label="Address of the receiving wallet"
           spellCheck={false}
         />
       ) : null}
@@ -637,19 +632,19 @@ function Change({
         {over ? (
           <b>
             {account.everydayUntil !== undefined && account.everydayUntil <= account.now
-              ? `Your everyday wallet’s time was over on ${dayOf(account.everydayUntil)}. `
-              : `Your everyday wallet doesn’t withdraw ${asset}. `}
+              ? `Your everyday wallet’s access ended on ${dayOf(account.everydayUntil)}. `
+              : `Your everyday wallet can’t withdraw ${asset}. `}
           </b>
         ) : tooMuch ? (
-          <b>More than today’s limit. </b>
+          <b>Above today’s limit. </b>
         ) : null}
         {pays
           ? shut
-            ? `Your main key has to request it.${unknownKey(account) ? ' Connect it above, or open this on the device that holds it.' : ''}`
+            ? `Your main key must request it.${unknownKey(account) ? ' Connect it above, or open this page on the device that holds it.' : ''}`
             : asked
               ? `${tooMuch || over ? '' : account.everydayHere ? 'Your everyday wallet can’t send this yet. ' : 'Your everyday wallet isn’t open here. '}Your main key requests it. Available in ${after}, then you confirm it here.`
-              : `${asks ? 'No everyday wallet is named, so say where it goes, and never to one that was stolen.' : `To your ${account.everyday ? 'everyday wallet' : 'wallet that is open here'}.`} More than today’s limit needs ${account.key === 'wallet' ? '' : 'your main key and '}${after}.`
-          : `Lower: effective immediately. Higher: in ${after}, so that there is time to stop a thief.`}
+              : `${asks ? 'No everyday wallet is named. Enter the receiving wallet, never one that was stolen.' : `To your ${account.everyday ? 'everyday wallet' : 'wallet open here'}.`} Above today’s limit: needs ${account.key === 'wallet' ? '' : 'your main key and '}${after}.`
+          : `A lower limit applies immediately, a higher one after ${after}, so you have time to stop a thief.`}
       </p>
       <Order
         order={order}
