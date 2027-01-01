@@ -1,3 +1,4 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
-await pg.getByRole('textbox',{name:/^Keep in wallet/}).fill('30'); await t.draws(30); await s(2000);
-await pg.getByRole('button',{name:'Turn on savings'}).click(); await t.draws(90); await s(8000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(-500));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL((await open('laptop')).page.url()).origin; await s(20000);
+t = await home('phone'); const p = t.page; const seen=[];
+await p.route(/savings/i, async (rt)=>{ if (/\/api|trpc/.test(rt.request().url())) { seen.push(rt.request().url().replace(/\?.*/,'').split('/').pop()); await rt.fulfill({status:503, body:'{}', contentType:'application/json'}); } else await rt.fallback(); });
+await p.goto(base+'/money'); await t.draws(90); await s(15000); await t.draws(30); await t.snap('savings-unread-phone'); const x = await p.locator('body').innerText(); print('failed:', [...new Set(seen)].join(', ')); print(x.slice(0,600)); print(x.match(/[^\n]*[Ss]avings[^\n]*\n?[^\n]*/g));
