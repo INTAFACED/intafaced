@@ -1,0 +1,36 @@
+const spanish = async (size) => {
+  const t2 = await open(size), p = t2.page;
+  let held = 0;
+  await p.route('**/api/**', async (route) => {
+    const r = route.request();
+    if (!decodeURIComponent(r.url() + (r.postData() ?? '')).includes('money.safe')) return route.fallback();
+    held++;
+    await new Promise((ok) => setTimeout(ok, 100000));
+    return route.abort().catch(() => {});
+  });
+  await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+  return { t2, p, held: () => held };
+};
+const look = async (p, what) => {
+  const notice = p.getByText(/Otras operaciones y facturas|Other trades and bills/).filter({ visible: true }).last();
+  await notice.waitFor({ timeout: 20000 }).catch(async () => { print(what + ' NO NOTICE: ' + (await p.locator('body').innerText()).slice(0, 1500)); });
+  if (!(await notice.count())) return;
+  await notice.scrollIntoViewIfNeeded();
+  print(what + ': ' + (await notice.innerText()));
+  print(JSON.stringify(await notice.evaluate((e) => { const b = e.getBoundingClientRect(); return { left: b.left, right: b.right, top: b.top, bottom: b.bottom, cut: e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight, wide: innerWidth, high: innerHeight, sideways: document.documentElement.scrollWidth > innerWidth }; })));
+};
+const { t2, p, held } = await spanish('phone');
+await p.goto(kit.PUBLIC + '/coin/BTC');
+await t2.settle();
+await p.getByRole('button', { name: /^Long$/ }).filter({ visible: true }).last().tap();
+const sheet = p.getByRole('dialog').last();
+await sheet.waitFor();
+const en = (name) => sheet.locator(`button[data-en="${name}"]`).filter({ visible: true }).last();
+if (await en('Worth').count()) await en('Worth').tap();
+await sheet.getByRole('textbox').first().fill('1000');
+await look(p, 'form');
+await t2.snap('phone-form');
+const review = en('Review');
+if (await review.count()) { await review.tap(); await p.waitForTimeout(1500); await look(p, 'review'); await t2.snap('phone-review'); }
+else print('no review: ' + (await sheet.innerText()).slice(0, 1500));
+print('held ' + held());
