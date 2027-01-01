@@ -2057,7 +2057,8 @@ const transferSettings = () => ({
 });
 const issuerFile = path.join(P.data, ISSUER + '.signing');
 const issuerUrl = urlOf(ISSUER);
-const issuerHere = (origin, env = process.env) => !profileOff('bank', env) && (origin === null || origin === BETA_ORIGIN);
+const issuerHere = (origin, env = process.env) =>
+  !profileOff('bank', env) && [null, BETA_ORIGIN, 'https://app.local-test.invalid'].includes(origin);
 const issuerSettings = () => ({
   RAIL_ISSUER: 'stand-in',
   RAIL_MAKER: 'stand-in',
