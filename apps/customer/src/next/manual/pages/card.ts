@@ -19,6 +19,9 @@ export default {
     'one-time card',
     'disposable card',
     'lost my card',
+    'share a card',
+    'shared card',
+    'family card',
   ],
   about: ['Card', 'Metal card collection'],
   opens: 'The card pays straight from your wallet, up to limits that you set. Freezing it takes one press.',
@@ -46,6 +49,19 @@ export default {
       title: 'A card for one purchase',
       has: [
         'Press **New single-use card**, give it a name and the most it may pay. After one purchase it is over. If you don’t need it any more, press **End card**.',
+      ],
+    },
+    {
+      title: 'A card for somebody else',
+      has: [
+        {
+          steps: [
+            'Press **Share a card**, and type who pays with it, a name for the card and the most for one day.',
+            'Press **Continue**, and check who it is.',
+            'Press **Share card**. It pays from your wallet.',
+          ],
+        },
+        'Above the limit you’re asked each time, and no answer is a no. **Stop** and their name, on the open card, takes it from them.',
       ],
     },
     {

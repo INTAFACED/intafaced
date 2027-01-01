@@ -10,9 +10,10 @@ const EVERYTHING_CALLED = ['everything', 'all features', 'features', 'what can i
 /** What Search offers of them. A room whose service doesn't run isn't there, nor one that is closed. */
 export function morePlaces(more: More, visit: (to: Visit) => void): Place[] {
   const now = more.rooms.read(),
-    holds = more.holds.read();
+    holds = more.holds.read(),
+    open = 'value' in now ? now.value.filter((room) => !room.closed) : [];
   return [
-    ...('value' in now ? now.value.filter((room) => !room.closed) : []).map(({ name, title, called, also, tells }) => ({
+    ...open.map(({ name, title, called, also, tells }) => ({
       id: `my-${name}`,
       title,
       called,
@@ -22,7 +23,7 @@ export function morePlaces(more: More, visit: (to: Visit) => void): Place[] {
       kind: 'room' as const,
       go: () => visit({ room: 'more', part: name }),
     })),
-    ...[...someRead(holds)].map(({ id, title, called, tells, part }) => ({
+    ...[...open.flatMap((room) => room.parts ?? []), ...someRead(holds)].map(({ id, title, called, tells, part }) => ({
       id: `my-${id}`,
       title,
       called,

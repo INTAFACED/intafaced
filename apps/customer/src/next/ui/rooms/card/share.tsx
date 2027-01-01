@@ -85,6 +85,7 @@ export function Share({
         <span>Who pays with it</span>
         <input
           aria-label="Who pays with it"
+          autoFocus={matchMedia('(pointer: fine)').matches}
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
