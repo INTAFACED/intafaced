@@ -1,9 +1,5 @@
-await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
-await page.getByRole('button',{name:'Copy link'}).click(); await page.waitForTimeout(800);
-const link = await page.evaluate(()=>navigator.clipboard.readText());
-const p2 = await page.context().newPage(); await p2.goto(link); await p2.waitForTimeout(6000);
-await p2.screenshot({path:'/tmp/w15/pics/buyer-sale.png'});
+const p2 = globalThis.__p2 || page.context().pages().find(p=>p.url().includes('/pay/'));
+await p2.getByRole('button',{name:'Pay with your INTAFACED account'}).click(); await p2.waitForTimeout(8000);
+await p2.screenshot({path:'/tmp/w15/pics/buyer-own.png'});
 const b = await p2.locator('body').innerText();
-const out = link.replace(/[A-Za-z0-9_-]{16,}/g,'…')+'\n'+b.slice(0,1500)+'\nBUTTONS '+(await p2.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
-globalThis.__p2 = p2;
-return out;
+return b.slice(0,1800)+'\nBUTTONS '+(await p2.getByRole('button').allInnerTexts()).join(' | ').slice(0,500);
