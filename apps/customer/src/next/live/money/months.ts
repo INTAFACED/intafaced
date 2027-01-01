@@ -38,6 +38,7 @@ const PRICED = ['coins', 'trading'] as const;
 /** More than the rounding of all the lines can come to. */
 const MOST_ROUNDING = dec('0.04')!;
 const ONE = dec('1')!;
+const CENT = dec('0.01')!;
 type Lines = Readonly<Record<(typeof LINES)[number], Scaled>>;
 
 /** What happened between two moments, in whole cents that come from `start` to the end in cents. */
@@ -128,6 +129,7 @@ interface Since {
  * moment would have to hold more than it held then hadn't come yet. So it came since, and is no correction of a month that is over: a wallet that got
  * 100 ETH at 23:27 told "Correction +$159,902.50" for the time before the 1st (the beta, 1 Jan 2027, #22593).
  * What the kept figure counted already is no news. An old one doesn't say how much that was, and then a small difference is one of price.
+ * `more` is in whole cents, as the kept figure is, so up to a cent between the two is its rounding and neither a correction nor coins that are missing.
  */
 function cameSince(past: Past, a: Moment, more: Scaled, counted: KeptMonth['unseen']): Since | null {
   const fresh = (past.unlisted ?? []).flatMap((one) => {
@@ -139,7 +141,8 @@ function cameSince(past: Past, a: Moment, more: Scaled, counted: KeptMonth['unse
     sumOf(fresh.map(({ one, many }) => times(many, price(one))));
   const told = worth(a.t, (one) => a.unseen?.find(({ asset }) => asset === one.asset)?.price ?? priceOf(past, one, a.t));
   if (more <= ZERO || told <= ZERO || (counted === undefined && more * 2n < told)) return null;
-  return more >= told ? { told, worth } : { told: more, worth: (at) => (worth(at) * more) / told };
+  if (more + CENT < told) return { told: more, worth: (at) => (worth(at) * more) / told };
+  return { told: more - told > CENT ? told : more, worth };
 }
 /** What a moment is counted with again later. */
 const countedWith = (past: Past, { t, made = ZERO, unseen = [] }: Moment): Pick<KeptMonth, 'made' | 'prices' | 'unseen'> => ({
@@ -237,7 +240,7 @@ export function monthsOf(past: Past, kept: KeptMonths): Months {
   let corrected = sub(centsNear(a.worth), start);
   // a place that is silent took its money of that time along, and that is no correction
   if (partial && corrected !== ZERO) return keptAlone(kept, note ?? MISSING);
-  let since = corrected === ZERO ? null : cameSince(past, a, sub(a.worth, start), (last ?? opening).unseen);
+  let since = corrected === ZERO ? null : cameSince(past, a, corrected, (last ?? opening).unseen);
   if (since) corrected = sub(centsNear(sub(a.worth, since.told)), start);
   const late = str(corrected);
   const [found, over]: [Statement[], KeptMonth[]] = [[], []];
