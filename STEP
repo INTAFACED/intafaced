@@ -1,14 +1,18 @@
-const { a } = mm; const p = a.page;
-mm.card = async () => {
-  if (await kit.vis(p.getByRole('dialog', { name: 'Your wallet' }))) return;
-  if (!/uc\/account/.test(p.url())) { await a.go('/home'); await p.getByRole('button', { name: 'Your account' }).first().click(); await kit.wait(1500); }
-  await p.getByRole('button', { name: /^Your wallet/ }).last().click(); await kit.wait(1200);
-};
-mm.ask = async () => { const x = mm.n && !mm.n.isClosed() ? mm.n : (mm.n = await mm.ctx.newPage()); x.setDefaultTimeout(12000); await x.setViewportSize({ width: 400, height: 640 }); await x.goto(`chrome-extension://${mm.id}/notification.html`); await kit.wait(2500); return x; };
-mm.words = async (x) => (await x.locator('#app-content').innerText()).replace(/\s+/g, ' ').slice(0, 700);
-await mm.card();
-print('card, still asked:', (await mm.says()).slice(-200));
-const n = await mm.ask();
-await n.getByTestId('unlock-password').fill(mm.pass); await n.getByTestId('unlock-submit').click(); await kit.wait(4000);
-print('MM:', n.isClosed() ? 'closed' : (await mm.ids(n)) + ' :: ' + (await mm.words(n)));
-if (!n.isClosed()) await n.screenshot({ path: kit.here.out + '/b8-1-connect.png' });
+const { a, h } = mm; const p = a.page; const mmPress = async () => p.getByRole('dialog').getByRole('button', { name: /^MetaMask/ }).click();
+let n = mm.n;
+await n.getByTestId('cancel-btn').click(); await kit.wait(1500);
+print('1 no, card was closed in between:', (await mm.says()).slice(-210));
+// A: press, say no.
+await mmPress(); await kit.wait(2000);
+n = await mm.ask(); print('MM:', await mm.ids(n));
+await n.getByTestId('cancel-btn').click(); await kit.wait(1500);
+print('2 after no:', (await mm.says()).slice(-330)); await a.snap('b8-2-after-no');
+// B: press, close the card, open it, press again while MetaMask still asks, then say yes there.
+await mmPress(); await kit.wait(1500);
+await p.getByRole('dialog').getByRole('button', { name: 'Close' }).click(); await kit.wait(500);
+await mm.card(); await mmPress(); await kit.wait(2500);
+print('3 pressed twice:', (await mm.says()).slice(-330)); await a.snap('b8-3-pressed-twice');
+n = await mm.ask(); print('MM:', await mm.ids(n));
+if (await kit.vis(n.getByTestId('confirm-btn'))) { await n.getByTestId('confirm-btn').click(); await kit.wait(3500); }
+print('4 yes in MetaMask:', (await mm.says()).slice(0, 700)); await a.snap('b8-4-yes-after-twice');
+print('accounts the page may see:', await p.evaluate(() => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method: 'eth_accounts' }).then(async (x) => r([x.length, await e.detail.provider.request({ method: 'eth_chainId' })]))); dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(r, 4000, 'none'); })));
