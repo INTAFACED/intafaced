@@ -32,7 +32,7 @@ const markets = Object.keys(PRICES).map((id) =>
   }),
 );
 const sized = (draft: Draft): Partial<Preview> =>
-  draft.do === 'open' && draft.size.in === 'quote' ? { size: '0.01', ownIfStop: '-20' } : { size: '0.01' };
+  draft.do === 'open' && draft.size.in === 'quote' ? { size: '0.01', ownIfStop: '-26.251' } : { size: '0.01' };
 function plugOf({ offers = true, held = null as 'long' | 'short' | null } = {}): Plug {
   const look = {
     market: (id: string) => markets.find((one) => one.id === id) ?? null,
@@ -142,6 +142,11 @@ describe('a breakout in one line of Search', () => {
   it('takes a limit that stands beside the price it waits for', () => {
     const [row] = typed('buy stop btc 52000 limit 52100 $1000 stop 2%');
     expect(asked(row)).toMatchObject({ kind: 'limit', price: '52100', when: '52000', stop: '50960' });
+  });
+
+  // Catches: (-$26.25) in this line beside -$26.26 in its own side card (#21962).
+  it('says what its stop loses in the cents of its review', () => {
+    expect(typed('buy stop btc 52000 $1000 stop 2%')[0]!.note).toMatch(/stop 50,960 \([-−]26\.26 USDC\)/);
   });
 
   // Catches: one line that hides which of the two asks first.

@@ -4836,11 +4836,11 @@ ui/columns/below.tsx
   =at → stop | trigger
   =brings → brings
   =list → value ×2
-  =sum → add#0:a | add#1:v
+  =sum → add#0:a | noBetter#0:v
   =unread → stop ×3 | stop.trigger
   =x → brings
   a=<Row → at
-  b=<Row → brings | cost | what | amount
+  b=<Row → brings | noBetter#0:cost | what | amount
   b=If every # fires# If every target is reached → v
   className=<span → amount
   warn=<Row → needs
@@ -5064,11 +5064,12 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
+  .name → on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
   =at → trigger | price | startsAt.price | toFixed·1 ×2 | most | sum
-  =broughtWords → many·32 | v ×2
+  =broughtWords → many·32 | v ×3
   =carried → add#1:carry.amount | add#1:carry
   =cents → add#0:cents
   =coinAhead → change
@@ -5124,7 +5125,7 @@ ui/columns/kit.tsx
   =Price → p
   =amount → amount | value
   =c → round#0:mark
-  =costOf → cost | says
+  =costOf → noLess#0:cost | says
   =far → mark ×2
   =inCoin → many·5 | coin
   =keep → max·1
@@ -9393,7 +9394,7 @@ ui/glass/stage-told.ts
   =linesOf → funding | fees
   =loose → most
   =lose → change ×2
-  =loseInAll → nearest#0:change
+  =loseInAll → noBetter#0:change
   =lying → value | amount
   =made → v | digits | abs#0:v
   =mark → mark
@@ -9455,7 +9456,7 @@ ui/glass/stage-told.ts
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
   comes() usd#0 → value
-  couldLose() gain#1 → neg#0:most | change
+  couldLose() gain#1 → noBetter#0:change ×2 | neg#0:most
   couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
@@ -9505,7 +9506,7 @@ ui/glass/stage-told.ts
   versus() says#1 → pct·1 ×2
   whatNeeds() five#1 → short
   whatNeeds() five#2 → short ×2
-  whatNext() broughtWords#0 → brings
+  whatNext() broughtWords#1 → brings
   whatOpen() gain#0 → leverage
   whatWould() cmp#0 → amount
   whatWould() filter#0 → value
@@ -12005,11 +12006,15 @@ ui/you/qr.ts
   squareCode() put#1 → min·4
   squareCode() set#2 → abs#0:x | abs#0:y
 ui/you/telling.tsx
+  =kinds → about
   =pushHere → here
   Nothing comes #. → off
-  On this device Confirming… Confirm this device → about ×2
+  On # you hear of → here
+  On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
   tands in What happened, and reaches you # too. → on
+  you hear of #, also with the app close → told
+  …On this device Confirming… Confirm this device → about
 ui/you/words.ts
   =here → here
   =midway → done
