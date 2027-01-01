@@ -1,3 +1,5 @@
-// follow a trader, public account, copy, real trades: what is there
-print(page.url()); await at2(page, '/home'); await press(page, /^Follow a trader/, false); await kit.wait(3000); print('FOLLOW', page.url().replace(kit.PUBLIC, ''), await sq(page, 2500)); print(await kit.pressable(page)); await t.snap('follow');
-await at2(page, '/home'); await press(page, /^View a public account/, false); await kit.wait(3000); print('PUBLIC', page.url().replace(kit.PUBLIC, ''), await sq(page, 2000)); print(await kit.pressable(page)); await t.snap('public');
+// whose account is it now? reload, the desk, clear
+await page.reload(); await t.settle(); await kit.wait(1500); print('RELOAD', await sq(page, 200)); print('SEND ON A COPY', await t.long('BTC', 100, { stop: false }).catch((e) => kit.why(e))); print('BOOK OF THE OWN ACCOUNT', await t.book()); await t.snap('copy-order');
+await at2(page, '/home'); await press(page, 'Clear'); await kit.wait(2500); print('CLEARED', await sq(page, 600)); await t.snap('cleared');
+// a wrong address, then a real public one by typing
+const b = page.getByRole('textbox', { name: 'Public Hyperliquid address' }); if (await kit.vis(b)) { await b.fill('0x123'); await press(page, 'View account'); await kit.wait(1200); print('WRONG ADDRESS', await sq(page, 400)); }
