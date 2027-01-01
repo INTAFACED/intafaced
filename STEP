@@ -1,8 +1,1 @@
-const body = async () => (await page.locator('main, body').last().innerText()).replace(/\s+/g,' ');
-const end0=Date.now()+30000; while (Date.now()<end0 && !(await page.getByRole('button',{name:'Copy trader',exact:true}).count())) await page.waitForTimeout(1500);
-let x=await body(); let i=x.search(/a stop loss 10% away/); print(x.slice(i, i+500));
-await page.getByRole('button', { name: 'Copy trader', exact: true }).last().click(); await page.waitForTimeout(1500);
-const luck = page.getByRole('button', { name: 'I know that it may be luck' }); if (await luck.count()) await luck.click(); await page.waitForTimeout(400);
-await page.getByRole('button', { name: 'Start copying', exact: true }).click();
-let last=''; const end=Date.now()+40000; while (Date.now()<end) { const s=(await page.locator('.fo-copy').first().innerText().catch(()=>'-')).replace(/\s+/g,' ').slice(0,900); if (s!==last) print(new Date().toISOString().slice(11,19), s); last=s; if (/stop loss (at|\d)/i.test(s)) break; await page.waitForTimeout(2000); }
-await t.snap('joined-started');
+const x=(await page.locator('main, body').last().innerText()).replace(/\s+/g,' '); const i=x.search(/a stop loss 10% away/); print(x.slice(i, i+1800));
