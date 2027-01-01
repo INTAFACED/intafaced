@@ -42,10 +42,14 @@ const view = (cards: HeldCard[]): HeldCards => ({
   leave: null,
 });
 
-async function show(cards: HeldCard[], once = vi.fn()) {
+const rio = { handle: 'rio', address: '0xa1', changed: null };
+async function show(cards: HeldCard[], once = vi.fn(), more: Partial<HeldCards> = {}) {
   const host = document.createElement('div'),
     root = createRoot(host);
-  const moreCards = { read: async () => view(cards), once, end: vi.fn(async () => view([])) };
+  const moreCards = {
+    ...{ read: async () => ({ ...view(cards), ...more }), once, end: vi.fn(async () => view([])) },
+    ...{ find: vi.fn(async () => rio), share: vi.fn(async () => view([])), answer: vi.fn(async () => view([])) },
+  };
   const engine = { moreCards, finish: async () => null } as Partial<CardPart> as CardPart;
   await act(async () => root.render(<More engine={engine} Pane={Pane} />));
   const press = (name: string) => act(async () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes(name))?.click());
@@ -101,6 +105,61 @@ it('the same form pressed again is the same card, and another form another one',
   expect(slots[0]).toBe(slots[1]);
   expect(slots[2]).not.toBe(slots[0]);
   expect(once).toHaveBeenCalledWith({ slot: slots[0], name: 'Concert', limit: '20' });
+  await end();
+});
+
+const shared = { sharedWith: 'rio', limit: '20', left: '7.5' } as const;
+it('a shared card says who pays with it and what is left today, and one press takes it from them', async () => {
+  const { host, press, moreCards, end } = await show([card('Groceries', shared)], undefined, {
+    lent: [{ ...card('Team', { limit: '50', left: '50' }), of: 'ada' }],
+  });
+  expect([...host.querySelectorAll('small')].map((one) => one.textContent)).toEqual([
+    '@rio · $7.50 of $20.00 left today',
+    '@ada · $50.00 of $50.00 left today',
+  ]);
+  await press('Groceries');
+  await press('Stop @rio');
+  expect(moreCards.end).toHaveBeenCalledTimes(1);
+  // Whoever was given one can't end it, and isn't offered to.
+  await press('Team');
+  expect([...host.querySelectorAll('button')].some((b) => b.textContent === 'Stop @ada')).toBe(false);
+  await end();
+});
+// Catches: a yes that is given by a brush of the hand, or a no that needs more than one press.
+it('a payment above the limit names who, where and how much, and a no is one press', async () => {
+  const ask = {
+    ...{ id: 'a1', card: '0x1', name: 'Groceries', who: 'rio', payee: 'Warung', title: 'Coffee', amount: '50' },
+    ...{ payment: '0x2', to: '0x3', deadline: '1', until: '2027-01-01T10:05:00.000Z', askedAt: '2027-01-01T10:00:00.000Z' },
+  };
+  const { host, press, moreCards, end } = await show([card('Groceries', shared)], undefined, { asks: [ask] });
+  expect(host.textContent).toContain('@rio asks for $50.00');
+  expect(host.textContent).toContain('Warung · Coffee');
+  await press('Hold to pay $50.00');
+  expect(moreCards.answer).not.toHaveBeenCalled();
+  await press('No');
+  expect(moreCards.answer).toHaveBeenCalledExactlyOnceWith(ask, false);
+  await end();
+});
+it('a card is shared only with the person whose name was looked up and read', async () => {
+  const { host, press, moreCards, end } = await show([]);
+  await press('Share a card');
+  const typed = ['@rio', 'Groceries', '20'];
+  for (const [i, box] of [...host.querySelectorAll('input')].entries())
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(box, typed[i]);
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await act(async () => void host.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })));
+  expect(moreCards.find).toHaveBeenCalledExactlyOnceWith('@rio');
+  expect(moreCards.share).not.toHaveBeenCalled();
+  expect(host.textContent).toContain('$20.00');
+  await press('Share card');
+  expect(moreCards.share).toHaveBeenCalledExactlyOnceWith({
+    slot: expect.stringMatching(/^0x[0-9a-f]{64}$/),
+    name: 'Groceries',
+    limit: '20',
+    to: rio,
+  });
   await end();
 });
 

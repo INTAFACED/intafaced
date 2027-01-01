@@ -1160,10 +1160,11 @@ const person = later(() =>
   ),
 );
 const acts = later(async () => {
-  const [{ createActs }, { everyStop }, { stopsToo }, now] = await Promise.all([
+  const [{ createActs }, { everyStop }, { stopsToo }, { sharedCardsStop }, now] = await Promise.all([
     import('./you/acts'),
     import('./you/every-stop'),
     import('./protected/stop-all'),
+    import('./rooms/card/stop'),
     person.get(),
   ]);
   return createActs({
@@ -1173,7 +1174,7 @@ const acts = later(async () => {
     settings: settings.set,
     freezesHere,
     // Whatever can go on spending without a new signature of its owner needs its stop in here.
-    stopsToo: everyStop([stopsToo(protectedMoney)]),
+    stopsToo: everyStop([stopsToo(protectedMoney), sharedCardsStop({ api: () => api.read(), userId, runs: nextDoor })]),
     person: now,
   });
 });
@@ -1481,6 +1482,7 @@ const plug: Plug = {
       });
     }),
   ),
+  cardAsks: lazyLive(() => import('./rooms/card/asks').then((m) => m.cardAsks({ api: () => api.read(), userId, read, running: nextDoor }))),
   more: {
     rooms: rooms.live((now) => now.rooms),
     goes: rooms.live((now) => now.goes),

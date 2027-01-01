@@ -345,6 +345,19 @@ export function OnceSays({ card, wallet }: { card: TillChoice; wallet: string })
   );
 }
 /** Two ways to pay, each with what it leaves them, and one yes for the one they chose. */
+/** Of somebody else's card only what it pays itself. Its owner's wallet is nothing to them. */
+function SharedSays({ card, asks }: { card: TillChoice; asks: boolean }): JSX.Element | null {
+  const { say, money } = useSpeech();
+  if (!card.shared) return null;
+  const left = money(cash(noBetter(card.shared.left)));
+  return (
+    <small>
+      {asks
+        ? say('More than the {left} left today. @{owner} is asked first.', { left, owner: card.shared.by })
+        : say('{left} left today', { left })}
+    </small>
+  );
+}
 function Pay({
   sales,
   page,
@@ -363,6 +376,8 @@ function Pay({
     { say, money, no } = speech,
     doing = useKnown(sales.doing),
     [sent, send] = useState(false),
+    /** Until when its owner can answer. */ [waits, wait] = useState<{ readonly by: string; readonly from: number } | null>(null),
+    [no_, refuse] = useState(false),
     [six, type] = useState('');
   const offered = useAsked(
     useCallback(async () => {
@@ -393,17 +408,19 @@ function Pay({
     options = offered.is ?? [],
     card = options.find((one) => one.id === selected),
     // A single-use card is over after one sale, so only the person themselves picks it.
-    preferred = options.find((one) => !one.once),
+    // Somebody else's pays for nobody who didn't pick it.
+    preferred = options.find((one) => !one.once && !one.shared),
     after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
     confirmation = card?.wallet && !card.limit && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
     of = {
-      card: after(card),
+      card: card?.shared ? { words: '', short: false } : after(card),
       wallet: afterSays(lies('wallet'), page.amount, speech),
     };
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
   const compares = asksSix(page, scannedWith(page.code)),
+    isAbove = (one?: TillChoice): boolean => !!one?.shared && cmp(one.shared.left, page.amount) < 0,
     off =
       !!busy ||
       again ||
@@ -411,7 +428,36 @@ function Pay({
       of[picked].short ||
       (picked === 'card' && (!card || !!card.limit)) ||
       (compares && six.trim().length < 6);
+  const { cards } = sales;
+  useEffect(() => {
+    if (!waits || !cards?.heardOwner) return;
+    let gone = false,
+      next: ReturnType<typeof setTimeout> | undefined;
+    const look = async (): Promise<void> => {
+      const now = await cards.heardOwner!(page).catch(() => 'waits' as const);
+      if (gone) return;
+      if (now === 'waits') {
+        next = setTimeout(() => void look(), 2500);
+        return;
+      }
+      wait(null);
+      if (now === 'taken') send(true);
+      else refuse(true);
+    };
+    void look();
+    return () => {
+      gone = true;
+      clearTimeout(next);
+    };
+  }, [waits, cards, page]);
   if (sent) return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
+  if (waits)
+    return (
+      <div className="till-waits" role="status">
+        <p>{say('Waiting for @{owner}', { owner: waits.by })}</p>
+        <p className="rk-note">{say('Nothing is paid before they say yes. No answer within 5 minutes is a no.')}</p>
+      </div>
+    );
   return (
     <>
       <div className="rk-pick" role="radiogroup" aria-label={say('Pay with')}>
@@ -434,10 +480,13 @@ function Pay({
                   ? say('Wallet card frozen')
                   : one.limit
                     ? say(one.limit)
-                    : one.once
-                      ? `${say('Single-use card')} •• ${one.tail}`
-                      : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
+                    : one.shared
+                      ? `${say('@{owner}’s card', { owner: one.shared.by })} •• ${one.tail}`
+                      : one.once
+                        ? `${say('Single-use card')} •• ${one.tail}`
+                        : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
+              <SharedSays card={one} asks={isAbove(one)} />
               {one.once && !one.limit && !one.frozen ? <OnceSays card={one} wallet={after(one).words} /> : null}
             </span>
           </button>
@@ -503,6 +552,11 @@ function Pay({
                 throw new Error(say('No answer yet. Don’t pay another way. Hold again to check: your card pays only once.'));
               }
               wonder(false);
+              if (came === 'asked' && card.shared) {
+                refuse(false);
+                wait({ by: card.shared.by, from: Date.now() });
+                return;
+              }
               if (came === 'declined') throw new Error(say('The card was declined. Check the sale before trying another way.'));
             } else {
               // One immutable sale. Use the same intent after a reload, a second phone or a lost answer.
@@ -519,8 +573,13 @@ function Pay({
             : say('Checking…')
           : picked === 'card' && confirmation && !card?.frozen && confirmed !== confirmation
             ? say('Hold to confirm {amount}', { amount: money(cash(page.amount)) })
-            : say('Hold to pay {amount}', { amount: money(cash(page.amount)) })}
+            : say(picked === 'card' && isAbove(card) ? 'Hold to ask for {amount}' : 'Hold to pay {amount}', {
+                amount: money(cash(page.amount)),
+              })}
       </Hold>
+      {no_ && !bad && card?.shared ? (
+        <p role="alert">{say('@{owner} didn’t say yes. Nothing was paid.', { owner: card.shared.by })}</p>
+      ) : null}
       {bad ? <p role="alert">{bad}</p> : null}
     </>
   );

@@ -4795,20 +4795,28 @@ live/rooms/borrow/index.ts
 live/rooms/card/checkout.ts
   .amount → amount
   =amount → amount
+  =asks → left
   =partner → leader
   payWithCard() → done
 live/rooms/card/index.ts
   .left → data.left
   .limit → limit
 live/rooms/card/more.ts
+  .amount → amount
+  .body → changed
+  .left → left
+  .sawChange → changed
+  .to → to
   .upTo → limit
   =alone → done
-  moreChoices() cmp#0 → limit
+  =own → limit
 live/rooms/card/notices.ts
   $# for bills isn’t set asid → waiting
 live/rooms/card/sale.ts
   =decimal → plain#0:amount
   =open → value
+live/rooms/card/stop.ts
+  =isAway → value
 live/rooms/fees/index.ts
   .value → usual
 live/rooms/get-paid/book-file.ts
@@ -8830,10 +8838,12 @@ ui/first/trade-risks.tsx
   Change from now If falls rises % · → change
   Liquidation# → pct·1 | room
   Unknown − + % → change
+  asks for # → amount
   covers # → size
   de Updating risk… items to review 1 item to review Open risk → parts.trades
   order that waits Not counted Fills → change
   percent=<Comparison → percent
+  updating=<Comparison → ready
   useTradeNeeds() → value
   · Worst change# → answer.worst
   …% against each trade → size
@@ -13071,6 +13081,10 @@ ui/rooms/borrow/words.ts
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
   for the minimum loan of #. → least
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
+ui/rooms/card/asks.tsx
+  Hold to pay # → amount
+  asks for # → amount
+  asks for → amount
 ui/rooms/card/collect.tsx
   onChange=Printed code → target.value | target
 ui/rooms/card/laptop.tsx
@@ -13089,12 +13103,15 @@ ui/rooms/card/metal.tsx
   =tx → min·1 | min#1:max·0
   =ty → min·1 | min#1:max·0
 ui/rooms/card/more.tsx
-  Limit → limit
+  Left today → left
+  Limit Per day → limit
   One purchase, up to # → limit
   Paying · → amount
+  of # left today → limit
   onBlur=Maximum → left
   onChange=Card name → target.value | target
   value=Maximum → value
+  · # of → left
 ui/rooms/card/parts.tsx
   # on hold. → held
   .height → max·7 | max#1:amount
@@ -13132,6 +13149,13 @@ ui/rooms/card/refill.tsx
   =isComing → to
   =lack → sub#0:price | sub#1:has
   useRefill() useKnown#0 → trading
+ui/rooms/card/share.tsx
+  @# has this name now. → changed
+  Per day → limit
+  onBlur=Per day → left
+  onChange=Card name → target.value | target
+  onChange=Who pays with it → target.value | target
+  value=Per day → value
 ui/rooms/card/shop-pass.tsx
   =room → closed
 ui/rooms/card/state.ts
@@ -13817,7 +13841,9 @@ ui/rooms/till/dollars.tsx
   …USDC##. ## → most
 ui/rooms/till/sale.tsx
   .amount → amount ×7 | back | backComing | left | sub#0:left | sub#1:part | noBetter#0:amount
+  .by → shared.by | shared
   .limit → upTo
+  .owner → shared.by ×3 | shared ×3 | by
   .wallet → amount
   =after → amount
   =amount → left
@@ -13827,6 +13853,8 @@ ui/rooms/till/sale.tsx
   =confirmation → amount
   =fits → left
   =gone → value
+  =isAbove → shared ×2 | shared.left | amount
+  =left → noBetter#0:shared.left | noBetter#0:shared
   =lies → amount
   =much → waiting
   =off → short | limit
@@ -13836,6 +13864,7 @@ ui/rooms/till/sale.tsx
   =part → amount
   =pocket → spend
   =practice → value
+  =preferred → shared
   =read → spend
   =reading → spend
   =returned → amount
@@ -14659,12 +14688,14 @@ live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
 live/rooms/borrow/index.ts → 5 | 6
+live/rooms/card/asks.ts → 2 | 0
 live/rooms/card/card.feature.ts → 0 | 1
 live/rooms/card/closed.ts → 3 | 0
 live/rooms/card/index.ts → 7 | 8
-live/rooms/card/more.ts → 0 | 1
+live/rooms/card/more.ts → 0 | 2
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
+live/rooms/card/stop.ts → 1 | 2
 live/rooms/card/try.ts → 0 | 2
 live/rooms/fees/index.ts → 3 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
@@ -15031,10 +15062,12 @@ ui/rooms/borrow/laptop.tsx → 1 | 1
 ui/rooms/borrow/parts.tsx → 3 | 4
 ui/rooms/borrow/phone.tsx → 1 | 1
 ui/rooms/borrow/words.ts → 0 | 3
+ui/rooms/card/asks.tsx → 0 | 1
 ui/rooms/card/collect.tsx → 0 | 3
-ui/rooms/card/more.tsx → 0 | 3
+ui/rooms/card/more.tsx → 0 | 4
 ui/rooms/card/parts.tsx → 8 | 10
 ui/rooms/card/refill.tsx → 2 | 2
+ui/rooms/card/share.tsx → 0 | 2
 ui/rooms/card/shop-pass.tsx → 0 | 8
 ui/rooms/card/state.ts → 3 | 11
 ui/rooms/card/trouble.tsx → 1 | 1
@@ -15092,7 +15125,7 @@ ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
-ui/rooms/till/sale.tsx → 22 | 16
+ui/rooms/till/sale.tsx → 22 | 17
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 1 | 1
