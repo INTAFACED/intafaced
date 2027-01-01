@@ -524,29 +524,6 @@ export const followLookCompleted = defineEvent(
   'What following a trader would have left is worked out, or could not be read, and the person who asked wasn’t looking. Published once per look. At whom they looked is their own matter and stands nowhere in it.',
 );
 
-const recurringRuleIdSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[A-Za-z0-9][A-Za-z0-9:._-]*$/);
-
-export const recurringBuySuspended = defineEvent(
-  'trade',
-  'recurring_buy',
-  'paused',
-  1,
-  z.object({
-    ruleId: recurringRuleIdSchema,
-    userId: userIdSchema,
-    slot: z.number().int().min(0),
-    asset: z.string().regex(/^[A-Z0-9]{2,20}$/),
-    amount: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-    free: z.string().regex(/^[0-9]+(\.[0-9]+)?$/),
-    suspendedAt: z.string().datetime({ offset: true }),
-  }),
-  'A recurring buy was suspended for insufficient funds at one slot. No funds move; consumers dedupe on (ruleId, slot). The person is told once.',
-);
-
 export const venueDelistingScheduled = defineEvent(
   'trade',
   'venue_delisting',
@@ -734,6 +711,8 @@ export const venueExitFailed = defineEvent(
     kind: z.enum(['take_profit', 'stop_loss']),
     triggerPrice: amountSchema,
     unprotected: amountSchema,
+    /** Our engine goes on by itself: the stop went off and not all is closed, or the exchange hasn't taken it yet. Absent: it gave up. */
+    stillTrying: z.enum(['to_close', 'to_set']).optional(),
   }),
   'A stop or target typed with a resting entry could not be set, or could not close what filled past its price, or a stop on a coin has not sold all it was set for: some seconds after it fired, and again when it gives up. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
@@ -1215,7 +1194,6 @@ export const EVENT_CATALOG = {
   protocolSessionKeyCancelled,
   protocolProtectedAccountWarned,
   followLookCompleted,
-  recurringBuySuspended,
   venueDelistingScheduled,
   venueRiskAlerted,
   venueMarginUseWarned,

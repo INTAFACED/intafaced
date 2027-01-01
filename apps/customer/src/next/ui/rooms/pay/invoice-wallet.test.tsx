@@ -99,19 +99,14 @@ it('pays a bill from the wallet of somebody who has no Spending, for exactly wha
 it.each(['called off', 'not reached'])('pays after the wallet declined once, with the first one %s', async (first) => {
   const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
     fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id }) => {
-      if (!page.orders.some((o) => o.plan === id)) page.orders.push(order(id, 'waiting'));
+      page.orders.splice(0, 1, order(id, first === 'called off' ? 'cancelled' : 'waiting'));
       throw no;
     }),
-    cancel = vi.fn<BankPart['cancel']>(async (id) => {
-      if (first === 'not reached') throw new Error('');
-      return page.orders.splice(0, 1, order(id, 'cancelled'));
-    }),
-    page = await open('200', { fromWallet, cancel });
+    page = await open('200', { fromWallet });
   await act(async () => page.hold().click());
   expect(page.host.querySelector('[role=alert]')?.textContent).toBe(no.message);
   await act(async () => page.hold().click());
   const [one, two] = fromWallet.mock.calls.map(([plan]) => plan);
-  expect(cancel).toHaveBeenCalledWith(one!.id);
   if (first === 'called off') expect(two!.id).not.toBe(one!.id);
   else expect(two).toEqual(one);
   page.end();

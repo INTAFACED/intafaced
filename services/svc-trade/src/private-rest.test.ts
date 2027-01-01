@@ -411,31 +411,11 @@ describe('private REST — mount boundary + order write path', () => {
     return app;
   }
 
-  it('serves the recurring buy API (J-copy-bots-otc-19 #6): with no venue connected each door answers 503 by its code, never 404', async () => {
-    const app = await build();
-    const full = signedHeaders(principal({ tier: 'full' }));
-    const doors = [
-      ['GET', '/api/v1/recurring'],
-      ['GET', '/api/v1/recurring/rule-1/runs'],
-      ['POST', '/api/v1/recurring/rule-1/top-up', { clientId: 'topup-key-0001', amount: '5' }],
-    ] as const;
-    for (const [method, url, payload] of doors) {
-      const res = await app.inject({ method, url, headers: full, ...(payload ? { payload } : {}) });
-      expect([url, res.statusCode, res.json().intafacedCode]).toEqual([url, 503, 'trade.recurring_unavailable']);
-    }
-    const reader = signedHeaders(principal({ tier: 'full', scopes: ['trade:read'] }));
-    const write = await app.inject({ method: 'POST', url: '/api/v1/recurring/rule-1/stop', headers: reader });
-    expect([write.statusCode, write.json().intafacedCode]).toEqual([403, 'scope.denied']);
-    await app.close();
-  });
-
   // Catches: an order door or a bot door that a person in a region without trading gets through.
   it.each([
     ['POST', '/api/v1/orders', { symbol: 'BTC/USDT', type: 'limit', side: 'buy', amount: '1', price: '100', clientOrderId: 'never-place' }],
     ['DELETE', '/api/v1/orders/11111111-1111-4111-8111-1111111110c1', undefined],
     ['DELETE', '/api/v1/orders/by-client-id/never-cancel?symbol=BTC/USDT', undefined],
-    ['GET', '/api/v1/recurring', undefined],
-    ['POST', '/api/v1/recurring/rule-1/stop', undefined],
   ] as const)('%s %s is refused from a region without trading, before anything is placed or cancelled', async (method, url, payload) => {
     let reached = 0;
     const reach = async (): Promise<never> => {

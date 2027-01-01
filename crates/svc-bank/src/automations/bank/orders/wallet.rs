@@ -336,7 +336,9 @@ impl Order {
         };
         match (self.stage.as_str(), state.as_str()) {
             // Without this it would stay open for ever, where its wallet never looked at it.
-            ("waiting", "to_sign") if self.too_late(d.now().0) => self.off(d),
+            ("waiting", "to_sign") if self.too_late(d.now().0) || self.nobody_signed(d.now().0) => {
+                self.off(d)
+            }
             (_, "unclear" | "to_sign" | "sending") => Ok(Next::Later),
             // It never left, and never will.
             (_, "missed") => {
@@ -395,6 +397,10 @@ impl Order {
             Said::No(code) if code == "personal_pay.not_found" => Ok(None),
             _ => Err(unavailable()),
         }
+    }
+    /// A bill at a desk has longer than one at a till, but not for ever.
+    fn nobody_signed(&self, now: i64) -> bool {
+        self.code.is_none() && now >= self.due.saturating_add(super::bill::SIGNS_MS)
     }
     /// From here on their yes is refused, unless it is there already.
     fn off(&self, d: &Deps<'_>) -> Result<Next, Refusal> {

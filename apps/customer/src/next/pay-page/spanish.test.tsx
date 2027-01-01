@@ -211,6 +211,7 @@ test.each([
   ['came twice', { why: 'stray' }, { state: 'over' }],
   ['came twice and is back', { why: 'stray', back: '1730.5', backAt: AT }, { state: 'over' }],
   ['a part went back', { back: '200', backAt: AT }, {}],
+  ['all of it went back', { back: '1730.5', backAt: AT }, {}],
   ['the network took it back', { state: 'sending', undone: true, final: false }, { state: 'going' }],
   ['not charged', { state: 'missed', paidAt: null }, { state: 'over' }],
 ] as const)('leaves no English in what they bought: %s', async (what, pay, more) => {
@@ -229,6 +230,14 @@ test.each(['over', 'to_sign'] as const)('whoever sent it without a purchase can 
   expect(at.textContent).toContain('llegó, pero no compró nada');
   expect(at.textContent).not.toContain('Llegó dos veces');
   expect(at.querySelector('.gp-wallets button')).not.toBeNull();
+});
+// Catches: "Paid" above a purchase that has gone back whole, or "Refunded" above one of which only a part has.
+test.each([
+  ['1730.5', '‹Devuelto›'],
+  ['1730.499999', '‹Pagado›'],
+])('whoever got %s of 1730.5 back reads %s', async (back, title) => {
+  await open(page({ shut: 'paid' }), purchase({ back, backAt: AT }));
+  expect(at.querySelector('h2')?.textContent).toBe(title);
 });
 // Catches: a membership that is half in Spanish. Only the shop's page is translated.
 test('leaves a membership in English, whatever this device speaks', async () => {

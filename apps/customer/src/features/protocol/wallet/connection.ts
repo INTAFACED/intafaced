@@ -36,6 +36,15 @@ export function createWalletConnection(
   const listeners = new Set<() => void>();
   const overtaken = new Set<(why: Overtaken) => void>();
   const waiting = new Set<() => void>();
+  /** Wallets that were asked to connect and haven't answered. A locked one waits for its person, who may press again meanwhile: that is the same question. */
+  const asked = new Map<DiscoveredWallet['provider'], Promise<unknown>>();
+  const askOnce = ({ provider }: DiscoveredWallet): Promise<unknown> => {
+    const open = asked.get(provider);
+    if (open) return open;
+    const answer = provider.request({ method: 'eth_requestAccounts' }).finally(() => asked.delete(provider));
+    asked.set(provider, answer);
+    return answer;
+  };
 
   const stopWaiting = () => {
     for (const settled of waiting) settled();
@@ -198,7 +207,7 @@ export function createWalletConnection(
       restoreStarted = true;
       set({ problem: null, status: 'connecting', connecting: wallet });
       try {
-        const accounts = await wallet.provider.request({ method: 'eth_requestAccounts' });
+        const accounts = await askOnce(wallet);
         const chain = await wallet.provider.request({ method: 'eth_chainId' });
         if (turn !== at) return;
         adopt(wallet, accounts, chain);

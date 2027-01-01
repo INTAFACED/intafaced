@@ -8,6 +8,8 @@ export interface Uncovered {
   readonly symbol: string;
   readonly triggerPrice: Amount;
   readonly amount: Amount;
+  /** Our engine goes on closing it by itself. Without this it gave up, and the person has to act. */
+  readonly goesOn: boolean;
 }
 
 export interface UncoveredNotices {
@@ -15,10 +17,18 @@ export interface UncoveredNotices {
 }
 
 export const busUncoveredNotices = (bus: Pick<EventBus, 'publish'>): UncoveredNotices => ({
-  async uncovered({ key, userId, symbol, triggerPrice, amount }) {
+  async uncovered({ key, userId, symbol, triggerPrice, amount, goesOn }) {
     await bus.publish(
       'venueExitFailed',
-      { exitKey: key, userId, symbol, kind: 'stop_loss', triggerPrice: formatAmount(triggerPrice), unprotected: formatAmount(amount) },
+      {
+        exitKey: key,
+        userId,
+        symbol,
+        kind: 'stop_loss',
+        triggerPrice: formatAmount(triggerPrice),
+        unprotected: formatAmount(amount),
+        ...(goesOn ? { stillTrying: 'to_close' as const } : {}),
+      },
       { idempotencyKey: key },
     );
   },

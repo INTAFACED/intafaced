@@ -185,6 +185,11 @@ const signatureSchema = z
     amount: payAmountSchema,
     validFrom: secondSchema.nullable(),
     diesAt: secondSchema,
+    /**
+     * It goes into this person's own protected account, as whoever keeps the wallets has looked up. So this payment counts for no limit, also where a part of
+     * the app promises it: no more than this amount, to this address and no longer. Whatever else is signed under its number counts.
+     */
+    staysTheirs: z.literal(true).optional(),
   })
   .strict()
   .refine(inOrder, 'it ends before it begins');

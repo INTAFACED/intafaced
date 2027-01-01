@@ -29,7 +29,6 @@ function recorder(failOnce: keyof SelfFreezeConsumers | null = null) {
     liveRuns: part('liveRuns'),
     agentOrders: part('agentOrders'),
     ownAgentTrading: part('ownAgentTrading'),
-    recurringBuys: part('recurringBuys'),
     venueProtections: part('venueProtections'),
     venueSpotConditionals: part('venueSpotConditionals'),
     venueAlgo: part('venueAlgo'),
@@ -37,15 +36,7 @@ function recorder(failOnce: keyof SelfFreezeConsumers | null = null) {
   return { consumers, calls };
 }
 
-const ALL_NAMES = [
-  'liveRuns',
-  'agentOrders',
-  'ownAgentTrading',
-  'recurringBuys',
-  'venueProtections',
-  'venueAlgo',
-  'venueSpotConditionals',
-] as const;
+const ALL_NAMES = ['liveRuns', 'agentOrders', 'ownAgentTrading', 'venueProtections', 'venueAlgo', 'venueSpotConditionals'] as const;
 
 describe('freezes that came while the service was away', () => {
   afterEach(() => void vi.useRealTimers());

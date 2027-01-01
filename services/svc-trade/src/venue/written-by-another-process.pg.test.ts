@@ -3,7 +3,6 @@ import postgres, { type Sql } from 'postgres';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { TestDatabase } from '@intafaced/db';
 import { parseAmount, ZERO } from '@intafaced/ledger-client/money';
-import { SqlRecurringStore } from '../recurring/store.js';
 import { SqlCoolDownStore } from './cool-down-store.js';
 import { SqlDailyLossLimitStore } from './daily-loss-limit-store.js';
 import { SqlEntryExitStore } from './entry-exit-store.js';
@@ -248,31 +247,6 @@ const cases: readonly Case[] = [
         asked: null,
         alertKeyOf: (n) => `alert:${n}`,
         at: NOW,
-      }),
-  ],
-  [
-    'a recurring buy',
-    (sql) => {
-      const store = new SqlRecurringStore(sql);
-      return () => store.live();
-    },
-    (sql) =>
-      new SqlRecurringStore(sql).insertOnce({
-        ...WHO,
-        ruleId: randomUUID(),
-        clientRequestId: 'recurring',
-        requestHash: 'hash',
-        agentAddress: AGENT,
-        region: 'DE',
-        quoteAsset: 'USDC',
-        basket: [{ symbol: 'BTC-USDC', baseAsset: 'BTC', weightPct: a('100'), lowestPrice: null, highestPrice: null }],
-        amount: a('10'),
-        frequency: 'daily',
-        maxInvestment: null,
-        status: 'active',
-        statusReason: null,
-        nextRunAt: NOW,
-        ...created,
       }),
   ],
   [

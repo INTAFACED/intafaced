@@ -475,7 +475,7 @@ export class VenueProtections implements AgentUse {
     const at = this.deps.now();
     for (const row of live) {
       const failure = refused.get(row.id);
-      await this.tellOpen(row, true);
+      await this.tellOpen(row, 'ends');
       for (const from of ['armed', 'firing'] as const)
         await this.deps.store.move(row.id, from, 'cancelled', at, { cancelReason: 'account_frozen', ...(failure ? { failure } : {}) });
     }
@@ -1326,19 +1326,21 @@ export class VenueProtections implements AgentUse {
     return max(min(left, open), ZERO);
   }
 
-  private async tellOpen({ userId, id }: EngineProtection, atOnce = false): Promise<void> {
+  /** `ends`: nothing of it is sent any more, so the person has to act, also when they heard before that we go on. */
+  private async tellOpen({ userId, id }: EngineProtection, ends?: 'ends'): Promise<void> {
     const { notices, store, now } = this.deps;
-    if (!notices || this.toldOpen.has(id)) return;
+    if (!notices || (!ends && this.toldOpen.has(id))) return;
     try {
       const row = await store.get(userId, id);
       if (row?.status !== 'firing') return;
       const since = this.firingSince.get(id) ?? now().getTime();
       this.firingSince.set(id, since);
-      if (!atOnce && now().getTime() - since < TELL_AFTER_MS) return;
+      if (!ends && now().getTime() - since < TELL_AFTER_MS) return;
       const triggerPrice = triggerNow(row);
       const amount = await this.leftOpen(row);
       if (!amount || triggerPrice === null) return;
-      await notices.uncovered({ key: `engine-stop:${id}:open`, userId, symbol: row.symbol, triggerPrice, amount });
+      const key = `engine-stop:${id}:${ends ? 'ended' : 'open'}`;
+      await notices.uncovered({ key, userId, symbol: row.symbol, triggerPrice, amount, goesOn: !ends });
       this.toldOpen.add(id);
     } catch (err) {
       this.untold(id, err);
@@ -1353,7 +1355,7 @@ export class VenueProtections implements AgentUse {
         const { id, userId, symbol, unprotected } = row;
         const triggerPrice = triggerNow(row);
         if (triggerPrice !== null && unprotected)
-          await notices.uncovered({ key: `engine-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected });
+          await notices.uncovered({ key: `engine-stop:${id}:ended`, userId, symbol, triggerPrice, amount: unprotected, goesOn: false });
         await store.markTold(id, now());
       } catch (err) {
         this.untold(row.id, err);
