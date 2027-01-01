@@ -20,7 +20,7 @@ const SCALE = toUnits('1');
  * on the way lies with the coins. Four days ran red because trading was short while the same wallet held enough there.
  */
 const COINS_KEEP = toUnits('20');
-const TRADING_NEEDS = toUnits('40');
+const TRADING_NEEDS = toUnits('35');
 const WORTH_A_MOVE = toUnits('1');
 const AS_HYPERLIQUID = {
   tradesSignedBy: 'session_key',

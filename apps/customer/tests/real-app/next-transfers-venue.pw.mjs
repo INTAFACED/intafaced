@@ -153,7 +153,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(await other(friend)).toBe(0n);
   expect(browserWallet.sends).toHaveLength(1);
 
-  // Catches: a sliver of the recent address above Spending (#18179). A clipped button still passes toBeVisible.
+  // Catches: a sliver of the recent address at the card's lower edge (#18179). A clipped button still passes toBeVisible.
   const card = page.getByRole('region', { name: 'Send money', exact: true });
   const address = new RegExp(`${friend.slice(0, 6)}…${friend.slice(-4)}`, 'i');
   const recent = card.getByRole('button', { name: address });
@@ -162,9 +162,10 @@ test('send dollars to the checked address once and reconcile both wallets on the
   const heading = card.getByRole('button', { name: 'Send money', exact: true });
   await expect(heading).toBeInViewport({ ratio: 1 });
   if (await recent.isVisible()) await expect(recent).toBeInViewport({ ratio: 1 });
-  const spending = page.getByRole('region', { name: 'Spending', exact: true });
+  // Nothing of theirs lies in Spending, so it takes no room here (#22566), and what comes next is the months.
+  await expect(page.getByRole('region', { name: 'Spending', exact: true })).toHaveCount(0);
   const { y, height } = await card.boundingBox();
-  expect(y + height).toBeLessThanOrEqual((await spending.boundingBox()).y);
+  expect(y + height).toBeLessThanOrEqual((await page.getByRole('region', { name: 'Month by month', exact: true }).boundingBox()).y);
   await heading.click();
   await expect(receipt.getByRole('button', { name: address })).toBeInViewport({ ratio: 1 });
 
@@ -185,7 +186,7 @@ test('send dollars to the checked address once and reconcile both wallets on the
   expect(over).toBe(0);
 
   // Catches: Month by month drawn over Savings and Get paid (#22221). They share one line, and this stack runs neither room, so the front door names
-  // one here. The sum above is taller than any we saw, because Spending has no buttons in this stack and leaves 40 px more.
+  // one here. The sum above is taller than any we saw, because nobody has Spending in this stack and that leaves more room.
   await page.route('**/api/rooms', (route) => route.fulfill({ json: { rooms: [{ name: 'get-paid' }], away: [] } }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.reload();

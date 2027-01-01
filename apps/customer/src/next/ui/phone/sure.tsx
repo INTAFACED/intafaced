@@ -413,7 +413,7 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
     { waits, retry } = waitsFor(look),
     must = useMust(draft, r),
     ready = awake && must.all,
-    first = useFirst(draft, !!no && !step && state === 'read');
+    first = useFirst(draft, !!no && !step && state === 'read', look.again);
   const who = draft.do === 'send' ? personAt(known(money.people.read()), draft.to) : null,
     title =
       draft.do === 'send'
@@ -568,6 +568,11 @@ function Transfer({ draft, at, shop }: { draft: MoneyDraft; at: number; shop?: t
         {first?.move ? (
           <button type="button" className="press s-again" onClick={() => open(first.move, at)}>
             Move {exact(first.amount)} from trading first
+          </button>
+        ) : null}
+        {first?.step ? (
+          <button type="button" className="press s-again" onClick={() => void first.step!.start()}>
+            {first.step.words}
           </button>
         ) : null}
         {step && !r ? (

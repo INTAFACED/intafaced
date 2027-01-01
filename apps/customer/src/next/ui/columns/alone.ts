@@ -9,6 +9,7 @@ import { endedNow } from '../../base/also-said.ts';
 import { oldSince, readAt } from '../../base/old.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
+import { useScheduledOrders } from '../../base/use-scheduled-orders.ts';
 import { useCovered } from '../../base/veil.ts';
 import type { Live, Plug } from '../../plug.ts';
 import type { Also, EndedIdea } from '../../plug/also.ts';
@@ -58,7 +59,8 @@ export function useAlone(plug: Plug, asks: boolean): Walk | null {
     orders = usePart(plug.orders ?? NONE, (all) => all.map((o) => o.id).join()),
     who = useLive(plug.who ?? NONE),
     also = useBeside(plug),
-    key = [known(trades), known(orders), known(who)?.name, bareIdea(also)?.run.id, also.unread.join(), also.coming].join('|'),
+    schedules = useScheduledOrders(asks && source ? plug : undefined),
+    key = [schedules, known(trades), known(orders), known(who)?.name, bareIdea(also)?.run.id, also.unread.join(), also.coming].join('|'),
     now = asks && trades.is !== 'old' && orders.is !== 'old',
     [said, tell] = useState<{ source: unknown; key: string; walk: Walk } | null>(null);
   useEffect(() => {
