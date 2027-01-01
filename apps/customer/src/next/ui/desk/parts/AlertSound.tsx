@@ -8,8 +8,8 @@ import { Switch } from '../look';
 import './alert-sound.css';
 
 export const ALERT_SOUND = { on: true, volume: 60 };
-const KEY = 'alert-sound';
-export const useAlertSound = () => useStored(KEY, ALERT_SOUND);
+
+export const useAlertSound = () => useStored('alert-sound', ALERT_SOUND);
 export const NEEDS_A_PRESS = 'Sound starts after a click on this page';
 
 const TONE_S = 0.14;
@@ -129,7 +129,6 @@ export function AlertSound() {
               max={100}
               step={5}
               value={volume}
-              aria-valuetext={`${volume}%`}
               onChange={(e) => set({ on, volume: Number(e.target.value) })}
               onPointerUp={(e) => hear(Number(e.currentTarget.value))}
               onKeyUp={(e) => e.key.startsWith('Arrow') && hear(Number(e.currentTarget.value))}
