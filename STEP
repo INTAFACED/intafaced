@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:'Stop'}).click(); await page.waitForTimeout(3000);
+const s=page.getByRole('button',{name:'Stop',exact:true}); if(await s.count()) await s.click(); await page.waitForTimeout(3000);
 await page.getByRole('textbox',{name:/Your idea/}).fill('Buy ETH on the 1 hour chart when it rises above its 10 hour average, sell when it falls below it, stop at 3%'); await page.getByRole('button',{name:'Review strategy'}).click(); await page.waitForTimeout(8000);
 await page.getByRole('button',{name:'Run backtest'}).click(); await page.waitForTimeout(45000);
 const b=page.getByRole('button',{name:/^Let it trade/}).first(); if(!(await b.count())) { print(JSON.stringify(await kit.pressable(page)).slice(-600)); return; }
