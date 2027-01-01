@@ -3207,7 +3207,7 @@ live/orders/still-trades.ts
   =reduces → add#0:reduces
   =total → min#0:reduces | min#1:size | add#1:other
   =when → price
-  is for the # → size ×2
+  is for the # → size
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size

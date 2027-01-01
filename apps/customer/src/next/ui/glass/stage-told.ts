@@ -3,7 +3,7 @@
  * ("will it rise?") gets told so, with what is known beside it. Null: it is none of these, and somebody else may answer.
  */
 import { ownedOf } from '../../base/owned-of.ts';
-import { ownTwaps, twapLeft, twapSize, UNREAD_OVER_TIME } from '../../base/spread.ts';
+import { ownTwaps, twapLeft, twapSize, UNREAD_OVER_TIME, workingTwap } from '../../base/spread.ts';
 import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
@@ -1235,7 +1235,7 @@ function ordersIn(plug: Plug) {
   const missing = notRead('orders', plug.orders) ?? notSure('orders', plug.orders);
   const orders = missing ? [] : [...someRead(plug.orders.read())].filter((o) => o.role !== 'stop' && o.role !== 'target');
   const read = ownTwaps(plug)?.read();
-  const timed = read?.is === 'known' ? read.value.filter((one) => sign(twapLeft(one)) > 0) : [];
+  const timed = read?.is === 'known' ? read.value.filter(workingTwap) : [];
   const doubt =
     read?.is === 'unknown'
       ? `${UNREAD_OVER_TIME}.`

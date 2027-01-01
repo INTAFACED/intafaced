@@ -1,5 +1,5 @@
 import { size } from './format.ts';
-import { max, sub } from './dec.ts';
+import { max, sign, sub } from './dec.ts';
 import type { OverTime, Plug, Spread, SpreadTerms } from '../plug';
 
 export const workingSpread = (row: Spread) => ['active', 'sending', 'cancelling'].includes(row.status);
@@ -14,5 +14,7 @@ export const ownTwaps = (plug: Plug) => (plug.replayAt === undefined && !plug.bo
 
 /** Maximum still able to trade. Without progress the full amount is a bound, never a claim that nothing filled. */
 export const twapLeft = (one: OverTime) => (one.filled === null ? one.size : max('0', sub(one.size, one.filled)));
+
+export const workingTwap = (one: OverTime) => sign(twapLeft(one)) > 0;
 
 export const twapSize = (amount: string) => size(amount, amount);

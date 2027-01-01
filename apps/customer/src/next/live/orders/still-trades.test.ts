@@ -99,6 +99,7 @@ it('compares all that can sell with what will still be open', async () => {
   expect(await pair.about(stop)).toContain(
     '2 TWAPs can sell up to 0.6 BTC together and can turn your long into a short. That one has no stop.',
   );
+  expect(await pair.about(close())).toContain('sell up to 0.6 BTC together and can open a new short');
   const half = await beside([sell, { ...sell, id: '8' }].map((one) => ({ ...one, filled: '0.35' })));
   expect(await half.about(stop)).toBe('');
   expect(await half.about(close('0.5'))).toContain('sell up to 0.3 BTC together and can turn your long into a short');
@@ -117,6 +118,10 @@ it('allows reductions first, capped at the open size, and never nets other direc
   expect(words([one, two, { ...one, id: '9', filled: '0.5' }, { ...one, id: '10', market: 'other:BTC-PERP' }])).toBe('');
   expect(words([reduce, { ...reduce, id: '9' }])).toBe('');
   expect(afterClosing([reduce], BTC, null)).toEqual([]);
+  expect(afterClosing([reduce, one], BTC, null).map((x) => x.words)).toEqual([
+    'A TWAP still buys up to 0.2 BTC, and can open a new long after this close.',
+  ]);
+  expect(besideStop(undefined, BTC, short)).toEqual([]);
   expect(words([reduce, one])).toContain('buy up to 0.6 BTC');
   expect(words([one, reduce])).toContain('turn your short into a long');
   expect(words([one, { ...two, filled: '0.299999999999999999' }])).toContain('0.400000000000000001 BTC');

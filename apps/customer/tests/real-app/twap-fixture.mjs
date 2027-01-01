@@ -35,53 +35,66 @@ export async function twapFixture(page) {
   const state = { position: false, filled: '0.2', writes: 0, schedules: 0 };
   const startedAt = new Date().toISOString(),
     endsAt = new Date(Date.now() + 1800000).toISOString();
-  const simulated = (path, body) => {
-    if (path === statusPath && body?.venue?.id === status.venue.id && body.test === true) {
-      // A simulator of an exchange that supports native TWAPs. Practice normally skips the read entirely.
-      return { ...body, venue: { ...body.venue, practice: undefined } };
-    }
-    if (!body || body.venueId !== status.venue.id || !Array.isArray(body.value)) return body;
-    if (path === '/api/v1/venue/positions' && state.position) return { ...body, value: [long] };
-    if (path !== '/api/v1/venue/orders/over-time') return body;
-    state.schedules++;
-    return {
-      ...body,
-      value: ['7', '8'].map((venueOrderId) => ({
-        venueOrderId,
-        symbol,
-        side: 'sell',
-        amount: '0.5',
-        filled: state.filled,
-        reduceOnly: false,
-        startedAt,
-        endsAt,
-        startsAt: null,
-      })),
-    };
-  };
-  const matches = (path) => /^\/api\/v1\/venue\/(status|positions|orders\/over-time)$/.test(path);
-  await page.route('**/api/**', async (route) => {
-    const request = route.request(),
-      url = new URL(request.url());
-    if (url.origin !== origin) return route.abort();
-    if (request.method() !== 'GET') {
-      if (!url.pathname.startsWith('/api/v1/venue/')) return route.fallback();
-      state.writes++;
-      return route.abort();
-    }
-    const batch = url.pathname === '/api/v1/together';
-    const paths = pathsOf(url);
-    if (!paths.some(matches)) return route.fallback();
-    const response = await route.fetch({ maxRedirects: 0 });
-    if (!response.ok()) return route.fulfill({ response });
-    const json = await response.json();
-    if (!batch) return route.fulfill({ response, json: simulated(url.pathname, json) });
-    paths.forEach((path, i) => {
-      const answer = json.answers[i];
-      if (answer?.status === 200 && matches(path)) answer.body = simulated(path, answer.body);
-    });
-    return route.fulfill({ response, json });
+  await page.route('**/api/v1/venue/**', (route) => {
+    if (route.request().method() === 'GET') return route.fallback();
+    state.writes++;
+    return route.abort();
   });
+  // Keep the browser's own DNS, authentication and permission checks, including for batched reads.
+  await page.exposeFunction('testTwaps', () => {
+    state.schedules++;
+    return ['7', '8'].map((venueOrderId) => ({
+      venueOrderId,
+      symbol,
+      side: 'sell',
+      amount: '0.5',
+      filled: state.filled,
+      reduceOnly: false,
+      startedAt,
+      endsAt,
+      startsAt: null,
+    }));
+  });
+  await page.exposeFunction('testLong', () => (state.position ? [long] : null));
+  await page.addInitScript(
+    ({ origin, venueId }) => {
+      if (location.origin !== origin) return;
+      const read = window.fetch.bind(window);
+      window.fetch = async (input, init) => {
+        const response = await read(input, init);
+        if ((!response.ok && response.status !== 422) || (init?.method ?? input.method ?? 'GET') !== 'GET') return response;
+        const url = new URL(response.url);
+        if (url.origin !== origin) return response;
+        const batch = url.pathname === '/api/v1/together';
+        const paths = batch ? url.searchParams.getAll('ask').map((x) => x.split('?')[0]) : [url.pathname];
+        if (!paths.some((x) => /^\/api\/v1\/venue\/(status|positions|orders\/over-time)$/.test(x))) return response;
+        const json = await response.clone().json();
+        for (const [i, path] of paths.entries()) {
+          const body = batch ? json.answers[i]?.body : json;
+          if (path === '/api/v1/venue/status' && body?.venue?.id === venueId && body.test && body.venue.proofLevel === 'simulator') {
+            // The practice simulator normally skips this read. Simulate an exchange supporting native TWAPs.
+            body.venue.practice = undefined;
+          }
+          // A simulator without this method replies not_offered instead of returning an empty array.
+          if (
+            path === '/api/v1/venue/orders/over-time' &&
+            body?.intafacedCode === 'trade.venue.not_offered' &&
+            body.refusal?.venueId === venueId
+          ) {
+            const reply = { venueId, value: await window.testTwaps(), asOf: new Date().toISOString() };
+            if (!batch) return Response.json(reply);
+            json.answers[i] = { status: 200, body: reply };
+            continue;
+          }
+          if (body?.venueId !== venueId || !Array.isArray(body.value)) continue;
+          if (path === '/api/v1/venue/positions') body.value = (await window.testLong()) ?? body.value;
+          if (path === '/api/v1/venue/orders/over-time') body.value = await window.testTwaps();
+        }
+        return Response.json(json, { status: response.status, headers: response.headers });
+      };
+    },
+    { origin, venueId: status.venue.id },
+  );
   return state;
 }
 
@@ -100,20 +113,25 @@ export async function checkTwaps(page, size, seen = () => {}) {
   const answer = page.locator('.found, .inkbody').filter({ visible: true }).last();
   for (const query of ['what do i have open', 'my orders']) {
     await input.fill(query);
-    await visible(answer, /2 orders/);
+    await visible(answer, query === 'my orders' ? /^2 orders open$/ : /^You have 2 orders open$/);
     await visible(answer, /0\.3 left/);
     await seen(query);
   }
   assert.ok(state.schedules > 0);
   state.position = true;
-  if (!phone) {
+  if (phone) {
+    await page.goto(origin + '/coin/BTC');
+    await button('Set stop loss').click();
+    await button('3%').click();
+    await button('Review').click();
+  } else {
     await page.goto(origin + '/trade/futures?symbol=BTC-PERP');
     await button(/^Edit .* exits$/).click();
     await page.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000');
     await button('Review exits').click();
-    await visible(page.getByRole('dialog').last(), /0\.6 BTC together.*turn your long into a short/);
-    await seen('stop');
   }
+  await visible(page.getByRole('dialog').last(), /0\.6 BTC together.*turn your long into a short/);
+  await seen('stop');
   // Each order now fits by itself after closing half. Together they exceed the remaining 0.2.
   state.filled = '0.35';
   await page.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
