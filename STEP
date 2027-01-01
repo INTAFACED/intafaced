@@ -1,4 +1,9 @@
 const ph = await open('phone'); const pg=ph.page;
-await pg.getByRole('button',{name:/trader_3bef784a0b07 20:/}).first().click(); await pg.waitForTimeout(2000);
-await ph.snap('z7-picked');
-return [(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-500), await kit.pressable(pg).then(x=>JSON.stringify(x).slice(0,700))];
+let go; const gate=new Promise(r=>go=r);
+await pg.route('**/api/people-pay/v1/people/**', async route=>{ await gate; await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({found:false})}); });
+await pg.getByRole('textbox',{name:'They get'}).first().fill('300'); await pg.waitForTimeout(2000);
+await ph.snap('z7-looking');
+const a=(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-200);
+go(); await pg.waitForTimeout(3000); await ph.snap('z7-nobody');
+await pg.unroute('**/api/people-pay/v1/people/**');
+return [a,(await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(-300)];
