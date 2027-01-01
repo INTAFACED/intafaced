@@ -298,7 +298,7 @@ export class Network {
     }
     return all;
   }
-  /** What they paid in these blocks, with a permission for that one payment. What they moved to trading or to another place of theirs is no payment. */
+  /** What they paid in these blocks, with a permission for that one payment. What they moved to trading, to savings or to another place of theirs is no payment. */
   async paid(authorizer: Address, range: { readonly fromBlock: bigint; readonly toBlock: bigint }): Promise<bigint> {
     const its = { address: this.at.token, abi: TOKEN_ABI, strict: true, ...range } as const;
     const [used, left] = await Promise.all([
@@ -307,7 +307,8 @@ export class Network {
     ]);
     // The token writes the transfer right after the permission it took.
     const after = new Set(used.map((log) => `${log.transactionHash} ${log.logIndex + 1}`));
-    return left.reduce((sum, log) => (after.has(`${log.transactionHash} ${log.logIndex}`) ? sum + log.args.value : sum), 0n);
+    const payments = left.filter((log) => after.has(`${log.transactionHash} ${log.logIndex}`) && lowerHex(log.args.to) !== this.savings);
+    return payments.reduce((sum, log) => sum + log.args.value, 0n);
   }
   /** Whether a transaction is in a block and changed nothing there. One that the network doesn't know hasn't. */
   async failed(tx: Hex): Promise<boolean> {
