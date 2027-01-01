@@ -1,1 +1,1 @@
-const ph=await home("phone");const q=ph.page;await q.goto('/money');await q.waitForTimeout(7000);print('URL',q.url());print('PHONE MONEY',(await txt(q)).slice(0,900));print(await ph.snap('money'));
+await (await kit.webShop()).walk({ t, page, home, print });
