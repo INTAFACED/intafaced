@@ -1,3 +1,2 @@
 const s=(n)=>new Promise(r=>setTimeout(r,n)); const q = globalThis.friend; t = await open('laptop'); const pg = t.page; const base = new URL(pg.url()).origin;
-await q.bringToFront(); await q.goto(base+'/money/activity'); await s(15000); const a = await q.locator('body').innerText(); print('FRIEND signed in', !/Nobody is signed in|Sign in/.test(a.slice(0,300))); print(a.slice(0,700));
-await pg.bringToFront(); await pg.goto(base+'/my/card'); await t.draws(90); await s(8000); await t.draws(30); await t.snap('card'); print((await pg.locator('main').last().innerText()).slice(0,1200)); print((await kit.pressable(pg)).slice(-700));
+await q.bringToFront(); await q.goto(base+'/money'); await s(15000); const a = await q.locator('body').innerText(); print('FRIEND', a.match(/Everything you have\n[^\n]+|\+\$[0-9.]+/g)); const i=a.indexOf('Recent transfers'); print(a.slice(i,i+400)); await pg.bringToFront();
