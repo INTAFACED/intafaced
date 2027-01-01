@@ -1,6 +1,5 @@
-await page.evaluate(()=>{ for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
-await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(8000);
-await t.snap('laptop-unprotected');
-const later = page.locator('button:visible', { hasText: /^Later/ }).first();
-print('later buttons', await later.count(), (await page.locator('body').innerText()).split('\n').filter(l=>/stop loss|no stop|Later/i.test(l)).slice(0,6));
-if (await later.count()) { await later.click(); await page.waitForTimeout(2500); print('after later:', await page.locator('.tellme:visible').allInnerTexts()); await t.snap('laptop-later'); }
+for (const c of ['BTC','ETH','SOL','HYPE','DOGE','XRP','BNB','LINK']) { try { await t.close(c); } catch (e) { print(c, e.message.slice(0,80)); } }
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
+await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(1500);
+const all = page.getByRole('button', { name: /Cancel all/ }).first(); if (await all.count()) { await all.click(); await page.waitForTimeout(3000); const yes = page.getByRole('button', { name: /^Cancel (all|1|orders)/ }).last(); if (await yes.count()) await yes.click().catch(()=>{}); await page.waitForTimeout(3000); }
+print((await page.locator('body').innerText()).match(/Positions[\s\S]{0,40}/)?.[0]);
