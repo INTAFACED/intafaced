@@ -1,5 +1,4 @@
 const q = globalThis.t5, p = q.page;
-await q.go('/money'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: 'Get paid', exact: true }).click(); await p.waitForTimeout(5000);
-await q.snap('82-getpaid');
-return [(await p.locator('body').innerText()).slice(-1200), await kit.pressable(p).then(s=>s.slice(-600))];
+await p.getByRole('textbox', { name: /Product and price/ }).fill('Trading group 50 a month, 7 days free'); await p.waitForTimeout(3000);
+await q.snap('83-line');
+return [(await p.locator('body').innerText()).slice(-1400), await kit.pressable(p).then(s=>s.slice(-400))];
