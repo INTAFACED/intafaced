@@ -125,3 +125,11 @@ if (what === 'style')
   for (const build of names)
     for (const only of ['laptop desk', 'laptop home', 'phone home'])
       console.log(node('apps/customer/speed/bench/why-style.mjs', `dists/${build}`, only, `out/${build}`));
+if (what === 'film')
+  for (const build of names) {
+    const film = (...args) =>
+      console.log(node('apps/customer/speed/bench/film.mjs', `dists/${build}`, args[0], `out/${build}`, ...args.slice(1)));
+    film('laptop home', 'a coin', 'Close the coin', 'the desk');
+    film('laptop desk', 'half of a trade', 'Close the review', 'Home');
+    film('phone home', 'a trade', 'Close the trade', 'Add', 'Close Add', 'Search');
+  }
