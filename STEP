@@ -1,6 +1,7 @@
-await page.keyboard.press('Enter');
+await page.waitForTimeout(3000);
+const before=(await page.getByRole('dialog').last().innerText().catch(()=>'')).slice(-400);
+await page.getByRole('dialog').last().getByRole('button',{name:/Confirm|Check again|again/i}).last().click().catch(e=>e.message);
 await page.waitForTimeout(8000);
-await t.snap('24-stop-entry-placed');
+await t.snap('25-after-click');
 const b = await t.book().catch(e=>String(e.message));
-const a=await page.locator('body').innerText(); const j=a.indexOf('Positions');
-return JSON.stringify(b)+'\n'+(await page.getByRole('dialog').last().innerText().catch(()=> '')).slice(0,500)+'\n---\n'+a.slice(j,j+500);
+return before+'\n=== '+JSON.stringify(b)+'\n'+(await page.getByRole('dialog').last().innerText().catch(()=> '')).slice(-700);
