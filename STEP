@@ -1,19 +1,4 @@
-globalThis.payOnce = async (x, who, amt) => {
-  await x.go('/money'); await x.draws(20)
-  await x.page.getByRole('button',{name:'Pay somebody'}).click()
-  await x.draws(10)
-  const back = x.page.getByRole('button',{name:'Back',exact:true})
-  const to = x.page.getByRole('textbox',{name:'To'})
-  if (!(await to.count())) await back.first().click()
-  await to.pressSequentially(who,{delay:15}); await x.draws(60)
-  await x.page.getByRole('button',{name:new RegExp('@'+who)}).first().click()
-  await x.page.getByRole('textbox',{name:/They get/}).fill(String(amt))
-  await x.page.getByRole('button',{name:'Once',exact:true}).click()
-  await x.draws(20)
-  await x.page.getByRole('button',{name:'Review Enter'}).click()
-  await x.draws(40)
-  const a = await x.page.locator('body').innerText(); const i = a.indexOf('Save it as a file'); return a.slice(i, i+900)
-}
-const r = await payOnce(t,'trader_e1f1358365a8',7)
-await t.snap('10-once-after-stop')
-return {r, p:(await kit.pressable(page)).slice(-200)}
+await t.draws(60)
+const a = await page.locator('body').innerText(); const i = a.indexOf('Save it as a file')
+await t.snap('11-once-warning')
+return a.slice(i, i+900)
