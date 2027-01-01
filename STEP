@@ -1,5 +1,0 @@
-await page.goto('/my/borrow');await page.waitForTimeout(6000);const w=await txt(page,B);print('BEFORE',w.slice(0,330));const at=Number(w.match(/below \$([\d,]+)/)[1].replace(/,/g,''));
-await kit.price('BTC',at+30);await page.waitForTimeout(6000);print('JUST ABOVE',(await txt(page,B)).slice(0,330));
-await kit.price('BTC',at-10);await page.waitForTimeout(8000);print('BELOW',at,(await txt(page,B)).slice(0,600));print(await t.snap('sold'));
-await page.goto('/money');await page.waitForTimeout(7000);const m=await txt(page);print('MONEY',m.slice(0,900));print(m.slice(m.indexOf('What moved lately'),m.indexOf('What moved lately')+500));print(await t.snap('money-sold'));
-print('BOOK',JSON.stringify(await kit.venueMoney(t.user??'').catch(e=>String(e).slice(0,100))).slice(0,500));
