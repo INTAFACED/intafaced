@@ -9,6 +9,13 @@ const phold=async(name)=>{const b=dl().getByRole('button',{name:/^Hold/}); await
 const psell=async()=>{await t.go('/home').catch(()=>{}); await pp.waitForTimeout(3000); await pp.locator('button:visible').filter({hasText:/^Sell$/}).first().click(); await pp.waitForTimeout(3000); await dl().getByRole('button',{name:'From my wallet'}).click(); await pp.waitForTimeout(4000);};
 await pp.getByRole('button',{name:'Close this page'}).click().catch(()=>{});
 await t.go('/money'); await pp.waitForTimeout(4000);
-await pp.getByText('To an address',{exact:true}).first().click(); await pp.waitForTimeout(3000);
-await dl().getByRole('button',{name:/sent once/}).click(); await pp.waitForTimeout(3000);
-await t.snap('p-addr-known'); print((await top()).slice(0,700)); print((await dl().getByRole('textbox').count()), (await dl().getByRole('button').allInnerTexts()).join('|'));
+await pp.getByText('To an address',{exact:true}).first().click(); await pp.waitForTimeout(2500);
+await dl().getByRole('button',{name:/sent once/}).click(); await pp.waitForTimeout(2500);
+await dl().getByRole('textbox',{name:/Amount/}).fill('1.09'); await pp.waitForTimeout(3000);
+await review('p-addr');
+const cb=dl().getByRole('checkbox'); if(await cb.count()) await cb.last().check();
+const box=dl().getByRole('textbox'); if(await box.count()){print('asks for text', await box.count()); await box.first().fill('dEaD');}
+await pp.waitForTimeout(3000);
+const b=dl().getByRole('button',{name:/Hold/}); await b.scrollIntoViewIfNeeded(); await b.hover(); await pp.mouse.down(); await pp.waitForTimeout(2300); await pp.mouse.up(); await pp.waitForTimeout(35000);
+await t.snap('p-addr-sent'); print((await top()).slice(0,900));
+await closeP(); await t.go('/money'); await pp.waitForTimeout(6000); const x=await pp.locator('body').innerText(); print(x.slice(0,600)); const m=x.indexOf('What moved lately'); print(x.slice(m,m+300));
