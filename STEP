@@ -1,4 +1,9 @@
-t = await home('phone');
-print(await t.long('ETH', 1000, { leverage: 5 }));
-await t.snap('phone-long');
-print(page.url(), (await page.locator('body').innerText()).slice(0, 1500));
+await page.goto('/home').catch(()=>{});
+await page.waitForTimeout(3000);
+await page.getByText('Long 5×').first().click();
+await page.waitForTimeout(2500);
+const more = page.getByRole('button', { name: /^More/ });
+print('more', await more.count());
+await t.snap('coin');
+print((await page.getByRole('dialog').last().innerText().catch(()=>page.locator('body').innerText())).slice(0,900));
+print(await page.getByRole('button').allInnerTexts().then(x=>x.join(' | ').replace(/\n/g,' ').slice(-1200)));
