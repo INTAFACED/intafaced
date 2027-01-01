@@ -289,6 +289,7 @@ fn call(d: &Deps<'_>, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
         })(),
         "ops.shopRail" => with(d.store, shops::rail),
         "ops.shopDays" => with(d.store, shops::days),
+        "ops.shopMoney" => with(d.store, shops::money),
         "ops.shopAlarms" => with(d.store, shops::alarms),
         "ops.partnerStops" => partner_stops(d, input),
         "ops.setPartnerStop" => set_partner_stop(d, input),

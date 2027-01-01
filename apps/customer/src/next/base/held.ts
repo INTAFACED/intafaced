@@ -1,7 +1,7 @@
 /** What a stop or a target can end, in one shape for every form and list: an open trade, or a coin somebody owns. */
 import type { Danger, Dec, Draft, Exit, Fired, Guard, Known, MarketId, Owned, Position, Preview, Side } from '../plug.ts';
 import { coverOf, unsureSays, type Cover } from './cover.ts';
-import { add, cmp, mul, neg, sub } from './dec.ts';
+import { add, cmp, mul, sub } from './dec.ts';
 import { aheadAt, atStop, atTarget } from './exits.ts';
 import { stopCap, stopNoun } from './stop-words.ts';
 
@@ -88,7 +88,7 @@ export function exitChange(p: Held | null, what: 'stop' | 'target', price: Dec |
         : `Your ${what === 'stop' ? stopNoun(p?.side) : 'target'} stands here`;
   return { part, changed, action, now: stale ? undefined : previous };
 }
-/** The risk reader checks which exits can actually fill before liquidation. Its cost can differ from the nearest displayed exit. */
+/** Whether its stops can be counted on: the risk reader checks which of them can fill before liquidation. What that costs is said only by `at-stops.ts`. */
 export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefined) {
   const c = currentStop(p),
     d =
@@ -114,9 +114,7 @@ export function stopRisk(p: Position, risks: Known<readonly Danger[]> | undefine
     const why = unsureSays(c, stopNoun(p.side));
     return { is: 'unsafe', why: why.charAt(0).toUpperCase() + why.slice(1) } as const;
   }
-  if (c.is === 'part') return c;
-  const ahead = d?.cost != null ? neg(d.cost) : p.stop?.ahead;
-  return { ...c, ahead };
+  return c;
 }
 
 /** What setting this end sends. The target of a coin is a sale at that price: the one that waits already, or a new one of all of it. */

@@ -79,7 +79,7 @@ function Panel({ w, h }: { w: number; h: number }) {
   const list = val(positions),
     /** Only then may a sum or a missing stop be said of now. */ fresh = online && positions.is === 'known';
   const a = online && account.is === 'known' ? account.value : null;
-  const rows = useMemo(() => list?.map((one) => rowOf(fresh ? one : aged(one), dangers)).sort(byDanger), [list, fresh, dangers]);
+  const rows = useMemo(() => list?.map((one) => rowOf(fresh ? one : aged(one), dangers, a)).sort(byDanger), [list, fresh, dangers, a]);
   const markets = useMemo(() => new Map(listed.map((m) => [m.id, m])), [listed]);
   return (
     <section className="panel riskBox">

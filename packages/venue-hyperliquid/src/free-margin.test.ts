@@ -196,8 +196,8 @@ describe('own orders that rest against an open position: a new order in that mar
     expect([far[0]![2], left('86306.7673', far)]).toEqual(['sell', '62976.33']);
     const small: Open = ['5000', '33.195', '6.639', 'cross', 5];
     expect(left('63.498632', apart(state(small), rows([['A', '0.03', '5000', only]])))).toBe('46.77');
-    // Filled in part, or beside other orders against the position: no account told, so it isn't known.
-    expect(apart(state(small), rows([['A', '0.03', '4000', { ...only, origSz: '5000' }]]))).toEqual([[COIN, null, 'sell']]);
+    // It counts with all it was sent with. Beside other orders against the position no account told, so it isn't known.
+    expect(left('63.498632', apart(state(small), rows([['A', '0.03', '4000', { ...only, origSz: '5000' }]])))).toBe('46.77');
     const mixed = rows([
       ['A', '0.03', '5000', only],
       ['A', '0.01', '100'],
@@ -205,6 +205,17 @@ describe('own orders that rest against an open position: a new order in that mar
     expect(apart(state(small), mixed)).toContainEqual([COIN, null, 'sell']);
     // A short has them far below, where they are worth less than it is.
     expect(apart(state(['-5000', '33.195', '6.639', 'cross', 5]), rows([['B', '0.001', '5000', only]]))).toEqual([]);
+  });
+
+  // Catches: $57,555.94 shown for a new buy where the exchange takes $56,168.22, with 919 of 4,000 left to close.
+  it('an exit that was sent for more than twice what is open holds margin itself', () => {
+    const only = { reduceOnly: true } as const;
+    const short = state(['-919.03', '131219.1034', '13121.91034', 'cross', 10], '40158.03883', '267.68444');
+    const orders = rows([['B', '136', '919.03', { ...only, origSz: '4000' }]]);
+    const found = apart(short, orders);
+    expect([found[0]![2], left('57555.942254', found)]).toEqual(['buy', '56168.20']);
+    // Under a short only what the list holds tells how much, and another market's order can be a part of that.
+    expect(apart(short, [...orders, ...elsewhere])).toEqual([[COIN, null, 'buy']]);
   });
 
   it('nothing is apart without such orders, or where the ones beside the position hold more', () => {
