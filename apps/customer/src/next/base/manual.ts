@@ -25,7 +25,8 @@ export interface Head {
 }
 export interface OpenAt {
   /** Empty: the list of all pages. */ readonly id: string;
-  /** The side it lies on: away from what was pressed. */ readonly side: 'left' | 'right';
+  /** The side it lies on: away from what was pressed. Absent where nothing in the room was: at the left, or beside the form. */
+  readonly side?: 'left' | 'right';
   /** The word whose "?" opened it. */ readonly by?: string;
 }
 
@@ -52,7 +53,7 @@ export const manual = {
       if (way === go) way = null;
     };
   },
-  open(id = '', side: OpenAt['side'] = now?.side ?? 'left', by?: string): void {
+  open(id = '', side: OpenAt['side'] = now?.side, by?: string): void {
     now = { id, side, by };
     tell();
   },
