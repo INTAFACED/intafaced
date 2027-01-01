@@ -1,8 +1,2 @@
-const p = mm.t.page, a = mm.t;
-await p.bringToFront();
-const t0 = Date.now(); print('back:', JSON.stringify(await mm.answer(a.back()))); print(((Date.now() - t0) / 1000).toFixed(0) + ' s');
-await p.bringToFront(); await kit.wait(1500); await a.snap('6-after-back'); print('receipt:', (await mm.text()).slice(-500));
-await a.go('/money'); for (let i = 0; i < 10; i++) { const s = await mm.wallet(); if (/0\.00/.test(s)) break; await kit.wait(2000); }
-await a.snap('7-money-after-back'); print('wallet:', await mm.wallet()); print('book:', String(await kit.venueMoney(mm.address)));
-await a.go('/activity'); await kit.wait(2500); await a.snap('8-activity'); print('activity:', (await mm.text()).slice(0, 900));
-print('asks still:', await mm.asks());
+const p = mm.t.page, a = mm.t; await p.bringToFront();
+await p.getByRole('link', { name: 'Activity', exact: true }).or(p.getByRole('button', { name: 'Activity', exact: true })).first().click(); await kit.wait(2500); await a.snap('8-activity'); print('activity:', (await mm.text()).slice(60, 900));
