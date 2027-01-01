@@ -1,0 +1,11 @@
+const n = await kit.openTester({ size:'phone', shotName:(x)=>`baru-${x}.webp` });
+const p = n.page; await p.setViewportSize({width:360,height:780});
+await p.addInitScript(()=>{ Object.defineProperty(navigator,'language',{get:()=>'id-ID'}); Object.defineProperty(navigator,'languages',{get:()=>['id-ID','id']}); });
+const say = async (x,len=900) => { await p.waitForTimeout(900); print('== '+x+' '+new URL(p.url()).pathname); print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,len)); await n.snap(x); };
+await p.goto(kit.PUBLIC+'/my/shop/work-dc5f9e82-4c38-4af9-838c-7f1e7ffb27c6'); await n.settle(); await say('1-link');
+await p.getByRole('button',{name:'Masuk',exact:true}).first().click(); await p.waitForTimeout(1500); await say('2-masuk'); print(await kit.pressable(p));
+const c = p.getByRole('button',{name:'Buat akun',exact:true}).or(p.getByRole('link',{name:'Buat akun',exact:true})); if (await c.count()) { await c.first().click(); await p.waitForTimeout(1200); }
+await say('3-buat-akun');
+const who = kit.freshTester(); await p.getByRole('textbox').first().fill(who.email); print(await kit.pressable(p));
+await p.locator('button[type=submit], form button').filter({visible:true}).first().click(); await p.waitForTimeout(2500); await say('4-kode'); print(await kit.pressable(p));
+globalThis.__n = n; globalThis.__who = who;
