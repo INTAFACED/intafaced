@@ -1,9 +1,12 @@
 const lap = page;
 const log = async () => print((await lap.evaluate(() => window.__log.splice(0))).join('\n') || '(unchanged)');
-print('--- before the phone order, mark ' + await lap.evaluate(() => window.__m ?? 'reloaded')); await log();
+const later = async () => { await lap.getByRole('button', { name: 'Later', exact: true }).first().click(); await lap.waitForTimeout(3000); };
+await later(); print('--- after Later on SOL again'); await log();
+if (await lap.getByRole('button', { name: 'Later', exact: true }).count()) { await later(); print('--- after Later once more'); await log(); }
+await lap.waitForTimeout(30000); print('--- 30 s of nothing'); await log();
 const ph = await open('phone');
-print(await ph.long('BTC', 100, { stop: false, leverage: 20 }));
+print(await ph.close('BTC'));
 await lap.bringToFront();
 await lap.waitForTimeout(20000);
-print('--- 20 s after a $100 BTC order from the phone, laptop ' + await lap.evaluate(() => window.__m ?? 'reloaded')); await log();
-await lap.screenshot().then(() => {});
+print('--- 20 s after closing BTC on the phone, laptop ' + await lap.evaluate(() => window.__m ?? 'reloaded')); await log();
+await t.snap('later-lost');
