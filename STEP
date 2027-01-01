@@ -1,4 +1,3 @@
 await t.snap('a-home-new');
-console.log(kit.squash ? await kit.squash(page.locator('body')).then(s=>s.slice(0,900)) : '');
-console.log(page.url());
-console.log((await kit.pressable(page)).toString().slice(0,1500));
+console.log(page.url(), JSON.stringify(page.viewportSize()));
+console.log((await page.locator('body').innerText()).slice(0,900));
