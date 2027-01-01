@@ -1,4 +1,4 @@
-await page.getByText('Pay by card',{exact:true}).click(); await page.waitForTimeout(3000);
-await t.snap('l-card-new');
-const b = await page.locator('main,body').first().innerText();
-return page.url()+'\n'+b.slice(0,1500)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,600);
+await page.getByRole('button',{name:'Create wallet card'}).click(); await page.waitForTimeout(6000);
+await t.snap('l-card-made');
+const b = await page.locator('body').innerText();
+return b.slice(0,1800)+'\nBUTTONS '+(await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,700);
