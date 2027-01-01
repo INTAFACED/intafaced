@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","12","A group invite, Night Shift. It says trade from your own wallet, but there's no Connect wallet button anywhere. Only Create an account or Sign in. I'll try Create an account, hopefully MetaMask is in there."]);
