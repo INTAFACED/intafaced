@@ -135,6 +135,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     items = useKnown(pay.items),
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
+    /** The press ended without an answer, so nobody may say that nothing went out. */ [unsure, wonder] = useState(false),
     [given, give] = useState<readonly string[]>([]),
     once = useRef(false),
     look = useReview<PayDraft, PayReviewed>(draft, (d) => pay.review(d), state !== 'read', 0),
@@ -174,6 +175,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         }
         once.current = false;
         put('read');
+        wonder(o.code === 'next.no_answer');
         fail(o.words);
       });
   };
@@ -196,6 +198,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         ? look.afresh
         : (bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
     state,
+    unsure: bad !== null && unsure,
     ready,
     missing,
     before: bad === null ? before : [],

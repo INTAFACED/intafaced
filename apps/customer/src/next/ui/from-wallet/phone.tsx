@@ -293,7 +293,15 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
         <Face of={ask.coin} />
         <span>
           <b>{titleOf(ask)}</b>
-          <small>{s.no ? 'Not ordered' : first ? 'Look at this one first' : (s.asks ?? 'From your wallet. Look once, then hold')}</small>
+          <small>
+            {s.no
+              ? s.unsure
+                ? 'Not certain yet'
+                : 'Not ordered'
+              : first
+                ? 'Look at this one first'
+                : (s.asks ?? 'From your wallet. Look once, then hold')}
+          </small>
         </span>
       </div>
       {s.no ? <p className="lead warn">{s.no}</p> : first ? <Before of={s.before} /> : <p className="lead">{r ? agreesTo(r) : s.waits}</p>}
