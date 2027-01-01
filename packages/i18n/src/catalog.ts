@@ -422,6 +422,11 @@ export const en = {
     'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You still owe ${left}.',
   'notify.trade.urgent.loan_sold.body_over':
     'The exchange sold {amount} after the price fell too far. That took ${value} off your loan. You owe nothing more.',
+  // What was owed before and after, as the app showed both. What came off, rounded by itself, can miss their difference by a cent.
+  'notify.trade.urgent.loan_sold.body_from':
+    'The exchange sold {amount} after the price fell too far. Your loan went from ${before} to ${left}.',
+  'notify.trade.urgent.loan_sold.body_from_over':
+    'The exchange sold {amount} after the price fell too far. That took the last ${before} off your loan. You owe nothing more.',
   'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
   'notify.trade.urgent.order_stays.body_buy':
     'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',
