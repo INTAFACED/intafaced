@@ -1,4 +1,4 @@
 const say = async (n=1800) => print((await page.locator('main').last().innerText()).slice(0,n), await kit.pressable(page));
-print((await page.locator('main').last().innerText()).slice(0,300));
-await page.getByRole('button',{name:'Create link'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
-await t.snap('gp-member-link'); await say(2000);
+await page.getByRole('button',{name:'Connect Discord'}).click(); await t.draws(90); await new Promise(r=>setTimeout(r,4000)); await t.draws(30);
+await t.snap('gp-discord'); print(page.url()); await say(1600);
+print('pages', page.context().pages().length);
