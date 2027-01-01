@@ -136,7 +136,7 @@ export function KeyGuide() {
           {row('Resize width', sign('alt [ ]'))}
           {row('Resize height', sign('alt shift [ ]'))}
           {row('Fill desk', sign('alt Enter'))}
-          {row('Next tab', sign('alt T'))}
+          {row('Next tab', sign('alt G'))}
           {row('Box menu', sign('alt M'))}
           {row('Add a box', sign('alt N'))}
           {row('Duplicate', sign('alt D'))}

@@ -3,6 +3,7 @@
  * it already, and only the sheet goes. It never waits for the room: until that is there it stands alone, and can be typed in. What it says and
  * what may be done next comes from the plug's door.
  */
+import { Feedback } from '../../base/feedback.tsx';
 import { useEffect, useState, type JSX } from 'react';
 import { kept, KEPT } from '../../base/felt-here.ts';
 import { isApple } from '../../base/keys';
@@ -110,6 +111,7 @@ export default function DoorSheet({
       {/* A press beside it leaves too, but not where that would lose what somebody has filled in. */}
       <div className="ov-veil" onClick={shut && at?.at === 'name' ? shut : undefined} />
       <Over alone={alone} role="dialog" aria-modal aria-label="Your account">
+        <Feedback />
         {shut ? (
           <button type="button" className="x ov-x" aria-label="Look around without signing in" onClick={shut}>
             <SignPath d={SHUT} />
