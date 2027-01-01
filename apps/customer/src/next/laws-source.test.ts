@@ -3771,6 +3771,7 @@ live/protected/index.ts
   .means → waits ×2
   .mine → value
   .offer → value
+  .out → out
   .owner → to
   .perPayee → perPayee
   .price → price
@@ -3792,7 +3793,9 @@ live/protected/index.ts
   =every → value
   =flying → from
   =follows → value
+  =going → out
   =had → from
+  =handIn → out
   =heard → value
   =is → value
   =isAt → from
@@ -3820,6 +3823,7 @@ live/protected/index.ts
   =waitedAlready → from
   =waits → value
   byKey() → done ×2
+  byWallet() → out
   ey has nothing to pay the network with. # → round·4·ceil
   refresh() again#4 → value
   refresh() standsKey#1 → value
@@ -3829,6 +3833,34 @@ live/protected/index.ts
   straysNow() standsKey#1 → value
   straysNow() → value
   up to # → round·4·ceil
+live/protected/later.ts
+  .fuel → fuel
+  =runs → here
+live/protected/stop-all.ts
+  =here → here
+  =isClaimed → next.by
+  =onlySigns → value
+  =read → value
+  =watched → here
+live/protected/view.ts
+  .aDay → amount ×2
+  .amount → decimals
+  .coins → aDay
+  .decimals → decimals ×2
+  .from → next.from | from
+  .inside → worth
+  .left → amount | left
+  .perPayee → amount | perPayee
+  .whole → whole
+  =each → asset
+  =holds → amount
+  =today → left
+  =worth → decimals
+  leave .to → to
+  limit .perPayee → amount | perPayee
+  pay . → amount
+  pay .to → to
+  stopped all .who → by
 live/protected/words.ts
   More than today’s limit. # can still go to this add → left
   Too early. It can be done from # on. → from
@@ -13388,10 +13420,13 @@ ui/you/closing.tsx
   =press → to
   ing comes first.# things come first.# Then it can be closed. → amount
 ui/you/form.tsx
+  =actsHere → ready
   =heard → ask ×2
   =leaves → leaves
+  =needsActs → ready
   =read → value
   =value → value
+  =why → ready
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
@@ -13607,6 +13642,7 @@ ui/you/left.ts
   It was due on #. It isn’t paid while you → due
   Not paid on #: your account was frozen → due
   Set for #. It isn’t paid while you → due
+  Something waits for your protected money . → next.by
   at # can still fill → price
   at # closes only a part, and → at
   at # ended with the freeze. → price
@@ -13846,6 +13882,9 @@ live/pay/spends-moved.ts → 3 | 0
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 14
+live/protected/later.ts → 0 | 1
+live/protected/stop-all.ts → 7 | 9
+live/protected/view.ts → 1 | 1
 live/protected/words.ts → 4 | 18
 live/reading/choose.ts → 1 | 0
 live/reading/habits.ts → 4 | 0
@@ -13930,6 +13969,7 @@ live/you/notices.feature.ts → 0 | 1
 live/you/orders.ts → 10 | 12
 live/you/parts.ts → 0 | 16
 live/you/reads.ts → 0 | 1
+live/you/somebody-got-in.feature.ts → 0 | 1
 live/you/telling-sends.ts → 0 | 5
 live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
