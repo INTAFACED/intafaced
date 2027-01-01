@@ -1,6 +1,0 @@
-const B='https://app.local-test.invalid'; const q=await home('phone'); const P=q.page;
-for(const w of ['safe money','sell at a counter','close the day','recurring buy','partial close','buy crypto','sell acorn','is my money safe','lost my phone']) for(const [k,pg] of [['laptop',page],['phone',P]]){ try{
- await pg.goto(B+'/home'); await pg.waitForTimeout(1800); const before=new Set((await pg.evaluate(()=>document.body.innerText)).split('\n')); if(k==='laptop') await pg.keyboard.press('Control+k'); const f=pg.getByRole('combobox').filter({visible:true}).first(); await f.click({timeout:8000}); await f.fill(w); await pg.waitForTimeout(2200);
- print(k+' ['+w+'] '+(await pg.evaluate(()=>document.body.innerText)).split('\n').filter(x=>x.trim()&&!before.has(x)).join(' | ').slice(0,300)); }catch(e){print(k+' '+w+' '+String(e).slice(0,140));} }
-await page.goto(B+'/home'); await page.waitForTimeout(1500); await page.keyboard.press('Control+k'); await page.waitForTimeout(400); await page.keyboard.type('sell at a counter'); await page.waitForTimeout(1500); await t.snap('sell'); await page.keyboard.press('Enter'); await page.waitForTimeout(1500); await t.snap('sell-open');
-for(const id of ['card','sign-in','own-limits']){await P.goto(B+'/manual/'+id);await P.locator('article h2').first().waitFor();await q.snap('m-'+id);}
