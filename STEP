@@ -1,10 +1,6 @@
+t = await home('phone');
 await t.go('/follow');
-await page.getByRole('textbox', { name: /public address/ }).fill('not an address');
-const btn = page.getByRole('button', { name: 'View results' });
-const off = await btn.isDisabled();
-const aria = await btn.getAttribute('aria-disabled');
-await btn.click({ force: true });
-await page.waitForTimeout(1500);
-const txt = await page.evaluate(() => document.body.innerText);
-await t.snap('bad-address-laptop');
-return { off, aria, msg: txt.slice(100, 600) };
+await page.waitForTimeout(3000);
+const txt = await t.page?.evaluate?.(() => document.body.innerText) ?? await page.evaluate(() => document.body.innerText);
+await t.snap('follow-phone');
+return { txt: String(txt).slice(0, 2500) };
