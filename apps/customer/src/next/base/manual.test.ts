@@ -80,6 +80,30 @@ it('offers the page for its bare words, under everything else', async () => {
   expect(manual.read()?.id).toBe('stop-loss');
 });
 
+// Catches: "How do I close a trade" answered with "You have no open trade" and nothing else, for somebody who has none yet.
+it('offers the page to whoever asks how to do a thing, under the thing itself', async () => {
+  await bringManual();
+  for (const phone of [false, true]) {
+    const { c } = box(phone);
+    c.open();
+    for (const [asked, id] of [
+      ['how to close a trade', 'close'],
+      ['How do I close my trade?', 'close'],
+      ['how do i withdraw', 'move-money'],
+    ] as const) {
+      c.type(asked);
+      const last = c.read().groups.at(-1)!.rows;
+      expect(
+        last.map((one) => one.id),
+        asked,
+      ).toEqual([`place:manual-${id}`]);
+      c.run(last[0]!);
+      expect(manual.read()?.id).toBe(id);
+      c.open();
+    }
+  }
+});
+
 it('knows its own addresses, and no question in a bare word', async () => {
   await bringManual();
   expect([manualAt('/manual'), manualAt('/manual/'), manualAt('/manual/leverage'), manualAt('/manuals'), manualAt('/manual/a/b')]).toEqual([

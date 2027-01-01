@@ -2,6 +2,7 @@
 import { useRef, type JSX } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { LabPart } from '../../plug/lab.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import { useLive } from '../../base/use-live.ts';
 import { known } from '../columns/trail.ts';
 import { Title } from '../glass/parts.tsx';
@@ -379,7 +380,9 @@ function Side({ lab }: { lab: Lab }): JSX.Element {
         )}
       </Pane>
       <Pane className="lab-luck">
-        <Title>Backtest checks</Title>
+        <Title>
+          Backtest checks <ManualMark page="test-an-idea" what="a backtest" />
+        </Title>
         <div className="list">{t && r ? <Trust result={r} test={t} /> : null}</div>
       </Pane>
       <Pane className="lab-hurt">
