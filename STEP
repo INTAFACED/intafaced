@@ -1,7 +1,4 @@
-await t.go('/'); await page.waitForTimeout(1500);
-const r = await t.long('SOL', 500, { stop: false });
-await page.waitForTimeout(1000); await t.snap('27-added-without-stop');
-await page.getByRole('button', { name: /^Done/ }).click().catch(()=>{});
-await page.waitForTimeout(75000);
-const ph = await kit.phone();
-return [JSON.stringify(r).slice(0,300), ph.slice(1).map(x=>[x.kind,x.title,x.body.slice(75),x.quiet&&x.quiet.body,x.href].join(' | '))];
+t = await open('phone'); await page.waitForTimeout(3000); await t.snap('28-home-alerts');
+await t.ask('my alerts'); await page.waitForTimeout(3000); await t.snap('29-my-alerts');
+const txt = await page.locator('body').innerText();
+return [txt.slice(0,900), (await kit.pressable(page)).slice(0,900)];
