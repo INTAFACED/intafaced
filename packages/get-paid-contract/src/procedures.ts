@@ -7,6 +7,7 @@ import {
   backSchema,
   backToSignSchema,
   cardSaleSchema,
+  counterSaleSchema,
   centsSchema,
   arrivedSchema,
   chatSchema,
@@ -685,6 +686,55 @@ export const CARD_BACK = defineProcedure({
   samples: [
     { verdict: 'accept', input: { ref: REF, id: 'back:1', amount: '4.5' } },
     { verdict: 'refuse', input: { ref: REF, id: 'back:1', amount: 4.5 } },
+  ],
+});
+
+// Sales of a shop whose cashiers, drawer and days `svc-bank` keeps. It says whose till it is, and no front door leads here either.
+
+const counter = { ...base, method: 'POST', access: { caller: 'service', callers: ['svc-bank'] } } as const;
+/** The same `id` again is the same sale with the same code. */
+export const COUNTER_SELL = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.sell',
+  path: '/s2s/v1/counter/sell',
+  refusals: {
+    ...CARDS,
+    'get_paid.amount_zero': 'BAD_REQUEST',
+    'get_paid.id_used': 'CONFLICT',
+    'get_paid.no_wallet': 'PRECONDITION_FAILED',
+    'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+  },
+  input: z.object({ owner: idSchema, id: idSchema, title: titleSchema, amount: centsSchema, shop: z.string().trim().min(1).max(64) }).strict(),
+  output: counterSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.50', shop: 'Corner Café' } },
+    { verdict: 'refuse', input: { owner: ID, id: ID, title: 'Flat white', amount: '4.505', shop: 'Corner Café' } },
+  ],
+});
+/** Calls it off. If somebody was quicker, it says so and stays. */
+export const COUNTER_END = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.end',
+  path: '/s2s/v1/counter/end',
+  refusals: CARDS,
+  input: z.object({ owner: idSchema, id: idSchema }).strict(),
+  output: counterSaleSchema,
+  samples: [
+    { verdict: 'accept', input: { owner: ID, id: ID } },
+    { verdict: 'refuse', input: { owner: ID } },
+  ],
+});
+/** What isn't this seller's is left out. */
+export const COUNTER_READ = defineProcedure({
+  ...counter,
+  name: 'get_paid.counter.read',
+  path: '/s2s/v1/counter/read',
+  refusals: CARDS,
+  input: z.object({ owner: idSchema, ids: z.array(idSchema).min(1).max(200) }).strict(),
+  output: z.object({ sales: z.array(counterSaleSchema) }),
+  samples: [
+    { verdict: 'accept', input: { owner: ID, ids: [ID] } },
+    { verdict: 'refuse', input: { owner: ID, ids: [] } },
   ],
 });
 

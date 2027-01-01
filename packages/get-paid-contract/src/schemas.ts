@@ -575,6 +575,21 @@ export const cardSaleSchema = z.object({
   seller: z.string(),
 });
 export type CardSale = z.infer<typeof cardSaleSchema>;
+/** One sale of a shop whose cashiers and days `svc-bank` keeps. `received`: it is in a block, and can still be taken back. `paid`: it can't any more. */
+export const counterSaleSchema = z.object({
+  id: idSchema,
+  code: codeSchema,
+  amount: sumSchema,
+  /** `busy`: somebody has signed it. `over`: nobody can pay it any more. */
+  state: z.enum(['open', 'busy', 'received', 'paid', 'over']),
+  /** `Came.id` of the payment that paid for it. */
+  payment: idSchema.nullable(),
+  how: howSchema.nullable(),
+  at: instantSchema.nullable(),
+  /** What has gone back of it. */
+  backs: z.array(z.object({ id: idSchema, amount: sumSchema, at: instantSchema, final: z.boolean() })),
+});
+export type CounterSale = z.infer<typeof counterSaleSchema>;
 /** One thing that only the leader can settle. `twice`: the same person paid the same thing twice within a day. `stray`: somebody sent money without buying anything. */
 export const needsSchema = z.object({
   what: z.enum(['twice', 'stray', 'door', 'waiting', 'final', 'back']),
