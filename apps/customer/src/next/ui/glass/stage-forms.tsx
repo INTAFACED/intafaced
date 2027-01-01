@@ -17,7 +17,7 @@ import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, losesAt, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopNoun } from '../../base/stop-words.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, asTheyStand, exitChange, endAhead, endAt, endMakes, splitStops, standsSays } from '../../base/held.ts';
 import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -71,7 +71,7 @@ import { useMarginForm, type End as Ending, type Way } from '../columns/margin.t
 import { baseOf, known } from '../columns/trail.ts';
 import { Condition, KINDS, TellInside } from '../alerts/later.ts';
 import { Lens } from './parts.tsx';
-import { others, useShown } from './stage-lines.ts';
+import { others, useShown, type Line as Drawn } from './stage-lines.ts';
 import { Could, TradeCard, Usual } from './stage-own.tsx';
 import { Big, Group, Lever, Line, Picks, Press, Say, Small, Tell, entered, onItsWay, useBack, useTyped } from './stage-parts.tsx';
 import { Ends, OrderSlip, Review, ReviewSale } from './stage-sure.tsx';
@@ -1164,7 +1164,10 @@ function One({
     }),
     { trail } = follows;
   const manyTargets = useKnown(plug.manyTargets) === true;
-  const from = at ?? p?.[what]?.trigger ?? offer,
+  const split = stops ? splitStops(p) : [],
+    /** They don't follow alike either, so the field names none of them until somebody sets one for all. */
+    apart = split.length > 0 && !p?.stop?.trail;
+  const from = at ?? (apart ? '' : p?.[what]?.trigger) ?? offer,
     [text, set] = useState<string | null>(null),
     value = trail ? trail.away : (text ?? from),
     standing = useMemo(
@@ -1180,7 +1183,13 @@ function One({
       one: set,
     }),
     several = targets.draft,
-    price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value);
+    price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value),
+    stays = apart && !trail && !value,
+    /** One of those that stand follows the price, so neither way says how they stand. */ mixed = stays && split.some((g) => g.trail),
+    way = (to: 'price' | 'follows'): void => {
+      follows.follow(to === 'follows');
+      if (mixed && to === 'price') set(split[0]!.trigger);
+    };
   const was = exitChange(p, what, price),
     { now, part } = was,
     changed = trail
@@ -1197,10 +1206,13 @@ function One({
           : null
         : price && p
           ? endAt(p, what, price)
-          : null,
+          : stays && p
+            ? asTheyStand(market)
+            : null,
     v = draft ? plug.preview(draft) : null,
-    /** The engine counts targets that stand already and says so: here the button says it. */
-    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems),
+    /** The engine counts stops and targets that stand already and says so: here the button says it. */
+    trouble =
+      stays || (standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing)) ? undefined : worst(v?.problems),
     ready = !!draft && changed && trouble?.weight !== 'stops',
     go = (): void => {
       if (draft && ready) ask(draft);
@@ -1221,7 +1233,23 @@ function One({
   useShown({
     lines: [
       ...others(all, what),
-      ...(now && changed
+      // Where nobody has changed them the first is the one a hand can take, and what it sets is one for all of it.
+      ...split.flatMap((g, i): Drawn[] =>
+        changed
+          ? [{ id: `was:${i}`, price: g.trigger, word: 'until now', kind: 'was' as const }]
+          : stays || g.trigger !== price
+            ? [
+                {
+                  id: stays && !i ? 'new:one' : `stands:${i}`,
+                  price: g.trigger,
+                  word: stopCap(p?.side),
+                  kind: what,
+                  ...(stays && !i ? { bright: true, drag: still ? undefined : set } : {}),
+                },
+              ]
+            : [],
+      ),
+      ...(now && changed && !split.length
         ? [{ id: 'was', price: now, word: what === 'stop' && heldByUs(p) ? 'on our server, stays' : 'until now', kind: 'was' as const }]
         : []),
       ...(price && p
@@ -1294,12 +1322,7 @@ function One({
         />
       </Head>
       {follows.offered ? (
-        <Lens
-          label={`How the ${stopNoun(p.side)} stands`}
-          of={TRAIL_WAYS}
-          on={trail ? 'follows' : 'price'}
-          set={(way) => follows.follow(way === 'follows')}
-        />
+        <Lens label={`How the ${stopNoun(p.side)} stands`} of={TRAIL_WAYS} on={trail ? 'follows' : mixed ? null : 'price'} set={way} />
       ) : null}
       {several ? (
         <TargetList targets={targets} parts={v?.targets} on={{ standing }} />
@@ -1317,12 +1340,12 @@ function One({
               {/* The side that was typed, not the one it should be on: a stop on the wrong side of the price says so here too. */}
               <span>
                 {trail && price
-                  ? `${changed ? `Begins at ${priced(m, price)}, then` : `Now ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
+                  ? `${changed ? `Begins at ${priced(m, price)}, then` : `${split.length ? 'First at' : 'Now'} ${priced(m, now ?? price)},`} ${trailBehind(trail, p.side, (x) => priced(m, x))}`
                   : share && price && mark
                     ? `${pct(share, 1, false)} ${cmp(price, mark) < 0 ? 'below' : 'above'} the ${p.coin ? '' : 'mark '}price now`
                     : ' '}
               </span>
-              <span>{now && changed ? `Until now ${priced(m, now)}` : ''}</span>
+              <span>{now && changed && !split.length ? `Until now ${priced(m, now)}` : ''}</span>
             </>
           }
         />
@@ -1341,6 +1364,11 @@ function One({
           set={trail ? (x) => follows.away(x, 'percent') : set}
         />
       )}
+      {split.map((g) => (
+        <Tell key={g.orderId} name={standsSays(g, changed, (x) => priced(m, x))}>
+          {many(g.covers)} {a?.symbol ?? id}
+        </Tell>
+      ))}
       <div className="f-if">
         {/* One that can't be set makes nothing: why stands right below. */}
         {brings || trouble?.weight !== 'stops' ? (

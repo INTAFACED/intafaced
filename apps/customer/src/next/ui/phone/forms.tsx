@@ -53,7 +53,7 @@ import { atItsEnd } from '../../base/at-price.ts';
 import { abs, add, cmp, div, isDec, plain as decimalText, min, mul, neg, sub, toStep, isZero, toPixel } from '../../base/dec.ts';
 import { percent, stopAway, stopsAway } from '../../base/offer.ts';
 import { aheadAt, atStop, losesAt, reviewStop, winsAt, endLabel, onLine, sinceAt, STOP_SAYS } from '../../base/exits.ts';
-import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { aheadSays, asTheyStand, exitChange, endAhead, endAt, endMakes, splitStops, standsSays } from '../../base/held.ts';
 import { FIRST_RISK, RISKS, riskOf } from '../../base/risk.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { ALERT_SAVING, ALERT_SET, PRICE_ALERT, SAVE_ALERT, alertCondition, useWhileOpen } from '../../base/tell-here.ts';
@@ -1700,6 +1700,9 @@ export function ExitForm({
       pulled: first,
     }),
     { trail } = follows;
+  const split = stops ? splitStops(p) : [],
+    /** They don't follow alike either, so the field names none of them until somebody sets one for all. */
+    apart = split.length > 0 && !p?.stop?.trail;
   const [text, set] = useState<string | null>(null),
     standing = useMemo(
       () => (stops || p?.coin ? undefined : standingFields(standingAims(p?.size ?? '0', p?.guards))),
@@ -1714,8 +1717,14 @@ export function ExitForm({
       one: set,
     }),
     several = targets.draft,
-    value = trail ? trail.away : (text ?? first ?? p?.[what]?.trigger ?? offer),
+    value = trail ? trail.away : (text ?? first ?? (apart ? '' : p?.[what]?.trigger) ?? offer),
     price = trail ? follows.at : several ? (several.target === 'none' ? null : several.target) : good(value),
+    stays = apart && !trail && !value,
+    /** One of those that stand follows the price, so neither way says how they stand. */ mixed = stays && split.some((g) => g.trail),
+    way = (to: 'price' | 'follows'): void => {
+      follows.follow(to === 'follows');
+      if (mixed && to === 'price') set(split[0]!.trigger);
+    },
     typed = useTyped(value, trail ? (x) => follows.away(x) : set, trail ? undefined : nearer(mark));
   const draft: Draft | null = trail
       ? follows.draft(market)
@@ -1725,10 +1734,13 @@ export function ExitForm({
           : null
         : price && p
           ? endAt(p, what, price)
-          : null,
+          : stays && p
+            ? asTheyStand(market)
+            : null,
     v = draft ? plug.preview(draft) : null,
-    /** The engine counts targets that stand already and says so: here the button says it. */
-    trouble = standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing) ? undefined : worst(v?.problems);
+    /** The engine counts stops and targets that stand already and says so: here the button says it. */
+    trouble =
+      stays || (standing && v?.targets && JSON.stringify(targets.fields) === JSON.stringify(standing)) ? undefined : worst(v?.problems);
   const was = exitChange(p, what, price),
     { now, part } = was,
     changed = trail
@@ -1764,8 +1776,14 @@ export function ExitForm({
             },
           ]
         : []),
+      // Where nobody has changed them the first is the one a thumb can take, and what it sets is one for all of it.
+      ...(changed ? [] : split).flatMap((g, i) =>
+        stays || g.trigger !== price
+          ? [{ price: g.trigger, word: stopCap(p?.side), kind: stays && !i ? ('new' as const) : ('stop' as const) }]
+          : [],
+      ),
     ];
-  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side]);
+  }, [all, targets.fields, standing, price, what, market, changed, now, p?.coin, p?.side, stays, p?.guards]);
   if (!p)
     return m?.kind === 'spot' ? (
       <div className="sh-body">
@@ -1818,13 +1836,8 @@ export function ExitForm({
         {follows.offered ? (
           <div className="f-when">
             <div className="f-tabs">
-              {TRAIL_WAYS.map(([way, words]) => (
-                <button
-                  key={way}
-                  type="button"
-                  aria-pressed={(way === 'follows') === !!trail}
-                  onClick={() => follows.follow(way === 'follows')}
-                >
+              {TRAIL_WAYS.map(([to, words]) => (
+                <button key={to} type="button" aria-pressed={!mixed && (to === 'follows') === !!trail} onClick={() => way(to)}>
                   {words}
                 </button>
               ))}
@@ -1904,9 +1917,14 @@ export function ExitForm({
             </Fact>
           ) : null}
           {p.coin && v?.arrives ? <Fact name="You get about, after fees">{cash(v.arrives.amount)}</Fact> : null}
-          <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>
-          {now && trail && !changed ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
-          {now && !(trail && !changed) ? (
+          {stays ? null : <Fact name={`From the ${p.coin ? '' : 'mark '}price now`}>{far(price, mark)}</Fact>}
+          {split.map((g) => (
+            <Fact key={g.orderId} name={standsSays(g, changed, (x) => priced(m, x))}>
+              {many(g.covers)} {a?.symbol ?? id}
+            </Fact>
+          ))}
+          {now && trail && !changed && !split.length ? <Fact name="It stands at">{priced(m, now)}</Fact> : null}
+          {now && !split.length && !(trail && !changed) ? (
             <Fact
               name={
                 stops
