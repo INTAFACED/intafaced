@@ -1,1 +1,1 @@
-const j = await t.journey(print); await j.whole();
+print((await t.heard()).slice(-16).join(' / ')); print((await t.text()).slice(-400)); print((await t.native.says(9000)).slice(-500));
