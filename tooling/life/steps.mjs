@@ -115,7 +115,7 @@ export async function payStall(p, bill) {
   await page.goto(`/my/pay/bill/${bill}`);
   await p.t.settle();
   const said = () => text(page.locator('.py-bill'));
-  const hold = page.getByRole('button', { name: /^Hold to (pay|ask again|try)/ }).last();
+  const hold = page.getByRole('button', { name: /^Hold to (pay|retry)/ }).last();
   await until(
     'the page says that the stall is paid',
     async () => {

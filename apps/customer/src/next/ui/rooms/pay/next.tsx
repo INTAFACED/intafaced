@@ -54,14 +54,14 @@ export function dueOf(items: readonly PayItem[], plan: Known<PaydayPlan> | null,
         return [false, true].flatMap((paused) => {
           const times = planned.filter((e) => isPaused(e) === paused);
           if (!times.length) return [];
-          const many = times.length > 1 ? `${times.length} times ${short(x.amount)}` : '';
+          const many = times.length > 1 ? `${times.length} payments of ${short(x.amount)}` : '';
           return [
             {
               key: paused ? `${x.id} paused` : x.id,
               at: Math.min(...times.map((e) => e.at)),
               more: times.length > 1,
               name: withOf(x),
-              under: [x.note, many].filter(Boolean).join(' · ') || (paused ? 'Once' : 'Once more'),
+              under: [x.note, many].filter(Boolean).join(' · ') || '1 payment',
               amount: add('0', ...times.map(() => x.amount)),
               of: x,
               paused,
@@ -76,7 +76,7 @@ export function dueOf(items: readonly PayItem[], plan: Known<PaydayPlan> | null,
       if (goes.is === 'leaves') {
         // One whose day has come and that hasn't left goes as soon as nothing holds it back.
         if (goes.from <= now - DAY || goes.from > until) return [];
-        const set = goes.set === null ? 'Checking its money' : goes.set ? 'Set aside' : 'Not set aside yet';
+        const set = goes.set === null ? 'Checking funds' : goes.set ? 'Set aside' : 'Not set aside yet';
         return [
           {
             ...line,
@@ -87,8 +87,8 @@ export function dueOf(items: readonly PayItem[], plan: Known<PaydayPlan> | null,
         ];
       }
       if (due > until) return [];
-      if (goes.is === 'paused') return [{ ...line, at: due, under: goes.due ? 'Due now' : 'On its day', paused: true }];
-      return goes.is === 'unsure' ? [{ ...line, at: due, under: 'Can’t be checked right now', paused: false, unsure: true }] : [];
+      if (goes.is === 'paused') return [{ ...line, at: due, under: goes.due ? 'Due now' : 'On the due date', paused: true }];
+      return goes.is === 'unsure' ? [{ ...line, at: due, under: 'Status unknown', paused: false, unsure: true }] : [];
     }),
   ].sort((a, b) => Number(a.paused) - Number(b.paused) || a.at - b.at);
   const goes = all.filter((x) => !x.paused && !x.unsure);
@@ -98,10 +98,10 @@ export function dueOf(items: readonly PayItem[], plan: Known<PaydayPlan> | null,
     unread: !bills,
     title:
       goes.length || !all.length
-        ? `Goes out in the next ${DAYS} days`
+        ? `Scheduled · Next ${DAYS} days`
         : all.every((x) => x.paused)
-          ? 'Paused while your account is frozen'
-          : `Due in the next ${DAYS} days`,
+          ? 'Paused · Account frozen'
+          : `Due · Next ${DAYS} days`,
   };
 }
 /** Null where nothing is due: then it isn't there. */
@@ -120,9 +120,9 @@ export function GoesOut({ due, opens }: { due: AllDue; /** Opens the payment it 
   return (
     <>
       {due.all.some((x) => x.paused) ? (
-        <p className="rk-note">What comes due while your account is frozen isn’t paid later by itself.</p>
+        <p className="rk-note">Payments due while your account is frozen aren’t sent automatically later.</p>
       ) : null}
-      {due.unread ? <p className="rk-note">Your bills can’t be read right now, so they aren’t in here.</p> : null}
+      {due.unread ? <p className="rk-note">Bills unavailable and not included.</p> : null}
       <div className="py-due">
         {due.all.map((x) => {
           const row = (

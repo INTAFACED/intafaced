@@ -20,8 +20,8 @@ export const toMinor = (dollars: Dec): string => {
 export const canUse = (of: Dec | null | undefined): string => (of ? cash(noBetter(of)) : '–');
 /** What lies there now, and what stays once this is paid. What is short is told to the cent above. Null: it can't be read, and that is no zero. */
 export function afterSays(has: Dec | null | undefined, takes: Dec): { readonly words: string; readonly short: boolean } {
-  if (has === undefined) return { words: 'Reading what is in it', short: false };
-  if (has === null) return { words: 'What is in it can’t be read right now', short: false };
+  if (has === undefined) return { words: 'Loading balance', short: false };
+  if (has === null) return { words: 'Balance unavailable', short: false };
   const short = cmp(has, takes) < 0;
   return {
     words: short ? `${canUse(has)}, ${cash(noLess(sub(takes, has)))} short` : `${canUse(has)} now, ${canUse(sub(has, takes))} after`,
@@ -141,7 +141,7 @@ export function useOne(): {
     busy,
     bad,
     hush: () => fail(null),
-    async run(name, work, otherwise = 'No answer yet. Look here again in a moment.') {
+    async run(name, work, otherwise = 'No confirmation yet. Check again in a moment.') {
       if (on.current) return false;
       on.current = true;
       wait(name);

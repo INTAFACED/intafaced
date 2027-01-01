@@ -189,8 +189,8 @@ describe('a payment it wrote down, opened in Pay', () => {
     expect(why({ is: 'loading' })).toBe('wait');
     expect(why(known(job({ state: 'ended', proposals: [pays] })))).toContain('has ended');
     expect(why(known(job({ until: '2026-12-31T07:00:00Z', proposals: [pays] })))).toContain('has ended');
-    expect(why(known(job({ proposals: [idea] })))).toContain('didn’t write down this payment');
-    expect(why(known(job({ proposals: [forGroup] })))).toContain('for a group');
+    expect(why(known(job({ proposals: [idea] })))).toContain('didn’t prepare this payment');
+    expect(why(known(job({ proposals: [forGroup] })))).toContain('a group payment');
   });
   // Catches: the name went to somebody else since, and the payment opens for them.
   it('opens only for the very person whose name it wrote down', () => {
