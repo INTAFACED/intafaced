@@ -154,15 +154,15 @@ it('says of a shop that it was paid there by QRIS, and what came back from it', 
     ...bank,
     opening: '40',
     closing: '38',
-    changes: [line('a', 'shop_paid', '-3'), line('b', 'shop_back', '1')],
+    changes: [line('a', 'shop_aside', '-3'), line('b', 'shop_back', '1')],
     fromAside: [],
   };
   const still = { ...chain, closes: chain.opens, earned: '0' };
   expect(cashRecord(day, shops, still, [], 'Base')).toMatchObject({
     statement: {
       changes: [
-        { words: 'Paid at a shop by QRIS · Kopi Satu', amount: '-3' },
-        { words: 'Back from a shop · Kopi Satu', amount: '1' },
+        { words: 'Shop payment by QRIS · Kopi Satu', amount: '-3' },
+        { words: 'Given back by the shop · Kopi Satu', amount: '1' },
       ],
     },
   });

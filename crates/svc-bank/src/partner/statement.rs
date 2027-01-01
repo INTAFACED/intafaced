@@ -100,6 +100,15 @@ fn kind(m: &Move, user: &str, positive: bool) -> &'static str {
     if m.key.starts_with("bank.transfer.own-move:") {
         return "own_wallet";
     }
+    // What a shop gives back has its refund's number in its key. What came back by itself hasn't.
+    if positive
+        && m.key.starts_with("dated-bill:")
+        && m.key
+            .split_once(":refund:")
+            .is_some_and(|(_, n)| n != "elsewhere")
+    {
+        return "shop_back";
+    }
     if positive { "came" } else { "sent" }
 }
 
@@ -178,8 +187,8 @@ impl Day {
                     .map(|r| {
                         let named = r.name_key.and_then(|key| names.get(&key));
                         let kind = match r.kind {
-                            "bank_aside" if named.is_some_and(|n| n.1) => "shop_paid",
-                            "bank_back" | "came" if named.is_some_and(|n| n.1) => "shop_back",
+                            "bank_aside" if named.is_some_and(|n| n.1) => "shop_aside",
+                            "bank_back" | "came" if named.is_some_and(|n| n.1) => "shop_undone",
                             other => other,
                         };
                         Json::obj([

@@ -23,6 +23,8 @@ export const spendingRowSchema = z.object({
   ours: cents.nullish(),
   /** How much of what came back is for their first bill at that shop. None of `ours` goes back with it. */
   firstBack: cents.nullish(),
+  /** A payment at a shop that came back, and not from the shop: they said that they paid another way, or the shop couldn't be paid. */
+  undone: z.enum(['elsewhere', 'unpaid']).nullish(),
   /** How much of it left Spending. Below zero: it came in. */
   gone: cents,
   /** How much of it is held or set aside for it. That is still in Spending, and in its balance. */

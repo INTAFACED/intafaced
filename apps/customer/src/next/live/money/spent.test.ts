@@ -114,6 +114,21 @@ describe('what was paid from Spending', () => {
         'came back',
         'The shop gave it back',
       ],
+      // The shop gave nothing back here, so nobody reads that it did.
+      [
+        { stage: 'returned', gone: '0', undone: 'elsewhere' },
+        '$2.47 for Kopi Satu came back',
+        'At the shop by QRIS, you paid another way, so it came back',
+        'came back',
+        'You paid another way, so it came back',
+      ],
+      [
+        { stage: 'returned', gone: '0', undone: 'unpaid' },
+        '$2.47 for Kopi Satu came back',
+        'At the shop by QRIS, the shop couldn’t be paid, so it came back',
+        'came back',
+        'The shop couldn’t be paid, so it came back',
+      ],
       [{ stage: 'on_way' }, 'Payment to Kopi Satu', 'At the shop by QRIS, the payment is being checked', 'moving', 'Reaches Kopi Satu'],
       [{ stage: 'review' }, 'Payment to Kopi Satu', 'At the shop by QRIS, the payment is being checked', 'asking', null],
       [
@@ -137,6 +152,8 @@ describe('what was paid from Spending', () => {
       expect(`${one.more} ${move.now.words} ${move.steps.map((s) => s.words).join(' ')}`).not.toMatch(/bank/i);
       expect(move.bankDelivery).toEqual({ currency: 'IDR', minor: '45000' });
     }
+    const unpaid = line({ ...shop, stage: 'returned', gone: '0', undone: 'unpaid' });
+    expect(unpaid.move.steps.map((s) => s.words)).not.toContain('Paid at the shop by QRIS');
     for (const stage of ['on_way', 'review'] as const)
       expect(line({ ...shop, stage }).move.now.words).toBe('The payment is being checked. Don’t pay it again.');
   });

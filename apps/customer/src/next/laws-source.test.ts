@@ -12503,7 +12503,7 @@ live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
-live/money/spent.ts → 1 | 1
+live/money/spent.ts → 1 | 3
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1

@@ -68,7 +68,7 @@ function wordsOf({ row, who, sum, due }: Told): string {
     set_aside: `Set aside for ${who}${due ? `, due ${due}` : ''}`,
     paid: `Paid ${who}`,
     partly_returned: `Paid ${who}`,
-    returned: `${sum} came back from ${who}`,
+    returned: row.undone ? `${sum} for ${who} came back` : `${sum} came back from ${who}`,
     released: `${sum} wasn’t taken by ${who}`,
     cancelled: `${sum} for ${who} was called off`,
   };
@@ -82,17 +82,22 @@ const HOW = {
   arrival: 'Into Spending',
   sale: 'Into Spending',
 } as const;
+/** It came back, and the shop gave nothing back. */
+const UNDONE = {
+  elsewhere: 'you paid another way, so it came back',
+  unpaid: 'the shop couldn’t be paid, so it came back',
+} as const;
 function moreOf({ row, back }: Told): string {
   if (row.kind === 'sale')
     return [row.name && `At ${row.name}`, row.stage === 'held' && 'it is going back to who paid'].filter(Boolean).join(', ') || HOW.sale;
   if (isAskedBack(row)) return 'Into Spending, and the bank it came from asks for it back';
   const shop = row.kind === 'shop';
-  const has = row.stage === 'paid' || row.stage === 'partly_returned' || row.stage === 'returned';
+  const has = row.stage === 'paid' || row.stage === 'partly_returned' || (row.stage === 'returned' && !row.undone);
   const also: Partial<Record<Stage, string>> = {
     held: 'held until the shop takes it',
     set_aside: 'it hasn’t left yet',
     partly_returned: shop ? `the shop gave back ${back}` : `${back} came back`,
-    ...(shop ? { returned: 'and the shop gave it back', on_way: 'the payment is being checked' } : {}),
+    ...(shop ? { returned: row.undone ? UNDONE[row.undone] : 'and the shop gave it back', on_way: 'the payment is being checked' } : {}),
     released: 'it is free again',
     cancelled: 'it is free again',
     review: shop ? 'the payment is being checked' : 'the bank is looking into it',
@@ -141,6 +146,7 @@ function lineOf(row: SpendingRow): Moved {
 }
 
 const done = (words: string, at?: number): MoveStep => ({ words, at: at ?? null, state: 'done' });
+const upper = (words: string): string => words.charAt(0).toUpperCase() + words.slice(1);
 const next = (words: string): MoveStep => ({ words, at: null, state: 'now' });
 /** The same as the screens tell one move. No network and no address is in it. */
 function spentMove(one: Moved, row: SpendingRow): Move {
@@ -189,7 +195,16 @@ function spentMove(one: Moved, row: SpendingRow): Move {
       ? ['came back', 'outside', 'You gave it back to who paid', [began, done('Reached Spending', one.at), done('Given back')]]
       : isIn
         ? ['came back', 'outside', 'The bank it came from took it back', [began, done('Taken back')]]
-        : ['came back', 'spending', 'All of it is back in Spending', [began, paid, done(isShop ? 'The shop gave it back' : 'Came back')]],
+        : [
+            'came back',
+            'spending',
+            'All of it is back in Spending',
+            [
+              began,
+              ...(row.undone === 'unpaid' ? [] : [paid]),
+              done(row.undone ? upper(UNDONE[row.undone]) : isShop ? 'The shop gave it back' : 'Came back'),
+            ],
+          ],
     released: ['came back', 'spending', 'It never left Spending', [began, done('Free again')]],
     cancelled: ['stopped', 'spending', 'It was called off and never left Spending', [began, done('Called off')]],
     review: isAskedBack(row)

@@ -108,7 +108,7 @@ fn a_sale_goes_back_in_two_parts_once_each_and_the_customer_has_their_own_dollar
     assert_eq!(text(&again, "state"), "done");
     assert_eq!(activity(&k), ("returned".into(), "0".into()));
     let named = [
-        ("shop_paid", "-16.2"),
+        ("shop_aside", "-16.2"),
         ("shop_back", "5.4"),
         ("shop_back", "10.8"),
     ];
