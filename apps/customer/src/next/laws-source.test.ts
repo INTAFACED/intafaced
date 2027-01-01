@@ -8697,6 +8697,37 @@ ui/first/welcome.tsx
   =v → current.value | target.value | target
   Your money → everything
   onClick=<button → open
+ui/follow/copy-words.ts
+  # would have become → money
+  .amount → cut#0:amount
+  .lit → abs#0:total
+  .name → size ×2
+  .reasons → amount
+  .rest → sub#0:amount | cut#0:amount
+  =amount → add#0:amount | add#1:cent
+  =apart → sub#0:byCopy | sub#1:byPage | add#1:amount | sub#0:apart | sub#1:cent
+  =bare → stop
+  =by → sub#0:byCopy | sub#1:byPage
+  =cut → noLess#0:of | noBetter#0:of
+  =total → noBetter#0:made.total | noBetter#0:made
+  =traded → size
+  At a loss of *#*, copying stops permanen → mul·floor | mul#0:money | mul#1:mostLoss
+  Every order has a stop loss *# away*. → stop
+  From # up to → from
+  Only # → orders.closed
+  Stop loss # away → stop
+  Stop loss # → stop.at ×2 | stop ×2
+  Trader activity can’t be read since # → upTo
+  Your balance is # → abs#0:by
+  at # → price ×2
+  inCents() cmp#0 → rest
+  inCents() cmp#1 → rest
+  inCents() → cut#0:byPage | cut#0:byCopy | amount
+  on #. → terms.money ×2
+  ositions together never cost more than *#*, even where the trader → money
+  oss can increase losses up to the full *#* allocation. → money
+  price in their markets moved by up to *# in one hour* ( → part
+  since # → began
 ui/follow/copy.tsx
   , # still on it → left
   =b → value ×2
@@ -14389,6 +14420,7 @@ ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 25 | 11
 ui/first/welcome.tsx → 1 | 13
+ui/follow/copy-words.ts → 0 | 12
 ui/follow/copy.tsx → 17 | 12
 ui/follow/words.ts → 0 | 25
 ui/from-wallet/acts.ts → 0 | 5
