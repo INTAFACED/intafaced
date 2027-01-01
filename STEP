@@ -1,0 +1,3 @@
+await t.both('/money');
+const w = (await page.locator('body').innerText()).replace(/\s+/g,' ');
+print({ says: w.match(/.{0,40}Only you can take it out.{0,60}/g), kept: w.match(/.{0,40}Kept by.{0,40}/g), intafaced: w.match(/.{0,40}INTAFACED.{0,40}/g) });
