@@ -1,15 +1,33 @@
-await page.getByText('Open orders', { exact: true }).first().click(); await page.waitForTimeout(1500);
-print('orders', (await page.locator('.ledger').allInnerTexts()).join('|').slice(0, 500));
-await t.snap('orders');
-await page.getByText('Home', { exact: true }).first().click(); await page.waitForTimeout(7000);
-print('home', (await page.locator('.coming').allInnerTexts()).join('|').slice(0, 400));
-await t.snap('home');
-await page.evaluate(() => localStorage.setItem('TEST-twap', 'away'));
-await page.reload(); await page.waitForTimeout(12000);
-print('home away', (await page.locator('.coming').allInnerTexts()).join('|').slice(0, 400));
-await t.snap('home-away');
-await page.getByText('Desk', { exact: true }).last().click(); await page.waitForTimeout(8000);
-await page.getByText('Open orders', { exact: true }).first().click(); await page.waitForTimeout(1500);
-print('orders away', (await page.locator('.ledger').allInnerTexts()).join('|').slice(0, 500));
-await t.snap('orders-away');
-await page.evaluate(() => localStorage.removeItem('TEST-twap'));
+globalThis.patch = () => {
+  // TEST: the walk's exchange works nothing off over time, so its answer for that one list is written here.
+  const real = window.fetch.bind(window);
+  const mend = (path, status, body) => {
+    const fail = localStorage.getItem('TEST-twap') === 'away', now = Date.now();
+    if (path.startsWith('/api/v1/venue/status') && body?.venue) return [status, { ...body, venue: { ...body.venue, practice: false } }];
+    if (path.startsWith('/api/v1/venue/orders/over-time')) {
+      if (fail) return [503, { code: 'trade.venue.venue_down', message: 'TEST' }];
+      const from = (window.__from ??= now - 11 * 60000);
+      return [200, { venueId: 'hyperliquid-testnet', asOf: new Date().toISOString(), value: [{ venueOrderId: '7', symbol: 'BTC-PERP', side: 'buy', amount: '0.5', filled: '0.1825', reduceOnly: false, startedAt: new Date(from).toISOString(), endsAt: new Date(from + 30 * 60000).toISOString(), startsAt: null }] }];
+    }
+    return [status, body];
+  };
+  window.fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input.url ?? String(input), location.href);
+    if (!/\/api\/v1\/(together|venue\/(status|orders\/over-time))$/.test(url.pathname)) return real(input, init);
+    url.searchParams.delete('inm');
+    const got = await real(url.href, init);
+    const body = await got.clone().json().catch(() => null);
+    if (!body) return got;
+    const json = (status, b) => new Response(JSON.stringify(b), { status, headers: { 'content-type': 'application/json' } });
+    if (!url.pathname.endsWith('/together')) return json(...mend(url.pathname, got.status, body));
+    const asks = url.searchParams.getAll('ask');
+    if (body.answers) body.answers = body.answers.map((a, i) => { const [status, b] = mend(asks[i] ?? '', a.status, a.body); const { etag, ...rest } = a; return { ...rest, status, body: b }; });
+    return json(got.status, body);
+  };
+};
+globalThis.ph = await home('phone');
+const p = globalThis.ph.page;
+await p.context().addInitScript(globalThis.patch);
+await p.reload(); await p.waitForTimeout(10000);
+print('phone', (await p.locator('body').innerText()).slice(0, 900));
+await globalThis.ph.snap('home');
