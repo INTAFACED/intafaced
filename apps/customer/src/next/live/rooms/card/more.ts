@@ -110,7 +110,8 @@ export async function findSharer(deps: CheckoutDeps, name: string): Promise<Shar
   const answer = await deps.api().scopedRest('people-pay', path, PEOPLE_WALLET.output, { method: 'GET' });
   check();
   if (answer.ok) return answer.data;
-  const known = ['nobody', 'yourself', 'they_have_no_wallet', 'lookups_used_up'].some((why) => answer.code === `personal_pay.${why}`);
+  if (answer.code === 'personal_pay.nobody') throw new Error('Nobody can be found by that name. They switch it on in their account.');
+  const known = ['yourself', 'they_have_no_wallet', 'lookups_used_up'].some((why) => answer.code === `personal_pay.${why}`);
   throw new Error(known ? answer.message : 'Can’t look up this name right now. Try again in a moment.');
 }
 

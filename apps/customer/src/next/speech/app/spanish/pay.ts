@@ -249,6 +249,7 @@ export default {
   '{shop} · answer by {time}': '{shop} · responde antes de las {time}',
   'answer by': 'responde antes de las',
   'Hold to pay {amount}': 'Mantén pulsado para pagar {amount}',
+  'Nobody can be found by that name. They switch it on in their account.': 'Nadie se encuentra por ese nombre. Se activa en su cuenta.',
   'Check the name.': 'Revisa el nombre.',
   'Can’t look up this name right now. Try again in a moment.': 'Ahora no se puede buscar este nombre. Inténtalo en un momento.',
   'This isn’t open any more.': 'Esto ya no está abierto.',
