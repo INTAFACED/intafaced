@@ -1,8 +1,8 @@
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
+await form.getByRole('textbox', { name: /^Size/ }).first().fill('500'); await page.waitForTimeout(2000);
 const key = form.getByRole('button', { name: /^Buy .* BTC now$/ });
-await key.click(); await page.waitForTimeout(250); await key.click({ timeout: 2000 }).catch(e => print('second press: ' + e.message.slice(0, 100)));
-await page.waitForTimeout(700); await t.snap('b9-pressed-twice');
-print((await form.innerText()).split('\n').filter(l => /sent|filled|again|second|did|Bought|Order/i.test(l)).join(' | '));
-await page.waitForTimeout(5000); await t.snap('b10-after');
-const body = await page.locator('body').innerText(); print(body.slice(body.indexOf('Positions'), body.indexOf('Positions') + 420));
+const said = []; page.on('response', async r => { if (/review|order|send|perp/i.test(r.url()) && r.request().method() === 'POST') { let b = ''; try { b = (await r.text()).slice(0, 220); } catch {} said.push(r.status() + ' ' + r.url().split('/').slice(3).join('/').slice(0, 80) + ' ' + b); } });
+await key.dblclick(); await page.waitForTimeout(2500); await t.snap('b9-pressed-twice');
+print(said.join('\n'));
 print(kit.bookLine(await kit.venueBook(user)));
