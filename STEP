@@ -14,4 +14,5 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-await run(()=>at('/home'),()=>ask('win rate'),()=>ask('why am i down'),()=>ask('what if btc falls 10%'),()=>ask('compare btc eth'),()=>ask('what can hurt me'),()=>ask('can i afford to lose 100'),()=>ask('my trades in sol'),()=>ask('limit my loss to 100 a day'),()=>ask('pause for 2 hours'),()=>ask('max 5 trades a day'),()=>ask('set up my morning'),()=>ask('when btc closes below 45000 on 1h short $500 stop 2%'),()=>ask('buy $500 btc when rsi below 30 stop 3%'));
+await run(()=>at('/trade/futures'),()=>ask('buy eth $500 stop 2% if the 4h rsi closes below 30'));  await t.snap('wait1');
+await run(async()=>{await page.keyboard.press('Enter'); return 'ENTER '+await diff(2500)}); await t.snap('wait2'); await run(()=>btns(12));
