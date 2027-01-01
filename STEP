@@ -1,4 +1,7 @@
+// same again, slower and like a hand: from the label, 30 px up; record the label's price on the way
 for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(200);}
-const tip=()=>page.getByText('Drag to move it').count(); const bk=async()=>{const k=await kit.venueBook(user);return k.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', ')+' | HYPE exits '+k.orders.filter(o=>/HYPE/.test(o.symbol)).map(o=>o.trigger?.price).join(',');};
-let hit=null; for(const x of [600,450,805]){for(let y=376;y<=392&&!hit;y+=2){await page.mouse.move(x,y);await kit.wait(70);if(await tip())hit=[x,y];} if(hit)break;} print('tooltip at',hit, await t.snap('36-hover'));
-if(hit){const[x,y]=hit;await page.mouse.move(x,y+1);await kit.wait(200);await page.mouse.down();await kit.wait(200);for(let i=1;i<=20;i++){await page.mouse.move(x,y-i*1.5);await kit.wait(40);}await kit.wait(300);print(await t.snap('37-line-drag'));await page.mouse.up();await kit.wait(1500);print(await t.snap('38-line-dropped'));print(String(await kit.pressable(page)).slice(0,200));print(await bk());}
+await page.mouse.move(600,250);await kit.wait(600);
+const cv=await page.evaluate(()=>[...document.querySelectorAll('canvas')].map(c=>{const r=c.getBoundingClientRect();return [Math.round(r.x),Math.round(r.y),Math.round(r.width),Math.round(r.height)]}));print(cv.slice(0,6));
+print(await t.snap('39-before-slow'));
+const tip=()=>page.getByText('Drag to move it').count(); let y=null; for(let q=400;q>=340;q-=2){await page.mouse.move(820,q);await kit.wait(90);if(await tip()){y=q-4;break;}} print('grab at',y);
+if(y){await page.mouse.move(820,y);await kit.wait(400);await page.mouse.down();await kit.wait(300);for(let i=1;i<=6;i++){await page.mouse.move(820,y-i*5);await kit.wait(250);if(i%2===0)print(y-i*5,await t.snap('40-drag-'+i));}await page.mouse.up();await kit.wait(1200);print(await t.snap('41-dropped'));print((await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,400));}
