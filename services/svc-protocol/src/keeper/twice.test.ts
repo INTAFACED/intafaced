@@ -64,7 +64,8 @@ const tester = () => createTestClient({ mode: 'anvil', chain, transport: http(rp
 const TWICE = storySeeds({
   count: Number(process.env.TWICE ?? 6),
   from: process.env.SEED,
-  failed: [],
+  // It found a story that asked for more than anybody promises (1 January 2027).
+  failed: [32_273_570_704],
   about: ['services/svc-protocol/src/keeper', 'services/svc-protocol/src/embedded-wallet'],
 });
 const met = new Map<string, number>();
@@ -91,6 +92,8 @@ interface Signed {
   readonly id: string;
   /** Somebody read that it went nowhere, and what they read. */
   no: string | null;
+  /** The numbers under which the same had gone in already when they first handed this one in. Null: they haven't yet. */
+  paidBefore: Set<number> | null;
 }
 
 class Twice {
@@ -315,7 +318,7 @@ class Twice {
       // Never the same offer twice: two payments of one amount would be the very same bytes, and nobody could tell the one that was refused.
       ...this.fees(BigInt(this.signed.length * 10_000 + r.whole(1, 9_999))),
     });
-    const one: Signed = { by, raw, what: `${what} with number ${nonce}`, id: crypto.randomUUID(), no: null };
+    const one: Signed = { by, raw, what: `${what} with number ${nonce}`, id: crypto.randomUUID(), no: null, paidBefore: null };
     if (by === 'wallet')
       await this.presses.open({ id: one.id, wallet: key.address, chainId: chain.id, nonce, call: signedOf(signedBy(raw), chain.id).call });
     this.signed.push(one);
@@ -370,6 +373,7 @@ class Twice {
       };
     }
     this.isBusy = devices > 1;
+    one.paidBefore ??= await this.inAlready(one);
     const all = await Promise.all(Array.from({ length: devices }, () => this.hands(one)));
     this.isBusy = false;
     this.next = null;
@@ -380,6 +384,13 @@ class Twice {
     if (all.includes('no answer') && (await this.isOut(one)))
       return count('no answer beside a no, and the page is told that it may be out');
     for (const does of heard) does();
+  }
+  /** The other numbers of the same payment that are in a block now. */
+  private async inAlready({ raw, what }: Signed): Promise<Set<number>> {
+    const { nonce = 0 } = parseTransaction(signedBy(raw));
+    const same = this.went.filter((x) => x.what === what.replace(/ with number.*/, '') && x.nonce !== nonce);
+    const done = await Promise.all(same.map(async (x) => ((await this.isIn(x.hash)) === 'done' ? [x.nonce] : [])));
+    return new Set(done.flat());
   }
   private async isOut({ id, raw }: Signed): Promise<boolean> {
     const { nonce, call } = signedOf(signedBy(raw), chain.id);
@@ -471,8 +482,11 @@ class Twice {
     await this.reading;
     for (const one of this.went) {
       if ((await this.isIn(one.hash)) !== 'done') continue;
+      // Whoever pays the same again with their main key after the first was in wants both, also if a freeze first turned the second away and the network
+      // took the first one's block back in between. They hand in what they signed for a second payment, and it was judged when it came.
+      const wanted = one.by === 'main key' ? this.signed.find(({ raw }) => raw === one.raw)?.paidBefore : null;
       // Whichever of those that were signed for the other number is there, it was paid beside this one.
-      for (const other of this.went.filter((x) => one.beside.some((y) => this.inOnePlace(x, y))))
+      for (const other of this.went.filter((x) => wanted?.has(x.nonce) !== true && one.beside.some((y) => this.inOnePlace(x, y))))
         expect(
           await this.isIn(other.hash),
           `${one.what} went twice: number ${other.nonce} could still go in when number ${one.nonce} was let go, and both are in the chain`,
