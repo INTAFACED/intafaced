@@ -1,0 +1,38 @@
+// TEST answers: dollars in Spending, which nobody new has on a walk.
+const fakes = async (p, usd) => {
+  const at = () => new Date().toISOString();
+  await p.unrouteAll();
+  await p.route('**/trpc/spaces.list**', (r) => r.fulfill({ json: { result: { data: [{ id: 'space', assetId: 'USDC', kind: 'primary', name: 'TEST', goalTarget: null, lockedUntil: null, unlocksAt: null, unlockRequestedAt: null, billsPot: null, balance: usd, ledgerAccount: null, heldAt: { label: 'TEST', asOf: at(), figure: { state: 'known', source: 'TEST', amount: usd, asOf: at(), staleAfterMs: 60000, reason: null } } }] } } }));
+  await p.route('**/trpc/partnerHolds**', (r) => r.fulfill({ json: { result: { data: { held: true, label: 'TEST', reported: true, asOf: at(), balances: [{ assetId: 'USDC', balance: usd, balanceAsOf: at(), heldBack: '0', withdrawable: usd }], holds: [], released: [] } } } }));
+};
+// Every line of letters beside "Everything you have": what touches, what is cut, what leaves the box.
+const measure = (p, big) => p.evaluate((big) => {
+  const box = document.querySelector('.m-total').getBoundingClientRect(), all = [];
+  if (big) document.querySelectorAll('.m-keys b').forEach((b, i) => { b.textContent = ['$85,070.91', '$25,000.00', '$14,636.58', '$10,250.75', '$11,111.11', '$12,345.67'][i]; });
+  document.querySelectorAll('.m-keys button').forEach((b, i) => {
+    for (const el of b.querySelectorAll('span em:not(.name), b, small')) {
+      const r = document.createRange(); r.selectNodeContents(el); const q = r.getBoundingClientRect(); if (q.width < 2) continue;
+      const clip = el.closest('span')?.getBoundingClientRect();
+      all.push({ i, t: el.innerText, l: q.left, r: q.right, y: q.top, b: q.bottom, cut: !!clip && q.right > clip.right + 0.5 });
+    }
+  });
+  const bad = [];
+  for (const a of all) {
+    if (a.cut) bad.push(`cut: ${a.t}`);
+    if (a.r > box.right || a.b > box.bottom || a.l < box.left) bad.push(`out: ${a.t}`);
+    for (const c of all) if (c.i > a.i && a.l < c.r - 0.5 && c.l < a.r - 0.5 && a.y < c.b - 2 && c.y < a.b - 2) bad.push(`${a.t} x ${c.t}`);
+  }
+  const s = document.querySelector('.m-spend')?.getBoundingClientRect().width, m = document.querySelector('.m-all').getBoundingClientRect().width;
+  return { parts: document.querySelectorAll('.m-keys button').length, lies: document.querySelector('.m-lies').clientWidth, spend: s, all: m, h: box.height, keys: [...document.querySelectorAll('.m-keys button')].map((b) => b.innerText.replace(/\n/g, ' | ')), bad };
+}, big);
+await t.long('BTC', 1000); await t.long('ETH', 800);
+await fakes(page, '250');
+for (const [w, h] of [[1280, 720], [1366, 768]]) {
+  await page.setViewportSize({ width: w, height: h });
+  await page.goto('/money'); await page.locator('.m-spend').waitFor(); await page.waitForTimeout(3500);
+  const d = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+  print(`${w}x${h} over ${d}`, JSON.stringify(await measure(page, false)));
+  if (w === 1280 || w === 1366 || w === 820 || w === 1170) await t.snap(`main-${w}`);
+  print(`${w}x${h} big`, JSON.stringify(await measure(page, true)));
+  if (w === 1280 || w === 1366) await t.snap(`main-${w}-five-digits`);
+}
