@@ -499,7 +499,8 @@ export function tagOf({ kind, params }: Notification): { tag?: string } {
   // The device adds the market (`push-sw.js`), and a page of the app names its own notice the same way (`urgent-notice.ts`).
   // One that got nearer has a name of its own, else it would take the place of the first without a sound.
   const worse = typeof params['worse'] === 'number' ? `:${params['worse']}` : '';
-  if (kind === 'trade.urgent.unwatched') return { tag: 'unwatched' };
+  // And so has each time we couldn't look: the next one rings again.
+  if (kind === 'trade.urgent.unwatched') return { tag: `unwatched:${Math.floor(Date.parse(String(params['since'])) / 60_000) || 0}` };
   if (kind.startsWith('trade.urgent.')) return { tag: kind === 'trade.urgent.forced_close' ? `forced${worse}` : 'unprotected' };
   const order = kind === 'trade.fill' ? params['order'] : null;
   // The end of an order over time is news of its own, so it doesn't take the place of its first piece without a sound.

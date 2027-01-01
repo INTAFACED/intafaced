@@ -231,7 +231,7 @@ export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
     ...(calm === true ? { calm: true } : {}),
     // A phone that was off shows it later, and then says when it happened (`push-sw.js`).
     ...(Number.isSafeInteger(at) && at > 0 ? { at } : {}),
-    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched)$/.test(tag) ? { tag } : {}),
+    ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
   };
 }
 

@@ -209,9 +209,9 @@ it('says on the phone that nobody can see their trades, and what stands without 
   await bus.publish('venueUnwatched', blind);
   expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
     [
-      'unwatched',
+      'unwatched:29979360',
       'We can’t see your open trades',
-      'The exchange hasn’t answered us about your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+      'We haven’t been able to read your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
     ],
   ]);
 });

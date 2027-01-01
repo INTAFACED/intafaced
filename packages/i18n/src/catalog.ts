@@ -336,7 +336,7 @@ export const en = {
     'Its permission to trade has run out, so it opens and closes nothing now. An open trade keeps its stop. One signature and it goes on.',
   'notify.trade.urgent.unwatched.title': 'We can’t see your open trades',
   'notify.trade.urgent.unwatched.body':
-    'The exchange hasn’t answered us about your account for {minutes} minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+    'We haven’t been able to read your account for {minutes} minutes, so we can’t warn you. Stops that are at the exchange work without us.',
   'notify.trade.urgent.forced_close.title': '{coin} is near liquidation',
   'notify.trade.urgent.forced_close.title_nearer': '{coin} is now even nearer to liquidation',
   'notify.trade.urgent.forced_close.body_liquidation': '{coin} is {distancePct}% from liquidation. Getting there would cost you ${cost}.',
