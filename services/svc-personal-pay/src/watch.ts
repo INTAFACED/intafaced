@@ -370,7 +370,7 @@ export class Watch {
     const { sql, network } = app;
     const retry = app.settings.PERSONAL_PAY_RETRY_SECONDS;
     const due = sql`(sent_at IS NULL OR sent_at < now() - ${retry} * interval '1 second')`;
-    if (!app.links || !app.spends || !app.cards) await this.makeContracts(relayer, still);
+    if (!app.links || !app.spends || (!app.cards && app.settings.PERSONAL_PAY_PRACTICE === 'on')) await this.makeContracts(relayer, still);
     // Read once in a round, and only when something that was handed in before is looked at again.
     let read: Promise<Line> | undefined;
     const line = () => (read ??= this.line(relayer, head));
@@ -658,7 +658,7 @@ export class Watch {
   private async makeContracts(relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { network } = this.app;
     this.stuck = false;
-    for (const { at, making } of network.contracts())
+    for (const { at, making } of network.contracts(this.app.settings.PERSONAL_PAY_PRACTICE === 'on'))
       if (!(await network.isThere(at)))
         await this.submit(relayer, making, {
           still,
