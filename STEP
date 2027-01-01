@@ -1,7 +1,6 @@
-await page.reload(); await page.waitForTimeout(12000); t = await home('laptop');
-const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
-  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
-  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(4000); };
-await room(/^Your AI/);
-await t.snap('your-ai');
-return JSON.stringify({ text: (await page.locator('body').innerText()).slice(0, 3000), press: (await kit.pressable(page)).slice(-1800) }, null, 1);
+const dl = page.waitForEvent('download', { timeout: 30000 });
+await page.getByRole('button', { name: 'Connect your assistant' }).click(); await page.waitForTimeout(4000);
+await t.snap('connect');
+let got = null;
+try { const d = await dl; const p = await d.path(); const fs = await import('node:fs'); const src = fs.readFileSync(p, 'utf8'); const m = src.match(/const settings = (\{.*\});\n/); globalThis.conn = JSON.parse(m[1]); got = { invite: 'yes', origin: conn.origin }; } catch (e) { got = e.message.slice(0, 200); }
+return JSON.stringify({ got, text: (await page.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(page)).slice(-900) }, null, 1);
