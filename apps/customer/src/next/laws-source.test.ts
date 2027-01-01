@@ -1064,6 +1064,7 @@ live/lines/leave.ts
   =all → add#0:sum | add#1:value
   =bareSize → bare | size
   =button → share | fixLoss | max#1:length
+  =jointStop → stops ×2
   =left → cost | mul·ceil | mul#0:leftSize | mul#1:mark | value
   =leftSize → fired.left | size
   =liqCap → cost
@@ -1092,6 +1093,7 @@ live/lines/leave.ts
   toldOf() cmp#0 → stake
   toldOf() cmp#1 → stake
 live/lines/live.ts
+  .stops → stops ×2
   =addDeferred → add#0:key
   =dayLimitOffered → value
   =next → near | value ×3
@@ -4642,6 +4644,9 @@ live/services.ts
   read() → add#0:key
   tellLater() → add#0:tell
   tellTogether() → add#0:tell
+live/setup/parts.ts
+  .apart → plain#0:value | plain#0:one
+  =named → plain#0:one
 live/shared.ts
   .amount → risk
   .draft → value
@@ -5990,7 +5995,7 @@ ui/desk/Review.tsx
   =naked → stop | effect ×2
   =newPrice → trigger | price
   =newSize → size
-  =part → pct·2 ×2 | share ×2
+  =part → pct·2 ×2 | share ×2 | stops
   =partial → filled
   =pos → value ×2
   =quick → min#0:most | min#1:value
@@ -6071,6 +6076,7 @@ ui/desk/Review.tsx
   Price → price
   Receipt() useState#0 → result
   Reserved → marginUsed | before | marginUsedAfter
+  Set # stops → stops
   Show position Check position Closed Unconfirmed → words
   Size → size ×2
   Sold Bought back of at → stop
@@ -6485,6 +6491,7 @@ ui/desk/chart/Chart.tsx
   Long Short → size | result
   Reading() → toFixed·2 | abs#0:share
   Today() price#0 → low24h | high24h
+  VA → low | high
   aria-label=, not placed yet . Arrows move it, Enter reviews. → says | value
   className=<small → result
   face=<Drop → value ×4 | toFixed·0 | round#0:value
@@ -6519,12 +6526,20 @@ ui/desk/chart/PointActions.tsx
   Your waiting buys sells add → half.makes
   add → more
 ui/desk/chart/drawings.ts
-  () → ahead ×2
+  .by → by
+  .list → told
   .p → max#0:entry | max#1:p | min#0:entry | min#1:p
+  = → max#0:n
   =inside → min#0:x0 | min#1:x1 | max#0:x0 | max#1:x1 | min#0:y0 | min#1:y1 | max#0:y0 | max#1:y1
+  =its → by
   =k → max·0 | max#1:min·1 | min#1:k
-  =to → ahead
+  =list → by ×2
+  =my → by
+  =now → value
+  =told → told ×2
   =x → max#0:right | min#0:left
+  did() → ahead
+  grips() y#0 → low ×2 | size
 ui/desk/chart/feed.ts
   () → stop | whole ×4 | raw
   =old → raw
@@ -6570,6 +6585,26 @@ ui/desk/chart/point.ts
   =onTheWay → price ×2
   =split → fromEntry
   =targetFirst → trigger ×2
+ui/desk/chart/profile.ts
+  () clearTimeout#0 → told
+  () set#1 → min#0:from
+  () → open ×5 | value
+  .high → low | to | size
+  .low → low | from | size
+  .poc → low | size
+  = → max·0 | min#0:b | max#0:a | max#1:i
+  =hi → max#0:hi | max#1:h
+  =late → told
+  =least → max#1:finest
+  =lo → min#0:lo | min#1:l
+  =low → max·0
+  =one → open ×2
+  =row → min#0:x | abs#0:long | max·0.5
+  =stop → told
+  =tall → low | size
+  =told → told
+  =top → low | size
+  drawProfile() → high | low
 ui/desk/chart/scale.ts
   .from → from
   .hi → abs#0:hi
@@ -6588,10 +6623,11 @@ ui/desk/chart/scale.ts
   stack() → from
   timeLabel() → month
 ui/desk/chart/shapes.ts
-  .x → max#0:x0 | max#1:left
+  .x → max#0:x0 | max#1:left | min#0:x1 | min#1:right
   =at → min#1:x
   =entry → p
   =fillStyle → fall
+  =foot → low
   =from → p
   =ink2 → up | down
   =m → abs#0:ms
@@ -6602,10 +6638,16 @@ ui/desk/chart/shapes.ts
   =strokeStyle → last
   =target → p
   =to → p
+  =top → low | size
   =won → sub#0:target | sub#1:entry
   =y → max·16
+  VAH → high
+  VAL → low
   drawShape() flag#0 → toFixed·2
   drawShape() flag#3 → up | down | last
+  drawShape() say#1 → max#0:x0 | max#1:left
+  drawShape() stroke#0 → round#0:x
+  drawShape() stroke#2 → round#0:x
   drawShape() thin#0 → last | up | down
 ui/desk/chart/snap.ts
   =snapped → toFixed·10
@@ -6613,6 +6655,7 @@ ui/desk/chart/stage.ts
   # more# .value → value
   () arc#2 → min·1.7
   () bodies#2 → min#0:to
+  () clip#3 → add#0:id
   () cross#4 → price
   () exact#0 → value
   () exp#0 → max#1:min·140 | min#1:dy
@@ -6627,6 +6670,8 @@ ui/desk/chart/stage.ts
   () moveTo#0 → left ×2
   () press#1 → value
   () priceStep#0 → toFixed·12
+  () priced#0 → c
+  () priced#1 → stands
   () pull#0 → drag.mark | mark
   () pull#1 → from
   () read#0 → max·0
@@ -6643,7 +6688,7 @@ ui/desk/chart/stage.ts
   () toPixel#0 → price ×2
   () value#0 → min#1:y
   () zoom#1 → min#0:x | min#1:X
-  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
+  () → anchor ×8 | pickedStop | max·18 | ahead | max·0.6 | hold.free | max#0:THIN | min#0:WIDE | min#1:ahead | filled | last | price ×3 | away | feed.waits | quote.last | max·1 | round#0:dpr | min·300 | money· | was | left ×3 | fall | picked ×6 | moved | free ×2 | drag.moved | drag.to | plug.waits ×2
   .as → quote.mark
   .at → min#0:bottom | max#0:top | max#1:y | max·6 | v
   .cash → v
@@ -6656,6 +6701,7 @@ ui/desk/chart/stage.ts
   .p → price
   .picked → picked
   .price → price ×2 | drag.to | value
+  .profile → min#0:t | min#1:t | max#0:t | max#1:t
   .share → percent·0 | v
   .step → toStep·half-up | toStep#0:v
   .text → was
@@ -6683,7 +6729,7 @@ ui/desk/chart/stage.ts
   =figures → value ×2
   =fillStyle → last ×5 | fall ×6 | up | down
   =finest → hi ×2
-  =first → max·0
+  =first → max·0 ×2
   =from → max·0 ×2 | price ×2 | max#0:PAD | to | value
   =gutter → max·131 | max#1:min·172
   =hi → max#0:hi ×4 | max#1:p ×2 | max·0 | quote.high24h
@@ -6727,6 +6773,7 @@ ui/desk/chart/stage.ts
   =throwing → max#1:min·4 | min#1:speed
   =to → min#0:X | min#1:ahead | max#0:top | min#0:bottom | min#1:y | drag.from
   =top → min#0:yo | min#1:yc
+  =until → min#0:to
   =v → max·1e-9 | max#0:value | from
   =val → value
   =value → drag.to | value
@@ -6741,6 +6788,8 @@ ui/desk/chart/stage.ts
   New stop New target .value → drag.to
   New stop New target .y → drag.to
   Stop · if hit .value → pickedStop
+  VAH → high
+  VAL → low
   reachOf() → far
 ui/desk/chart/steps.ts
   .h → max#0:h | max#1:open | max#2:close
@@ -9248,6 +9297,7 @@ ui/glass/stage-forms.tsx
   .room → room
   .sizeStep → sizeStep ×2
   .sized → size ×2
+  .stands → stop.trigger | stop
   .stop → stop ×2
   .value → add#0:value | add#1:amount | value ×2
   .word → brings ×2
@@ -10692,6 +10742,7 @@ ui/phone/forms.tsx
   =safeOrBillsUnread → safeMoney ×2
   =safeSetting → value ×2
   =safeSettingFeed → safeMoney ×2
+  =sale → money.sale
   =sizingPx → worst | price ×2
   =standing → size ×2
   =stop → stop
@@ -10707,6 +10758,7 @@ ui/phone/forms.tsx
   =turnCoins → size | value | noBetter#0:value
   =usual → equity
   =value → away | trigger
+  =wallet → money.sale
   =was → was
   =way → from ×2 | to
   =ways → to | most
@@ -10933,6 +10985,98 @@ ui/phone/pool.tsx
   =spot → left
   Pane() useLayoutEffect#0 → add#0:current
   movers() → add#0:target
+ui/phone/pro-book.tsx
+  # #, # #### Ask Bid. ## . Your stop loss → price | total | size
+  .total → total
+  .width → toFixed·1 | min·100 | min#1:total
+  =here → plain#0:price
+  =inside → left
+  =last → last | mark
+  =most → max·1e-12 | max#0:total | max#1:total
+  =on → max·4 | max#1:min·20
+  =row → price
+  =sizeIn → size ×2
+  =spread → sub#0:price | sub#1:price
+  =stop → price | sub#0:price | sub#1:price
+  =sum → add#0:sum | add#1:size
+  =tickStep → mark
+  Last price # → last
+  Last price ## No price → last
+  Spread # → many·8 | spread
+  aria-label=# #, # #### Ask Bid. ## . Your stop loss → price | many·8 | size
+  data-price=# #, # #### Ask Bid. ## . Your stop loss → price
+  key=# #, # #### Ask Bid. ## . Your stop loss → price
+  of=Price grouping → many·10 ×2 | tickStep | mul·half-up ×2 | mul#0:tickStep ×2
+  onClick=# #, # #### Ask Bid. ## . Your stop loss → price
+  px,#px,0) → max·14
+  translate3d(#px, → max·10
+  …up to here Last price → price
+  …up to here → many·3 | total
+ui/phone/pro-pick.tsx
+  onChange=<select → target.value | target
+ui/phone/pro-way.ts
+  .left → left ×2
+  .watch → add#0:f
+ui/phone/pro.tsx
+  # open → many·8 | size
+  .by → trail.by
+  .left → left
+  .leverage → lever
+  =all → lev
+  =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:from
+  =issue → plain#0:issue
+  =next → size | value | noBetter#0:value
+  =of → mark
+  =used → margin | free
+  At #, after fees# → s
+  At all take profits At take profit → wins
+  Available after → freeAfter
+  Close Loss Size % → value | many·8 | size
+  Est. PnL after fee → earns.amount
+  Est. fee → fee
+  Est. fill → price | ask | mark ×2 | bid
+  Leverage → pos.leverage
+  Limit # · ## → many·8 | size
+  Liq. price → liquidation.after | liquidation
+  Margin → margin
+  Order value → value
+  Use → fits
+  Worst price → worst
+  You are → many·8 | size
+  answer=<GoBar → many·8 | size | s
+  className=<span → earns.amount
+  der makes that smaller first. To close it, take Reduce only. → plain#0:warning
+  disabled=One order more → most
+  far=From To → mark
+  far=Limit → mark
+  far=Trigger → mark
+  from # → trailAt
+  have=How much to close, in percent Loss Size → size
+  key=Limit # · ## → price
+  left=<ProBook → left
+  mark=<End → mark
+  mark=<SpreadField → mark
+  mark=From To → mark
+  mark=Limit → mark
+  mark=Take profit → mark
+  mark=Trigger → mark
+  name=Limit # · ## → price
+  note=<GoBar → free
+  of=<Chips → pct·1 | x
+  on=<Chips → trail.away
+  onBlur=<input → left
+  onClick=<button → fits
+  size=<SpreadField → size
+  stops=<ProBook → trigger
+  take=<DangerWords → size ×2 | size.amount
+  text=Take profit → draft.target
+  value=# distance# → trail.away
+  value=<SpreadField → spread
+  value=<input → value
+  value=Distance in → trail.by
+  value=Leverage → lev
+  value=Take profit → draft.target
+  …. The exchange moves it. → x
 ui/phone/results.tsx
   # each → average
   .cut → value
@@ -12856,6 +13000,7 @@ live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 47 | 4
 live/say/whole.ts → 0 | 1
 live/services.ts → 18 | 6
+live/setup/parts.ts → 1 | 0
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 11
 live/spend/you-can-spend.feature.ts → 0 | 1
@@ -12973,15 +13118,17 @@ ui/desk/boxes/kinds.ts → 1 | 0
 ui/desk/boxes/layout.ts → 1 | 0
 ui/desk/boxes/say.ts → 8 | 0
 ui/desk/chart/Cards.tsx → 11 | 3
-ui/desk/chart/Chart.tsx → 8 | 6
+ui/desk/chart/Chart.tsx → 8 | 7
 ui/desk/chart/Lines.tsx → 0 | 1
-ui/desk/chart/Menus.tsx → 0 | 1
+ui/desk/chart/Menus.tsx → 0 | 2
 ui/desk/chart/PointActions.tsx → 1 | 0
 ui/desk/chart/chart-sets.feature.ts → 0 | 1
+ui/desk/chart/drawings.ts → 5 | 0
 ui/desk/chart/feed.ts → 3 | 2
 ui/desk/chart/marks.ts → 9 | 1
 ui/desk/chart/point.ts → 2 | 0
-ui/desk/chart/stage.ts → 22 | 6
+ui/desk/chart/profile.ts → 2 | 0
+ui/desk/chart/stage.ts → 23 | 6
 ui/desk/core.tsx → 21 | 16
 ui/desk/drafts.ts → 11 | 0
 ui/desk/index.tsx → 14 | 6
@@ -13128,6 +13275,8 @@ ui/phone/index.tsx → 4 | 0
 ui/phone/opens.ts → 11 | 0
 ui/phone/pin.tsx → 3 | 1
 ui/phone/place.ts → 2 | 1
+ui/phone/pro-book.tsx → 2 | 4
+ui/phone/pro.tsx → 0 | 4
 ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
