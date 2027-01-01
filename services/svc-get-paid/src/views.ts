@@ -31,7 +31,7 @@ import {
   cameUnits,
   dueAfter,
   groupBy,
-  isByCard,
+  canStopHere,
   isDearer,
   isGone,
   isIn,
@@ -308,7 +308,7 @@ export async function purchasesOf(app: App, all: readonly Whole[]): Promise<Purc
       const wants = due ? BigInt(due.units) : (next?.units ?? 0n);
       const can: Purchase['can'] = [];
       if (state === 'to_sign') can.push('sign');
-      if (running && !isByCard(w)) can.push('stop');
+      if (running && canStopHere(w)) can.push('stop');
       if (running && now !== null && payments.some((p) => isToSend(p) && p.valid_before > now)) can.push('send');
       if (skipped || cheaper || again) can.push('renew');
       if (running && member.seat === 'left') can.push('stay');
