@@ -2,7 +2,7 @@
 // broke. Nobody answers the first one, so after ten minutes the second person is asked. At the end the whole machine goes, and the watch on
 // another machine rings in its place.
 import { execFileSync } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { sql } from './bad-day.mjs';
 import { MARKET, Person } from './person.mjs';
@@ -25,10 +25,20 @@ export async function alarms({ note, fail, founders }) {
   if (lines() === 0) fail('a trade was made and the ledger has no line of it');
   const [[secondId]] = sql(`SELECT id FROM identity.users WHERE email = '${second.email}'`);
   for (const [name, user] of [...founders.map(({ userId }, i) => [`founder ${i + 1}`, userId]), ['the second person', secondId]]) {
-    const yes = phone(name);
-    sql(
-      `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at) VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now())`,
-    );
+    // Each has a phone that is signed in, and an old one that was signed out from elsewhere.
+    for (const [who, signIn] of [
+      [
+        name,
+        sql(`SELECT family_id FROM identity.sessions WHERE user_id = '${user}' AND NOT revoked ORDER BY created_at DESC LIMIT 1`)[0][0],
+      ],
+      [`${name}, signed out`, randomUUID()],
+    ]) {
+      const yes = phone(who);
+      sql(
+        `INSERT INTO notify.push_devices (user_id, device, address, locale, confirmed_at, sign_in)
+         VALUES ('${user}', '${yes.endpoint}', '${JSON.stringify(yes)}', 'en', now(), '${signIn}')`,
+      );
+    }
   }
   if (!onHost('second-person', second.email).ok) return fail('the second person was not taken down');
 
@@ -135,6 +145,8 @@ export async function alarms({ note, fail, founders }) {
   compose(['kill', ...ours], { quiet: true });
   const gone = await alarm('site-gone', 'the whole machine goes, and the other one notices', 120_000, from);
   if (gone) await answer(gone);
+  if (heard.some((one) => one.phone.endsWith('signed out'))) fail('a phone that was signed out rang');
+  else note('no phone that was signed out rang');
   for (const one of heard) if (one.broken) fail(`a push that ${one.phone} could not open: ${one.broken}`);
   console.log(heard.map((one) => `${new Date(one.at).toISOString()} ${one.phone}: ${one.title} | ${one.body}`).join('\n'));
   for (const text of [run('docker', ['logs', 'launch-other-machine'], { quiet: true, allow: true }).text]) console.log(text.slice(-4000));

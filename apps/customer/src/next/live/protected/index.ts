@@ -493,7 +493,11 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
           return account
             ? [
                 {
-                  account: isUnwarned(account) ? { ...account, unwarned: true as const } : account,
+                  account: {
+                    ...account,
+                    ...(isUnwarned(account) ? { unwarned: true as const } : {}),
+                    ...(same(list?.own ?? null, account.owner) ? { proven: true as const } : {}),
+                  },
                   view,
                   own: list?.own ?? null,
                   listed: list !== undefined,

@@ -61,10 +61,15 @@ export function normaliseLocale(locale: string | null | undefined): string {
 export function renderNotification(notification: Notification, locale: string, channel: ChannelId): RenderedCopy {
   const t = createTranslator(normaliseLocale(locale), undefined, { mode: 'prod' });
   const params = toParamValues(notification, normaliseLocale(locale));
-  const bodyCore = t.tUnsafe(notification.bodyKey, params);
+  // Anybody can read a locked screen, so some messages have words of their own for it, without an address or a name.
+  const wordsOf = (key: string): string => {
+    const phone = key.replace(/\.(title|body)$/, '.phone.$1');
+    return t.tUnsafe(channel === 'push' && isMessageKey(phone) ? phone : key, params);
+  };
+  const bodyCore = wordsOf(notification.bodyKey);
   const footer = channel === 'push' ? null : t.t('notify.channel.footer');
   return {
-    title: t.tUnsafe(notification.titleKey, params),
+    title: wordsOf(notification.titleKey),
     body: footer ? `${bodyCore}\n\n${footer}` : bodyCore,
     footer: footer || null,
   };

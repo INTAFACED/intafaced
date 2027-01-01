@@ -7,7 +7,7 @@ import { leads } from '../columns/can.ts';
 import { useContext, useMemo, useRef, useSyncExternalStore, type CSSProperties, type JSX } from 'react';
 import { add, apportion, cmp, toPixel } from '../../base/dec.ts';
 import { useBeside } from '../columns/beside.tsx';
-import { KEPT_ROW, useKeptCount } from '../columns/doors.tsx';
+import { KEPT_ROW, useKeptCount, useKeptSilent } from '../columns/doors.tsx';
 import { useFrozen } from '../../base/frozen.ts';
 import { useLive } from '../../base/use-live.ts';
 import { KeepUsual } from '../../base/use-smaller-next.ts';
@@ -19,6 +19,7 @@ import { freePart, heldName, leavesOf, useAllLeaves, useByName } from '../column
 import { SOME, Unread, useGap, useHad, useUnread, useWhy } from '../columns/state.tsx';
 import { ColIs, HouseIs, Sign, cash, seenOf, useKnown, useOpen, usePlug, type Col, type House, useSomeRead } from '../columns/kit.tsx';
 import { PageOf, titleOf } from '../columns/pages.tsx';
+import { Simulated } from '../columns/simulated.tsx';
 import { keyOf, known, paysOf, placePage, type Page } from '../columns/trail.ts';
 import {
   Form,
@@ -425,6 +426,7 @@ function Total(): JSX.Element {
     gap = useGap(plug.account),
     beside = useBeside(plug),
     unkept = useKeptCount(plug) === 0,
+    silentKept = useKeptSilent(plug),
     slices = useSlices(),
     counted = slices.filter((x) => !x.aside),
     total = counted.reduce<Dec>((n, x) => add(n, x.amount), '0'),
@@ -455,6 +457,7 @@ function Total(): JSX.Element {
           {whole}
           {cents ? <i>{`.${cents}`}</i> : null}
         </strong>
+        <Simulated plug={plug} />
         <p>
           {why ??
             (had
@@ -486,6 +489,15 @@ function Total(): JSX.Element {
               {KEPT_ROW.name}: {KEPT_ROW.does.toLowerCase()}
             </span>
             <em>{KEPT_ROW.press}</em>
+          </button>
+        ) : null}
+        {silentKept ? (
+          <button type="button" className="m-kept-row" onClick={() => open('', { k: 'account', act: { do: 'kept money' } })}>
+            <Sign of="shield" />
+            <span>
+              {KEPT_ROW.name}: {KEPT_ROW.silent.toLowerCase()}
+            </span>
+            <em>Turn on</em>
           </button>
         ) : null}
         {unread.length > 1 ? (

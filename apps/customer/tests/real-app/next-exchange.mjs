@@ -10,6 +10,8 @@ const SCALE = toUnits('1');
 const plain = (amount) => fromUnits(toUnits(amount));
 const symbolOf = (coin) => `${coin}-PERP`;
 const sideOf = (s) => (s === 'B' ? 'buy' : 'sell');
+/** "follows 5%": how far behind the best price the exchange keeps it. Its price moves, so no walk compares that. */
+const followed = (condition) => /retracement ([\d.]+%?)/.exec(condition ?? '')?.[1] ?? null;
 const sum = (all, of) => all.reduce((n, one) => n + toUnits(of(one)), 0n);
 
 const hyperliquid = {
@@ -42,16 +44,22 @@ const hyperliquid = {
     const { assetPositions } = await info({ type: 'clearinghouseState', user });
     return assetPositions.find(({ position }) => symbolOf(position.coin) === symbol)?.position.leverage.rawUsd ?? '0';
   },
-  /** The stop and the target behind an entry that waits stand inside it, as its `children`. */
+  /** `cloid`: our name for it, or the exchange's number where it takes none. The stop and the target behind an entry that waits stand inside it, as its `children`. */
   async orders(user) {
     const one = (o, waits) => ({
-      cloid: o.cloid,
+      cloid: o.cloid ?? String(o.oid),
       symbol: symbolOf(o.coin),
       side: sideOf(o.side),
       price: o.limitPx,
       size: o.sz,
       reduceOnly: o.reduceOnly,
-      trigger: o.isTrigger ? { role: o.orderType.startsWith('Stop') ? 'stop_loss' : 'take_profit', price: o.triggerPx } : null,
+      trigger: o.isTrigger
+        ? {
+            role: /^(Stop|Trailing)/.test(o.orderType) ? 'stop_loss' : 'take_profit',
+            price: o.triggerPx,
+            follows: o.orderType.startsWith('Trailing') ? followed(o.triggerCondition) : null,
+          }
+        : null,
       waits,
     });
     const all = await info({ type: 'frontendOpenOrders', user });
@@ -118,13 +126,19 @@ const simulator = {
   behind: async (owner, symbol) => (await venueRecord(owner, '/isolated-margin', { symbol })).value.margin,
   async orders(owner) {
     return (await venueRecord(owner, '/open-orders')).value.map((o) => ({
-      cloid: o.venueClientOrderId,
+      cloid: o.venueClientOrderId ?? o.venueOrderId,
       symbol: o.symbol,
       side: o.side,
       price: o.price,
       size: o.remaining,
       reduceOnly: o.reduceOnly,
-      trigger: o.trigger ? { role: o.trigger.role, price: o.trigger.price } : null,
+      trigger: o.trigger
+        ? {
+            role: o.trigger.role,
+            price: o.trigger.price,
+            follows: o.trigger.trail ? `${plain(o.trigger.trail.retracement)}${o.trigger.trail.by === 'percent' ? '%' : ''}` : null,
+          }
+        : null,
       waits: o.waitsForEntry === true,
     }));
   },
@@ -176,7 +190,9 @@ export function exchangeOf(kind) {
       positions: positions.map((one) => `${one.side} ${plain(one.size)} ${one.symbol}`),
       exits: orders
         .filter((one) => one.trigger)
-        .map((one) => `${one.trigger.role} ${plain(one.trigger.price)}${reach(one)}`)
+        .map(
+          (one) => `${one.trigger.role} ${one.trigger.follows ? `follows ${one.trigger.follows}` : plain(one.trigger.price)}${reach(one)}`,
+        )
         .sort(),
       orders: orders.filter((one) => !one.trigger).map((one) => `${one.side} ${plain(one.size)} at ${plain(one.price)}`),
     };

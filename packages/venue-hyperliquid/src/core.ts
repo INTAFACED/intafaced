@@ -14,7 +14,7 @@ import {
   type VenueRefusalCode,
 } from '@intafaced/venue-contracts';
 import { AccountFeed, type AccountMove } from './account-feed.js';
-import { WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
+import { carriesAnOrder, WeightBudget, type VenueLane, type VenueWeightBudget } from './budget.js';
 import { deployedMarketTerms, spotPairTerms } from './fee-rates.js';
 import { marginTablesOf, marginTiersOf, type HlMarginTier } from './margin.js';
 import { fastWithdrawalChains, FastWithdrawals } from './fast-withdrawal.js';
@@ -95,6 +95,7 @@ const ORDER_ACTIONS: ReadonlySet<string> = new Set([
   'scheduleCancel',
   'twapOrder',
   'twapCancel',
+  'trailingStop',
 ]);
 export const FILLS_GRID_MS = 3_600_000;
 const READ_HOLD_MS = 10_000;
@@ -383,6 +384,9 @@ export abstract class HyperliquidCore {
       ordersPerAction: HL_ORDERS_PER_ACTION,
       exitsWithEntry: true,
       entersOnTrigger: true,
+      trailsStops: true,
+      trailsStopsUnnamed: true,
+      targetsByPart: true,
       replacesCarryBuilderFee: false,
       // External: Hyperliquid's "Modify an order": without `always_place`, a replacement that is good till cancelled has its time in force overridden to ALO.
       replacedOrdersPostOnly: true,
@@ -526,7 +530,7 @@ export abstract class HyperliquidCore {
     const paidSince = type === 'predictedFundings' && kept && Math.floor(now / HOUR_MS) !== Math.floor(kept.atMs / HOUR_MS);
     if (!fresh && kept && !paidSince && now - kept.atMs < (withinMs ?? this.keepMs[type] ?? freshFor(type))) return kept.text;
     let inFlight = fresh ? undefined : this.reading.get(key);
-    if (this.laneOf() === 'order' && inFlight?.waitsForRoom() === true) inFlight = undefined;
+    if (carriesAnOrder(this.laneOf()) && inFlight?.waitsForRoom() === true) inFlight = undefined;
     if (!inFlight) {
       const epoch = this.epochOf(user, type);
       const callers = new Set([caller]);
@@ -741,7 +745,7 @@ export abstract class HyperliquidCore {
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
     try {
       // A refusal that somebody's history brought on holds up no order, close or cancel: those ask all the same.
-      const heldMs = held || lane === 'order' ? 0 : this.readsHeldUntilMs - this.clock().getTime();
+      const heldMs = held || carriesAnOrder(lane) ? 0 : this.readsHeldUntilMs - this.clock().getTime();
       if (heldMs > 0) {
         throw new VenueReadsHeldError(
           this.venue.id,
@@ -819,7 +823,7 @@ export abstract class HyperliquidCore {
     const usable = cached !== null && !onMiss && ageMs < MARKETS_TTL_MS + MARKETS_REFRESH_GRACE_MS;
     const failed = this.marketsFailed;
     // An order never waits out a failure that another caller met: it asks again itself.
-    if (failed && now < failed.untilMs && this.marketsInFlight === null && (usable || this.laneOf() !== 'order')) {
+    if (failed && now < failed.untilMs && this.marketsInFlight === null && (usable || !carriesAnOrder(this.laneOf()))) {
       if (usable) return cached.index;
       throw failed.error;
     }

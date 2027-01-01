@@ -78,7 +78,11 @@ const practicePhone = async (port) => {
   };
 };
 
+/** An answer is for the alarm that rang: its link opens nothing when the same thing breaks again another day. */
+const turn = (id, since) => `${id} since ${since}`;
+
 const clock = (ms) => new Date(ms).toISOString().slice(11, 16);
+let saidNobody = 0;
 /** Rings one alarm at everybody it is for. True when at least one phone took it. */
 async function ring(where, one) {
   const sender = where === 'home' ? vapid() : vapids.other.get();
@@ -90,7 +94,7 @@ async function ring(where, one) {
       : { title: `${one.again ? 'STILL: ' : ''}${one.title}`, body: `${one.cause}\nFirst: ${one.step}` };
   const sent = await Promise.all(
     to.map(async ({ person, address }) => {
-      const query = new URLSearchParams({ on: where, id: one.id, who: person, t: ticket(WATCH_KEY, one.id, person) });
+      const query = new URLSearchParams({ on: where, id: one.id, who: person, t: ticket(WATCH_KEY, turn(one.id, one.since), person) });
       const notice = {
         ...words,
         at: Date.now(),
@@ -104,7 +108,11 @@ async function ring(where, one) {
     }),
   );
   const reached = sent.filter(Boolean).length;
-  log(one.kind === 'over' ? 'over' : 'rang', { alarm: one.id, where, people: one.people, phones: to.length, reached });
+  // With nobody to ring it is tried at every look, and said once in a while.
+  if (to.length > 0 || Date.now() - saidNobody > 10 * 60_000) {
+    log(one.kind === 'over' ? 'over' : 'rang', { alarm: one.id, where, people: one.people, phones: to.length, reached });
+    if (to.length === 0) saidNobody = Date.now();
+  }
   return reached > 0;
 }
 async function keepBook(where, wrong) {
@@ -140,7 +148,11 @@ async function readPhones() {
   const second = env.WATCH_SECOND_PERSON || null;
   const people = [...founders, ...(second ? [second] : [])];
   if (!sql || people.length === 0 || Date.now() - phonesReadAt < PHONES_MS) return [];
-  const rows = await sql`SELECT user_id, address FROM notify.push_devices WHERE user_id = ANY(${people})`;
+  // Asked of the database and not of sign-in, which may be what is down. A phone that was signed out rings no more.
+  const rows = await sql`
+    SELECT user_id, address FROM notify.push_devices d WHERE user_id = ANY(${people}) AND EXISTS (
+      SELECT 1 FROM identity.sessions s
+       WHERE s.user_id::text = d.user_id AND s.family_id::text = d.sign_in AND NOT s.revoked AND s.expires_at > now())`;
   phonesReadAt = Date.now();
   phones.home.set(rows.map((row) => ({ person: row.user_id, second: row.user_id === second, address: row.address })));
   return [];
@@ -159,6 +171,19 @@ async function home() {
     unless('the disk', () => diskFull(WATCH_STATE)),
     unless('the phones', readPhones),
   ]);
+  // Signed out everywhere, or never said yes to notifications. It reaches the second person, who can tell them.
+  const deaf =
+    phonesReadAt > 0 && !phones.home.get().some((phone) => !phone.second)
+      ? [
+          {
+            id: 'no-phone',
+            title: 'No phone of a founder would ring',
+            cause: 'No founder is signed in on a phone with notifications turned on, so an alarm would wake nobody but you.',
+            step: 'They open the app, sign in and turn on notifications.',
+            after: 10 * 60_000,
+          },
+        ]
+      : [];
   const { byOther } = heard.get();
   const alone =
     byOther !== null && now - byOther > 10 * 60_000
@@ -172,7 +197,7 @@ async function home() {
           },
         ]
       : [];
-  await keepBook('home', [...down, ...more.flat(), ...alone]);
+  await keepBook('home', [...down, ...more.flat(), ...alone, ...deaf]);
 }
 
 /** The other machine, by its public address, as everybody else reaches it. */
@@ -240,9 +265,9 @@ const server = http.createServer(async (req, res) => {
   if (url.pathname === '/alarm/answer') {
     const [on, id, who, t] = ['on', 'id', 'who', 't'].map((name) => url.searchParams.get(name) ?? '');
     const book = books[on === 'other' ? 'other' : 'home'];
-    if (!holds(WATCH_KEY, id, who, t)) return say(404, page('Nothing here', ''));
     const one = book.get()[id];
     if (!one) return say(200, page('It is over', '<p>This alarm is not on any more.</p>'));
+    if (!holds(WATCH_KEY, turn(id, one.since), who, t)) return say(404, page('Nothing here', ''));
     if (req.method === 'POST') {
       book.set(answer(book.get(), id, who, Date.now()));
       log('answered', { alarm: id });

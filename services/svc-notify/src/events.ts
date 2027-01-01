@@ -1083,7 +1083,8 @@ export async function subscribeNotificationEvents(
         nakIfRetryable(
           await notify.create({
             userId: payload.userId,
-            kind: `protocol.protected_account.${payload.warning}`,
+            // Another name for the owner's, because a phone is told of these alone (`PHONE_KINDS`): nobody else's device hears of an account.
+            kind: `protocol.protected_account.${payload.own ? 'own.' : ''}${payload.warning}`,
             titleKey: `notify.protocol.protected_account.${payload.warning}.title`,
             bodyKey: `notify.protocol.protected_account.${payload.warning}.body`,
             params: {
