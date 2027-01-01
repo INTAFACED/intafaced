@@ -1,9 +1,7 @@
 const { execSync } = await import('node:child_process');
 const q = (s) => execSync(`psql "${globalThis.db}" -x -c "${s}" 2>&1 || true`).toString();
-print(new Date().toISOString(), Date.now());
-print(q('select * from partner_desk.order_intents').slice(0, 2600));
-print(q('select * from partner_desk.fills').slice(0, 1500));
-print(q('select * from partner_desk.statements').slice(0, 1500));
-print(q('select * from partner_desk.members').slice(0, 1200));
-await t.page.waitForTimeout(3000);
-print((await t.page.locator('main').first().innerText()).slice(0, 200));
+print(new Date().toISOString());
+print(q('select state, result, left(body::text, 900) from partner_desk.statements'));
+print(execSync(`grep -h '"level":[45]0' ${process.env.RUNNER_TEMP}/rooms/rooms/desks/service.log | tail -5`).toString());
+await t.page.waitForTimeout(2000);
+await t.snap('leader-6');
