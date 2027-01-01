@@ -3312,7 +3312,6 @@ live/orders/moved.ts
   =partial → share ×2
   =uses → leverage ×2
   =worse → price
-  The size went from # to → preview.size
   for # → size
   movedIn() coinOf#0 → made
   movedIn() leverageMoved#0 → made
@@ -3321,7 +3320,7 @@ live/orders/moved.ts
   movedIn() pricesMoved#0 → made
   movedIn() pricesMoved#1 → made
   pricesMoved() dec#0 → preview.size ×2 | preview.fee ×2
-  to # → preview.size
+  pricesMoved() shown#0 → preview.size ×2
 live/orders/names.ts
   =paidIn → value
 live/orders/over-time.ts
