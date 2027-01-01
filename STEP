@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","20","Lots on this page at once. Top says You can spend $0.00 but Everything you have $10,000.00 'Simulated funds' - so it's play money? OK. 'Checking available funds in Trading...' still sits there. I want to take money out: there's a Withdraw tab top right. Try that."]);
+await globalThis.nc.do(print, ["press","1129","96"]);
