@@ -281,7 +281,7 @@ describe('being asked for a way to be told with the app closed', () => {
     await stands(one);
     await act(async () => one.trade(true));
     await press('Yes, tell me');
-    expect(bar()).toContain('Your browser blocks our messages. Press the sign left of the address and turn Notifications on.');
+    expect(bar()).toContain('This browser blocks our notifications. Select the icon left of the address and allow notifications.');
     expect(one.orders).toEqual([]);
     Object.assign(Notification, { permission: 'granted' });
     await press('Try again');

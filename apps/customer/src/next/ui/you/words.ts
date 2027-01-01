@@ -349,7 +349,7 @@ export function deedOf(
 export function titleOfAct(act: Act | undefined, security: Security | null, speech: Speech = ENGLISH): string {
   if (!act) return 'Your account';
   if (act.do === 'news') return 'What happened';
-  if (act.do === 'way') return 'How you get in';
+  if (act.do === 'way') return 'Sign-in methods';
   if (act.do === 'keys') return 'Who may act for you';
   if (act.do === 'telling') return 'Notifications';
   if (act.do === 'letters') return 'Write to us';

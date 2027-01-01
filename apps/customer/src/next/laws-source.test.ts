@@ -15345,7 +15345,7 @@ ui/follow/copy.tsx → 17 | 12
 ui/follow/index.tsx → 7 | 5
 ui/follow/parts.tsx → 6 | 16
 ui/follow/phone.tsx → 6 | 5
-ui/follow/words.ts → 0 | 25
+ui/follow/words.ts → 0 | 24
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6

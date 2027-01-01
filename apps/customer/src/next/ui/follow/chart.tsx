@@ -207,7 +207,7 @@ export function Worth({ answer: a, phone = false }: { answer: FollowAnswer; phon
           </>
         ) : (
           <>
-            <span className="k-you">You, most likely</span>
+            <span className="k-you">Your likely result</span>
             {a.between && a.between.least !== a.between.most ? <span className="k-ends">Range at the end</span> : null}
             {line.hasBitcoin ? <span className="k-bitcoin">Bitcoin</span> : null}
             {line.fell ? <span className="k-fell">Max drawdown</span> : null}

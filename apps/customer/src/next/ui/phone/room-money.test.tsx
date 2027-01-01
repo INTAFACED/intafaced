@@ -111,10 +111,10 @@ const TRADING = place('trading', '8765.08', '8069.08', [held('positions', '696')
 test('the phone says what is held behind the trades, in the figures of the laptop', () => {
   const plug = plugOf({ places: [TRADING, WALLET], mayLeave: '9305.64', everything: '10001.64' }),
     parts = laptop(plug);
-  expect(parts.map(([name]) => name)).toEqual(['Free in trading', 'Your wallet', 'Behind your trades']);
+  expect(parts.map(([name]) => name)).toEqual(['Free in trading', 'Your wallet', 'Margin in use']);
   const says = phone(plug);
   expect(says.map((x) => x.split(' ')[0])).toEqual(parts.map(([, figure]) => figure));
-  expect(says).toEqual(['$8,069.08 in trading', '$1,236.56 in wallet', '$696.00 behind your trades']);
+  expect(says).toEqual(['$8,069.08 in trading', '$1,236.56 in wallet', '$696.00 margin in use']);
   // and under the veil none of the three can be read
   for (const x of says) expect(cover(x)).not.toMatch(/\d/);
 });
@@ -146,12 +146,12 @@ test('waiting orders are named as on the laptop, and also where nothing at all c
   });
   expect(laptop(orders).map(([name, figure]) => `${figure} ${name}`)).toEqual([
     '$700.00 Free in trading',
-    '$200.50 Behind your trades',
+    '$200.50 Margin in use',
     '$99.50 Behind your orders',
   ]);
-  expect(phone(orders)).toEqual(['$700.00 in trading', '$200.50 behind your trades', '$99.50 behind your orders']);
+  expect(phone(orders)).toEqual(['$700.00 in trading', '$200.50 margin in use', '$99.50 behind your orders']);
   const all = plugOf({ places: [place('trading', '50', '0', [held('positions', '50')])], mayLeave: '0', everything: '50' });
-  expect(phone(all)).toEqual(['$50.00 behind your trades']);
+  expect(phone(all)).toEqual(['$50.00 margin in use']);
 });
 
 test('without a trade nothing is said to be held, and what isn’t read says so', () => {

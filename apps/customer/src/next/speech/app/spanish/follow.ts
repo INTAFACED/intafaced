@@ -2,7 +2,7 @@
 export default {
   'You {dollars}': 'Tú {dollars}',
   'Bitcoin {dollars}': 'Bitcoin {dollars}',
-  'You, most likely': 'Tú, lo más probable',
+  'Your likely result': 'Tu resultado probable',
   'Range at the end': 'Rango al final',
   'Each day below': 'Cada día abajo',
   'Ended {shortDay}': 'Terminó el {shortDay}',
@@ -125,7 +125,7 @@ export default {
   'That’s a loss even without a delay.': 'Es una pérdida incluso sin retraso.',
   'The estimate includes both a gain and a loss.': 'La estimación incluye tanto una ganancia como una pérdida.',
   'Randomly selected traders': 'Traders elegidos al azar',
-  'Read them now': 'Leerlos ahora',
+  'Load history': 'Cargar historial',
   'in a few minutes': 'en unos minutos',
   'Too few trades': 'Muy pocas operaciones',
   'a gain on so few may be luck': 'una ganancia con tan pocas puede ser suerte',
@@ -169,14 +169,14 @@ export default {
   'Too little is known about them.': 'Se sabe muy poco de este trader.',
   'Read them again later.': 'Léelo de nuevo más tarde.',
   'by what is known': 'según lo que se sabe',
-  'If you were slower, at worst': 'Si fueras más lento, en el peor caso',
-  'If slower, at worst {BY_KNOWN}': 'Más lento, en el peor caso {BY_KNOWN}',
+  'By delay, at worst': 'Según el retraso, en el peor caso',
+  'By delay, at worst {BY_KNOWN}': 'Según el retraso, en el peor caso {BY_KNOWN}',
   'days ended above {dollars} {BY_KNOWN}, only {sure} of them surely.':
     'días terminaron por encima de {dollars} {BY_KNOWN}, solo {sure} de ellos con seguridad.',
   'days ended above {dollars} {BY_KNOWN}, none of them surely.':
     'días terminaron por encima de {dollars} {BY_KNOWN}, ninguno con seguridad.',
   'None {of}': 'Ninguno {of}',
-  'days ended above {dollars}.': 'días terminaron con seguridad por encima de {dollars}.',
+  'days ended above {dollars}.': 'días terminaron por encima de {dollars}.',
   'In Bitcoin return': 'Rendimiento en Bitcoin',
   'days ended above {dollars} {BY_KNOWN}, only {sure} surely, by the same few trades':
     'días terminaron por encima de {dollars} {BY_KNOWN}, solo {sure} con seguridad, por las mismas pocas operaciones',

@@ -52,7 +52,7 @@ export default {
             ['**Hide my amounts**', 'In every room, on this device. The eye at the top does the same.'],
             ['**Notifications**', 'What may reach you, and where.'],
             ['**Colour of the app**', 'A few dark colours. There is no light mode.'],
-            ['**Signed out by itself**', 'After how long without you.'],
+            ['**Automatic sign-out**', 'After how long without you.'],
           ],
         },
       ],

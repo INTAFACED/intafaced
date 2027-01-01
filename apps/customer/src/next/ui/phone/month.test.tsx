@@ -117,7 +117,7 @@ test('the page shows the month that was picked and gives its file', async () => 
   select.value = BEFORE.id;
   act(() => void select.dispatchEvent(new Event('change', { bubbles: true })));
   expect(lines().at(-1)).toEqual(['It ended with', '$94.50']);
-  await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Save it as a file')!.click());
+  await act(async () => [...box.querySelectorAll('button')].find((b) => b.textContent === 'Export as a file')!.click());
   expect(plug.money!.file).toHaveBeenCalledWith({ statement: BEFORE.id });
   expect(box.textContent).toContain('No file here');
 });

@@ -343,7 +343,7 @@ export default {
   'Can leave now': 'Se puede retirar ahora',
   'Could leave': 'Se podría retirar',
   'Coins in trading': 'Monedas en trading',
-  'Behind your trades': 'Respalda tus operaciones',
+  'Margin in use': 'Margen en uso',
   'Behind your orders': 'Respalda tus órdenes',
   'Not known if it can': 'No se sabe si se puede',
   'Kept back': 'Retenido',
@@ -584,7 +584,7 @@ export default {
   Move: 'Mover',
   'It didn’t work. Try again.': 'No funcionó. Inténtalo de nuevo.',
   Saved: 'Guardado',
-  'Save this list as a file': 'Guardar esta lista como archivo',
+  'Export this list': 'Exportar esta lista',
   'It could lose at its first {stopNoun}': 'Podía perder en su primer {stopNoun}',
   'It made, for each $1 of that': 'Ganó, por cada $1 de eso',
   'The price went against it': 'El precio fue en contra',
@@ -4482,4 +4482,9 @@ export default {
   'Name search isn’t available right now.': 'La búsqueda por nombre no está disponible ahora mismo.',
   'Until the network confirms the stop, the remaining payments can still go out.':
     'Hasta que la red confirme la detención, los pagos restantes todavía se pueden pagar.',
+  'Taker': 'Taker',
+  'Maker': 'Maker',
+  'No closed trades in these weeks': 'Sin operaciones cerradas en estas semanas',
+  'No trade closed in full in 30 days': 'Ninguna operación se cerró por completo en 30 días',
+  'No trade closed in full that day': 'Ninguna operación se cerró por completo ese día',
 };

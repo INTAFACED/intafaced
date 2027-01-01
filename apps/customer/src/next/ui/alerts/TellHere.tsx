@@ -133,7 +133,7 @@ function Offer({
           is: 'no',
           words:
             said === 'denied'
-              ? `Your browser blocks our messages. ${allowOf(device)}`
+              ? `This browser blocks our notifications. ${allowOf(device)}`
               : 'Nothing was allowed yet, so nothing reaches you with the app closed.',
         });
     }, broke);
@@ -155,7 +155,7 @@ function Offer({
     if (can === 'never') return inside ? <Said words={`This browser can’t show messages on ${hereIs} while the app is closed.`} /> : null;
     if (can === 'blocked')
       return (
-        <Said words={`Your browser blocks our messages on ${hereIs}. ${allowOf(device)}`}>
+        <Said words={`This browser blocks our notifications on ${hereIs}. ${allowOf(device)}`}>
           <Go press={press}>Try again</Go>
           {inside ? null : <Quiet press={over}>Close</Quiet>}
         </Said>
