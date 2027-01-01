@@ -24,15 +24,14 @@ PEM
 cd packages/money-judge
 export O
 plant() { timeout $3 node dist/plants.js --of people-pay --only $1 --days 150 --from $2 > "$O/p$1-$2${4:-}.txt" 2>&1; echo "$1 $2 ${4:-} exit $?" >> "$O/plants.txt"; }
-case $MACHINE in
 old() { sed -i 's/isAsked && (await/false \&\& (await/' dist/parts/people-pay.js; echo "old: $(grep -c 'false && (await' dist/parts/people-pay.js)" >> "$O/plants.txt"; }
 case $MACHINE in
 1) plant 24 5200 1100;;
 2) old; plant 24 5200 1100 main;;
 3) plant 25 5200 1100;;
 4) old; plant 25 5200 1100 main;;
-5) plant 13 100 1100;;
-6) old; plant 13 100 1100 main;;
+5) old; plant 13 5200 1100 main;;
+6) old; plant 13 9000 1100 main;;
 esac
 true
 
