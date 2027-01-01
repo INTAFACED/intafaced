@@ -1,7 +1,5 @@
 t = await open('phone'); page = t.page;
-await page.goto(new URL(page.url()).origin + '/money'); await page.waitForTimeout(9000);
-let b = await page.locator('body').innerText(); print(b.slice(0,300).replace(/\n+/g,' | ')); const i = b.indexOf('Balances'); print(b.slice(i, i+300).replace(/\n+/g,' | ')); print(b.slice(b.indexOf('Transfers'), b.indexOf('Transfers')+300).replace(/\n+/g,' | '));
-await page.getByRole('button', { name: /^Get paid/ }).click(); await page.waitForTimeout(6000);
-await t.snap('p-getpaid');
-b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' | '));
-print(String(await kit.pressable(page)).slice(-700));
+await page.getByRole('button', { name: /^Take a payment/ }).click(); await page.waitForTimeout(5000);
+await t.snap('p-till');
+print(String(await kit.pressable(page)).slice(-500));
+const b = await page.locator('body').innerText(); print(b.slice(-600).replace(/\n+/g,' | '));
