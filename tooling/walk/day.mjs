@@ -58,6 +58,8 @@ function person(user, lt, ph) {
     entries: async (coin) =>
       (await read('/order-history')).filter(({ order: o }) => o.symbol === `${coin}-PERP` && !o.reduceOnly && !o.trigger).length,
     fills: () => read('/fills', { since: new Date(0).toISOString() }),
+    /** What holding a trade over the full hour cost them (below zero) or brought them. */
+    funding: () => read('/funding-payments', { since: new Date(0).toISOString() }),
     equity: async () => signed((await read('/account-summary')).equity),
   };
   /** A page says this, wherever it stands. */
