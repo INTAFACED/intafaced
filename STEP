@@ -1,0 +1,7 @@
+const say = (x, n = 700) => (x || 'NONE').replace(/\n+/g, ' | ').slice(0, n);
+const top = () => page.evaluate(() => [...document.querySelectorAll('dialog[open], [role=dialog], [popover]:popover-open')].filter((e) => e.innerText.trim()).map((e) => e.className + ': ' + e.innerText).join(' ### '));
+const go = async (name, f) => { try { await f(); print('OK', name); } catch (e) { print('FAIL', name, String(e).slice(0, 350)); } };
+page.setDefaultTimeout(6000);
+await page.goto('/trade/futures'); await page.waitForTimeout(7000);
+await go('isolated before trade', async () => { await page.getByRole('button', { name: 'Margin mode and leverage' }).click(); await page.getByRole('button', { name: 'Isolated' }).or(page.getByText('Isolated', { exact: true })).first().click(); await page.waitForTimeout(500); await page.getByText('5×', { exact: true }).first().click(); await page.waitForTimeout(700); await t.snap('iso1'); print(say(await top())); });
+await go('apply', async () => { await page.getByRole('button', { name: /Apply/ }).first().click(); await page.waitForTimeout(1500); await t.snap('iso2'); print(say(await top())); });
