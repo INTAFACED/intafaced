@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","4","I'm in, 10k simulated, ok. But the big button says Bitcoin and the call is SOL. Choose another market I guess."]);
+await globalThis.nc.do(print, ["press","Choose","another","market"]);
