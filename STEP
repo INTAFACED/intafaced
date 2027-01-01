@@ -1,5 +1,3 @@
-await t.close('BTC',{half:true})
-await page.goto('https://app.local-test.invalid/my/ai'); await page.waitForTimeout(8000)
-await page.getByRole('button',{name:'Review trading limits'}).click(); await page.waitForTimeout(7000)
-await t.snap('77-review')
-return {a:(await page.locator('body').innerText()).split('End time')[1]?.slice(0,900), p:(await kit.pressable(page)).slice(-300)}
+await ph.page.goto('https://app.local-test.invalid/money'); await ph.page.waitForTimeout(6000)
+const r = await ph.long('BTC', 4200, {leverage:1, stop:false}).catch(e=>'ERR '+e.message.slice(0,300))
+return typeof r==='string'?r:JSON.stringify(r).slice(0,500)
