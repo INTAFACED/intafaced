@@ -1,0 +1,7 @@
+print(await page.evaluate(() => ({ w: innerWidth, h: innerHeight, dpr: devicePixelRatio, zoom: getComputedStyle(document.documentElement).zoom })));
+print(await t.long('ETH', 300, { stop: 2850 }));
+print(await t.close('ETH'));
+print(await t.long('ETH', 400, { stop: 2850 }));
+await t.snap('desk-1440');
+const has = async (l) => l.count();
+print({ url: page.url(), playback: await has(page.getByRole('button', { name: 'Play back a trade', exact: true })), intervals: await has(page.getByRole('button', { name: 'All intervals' })), more: await page.locator('[data-rest]:visible').allInnerTexts(), heads: await page.locator('.openPositions th:visible').allInnerTexts() });
