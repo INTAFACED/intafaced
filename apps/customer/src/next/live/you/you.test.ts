@@ -403,6 +403,7 @@ describe('a change to the account', () => {
 
   it('says before a freeze that nobody without a second factor can end it', () => {
     expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('can’t open it again yourself');
+    expect(orders(facts()).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).toContain('set or moved more than a day ago goes on');
     expect(orders(facts(1)).before({ do: 'freeze', why: 'a break' }).takes.join(' ')).not.toContain('can’t open it again yourself');
   });
 });
