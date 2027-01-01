@@ -663,6 +663,8 @@ export class GetPaid implements Part {
         this.most.delete(deal);
         deal.amounts.splice(0, Infinity, units);
       } else if (!deal.amounts.includes(units)) deal.amounts.push(units);
+      // An answer got lost, it got dearer, and they sign again for more. From here on that is the most that can leave by it, whether or not they hear a yes.
+      if (units > deal.units) deal.units = units;
       this.looksAt(deal, one, units);
       return deal;
     });
