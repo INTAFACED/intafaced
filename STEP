@@ -1,4 +1,7 @@
-await dp.getByRole('button', { name: 'Make your link', exact: true }).first().click();
-await dp.waitForTimeout(2500);
-const inputs = await dp.locator('input:visible').evaluateAll(e=>e.map(x=>({p:x.placeholder, l:x.labels?.[0]?.innerText?.slice(0,80), v:x.value})));
-return [inputs, (await dp.locator('body').innerText()).slice(0,300)]
+await dp.getByPlaceholder('Night Shift').fill('Blue Harbour Walk');
+await dp.getByPlaceholder('@nightshift').fill('@bluewalk');
+await dp.getByRole('button', { name: 'Make the link' }).click();
+await dp.waitForTimeout(6000);
+await dp.screenshot({ path: '/tmp/x.png' }).catch(()=>{});
+const body = await dp.locator('body').innerText();
+return [dp.url(), body.slice(0,1200), (body.match(/https?:\/\/\S*join\S*|\/join\/\S+|\S*#invite=\S+/g)||[]).slice(0,3)]
