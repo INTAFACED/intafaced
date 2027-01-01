@@ -1,0 +1,27 @@
+R.print = print; await t.draws(30);
+const size = () => R.form().locator('[data-label="Size"] input');
+const b = (n) => R.form().getByRole('button', { name: n, exact: true });
+const settle = (ms = 2500) => page.waitForTimeout(ms);
+const beat = () => page.waitForTimeout(110);
+await t.long('BTC', 600, { stop: 58800 }); await R.away();
+await R.desk('SOL');
+await R.do('J13', async () => {
+  await R.key('l', 'L'); await beat(); await R.key('i', 'I'); await beat(); await R.type('5', 'leverage'); await beat();
+  await t.snap('new-j13'); await R.key('Shift+Enter', 'Apply now'); await R.confirm(); await settle(); return R.words;
+});
+await size().fill('60'); await page.keyboard.press('Enter'); await R.begin('x'); await R.ready(); await page.keyboard.press('Enter'); await settle(3500); await R.away();
+const before = await t.book(); print(before);
+await R.do('J14', async () => {
+  await R.key('Shift+M'); await beat(); await R.type('2'); await R.key('Enter', 'Review');
+  await R.yes().waitFor({ timeout: 8000 }); await t.snap('new-j14');
+  await R.confirm(); await settle(); return R.words + ' | ' + (await t.book());
+});
+await R.desk('BTC');
+await R.do('J10', async () => {
+  await R.key('Shift+L'); await page.waitForTimeout(20);
+  await R.type('120', 'Size');
+  await R.click(R.form().getByRole('button', { name: 'One order more' }), '4 orders'); await beat();
+  await R.key('Enter', 'Review'); await t.snap('new-j10');
+  await R.confirm(); await settle(5000); return R.words + ' | ' + (await t.book());
+});
+await t.snap('new-j10-placed');
