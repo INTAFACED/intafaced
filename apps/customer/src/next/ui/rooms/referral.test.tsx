@@ -42,7 +42,7 @@ async function show({ asks = TERMS, no = false, answer = null }: { asks?: Referr
 it('says what both get and that it stands for good, and names us only on a yes', async () => {
   const { box, refer, kept, press } = await show();
   expect(box.textContent).toContain(
-    'takes 4% off its fees for you. It pays us 10% of them. You can set this once, and not change it later.',
+    'takes 4% off its fees for you, and pays us 10% of what you pay there. You can do this once, and not change it later.',
   );
   expect(refer).not.toHaveBeenCalled();
   await press('Yes, use it');

@@ -5,6 +5,7 @@ import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Plug } from '../../plug.ts';
 import '../alerts/tell-here.css';
+import './referral.css';
 
 const REFERRAL = 'Lower exchange fees';
 export function AskReferral({
@@ -34,8 +35,8 @@ export function AskReferral({
         <div className="tellme-said">
           <p>
             <span>
-              Name INTAFACED as your referral and the exchange takes {pct(takesOff, 0, false)} off its fees for you. It pays us{' '}
-              {pct(pays, 0, false)} of them. You can set this once, and not change it later.
+              Name INTAFACED as your referral: the exchange takes {pct(takesOff, 0, false)} off its fees for you, and pays us{' '}
+              {pct(pays, 0, false)} of what you pay there. You can do this once, and not change it later.
             </span>
           </p>
           {typeof is === 'object' ? <p role="status">{is.no}</p> : null}
