@@ -1,7 +1,6 @@
 const { b } = globalThis.fz; const pg = b.page; const out=[];
-await pg.getByRole('button', { name: 'Long', exact: true }).click(); await pg.waitForTimeout(4000); await b.snap('fr-long');
-const s = (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = s.search(/frozen, so no new order/i);
-out.push('LONG ' + (i<0?'NO FROZEN WORDS: '+s.slice(-800):s.slice(Math.max(0,i-400), i+250)) + ' :: allow ' + /Allow trading/.test(s));
+await pg.getByRole('button', { name: '$97.00, risk' }).click(); await pg.waitForTimeout(5000); await b.snap('fr-long-typed');
+let s = (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
+out.push('TYPED frozen words ' + /account is frozen/i.test(s) + ' :: ' + s.slice(s.indexOf('Long Ethereum'), s.indexOf('Long Ethereum')+700));
 out.push(JSON.stringify(await kit.pressable(pg)).slice(0,600));
 return out.join('\n');
