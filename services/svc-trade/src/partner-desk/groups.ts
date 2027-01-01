@@ -128,7 +128,15 @@ export class Groups {
   }
 }
 
-/** Whose wallet an `owner` is, the guard in front of every route has settled before one of these runs (`own-wallet.ts`). */
+/**
+ * Whose wallet an `owner` is, the guard in front of every route has settled before one of these runs (`own-wallets.ts`). An exchange may show every account
+ * to anybody; which group somebody trades in, and the way in and out, stay theirs all the same.
+ */
+const THEIRS = { neverPublic: true } as const;
+const readsTheirs = { config: { ...privateRead.config, ...THEIRS } };
+const changesTheirs = { config: { ...privateWrite.config, ...THEIRS } };
+/** Whoever signed with this wallet here before still gets out of a group. */
+const getsOut = { config: { ...changesTheirs.config, takesBack: () => true } };
 export function attachGroupRoutes(
   app: FastifyInstance,
   groups: Groups | null,
@@ -169,15 +177,15 @@ export function attachGroupRoutes(
       return { invite: code.success ? await on.invite(code.data) : null };
     }),
   );
-  app.get<{ Querystring: { owner?: string } }>('/api/v1/groups/mine', privateRead, async (req, reply) => {
+  app.get<{ Querystring: { owner?: string } }>('/api/v1/groups/mine', readsTheirs, async (req, reply) => {
     if (!admit(req, reply, 'trade:read')) return;
     return answer(reply, async (on) => ({ group: await on.mine(read(groupLeaveSchema.shape.owner, req.query.owner)) }));
   });
-  app.post('/api/v1/groups/mine', privateWrite, async (req, reply) => {
+  app.post('/api/v1/groups/mine', changesTheirs, async (req, reply) => {
     if (!admit(req, reply, 'trade:write')) return;
     return answer(reply, async (on) => ({ group: await on.join(read(groupJoinSchema, req.body)) }));
   });
-  app.post('/api/v1/groups/leave', privateWrite, async (req, reply) => {
+  app.post('/api/v1/groups/leave', getsOut, async (req, reply) => {
     if (!admit(req, reply, 'trade:write')) return;
     return answer(reply, async (on) => ({ group: await on.leave(read(groupLeaveSchema, req.body)) }));
   });

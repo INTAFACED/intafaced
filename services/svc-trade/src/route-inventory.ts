@@ -22,6 +22,8 @@ declare module 'fastify' {
     beforeConnecting?: (owner: string) => Promise<unknown>;
     /** Whether this call takes back an order or a permission. A person may do that on an account they signed for before. */
     takesBack?: (body: unknown) => boolean;
+    /** What this says or changes about a wallet is its person's alone, also at an exchange where anybody may read an account. */
+    neverPublic?: true;
   }
 }
 
