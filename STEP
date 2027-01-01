@@ -1,9 +1,6 @@
-const out = {};
-for (const [k, x] of [['b', globalThis.B], ['a', t]]) {
-  await x.page.goto('https://app.local-test.invalid/money'); await x.page.waitForTimeout(8000);
-  const f = x.page.getByRole('button', { name: /Let others find me/ }).first();
-  if (await f.count()) { await f.evaluate(e => e.click()); await x.page.waitForTimeout(5000); }
-  const txt = await x.page.locator('body').innerText();
-  out[k] = { name: (txt.match(/@trader_[0-9a-f]+/)||[])[0], head: txt.slice(0,250), near: txt.slice(txt.indexOf('Pay somebody')-100, txt.indexOf('Pay somebody')+500), tail: txt.slice(-700) };
-}
-return out;
+const b = globalThis.B;
+await b.page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
+await b.page.waitForTimeout(5000);
+const txt = await b.page.locator('body').innerText();
+await b.snap('b-pay-somebody');
+return { url: b.page.url(), tail: txt.slice(-1500), names: (await b.page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-25) };
