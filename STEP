@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(3000);
-const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-const i = a.indexOf('Sign-ins and changes');
-return [a.slice(i, i+500), a.match(/[^|]*(counts? as yours|from [^|]*yours|mute)[^|]*/gi)];
+await kit.clock('2027-01-02T12:30:00Z');
+const pg = ph.page; await pg.bringToFront();
+await pg.reload(); await pg.waitForTimeout(12000);
+await ph.snap('p-after-day');
+return [pg.url(), (await pg.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,700), await kit.pressable(pg)];
