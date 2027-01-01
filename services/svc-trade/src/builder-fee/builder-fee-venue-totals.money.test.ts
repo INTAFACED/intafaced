@@ -206,6 +206,37 @@ describe("the venue's own totals decide", () => {
     expect(v.verdict).toBe('break');
   });
 
+  // Catches: two wrong bookings that cancel each other out, so that every sum agrees.
+  it('a fee that our books hold at another amount than the exchange is a break, also when the sums agree', async () => {
+    const book = (fillId: string, amount: string) =>
+      ledger.post(
+        recipes.builderFeeEarn({ venueId: VENUE, venueAccount: A.owner, fillId, assetId: 'USDC', amount: a(amount), userId: USER }),
+      );
+    await book('t1', '0.2');
+    await book('t2', '0.45');
+    const read = await builderFeeRecon(
+      {
+        venue: venueWith(twoFills(), venueTotals('0.65')),
+        ledger,
+        store,
+        routedOrders: async () => new Map(),
+        ourOrders: ours,
+        builder: BUILDER,
+        now: () => READ_AT,
+      },
+      since,
+      to,
+    );
+    expect(read.venues[0]).toMatchObject({
+      verdict: 'break',
+      venueTotals: { rows: [{ earnedMatched: true, owedMatched: true }] },
+      lines: [
+        { fillId: 't1', venueAmount: '0.25', ledgerAmount: '0.2', status: 'amounts_differ' },
+        { fillId: 't2', venueAmount: '0.4', ledgerAmount: '0.45', status: 'amounts_differ' },
+      ],
+    });
+  });
+
   // Catches: a booking taken back by mistake that no check sees. Its entries do balance, and its line is still found under its name.
   it.each([
     [
