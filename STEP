@@ -1,5 +1,0 @@
-print('webview passkeys', await W.counter.run(() => [typeof PublicKeyCredential, typeof navigator.credentials, typeof navigator.share, isSecureContext]));
-const p = await home('phone'); await p.go('/money'); await kit.wait(4000);
-const pg = p.page; const txt = async () => (await pg.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900);
-print('MONEY', await txt()); await pg.screenshot({ path: kit.here.out + '/money-phone.png' });
-await pg.getByRole('button', { name: 'Move it to your wallet' }).first().click({ timeout: 8000 }); await kit.wait(2500); print('NEXT', await txt()); await pg.screenshot({ path: kit.here.out + '/move-phone.png' });
