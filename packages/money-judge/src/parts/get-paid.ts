@@ -739,7 +739,12 @@ export class GetPaid implements Part {
         book.agrees(fresh);
         book.taken(who, asked, { what: names, deals: fresh });
       };
-      return this.front.ask(by, record, { at: { id }, body: { signatures, ...(payNow ? { payNow } : {}) }, done });
+      return this.front.ask(by, record, {
+        at: { id },
+        body: { signatures, ...(payNow ? { payNow } : {}) },
+        goes: () => book.goes(deals),
+        done,
+      });
     };
     const heard = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     if (heard.every((h) => h.is === 'nothing') && dice.chance(0.5)) await once();

@@ -56,8 +56,11 @@ export interface Deal {
   said: string | null;
   /** When somebody can have agreed to it, at the earliest and at the latest. Null: nobody has, or it was before the story. */
   agreed: { readonly from: number; readonly to: number } | null;
-  /** When they first pressed for it, and what they had said by then may leave in a day. An answer that got lost can have been a yes since then. */
-  pressed: { readonly from: number; readonly limit: bigint | null } | null;
+  /**
+   * When they first pressed for it, and what could leave in a day each time their press got to the service: an answer that got lost can have been a yes.
+   * That is what it is held against. A limit that got higher only after the last press went there never counts for it.
+   */
+  pressed: { readonly from: number; readonly limits: (bigint | null)[] } | null;
   /** The part of the day that it belongs to. Two parts can take money out of one wallet, and each tells only of its own. */
   readonly part: string;
 }
@@ -113,15 +116,6 @@ export function mostOf({ limits }: Ward, at: number): bigint | null {
       return since.reduce((most, x) => (x.units > most ? x.units : most), units);
     }),
   );
-}
-/**
- * What a payment is held against for good: the limit that was in force when it was agreed to. That was after they pressed (`pressed`: the limit then) and
- * before they heard, and nobody outside can see when. So a higher one counts only if its day had gone by before they heard the yes, and never for a payment
- * that they had heard a yes to before.
- */
-export function limitOf(ward: Ward, pressed: bigint | null): bigint | null {
-  const heard = mostOf(ward, Date.now());
-  return pressed !== null && heard !== null && heard > pressed ? heard : pressed;
 }
 
 export const usd = (units: bigint): string => formatUnits(units, 6);
@@ -448,10 +442,13 @@ export class Book {
         else if (!d.signed || d.no !== null) this.unasked.set(d, starts);
     }
     // What was refused is over, and whoever presses then begins anew.
-    for (const d of fresh)
-      if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limit: mostOf(this.wardOf(d.who), Date.now()) };
+    for (const d of fresh) if (d.pressed === null || d.no !== null) d.pressed = { from: Date.now(), limits: [] };
     for (const d of deals) [d.signed, d.no, d.handing] = [true, null, d.handing + 1];
     return fresh;
+  }
+  /** Their press gets to the service now. It can have been on its way for days. */
+  goes(deals: readonly Deal[]): void {
+    for (const d of deals) if (!d.yes) d.pressed?.limits.push(mostOf(this.wardOf(d.who), Date.now()));
   }
   /** How many seconds on end the wallet had less than this costs, once it was due and until the faults were over, by the blocks alone. */
   private wasShort(deal: Deal): number {
@@ -501,11 +498,11 @@ export class Book {
     const now = Date.now();
     for (const d of deals) {
       const { who, name } = d;
-      const { from, limit } = d.pressed ?? { from: now, limit: null };
+      const { from, limits } = d.pressed ?? { from: now, limits: [] };
       d.agreed ??= { from, to: now };
       this.must('5 off', who.frozen.between(from, now).includes(false), () => `${name} got a yes while everything is frozen`);
       this.must('5 off', this.wardOf(who).off.between(from, now).includes(false), () => `${name} was agreed to while all is off`);
-      const most = limitOf(this.wardOf(who), limit);
+      const most = limits.reduce((a, b) => (a === null || b === null ? null : a > b ? a : b), limits[0] ?? null);
       if (most !== null) this.keepsDays([d], most);
     }
   }
@@ -527,7 +524,7 @@ export class Book {
   keepsDays(fresh: readonly Deal[], limit: bigint): void {
     const who = fresh[0]?.who;
     const all = this.deals.flatMap((d) => {
-      if (d.who !== who || d.agreed === null || d.isBack || d.over !== null) return [];
+      if (d.who !== who || (d.agreed === null && !d.yes) || d.isBack || d.over !== null) return [];
       const leaves = this.canLeave(d);
       return leaves === null ? [] : [{ d, ...leaves }];
     });

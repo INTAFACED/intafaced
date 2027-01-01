@@ -5,7 +5,7 @@ import { hexOf, sure } from '@intafaced/feature-kit';
 import * as call from '@intafaced/money-contract';
 import { lower, secondOf, USDC_ABI, type Block } from '@intafaced/pretend-chain';
 import { encodeFunctionData, type Address, type Hex } from 'viem';
-import { limitOf, lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
+import { lowest, mostOf, SOON, unitsOf, usd, type Book, type Deal, type Limit, type Ward } from '../book.js';
 import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
@@ -40,7 +40,8 @@ const TYPES = {
 /** What held when a promise was asked for. */
 interface Began {
   readonly from: number;
-  readonly limit: bigint | null;
+  /** What could leave in a day by what they had heard, when this got to the service. */
+  limit: bigint | null;
   readonly isNew: boolean;
 }
 /** One payment that a part of the app wants to send, and its promise. */
@@ -361,6 +362,7 @@ export class WalletPromises implements Part {
       };
       return this.front.ask(ROOMS[one.room], call.MONEY_TAKE, {
         body: input,
+        goes: () => void (at.limit = mostOf(ward, Date.now())),
         done: (heard) => this.answered(all, heard, { ...at, units }),
       });
     };
@@ -418,9 +420,8 @@ export class WalletPromises implements Part {
     this.noIsRight(all, heard.code, at);
   }
   /** Once "off" is answered nothing new is agreed to, and never more in a day than they said. */
-  private keepsWard(all: readonly Order[], { from, limit: pressed, isNew }: Began): void {
+  private keepsWard(all: readonly Order[], { from, limit, isNew }: Began): void {
     const { who } = sure(all[0]).deal;
-    const limit = limitOf(this.wardOf(who), pressed);
     const name = all.map((o) => o.deal.name).join(', ');
     this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
     if (!isNew) return;

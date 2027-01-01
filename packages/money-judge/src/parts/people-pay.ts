@@ -397,7 +397,7 @@ export class PeoplePay implements Part {
           `${who.key} signed ${deals[0]?.name}: ${heard.is === 'no' ? heard.code : isUnsigned ? 'to sign again' : waits ? 'written down' : heard.is} ${states.join(' ')}`.trimEnd(),
         );
       };
-      return this.front.ask(who, record, { ...what, done });
+      return this.front.ask(who, record, { ...what, goes: () => this.book.goes(deals), done });
     };
     const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.
