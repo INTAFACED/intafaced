@@ -594,6 +594,7 @@ fn pay_and_own_moves_wiring(
             )
             .with_weekly(timers::weekly_enabled(env)),
         )),
+        to_wallet: timers::payday_to_wallet(env),
     };
     wiring.own_moves = automations::own_moves::Wiring {
         deliver: deliver

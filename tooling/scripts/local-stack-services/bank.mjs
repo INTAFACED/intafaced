@@ -103,6 +103,7 @@ export default ({ c, secrets, dbUrl, urlOf, PORTS, CUSTOMER_ORIGIN, PUBLIC_ORIGI
     BANK_ADDRESS_APPROVAL_LINK_MINUTES: '30',
     BANK_TEST_PARTNER: 'test',
     ...(process.env.LOCAL_STACK_WEEKLY_PAYDAY === 'on' ? { BANK_WEEKLY_PAYDAY: 'on' } : {}),
+    ...(process.env.LOCAL_STACK_PAYDAY_TO_WALLET === 'on' ? { BANK_PAYDAY_TO: 'wallet' } : {}),
     ...(process.env.LOCAL_STACK_MONTHLY_BILLS === 'on' ? { BANK_MONTHLY_BILLS: 'on' } : {}),
     ...(PUBLIC_ORIGIN ? { BANK_TEST_PARTNER_WRITES: 'tools', BANK_TEST_PARTNER_LABEL: 'Partner bank' } : {}),
     ...(userVenueKind(process.env.LOCAL_STACK_USER_VENUE) === 'sim'

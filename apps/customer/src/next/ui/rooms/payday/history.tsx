@@ -57,7 +57,7 @@ export default function History({ close, inline = false }: { close(): void; inli
       back
     ) : (
       <>
-        <PracticePlan setup={setup} />
+        <PracticePlan setup={setup} inline={inline} />
         <Opens
           className="pd-back"
           mark={<Sign of="chart" />}

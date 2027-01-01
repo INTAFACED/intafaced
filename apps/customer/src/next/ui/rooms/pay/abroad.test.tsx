@@ -79,7 +79,7 @@ it('says what the shop gets, what it costs and our part before the hold, and pay
     page = await draw({ shop: async () => shop, price: async () => price, pay });
   for (const words of [
     ...['Simulated money. Not a real payment.', 'Krua Nueng', 'Bangkok', 'THB 462.00', 'THB 420.00, the shop adds THB 42.00.'],
-    ...['You pay$14.95', '$1 = THB 31.5125', '$0.290322 of it, at most 2%', '$100.00 now, $85.05 after', 'Hold to pay $14.95'],
+    ...['You pay$14.95', '$1 = THB 31.5125', '$0.29 of it, at most 2%', '$100.00 now, $85.05 after', 'Hold to pay $14.95'],
   ])
     expect(page.text()).toContain(words);
   await act(async () => page.holds()!.click());
@@ -138,7 +138,7 @@ it('tries again under a new number only after a clear no; else it looks the paym
 
 it.each<[AbroadPaid['state'], string, boolean]>([
   ['held', 'Set aside for Krua Nueng. We’re waiting to hear that it arrived.', false],
-  ['paid', '$14.95 left your wallet, $0.290322 of it for us.', true],
+  ['paid', '$14.95 left your wallet, $0.29 of it for us.', true],
   ['returned', 'Not paid. The money is back in your wallet. It is $14.95.', false],
   ['missed', 'Not paid. Nothing left your wallet.', false],
   ['unclear', 'We can’t see right now whether it is paid. Don’t pay again yet.', false],

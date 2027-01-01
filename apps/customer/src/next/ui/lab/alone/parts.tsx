@@ -953,14 +953,14 @@ export function RunLine({ alone, run }: { alone: Alone; run: AloneRun }): JSX.El
     </button>
   );
 }
-/** Whether there is anything to show in the small list beside the field. */
+/** Whether there is anything to show in the small list beside the field. A list that can't be read is never taken for an empty one. */
 export const hasAlone = (alone: Alone): boolean => {
   const now = known(alone.now);
-  return alone.here && ((alone.list?.length ?? 0) > 0 || (now !== null && now.acts.length > 0));
+  return alone.here && (alone.unread !== null || (alone.list?.length ?? 0) > 0 || (now !== null && now.acts.length > 0));
 };
 /** The name of that list: while nothing of it trades any more, it doesn't say that it does. */
 export const listName = (alone: Alone): string =>
-  (alone.list ?? []).some((one) => one.state !== 'over' || one.closing) || (known(alone.now)?.acts.length ?? 0) > 0
+  alone.unread !== null || (alone.list ?? []).some((one) => one.state !== 'over' || one.closing) || (known(alone.now)?.acts.length ?? 0) > 0
     ? 'Trading by itself'
     : 'What traded by itself';
 export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; most?: number; stops?: boolean }): JSX.Element {
@@ -974,12 +974,13 @@ export function AloneList({ alone, most = 4, stops = true }: { alone: Alone; mos
     others = now ? kindsOf(now) : [];
   return (
     <>
+      {alone.unread === null ? null : <p className="words">{alone.unread}</p>}
       {shown.map((one) => (
         <RunLine key={one.id} alone={alone} run={one} />
       ))}
       {others.length && stops ? <p className="words">Also: {others.map((one) => one.words).join(', ')}.</p> : null}
       {/* It opens the page that stops things. On that page it would be a second "Stop everything" that stops nothing. */}
-      {now?.off || !stops || alone.view?.is === 'all' ? null : (
+      {(now?.off && alone.unread === null) || !stops || alone.view?.is === 'all' ? null : (
         <button type="button" className="item lab-words" onClick={() => alone.look({ is: 'all' })}>
           Stop everything
         </button>

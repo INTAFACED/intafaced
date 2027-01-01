@@ -737,6 +737,7 @@ say('moves', /^next-passage:/, {
   network: 'Base Sepolia',
   chainId: 84532,
   from: Date.parse(ago(300 * DAY)),
+  whole: 1_000,
   coins: null,
   rows: [],
   costs: [],

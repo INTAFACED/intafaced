@@ -43,6 +43,7 @@ pub fn says_trades(mut k: Kit, trades: Option<bool>) -> (Kit, Trades) {
     let mut wiring = AutomationsWiring::none();
     wiring.pay_yourself = pay_yourself::Wiring {
         realised: Some(Box::new(says.clone())),
+        to_wallet: false,
     };
     k.door = k.door.with_automations(wiring);
     (k, says)

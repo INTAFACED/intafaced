@@ -39,6 +39,8 @@ export interface OfferRow {
   readonly lines: NonNullable<Offer['invoice']>['lines'] | null;
   readonly due_at: Date | null;
   readonly shop: string | null;
+  /** An order of a web shop. Only where it is read with its payments (`wholes`). */
+  readonly web?: boolean;
   readonly signed: Hex | null;
   readonly state: Offer['state'];
   readonly request_hash: string;
@@ -348,7 +350,9 @@ export async function wholes(db: Db, where: ReturnType<Db>, most = 500): Promise
     SELECT m.* FROM members m JOIN offers o ON o.id = m.offer_id WHERE ${where} ORDER BY m.created_at DESC, m.id LIMIT ${most}`;
   if (members.length === 0) return [];
   const [offers, all] = await Promise.all([
-    db<OfferRow[]>`SELECT * FROM offers WHERE id IN ${db([...new Set(members.map((m) => m.offer_id))])}`,
+    db<OfferRow[]>`
+      SELECT o.*, EXISTS (SELECT 1 FROM shop_orders s WHERE s.offer_id = o.id) AS web FROM offers o
+      WHERE o.id IN ${db([...new Set(members.map((m) => m.offer_id))])}`,
     db<PaymentRow[]>`SELECT * FROM payments WHERE member_id IN ${db(members.map((m) => m.id))} ORDER BY n, created_at`,
   ]);
   const ids = [...new Set(offers.flatMap((o) => o.group_id ?? []))];
