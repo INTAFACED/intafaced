@@ -64,6 +64,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
   const states = existsSync(out) ? spawnSync(bin, ['trace', out, '--json'], { encoding: 'utf8', maxBuffer: 1 << 30 }).stdout : '';
   writeFileSync(`${out}.jsonl`, states);
   w.close();
+  if (w.log().failed.length) throw new Error(`the world failed: ${[...new Set(w.log().failed)].slice(0, 3).join(' | ')}`);
   const seen = states.split('\n').filter(Boolean).map((line) => JSON.parse(line)).filter((one) => one.metadata);
   return { code, out, bin, log: w.log(), said, ...told(seen, w.log()) };
 }

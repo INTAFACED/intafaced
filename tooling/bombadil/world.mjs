@@ -47,6 +47,7 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
 
   /** One run's memory. A new one begins with each browser. */
   const fresh = () => ({ began: Date.now(), yes: [], sent: [], weather: [], sky: null, until: 0, lose: 0, never: 0, elsewhere: 0, prices: { ...PRICES }, runs: now.runs + 1 });
+  const failed = [];
   let now = { runs: 0 };
   now = fresh();
 
@@ -271,7 +272,8 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
       from.pipe(res);
       res.on('close', () => from.destroy());
     } catch (e) {
-      if (new URL(req.url, kit.PUBLIC).pathname.startsWith('/__world/')) console.log(`world: ${kit.why(e)}`);
+      // A world that fails would make a green run that looked at nothing: play.mjs ends with these words.
+      if (new URL(req.url, kit.PUBLIC).pathname.startsWith('/__world/')) failed.push(kit.why(e));
       if (res.headersSent) gone(res);
       else res.writeHead(502, { 'content-type': 'text/plain' }).end('the world does not answer');
     }
@@ -288,5 +290,5 @@ export async function world({ kit, owner, jar, kept, mood = 'all', start = 'day'
     for (const [a, b] of [[up, socket], [socket, up]]) a.on('error', () => b.destroy()).on('close', () => b.destroy());
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  return { at: `127.0.0.1:${server.address().port}`, truth, log: () => ({ yes: now.yes, sent: now.sent, weather: now.weather, runs: now.runs }), close: () => server.close() };
+  return { at: `127.0.0.1:${server.address().port}`, truth, log: () => ({ yes: now.yes, sent: now.sent, weather: now.weather, runs: now.runs, failed }), close: () => server.close() };
 }
