@@ -6299,6 +6299,7 @@ ui/desk/Review.tsx
   =asked → stop | cover.stop | exits.stop ×2
   =at → to | stop ×2
   =bare → value | bare
+  =between → result
   =canEdit → percent
   =changedPosition → size ×2
   =checking → trigger ×2
@@ -13589,7 +13590,7 @@ ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/LeftToday.tsx → 2 | 2
 ui/desk/Moved.tsx → 2 | 2
-ui/desk/Review.tsx → 38 | 39
+ui/desk/Review.tsx → 40 | 39
 ui/desk/after/Away.tsx → 4 | 1
 ui/desk/after/Holding.tsx → 1 | 0
 ui/desk/after/Line.tsx → 2 | 2
