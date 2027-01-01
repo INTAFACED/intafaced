@@ -1,7 +1,7 @@
 import { clockTime, dayIn, shownZone, utcDay, type Zone } from '../../../../shared/time.ts';
 import { fromMinor } from '../family.tsx';
 import type { BankHome, BankOrder, BankPart, BankPayee, BankPlan } from '../../../plug/rooms/bank.ts';
-import { clean, inspect, checkInvoice, roomFor, type InvoiceFields } from '../pay/received-invoice.ts';
+import { clean, inspect, checkInvoice, roomFor, type InvoiceFields, DAY_LIKE } from '../pay/received-invoice.ts';
 import { cmp } from '../../../base/dec.ts';
 import { cash } from '../../columns/kit.tsx';
 import { billZone, monthLater } from './monthly.ts';
@@ -75,11 +75,13 @@ export function namedReview(
       : (evidence.problem ??
         (evidence.existing
           ? 'This invoice already has a payment.'
-          : !Number.isSafeInteger(due) || clockTime(due, zone, { bare: true }) !== time || due <= now || due > now + 366 * 86400000
-            ? 'Choose a future time within one year.'
-            : monthly && evidence.price?.currency !== 'USD'
-              ? 'Every month works for bills in US dollars. For another currency, set each one aside by itself.'
-              : null));
+          : !evidence.due
+            ? DAY_LIKE
+            : !Number.isSafeInteger(due) || clockTime(due, zone, { bare: true }) !== time || due <= now || due > now + 366 * 86400000
+              ? 'Choose a future time within one year.'
+              : monthly && evidence.price?.currency !== 'USD'
+                ? 'Every month works for bills in US dollars. For another currency, set each one aside by itself.'
+                : null));
   return { ...evidence, due, problem };
 }
 export async function prepareBill(
