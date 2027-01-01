@@ -10,9 +10,8 @@ globalThis.askAll = async (pg, tester, tag) => {
   await pg.keyboard.press('Escape');
   return out;
 };
-await page.getByRole('button',{name:'Pause'}).first().click(); await t.draws(60); await page.waitForTimeout(6000);
-await t.snap('s9-paused-desk');
-const row = (await page.locator('tr',{hasText:'Buy spread'}).allInnerTexts());
-await page.getByRole('button',{name:'Home',exact:true}).first().click(); await t.draws(60);
-await t.snap('s10-home-paused');
-return [row, await askAll(page, t, 's11-paused'), await t.book()]
+await page.getByText(/Buy ETH spread/).first().click().catch(()=>{}); 
+await page.getByRole('button',{name:'Open the desk'}).or(page.getByRole('button',{name:/^Desk$/})).first().click({timeout:5000}).catch(()=>{}); await t.draws(60); await page.waitForTimeout(3000);
+await page.getByRole('button',{name:'Resume'}).first().click(); await t.draws(60); await page.waitForTimeout(4000);
+t = await home('phone'); let p = t.page; 
+return [p.viewportSize(), p.url().replace(/0x[0-9a-f]+/gi,'')]
