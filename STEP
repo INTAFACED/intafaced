@@ -1,4 +1,5 @@
-for (let i=0;i<30;i++){ if (await page.getByRole('button', { name: 'Delete this idea' }).count()) break; await page.waitForTimeout(5000); }
-await t.snap('result');
+await page.getByRole('button', { name: 'Let it trade anyway' }).click();
+await page.waitForTimeout(5000);
+await t.snap('start-ask');
 const s=(await page.locator('body').innerText());
-return s.slice(0,1200) + '\n---\n' + (await kit.pressable(page)).toString().slice(0,1500) + '\n' + (s.match(/[^\n]*(by itself|practice|trade this|lost money)[^\n]*/gi)||[]).join(' / ');
+return s.slice(s.indexOf('New idea'), s.indexOf('New idea')+1800) + '\n---\n' + (await kit.pressable(page)).toString().slice(-900);
