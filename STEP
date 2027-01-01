@@ -1,6 +1,5 @@
-const ph = await open('phone'); await ph.page.unroute('**/api/**').catch(()=>{});
-globalThis.mm2 = await kit.metamask();
 const p = globalThis.mm2.t.page;
-await p.goto(kit.PUBLIC + '/'); await p.waitForTimeout(6000);
-await globalThis.mm2.t.snap('q1-signedout');
-return [new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,600), await kit.pressable(p).then(x=>JSON.stringify(x).slice(0,900))];
+await p.getByRole('button',{name:'Skip'}).click().catch(()=>{}); await p.waitForTimeout(1500);
+await p.getByText('Sign in',{exact:true}).first().click(); await p.waitForTimeout(5000);
+await globalThis.mm2.t.snap('q2-signin');
+return [new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600), await kit.pressable(p).then(x=>JSON.stringify(x).slice(-900))];
