@@ -1,1 +1,14 @@
-const s=globalThis.shopWalk;s.between=await s.receipts();print([s.built(1),s.between]);s.assert.deepEqual(s.between,s.first);s.switched=s.lastSwitch;
+const s=globalThis.shopWalk;const {assert,until}=s;
+await until('new second binary',async()=>s.built(1)[0]!==null,{seconds:240,every:500});print(s.built(1));
+assert.equal(s.built(1)[0],0);
+assert.equal(s.lastSwitch.changed,true);
+assert.equal(s.lastSwitch.killed,false);
+assert.deepEqual(await s.receipts(),s.first);
+print(await s.change(1,true));
+assert.equal(s.lastSwitch.status,0);assert.ok(s.lastSwitch.killed&&s.lastSwitch.changed&&s.lastSwitch.paused);
+s.afterCrash=await until('bank can answer',async()=>s.receipts(),{seconds:45});
+print(s.afterCrash);
+assert.deepEqual(s.afterCrash,s.first);
+s.set('over');
+s.end=await until('the customer hears',async()=>{const v=await s.receipts();return v.customer.arrived===19&&v.activity.returned===1&&v},{seconds:65,every:1000}).catch(()=>s.receipts());
+print(s.end);
