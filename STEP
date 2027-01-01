@@ -1,4 +1,5 @@
-t = await open('phone'); const p = t.page;
-await p.getByRole('button', { name: /BTC.*Long/ }).first().click(); await t.draws(20);
-await t.snap('p-pos');
-return [p.url(), (await kit.pressable(p)).slice(0,1500)];
+const p = t.page;
+await p.getByRole('button', { name: 'Set take profit' }).click(); await t.draws(20);
+await p.getByRole('textbox').first().fill('54000'); await p.keyboard.press('Tab'); await t.draws(10);
+await t.snap('p-tp1');
+return (await kit.pressable(p)).slice(-900);
