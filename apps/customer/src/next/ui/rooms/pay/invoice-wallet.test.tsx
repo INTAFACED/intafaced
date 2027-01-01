@@ -131,7 +131,7 @@ it('says what keeps a bill from leaving the wallet', async () => {
   }
 });
 
-// Catches: "Bring $60.00 from Spending first" under a limit that would stop the bill all the same.
+// Catches: "Bring $60 from Spending first" under a limit that would stop the bill all the same.
 it('offers to bring what is missing only where the bill can be paid after it', async () => {
   for (const [now, offers] of [
     [{}, true],
@@ -141,7 +141,7 @@ it('offers to bring what is missing only where the bill can be paid after it', a
     [{ saved: '70', most: '170', beside: true }, false],
   ] as const) {
     const page = await open('100', {}, { onlyWallet: true }, now);
-    expect(!!page.button('Bring $60.00 from Spending first'), JSON.stringify(now)).toBe(offers);
+    expect(!!page.button('Bring $60 from Spending first'), JSON.stringify(now)).toBe(offers);
     page.end();
   }
 });
