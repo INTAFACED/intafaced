@@ -51,6 +51,7 @@ import {
 } from './kit.tsx';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
+import { moveSays, proofSays, stepSays, useBroughtIn } from '../pay/brought.ts';
 import { baseOf, coinOf, known, placePage } from './trail.ts';
 import { sign } from '../glass/signs.ts';
 
@@ -471,8 +472,10 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
     money = plug.money!,
     { move: m, why } = useMove(id),
+    speech = useBroughtIn(m),
+    { say, heard } = speech,
     [code, type] = useState(''),
-    [bad, say] = useState<string | null>(null),
+    [bad, tell] = useState<string | null>(null),
     [busy, work] = useState(false);
   if (!m)
     return (
@@ -484,17 +487,17 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
   const reply = async (x: Parameters<typeof money.reply>[1]): Promise<void> => {
     if (busy) return;
     work(true);
-    say(null);
+    tell(null);
     const r = await money.reply(m.id, x).catch(() => ({ refused: 'x', words: 'No answer. Look again in a moment.' }));
     work(false);
-    if ('refused' in r) say(r.words);
+    if ('refused' in r) tell(r.words);
     else {
       type('');
       if (typeof x === 'object' && 'code' in x) void sign(money, m.id);
     }
   };
   const need = m.endedAt ? null : m.needs,
-    o = outcomeOf(m);
+    o = moveSays(m, speech, (words) => words);
   return (
     <>
       <Head
@@ -505,44 +508,44 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
         more={when(m.startedAt)}
       />
       <div className="body">
-        {m.state === 'arrived' ? null : <p className="lead">{m.state === 'moving' ? dueWords(m) : m.now.words}</p>}
-        {m.problem ? <Words warn>{m.problem}</Words> : null}
+        {o.now ? <p className="lead">{o.now}</p> : null}
+        {m.problem ? <Words warn>{heard(m.problem)}</Words> : null}
         {need?.what === 'code' ? (
           <>
-            <Words>{need.words}</Words>
+            <Words>{heard(need.words)}</Words>
             <Field
               main
-              label="Code"
+              label={say('Code')}
               value={code}
               set={type}
               placeholder="123456"
               go={() => void reply({ code: code.trim() })}
               wrong={bad}
             />
-            {bad ? <Words warn>{bad}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
+            {bad ? <Words warn>{heard(bad)}</Words> : plug.mode === 'practice' ? <Words>Any six digits work here.</Words> : null}
             <Go off={!/^\d{6}$/.test(code.trim()) || busy} press={() => void reply({ code: code.trim() })}>
-              Confirm the code
+              {say('Confirm the code')}
             </Go>
           </>
         ) : null}
         {need?.what === 'signature' ? (
           <>
-            <Words>{need.words}</Words>
-            {bad ? <Words warn>{bad}</Words> : null}
+            <Words>{heard(need.words)}</Words>
+            {bad ? <Words warn>{heard(bad)}</Words> : null}
             <Go off={busy} press={() => void reply({ signature: 'yes' })}>
-              Sign it
+              {say('Sign it')}
             </Go>
           </>
         ) : null}
         {need?.what === 'go on' ? (
           <>
-            <Words>{need.words}</Words>
+            <Words>{heard(need.words)}</Words>
             <Go off={busy} press={() => void reply('go on')}>
-              Go on
+              {say('Go on')}
             </Go>
           </>
         ) : null}
-        <Part name="Step by step" c="at" />
+        <Part name={say('Step by step')} c={speech.lang === 'en' ? 'at' : ''} />
         {m.steps.map((s, i) => (
           <Fact
             key={i}
@@ -551,15 +554,16 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
                 className={s.state === 'now' ? 'warn' : s.state === 'failed' ? 'down' : ''}
                 style={s.state === 'done' ? { color: 'var(--text)' } : undefined}
               >
-                {s.words}
+                {stepSays(s.words, m.from.where, speech)}
               </span>
             }
             c={
               s.state === 'now' ? (
-                m.expected && !need ? (
+                // The countdown has English words; when it should be there stands above in any language.
+                m.expected && !need && speech.lang === 'en' ? (
                   <Left to={m.expected} />
                 ) : (
-                  <span className="warn">now</span>
+                  <span className="warn">{say('now')}</span>
                 )
               ) : s.at ? (
                 hour(s.at)
@@ -569,18 +573,24 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             }
           />
         ))}
-        <Part name="The sum" />
+        <Part name={say('The sum')} />
         {m.bankDelivery?.currency === 'IDR' ? <TestMoney /> : null}
-        {moveAmounts(m).map(([name, value]) => (
+        {o.facts.map(([name, value]) => (
           <Fact key={name} name={name}>
-            {value ?? 'Not known'}
+            {value ?? say('Not known')}
           </Fact>
         ))}
         {m.canStop && !m.endedAt ? (
-          <Row id="stop" press={() => void reply('stop')} face={<Sign of="shut" />} name="Call it back" more="nothing has left yet" />
+          <Row
+            id="stop"
+            press={() => void reply('stop')}
+            face={<Sign of="shut" />}
+            name={say('Call it back')}
+            more={say('nothing has left yet')}
+          />
         ) : null}
-        {m.proof ? <Fact name={m.proof.words} /> : null}
-        <Moves name="All your moves" />
+        {m.proof ? <Fact name={proofSays(m.proof.words, speech)} /> : null}
+        {speech.lang === 'en' ? <Moves name="All your moves" /> : null}
       </div>
     </>
   );

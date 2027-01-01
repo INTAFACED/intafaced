@@ -276,7 +276,8 @@ test.each(FACES)('their own link never reads as money for them on %s, and says w
       expect(box.textContent).toContain('This is your own link.');
       expect(box.textContent).toContain('$20.00');
       expect(box.textContent).not.toMatch(/sends you|Money for you/);
-      expect(box.querySelector('button')).toBeNull();
+      // Nothing to press but the language it is read in.
+      expect(box.querySelector('button:not(.speech-switch)')).toBeNull();
       return box.textContent!;
     };
   const collected = await reads({ state: 'collected', who: ana, collectedAt });
@@ -733,15 +734,23 @@ test.each([
   ['the Mac', GlassPaid],
 ] as const)('what nobody here knows the end of says until when it may still go, on %s', async (_face, Paid) => {
   const loose = { way: 'out', state: 'not there', ends: Date.now() + 1e6 } as const,
-    paid = item({ ...loose, id: 'p1', kind: 'payment', may: ['finish'] }),
-    link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: [] });
+    paid = item({ ...loose, id: 'p1', kind: 'payment', may: ['finish', 'drop'] }),
+    link = item({ ...loose, id: 'l2', kind: 'link', who: null, may: ['drop'] }),
+    weekly = item({ ...loose, id: 'r3', kind: 'repeat', every: 'week', each: [], may: ['drop'] });
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="p1" at={0} />);
   expect(box.textContent).toMatch(
-    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one/,
+    /opened in another tab, on another device, or here before you signed out.* until .* Finish this one instead of a new one.* Or leave it, and it never goes\./,
   );
   await show(plugOf(payOf({ items: live([paid, link]) })), <Paid id="l2" at={0} />);
-  expect(box.textContent).toMatch(/may still go out, until .* After that nothing leaves for it\./);
+  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
   expect(box.textContent).not.toMatch(/try it again|Finish/);
+  // One that repeats and was never confirmed says so, and can be put away.
+  const act_ = vi.fn(async () => ({ ok: true as const }));
+  await show(plugOf(payOf({ items: live([weekly]), act: act_ })), <Paid id="r3" at={0} />);
+  expect(box.textContent).toContain('Hasn’t started yet');
+  expect(box.textContent).toMatch(/may still go out, until .* Leave it, and it never goes\./);
+  await press('Leave it');
+  expect(act_).toHaveBeenCalledWith('r3', 'drop');
 });
 
 // Catches: "nothing was taken" over a repeat whose first time had arrived, on its own page and in the lists.
@@ -1082,7 +1091,7 @@ test('says their own name where people pay each other, and offers to choose one 
     expect(box.textContent).toContain('You are @test_mia');
     expect(box.textContent).not.toContain('Choose a name');
     await show(of('test_mia', false), face);
-    expect(box.textContent).toContain('Nobody finds you by your name now');
+    expect(box.textContent).toContain('Others can’t find @test_mia yet');
   }
 });
 

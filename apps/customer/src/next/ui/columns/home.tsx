@@ -4,7 +4,7 @@ import type { WalletOrder } from '../../plug/from-wallet.ts';
 import { withOf } from '../pay/words.ts';
 import { nameOf as walletName, waitsWell } from '../from-wallet/name.ts';
 import { coinAtStops } from '../../base/if-moved.ts';
-import { stopRisk } from '../../base/held.ts';
+import { atStops } from '../../base/at-stops.ts';
 import { coverOf, forAll, several, shareCovered } from '../../base/cover.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { ownTwaps, twapSize, UNREAD_OVER_TIME } from '../../base/spread.ts';
@@ -91,8 +91,8 @@ const coinAhead = (x: Owned): Dec | null => {
 function tradeAhead(p: Position, what: 'stop' | 'target', dangers: Known<readonly Danger[]> | undefined): Dec | null {
   if (p.guardsRead !== 'known') return null;
   if (what === 'target') return p.target?.ahead ?? null;
-  const risk = stopRisk(p, dangers);
-  return risk.is === 'whole' ? (risk.ahead ?? null) : null;
+  const there = atStops(p, dangers, null);
+  return there?.fees ? there.own : null;
 }
 /** Extra sources of a waiting line, also when it appears without an order or position changing. */
 function useOtherLines(plug: Plug): void {

@@ -8,9 +8,9 @@ import { someRead } from '../../base/known.ts';
 import { centsOf, drawn, nearest, noBetter } from '../../base/cents.ts';
 import { farTold } from '../../base/distance.ts';
 import { alertStateLabel, goesSays, isOpen } from '../../base/alerts.ts';
-import { wholeOf } from '../../base/aside.ts';
+import { rateOf, wholeOf } from '../../base/aside.ts';
 import { coinsWithStops, currentStop, positionsWithExits, stopRisk } from '../../base/held.ts';
-import { coverAll, forAll, openPart, several } from '../../base/cover.ts';
+import { coverAll, forAll, openPart } from '../../base/cover.ts';
 import { safeAgainst } from '../../base/safe-short.ts';
 import { stillGoes } from '../../base/fired.ts';
 import { stopNoun } from '../../base/stop-words.ts';
@@ -22,6 +22,7 @@ import { ideasMoved } from '../../base/ideas-moved.ts';
 import { abs, add, cmp, div, isDec, mul, neg, places, round, sign, sub } from '../../base/dec.ts';
 import { money as grouped, price as triggerPrice } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
+import { allAtStops, atStops, type AtStops } from '../../base/at-stops.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
 import { asksSpend, canSpend } from '../../base/can-spend.ts';
@@ -1301,15 +1302,6 @@ function whatOpen(plug: Plug, t: string): Asked | null {
     dark.length ? dark.join(' ') : MINE,
   );
 }
-/** Beyond the entry cost and the gain already made. The price alone is a useful estimate only if it says the fee is missing. */
-function tradeAtStops(p: Position, ahead: Dec | undefined): { change: Dec; fees: boolean } | null {
-  const stop = p.stop!;
-  if (ahead != null) return { change: ahead, fees: true };
-  if (stop.open != null) return { change: sub(stop.open, p.profit), fees: false };
-  if (several(p)) return null;
-  return { change: mul(sub(stop.trigger, p.mark), p.side === 'long' ? p.size : neg(p.size), 'half-up'), fees: false };
-}
-
 /** The account's trading lot is the only one that can be sold by a stop. A wallet or a transfer of the same coin stays separate. */
 function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
   const read = plug.owned?.read(),
@@ -1376,7 +1368,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? ['Some balances can’t be checked']
           : [],
     unsafe: Line[] = [],
-    held: { p: Position; change: Dec; fees: boolean }[] = [],
+    account = known(plug.account.read()) ?? null,
+    held: (AtStops & { p: Position })[] = [],
     doubts = doubtsOf(also),
     // Of one coin only what is held of it counts: what an idea may still buy is no trade in it yet.
     ideas = (a ? holdersOf(also, coinAt(a)) : also.ideas).map((one) => (one.most === null ? one : { ...one, most: nearest(one.most) })),
@@ -1389,8 +1382,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   for (const p of all) {
     const c = stopRisk(p, dangers);
     if (c.is === 'whole') {
-      const result = tradeAtStops(p, c.ahead);
-      if (result && cmp(result.change, '0') <= 0) held.push({ p, ...result });
+      const there = atStops(p, dangers, rateOf(account, p));
+      if (there?.makes && cmp(there.makes, '0') <= 0) held.push({ p, ...there });
       else unpricedStops.push(p);
     } else if (c.is === 'unsafe') unsafe.push(says(c.why, 'loss not confirmed'));
     else if (c.is === 'none') bare.push(p);
@@ -1398,7 +1391,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     else if (c.is === 'fired') firing.push({ p, goes: stillGoes({ side: p.side, fired: p.fired! }, baseOf(plug, p.market), many) });
     else partly.push(p);
   }
-  const v = loseInAll(held),
+  const v = allAtStops(held, true)!,
     lying = countedIn(holdings.is === 'known' ? holdings.value : []).filter(
       (h) => h.asset !== 'USDC' && cmp(h.amount, '0') > 0 && (!a || h.asset === a.symbol),
     ),
@@ -1450,7 +1443,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
                       : all.length === 1
                         ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? `a ${stopNoun(all[0]!.side)} that doesn’t close all of it` : `no ${stopNoun(all[0]!.side)}`}`
                         : `None of your trades has a stop loss${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
-  const lose = held.sort((x, y) => cmp(x.change, y.change)),
+  const lose = held.sort((x, y) => cmp(x.makes!, y.makes!)),
     /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
       ...ideas.filter((one) => one.most === null).map((one) => says(ideaOf(ideas, one), 'what it can lose isn’t known')),
       ...unsafe,
@@ -1503,8 +1496,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...upTo(
         room[1]!,
         lose,
-        ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, noBetter(change)),
-        (more, rest) => gain(`${more} trades, to their stop losses`, loseInAll(rest)),
+        ({ p, makes }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, makes!),
+        (more, rest) => gain(`${more} trades, to their stop losses`, allAtStops(rest, true)!),
       ),
       ...upTo(
         room[4]!,

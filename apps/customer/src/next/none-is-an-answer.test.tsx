@@ -63,7 +63,8 @@ const run = (some: Partial<AloneRun> = {}): AloneRun =>
     needsThem: false,
     holds: [],
     limits: { open: '500', times: '1', day: '10', total: '20' },
-    made: { today: '0', total: '0', worth: '500', at: 1 },
+    made: { today: '0', at: 1 },
+    inAll: '0',
     ...some,
   });
 
@@ -166,7 +167,7 @@ function statesOf(kind: Kind): readonly (readonly [string, State])[] {
     [
       'one that reached its limit and still holds something',
       {
-        read: of({ holds: [held], made: { today: '-12', total: '-12', worth: '488', at: 1 } }),
+        read: of({ holds: [held], made: { today: '-12', at: 1 }, inAll: '-12' }),
         open: true,
         stay: false,
         endless: false,
@@ -176,7 +177,7 @@ function statesOf(kind: Kind): readonly (readonly [string, State])[] {
     [
       'one that won today, and can lose that again',
       {
-        read: of({ holds: [held], made: { today: '7', total: '7', worth: '507', at: 1 } }),
+        read: of({ holds: [held], made: { today: '7', at: 1 }, inAll: '7' }),
         open: true,
         stay: false,
         endless: false,

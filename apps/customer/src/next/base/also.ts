@@ -25,8 +25,8 @@ function mostOf(run: AlsoRun): Dec | null {
   );
   if (atStops === null || !tradesItself(run)) return atStops;
   // Its limits count from where the day and it itself began. So what it has won since then can go first, and without that figure nobody can say.
-  if (!run.made) return null;
-  const inAll = add(run.limits.total, run.made.total);
+  if (!run.made || run.inAll === null) return null;
+  const inAll = add(run.limits.total, run.inAll);
   // A copied trader has only the one limit for all of it.
   const left = run.what === 'copy' ? inAll : least(add(run.limits.day, run.made.today), inAll);
   return most(left, atStops);

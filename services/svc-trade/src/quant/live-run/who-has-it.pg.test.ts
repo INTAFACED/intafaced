@@ -394,7 +394,11 @@ describe('who has an account right now', () => {
         .map(({ file }) => file)
         .toSorted();
     // Our own fees, from our own wallet, are the one thing that isn't somebody's account.
-    expect(having(/\bvenue\.submit\(/)).toEqual(['builder-fee/own-funds-sweep.ts', 'venue/user-venue-door.ts']);
+    expect(having(/\bvenue\.submit\(/)).toEqual([
+      'builder-fee/own-funds-claim.ts',
+      'builder-fee/own-funds-sweep.ts',
+      'venue/user-venue-door.ts',
+    ]);
     expect(having(/UPDATE trade\.user_venue_actions SET signature\b/)).toEqual(['venue/prepared-action-store.ts']);
     // What was signed before asks once more before it goes out again, and there is one line that sends.
     const door = all.find(({ file }) => file === 'venue/user-venue-door.ts')!.text;

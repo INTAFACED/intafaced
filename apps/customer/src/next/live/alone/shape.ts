@@ -2,17 +2,20 @@
 import type { STRATEGY_RUNS_NOW, STRATEGY_RUNS_RESULT } from '@intafaced/contracts/trade-strategy-runs-procedures';
 import type { ActingView } from '@intafaced/onchain-desk-contract';
 import type { z } from 'zod';
-import { add, sign } from '../../base/dec.ts';
+import { sign } from '../../base/dec.ts';
 import type { Dec } from '../../plug';
 import type { AloneActs, AloneNow, AlonePays, AloneResult, AloneRun, AloneTrade } from '../../plug/alone';
+import { byAccount, isUnread, liesIn, madeInAll, worthOf } from '../money/ideas';
 import { tradePercent } from '../trade-percent';
-import { at, atOf, coinOf, holdsOf, isByItself, isLeaving, isUnread, limitsOf, madeOf, permissionOf, worthOf, type RunView } from './run';
+import { at, atOf, coinOf, holdsOf, isByItself, isLeaving, limitsOf, madeOf, permissionOf, type RunView } from './run';
 
 type NowView = z.output<(typeof STRATEGY_RUNS_NOW)['output']>;
 export type ResultView = z.output<(typeof STRATEGY_RUNS_RESULT)['output']>;
 
-/** `all`: every run of theirs, the newest first. Null: it is no idea but follows a trader, and stands where that is (`live/follow/copies.ts`). */
-export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
+/**
+ * `all`: every run of theirs, the newest first. `result`: what its trades made, where the list needs it (`asksItsTrades`). Null: it is no idea but follows a trader, and stands where that is (`live/follow/copies.ts`).
+ */
+export const ideaOf = (r: RunView, all: readonly RunView[], result: ResultView | null): AloneRun | null =>
   r.source === 'trader' || r.symbol === null || r.intervalMs === null || r.orderValue === null
     ? null
     : {
@@ -29,7 +32,7 @@ export const ideaOf = (r: RunView, all: readonly RunView[]): AloneRun | null =>
         test: r.testId,
         limits: limitsOf(r),
         made: madeOf(r),
-        inAll: r.made?.total ?? r.madeInAll ?? null,
+        inAll: madeInAll(r, all, result),
         worth: worthOf(r),
         permission: permissionOf(r),
         ends: atOf(r.endsAt ?? null),
@@ -70,8 +73,6 @@ const tradeOf = (t: ResultView['trades'][number]): AloneTrade => ({
 });
 export const resultOf = (r: ResultView): AloneResult => ({
   money: r.money,
-  net: r.net,
-  netPercent: r.netPercent,
   ...(r.unexplained === undefined || sign(r.unexplained) === 0 ? {} : { unexplained: r.unexplained }),
   from: atOf(r.from),
   until: at(r.to),
@@ -98,36 +99,14 @@ export const UNREAD = {
 const CALLED: Readonly<Record<string, string>> = { ...UNREAD, wallet_orders: UNREAD.wallets };
 
 /**
- * What lies in the accounts of the runs, each account once. An account goes to the next run once it is empty, so the newest one that says what stands
- * there says it for all. They come the newest first.
- */
-export function moneyOf(runs: readonly RunView[]): { readonly worth: Dec | null; readonly trades: boolean } | null {
-  const newest = new Map<string, RunView>();
-  const knows = (one: RunView | undefined): boolean => one !== undefined && worthOf(one) !== null;
-  for (const one of runs) if (!knows(newest.get(one.account)) && (knows(one) || !newest.has(one.account))) newest.set(one.account, one);
-  // One that waits for its last signature can have its money already, so what can't be read of it isn't nothing either.
-  const all = [...newest.values()]
-      .map((one) => ({ worth: worthOf(one), trades: one.trades && !one.left, waits: one.state === 'waiting' }))
-      .filter((one) => !one.waits || one.worth === null || sign(one.worth) !== 0),
-    worths = all.flatMap((one) => (one.worth === null ? [] : [one.worth]));
-  if (worths.length === all.length && worths.every((one) => sign(one) === 0)) return null;
-  return { worth: worths.length === all.length ? add('0', ...worths) : null, trades: all.some((one) => one.trades) };
-}
-/**
  * What lies in each account that the next idea can take over. `accounts`: those of the open wallet, because an idea never gets another wallet's. One where
  * something is open, or still on its way, isn't free. Null for one that can't be read.
  */
 export function freeOf(runs: readonly RunView[], accounts: readonly string[]): readonly (Dec | null)[] {
-  const own = new Set(accounts.map((one) => one.toLowerCase())),
-    by = new Map<string, RunView[]>();
-  for (const one of runs) {
-    const account = one.account.toLowerCase();
-    if (own.has(account)) by.set(account, [...(by.get(account) ?? []), one]);
-  }
-  return [...by.values()].flatMap((here) => {
+  const own = new Set(accounts.map((one) => one.toLowerCase()));
+  return byAccount(runs.filter((one) => own.has(one.account.toLowerCase()))).flatMap((here) => {
     if (here.some((one) => one.state !== 'over' || one.isClosing || one.isOnItsWay || (one.open?.length ?? 0) > 0)) return [];
-    const worth = here.map(worthOf).find((one) => one !== null) ?? null;
-    return [here.some((one) => one.open === null) ? null : worth];
+    return [here.some((one) => one.open === null) ? null : liesIn(here)];
   });
 }
 const short = (wallet: string): string => `${wallet.slice(0, 6)}…${wallet.slice(-4)}`;

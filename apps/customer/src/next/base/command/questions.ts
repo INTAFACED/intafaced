@@ -10,6 +10,7 @@ import type { Also } from '../../plug/also.ts';
 import { bareIdea, kindOf, sortsOf } from '../also.ts';
 import { countOf, heldWords, holdersOf, holdsNone, ideasMost, yoursOf } from '../also-said.ts';
 import { atStake } from '../at-stake.ts';
+import { allAtStops, atStops, type AtStops } from '../at-stops.ts';
 import { atRate, rateIn, tradeAt } from '../aside.ts';
 import { bareTradesLine, bareTradesOf } from '../bare-trades.ts';
 import { money } from '../format.ts';
@@ -98,6 +99,9 @@ const reply = (words: string, is: Reply['is'] = 'answer', why = '', todo: string
   todo,
   market,
 });
+/** What each open trade does at its stops. Without the list of dangers nobody has said that a stop can fill. */
+export const stopsOf = ({ positions, dangers, rates }: Pick<QuestionFacts, 'positions' | 'dangers' | 'rates'>): (AtStops | null)[] =>
+  (positions ?? []).map((p) => atStops(p, dangers ? { is: 'known', value: dangers, at: 0 } : undefined, rateIn(rates, p)));
 const coin = (id: string) =>
   id
     .split(':')
@@ -483,8 +487,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       );
     // Only where the night's judge counts a stop for all of every trade: one that goes with a smaller target is none.
     const covered = night ? night.covered === night.rows.length : walk?.covered === true;
-    const sides = f.positions?.map((p) => p.side) ?? night?.rows.map((r) => r.side) ?? null;
-    const stake = covered ? atStake(f.dangers, f.positions?.length ?? night?.rows.length ?? null, de, sides, f.owns) : null;
+    const stake = covered && f.positions ? atStake(allAtStops(stopsOf(f)), f.positions.length, de, f.owns) : null;
     return stake === null
       ? reply(
           de ? 'Prüfung bestanden' : 'Check passed',

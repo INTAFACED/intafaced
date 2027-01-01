@@ -137,6 +137,8 @@ for (const { journey, base, size, stop } of contracts) {
     async ({ page }) => {
       test.setTimeout(240_000);
       page.setDefaultTimeout(30_000);
+      // Room for every column: a list under 740 wide leaves out the entry, and under 640 the liquidation price.
+      await page.setViewportSize({ width: 1720, height: 1080 });
       const market = base + '-PERP';
       if (base === 'XSTK') expect((await testVenue('/test/session', { symbol: market, state: 'open', published: true })).status).toBe(200);
       expect((await testVenue('/test/market-triggers', { symbol: market, sources: ['mark'] })).status).toBe(200);

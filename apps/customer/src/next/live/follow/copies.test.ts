@@ -5,7 +5,8 @@ import type { SignResult } from '../../../features/protocol/plain';
 import type { ApiResult } from '../../../shared/api';
 import type { Known } from '../../plug';
 import type { CopyAsk } from '../../plug/follow-copy';
-import { alsoRunOf, type RunView } from '../alone/run';
+import type { RunView } from '../alone/run';
+import { alsoRunOf } from '../money/ideas';
 import { ideaOf } from '../alone/shape';
 import type { Reading } from '../services';
 import type { Store } from '../store';
@@ -391,9 +392,9 @@ it('where nothing trades by itself nobody follows, and that is no fault', async 
 
 // Catches: money nobody can see taken for none, or the same money shown at two copies.
 it('says what is left on the account of one that is over', () => {
-  const of = (more: object, later: object[] = []) => {
+  const of = (more: object, later: object[] = [], result: { net: string } | null = null) => {
     const run = { ...RUN, state: 'over', trades: false, open: [], ...more } as never;
-    return copyOf(run, [...later, run] as never, FOLLOW as never);
+    return copyOf(run, [...later, run] as never, FOLLOW as never, result);
   };
   expect(of({}).left).toBe('987.59');
   expect(of({ made: null, worth: '3' }).left).toBe('3');
@@ -401,6 +402,9 @@ it('says what is left on the account of one that is over', () => {
   expect(of({ made: null }).left).toBe('unread');
   // Its account went to a later one, which speaks for what lies there now.
   expect(of({ made: null, madeInAll: '4.2' }, [{ ...RUN, runId: OTHER }])).toMatchObject({ left: null, made: { total: '4.2' } });
+  // The service doesn't say any more what it made, so its own trades do. While one still trades they don't: what is open is not in them.
+  expect(of({ made: null }, [{ ...RUN, runId: OTHER }], { net: '-3.2' })).toMatchObject({ made: { total: '-3.2' } });
+  expect(of({ state: 'running', made: null }, [{ ...RUN, runId: OTHER }], { net: '-3.2' })).toMatchObject({ made: null });
   // Without its permission it copies no way out either, so whoever looks at it has to learn that.
   const until = '2027-03-30T12:00:00.000Z';
   expect(of({ permission: { until, isOver: true, mayRenew: true } }).permission).toEqual({
@@ -457,8 +461,8 @@ it('lays the page beside the copy with the reasons', async () => {
 it('is told beside the ideas as what it is', () => {
   const limits = { maxOpen: '1000', maxLeverage: '1', dailyLoss: '10', totalLoss: '100' } as RunView['limits'];
   const run = { ...partial<RunView>(RUN as Partial<RunView>), limits };
-  expect(ideaOf(run, [run])).toBeNull();
-  expect(alsoRunOf(run, [run])).toEqual({
+  expect(ideaOf(run, [run], null)).toBeNull();
+  expect(alsoRunOf(run, [run], null)).toEqual({
     id: ID,
     name: 'Follows 0xabab…abab',
     coin: null,
@@ -468,7 +472,7 @@ it('is told beside the ideas as what it is', () => {
     leaving: false,
     holds: [{ side: 'long', size: '0.5', coin: 'ETH', stop: { at: '2700', loss: '150' } }],
     limits: { open: '1000', times: '1', day: '10', total: '100' },
-    made: { today: '-1', total: '-12.41', worth: '987.59', at: Date.parse('2026-12-31T00:10:00.000Z') },
+    made: { today: '-1', at: Date.parse('2026-12-31T00:10:00.000Z') },
     inAll: '-12.41',
     began: Date.parse('2026-12-31T00:01:00.000Z'),
     ended: null,
@@ -479,6 +483,6 @@ it('is told beside the ideas as what it is', () => {
     unread: false,
     worth: '987.59',
   });
-  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [])).toMatchObject({ coin: 'BTC' });
-  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [])).not.toHaveProperty('what');
+  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [], null)).toMatchObject({ coin: 'BTC' });
+  expect(alsoRunOf({ ...run, source: 'strategy', symbol: 'BTC-PERP' } as RunView, [], null)).not.toHaveProperty('what');
 });

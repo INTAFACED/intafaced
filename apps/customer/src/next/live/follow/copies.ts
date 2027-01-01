@@ -18,9 +18,11 @@ import { someRead, type SomeRead } from '../../base/known.ts';
 import type { Dec, Known } from '../../plug';
 import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
-import { GONE, isLost, OFF_HERE, SILENT, wordsAtStart, wordsOf, type Failure } from '../alone/said';
-import { holdsOf, isUnread, permissionOf, worthOf, type RunView } from '../alone/run';
+import { GONE, isLost, SILENT, wordsAtStart, wordsOf, type Failure } from '../alone/said';
+import { holdsOf, permissionOf, type RunView } from '../alone/run';
 import { AGAIN_MS, createSigning, inOneTab, no, type SigningDeps } from '../alone/signing';
+import { asksItsTrades, isUnread, madeInAll, OFF_HERE, worthOf, type Result } from '../money/ideas';
+import { madeKey, OVER_MS } from '../money/ideas-reads';
 import type { Reading } from '../services';
 import { has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
 import { AWAY, noOf } from './said';
@@ -92,8 +94,9 @@ function leftOf(r: RunView, all: readonly RunView[]): Dec | 'unread' | null {
 }
 /** So many of their last trades stand beside a copy. */
 const THEIRS_TOLD = 3;
-export function copyOf(r: RunView, all: readonly RunView[], follow: Follow): FollowCopy {
-  const total = r.made?.total ?? (r.state === 'over' ? (r.madeInAll ?? null) : null),
+/** `result`: what its trades made, where the list needs it (`asksItsTrades`). */
+export function copyOf(r: RunView, all: readonly RunView[], follow: Follow, result: Pick<Result, 'net'> | null): FollowCopy {
+  const total = madeInAll(r, all, result),
     when = (iso: string | null): number | null => (iso === null ? null : Date.parse(iso));
   return {
     id: r.runId,
@@ -155,6 +158,12 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       RETRY_MS,
     );
   });
+  /** What an older one made, by its trades. Activity asks for it under this name too, so it is one read and one figure. */
+  const overRead = perKey((of) => {
+    const [user = '', id = ''] = of.split(' ');
+    const name = madeKey(user, { runId: id, state: 'over' });
+    return read(name, (signal) => api().call(STRATEGY_RUNS_RESULT, { runId: id }, { signal }), OVER_MS, RETRY_MS);
+  });
   const answerOf = <T>(one: Reading<T>, why: string): Answer<T> =>
     one.data ? { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) } : one.failure ? { missing: 'unread', why } : LOADING;
   const theirs = (runs: readonly RunView[]): readonly RunView[] => {
@@ -178,7 +187,8 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
       const follow = get(followRead(`${user} ${r.followId ?? r.runId} ${r.state === 'over' ? 'over' : 'on'}`));
       if (follow.data) {
         isLate ||= follow.failure !== null;
-        out.push(copyOf(r, list.value.runs, follow.data));
+        const { runs } = list.value;
+        out.push(copyOf(r, runs, follow.data, asksItsTrades(r, runs) ? get(overRead(`${user} ${r.runId}`)).data : null));
       } else if (!follow.failure) isLoading = true;
       // It never traded and nothing is left of it, so nothing is hidden by leaving it out.
       else if (follow.failure.code === 'follow.follow_not_found' && r.state === 'over' && leftOf(r, list.value.runs) === null) continue;

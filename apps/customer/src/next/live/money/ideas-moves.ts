@@ -3,7 +3,7 @@ import { dec, str, ZERO } from '../../../data/decimal';
 import type { Dec } from '../../plug';
 import type { AlonePart } from '../../plug/alone';
 import { userId } from '../services';
-import { ideaRun, isMoving, nowMoves, type Going } from './ideas';
+import { ideaRun, isMoving, nowMoves, worthOf, type Going } from './ideas';
 
 /** So long after it left, the account it went to can still be read as it was before. */
 const LATELY_MS = 2 * 60_000;
@@ -42,7 +42,7 @@ export function countsIdeas(part: AlonePart): AlonePart {
     async bringBack(id, closes) {
       const user = userId.read();
       const run = user === null ? undefined : ideaRun(user, id);
-      const worth = dec(run?.made?.worth ?? run?.worth);
+      const worth = run ? dec(worthOf(run)) : null;
       if (worth === null || worth <= ZERO) return part.bringBack(id, closes);
       const money = movesOf(`idea-out:${id}:${Date.now()}`, { from: 'ideas', to: 'trading', amount: str(worth) });
       money.leaves();

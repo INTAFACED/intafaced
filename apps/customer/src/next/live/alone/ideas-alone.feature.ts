@@ -10,7 +10,7 @@ export default {
     'A lost answer never starts a second one.',
     '“Off” is said only when every service says so.',
   ],
-  note: 'After a stop a trade can stay open: read now.stays.',
+  note: 'After a stop a trade can stay open: read now.stays. What it has and made is worked out only in live/money/ideas.ts.',
   reads: ['idea', 'balance', 'permission', 'spendable'],
   changes: ['idea', 'balance', 'position'],
   on: { desktop: 'apps/customer/src/next/ui/lab/alone/parts.tsx', phone: 'apps/customer/src/next/ui/lab/alone/parts.tsx' },

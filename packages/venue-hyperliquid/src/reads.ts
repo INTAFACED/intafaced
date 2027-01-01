@@ -333,6 +333,9 @@ const TWAP_PIECES = {
   what: 'twap slice fills',
 };
 
+/** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
+const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
+
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
   private readonly madeHistories = new Map<string, MadeOrderHistory>();
@@ -2411,7 +2414,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           with: does,
           direction: took ? 'out' : 'in',
           place: '',
-          asset: delta.type === 'rewardsClaim' ? String(delta.token || PERP_QUOTE) : str(delta.token, `${String(delta.type)} token`),
+          asset: delta.type === 'rewardsClaim' ? claimedIn(delta) : str(delta.token, `${String(delta.type)} token`),
           amount: listed < ZERO ? sub(ZERO, listed) : listed,
         };
       } else continue;
@@ -2439,7 +2442,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * venue as `internalTransfer` (usdSend, perps USDC), `spotTransfer` (spotSend) or `send` (sendAsset, whose
    * `destinationDex` is `spot` or a perps dex, `''` the first). Both sides of a send list it, so only one to this account
    * from another is a credit. An `internalTransfer` that opens the account brings its amount less the fee (1000 with a fee of 1 brought
-   * 999); the sender pays the fee of the others. Shapes as the testnet answers them.
+   * 999); the sender pays the fee of the others. What came over Circle's CCTP is a `send` from its CoreDepositWallet, and a deposit too.
+   * Shapes as the testnet answers them.
    */
   private async credits(account: UserVenueAccount): Promise<{ readonly credits: readonly AccountCredit[]; readonly askedAt: Date }> {
     const user = this.user(account);
@@ -2449,8 +2453,11 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const entry of raw) {
       const e = obj(entry, 'ledger update');
       const delta = obj(e.delta, 'ledger delta');
-      const kind = delta.type === 'deposit' ? 'deposit' : 'transfer_in';
-      if (kind === 'transfer_in') {
+      const overCircle =
+        (delta.type === 'send' || delta.type === 'spotTransfer') &&
+        str(delta.user, 'transfer user').toLowerCase() === this.network.circle.coreDepositWallet;
+      const kind = delta.type === 'deposit' || overCircle ? 'deposit' : 'transfer_in';
+      if (delta.type !== 'deposit') {
         if (delta.type !== 'internalTransfer' && delta.type !== 'spotTransfer' && delta.type !== 'send') continue;
         const to = str(delta.destination, 'transfer destination').toLowerCase();
         if (to !== user || str(delta.user, 'transfer user').toLowerCase() === user) continue;
@@ -2598,7 +2605,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       claims.push({
         claimId: n === 0 ? hash : `${hash}/${n}`,
         builder: b,
-        asset: str(delta.token, 'rewardsClaim token'),
+        asset: claimedIn(delta),
         amount: amt(delta.amount, 'rewardsClaim amount'),
         claimedAt: new Date(int(e.time, 'rewardsClaim time')),
       });

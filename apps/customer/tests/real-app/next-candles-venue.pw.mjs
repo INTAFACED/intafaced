@@ -10,6 +10,8 @@ const wait = { timeout: 30000 };
 test('J-charts-desk-01 #2 and #7 check the right edge and walk the candles against the exchange at two intervals', async ({ page }) => {
   test.setTimeout(220000);
   page.setDefaultTimeout(30000);
+  // Room for the row of intervals: a chart under 560 wide keeps them in its menu.
+  await page.setViewportSize({ width: 1720, height: 1080 });
   const symbol = 'BTC-PERP';
   const { owner, privateKey } = await wallet(symbol);
   const entries = [];

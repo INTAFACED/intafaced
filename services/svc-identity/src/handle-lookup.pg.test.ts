@@ -87,6 +87,27 @@ if (!available) {
       return { userId: s.userId, sessionId: s.sessionId, apiKey: false, subAccount: false };
     }
 
+    // Catches: somebody found by a name they never agreed to be found by, and the one who did agree switched off behind their back.
+    it('nobody is found before they say so, and the change to that took it from nobody who had said so', async () => {
+      const [asker, quiet, open, before] = [
+        await person('Finds_Others'),
+        await person('Stays_Quiet'),
+        await person('Said_So'),
+        await person('Never_Asked'),
+      ];
+      const find = async (handle: string) => (await (await as(asker.userId)).users.resolveHandle({ handle })).found;
+      expect(await handles.get(quiet)).toMatchObject({ discoverable: false });
+      expect(await find('stays_quiet')).toBe(false);
+      await handles.setDiscoverable(open, true);
+      expect(await find('said_so')).toBe(true);
+      // As everybody stood before it: on, without a press of theirs.
+      await db.sql`UPDATE users SET handle_discoverable = true WHERE id = ${before.userId}`;
+      expect(await find('never_asked')).toBe(true);
+      const change = migrations.find((sql) => sql.includes('ALTER COLUMN handle_discoverable SET DEFAULT false'))!;
+      await db.sql.unsafe(rewriteSchemaSql(change, 'identity', db.schema));
+      expect([await find('never_asked'), await find('said_so'), await find('stays_quiet')]).toEqual([false, true, false]);
+    });
+
     it('a handle changes only by its rules and up to the cap, never by a key, and the old one never goes to somebody else', async () => {
       const [me, other] = [await person('First_Name'), await person('Somebody_Else')];
       const change = (handle: string, fromHandle: string, actor = me) => handles.change(actor, { handle, fromHandle });
@@ -163,7 +184,7 @@ if (!available) {
 
     it('gives one person one budget across two replicas, and a new window refills it', async () => {
       const me = await signUp('Budget_Owner');
-      await signUp('Budget_Target');
+      await db.sql`UPDATE users SET handle_discoverable = true WHERE id = ${await signUp('Budget_Target')}`;
       let t = new Date('2026-11-13T10:00:00Z').getTime();
       const now = () => new Date(t);
       const a = await replicaAs(me, now);
