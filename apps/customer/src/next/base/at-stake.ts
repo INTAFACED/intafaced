@@ -1,7 +1,7 @@
 /** What somebody stands to lose, for a person who doesn't trade. The figures are the dangers' own (`live/risk/dangers.ts`), and nothing is worked out twice. */
 import type { Danger, Dec, Side } from '../plug';
 import { abs, add, cmp, isDec, mul, round, sign } from './dec';
-import { stopNoun } from './stop-words';
+import { stopNoun, stopDe, stopsDe } from './stop-words';
 
 const known = (x: Dec | null | undefined): x is Dec => x != null && isDec(x) && sign(x) > 0;
 
@@ -30,27 +30,17 @@ export function atStake(
   dangers: readonly Danger[] | null | undefined,
   open: number | null,
   de = false,
-  sides?: readonly Side[] | null,
+  _sides?: readonly Side[] | null,
   coins: readonly string[] | null = [],
 ): string | null {
   const stopDangers = (dangers ?? []).filter(({ kind }) => kind === 'stop');
   const costs = stopDangers.map(({ cost }) => cost);
   if (costs.length === 0 || costs.length !== open || !costs.every(known)) return null;
-  const inferred: Side[] =
-    sides && sides.length === open
-      ? [...sides]
-      : stopDangers.map((d) =>
-          (d.move !== undefined && sign(d.move) > 0) || d.title?.includes('auto-close') || d.words.includes('auto-close')
-            ? 'short'
-            : 'long',
-        );
-
-  const hasShort = inferred.some((s) => s === 'short');
   const drop = said(add(...costs), 'ceil', de);
   const alone = coins !== null && coins.length === 0;
   if (de) {
-    const sg = hasShort ? 'Auto-Ausstieg' : 'Auto-Verkauf';
-    const pl = hasShort ? 'Auto-Ausstiege' : 'Auto-Verkäufe';
+    const sg = stopDe;
+    const pl = stopsDe;
     const when = `Wenn ${open === 1 ? `dein ${sg} greift` : open === 2 ? `beide ${pl} greifen` : `alle ${open} ${pl} greifen`}`;
     if (alone) return `${when}, sinkt dein Kontowert von jetzt an um etwa ${drop}`;
     const lose = open === 1 ? 'verliert dein Trade' : 'verlieren deine Trades';
