@@ -62,7 +62,7 @@ import { paydayAllowed, spendPart } from './spend/plug';
 import { billsForReview, dailyWinPrompt, matchesPayday } from '../base/payday-bills';
 import { drawn, moneyWith, payFills, payPlan } from './money/rooms';
 import { lacksPlace, lacksTrading } from './money/have';
-import { everyFundingKey, leftRead } from './money/lists';
+import { apart, everyFundingKey, leftRead } from './money/lists';
 import { depositCoin } from '../../features/protocol/plain';
 import { signsOnly } from '../../features/protocol/wallet/signs-only';
 import { placeDollars, protectedWhere } from './money/place-dollars';
@@ -1337,6 +1337,7 @@ const rooms = later(async () => {
     },
     acting: access.acting,
     mayLeave: derive((get) => dollarsAt(get)?.free ?? null),
+    apart,
     loanToPay: kept<Dec | null>('loan-to-pay', null),
     lends: derive((get) => dollarsAt(get)?.owed !== undefined),
     opens: connect,

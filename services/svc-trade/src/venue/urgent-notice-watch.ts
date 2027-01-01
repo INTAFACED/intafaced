@@ -27,11 +27,13 @@ import {
 import type { OwnerSignedAccount } from './prepared-action-store.js';
 import {
   behind,
+  centsOf,
   evaluateForcedClose,
   evaluateLoan,
   evaluateStopCover,
   evaluateUnprotected,
   liquidationDistanceRatio,
+  loanSales,
   NEAR_LIQUIDATION_REARM,
   nearnessOf,
   positionsFingerprint,
@@ -86,6 +88,16 @@ export interface UnwatchedEvent {
   readonly loan?: true;
   readonly raisedAt: string;
 }
+/** The exchange sold of the coins behind a loan. */
+export interface LoanSoldEvent {
+  readonly noticeKey: string;
+  readonly userId: string;
+  readonly sold: readonly { readonly coin: string; readonly amount: string }[];
+  /** What is owed less for it, and what is owed now: in dollars and cents, as it is said. */
+  readonly paid: string;
+  readonly owed: string;
+  readonly soldAt: string;
+}
 /** A loan on coins is near its liquidation. */
 export interface LoanNearEvent extends LoanFinding {
   readonly noticeKey: string;
@@ -104,6 +116,9 @@ const WHOLE_ACCOUNT = '*';
 const LOAN = '*loan';
 /** Changes with every loan, payment back and sale. */
 const loanPrint = (loan: UserVenueLoan): string => `loan:${loan.changes}`;
+const loanIn = (fingerprint: string): string | undefined => /^loan:\d+/.exec(fingerprint)?.[0];
+/** The exchange's clock and ours can differ by this much. What is told twice for it has the same name. */
+const CLOCKS_MS = 60_000;
 
 const LIST_EVERY_MS = 30_000;
 /** Steady-state `positions` recheck interval for accounts holding an open position (weight 2/account). */
@@ -143,6 +158,7 @@ export interface UrgentNoticeWatchDeps {
   readonly store: UrgentNoticeStore;
   readonly publish: (notice: UrgentNoticeEvent) => Promise<void>;
   readonly loanNear?: (notice: LoanNearEvent) => Promise<void>;
+  readonly loanSold?: (notice: LoanSoldEvent) => Promise<void>;
   /** Their open trades aren't what they were at the last look: a stop may have closed one. Kept before this look is, so that a crash between the two loses nothing. */
   readonly moved?: (account: UserVenueAccount, at: Date) => Promise<void>;
   /** Nobody could look at their open trades for a while. */
@@ -435,6 +451,27 @@ export class UrgentNoticeWatch {
     }
   }
 
+  /** The loan isn't what it was at the last look: whatever the exchange sold for it since is told, once for each sale. Before the look is kept, so that a crash loses none. */
+  private async tellSales(venue: UserVenue, { account, users, last }: WatchedAccount, loan: UserVenueLoan | null): Promise<number> {
+    const { loanSold } = this.deps;
+    if (!loanSold || !venue.ownMoves || !last) return 0;
+    const unsure = last.open && last.fingerprint === '';
+    if (!unsure && loanIn(last.fingerprint) === (loan ? loanPrint(loan) : undefined)) return 0;
+    const { value } = await venue.ownMoves(account);
+    const sales = loanSales(value, new Date(last.positionsReadAt.getTime() - CLOCKS_MS));
+    for (const userId of users)
+      for (const { id, at, sold, paid } of sales)
+        await loanSold({
+          noticeKey: `loan-sold:${userId}:${account.venueId}:${account.owner}:${id}`,
+          userId,
+          sold,
+          paid: centsOf(paid, 'nearest'),
+          owed: centsOf(loan?.owed ?? ZERO, 'up'),
+          soldAt: at.toISOString(),
+        });
+    return sales.length * users.length;
+  }
+
   private async readOne(venue: UserVenue, watched: WatchedAccount): Promise<number> {
     const { account, users, last, activityMs, tag } = watched;
     const reads = await this.readsOf(account.venueId);
@@ -448,6 +485,7 @@ export class UrgentNoticeWatch {
     if (isBlind) this.blind.add(tag);
     else this.blind.delete(tag);
 
+    const sales = await this.tellSales(venue, watched, loan);
     if (openPositions.length === 0 && loan === null) {
       // No open trades and no loan: rearm any previously fired marks for these users and skip openOrders/accountSummary/candles.
       this.near.delete(tag);
@@ -464,7 +502,7 @@ export class UrgentNoticeWatch {
       await this.deps.store.setRead(account.venueId, nextRead);
       reads.set(tag, nextRead);
       if ((this.movedMs.get(tag) ?? 0) <= nowMs) this.movedMs.delete(tag);
-      return 0;
+      return sales;
     }
 
     // Decide whether we need the heavier `openOrders` read (weight 20) on this tick:
@@ -547,7 +585,7 @@ export class UrgentNoticeWatch {
     if (loanNear || [...findings.values()].some((one) => one.forced !== null)) this.near.add(tag);
     else this.near.delete(tag);
 
-    let published = 0;
+    let published = sales;
     const openSymbolSet = new Set(openPositions.map((p) => p.symbol));
     if (loan) openSymbolSet.add(LOAN);
     // As long as the loan can't be judged, that nobody can watch it stays told.

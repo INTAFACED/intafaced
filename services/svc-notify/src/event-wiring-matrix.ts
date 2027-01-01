@@ -181,6 +181,13 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     effect: 'Urgent notice (push) that an account with an open trade or a loan can’t be read, once until it can again',
   },
   {
+    event: 'venueLoanSold',
+    durable: 'notify-venue-loan-sold',
+    subject: 'intafaced.trade.venue_loan_sold.triggered',
+    effect:
+      'One inbox row and push for each sale of the coins behind a loan: what was sold, what is owed less for it, and what is still owed',
+  },
+  {
     event: 'venueLoanNear',
     durable: 'notify-venue-loan-near',
     subject: 'intafaced.trade.venue_loan_near.triggered',
