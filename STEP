@@ -1,7 +1,6 @@
 const r = [];
-await t.snap('coin1');
-await page.locator('button:has-text("Buy 0.01111")').click();
+await page.getByRole('button', { name: 'Buy 0.01111 45,000 9.0%' }).click().catch(()=>page.locator('button.s-line:has-text("Buy 0.01111")').first().click());
 await page.waitForTimeout(2000);
-r.push((await kit.pressable(page)).slice(0,700));
-r.push((await page.locator('body').innerText()).slice(-600));
+r.push((await kit.pressable(page)).slice(0,1200));
+await t.snap('order1');
 return r;
