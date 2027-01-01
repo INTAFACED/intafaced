@@ -1,1 +1,1 @@
-const b = page.getByRole('textbox', { name: 'A Hyperliquid address' }); await b.fill('0x123'); await press(page, 'Make the record'); await kit.wait(1500); print('SHORT', (await sq(page, 500))); await b.fill('0x' + 'cd'.repeat(20)); await press(page, 'Make the record'); await kit.wait(5000); print('GO', page.url(), await sq(page, 1000)); await t.snap('rec-go');
+print(await sq(page, 700));
