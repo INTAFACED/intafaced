@@ -209,7 +209,7 @@ export class NotificationDispatcher {
           }
 
           const first = await this.attempt(notification, channel, target.address, target.locale);
-          const more = channel === 'push' && first.status !== 'refused' ? devices.filter((one) => one !== target) : [];
+          const more = channel === 'push' && first.status !== 'refused' ? await this.othersThan(target, first, devices) : [];
           const again = await Promise.all(more.map((one) => this.tellToo(notification, one)));
           outcomes.push(again.includes(true) ? { ...first, retryable: true } : first);
         }
@@ -342,6 +342,16 @@ export class NotificationDispatcher {
     const finished = await this.finishReceipt(handKey, notification.id, channel, claim.id, claim.attempt, receipt.reference);
     if (finished.status === 'accepted') await this.noteHealth(notification, channel, address, true, null);
     return finished;
+  }
+
+  /** An end without an answer can be of an earlier round and about a device that is gone since. Then every one that is left is asked, under its own key. */
+  private async othersThan(
+    target: ChannelTarget,
+    first: ChannelOutcome,
+    devices: readonly ChannelTarget[],
+  ): Promise<readonly ChannelTarget[]> {
+    if (first.status !== 'abandoned') return devices.filter((one) => one !== target);
+    return (await this.targets.verified(target.userId)).filter((one) => one.channel === 'push');
   }
 
   /** One more device of theirs. The gateway sends nothing twice under one key, so another round reaches only whoever heard nothing. True: ask it again. */
