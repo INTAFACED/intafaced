@@ -9710,7 +9710,7 @@ ui/glass/money.tsx
   …not counted , → amount
 ui/glass/palette.tsx
   .open → open
-  .visit → part ×3 | room ×2
+  .visit → part ×5 | room ×2
   =end → value
   =found → open
   Palette() setSelectionRange#0 → value
