@@ -1,0 +1,4 @@
+const { execFileSync } = await import('node:child_process');
+const sh = (c) => { try { return execFileSync('bash', ['-c', c], { encoding: 'utf8', timeout: 90000 }); } catch (e) { return 'ERR ' + (e.stdout || '').slice(-600) + (e.stderr || '').slice(-600); } };
+print(sh('pwd; git log --oneline -1; ls ~/.intafaced 2>/dev/null; ls $RUNNER_TEMP | head -20; env | cut -d= -f1 | grep -i -E "stack|intafaced|state|home" ; which cargo; ls target 2>/dev/null | head; nproc; free -g | head -2'));
+print(sh('grep -n "posting-freeze" -A12 tooling/scripts/local-test-gates.mjs | head -60'));
