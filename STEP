@@ -1,6 +1,0 @@
-print(await t.safe(8000)); await page.waitForTimeout(3000);
-const say = async (n) => print(n, (await page.locator('body').innerText()).split('\n').filter((l) => /short|safe|^Yes|^No\b|can’t|read/i.test(l)).join(' | ').slice(0, 900));
-await say('money');
-await t.ask('am i safe'); await page.waitForTimeout(2000); await say('search'); await t.snap('safe-short');
-await page.keyboard.press('Escape'); await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(4000); await say('home');
-const h = await t.holdBack('balances'); await page.reload(); await page.waitForTimeout(4000); await t.ask('am i safe'); await page.waitForTimeout(1500); await say('held'); await t.snap('held'); await h.letGo();
