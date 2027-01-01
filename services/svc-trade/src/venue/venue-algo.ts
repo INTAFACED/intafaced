@@ -646,6 +646,14 @@ export class VenueAlgoOrders {
     return sent !== null && sent.state !== 'not_sent';
   }
 
+  /**
+   * Nothing of this piece left. It is due again after the usual gap, under the same key, and everything is asked again first: in the meantime the stop
+   * may have got them out, or they closed the trade themselves, and a piece that still goes would buy back in.
+   */
+  private async backInLine(row: VenueAlgoOrder): Promise<void> {
+    await this.deps.store.update(row, { status: 'active' }, this.deps.now());
+  }
+
   // The time a market stood paused doesn't count: the schedule goes on where it stopped, never with the missed slices at once.
   private async sliceDue(row: VenueAlgoOrder, now: Date): Promise<boolean> {
     if (row.paused || row.nextSlice >= row.plan.length) return false;
@@ -667,6 +675,14 @@ export class VenueAlgoOrders {
     for (let row of await this.deps.store.live()) {
       try {
         if (row.status === 'sending' || row.status === 'cancelling') {
+          // Claimed before a restart and never signed: what was asked before the claim may be long over.
+          if (row.status === 'sending' && row.nextSlice > 0 && bringsItsStop(row)) {
+            const sent = await this.deps.agent.orderOf(row, venueAlgoKey(row, row.nextSlice));
+            if (sent === null || sent.state === 'not_sent') {
+              await this.backInLine(row);
+              continue;
+            }
+          }
           if ((await this.claimedSliceMayGoOn(row)) && (await this.sendSlice(row))) sent += 1;
           continue;
         }
@@ -882,14 +898,17 @@ export class VenueAlgoOrders {
           return { kind: 'refused' as const, detail: err.code };
         throw err;
       });
-    // Nothing of it left, or nobody knows yet: the next look goes on with the same piece under the same key.
-    if (result.kind === 'pending' || result.kind === 'not_sent') return false;
+    if (result.kind === 'pending') return false;
     const bare = result.kind === 'done' ? result.bare : undefined;
     if (bare !== undefined && !(await this.closeBare(claimed, index))) return false;
     const at = this.deps.now();
     if (claimed.status === 'cancelling') {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);
       return true;
+    }
+    if (result.kind === 'not_sent') {
+      await this.backInLine(claimed);
+      return false;
     }
     if (result.kind === 'refused') {
       const saved = await this.deps.store.update(claimed, { status: 'failed', nextSlice: index + 1, failure: result.detail }, at);

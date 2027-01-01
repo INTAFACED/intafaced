@@ -108,23 +108,31 @@ it('brings a stop with every piece, sends one whose answer was lost only once, a
   expect([await held(), await stops()]).toEqual(['0', []]);
 });
 
+/** The exchange can't be asked, so nothing leaves, until `back`. Then each piece says in which lane it went. */
+const away = () => {
+  const prepare = door.prepare.bind(door);
+  const lanes: unknown[] = [];
+  const tried = vi.spyOn(door, 'prepare').mockImplementation(async () => {
+    throw new VenueRefusalError({ venueId: kit.sim.venue.id, code: 'venue_down', detail: "TEST the box's share is spent" });
+  });
+  const back = () =>
+    void tried.mockImplementation((...asked) => {
+      lanes.push(requestLane());
+      return prepare(...asked);
+    });
+  return { tried, back, lanes };
+};
+
 // Catches: a large order that ends after one piece because the exchange couldn't be asked for a moment, or the same piece sent twice after that.
 it('goes on with a piece that could not leave, once, and ends at the whole size', async () => {
   const id = await start();
   await later(0);
-  const prepare = door.prepare.bind(door);
-  const away = vi.spyOn(door, 'prepare').mockImplementation(async () => {
-    throw new VenueRefusalError({ venueId: kit.sim.venue.id, code: 'venue_down', detail: "TEST the box's share is spent" });
-  });
+  const { tried, back, lanes } = away();
   await later();
-  await later(1_000);
-  expect([await held(), (await row(id))?.status, away.mock.calls.length]).toEqual(['0.01', 'sending', 2]);
-  const lanes: unknown[] = [];
-  away.mockImplementation((...asked) => {
-    lanes.push(requestLane());
-    return prepare(...asked);
-  });
-  await later(1_000);
+  await later();
+  expect([await held(), (await row(id))?.status, tried.mock.calls.length]).toEqual(['0.01', 'active', 2]);
+  back();
+  await later();
   expect([await held(), await stops()]).toEqual(['0.02', [PIECE, PIECE]]);
   for (let piece = 3; piece <= 10; piece += 1) await later();
   await later();
@@ -132,6 +140,30 @@ it('goes on with a piece that could not leave, once, and ends at the whole size'
   expect(await row(id)).toMatchObject({ status: 'completed', nextSlice: 10, failure: null });
   // Without a lane a piece waits behind our own background work, and that is what held it back on the test network.
   expect(lanes).toEqual(Array(9).fill('order'));
+});
+
+// Catches: a piece that waited and then buys back in, and all the others behind it, after the stop got somebody out or they took it off themselves.
+it.each([
+  ['the exchange was away', 'fired'],
+  ['the exchange was away', 'taken off'],
+  ['we restarted', 'fired'],
+] as const)('sends nothing more when %s while its stop was %s', async (why, how) => {
+  const id = await start();
+  await later(0);
+  const gone = why === 'the exchange was away' ? away() : null;
+  if (gone) await later();
+  else {
+    const at = await row(id);
+    if (at) await store.update(at, { status: 'sending' }, new Date(kit.clock));
+  }
+  if (how === 'fired') {
+    kit.sim.setMark(ETH, a('2840'));
+    kit.sim.setMark(ETH, a('3000'));
+  } else kit.stands({ kind: 'cancel_order', symbol: ETH, clientOrderKey: pieceKeys({ owner: kit.owner, clientKey: 'by-piece' }, 0).stop });
+  const before = await held();
+  gone?.back();
+  for (let looks = 0; looks < 4; looks += 1) await later();
+  expect([await held(), await stops(), (await row(id))?.failure]).toEqual([before, [], 'stop-ended']);
 });
 
 // Catches: pieces that go on buying after the stop got somebody out, or after they took it off themselves.
