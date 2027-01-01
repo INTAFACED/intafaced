@@ -19,8 +19,8 @@
  *   ~/.intafaced/beta/inbox/done/              what was dealt with
  *   ~/.intafaced/beta/inbox/.letters/          what we asked or told them
  *   ~/.intafaced/beta/inbox/.coming/           what has only half arrived
- *   ~/.intafaced/beta/inbox/alarm.json         {"chat": "<thread>"}: gets one line when somebody's words are about a wrong amount, a double order, somebody
- *                                              else's data or real money. Without the file nobody is told
+ *   ~/.intafaced/beta/inbox/alarm.json         {"chat": "<thread>"}: gets one line for each new bubble once its words are written, and at once when they
+ *                                              are about a wrong amount, a double order, somebody else's data or real money. Without the file nobody is told
  */
 import { spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -1209,7 +1209,7 @@ const owed = (folder, now = Date.now()) => {
     // Once at arrival, once more when the minute after it is on the tape too, and again when they said more.
     recording:
       !m.says.every((say) => say.tried) && (!recording || recording.upto !== last || (!recording.final && now - last > SETTLED_MS)),
-    alarm: m.says.filter((say) => !work.alarm?.read?.includes(say.id) && now - say.arrived < DAY),
+    alarm: m.says.filter((say) => !work.alarm?.read?.includes(say.id) && now - say.arrived < 7 * DAY),
   };
 };
 const some = (o) => o && (o.voices.length > 0 || o.films.length > 0 || o.recording || o.alarm.length > 0);
@@ -1258,21 +1258,28 @@ export async function work({
           }).catch((e) => (log(`recording: ${e.message}`), null));
           if (!save({ recording: { ...(got ?? workOf(folder).recording), upto: last, final: Date.now() - last > SETTLED_MS } })) continue;
         }
-        /** `read`: these need no second look. Somebody is called once for a bubble, and again only for something else. */
+        /**
+         * One line for each new bubble, once all its words are written. Words about money or somebody else's data don't wait for that, and then their line is
+         * the one. `read`: these need no second look. `told`: the chat knows of this bubble, and hears of it again only for something else.
+         */
         const alarm = async (words, read) => {
-          const { about: known = [], read: looked = [] } = workOf(folder).alarm ?? {},
-            about = alarmsIn(words).filter((one) => !known.includes(one));
-          if (about.length)
+          const had = workOf(folder).alarm,
+            { about: known = [], read: looked = [] } = had ?? {},
+            about = alarmsIn(words).filter((one) => !known.includes(one)),
+            all = [...looked, ...read.map((say) => say.id)],
+            // The ones from before every bubble had its line are no news.
+            told = had ? (had.told ?? true) : false,
+            rings = about.length > 0 || (!told && todo.alarm.every((say) => all.includes(say.id)));
+          if (rings)
             try {
               await tell({
                 root,
-                words: `A tester's message on the beta may be about ${about.join(' and ')}. Nothing else was started. Read it: node ${TOOL}/beta-tell.mjs show ${m.code}`,
+                words: `${about.length ? `Feedback on the beta that may be about ${about.join(' and ')}` : 'New feedback on the beta'}. Nothing else was started. Read it: node ${TOOL}/beta-tell.mjs show ${m.code}`,
               });
             } catch (e) {
               return log(`alarm: ${e.message}`);
             }
-          if (about.length || read.length)
-            save({ alarm: { at: Date.now(), about: [...known, ...about], read: [...looked, ...read.map((say) => say.id)] } });
+          if (rings || read.length) save({ alarm: { at: Date.now(), about: [...known, ...about], read: all, told: told || rings } });
         };
         // What they typed doesn't wait for what they said: a voice may take minutes.
         if (todo.alarm.length)

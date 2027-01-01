@@ -182,7 +182,8 @@ test('what is said in one bubble lies in one folder, in order, and goes on after
   assert.match(readIn(b.dir, folder), /· open[\s\S]*\n3 {2}.*now at \/home\n {2}now it bought twice/);
   await pass();
   await pass();
-  assert.equal(calls.length, 1, 'a line that comes later is looked at too');
+  assert.equal(calls.length, 2, 'the new bubble, and then the line about an order that came later');
+  assert.match(calls[1], /something sent twice/);
   // Somebody else's bubble of the same number is theirs.
   await b.send(line(4, 'bob here'), { as: 'bob@example.com' });
   assert.equal(inboxIn(b.dir).length, 2);
@@ -337,7 +338,7 @@ const withVoice = async (t) => {
 };
 test('the voice is written down beside the message, sentence by sentence with its time, and a failing model loses nothing', async (t) => {
   const b = await withVoice(t),
-    quiet = { root: b.dir, tell: () => assert.fail('nobody is called') };
+    quiet = { root: b.dir, tell: () => true };
   const broken = () => {
     throw new Error('no model');
   };
@@ -374,7 +375,7 @@ test('the voice is written down beside the message, sentence by sentence with it
   await work({ root: c.dir, hears: () => assert.fail('three times is enough'), tell: () => true });
 });
 
-test('only words about money, a double order or somebody else’s data call somebody, once, and without the words', async (t) => {
+test('words about money, a double order or somebody else’s data call at once, one time, and without the words', async (t) => {
   for (const [words, about] of [
     ['my balance is wrong', 'a wrong amount'],
     ['the money is gone', 'a wrong amount'],
@@ -412,6 +413,43 @@ test('only words about money, a double order or somebody else’s data call some
   const hears = () => (order.push('voice'), [{ seconds: 3, said: [{ at: 0, words: 'The balance is wrong.' }] }]);
   await work({ root: c.dir, hears, tell: () => (order.push('call'), true) });
   assert.deepEqual(order, ['call', 'voice']);
+});
+
+// Catches: feedback nobody hears of, a line for every message, and one that comes before there is anything to read.
+test('each new bubble sends one line once its words are written, and a second only for something else', async (t) => {
+  const b = await beta(t),
+    calls = [];
+  let deaf = true;
+  const pass = () =>
+    work({
+      root: b.dir,
+      tell: ({ words }) => (calls.push(words), true),
+      hears: () => {
+        if (deaf) throw new Error('not yet');
+        return [{ seconds: 3, said: [{ at: 0, words: 'The chart jumps.' }] }];
+      },
+    });
+  const next = (id, typed) => said({ id: id.repeat(16), bubble: ID, parts: [], typed });
+  await b.part('voice-1', voice);
+  await b.send(said({ typed: 'the chart is odd' }));
+  await b.send(next('b', 'and the font is small'));
+  await pass();
+  assert.deepEqual(calls, [], 'the voice is still to be written down');
+  deaf = false;
+  await pass();
+  await pass();
+  assert.equal(calls.length, 1);
+  assert.match(calls[0], /^New feedback on the beta\. .*beta-tell\.mjs show [0-9a-f]{8}$/);
+  assert.doesNotMatch(calls[0], /ann|chart|font/);
+  await b.send(next('c', 'one more thing, the colour'));
+  await pass();
+  assert.equal(calls.length, 1, 'the same bubble');
+  await b.send(next('d', 'my balance is wrong'));
+  await pass();
+  await b.send(next('e', 'the balance is still wrong'));
+  await pass();
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /may be about a wrong amount/);
 });
 
 test('a message keeps its own copy of the recording: the right page of the right person, and it plays when the recorder has forgotten', async () => {
