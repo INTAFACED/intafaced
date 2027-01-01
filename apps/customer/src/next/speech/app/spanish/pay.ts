@@ -237,7 +237,7 @@ export default {
   'End card': 'Terminar tarjeta',
   'End for good': 'Terminar para siempre',
   'Ending card': 'Terminando la tarjeta',
-  'Cards that are over': 'Tarjetas terminadas',
+  'Closed cards': 'Tarjetas cerradas',
   'Can’t read these cards right now. Checking again.': 'Ahora no se pueden leer estas tarjetas. Comprobando de nuevo.',
   'Check your cards before trying again.': 'Revisa tus tarjetas antes de intentarlo de nuevo.',
   'This card is over. Choose another way to pay.': 'Esta tarjeta ya terminó. Elige otra forma de pagar.',
