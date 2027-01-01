@@ -238,8 +238,12 @@ function standingOf(
     to: offer.to_wallet,
   };
 }
-const orderOf = ({ said, version, said_at }: Pick<OrderRow, 'said' | 'version' | 'said_at'>): ShopOrder =>
-  shopOrderSchema.parse({ ...(JSON.parse(said ?? '{}') as object), version, at: said_at.toISOString() });
+const standingSchema = shopOrderSchema.omit({ version: true, at: true });
+const orderOf = ({ said, version, said_at }: Pick<OrderRow, 'said' | 'version' | 'said_at'>): ShopOrder => ({
+  ...standingSchema.parse(JSON.parse(said ?? '{}')),
+  version,
+  at: said_at.toISOString(),
+});
 /** What a shop has to hear of. That somebody is about to pay is nothing it can do anything with. */
 function newsOf(was: ShopOrder | null, now: Pick<ShopOrder, 'state' | 'givenBack'>): ShopMessageType | null {
   if (was === null) return null;
