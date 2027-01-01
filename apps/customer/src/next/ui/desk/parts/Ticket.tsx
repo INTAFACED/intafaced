@@ -755,6 +755,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               {t.kind === 'limit' ? '− Limit' : '+ Limit'}
             </button>
           )}
+          <ManualMark page="order-types" what="each order type" />
         </div>
         {!selected && t.when != null && (
           <>

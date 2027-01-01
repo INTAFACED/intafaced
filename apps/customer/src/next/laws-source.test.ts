@@ -11531,7 +11531,7 @@ live/door/back-in.ts → 1 | 0
 live/door/from-mail.ts → 1 | 0
 live/door/index.ts → 3 | 5
 live/door/mail-links.ts → 4 | 1
-live/door/words.ts → 0 | 16
+live/door/words.ts → 0 | 19
 live/from-wallet/index.ts → 54 | 21
 live/from-wallet/items.ts → 4 | 1
 live/from-wallet/later.ts → 0 | 1

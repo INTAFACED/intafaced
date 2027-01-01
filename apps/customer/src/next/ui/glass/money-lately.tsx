@@ -2,6 +2,7 @@
 import { add, isZero, neg } from '../../base/dec.ts';
 import { coinFill, fillPrice, isUnderway } from '../../base/activity-amounts.ts';
 import { short } from '../../base/format.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import { useMemo, useState, type JSX, type ReactNode } from 'react';
 import type { Dec } from '../../plug.ts';
 import type { Line, Statement, Sums, Year } from '../../plug/money.ts';
@@ -376,7 +377,7 @@ export function Costs({ under }: { under?: ReactNode } = {}): JSX.Element {
             </>
           }
         >
-          What trading costs you
+          What trading costs you <ManualMark page="fees" what="a fee" />
         </Title>
         <div className="list">
           {fees ? null : <Why what="The fees" of={[plug.money?.fees]} />}
