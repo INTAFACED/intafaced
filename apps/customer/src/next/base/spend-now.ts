@@ -2,8 +2,9 @@
  * "You can spend", decided here for every screen that says it: Money, Pay, the statement of the day and Search. What there is comes from `plug.spend`; what of
  * it goes at this moment hangs on the freeze, on a stop of their own, on the service that pays and on the limit for 24 hours as well.
  */
+import { noBetter } from './cents.ts';
 import { cmp, isZero, min, sub } from './dec.ts';
-import { fromWhen, untilWhen } from './from-when.ts';
+import { fromWhen, untilWhen, whySoLong } from './from-when.ts';
 import { NOT_YET } from './known.ts';
 import { FROZEN, STOPPED } from './stopped.ts';
 import { useLive } from './use-live.ts';
@@ -18,15 +19,22 @@ interface Limited {
   readonly now: Dec;
   /** When more of it can go, and how much more. Null: nobody can say. */
   readonly more: { readonly from: Time; readonly amount: Dec } | null;
+  /** The whole limit, where nothing of it is used: then nothing ends, and only the limit itself says why. */
+  readonly unused?: Dec | undefined;
 }
 /** `shown`: an amount as the screen writes it. */
-export function limitSays({ all, now, more }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
-  const isUsed = isZero(now),
-    from = more && fromWhen(more.from, at),
-    begins = `${shown(all)} is there in all. Your limit for 24 hours ${isUsed ? 'is used up' : 'keeps the rest'}`;
-  if (more === null) return `${begins}${isUsed ? '' : ' for now'}.`;
-  if (cmp(more.amount, sub(all, now)) < 0) return `${begins}. ${shown(more.amount)}${isUsed ? '' : ' more'} can go ${from}.`;
-  return isUsed ? `${begins}. All of it can go ${from}.` : `${begins} ${untilWhen(more.from, at)}.`;
+export function limitSays({ all, now, more, unused }: Limited, shown: (amount: Dec) => string, at = Date.now()): string {
+  const there = `${shown(all)} is there in all.`,
+    // From the two sums as they stand on the page, so that the three add up there.
+    held = shown(sub(noBetter(all), noBetter(now)));
+  if (more === null)
+    return unused
+      ? `${there} Your limit is ${shown(unused)} in 24 hours, so ${held} has to wait.`
+      : `${there} Your limit for 24 hours holds back ${held} for now.`;
+  const why = whySoLong(more.from, at);
+  return cmp(more.amount, sub(all, now)) < 0
+    ? `${there} Your limit for 24 hours holds back ${held}. ${shown(more.amount)} of it can go ${fromWhen(more.from, at)}.${why}`
+    : `${there} Your limit for 24 hours holds back ${held} ${untilWhen(more.from, at)}.${why}`;
 }
 /** What of it goes now. `held`: what keeps the rest here. `says`: that in words, with amounts as the screen writes them. */
 export interface Goes {
@@ -41,17 +49,22 @@ export function goesNow(of: SpendNow, pay: PayNow | null, frozen: boolean, then 
     stopped = of.stopped ?? pay?.stopped ?? false,
     /** The wallet pays nobody. A stop that was just pressed is known here before the sum is. */ only = stopped || !!pay?.off,
     sum = only && !of.stopped ? min(some, of.atShop ?? '0') : some,
-    day = pay?.today;
+    day = pay?.today,
+    whole = day?.limit;
   if (cmp(sum, of.now) >= 0) return { sum, held: null, says: () => null };
   if (!only)
     return {
       sum,
       held: 'limit',
       // The wallet's own limit knows when more fits. Where Spending has one of its own, nobody says when.
-      says: (shown) =>
-        then
-          ? `${shown(of.now)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`
-          : limitSays({ all: of.now, now: sum, more: day && shown(day.left) === shown(sum) ? day.more : null }, shown),
+      says: (shown) => {
+        if (then) return `${shown(of.now)} was there in all. Your limit for 24 hours ${isZero(sum) ? 'was used up' : 'kept the rest'}.`;
+        const its = day && shown(day.left) === shown(sum) ? day : null;
+        return limitSays(
+          { all: of.now, now: sum, more: its?.more ?? null, unused: its && whole && cmp(its.left, whole) >= 0 ? whole : undefined },
+          shown,
+        );
+      },
     };
   const why = !stopped ? pay!.off! : isZero(sum) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.';
   return { sum, held: 'stopped', says: (shown) => `${shown(of.now)} ${then ? 'was' : 'is'} there in all. ${why}` };

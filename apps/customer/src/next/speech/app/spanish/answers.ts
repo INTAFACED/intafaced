@@ -122,8 +122,6 @@ export default {
   'Your bills are {short} short': 'A tus facturas les faltan {short}',
   'Your safe money is {short} short, with {leaving} already on its way': 'A tu dinero seguro le faltan {short}, con {leaving} ya en camino',
   'Your safe money is {short} short': 'A tu dinero seguro le faltan {short}',
-  '{shown} is there in all. Your limit for 24 hours is used up': 'Hay {shown} en total. Tu límite de 24 horas está agotado',
-  '{shown} is there in all. Your limit for 24 hours keeps the rest': 'Hay {shown} en total. Tu límite de 24 horas retiene el resto',
   '{shown} was there in all. Your limit for 24 hours was used up.': 'Había {shown} en total. Tu límite de 24 horas estaba agotado.',
   '{shown} was there in all. Your limit for 24 hours kept the rest.': 'Había {shown} en total. Tu límite de 24 horas retuvo el resto.',
   'Spread orders': 'Órdenes repartidas',
