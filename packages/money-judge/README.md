@@ -80,6 +80,24 @@ LD_PRELOAD=/usr/lib/x86_64-linux-gnu/faketime/libfaketime.so.1 FAKETIME_TIMESTAM
 
 The bank is a program that is built for a while, so its changed lines are built by hand. These turned red: card purchases left out of the day, the same transfer accepted twice, a first big payment to somebody new that doesn't wait, an account that sends while it is paused, money that comes back under a new key each time, and a bill that is paid under a new key each time. The last two are so rare in random days that they have a scene each. A day in which nobody can get a card is red too, since it would say nothing about cards.
 
+## A month in a town
+
+An ordinary day has three or four people and ends. A month has fifty people and a few shops who stay: what somebody has on day 20 is what nineteen days left them. `.github/workflows/town.yml` lets a small town live for three days every night on main, and as many others side by side as a push to a `town/` branch names.
+
+- **A town** (`src/bank/month.ts`, `src/bank/shops.ts`) lives with `svc-bank` and `svc-money`: wages and paydays, cards, codes at shops and bills that several people split, money given back, transfers, bills for a day to come, tills, a lost phone that freezes everything for some days. Each day has its weather: fair, rough, a storm, or the other bank, the card firm, our own bank or the wallets away all day. By the clock of libfaketime a night takes some seconds.
+- **Moving day** (`--home <day>`, with `--pay` for `svc-personal-pay`): on that morning the bank starts again as the one whose people keep their dollars in their own wallet, and every second person brings theirs there with the beta's own tool, `tooling/beta/beta-home.mjs`. From then on they pay shops by signing, through the contract for payments (`src/pay-once.ts`), and every total has to stay the same.
+- **A street** (`src/day.ts` with `--month`) lives with `svc-get-paid`, `svc-personal-pay` and `svc-money`, each paying out of their own wallet.
+
+In the evening nothing goes wrong any more. Whoever had no answer gets one, the shops close their day, the other bank's list and our own are held against what people meant, each person and each card is looked at, strangers ask for what is somebody else's, and the town is added up: what people have, what waits and what was paid is exactly what came in. One line says how the evening was, and never what was wrong, since everybody can read a public log. With `--out`, the folder holds the whole story. GitHub keeps it sealed, for the Linux box alone (`tooling/ci/sealed.sh open`).
+
+```sh
+node dist/play.js --part get-paid,people-pay,wallet-promises --month 3 --people 50 --steps 25 --days 1 --from 7 --out /tmp/street
+LD_PRELOAD=… FAKETIME_TIMESTAMP_FILE=/tmp/clock … node dist/bank/play.js --program … --money ../../services/svc-money --at-once 1 --days 1 \
+  --month 3 --people 50 --shops 3 --home 2 --pay ../../services/svc-personal-pay --from 7 --out /tmp/town # the words before `node` as for the year of rent
+```
+
+Not lived there: savings (they have stories of their own, in `services/svc-savings`), cash, and trading itself.
+
 Each service is played as it is built, but for one line: `svc-get-paid` lets nobody pay from an exchange outside of our own practice network, and here that is open (`opens` in `src/parts/get-paid.ts`).
 
 Months go by within seconds, and a limit for a day, free days and a page of the last year all go by the clock. So everybody in a day tells the same time (`src/clock.ts`): the network, each service, its database and the judge add what stands in one file to the real time. A service that was started without it would still count payments of last month for today, or none at all. By the same clock a lower limit holds at once and a higher one a day later, and while a month goes by every part sends what falls due on its own day.

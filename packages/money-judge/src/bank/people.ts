@@ -1,4 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { parseScaledDecimal } from '@intafaced/contracts/compact-decimals';
+import type { PretendFrontDoor } from '@intafaced/feature-test-kit';
+import { lowerHex } from '@intafaced/feature-kit';
+import type { Hex } from 'viem';
+import { privateKeyToAccount } from 'viem/accounts';
+import { pretendKey } from '../people.js';
 import type { Purchase } from './purchase.js';
 import { Setting } from './past.js';
 import type { ShopNotice } from './town.js';
@@ -52,6 +58,35 @@ export interface Wire {
   /** Calls for it that are still on their way. */
   flying: number;
   shown?: Shown | null;
+  /** Paid by the code that a shop of this town showed for one bill. */
+  readonly sale?: Sale;
+  /** Out of their own wallet, and Spending has no part in it. */
+  readonly from?: 'wallet';
+  /** What their own list says of it: the cents that came back, and the cents of it that are ours. */
+  backCents?: bigint;
+  ours?: bigint;
+}
+/** What a shop gives back of one bill, in its own money. `null`: nobody knows whether it was taken. */
+export interface GivenBack {
+  readonly id: string;
+  readonly minor: bigint;
+  took: boolean | null;
+}
+/** One bill at a shop of this town, in whole rupiah, and the code that is paid for it. */
+export interface Sale {
+  readonly id: string;
+  readonly seller: Somebody;
+  readonly minor: bigint;
+  code: string | null;
+  /** Everybody who tried to pay it. One of them does, at the most. */
+  readonly payers: Wire[];
+  readonly backs: GivenBack[];
+  /** They asked to call its code off. */
+  wantsOff: boolean;
+  /** What the shop was last shown of it: the number on the payer's receipt, once it is paid. */
+  receipt: string | null;
+  /** All that the shop gave back has reached whoever paid. */
+  isBack: boolean;
 }
 /** What the app shows of something that waited while its owner had shut everything: they say whether it goes now, or comes back. */
 export interface Shown {
@@ -124,16 +159,29 @@ export interface Visit {
   isClear?: boolean;
   isOver: boolean;
 }
+/** People of whom nothing is known but a name. Their wallets are made up from the number of the day, and are worth nothing anywhere. */
+export const strangers = (seed: number, names: readonly string[], front: Pick<PretendFrontDoor, 'account'>): Somebody[] =>
+  names.map((name) => {
+    const key = pretendKey(`${seed} ${name}`);
+    return new Somebody(front.account(name), name, lowerHex(privateKeyToAccount(key).address), key);
+  });
+
 export class Somebody {
   readonly funds: Moved[] = [];
   /** What was sent to their Spending over the network, by themselves or by the exchange. */
   readonly arrivals: Arrival[] = [];
   readonly spends: Moved[] = [];
+  /** What left their Spending for their own wallet, by the name of each move. */
+  readonly homes: Moved[] = [];
+  /** Their dollars lie in their own wallet from now on. */
+  isHome = false;
   /** Out of their wallet, to people and by links. */
   readonly pays: Paid[] = [];
   readonly cards: Card[] = [];
   readonly bills: Dated[] = [];
   readonly sends: Passed[] = [];
+  /** What others sent them. */
+  readonly gets: Passed[] = [];
   readonly wires: Wire[] = [];
   readonly payees: Payee[] = [];
   /** Their Spending, as the app names it. */
@@ -145,6 +193,8 @@ export class Somebody {
     readonly id: string,
     readonly name: string,
     readonly wallet: string,
+    /** Of their wallet, where they can sign. */
+    readonly key: Hex | null = null,
   ) {}
   isShut(from: number, to: number): boolean {
     return this.frozen.between(from, to).every(Boolean) || this.locked.between(from, to).every(Boolean);
