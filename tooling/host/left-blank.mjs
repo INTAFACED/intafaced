@@ -36,15 +36,13 @@ export const LEFT_BLANK = {
   "Trying an idea on past prices, and following a trader: both need a reader of the market's past beside them, and only the practice exchange is one.": `
     FOLLOW_URL IDENTITY_LAB_URL LAB_URL TRADE_FOLLOW_URL TRADE_LAB_URL`,
 
-  'Payment links stand still until the owner says on which network people pay.': `GET_PAID_URL`,
-
   'The pages beside the app have no address of their own here: the front answers for one name.': `EDGE_PAGE_ROOMS`,
 
   "Identity checks: what we ask of whom is the owners' to say, with a lawyer.": `
     IDENTITY_KYC_CAPABILITY_REASONS IDENTITY_KYC_DENIAL_WINDOW_HOURS IDENTITY_KYC_DOCUMENT_TYPES_BY_COUNTRY
     IDENTITY_KYC_HANDOFF_TTL_SECONDS IDENTITY_KYC_LOCKOUT_HOURS IDENTITY_KYC_MAX_DENIALS IDENTITY_KYC_POA_MAX_AGE_DAYS
     IDENTITY_KYC_POA_TYPES_BY_COUNTRY IDENTITY_KYC_REJECT_REASONS IDENTITY_KYC_REVIEW_HOURS_BY_LEVEL IDENTITY_KYC_UPLOAD_MAX_BYTES
-    IDENTITY_KYC_UPLOAD_TYPES TRADE_BOTS_VERIFICATION_LEVEL`,
+    IDENTITY_KYC_UPLOAD_TYPES`,
 
   'Prices, tiers and who earns on whom: nobody has decided them.': `
     BANK_PLANS_JSON IDENTITY_ACCOUNT_TIERS IDENTITY_LIMIT_OVERRIDE_POLICY IDENTITY_PARTNER_PROGRAMME_DEPTH

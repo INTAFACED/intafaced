@@ -184,3 +184,21 @@ it('reads an amount the way people there write it, and never guesses', () => {
   ] as const)
     expect([typed, currency, localAmount(typed, currency)]).toEqual([typed, currency, is]);
 });
+
+// Catches: a payment whose receipt can't be opened again once its page is closed, so that a shop that heard nothing is paid a second time.
+it('leads back to the receipt of what was paid lately', async () => {
+  scan(null);
+  const page = await draw({
+    codes: async () => [
+      partial<Awaited<ReturnType<AbroadPart['codes']>>[number]>({ code: 'a', name: 'Som Tam', country: 'Thailand', about: '' }),
+    ],
+    lately: async () => [
+      { ...paid, id: 'one' },
+      { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
+    ],
+  });
+  expect(page.text()).toContain('Krua Nueng · THB 462.00Paying');
+  await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Ran Song'))!.click());
+  expect(page.to).toHaveBeenCalledWith('shop/from-wallet-two');
+  await page.end();
+});

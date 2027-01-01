@@ -39,7 +39,7 @@ export async function foundersOpen({ symbols, note }) {
   }
   // With what the host takes when its owner says nothing: how long the code works and how often one may ask isn't asked of them.
   for (const who of founders) {
-    await identity(who, 'auth.requestEmailConfirmation');
+    await identity(who, 'auth.requestEmailConfirmation', {});
     await identity(who, 'auth.confirmEmailCode', { code: (await post(who.email)).code });
     const { emailVerified } = await who.must('GET', '/api/identity/trpc/me');
     if (emailVerified !== true) throw new Error(`${who.email} is not confirmed after its code was taken`);

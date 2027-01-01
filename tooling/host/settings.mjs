@@ -218,6 +218,7 @@ export function makeSettings({ as, owner, compose }) {
     SITE: site,
     PUSH,
     ROOMS: named,
+    GET_PAID,
     BACKUP_ENDPOINT,
     BACKUP_REGION,
     BACKUP_BUCKET,
@@ -228,6 +229,10 @@ export function makeSettings({ as, owner, compose }) {
   if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(site)) throw new Error('SITE is a name alone, such as app.example.com');
   // No message leaves the real-money application for anybody's phone unless the owner says so. The copy rings the founders for it then.
   const push = as === 'production' ? (PUSH === 'on' ? 'on' : 'off') : 'on';
+  // Payment links stand still too until the owner switches them on and says on which network. The service itself refuses every real one.
+  const getPaid = GET_PAID === 'on';
+  const unsaid = ['GET_PAID_CHAIN_ID', 'GET_PAID_RPC_URL', 'GET_PAID_TOKEN'].filter((name) => !owner.own['svc-get-paid']?.[name]);
+  if (getPaid && unsaid.length) throw new Error(`GET_PAID is on, and under [svc-get-paid] these are blank: ${unsaid.join(', ')}`);
   const edge = generateKeyPairSync('ed25519');
   const pair = { edge: secret(), ws: secret(), pay: secret(), trade: secret() };
   const invites = generateInvites();
@@ -238,7 +243,7 @@ export function makeSettings({ as, owner, compose }) {
     der,
   );
   const beside = roomSettings(named, { compose, site, desks: owner.own['svc-partner-desk'] });
-  const profiles = [...(push === 'on' ? ['push'] : []), ...beside.rooms];
+  const profiles = [push === 'on' && 'push', getPaid && 'get-paid', ...beside.rooms].filter(Boolean);
   const env = {
     ...RUNNING,
     ...beside.env,
@@ -282,6 +287,7 @@ export function makeSettings({ as, owner, compose }) {
           TRADE_WALLET_WATCH_CONFIRMATIONS: '30',
         }
       : {}),
+    ...(getPaid ? { GET_PAID_URL: 'http://svc-get-paid:4064' } : {}),
     IDENTITY_MAIL_TRANSPORT: 'http-gateway',
     IDENTITY_MAIL_LINK_BASE: `https://${site}/`,
     WEBAUTHN_RP_ID: site,
@@ -313,6 +319,8 @@ export function makeSettings({ as, owner, compose }) {
       NOTIFY_STATUS_LINK_SECRET: secret(),
       ...(push === 'on' ? { NOTIFY_PUSH_PUBLIC_KEY: sender.publicKey } : {}),
     },
+    // Whoever buys by a link sends it from their own wallet, so no key of ours has to lie here for that.
+    ...(getPaid ? { 'svc-get-paid': { GET_PAID_SENDS: 'buyer' } } : {}),
   };
   for (const more of [RUNNING_OF, beside.own]) for (const [name, values] of Object.entries(more)) own[name] = { ...own[name], ...values };
   // Every service checks who calls it against the public halves, and no shared secret opens anything any more.

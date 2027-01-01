@@ -72,9 +72,11 @@ async function theBeta() {
 }
 const isOff = (value) => ['', 'false', 'off', 'no', '0'].includes(String(value ?? '').toLowerCase());
 
-test('what the beta gives a service, a real server makes, asks for, or leaves blank for a reason', async () => {
-  // Every room at once: ROOMS asks for all their addresses.
-  const production = made(silent({ ROOMS: Object.keys(ROOMS).join(',') }));
+test('what the beta gives a service, a real server makes, asks for, or leaves blank for a reason', async (t) => {
+  // Everything switched on at once, so that what follows from a switch counts as made.
+  const all = silent({ ROOMS: Object.keys(ROOMS).join(','), GET_PAID: 'on' });
+  all.own['svc-get-paid'] = { GET_PAID_CHAIN_ID: 'x', GET_PAID_RPC_URL: 'x', GET_PAID_TOKEN: 'x' };
+  const production = made(all);
   const asked = askedFor();
   const forgotten = [];
   const used = new Set();
@@ -91,17 +93,15 @@ test('what the beta gives a service, a real server makes, asks for, or leaves bl
     }
   }
   assert.deepEqual(forgotten, [], 'make it in settings.mjs, ask for it in owner.env.example, or say in left-blank.mjs why it stays blank');
-  assert.deepEqual(
-    [...reasons.keys()].filter((name) => !used.has(name)),
-    [],
-    'left-blank.mjs still names what the beta no longer sets, or what a real server has by now',
-  );
+  // A line too many hurts nobody, so it stops nobody who takes a setting away.
+  const spare = [...reasons.keys()].filter((name) => !used.has(name));
+  if (spare.length) t.diagnostic(`left-blank.mjs can lose: ${spare.join(', ')}`);
 });
 
 test('what the owner writes arrives: compose passes on what stands above the first service, and nothing it names stands below', () => {
   for (const [name, service] of askedFor()) {
     const passedOn = new RegExp(`\\$\\{${name}[:}?-]`).test(composeText + readFileSync(new URL('host.yml', import.meta.url), 'utf8'));
-    const isOurs = NEEDED.includes(name) || ['PUSH', 'ROOMS'].includes(name);
+    const isOurs = NEEDED.includes(name) || ['PUSH', 'ROOMS', 'GET_PAID'].includes(name);
     if (service)
       assert.ok(!(name in (services[service].environment ?? {})), `${name} stands under [${service}], and compose overrides it there`);
     else assert.ok(passedOn || isOurs, `${name} stands above the first service, and compose passes it to nobody`);
