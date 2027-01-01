@@ -1,0 +1,5 @@
+await t.snap('home-first');
+console.log((await page.locator('body').innerText()).slice(0,2500));
+console.log(await t.long('BTC', 1000, { stop: false }));
+await t.go('/money'); await t.snap('money-first');
+console.log((await page.locator('body').innerText()).slice(0,2500));
