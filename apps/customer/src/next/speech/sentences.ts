@@ -187,9 +187,9 @@ export const SENTENCES = {
     'Don’t pay here': 'No pagues acá',
     'This page names another address than the seller gave. Nothing was charged. Ask the seller, in person or by phone, for a new link.':
       'Esta página muestra otra dirección que la que dio quien vende. No se cobró nada. Pedile un enlace nuevo, en persona o por teléfono.',
-    'Last 6 characters of the seller’s address': 'Últimos 6 caracteres de la dirección de quien vende',
-    'This is a large sum. Ask the seller to read them to you, in person or by phone.':
-      'Es una suma grande. Pedile a quien vende que te los lea, en persona o por teléfono.',
+    'Last 6 characters': 'Últimos 6 caracteres',
+    'This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.':
+      'Es una suma grande. Pedile a quien vende que te lea los últimos 6 caracteres de su dirección, en persona o por teléfono.',
     'Those aren’t the last 6 characters of the address this pays. Don’t pay before the seller has read them to you.':
       'No son los últimos 6 caracteres de la dirección a la que va este pago. No pagues hasta que quien vende te los haya leído.',
     Received: 'Recibido',
@@ -576,6 +576,9 @@ export const SENTENCES = {
     'Nothing was sent, and it can’t go any more.': 'No se envió nada, y ya no puede salir.',
     'Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.':
       'En pausa: congelaste tu cuenta. Lo que vence mientras está congelada no se paga solo después.',
+    'Nobody can collect it while your account is frozen.': 'Nadie puede cobrarlo mientras tu cuenta esté congelada.',
+    'Nobody can collect it while your account is frozen. If nobody has it by {day}, it comes back to you.':
+      'Nadie puede cobrarlo mientras tu cuenta esté congelada. Si nadie lo tiene para el {day}, vuelve a vos.',
     'It went out before you froze your account and can’t be called back. It can still arrive.':
       'Salió antes de que congelaras tu cuenta y no se puede frenar. Todavía puede llegar.',
     'We are still checking whether it can go. Nothing leaves before that.':

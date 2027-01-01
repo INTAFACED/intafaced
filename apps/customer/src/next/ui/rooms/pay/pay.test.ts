@@ -105,6 +105,21 @@ describe('what a frozen account says', () => {
     // Before they pay the same person again it is the one that went that counts.
     expect(openSays(due)).toBe('$5.00 reached @wayan just now. It is what you pay them every week.');
   });
+  // Catches: "whoever has the link can collect it" to somebody whose freeze keeps everybody from it.
+  it('says of a link that waits that nobody can collect it, and when it comes back', () => {
+    const link = {
+        ...pays({ kind: 'link', state: 'waits', final: false, may: ['take back'] }),
+        heldBack: undefined,
+        ends: 1_800_000_000_000,
+      },
+      frozen = { ...link, waits: 'frozen' as const };
+    expect(saysOf(frozen).under).toBe('Paused');
+    expect(meansOf(frozen)).toMatch(
+      /^Nobody can collect it while your account is frozen\. If nobody has it by .+, it comes back to you\.$/,
+    );
+    expect(saysOf({ ...link, waits: null }).under).toMatch(/^Not collected yet · until /);
+    expect(meansOf({ ...link, waits: null })).toMatch(/^Whoever has the link can collect it until /);
+  });
   it('never says so of what had left before', () => {
     const { heldBack: _, ...left } = pays({ state: 'on its way', waits: 'left_before_freeze', may: ['stop'] });
     expect(saysOf(left).under).toBe('On its way');

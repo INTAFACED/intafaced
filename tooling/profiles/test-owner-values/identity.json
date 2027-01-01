@@ -111,6 +111,16 @@
       "value": "1",
       "note": "TEST: after the cap a new request is refused for one hour after the last rejection (J-identity-08 #4)."
     },
+    "IDENTITY_CONTACT_CHANGE_TTL_SECONDS": {
+      "service": "identity",
+      "value": "600",
+      "note": "TEST: the code mailed to a new e-mail address works for ten minutes, so that a change of address and the notice to the old one can be tried (project-state#6129)."
+    },
+    "IDENTITY_CONTACT_CHANGE_MAX_ATTEMPTS": {
+      "service": "identity",
+      "value": "5",
+      "note": "TEST: five wrong codes end a change of e-mail address (project-state#6129)."
+    },
     "IDENTITY_MFA_RESET_WAIT_SECONDS": {
       "service": "identity",
       "value": "20",

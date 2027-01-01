@@ -170,7 +170,9 @@ export function outOfProtected(get: Get, wallet: string | null): Way[] {
   const said = paid.filter((one) => one.to === low(wallet));
   return [
     // the network counts by its own clock
-    ...said.filter((one) => one.at > (clock.get(one.account) ?? 0) - LATELY_MS).map((one): Way => ({ ...way(one), there: true })),
+    ...said
+      .filter((one) => one.at > (clock.get(one.account) ?? 0) - LATELY_MS)
+      .map((one): Way => ({ ...way(one), there: true, leftAt: one.at, cameAt: one.at })),
     ...get(joined.paying)
       .filter((one) => clock.has(low(one.account)) && !said.some(({ tx }) => tx === low(one.tx)))
       .map((one): Way => ({ ...way(one), id: low(one.tx), unsaid: true })),

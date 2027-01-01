@@ -72,8 +72,12 @@ describe('a stop that follows the price', () => {
     const { x } = world();
     x.alone(BTC, '10000');
     const tab = x.tab({ depth: () => ({ bids: [], asks: [{ price: '50001', size: '1' }] }) });
-    for (const atReach of [{ atReach: false }, { atReach: true }, {}]) {
-      const made = await reviewed(tab, buy({ trail: TWO, size: { in: 'risk', amount: '50', ...atReach } }));
+    for (const size of [
+      { in: 'risk', amount: '50' },
+      { in: 'quote', amount: '5000' },
+      { in: 'free', amount: '0.5' },
+    ] as const) {
+      const made = await reviewed(tab, buy({ trail: TWO, size }));
       expect(made.words).toContain('Stop loss from 49,000');
       expect(made.words).toContain('It follows 2% behind the highest price BTC reaches');
     }
