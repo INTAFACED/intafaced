@@ -362,7 +362,7 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
             : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
       {isPaid && one.savings ? <p className="rk-note">{`${dollars(one.savings)} of it came from savings.`}</p> : null}
-      {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No answer right now. Don’t pay this again.</p> : null}
+      {asked.lost !== null && !isOver(one.state) ? <p className="rk-note">No response right now. Don’t pay this again.</p> : null}
       <ReceiptNo of={id} />
     </>
   );

@@ -56,7 +56,7 @@ export default {
   'Waiting for your wallet': 'Esperando a tu billetera',
   'Try again now': 'Intentar de nuevo ahora',
   'Review again': 'Revisar otra vez',
-  'No answer. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
+  'No response. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
   'How am I trading?': '¿Cómo estoy operando?',
   'Why less can leave': 'Por qué se puede retirar menos',
   '{x} more': '{x} más',
@@ -129,7 +129,7 @@ export default {
   'Trading and fees shown separately {a}': 'Trading y comisiones se muestran aparte {a}',
   'Only known fees and gains are shown.': 'Solo se muestran comisiones y ganancias conocidas.',
   'Wallet and savings through {dayDate}, {clockTime}': 'Billetera y ahorros hasta {dayDate}, {clockTime}',
-  'The exchange hasn’t published the rate yet. The amount comes here by itself.':
+  'The exchange hasn’t published the rate yet. The amount appears here once it does.':
     'El exchange todavía no publicó la tasa. El importe llega aquí solo.',
   '1 amount pending': '1 importe pendiente',
   '{n} amounts pending': '{n} importes pendientes',
@@ -276,8 +276,8 @@ export default {
   'Set a buy price and let the order wait.': 'Pon un precio de compra y deja la orden esperando.',
   '{orders} open order.': '{orders} orden abierta.',
   '{orders} open orders.': '{orders} órdenes abiertas.',
-  'Set a daily limit on what can leave.': 'Pon un límite diario a lo que puede salir.',
-  'What may leave today, and who can help.': 'Cuánto puede salir hoy y quién puede ayudar.',
+  'Set a daily withdrawal limit.': 'Pon un límite diario de retiro.',
+  'Today’s withdrawal limit, and who can help.': 'El límite de retiro de hoy y quién puede ayudar.',
   'Every part of the app, and what it does for you.': 'Cada parte de la app y lo que hace por ti.',
   'Your ideas': 'Tus ideas',
   'An idea ended': 'Una idea terminó',
@@ -441,7 +441,7 @@ export default {
   last: 'último',
   To: 'Para',
   'at most': 'como máximo',
-  'No answer. Look again in a moment.': 'Sin respuesta. Mira de nuevo en un momento.',
+  'No response. Check again in a moment.': 'Sin respuesta. Mira de nuevo en un momento.',
   Code: 'Código',
   'Any six digits work here.': 'Aquí sirven seis dígitos cualesquiera.',
   'Confirm the code': 'Confirmar el código',
@@ -703,7 +703,7 @@ export default {
   'Buy {coin} with {n} orders': 'Comprar {coin} con {n} órdenes',
   Sent: 'Enviada',
   'Not ready yet, see above': 'Todavía no está lista, mira arriba',
-  'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.':
+  'No response yet. It may have gone out, so it isn’t sent again. Check your orders.':
     'Sin respuesta todavía. Puede haber salido, así que no se envía de nuevo. Mira tus órdenes.',
   'Your stops stand': 'Tus stops están puestos',
   Cancelled: 'Cancelada',
@@ -2545,7 +2545,6 @@ export default {
   'We froze this account. Only Support can tell you why and unfreeze it.':
     'Congelamos esta cuenta. Solo Soporte puede decirte por qué y descongelarla.',
   'This account is closed and can’t be reopened.': 'Esta cuenta está cerrada y no se puede reabrir.',
-  'No response. Try again.': 'Sin respuesta. Inténtalo de nuevo.',
   'Borrow interest': 'Interés del préstamo',
   'Your {coin} position no longer has a {name}.': 'Tu posición en {coin} ya no tiene {name}.',
   'We marked your message as resolved': 'Marcamos tu mensaje como resuelto',
@@ -3156,7 +3155,6 @@ export default {
   'This order belongs to another wallet. Open that one first.': 'Esta orden es de otra billetera. Abre esa primero.',
   'The request to sign doesn’t cancel this order. Nothing was signed.':
     'La solicitud que hay que firmar no cancela esta orden. No se firmó nada.',
-  'No response yet. Check again in a moment.': 'Aún sin respuesta. Mira otra vez en un momento.',
   'One of them can only be cancelled in the app that created it. Nothing was sent.':
     'Una de ellas solo se puede cancelar en la app que la creó. No se envió nada.',
   'The request to sign does more than verify your wallet. Nothing was signed.':
@@ -4478,4 +4476,10 @@ export default {
   'It closes what it holds and doesn’t start again.': 'Cierra lo que tiene y no vuelve a empezar.',
   'Open the idea and press **Stop it**.': 'Abre la idea y pulsa **Detenerlo**.',
   'Ideas that trade by themselves': 'Ideas que operan solas',
+  'No response yet.': 'Todavía no hay respuesta.',
+  'It may be on its way, so check your payments before you send it again.':
+    'Puede estar en camino, así que mira tus pagos antes de enviarlo otra vez.',
+  'Name search isn’t available right now.': 'La búsqueda por nombre no está disponible ahora mismo.',
+  'Until the network confirms the stop, the remaining payments can still go out.':
+    'Hasta que la red confirme la detención, los pagos restantes todavía se pueden pagar.',
 };

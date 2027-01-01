@@ -122,7 +122,7 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
   );
   expect(says({ spend: old(HAS) })).toBe('You could spend at ~: $981.51.');
   // Catches: "You could spend at 14:02 $0.00" once the connection was gone, where $100 could go at 14:02.
-  const gone = { pay: { off: 'Payments between people can’t be reached right now.' } };
+  const gone = { pay: { off: 'Payments between people aren’t available right now.' } };
   expect(says({ spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), ...gone })).toBe(
     'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
   );
@@ -141,7 +141,7 @@ it('goes on telling what was there when payments can’t be reached, and no zero
   const arrived: SpendNow = { ...HAS, now: '799', atShop: null, parts: [{ pocket: 'wallet', amount: '799' }] },
     nothing: SpendNow = { ...arrived, now: '0', noFee: '799', parts: [{ pocket: 'wallet', amount: '0' }] },
     earlier = { at: NOON - 18_000, of: arrived },
-    away = { off: 'Payments between people can’t be reached right now.' },
+    away = { off: 'Payments between people aren’t available right now.' },
     asked = (spend: Known<SpendNow>, pay: Partial<PayNow> = away, more: World = {}) => canSpend(plugOf({ spend, pay, ...more }), cash);
   for (const spend of [known({ ...nothing, earlier }), { ...old({ ...nothing, earlier }), at: NOON - 18_000 }])
     expect(asked(spend)).toMatchObject({
@@ -164,7 +164,7 @@ it('tells no zero while payments can’t be reached, and one once somebody stopp
   vi.setSystemTime(NOON);
   const there: SpendNow = { ...HAS, now: '988.69', atShop: null, parts: [{ pocket: 'wallet', amount: '988.69' }] },
     earlier = { at: NOON - 5_000, of: there },
-    away: Partial<PayNow> = { off: 'Payments between people can’t be reached right now.', away: true },
+    away: Partial<PayNow> = { off: 'Payments between people aren’t available right now.', away: true },
     asked = (spend: SpendNow, pay: Partial<PayNow> = away, more: World = {}) =>
       canSpend(plugOf({ spend: known(spend), pay, ...more }), cash);
   expect(asked({ ...there, earlier })).toMatchObject({

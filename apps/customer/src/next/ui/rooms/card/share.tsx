@@ -62,7 +62,7 @@ export function Share({
           <p className="rk-warn" role="alert">
             {to.changed.what === 'renamed'
               ? `@${to.changed.typed.replace(/^@/, '')} has this name now.`
-              : `@${to.handle.replace(/^@/, '')} is somebody else now, not the one you know by that name.`}
+              : `@${to.handle.replace(/^@/, '')} now belongs to someone else, not the person you know by that name.`}
           </p>
         ) : null}
         <p className="rk-note">Comes out of your wallet. Above the limit you’re asked each time, and no answer is a no.</p>

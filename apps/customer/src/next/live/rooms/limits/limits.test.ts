@@ -167,5 +167,5 @@ it('finds the transaction in the name that Activity gives a line of the wallet',
 });
 it('says that it isn’t certain when no answer came to a press', async () => {
   const { engine } = room({ '/v1/off': { ok: false, reason: 'uncertain', message: '' } });
-  expect(await engine.off()).toMatchObject({ words: expect.stringMatching(/isn’t certain/) });
+  expect(await engine.off()).toMatchObject({ words: expect.stringMatching(/isn’t confirmed/) });
 });

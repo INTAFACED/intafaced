@@ -210,7 +210,7 @@ it('never puts the question for a name over a form that somebody has begun, and 
       act(() => root.render(<Counter key={sale} plug={partial<Plug>({ person })} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
     },
     none = 'trader_29691ef02340',
-    asks = () => host.textContent!.includes('What is your shop called?');
+    asks = () => host.textContent!.includes('Name your shop');
   // Nobody has touched it: the question may come.
   show('kim', null);
   show('kim', none);
@@ -248,7 +248,7 @@ it('keeps "Not now" for the next visit', () => {
         plug = partial<Plug>({ person, kept: <T,>() => kept as Live<T> & { set(next: T): unknown } }),
         engine: TillPart = { owner: { read: () => user, watch: () => () => {} }, sales };
       act(() => root.render(<Counter plug={plug} at="" engine={engine} to={vi.fn()} door={vi.fn()} />));
-      const asks = host.textContent!.includes('What is your shop called?');
+      const asks = host.textContent!.includes('Name your shop');
       if (asks) act(() => [...host.querySelectorAll('button')].find((one) => one.textContent === 'Not now')!.click());
       act(() => root.unmount());
       return asks;
@@ -469,7 +469,7 @@ it('says that nobody answered a card, for a payment and a refund, and lets the s
   await draw('pay/' + code);
   await act(async () => way('4821').click());
   await hold('Hold to pay');
-  expect(host.textContent).toContain('No answer yet. Don’t pay another way.');
+  expect(host.textContent).toContain('No response yet. Don’t pay another way.');
   expect(way('Your wallet').disabled).toBe(true);
   send.mockResolvedValueOnce('declined');
   await hold('Hold to pay');
@@ -477,7 +477,7 @@ it('says that nobody answered a card, for a payment and a refund, and lets the s
   expect(way('Your wallet').disabled).toBe(false);
   await draw('sale/' + code);
   await hold('Hold to refund');
-  expect(host.textContent).toContain('No answer yet. Hold again to check');
+  expect(host.textContent).toContain('No response yet. Hold again to check');
   send.mockResolvedValueOnce('taken');
   await hold('Hold to refund');
   expect(host.textContent).toContain('Checking the refund…');

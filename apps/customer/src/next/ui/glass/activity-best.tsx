@@ -333,7 +333,7 @@ export function Lead({
           <span className={tone(sums?.fees)}>{missing && sums && isZero(sums.fees) ? '–' : fees}</span>,
         )}
         {fact(
-          ideas && ended.length ? 'Own trades won after fees' : 'Won after fees',
+          ideas && ended.length ? 'Own win rate, after fees' : 'Win rate, after fees',
           ended.length ? `${label ? '' : `${pct(results.winRate, 0, false)}, `}${won} of ${ended.length}${label}` : '–',
           ended.length && !label ? (
             <i className="a-split">

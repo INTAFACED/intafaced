@@ -212,7 +212,7 @@ const LEFT: Partial<Record<BankOrder['stage'], string>> = {
 };
 /** One that goes from their own wallet: its dollars wait in the payment contract, and Spending never has them. */
 const FROM_WALLET: Partial<Record<BankOrder['stage'], string>> = {
-  waiting: 'It hasn’t left your wallet yet. After about 10 minutes it ends by itself.',
+  waiting: 'Not sent from your wallet yet. It expires after about 10 minutes.',
   on_way: 'The bank has paid it. This is being written down.',
   arrived: 'Arrived in their account.',
   cancelling: 'Not paid. The money is on its way back to your wallet.',
@@ -220,7 +220,7 @@ const FROM_WALLET: Partial<Record<BankOrder['stage'], string>> = {
   returned: 'Not paid. The money is back in your wallet.',
 };
 export const receiptLine = (o: BankOrder, frozen = false): string =>
-  (o.fromWallet && (FROM_WALLET[o.stage] ?? 'Set aside for them. We’re waiting to hear that it arrived. Don’t pay it a second time.')) ||
+  (o.fromWallet && (FROM_WALLET[o.stage] ?? 'Set aside for them. Waiting for confirmation that it arrived. Don’t pay again.')) ||
   (billSays(o, Date.now(), frozen) ??
     (o.expired ? 'It didn’t go out in time. What was set aside is free again.' : (LEFT[o.stage] ?? 'Checking with the bank.')));
 

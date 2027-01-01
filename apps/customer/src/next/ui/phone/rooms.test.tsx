@@ -159,7 +159,7 @@ test('the phone checks the whole history before saying no trade has ended yet', 
 });
 
 // Catches: "0 won, 0 lost" beside −$210,294.25, for parts that were closed of trades that are still open (seen on the beta).
-test('a sum that came from closed parts says that no trade ended in full', () => {
+test('a sum that came from closed parts says that no closed trades in full', () => {
   const closed = (of: Dec): Day => partial<Day>({ ...day(0, of), closed: of, won: 0, lost: 0 });
   read([closed('-210294.25')]);
   expect(box.textContent).toContain('No trade has ended in full yetall fees inside');

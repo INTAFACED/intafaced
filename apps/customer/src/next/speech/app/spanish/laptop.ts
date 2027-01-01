@@ -154,7 +154,7 @@ export default {
   'worth then': 'valía entonces',
   'Moving most': 'Los que más se mueven',
   'in 24 hours': 'en 24 horas',
-  'today against a usual day': 'hoy frente a un día habitual',
+  'today vs. a usual day': 'hoy frente a un día habitual',
   'No major moves in 24h.': 'Sin grandes movimientos en 24h.',
   '24h changes unavailable.': 'Cambios de 24h no disponibles.',
   'Coins you can own': 'Monedas que puedes tener',

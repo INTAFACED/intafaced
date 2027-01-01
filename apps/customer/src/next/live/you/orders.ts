@@ -200,8 +200,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           {
             because:
               answer.code === 'auth.mfa_invalid'
-                ? 'That code didn’t match. Show once more that it’s you, then type the newest one.'
-                : 'That took a while. Show once more that it’s you, then type the newest code.',
+                ? 'Wrong code. Confirm it’s you again, then enter the newest code.'
+                : 'Timed out. Confirm it’s you again, then enter the newest code.',
           },
           over,
         );

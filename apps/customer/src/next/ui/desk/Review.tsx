@@ -2275,7 +2275,7 @@ function OtherAccount({ unanswered = false, close }: { unanswered?: boolean; clo
     <div className="receipt" role="status">
       <p>
         {unanswered
-          ? 'This was sent from your other account and has no answer yet. Don’t send it again. Switch back to that account to see what became of it.'
+          ? 'This was sent from your other account and has no response yet. Don’t send it again. Switch back to that account to see what became of it.'
           : 'Switch back to the account that placed this order to see its receipt.'}
       </p>
       <button className="primary" onClick={close}>

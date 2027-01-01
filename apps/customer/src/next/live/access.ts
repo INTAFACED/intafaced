@@ -140,7 +140,7 @@ const SAY: Readonly<Record<Parameters<Acting['say']>[0], string>> = {
   'Session key gone': 'Trading is no longer allowed in this tab. Allow it again. Nothing was sent.',
   'Approve our fee': 'Agree to the INTAFACED fee',
   'Not what was asked': 'Your wallet was asked for something else than this. Nothing was signed or sent.',
-  'Prepare unread': 'Our own service gave no answer that could be read, so this press sent nothing. Try again in a moment.',
+  'Prepare unread': 'Our service returned an unreadable response, so nothing was sent. Try again in a moment.',
 };
 /** What the page says before it is asked, and what it is told when it asks. */
 export const inUse = (uses: number): string =>

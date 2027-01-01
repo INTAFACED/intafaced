@@ -159,10 +159,10 @@ export default {
     'Esa nota es demasiado larga, o tiene una palabra entre { } que no significa nada para nosotros.',
   'That was too much at once. Wait a minute.': 'Eso fue demasiado de golpe. Espera un minuto.',
   'This one can’t be changed any more. Set a new one.': 'Esta ya no se puede cambiar. Crea una nueva.',
-  'No answer came, and the list can’t be read. Look at your alerts before you try again.':
+  'No response, and the list can’t be read. Check your alerts before you try again.':
     'No llegó respuesta, y la lista no se puede leer. Mira tus alertas antes de intentarlo de nuevo.',
-  'No answer came, and nothing has changed. Try again.': 'No llegó respuesta, y nada cambió. Inténtalo de nuevo.',
-  'Another account is open now. Look at this alert in the account it belongs to.':
+  'No response. Nothing has changed. Try again.': 'No llegó respuesta, y nada cambió. Inténtalo de nuevo.',
+  'Another account is open now. Open this alert in its own account.':
     'Ahora hay otra cuenta abierta. Mira esta alerta en la cuenta a la que pertenece.',
   'This alert is still being saved. Try again in a moment.': 'Esta alerta todavía se está guardando. Inténtalo de nuevo en un momento.',
   'This alert is being taken away.': 'Esta alerta se está quitando.',
@@ -172,7 +172,7 @@ export default {
   'Nobody has been able to work it out since {clock}, so it can’t ring.':
     'Nadie ha podido calcularlo desde las {clock}, así que no puede sonar.',
   'Nobody has looked at the price since {clock}, so it can’t ring.': 'Nadie ha mirado el precio desde las {clock}, así que no puede sonar.',
-  'No answer came, so nobody knows yet whether this was saved.': 'No llegó respuesta, así que nadie sabe aún si esto se guardó.',
+  'No response, so it isn’t confirmed whether this was saved.': 'No llegó respuesta, así que nadie sabe aún si esto se guardó.',
   'It rang too often in a short time, so it was paused.': 'Sonó demasiadas veces en poco tiempo, así que se puso en pausa.',
   'It rings only while its other price holds too.': 'Suena solo mientras también se cumpla su otro precio.',
   'It rang at {clock}. The price it saw isn’t kept any more.': 'Sonó a las {clock}. El precio que vio ya no se guarda.',
@@ -203,7 +203,7 @@ export default {
   'Sign in to see how an alert reaches you.': 'Inicia sesión para ver cómo te llega una alerta.',
   'The app itself always tells you.': 'La propia app siempre te avisa.',
   'We can’t read how alerts reach you right now.': 'Ahora no podemos leer cómo te llegan las alertas.',
-  'No answer came. Look at it again before you try once more.': 'No llegó respuesta. Míralo otra vez antes de intentarlo de nuevo.',
+  'No response. Check it before you try again.': 'No llegó respuesta. Míralo otra vez antes de intentarlo de nuevo.',
   'That can’t be changed here.': 'Eso no se puede cambiar aquí.',
   'You have no wallet yet.': 'Todavía no tienes billetera.',
   'Buying and selling coins is paused right now.': 'Comprar y vender monedas está en pausa ahora.',
@@ -434,9 +434,9 @@ export default {
   'No response from the exchange. Retrying…': 'El exchange no responde. Reintentando…',
   'Loading your positions…': 'Cargando tus posiciones…',
   'Trading history unavailable. Checking again…': 'Historial de trading no disponible. Comprobando otra vez…',
-  'This one was sent, or it may have been, so it can’t be taken back here. Look at your orders and your position.':
+  'This one was sent, or may have been, so it can’t be cancelled here. Check your orders and your position.':
     'Esta se envió, o puede que se haya enviado, así que no se puede retirar aquí. Mira tus órdenes y tu posición.',
-  'No answer came, so it may be waiting. Look at what waits before you type it again.':
+  'No response, so it may be waiting. Check your waiting orders before you enter it again.':
     'No llegó respuesta, así que puede estar esperando. Mira lo que espera antes de escribirla otra vez.',
   'Sign in first. Nothing waits.': 'Primero inicia sesión. No hay nada en espera.',
   'You have as many alerts and waiting orders as you may have. Take one away first.':
@@ -446,13 +446,13 @@ export default {
   'It doesn’t wait any more. Nothing was sent.': 'Ya no espera. No se envió nada.',
   'Taken off your list. Nothing was sent.': 'Quitada de tu lista. No se envió nada.',
   'Its position is closed, so there is nothing left to do.': 'Su posición está cerrada, así que no queda nada que hacer.',
-  'This one is over already: it was sent, or it may have been, or it was taken off the list. Nothing was sent now. Look at your orders and your position before you type it again.':
+  'This one has ended: it was sent, may have been sent, or was removed from the list. Nothing was sent now. Check your orders and your position before you enter it again.':
     'Esta ya terminó: se envió, o puede que se haya enviado, o se quitó de la lista. Ahora no se envió nada. Mira tus órdenes y tu posición antes de escribirla otra vez.',
   'You wrote it when we traded on another exchange. Its prices and your position there don’t count here, so it ended and nothing was sent.':
     'La escribiste cuando operábamos en otro exchange. Sus precios y tu posición de allí no cuentan aquí, así que terminó y no se envió nada.',
   'You wrote it when we traded on another exchange. Its prices and your position there don’t count here, so it ended and nothing was sent. Type it again if you still want it.':
     'La escribiste cuando operábamos en otro exchange. Sus precios y tu posición de allí no cuentan aquí, así que terminó y no se envió nada. Escríbela otra vez si todavía la quieres.',
-  'This one left, and no answer came, so it may have gone out. We are finding out. Nothing was sent now: if it never arrived, it asks you again.':
+  'This one was sent without a response, so it may have arrived. We are checking. Nothing was sent now. If it never arrived, you are asked again.':
     'Esta salió, y no llegó respuesta, así que puede que se haya enviado. Lo estamos averiguando. Ahora no se envió nada: si nunca llegó, te vuelve a preguntar.',
   'Our service didn’t confirm that this order may go now, so nothing was sent. It still asks. Review it again.':
     'Nuestro servicio no confirmó que esta orden pueda salir ahora, así que no se envió nada. Sigue preguntando. Revísala otra vez.',
@@ -480,7 +480,7 @@ export default {
   'Your position is changing, and this would close more than you agreed. Nothing was sent. Try again in a moment.':
     'Tu posición está cambiando, y esto cerraría más de lo que aceptaste. No se envió nada. Inténtalo de nuevo en un momento.',
   'That went wrong. Look at what waits before you type it again.': 'Eso salió mal. Mira lo que espera antes de escribirlo otra vez.',
-  'What it waits for can’t be moved. Take it away and type it again with the new price.':
+  'This condition can’t be changed. Delete it and enter it again with the new price.':
     'Lo que espera no se puede mover. Quítala y escríbela otra vez con el precio nuevo.',
   'You have no position there to close.': 'No tienes ahí ninguna posición que cerrar.',
   'A waiting order does one thing. Let the close wait, and move the stop on its own.':
@@ -511,8 +511,7 @@ export default {
   'That wasn’t saved, so it may still wait. Try again.': 'Eso no se guardó, así que puede seguir esperando. Inténtalo de nuevo.',
   'Name the price of the order, or leave it out: then it goes at the market.':
     'Di el precio de la orden, o quítalo: entonces va a mercado.',
-  'Name the price of the stop. Nobody knows where the price will be then.':
-    'Di el precio del stop. Nadie sabe dónde estará el precio entonces.',
+  'Enter a stop price. The market price at that time isn’t known.': 'Di el precio del stop. Nadie sabe dónde estará el precio entonces.',
   'Only one plain “if”. Leave out “not” and “or”.': 'Solo un “if” simple. Quita “not” y “or”.',
   'It can wait for a candle of 1h, 4h or 1d, and not of {other}.': 'Puede esperar una vela de 1h, 4h o 1d, y no de {other}.',
   'Above or below which price?': '¿Por encima o por debajo de qué precio?',

@@ -1587,7 +1587,7 @@ describe('sending a ladder', () => {
       expect(answered(ladder(), { ...answer, parts: [part, part, { ...part, state: 'refused', placed: false }] }, btc)).toBe(
         '2 of 3 orders are in, and 0.010 BTC filled at once. The rest was not placed.',
       );
-      expect(answered(ladder(), answer, btc)).toBe('Not every order is known to be there. Look at your orders.');
+      expect(answered(ladder(), answer, btc)).toBe('Not every order is confirmed. Check your orders.');
     });
   });
 

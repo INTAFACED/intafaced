@@ -2211,7 +2211,7 @@ export function AlertForm({ id, market, first, at }: { id: string; market: Marke
         },
         () => {
           stand(null);
-          refuse('No answer. Try again.');
+          refuse('No response. Try again.');
         },
       )
       .finally(() => {

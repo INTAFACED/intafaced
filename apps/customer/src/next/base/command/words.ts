@@ -172,7 +172,7 @@ function laddered(count: number, o: Extract<Outcome, { result: 'accepted' }>, m:
     there = each.filter((p) => p.placed),
     bare = there.filter((p) => p.state !== 'done').length,
     filled = cmp(o.filled, '0') > 0 ? `${m ? size(o.filled, m.sizeStep) : o.filled}${m ? ` ${m.base}` : ''} filled at once` : null;
-  if (!each.length) return 'Not every order is known to be there. Look at your orders.';
+  if (!each.length) return 'Not every order is confirmed. Check your orders.';
   const said =
     there.length === count
       ? filled

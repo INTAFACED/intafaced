@@ -254,7 +254,7 @@ export function Open({ engine, head }: LimitsNow): JSX.Element {
       {paused.length ? (
         <>
           {head('Paused')}
-          <p className="rk-note">Your account is frozen, so none of these goes out. What comes due meanwhile isn’t paid later by itself.</p>
+          <p className="rk-note">Your account is frozen, so none of these goes out. Payments due meanwhile aren’t made up later.</p>
           <Lines of={paused} frozen={frozen} />
         </>
       ) : null}

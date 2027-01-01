@@ -148,8 +148,10 @@ function Open({
       {gaps === null ? (
         <p role="status">
           {usd
-            ? say('We can’t see right now what came to your wallet, so nobody can check this. Keep the book open to retry automatically.')
-            : 'The payment partner doesn’t answer right now, so nobody can check this. Keep the book open to retry automatically.'}
+            ? say(
+                'Your wallet’s incoming payments can’t be read right now, so this can’t be checked. Keep the book open to retry automatically.',
+              )
+            : 'The payment partner isn’t responding, so this can’t be checked. Keep the book open to retry automatically.'}
         </p>
       ) : gaps.length ? (
         <div role="alert">

@@ -90,7 +90,7 @@ it('says that an invoice was paid before, however its number is written', () => 
   // No number is no invoice.
   expect(paidFor([paid({ note: null })], beans, '–')).toBeNull();
   expect(draw([last], form('inv 204'))).toContain('You already paid @test_beans $120.00 for this invoice');
-  expect(draw([paid({ state: 'unsure' })], form('inv 204 '))).toContain('may be on its way. Nobody can say yet.');
+  expect(draw([paid({ state: 'unsure' })], form('inv 204 '))).toContain('may be on its way. Not confirmed yet.');
   expect(draw([last], form('INV-205'))).not.toContain('already');
 });
 it('reviews nothing for a supplier before the invoice is named, and then exactly that', () => {

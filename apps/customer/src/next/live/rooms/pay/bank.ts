@@ -73,7 +73,7 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
     // The shop's partner was asked before any dollars moved, so this is a sure no.
     if (!answer.ok && answer.code === 'bank.shop_not_now') throw new BankRefusal(NOT_NOW);
     if (!answer.ok && answer.code === 'bank.shop_back_changed')
-      throw new BankRefusal('What comes back to you has changed. Look at the price again. Nothing was sent.');
+      throw new BankRefusal('The amount you get back changed. Check the price again. Nothing was sent.');
     if (!answer.ok && answer.code === 'bank.shop_other_number')
       throw new BankRefusal('This code may not be the shop’s. Scan it again and read the warning. Nothing was sent.');
     // The bill of a shop: the bank says itself whose payment it was.

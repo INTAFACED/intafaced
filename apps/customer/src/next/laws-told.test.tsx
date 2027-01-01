@@ -3347,10 +3347,10 @@ To @ phone pro → +3.0%
 To, a price: # @ phone pro → 3221.2
 Up to # @ phone pro → 25× | 3,127.4 | +2.00%
 Worst price → 49,747 | 152.82 | 3,143.1 | 50,502 | 50,502 0.5% | 152.82 1% | 49,747 1% | 3,143.1 0.5%
-No answer came, so nobody knows yet whether this was saved. @ glass alert → 8.7%
-No answer came, so nobody knows yet whether this was saved. @ glass coin → 3,400.0 | 8.7%
-No answer came, so nobody knows yet whether this was saved. @ glass home → 3,400.0 | 8.7%
-No answer came, so nobody knows yet whether this was saved. @ phone coin → 3,400.0 | 8.7%
+No response, so it isn’t confirmed whether this was saved. @ glass alert → 8.7%
+No response, so it isn’t confirmed whether this was saved. @ glass coin → 3,400.0 | 8.7%
+No response, so it isn’t confirmed whether this was saved. @ glass home → 3,400.0 | 8.7%
+No response, so it isn’t confirmed whether this was saved. @ phone coin → 3,400.0 | 8.7%
 No take profit @ glass home → −$48.30 | −9.9% | −$539.91
 No take profit @ glass if → −$48.30 | −9.9% | −$539.91
 No take profit @ glass own → −$48.30 | −9.9% | −$539.91
@@ -3593,7 +3593,7 @@ Sunday ~ @ glass activity → −$2.29
 Sunday ~ @ glass home → −$2.29
 Sunday ~ @ phone activity → −$2.29
 Sunday ~ @ phone home → −$2.29
-Sunday ~, #, no trade ended → −$2.29
+Sunday ~, #, no closed trades → −$2.29
 TEST words # → 2,900 | 2,975 | 3,050
 Take half → +$277.30 | +$219.62
 Take out of this trade: # → 16.59 | 1.2
@@ -3660,7 +3660,7 @@ Today @ glass activity → −$2.90
 Today @ glass home → −$2.90
 Today @ phone activity → −$2.90 | −$0.36
 Today @ phone home → −$2.90
-Today, #, no trade ended → −$2.90
+Today, #, no closed trades → −$2.90
 Together → −$253.49 | −$372.51
 Total @ desk book → 151.31 | 30.00 | 151.32 | 60.00 | 90.00 | 151.33 | 180.00 | 151.34 | 120.00 | 300.00 | 151.30 | 3,127.5 | 30.0000 | 30.000 | 3,127.6 | 60.0000 | 90.000 | 3,127.7 | 90.0000 | 180.000 | 3,127.8 | 120.0000 | 300.000 | 3,127.4
 Total @ desk whole → 50,251 | 30.00000 | 30.000 | 50,252 | 60.00000 | 90.000 | 50,253 | 90.00000 | 180.000 | 50,254 | 120.00000 | 300.000 | 50,250
@@ -4014,8 +4014,8 @@ long @ phone home → 5
 long @ phone place → +$83.94
 long btc # stop # target # → $500 1% 2%
 network fee → $1.00 | $60.50
-no trade ended @ glass activity → 14 | −$64.53
-no trade ended @ glass home → 14 | −$64.53 | 15 | +$80.05 | 16 | −$2.90
+no closed trades @ glass activity → 14 | −$64.53
+no closed trades @ glass home → 14 | −$64.53 | 15 | +$80.05 | 16 | −$2.90
 now → $14,168.73
 of @ desk a → 89
 of @ desk market → 89
@@ -5128,7 +5128,7 @@ Free to use @ phone margin → $7,011.11 | $7,012.31
 Friday ~ @ glass home → +$32.30
 Friday ~ @ phone activity → +$32.30 | −$80.20
 Friday ~, #, # of # won → +$127.30 1 1 | −$80.20 0 1 | +$32.30 1 1
-Friday ~, #, no trade ended → $0.00
+Friday ~, #, no closed trades → $0.00
 From entry → +$216.10
 From now: → −$18.88
 From the mark price now @ phone exit → +0.5%
@@ -5259,7 +5259,7 @@ Median move → +3.8%
 Monday ~ @ glass activity → −$64.53 | $0.00
 Monday ~ @ phone activity → −$64.53 | −$71.20 | +$116.80
 Monday ~, #, # of # won @ glass activity → −$64.53 0 1 | +$59.30 1 1 | +$116.80 1 1 | −$71.20 0 1
-Monday ~, #, no trade ended → $0.00
+Monday ~, #, no closed trades → $0.00
 Transfer arrives → +$73.40
 Month @ phone markets → 8
 No take profit @ glass home → −$330.79 | −42.2% | +$331.50 | +39.4%
@@ -5358,7 +5358,7 @@ SOL: # of # has no stop loss: # at worst, if it falls #. → 18 30 $828.78 21.7%
 Saturday ~ @ glass home → +$74.80
 Saturday ~ @ phone activity → +$74.80 | +$41.30
 Saturday ~, #, # of # won → −$98.20 0 1 | +$41.30 1 1 | +$74.80 1 1
-Saturday ~, #, no trade ended → $0.00
+Saturday ~, #, no closed trades → $0.00
 Sell # → 1.9
 Sell # ETH @ asked open → 1.5
 Sell # ETH @ glass home → 1.5 | 3,310.0 | 5.8%
@@ -5405,7 +5405,7 @@ Sunday @ glass home → 16
 Sunday ~ @ glass home → −$2.29 | −$53.20
 Sunday ~ @ phone activity → −$2.29 | −$53.20 | +$95.80 | +$50.30
 Sunday ~, #, # of # won → +$50.30 1 1 | +$95.80 1 1 | −$53.20 0 1
-Sunday ~, #, no trade ended → $0.00 | −$2.29
+Sunday ~, #, no closed trades → $0.00 | −$2.29
 Take half → +$294.70
 Take profit → +$587.97
 Take profit @ phone trade → 3% | 5% | 8% | 12% | −4.5%
@@ -5427,7 +5427,7 @@ Close PnL after fee @ phone line → +$85.91
 Thursday ~ @ glass home → −$62.20
 Thursday ~ @ phone activity → −$62.20 | +$106.30
 Thursday ~, #, # of # won → +$54.80 1 1 | +$106.30 1 1 | −$62.20 0 1
-Thursday ~, #, no trade ended → $0.00
+Thursday ~, #, no closed trades → $0.00
 To liquidation from there → 26.0% | 3.8% | 8.9%
 To trading → +$73.40
 To ~ → −$147.25
@@ -5463,7 +5463,7 @@ Tuesday ~ @ glass home → +$36.80
 Tuesday ~ @ phone activity → +$36.80 | −$88.10
 Tuesday ~ was your best day, # → +$137.80
 Tuesday ~, #, # of # won → +$137.80 1 1 | −$88.10 0 1 | +$36.80 1 1
-Tuesday ~, #, no trade ended → $0.00
+Tuesday ~, #, no closed trades → $0.00
 UNI @ column room → 0.3%
 UNI @ column worth → 0.3%
 UNI @ glass home → 5.8 | 6.125 | −$1.07 | $35.52 | −2.93%
@@ -5492,7 +5492,7 @@ Wednesday ~ @ asked what → −$2.82 | −$275.89
 Wednesday ~ @ glass home → +$85.30
 Wednesday ~ @ phone activity → +$85.30 | +$45.80
 Wednesday ~, #, # of # won → −$107.20 0 1 | +$45.80 1 1 | +$85.30 1 1
-Wednesday ~, #, no trade ended → $0.00
+Wednesday ~, #, no closed trades → $0.00
 What # could do @ glass exit → $4,539 | $945
 What came out @ glass deal → −$279.64 | +$83.94 | −$66.22
 What came out @ phone deal → −$279.64
@@ -5630,8 +5630,8 @@ more @ glass own → 2.6%
 more @ phone home → 0.3%
 more @ phone money → 0.3%
 network fee → $1.00 | $146.25
-no trade ended @ glass activity → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 14 | −$64.53 | 15
-no trade ended @ glass home → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 14 | −$64.53 | 15 | +$80.05 | 16 | −$334.08
+no closed trades @ glass activity → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 14 | −$64.53 | 15
+no closed trades @ glass home → 23 | 24 | 25 | 26 | 27 | 28 | 29 | $0.00 | 30 | 1 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | −$2.29 | 14 | −$64.53 | 15 | +$80.05 | 16 | −$334.08
 of @ glass activity → 4 | −$313.40 | 21 | +$503.30
 of @ glass home → 2 | −$345.86 | 1 | +$83.94 | −$51.48
 of what you trade with → −$118.01
@@ -6047,7 +6047,7 @@ Friday ~ @ glass home → +$18.31
 Friday ~ @ phone home → +$18.31
 Friday ~ was your best day, # → +$18.31
 Friday ~, #, # of # won → +$18.31 1 1
-Friday ~, #, no trade ended → $0.00
+Friday ~, #, no closed trades → $0.00
 From now: → −$2.72
 From the mark price now @ phone exit → +5.0% | −1.0%
 From the price now @ phone alert → −10.0%
@@ -6143,7 +6143,7 @@ Median move → +3.8%
 Monday ~ @ glass home → −$1.10
 Monday ~ @ phone activity → −$1.10
 Monday ~ @ phone home → −$1.10
-Monday ~, #, no trade ended → $0.00 | −$1.10
+Monday ~, #, no closed trades → $0.00 | −$1.10
 Month @ phone home → 6
 Month @ phone markets → 8
 No take profit @ glass home → +$9.00 | +0.9%
@@ -6210,7 +6210,7 @@ SOL · Margin @ desk whole → $498.76
 SOL · Rate → −0.0021%
 SOL · Size @ desk whole → 3.28
 SOL · Value @ desk whole → $496.30
-Saturday ~, #, no trade ended → $0.00
+Saturday ~, #, no closed trades → $0.00
 Sell if the mark price falls to → 2% | 3% | 5% | 8% | 12%
 Sending from trading costs # and takes ~ → $1.00 | 1.2
 Set your leverage in ETH to #, cross margin. Buy # ETH with # orders b → 4× 0.3026 3 2,900 3,050 2,800 | 1 | 3,050.0 | 0.0984
@@ -6245,7 +6245,7 @@ Still open, at the price of now → +$9.00
 Still open, counts on the day it ends @ glass activity → +$9.00
 Still open, counts on the day it ends @ glass home → +$9.00
 Stop here → −$58.97
-Sunday ~, #, no trade ended → $0.00
+Sunday ~, #, no closed trades → $0.00
 Take half → +$21.64
 Take profit → +$42.97
 Take profit @ phone trade → 3% | 5% | 8% | 12%
@@ -6257,13 +6257,13 @@ This also closes your BTC long # now. → 0.02
 Thursday ~ @ glass home → −$42.42 | −$0.69
 Thursday ~ @ phone home → −$42.42 | −$0.69
 Thursday ~, #, # of # won → −$42.42 0 1
-Thursday ~, #, no trade ended → −$0.69 | $0.00
+Thursday ~, #, no closed trades → −$0.69 | $0.00
 To ~ → −$42.50
 Today @ glass activity → +$5.55
 Today @ glass home → +$5.55
 Today @ phone activity → +$5.55
 Today @ phone home → +$5.55
-Today, #, no trade ended → +$5.55
+Today, #, no closed trades → +$5.55
 #h volume @ phone coin → $87.4M | $455M
 #h volume @ glass coin → $87M | $455M
 #h volume @ glass done → $913M
@@ -6283,7 +6283,7 @@ Trading: # → $5,397.48
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
 Try #k, # or =#/# · Drag to adjust @ desk ticket → 2 0.5% 1000 3 | 1.2 | 154.33
 Tuesday ~ @ asked what → −$0.23
-Tuesday ~, #, no trade ended → $0.00
+Tuesday ~, #, no closed trades → $0.00
 USDC withdrawn @ glass lines → −$42.50
 USDC · Amount → −$42.50
 Uniswap @ glass home → −2.93% | 1.0×
@@ -6291,7 +6291,7 @@ Valid for → 25
 Waiting for history → 3,127.4 | 81.40 | 2.115 | 21.35 | 14.62 | 148.70 | 6.125
 Waiting for the network’s fee → $250.75
 Wednesday ~ @ asked what → −$0.22
-Wednesday ~, #, no trade ended → $0.00
+Wednesday ~, #, no closed trades → $0.00
 What # could do @ glass exit → $1,005 | $136
 What came out @ glass deal → −$42.42 | +$17.62
 What came out @ phone deal → −$42.42
@@ -6317,7 +6317,7 @@ Year @ glass worth → $5,648.23
 Yesterday @ glass home → −$0.28
 Yesterday @ phone activity → −$0.28
 Yesterday @ phone home → −$0.28
-Yesterday, #, no trade ended → −$0.28
+Yesterday, #, no closed trades → −$0.28
 You can use # @ glass trade → $4,256.40 | $100 | $500 | $1,000 | $5,000 | $4,550.70
 You can use # @ phone pro → $4,256.40
 You can use # @ phone swap → $4,256.40
@@ -6426,8 +6426,8 @@ long @ glass trades → 1 | +$9.00 | +0.9%
 long @ phone place → +$17.62
 long @ phone pro → 0.02
 lost @ phone money → $24.80
-no trade ended @ glass activity → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42
-no trade ended @ glass home → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42 | 11 | 12 | 13
+no closed trades @ glass activity → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42
+no closed trades @ glass home → 30 | 1 | 7 | 8 | 9 | 10 | −$42.42 | 11 | 12 | 13
 now → $5,648.23
 of @ desk whole → 0.02841
 of @ glass activity → 2 | −$24.80
@@ -6726,7 +6726,7 @@ Take profit @ phone trade → 0.15% | −4.5% | 3% | 5% | 8% | 12%
 Take profit price: # → 1.2
 The week → 14
 Today @ glass activity → 17 | 18 | 19 | 20 | $0.00
-Today, #, no trade ended → $0.00
+Today, #, no closed trades → $0.00
 #h volume @ phone coin → $87.4M | $455M
 #h volume @ glass coin → $87M | $455M
 #h volume @ glass done → $913M
@@ -6809,8 +6809,8 @@ in #h @ glass own → $0.00
 in #h @ phone coin → 149.90 | 158.40 | 3,021.9 | 3,161.2
 isolated @ phone trade → 1× | 2× | 3× | 5× | 10× | 20×
 network fee → $1.00
-no trade ended @ glass activity → 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 1
-no trade ended @ glass home → 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 1
+no closed trades @ glass activity → 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 1
+no closed trades @ glass home → 21 | 22 | 23 | 24 | 25 | 26 | 27 | 28 | 29 | 30 | 31 | 1
 only you hold it → $0.00 | 0%
 perpetual @ glass coin → 151.30 | −3.07% | 3,127.4 | +2.00%
 perpetual @ glass done → 50,250 | +2.53%
@@ -7054,7 +7054,7 @@ desk whole: BTC-PERP → 5 | 0
 desk whole: You lost # today. Your own limit is #. New trades open again tomorrow  → $544.67 $500
 glass activity: # at # → 1.4 3,190.5 | 0.11 47,010
 glass activity: Dec → −$2.29
-glass activity: no trade ended → −$2.29
+glass activity: no closed trades → −$2.29
 glass answer what did i make this month:  → 1 | 3 | 5 | 7 | 9 | 11
 glass coin ETH: Long → 1.5 | 3.5
 glass deal BTC-PERP : # BTC → 0.17 | 0.02
@@ -7064,7 +7064,7 @@ glass home: # times as far → 1 | 3
 glass home: Dec → −$2.29
 glass home: Everything you have → $0.00
 glass home: Entry price # → 48,700 | 140.25
-glass home: no trade ended → −$2.29 | −$42.42
+glass home: no closed trades → −$2.29 | −$42.42
 glass if close half: Everything you have → $0.00
 glass if close half: Long → 47,100 | 55,500
 glass margin SOL SOL-PERP add 50: Free to use → $7,011.11

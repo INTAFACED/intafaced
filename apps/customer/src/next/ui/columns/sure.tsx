@@ -380,7 +380,7 @@ export function useWatchBook(market: MarketId | null): void {
 }
 const UNANSWERED_ORDER: Outcome = {
   result: 'unanswered',
-  words: 'No answer yet. It may have gone out, so it isn’t sent again. Look at your orders.',
+  words: 'No response yet. It may have gone out, so it isn’t sent again. Check your orders.',
 };
 export function sendReviewed(
   plug: Plug,

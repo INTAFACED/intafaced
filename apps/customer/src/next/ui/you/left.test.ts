@@ -78,7 +78,7 @@ describe('what a freeze leaves', () => {
       expect([decide.map((x) => x.id), runs, waits]).toEqual([['paid due', 'paid asked'], [], []]);
       expect(decide[0]).toMatchObject({
         name: '$40 to @maya · Dinner',
-        more: `Not paid: your account was frozen. ${now} Nothing happens by itself.`,
+        more: `Not paid: your account was frozen. ${now} Nothing happens automatically.`,
         at: { room: 'more', part: 'pay' },
       });
     }
@@ -128,7 +128,7 @@ describe('what a freeze leaves', () => {
       ['spend s1', '$2.47 to Warung Ibu Sari'],
     ]);
     expect(runs[0]!.more).toMatch(/may already be sent.*needs your approval again/);
-    expect(runs[1]!.more).toMatch(/has left your wallet.*comes back to your wallet by itself, from /);
+    expect(runs[1]!.more).toMatch(/has left your wallet.*returns to your wallet automatically, from /);
     expect(runs[2]!.more).toMatch(/can’t tell right now/);
     // Before the press nothing of it is promised: a freeze hasn't dropped anything yet.
     expect(leftOf({ underWay }, false).runs[0]!.more).toBe('You signed it. It may already be sent.');
@@ -180,7 +180,7 @@ describe('what a freeze leaves', () => {
     const due = bill({ pause: '1798848000000' });
     for (const frozen of [true, false]) expect(names(leftOf({ bills: bills(due) }, frozen)).decide).toEqual(['$800 for Rent']);
     const [open] = leftOf({ bills: bills(due) }, false).decide;
-    expect(open!.more).toMatch(/Nothing happens by itself/);
+    expect(open!.more).toMatch(/Nothing happens automatically/);
     // Exactly that bill, with the freeze it fell into: a second freeze makes it another question.
     expect(open!.missed!.bill).toEqual({ kind: 'bill', id: 'b1', name: 'Rent', amount: '800', dueAt: due.dueAt, pause: due.pause });
     expect(leftOf({ bills: bills(due) }, true).decide[0]!.missed).toBeUndefined();

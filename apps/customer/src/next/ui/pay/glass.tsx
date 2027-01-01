@@ -242,7 +242,7 @@ export function GlassPay({
                 holds(f.now, speech)
               )
             ) : f.now?.most === null ? (
-              say('What you can pay with couldn’t be read right now.')
+              say('Your available balance can’t be read right now.')
             ) : f.now && lack === null && !f.stopped ? (
               <span className="has">{holds(f.now, speech)}</span>
             ) : (
@@ -527,7 +527,7 @@ function Sure({ draft }: { draft: PayDraft }): JSX.Element {
             {null}
           </Main>
         ) : (
-          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Agree to the line above first.') : undefined} go={s.go}>
+          <Hold off={!s.ready || s.state !== 'read'} why={s.missing ? say('Accept the line above first.') : undefined} go={s.go}>
             {say(s.state !== 'read' ? GOING[s.state] : draft.do === 'link' ? 'Hold to make the link' : 'Hold to pay')}
           </Hold>
         )}

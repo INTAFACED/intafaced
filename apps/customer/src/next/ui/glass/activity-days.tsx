@@ -463,9 +463,9 @@ export function Days({
         : checking
           ? 'checking…'
           : d.ideas === undefined
-            ? 'no trade ended'
+            ? 'no closed trades'
             : closedParts(d)
-              ? 'no own trade ended'
+              ? 'no own closed trades'
               : 'by ideas and copies';
   const cells: JSX.Element[] = [];
   for (let r = 0; r < s.rows; r++) {

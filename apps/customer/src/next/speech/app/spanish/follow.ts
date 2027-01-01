@@ -176,7 +176,7 @@ export default {
   'days ended above {dollars} {BY_KNOWN}, none of them surely.':
     'días terminaron por encima de {dollars} {BY_KNOWN}, ninguno con seguridad.',
   'None {of}': 'Ninguno {of}',
-  'days surely ended above {dollars}.': 'días terminaron con seguridad por encima de {dollars}.',
+  'days ended above {dollars}.': 'días terminaron con seguridad por encima de {dollars}.',
   'In Bitcoin return': 'Rendimiento en Bitcoin',
   'days ended above {dollars} {BY_KNOWN}, only {sure} surely, by the same few trades':
     'días terminaron por encima de {dollars} {BY_KNOWN}, solo {sure} con seguridad, por las mismas pocas operaciones',
@@ -187,17 +187,6 @@ export default {
   'days ended above {dollars} {BY_KNOWN}, none surely': 'días terminaron por encima de {dollars} {BY_KNOWN}, ninguno con seguridad',
   'days ended above {dollars}, by the same few trades': 'días terminaron por encima de {dollars}, por las mismas pocas operaciones',
   'days ended above {dollars}': 'días terminaron por encima de {dollars}',
-  'days surely ended above {dollars} {BY_KNOWN}, only {sure} surely, by the same few trades':
-    'días terminaron con seguridad por encima de {dollars} {BY_KNOWN}, solo {sure} con seguridad, por las mismas pocas operaciones',
-  'days surely ended above {dollars} {BY_KNOWN}, only {sure} surely':
-    'días terminaron con seguridad por encima de {dollars} {BY_KNOWN}, solo {sure} con seguridad',
-  'days surely ended above {dollars} {BY_KNOWN}, none surely, by the same few trades':
-    'días terminaron con seguridad por encima de {dollars} {BY_KNOWN}, ninguno con seguridad, por las mismas pocas operaciones',
-  'days surely ended above {dollars} {BY_KNOWN}, none surely':
-    'días terminaron con seguridad por encima de {dollars} {BY_KNOWN}, ninguno con seguridad',
-  'days surely ended above {dollars}, by the same few trades':
-    'días terminaron con seguridad por encima de {dollars}, por las mismas pocas operaciones',
-  'days surely ended above {dollars}': 'días terminaron con seguridad por encima de {dollars}',
   'too few days to compare': 'muy pocos días para comparar',
   'from your highest point': 'desde tu punto más alto',
   'for a moment perhaps {percent}': 'por un momento quizá {percent}',

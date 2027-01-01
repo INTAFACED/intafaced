@@ -65,11 +65,11 @@ export function createSpends({ api, userId, address, sign, alone, moved }: Spend
     // It was pressed before, and only the answer got lost. Or its time is over, and then it says so itself.
     if (!first || !terms) return spend;
     if (!equal(spend.amount, read.amount) || !equal(terms.ours, read.ours) || spend.payee !== read.payee || !read.fits(spend.agreed))
-      return no('next.pay_differs', 'What came back isn’t what you reviewed. Nothing was signed.');
+      return no('next.pay_differs', 'The prepared payment doesn’t match what you reviewed. Nothing was signed.');
     if ((read.savings === undefined) !== (savings === undefined) || !equal(spend.fromSavings ?? '0', read.savings ?? '0'))
-      return no('next.pay_differs', 'What came back takes something else out of your savings. Nothing was signed.');
+      return no('next.pay_differs', 'The prepared payment takes a different amount from your savings. Nothing was signed.');
     if (read.partner !== undefined && read.partner.toLowerCase() !== terms.partner.toLowerCase())
-      return no('next.pay_differs', 'What has to be signed pays somebody else. Nothing was signed.');
+      return no('next.pay_differs', 'The signature request pays someone else. Nothing was signed.');
     const wrong = await wrongSpend(toSign, {
       ...{ id, from, terms, amount: spend.amount, agreed: spend.agreed, waits: WAYS[spend.way].waits },
       savings: savings && { ...savings, amount: read.savings ?? '0' },
@@ -86,7 +86,7 @@ export function createSpends({ api, userId, address, sign, alone, moved }: Spend
         { kind: 'typedData', typedData: walletTypedData(typedData as Parameters<typeof walletTypedData>[0]) },
         typedData.domain.chainId,
       );
-      if (answer.status === 'rejected') return no('next.wallet_rejected', 'Declined in your wallet. Nothing was sent.');
+      if (answer.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
       if (answer.status !== 'signed')
         return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign. Nothing was sent.');
       given.push(answer.signature);

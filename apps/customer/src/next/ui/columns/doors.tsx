@@ -102,8 +102,8 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
       door(
         accounts ? KEPT_TITLE : KEPT_DOOR,
         'shield',
-        'Set a daily limit on what can leave.',
-        accounts ? 'What may leave today, and who can help.' : null,
+        'Set a daily withdrawal limit.',
+        accounts ? 'Today’s withdrawal limit, and who can help.' : null,
         () => open({ k: 'account', act: { do: accounts ? 'kept money' : 'protect' } }),
       );
     if (leave && plug.more) {

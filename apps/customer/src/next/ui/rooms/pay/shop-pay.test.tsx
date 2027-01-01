@@ -599,7 +599,7 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
     page.end();
   }
   scan('a code not signed');
-  const no = Object.assign(new Error('Declined in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
+  const no = Object.assign(new Error('Rejected in your wallet. Nothing was sent.'), { name: 'BankRefusal' }),
     fromWallet = vi.fn<BankPart['fromWallet']>().mockRejectedValue(no),
     schedule = vi.fn<BankPart['schedule']>(),
     price: BankPart['quote'] = async (payee, minor) => {
@@ -608,7 +608,7 @@ it('says why a wallet can’t pay, and leaves the bill open when it wasn’t sig
     },
     page = await draw({ shop: async () => shop, quote: price, fromWallet, schedule }, undefined, wallet('100'));
   await act(async () => page.holds()!.click());
-  expect(page.text()).toContain('Declined in your wallet. Nothing was sent.');
+  expect(page.text()).toContain('Rejected in your wallet. Nothing was sent.');
   expect(page.to).not.toHaveBeenCalled();
   // Then from Spending: another payment, and not the one their wallet refused.
   await act(async () => document.querySelectorAll<HTMLButtonElement>('[role=radio]')[1]!.click());

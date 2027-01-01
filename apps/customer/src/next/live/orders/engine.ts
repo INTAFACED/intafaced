@@ -403,7 +403,7 @@ const EXITS_STAY = refusal(
   'next.frozen_exits_stay',
   'Your account is frozen, so the stop loss and take profit of an open trade can’t be cancelled. You can still close the trade and cancel open orders. Nothing was sent.',
 );
-const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'This review is too old. Nothing was sent. Review it again.' };
+const REVIEW_OLD: Refusal = { refused: 'next.review_old', words: 'Review expired. Nothing was sent. Review it again.' };
 
 const frozen = <T>(value: T): T => {
   if (typeof value === 'object' && value !== null) {

@@ -299,7 +299,7 @@ async function send(p: Plug, m: Market, one: Ready, hands: Hands, desk: Desk): P
     if (left) out ??= { result: 'unanswered', words: `${what}: no answer yet.` };
     no(
       left
-        ? `${what}: no answer yet. Don’t send it again. Check Positions and Open orders.`
+        ? `${what}: no response yet. Don’t send it again. Check Positions and Open orders.`
         : `Not sent: something went wrong before ${what} left.`,
     );
   } finally {
@@ -373,7 +373,7 @@ async function takeBack(
     if (answer.result === 'accepted') return say('no', wrong.map((part) => part.words).join(' '));
     say('no', answer.result === 'refused' ? `Not taken back: ${answer.words}` : answer.words, answer.result === 'refused' ? again : {});
   } catch {
-    say('no', `${what} may still be waiting: taking it back had no answer. Check Open orders.`);
+    say('no', `${what} may still be waiting: no response to the cancel. Check Open orders.`);
   }
 }
 

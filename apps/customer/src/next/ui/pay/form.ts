@@ -194,7 +194,7 @@ export function usePayForm(asked: PayAsked, leads: Leads) {
             stays({
               is: 'nobody',
               of: [],
-              words: 'Nobody can be found by that handle. They switch it on in their account, or you send them a link.',
+              words: 'No one found with that handle. They switch it on in their account, or you send them a link.',
             });
         });
     }
