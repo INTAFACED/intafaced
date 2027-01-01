@@ -316,7 +316,7 @@ class Story {
       vouches: this.vouches,
     });
     clock.runs = this.isOurs;
-    if (this.isOurs) this.makesWallets(keeper, use.keptBack);
+    if (this.isOurs) this.makesWallets(keeper, use);
     const now = () => this.warnings;
     const accounts = {
       places,
@@ -332,7 +332,10 @@ class Story {
   }
 
   /** Everybody has a wallet that we made, and behind it is our service as it is. */
-  private makesWallets(keeper: Address, keptBack: NonNullable<Parameters<typeof realWallets>[0]['keptBack']>): void {
+  private makesWallets(
+    keeper: Address,
+    { keptBack, tightens }: Required<Pick<Parameters<typeof realWallets>[0], 'keptBack' | 'tightens'>>,
+  ): void {
     const { identity, net } = this;
     const paused = new Map<string, Awaited<ReturnType<Identity['paused']>>>();
     const old = (at: Date): Date => new Date(PLANT === 'old tickets' ? Date.now() + 1_000 : at);
@@ -364,6 +367,7 @@ class Story {
       },
       keeper,
       keptBack,
+      tightens,
       isOwnKey: async (user, _, key) => this.store.rows.some((row) => row.userId === user && row.keys.some((one) => same(one, key))),
       plant: planted,
     });

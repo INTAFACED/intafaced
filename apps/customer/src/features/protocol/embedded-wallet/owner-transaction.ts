@@ -408,9 +408,9 @@ async function sendAlone(
   };
   const told = async (its: readonly [Handed, ...Handed[]], usedThen?: bigint): Promise<SendResult | null> => {
     const is = await became(its, usedThen);
-    // An earlier press is the answer, so this one is over. Left open, it would keep what the network lost from going in again. The answer doesn't wait for
-    // that: by the time it is told, the last blocks could be others.
-    if (is && !left()) void door.close(chainId, press).catch(() => null);
+    // An earlier press is the answer, so this one is over. Left open, it would keep what the network lost from going in again. Only this one: another
+    // device can be at the same payment. And the answer doesn't wait for that: by the time it is told, the last blocks could be others.
+    if (is && !left()) void door.close(chainId, { ...press, call: null }).catch(() => null);
     return is && 'hash' in is ? sent(is.hash) : is;
   };
   /** Hands it in, the very same one again while nobody answers. */
