@@ -22,7 +22,7 @@ env:
 jobs:
   walk:
     name: Walk
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 300 # healthy: ready in under 2 minutes, ends itself 15 minutes after the last step
     steps:
       # The commit that starts a walk names the version in its message (tooling/walk/walk.mjs).
@@ -53,7 +53,7 @@ jobs:
             echo "ANDROID_HOME=$RUNNER_TEMP/no-android"
           } >> "$GITHUB_ENV"
           [ -e "$(dirname "$(command -v node)")/pnpm" ] || ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@16 kotlin > brew.log 2>&1 & brewing=$!
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install postgresql@16 > brew.log 2>&1 & brewing=$!
           cd "$RUNNER_TEMP"
           curl -fsSL --retry 5 -o nats.tgz "https://github.com/nats-io/nats-server/releases/download/v2.10.24/nats-server-v2.10.24-darwin-$a.tar.gz"
           curl -fsSL --retry 5 -o foundry.tgz "https://github.com/foundry-rs/foundry/releases/download/v1.5.1/foundry_v1.5.1_darwin_$a.tar.gz"
