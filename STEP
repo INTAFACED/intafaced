@@ -1,5 +1,4 @@
-const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print(JSON.stringify(c));
-let hit = null; const x = c.x + c.width - 45;
-for (let y = c.y + 30; y < c.y + c.height - 20; y += 4) { await page.mouse.move(x, y); const cur = await page.evaluate(([x, y]) => getComputedStyle(document.elementFromPoint(x, y)).cursor, [x, y]); if (/resize|grab/.test(cur)) { hit = hit ?? []; hit.push(y); } }
-print('grips', JSON.stringify(hit));
-if (hit) { const y = hit.at(-1) - 4; await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 25, { steps: 6 }); await page.waitForTimeout(300); print(await t.snap('dragging')); await page.mouse.up(); await page.waitForTimeout(1300); print(await t.snap('review')); }
+const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); await page.mouse.click(c.x + 200, c.y + 180); await page.keyboard.press('Escape');
+await page.mouse.move(1150, 219, { steps: 3 }); await page.waitForTimeout(300); print(await page.evaluate(() => { let e = document.elementFromPoint(1150, 219); return [e.tagName, getComputedStyle(e).cursor, e.className].join(); }));
+await page.mouse.move(1205, 222, { steps: 3 }); await page.waitForTimeout(200); await page.mouse.down(); await page.mouse.move(1205, 232, { steps: 6 }); await page.waitForTimeout(400); print(await t.snap('dragging')); await page.mouse.up(); await page.waitForTimeout(1500); print(await t.snap('review'));
+print((await page.evaluate(() => [...document.querySelectorAll('dialog[open],[role=dialog],[role=alertdialog],aside')].map(d => d.innerText.replace(/\n+/g, ' ; ').slice(0, 400)).filter(Boolean).join('##'))));
