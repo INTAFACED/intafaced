@@ -1,9 +1,7 @@
+const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
 const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
-const W = await import(process.cwd()+'/tooling/life/world.mjs'); const { fork } = await import('node:child_process'); const fs = await import('node:fs'); const { randomBytes } = await import('node:crypto');
-const st=kit.here.state; const url='http://127.0.0.1:'+W.PORTS['test-transfer-bank']; const file=st+'/data/test-transfer-bank.signing'; if(!fs.existsSync(file)) fs.writeFileSync(file, randomBytes(32),{mode:0o600});
-const rail={RAIL_BANK:'stand-in',RAIL_BANK_URL:url,RAIL_BANK_SECRET_FILE:file};
-const log=fs.openSync(st+'/logs/day-bank.log','a'); globalThis.child=fork(process.cwd()+'/packages/pretend-rails/src/bank.mjs',{env:{PATH:process.env.PATH,APP_ENV:'test',...rail,TEST_BANK_FILE:st+'/data/test-transfer-bank.sqlite'},stdio:['ignore',log,log,'ipc']});
-await kit.wait(1500); print('h', (await W.answered(url+'/health')).status);
-const b=globalThis.lifeRuns.bank; for (const k of Object.keys(b.env)) if(k.startsWith('RAIL_BANK')) delete b.env[k]; Object.assign(b.env,rail); print(b.env.LOCAL_STACK_STATE, b.env.BANK_TEST_PARTNER_WRITES, b.env.LOCAL_STACK_PUBLIC_ORIGIN ?? 'no origin');
-try{ print('restart',await W.restartBank()); }catch(e){print(e.message.slice(-500));}
-await page.goto(kit.PUBLIC+'/my/pay/invoice/new'); await t.settle(); await kit.wait(2000); await t.snap('invoice'); print(await kit.pressable(page)); print((await txt(page)).slice(0,1200));
+const W = await import(process.cwd()+'/tooling/life/world.mjs'); const me=globalThis.me;
+print(JSON.stringify(await me.read('bankPay.home').catch(e=>e.message)).slice(0,900));
+await page.goto(kit.PUBLIC+'/my/pay/invoice/new'); await t.settle(); await kit.wait(1500);
+await page.getByLabel('Original invoice').fill(['From: Test Cottage','Account: 00000001','Sort code: 000000','Total: USD 8.00','Due date: '+new Date(Date.now()+2*864e5).toISOString().slice(0,10),'Invoice: DAY-1'].join('\n')); await kit.wait(800); await t.snap('invoice'); print((await txt(page)).slice(80,1200));
+await page.getByRole('button',{name:'Check account with bank'}).click(); await kit.wait(2500); await t.snap('invoice2'); print((await txt(page)).slice(80,1500)); print(await kit.pressable(page));
