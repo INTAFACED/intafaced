@@ -1,15 +1,1 @@
-const { friend, hold, more, buys, sale } = globalThis.all;
-await buys('7.25', 'Vegetables', 'Hold to pay');
-const m = more(t); await page.goto('/my/card'); await kit.wait(4000);
-await m.getByRole('button', { name: 'New single-use card' }).click(); await kit.wait(600);
-const boxes = m.getByRole('textbox'); print('fields', await boxes.count(), await kit.squash(m));
-await boxes.nth(0).fill('Vet'); await boxes.nth(1).fill('12.50'); await m.locator('button.press').last().click();
-await kit.wait(12000); print(await kit.squash(m));
-const code = await sale('9.60', 'Dog food'); await page.goto('/my/till/pay/' + code); await kit.wait(4500);
-await page.getByRole('radio').filter({ hasText: 'Vet' }).click(); await kit.wait(500); await hold(t, /Hold to pay \$9\.60/); await kit.wait(7000);
-const look = async (s, name) => { await s.page.goto('/my/pay'); await kit.wait(5500); const p = s.page.getByRole('region', { name: /Recent payments|^Payments$/ }); print(name, await kit.squash(p.first())); await p.first().scrollIntoViewIfNeeded(); print(await s.snap('v5-' + name)); return p.first(); };
-globalThis.look = look;
-const mine = await look(t, 'pay-owner'); await mine.getByRole('button', { name: /Dog food/ }).click(); await kit.wait(2500); print('receipt', page.url(), (await kit.squash(page.locator('main'))).slice(0, 700)); print(await t.snap('v5-receipt'));
-const his = await look(friend, 'pay-friend'); await his.getByRole('button', { name: /Vegetables/ }).click(); await kit.wait(2500); print('friend receipt', friend.page.url(), (await kit.squash(friend.page.locator('main'))).slice(0, 500));
-const phone = await home('phone'); await look(phone, 'pay-phone');
-await page.goto('/money/activity'); await kit.wait(5000); print('owner activity', (await kit.squash(page.locator('main'))).slice(0, 1200)); print(await t.snap('v5-activity'));
+await page.goto('/money/activity'); await kit.wait(6000); print(page.url(), (await kit.squash(page.locator('body'))).slice(0, 1500)); print(await t.snap('v5-activity'));
