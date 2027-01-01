@@ -1,6 +1,12 @@
 const P = globalThis.ph.page, T = globalThis.ph, who = globalThis.whoP;
-const see = async (name, n = 500, k = 700) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print((await kit.squash(P.locator('body'))).slice(0, n)); print(await kit.pressable(P).then((x) => String(x).slice(0, k))); };
+const see = async (name, k = 900) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print(await kit.pressable(P).then((x) => String(x).slice(0, k))); };
 const box = (n) => P.getByLabel(n, { exact: true }).filter({ visible: true }).first();
 const tap = (n) => P.getByRole('button', { name: n }).filter({ visible: true }).last().tap();
-await tap(/^Bitcoin BTC/); await see('3-btc');
-await tap(/^(Buy|Long)/); await see('4-buy', 900);
+await tap('Sign in'); await see('5-door');
+await box('Email, phone or handle').fill(who.email); await tap('Send code'); const code = await T.mailedCode(who.email, 'signup-code'); await see('6-code');
+await box('6-digit code').fill(code); await see('7-about');
+await box('Full legal name').fill('TEST Walk Person'); await box('Birth date · DDMMYYYY').fill('01051990');
+for (const l of ['Nationality', 'Country of residence']) await box(l).selectOption('DE');
+await P.getByRole('radio', { name: 'No', exact: true }).check(); await box('Choose a password').fill(who.password); await see('8-filled');
+await tap('Create account'); await P.waitForURL((u) => !/^\/(login|register)/.test(u.pathname), { timeout: 60000 });
+await see('9-in'); await P.waitForTimeout(7000); await see('10-later', 1500);
