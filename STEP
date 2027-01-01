@@ -1,25 +1,35 @@
-const {twapFixture,checkUpcoming}=await import(process.cwd()+'/apps/customer/tests/real-app/twap-fixture.mjs')
-const pg=await page.context().newPage()
-const origin=new URL(page.url()).origin
-try{
- await pg.goto(origin+'/home')
- const state=await twapFixture(pg)
- state.position=true
- state.mixed=true
- state.extra=23
- await pg.goto(origin+'/home')
- const card=pg.locator('.home .coming:visible')
- for (const [width,height] of [[1440,900],[1710,980],[5120,1440],[1440,900]]){
-   await pg.setViewportSize({width,height})
-   await kit.wait(600)
-   const count=await checkUpcoming(pg,26)
-   const label=await card.locator('.title').innerText()
-   print({size:'laptop',width,count,label})
-   if(width===1440&&count>=26)throw Error('No overflow tested')
-   if(width===5120&&count!==26)throw Error('Not all rows came back')
-   if(width===1440)await card.screenshot({path:kit.here.out+'/overflow.png'})
+await kit.price('BTC',50000)
+await page.addInitScript(()=>{
+ const draw=CanvasRenderingContext2D.prototype.fillText
+ window.seenTags=[]
+ CanvasRenderingContext2D.prototype.fillText=function(txt,...args){
+   if(/^(↑ |↓ )?(Take|TP|Trig)/.test(txt))window.seenTags.push(txt)
+   return draw.call(this,txt,...args)
  }
- await card.getByRole('button',{name:/Upcoming/}).first().click()
- await pg.getByText(/Starts below/).filter({visible:true}).first().waitFor({timeout:15000})
- print({size:'laptop',whole:'trigger visible after opening Upcoming'})
-}finally{await pg.close()}
+})
+const sizes=[{width:1440,height:900},{width:1710,height:980}]
+async function resize(v){
+ await page.setViewportSize(v)
+ await page.waitForTimeout(750)
+}
+const click=async text=>page.getByText(text,{exact:true}).filter({visible:true}).first().click({timeout:4000})
+const desk=()=>t.go('/trade/futures?symbol=BTC-PERP')
+await desk()
+await t.long('BTC',600,{stop:false})
+await t.close('BTC')
+await page.waitForTimeout(850)
+const form=page.getByRole('form',{name:'Order for BTC-PERP'})
+await form.getByText('stop entry',{exact:true}).click({timeout:4000})
+await form.getByRole('checkbox',{name:/^Stop loss$/}).setChecked(false)
+await form.getByRole('textbox',{name:'Trigger price'}).fill('50250')
+await form.locator('[data-label="Size"] input').first().fill('600',{timeout:4000})
+await page.waitForTimeout(1200)
+print((await form.innerText()).slice(-460))
+const review=form.getByRole('button',{name:/^Review/}).first()
+if(await review.isVisible() && await review.isEnabled())await review.click()
+for(const v of sizes){
+ await resize(v)
+ await t.snap('trigger-'+v.width)
+ print(['trigger',v.width,await page.evaluate(()=>[...new Set(window.seenTags.splice(0))])])
+}
+print(await t.book())
