@@ -5581,9 +5581,7 @@ ui/desk/Settings.tsx
   =same → leverage ×2
   value=Default leverage → leverage
 ui/desk/Workspace.tsx
-  .stop → breakEven
   =row → chord
-  editing() → target ×2
 ui/desk/after/Away.tsx
   .funding → sums.funding
   =away → daily.away
@@ -5758,6 +5756,7 @@ ui/desk/boxes/hand.ts
   =x → left
 ui/desk/boxes/keys.ts
   =down → target
+  =id → target
   =run → add#0:kind | add#2:undefined | add#3:id
 ui/desk/boxes/layout.ts
   .on → max·0
@@ -6222,9 +6221,9 @@ ui/desk/index.tsx
   =windows → closed
   Available → free
   Margin used → marginUsed
-  Unrealized PnL → openProfit
   SearchModal() useLayoutEffect#0 → value
   Trading account → all
+  Unrealized PnL → openProfit
   Withdrawable → withdrawable
   ahead=<Times → ahead
   for# → price
@@ -8062,9 +8061,10 @@ ui/glass/home.tsx
 ui/glass/if-asked.ts
   useAskedMove() → current.ask
 ui/glass/index.tsx
-  .leave → part | room
+  .leave → part ×2 | room
   =gated → value ×2
   =who → value
+  Glass() set#0 → part
   leave=<ReplayRoom → room
 ui/glass/lean.ts
   =e → min·1
@@ -11520,7 +11520,7 @@ ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
 ui/glass/home.tsx → 8 | 19
-ui/glass/index.tsx → 4 | 0
+ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 12
