@@ -4,7 +4,7 @@ export default {
   called: ['qris', 'scan to pay', 'pay a shop', 'rupiah'],
   for: 'Scan an Indonesian till’s code and pay from dollars. The shop gets rupiah.',
   never: [
-    'The hold shows the whole price, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
+    'The hold shows the whole price, what the shop adds, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
     'One bill is paid once, and ends as paid, unpaid or money back.',
     'A known name with another number is said before the hold, and to the shop.',
     'Every screen says SIMULATED MONEY, NOT A REAL PAYMENT. A real shop’s code is refused.',
