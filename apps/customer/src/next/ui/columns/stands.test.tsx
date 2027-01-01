@@ -51,7 +51,7 @@ const SENT = 1_000,
   accepted = (more: Partial<Extract<Outcome, { result: 'accepted' }>> = {}): Outcome =>
     ({ result: 'accepted', filled: '0', price: null, orders: ['0x1'], protected: false, ...more }) as Outcome,
   protect = (stop: string, target = 'keep', at = 'SOL-PERP'): Draft => ({ do: 'protect', market: at, stop, target }) as Draft;
-const ALONE = 'No action pending';
+const ALONE = 'No action needed';
 
 let root: Root, box: HTMLElement;
 const text = (): string => box.textContent ?? '';
@@ -145,15 +145,15 @@ for (const [where, Page] of BOTH) {
     expect(text()).toContain('Your change was accepted');
     expect(text()).toContain('SOL short: stop at 63.');
     // What protected it before the press is nothing to say now.
-    expect(text()).not.toContain('SL covers');
-    expect(text()).not.toMatch(/stands|leave it alone|No action pending/);
+    expect(text()).not.toContain('Stop loss covers');
+    expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
     act(() => positions.set([short('63', '54.67')]));
     expect(text()).toContain('Your stop stands');
     if (Page === Done) expect(text()).toContain(ALONE);
     act(() => positions.set([], SENT + 900));
     expect(text()).toContain('SOL is closed');
     expect(text()).toContain('The trade has ended, and its protection with it.');
-    expect(text()).not.toMatch(/stands|leave it alone|No action pending|stop at 63/);
+    expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)|stop at 63/);
   });
 
   test(`${where}: the trade had closed before the change of its stop was answered`, () => {
@@ -161,7 +161,7 @@ for (const [where, Page] of BOTH) {
     positions.set([]);
     show(<Page draft={protect('63')} out={accepted()} words="SOL short: stop at 63." since={SENT} />, { positions });
     expect(text()).toContain('SOL is closed');
-    expect(text()).not.toMatch(/stands|leave it alone|No action pending|stop at 63/);
+    expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)|stop at 63/);
   });
 
   test(`${where}: a stop that is gone while its trade is open is told as gone, and an unread list promises nothing`, () => {
@@ -171,19 +171,19 @@ for (const [where, Page] of BOTH) {
     expect(text()).toContain('Your stop stands');
     act(() => positions.old([short('63')], SENT + 200));
     expect(text()).toContain('Your change was accepted');
-    expect(text()).not.toMatch(/stands|leave it alone|No action pending/);
+    expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
     act(() => positions.set([{ ...short(null), guardsRead: 'unknown' }], SENT + 300));
     expect(text()).toContain('Your change was accepted');
-    // Catches: "Your target isn’t there. SL covers: nothing" for two seconds over a trade that had just ended (two devices on the beta): the exchange's
+    // Catches: "Your target isn’t there. Stop loss covers: nothing" for two seconds over a trade that had just ended (two devices on the beta): the exchange's
     // list of orders loses a stop before its list of trades loses the trade.
     act(() => positions.set([short(null)], SENT + 400));
     expect(text()).toContain('Your change was accepted');
-    expect(text()).not.toMatch(/isn’t there|SL covers|leave it alone|No action pending/);
+    expect(text()).not.toMatch(/isn’t there|Stop loss covers|leave it alone|No action (?:pending|needed)/);
     later();
     expect(text()).toContain('Your stop isn’t there');
-    expect(text()).toContain('SL coversNone · No stop loss');
+    expect(text()).toContain('Stop loss coversNone · No stop loss');
     expect(text()).not.toContain('auto-sell');
-    expect(text()).not.toContain('No action pending');
+    expect(text()).not.toMatch(/No action (?:pending|needed)/);
   });
 
   test(`${where}: one that was taken away and is listed again isn’t gone, and a lost target is named`, () => {
@@ -208,7 +208,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).toContain('Your stop stands');
     act(() => owned.set([], SENT + 200));
     expect(text()).toContain('No SOL is left here');
-    expect(text()).not.toMatch(/stands|leave it alone|No action pending/);
+    expect(text()).not.toMatch(/stands|leave it alone|No action (?:pending|needed)/);
   });
 
   // Catches: "SOL short is open. You can leave it alone" over a trade that another device has closed, and "closed" over one that isn't in the list yet.
@@ -220,12 +220,12 @@ for (const [where, Page] of BOTH) {
     positions.set([]);
     show(<Page draft={open} out={out} words="TEST" since={SENT} />, { positions, trades });
     expect(text()).toContain('SOL short is open');
-    expect(text()).not.toMatch(/is closed|leave it alone|No action pending/);
+    expect(text()).not.toMatch(/is closed|leave it alone|No action (?:pending|needed)/);
     act(() => positions.set([short('64.67')], SENT + 200));
     if (Page === Done) expect(text()).toContain(ALONE);
     act(() => positions.set([], SENT + 300));
     expect(text()).toContain('SOL is closed');
-    expect(text()).not.toMatch(/is open|leave it alone|No action pending/);
+    expect(text()).not.toMatch(/is open|leave it alone|No action (?:pending|needed)/);
     // Opened again after a reload: the trade isn't there any more, and the list of trades has its end.
     trades.set([partial<Trade>({ market: 'SOL-PERP', side: 'short', closedAt: SENT + 250 })]);
     show(<Page key="again" draft={open} out={out} words="TEST" since={SENT} />, { positions, trades });
@@ -252,7 +252,7 @@ for (const [where, Page] of BOTH) {
       } as never,
     );
     expect(text()).toContain('SOL short is open');
-    expect(text()).not.toMatch(/SOL is closed|leave it alone|No action pending/);
+    expect(text()).not.toMatch(/SOL is closed|leave it alone|No action (?:pending|needed)/);
   });
 
   test(`${where}: an order that doesn’t wait any more isn’t said to wait`, () => {
@@ -264,7 +264,7 @@ for (const [where, Page] of BOTH) {
     if (Page === Done) expect(text()).toContain(ALONE);
     act(() => orders.set([], SENT + 200));
     expect(text()).toContain('It doesn’t wait any more');
-    expect(text()).not.toMatch(/It waits|leave it alone|No action pending|SOL long at 40/);
+    expect(text()).not.toMatch(/It waits|leave it alone|No action (?:pending|needed)|SOL long at 40/);
   });
 
   // Catches: "It doesn’t wait any more" over a buy that rested at the exchange, because the answer took longer than the five seconds that were counted from

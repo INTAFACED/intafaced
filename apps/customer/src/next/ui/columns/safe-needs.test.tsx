@@ -263,7 +263,7 @@ it('follows the safe money while the question stands there, and hides its amount
 
 // Catches: "Nothing else needs you. You can leave it alone." under a receipt while safe money is short.
 it('the receipt promises nothing while safe money is short or unread, and nothing else in it changes', async () => {
-  const LAST = 'No action pending.',
+  const LAST = 'No action needed.',
     draft = { do: 'protect', market: 'ETH-PERP', stop: '1900', target: 'keep' } as Draft,
     receipt = async (status: Safe | null, more: Partial<Plug> = {}): Promise<string> => {
       let said = '';

@@ -5904,7 +5904,7 @@ ui/columns/record.tsx
   Entry → entry
   Remaining # → sub#0:all | sub#1:size
   Remaining → remaining
-  SL covers → stop
+  Stop loss covers → stop
   Take profit → target
   Unknown · Last seen at # → stop.trigger | stop
   Value → worth
@@ -5996,6 +5996,7 @@ ui/columns/sure.tsx
   Order() makes#0 → makes | stop | other.makes | other | reach.makes | reach | limit.makes | limit | target
   Order() priced#1 → price
   Reserved → marginUsed | marginUsedAfter
+  Set # stops → stops
   Size → many·8 | size
   Split into smaller orders over # min. → spread
   Take profit at # → at
@@ -6021,7 +6022,7 @@ ui/columns/sure.tsx
   sold .left → left
   sold .price → price
   sure .draft → left
-  …No action pending. → plain#0:words ×3 | result | left
+  …No action needed. → plain#0:words ×3 | result | left
   …none → plain#0:no | changed | plain#0:words
 ui/columns/taken.ts
   .leverage → min#1:FIRST_LEVER
@@ -13884,7 +13885,7 @@ ui/desk/slippage.tsx → 0 | 2
 ui/desk/waits/index.tsx → 11 | 7
 ui/desk/wishes.ts → 3 | 0
 ui/door/back-in.tsx → 1 | 1
-ui/door/steps.tsx → 0 | 5
+ui/door/steps.tsx → 0 | 6
 ui/first/book.tsx → 19 | 27
 ui/first/entry.ts → 21 | 10
 ui/first/own.ts → 3 | 1
