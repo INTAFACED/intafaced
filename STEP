@@ -1,5 +1,9 @@
-t = await home('phone');
-await page.waitForTimeout(1500);
-await t.snap('home');
-const a = await page.locator('body').innerText();
-return a.slice(0,1500);
+const seen = [];
+const on = async (res) => { try { const u = res.url(); const b = await res.text(); if (b.includes('liquidationPrice') || b.includes('"guard')|| b.includes('triggerPrice')) seen.push([u.replace(/\?.*/,''), b.length, b.slice(0,600)]); } catch {} };
+page.on('response', on);
+const wsSeen = [];
+page.on('websocket', (ws) => ws.on('framereceived', (f) => { const p = String(f.payload); if (p.includes('liquidationPrice')) wsSeen.push(p.slice(0,300)); }));
+await page.reload();
+await page.waitForTimeout(8000);
+page.off('response', on);
+return {seen, ws: wsSeen.slice(0,3)};
