@@ -1,5 +1,10 @@
 const p = await open('phone');
-await p.page.getByRole('button', { name: 'Trailing', exact: true }).click();
-await p.page.waitForTimeout(1500);
-await p.snap('p13-trailing');
-return [(await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,700), await kit.pressable(p.page).then(x=>String(x).slice(-600))]
+await p.page.getByRole('button', { name: 'Review', exact: true }).click();
+await p.page.waitForTimeout(2000);
+await p.snap('p14-trail-review');
+const a = (await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,700);
+const b = p.page.getByRole('button', { name: /^Hold/ }).first(); const r = await b.boundingBox();
+await p.page.mouse.move(r.x + r.width/2, r.y + r.height/2); await p.page.mouse.down(); await p.page.waitForTimeout(2300); await p.page.mouse.up();
+await p.page.waitForTimeout(7000);
+await p.snap('p15-trailing-set');
+return [a, (await p.page.locator('dialog, [role=dialog]').last().innerText().catch(()=>'')).slice(0,500), await kit.pressable(p.page).then(x=>String(x).slice(-400))]
