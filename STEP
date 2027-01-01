@@ -1,14 +1,4 @@
-await page.unroute(/funding-payments|\/together/);
-await page.reload(); await page.waitForTimeout(12000);
-await t.snap('l-after-reload');
-await page.route(/funding-payments/, async route => {
-  const res = await route.fetch(); const body = await res.json();
-  const target = body.value ? body : body.data;
-  if (target?.value) { target.value = target.value.filter(r=>Date.parse(r.time ?? r.at) < Date.parse('2027-01-01T18:00:00Z')); target.reportedAt='2027-01-01T18:00:00.000Z'; }
-  print?.(JSON.stringify(body).slice(0,300));
-  await route.fulfill({ response: res, json: body });
-});
-await page.waitForTimeout(65000);
-const txt = await page.locator('body').innerText();
-await t.snap('l-funding-pending');
-return txt.match(/Open orders[\s\S]{0,600}/)?.[0];
+await page.unroute(/funding-payments/);
+await page.getByRole('tab',{name:/^History/}).first().click().catch(()=>page.getByText('History',{exact:true}).locator('visible=true').last().click()); await page.waitForTimeout(3000);
+await t.snap('l-history');
+return (await page.locator('body').innerText()).match(/Open orders[\s\S]{0,900}/)?.[0];
