@@ -1,14 +1,5 @@
 const p = await open('phone');
-const q = () => p.page.getByRole('dialog').last();
-await p.page.getByRole('button', { name: 'Create main key' }).tap();
-await p.page.getByLabel(/A friend: /).first().waitFor({ timeout: 25000 }).catch(() => print('no friends form'));
-for (const n of [1, 2, 3, 4]) {
-  await p.page.getByLabel(/A friend: /).first().fill('0x' + String(n).repeat(40)).catch((e) => print(e.message.slice(0, 200)));
-  const called = p.page.getByLabel('Name for them');
-  if (await kit.vis(called)) await called.fill('Friend ' + n);
-  await p.page.getByRole('button', { name: /^Add/ }).first().tap({ timeout: 4000 }).catch((e) => print(e.message.slice(0, 200)));
-  await kit.wait(1200);
-}
-await p.snap('friends');
-print(await kit.squash(q()));
-print(JSON.stringify(await p.page.getByRole('button').filter({ visible: true }).allInnerTexts()));
+p.page.setDefaultTimeout(6000);
+await p.snap('now');
+print(await kit.squash(p.page.getByRole('dialog').last()));
+print(JSON.stringify(await p.page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.getAttribute('aria-label'), x.value]))));
