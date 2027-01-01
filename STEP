@@ -27,13 +27,10 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await L.page.getByRole('button', { name: 'Desk settings', exact: true }).click(); await kit.wait(600); await L.page.getByRole('button', { name: /^One-click trading/ }).click(); await kit.wait(1000);
-const dlg = L.page.getByRole('dialog').last(); await dlg.getByRole('textbox', { name: 'Largest order' }).fill('1000'); await dlg.getByRole('button', { name: 'Turn it on', exact: true }).click(); await kit.wait(1500);
-await T.visit(L, '/trade/futures?symbol=SOL-PERP'); const form = L.page.getByRole('form', { name: 'Order for SOL-PERP', exact: true });
-await form.getByRole('button', { name: 'Buy / Long', exact: true }).click(); await form.getByRole('button', { name: 'limit', exact: true }).click(); await F.sizeIn(form, 'base');
-await form.getByRole('textbox', { name: 'Size' }).fill('1'); await form.getByRole('textbox', { name: 'Limit price' }).fill('145'); await form.getByRole('checkbox', { name: /^Stop loss$/ }).setChecked(true); await form.getByRole('textbox', { name: /^Stop loss price$/ }).fill('140'); await kit.wait(1500);
-const key = form.getByRole('button', { name: /Buy .*(now|SOL)/ }).last(); print('KEY ' + flat(await key.innerText({ timeout: 3000 }).catch(() => 'none')));
-// frozen on the phone, pressed on the laptop
-const P2 = P.page; await T.visit(P, '/home'); print('FREEZE ' + (await P.ask('freeze my account').catch((e) => kit.why(e))).slice(0, 300)); await P.snap('h4-freeze'); print((await kit.pressable(P2)).slice(0, 700));
+const P2 = P.page; const hist = async (coin) => (await rec('/order-history')).map((x) => x.order ?? x).filter((o) => o.symbol === coin + '-PERP').length;
+const form = L.page.getByRole('form', { name: 'Order for SOL-PERP', exact: true }); const key = form.getByRole('button', { name: /Buy .*(now|SOL)/ }).last();
+await P2.getByText('Freeze my account').last().tap(); await kit.wait(2000); await P.snap('h5-review'); print('REVIEW ' + flat(await P2.getByRole('dialog').last().innerText().catch(() => '')).slice(0, 600));
+const n0 = await hist('SOL'); const go = P2.getByRole('button', { name: /^(Hold to|Freeze)/ }).last(); print('GO ' + flat(await go.innerText().catch(() => 'none')));
+await go.click({ delay: 1400 }).catch((e) => print(String(e).slice(0, 120))); await kit.wait(1500);
+await key.click({ timeout: 4000 }).catch((e) => print('key: ' + String(e).slice(0, 80))); await kit.wait(5000);
+print(`hist ${n0} → ${await hist('SOL')} ${await held('SOL')}`); await L.snap('h5-laptop'); await P.snap('h5-phone'); print('LAPTOP ' + L.page.url() + ' ' + flat(await form.innerText().catch(() => 'no ticket')).slice(-400)); print('PHONE ' + P2.url() + ' ' + (await body(P)).slice(0, 400)); print('KEPT ' + (await held('XRP')) + ' ' + (await held('ETH')));
