@@ -164,6 +164,32 @@ it('a freeze keeps it back, and what was signed before never goes afterwards', a
   expect(await came(seller, code)).toMatchObject({ back: '0', toSend: { over: true } });
 });
 
+// Catches: coins in a seller's wallet that nobody sent, as 100 ETH lay in one after a refund of $9.80 (the beta, 1 Jan 2027).
+it('a refund never makes a seller richer: who can pay the fee gets nothing, and who can’t is sent a little', async () => {
+  const has = (who: Human) => w.chain.read.getBalance({ address: who.wallet.address });
+  const { seller, came: pay } = await paid('brewer');
+  const own = parseEther('0.005754428189725549');
+  await coins(seller.wallet.address, own);
+  const first = await signed(seller, pay.id, '5', '20');
+  await toSend(seller, first.id);
+  expect(await has(seller)).toBe(own);
+
+  const { seller: poor, came: other } = await paid('cobbler');
+  await coins(poor.wallet.address, 7n);
+  const from = await w.chain.read.getBlockNumber({ cacheTime: 0 });
+  const { id } = await signed(poor, other.id, '20', '20');
+  await toSend(poor, id);
+  const now = await has(poor);
+  expect(now).toBeGreaterThan(7n);
+  expect(now).toBeLessThanOrEqual(parseEther('0.003'));
+  // Every one of them came in a transaction that the network shows.
+  let sent = 0n;
+  for (let n = from + 1n; n <= (await w.chain.read.getBlockNumber({ cacheTime: 0 })); n += 1n)
+    for (const one of (await w.chain.read.getBlock({ blockNumber: n, includeTransactions: true })).transactions)
+      if (one.to?.toLowerCase() === poor.wallet.address.toLowerCase()) sent += one.value;
+  expect(now).toBe(7n + sent);
+});
+
 // Catches: a seller who signs, and then reads in their wallet that it can't pay the network.
 it('without coins for the fee it says so before anything is signed, and nothing is kept for it', async () => {
   const { seller, code, came: pay } = await paid('tailor');

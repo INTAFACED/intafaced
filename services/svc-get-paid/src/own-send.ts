@@ -13,13 +13,12 @@ import { SHUT, whole } from './buys.js';
 import type { Buyer } from './people.js';
 import { unseen } from './promises.js';
 import { keepUp, seenNow } from './purse.js';
+import { FEE_GAS } from './network.js';
 import { isOnlyOnce, isSold, isToSend, termsOf, wholes, type PaymentRow } from './rows.js';
 import { purchaseOf } from './views.js';
 
 /** A wallet, its owner and the network need so many seconds. What is nearly over isn't begun: it would only cost them the fee. */
 export const AT_LEAST = 45n;
-/** About what the token needs for one payment. */
-const FEE_GAS = 100_000n;
 const over = (why: string) => new Refusal('get_paid.over', why);
 type Signed = PaymentRow & { readonly signature: NonNullable<PaymentRow['signature']> };
 export const isSigned = (p: PaymentRow): p is Signed => p.own_send && p.signature !== null;
