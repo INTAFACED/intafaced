@@ -710,8 +710,8 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     tab: () => createSending(deps()),
     paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
     /** One where our service hands in dollars out of the wallet. */
-    byUsTab: (by: ByUs) => {
-      const all = deps();
+    byUsTab: (by: ByUs, more: Partial<SendingDeps> = {}) => {
+      const all = { ...deps(), ...more };
       const takes = (_: string, { token }: { token: string | null }) => token === DOLLAR;
       return createSending({
         ...all,

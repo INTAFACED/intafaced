@@ -178,8 +178,12 @@ it('has arrived only once our service says that it is final', async () => {
     await tab.look();
     expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/block|arrived/);
   }
-  s.comes();
-  await tab.look();
+  // Or once the network itself says so, as for one that the wallet hands in.
+  s.comes('arrived');
+  const asked: unknown[][] = [];
+  const stays = async (...of: unknown[]) => asked.push(of) > 0;
+  await w.byUsTab(s.by, { stays }).look();
+  expect(asked).toEqual([[OWNER, 84_532, `0x${'cd'.repeat(32)}`]]);
   expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'somebody' } });
 });
 

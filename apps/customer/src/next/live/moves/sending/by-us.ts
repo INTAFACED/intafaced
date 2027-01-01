@@ -13,6 +13,7 @@ import type { Refusal } from '../../orders/words';
 import { wrongWith } from '../../pay/may-sign';
 import { refusalOf } from '../../pay/words';
 import type { Book, Entry } from './book';
+import type { Stays } from './send';
 
 export interface Handed {
   /** Of the payment, as People pay knows it. */
@@ -129,11 +130,12 @@ interface Road {
   readonly end: (kept: Book, id: string, why: string | null, more?: Partial<Entry>, from?: Entry['is']) => void;
   readonly handed: Set<string>;
   readonly moved: () => void;
+  /** By the same rule as one that the wallet hands in itself. */ readonly stays: Stays;
 }
 /** The rows that our service hands in. Nobody who only looks at the app loads this. */
 export const handsIn =
   (by: ByUs) =>
-  ({ now, end, handed, moved }: Road) => {
+  ({ now, end, handed, moved, stays }: Road) => {
     /** What our service says of it. Null: it said nothing, so it may be on its way. */
     function stands(kept: Book, one: Entry, fate: Standing | null): void {
       const { is } = one;
@@ -174,7 +176,9 @@ export const handsIn =
       },
       /** What became of one that was handed in. */
       async looks(kept: Book, one: Entry): Promise<void> {
-        stands(kept, one, await by.became(one.by!, one.sentAt ?? one.at).catch(() => null));
+        const fate = await by.became(one.by!, one.sentAt ?? one.at).catch(() => null);
+        const isFinal = fate?.is === 'there' && (fate.final || (await stays(one.owner, one.door!.chainId, fate.tx).catch(() => false)));
+        stands(kept, one, isFinal ? { ...fate, final: true } : fate);
       },
     };
   };

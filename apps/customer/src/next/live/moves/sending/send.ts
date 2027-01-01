@@ -1561,7 +1561,7 @@ export function createSending(deps: SendingDeps) {
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
     if (one.by !== null) {
       const by = await deps.byUs?.load();
-      if (by) return by({ now, end, handed, moved }).pays(kept, one);
+      if (by) return by({ now, end, handed, moved, stays: deps.stays }).pays(kept, one);
       return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing left. Try again.'));
     }
     const call = { chainId, ...callOf({ token, address }, toTokenUnits(one.signed, decimals)!) };
@@ -1704,7 +1704,7 @@ export function createSending(deps: SendingDeps) {
     for (const one of rows) if (one.kind === 'payout' && one.is === 'left' && out(one)) await inWallet(kept, one);
     for (const one of rows)
       if (one.by !== null && out(one) && one.is !== 'going')
-        await (await deps.byUs?.load())?.({ now, end, handed, moved }).looks(kept, one);
+        await (await deps.byUs?.load())?.({ now, end, handed, moved, stays: deps.stays }).looks(kept, one);
       else if ((one.kind === 'send' || one.kind === 'fill') && out(one) && one.is !== 'going')
         if (one.is === 'asking') await findPaid(kept, one);
         else if (one.kind === 'send') await mined(kept, one, []);
