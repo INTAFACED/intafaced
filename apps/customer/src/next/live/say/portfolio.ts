@@ -7,6 +7,7 @@
  * invert an exclusion ("leave X alone and close the rest") into closing X!
  */
 import type { Draft, Market, MarketId, Said } from '../../plug';
+import { whichOf } from '../../base/command/which';
 import { coinOf as shortName } from '../orders/words';
 import { abs, div, mul, num, ONE, parse, text, toStep, ZERO, type Amount, type Look, type Mine, type PastTrade, type Pos } from './seen';
 
@@ -620,8 +621,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   // IRON SAFETY GUARD 1c-2: Refuse ordinals or multi-rank qualifiers ("second biggest", "third worst", "2nd largest", "next best", "top 2", "quarter worst")
   // BEFORE share extraction so "third biggest" is NEVER misread as a 1/3 share of the biggest position!
   if (ORDINAL_RANK_RE.test(low)) {
-    const choices = s.unread || s.old ? [] : s.pos.slice(0, 4).map((p) => `close ${shortName(p.market).toLowerCase()}`);
-    return stopResult('market', 'Which position do you want to close?', choices);
+    const which = whichOf(
+      'Which position do you want to close?',
+      s.unread || s.old ? [] : s.pos.map((p) => `close ${shortName(p.market).toLowerCase()}`),
+    );
+    return stopResult('market', which.words, which.next);
   }
 
   // Non-portfolio single-market lines (e.g. "sell 500 dollars of eth 10x stop 1500") belong to the core reader, not portfolio filters.
@@ -1052,11 +1056,11 @@ export function resolvePortfolioClose(s: Mine, look: Look, all: readonly Market[
   }
 
   if (wantsOnlyOne && pool.length > 1) {
-    return stopResult(
-      'market',
+    const which = whichOf(
       'Which one do you want to close?',
-      pool.slice(0, 4).map((p) => `close ${shareWord(share)}${shortName(p.market).toLowerCase()}`),
+      pool.map((p) => `close ${shareWord(share)}${shortName(p.market).toLowerCase()}`),
     );
+    return stopResult('market', which.words, which.next);
   }
 
   const shareText = text(share);

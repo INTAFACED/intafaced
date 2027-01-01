@@ -19,7 +19,9 @@ import { venueApi } from '../../features/trade/venue-api';
 import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
-import { visitAt } from '../places';
+import { hrefOf, visitAt } from '../places';
+import type { Visit } from '../base/house';
+import { manual } from '../base/manual';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
 import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
@@ -89,7 +91,7 @@ import { depositUnanswered, pendingElsewhere } from './moves/sending/own';
 import { stays } from './moves/sending/ways';
 import { createOrders } from './orders/engine';
 import { createUnsent } from './orders/unsent';
-import { bothFirst, coinOf, feeShare, roomWords } from './orders/words';
+import { bothFirst, coinOf, feeShare, NO_ROOM, roomWords } from './orders/words';
 import type { MadeHere, Waiting } from './pay';
 import { payLater } from './pay/later';
 import { protectedLater } from './protected/later';
@@ -193,7 +195,7 @@ const orders = createOrders({
   feeFirst: () => lacks('fee'),
   feeAgreed: access.feeAgreed,
   asksThem,
-  makesRoom: () => roomSaid.read(),
+  makesRoom: (what) => roomSaid(what).read(),
   shownAt: (what, wallet) => shown.get(`${wallet} ${what}`) ?? null,
   lists: derive((get) => ({ open: account.openOrders(get), placed: account.placed(get) })),
   soFar: (one) => {
@@ -290,8 +292,18 @@ async function allow(what: Offered): Promise<Refused | null> {
       shown.set(`${now.value.wallet} ${part}`, Date.now());
   return no;
 }
+/** Opens another page of the app. Home and the phone go there in their own way; from the desk the house hears the step. */
+function visit(to: Visit): void {
+  const way = manual.way();
+  if (way) return way(to);
+  history.pushState(null, '', hrefOf(to));
+  dispatchEvent(new PopStateEvent('popstate'));
+}
 /** One permission as a button: the same words and the same press at the top of the page and in the ticket that asks for it. */
 const offer = (what: Offered) => {
+  // Nothing makes room by itself, so asking the wallet would only be turned down. They end one first.
+  if (roomSaid(what).read() === NO_ROOM)
+    return { words: 'See who may act for you', start: async () => visit({ room: 'account', part: 'keys' }) };
   const asked = step.read();
   const waiting = 'value' in asked && asked.value.waiting;
   const waits = asksThem() ? ASKS_WALLET : signing(what);
@@ -326,21 +338,26 @@ const {
   feels: (out) => spend.here()?.behind(out) ?? null,
   access,
   asksThem,
-  makesRoom: () => roomSaid.read(),
+  makesRoom: (what) => roomSaid(what).read(),
   offer,
   turnedDown,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
 });
-/** Which of their devices has to be allowed again once this one is. Their names are only asked for when one has to. */
-const roomSaid = derive((get): string => {
-  const now = get(access.now);
-  if (!('value' in now) || !now.value.makesRoom || !now.value.missing.some(({ what }) => what === 'trading')) return '';
-  const { device, used } = now.value.makesRoom;
-  const list = get(you.devices);
-  return roomWords(('value' in list && list.value.list.find(({ id }) => id === device)?.name) || null, used);
-});
+/** Which of their devices has to be allowed again once this is allowed. Their names are only asked for when one has to. */
+const roomOf = (what: 'trading' | 'stops') =>
+  derive((get): string => {
+    const now = get(access.now);
+    if (!('value' in now) || !now.value.missing.some((one) => one.what === what)) return '';
+    const room = now.value.makesRoom[what];
+    if (room === 'none') return NO_ROOM;
+    if (!room) return '';
+    const list = get(you.devices);
+    return roomWords(('value' in list && list.value.list.find(({ id }) => id === room.device)?.name) || null, room.used);
+  });
+const [tradingRoom, stopsRoom, noRoom] = [roomOf('trading'), roomOf('stops'), derive(() => '')];
+const roomSaid = (what: Offered) => (what.startsWith('trading') ? tradingRoom : what.startsWith('stops') ? stopsRoom : noRoom);
 /** The next thing this person has to allow before an order can leave, asked for one at a time and once. */
 const who: Live<Who> = derive((get): Known<Who> => {
   const now = get(account.who);
@@ -383,7 +400,7 @@ const who: Live<Who> = derive((get): Known<Who> => {
     ...now,
     value: {
       ...now.value,
-      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + (what === 'fee' ? '' : get(roomSaid)),
+      blocked: ('value' in asked ? turnedDown(what) : null) ?? words + get(roomSaid(what)),
       next: { ...offer(what), ...(what === 'fee' ? {} : { allows: true as const }) },
     },
   };
@@ -1484,7 +1501,7 @@ function startPushOwnerGuard(): () => void {
     const uid = userId.read();
     const toldNow = telling.read();
     const pushWay = toldNow && 'value' in toldNow ? (toldNow.value.ways.find((w) => w.way === 'push') ?? null) : null;
-    void reconcilePushOwner(uid, pushWay);
+    void reconcilePushOwner(uid, pushWay, undefined, api.read()).then((again) => again && notifyChannels.again());
   };
   sync();
   const stopUser = userId.watch(sync);

@@ -267,6 +267,26 @@ test.each(['12', ''])('a fresh ticket offers a spread under Details with loss "%
   expect(review).not.toHaveBeenCalled();
 });
 
+// Catches: the key doing nothing where a price was taken out, so that nobody finds what the order still needs.
+test('Review puts the cursor into the limit or the trigger price that is missing', async () => {
+  await showTicket();
+  const at = (label: string) => document.querySelector<HTMLInputElement>(`[data-label="${label}"] input`)!;
+  act(() => box().focus());
+  await typeIntoFocus('500');
+  for (const [way, label] of [
+    ['limit', 'Limit price'],
+    ['stop entry', 'Trigger price'],
+  ] as const) {
+    await press(way);
+    act(() => at(label).focus());
+    await typeIntoFocus('');
+    act(() => at(label).blur());
+    await send();
+    expect(document.activeElement).toBe(at(label));
+    expect(review).not.toHaveBeenCalled();
+  }
+});
+
 // Catches: a new ticket turning a loss budget into a reviewable order value. Both sizes are valid decimals and use different units.
 test('a fresh practice ticket waits for a size after the first order and remembers only the chosen unit', async () => {
   document.getElementById('root')!.dataset.moneyMode = 'test';
@@ -287,8 +307,12 @@ test('a fresh practice ticket waits for a size after the first order and remembe
     await typeIntoFocus(value);
   };
   const empty = async () => {
-    expect(document.querySelector<HTMLButtonElement>('.orderAction [type=submit]')!.disabled).toBe(true);
+    act(() => field().blur());
     await send();
+    // Review without an amount puts the cursor into Size, and never fills one in.
+    expect(document.activeElement).toBe(field());
+    expect(field().value).toBe('');
+    expect(document.querySelector('.orderAction small')!.textContent).toBe('');
     expect(review).not.toHaveBeenCalled();
   };
   await page(false);
@@ -312,7 +336,7 @@ test('a fresh practice ticket waits for a size after the first order and remembe
   await page(true);
   expect(pair()).toEqual(['USDC', '']);
   await empty();
-  await press('Set size to $500.00');
+  await type('500');
   expect(pair()).toEqual(['USDC', '500']);
   expect(review).not.toHaveBeenCalled();
   await send();

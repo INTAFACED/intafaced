@@ -1,4 +1,5 @@
 import type { Dec } from '../plug.ts';
+import { rupiah } from './rupiah.ts';
 
 /** Cents as the services send them: "1980" is 19.80. */
 export const fromMinor = (minor: string): Dec => {
@@ -8,4 +9,4 @@ export const fromMinor = (minor: string): Dec => {
 
 /** A bank order quotes rupiah in whole units and other currencies in hundredths. */
 export const bankAmount = (currency: string, minor: string) =>
-  currency === 'IDR' ? 'Rp ' + minor : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);
+  currency === 'IDR' ? rupiah(minor) : (currency === 'GBP' ? '£' : currency === 'EUR' ? '€' : '$') + fromMinor(minor);

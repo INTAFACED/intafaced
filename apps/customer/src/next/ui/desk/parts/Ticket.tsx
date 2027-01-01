@@ -255,14 +255,21 @@ function WatchTicket({ m }: { m: Market }) {
   const t = usePlan(m);
   return <PublicPosition m={m} t={{ ...t, draft: null }} />;
 }
-function focusSize(form: HTMLFormElement | null) {
-  const input = form?.querySelector<HTMLInputElement>(
-    `[data-label="Size"] input, [data-label="Risk $"] input, [data-label="${LOSS_QUESTION}"] input`,
-  );
+const NO_PRICE = 'Enter a valid price';
+const SIZE = ['Size', 'Risk $', LOSS_QUESTION];
+/** What the order still lacks, and the field it is typed into. */
+const MISSING: Record<string, readonly string[]> = {
+  'Enter a size above zero': [...SIZE, 'Close'],
+  [NO_PRICE]: ['Limit price'],
+  'Enter a trigger price': ['Trigger price'],
+};
+function focusOn(form: HTMLFormElement | null, labels: readonly string[]) {
+  const input = form?.querySelector<HTMLInputElement>(labels.map((one) => `[data-label="${one}"] input`).join());
   if (!input) return;
   input.focus();
   input.select();
 }
+const focusSize = (form: HTMLFormElement | null) => focusOn(form, SIZE);
 function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const form = useRef<HTMLFormElement>(null);
   const t = usePlan(m, seat),
@@ -614,9 +621,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       if (!limit.stay) focusSize(form.current);
     }
   }, [limit, m.id, t]);
-  // It stands where the review stands otherwise: a press meant for the review never starts it (#17797).
-  const suggestedSize = hidden ? null : t.suggestedSize;
   const emptySize = t.sizeText === '' && t.issue === 'Enter a size above zero';
+  /** The one figure that is still missing. The key stays pressable and puts the cursor there, and never fills in an amount by itself. */
+  const missing = m.open && t.issue && (t.issue !== NO_PRICE || (t.kind === 'limit' && !t.ladder)) ? MISSING[t.issue] : undefined;
   const resolvedOrderLine = orderLine ?? (deskLine ? <TicketOneLine line={deskLine} /> : null);
   const candidateLine = !t.next && !t.warning && (!t.issue || emptySize) ? resolvedOrderLine : null;
   const candidateImpact = candidateLine == null && !t.next && !t.issue && !t.warning ? impactNotice : null;
@@ -684,6 +691,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
         onSubmit={(e) => {
           e.preventDefault();
           if (guest) walk('door');
+          else if (missing) focusOn(form.current, missing);
           else t.submit();
         }}
         onKeyDown={(e) => {
@@ -1183,20 +1191,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           >
             {guest ? null : line != null ? (
               line
-            ) : emptySize && !t.warning ? (
-              byLoss ? (
-                'Enter risk in dollars.'
-              ) : suggestedSize ? (
-                <>
-                  Enter a size to review.
-                  <button key={suggestedSize} type="button" className="useMost" onClick={() => t.typeSize(suggestedSize)}>
-                    Set size to {cash(suggestedSize)}
-                  </button>
-                </>
-              ) : (
-                'Enter a size to review.'
-              )
-            ) : !emptySize && t.issue && dollars(t.issue) ? (
+            ) : emptySize && !t.warning ? null : !emptySize && t.issue && dollars(t.issue) ? (
               <>
                 {t.next && does && <span className="does">{does}</span>}
                 {dollars(t.issue)}
@@ -1277,7 +1272,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ) : (
             <button
               className={'cta ' + (selected ? 'short' : side)}
-              disabled={!!t.issue || !v}
+              disabled={!missing && (!!t.issue || !v)}
               type="submit"
               ref={go.ref}
               onPointerDown={(e) => {

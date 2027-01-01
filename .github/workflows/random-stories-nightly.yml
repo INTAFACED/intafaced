@@ -35,6 +35,9 @@ jobs:
           - { of: money, part: 50 }
           - { of: money, part: 51 }
           - { of: money, part: 52 }
+          - { of: money, part: 53 }
+          - { of: money, part: 54 }
+          - { of: money, part: 55 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -72,6 +75,7 @@ jobs:
       - name: Play them
         env:
           OF: ${{ matrix.of }}
+          PART: ${{ matrix.part }}
           SEED: ${{ steps.first.outputs.number }}
         run: |
           set -o pipefail
@@ -80,7 +84,7 @@ jobs:
             parts=(get-paid,wallet-promises people-pay,wallet-promises get-paid,wallet-promises,people-pay)
             cd packages/money-judge
             code=0
-            node dist/play.js --part "${parts[PART % 3]}" --from "$SEED" --days 9000 --minutes 4 --at-once 4 --steps 50 --out "$RUNNER_TEMP/days" \
+            node dist/play.js --part "${parts[PART % 3]}" --from "$SEED" --days 9000 --minutes 6 --at-once 4 --steps 50 --out "$RUNNER_TEMP/days" \
               > "$RUNNER_TEMP/all.txt" 2>&1 || code=$?
             { grep -oE '^day [0-9]+' "$RUNNER_TEMP/all.txt" | sort -u | sed "s/^day \([0-9]*\)/seed \1 of ${parts[PART % 3]}/" || true
               grep -E '^[0-9]+ days, |^This says nothing' "$RUNNER_TEMP/all.txt" || true; } | tee "$RUNNER_TEMP/said.txt"

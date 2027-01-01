@@ -59,8 +59,12 @@ const mostOf = (p: PaymentRow): bigint => p.was_units.map(BigInt).reduce((a, b) 
 /** What the open question names. */
 const askedOf = (p: PaymentRow): bigint => BigInt(p.asked_units ?? p.units);
 
+/** An earlier press may be on its way already, so this never says that nothing was sent. */
 export const unseen = () =>
-  new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+  new Refusal(
+    'get_paid.network_unseen',
+    'We can’t see the network right now. Try again in a moment. However often you press, it goes out only once.',
+  );
 /** It fell due in a freeze, and this yes is from before it. */
 export const heldBack = () =>
   new Refusal('get_paid.held_back', 'Not paid: your account was frozen when this was due. Look at it again to pay it now.');
@@ -206,9 +210,11 @@ export class Promises {
             UPDATE payments SET asks = false, promise_no = coalesce(promise_no, take_no), take_no = NULL, asked_units = NULL, no_code = NULL, sent_at = NULL, problem = NULL, short_since = NULL
             WHERE ${this.mine(tx, p)} AND units = ${askedOf(p).toString()}`;
         else await this.no(tx, p, { code: said.code, isPressed });
-        // Signed for less since: that is a question of its own, under the promise that is there by now or under a new number.
+        // Signed for less since: that is a question of its own, under the promise that is there by now or under a new number. What just got a no was never
+        // promised and never sent, so it is forgotten like after any other no. Told to svc-money later, it would hold that money for good.
         const [asked] = await tx`
           UPDATE payments SET promise_no = ${said.ok ? tx`coalesce(promise_no, take_no)` : tx`promise_no`}, take_no = ${less}, asked_units = units, no_code = NULL,
+            was_units = ${said.ok ? tx`was_units` : tx`CASE WHEN promise_no IS NULL AND NOT was_sent THEN '{}' ELSE was_units END`},
             sent_at = NULL, problem = NULL, short_since = NULL
           WHERE ${this.mine(tx, p)} AND units < ${askedOf(p).toString()} AND (${said.ok} OR (stop_asked_at IS NULL AND dead_at IS NULL)) RETURNING id`;
         if (asked) isLess = true;

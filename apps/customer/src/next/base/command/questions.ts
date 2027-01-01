@@ -60,7 +60,7 @@ export interface QuestionFacts {
   sold?: StopSoldNow | null;
   withdrawable?: Dec | null;
   /** Activity for the requested period, only when every source answered. Negative means paid. */
-  sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees'> | null;
+  sums?: Pick<Sums, 'fees' | 'funding' | 'earned' | 'blind' | 'missingFees' | 'pending'> | null;
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
@@ -688,6 +688,8 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
     case 'funding':
     case 'result': {
       if (intent !== 'funding' && f.sums?.missingFees) return unknown;
+      // Funding that was taken and isn't told yet is no reason to say that nothing was paid.
+      if (intent === 'funding' && f.sums?.pending && !sign(f.sums.funding)) return unknown;
       const value = intent === 'result' ? f.sums?.earned : f.sums?.[intent];
       if (!valid(value) || (intent === 'result' && f.sums?.blind?.length)) return unknown;
       const v = cost(value, de),

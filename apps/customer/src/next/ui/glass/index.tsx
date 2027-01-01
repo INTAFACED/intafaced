@@ -24,7 +24,7 @@ import { useOn } from '../columns/kept.ts';
 import { useArrives } from '../columns/arrives.ts';
 import { useCollects } from '../pay/here.ts';
 import { Times } from '../columns/times.tsx';
-import { known, houseRoom, type Page } from '../columns/trail.ts';
+import { known, houseRoom, pageAt, type Page } from '../columns/trail.ts';
 import '../columns/columns.css';
 import { EndsReplay } from '../replay/ends.ts';
 import { GlassHome } from './home.tsx';
@@ -327,9 +327,11 @@ function Glass({ plug, leave, at, ahead, href, elsewhere, out, under = false, sc
         : manual.leads((to) =>
             to.room === 'home' || to.room === 'markets' || to.room === 'money' || to.room === 'activity'
               ? visit(to.room)
-              : house.leave?.(to),
+              : to.room === 'account'
+                ? open('home', 0, '', pageAt(to))
+                : house.leave?.(to),
           ),
-    [house, under, visit],
+    [house, open, under, visit],
   );
   useWake();
   useIntent(Stage, OPENS);

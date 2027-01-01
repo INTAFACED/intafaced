@@ -193,6 +193,39 @@ export class Identity {
   };
 }
 
+// ---- what svc-money says before the wallet that we made pays anybody
+type Goes = 'goes' | 'stopped' | 'silent';
+export class Payments {
+  silent = false;
+  private readonly stopped = new Set<string>();
+  private readonly said = new WeakMap<Press, Map<string, Goes>>();
+  private next: { left: number; readonly does: () => void } | null = null;
+  sets(user: string, stopped: boolean): void {
+    if (stopped) this.stopped.add(user);
+    else this.stopped.delete(user);
+  }
+  /** What it would say now. */
+  is = (user: string): Goes => (this.silent ? 'silent' : this.stopped.has(user) ? 'stopped' : 'goes');
+  /** At the question after so many others, before it is answered. */
+  at(question: number, does: () => void): void {
+    this.next = { left: question, does };
+  }
+  /** What the last question of this press heard about somebody. Undefined: nobody asked. */
+  heard = (press: Press, user: string): Goes | undefined => this.said.get(press)?.get(user);
+  ask = async ({ userId }: { userId: string }): Promise<{ no: 'off' | null; left: null; again: null }> => {
+    if (this.next && (this.next.left -= 1) <= 0) {
+      const { does } = this.next;
+      this.next = null;
+      does();
+    }
+    const is = this.is(userId);
+    const press = doing.getStore()?.press;
+    if (press) this.said.set(press, (this.said.get(press) ?? new Map<string, Goes>()).set(userId, is));
+    if (is === 'silent') throw new Error('svc-money says nothing');
+    return { no: is === 'stopped' ? 'off' : null, left: null, again: null };
+  };
+}
+
 interface Passkey {
   readonly id: Uint8Array<ArrayBuffer>;
   readonly secret: Uint8Array<ArrayBuffer>;

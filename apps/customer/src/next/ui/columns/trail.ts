@@ -12,6 +12,7 @@ import { oldSince, readAt } from '../../base/old.ts';
 import { isReady, orderMarket, upFirst } from '../../base/wait-lines.ts';
 import { leftFor, nameHeld, nameTold } from './left.ts';
 import { dateWords, timeWords } from './locale.ts';
+import { selectionOf, type Selection } from '../../base/closed-summary.ts';
 import type { Room, Visit } from '../../base/house.ts';
 import { nowhereOf, type Nowhere } from '../../base/nowhere.ts';
 import { isPrivateRoom } from '../../places.ts';
@@ -59,6 +60,7 @@ export type Page =
   | { k: 'taxes' }
   | { k: 'place'; where: Where }
   | { k: 'next' }
+  | { k: 'closed'; selection: Selection }
   | { k: 'away' }
   | { k: 'activity' }
   | { k: 'markets'; buy?: true }
@@ -161,6 +163,7 @@ const PAGE_ROOM: Readonly<Record<Page['k'], Room | null>> = {
   next: 'activity',
   trades: 'activity',
   month: 'activity',
+  closed: 'activity',
   away: 'activity',
   line: 'activity',
   order: 'activity',
@@ -296,6 +299,10 @@ export function pageAt(at: Visit | undefined): Page | null {
   const none = at?.room === 'home' ? nowhereOf(at.part) : null;
   if (none) return nowherePage(none);
   // The desk has no such page of its own, and leads here.
+  if (at?.room === 'activity' && at.part?.startsWith('closed:')) {
+    const selection = selectionOf(at.part);
+    return selection ? { k: 'closed', selection } : null;
+  }
   if (at?.room === 'activity' && at.part === 'next') return { k: 'next' };
   if (at?.room === 'account' && at.part?.startsWith('kept:')) {
     const [, what, ...of] = at.part.split(':');

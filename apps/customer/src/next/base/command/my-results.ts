@@ -4,20 +4,11 @@
  */
 import type { Dec, Live, Time } from '../../plug.ts';
 import { withSetups } from '../trade-notes.ts';
-import {
-  closedIn,
-  FEW,
-  groupsOf,
-  NO_SETUP,
-  periodSaid,
-  periodStart,
-  tradeResults,
-  withRisk,
-  type Period,
-  type TradeResults,
-} from '../trade-results.ts';
+import { closedIn, FEW, groupsOf, NO_SETUP, tradeResults, withRisk, type Period, type TradeResults } from '../trade-results.ts';
 import { money, percent } from '../format.ts';
-import { riskSaid } from '../results-said.ts';
+import { closedPart, closedSummary, periodOf, selectionAt, spanName, type Selection } from '../closed-summary.ts';
+import { cmp } from '../dec.ts';
+import { counted, riskSaid } from '../results-said.ts';
 import { besideTheirs } from './looked-at.ts';
 import type { Shelf } from './markets.ts';
 import { room } from './deeds.ts';
@@ -42,19 +33,9 @@ const WHAT: readonly (readonly [words: string, of: Which, name: string])[] = [
 const ASK = new RegExp(
   `^(?:(?:show(?: me)?|what(?:'s| is| was)?|how (?:high|big|good) is) )?(?:my |the )?(?:${WHAT.map(([w]) => `(${w})`).join('|')})(?: (.+))?$`,
 );
-const WHEN: readonly (readonly [RegExp, Period])[] = [
-  [/\btoday\b/, 'Today'],
-  [/\b(?:this|the|last|past|a) week\b|\b(?:last |past |in )?7 ?d(?:ays)?\b/, '7d'],
-  [/\bthis month\b/, 'This month'],
-  [/\b(?:the|last|past|a) month\b|\b(?:last |past |in )?30 ?d(?:ays)?\b/, '30d'],
-  [/\bthis year\b|\bytd\b/, 'This year'],
-  [/\b(?:all[ -]time|ever|overall|in total|so far)\b/, 'All'],
-];
-
 /** The time, the coin and the side a question names. Null: there is a word in it that isn't known here, so the figure would be the one for another question. */
-function cut(rest: string, names: Shelf) {
-  const when = WHEN.find(([re]) => re.test(rest)),
-    left = when ? rest.replace(when[0], ' ') : rest,
+function cut(rest: string, names: Shelf, fallback: Period = 'All') {
+  const { span, rest: left } = periodOf(rest.trim(), fallback),
     side = /\blongs?\b/.test(left) ? 'long' : /\bshorts?\b/.test(left) ? 'short' : null,
     words = left
       .replace(/\b(?:longs?|shorts?|trades?|on|for|in|of|my|the|with)\b/g, ' ')
@@ -62,11 +43,12 @@ function cut(rest: string, names: Shelf) {
       .split(/\s+/)
       .filter(Boolean),
     market = words[0] ? (names.calls.get(words[0])?.find((m) => m.kind !== 'spot') ?? null) : null,
-    period: Period = when?.[1] ?? 'All';
-  if (words.length > 1 || (words.length && !market)) return null;
+    selection: Selection = { span, market: market?.id ?? null, side };
+  if (words.length > 1 || (words.length && !market) || (side === 'long' && /\bshorts?\b/.test(left))) return null;
   return {
-    of: (now: Time) => ({ from: periodStart(period, now), market: market?.id ?? null, side }) as const,
-    said: [periodSaid[period], market && `in ${market.base}`, side && `${side}s only`],
+    selection,
+    of: (now: Time) => selectionAt(selection, now),
+    said: [span === 'All' ? 'so far' : spanName(span), market && `in ${market.base}`, side && `${side}s only`],
   };
 }
 
@@ -145,14 +127,119 @@ function mySetups(s: Seen, names: Shelf, t: string) {
   };
 }
 
+type Breakdown = 'all' | 'market' | 'worst' | 'side' | 'costs' | 'winRate';
+const breakdowns: readonly [RegExp, Breakdown][] = [
+  [
+    /^(?:what (?:do|did) i (?:earn|make money|profit) (?:by|from|on)|what (?:makes|made|earns|earned) me (?:money|the most)|where (?:do|did) i (?:make|earn) (?:my |the most )?money|how (?:am i doing|did i do) (?:at |with )?trading)$/,
+    'all',
+  ],
+  [
+    /^(?:(?:which|what) (?:coins?|markets?|pairs?) (?:costs?|cost|lost|loses?) me (?:money|(?:the )?most)|worst (?:coin|market|pair))$/,
+    'worst',
+  ],
+  [
+    /^(?:(?:which|what) (?:coins?|markets?|pairs?) (?:makes?|made|earns?|earned) me (?:money|(?:the )?most(?: money)?)|best (?:coin|market|pair)|(?:net )?(?:pnl|p&l|profit|results|performance) (?:by|per) (?:coin|market|pair)s?)$/,
+    'market',
+  ],
+  [
+    /^(?:(?:(?:am i|was i) better (?:at |on )?|(?:do|did) i make more (?:on )?)?(?:longs? (?:or|vs\.?|versus|against) shorts?|shorts? (?:or|vs\.?|versus|against) longs?)|(?:pnl|p&l|results|performance) by side)$/,
+    'side',
+  ],
+  [
+    /^(?:what (?:costs?|costing) me (?:the )?most|what (?:did|do) fees and funding cost(?: me)?|(?:trading |trade )?costs|fees (?:and|vs\.?|\+) funding|funding and fees)$/,
+    'costs',
+  ],
+];
+function breakdown(s: Seen, names: Shelf, text: string) {
+  const { span, rest } = periodOf(text, '30d'),
+    kind = breakdowns.find(([re]) => re.test(rest.trim()))?.[1];
+  return kind ? describe(s, names, kind, { span, side: null, market: null }) : null;
+}
+
+function describe(s: Seen, names: Shelf, kind: Breakdown, selection: Selection) {
+  const { plug } = s,
+    who = plug.who.read(),
+    feed = plug.money?.trades ?? plug.trades;
+  if (!feed || plug.mode === 'watching' || who.is !== 'known' || who.value.as !== 'person') return null;
+  const { untold, cut } = plug.money ?? {},
+    list = untold ? both(feed, untold) : feed,
+    from = cut ? both(list, cut) : list,
+    more = [{ id: 'closed', title: 'View closed trades', do: room(s, 'activity', closedPart(selection)) }],
+    base = (m: string) => names.by.get(m)?.base ?? m.replace(/-PERP$/, ''),
+    which = [spanName(selection.span), selection.market && base(selection.market), selection.side && `${selection.side}s only`]
+      .filter(Boolean)
+      .join(' · '),
+    whose = besideTheirs(plug) ? 'Your own account · ' : '',
+    summary = closedSummary(selection, s.now(), feed.read(), untold?.read(), cut?.read(), !!plug.money?.trades);
+  if (summary.why !== undefined) return { title: summary.why, note: whose + which, from, more };
+  const { r, markets, sides, costs, gap } = summary,
+    count = counted(r.count, 'closed trade'),
+    small = r.count < FEW,
+    amount = (v: Dec) => `${cash(v, true)} USDC`,
+    net = `Net PnL ${amount(r.total)}`,
+    detail = [which, count, small ? 'Too few to compare' : null, gap].filter(Boolean).join(' · ');
+  if (!r.count)
+    return {
+      title: gap ? 'No confirmed closed trades' : 'No closed trades',
+      note: whose + [which, gap].filter(Boolean).join(' · '),
+      from,
+      more,
+    };
+  if (kind === 'winRate')
+    return {
+      title: titleOf(kind, r.winRate, r),
+      note:
+        whose + [`Win rate ${which}`, `${r.won} of ${r.count} won`, small ? 'Too few to compare' : null, gap].filter(Boolean).join(' · '),
+      from,
+      more,
+      ...(r.winRate !== null ? { copy: r.winRate } : {}),
+    };
+  const sideLine = ['Long', 'Short']
+    .map((name) => {
+      const g = sides.find((x) => x.name === name);
+      return g ? `${name} ${amount(g.results.total)} (${g.results.count})` : `No ${name.toLowerCase()}s`;
+    })
+    .join(' · ');
+  const first = markets[0]!,
+    last = markets.at(-1)!,
+    ends = first === last ? [first] : kind === 'worst' ? [last, first] : [first, last],
+    marketLine = ends
+      .map((g) => {
+        const ties = markets.filter((other) => cmp(other.results.total, g.results.total) === 0).length,
+          rank = small || gap || first === last || ties > 1 ? '' : g === first ? 'Best ' : 'Worst ';
+        return `${rank}${g.name.replace(/-PERP$/, '')} ${amount(g.results.total)} (${g.results.count})`;
+      })
+      .join(' · '),
+    costLine = costs
+      ? [
+          ['Fees', costs.fees],
+          ['Funding', costs.funding],
+        ]
+          .sort((a, b) => cmp(a[1]!, b[1]!))
+          .map(([label, v]) => `${label} ${amount(v!)}`)
+          .join(' · ')
+      : 'Fees and funding unavailable';
+  const title = kind === 'side' ? sideLine : kind === 'costs' ? costLine : kind === 'all' ? net : marketLine,
+    note = [
+      detail,
+      kind === 'all' || kind === 'costs' ? marketLine : net,
+      kind === 'all' ? sideLine : null,
+      kind === 'all' ? costLine : null,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  return { title: whose + title, note, from, more };
+}
+
 /** Null: something else was asked, or a word in it isn't known here. Then nothing is said, instead of the figure for another question. */
 export function myResults(s: Seen, names: Shelf, t: string) {
   const a = ASK.exec(t);
-  if (!a) return mySetups(s, names, t);
+  if (!a) return breakdown(s, names, t) ?? mySetups(s, names, t);
   const at = WHAT.findIndex((_, i) => a[i + 1] !== undefined),
     [, of, name] = WHAT[at]!;
-  const only = cut(` ${a[WHAT.length + 1] ?? ''} `, names);
+  const only = cut(` ${a[WHAT.length + 1] ?? ''} `, names, of === 'winRate' ? '30d' : 'All');
   if (!only) return null;
+  if (of === 'winRate') return describe(s, names, of, only.selection);
   const { plug } = s,
     feed = plug.money?.trades ?? plug.trades;
   if (!feed || val(plug.who.read())?.as !== 'person') return null;

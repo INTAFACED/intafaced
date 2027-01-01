@@ -1,6 +1,7 @@
 /** What a sale of something owned may end in: the coin that lies in trading, or the long that is open. A short is refused here, whoever read the line and however. */
 import type { Draft, MarketId, Said } from '../../plug';
 import { saleOf } from '../../base/command/own-sale';
+import { whichOf } from '../../base/command/which';
 import { posOf, type Look, type Mine } from './seen';
 
 interface Owned {
@@ -54,11 +55,13 @@ export function onlyOwned(s: Mine, look: Look, line: string, what: Owned, said: 
       next: [...next],
     });
   if (good.length === 1 && (what.bases || what.is === 'trade')) return good[0]!.said;
-  if (good.length)
-    return no(
+  if (good.length) {
+    const which = whichOf(
       base ? `The ${base} you own, or your open long?` : 'Which one?',
-      good.slice(0, 6).map((w) => w.text),
+      good.map((w) => w.text),
     );
+    return no(which.words, which.next);
+  }
   // It is theirs, and something in the line can't be done with it: said as the reader says it of that one.
   if (ways.length) {
     const [first] = ways;

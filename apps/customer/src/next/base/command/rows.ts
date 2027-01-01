@@ -66,6 +66,7 @@ import { feltRow } from './felt.ts';
 import { several } from './several.ts';
 import { soundAlikeFor, soundAlikeForTyped, type SoundAlike } from './sound-alike.ts';
 import { wished } from './wished.ts';
+import { asksHeld, CHOICES } from './which.ts';
 import { amountOf, describe, meaning } from './words.ts';
 import { around } from '../around.ts';
 import { keys } from '../keys.ts';
@@ -1610,7 +1611,7 @@ function searchAll(s: Seen, words: string): readonly Group[] {
     rows: hits
       .filter((h) => h.part === p)
       .sort((a, b) => a.tier - b.tier || b.weight - a.weight)
-      .slice(0, MOST[p])
+      .slice(0, p === 'more' && (asksHeld(line?.off) || asksHeld(typedNow?.off)) ? CHOICES : MOST[p])
       .map((h) => (h.row.title === '' && h.row.thing.is === 'market' ? marketRow(s, h.row.thing.market, names.by) : h.row)),
   }));
 }

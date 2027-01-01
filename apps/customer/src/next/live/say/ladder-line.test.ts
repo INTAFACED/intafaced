@@ -65,6 +65,9 @@ it.each([
     { market: 'BTC-PERP', side: 'long', count: 4, from: '90', to: '95', stop: 'none' },
   ],
   ['short ladder eth $3,000 5 orders 105 to 110 stop 115', { market: 'ETH-PERP', side: 'short', count: 5, stop: '115' }],
+  // Nobody has to know a word for it.
+  ['buy eth $3000 in 3 steps from 95 to 90 stop 85', { market: 'ETH-PERP', side: 'long', count: 3, from: '95', to: '90', stop: '85' }],
+  ['short eth $3000 from 105 to 110 in five orders stop 115', { market: 'ETH-PERP', side: 'short', count: 5, from: '105', to: '110' }],
   // More of what is open is more of that side.
   ['scale into sol $3000 3 orders from 105 to 110 stop 115', { market: 'SOL-PERP', side: 'short', count: 3 }],
 ])('“%s” is that and nothing more', (line, want) => {
@@ -95,3 +98,10 @@ it.each(['buy ladder eth 20 3 orders from 90 to 95 stop 85', 'buy ladder 20 eth 
 it('puts nothing in place of a number that stands twice', () => {
   expect(say('buy ladder eth 90 3 orders from 90 to 95 stop 85', null).next).toEqual([]);
 });
+// Catches: somebody who wants to get out of a trade in steps, and gets a new one the other way.
+it.each(['sell my eth $3000 in 3 steps from 105 to 110 stop 115', 'sell eth $3000 in 3 steps from 105 to 110 stop 115'])(
+  '“%s” is no ladder into a new trade',
+  (line) => {
+    expect(say(line, 'BTC-PERP').draft).toBeNull();
+  },
+);

@@ -6,6 +6,8 @@ import {
   BANK_PAY_QUOTE,
   BANK_PAY_CANCEL,
   BANK_PAY_SCHEDULE,
+  BANK_PAY_SHOP,
+  BANK_PAY_SHOP_CODES,
 } from '@intafaced/contracts/bank-pay-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPart } from '../../../plug/rooms/bank.ts';
@@ -33,6 +35,9 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       throw new BankRefusal('The bank already received this payment. Check its receipt.');
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
       throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
+    // The bill of a shop: the bank says itself whose payment it was.
+    if (!answer.ok && answer.code === 'bank.partner_move_conflict' && /already (?:been )?paid/.test(answer.message ?? ''))
+      throw new BankRefusal(answer.message);
     if (!answer.ok && answer.code === 'bank.partner_move_conflict')
       throw new BankRefusal('A similar payment is already listed. Check the earlier one before you send another.');
     if (!answer.ok && answer.reason === 'not_supported' && answer.code === 'NOT_IMPLEMENTED')
@@ -56,6 +61,8 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
         return error instanceof NoBankHere ? { directory: [], payees: [], orders: [], receiving: null } : null;
       }
     },
+    shop: async (code) => (await request(() => api().call(BANK_PAY_SHOP, { code }))).shop,
+    shopCodes: () => request(() => api().call(BANK_PAY_SHOP_CODES, undefined)),
     save: (details) => request(() => api().call(BANK_PAY_SAVE, details)),
     quote: (payee, minor) => request(() => api().call(BANK_PAY_QUOTE, { payee, minor })),
     async schedule(plan) {

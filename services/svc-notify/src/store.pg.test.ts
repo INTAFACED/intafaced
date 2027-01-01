@@ -253,6 +253,7 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
         channel: 'push',
         address: sub(n),
         locale: 'en',
+        signIn: 'here',
         verifyTokenHash: String(n).padStart(64, 'f'),
         verifyExpiresAt: new Date('2099-01-01T00:00:00.000Z'),
       });
@@ -281,6 +282,35 @@ describe.skipIf(!available)('PostgresTargetStore — verified and unverified are
     expect(await hears()).toHaveLength(10);
     expect(await hears()).not.toContain(sub(1));
     expect(await s.remove(USER, 'push')).toBe(true);
+    expect(await s.list(USER)).toEqual([]);
+  });
+
+  // Catches: an ended sign-in whose device stays, or one that takes the device the person is on with it.
+  it('keeps the sign-in a device hears for, and ends the devices of one sign-in alone', async () => {
+    const s = store();
+    const at = (name: string) => `https://fcm.googleapis.com/fcm/send/in-${name}`;
+    const sub = (name: string) => JSON.stringify({ endpoint: at(name), keys: { p256dh: 'a'.repeat(20), auth: 'b'.repeat(16) } });
+    const yes = async (userId: string, name: string, signIn: string | null) => {
+      const verifyTokenHash = 'c'.repeat(64);
+      const verifyExpiresAt = new Date('2099-01-01T00:00:00.000Z');
+      await s.upsert({ userId, channel: 'push', address: sub(name), locale: 'en', verifyTokenHash, verifyExpiresAt, signIn });
+      await s.markVerified(userId, 'push', verifyTokenHash, new Date());
+    };
+    const hears = async (userId: string) =>
+      Object.fromEntries((await s.verified(userId)).map((t) => [JSON.parse(t.address).endpoint, t.signIn]));
+    await yes(USER, 'laptop', 'one');
+    await yes(USER, 'phone', 'two');
+    await yes(USER, 'old', null);
+    await yes(OTHER_USER, 'theirs', 'two');
+    expect(await hears(USER)).toEqual({ [at('laptop')]: 'one', [at('phone')]: 'two', [at('old')]: null });
+
+    await s.endSignIns(USER, ['two']);
+    expect(await hears(USER)).toEqual({ [at('laptop')]: 'one', [at('old')]: null });
+    expect(await hears(OTHER_USER)).toEqual({ [at('theirs')]: 'two' });
+
+    expect(await s.keepDevice(USER, at('theirs'), 'one')).toBe(false);
+    expect(await s.keepDevice(USER, at('old'), 'three')).toBe(true);
+    await s.endSignIns(USER, ['one', 'three']);
     expect(await s.list(USER)).toEqual([]);
   });
 

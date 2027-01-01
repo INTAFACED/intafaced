@@ -4222,7 +4222,8 @@
         ["invoiceDueDay", 505],
         ["billLabel", 507],
         ["timeZone", 505],
-        ["nextMs", 505]
+        ["nextMs", 505],
+        ["shopCode", 527]
       ]
     },
     {
@@ -4379,6 +4380,49 @@
       "t": "object",
       "shape": [["day", 524]],
       "catchall": "strict"
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[\\x20-\\x7e]{20,512}$/"
+        }
+      ]
+    },
+    {
+      "t": "optional",
+      "in": 526
+    },
+    {
+      "t": "object",
+      "shape": [["code", 526]]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[1-9]\\d{0,11}$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "max_length",
+          "n": 60
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["minor", 529],
+        ["what", 530]
+      ]
     }
   ],
   "inputs": {
@@ -4492,6 +4536,8 @@
     "bankPay.quote": 500,
     "bankPay.save": 501,
     "bankPay.schedule": 502,
+    "bankPay.shop": 528,
+    "bankPay.till": 531,
     "partnerPast": 517,
     "cards.sale": 520
   }

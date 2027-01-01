@@ -158,8 +158,15 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await draw('new', live([]));
     expect(box.querySelector('[data-label="Risk"]')).toBeTruthy();
     const submit = () => box.querySelector<HTMLButtonElement>('.orderAction button[type="submit"]')!;
-    expect(submit().disabled).toBe(true);
-    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter risk in dollars');
+    // Without an amount the key puts the cursor where it belongs, says nothing and opens nothing.
+    const asksSize = async () => {
+      expect(box.querySelector('.orderAction small')?.textContent).toBe('');
+      await press('.orderAction .cta');
+      expect(document.activeElement).toBe(box.querySelector('.field:has(.unitNow) input'));
+      expect((document.activeElement as HTMLInputElement).value).toBe('');
+      expect(review).not.toHaveBeenCalled();
+    };
+    await asksSize();
     await type('50');
     expect(submit().disabled).toBe(false);
     // Catches: somebody asked to allow trading and to agree to a fee over an order that nothing on the screen describes.
@@ -215,8 +222,8 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await press('[data-unit="base"]');
     await draw('back', live([]));
     expect(unit()).toBe('SOL');
-    expect(submit().disabled).toBe(true);
-    expect(box.querySelector('.orderAction small')?.textContent).toContain('Enter a size');
+    review.mockClear();
+    await asksSize();
     await type('16');
     expect(submit().disabled).toBe(false);
     expect(box.querySelector('.profile')?.textContent).toContain('−$61.24');

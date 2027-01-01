@@ -132,6 +132,25 @@ describe('the line of the Pay room', () => {
     expect(meant(address)).toEqual({ is: 'address', to: address });
     expect(meant(`https://app.example/my/pay/bill/${id}`)).toEqual({ is: 'bill', id });
   });
+  // Catches: a good address called wrong because a sum stood beside it, and another money read as dollars.
+  it('reads an address with a sum, and nothing else beside it', () => {
+    const to = `0x${'ab'.repeat(20)}`,
+      sent = { is: 'address', to, amount: '1500.5' };
+    for (const text of [`${to} 1,500.50`, `${to} $1500.50`, `1500.50 to ${to}`, `send 1500.5 USDC to ${to}`, `pay ${to} 1500.50`])
+      expect(meant(text)).toEqual(sent);
+    for (const text of [
+      `${to} 15 eth`,
+      `${to} 0`,
+      `${to} 1.005`,
+      `${to} 1,5`,
+      `${to} 015`,
+      `${to} 15 30`,
+      `15 eur to ${to}`,
+      `${to.slice(0, -1)} 15`,
+    ])
+      expect(meant(text).is).toBe('unknown');
+    expect(meant(`${to} hello`)).toEqual({ is: 'unknown', why: 'Recipient unclear. Check the details or ask for a new code.' });
+  });
   it('knows an account at a bank when it sees one, and pays nobody with it', () => {
     for (const account of ['UK 00-00-00 00000001', 'US 021000021 12345', 'ID 014 1234567890'])
       expect(meant(account)).toEqual({ is: 'bank' });

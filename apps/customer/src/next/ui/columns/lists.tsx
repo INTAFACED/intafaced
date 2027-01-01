@@ -1,3 +1,5 @@
+import { useClosedList } from '../columns/closed-list.ts';
+import type { Selection } from '../../base/closed-summary.ts';
 /** The lists: what happened, what comes next, and one order. */
 import { Rest } from './rest.tsx';
 import { byForce } from '../../base/activity-amounts.ts';
@@ -11,7 +13,7 @@ import type { ActivityAsk } from '../../plug/money.ts';
 import { AGAIN, useAgain } from './again.ts';
 import { aloneBut, staysWords, useAlone } from './alone.ts';
 import { stopToSet } from './one-line.ts';
-import { booked, listed } from './cents.ts';
+import { NOT_PUBLISHED, PENDING, booked, listed } from './cents.ts';
 import {
   Away as Far,
   Chips,
@@ -117,7 +119,15 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words)) + byForce(l)}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
+                b={
+                  x ? (
+                    ''
+                  ) : l.pending ? (
+                    <span className="dim">{PENDING}</span>
+                  ) : (
+                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />
+                  )
+                }
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
@@ -221,7 +231,9 @@ export function LineIs({ id }: { id: string }): JSX.Element {
                 <Fact name="Price">{priced(m, x.did.price)}</Fact>
               </>
             ) : null}
-            {l ? (
+            {l?.pending ? (
+              <Words>{NOT_PUBLISHED}</Words>
+            ) : l ? (
               <>
                 {paid ? null : (
                   <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>
@@ -492,6 +504,32 @@ export function Told({ words, good, title }: { words: string; good: boolean; tit
       <div className="body">
         {good ? <p className="lead">{plain(words)}</p> : <Words warn>{plain(words)}</Words>}
         {title ? null : <Soonest most={12} />}
+      </div>
+    </>
+  );
+}
+
+export function ClosedList({ selection }: { selection: Selection }): JSX.Element {
+  const list = useClosedList(selection),
+    sum = (v: string | undefined) => (v === undefined ? 'Unknown' : <span className={tone(v)}>{booked(v, true)}</span>);
+  return (
+    <>
+      <Head
+        name="Closed trades"
+        sub={list.subtitle}
+        figure={list.total != null ? sum(list.total) : null}
+        more={list.total != null ? 'Net PnL' : ''}
+      />
+      <div className="body">
+        {list.why || list.gap ? <p className="words">{list.why || list.gap}</p> : null}
+        {list.facts?.map((x) => (
+          <Row key={x.name} id={x.name} name={x.name} more={x.more} b={sum(x.amount)} />
+        ))}
+        {list.count ? <Part name={list.count} b="Net PnL" /> : null}
+        {list.rows?.map((t) => (
+          <Row key={t.id} id={t.id} name={t.name} more={t.more} to={t.to ?? null} b={sum(t.amount)} />
+        ))}
+        {list.older ? <Row id="older" name="Show older" press={list.older} /> : null}
       </div>
     </>
   );

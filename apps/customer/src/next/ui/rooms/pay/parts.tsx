@@ -12,7 +12,7 @@ import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { canStartInvoice, receiptLine } from './received-invoice.ts';
-import { Letter, Sum, afterSays, canUse, useAsked, fromMinor } from '../family.tsx';
+import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
 import { Plate, Small } from '../card/metal.tsx';
 import type { Page } from '../../columns/trail.ts';
 import { Bring, useSource } from './bring.tsx';
@@ -22,8 +22,10 @@ import { shopSays, splitSays, billSays, codeSays, canBePaid, cantPay, isSent, me
 /** What a press in this room can begin. */
 export interface Begins {
   people(asked: PayAsked): void;
-  address(to: string): void;
+  address(to: string, amount?: string): void;
   bill(id: string): void;
+  /** The code at an Indonesian till, as it was scanned. */
+  shop(code: string | null): void;
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
@@ -156,8 +158,11 @@ export function Line({
     /** A bill that came whole needs no second press: opening it pays nothing. */
     type = (next: string): void => {
       const is = meantBy(next, engine);
-      put(is.is === 'bill' ? '' : next);
+      // So does a shop's code: its price and who it pays are read next.
+      const shop = is.is === 'shop' && is.code?.scheme === 'QRIS';
+      put(is.is === 'bill' || shop ? '' : next);
       if (is.is === 'bill') begins.bill(is.id);
+      if (shop) begins.shop(next.trim());
     },
     [camera, look] = useState(false),
     sale = useSale(),
@@ -175,7 +180,7 @@ export function Line({
     },
     take = (one: Meant): void => {
       if (one.is === 'people') done(() => begins.people(one.asked));
-      else if (one.is === 'address') done(() => begins.address(one.to));
+      else if (one.is === 'address') done(() => begins.address(one.to, one.amount));
       else if (one.is === 'bill') done(() => begins.bill(one.id));
       else if (one.is === 'name' && near[0]) done(() => begins.people({ who: [near[0]!] }));
       else if (one.is === 'name' && whole) done(() => begins.people({ names: [whole] }));
@@ -264,7 +269,11 @@ export function Line({
           ) : null}
           {meant.is === 'name' && !near.length && !whole ? <p className="rk-note">Names have at least 3 letters, digits or _.</p> : null}
           {meant.is === 'address' ? (
-            <Go press={() => take(meant)} face={mark('wallet')} title={`Send to ${shortAddress(meant.to)}`}>
+            <Go
+              press={() => take(meant)}
+              face={mark('wallet')}
+              title={`Send ${meant.amount ? `${brief(meant.amount)} ` : ''}to ${shortAddress(meant.to)}`}
+            >
               Wallet address. Transfers can’t be reversed.
             </Go>
           ) : null}
@@ -398,6 +407,11 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
       {!invoices.lost && canStartInvoice(home) ? (
         <Go press={() => invoice('new')} face={mark('out')} title="Pay an invoice">
           Pay now or on the due date.
+        </Go>
+      ) : null}
+      {home?.directory.length && !home.unavailable ? (
+        <Go press={() => begins.shop(null)} face={mark('wallet')} title="Pay a shop in Indonesia">
+          Scan its QRIS code. You pay in dollars, the shop gets rupiah.
         </Go>
       ) : null}
       {hasTill && leave ? (

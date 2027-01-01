@@ -337,13 +337,33 @@ it('names the device that makes room, with when it was last used', async () => {
   waiting[0]!.answer(false);
   await inTime(look);
   const now = access.now.read();
-  expect('value' in now && now.value.makesRoom).toEqual({ device: 'tablet.1', used: Date.parse(used) });
+  expect('value' in now && now.value.makesRoom.trading).toEqual({ device: 'tablet.1', used: Date.parse(used) });
   expect(roomWords('Safari on an iPad', Date.parse(used))).toBe(
     ' Every place for a device is taken. Safari on an iPad, last used 29 Dec, has to be allowed again after this.',
   );
   expect(roomWords(null, null)).toBe(
     ' Every place for a device is taken. The one you used longest ago has to be allowed again after this.',
   );
+});
+
+// Catches: three browsers that may trade, and a press on Allow stops that ends one of them without a word, or that can only fail.
+it.each([
+  [
+    'the browser that goes',
+    { makesRoom: { replaces: { sessionId: 'tablet.1.4', startedAt: '', validUntil: null, startedIn: 'another_sign_in' } } },
+    { device: 'tablet.1', used: null },
+  ],
+  ['nobody, when it is signed out', { makesRoom: { replaces: null } }, null],
+  ['that there is no place, when nothing may go', { makesRoom: null, placesFull: true }, 'none'],
+])('says for the stops too who makes room: %s', async (_, agent, room) => {
+  const { access, waiting } = stand({ approved: false, ...agent });
+  const look = access.look();
+  await vi.waitFor(() => expect(waiting).toHaveLength(1), QUICK);
+  waiting[0]!.answer(true);
+  await inTime(look);
+  const now = access.now.read();
+  expect('value' in now && now.value.makesRoom).toEqual({ trading: null, stops: room });
+  expect('value' in now && now.value.missing.some(({ what }) => what === 'stops')).toBe(true);
 });
 
 describe('one balance for coins and futures', () => {

@@ -35,9 +35,25 @@ const w = vi.hoisted(() => {
   /** Who is signed in, with which wallet. Each has the same account. */
   const who = { user: 'ann', wallet: ANN };
   const heard = new Set<() => void>();
+  /** Which answer belongs to a key never changes once all of them are written down, and every state asks for hundreds of them again. */
+  const found = new Map<string, (typeof answers)[number] | undefined>();
+  let among = 0;
   const answerTo = (key: string) => {
     const asked = who.user === 'ann' ? key : key.replaceAll(who.wallet, ANN).replaceAll(`:${who.user}`, ':ann');
-    return answers.find((it) => it.key.test(asked));
+    if (among !== answers.length) found.clear();
+    among = answers.length;
+    if (!found.has(asked))
+      found.set(
+        asked,
+        answers.find((it) => it.key.test(asked)),
+      );
+    return found.get(asked);
+  };
+  /** As the real one counts: while it stands still, no read says anything new, and nobody has to ask each of them. */
+  const changes = { count: 0 };
+  const forget = (one: { now: unknown }): void => {
+    changes.count += 1;
+    one.now = null;
   };
   const toldTo = (value: unknown): unknown =>
     who.user === 'ann' || !value
@@ -76,6 +92,7 @@ const w = vi.hoisted(() => {
   return {
     answers,
     unanswered,
+    changes,
     async ask(key: string) {
       const found = answerTo(key);
       if (!found) unanswered.add(key);
@@ -99,7 +116,7 @@ const w = vi.hoisted(() => {
       one.value = value;
       for (const [asked, it] of stores)
         if (answerTo(asked) === one) {
-          it.now = null;
+          forget(it);
           for (const tell of Array.from(it.told)) tell();
         }
     },
@@ -111,7 +128,7 @@ const w = vi.hoisted(() => {
       const of = (it: string, all: Map<string, State>) => all.get(it) ?? all.get('*') ?? 'read';
       for (const one of stores.values())
         if (of(one.of, was) !== of(one.of, missing)) {
-          one.now = null;
+          forget(one);
           for (const tell of Array.from(one.told)) tell();
         }
     },
@@ -131,7 +148,7 @@ vi.mock('../features/session/page-session', () => {
 });
 vi.mock('../features/trade/venue/venue-reads', async (real) => ({
   ...(await real<object>()),
-  venueRead: (key: string) => ({ subscribe: w.at(key).watch, getSnapshot: w.at(key).snapshot }),
+  venueRead: (key: string) => ({ subscribe: w.at(key).watch, getSnapshot: w.at(key).snapshot, changes: w.changes }),
 }));
 vi.mock('./live/services', async (real) => ({
   ...(await real<object>()),
@@ -1941,6 +1958,19 @@ const MONEY = /[$%×.,]/;
 /** Dates and times are no figures of an account. */
 const CLOCK =
   /\b\d{1,2}:\d\d(:\d\d)?\b|\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*( \d{4})?\b|\b(November|December) \d{4}\b|\b\d+ (s|min|h|hours?|minutes?|days?)\b|0x[0-9a-f…]+|http\S+/gi;
+/** What can be pressed in it, in its order, and looked for only as far as somebody asks: most of them want the first that is new. */
+function* pressable(at: Element): Generator<HTMLElement> {
+  for (const one of at.childNodes) {
+    if (!(one instanceof Element)) continue;
+    const button = one instanceof HTMLButtonElement;
+    if (
+      (button && !one.disabled) ||
+      (!button && one instanceof HTMLElement && (one.tagName === 'SUMMARY' || one.getAttribute('role') === 'tab'))
+    )
+      yield one;
+    yield* pressable(one);
+  }
+}
 const plain = (text: string): string => text.replace(/\s+/g, ' ').trim();
 const masked = (text: string): string => plain(text.replace(CLOCK, '~').replace(FIGURE, '#'));
 /** Kept between two figures that touch, until each of them is a #. */
@@ -4692,7 +4722,7 @@ Available @ desk account → $7,432.10
 Available @ desk holding → $7,011.11
 Available @ desk market → $7,209.04
 Available @ desk sure → $7,432.10 | $7,382.10
-Available @ desk whole → $5,520.10
+Available @ desk whole → $5,520.10 | $7,432.10
 Available after @ desk ticket → $7,334.93
 Available now # → $7,432.10
 Avalanche @ asked how → $89.67
@@ -4816,6 +4846,7 @@ Closed, whole or in part @ asked how → −$51.00 | −$293.98 | −$61.60 | +$
 Closed, whole or in part @ asked my → +$141.52 | +$140.00 | −$293.98 | +$486.50
 Closed, whole or in part @ asked what → −$293.98 | +$87.92 | +$141.52
 Coins @ desk account → $1,202.34
+Coins @ desk whole → $1,202.34
 Coins @ glass home → $1,202.34 | 8.6%
 Coins @ glass money → $1,202.34 | 8.6%
 Costs covered @ desk a → 3,304.9 | +$0.18
@@ -5073,6 +5104,7 @@ Margin → $513.72
 Margin + fee @ desk a → $6,693.08 | $32.71
 Margin + fee @ desk ticket → $96.90 | $0.27
 Margin used @ desk account → 14.0%
+Margin used @ desk whole → $1,650.56
 Mark @ desk a → +5% | 3,127.4 | −$336.88
 Mark @ desk ticket → +5% | 151.30 | +$327.11
 Mark @ desk whole → 50,250
@@ -5273,6 +5305,7 @@ Trading @ desk account → $13,003.34
 Trading @ desk answer → −$24.35 | −$22.06
 Trading @ glass home → $13,003.34
 Trading @ glass money → $13,003.34
+Trading account @ desk whole → $13,003.34
 Trading, can leave now → $7,000.55
 Trading: # → $13,003.34
 Try #k, # or =#/# · Drag to adjust @ desk a → 2 0.5% 1000 3 | 3189.9
@@ -5476,6 +5509,7 @@ would have been @ phone money → $800
 ~, ~ to ~, ~, held ~ @ glass deal → −$279.64 | −$66.22
 ~, ~ to ~, ~, held ~ @ phone deal → −$279.64
 ~, ~ · Net PnL → +$83.94
+Withdrawable @ desk whole → $7,000.55
 `;
 // No ETH position remains in calm(). What fits uses its own 1× again. The 3,127.5 ask plus 50 bps, rounded down
 // to the tick, gives 3,143.1. At the $500 cap that buys 0.1590 ETH, so margin is $499.75. The previous 8× gave $62.47.
@@ -5639,6 +5673,7 @@ Stop loss, a price: # → 3064.9
 Available @ desk account → $4,256.40
 Available @ desk market → $4,186.40
 Available @ desk sure → $4,256.40 | $4,758.61 | $4,081.87 | $4,096.40 | $2,763.12 | $4,031.43
+Available @ desk whole → $4,256.40
 Available after @ desk a → $21.31
 Available after @ desk ticket → $4,206.46
 Available after @ desk whole → $3,833.55
@@ -5739,6 +5774,7 @@ Closed, whole or in part @ asked my → −$21.80 | +$19.00 | −$40.80
 Closed, whole or in part @ asked what → −$40.80 | −$21.80
 Closes → 0.01
 Coins @ desk account → $136.08
+Coins @ desk whole → $136.08
 Coins @ glass home → $136.08 | 2.4%
 Coins @ glass money → $136.08 | 2.4%
 Coins you sold → +$5.84
@@ -5925,6 +5961,7 @@ Margin + fee @ desk a → $4,232.76 | $2.33
 Margin + fee @ desk ticket → $49.91 | $0.03
 Margin + fee @ desk whole → $422.61 | $0.24
 Margin used @ desk account → 19.1%
+Margin used @ desk whole → $1,005.00
 Mark @ desk ticket → +5% | 151.30
 Mark @ desk whole → 50,250 | +5% | +$7.99
 Median move → +3.8%
@@ -6238,6 +6275,8 @@ you can lose about # if it falls # → $100.50 10%
 ~ was your best month, # → +$17.62
 ~, ~ to ~, held ~ → −$42.42
 ~, ~ to ~, ~, held ~ @ glass deal → +$17.62
+Trading account @ desk whole → $5,397.48
+Withdrawable @ desk whole → $4,256.40
 `;
 const TRUE_EMPTY = `
  @ glass alert → 45,225 | 1.2
@@ -6317,6 +6356,7 @@ Stop loss, a price: # → 3122.7
 Available @ desk a → $0.00
 Available @ desk account → $0.00
 Available @ desk ticket → $0.00
+Available @ desk whole → $0.00
 Available after @ desk whole → −$11.57
 Available now # → $0.00
 Avalanche @ glass home → +2.15% | 0.8×
@@ -6424,6 +6464,7 @@ You can spend → $0.00
 Your trades and fees since ~ → $0.00
 Margin + fee @ desk whole → $11.56 | $0.01
 Margin used @ desk account → $0.00
+Margin used @ desk whole → $0.00
 Mark @ desk a → 3,127.4
 Mark @ desk ticket → 151.30
 Mark @ desk whole → 50,250 | +5%
@@ -6567,6 +6608,7 @@ rose and @ glass markets → 1
 ~, ~ UTC → $0.00
 · #d @ desk funding → $0.00
 · #d @ desk history → $0.00
+Trading account @ desk whole → $0.00
 `;
 const TRUE_PART = `
  @ phone home → $13,793.91
@@ -7501,24 +7543,55 @@ beforeAll(async () => {
   // Room for every column a list has.
   Object.defineProperty(HTMLElement.prototype, 'clientWidth', { configurable: true, get: () => 1500 });
   Object.defineProperty(HTMLElement.prototype, 'clientHeight', { configurable: true, get: () => 900 });
+  // As in a browser, whatever is due at one moment is told in one go: with a timer for each, every one of thousands was drawn by itself.
+  // What came of it may still be on its way through a few promises. The clock stands still for that many turns: with 8 some of it came a moment later.
+  const BREATHS = 24;
+  const breathe = (n: number): void => void (n > 1 && setTimeout(() => breathe(n - 1)));
+  const together = (ms: number) => {
+    const due = new Map<number, (() => void)[]>();
+    return (tell: () => void): void => {
+      const at = Date.now() + ms,
+        beside = due.get(at);
+      if (beside) return void beside.push(tell);
+      const all = [tell];
+      due.set(at, all);
+      setTimeout(() => {
+        due.delete(at);
+        for (const one of all) one();
+        breathe(Math.min(BREATHS, all.length));
+      }, ms);
+    };
+  };
+  const measured = together(0);
   vi.stubGlobal(
     'ResizeObserver',
     class {
       private on = true;
       constructor(private readonly told: (all: object[]) => void) {}
       observe = (target: Element) =>
-        void setTimeout(() => this.on && this.told([{ target, contentRect: { width: target.clientWidth, height: target.clientHeight } }]));
+        measured(() => this.on && this.told([{ target, contentRect: { width: target.clientWidth, height: target.clientHeight } }]));
       unobserve = nothing;
       disconnect = () => void (this.on = false);
     },
   );
   // Four pictures a second are enough for whoever only reads.
-  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => setTimeout(() => draw(performance.now()), 250));
-  vi.stubGlobal('cancelAnimationFrame', (id: number) => clearTimeout(id));
+  const picture = together(250);
+  const draws = new Set<number>();
+  let asks = 0;
+  vi.stubGlobal('requestAnimationFrame', (draw: FrameRequestCallback) => {
+    const id = (asks += 1);
+    draws.add(id);
+    picture(() => draws.delete(id) && draw(performance.now()));
+    return id;
+  });
+  vi.stubGlobal('cancelAnimationFrame', (id: number) => draws.delete(id));
   vi.stubGlobal('isSecureContext', false);
   // Nothing here has a style, and the switch says what the beta's own page does: both are looked for on every draw, in one page of 200 screens.
   const unstyled = new Proxy({}, { get: (_, key) => (key === 'getPropertyValue' ? () => '' : '') }) as CSSStyleDeclaration;
   vi.stubGlobal('getComputedStyle', () => unstyled);
+  // Some parts look for what stands in the app's own root, which isn't here: each time they went through all of these screens to find nothing.
+  const find = document.querySelector.bind(document);
+  document.querySelector = (of: string) => (of.startsWith('#root ') ? null : find(of));
   localStorage.setItem('intafaced:switch:one-line', '1');
   vi.stubGlobal('fetch', async () => new Response('{}', { status: 503 }));
   w.lose(FILLS[0]!);
@@ -7632,8 +7705,7 @@ beforeAll(async () => {
         // A form has the most to choose from.
         if (!on.test(name) || (round > 9 && !/ ticket /.test(name) && !LISTS.test(name))) continue;
         const product = name.split(' ')[0]!;
-        for (const one of box.querySelectorAll<HTMLButtonElement>('button,[role=tab],summary')) {
-          if (one.disabled) continue;
+        for (const one of pressable(box)) {
           const said = calledAs(one),
             id = `${LISTS.test(name) ? name : product} ${DAYS.test(said) ? 'day' : said}`;
           if (pressed.has(name + said) || idle.has(id) || NEVER.test(said)) continue;

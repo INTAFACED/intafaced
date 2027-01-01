@@ -22,7 +22,8 @@ import { upcomingMaintenanceFor, type UpcomingMaintenance } from '@intafaced/con
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
 import type { VenueOwnActions } from '@intafaced/contracts/trade-venue-own-actions-procedures';
 import { readOwnActions } from './own-actions.js';
-import type { VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
+import { isSessionKeyName, type VenueTickerRow } from '@intafaced/contracts/trade-venue-door';
+import { serverAgentKindOf } from './server-agent-approvals.js';
 import type { DayLinesReader } from './venue-day-lines.js';
 import { venueBoundPrice } from './venue-price.js';
 import { perpFactsOf } from './perp-facts.js';
@@ -154,7 +155,7 @@ import {
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
-import type { LiveSignInsRead } from './live-sign-ins.js';
+import type { LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 import type { Guard } from '@intafaced/contracts/actions/guard';
 import type { Ref } from '@intafaced/contracts/actions/ref';
@@ -671,6 +672,8 @@ function refusedApproval(row: StoredVenueAction): boolean {
   const o = row.lastOutcome;
   return row.signature !== null && o?.definite === true && !o.accepted;
 }
+/** The exchange never took this key: it turned the approval down, or the approval was withdrawn before anybody signed it. */
+const neverApproved = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const refusedOrder = (row: StoredVenueAction): boolean => refusedApproval(row) || withdrawnOutcome(row) !== null;
 const ORDER_RETRY_INFIX = ':retry:';
 const WEEKLY_PAYMENT = /^pay-yourself:rule:[0-9a-f-]{36}:[0-9]{1,16}$/;
@@ -3605,7 +3608,7 @@ export class UserVenueDoor {
       const address = (intent.agentAddress ?? '').toLowerCase();
       const earlier = await this.deps.store.agentApprovals(principal.userId, address);
       const retry = (row: StoredVenueAction) =>
-        !key.startsWith(SESSION_KEY_PREFIX) && refusedApproval(row) && approvalBase(row.businessKey) === approvalBase(key);
+        !key.startsWith(SESSION_KEY_PREFIX) && neverApproved(row) && approvalBase(row.businessKey) === approvalBase(key);
       if (earlier.some((row) => row.businessKey !== key && !retry(row))) {
         throw new UserVenueDoorError(
           `${address} was approved as an agent before; a key is approved once and never again`,
@@ -4423,7 +4426,7 @@ export class UserVenueDoor {
     const n = (key: string) => (key === base ? 1 : Number(key.slice(base.length + 1)));
     const latest = tries.reduce<StoredVenueAction | null>((a, r) => (a === null || n(r.businessKey) > n(a.businessKey) ? r : a), null);
     if (latest === null) return base;
-    return refusedApproval(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
+    return neverApproved(latest) ? `${base}:${n(latest.businessKey) + 1}` : latest.businessKey;
   }
 
   /**
@@ -5019,7 +5022,7 @@ export class UserVenueDoor {
       }
       const sent = signed.signature as VenueSignature;
       const removes = await this.removesAgent(venue, signed.prepared);
-      const held = await this.heldByFreeze(signed, caller ?? {});
+      const held = (await this.heldByFreeze(signed, caller ?? {})) ?? (await this.endsOurs(venue, signed));
       if (held !== null) {
         if (row.signature) {
           // It may have gone through before the freeze, so this is no refusal. It only isn't sent once more.
@@ -5189,6 +5192,36 @@ export class UserVenueDoor {
     } catch {
       return true;
     }
+  }
+
+  /**
+   * An approval takes the name of another key away. It was made ready for a browser's, and since then our own service can stand under it: a stop that
+   * waits would lose the key that sets it, so that approval isn't sent.
+   */
+  private async endsOurs(venue: ConnectedUserVenue, { userId, businessKey, prepared }: StoredVenueAction): Promise<Error | null> {
+    const { intent, account } = prepared;
+    if (intent.kind !== 'approve_agent' || account.subAccount !== null || !isSessionKeyName(intent.agentName)) return null;
+    const listed = await venue.agents(account, true).catch(() => null);
+    if (!listed) {
+      const words = 'the exchange did not say who holds that place, so this was not sent and nothing changed: try again in a moment';
+      return new UserVenueDoorError(words, 'trade.venue_permission_places_full', 503);
+    }
+    const holder = listed.value.find(
+      (one) =>
+        one.name.replace(/ valid_until \d+$/, '').trim() === intent.agentName &&
+        one.address.toLowerCase() !== intent.agentAddress.toLowerCase(),
+    );
+    if (!holder) return null;
+    const kinds = (await this.deps.store.agentApprovals(userId, holder.address.toLowerCase())).map((row) =>
+      serverAgentKindOf(row.businessKey),
+    );
+    const ours = kinds.find((kind) => kind !== null);
+    if (!ours || ours === serverAgentKindOf(businessKey)) return null;
+    return new UserVenueDoorError(
+      'another permission of yours took that place in the meantime, so this was not sent and nothing changed: allow it again',
+      'trade.venue_permission_places_full',
+      409,
+    );
   }
 
   private notedRemoval(prepared: PreparedVenueAction, removes: boolean, answered: VenueSubmitOutcome): VenueSubmitOutcome {

@@ -1,0 +1,278 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, reason = "integration test")]
+//! Somebody pays at a shop's till from the code it shows. The pretend partner runs for real, with the answers it loses.
+use crate::bank_orders_db::PretendBank;
+use crate::card_ops_kit::{
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, Opts, call, count, text, uuid, with_settings,
+};
+use service_kit::json::Json;
+use svc_bank::transfers::{
+    Wiring,
+    ports::{LockState, MemoryIdentity},
+};
+
+pub fn identity(k: &Kit, frozen: bool) -> Wiring {
+    let lock = MemoryIdentity::default();
+    lock.locks.lock().unwrap().insert(
+        HOLDER.into(),
+        LockState {
+            locked: false,
+            self_frozen: frozen,
+            unlocks_at: None,
+        },
+    );
+    Wiring {
+        recipients: Box::<MemoryIdentity>::default(),
+        lock: Box::new(lock),
+        extras: Box::<MemoryIdentity>::default(),
+        bus: Box::new(k.bus.clone()),
+        ..Wiring::none()
+    }
+}
+pub fn open(bank: &PretendBank) -> Option<Kit> {
+    let mut k = with_settings(Opts::default(), bank.settings())?;
+    let wired = identity(&k, false);
+    k.door = k.door.with_transfers(wired);
+    for user in [HOLDER, OTHER] {
+        k.money().fund(user, None, "USDC", "40");
+    }
+    Some(k)
+}
+fn list(answer: Json) -> Vec<Json> {
+    match answer {
+        Json::Array(rows) => rows,
+        _ => Vec::new(),
+    }
+}
+/// The code that this pretend shop shows now.
+fn code_of(k: &Kit, name: &str) -> String {
+    let codes = list(call(k, HOLDER, CUSTOMER, "bankPay.shopCodes", &Json::Null).ok());
+    text(
+        codes.iter().find(|c| text(c, "name") == name).unwrap(),
+        "code",
+    )
+}
+pub fn scan(k: &Kit, user: &str, code: &str) -> Json {
+    let said = call(
+        k,
+        user,
+        CUSTOMER,
+        "bankPay.shop",
+        &Json::obj([("code", Json::str(code))]),
+    )
+    .ok();
+    said.get("shop").unwrap().clone()
+}
+pub struct Pay<'a> {
+    pub id: &'a str,
+    pub code: &'a str,
+    pub minor: &'a str,
+    pub debit: &'a str,
+}
+pub fn pay(k: &Kit, user: &str, shop: &Json, p: &Pay<'_>) -> Answer {
+    call(
+        k,
+        user,
+        CUSTOMER,
+        "bankPay.schedule",
+        &Json::obj([
+            ("id", Json::str(p.id)),
+            ("payee", Json::str(text(shop, "payee"))),
+            ("minor", Json::str(p.minor)),
+            ("currency", Json::str("IDR")),
+            ("debit", Json::str(p.debit)),
+            ("fee", Json::str("0")),
+            ("cadence", Json::str("once")),
+            ("times", Json::str("1")),
+            ("source", Json::str("new")),
+            ("firstMs", Json::str("now")),
+            ("shopCode", Json::str(p.code)),
+        ]),
+    )
+}
+fn tick(k: &Kit) {
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
+        .unwrap();
+    k.door.run_bank_orders().unwrap();
+}
+pub fn has(k: &Kit, user: &str) -> String {
+    k.money().holds(user, None, "USDC")
+}
+
+#[test]
+fn a_shop_gets_its_rupiah_once_and_the_bill_is_never_paid_again() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let code = code_of(&k, "Simulated Kopi Satu");
+    let shop = scan(&k, HOLDER, &code);
+    assert_eq!(text(&shop, "minor"), "45000");
+    assert_eq!(shop.get("paid"), Some(&Json::Null));
+    let id = uuid();
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "45000",
+        debit: "282",
+    };
+    // What the phone says about the price, the amount or the code decides nothing.
+    for wrong in [
+        Pay {
+            debit: "281",
+            ..bill
+        },
+        Pay {
+            minor: "16000",
+            debit: "100",
+            ..bill
+        },
+        Pay {
+            code: &code.replace("45000", "95000"),
+            ..bill
+        },
+    ] {
+        assert_ne!(pay(&k, HOLDER, &shop, &wrong).0, 200);
+    }
+    // Somebody else's saved shop isn't theirs to pay from.
+    assert_ne!(pay(&k, OTHER, &shop, &bill).0, 200);
+    assert_eq!(has(&k, HOLDER), "40");
+
+    let receipt = pay(&k, HOLDER, &shop, &bill).ok();
+    assert_eq!(text(&receipt, "stage"), "arrived");
+    assert_eq!(text(&receipt, "shop"), "Simulated Kopi Satu");
+    assert_eq!(has(&k, HOLDER), "37.18");
+    // The second press, and a worker that looks again.
+    assert_eq!(text(&pay(&k, HOLDER, &shop, &bill).ok(), "id"), id);
+    tick(&k);
+    assert_eq!(has(&k, HOLDER), "37.18");
+    // A second scan shows the first payment, and another number for the same bill goes nowhere, for anybody.
+    assert_eq!(text(&scan(&k, HOLDER, &code), "paid"), id);
+    let second = uuid();
+    let again = Pay {
+        id: &second,
+        ..bill
+    };
+    assert_eq!(
+        pay(&k, HOLDER, &shop, &again).code(),
+        "bank.partner_move_conflict"
+    );
+    let theirs = scan(&k, OTHER, &code);
+    assert_eq!(theirs.get("taken"), Some(&Json::Bool(true)));
+    assert_eq!(theirs.get("paid"), Some(&Json::Null));
+    assert_eq!(
+        pay(&k, OTHER, &theirs, &again).code(),
+        "bank.partner_move_conflict"
+    );
+    assert_eq!(
+        (has(&k, HOLDER), has(&k, OTHER)),
+        ("37.18".into(), "40".into())
+    );
+    assert_eq!(count(&k, "SELECT count(*) FROM bank.shop_payments"), 1);
+    // A shop is no payee for a later bill.
+    let home = call(&k, HOLDER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("payees"), Some(&Json::Array(Vec::new())));
+}
+
+#[test]
+fn a_lost_answer_is_looked_up_and_dollars_for_a_closed_shop_come_back_once() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    let code = code_of(&k, "Simulated Toko Tiga");
+    let shop = scan(&k, HOLDER, &code);
+    let id = uuid();
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "30000",
+        debit: "188",
+    };
+    assert_eq!(
+        text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
+        "submitting"
+    );
+    let second = uuid();
+    let again = Pay {
+        id: &second,
+        ..bill
+    };
+    assert_eq!(
+        pay(&k, HOLDER, &shop, &again).code(),
+        "bank.partner_move_conflict"
+    );
+    assert_eq!(text(&scan(&k, HOLDER, &code), "paid"), id);
+    tick(&k);
+    assert_eq!(
+        text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
+        "arrived"
+    );
+    assert_eq!(has(&k, HOLDER), "38.12");
+
+    let closed = code_of(&k, "Simulated Toko Empat");
+    let shop = scan(&k, HOLDER, &closed);
+    let refused = uuid();
+    let bill = Pay {
+        id: &refused,
+        code: &closed,
+        minor: "25000",
+        debit: "157",
+    };
+    for _ in 0..2 {
+        assert_eq!(
+            text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
+            "stopped"
+        );
+        tick(&k);
+        assert_eq!(has(&k, HOLDER), "38.12");
+    }
+    // It went nowhere, so the bill is still theirs to pay.
+    assert_eq!(scan(&k, HOLDER, &closed).get("paid"), Some(&Json::Null));
+}
+
+#[test]
+fn a_frozen_account_pays_no_shop_and_what_waited_never_leaves_later() {
+    let bank = PretendBank::start();
+    let Some(mut k) = open(&bank) else { return };
+    let code = code_of(&k, "Simulated Warung Dua");
+    let shop = scan(&k, HOLDER, &code);
+    assert_eq!(shop.get("minor"), Some(&Json::Null));
+    let id = uuid();
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "16000",
+        debit: "100",
+    };
+    let frozen = identity(&k, true);
+    k.door = k.door.with_transfers(frozen);
+    assert_ne!(pay(&k, HOLDER, &shop, &bill).0, 200);
+    assert_eq!(has(&k, HOLDER), "40");
+    let free = identity(&k, false);
+    k.door = k.door.with_transfers(free);
+    assert_eq!(
+        text(&pay(&k, HOLDER, &shop, &bill).ok(), "stage"),
+        "arrived"
+    );
+    assert_eq!(has(&k, HOLDER), "39");
+    // One that was written down and held up: by the time it could go, nobody stands at the till any more.
+    let late = uuid();
+    let now = k.door.now().0;
+    for sql in [
+        "INSERT INTO bank.bank_plans(id,user_id,payee,minor,debit,cadence,times,first_ms,source)
+            SELECT $1::text::uuid,user_id,payee,minor,debit,cadence,times,first_ms,source FROM bank.bank_plans WHERE $2::int8>0",
+        "INSERT INTO bank.shop_payments(plan,user_id,code,once)
+            SELECT $1::text::uuid,user_id,code,once FROM bank.shop_payments WHERE $2::int8>0",
+        "INSERT INTO bank.dated_bills(id,user_id,label,amount,due_at,stage,retry_at,bank_routed,payee,set_up_at)
+            SELECT $1::text::uuid,user_id,label,amount,timestamptz 'epoch'+($2::int8-121000)*interval '1 millisecond','waiting',now(),true,payee,
+            timestamptz 'epoch'+($2::int8-121000)*interval '1 millisecond' FROM bank.dated_bills",
+        "INSERT INTO bank.bank_orders(id,plan,occurrence,due_ms,retry_ms)
+            VALUES($1::text::uuid,$1::text::uuid,0,$2::int8-121000,0)",
+    ] {
+        k.db.client().execute(sql, &[&late, &now]).unwrap();
+    }
+    tick(&k);
+    assert_eq!(text(&pay_stage(&k, &late), "stage"), "cancelled");
+    assert_eq!(has(&k, HOLDER), "39");
+}
+fn pay_stage(k: &Kit, id: &str) -> Json {
+    let orders = list(call(k, HOLDER, CUSTOMER, "bankPay.orders", &Json::Null).ok());
+    orders.into_iter().find(|o| text(o, "id") == id).unwrap()
+}

@@ -36,6 +36,8 @@ export interface BankPlan extends BankPrice,Repeat {
  previousPayment?:string;
  previousInvoice?:string;
  billLabel?:string;
+ /** At a shop's till: the code as it was scanned. */
+ shopCode?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
  wait?:BillWait|undefined;
@@ -46,6 +48,8 @@ export interface BankOrder extends BankPrice,Repeat {
  invoiceDueDay?:string|undefined;
  repeatedFrom?:string|undefined;
  billLabel?:string|undefined;
+ /** The shop that was paid at its till. */
+ shop?:string|undefined;
  leftMs?:string|undefined;
  arrivedMs?:string|undefined;
  reference?:string|undefined;
@@ -70,7 +74,24 @@ export interface BankHome {
  invoices?:{payee:string;plan:string}[]|undefined;
  orders:BankOrder[];
 }
+/** A shop as its till's code names it, read by the partner that pays it. */
+export interface TillShop {
+ payee:string;
+ name:string;
+ city:string;
+ tail:string;
+ /** Whole rupiah. Null: whoever pays types it. */
+ minor:string|null;
+ /** The code is one bill. `taken`: somebody has paid it. `paid`: the number of this person's own payment of it. */
+ once:boolean;
+ taken:boolean;
+ paid:string|null;
+}
 export interface BankPart {
+ /** Null: nobody here can pay that shop. */
+ shop(code:string):Promise<TillShop|null>;
+ /** Made-up shops to try it with, where there are any. */
+ shopCodes():Promise<{name:string;about:string;minor:string|null;code:string}[]>;
 receive():Promise<Receiving>;
  /** No test directory means no bank action should be offered. Null: nobody could say what there is, so it never reads as none. */
  home():Promise<BankHome|null>;
