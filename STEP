@@ -1,7 +1,3 @@
-const off = async (x) => (await x.page.locator('body').innerText()).match(/.{0,60}[Ss]top loss to entry[\s\S]{0,40}/)?.[0]?.replace(/\s+/g,' ') ?? 'no offer';
-await t.short('SOL', 1500, { stop: 153 }); await kit.price('SOL', 146); await t.page.waitForTimeout(5000);
-print('desk:', await off(t)); await t.page.locator('button:visible',{hasText:/^Leave it$/}).first().click(); await t.page.waitForTimeout(1500); print('desk after Leave it:', await off(t));
-await t.page.reload(); await t.page.waitForTimeout(7000); print('desk after reload:', await off(t));
-t = await home(); await t.page.waitForTimeout(5000); print('Home:', await off(t));
-await t.go('/money'); await t.page.waitForTimeout(5000); await t.snap('x1-money');
-const b = await t.page.locator('button:visible').allInnerTexts(); print(b.filter(x=>/bill|safe|payday|yourself/i.test(x)).join(' | '));
+await t.page.locator('button:visible',{hasText:/^Pay yourself/}).first().click(); await t.page.waitForTimeout(5000); await t.snap('x2-payday');
+print(t.page.url(), (await t.page.locator('button:visible').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).join(' | ').slice(0,1500));
+print(await t.page.evaluate(()=>[...document.querySelectorAll('input,select')].filter(i=>i.checkVisibility()).map(i=>i.getAttribute('aria-label')+'/'+i.placeholder+'/'+i.type).join(' ; ')));
