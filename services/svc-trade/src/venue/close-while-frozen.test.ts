@@ -243,7 +243,12 @@ describe('in a frozen account', () => {
       const done = await door.submit(principal, actionKey, await signed(prepared));
       return { prepared, outcome: done.outcome };
     };
-    await pressAt(null, { kind: 'create_sub_account', name: 'TEST copy', subAccountKey: 'test:copy:1' });
+    // As it was before the freeze. How a copy gets its account is the matter of its own door.
+    const before = async (subAccount: string | null, intent: VenueIntent) => {
+      const prepared = await practice.prepare({ ...account, subAccount }, byWallet, intent);
+      expect(await practice.submit(prepared, await signed(prepared))).toMatchObject({ accepted: true });
+    };
+    await before(null, { kind: 'create_sub_account', name: 'TEST copy', subAccountKey: 'own:sub-account:test' });
     const { subAccount } = (await practice.subAccounts(account)).value[0]!;
     const move = (direction: 'into_sub_account' | 'out_of_sub_account', amount: string): VenueIntent => ({
       kind: 'sub_account_transfer',
@@ -251,10 +256,10 @@ describe('in a frozen account', () => {
       direction,
       asset: subAccountTransferAssetOf({}, 'USDC'),
       amount: a(amount),
-      moveKey: `test:move:${direction}`,
+      moveKey: `own:move:test:${direction}`,
     });
-    await pressAt(null, move('into_sub_account', '5000'));
-    await pressAt(subAccount, order({ amount: a('1') }));
+    await before(null, move('into_sub_account', '5000'));
+    await before(subAccount, order({ amount: a('1') }));
     const heldBeside = async () => (await practice.positions({ ...account, subAccount }, { fresh: true })).value.length;
     expect(await heldBeside()).toBe(1);
     restriction.selfFrozenUsers.add(USER);
