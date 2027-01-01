@@ -71,9 +71,7 @@ export default {
     },
     {
       title: 'Chart on the phone',
-      has: [
-        'Turn the phone, or press the arrows over the chart. The pencil brings the same drawings as on the Desk. Pull a stop, a target or an order by its price: letting go opens the review.',
-      ],
+      has: ['Turn the phone. The pencil draws as on the Desk. Pull a stop, target or order by its price: letting go opens the review.'],
     },
     {
       title: 'Volume at each price',

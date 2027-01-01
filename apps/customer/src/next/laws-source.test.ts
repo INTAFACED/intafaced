@@ -11453,7 +11453,7 @@ ui/phone/study.tsx
   Pulled() priced#1 → price
   Pulled() → plain#0:words
   Study() priced#1 → at
-  Study() useLayoutEffect#0 → picked
+  Study() useLayoutEffect#0 → whole | picked
   Study() → plain#0:refused
   aria-pressed=<button → volume
   onChange=Words on the chart → target.value | target

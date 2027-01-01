@@ -337,7 +337,7 @@ const LOOSE = new WeakMap<Plug, Map<string, Live<Drawings> & Shelf>>();
 function useShelfOf(plug: Plug, market: string): Live<Drawings> & Shelf {
   const name = `desk:drawings:${market}`,
     [all] = useState(() => LOOSE.get(plug) ?? new Map<string, Live<Drawings> & Shelf>());
-  if (plug.kept) return keptOnce(plug, name, () => plug.kept!<Drawings>(name, NONE));
+  if (plug.kept) return keptOnce(plug, name, () => plug.kept!<Drawings>(`desk:drawings:${market}`, NONE));
   LOOSE.set(plug, all);
   let one = all.get(name);
   if (!one) {
@@ -420,10 +420,12 @@ export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element 
           </button>
         ))}
       </div>
-      <button type="button" disabled={!some} onClick={() => stage.undo()}>
-        <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
-        Undo
-      </button>
+      {some ? (
+        <button type="button" onClick={() => stage.undo()}>
+          <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+          Undo
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() => {
