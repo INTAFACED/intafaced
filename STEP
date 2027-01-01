@@ -1,6 +1,10 @@
 const p = await open('phone'), l = await open('laptop'); l.page.setDefaultTimeout(6000); const f = l.page.locator('.m-form').first();
 const at = await p.page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('protected-at')).map((k) => localStorage.getItem(k)).join(' ')); const safe = at.match(/0x[0-9a-fA-F]{40}/)?.[0];
-await f.getByText('To an address', { exact: true }).first().click(); await kit.wait(900); print((await kit.squash(f)).slice(0, 500));
-print(String(await f.evaluate((e) => [...e.querySelectorAll('button,input,[role=radio]')].map((b) => b.tagName + ':' + (b.getAttribute('aria-label') || b.placeholder || b.innerText)).join(' | '))).slice(0, 700));
-const to = f.locator('input').nth(1); await to.fill(safe).catch((e) => print(e.message.slice(0, 200))); await kit.wait(700); await f.locator('input').first().fill('500').catch((e) => print(e.message.slice(0, 200))); await kit.wait(1200);
-print((await kit.squash(f)).slice(0, 700)); await l.snap('tp-form');
+const total = async () => { const s = (await l.page.locator('body').innerText({ timeout: 2000 }).catch(() => '')).replace(/\n+/g, ' | '); return (s.match(/Everything you have \| [^|]*/)?.[0] ?? 'no total').replace('Everything you have | ', '') + ' // protected ' + (s.match(/Protected money \| \$[^|]*/)?.[0].split('|').pop() ?? '-') + ' // ' + (s.match(/On its way \| \$[^|]*/)?.[0] ?? 'nothing on its way'); };
+globalThis.held = 0; await l.page.context().route(/\/venue\/withdrawals(\?|$)/, async (route) => { const r = await route.fetch(); const j = await r.json().catch(() => null); if (!j) return route.fulfill({ response: r }); const rows = Array.isArray(j.value) ? j.value : []; for (const one of rows) if (one.status === 'done') { one.status = 'pending'; delete one.arrivedAt; delete one.txHash; globalThis.held++; } return route.fulfill({ response: r, json: j }); });
+await f.getByText(/^New\s*address$/).first().click(); await kit.wait(600); await f.locator('input').first().fill(safe); await l.page.keyboard.press('Enter'); await kit.wait(900);
+await f.locator('.m-amount input').fill('500'); await kit.wait(900); print((await kit.squash(f)).slice(0, 300)); print('before ' + await total());
+await f.getByRole('button', { name: /^Review/ }).click(); await kit.wait(1500); await l.page.getByLabel(/I am not located in/).last().check({ timeout: 1200 }).catch(() => {});
+const h = l.page.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor(); await h.click({ delay: 1700 });
+const t0 = Date.now(); let was = ''; const see = async (ms, tag) => { const end = Date.now() + ms; while (Date.now() < end) { const s = await total(); if (s !== was) { print(tag + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } await kit.wait(200); } };
+await see(18000, 'open'); await l.snap('tp-open'); await l.page.reload(); await see(14000, 'reloaded, exchange still says pending'); await l.snap('tp-reloaded'); print('held back ' + globalThis.held);
