@@ -956,6 +956,12 @@ async function route(
         code: 'not_offered',
         detail: `${sim.venue.displayName} does not offer balanceGlance`,
       });
+    case '/trailing-stop-placed':
+      throw new VenueRefusalError({
+        venueId: sim.venue.id,
+        code: 'not_offered',
+        detail: `${sim.venue.displayName} names every stop that follows the price`,
+      });
     case '/own-moves':
       return sim.ownMoves(account(body));
     case '/loan':

@@ -29,7 +29,9 @@ import {
   type UserVenueLeverage,
   type UserVenueSubAccount,
   type UserVenueSubAccountOpening,
+  type TrailingStopAsked,
   type UserVenueTransfer,
+  type VenueTrail,
   type UserVenueFunding,
   type UserVenueFundingRead,
   type UserVenueMarket,
@@ -1699,6 +1701,32 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return lastFired;
   }
 
+  async trailingStopPlaced(
+    account: UserVenueAccount,
+    { symbol, side, amount, trail }: TrailingStopAsked,
+    { since, until }: { readonly since: Date; readonly until: Date },
+  ): Promise<AsOf<UserVenueOrder | null>> {
+    const { coin } = await this.market(symbol);
+    const raw = arr(await this.infoNow({ type: 'historicalOrders', user: this.user(account) }), 'historical orders');
+    const last = new Map<number, { readonly waits: boolean; readonly saidAt: number }>();
+    for (const row of raw) {
+      const entry = obj(row, 'historical order');
+      const o = obj(entry.order, 'historical order.order');
+      const placedAt = int(o.timestamp, 'order time');
+      if (o.coin !== coin || o.side !== (side === 'buy' ? 'B' : 'A') || !TRAILING.test(String(o.orderType))) continue;
+      if (placedAt < since.getTime() || placedAt > until.getTime() || o.reduceOnly !== true) continue;
+      const asked = trailOf(o.triggerCondition);
+      if (asked?.by !== trail.by || asked.retracement !== trail.retracement || amt(o.origSz ?? o.sz, 'origSz') !== amount) continue;
+      // Each step of an order is a row of its own, and the last one says how it stands.
+      const [oid, saidAt] = [int(o.oid, 'oid'), int(entry.statusTimestamp, 'status time')];
+      const before = last.get(oid);
+      if (before && (before.saidAt > saidAt || (before.saidAt === saidAt && !before.waits))) continue;
+      last.set(oid, { waits: entry.status === 'open', saidAt });
+    }
+    const found = [...last].sort(([a, x], [b, y]) => Number(y.waits) - Number(x.waits) || a - b)[0];
+    return found ? await this.orderByClientId(account, String(found[0]), { fresh: true }) : this.asOf(null);
+  }
+
   async orderByClientId(account: UserVenueAccount, cloid: string, opts: { fresh?: boolean } = {}): Promise<AsOf<UserVenueOrder | null>> {
     const answer = obj(
       await this.info(
@@ -2975,6 +3003,7 @@ const FIRED = 'Triggered';
 
 /** External: The venue's types of a trigger order at a better price: "Take Profit Market" and "Take Profit Limit", which its order-types page calls "Take Market" and "Take Limit" (read 22 Dec 2026). */
 const TAKES = /^take\b/i;
+const TRAILING = /^trailing stop\b/i;
 
 /** External: Hyperliquid's order statuses that say why a triggered order found no fill, in plain words (its order-status table, read 22 Dec 2026). */
 const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
@@ -2985,6 +3014,17 @@ const TRIGGER_FAILURES: ReadonlyMap<string, string> = new Map([
   ['reduceOnlyRejected', 'there was no position for it to close when its trigger was reached'],
 ]);
 
+/** External: "Activation immediate, retracement 1.5%, best 1614.2" (its test network, 1 Jan 2027). Without the sign it is a distance in the price. */
+function trailOf(condition: Json | undefined): VenueTrail | null {
+  const said = typeof condition === 'string' ? /retracement ([\d.]+)(%?)(?:, best ([\d.]+))?/.exec(condition) : null;
+  if (!said?.[1]) return null;
+  return {
+    by: said[2] ? 'percent' : 'price',
+    retracement: amt(said[1], 'retracement'),
+    watermark: said[3] ? amt(said[3], 'best price') : null,
+  };
+}
+
 function triggerOf(
   raw: { readonly [key: string]: Json },
   status: VenueOrderStatus,
@@ -2992,6 +3032,7 @@ function triggerOf(
 ): Pick<UserVenueOrder, 'trigger'> | Record<string, never> {
   if (raw.isTrigger !== true || typeof raw.triggerPx !== 'string') return {};
   const orderType = typeof raw.orderType === 'string' ? raw.orderType : '';
+  const trail = TRAILING.test(orderType) ? trailOf(raw.triggerCondition) : null;
   const fired =
     venueStatus === 'triggered' || raw.triggered === true || (status !== 'open' && status !== 'canceled' && status !== 'rejected');
   return {
@@ -2999,6 +3040,7 @@ function triggerOf(
       price: amt(raw.triggerPx, 'triggerPx'),
       source: 'mark',
       role: TAKES.test(orderType) ? 'take_profit' : 'stop_loss',
+      ...(trail ? { trail } : {}),
       state: status === 'rejected' ? 'failed' : fired ? 'triggered' : 'waiting',
       triggeredAt: typeof raw.firedAt === 'number' ? new Date(int(raw.firedAt, 'fired time')) : null,
       failure: status === 'rejected' ? (TRIGGER_FAILURES.get(venueStatus ?? '') ?? 'the venue rejected the order its trigger sent') : null,
