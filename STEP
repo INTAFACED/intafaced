@@ -1,20 +1,16 @@
-await friend.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(friend.page);
-await friend.page.getByRole('button', { name: 'Pay somebody', exact: true }).click({ timeout: 20000 });
-for (let i = 0; i < 20; i++) { globalThis.h = ((await body(friend.page, 20000)).match(/You are @(\w+)/) ?? [])[1]; if (h) break; await friend.page.waitForTimeout(1000); }
-if (!h) throw Error('no name on the friend page');
-const pane = (page) => page.getByRole('region', { name: 'Move, send, add', exact: true });
 const t0 = Date.now(); const at = () => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
-const txt = async (p = page) => (await pane(p).innerText()).replace(/\s+/g, ' ').split(h).join('FRIEND');
-await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await page.waitForTimeout(2000);
-await page.getByRole('button', { name: 'Pay somebody', exact: true }).click();
-const to = pane(page).getByRole('textbox', { name: 'To', exact: true }); await to.fill('@' + h); await to.press('Enter'); await page.waitForTimeout(1500);
-const f = pane(page).locator('.pay-found button').first(); if (await f.isVisible().catch(() => false)) await f.click();
-await pane(page).getByPlaceholder('Say what it is for').fill('The boat');
-const much = pane(page).locator('input[inputmode=decimal]').first(), go = pane(page).locator('button.m-go').first();
-for (let i = 0; i < 20; i++) { if (Number(await much.inputValue()) !== 250) await much.fill('250'); await page.waitForTimeout(500); if (await go.isEnabled()) break; }
-print(at(), 'form:', (await txt()).slice(0, 700)); await go.click();
-const hold = page.getByRole('button', { name: /^Hold to/ }).last(); await hold.waitFor({ timeout: 15000 }); await page.waitForTimeout(800);
-print(at(), 'review:', (await txt()).slice(0, 1200)); await t.snap('review');
-await hold.click({ delay: 1600 }); const s0 = Date.now();
-for (let i = 0; i < 30; i++) { await page.waitForTimeout(1000); if (/Arrived/.test(await txt())) break; }
-print('after', ((Date.now() - s0) / 1000).toFixed(1) + 's:', (await txt()).slice(0, 700)); await t.snap('paid');
+await page.waitForTimeout(6000);
+await friend.page.goto(kit.PUBLIC + '/money'); await kit.settlePage(friend.page); await friend.page.waitForTimeout(3000);
+const cut = (s, a, n) => s.slice(Math.max(0, s.indexOf(a)), Math.max(0, s.indexOf(a)) + n).split(h).join('FRIEND');
+print('friend:', cut(await body(friend.page, 9000), 'You can spend', 260));
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await page.waitForTimeout(3000);
+print('payer:', cut(await body(page, 9000), 'You can spend', 330));
+await page.goto(kit.PUBLIC + '/my/savings'); await kit.settlePage(page); await page.waitForTimeout(3000);
+print('savings:', cut(await body(page, 3000), 'In savings', 620)); await t.snap('after-pay');
+await page.getByRole('button', { name: /^Switch off/ }).first().click({ timeout: 15000 }); const s0 = Date.now();
+await page.waitForTimeout(1500); print('pressed:', cut(await body(page, 3000), 'In savings', 500));
+const more = page.getByRole('button', { name: /^(Hold to|Confirm|Yes)/ }).last(); if (await more.isVisible().catch(() => false)) await more.click({ delay: 1600 });
+for (let i = 0; i < 40; i++) { await page.waitForTimeout(1000); if (/Nothing is in it|Switch on/.test(await body(page, 3000))) break; }
+print('off after', ((Date.now() - s0) / 1000).toFixed(1) + 's:', (await body(page, 1500)).slice(60)); await t.snap('off');
+await page.goto(kit.PUBLIC + '/money'); await kit.settlePage(page); await page.waitForTimeout(4000);
+const m = await body(page, 9000); print('payer at the end:', cut(m, 'You can spend', 330)); print(cut(m, 'What moved lately', 700)); await t.snap('end');
