@@ -1,3 +1,2 @@
-await page.evaluate(() => localStorage.setItem('if.speech', 'es')); await page.goto(U + '/money'); await page.waitForTimeout(6000); print('ES laptop', (await txt(page)).match(/Puedes gastar.{0,360}/)?.[0]); await t.snap('es-money');
-const ph = await home('phone'), q = ph.page; await q.evaluate(() => localStorage.setItem('if.speech', 'es')); await q.goto(U + '/money'); await q.waitForTimeout(6000); print('ES phone', (await txt(q)).match(/Puedes gastar.{0,360}/)?.[0]); await ph.snap('es-money');
-await page.evaluate(() => localStorage.setItem('if.speech', 'en')); await page.goto(U + '/more/limits'); await page.waitForTimeout(3500); print('LIMITS', page.url().replace(U, ''), (await txt(page)).match(/.{0,120}(more can go|free again).{0,160}/)?.[0]); await t.snap('limits');
+await page.getByRole('combobox').first().click(); await page.keyboard.type('What can leave', { delay: 15 }); await page.waitForTimeout(1500); await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+print('LIMITS', page.url().replace(U, ''), (await txt(page)).match(/.{0,200}(more can go|free again).{0,160}/)?.[0] ?? (await txt(page)).slice(0, 500)); await t.snap('limits');
