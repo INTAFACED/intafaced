@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hexOf } from '@intafaced/feature-kit';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { hexOf, sure } from '@intafaced/feature-kit';
+import { until } from '@intafaced/feature-test-kit';
+import { MONEY_TAKE } from '@intafaced/money-contract';
 import * as call from '@intafaced/personal-pay-contract';
 import { claimTypedData } from '@intafaced/personal-pay-vault';
 import { lower, secondOf, type Block } from '@intafaced/pretend-chain';
@@ -12,6 +15,7 @@ import { Front, type Heard } from '../front.js';
 import type { Act, Part, PartKind, Town } from '../part.js';
 import { betweenServices, pretendKey, type Human } from '../people.js';
 import type { Station } from '../power.js';
+import type { ServiceLine } from '../service-line.js';
 
 const PART = 'people-pay';
 
@@ -360,8 +364,14 @@ export class PeoplePay implements Part {
     deals: readonly Deal[],
     {
       record,
+      isSure = false,
       ...what
-    }: { record: typeof call.PAYMENT_SIGN | typeof call.REPEAT_SIGN | typeof call.LINK_SIGN; at: Record<string, string>; body: object },
+    }: {
+      record: typeof call.PAYMENT_SIGN | typeof call.REPEAT_SIGN | typeof call.LINK_SIGN;
+      at: Record<string, string>;
+      body: object;
+      isSure?: boolean;
+    },
   ) {
     const { dice } = this.parts;
     const once = () => {
@@ -406,7 +416,7 @@ export class PeoplePay implements Part {
       };
       return this.front.ask(who, record, { ...what, goes: () => void (press = this.book.goes(deals)), done });
     };
-    const answers = await Promise.all(dice.chance(0.12) ? [once(), once()] : [once()]);
+    const answers = await Promise.all(!isSure && dice.chance(0.12) ? [once(), once()] : [once()]);
     // Nobody answered: now and then they press again at once.
     if (answers.every((a) => a.is === 'nothing') && dice.chance(0.5)) await once();
   }
@@ -454,9 +464,17 @@ export class PeoplePay implements Part {
   }
 
   repeat(who: Human): Promise<void> {
-    const { dice, people } = this.parts;
-    const [to, id, marker, times] = [dice.one(this.others(who)).handle, randomUUID(), this.marker(), dice.whole(2, 4)];
+    const { dice } = this.parts;
+    const [to, times] = [dice.one(this.others(who)).handle, dice.whole(2, 4)];
     const units = this.amount(who) / 2n + 1n;
+    return this.repeatGoesOn(this.plansRepeat(who, { to, units, times, every: dice.one(['day', 'day', 'week', 'month'] as const) }));
+  }
+  private plansRepeat(
+    who: Human,
+    { to, units, times, every }: { to: string; units: bigint; times: number; every: 'day' | 'week' | 'month' },
+  ): Repeat {
+    const { people } = this.parts;
+    const [id, marker] = [randomUUID(), this.marker()];
     const payees: Human[] = [];
     const deals = new Map<string, Deal>();
     this.book.secret(
@@ -465,7 +483,7 @@ export class PeoplePay implements Part {
       (h) => h === who || (payees.includes(h) && [...deals.values()].some((d) => this.book.everPaid(d))),
     );
     this.book.secret(id, `the id of ${who.key}'s repeat`, (h) => h === who);
-    const body = { id, to, amount: usd(units), note: marker, every: dice.one(['day', 'day', 'week', 'month'] as const), times };
+    const body = { id, to, amount: usd(units), note: marker, every, times };
     const make = () => {
       const now = people.named(to);
       if (now !== undefined && !payees.includes(now)) payees.push(now);
@@ -474,9 +492,10 @@ export class PeoplePay implements Part {
     const repeat: Repeat = { id, who, marker, deals, make, payees, units, times };
     this.repeats.push(repeat);
     this.book.say(`${who.key} pays ${usd(units)} to ${to} ${times} times, every ${body.every}, ${marker}`);
-    return this.repeatGoesOn(repeat);
+    return repeat;
   }
-  async repeatGoesOn(r: Repeat): Promise<void> {
+  /** `isSure`: they sign it now, and press once. */
+  async repeatGoesOn(r: Repeat, isSure = false): Promise<void> {
     const words = await r.make();
     if (words.is !== 'yes') return;
     const { paidTo, toSign, repeat } = call.REPEATS_CREATE.output.parse(words.json);
@@ -506,14 +525,14 @@ export class PeoplePay implements Part {
           }),
         );
     this.book.must('1 once', r.deals.size === r.times, () => `the repeat ${r.marker} has become ${r.deals.size} payments`);
-    if (toSign.length === 0 || this.parts.dice.chance(0.08)) return;
+    if (toSign.length === 0 || (!isSure && this.parts.dice.chance(0.08))) return;
     const of = (one: Words): Deal => {
       const deal = r.deals.get(one.id);
       if (deal === undefined) throw new Error(`words for a payment that isn't in the repeat: ${one.id}`);
       return deal;
     };
     const signatures = await this.signsPayments(r.who, toSign, (one) => ({ deal: of(one), to: paidTo }));
-    await this.hands(r.who, toSign.map(of), { record: call.REPEAT_SIGN, at: { id: r.id }, body: { signatures } });
+    await this.hands(r.who, toSign.map(of), { record: call.REPEAT_SIGN, at: { id: r.id }, body: { signatures }, isSure });
   }
 
   makeLink(who: Human): Promise<void> {
@@ -857,5 +876,107 @@ export class PeoplePay implements Part {
           () => `${who.key} has ${usd(has)} and owes ${usd(owes)}, and reads ${seen.free} free`,
         );
     }
+  }
+
+  // ------------------------------------------------------------------ what needs several things at one moment
+
+  get scenes(): Readonly<Record<string, () => Promise<void>>> {
+    const line = this.parts.lines.get('svc-money');
+    if (line === undefined) return {};
+    return {
+      'the first of a repeat is over before the yes to all of them is heard': () => this.lateYes(line),
+      'two presses for a link, and a freeze after the first': () => this.twoPresses(),
+    };
+  }
+  private async somebodyNew(name: string, units: bigint): Promise<Human> {
+    const who = this.parts.people.add(name);
+    this.book.gives(who, units);
+    await this.parts.world.blocks(1);
+    await this.parts.rounds();
+    return who;
+  }
+  /** Whoever keeps the promises has said yes to three days, and nobody hears it for a day. The first is over by then, and the others are still promised. */
+  private async lateYes(line: ServiceLine): Promise<void> {
+    const { world, nodesOf } = this.parts;
+    const { book } = this;
+    const who = await this.somebodyNew('ida', 20_000_000n);
+    const r = this.plansRepeat(who, { to: sure(this.others(who)[0]).handle, units: 2_000_000n, times: 3, every: 'day' });
+    let hears: () => void = () => undefined;
+    const isHeard = new Promise<void>((done) => (hears = done));
+    let asked = 0;
+    // The first answer gets lost, and the same question again is on its way until that day is over.
+    line.meets = (path) => (path !== MONEY_TAKE.path ? null : asked++ === 0 ? 'after' : isHeard.then(() => null));
+    try {
+      await this.repeatGoesOn(r, true);
+      await world.jump(86_400 + 60);
+      await world.blocks(16);
+      const looks = (): number[] =>
+        nodesOf('svc-money').map(
+          (p) => p.transcript.filter(({ method, params }) => method === 'eth_getBlockByNumber' && params[0] === 'latest').length,
+        );
+      const before = looks();
+      await until('whoever keeps the promises to see that the day is over', () => looks().every((n, i) => n >= sure(before[i]) + 3), {
+        good: (is) => is,
+        seconds: 4,
+        everyMs: 20,
+      }).catch(() => undefined);
+    } finally {
+      line.meets = null;
+      hears();
+    }
+    await this.parts.rounds();
+    await this.parts.rounds();
+    const heard = await this.front.ask(who, call.OVERVIEW_READ);
+    const mine =
+      heard.is === 'yes' ? call.OVERVIEW_READ.output.parse(heard.json).repeats.flatMap((x) => x.payments.map((y) => y.payment)) : [];
+    const [, second, ...others] = [...r.deals];
+    for (const [id, deal] of [sure(second), ...others]) {
+      const state = mine.find((p) => p.id === id)?.state;
+      book.must(
+        '7 settles',
+        state !== undefined && state !== 'to_sign',
+        () => `${deal.name} was signed and promised, and is ${state}: nobody says that it was let go`,
+      );
+    }
+    const [, deal] = sure(second);
+    for (let left = 20; left > 0 && !book.everPaid(deal); left--) {
+      await world.blocks(1);
+      await this.parts.rounds();
+    }
+    book.must('7 settles', book.everPaid(deal), () => `${deal.name} was signed and promised, and never left`);
+  }
+  /** The first press puts the money in. Then they freeze everything, and only now the second one is looked at, which was there before. */
+  private async twoPresses(): Promise<void> {
+    const { world, people } = this.parts;
+    const { book } = this;
+    const [who, units, marker] = [await this.somebodyNew('joe', 20_000_000n), 3_000_000n, this.marker()];
+    const key = pretendKey(`link ${marker}`);
+    const deal = book.add({ name: `link ${marker}`, kind: 'link', who, payees: [], units, note: marker, part: PART });
+    const body = { id: randomUUID(), claimKey: privateKeyToAccount(key).address, amount: usd(units), note: marker, openForDays: 1 };
+    const made = await this.front.ask(who, call.LINKS_CREATE, { body });
+    book.must('7 settles', made.is === 'yes', () => `${deal.name} could not be made: ${JSON.stringify(made)}`);
+    if (made.is !== 'yes') return;
+    const { link, toSign } = call.LINKS_CREATE.output.parse(made.json);
+    const signatures = await this.signsPayments(who, toSign, () => ({ deal, to: book.vault.address }));
+    const press = () => this.front.ask(who, call.LINK_SIGN, { at: { code: link.code }, body: { signatures } });
+    book.presses([deal]);
+    let [goesOn, waits]: [() => void, boolean] = [() => undefined, false];
+    const isFrozen = new Promise<void>((done) => (goesOn = done));
+    people.waits = { who, until: () => ((waits = true), isFrozen) };
+    const second = press();
+    await until('the second press to be on its way', () => waits, { good: (is) => is, seconds: 20, everyMs: 5 });
+    const first = await press();
+    deal.yes = first.is === 'yes';
+    for (let left = 40; left > 0 && !book.everUsed(deal); left--) {
+      await world.blocks(1);
+      await sleep(25);
+    }
+    people.freeze(who, true);
+    goesOn();
+    const heard = await second;
+    deal.handing--;
+    book.must('7 settles', book.everUsed(deal), () => `${deal.name} was taken and didn't go in: ${JSON.stringify(first)}`);
+    book.must('8 a no is a no', heard.is !== 'no', () => `${deal.name} is in, and its other press hears ${JSON.stringify(heard)}`);
+    people.freeze(who, false);
   }
 }

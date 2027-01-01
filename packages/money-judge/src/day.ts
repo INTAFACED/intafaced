@@ -13,6 +13,7 @@ import { whoPays } from './leaves.js';
 import type { Act, Part, PartKind, Town } from './part.js';
 import { betweenServices, People, type Human } from './people.js';
 import { Station, type Cut } from './power.js';
+import { ServiceLine } from './service-line.js';
 
 export interface DayOptions {
   readonly seed: number;
@@ -72,6 +73,7 @@ async function play(options: DayOptions): Promise<Day> {
   await people.listen();
   const folder = mkdtempSync(join(tmpdir(), 'money-judge-'));
   const services = new Map<string, string>();
+  const lines = new Map<string, ServiceLine>();
   const town: Town = {
     seed,
     dice,
@@ -80,6 +82,17 @@ async function play(options: DayOptions): Promise<Day> {
     book,
     people,
     services,
+    lines,
+    nodesOf: (service) => providers.filter((_, i) => stations[i]?.name.startsWith(`${service} `) === true),
+    still: async (work) => {
+      book.must(
+        '7 settles',
+        (await rounds()) && (await rounds()) && (await rounds()),
+        () => 'a network that stands still was never seen whole',
+      );
+      book.isStill = true;
+      return work().finally(() => void (book.isStill = false));
+    },
     folder,
     power: (service) => power(service),
     rounds: () => rounds(),
@@ -100,16 +113,24 @@ async function play(options: DayOptions): Promise<Day> {
   const quiet = new Set<string>();
   const asksOf = ({ kind: { asks = [] } }: (typeof options.parts)[number]): number => asks.length;
   // Each knows from the beginning which of the others are there.
-  for (const { kind: part } of options.parts) services.set(part.service, `http://127.0.0.1:${await freePort()}`);
+  const own = new Map<string, string>();
+  for (const { kind: part } of options.parts) {
+    const url = `http://127.0.0.1:${await freePort()}`;
+    own.set(part.service, url);
+    const isAsked = options.parts.some(({ kind: { asks = [] } }) => asks.includes(part.service));
+    const line = isAsked ? await ServiceLine.open(url) : null;
+    if (line !== null) lines.set(part.service, line);
+    services.set(part.service, line?.url ?? url);
+  }
   for (const { kind: part, folder: home, database } of [...options.parts].sort((a, b) => asksOf(a) - asksOf(b))) {
-    const own: Station[] = [];
+    const its: Station[] = [];
     for (let left = dice.chance(0.3) ? 2 : 1; left > 0; left--) {
       const i = stations.length;
-      const first = own.length === 0 ? services.get(part.service) : undefined;
+      const first = its.length === 0 ? own.get(part.service) : undefined;
       const url = first ?? `http://127.0.0.1:${await freePort()}`;
       const provider = new Provider(world, { ...MIXES[kind], seed: `${seed} ${i}` });
       const station = new Station({
-        name: `${part.service} ${own.length + 1}`,
+        name: `${part.service} ${its.length + 1}`,
         folder: home,
         command: [process.execPath, ...clock.words, 'dist/index.js'],
         database,
@@ -127,7 +148,7 @@ async function play(options: DayOptions): Promise<Day> {
       provider.onQuestion = ({ method, params }) => {
         if (method === 'eth_getBlockByNumber' && params[0] === 'latest') heads[i] = (heads[i] ?? 0) + 1;
         // With two of them the other one can have been told something newer.
-        const pays = method === 'eth_sendRawTransaction' && own.length === 1 ? whoPays(params[0], book) : undefined;
+        const pays = method === 'eth_sendRawTransaction' && its.length === 1 ? whoPays(params[0], book) : undefined;
         if (pays !== undefined) {
           for (const part of parts) part.handsIn?.(pays);
           book.must(
@@ -140,9 +161,9 @@ async function play(options: DayOptions): Promise<Day> {
       };
       providers.push(provider);
       stations.push(station);
-      own.push(station);
+      its.push(station);
     }
-    const opened = part.open(town, own);
+    const opened = part.open(town, its);
     parts.push(opened);
     if (opened.isQuiet === true) quiet.add(part.name);
   }
@@ -312,12 +333,20 @@ async function play(options: DayOptions): Promise<Day> {
       );
     }
     await everyPart((part) => part.last());
+    // What was wrong before is told by itself.
+    for (const [name, scene] of parts.flatMap((part) => Object.entries(part.scenes ?? {}))) {
+      if (book.complaints.length > 0) break;
+      book.say(`scene: ${name}`);
+      await scene();
+      book.look();
+    }
   } catch (err) {
     failure = err;
     book.complain('7 settles', `the day ended with ${messageOf(err).slice(0, 600)}`);
   } finally {
     await Promise.all(stations.map((s) => s.stop()));
     await Promise.all(providers.map((p) => p.close()));
+    for (const line of lines.values()) line.close();
     people.close();
     rmSync(folder, { recursive: true, force: true });
   }

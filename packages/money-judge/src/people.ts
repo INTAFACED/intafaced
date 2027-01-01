@@ -42,6 +42,8 @@ export class People {
   /** The network's own time. */
   /** Somebody has just frozen everything of theirs, or ended that. */
   readonly onFreeze: ((who: Human, is: boolean) => void)[] = [];
+  /** The next question whether this person has frozen everything is answered only after that, and as it is by then. */
+  waits: { readonly who: Human; readonly until: () => Promise<void> } | null = null;
   /** When they froze it last, or ended that. */
   private readonly changed = new Map<Human, number>();
   /** What one of our services was told last about somebody. */
@@ -137,7 +139,13 @@ export class People {
         void res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
       const good = (data: unknown) => say(200, { result: { data } });
       const [, about, whom] = /^\/internal\/(self-freeze|account-pause)\/([0-9a-f-]{36})$/.exec(req.url ?? '') ?? [];
-      if (about !== undefined && whom !== undefined) return this.isFrozen(req, res, { id: whom, about });
+      if (about !== undefined && whom !== undefined) {
+        const { waits } = this;
+        const answers = (): void => this.isFrozen(req, res, { id: whom, about });
+        if (waits?.who.id !== whom) return answers();
+        this.waits = null;
+        return void waits.until().then(answers);
+      }
       const [, asked] = /^\/internal\/wallet-owners\/(0x[0-9a-f]{40})$/.exec(req.url ?? '') ?? [];
       if (asked !== undefined) return this.ownersOf(req, res, asked);
       const id = read({ headers: req.headers }).principal?.userId;
