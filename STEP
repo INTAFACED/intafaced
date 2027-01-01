@@ -1,5 +1,9 @@
+const hold = async (re) => { const b = page.getByRole('button', { name: re }).last(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); };
 t = await open('phone'); page = t.page;
-await page.goto(new URL(page.url()).origin + '/lab'); await page.waitForTimeout(10000);
-await t.snap('p-lab');
-print(String(await kit.pressable(page)).slice(-900));
-const b = await page.locator('body').innerText(); print(b.slice(-600).replace(/\n+/g,' | '));
+await page.getByRole('button', { name: 'Stop everything' }).click(); await page.waitForTimeout(3000);
+await t.snap('p-lab-stop');
+print(String(await kit.pressable(page)).slice(-400));
+const h = page.getByRole('button', { name: /Hold to stop|^Stop|Confirm|Yes/ }).last(); if (await h.isVisible()) await hold(/Hold to stop|^Stop|Confirm|Yes/);
+await page.waitForTimeout(10000);
+await t.snap('p-lab-stopped');
+const b = await page.locator('body').innerText(); print(b.slice(-900).replace(/\n+/g,' | '));
