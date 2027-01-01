@@ -1,8 +1,4 @@
-const T = globalThis.n3, P = T.page;
-const form = P.getByRole('form', { name: /^Order for / }).first();
-await form.getByRole('button', { name: /^Review/ }).click(); await P.waitForTimeout(1500); await T.snap('14-review');
-const dlg = P.getByRole('dialog').last(); print((await kit.squash(dlg)).slice(0, 1200));
-await dlg.getByRole('button', { name: /^(Confirm|Buy|Place)/ }).last().click(); await P.waitForTimeout(4000); await T.snap('15-placed');
-print((await kit.squash(P.locator('body'))).slice(0, 200)); print(await kit.pressable(P).then((x) => String(x).slice(0, 200)));
-print(JSON.stringify(await kit.venueMoney?.length));
-const D = globalThis.d.page; print(await D.getByRole('button').filter({ visible: true }).allInnerTexts());
+const T = globalThis.ph = await kit.openTester({ size: 'phone', shotName: (x) => `ph-${x}.webp` }); const P = T.page; globalThis.whoP = kit.freshTester();
+const see = async (name, n = 400) => { await P.waitForTimeout(1500); await T.snap(name); print(`--- ${name} ${P.url()}`); print((await kit.squash(P.locator('body'))).slice(0, n)); print(await kit.pressable(P).then((x) => String(x).slice(0, 900))); };
+await P.goto(kit.PUBLIC + '/'); await see('1-first');
+await P.getByRole('button', { name: 'Skip' }).first().tap({ timeout: 3000 }).catch(() => print('no skip')); await see('2-after');
