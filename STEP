@@ -1,0 +1,7 @@
+globalThis.T = await import(process.cwd() + '/apps/mobile/iphone/played/together.mjs');
+globalThis.began = Date.now();
+globalThis.booting = T.phoneFor(kit).then((p) => { globalThis.P = p; globalThis.bootedAfter = Math.round((Date.now() - began) / 1000); return p; }, (e) => { globalThis.bootNo = e.message; });
+globalThis.shop = await T.shopAt(t, kit.PUBLIC);
+await t.settle();
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 900));
+await t.snap('till-1');
