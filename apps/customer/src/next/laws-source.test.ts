@@ -11607,6 +11607,7 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  .warned → usual
   =here → elsewhere
   =ready → lost
   From Spending → sub#0:costs | sub#1:missing
@@ -11616,6 +11617,7 @@ ui/rooms/pay/shop-pay.tsx
   Only # more can leave Spending → nowLeft
   Spending is # short. → lacks
   You pay → costs
+  is known here by the number ending in → usual
   onChange=Amount in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
@@ -11698,6 +11700,13 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/shop/book.tsx
+  =diff → ours | theirs
+  =refund → ours | theirs
+  Day · , → net
+  Fee → fee
+  Since you last closed Not closed yet → net
+  …Fee → gross
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -12513,6 +12522,7 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
+ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
 ui/safe/picture.tsx → 1 | 7

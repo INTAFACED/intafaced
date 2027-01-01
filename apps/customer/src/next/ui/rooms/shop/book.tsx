@@ -31,10 +31,22 @@ function Lines({ day }: { day: BookDay }): JSX.Element {
 }
 /** "…b94afc": the end of the number that stands on the receipt. */
 function Unexplained({ gap }: { gap: Gap }): JSX.Element {
-  const side = (whole: string | null): string => (whole === null ? 'nothing' : signed(whole));
+  // Refunds are negative in the book. Compare how much was refunded, not the net balance.
+  const refund = (gap.ours ?? gap.theirs)?.startsWith('-'),
+    diff = (BigInt(gap.ours ?? '0') - BigInt(gap.theirs ?? '0')) * (refund ? -1n : 1n),
+    amount = rupiah(String(diff < 0n ? -diff : diff)),
+    kind = refund ? 'Refund' : 'Sale';
+  let why: string;
+  if (gap.ours === null) why = `Only the partner shows this ${amount} ${refund ? 'refund' : 'sale'}.`;
+  else if (gap.theirs === null) why = `The partner hasn’t listed this ${amount} ${refund ? 'refund' : 'sale'}.`;
+  else if (refund) why = diff > 0n ? `The partner shows ${amount} less refunded.` : `The partner shows ${amount} more refunded.`;
+  else why = diff > 0n ? `${amount} is missing at the partner.` : `The partner shows ${amount} more than your book.`;
   return (
     <li>
-      <b>…{gap.receipt.slice(-6)}</b> Your book says {side(gap.ours)}, the partner says {side(gap.theirs)}.
+      <b>
+        {kind} …{gap.receipt.slice(-6)}
+      </b>{' '}
+      {why}
     </li>
   );
 }
