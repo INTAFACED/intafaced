@@ -293,7 +293,7 @@ export function soon(plug: Plug): Soon[] {
       near: at ? far(o.market, at) : -1e12 + (o.ends ?? 0) / 1e3,
       market: o.market,
       face: face(o.market),
-      name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP · ${many(o.filled)} of ${many(o.size)}`,
+      name: `${o.side === 'buy' ? 'Buy' : 'Sell'} ${baseOf(plug, o.market)} TWAP · ${o.filled === null ? '' : `${many(o.filled)} of `}${many(o.size)}`,
       page: coinOf(plug, o.market),
       ...(at ? { at } : o.ends ? { until: o.ends } : {}),
       brings: null,

@@ -328,6 +328,8 @@ interface MadeOrderHistory {
   readonly leverages: readonly (readonly [string, number | null])[];
 }
 
+/** External: the first piece of an order over time follows its start by 2 to 3 seconds, and each next one by half a minute. */
+const FIRST_PIECE_MS = 2 * 60_000;
 const TWAP_PIECES = {
   request: (user: string, startTime: number): Record<string, Json> => ({ type: 'userTwapSliceFillsByTime', user, startTime }),
   unwrap: (entry: Json): { [key: string]: Json } => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
@@ -1461,6 +1463,8 @@ export abstract class HyperliquidReads extends HyperliquidCore {
    * External: `twapHistory` names every order over time with each state it came to, newest first, also those on coins and on lists of their own. The
    * size done in it is the one from the moment it came to that state, and one piece behind where it was ended early (seen on the test network, 1
    * January 2027), so what is done is the sum of its pieces.
+   * It keeps only the newest pieces of an account (about 3,400 to 3,800 on 1 January 2027), so those of a long one don't come to what is done. Then
+   * only the live connection says it, and without that it isn't known.
    */
   async ordersOverTime(account: UserVenueAccount): Promise<AsOf<readonly UserVenueOrderOverTime[]>> {
     const user = this.user(account);
@@ -1487,7 +1491,12 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     }
     const open = [...newest].filter(([id]) => !ended.has(id));
     const begun = open.flatMap(([, { state, status }]) => (status === 'activated' ? [int(state.timestamp, 'order over time start')] : []));
-    const pieces = begun.length > 0 ? await this.twapPiecesSince(account, new Date(Math.min(...begun))) : new Map<number, Amount>();
+    const { byOrder: pieces, oldestMs } =
+      begun.length > 0
+        ? await this.twapPiecesSince(account, new Date(Math.min(...begun)))
+        : { byOrder: new Map<number, Amount>(), oldestMs: null };
+    const allSince = (startedMs: number) => oldestMs === null || oldestMs <= startedMs + FIRST_PIECE_MS;
+    const told = begun.every(allSince) ? new Map<number, Amount>() : await this.twapDoneLive(user);
     const list: UserVenueOrderOverTime[] = [];
     for (const [id, { state, status }] of open) {
       if (str(state.user, 'order over time user').toLowerCase() !== user) throw unreadable('it is another account’s');
@@ -1498,8 +1507,10 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       const startedMs = status === 'activated' ? int(state.timestamp, 'order over time start') : null;
       const trigger = startedMs === null ? obj(state.trigger, 'order over time trigger') : null;
       const amount = amt(state.sz, 'order over time sz');
-      const filled = max(pieces.get(id) ?? ZERO, amt(state.executedSz, 'order over time executedSz'));
-      if (compare(filled, amount) > 0) throw unreadable('its pieces come to more than it was sent for');
+      const atLeast = max(pieces.get(id) ?? ZERO, amt(state.executedSz, 'order over time executedSz'));
+      const live = told.get(id);
+      const filled = live !== undefined ? max(live, atLeast) : startedMs === null || allSince(startedMs) ? atLeast : null;
+      if (compare(filled ?? atLeast, amount) > 0) throw unreadable('its pieces come to more than it was sent for');
       list.push({
         venueOrderId: String(id),
         symbol: market?.symbol ?? coin,
@@ -1515,8 +1526,24 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(list);
   }
 
-  private async twapPiecesSince(account: UserVenueAccount, since: Date): Promise<Map<number, Amount>> {
+  /** What the live connection says is done of each that runs. Empty where it says nothing. */
+  private async twapDoneLive(user: string): Promise<Map<number, Amount>> {
+    const rows = await this.pushed({ type: 'twapStates', user });
+    return new Map(
+      (rows === null ? [] : arr(rows, 'orders over time, live')).map((row) => {
+        const [id, state] = arr(row, 'order over time, live');
+        return [int(id, 'order over time twapId'), amt(obj(state, 'order over time state').executedSz, 'order over time executedSz')];
+      }),
+    );
+  }
+
+  /** What each traded in the pieces the venue still has, and when the oldest of those was. */
+  private async twapPiecesSince(
+    account: UserVenueAccount,
+    since: Date,
+  ): Promise<{ byOrder: Map<number, Amount>; oldestMs: number | null }> {
     const byOrder = new Map<number, Amount>();
+    let oldestMs: number | null = null;
     const pieces = await this.pagedFillsSince(account, since, {
       ...TWAP_PIECES,
       unwrap: (entry) => ({ ...TWAP_PIECES.unwrap(entry), twapId: int(obj(entry, 'twap slice fill').twapId, 'twap slice fill twapId') }),
@@ -1524,8 +1551,9 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     for (const piece of pieces.values()) {
       const id = int(piece.twapId, 'twap slice fill twapId');
       byOrder.set(id, add(byOrder.get(id) ?? ZERO, amt(piece.sz, 'twap slice fill sz')));
+      oldestMs = Math.min(oldestMs ?? Number.POSITIVE_INFINITY, int(piece.time, 'twap slice fill time'));
     }
-    return byOrder;
+    return { byOrder, oldestMs };
   }
 
   /**

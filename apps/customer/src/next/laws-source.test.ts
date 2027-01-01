@@ -5079,6 +5079,7 @@ ui/columns/holds.tsx
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
+  # of → filled
   # you own, ## stop loss partial stop loss .at → stop.trigger | stop
   # you own, ## stop loss partial stop loss .near → stop.trigger | stop
   , # of it → size
@@ -5086,7 +5087,7 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
-  .name → on.says
+  .name → size | on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
@@ -5118,11 +5119,9 @@ ui/columns/home.tsx
   Made() listed#1 → amount
   Money arrives Money lands .brings → arrives
   Pays ## .brings → neg#0:amount
-  TWAP · # of → filled
   Your idea’s # ## .at → stop
   Your idea’s # ## .brings → neg#0:stop.loss | neg#0:stop
   Your idea’s # ## .near → stop
-  of # → size
   shareText() tenthsText#2 → whole
   soon() known#0 → waits
   soon() sort#0 → near ×2
@@ -12172,7 +12171,7 @@ live/orders/keep.ts → 0 | 1
 live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
-live/orders/over-time.feature.ts → 0 | 1
+live/orders/over-time.feature.ts → 0 | 2
 live/orders/over-time.ts → 5 | 2
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
