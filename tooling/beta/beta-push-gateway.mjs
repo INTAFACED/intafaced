@@ -229,12 +229,14 @@ const textOf = ({ title, body }) => ({
   body: typeof body === 'string' ? body.trim().slice(0, 500) : '',
 });
 
+const isMoment = (at) => Number.isSafeInteger(at) && at > 0;
+
 /**
  * What the device gets: the text, a safe address in our own app, and whether it can wait while somebody is looking at the app (`calm`).
  * A message with amounts carries them only in `full`: a device shows that one when it knows that its owner shows amounts (`push-sw.js`),
  * and in every doubt the text without them.
  */
-export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
+export function buildWirePayload({ title, body, quiet, calm, tag, at, moment, data }) {
   const full = textOf({ title, body });
   const without = quiet && typeof quiet === 'object' ? textOf(quiet) : null;
   const rawHref = data && typeof data === 'object' ? data.href : null;
@@ -246,7 +248,11 @@ export function buildWirePayload({ title, body, quiet, calm, tag, at, data }) {
     ...(without ? { full } : {}),
     ...(calm === true ? { calm: true } : {}),
     // A phone that was off shows it later, and then says when it happened (`push-sw.js`).
-    ...(Number.isSafeInteger(at) && at > 0 ? { at } : {}),
+    ...(isMoment(at) ? { at } : {}),
+    // A time that the text names in UTC. The device writes its own there. Only words that stand in the text already travel, so it can't say anything new.
+    ...(isMoment(moment?.at) && typeof moment.text === 'string' && moment.text && full.body.includes(moment.text)
+      ? { moment: { text: moment.text, at: moment.at } }
+      : {}),
     ...(typeof tag === 'string' && /^(?:order:[0-9a-f]{16}|forced(?::[23])?|unprotected|unwatched:\d{1,9})$/.test(tag) ? { tag } : {}),
   };
 }
@@ -620,7 +626,7 @@ export function createPushGatewayServer({
     const bodyRes = await readBoundedJson(req);
     if (!bodyRes.ok) return sendJson(res, bodyRes.status, { error: bodyRes.error });
 
-    const { channel, kind, to, title, body, quiet, calm, tag, at, severity, data } = bodyRes.value;
+    const { channel, kind, to, title, body, quiet, calm, tag, at, moment, severity, data } = bodyRes.value;
     if (channel !== 'push' || typeof title !== 'string' || typeof body !== 'string') {
       return sendJson(res, 400, { error: 'invalid_push_request' });
     }
@@ -635,7 +641,7 @@ export function createPushGatewayServer({
       return sendJson(res, 422, { error: 'endpoint_not_allowed' });
     }
 
-    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, at, data });
+    const wirePayload = buildWirePayload({ title, body, quiet, calm, tag, at, moment, data });
     const urgency = severity === 'critical' || severity === 'action' ? 'high' : 'normal';
 
     const outcome = await dedupStore.runOnce(idempotencyKey, async () => {

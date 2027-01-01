@@ -187,6 +187,11 @@ export interface SubscribeOptions {
 const UTC_MINUTE = new Intl.DateTimeFormat('en-GB', { dateStyle: 'long', timeStyle: 'short', timeZone: 'UTC' });
 const utcMinute = (iso: string): string => `${UTC_MINUTE.format(new Date(iso))} UTC`;
 
+/** Where the owner sees what was asked for, with the button that stops it. Which of their accounts it is about the page finds itself: an address never travels. */
+const PROTECTED_PAGE = '/uc/account?kept=protect';
+/** The account isn't on that page any more, so the message itself says what to do. */
+const ELSEWHERE: ReadonlySet<string> = new Set(['owner_changed', 'unfollowed', 'left_out']);
+
 /** A person's own agent has a page; a built-in one is on the page of all agents. */
 const agentPage = (agentId: string): string => (z.guid().safeParse(agentId).success ? `/agents/${agentId}` : '/agents');
 
@@ -1101,8 +1106,10 @@ export async function subscribeNotificationEvents(
               account: `${payload.account.slice(0, 6)}…${payload.account.slice(-4)}`,
               address: payload.account,
               from: payload.from === null ? '' : utcMinute(payload.from),
+              // The moment itself, which the person's own device writes in its own time. Where it can't, the words above stand.
+              ...(payload.from === null ? {} : { fromAt: payload.from }),
             },
-            href: null,
+            href: payload.own && !ELSEWHERE.has(payload.warning) ? PROTECTED_PAGE : null,
             severity: 'critical',
             sourceSubject: protocolProtectedAccountWarned.subject,
             sourceIdempotencyKey: payload.warningKey,

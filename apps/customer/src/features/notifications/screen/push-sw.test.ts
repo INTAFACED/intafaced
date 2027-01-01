@@ -24,7 +24,7 @@ function press(href: unknown, nested = false): string {
 }
 
 describe('a message that comes late', () => {
-  const body = (at: unknown): string => {
+  const body = (at: unknown, more: { body?: string; moment?: unknown } = {}): string => {
     const handlers: Record<string, (event: unknown) => void> = {};
     const shown: { body: string }[] = [];
     const self = {
@@ -33,7 +33,7 @@ describe('a message that comes late', () => {
       registration: { showNotification: (_title: string, options: { body: string }) => shown.push(options) },
     };
     runInNewContext(source, { self, URL });
-    handlers.push!({ data: { json: () => ({ title: 'SOL', body: 'SOL has no stop.', at }) }, waitUntil: () => {} });
+    handlers.push!({ data: { json: () => ({ title: 'SOL', body: 'SOL has no stop.', at, ...more }) }, waitUntil: () => {} });
     return shown[0]!.body;
   };
   // Catches: "4% from a forced close" on a phone that was off all night, as if it were so now.
@@ -43,6 +43,26 @@ describe('a message that comes late', () => {
     expect(body(then.getTime())).toMatch(/^.*\d{1,2}[:.]\d{2}.* · SOL has no stop\.$/);
     expect(body(then.getTime())).toContain(String(then.getDate()));
   });
+  // Catches: "from 1 January 2027 at 11:24 UTC" read in Bali at 19:23, where it means in one minute and sounds like a whole night.
+  it('writes the time that it warns of in the time of the device, and keeps the words with their zone when it can’t', () => {
+    const words = '1 January 2027 at 11:24 UTC';
+    const told = (moment: unknown) => body(Date.now(), { body: `It can leave from ${words}. Stop it before then.`, moment });
+    const noon = new Date().setHours(12, 4, 0, 0);
+    expect(told({ text: words, at: noon })).toBe('It can leave from 12:04. Stop it before then.');
+    const later = new Date(new Date(noon).setDate(new Date(noon).getDate() + 3));
+    const month = later.toLocaleDateString('en-GB', { month: 'short' });
+    expect(told({ text: words, at: later.getTime() })).toBe(`It can leave from ${later.getDate()} ${month}, 12:04. Stop it before then.`);
+    for (const moment of [
+      undefined,
+      null,
+      'x',
+      { text: words },
+      { text: words, at: null },
+      { text: words, at: 9e15 },
+      { text: '', at: noon },
+    ])
+      expect(told(moment)).toContain(words);
+  });
 });
 
 describe('the push worker opens only this site', () => {
@@ -50,6 +70,11 @@ describe('the push worker opens only this site', () => {
     expect(press('/notice/n-1?x=1#top')).toBe(`${ORIGIN}/notice/n-1?x=1#top`);
     expect(press('/trade/futures?symbol=BTC-PERP&stop=1')).toBe(`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`);
     expect(press('/trade/futures?symbol=BTC-PERP&stop=1', true)).toBe(`${ORIGIN}/trade/futures?symbol=BTC-PERP&stop=1`);
+  });
+
+  // Catches: a warning about protected money that opens the list of messages, while the request and its Stop are two pages away.
+  it('opens the protected money where the request stands', () => {
+    expect(press('/uc/account?kept=protect')).toBe(`${ORIGIN}/uc/account?kept=protect`);
   });
 
   it('opens the inbox for a link that would leave the site, however it is spelled', () => {

@@ -13,6 +13,7 @@ import {
 } from '../../../features/notifications/screen/notify-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { sizeAfterFill } from '../../base/fill-words';
+import { day, hour } from '../../base/locale';
 import { stopNoun } from '../../base/stop-words';
 import type { Live } from '../../plug';
 import type { Inbox, MarketsPart, Message } from '../../plug/markets';
@@ -182,8 +183,16 @@ function traderRead({ title, body, params }: Notification): Own | null {
   const at = Date.parse(text(params.askedAt) ?? '');
   return Number.isNaN(at) ? null : { title, words: `You asked at ${new Date(at).toTimeString().slice(0, 5)}. ${body.trim()}` };
 }
+/** Protected money: the time from which something can happen, in the time of this device and no longer in UTC. */
+function ownTime({ kind, title, body, params }: Notification): Own | null {
+  const [from, at] = [text(params.from), Date.parse(text(params.fromAt) ?? '')];
+  if (!kind.startsWith('protocol.protected_account.') || !from || Number.isNaN(at)) return null;
+  const isToday = new Date(at).toDateString() === new Date().toDateString();
+  return { title, words: body.trim().replaceAll(from, isToday ? hour(at) : `${day(at)}, ${hour(at)}`) };
+}
 export function messageOf(one: Notification): Message {
-  const own = one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : warning(one),
+  const own =
+      one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : (ownTime(one) ?? warning(one)),
     run = one.kind.startsWith('trade.strategy_run.') ? text(one.params.runId) : null,
     // It trades in every market, so it is about none of them.
     isCopy = run !== null && one.params.symbol === '*',
