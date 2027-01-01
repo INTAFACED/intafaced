@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import * as call from '@intafaced/get-paid-contract';
-import { createWalletClient, http, parseEther, createTestClient } from 'viem';
+import { createTestClient, createWalletClient, custom, http, parseEther } from 'viem';
 import { baseSepolia } from 'viem/chains';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { moneyGate } from '../src/real-money.js';
@@ -66,6 +66,22 @@ it('their own wallet sends it, once however often they press, and it is paid onl
   expect((await w.until('it to be final', buyer, id, (p) => p.payments[0]?.state === 'paid')).payments[0]?.final).toBe(true);
   expect(await w.chain.transfers(buyer.wallet.address, seller.wallet.address)).toEqual([usd(20)]);
   expect(await w.balance(buyer)).toBe(usd(80));
+});
+
+// Catches: a way into the beta's network for anything else than these dollars.
+it('a wallet that a page made pays through the practice network, and nothing else goes out there', async () => {
+  const [seller, buyer] = await Promise.all([w.person('stand'), w.stranger(100)]);
+  await wallet(buyer);
+  const { code } = await sale(seller);
+  const id = await signs(buyer, code);
+  const { send } = await look(buyer, id);
+  const request = async ({ method, params = [] }: { method: string; params?: unknown }): Promise<unknown> =>
+    JSON.parse((await w.ok(null, call.PRACTICE_NETWORK, { body: { method, params: JSON.stringify(params) } })).result);
+  const own = createWalletClient({ account: buyer.wallet, chain: baseSepolia, transport: custom({ request }) });
+  await expect(own.sendTransaction({ to: seller.wallet.address, value: 1n })).rejects.toThrow();
+  await own.sendTransaction({ to: send?.to as `0x${string}`, data: send?.data as `0x${string}` });
+  await w.until('it to arrive', buyer, id, (p) => p.payments[0]?.state === 'arrived');
+  expect(await w.balance(seller)).toBe(usd(20));
 });
 
 // Catches: two people who both pay one sale, or a sale that stays shut because somebody signed and walked away.

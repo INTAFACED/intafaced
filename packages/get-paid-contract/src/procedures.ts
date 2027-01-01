@@ -755,13 +755,14 @@ export const PRACTICE_NETWORK = defineProcedure({
         'eth_maxPriorityFeePerGas',
         'eth_sendRawTransaction',
       ]),
-      params: z.array(z.unknown()).max(3).default([]),
+      /** As JSON, like the answer: each question has another shape. */
+      params: z.string().max(8_000).default('[]'),
     })
     .strict(),
-  output: z.object({ result: z.unknown() }),
+  output: z.object({ result: z.string() }),
   samples: [
     { verdict: 'accept', input: { method: 'eth_chainId' } },
-    { verdict: 'refuse', input: { method: 'anvil_setBalance', params: [WALLET, '0x1'] } },
+    { verdict: 'refuse', input: { method: 'anvil_setBalance', params: '["0x1"]' } },
   ],
 });
 /** Made-up people who buy this offer: one pays, one runs short, one leaves. Their wallets and accounts are practice's own. */
