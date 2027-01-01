@@ -1,4 +1,7 @@
-t = await open('phone'); const p = t.page;
-await p.getByRole('button', { name: 'Trade history' }).click(); await p.waitForTimeout(3000); await t.draws(30);
-await t.snap('p-first-history');
-return (await p.locator('[role=dialog]').last().innerText()).slice(0,900);
+await page.goto(new URL('/home', page.url()).href); await page.waitForTimeout(5000); await t.draws(30);
+await t.close('ETH'); await page.waitForTimeout(3000);
+await page.addInitScript(() => { const off = -5*60*1000, R = Date; const D = class extends R { constructor(...a) { if (a.length === 0) super(R.now() + off); else super(...a); } static now() { return R.now() + off; } }; window.Date = D; });
+await page.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href); await page.waitForTimeout(6000); await t.draws(40);
+const skew = await page.evaluate(() => Date.now()) - Date.now();
+await t.snap('l-slow-desk');
+return [skew, page.url(), (await kit.pressable(page)).split(', ').filter(x=>/Note|Review|Size|Take profit/i.test(x))];
