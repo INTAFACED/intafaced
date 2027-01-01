@@ -188,6 +188,14 @@ export default {
   'It left before you froze your account.': 'Salió antes de que congelaras tu cuenta.',
   'It has left already.': 'Ya salió.',
   'It may have left already. Nobody can say yet.': 'Puede que ya haya salido. Aún nadie puede decirlo.',
+  'We can’t see right now whether it has left or is paid.': 'Ahora no podemos ver si ya salió o si está pagado.',
+  'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself.':
+    'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera.',
+  'It has left your wallet and is being paid. If that fails, it comes back to your wallet by itself, from {billTime}.':
+    'Salió de tu billetera y se está pagando. Si eso falla, vuelve solo a tu billetera, a partir del {billTime}.',
+  'You signed it, and it may have left already. If it hasn’t, it only goes with a new yes from you.':
+    'Lo firmaste, y puede que ya haya salido. Si no, solo sale si vuelves a aceptarlo.',
+  'You signed it, and it may have left already.': 'Lo firmaste, y puede que ya haya salido.',
   'It never reached us, and it may still go out for a few minutes.': 'Nunca nos llegó, y aún puede salir durante unos minutos.',
   'You stopped it, and the network has to confirm that. That usually takes a minute. Until then it can still go out.':
     'Lo detuviste, y la red tiene que confirmarlo. Suele tardar un minuto. Hasta entonces aún puede salir.',
@@ -297,6 +305,7 @@ export default {
   'Keep it': 'Conservarlo',
   'Yes, stop it': 'Sí, detenerlo',
   'Going back to Spending': 'Volviendo a Spending',
+  'Going back to your wallet': 'Volviendo a tu billetera',
   'It goes out after its waiting day': 'Sale después de su día de espera',
   'Being paid': 'Pagándose',
   'Not pay it at all?': '¿No pagarlo?',
@@ -310,6 +319,8 @@ export default {
     'No pudimos comprobar {listed}, así que aquí puede faltar algo. Seguimos preguntando.',
   'This goes on, also after a freeze': 'Esto sigue, también después de congelar',
   'The bank is unavailable. You can still return money to Spending.': 'El banco no está disponible. Aún puedes devolver dinero a Spending.',
+  'The bank is unavailable. You can still return money to your wallet.':
+    'El banco no está disponible. Aún puedes devolver dinero a tu billetera.',
   'You decide this': 'Esto lo decides tú',
   'You decide these': 'Estos los decides tú',
   Decided: 'Decidido',
