@@ -902,6 +902,7 @@ live/from-wallet/steps.ts
   =agrees → plain#0:asked | plain#0:ours
   =lowering → onlyIf.result ×2
 live/index.ts
+  () withAlso#0 → leaving
   .again → behind
   .became → data.value
   .began → began
@@ -965,6 +966,7 @@ live/index.ts
   =saysFrozen → value
   =share → mul·floor | mul#0:bps
   =turnedDown → value
+  =undoable → value
   =up → up
   =waiting → value
   =waitsNow → value
@@ -13562,10 +13564,12 @@ ui/rooms/pay/passes-in.ts
   =has → closed
 ui/rooms/pay/pay-from.tsx
   .lacks → most | costs
+  =bringFor → noLess#0:short
   =freeOf → sub#0:most | sub#1:saved
   =lacks → costs
   =left → sub#0:costs | noBetter#0:has | noBetter#0:saved | today.left | today
   =savings → sub#0:costs | sub#1:wallet
+  =savingsFirst → savings | beside | saved | noBetter#0:saved
   =wallet → noBetter#0:has
   From savings → savings
   From your wallet → wallet
@@ -14737,7 +14741,7 @@ live/orders/still-trades.ts → 0 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
 live/orders/words.ts → 0 | 4
-live/pay/index.ts → 29 | 14
+live/pay/index.ts → 29 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 6
@@ -15150,7 +15154,7 @@ ui/room-command.ts → 7 | 0
 ui/rooms/borrow/laptop.tsx → 1 | 1
 ui/rooms/borrow/parts.tsx → 3 | 4
 ui/rooms/borrow/phone.tsx → 1 | 1
-ui/rooms/borrow/to-pay.tsx → 1 | 1
+ui/rooms/borrow/to-pay.tsx → 2 | 2
 ui/rooms/borrow/words.ts → 0 | 3
 ui/rooms/card/collect.tsx → 0 | 3
 ui/rooms/card/more.tsx → 0 | 3
@@ -15180,7 +15184,7 @@ ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
 ui/rooms/pay/parts.tsx → 32 | 18
-ui/rooms/pay/pay-from.tsx → 1 | 2
+ui/rooms/pay/pay-from.tsx → 1 | 3
 ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
