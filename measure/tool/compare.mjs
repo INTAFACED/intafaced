@@ -2546,7 +2546,8 @@ async function fitsItsMinute(flag) {
   const held = new Map(),
     add = (token, much) => held.set(token, (held.get(token) ?? 0n) + much),
     staked = record.rest?.delegatorSummary;
-  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances) add(token, dec(total));
+  for (const { token, total } of (record.rest?.spotClearinghouseState ?? record.ws.spotState.spotState).balances)
+    if (token !== null) add(token, dec(total));
   add(150, dec(staked?.delegated) + dec(staked?.undelegated) + dec(staked?.totalPendingWithdrawal));
   if (flag.mode !== 'portfolioMargin')
     for (const [token, lent] of record.rest?.borrowLendUserState?.tokenToState ?? [])
@@ -2574,6 +2575,62 @@ async function fitsItsMinute(flag) {
     price = was + off,
     whole = ((price + step / 2n) / step) * step;
   return absB(off) * 20n < was && absB(((whole - price) * much) / UNIT) <= UNIT / 100n;
+}
+/**
+ * The same account once more, with what it holds, the prices and the exchange's record of it asked within a second or two. A price that moved between two
+ * answers of the save is out of it then, so it is held ten times closer: a tenth of a percent and a dollar. What the sum leaves out stays apart here too.
+ */
+async function fitsNow(flag) {
+  const saved = JSON.parse(fs.readFileSync(path.join(dir, flag.file), 'utf8')),
+    user = saved.address,
+    pause = (ms) => new Promise((r) => setTimeout(r, ms));
+  const ask = async (body) => {
+    for (let i = 0; i < 4; i++) {
+      const answer = await fetch('https://api.hyperliquid.xyz/info', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (answer.ok) return answer.json();
+      await pause(5000 * (i + 1));
+    }
+    throw new Error('no answer');
+  };
+  const lists = (metaRaw.perpDexs || []).map((one) => one?.name ?? '');
+  for (let look = 0; look < 3; look++, await pause(4000)) {
+    const [staked, vaults, loans, ...states] = await Promise.all([
+      ask({ type: 'delegatorSummary', user }),
+      ask({ type: 'userVaultEquities', user }),
+      ask({ type: 'borrowLendUserState', user }),
+      ...lists.map((dex) => ask({ type: 'clearinghouseState', user, dex })),
+    ]);
+    const [spot, prices, portfolio] = await Promise.all([
+      ask({ type: 'spotClearinghouseState', user }),
+      ask({ type: 'spotMetaAndAssetCtxs' }),
+      ask({ type: 'portfolio', user }),
+    ]);
+    const record = {
+      ...saved,
+      ws: {
+        ...saved.ws,
+        spotState: { spotState: spot },
+        allDexsClearinghouseState: { clearinghouseStates: lists.map((dex, i) => [dex, states[i]]) },
+      },
+      rest: {
+        ...saved.rest,
+        spotClearinghouseState: spot,
+        clearinghouseState: states[lists.indexOf('')],
+        portfolio,
+        delegatorSummary: staked,
+        userVaultEquities: vaults,
+        borrowLendUserState: loans,
+      },
+    };
+    const now = buildOracle(record, buildMetaIndex({ ...metaRaw, spotMetaAndAssetCtxs: prices }));
+    if (now.oracleVsPortfolioDiffUsd === null || now.hasUnpricedSpot) continue;
+    if (absB(now.oracleVsPortfolioDiffUsd) <= absB(now.portfolioDayWorthUsd ?? 0n) / 1000n + UNIT) return true;
+  }
+  return false;
 }
 async function again() {
   const rows = fs
@@ -2745,8 +2802,10 @@ async function again() {
         .filter(Boolean)
         .map((l) => JSON.parse(l)),
     ))
-    if (flag.code === 'ORACLE_PORTFOLIO_DISCREPANCY' && (await fitsItsMinute(flag)))
-      done.recordAtItsPrices = (done.recordAtItsPrices ?? 0) + 1;
+    if (flag.code === 'ORACLE_PORTFOLIO_DISCREPANCY') {
+      const how = (await fitsItsMinute(flag)) ? 'recordAtItsPrices' : (await fitsNow(flag)) ? 'recordNow' : null;
+      if (how) done[how] = (done[how] ?? 0) + 1;
+    }
   fs.writeFileSync(path.join(SCRATCH, 'again.json'), JSON.stringify(done));
   fs.writeFileSync(path.join(SCRATCH, 'again-still.jsonl'), still.map((r) => JSON.stringify(r) + '\n').join(''));
   console.log(JSON.stringify(done));

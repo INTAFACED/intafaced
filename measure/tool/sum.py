@@ -39,10 +39,10 @@ print('independent calculator: replayed', c.get('replayed'), 'mismatches', c.get
 print('all counts', json.dumps(dict(sorted(c.items()))))
 flags = dict(sub.get('flags', {}))
 # The exchange's own record of an account, held to this tool's prices of before. What fits the prices of its own minute is explained by them.
-fits = asked.get('recordAtItsPrices', 0)
+fits = asked.get('recordAtItsPrices', 0) + asked.get('recordNow', 0)
 if fits: flags['ORACLE_PORTFOLIO_DISCREPANCY'] -= fits
 flags = {k: v for k, v in flags.items() if v}
-print('the record of an account fits the prices of its own minute', fits)
+print('the record of an account fits the prices of its own minute', asked.get('recordAtItsPrices', 0), 'or, asked again at one moment, to a tenth of a percent', asked.get('recordNow', 0))
 print('UNEXPLAINED', sum(flags.values()) + later, json.dumps(flags), 'free or set aside, and never matched', later)
 still = os.path.join(out, 'again-still.jsonl')
 far = [one['far'] for one in said if one.get('far')] if not run else [abs(float(r['app']) - float(r['said'])) / max(float(r['said']), 1) * 100 for r in map(json.loads, open(still)) if r.get('app') and r['is'] == 'still'] if later and os.path.exists(still) else []
