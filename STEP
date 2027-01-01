@@ -1,25 +1,29 @@
-Object.assign(kit.SIZES, { w5120: { viewport: { width: 5120, height: 1440 } }, w3440: { viewport: { width: 3440, height: 1440 } }, l1710: { viewport: { width: 1710, height: 980 } } });
-const looks = async (p) => {
+const said = async (p, name) => {
   await p.locator('.summit .box').first().waitFor({ timeout: 60000 });
   await p.waitForTimeout(6000);
-  return p.evaluate(() => {
-    const all = [...document.querySelectorAll('.summit .box:not([hidden])')].filter((b) => b.offsetWidth).map((b) => b.dataset.box);
-    return { panels: all.length, charts: all.filter((x) => /^chart/.test(x)).length, depth: all.some((x) => /^depth/.test(x)), flow: all.some((x) => /^flow/.test(x)), scanner: all.some((x) => /^scanner/.test(x)),
-      on: [...document.querySelectorAll('.topbar [aria-pressed=true], .topbar [aria-current], .topbar .active, .topbar [aria-selected=true]')].map((x) => x.textContent.trim()).join('|'), wide: innerWidth, path: location.pathname + location.search };
-  });
+  print(name, JSON.stringify(await p.evaluate(() => ({ wide: innerWidth, panels: [...document.querySelectorAll('.summit .box:not([hidden])')].filter((b) => b.offsetWidth).length,
+    on: [...document.querySelectorAll('.topbar [aria-pressed=true], .topbar [aria-current], .topbar .active, .topbar [aria-selected=true]')].map((x) => x.textContent.trim()).join('|') }))));
 };
-const SIZE = 'l1710';
-const ways = {
-  skip: async (p) => { await p.goto(kit.PUBLIC + '/trade/futures'); await p.getByRole('button', { name: 'Skip', exact: true }).first().click({ timeout: 60000 }); await p.waitForTimeout(4000); },
-  market: (p) => p.goto(kit.PUBLIC + '/trade/futures?symbol=ETH-PERP'),
-  landing: (p) => p.goto(kit.PUBLIC + '/trade/futures?from=film&layout=pro&place=positions'),
-};
-for (const [name, way] of Object.entries(ways)) {
-  const o = await kit.openTester({ size: SIZE });
-  try {
-    await way(o.page);
-    print(SIZE, name, JSON.stringify(await looks(o.page)), await o.snap(name));
-    if (name === 'skip') { await o.page.reload(); print(SIZE, 'skip, reloaded', JSON.stringify(await looks(o.page))); }
-  } catch (e) { print(SIZE, name, 'FAILED', String(e).slice(0, 300), await o.snap(name + '-failed').catch(String)); }
-  await o.ctx.close().catch(() => {});
-}
+const ON = (p, name) => p.locator('.topbar').getByText(name, { exact: true }).first().click();
+// The whole tour, to its last button.
+const o = await kit.openTester({ size: 'w5120' });
+try {
+  await o.page.goto(kit.PUBLIC + '/');
+  await o.page.getByRole('button', { name: 'Watch the tour' }).click({ timeout: 60000 });
+  for (let i = 0; i < 12; i++) {
+    await o.page.waitForTimeout(1500);
+    const open = o.page.getByRole('button', { name: /open my desk/i }).first();
+    if (await open.isVisible().catch(() => false)) { await open.click(); print('pressed Open my desk'); break; }
+    await o.page.getByRole('button', { name: /^Continue/ }).first().click({ timeout: 10000 });
+  }
+  await o.page.waitForTimeout(4000);
+  await said(o.page, 'tour finished');
+  await o.snap('tour');
+  // A choice by hand comes back.
+  await ON(o.page, 'Morning');
+  await said(o.page, 'chose Morning');
+  await o.page.reload();
+  await said(o.page, 'chose Morning, reloaded');
+  await o.snap('chosen');
+} catch (e) { print('tour FAILED', String(e).slice(0, 400), await o.snap('tour-failed').catch(String)); }
+await o.ctx.close().catch(() => {});
