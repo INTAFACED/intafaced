@@ -1,6 +1,10 @@
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-await page.getByRole('tab',{name:'Home'}).click().catch(()=>{});
-await t.ask('long 1000 SOL trail 3%');
-await t.draws(30);
-await t.snap('b6-search');
-return (await kit.squash(page.locator('body'))).slice(0,600)
+await page.keyboard.press('Escape');
+await t.ask('long $1000 SOL trail 3%'); await t.draws(30);
+await page.getByRole('button',{name:/^Review/}).click(); await t.draws(90);
+await t.snap('b7-add-review');
+await page.keyboard.press('Enter'); await t.draws(60);
+await t.snap('b8-add-confirm');
+const h = page.getByRole('button',{name:/Hold to/});
+if (await h.count()) await h.first().click({delay:2500});
+await page.waitForTimeout(5000);
+return [(await kit.squash(page.locator('body'))).slice(0,900), await t.book()]
