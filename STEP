@@ -1,8 +1,10 @@
-await page.locator('button:visible',{hasText:/^Done/}).first().click(); await page.waitForTimeout(1000);
-await page.locator('button:visible',{hasText:/^Edit exits/}).first().click(); await page.waitForTimeout(3000);
 await t.snap('exits-edit');
-const inputs=await page.locator('input:visible:not([type=checkbox])').evaluateAll(e=>e.map(x=>(x.getAttribute('aria-label')||x.closest('label')?.innerText||'?')+'='+x.value));
-const cbs=await page.locator('input[type=checkbox]:visible').evaluateAll(e=>e.map(x=>(x.closest('label')?.innerText||x.getAttribute('aria-label'))+':'+x.checked));
-const a=await page.locator('body').innerText();
-const i=a.search(/follows/i);
-return {inputs,cbs,near:a.slice(Math.max(0,i-500),i+600)};
+await page.locator('input[type=checkbox]:visible').nth(4).uncheck(); await page.waitForTimeout(1200);
+const inputs=page.locator('input:visible:not([type=checkbox])');
+await t.snap('exits-untrail');
+const vals=await inputs.evaluateAll(e=>e.map(x=>x.value));
+await page.locator('button:visible',{hasText:/^Review exits/}).click(); await page.waitForTimeout(2000);
+await t.snap('exits-review-same');
+let a=await page.locator('body').innerText();
+const i=a.search(/no longer follows|Review ·/i);
+return {vals, near:a.slice(Math.max(0,i-300),i+600)};
