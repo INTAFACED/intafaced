@@ -1,0 +1,21 @@
+const seen = [];
+page.on('response', async (r) => {
+  const url = new URL(r.url());
+  if (!url.pathname.endsWith('/together')) return;
+  const json = await r.json().catch(() => null);
+  const asks = url.searchParams.getAll('ask');
+  if (asks.some((a) => /\/fills(\?|$)/.test(a)))
+    seen.push(asks.map((a, i) => `${a.split('?')[0].split('/').pop()}=${json ? (json.answers?.[i]?.status ?? 'null') : 'unread'}`).join(' '));
+});
+const open = new Set();
+page.on('request', (r) => { if (/together/.test(r.url()) && /fills/.test(r.url())) open.add(r); });
+for (const over of ['requestfinished', 'requestfailed']) page.on(over, (r) => open.delete(r));
+for (const how of [{ fail: 503 }, {}]) {
+  seen.length = 0;
+  const h = await t.holdBack('fills', how);
+  await page.goto('/trade/futures?symbol=BTC-PERP');
+  await kit.wait(8000);
+  await t.snap('fills-' + (how.fail ?? 'held'));
+  print(JSON.stringify(how), `bundles with fills answered: ${seen.length}, never answered: ${open.size}`, seen.slice(0, 4));
+  print(await h.letGo());
+}
