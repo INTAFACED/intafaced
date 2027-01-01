@@ -10,6 +10,7 @@ import net from 'node:net';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import * as kit from './kit.mjs';
+import { pretendTelegram } from './telegram.mjs';
 
 const IDLE_MIN = 15;
 const STEP_MIN = 9;
@@ -40,6 +41,8 @@ async function settings() {
     LOCAL_STACK_PARTNER_DESK_URL: `http://127.0.0.1:${ROOMS.find((room) => room.service === 'svc-partner-desk').port}`,
     // No message leaves this machine: what a phone would get is written down, and `kit.phone()` reads it.
     NOTIFY_PUSH_TEST_OUTBOX: path.join(process.env.LOCAL_STACK_STATE, 'push-outbox.log'),
+    // And what a Telegram chat would get is on the pretend Telegram's own page (`kit.TELEGRAM`).
+    LOCAL_STACK_TELEGRAM_API: kit.TELEGRAM,
     NOTIFY_PUSH_PUBLIC_KEY: createECDH('prime256v1').generateKeys('base64url'),
   };
   delete env.LOCAL_STACK_EMBEDDED_WALLET_WALKERS;
@@ -97,17 +100,7 @@ async function door(ports, beside) {
   mkdirSync(dir, { recursive: true });
   const [key, cert] = [path.join(dir, 'key.pem'), path.join(dir, 'cert.pem')];
   const made = ['-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-nodes', '-days', '2', '-keyout', key, '-out', cert];
-  sh('openssl', [
-    'req',
-    '-x509',
-    ...made,
-    '-subj',
-    `/CN=${kit.HOST}`,
-    '-addext',
-    `subjectAltName=DNS:*.${kit.ZONE}`,
-    '-addext',
-    'extendedKeyUsage=serverAuth',
-  ]);
+  sh('openssl', ['req', '-x509', ...made, '-subj', `/CN=${kit.HOST}`, '-addext', `subjectAltName=DNS:*.${kit.ZONE}`]);
   const { appRequestHeaders } = await app('tooling/beta/beta-front.mjs');
   const site = { upstreamHost: `localhost:${ports.customer}`, upstreamOrigin: `http://localhost:${ports.customer}` };
   const headers = (req, upgrade) =>
@@ -151,8 +144,9 @@ async function door(ports, beside) {
       a.on('error', () => b.destroy()).on('close', () => b.destroy());
   });
   await new Promise((up) => server.listen(0, '127.0.0.1', up));
-  const spki = new X509Certificate(readFileSync(cert)).publicKey.export({ type: 'spki', format: 'der' });
-  return { door: `127.0.0.1:${server.address().port}`, spki: createHash('sha256').update(spki).digest('base64') };
+  const shown = readFileSync(cert, 'utf8');
+  const spki = new X509Certificate(shown).publicKey.export({ type: 'spki', format: 'der' });
+  return { door: `127.0.0.1:${server.address().port}`, cert: shown, spki: createHash('sha256').update(spki).digest('base64') };
 }
 
 /** Sends a folder as an artifact of this run, with the pinned upload action the workflow already brought. */
@@ -231,6 +225,7 @@ async function stand() {
   Object.assign(kit.here, { sha: start.app, state: env.LOCAL_STACK_STATE, exchange: `http://127.0.0.1:${STACK_PORTS['test-venue']}` });
   kit.here.rooms = await rooms(env.LOCAL_STACK_STATE, start.app).catch((e) => (console.log(kit.why(e)), {}));
   Object.assign(kit.here, await door(STACK_PORTS, kit.here.rooms));
+  await pretendTelegram(Number(new URL(kit.TELEGRAM).port));
   const wallets = new Set();
   const answer = async (name, work) => {
     const dir = path.join(root, name);
@@ -322,9 +317,12 @@ async function stand() {
       const run = new Step('t', 'page', 'user', 'open', 'home', 'kit', 'print', `{ ${code}\n}`);
       const said = await Promise.race([run(t, t.page, user, open, home, kit, print), late]);
       if (said !== undefined) print(said);
+      if (kit.wrong.length) throw kit.wrong.shift();
       return true;
     } catch (e) {
       print(`ERROR ${String(e?.message ?? e).slice(0, 1200)}`);
+      // Often the reason for the first.
+      for (const one of kit.wrong.splice(0)) if (one !== e) print(`ERROR ${one.message}`);
       await screens(print);
       return false;
     } finally {
