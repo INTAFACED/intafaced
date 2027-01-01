@@ -3299,7 +3299,7 @@
     & .flow {
       display: block;
     }
-    & .flow > :not(.m-total) {
+    & .flow > :is(div, section, svg):not(.m-total) {
       display: none;
     }
   }

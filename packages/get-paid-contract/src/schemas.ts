@@ -156,6 +156,8 @@ export const pageSchema = z.object({
   backTo: z.object({ shop: z.string(), url: z.string() }).nullable().optional(),
   /** Why nothing can be bought now. Null: it can. `busy`: somebody has signed to pay it, and it hasn't come yet. */
   shut: z.enum(['closed', 'ended', 'paid', 'busy', 'overdue', 'door', 'service']).nullable(),
+  /** With `busy`, where the buyer sends it: until then it is kept for whoever signed. Null: nobody can say. */
+  busyUntil: instantSchema.nullable().optional(),
   network: networkSchema,
   /** `buyer`: whoever pays without an account sends it from their own wallet, and pays the network's fee. Otherwise we do both. */
   sends: z.enum(['us', 'buyer']).optional(),
