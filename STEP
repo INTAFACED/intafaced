@@ -1,4 +1,5 @@
-const out={}; await page.setViewportSize({width:1710,height:980});
-const txt=async()=>(await page.locator('body').innerText());
-await page.waitForTimeout(3000); await t.snap('desk'); out.url=page.url(); out.desk=(await txt()).slice(0,4500);
+const out={}; const txt=async()=>(await page.locator('body').innerText());
+await page.goto(new URL('/trade/futures?layout=pro',page.url()).href); await page.waitForTimeout(7000); await t.snap('pro'); out.url=page.url(); out.desk=(await txt()).slice(0,3500);
+out.buttons=(await page.locator('button:visible').evaluateAll(b=>b.map(x=>(x.innerText||x.ariaLabel||'').trim()).filter(Boolean))).join(' | ').slice(0,3000);
+out.inputs=await page.locator('input:visible').evaluateAll(b=>b.map(x=>x.ariaLabel||x.placeholder||x.id));
 return out;
