@@ -27,7 +27,9 @@ fn nearly_midnight(k: &Kit, bank: &PretendBank, before: i64) {
     let (day, jakarta) = (86_400_000, 7 * 3_600_000);
     let now = k.door.now().0 + jakarta;
     let friday = (now + before) / day..;
-    let ends = friday.map(|n| (n + 1) * day).find(|end| (end / day) % 7 == 2);
+    let ends = friday
+        .map(|n| (n + 1) * day)
+        .find(|end| (end / day) % 7 == 2);
     let ahead = ends.unwrap() - before - now;
     bank.rehearse(&["clock", &ahead.to_string()]);
 }
@@ -134,7 +136,10 @@ fn where_a_number_is_only_good_for_a_day_nothing_is_sent_again() {
         tick(&k);
         assert_eq!(stage(&k, &went), "arrived");
         assert_eq!(stage(&k, &never), "review");
-        assert_eq!((left(), has(&k, HOLDER)), ("49902500".into(), "32.73".into()));
+        assert_eq!(
+            (left(), has(&k, HOLDER)),
+            ("49902500".into(), "32.73".into())
+        );
     }
 }
 
