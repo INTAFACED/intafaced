@@ -1,8 +1,10 @@
 t = await home('phone');
 await t.page.getByRole('button',{name:/^BTC1× Long/}).click();
-await t.page.waitForTimeout(3000);
-await t.page.getByRole('button',{name:'Candles'}).click();
-await t.page.waitForTimeout(6000);
-await t.snap('14-candles');
-const names = await t.page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent).map(e=>(e.getAttribute('aria-label')||e.textContent||'').trim()).slice(-45));
-return JSON.stringify(names);
+await t.page.waitForTimeout(2500);
+await t.page.getByRole('button',{name:'Candles'}).click().catch(()=>{});
+await t.page.waitForTimeout(4000);
+await t.page.getByRole('button',{name:'Indicators'}).click();
+await t.page.waitForTimeout(2000);
+await t.snap('15-indicators');
+const d = (await t.page.getByRole('dialog').last().innerText().catch(()=>'' )).slice(0,600);
+return d;
