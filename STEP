@@ -1,12 +1,6 @@
 const nap = (ms) => new Promise((r) => setTimeout(r, ms));
-await page.locator('.lm-set').getByRole('button', { name: '$60 a day' }).click();
-await nap(5000);
-await t.snap('limit-set');
-print('LIMIT', (await page.locator('.lm-now, .lm-set').allInnerTexts()).join(' || ').slice(0, 500), (await page.getByRole('dialog').allInnerTexts()).join('|').slice(0, 400));
-await page.goto(new URL('/my/pay', page.url()).href); await nap(7000);
-await t.snap('pay-limited');
-print('LAPTOP', (await page.locator('.py-can').allInnerTexts()).join(' || '));
-const ph = await home('phone');
-await ph.page.goto(new URL('/my/pay', page.url()).href); await nap(7000);
-await ph.snap('pay-limited');
-print('PHONE', (await ph.page.locator('.py-can').allInnerTexts()).join(' || '));
+await page.getByRole('button', { name: /Send by link/ }).first().click(); await nap(2500);
+print((await page.locator('input').evaluateAll((a) => a.map((x, i) => `${i}:${x.type}:${!!x.offsetParent}:${x.getAttribute('aria-label') ?? ''}:${x.placeholder}`))).join(' | '));
+await t.snap('link-form');
+print((await page.locator('form').allInnerTexts()).join(' || ').slice(0, 900));
+print((await page.getByRole('button').allInnerTexts()).join(' | ').slice(0, 600));
