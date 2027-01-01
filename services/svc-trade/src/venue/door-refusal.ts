@@ -75,6 +75,8 @@ const PASSES: Readonly<Record<VenueRefusalCode, boolean>> = {
   order_below_venue_min: false,
 };
 export const passes = (code: VenueRefusalCode): boolean => PASSES[code];
+/** The same of an order that was turned away before it left. Words without a code are about the order itself then, and it would only hear them again. */
+export const passesUnsent = (code: VenueRefusalCode): boolean => code !== 'venue_rejected' && PASSES[code];
 
 /** The tries in a row that sold or closed nothing, and when the first and the last of them were answered, by our own clock. */
 export interface Missed {

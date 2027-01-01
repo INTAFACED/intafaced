@@ -1,16 +1,8 @@
-import type { RankPerks } from '@intafaced/contracts';
-import { BASE_PERKS } from '@intafaced/contracts/identity';
 import { parseAmount } from '@intafaced/ledger-client';
 import type { Principal } from '@intafaced/auth';
-import type { RankPerksSource } from './rank-perks.js';
 import { decideMarketAction, type MarketLifecyclePort } from '../market-lifecycle.js';
 import type { Market } from './types.js';
 import type { MarketStateSnapshot } from '@intafaced/exchange-contract';
-import { parseFeeScheduleJson, type OwnerFeeSchedule } from './fee-schedule.js';
-
-export const PUBLISHED_TEST_FEE_SCHEDULE: OwnerFeeSchedule = parseFeeScheduleJson(
-  JSON.stringify({ published: true, version: 'test', makerBps: '10', takerBps: '20' }),
-);
 
 export const READY_MARKET_LIFECYCLE: MarketLifecyclePort = {
   snapshot(market): MarketStateSnapshot {
@@ -36,8 +28,6 @@ export const READY_MARKET_LIFECYCLE: MarketLifecyclePort = {
   },
 };
 
-export const READY_MARKET_NOW = (): Date => new Date('2026-08-24T16:00:00.000Z');
-
 export function readyMarket(marketId: string, overrides: Partial<Market> = {}): Market {
   return {
     id: marketId,
@@ -58,16 +48,6 @@ export function readyMarket(marketId: string, overrides: Partial<Market> = {}): 
     schedule: overrides.schedule ?? 'crypto-24x7',
     paper: overrides.paper ?? false,
   };
-}
-
-export class StubPerks implements RankPerksSource {
-  readonly discounts = new Map<string, number>();
-  unavailable = false;
-
-  async perksOf(userId: string): Promise<RankPerks> {
-    if (this.unavailable) throw new Error('svc-identity is unreachable');
-    return { ...BASE_PERKS, feeDiscountBps: this.discounts.get(userId) ?? 0 };
-  }
 }
 
 export function principalFor(userId: string, scopes: readonly string[] = ['trade:write']): Principal {

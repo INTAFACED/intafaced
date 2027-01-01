@@ -254,7 +254,7 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
     durable: 'notify-venue-exit-failed',
     subject: 'intafaced.trade.venue_exit.failed',
     effect:
-      'One inbox row for the person when a stop or target typed with an entry could not be set or could not close, once per exit key, sent out of app',
+      'One inbox row for the person when a stop or target typed with an entry could not be set or could not close, or a stop on a coin left some of it unsold, once per exit key, sent out of app',
   },
   {
     event: 'venueAutoTopUpEnded',
@@ -321,15 +321,6 @@ export const NOTIFY_EVENT_CONSUMERS: readonly NotifyConsumerRow[] = [
   },
 ] as const;
 
-export const SKIPPED_NOTIFY_SUBJECTS: readonly { readonly event: string; readonly why: string }[] = [
-  { event: 'p2pDisputeResolved', why: 'no user ids on payload' },
-  { event: 'p2pTradeExpired', why: 'no user ids on payload' },
-] as const;
-
 export function notifyEventConsumerCount(): number {
   return NOTIFY_EVENT_CONSUMERS.length;
-}
-
-export function notifyEventDurableNames(): readonly string[] {
-  return NOTIFY_EVENT_CONSUMERS.map((r) => r.durable);
 }

@@ -263,54 +263,8 @@ export function usdSendAction(
   return { action, typedData };
 }
 
-export function usdClassTransferAction(
-  amount: string,
-  toPerp: boolean,
-  nonce: bigint,
-): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
-  if (!/^\d+(\.\d+)?$/.test(amount) || /^0+(\.0+)?$/.test(amount)) throw new Error(`usdClassTransfer: ${amount} is not a positive decimal`);
-  const typedData = userSignedTypedData(
-    'HyperliquidTransaction:UsdClassTransfer',
-    USER_SIGNED_TYPES['HyperliquidTransaction:UsdClassTransfer'],
-    { hyperliquidChain: HL_TESTNET_CHAIN, amount, toPerp, nonce },
-  );
-  const action: Record<string, MsgpackValue> = {
-    type: 'usdClassTransfer',
-    signatureChainId: HL_SIGNATURE_CHAIN_ID,
-    hyperliquidChain: HL_TESTNET_CHAIN,
-    amount,
-    toPerp,
-    nonce: Number(nonce),
-  };
-  return { action, typedData };
-}
-
 function positiveDecimal(label: string, amount: string): void {
   if (!/^\d+(\.\d+)?$/.test(amount) || /^0+(\.0+)?$/.test(amount)) throw new Error(`${label}: ${amount} is not a positive decimal`);
-}
-
-export function withdraw3Action(
-  destination: string,
-  amount: string,
-  nonce: bigint,
-): { readonly action: Record<string, MsgpackValue>; readonly typedData: UserSignedTypedData } {
-  const to = addressBytes(destination);
-  positiveDecimal('withdraw3', amount);
-  const typedData = userSignedTypedData('HyperliquidTransaction:Withdraw', USER_SIGNED_TYPES['HyperliquidTransaction:Withdraw'], {
-    hyperliquidChain: HL_TESTNET_CHAIN,
-    destination: to,
-    amount,
-    time: nonce,
-  });
-  const action: Record<string, MsgpackValue> = {
-    type: 'withdraw3',
-    signatureChainId: HL_SIGNATURE_CHAIN_ID,
-    hyperliquidChain: HL_TESTNET_CHAIN,
-    destination: to,
-    amount,
-    time: Number(nonce),
-  };
-  return { action, typedData };
 }
 
 export function spotSendAction(

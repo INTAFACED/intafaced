@@ -130,6 +130,36 @@ test('outsideAddresses: loopback passes, any other host is named by key and host
   assert.ok(!JSON.stringify(found).includes('KEYVALUE'), 'a credential in the value is never returned');
 });
 
+test('outsideAddresses: a host that is allowed is reached sealed and for its own network, and no spelling hides another one', () => {
+  const node = new URL(HL_TESTNET_WALLET_NODE.url).host;
+  const allow = new Set([node]);
+  const at = (value) => outsideAddresses([['ANY_NAME', value]], allow).map((one) => `${one.scheme} ${one.host}`);
+  for (const fine of [
+    `https://${node}/rpc`,
+    `wss://${node}`,
+    JSON.stringify({ 421614: `https://${node}/rpc`, 1: 'http://127.0.0.1:1' }),
+    JSON.stringify([{ chainId: 421614, rpcUrl: `https://${node}`, coin: { rpcUrl: `https://${node}` } }]),
+    'https: is what it needs',
+  ])
+    assert.deepEqual(at(fine), [], fine);
+  assert.deepEqual(at(`http://${node}/rpc`), [`http ${node}`]);
+  assert.deepEqual(at(`ftp://${node}/rpc`), [`ftp ${node}`]);
+  assert.deepEqual(at(JSON.stringify({ 1: `https://${node}/rpc` })), [`https ${node} for network 1`]);
+  assert.deepEqual(at(JSON.stringify([{ chainId: 42161, coin: { rpcUrl: `https://${node}` } }])), [`https ${node} for network 42161`]);
+  for (const hidden of [
+    String.raw`{"421614":"https:\/\/rpc.live.net"}`,
+    String.raw`{"421614":"\u0068ttps://rpc.live.net"}`,
+    String.raw`{"421614":"https://rpc\u002elive.net"}`,
+    String.raw`https:\rpc.live.net`,
+    'https:/rpc.live.net',
+  ])
+    assert.deepEqual(
+      at(hidden).filter((one) => one === 'https rpc.live.net'),
+      ['https rpc.live.net'],
+      hidden,
+    );
+});
+
 test('fundsCheck passes a stack whose every route stays on this machine and whose page carries the TEST banner', () => {
   const envs = { 11: environ({ EDGE_URL: 'http://127.0.0.1:17500' }), 12: environ({ X: 'nats://127.0.0.1:1' }) };
   const r = fundsCheck({

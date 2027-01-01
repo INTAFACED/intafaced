@@ -8,7 +8,7 @@ import { usePart } from '../../base/use-live.ts';
 import { onFirstLook } from '../../base/first-look.ts';
 import { leaveReading, showReading, useLeftReading } from '../../base/borrowed.ts';
 import { cmp, isZero, mul, round } from '../../base/dec.ts';
-import type { Live, Plug } from '../../plug.ts';
+import type { Known, Live, Plug } from '../../plug.ts';
 import { HouseIs, useKnown, usePlug } from '../columns/kit.tsx';
 import { pageAt } from '../columns/trail.ts';
 import { visitAt } from '../../places.ts';
@@ -85,7 +85,7 @@ export function useFirst() {
   const stood = now?.at === 'copied';
   const available =
     (plug.mode === 'practice' || stood) && !!copy && (visitor || carried || (who ? who.as === 'person' && !who.next?.wallet : stood));
-  const newAccount =
+  const surelyNew =
     account.is === 'known' &&
     account.value &&
     holdings.is === 'known' &&
@@ -99,6 +99,20 @@ export function useFirst() {
     (!plug.money || (plug.money.gaps.read().is === 'known' && gaps?.length === 0)) &&
     plug.daily?.todo.read().is === 'known' &&
     todo?.some((t) => t.id === 'trade' && t.state === 'open');
+  // Once it is sure, a read that is late takes nothing away from under their hand. Only an answer that says otherwise does.
+  const sure = useRef<{ plug: Plug; name: string | null } | null>(null);
+  const against = <T>(read: Known<T>, good: (value: T) => boolean) => 'value' in read && !good(read.value);
+  const newAccount =
+    surelyNew ||
+    (sure.current?.plug === plug &&
+      sure.current.name === (who?.name ?? null) &&
+      !against(account, (is) => is) &&
+      !against(holdings, (none) => none) &&
+      ![trades, orders, fills].some((read) => against(read, (n) => !n)) &&
+      !todo?.some((t) => t.id === 'trade' && t.state !== 'open'));
+  useLayoutEffect(() => {
+    sure.current = newAccount ? { plug, name: who?.name ?? null } : null;
+  }, [newAccount, plug, who?.name]);
   const ready =
     trades.is === 'known' &&
     holdings.is === 'known' &&

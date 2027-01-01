@@ -8,8 +8,6 @@ const WRITE = { caller: 'scope', scope: 'trade:write', module: 'trade' } as cons
 const decimal = z.string().regex(/^-?[0-9]+(\.[0-9]+)?$/);
 const typed = z.string().max(64);
 const agentId = z.string().uuid();
-
-export const OWN_AGENT_PLAN_KINDS = ['grid', 'dca', 'rebalance', 'stop'] as const;
 export const OWN_AGENT_PLAN_EVERY = ['hourly', 'daily', 'weekly'] as const;
 
 export const ownAgentRulesSchema = z.discriminatedUnion('kind', [

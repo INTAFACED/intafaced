@@ -21,6 +21,7 @@
     "@intafaced/money-contract": "workspace:*",
     "@intafaced/money-math": "workspace:*",
     "@intafaced/personal-pay-contract": "workspace:*",
+    "@intafaced/personal-pay-vault": "workspace:*",
     "@intafaced/real-money-lock": "workspace:*",
     "@intafaced/trader-record-contract": "workspace:*",
     "fastify": "^5.12.10",

@@ -516,6 +516,8 @@ export const PROTECTED_ACCOUNT_WARNINGS = [
   'leave_asked',
   'change_asked',
   'daily_changed',
+  'allowance_given',
+  'all_stopped',
   'owner_named',
   'owner_overruled',
   'claim_stopped',
@@ -1093,7 +1095,7 @@ export const venueExitFailed = defineEvent(
     triggerPrice: amountSchema,
     unprotected: amountSchema,
   }),
-  'A stop or target typed with a resting entry could not be set, or could not close what filled past its price. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
+  'A stop or target typed with a resting entry could not be set, or could not close what filled past its price, or a stop on a coin has not sold all it was set for: some seconds after it fired, and again when it gives up. svc-trade writes the failure first and publishes after, republishing until it is sent; consumers dedupe on (exitKey), so the person is told once per exit.',
 );
 
 export const venueAutoTopUpEnded = defineEvent(
@@ -1507,35 +1509,6 @@ export const coreOpsRestoreFailed = defineEvent(
   'A joint restore step failed or was refused; nothing was finalised. Business key ops:restore:failed:<restoreNo>:<step>.',
 );
 
-export const CUSTODY_AUDIT_CATEGORIES = ['withdrawal', 'address_change', 'limit_change', 'freeze', 'policy_change'] as const;
-export const custodyAuditCategorySchema = z.enum(CUSTODY_AUDIT_CATEGORIES);
-export type CustodyAuditCategory = z.infer<typeof custodyAuditCategorySchema>;
-
-export const custodyAuditEntryPayloadSchema = z
-  .object({
-    entryKey: z.string().min(1).max(256),
-    category: custodyAuditCategorySchema,
-    action: z.string().regex(/^[a-z][a-z0-9_.]{0,63}$/, 'action is a lower-case dotted token'),
-    actor: z.object({
-      type: z.enum(['user', 'operator', 'service', 'system']),
-      id: z.string().min(1).max(128),
-    }),
-    subjectUserId: z.string().min(1).max(128).nullable(),
-    clientContext: z.object({
-      ip: z.string().min(1).max(64).nullable(),
-      userAgent: z.string().min(1).max(512).nullable(),
-      apiKeyId: z.string().min(1).max(128).nullable(),
-    }),
-    requestId: z.string().min(1).max(128).nullable(),
-    occurredAt: z.string().datetime({ offset: true }),
-  })
-  .strict()
-  .refine((e) => e.category !== 'withdrawal' || e.requestId !== null, {
-    message: 'a withdrawal audit entry names its request id',
-    path: ['requestId'],
-  });
-export type CustodyAuditEntryPayload = z.infer<typeof custodyAuditEntryPayloadSchema>;
-
 export const payDepositCreditPostedPayloadSchema = z
   .object({
     depositId: z.string().guid(),
@@ -1548,7 +1521,6 @@ export const payDepositCreditPostedPayloadSchema = z
     creditedAt: z.string().datetime({ offset: true }),
   })
   .strict();
-export type PayDepositCreditPostedPayload = z.infer<typeof payDepositCreditPostedPayloadSchema>;
 
 export const payDepositCreditPosted = defineEvent(
   'pay',
@@ -1558,49 +1530,6 @@ export const payDepositCreditPosted = defineEvent(
   payDepositCreditPostedPayloadSchema,
   'A crypto deposit was credited to the customer (the ledger deposit post is the credit). For the inbox notice; deduplicated by depositId.',
 );
-
-export const WITHDRAWAL_STATUS_VALUES = [
-  'requested',
-  'pending_review',
-  'approved',
-  'held',
-  'dispatching',
-  'broadcast',
-  'confirming',
-  'settled',
-  'rejected',
-  'canceled',
-  'failed',
-  'needs_review',
-] as const;
-export const withdrawalStatusSchema = z.enum(WITHDRAWAL_STATUS_VALUES);
-export type WithdrawalStatusValue = z.infer<typeof withdrawalStatusSchema>;
-
-export const payWithdrawalStatusUpdatedPayloadSchema = z
-  .object({
-    withdrawalId: z.string().guid(),
-    userId: userIdSchema,
-    seq: z.number().int().min(1),
-    attempt: z.number().int().min(0),
-    from: withdrawalStatusSchema.nullable(),
-    to: withdrawalStatusSchema,
-    failureCode: z
-      .string()
-      .regex(/^[a-z][a-z0-9_.]{0,63}$/, 'failureCode is a lower-case dotted token')
-      .nullable(),
-    occurredAt: z.string().datetime({ offset: true }),
-  })
-  .strict()
-  .refine((e) => e.from !== e.to, { message: 'a move changes the status', path: ['to'] })
-  .refine((e) => (e.from === null) === (e.seq === 1) && (e.from !== null || e.to === 'requested'), {
-    message: 'only the first move (seq 1) has no previous status, and it is requested',
-    path: ['from'],
-  })
-  .refine((e) => !(e.to === 'failed' || e.to === 'rejected') || e.failureCode !== null, {
-    message: 'a failed or rejected withdrawal names its failure code',
-    path: ['failureCode'],
-  });
-export type PayWithdrawalStatusUpdatedPayload = z.infer<typeof payWithdrawalStatusUpdatedPayloadSchema>;
 
 export const EVENT_CATALOG = {
   xpEarned,
