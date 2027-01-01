@@ -1,4 +1,6 @@
-await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(6000);
-await page.screenshot({path:'/tmp/w15/pics/narrow-frozen-protected.png', animations:'disabled'});
-const a = await page.locator('body').innerText();
-return page.url()+'\n'+a.slice(0,900);
+await page.setViewportSize({width:1440,height:900});
+await t.go('/money'); await page.waitForTimeout(6000);
+await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(6000);
+await t.snap('l-frozen-payday');
+const d = page.getByRole('dialog').last();
+return (await d.innerText())+'\nBUTTONS '+(await d.getByRole('button').allInnerTexts()).join(' | ');
