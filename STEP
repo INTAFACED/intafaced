@@ -1,14 +1,3 @@
-t = await open('laptop'); 
-await page.addInitScript(() => {
-  const ep = 'https://push.local-test.invalid/walk-' + 'laptop-1';
-  const b = (n) => btoa(String.fromCharCode(...Array.from({length:n},(_,i)=>(i*7+4)%256))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
-  const sub = { endpoint: ep, expirationTime: null, options: {}, toJSON(){ return { endpoint: ep, keys: { p256dh: b(65), auth: b(16) } }; }, getKey(){ return new Uint8Array(16).buffer; }, unsubscribe: async () => true };
-  let have = false;
-  Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
-  Notification.requestPermission = async () => 'granted';
-  PushManager.prototype.subscribe = async () => { have = true; localStorage.setItem('walk-sub','1'); return sub; };
-  PushManager.prototype.getSubscription = async () => (localStorage.getItem('walk-sub') ? sub : null);
-});
-await page.reload(); await page.waitForTimeout(5000);
-await t.ask('notifications'); await page.waitForTimeout(1500); await t.snap('14-ask-notifications');
-return await kit.pressable(page);
+await page.getByRole('option', { name: /Allow alerts on this device/ }).click(); await page.waitForTimeout(3000); await t.snap('15-after-allow');
+const ph = await kit.phone();
+return [ph.slice?ph.slice(-3):ph, (await page.locator('body').innerText()).slice(0,900), await kit.pressable(page)];
