@@ -1,3 +1,6 @@
-const a = await page.evaluate(async () => ({ p: Notification.permission, pm: 'PushManager' in window, url: location.pathname, sub: String(PushManager.prototype.subscribe).slice(0,60) }));
-await page.getByRole('button', { name: /Turn on|Alerts on this device/ }).first().count();
-return { a, switches: await page.getByRole('switch').evaluateAll(es => es.map(e => [e.getAttribute('aria-label'), e.getAttribute('aria-checked'), e.disabled])) };
+await t.go('/markets'); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/Your account/}).first().click(); await page.waitForTimeout(2000);
+await page.getByText('Notifications', { exact: true }).first().click(); await page.waitForTimeout(3000);
+await t.snap('l-tell2');
+const s = await page.locator('body').innerText();
+return { url: page.url(), p: await page.evaluate(()=>Notification.permission), s: s.slice(s.indexOf('What happened')) };
