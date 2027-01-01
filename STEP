@@ -1,9 +1,7 @@
 page.setDefaultTimeout(8000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
 const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)); };
-await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await until(page, /Pay to|Pay somebody/, 15);
-await page.getByLabel('Pay to').first().fill('0x00000000000000000000000000000000000b0b15'); await page.waitForTimeout(2500);
-print((await txt(page)).slice(0, 1200));
+await page.bringToFront(); await page.getByRole('button', { name: /^Send to 0x/ }).first().click(); await page.waitForTimeout(1500);
+print((await txt(page)).slice(0, 1000));
 print('INPUTS ' + (await page.locator('input').evaluateAll((a) => a.map((x) => (x.getAttribute('aria-label') ?? '') + ':' + x.placeholder + ':' + x.value).join(' / '))));
-print('BTN ' + (await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0, 700));
-await t.snap('address-form');
+print('BTN ' + (await page.getByRole('button').allInnerTexts()).join(' / ').replace(/\n/g,' ').slice(0, 500));
