@@ -1,6 +1,8 @@
-const p = await open('phone'); const sheet = p.page.getByRole('dialog').last();
-await sheet.getByRole('button', { name: '$100, worth' }).tap(); await p.page.waitForTimeout(1500);
-print(await p.snap('form-100')); print((await sheet.innerText()).slice(-350));
-await sheet.getByRole('button', { name: 'Review', exact: true }).tap(); await p.page.waitForTimeout(2500);
-print(await p.snap('review')); print('REVIEW', await p.page.getByRole('dialog').last().innerText());
-print(await kit.pressable(p.page).catch(e=>e.message.slice(0,200)));
+const p = await open('phone'); const top = () => p.page.getByRole('dialog').last();
+await top().getByRole('button', { name: 'Allow trading' }).tap(); await p.page.waitForTimeout(4000);
+print('THEN', (await top().innerText()).slice(0,300)); print(await kit.pressable(p.page));
+const hold = top().getByRole('button', { name: /^Hold to/ }).last();
+if (await hold.count()) { await hold.click({ delay: 1500 }); await p.page.waitForTimeout(5000); print('AFTER', (await top().innerText()).slice(0,500)); }
+print(await p.snap('sent')); print(kit.bookLine(await kit.venueBook(user)));
+await p.page.goto('https://app.local-test.invalid/coin/BTC'); await p.page.waitForTimeout(3000);
+const more = p.page.getByRole('button', { name: 'More', exact: true }); print('more', await more.count());
