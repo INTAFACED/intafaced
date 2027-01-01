@@ -119,6 +119,15 @@ const ownWords = () =>
   })());
 const said = (text, most) => cleaned(text, { most, own: ownWords() });
 
+/** What stands in a folder. The ones from before 1 January 2027 hold a single message, and are read as a bubble with one. */
+function messageIn(folder) {
+  const m = readJson(path.join(folder, 'message.json'));
+  if (!m || m.says) return m;
+  const { id, at, arrived, typed, where, market, title, screen, net, openFor, errors = [], version, tried, parts = [], ...about } = m;
+  const say = { id, at, arrived, typed, where, market, title, screen, net, openFor, errors, version, tried };
+  return { ...about, bubble: id, at, says: [{ ...say, no: 1, parts: parts.map((p) => ({ ...p, name: `1-${p.name}` })) }] };
+}
+
 /** Every message, the newest first. `done`: the ones that were dealt with instead. */
 function folders(root, { done = false } = {}) {
   const dir = done ? path.join(inboxOf(root), 'done') : inboxOf(root);
@@ -332,11 +341,11 @@ export function tellDoor({ root, arrived = () => {}, limits = {} }) {
     if (!message) return answer(res, 400);
     const code = codeFor(viewer, message.bubble),
       had = find(root, code),
-      says = had ? readJson(path.join(had, 'message.json')).says : [];
+      says = had ? messageIn(had).says : [];
     if (says.some((one) => one.id === message.id)) return answer(res, 200, '{"arrived":true}');
     const today = folders(root)
       .filter((f) => path.basename(f) >= inBali(Date.now() - DAY).slice(0, 10))
-      .flatMap((f) => readJson(path.join(f, 'message.json')) ?? [])
+      .flatMap((f) => messageIn(f) ?? [])
       .filter((m) => m.viewer === viewer)
       .reduce((sum, m) => sum + m.says.length, 0);
     if (today >= most.aDay || says.length >= SAYS || isFull()) return answer(res, 507);
@@ -398,7 +407,7 @@ export const meOf = (viewer) => hash(`tell:${viewer}`).slice(0, 12);
 function keep(dir, { message, had, code, viewer, email, from, version, tried, agent }, root) {
   const { bubble, parts, phone, installed, language, zone, answers, ...say } = message,
     inbox = inboxOf(root),
-    old = had && readJson(path.join(had, 'message.json')),
+    old = had && messageIn(had),
     no = 1 + Math.max(0, ...(old?.says ?? []).map((one) => one.no));
   Object.assign(say, { no, arrived: Date.now(), version, tried });
   say.parts = parts.map((p) => ({ ...p, name: `${no}-${p.name}`, file: `${no}-${p.file}` }));
@@ -459,7 +468,7 @@ function mark(root, viewer, id, what) {
 }
 const answered = (root, viewer, id, by) => mark(root, viewer, id, { answered: by, seen: Date.now() });
 function writeTo(root, folder, words, asks = false) {
-  const message = readJson(path.join(folder, 'message.json')),
+  const message = messageIn(folder),
     dir = lettersOf(root, message.viewer),
     own = lettersIn(dir).filter((l) => l.of === message.code),
     id = `${message.code}-${own.length + 1}`,
@@ -480,7 +489,7 @@ function writeTo(root, folder, words, asks = false) {
 const workOf = (folder) => readJson(path.join(folder, 'work.json'), {});
 const voicesOf = (one) => one.parts.filter((p) => SPOKEN.test(p.name));
 const heardIn = (say, work) => voicesOf(say).flatMap((p) => (work.voices?.[p.name]?.said ?? []).map((s) => s.words));
-const wordsOf = (folder, message = readJson(path.join(folder, 'message.json')), says = message.says) => {
+const wordsOf = (folder, message = messageIn(folder), says = message.says) => {
   const work = workOf(folder);
   return says
     .flatMap((say) => [say.typed, ...heardIn(say, work)])
@@ -506,7 +515,7 @@ const spoken = (heard, voice, did = []) =>
 
 /** message.txt: everything somebody needs who opens it weeks later and was told nothing. `folder`: where it is going to stand. */
 function textOf(dir, { root, folder = dir }) {
-  const m = readJson(path.join(dir, 'message.json')),
+  const m = messageIn(dir),
     work = workOf(dir),
     done = readJson(path.join(dir, 'done.json')),
     { says } = m,
@@ -777,7 +786,7 @@ function lock(root) {
 }
 const TRIES = 3;
 const owed = (folder, now = Date.now()) => {
-  const m = readJson(path.join(folder, 'message.json')),
+  const m = messageIn(folder),
     work = workOf(folder);
   if (!m) return null;
   const last = m.says.at(-1).at,
@@ -799,7 +808,7 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
     if (!free) return;
     try {
       for (const folder of folders(root).reverse()) {
-        const m = readJson(path.join(folder, 'message.json')),
+        const m = messageIn(folder),
           todo = owed(folder);
         if (!some(todo)) continue;
         // Somebody may deal with it meanwhile, and the folder is somewhere else then.
@@ -825,8 +834,8 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
         }
         /** `read`: these need no second look. Somebody is called once for a bubble, and again only for something else. */
         const alarm = async (words, read) => {
-          const had = workOf(folder).alarm ?? { about: [], read: [] },
-            about = alarmsIn(words).filter((one) => !had.about.includes(one));
+          const { about: known = [], read: looked = [] } = workOf(folder).alarm ?? {},
+            about = alarmsIn(words).filter((one) => !known.includes(one));
           if (about.length)
             try {
               await tell({
@@ -837,7 +846,7 @@ export async function work({ root, hears = hear, tell = tellChat, rewindDir = pa
               return log(`alarm: ${e.message}`);
             }
           if (about.length || read.length)
-            save({ alarm: { at: Date.now(), about: [...had.about, ...about], read: [...had.read, ...read.map((say) => say.id)] } });
+            save({ alarm: { at: Date.now(), about: [...known, ...about], read: [...looked, ...read.map((say) => say.id)] } });
         };
         // What they typed doesn't wait for what they said: a voice may take minutes.
         if (todo.alarm.length)
@@ -930,7 +939,7 @@ function listed(root, done) {
   if (!all.length) return done ? 'Nothing was dealt with yet.' : 'Nothing is open.';
   return all
     .map((folder) => {
-      const m = readJson(path.join(folder, 'message.json')),
+      const m = messageIn(folder),
         ours = lettersIn(lettersOf(root, m.viewer)).filter((l) => l.of === m.code),
         words = wordsOf(folder, m).replace(/\s+/g, ' ').trim(),
         long = m.says.flatMap(voicesOf).reduce((s, p) => s + p.seconds, 0),
@@ -969,7 +978,7 @@ export function command(argv, { root = LIVE, replay = play } = {}) {
     return fs.readFileSync(path.join(folder, 'message.txt'), 'utf8');
   }
   if (cmd === 'see') {
-    const m = readJson(path.join(folder, 'message.json')),
+    const m = messageIn(folder),
       { recording } = workOf(folder),
       [time = '', which = '1'] = more,
       at = /^\[?(\d+):([0-5]\d)\]?$/.exec(time),

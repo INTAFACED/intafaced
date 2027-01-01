@@ -3,7 +3,7 @@ import type { Feature } from '../../feature';
 export default {
   name: 'That was weird',
   called: ['weird', 'feedback button', 'report a problem', 'tell us', 'something is wrong', 'rewind'],
-  for: 'Feedback beside the search, or one sentence typed into it, tells us that something felt wrong, with the moment and the screen. The person goes on trading.',
+  for: 'Feedback beside the search, or a sentence typed into it, tells us what felt wrong, with the moment and the screen.',
   never: [
     'Nothing said or typed becomes an order.',
     '“Sent” only once it has arrived, and nothing unsent is lost.',

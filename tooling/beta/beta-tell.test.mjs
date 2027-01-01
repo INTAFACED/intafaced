@@ -188,6 +188,39 @@ test('what is said in one bubble lies in one folder, in order, and goes on after
   assert.doesNotMatch(readIn(b.dir, folder), /bob/);
 });
 
+// Catches: one folder from before that stops the whole inbox, for everybody who sends something and for whoever reads.
+test('a message kept before there were bubbles is read, answered and dealt with like the others', async (t) => {
+  const b = await beta(t);
+  await b.part('voice-1', Buffer.from('a voice'));
+  await b.send(said({ parts: [{ name: 'voice-1', type: 'audio/webm', size: 7, at: Date.now() - 20_000, seconds: 12 }] }));
+  const [folder] = inboxIn(b.dir),
+    at = path.join(b.dir, 'inbox', folder),
+    { says, bubble: _, ...about } = JSON.parse(readIn(b.dir, folder, 'message.json')),
+    { no: _no, ...one } = says[0];
+  fs.renameSync(path.join(at, '1-voice-1.webm'), path.join(at, 'voice-1.webm'));
+  one.parts = one.parts.map((p) => ({ ...p, name: 'voice-1', file: 'voice-1.webm' }));
+  fs.writeFileSync(path.join(at, 'message.json'), JSON.stringify({ ...about, ...one }));
+  fs.writeFileSync(
+    path.join(at, 'work.json'),
+    JSON.stringify({ alarm: { at: 1, about: [] }, voices: { 'voice-1': { seconds: 12, said: [] } } }),
+  );
+  const code = folder.slice(-8);
+  assert.equal((await b.send(said({ id: 'c'.repeat(16), parts: [], typed: 'a new one' }))).status, 200);
+  assert.equal((await b.send(said({ parts: [], typed: 'the same again' }))).status, 200);
+  assert.equal(inboxIn(b.dir).length, 2);
+  const heard = [];
+  await work({
+    root: b.dir,
+    tell: () => true,
+    hears: (files) => files.map((f) => (heard.push(path.basename(f)), { seconds: 12, said: [{ at: 1, words: 'hello' }] })),
+  });
+  assert.deepEqual(heard, ['voice-1.webm']);
+  assert.match(command(['list'], { root: b.dir }), new RegExp(`${code}[\\s\\S]*hello`));
+  assert.match(command(['show', code], { root: b.dir }), /They said \(0:12, .*\/voice-1\.webm\):\n {4}\[0:01\] hello/);
+  command(['done', code], { root: b.dir });
+  assert.equal(inboxIn(b.dir).length, 1);
+});
+
 test('nobody speaks for somebody else, and too much is refused', async (t) => {
   const b = await beta(t);
   assert.equal((await b.send(said(), { as: null })).status, 403);
