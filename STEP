@@ -1,6 +1,8 @@
 const out = {};
-await t.go('/money'); await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(3500);
-await t.snap('payday');
-out.payday = (await page.locator('body').innerText()).slice(0, 3000);
-out.paydayP = (await kit.pressable(page)).slice(0, 2500);
+await page.getByRole('button', { name: /^Set aside a bill/ }).click(); await page.waitForTimeout(3000);
+await t.snap('bill-form');
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('Pay yourself');
+out.form = txt.slice(i, i+2500);
+out.formP = (await kit.pressable(page)).slice(-2500);
 return JSON.stringify(out, null, 1);
