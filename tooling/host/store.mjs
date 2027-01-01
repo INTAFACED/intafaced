@@ -38,7 +38,9 @@ export function pack(root) {
   const add = (path) => (files[path] = { mode: statSync(join(root, path)).mode & 0o777, text: readFileSync(join(root, path), 'utf8') });
   add('.env');
   for (const one of readdirSync(join(root, '.env.d'), { recursive: true, withFileTypes: true }))
-    if (one.isFile() && one.name !== 'recovery-sheet.txt') add(join(one.parentPath, one.name).slice(root.length + 1));
+    // The sheet must not lie beside what it opens, and the list of countries is everybody's and large.
+    if (one.isFile() && !['recovery-sheet.txt', 'caller-country.conf'].includes(one.name))
+      add(join(one.parentPath, one.name).slice(root.length + 1));
   return JSON.stringify(files);
 }
 export function unpack(root, text) {

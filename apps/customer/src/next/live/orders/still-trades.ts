@@ -80,13 +80,13 @@ function effects(pieces: readonly Piece[], market: string, rest: Position | null
       warns(field, `${before}${what}${rows.length === 1 ? ',' : ''} and ${effect}${when}${details}`),
     ];
     if (!rest) return say(`can open a new ${way} after this close.`);
-    if (way === rest.side) return say(`can add to your ${way}.${field === 'stop' ? ' ' + covers(rest, market) : ''}`);
     // Neither read proves which fills the position includes. Never add a fill back or subtract it a second time.
     const source = mixed ? 'scheduled' : local.length ? 'spread' : TWAP;
     const apart =
       rows.some((one) => one.separate || one.spread) && cmp(other, '0') > 0
         ? `Your position and ${source} fills were read separately. `
         : '';
+    if (way === rest.side) return say(`can add to your ${way}.${field === 'stop' ? ' ' + covers(rest, market) : ''}`, apart);
     if (cmp(total, rest.size) > 0) {
       const ifCurrent = apart ? ' if both figures still hold' : '';
       return say(

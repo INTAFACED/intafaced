@@ -1,3 +1,4 @@
+import { retainRawBody } from '@intafaced/contracts/raw-body';
 import { writtenCalls, type Serve } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import type { FastifyInstance } from 'fastify';
@@ -9,6 +10,8 @@ import { lookUp, nobody, somebody } from './people.js';
 import { outcomeOf } from './outcomes.js';
 import * as repeats from './repeats.js';
 import { inTurn } from './turns.js';
+import type { ServiceOnly } from './services.js';
+import * as spends from './spends.js';
 import { overviewOf } from './views.js';
 
 /**
@@ -17,7 +20,8 @@ import { overviewOf } from './views.js';
  * The app believes a "no" of ours, and somebody who reads that nothing was sent pays again. So a refusal is only for what is certain. What broke in the
  * middle is `personal_pay.internal`, which the front door passes on as "it may have gone through", and the app asks `OUTCOME_READ`.
  */
-export function registerRoutes(server: FastifyInstance, app: App): void {
+export function registerRoutes(server: FastifyInstance, app: App, only: ServiceOnly): void {
+  retainRawBody(server);
   const { who } = app;
   const written = writtenCalls(server, 'personal_pay');
   const turn = inTurn();
@@ -86,6 +90,22 @@ export function registerRoutes(server: FastifyInstance, app: App): void {
   serve(call.REPEAT_SIGN, ({ req, params, input }) => repeats.signRepeat(app, who(req.headers), { id: idOf(params), ...input }));
   serve(call.REPEAT_STOP_WORDS, ({ req, params }) => repeats.repeatStopWords(app, who(req.headers), idOf(params)));
   serve(call.REPEAT_STOP, ({ req, params, input }) => repeats.stopRepeat(app, who(req.headers), { id: idOf(params), ...input }));
+
+  // A payment to a partner. What a service asks for, it asks with its own signature, one thing at a time for each payment.
+  const asked: Serve = (record, handle) =>
+    written(record, (one, reply) => {
+      only(one.req, record.access);
+      return handle(one, reply);
+    });
+  asked(call.SPEND_OFFER, ({ input }) => turn(`spend ${input.id}`, () => spends.offer(app, input)));
+  asked(call.SPEND_SEEN, ({ input }) => spends.seen(app, input));
+  asked(call.SPEND_SAID, ({ input }) => turn(`spend ${input.id}`, () => spends.said(app, input)));
+  asked(call.SPEND_REFUND, ({ input }) => turn(`spend ${input.id}`, () => spends.refund(app, input)));
+  asked(call.SPEND_REFUND_SIGNED, ({ input }) => turn(`refund ${input.refund}`, () => spends.refundSigned(app, input)));
+  serve(call.SPENDS_LIST, ({ req }) => spends.mySpends(app, who(req.headers)));
+  serve(call.SPEND_READ, ({ req, params }) => spends.readSpend(app, who(req.headers), idOf(params)));
+  serve(call.SPEND_WORDS, ({ req, params }) => spends.spendWords(app, who(req.headers), idOf(params)));
+  serve(call.SPEND_SIGN, ({ req, params, input }) => spends.signSpend(app, who(req.headers), { id: idOf(params), ...input }));
 
   serve(call.LINKS_CREATE, ({ req, input }) => links.createLink(app, who(req.headers), input));
   serve(call.LINK_READ, ({ req, params }) => links.readLink(app, who(req.headers), codeOf(params)));

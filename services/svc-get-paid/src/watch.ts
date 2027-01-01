@@ -119,7 +119,7 @@ export class Watch {
     if (app.head !== null && app.head.time >= BigInt(now)) return;
     const [row] = await app.sql<{ due: boolean }[]>`
       SELECT EXISTS (SELECT 1 FROM payments WHERE outcome IS NULL AND (seen IS NOT NULL OR stop_signature IS NOT NULL
-          OR (signature IS NOT NULL AND NOT waits AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_after < ${now})))
+          OR ((signature IS NOT NULL OR agreed) AND NOT waits AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_after < ${now})))
         OR EXISTS (SELECT 1 FROM members m JOIN offers o ON o.id = m.offer_id WHERE o.every = 'minute' AND m.seat IN ('asked', 'in')) AS due`;
     if (row?.due || app.head === null) await app.network.makeBlock();
   }
@@ -215,6 +215,8 @@ export class Watch {
    */
   private async send(head: Head): Promise<void> {
     const { app, relayer } = this;
+    // Whoever signed and never sent it loses the sale to the next one, whether or not anything here can send.
+    await this.judgeLate(head);
     if (relayer === null) return;
     let work: Promise<void> | undefined;
     try {
@@ -247,23 +249,27 @@ export class Watch {
   private async howItGoes(): Promise<'on' | 'waiting'> {
     const { sql, settings } = this.app;
     const [last] = await sql<{ problem: string | null }[]>`
-      SELECT problem FROM payments WHERE outcome IS NULL AND sent_at > now() - ${settings.GET_PAID_RETRY_SECONDS * 3 + 30} * interval '1 second'
+      SELECT problem FROM payments WHERE outcome IS NULL AND NOT own_send AND sent_at > now() - ${settings.GET_PAID_RETRY_SECONDS * 3 + 30} * interval '1 second'
         AND (problem IS NULL OR problem NOT IN ('paused', 'unasked'))
       ORDER BY sent_at DESC LIMIT 1`;
     return last?.problem === 'network' ? 'waiting' : 'on';
   }
 
+  private async judgeLate(head: Head): Promise<void> {
+    const { app } = this;
+    const { sql } = app;
+    // Whoever signed and wasn't charged in time is judged once, also where there is no group whose doorman would do it. Not before it was read since.
+    const late = await sql<{ member_id: string }[]>`
+      SELECT DISTINCT member_id FROM payments WHERE kind = 'pay' AND how = 'wallet' AND NOT waits AND (signature IS NOT NULL OR agreed) AND outcome IS NULL AND seen IS NULL
+        AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_before <= ${head.time} AND unused_at >= valid_before LIMIT 200`;
+    if (late.length > 0) for (const whole of await wholes(sql, sql`m.id IN ${sql(late.map((w) => w.member_id))}`)) await settle(app, whole);
+  }
   /** What the judge lets go now, and what somebody stopped. */
   private async dueNow(head: Head): Promise<PaymentRow[]> {
     const { app } = this;
     const { sql } = app;
     const due = sql`(p.sent_at IS NULL OR p.sent_at < now() - ${app.settings.GET_PAID_RETRY_SECONDS} * interval '1 second')`;
     const open = sql`p.outcome IS NULL AND p.seen IS NULL AND p.signature IS NOT NULL AND p.valid_before > ${head.time} AND ${due}`;
-    // Whoever signed and wasn't charged in time is judged once, also where there is no group whose doorman would do it. Not before it was read since.
-    const late = await sql<{ member_id: string }[]>`
-      SELECT DISTINCT member_id FROM payments WHERE kind = 'pay' AND how = 'wallet' AND NOT waits AND signature IS NOT NULL AND outcome IS NULL AND seen IS NULL
-        AND dead_at IS NULL AND stop_asked_at IS NULL AND valid_before <= ${head.time} AND unused_at >= valid_before LIMIT 200`;
-    if (late.length > 0) for (const whole of await wholes(sql, sql`m.id IN ${sql(late.map((w) => w.member_id))}`)) await settle(app, whole);
     const [stops, backs, rests, waiting] = await Promise.all([
       sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.stop_signature IS NOT NULL ORDER BY p.signed_at LIMIT 50`,
       // Money goes back once the payment it came with can't be undone any more.
@@ -272,7 +278,7 @@ export class Watch {
         WHERE ${open} AND p.kind = 'back' AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
       sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.kind = 'rest' AND p.dead_at IS NULL ORDER BY p.signed_at LIMIT 50`,
       sql<{ member_id: string }[]>`
-        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.waits AND NOT p.asks AND p.skipped_at IS NULL AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
+        SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.own_send AND NOT p.waits AND NOT p.asks AND p.skipped_at IS NULL AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}
         GROUP BY p.member_id ORDER BY min(p.looked_at) NULLS FIRST, p.member_id LIMIT 200`,
     ]);
     const pays: PaymentRow[] = [];
@@ -281,7 +287,7 @@ export class Watch {
         (
           await sql<
             { id: string }[]
-          >`SELECT p.id FROM payments p WHERE ${open} AND NOT p.asks AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`
+          >`SELECT p.id FROM payments p WHERE ${open} AND NOT p.asks AND NOT p.own_send AND p.member_id IN ${sql(waiting.map((w) => w.member_id))}`
         ).map((r) => r.id),
       );
       for (const whole of await wholes(sql, sql`m.id IN ${sql(waiting.map((w) => w.member_id))}`)) {
