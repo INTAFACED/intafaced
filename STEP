@@ -1,1 +1,2 @@
-return 'returned-value';
+process.stdout.write('via-stdout\n');
+print?.('via-print');
