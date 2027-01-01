@@ -1,1 +1,4 @@
-const H=two.page,S=shop.page; await S.goto(B+'/my/till'); await S.waitForTimeout(3000); print('TODAY '+(await txt(S,900)).split('Today')[1]); await S.getByRole('button',{name:/Bread/}).first().click().catch(e=>print(String(e).slice(0,100))); await S.waitForTimeout(1200); print('SALE '+(await txt(S,1200)).split('Today')[1]);
+const H=two.page,S=shop.page; await H.waitForTimeout(3000); print('MILK '+(await txt(H,500)).split('Español | ')[1]);
+await page.goto(B+'/my/card'); await page.waitForTimeout(3500); await C(page).getByRole('button',{name:/Groceries/}).click(); await page.waitForTimeout(600); print('OWNER '+(await C(page).innerText()).replace(/\n+/g,' | '));
+await S.goto(s2.url); await S.waitForTimeout(3500); print('SALE '+(await txt(S,900)).split('Español | ')[1]);
+print((await S.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,40)))).join(' ; '));
