@@ -1,6 +1,8 @@
 t=await home('phone'); const np=t.ctx.pages().filter(p=>p!==t.page).pop(); await np.bringToFront();
 const dd=()=>np.getByRole('dialog').last();
 const sent=[]; np.on('request',(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);});
-const b=dd().getByRole('button',{name:'Hold to send it in'}); await b.scrollIntoViewIfNeeded(); await b.hover(); await np.mouse.down(); await np.waitForTimeout(2300); await np.mouse.up(); await np.waitForTimeout(35000);
-await np.screenshot({path:'/tmp/w5860/gh/p-prot-in-done.png'}); print((await dd().innerText()).slice(0,600)); print('sent',sent.join(' '));
-await dd().getByRole('button',{name:/A day out of it/}).click(); await np.waitForTimeout(3000); print((await dd().innerText()).slice(0,900)); print((await dd().getByRole('button').allInnerTexts()).join('|'));
+await dd().getByRole('button',{name:'$2,000'}).click().catch(async()=>{await dd().getByRole('textbox').first().fill('2000')}); await np.waitForTimeout(1500);
+await dd().getByRole('button',{name:'Look at it once more'}).click(); await np.waitForTimeout(4000);
+print((await dd().innerText()).slice(0,900)); print((await dd().getByRole('button').allInnerTexts()).join('|'));
+const b=dd().getByRole('button',{name:/^Hold/}); await b.scrollIntoViewIfNeeded(); await b.hover(); await np.mouse.down(); await np.waitForTimeout(2300); await np.mouse.up(); await np.waitForTimeout(20000);
+await np.screenshot({path:'/tmp/w5860/gh/p-prot-raise.png'}); print((await dd().innerText()).slice(0,900)); print((await dd().getByRole('button').allInnerTexts()).join('|'));
