@@ -1,11 +1,10 @@
 /** Spreadsheet formatting is needed only when someone saves a file. */
-import { missingCost } from '../../base/tax-words.ts';
-import { dec, str, sub, sumOf } from '../../../data/decimal';
+import { dec, str, sumOf } from '../../../data/decimal';
 import { byForce } from '../../base/activity-amounts';
 import { mul } from '../../base/dec';
 import { riskedFor, tradeResults } from '../../base/trade-results';
-import type { Dec, Time, Trade } from '../../plug';
-import type { Activity, Statement, TradeOnPaper, Year } from '../../plug/money';
+import type { Dec, Time } from '../../plug';
+import type { Activity, Statement, TradeOnPaper } from '../../plug/money';
 
 /** A cell that a spreadsheet reads as text or a number, never as a formula. */
 function cell(value: string | null): string {
@@ -98,45 +97,6 @@ export const tradesFile = (trades: readonly TradeOnPaper[], gaps: readonly strin
     ['Where the last four columns are empty, the trade opened without a stop, or it isn’t known.'],
     ...gaps.map((gap) => [gap]),
   ]);
-type Shared = { readonly trade: Omit<Trade, 'result'> };
-/** `unshared`: trades of which only the funding isn't known. They stand among the others, and their result says so. */
-export function yearFile(one: Year, trades: readonly Trade[], unshared: readonly Shared[] = []): string {
-  const ofYear = (trade: { closedAt: Time }) => String(new Date(trade.closedAt).getFullYear()) === one.id;
-  const all = [...trades, ...unshared.map(({ trade }) => ({ ...trade, result: 'not known' }))].filter(ofYear);
-  const some = unshared.some(({ trade }) => ofYear(trade));
-  return sheet([
-    ['Opened (UTC)', 'Closed (UTC)', 'Market', 'Side', 'Size', 'Entry', 'Exit', 'Net result after fees and funding, USD', 'Ended'],
-    ...all
-      .sort((a, b) => b.closedAt - a.closedAt)
-      .map((trade) => [
-        iso(trade.openedAt),
-        iso(trade.closedAt),
-        trade.market,
-        trade.side,
-        trade.size,
-        trade.entry,
-        trade.exit,
-        trade.result,
-        trade.ended,
-      ]),
-    [],
-    ['Totals for the year, USD'],
-    ['Closed futures trades', str(sub(dec(one.closed)!, dec(one.sold ?? '0')!))],
-    ['Coins you sold, minus their average cost', one.sold ?? '0'],
-    ['Funding', one.funding],
-    ['Fees', one.fees],
-    ['Net result', one.booked],
-    [],
-    [one.blind ? missingCost(one.blind) : 'See Activity for individual coin sales.'],
-    ...(some
-      ? [
-          [
-            'Some trade results are unknown because the exchange reports funding only as a daily total. Funding above includes the full amount.',
-          ],
-        ]
-      : []),
-  ]);
-}
 /** "2026-12-01 00:00:00" */
 const clock = (at: Time) => iso(at).slice(0, 19).replace('T', ' ');
 export const statementFile = (one: Statement): string =>

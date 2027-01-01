@@ -95,6 +95,34 @@ export function tooSmallFor(
   };
 }
 
+/** One entry of several that make up an order, with the exits that are its own. */
+export interface EntryPart {
+  readonly size: string;
+  readonly target: Dec | null;
+  readonly exits: readonly ExitLeg[];
+}
+/**
+ * Where the exchange takes one target with an entry, for all of it (`targetsByPart`), an order with several leaves as one entry for each. Each has the stop
+ * for its own size, so nothing of ours has to run: when a target fills, only its own stop goes with it. What has no target is an entry with the stop alone.
+ */
+export function entriesOf(exits: readonly ExitLeg[], size: string): readonly EntryPart[] {
+  const stop = exits.filter(([kind]) => kind === 'stop_loss');
+  const aims = exits.filter(([kind]) => kind === 'take_profit');
+  const sized = aims.map(([kind, at, , part]): EntryPart => ({ size: part ?? size, target: at, exits: [...stop, [kind, at]] }));
+  const rest = sub(dec(size) ?? ZERO, sumOf(sized.map((one) => dec(one.size) ?? ZERO)));
+  return rest > ZERO ? [...sized, { size: canonical(str(rest)), target: null, exits: stop }] : sized;
+}
+/** One of them that is smaller than the smallest order, at the price it enters for. */
+export function entryTooSmall(entries: readonly EntryPart[], price: string, least: string | null, coin: string): Wrong | null {
+  const small = entries.find((one) => least !== null && compare(times(dec(one.size) ?? ZERO, dec(price) ?? ZERO), dec(least) ?? ZERO) < 0);
+  if (!small) return null;
+  const whose = small.target === null ? 'without a target' : `for the target at ${shown(small.target)}`;
+  return {
+    code: 'next.target_too_small',
+    words: `Each target here is an order of its own, and the ${shown(small.size)} ${coin} ${whose} is less than the smallest one. Give it more, use fewer targets, or make the trade bigger.`,
+  };
+}
+
 /** What a review says of the targets that go out with an order. */
 export function targetWords(exits: readonly ExitLeg[], size: string, coin: string): string[] {
   const all = exits.filter(([kind]) => kind === 'take_profit').map(([, at, , part]) => ({ at, part: part ?? size }));

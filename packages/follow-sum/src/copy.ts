@@ -7,7 +7,7 @@
 import { abs, max, mul, SCALE, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { HARDLY } from './their-money.js';
 import { ALL, type Fill, type Market, type Terms } from './types.js';
-import { isTurn, joined, LEVERAGE_MOST, sizeOf, wholeLots, type Part } from './run.js';
+import { isTurn, joined, lessOf, LEVERAGE_MOST, sizeOf, wholeLots, type Part } from './run.js';
 
 /** Why something the trader did isn't copied, or not all of it. */
 export const WHY_NOT = ['before_you', 'too_small', 'limited', 'money_unknown', 'too_late', 'closed_here', 'missed', 'no_market'] as const;
@@ -25,6 +25,8 @@ export interface Copied {
   readonly adds: (Part & { readonly atMs: number }) | null;
   /** The trader's trade that `want` answers: each one gets the next number. Zero: none yet. */
   readonly n: number;
+  /** The number of the trade with which they opened what they hold. */
+  readonly began: number;
   readonly atMs: number;
   readonly price: Amount;
   /** It got bigger with that trade, by so much of theirs that a part of it has to be worked out with the follower's money. */
@@ -50,6 +52,7 @@ export const begins = (theirs: Amount, atMs: number, price: Amount): Copied => (
   part: null,
   adds: null,
   n: 0,
+  began: 0,
   atMs,
   price,
   grew: null,
@@ -68,7 +71,17 @@ export function heard(one: Copied, trade: Trade, n: number): Copied {
   if (theirs === ZERO) return { ...now, follows: true, part: null, adds: null, grew: null, want: ZERO, why: null };
   // On the other side now: that is a new position, also for whoever came in the middle of the old one.
   if (trade.before === ZERO || isTurn(trade.before, theirs))
-    return { ...now, follows: true, part: null, adds: null, grew: { before: ZERO, theirMoney, came }, want: null, meant: ZERO, why: null };
+    return {
+      ...now,
+      follows: true,
+      part: null,
+      adds: null,
+      grew: { before: ZERO, theirMoney, came },
+      want: null,
+      meant: ZERO,
+      why: null,
+      began: n,
+    };
   if (!one.follows) return { ...now, want: ZERO };
   if (abs(theirs) <= abs(trade.before)) return { ...now, want: null };
   // Several trades between two questions: what they had before the first of them stays, and so does what the last one is a part of.
@@ -94,6 +107,12 @@ export interface Mine {
   readonly held: Amount;
   /** What all of theirs is worth now. */
   readonly have: Amount;
+  /** What of it is their own to open something with (`ownMoney`), and the dollars that `held` was opened for. */
+  readonly own: Amount;
+  readonly opened: Amount;
+  /** The part of everything open that its own money still carries (`staysOf`). Left out: all of it. */
+  readonly stays?: Amount;
+  /** `worth`: the dollars each was opened for. */
   readonly others: readonly { readonly worth: Amount; readonly market: Market }[];
   /** Null: it can't be followed here. */
   readonly market: Market | null;
@@ -101,23 +120,44 @@ export interface Mine {
   readonly left?: Amount | null;
   /** Whether an order that makes it bigger may still leave for the trader's last trade. */
   readonly mayOpen: boolean;
+  /** The same for the trade with which they opened it or added to it last before that: whether somebody who never got in still may. */
+  readonly mayStillJoin?: boolean;
+  /** The newest trade of theirs in this market for which an opening left. Null: none ever did. Left out: nobody said, and then it counts as opened. */
+  readonly openedFor?: number | null;
 }
 
-/** What to hold now. The same trade always gets the same answer, whatever prices do afterwards. */
+/** The copy's money no longer carries all that is open. So it holds less, and goes on with the trader by the part it has then. */
+function fitting(one: Copied, { held, market, stays = SCALE }: Mine, terms: Pick<Terms, 'smallestOrder'>): Copied {
+  if (stays >= SCALE || held === ZERO || market === null || one.want === null || one.theirs === ZERO) return one;
+  const to = lessOf(held, stays, { market, price: one.price, terms });
+  // Asked again before that order was through, or it holds less already.
+  if (abs(to) >= abs(one.want) || isTurn(one.want, to)) return one;
+  if (to === ZERO) return { ...one, follows: false, part: null, adds: null, want: ZERO, meant: ZERO, why: 'limited' };
+  return { ...one, part: { money: abs(to), worth: abs(one.theirs) }, want: to, meant: to, why: 'limited' };
+}
+
+/** What to hold now. The same trade always gets the same answer, whatever prices do afterwards, unless the copy's money no longer carries it. */
 export function decided(
   one: Copied,
   mine: Mine,
-  terms: Pick<Terms, 'share' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>,
+  terms: Pick<Terms, 'money' | 'share' | 'mostLeverage' | 'mostPerMarket' | 'smallestOrder' | 'stop' | 'appFeeBps'>,
 ): Copied {
   const { held, have, market } = mine;
+  const leave = (why: WhyNot): Copied => ({ ...one, follows: false, part: null, adds: null, grew: null, want: ZERO, why });
+  // Whoever was to send it can have been away right then. What was never there wasn't closed by anybody.
+  const wasOpened = mine.openedFor === undefined || (mine.openedFor !== null && mine.openedFor >= one.began);
   // It was opened, and is gone without the trader: a stop took it, or its person. It isn't opened again behind their back.
   const isGone = one.want !== null && one.want !== ZERO && held === ZERO;
-  if (isGone && !mine.mayOpen) return { ...one, follows: false, part: null, adds: null, grew: null, want: ZERO, why: 'closed_here' };
-  if (one.want !== null) return one;
-  const leave = (why: WhyNot): Copied => ({ ...one, follows: false, part: null, adds: null, grew: null, want: ZERO, why });
+  if (isGone && !mine.mayOpen) return leave(wasOpened ? 'closed_here' : 'too_late');
+  if (one.want !== null) return fitting(one, mine, terms);
   if (market === null) return leave('no_market');
+  // They turned. What is held goes first, and only then is it known how much money is there and how much of it may still be lost.
+  if (isTurn(held, one.theirs)) return mine.mayOpen ? one : leave('too_late');
   // It was there and is gone, and nobody asked between that and their next trade.
-  if (one.part !== null && one.meant !== ZERO && held === ZERO) return leave('closed_here');
+  if (one.part !== null && one.meant !== ZERO && held === ZERO) {
+    if (wasOpened) return leave('closed_here');
+    if (mine.mayStillJoin === false) return leave('too_late');
+  }
   let { part, adds } = one;
   if (one.grew) {
     const { before, theirMoney, came } = one.grew;
@@ -138,12 +178,12 @@ export function decided(
   if (part === null) return leave('too_late');
   const copied = wholeLots((one.theirs * part.money) / part.worth, market);
   const { to, isLimited, isTooSmall } = sizeOf(
-    { held, to: copied, middle: one.price, market },
-    { have: () => have, others: mine.others, left: () => mine.left ?? null, terms, counts: ALL },
+    { held, to: copied, middle: one.price, market, opened: mine.opened },
+    { have: () => (terms.stop ? mine.own : have), others: mine.others, left: () => mine.left ?? null, terms, counts: ALL },
   );
   const isBigger = abs(to) > abs(held) || isTurn(held, to);
   // Part of it is gone without the trader. That they make theirs smaller now is no reason to buy it back.
-  const isLost = isBigger && one.grew === null && abs(held) < abs(one.meant);
+  const isLost = isBigger && one.grew === null && wasOpened && abs(held) < abs(one.meant);
   // Too late to add: what is there stays as it is. Whoever turned is closed all the same.
   const want = isLost ? held : isBigger && !mine.mayOpen ? (isTurn(held, to) ? ZERO : held) : to;
   const why = isLost

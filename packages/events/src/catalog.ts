@@ -1120,6 +1120,7 @@ export const strategyRunEnded = defineEvent(
     runId: z.string().uuid(),
     /** What the person called it. */
     name: z.string().min(1).max(256),
+    /** `*`: it follows a trader through every market. */
     symbol: z.string().min(1).max(64),
     reason: z.enum([
       'attempts_exhausted',
@@ -1130,6 +1131,8 @@ export const strategyRunEnded = defineEvent(
       'strategy_failed',
       'day_unread',
       'service_away',
+      'trader_over',
+      'trader_unread',
       'end_time',
     ]),
     endedAt: z.string().datetime({ offset: true }),
@@ -1164,6 +1167,7 @@ export const strategyPermissionEnds = defineEvent(
     runId: z.string().uuid(),
     /** What the person called it. */
     name: z.string().min(1).max(256),
+    /** `*`: it follows a trader through every market. */
     symbol: z.string().min(1).max(64),
     /** `soon`: within two weeks. `last_day`: within a day. `over`: it has ended, so the strategy opens and closes nothing. */
     when: z.enum(['soon', 'last_day', 'over']),

@@ -184,7 +184,10 @@ function traderRead({ title, body, params }: Notification): Own | null {
 }
 export function messageOf(one: Notification): Message {
   const own = one.kind === 'trade.fill' ? fill(one) : one.kind.startsWith('follow.look.') ? traderRead(one) : warning(one),
-    market = text(one.params.symbol) ?? text(one.params.marketId);
+    run = one.kind.startsWith('trade.strategy_run.') ? text(one.params.runId) : null,
+    // It trades in every market, so it is about none of them.
+    isCopy = run !== null && one.params.symbol === '*',
+    market = isCopy ? null : (text(one.params.symbol) ?? text(one.params.marketId));
   return {
     id: one.id,
     at: Date.parse(one.createdAt),
@@ -194,7 +197,7 @@ export function messageOf(one: Notification): Message {
     ...(own?.closes ? { closes: own.closes } : {}),
     ...(own?.fills ? { fills: own.fills } : {}),
     ...(one.kind.startsWith('follow.look.') && text(one.params.lookId) ? { look: text(one.params.lookId)! } : {}),
-    ...(one.kind.startsWith('trade.strategy_run.') && text(one.params.runId) ? { idea: text(one.params.runId)! } : {}),
+    ...(run ? { [isCopy ? 'copy' : 'idea']: run } : {}),
     market,
     weight: weight(one),
     read: one.readAt !== null,

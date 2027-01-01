@@ -215,6 +215,11 @@ describe('an address from before', () => {
     // The address a notice carries: the answer it tells of, not only the room.
     expect(at('/follow?look=l1')).toEqual({ room: 'follow', part: 'l1' });
     expect(hrefOf({ room: 'follow', part: 'l1' })).toBe('/follow?look=l1');
+    // A message about a copy names the copy, and not the answer that it rests on.
+    const copy = '0d8d6c1e-1111-4111-8111-111111111111';
+    expect(at(`/follow?copy=${copy}`)).toEqual({ room: 'follow', part: `copy:${copy}` });
+    expect(hrefOf({ room: 'follow', part: `copy:${copy}` })).toBe(`/follow?copy=${copy}`);
+    expect(at('/follow?copy=x')).toEqual({ room: 'follow' });
     expect(visitAt({ pathname: '/lab', search: '?symbol=ETH-PERP&run=1' })).toEqual({ room: 'lab', market: 'ETH-PERP' });
     expect(hrefOf({ room: 'lab', market: 'ETH-PERP' })).toBe('/lab?symbol=ETH-PERP');
     expect(hrefOf({ room: 'lab' })).toBe('/lab');

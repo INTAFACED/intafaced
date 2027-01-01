@@ -61,6 +61,8 @@ export type LiveRunCode =
   | 'quant.signal_account_in_use'
   | 'quant.signal_start_elsewhere'
   | 'quant.signal_order_bound'
+  | 'quant.follow_not_theirs'
+  | 'quant.follow_unread'
   | 'quant.not_eligible'
   | 'quant.heartbeat_interval_unset'
   | 'quant.restart_attempts_unset'
@@ -95,6 +97,7 @@ export type LiveRunCode =
   | 'quant.test_without_trades'
   | 'quant.test_not_named'
   | 'quant.test_already_runs'
+  | 'quant.copy_still_closing'
   | 'quant.test_differs'
   | 'quant.test_unfinished'
   | 'quant.test_broken'
@@ -117,6 +120,12 @@ export class LiveRunError extends Error {
 function fail(code: LiveRunCode, message: string, status: number, detail: Readonly<Record<string, unknown>> = {}): never {
   throw new LiveRunError(code, message, status, detail);
 }
+
+export const COPY_STILL_CLOSING = [
+  'quant.copy_still_closing',
+  'your last copy of this trader still holds something, or waits to hear what became of an order. Nothing was started. Close what it holds, and then follow them again',
+  409,
+] as const satisfies readonly [LiveRunCode, string, number];
 
 export interface LiveRunValues {
   readonly enabled: boolean;
@@ -641,6 +650,7 @@ export class LiveRuns {
     if (begun === 'over') fail('quant.run_not_signing', `run ${r.runId} is over; nothing was started`, 409);
     if (begun === 'different') fail('quant.live_run_reused', `run ${r.runId} was started with other terms; a new run needs a new id`, 409);
     await this.deps.store.move(r.userId, r.runId, ['signing'], { state: 'abandoned' });
+    if (begun === 'closing') fail(...COPY_STILL_CLOSING);
     if (typeof begun === 'object')
       fail('quant.test_already_runs', 'a run of this test stands already; nothing was started', 409, { runId: begun.stands });
     fail('quant.signal_account_in_use', 'something else still uses this account; nothing was started', 409);
@@ -1631,6 +1641,11 @@ export class LiveRuns {
         );
       });
     }
+    await signals.givePlacesBack().catch((error: unknown) => {
+      process.stderr.write(
+        `${JSON.stringify({ level: 'warn', msg: 'trade.quant_live.places_kept', message: error instanceof Error ? error.message : String(error) })}\n`,
+      );
+    });
   }
 
   /** The next look at one that was stopped, without waiting for its turn. */

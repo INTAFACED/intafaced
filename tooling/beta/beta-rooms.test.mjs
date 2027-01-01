@@ -649,6 +649,7 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
     [
       ['protected-money', 'svc-protocol', false],
       ['ideas-alone', 'svc-trade', false],
+      ['copies-alone', 'svc-trade', true],
       ['payday', 'svc-bank', false],
       ['monthly-bills', 'svc-bank', false],
       ['borrowing', 'test-venue', false],
@@ -663,9 +664,9 @@ test('a part inside a service that waits is shut on the beta, and open on a mach
   };
   assert.deepEqual(partSettings('on'), open, 'on the beta the ones whose repairs were checked');
   assert.deepEqual(partSettings(undefined), {}, 'nor on an ordinary stack');
-  assert.deepEqual(partSettings('all'), open);
+  assert.deepEqual(partSettings('all'), { ...open, LOCAL_STACK_FOLLOW_RUNS: 'on' });
   const free = PARTS.map((part) => ({ ...part, waitsOnBeta: undefined }));
-  assert.deepEqual(partSettings('on', free), open, 'the word is all there is to it');
+  assert.deepEqual(partSettings('on', free), { ...open, LOCAL_STACK_FOLLOW_RUNS: 'on' }, 'the word is all there is to it');
 });
 
 // Catches: another room that can speak to the beta's services, and a room that doesn't start because that one word isn't there yet.
