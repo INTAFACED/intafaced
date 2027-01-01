@@ -1,7 +1,7 @@
 await t.go('/trade/futures').catch(()=>{}); await page.waitForTimeout(3000);
 await page.getByRole('tab',{name:/Positions/}).click(); await page.waitForTimeout(600);
-const row=page.locator('tr:visible,[role=row]:visible').filter({hasText:'ETH'}).first();
-await row.getByRole('button',{name:/Half/}).click(); await page.waitForTimeout(2000);
+const row=page.locator('tr:visible,[role=row]:visible').filter({hasText:'0.9949'}).first();
+await row.getByText('Half',{exact:true}).click(); await page.waitForTimeout(2000);
 await t.snap('half-desk-review');
 const a=await page.locator('body').innerText();
 const al=page.getByRole('button',{name:/Allow (trading|stops)/}); if(await al.count()){ await al.first().click(); await page.waitForTimeout(3000); }
