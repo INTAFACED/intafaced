@@ -104,7 +104,13 @@ export function spendNow(
     if (paying?.off && of.noFee) return { is: 'unknown', why: paying.off };
   }
   if (!frozen && isZero(of.now) && silent.length) return { is: 'unknown', why: silentSays(silent) };
-  return { is: 'now', of, ...goesNow(of, paying, frozen) };
+  const goes = goesNow(of, paying, frozen);
+  // Dollars lie there and payments can't be reached for a moment, as while a new version comes in. Nobody stopped them, so that is no zero either.
+  if (!frozen && paying?.away && !(of.stopped ?? paying.stopped) && isZero(goes.sum) && !isZero(of.today ?? of.now))
+    return of.earlier
+      ? { is: 'late', ...of.earlier, ...goesNow(of.earlier.of, null, false, true) }
+      : { is: 'unknown', why: paying.off ?? 'What you can spend can’t be read right now.' };
+  return { is: 'now', of, ...goes };
 }
 export function useSpendNow(plug: Plug): CanSpendNow | null {
   const spend = useLive<SpendNow | null>(plug.spend?.now ?? NOT_YET),
