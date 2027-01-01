@@ -1,5 +1,13 @@
-const got = [];
-page.on('response', async r => { const u = new URL(r.url()); if (u.pathname.startsWith('/api/onchain') || /trade-notes|copy/.test(u.pathname)) got.push([r.request().method(), u.pathname, r.status(), (await r.text().catch(()=>'')).slice(0,260)]); });
-await page.reload(); await page.waitForTimeout(12000); await t.draws(30);
-const addr = await page.evaluate(async () => { const out = []; await new Promise(done => { window.addEventListener('eip6963:announceProvider', async e => { out.push(e.detail.info.name, await e.detail.provider.request({ method: 'eth_accounts' }), await e.detail.provider.request({ method: 'eth_chainId' })); done(); }); window.dispatchEvent(new Event('eip6963:requestProvider')); setTimeout(done, 3000); }); return out; });
-return [page.url(), addr, got.slice(0,14), (await page.locator('body').innerText()).slice(0,300)];
+const same = await page.evaluate(async () => {
+  const found = [];
+  window.addEventListener('eip6963:announceProvider', e => found.push(e.detail));
+  window.dispatchEvent(new Event('eip6963:requestProvider'));
+  await new Promise(r => setTimeout(r, 1500));
+  const test = found.find(d => d.info.name === 'TEST Wallet');
+  const mine = (await test.provider.request({ method: 'eth_accounts' }))[0].toLowerCase();
+  const res = await fetch('/api/onchain/v1/wallets', { credentials: 'include' });
+  const j = await res.json().catch(() => null);
+  const list = (j?.wallets || []).map(w => w.wallet.toLowerCase());
+  return { names: found.map(d => d.info.name), status: res.status, count: list.length, testIsProven: list.includes(mine) };
+});
+return same;
