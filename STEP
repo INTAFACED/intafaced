@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Review"]);
+await globalThis.nc.do(print, ["say","35","Wait. 'This browser may trade for you, and never withdraw.' After what happened to me, the word withdraw makes me stop. I read it twice: it means the browser key can't take money out, OK. But 'Est. balance left $9,995' while the table says Equity after $9,979.93. Which one? And 'if the stop loss only fills at 43,244: -$13.23', why would it fill 5,000 lower? Also I chose $100 and it says $99.09. It's small money, I'll allow it."]);
