@@ -239,15 +239,25 @@ export class MemoryMoney {
   }
   private day(userId: string) {
     const said = this.said.get(userId) ?? NOTHING_SAID;
-    const numbers = this.of(userId).map((one) => {
-      const back = this.announced.get(`${one.wallet} ${one.terms.nonce}`);
-      return joined([numberOf(one, this.ms), { ...NO_WAY, back: back ? { ...back, diesAt: Number(back.diesAt) * 1000 } : null }]);
-    });
-    return { said, counted: countedOf(numbers, this.beside(userId), this.ms), limit: dayNow(said, this.when) };
+    const numbers = new Map(
+      this.of(userId).map((one) => {
+        const name = `${one.wallet} ${one.terms.nonce}`;
+        const back = this.announced.get(name);
+        const isSure = back !== undefined && this.came(back.came)?.isSure === true;
+        return [
+          name,
+          joined([numberOf(one, this.ms), { ...NO_WAY, back: isSure ? { ...back, diesAt: Number(back.diesAt) * 1000 } : null }]),
+        ] as const;
+      }),
+    );
+    return { said, numbers, counted: countedOf([...numbers.values()], this.beside(userId), this.ms), limit: dayNow(said, this.when) };
   }
-  private allows(userId: string) {
-    const { said, counted, limit } = this.day(userId);
-    return { off: said.offSince !== null, onSince: this.onSince.get(userId) ?? null, day: limit, counted, now: this.ms };
+  private allows(userId: string, wallet: string, nonces: readonly string[]) {
+    const { said, numbers, limit } = this.day(userId);
+    const under = new Map(nonces.map((nonce) => [nonce, numbers.get(`${wallet} ${nonce}`) ?? NO_WAY] as const));
+    for (const nonce of nonces) numbers.delete(`${wallet} ${nonce}`);
+    const counted = countedOf([...numbers.values()], this.beside(userId), this.ms);
+    return { off: said.offSince !== null, onSince: this.onSince.get(userId) ?? null, day: limit, counted, under, now: this.ms };
   }
   /** What a payment that was signed with this number brought, and whether nothing can take that back. */
   private came({ from, nonce }: Announced['came']) {
@@ -380,7 +390,11 @@ export class MemoryMoney {
             }),
           ),
           seen: this.seen(wallet),
-          ward: this.allows(userId),
+          ward: this.allows(
+            userId,
+            wallet,
+            takes.map(({ nonce }) => nonce),
+          ),
         });
         const no = (code: TakeNo): TakeAnswer => {
           for (const { key } of takes) if (this.at(room, key) === undefined) this.refused.set(`${room} ${key}`, code);

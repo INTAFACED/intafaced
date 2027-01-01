@@ -258,12 +258,13 @@ it('money goes back only to who paid it, for no longer than was said, and its ro
   expect(await says(back, { from: buyer, nonce: payment('1').nonce })).toEqual(unknown);
   expect(await says({ ...back, to: ATTACKER })).toEqual(unknown);
   expect(await says(back, undefined, rich())).toEqual(unknown);
-  // The wallet may sign it now, and it is promised once nothing can take back what came.
+  // Until nothing can take back what came, it counts like any payment, and isn't promised.
   expect(await says(back)).toEqual({ ok: true });
-  expect((await shop.signs(back)).no).toBeNull();
+  expect((await shop.signs(back)).no).toBe('over_day');
   const takes = (terms: Terms) => door.take({ userId: shop.me, wallet: shop.wallet, takes: [terms] });
   expect(await takes(back)).toEqual({ ok: false, code: 'money.refund_early' });
   await final();
+  expect((await shop.signs(back)).no).toBeNull();
   const again = { ...back, key: `${back.key}:2` };
   expect((await takes(again)).ok).toBe(true);
   expect(await shop.used()).toBe('0');
@@ -281,6 +282,57 @@ it('money goes back only to who paid it, for no longer than was said, and its ro
   s.see(false);
   await expect(says(payment('1', { to: buyer }))).rejects.toThrow('money.unseen');
   s.see(true);
+});
+
+// Catches: money that leaves beside the limit as a refund of a purchase that the network took back.
+it('gives nothing back of what was taken back, and then counts in full, also once it is gone', async () => {
+  const shop = rich();
+  const sale = async (amount: string) => {
+    const [buyer, paid] = [guest(amount), payment(amount, { to: shop.wallet, toUser: shop.me })];
+    await s.send(buyer, paid);
+    await s.pass(4);
+    const back = payment(amount, { to: buyer });
+    const { nonce, to, diesAt } = back;
+    const says = { userId: shop.me, wallet: shop.wallet, nonce, to, amount, diesAt, came: { from: buyer, nonce: paid.nonce } };
+    expect(await s.door('get-paid').givesBack(says)).toEqual({ ok: true });
+    return back;
+  };
+  const stays = await sale('900');
+  expect((await shop.signs(stays)).no).toBeNull();
+  expect(await shop.used()).toBe('900');
+  await final();
+  expect(await shop.used()).toBe('0');
+  const gone = await sale('900');
+  expect((await shop.signs(gone)).no).toBeNull();
+  await s.takeBack(4);
+  expect(await shop.used()).toBe('900');
+  await goes(shop.wallet, gone);
+  expect(s.usdc.units(gone.to as Hex)).toBe(1_800_000_000n);
+  await final();
+  expect(await shop.used()).toBe('900');
+  expect((await shop.signs(payment('101'))).no).toBe('over_day');
+});
+
+// Catches: more than the limit in one block, because a small promise under a number makes the large signature under it forgotten.
+it('a promise counts for the dearest that was signed under its number, for whoever it was', async () => {
+  const mine = rich();
+  const theirs = payment('1000', { to: ATTACKER, diesAt: later(864_000) });
+  expect((await mine.signs(theirs)).no).toBeNull();
+  const small = (): Terms => payment('1', { nonce: theirs.nonce });
+  const both = { userId: mine.me, wallet: mine.wallet, takes: [small(), payment('999')] };
+  expect(await s.door('people-pay').take(both)).toMatchObject({ ok: false, code: 'money.over_day' });
+  // By itself it adds nothing: one of the two can go.
+  expect((await mine.pay(small())).ok).toBe(true);
+  expect(await mine.used()).toBe('1000');
+  expect(await mine.pay(payment('0.01'))).toMatchObject({ ok: false, code: 'money.over_day' });
+  await goes(mine.wallet, theirs);
+  expect(await mine.used()).toBe('1000');
+
+  const lowered = rich();
+  const high = payment('900', { to: ATTACKER });
+  expect((await lowered.signs(high)).no).toBeNull();
+  await lowered.asks.day('500');
+  expect(await lowered.pay(payment('100', { nonce: high.nonce }))).toMatchObject({ ok: false, code: 'money.over_day' });
 });
 
 // Catches: a refund that never gets an answer, because the purchase lies months back and every block since then is searched for it.
