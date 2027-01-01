@@ -2994,6 +2994,13 @@ export default {
   'Part of your data can’t be read right now. Nothing was saved. Try again in a minute.':
     'Ahora no se puede leer parte de tus datos. No se guardó nada. Inténtalo de nuevo en un minuto.',
   'Another account is open now. Nothing was saved.': 'Ahora hay otra cuenta abierta. No se guardó nada.',
+  'Did this help?': '¿Te sirvió?',
+  'You said this helped.': 'Dijiste que te sirvió.',
+  'You said this didn’t help.': 'Dijiste que no te sirvió.',
+  'You already told us how this went.': 'Ya nos dijiste cómo fue.',
+  'This message is open again. Tell us once it is resolved.': 'Este mensaje está abierto otra vez. Dinos cómo fue cuando se resuelva.',
+  'How did we do?': '¿Cómo lo hicimos?',
+  'Your support request was resolved. Tell us how it went.': 'Tu mensaje a Soporte se resolvió. Dinos cómo fue.',
   'Mark as resolved': 'Marcar como resuelto',
   'No activity yet. Fills and deposits show here.': 'Aún no hay actividad. Aquí aparecen las ejecuciones y los depósitos.',
   'No matches in the history loaded so far.': 'Sin resultados en el historial cargado hasta ahora.',
