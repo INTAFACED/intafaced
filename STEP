@@ -1,0 +1,16 @@
+const mm = (globalThis.mm = await kit.metamask()); const p = mm.t.page, a = mm.t;
+mm.text = async () => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
+mm.press = async (name) => { await p.getByRole('button', { name }).first().click(); await kit.wait(800); };
+await kit.signUp(a, kit.freshTester()); await kit.wait(1500);
+await mm.press('Your account'); await kit.wait(600); await p.getByRole('button', { name: /^Your wallet/ }).last().click();
+const card = p.getByRole('dialog', { name: 'Your wallet' });
+await card.getByRole('button', { name: /^MetaMask/ }).click(); await mm.yes(); await kit.wait(1200);
+mm.address = await p.evaluate(() => new Promise((r) => { addEventListener('eip6963:announceProvider', (e) => e.detail.info.rdns === 'io.metamask' && e.detail.provider.request({ method: 'eth_accounts' }).then((x) => r(x[0])), { once: true }); dispatchEvent(new Event('eip6963:requestProvider')); }));
+mm.ready(mm.address); await a.go('/home'); await kit.wait(1500);
+const said = async () => { const t = await mm.text(); return `${(t.match(/not connected to your account/g) ?? []).length} not connected, ${(t.match(/couldn’t be read/g) ?? []).length} unread, ${t.match(/\$10,000/) ? '$10,000' : 'no sum'}`; };
+print('before:', await said()); await mm.press('Allow trading'); await mm.yes(); await mm.yes(); // network, connect once more
+print('asked:', String(await mm.yes()).slice(0, 30)); const at = Date.now();
+for (let i = 0; i < 6; i++) { print(`${((Date.now() - at) / 1000).toFixed(1)} s:`, await said()); await kit.wait(500); }
+await a.snap('after-connect');
+for (let i = 0; i < 3; i++) { const s = await mm.yes(); if (!s) break; print('then:', s.slice(0, 30), '|', await said()); }
+await kit.wait(1500); print('end:', await said()); await a.snap('after-all');
