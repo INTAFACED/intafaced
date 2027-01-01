@@ -19,6 +19,7 @@ export default {
     'apps/customer/src/next/live/orders/rules.ts#judgeProtect',
     'apps/customer/src/next/ui/desk/parts/TrailField.tsx#TrailField',
     'apps/customer/src/next/base/use-trail.ts#useTrail',
+    'apps/customer/src/next/ui/phone/pro.tsx',
     'packages/venue-contracts/src/trail.ts#trailOn',
     'services/svc-trade/src/venue/protections.ts#trailing_stop',
     'services/svc-trade/src/venue/protection-store.ts#setBest',

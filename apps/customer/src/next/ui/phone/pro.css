@@ -22,6 +22,10 @@
   gap: 10px;
   margin: 6px 12px 0;
   min-height: 404px;
+  /* More of the book where the phone is taller. */
+  @media (min-height: 800px) {
+    min-height: 446px;
+  }
   /* the book lies under the left thumb as it lies under the right one */
   &:not(.left) .p-form {
     order: 2;
@@ -66,39 +70,40 @@
   }
 }
 .ph .p-form .p-size {
-  display: grid;
-  grid-template: 30px 30px 20px / minmax(0, 1fr);
-  height: 84px;
-  padding-top: 2px;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  height: 88px;
+  padding-block: 4px;
   & > div {
     display: flex;
     justify-content: space-between;
     align-items: center;
-  }
-  & span {
-    font-size: 12px;
+    height: 30px;
   }
   & .p-unit {
     font-size: 13px;
     color: var(--w2);
   }
   & input {
-    height: 32px;
+    flex: none;
+    height: 30px;
     font-size: 21px;
     text-align: start;
     font-weight: 580;
   }
   & small {
-    min-height: 14px;
+    height: 14px;
+    font-size: 11px;
+    line-height: 14px;
     color: var(--w3);
     white-space: nowrap;
   }
 }
-.ph .p-pick {
+.ph .pro .p-pick {
   position: relative;
+  flex: none;
   display: inline-flex;
-  flex-direction: row;
   align-items: center;
   gap: 4px;
   height: 28px;
@@ -117,6 +122,8 @@
     opacity: 0.7;
   }
   & > span {
+    display: block;
+    font-size: inherit;
     color: inherit;
   }
   /* The ground a thumb hits is 44 tall, and the letters in it are large enough for an iPhone not to draw the page larger. */
@@ -186,10 +193,9 @@
 .ph .p-lever {
   display: flex;
   align-items: center;
-  gap: 8px;
-  height: 44px;
-  margin: 4px 12px 0;
-  padding-inline-start: calc(var(--pad) - 12px);
+  gap: 6px;
+  height: 36px;
+  padding-inline-start: 11px;
   font-size: 12px;
   color: var(--w3);
   & > span:first-child {
@@ -198,6 +204,12 @@
   & b {
     color: var(--w2);
     font-weight: 530;
+  }
+  /* On the narrowest phone the two presses say it by themselves. */
+  @media (max-width: 374px) {
+    & > span:first-child {
+      display: none;
+    }
   }
 }
 

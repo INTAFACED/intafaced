@@ -7,6 +7,7 @@ import { noBetter } from '../../base/cents.ts';
 import { div, sub, toPixel } from '../../base/dec.ts';
 import { shownOpenSums } from '../../base/dollars.ts';
 import { atStop, winsAt } from '../../base/exits.ts';
+import { when as at_ } from '../../base/locale.ts';
 import { LOSS_SHARES } from '../../base/loss.ts';
 import { oneLineOn } from '../../base/one-line.ts';
 import { RISKS, riskOf } from '../../base/risk.ts';
@@ -251,6 +252,8 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
     danger = useDanger(plug, t.draft ?? IDLE, m, false),
     s = atStop(v),
     wins = winsAt(v),
+    /** How far the thumb stands along the slider for an amount that was typed: only its place, no figure that is said. */
+    used = sums.margin && t.free && valid(t.free) ? (toPixel(sums.margin) / toPixel(t.free)) * 100 : 0,
     empty = t.sizeText === '' && t.issue === EMPTY,
     issue = t.issue && !empty ? plain(t.issue) : null,
     targetAt = t.targets.fields.length > 0 ? null : t.targetValue || null,
@@ -347,7 +350,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
         />
         {t.keptFrom !== null && t.keptFrom < since && t.typed ? (
           <p className="f-say f-unsent">
-            Unsent order from before
+            Unsent order from {at_(t.keptFrom)}
             <button
               type="button"
               className="f-cut"
@@ -508,7 +511,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
             ) : (
               <Slider
                 label={selected ? 'How much of the trade' : 'How much of the most you can use'}
-                at={byShare && valid(t.sizeText) ? toPixel(t.sizeText) : 0}
+                at={byShare ? (valid(t.sizeText) ? toPixel(t.sizeText) : 0) : used}
                 set={(x) => {
                   if (!selected && t.unit !== 'percent') {
                     slides(t.unit);
@@ -558,6 +561,7 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
                 </Tick>
               ) : null}
             </div>
+            {selected ? null : <Lever t={t} m={m} />}
           </div>
           <ProBook
             m={m}
@@ -633,7 +637,6 @@ function Form({ m, page, since, side: seat, other }: FormProps & { side: Side; o
             protectedFills={t.protect}
           />
         ) : null}
-        {selected ? null : <Lever t={t} m={m} />}
         {v?.size ? (
           <div className="facts">
             {t.ladder
