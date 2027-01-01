@@ -3485,7 +3485,7 @@ describe('reads: the venue record, decimal strings to scaled bigints', () => {
       amount: a('13.5'),
       destination: null,
       status: 'done',
-      fee: { known: false },
+      fee: { known: true, value: a('0') },
       networkFee: { known: true, value: a('1') },
       txHash: payout,
       requestedAt: new Date(NOW),
