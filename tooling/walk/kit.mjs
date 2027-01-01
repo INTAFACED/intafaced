@@ -218,7 +218,7 @@ export const units = (x) => {
 /** What a person could press or fill right now, by name, and only what lies on top. Bare numbers, such as the rows of an order book, are left out. */
 export const pressable = (page) =>
   page.evaluate(() => {
-    const seen = (e) => e.checkVisibility() && !e.closest('[inert]');
+    const seen = (e) => e.checkVisibility() && !e.closest('[inert],[data-shut]');
     const top = [...document.querySelectorAll('[role=dialog], dialog[open]')].filter(seen).at(-1) ?? document.body;
     const name = (e) => (e.ariaLabel || e.labels?.[0]?.innerText || e.innerText || e.placeholder || '').replace(/\s+/g, ' ').trim();
     const kind = (e) => e.role ?? (e.matches('a') ? 'link' : e.matches('input, textarea') ? 'textbox' : 'button');
