@@ -1,2 +1,7 @@
-const s = await rpc('tools/call',{name:'status',arguments:{}})
-return {s:s.slice(0,1200), now:new Date().toISOString(), pageNow: await page.evaluate(()=>new Date().toISOString())}
+await page.getByRole('button',{name:'Share these figures'}).click(); await page.waitForTimeout(3000)
+const c = page.getByRole('button',{name:/^Share/}); if (await c.count()) { await c.first().click(); await page.waitForTimeout(3000) }
+await rpc('tools/call',{name:'status',arguments:{}})
+const r = await rpc('tools/call',{name:'prepare_run',arguments:{maxOpen:'40',maxLeverage:'1',dailyLoss:'20',totalLoss:'30',ordersPerMinute:5,until:new Date(Date.now()+3*3600e3).toISOString()}})
+await page.waitForTimeout(7000)
+await t.snap('75-run-drafted')
+return {r:r.slice(0,200), a:(await page.locator('body').innerText()).slice(0,1500), p:(await kit.pressable(page)).slice(-500)}
