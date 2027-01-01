@@ -12,6 +12,8 @@ globalThis.fill = async (name,v)=>{ const x=page.getByRole('textbox',{name}).fil
 globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,50)))).slice(-n).join(' ¦ ');
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
-await run(()=>at('/home'),()=>at('/coin/ETH'),()=>press('Buy'),()=>press('From my wallet')); await t.snap('fw1');
-await run(()=>btns(14),()=>press('At a price'),()=>press('Every week'),()=>press('Repeat'),()=>press('Sell')); await t.snap('fw2');
-print(await page.getByRole('radio').evaluateAll(a=>a.map(e=>e.labels?.[0]?.innerText||e.value).join(' ¦ ')));
+await run(()=>at('/home'),()=>at('/follow'),()=>press(/^One that gained, and so would you/)); await t.snap('follow1');
+await run(()=>btns(30));
+const a=(await page.evaluate(()=>document.body.innerText)).match(/0x[0-9a-f]{4}…[0-9a-f]{4}/g); print(a?.slice(0,5));
+await run(()=>at('/follow'),()=>press(/^0x/)); await page.waitForTimeout(8000); await run(()=>diff()); await t.snap('follow2');
+await run(()=>btns(25));
