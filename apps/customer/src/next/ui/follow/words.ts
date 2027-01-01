@@ -220,7 +220,7 @@ export function headOf(a: FollowAnswer): {
   };
 }
 const UNSURE: Readonly<Record<FollowUnsure, string>> = {
-  forced: 'the exchange may have closed everything by force on the way, and then nothing is left',
+  forced: 'everything may have been liquidated on the way, and then nothing is left',
   stop: 'nobody knows whether the price reached one of your stops',
   funding: 'what holding cost isn’t known for all of it',
   market_gone: 'a part of it was on markets the exchange has closed since',
@@ -229,11 +229,11 @@ const UNSURE: Readonly<Record<FollowUnsure, string>> = {
   prices_end: 'the last prices are missing',
   sub_accounts: 'they trade with other accounts beside this one',
   markets_left_out: 'a part of what they traded can’t be followed here',
-  own_margin: 'on some of their markets one position alone can be closed by force',
+  own_margin: 'some of their markets use isolated margin, where one position can be liquidated alone',
   their_money: 'nobody knows how much money stood behind their trades',
   few_trades: 'so few finished trades may just as well be luck',
 };
-const ONE_FORCED = 'the exchange may have closed a position by force on the way';
+const ONE_FORCED = 'a position may have been liquidated on the way';
 /** Why nobody can be sure of it. What happened for certain has its own sentence. Where money is left at worst, only a single position can have ended. */
 const whyUnsure = ({ unsure, forcedAt, between }: FollowAnswer): string => {
   const isOne = forcedAt === null && unsure.includes('forced') && between !== null && sign(between.least) > 0;
@@ -285,8 +285,7 @@ export function verdictWords(a: FollowAnswer): string {
 /** What ended it before its time. Where the better end lies above what such an end leaves, it isn't sure that it came to that. */
 export function endedWords({ forcedAt, stoppedAt, mostLoss, money, between }: FollowAnswer): string {
   const likely = (leaves: Dec): string => (between !== null && cmp(between.most, leaves) > 0 ? ' most likely' : '');
-  if (forcedAt !== null)
-    return `The exchange would${likely('0')} have closed everything by force on ${shortDay(forcedAt)}, because too little of your money was left behind it.`;
+  if (forcedAt !== null) return `Everything would${likely('0')} have been liquidated on ${shortDay(forcedAt)}: not enough margin left.`;
   return stoppedAt === null
     ? ''
     : `Your loss limit of ${percent(mostLoss)}${likely(sub(money, mul(money, mostLoss, 'floor')))} ended it on ${shortDay(stoppedAt)}.`;

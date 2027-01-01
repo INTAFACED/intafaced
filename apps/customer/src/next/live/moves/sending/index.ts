@@ -36,7 +36,6 @@ import { namedBySent } from '../../money/over-circle';
 import { askTill, depositRoute, spending, till, wallet, walletReads, type WalletChainState } from '../../money/reads';
 import { refusedAs, type Refusal } from '../../orders/words';
 import { wardSays } from '../../pay/limit-says';
-import { nextDoor } from '../../next-door';
 import { answered, api, made, owner, read, userId, venueStatus, walletNow } from '../../services';
 import { sign } from '../../wallet';
 import type { Entry } from './book';
@@ -45,6 +44,7 @@ import { soonOf, type Soon } from './pace';
 import { became, landed, next, nodeFor, pay, paysItself, stays } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
+import { handsIn, isHandedIn } from './hands-in';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
 import { keeperOf, READING as BEING_READ, type InFacts, type OutFacts, type TillFacts } from './ways';
 
@@ -78,7 +78,7 @@ const inNow = derive((get): InFacts | Why => {
   if (!has(to)) return why(to);
   if (rows === null) return UNKEPT;
   const route = to.value;
-  if (!route) return { why: 'The exchange takes no money from a wallet right now.' };
+  if (!route) return { why: 'The exchange isn’t accepting wallet deposits right now.' };
   const [coin, network] = [depositCoin(route), networkOf(route)];
   const on = wallet(get).find((one) => one.chainId === route.chainId);
   if (!on) return READING;
@@ -245,33 +245,6 @@ const level = derive((get): Answer<boolean> => {
   const user = get(userId);
   return user === null ? { missing: 'unread', why: 'Sign in first.' } : answered(get(levelOf(user)));
 });
-/**
- * What our service hands in for a wallet that we made: which dollars, on which network. Null: nothing. Asked only where People pay runs, and kept for a minute,
- * because whoever pays asks the service itself.
- */
-const handsInOf = perKey((user) =>
-  read(
-    `next-hands-in:${user}`,
-    async (signal) => {
-      const { overviewSchema } = await import('@intafaced/personal-pay-contract');
-      const now = await api.read().scopedRest('people-pay', '/v1/overview', overviewSchema, { signal });
-      if (!now.ok) return now;
-      const { addresses, service, seesNetwork, chainId, token } = now.data.standing;
-      const coin = addresses && service === 'on' && seesNetwork ? { chainId, token: token.toLowerCase() } : null;
-      return { ok: true as const, data: { value: coin, asOf: new Date().toISOString() } };
-    },
-    60_000,
-  ),
-);
-const handsIn = derive((get): Answer<{ readonly chainId: number; readonly token: string; readonly owner: string } | null> => {
-  const [user, own, rooms] = [get(userId), get(made)?.wallet?.address, get(nextDoor)];
-  if (user === null || !own || rooms.is !== 'known' || !rooms.value.some((one) => one.name === 'people-pay')) return { value: null, at: 0 };
-  const now = answered(get(handsInOf(user)));
-  return has(now) ? { ...now, value: now.value && { ...now.value, owner: own.toLowerCase() } } : now;
-});
-type HandsIn = NonNullable<Extract<ReturnType<(typeof handsIn)['read']>, { value: unknown }>['value']>;
-const isHandedIn = (one: HandsIn | null, address: string, { chainId, token }: { chainId: number; token: string | null }): boolean =>
-  one !== null && one.owner === address.toLowerCase() && one.chainId === chainId && one.token === token?.toLowerCase();
 const people = derive((get): Answer<Known> => {
   const now = get(listed);
   if (!has(now)) return now;

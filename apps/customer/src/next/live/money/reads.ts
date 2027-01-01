@@ -275,7 +275,7 @@ export function wallet(get: Get): Network[] {
       ...(up?.venue.practice ? { play: true } : {}),
     });
     if (!has(state) || sure === null) return none(state as Network['coins']);
-    const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token) }));
+    const coins = state.value.rows.map(({ symbol, token, amount }): Coin => ({ asset: symbol, amount, sure: sure(token), token }));
     const unlisted = listed !== null && !has(listed) ? [ANY_COINS] : [];
     const late = state.late || state.value.kept === true;
     const block = Number(state.value.block);

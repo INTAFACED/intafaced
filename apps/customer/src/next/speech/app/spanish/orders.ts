@@ -43,8 +43,6 @@ export default {
   'A {kind} covers the whole position. Close a part of the position instead.':
     'Un {kind} cubre toda la posición. Mejor cierra una parte de la posición.',
   'Say where it should go.': 'Di adónde debe ir.',
-  'A coin gets its stop and its target once it is yours. Leave them out, and set them then.':
-    'Una moneda recibe su stop y su objetivo cuando ya es tuya. Déjalos fuera y ponlos entonces.',
   'An order for a coin can wait for a price of its own, and for nothing else yet.':
     'La orden de una moneda puede esperar un precio propio, y por ahora nada más.',
   'Spread orders are only available for perpetuals.': 'Las órdenes repartidas solo están disponibles en perpetuos.',
@@ -59,7 +57,6 @@ export default {
     'Ahora no hay precio de {coin}, así que el tuyo no se puede comprobar. Inténtalo de nuevo en un momento.',
   'At {shown} it would {side} far past the price of now, {shown2}. Check the price, or {side2} at the price of now.':
     'A {shown} se trataría de {side} muy lejos del precio actual, {shown2}. Revisa el precio, o elige {side2} al precio actual.',
-  'The exchange takes prices between {shown} and {shown2} right now.': 'El exchange acepta ahora precios entre {shown} y {shown2}.',
   'The smallest order here is {shown} {coin}, worth at least {shown2} {quote}.':
     'La orden mínima aquí es de {shown} {coin}, con un valor de al menos {shown2} {quote}.',
   'The smallest order here is {shown} {coin}.': 'La orden mínima aquí es de {shown} {coin}.',
@@ -323,12 +320,6 @@ export default {
   '{what} covers its {all}.': '{what} cubre sus {all}.',
   "{what} on the {all} that filled isn't confirmed.": '{what} sobre los {all} que se ejecutaron no está confirmado.',
   "{what} on its {all} isn't confirmed.": '{what} sobre sus {all} no está confirmado.',
-  'The {named} stand on the {shown} you keep, but the exchange would close this trade near {shown2}, before they are all reached.':
-    'Los {named} están puestos sobre los {shown} con los que te quedas, pero el exchange cerraría esta operación cerca de {shown2}, antes de que se alcancen todos.',
-  'The {named} stands on the {shown} you keep, but the exchange would close this trade near {shown2}, before they are all reached.':
-    'El {named} está puesto sobre los {shown} con los que te quedas, pero el exchange cerraría esta operación cerca de {shown2}, antes de que se alcancen todos.',
-  'The {named} stands on the {shown} you keep, but the exchange would close this trade near {shown2}, before it is reached.':
-    'El {named} está puesto sobre los {shown} con los que te quedas, pero el exchange cerraría esta operación cerca de {shown2}, antes de que se alcance.',
   'The {named} cover the {shown} you keep.': 'Los {named} cubren los {shown} con los que te quedas.',
   'The {named} cover its {shown}.': 'Los {named} cubren sus {shown}.',
   'The {named} covers the {shown} you keep.': 'El {named} cubre los {shown} con los que te quedas.',
@@ -375,8 +366,6 @@ export default {
     'Ahora no se conocen las comisiones, así que no se puede calcular lo que pueden perder estas órdenes. No se envió nada. Revísala de nuevo.',
   'With the fees of now these orders would lose {shown} {quote} at their stop, more than the {shown2} {quote2} you risk. Nothing was sent. Review it again.':
     'Con las comisiones actuales estas órdenes perderían {shown} {quote} en su stop, más de los {shown2} {quote2} que arriesgas. No se envió nada. Revísala de nuevo.',
-  'Once only {some} filled, the exchange would close the trade near {shown}, before your stop can fill.':
-    'Cuando solo {some} se haya ejecutado, el exchange cerraría la operación cerca de {shown}, antes de que tu stop pueda ejecutarse.',
   'You need {shown} {quote} more in your trading account for this size.':
     'Necesitas {shown} {quote} más en tu cuenta de trading para este tamaño.',
   'Choose a size for a ladder. This loss amount is for one order.':
@@ -427,16 +416,8 @@ export default {
     'Como máximo pueden salir {toCent} {asset}: el exchange quiere que queden {toCent2} {asset2} en esta operación.',
   'Nothing can come out now: the exchange wants {toCent} {asset} kept in this trade.':
     'Ahora no puede salir nada: el exchange quiere que queden {toCent} {asset} en esta operación.',
-  "Where the exchange would close this trade by force afterwards can't be told right now.":
-    'Ahora no se puede saber dónde cerraría después el exchange esta operación a la fuerza.',
-  'The exchange would then close this trade near {shown}, before your stop at {shown2} can fill.':
-    'El exchange cerraría entonces esta operación cerca de {shown}, antes de que tu stop a {shown2} pueda ejecutarse.',
   'Take the most margin out of {name}, up to {shown} {asset}.': 'Sacar el máximo margen de {name}, hasta {shown} {asset}.',
   'Take {shown} {asset} of margin out of {name}.': 'Sacar {shown} {asset} de margen de {name}.',
-  'Then no price can make the exchange close it by force.': 'Entonces ningún precio puede hacer que el exchange la cierre a la fuerza.',
-  'The exchange then closes it by force at {shown}.': 'El exchange la cierra entonces a la fuerza a {shown}.',
-  'The exchange then closes it by force at {shown}, where that is {shown2} now.':
-    'El exchange la cierra entonces a la fuerza a {shown}; ahora está a {shown2}.',
   '{what} went into your {name}': '{what} entraron en tu {name}',
   '{what} came out of your {name}': '{what} salieron de tu {name}',
   'the step is smaller than the smallest price step': 'el paso es menor que el paso de precio mínimo',
@@ -832,12 +813,8 @@ export default {
     'Ya hay una orden en espera para cerrar {shown} {coin}. Esta añade otra.',
   '{length} orders wait already to close {shown} {coin}. This adds one more.':
     'Ya hay {length} órdenes en espera para cerrar {shown} {coin}. Esta añade otra.',
-  'The exchange would close this trade near {shown}, before your stop can fill.':
-    'El exchange cerraría esta operación cerca de {shown}, antes de que tu stop pueda ejecutarse.',
   'Stop close to liq. price {shown}. A day of fees can bring the liquidation in front of it.':
     'Stop cerca del precio de liq. {shown}. Un día de comisiones puede poner la liquidación por delante.',
-  'With this order the exchange would close the whole position near {shown}, before your stop at {shown2} can fill. Move that stop closer first, or take a smaller size.':
-    'Con esta orden el exchange cerraría toda la posición cerca de {shown}, antes de que tu stop a {shown2} pueda ejecutarse. Acerca primero ese stop, o usa un tamaño menor.',
   "What your {coin} trade has cost so far can't be read, so the price at which it loses nothing isn't known. Set the stop as a price.":
     'Ahora no se puede leer lo que tu operación de {coin} ha costado hasta ahora, así que no se conoce el precio al que no pierde nada. Pon el stop como precio.',
   "The exchange's fee isn't known right now, so this price can't be worked out. Set the stop as a price.":
@@ -867,8 +844,6 @@ export default {
     'Una orden repartida protegida necesita un mercado sin posición ni órdenes abiertas. Tus órdenes actuales se quedan como están.',
   'Spread is available for immediate market entries on perpetuals only.':
     'Repartir solo está disponible para entradas inmediatas a mercado en perpetuos.',
-  'Use a fixed stop price without targets and a size in coins or dollars.':
-    'Usa un precio de stop fijo sin objetivos y un tamaño en monedas o dólares.',
   'Choose 5 to 180 whole minutes and wait for the minimum size.': 'Elige entre 5 y 180 minutos enteros y espera el tamaño mínimo.',
   'For {pieces} pieces the minimum is {shown} {coinOf}. Increase size or shorten the time.':
     'Para {pieces} partes el mínimo es {shown} {coinOf}. Aumenta el tamaño o acorta el tiempo.',
@@ -998,7 +973,6 @@ export default {
   'it would have met an order of your own': 'se habría cruzado con una orden tuya',
   'there wasn’t enough free money for it': 'no había suficiente dinero libre para ella',
   'there was nothing left to close': 'no quedaba nada por cerrar',
-  'the exchange closed a trade by force': 'el exchange cerró una operación a la fuerza',
   'the exchange took this market away': 'el exchange retiró este mercado',
   'it would have filled at once': 'se habría ejecutado al instante',
   'the exchange doesn’t take that price': 'el exchange no acepta ese precio',
