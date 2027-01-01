@@ -1,5 +1,9 @@
-await page.mouse.click(1250,168); await page.keyboard.type('500');
-await page.waitForTimeout(2500);
-await t.snap('51-oneclick-ticket');
-const btns = await page.getByRole('button').evaluateAll(els=>els.filter(e=>e.offsetParent&&e.getBoundingClientRect().x>1190).map(e=>(e.getAttribute('aria-label')||e.textContent).trim()));
-return JSON.stringify(btns);
+await page.getByRole('button',{name:/Buy 0\.00819 BTC now/}).dblclick();
+await page.waitForTimeout(8000);
+await t.snap('52-oneclick-pressed');
+const a=JSON.stringify(await t.book().catch(e=>String(e.message)));
+await page.mouse.click(1100,428); // a bid row in the book
+await page.waitForTimeout(8000);
+await t.snap('53-oneclick-book');
+const b=JSON.stringify(await t.book().catch(e=>String(e.message)));
+return a+'\n'+b;
