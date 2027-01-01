@@ -417,7 +417,7 @@ it('gives the guest a receipt with the same sums, and nothing of the shop’s ow
   expect(en).toContain('Total: Rp 45,000\nCash received: Rp 50,000\nChange: Rp 5,000');
   expect(indonesian).toContain('Total: Rp 45.000\nTunai: Rp 50.000\nKembalian: Rp 5.000');
   expect(en! + indonesian).not.toContain('utang');
-  expect(indonesian).toContain('Uang simulasi. Bukan pembayaran sungguhan.');
+  expect(indonesian).toContain('Uang simulasi, bukan uang asli.');
 });
 it('the day as a file has Indonesian columns and the very same figures', () => {
   const line = {
