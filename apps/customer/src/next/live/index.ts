@@ -1,4 +1,4 @@
-import { overTime, piecesIn, piecesNow } from './orders/over-time';
+import { forReview, overTime, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -210,7 +210,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
-  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
+  overTime: { shown: () => forReview(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -350,6 +350,7 @@ const {
   makesRoom: (what) => roomSaid(what).read(),
   offer,
   turnedDown,
+  isFrozen: () => saysFrozen() === true,
   changed: orders.lookAgain,
   waiting: orders.preview,
   holdings: then.holdings,
@@ -497,6 +498,7 @@ const risk = createRisk({
 let previewTick = 0;
 const previewChanges: Live<number> = derive((get) => {
   get(orders.looks);
+  get(overTime);
   const activeBills = get(reviewBills);
   const safeSet = oneLineOn() ? get(safeMoneyStore) : null;
   const hasSafeTarget =
@@ -1173,12 +1175,14 @@ const acts = later(async () => {
   });
 });
 const you = personLater(person, acts, { api: () => api.read(), userId, own, settings });
+/** What the signs at the name say. Null: nobody has said it yet. */
+const saysFrozen = (): boolean | null => {
+  const now = you.standing.read();
+  return 'value' in now ? now.value.is === 'frozen' : null;
+};
 const isFrozen = frozenNow({
   userId: () => userId.read(),
-  said: () => {
-    const now = you.standing.read();
-    return 'value' in now ? now.value.is === 'frozen' : null;
-  },
+  said: saysFrozen,
   watch: (hear) => you.standing.watch(hear),
   ask: async (signal) => {
     const it = await import('@intafaced/contracts/identity-auth-procedures');

@@ -77,6 +77,8 @@ async function flip(
   });
 }
 
+const AGREED = { reason: 'the partner answered: no match', approvalId: 'appr-1', operationId: 'op-1' };
+
 describe('/admin/status — control-plane summary', () => {
   it('refuses partner_cleared on the queue HTTP path without a screening partner', async () => {
     const h = await edge();
@@ -84,10 +86,30 @@ describe('/admin/status — control-plane summary', () => {
       method: 'POST',
       url: '/admin/compliance/queue/disposition',
       headers: { authorization: await asOperator(), 'content-type': 'application/json' },
-      payload: { itemId: 'no-such', status: 'partner_cleared', partnerRef: 'slot' },
+      payload: { itemId: 'no-such', status: 'partner_cleared', partnerRef: 'slot', ...AGREED },
     });
     expect(missing.statusCode).toBe(409);
     expect(missing.json()).toMatchObject({ ok: false, code: 'refuse.unknown_item' });
+  });
+
+  // Catches: one operator alone ending a case by naming a partner's answer.
+  it('closes no case without a reason and a second person, whatever it is closed as', async () => {
+    const h = await edge();
+    const post = async (what: string, payload: Record<string, unknown>) =>
+      h.app.inject({
+        method: 'POST',
+        url: `/admin/compliance/queue/${what}`,
+        headers: { authorization: await asOperator(), 'content-type': 'application/json' },
+        payload,
+      });
+    expect((await post('open', { id: 'case-1', kind: 'manual', subjectId: 'person-1' })).statusCode).toBe(200);
+    for (const status of ['cleared', 'rejected', 'partner_cleared']) {
+      const close = { itemId: 'case-1', status, partnerRef: 'ref-1' };
+      expect((await post('disposition', close)).json()).toMatchObject({ code: 'edge.compliance_reason_required' });
+      const alone = await post('disposition', { ...close, reason: AGREED.reason });
+      expect([status, alone.statusCode]).toEqual([status, 400]);
+    }
+    expect((await post('disposition', { itemId: 'case-1', status: 'pending' })).statusCode).toBe(200);
   });
 });
 

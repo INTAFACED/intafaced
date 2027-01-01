@@ -565,6 +565,8 @@ export type VenueRefusalCode =
   /** Ours, never a venue's: our own service stopped the action, so nothing reached the venue. */
   | 'never_sent'
   | 'test_venue_outside_test'
+  /** Ours, never a venue's: no release of the founders covers this, so nothing was signed or sent. The detail says which part is missing. */
+  | 'real_money_locked'
   | 'invalid_client_order_key'
   | 'nonce_rejected'
   | 'agent_removal_pending'
@@ -865,9 +867,10 @@ export interface UserVenueAccountSummary {
   readonly freeOn?: readonly { readonly dex: string; readonly free: Amount | null }[];
   /**
    * Markets where the venue holds more for a new order than the figures above say, or less where that is below zero: those with an open
-   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart.
+   * trade and own orders that rest against it. Null: it isn't known. A market that isn't named has nothing apart. `side`: only for a new order
+   * on that side, beside what an entry without one says.
    */
-  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null }[];
+  readonly heldAt?: readonly { readonly symbol: string; readonly heldMore: Amount | null; readonly side?: 'buy' | 'sell' }[];
   readonly usedMargin: Amount;
   readonly maintenanceMargin: Amount;
   readonly marginRatio: MaybeKnown<Amount>;
@@ -2370,6 +2373,20 @@ export function refuseTestVenueOutsideTest(
       detail: `${venue.displayName} is a TEST venue and is refused outside APP_ENV dev or test and the beta posture (APP_ENV: ${appEnv ?? 'unset'})`,
     });
   }
+}
+
+/** The other way round: real money is only ever reached from APP_ENV prod, and never beside the beta posture. */
+export function refuseRealVenueOutsideProd(
+  venue: UserVenueDescriptor,
+  appEnv: string | null | undefined,
+  betaPosture?: string | null,
+): void {
+  if (isTestVenue(venue) || (appEnv === 'prod' && (betaPosture ?? '').trim() === '')) return;
+  throw new VenueRefusalError({
+    venueId: venue.id,
+    code: 'real_money_locked',
+    detail: `${venue.displayName} holds real money and is refused outside APP_ENV prod (APP_ENV: ${appEnv ?? 'unset'})`,
+  });
 }
 
 /** The running practice exchange, distinct from any outside venue. */

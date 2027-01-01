@@ -240,7 +240,7 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
   function allowTrading(account: UserVenueAccount) {
     for (const intent of [
       { kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' },
-      { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+      { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
     ] as const)
       expect(sim.testApplyUnsigned(account, { role: 'owner', address: owner }, intent)).toMatchObject({ definite: true, accepted: true });
   }
@@ -2587,7 +2587,7 @@ describe('engine protections against the real practice exchange (project-state#5
           await door.prepare(person, {
             owner,
             signer: { role: 'owner', address: owner },
-            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+            intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
             actionKey: `builder-fee:${owner}:practice`,
           }),
         )
@@ -3195,7 +3195,7 @@ describe(
             await door.prepare(person, {
               owner,
               signer: { role: 'owner', address: owner },
-              intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+              intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
               actionKey: `builder-fee:${owner}:feed-partial`,
             }),
           )

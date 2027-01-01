@@ -7,15 +7,17 @@ import { useFreeze } from '../../../base/frozen.ts';
 import { hoursSay } from '../../../base/offer-hours.ts';
 import { rupiah, wholeRupiah } from '../../../base/rupiah.ts';
 import type { BankOrder, TillShop } from '../../../plug/rooms/bank.ts';
+import type { Dec } from '../../../plug.ts';
+import type { Move } from '../../../plug/money.ts';
 import type { PayPart } from '../../../plug/rooms/pay.ts';
 import { HouseIs, Sign, cash, usePlug } from '../../columns/kit.tsx';
 import { sumIn } from '../../columns/outcome.ts';
 import type { Page } from '../../columns/trail.ts';
 import { FROZEN } from '../../pay/words.ts';
-import { Letter, ReceiptNo, Sum, afterSays, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
+import { Letter, ReceiptNo, Sum, afterSays, brief, canUse, fromMinor, useAsked, useOne } from '../family.tsx';
 import { TestMoney } from '../test-money.tsx';
 import { Code } from '../till/ticket.tsx';
-import { topUpPage, useTopUp } from './bring.tsx';
+import { topUpPage, useTopUp, type More } from './bring.tsx';
 import { Camera } from './camera.tsx';
 import { useSpending } from './invoice.tsx';
 import './shop-pay.css';
@@ -190,6 +192,23 @@ function Terms({ ours, free }: { ours?: string | undefined; free?: string | unde
   return why ? <p className="rk-note">{why}</p> : null;
 }
 
+const comingSays = ({ state, arrives }: Move): string =>
+  state === 'needs you'
+    ? 'Your transfer from Trading waits for you.'
+    : `${arrives === null ? 'Your money' : cash(arrives)} is on its way from Trading. You can pay as soon as it’s here.`;
+/** One move either way, so one fee. What the larger one leaves for the next bill is said before anything is pressed. */
+function MoveCosts({ fee, more }: { fee: Dec; more: More | null }): JSX.Element | null {
+  const isFree = isZero(fee),
+    each = isFree
+      ? ''
+      : more
+        ? `Each includes the same ${sumIn('USDC', fee)} fee.`
+        : `Includes a ${sumIn('USDC', fee)} fee, the same for any amount.`,
+    then = more
+      ? `With ${brief(more.arrives)}, ${isFree ? '' : `${cash(more.leaves)} leaves Trading and `}${cash(more.left)} stays in Spending after this bill.`
+      : '';
+  return each || then ? <p className="rk-note">{[each, then].filter(Boolean).join(' ')}</p> : null;
+}
 interface BillProps {
   readonly engine: PayPart;
   readonly code: string;
@@ -248,10 +267,14 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     extra = /^0*$/.test(more.trim()) ? '0' : wholeRupiah(more),
     minor = bill && extra ? String(BigInt(bill) + BigInt(extra)) : null,
     asked = useAsked(
-      useCallback(async () => (minor ? bank.quote(shop.payee, minor, code) : null), [bank, shop.payee, minor, code]),
+      useCallback(async () => {
+        const at = Date.now();
+        return minor ? { at, price: await bank.quote(shop.payee, minor, code) } : null;
+      }, [bank, shop.payee, minor, code]),
       minor ? 10_000 : null,
     ),
-    price = asked.is?.minor === minor && asked.is.currency === 'IDR' ? asked.is : null,
+    read = asked.is?.price,
+    price = read?.minor === minor && read.currency === 'IDR' ? read : null,
     preview = price?.preview,
     costs = price ? fromMinor(price.debit) : null,
     has = useSpending(),
@@ -265,7 +288,12 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     // Nobody moves money for a bill that can't be paid afterwards either.
     lacks = short && !over && !notNow && !frozen ? missing : null,
     began = useRef(false),
-    { coming, move } = useTopUp(lacks, () => {
+    {
+      coming,
+      settling,
+      move,
+      more: fifty,
+    } = useTopUp(lacks, asked.is?.at ?? null, () => {
       if (began.current) bring(null);
       began.current = false;
       void asked.again();
@@ -407,11 +435,9 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
       {notNow ? <p className="rk-warn">{NOT_NOW}</p> : null}
-      {lacks ? (
+      {lacks && !settling ? (
         <p className={coming ? 'rk-note' : 'rk-warn'} role="status">
-          {coming
-            ? `${coming.arrives === null ? 'Your money' : cash(coming.arrives)} is on its way from Trading. You can pay as soon as it’s here.`
-            : `Spending is ${cash(lacks)} short.`}
+          {coming ? comingSays(coming) : `Spending is ${cash(lacks)} short.`}
         </p>
       ) : null}
       {over ? (
@@ -433,7 +459,7 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           <button
             type="button"
             className="press"
-            disabled={!coming && move === null}
+            disabled={!coming && (move === null || asked.lost !== null)}
             onClick={() =>
               coming
                 ? goBring({ k: 'move', id: coming.id })
@@ -442,11 +468,22 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
                   : leave?.({ room: 'money', part: 'add' })
             }
           >
-            {coming ? 'View transfer' : brings ? `Move ${cash(brings.leaves)} from Trading` : move ? 'Add money' : 'Checking Trading…'}
+            {coming
+              ? 'View transfer'
+              : settling
+                ? 'Checking the bill…'
+                : brings
+                  ? `Move ${cash(brings.leaves)} from Trading`
+                  : move
+                    ? 'Add money'
+                    : 'Checking Trading…'}
           </button>
-          {!coming && brings && !isZero(brings.fee) ? (
-            <p className="rk-note">Includes a {sumIn('USDC', brings.fee)} fee, the same for any amount.</p>
+          {brings && fifty ? (
+            <button type="button" className="press quiet" disabled={asked.lost !== null} onClick={() => goBring(topUpPage(fifty.leaves))}>
+              Bring {brief(fifty.arrives)} to Spending
+            </button>
           ) : null}
+          {brings ? <MoveCosts fee={brings.fee} more={fifty} /> : null}
         </>
       ) : (
         hold({ off: !ready, go: pay, words: busy ? 'Paying…' : costs ? `Hold to pay ${cash(costs)}` : 'Hold to pay' })

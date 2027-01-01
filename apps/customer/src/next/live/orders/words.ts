@@ -71,6 +71,11 @@ export const TRADING_FIRST: Refusal = {
   words: 'Allow trading in this browser first, only this once. It can trade for you, and never withdraw.',
   allow: 'trading',
 };
+/** Said instead of it in a frozen account, where our service gives no permission to trade. */
+export const NOTHING_NEW: Refusal = {
+  refused: 'next.frozen',
+  words: 'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.',
+};
 
 /** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
 export const roomWords = (name: string | null, used: number | null): string =>

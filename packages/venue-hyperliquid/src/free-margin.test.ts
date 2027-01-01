@@ -188,6 +188,25 @@ describe('own orders that rest against an open position: a new order in that mar
     expect(left('156116.153072', apart(short, [...orders, ...rows([['B', '1', '1']], '@107')]))).toBe('156132.07');
   });
 
+  // Catches: $86,306.77 shown for a new sell where the exchange takes $62,976.34, and $63.50 for $46.78 (1 January 2027). A buy may use all of it.
+  it('exits far above a long leave a new sell less, and a buy as much as before', () => {
+    const only = { reduceOnly: true } as const;
+    const long: Open = ['292828', '33004.351052', '11001.45035', 'cross', 3];
+    const far = apart(state(long), rows([['A', '0.68', '200000', only]]));
+    expect([far[0]![2], left('86306.7673', far)]).toEqual(['sell', '62976.33']);
+    const small: Open = ['5000', '33.195', '6.639', 'cross', 5];
+    expect(left('63.498632', apart(state(small), rows([['A', '0.03', '5000', only]])))).toBe('46.77');
+    // Filled in part, or beside other orders against the position: no account told, so it isn't known.
+    expect(apart(state(small), rows([['A', '0.03', '4000', { ...only, origSz: '5000' }]]))).toEqual([[COIN, null, 'sell']]);
+    const mixed = rows([
+      ['A', '0.03', '5000', only],
+      ['A', '0.01', '100'],
+    ]);
+    expect(apart(state(small), mixed)).toContainEqual([COIN, null, 'sell']);
+    // A short has them far below, where they are worth less than it is.
+    expect(apart(state(['-5000', '33.195', '6.639', 'cross', 5]), rows([['B', '0.001', '5000', only]]))).toEqual([]);
+  });
+
   it('nothing is apart without such orders, or where the ones beside the position hold more', () => {
     const long = state(['1', '100', '10', 'cross', 10], '1000', '900');
     expect(apart(long, rows([['B', '90', '4']]))).toEqual([]);

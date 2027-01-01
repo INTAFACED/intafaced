@@ -15,18 +15,17 @@ import {
 } from '@intafaced/venue-contracts';
 import { BOX_HISTORY_KEEP_MS, BOX_WEIGHT_BUDGET, type VenueLane } from './budget.js';
 import {
-  HL_TESTNET_BRIDGE_PAYS,
   PERP_COLLATERAL_ASSET,
   type FetchLike,
   type HyperliquidNonceSource,
-  type HyperliquidTestnetOptions,
+  type HyperliquidOptions,
   type VenueWeightMinute,
 } from './core.js';
 import { isJourneyRead, JOURNEY_READ_HEADER, journeyRead } from './journey-read.js';
-import { HL_TESTNET_API_URL } from './signing.js';
-import { HyperliquidTestnetUserVenue } from './venue.js';
+import { HL_TESTNET } from './network.js';
+import { HyperliquidUserVenue, type HlStart } from './venue.js';
 
-export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
+export const HL_TESTNET_WALLET_CHAIN_ID = HL_TESTNET.walletChainId;
 
 /**
  * External: Hyperliquid docs (for-developers/api/bridge2): the minimum deposit is 5 USDC; a smaller amount is not credited and is lost.
@@ -35,13 +34,13 @@ export const HL_TESTNET_WALLET_CHAIN_ID = 421_614;
  */
 export const HL_TESTNET_DEPOSIT_ROUTE: UserVenueDepositRoute = {
   chainId: HL_TESTNET_WALLET_CHAIN_ID,
-  token: HL_TESTNET_BRIDGE_PAYS.token,
-  tokenDecimals: HL_TESTNET_BRIDGE_PAYS.tokenDecimals,
+  token: HL_TESTNET.bridgePays.token,
+  tokenDecimals: HL_TESTNET.bridgePays.tokenDecimals,
   address: '0x08cfc1b6b2dcf36a1480b99353a354aa8ac56f89',
   asset: PERP_COLLATERAL_ASSET,
   minimum: '5',
   confirmations: null,
-  network: HL_TESTNET_BRIDGE_PAYS.network,
+  network: HL_TESTNET.bridgePays.network,
   warning: null,
   credits: 'sender',
   arrivalSeconds: 60,
@@ -745,20 +744,25 @@ export interface StartHyperliquidVenueOptions {
   readonly nonceSource?: HyperliquidNonceSource;
   readonly timeoutMs?: number;
   readonly perpDexs?: readonly string[];
-  readonly marketStream?: HyperliquidTestnetOptions['marketStream'];
-  readonly onStreamed?: HyperliquidTestnetOptions['onStreamed'];
+  /** Which of Hyperliquid's two networks, once and for good. Left out: the test network. */
+  readonly start?: HlStart;
+  readonly marketStream?: HyperliquidOptions['marketStream'];
+  readonly onStreamed?: HyperliquidOptions['onStreamed'];
 }
 
 export async function startHyperliquidVenueServer(
   opts: StartHyperliquidVenueOptions,
-): Promise<{ server: http.Server; venue: HyperliquidTestnetUserVenue; url: string }> {
+): Promise<{ server: http.Server; venue: HyperliquidUserVenue; url: string }> {
   if (opts.host !== '127.0.0.1' && opts.host !== '::1' && opts.host !== 'localhost') {
-    throw new Error(`the Hyperliquid test network venue listens on loopback only, not ${opts.host}`);
+    throw new Error(`the Hyperliquid venue listens on loopback only, not ${opts.host}`);
   }
-  const venue = new HyperliquidTestnetUserVenue({
+  const start = opts.start ?? { network: HL_TESTNET };
+  const { network } = start;
+  const onTestnet = network.signing.name === 'testnet';
+  const venueOptions: HyperliquidOptions = {
     appEnv: opts.appEnv,
     betaPosture: opts.betaPosture ?? null,
-    walletChainId: HL_TESTNET_WALLET_CHAIN_ID,
+    walletChainId: network.walletChainId,
     ...(opts.fetch ? { fetch: opts.fetch } : {}),
     // A recorded venue holds no recording of the other networks, so it offers only the bridge's own withdrawal.
     ...((opts.fastWithdrawals ?? !opts.fetch)
@@ -785,13 +789,15 @@ export async function startHyperliquidVenueServer(
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
     ...(opts.perpDexs ? { perpDexs: opts.perpDexs } : {}),
     ownRead: isJourneyRead,
-  });
+  };
+  const venue = new HyperliquidUserVenue(venueOptions, start);
   const server = http.createServer(
     userVenueHandler(venue, {
-      chainId: HL_TESTNET_WALLET_CHAIN_ID,
-      deposit: HL_TESTNET_DEPOSIT_ROUTE,
+      chainId: network.walletChainId,
+      deposit: onTestnet ? HL_TESTNET_DEPOSIT_ROUTE : null,
       ...(opts.source ? { source: opts.source } : {}),
-      ...(opts.fetch ? {} : { walletReads: { baseUrl: HL_TESTNET_API_URL, perpDexs: [...(opts.perpDexs ?? [])] } }),
+      // The app that can sign never holds a line of its own to the real exchange: there it reads through us.
+      ...(opts.fetch || !onTestnet ? {} : { walletReads: { baseUrl: network.apiUrl, perpDexs: [...(opts.perpDexs ?? [])] } }),
     }),
   );
   server.once('close', () => venue.closeMarketStream());

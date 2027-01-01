@@ -113,7 +113,7 @@ import { Laddered, placedWords, sizeRead } from './Laddered';
 import { Rungs } from './parts/Ladder';
 
 import { Card, Window } from './card';
-import { begun, NO_TRAILS, sameTrail, trailIn, trailShown, validTrail } from '../../base/trail.ts';
+import { begun, NO_TRAILS, sameTrail, trailShown, validTrail } from '../../base/trail.ts';
 import { useTrail } from '../../base/use-trail.ts';
 import { Affords } from '../columns/afford.tsx';
 import { TargetResults, TargetRow, TargetsLeft } from './parts/Targets';
@@ -2388,10 +2388,13 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
     one: setTarget,
   });
   const trails = val(useFeed(p.trails ?? NO_TRAILS)) === true,
+    // It moves with the price while this window is open.
+    standsNow = coverage(current ?? r),
     follows = useTrail({
       offered: trails,
       side: r.side,
       stop: active.full ? r.stop : null,
+      stands: (sameTrail(current?.stop?.trail, r.stop?.trail) && standsNow.full && standsNow.trigger) || active.trigger,
       mark: (current ?? r).mark,
       step: (x) => m?.priceStep(x) ?? '1',
       pulled: initialStop,
@@ -2470,7 +2473,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
             </label>
             {trail && follows.at && (
               <small>
-                {follows.changed ? 'From' : 'Now'} {price(follows.changed ? follows.at : (active.trigger ?? follows.at), m)}
+                {follows.changed ? 'From' : 'Now'} {price(follows.at, m)}
               </small>
             )}
           </div>
@@ -2500,7 +2503,7 @@ function EditPosition({ r, initialStop }: { r: Position; initialStop?: Dec }) {
           </div>
         )}
       </div>
-      {r.guards?.map((g) => (
+      {(current ?? r).guards?.map((g) => (
         <Pair
           key={g.orderId}
           name={
@@ -2599,7 +2602,16 @@ function EditOrder({ r }: { r: Order }) {
     m = useMarket(r.market);
   const [value, edit] = useState(r.trigger ?? r.price ?? ''),
     [size, set] = useState(r.size),
-    [trail, follow] = useState(r.trail ?? null);
+    side = r.side === 'sell' ? 'long' : 'short',
+    follows = useTrail({
+      offered: !!r.trail,
+      side,
+      stop: r.trail ? { trail: r.trail } : null,
+      stands: r.trigger,
+      mark: val(quote)?.mark,
+      step: (x) => m?.priceStep(x) ?? '1',
+    }),
+    { trail } = follows;
   function change() {
     const problem = orderEditProblem(orders.read(), r);
     if (problem) return tell(problem);
@@ -2609,7 +2621,7 @@ function EditOrder({ r }: { r: Order }) {
         (val(orders.read()) ?? []).filter((o) => o.market === r.market && o.role === r.role && !o.waitsFor).length < 2 &&
         !(r.role === 'target' && held && cmp(r.size, held.size) < 0);
     if (trail && r.trail && r.role !== 'entry') {
-      if (sameTrail(trail, r.trail)) return tell('Nothing changed yet.');
+      if (!follows.changed) return tell('Nothing changed yet.');
       return review({ do: 'protect', market: r.market, stop: value, target: 'keep', trail });
     }
     if (r.role !== 'entry' && (r.kind === 'stop' || r.kind === 'target'))
@@ -2628,14 +2640,7 @@ function EditOrder({ r }: { r: Order }) {
       {r.target && <Pair name="Attached target">{price(r.target)}</Pair>}
       {r.kind === 'limit' && valid(size) && cmp(size, r.size) > 0 && <p className="warn">Use a new order to increase size.</p>}
       {trail && r.role !== 'entry' ? (
-        <TrailField
-          m={m}
-          side={r.side === 'sell' ? 'long' : 'short'}
-          trail={trail}
-          at={r.trigger}
-          away={(away) => follow({ ...trail, away })}
-          countIn={(by) => follow(trailIn(by, trail, r.side === 'sell' ? 'long' : 'short', val(quote)?.mark, r.trigger))}
-        />
+        <TrailField m={m} side={side} trail={trail} at={follows.at} away={follows.away} countIn={follows.countIn} />
       ) : (
         <Field label="Price" step={m?.priceStep(valid(value) ? value : (r.trigger ?? r.price ?? '1'))} value={value} change={edit} />
       )}

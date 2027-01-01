@@ -5,6 +5,9 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { type MsgpackValue } from './msgpack.js';
 import {
   actionHash,
+  assertSignedFor,
+  HL_MAINNET_SIGNING,
+  HL_TESTNET_SIGNING,
   l1TypedData,
   recoverTypedDataSigner,
   splitSignature,
@@ -56,6 +59,12 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       expect(typed.message.source).toBe('b');
       await expectSdkSigned(typed, v.testnet);
     });
+
+    it(`L1 mainnet signature: ${v.test}`, async () => {
+      const typed = l1TypedData(actionHash(v.action, v.vaultAddress, BigInt(v.nonce)), HL_MAINNET_SIGNING);
+      await expectSdkSigned(typed, v.mainnet);
+      expect(await recoverTypedDataSigner(typed, joinSig(v.testnet))).not.toBe(vectors.signerAddress);
+    });
   }
 
   for (const v of vectors.userSigned) {
@@ -67,6 +76,27 @@ describe('Hyperliquid signing vectors (official Python SDK)', () => {
       await expectSdkSigned(typed, v.signature);
     });
   }
+
+  it('the phantom agent of the SDK for the real network', () => {
+    const { action, vaultAddress, nonce, connectionIdMainnet } = vectors.phantomAgent;
+    expect(actionHash(action, vaultAddress, BigInt(nonce))).toBe(connectionIdMainnet);
+  });
+
+  it('what was built for one network is refused on the other', () => {
+    const hash = `0x${'11'.repeat(32)}` as Hex;
+    const types = [{ name: 'hyperliquidChain', type: 'string' }];
+    const real = userSignedTypedData('T', types, { hyperliquidChain: 'Mainnet' }, '0xa4b1', HL_MAINNET_SIGNING);
+    const test = userSignedTypedData('T', types, { hyperliquidChain: 'Testnet' });
+    for (const typed of [l1TypedData(hash, HL_MAINNET_SIGNING), real]) {
+      assertSignedFor(HL_MAINNET_SIGNING, typed);
+      expect(() => assertSignedFor(HL_TESTNET_SIGNING, typed)).toThrow(/fixed to the Hyperliquid testnet/);
+    }
+    for (const typed of [l1TypedData(hash), test]) expect(() => assertSignedFor(HL_MAINNET_SIGNING, typed)).toThrow(/Hyperliquid mainnet/);
+    expect(() => userSignedTypedData('T', types, { hyperliquidChain: 'Mainnet' })).toThrow(/"Mainnet" is not "Testnet"/);
+    expect(() => userSignedTypedData('T', types, { hyperliquidChain: 'Testnet' }, '0xa4b1', HL_MAINNET_SIGNING)).toThrow(
+      /is not "Mainnet"/,
+    );
+  });
 
   const handDigest = (typeString: string, types: string[], values: unknown[]) => {
     const word = (t: string[], v: unknown[]) =>

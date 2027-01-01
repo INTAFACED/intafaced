@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HeldKey } from '../../protocol/plain';
 import { createVenueActions, SESSION_KEY_GONE, type Acting, type VenueActions } from './send-action';
 import { planMemory } from './send-memory';
-import type { SessionSigning } from './session-signer';
+import { NOT_WHAT_WAS_ASKED, type SessionSigning } from './session-signer';
 import type { OrderIntent } from '../venue-api';
 
 const OWNER = '0x1111111111111111111111111111111111111111';
@@ -227,6 +227,60 @@ describe('the desk signs with a live trading session key', () => {
     session = { tradesSignedBy: 'session_key', live: null };
     release();
     expect(await pending).toMatchObject({ kind: 'refused', code: SESSION_KEY_GONE, beforeWallet: true });
+    expect(venue.submit).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  });
+
+  const practice = {
+    domain: { name: 'INTAFACED Practice', version: '1', chainId: 1_337_000 },
+    types: {
+      Action: ['venue', 'owner', 'subAccount', 'signer', 'signerRole', 'kind', 'payload', 'nonce'].map((name) => ({
+        name,
+        type: 'string',
+      })),
+    },
+    primaryType: 'Action',
+    message: {
+      venue: 'practice',
+      owner: OWNER,
+      subAccount: '',
+      signer: AGENT,
+      signerRole: 'agent',
+      kind: 'place_order',
+      payload: '{"kind":"place_order"}',
+      nonce: '7',
+    },
+  };
+  const handed = async (key: string, typed: unknown) => {
+    venue.prepare.mockImplementationOnce(async (input) => {
+      const given = answer(key, input.signer);
+      return { ...given, data: { ...given.data, prepared: { ...given.data.prepared, typedData: typed } } } as never;
+    });
+    return actions.run(order(key));
+  };
+
+  it('signs the trading message of the practice exchange too', async () => {
+    expect(await handed('order:p', practice)).toMatchObject({ kind: 'outcome' });
+  });
+
+  it.each([
+    [
+      'a dollar token’s permission',
+      {
+        domain: { name: 'USD Coin', version: '2', chainId: 1, verifyingContract: `0x${'a0'.repeat(20)}` },
+        types: { Permit: [{ name: 'value', type: 'uint256' }] },
+        primaryType: 'Permit',
+        message: { value: '1' },
+      },
+    ],
+    ['another network’s trade', { ...typedData, message: { ...typedData.message, source: 'a' } }],
+    ['another chain', { ...typedData, domain: { ...typedData.domain, chainId: 1 } }],
+    ['a field nobody declared', { ...typedData, message: { ...typedData.message, more: '1' } }],
+    ['another exchange', { ...practice, message: { ...practice.message, venue: 'other' } }],
+    ['another owner', { ...practice, message: { ...practice.message, owner: `0x${'22'.repeat(20)}` } }],
+    ['what the wallet itself has to sign', { ...practice, message: { ...practice.message, signerRole: 'owner' } }],
+  ])('never signs %s', async (_, typed) => {
+    expect(await handed('order:n', typed)).toMatchObject({ kind: 'refused', code: NOT_WHAT_WAS_ASKED, beforeWallet: true });
     expect(venue.submit).not.toHaveBeenCalled();
     expect(sign).not.toHaveBeenCalled();
   });

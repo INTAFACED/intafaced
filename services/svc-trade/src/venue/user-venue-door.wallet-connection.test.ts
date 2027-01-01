@@ -242,7 +242,7 @@ describe('UserVenueDoor requires a live, unsanctioned venue-wallet connection (#
     const feeApproval = await d.prepare(principal, {
       owner: LIVE,
       signer: { role: 'owner', address: LIVE },
-      intent: { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b3', maxFeeBps: a('5') },
+      intent: { kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b3', maxFeeBps: a('1') },
       actionKey: `builder:${LIVE}:eth-perp-stop`,
     });
     await d.submit(principal, feeApproval.actionKey, await signWith(liveKey, feeApproval.prepared));

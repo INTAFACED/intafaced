@@ -3,7 +3,7 @@ import { useState, type JSX } from 'react';
 import type { Dec, Preview } from '../../plug.ts';
 import { plainly } from '../../base/command/numbers.ts';
 import { cmp, isDec } from '../../base/dec.ts';
-import { leftWords } from '../../base/targets.ts';
+import { holds, leftWords, type TargetField } from '../../base/targets.ts';
 import type { Targets } from '../../base/use-targets.ts';
 import { makes } from './cents.ts';
 import { tone } from './kit.tsx';
@@ -35,13 +35,26 @@ function Typed({ value, set, name, here }: { value: string; set: (to: string) =>
   );
 }
 const same = (a: Dec, b: string): boolean => isDec(b) && cmp(a, b) === 0;
-export function TargetList({ targets, parts, here }: { targets: Targets; parts: Preview['targets']; here?: () => void }): JSX.Element {
+export function TargetList({
+  targets,
+  parts,
+  here,
+  on,
+}: {
+  targets: Targets;
+  parts: Preview['targets'];
+  here?: () => void;
+  /** On an open trade: those the exchange holds. Every other row says that it isn't set yet. */
+  on?: { readonly standing: readonly TargetField[] | undefined };
+}): JSX.Element {
   const left = leftWords(targets.left);
   return (
     <div className="targetList">
-      {targets.fields.map(({ at, percent }, i) => {
-        const part = parts?.find((one) => same(one.at, at)),
-          made = part?.makes;
+      {targets.fields.map((one, i) => {
+        const { at, percent } = one,
+          part = parts?.find((x) => same(x.at, at)),
+          made = part?.makes,
+          yet = !!on && !holds(on.standing, one);
         return (
           <div className="targetLine" key={i}>
             <label>
@@ -51,9 +64,10 @@ export function TargetList({ targets, parts, here }: { targets: Targets; parts: 
                   {made ? makes(made) : '–'}
                   {made && part?.ahead ? ' from now' : ''}
                 </small>
+                {yet ? <small>Not set yet</small> : null}
               </span>
               <Typed
-                name={`Take profit ${i + 1}, a price`}
+                name={`Take profit ${i + 1}, a price${yet ? ', not set yet' : ''}`}
                 value={at}
                 set={(to) => targets.set(i, { at: to })}
                 {...(here ? { here } : {})}

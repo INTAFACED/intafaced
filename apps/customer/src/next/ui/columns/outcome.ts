@@ -163,6 +163,8 @@ export function outcomeOf(m: Move): Outcome {
       return { lead: 'Waits for you', figure: sum, under: goes, line: `${sum} to ${to}` };
     case 'came back':
     case 'stopped':
+      if (m.returned === 'undone')
+        return { lead: `Back in ${from}`, figure: left, under: m.now.words.replace(/\.$/, ''), line: `${left} for ${to} came back` };
       if (m.returned)
         return {
           lead: m.kind === 'receive' ? 'Taken back' : `${big(to)} gave it back`,

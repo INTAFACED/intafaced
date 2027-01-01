@@ -9,7 +9,7 @@ import { untoldOf, type Untold } from '../trades-of';
 import type { Paid } from '../../plug/rest';
 import * as whole from '../say/whole';
 import { answersFrom } from './index';
-import { spanOf } from './when';
+import { spanOf } from '../../base/when';
 
 // a Thursday, by this machine's own clock
 const NOW = new Date(2026, 11, 24, 15).getTime();
@@ -417,7 +417,19 @@ describe('questions about the own account', () => {
     expect(from('3 days ago')).toEqual([21, 22]);
     expect(from('on monday')).toEqual([21, 22]);
     expect(from('since monday')).toBe('unknown');
-    expect(from('in june')).toBe('unknown');
+    expect(from('in june')).toEqual([1, 1]);
+    // Catches: "last 30 days" answered with the 24 of this month, and "7 days" with the four since Monday.
+    expect(
+      ['last 30 days', '30d', 'the past month', 'past 30 days', '7 days', 'the last week of it', 'this week', 'this month'].map(from),
+    ).toEqual([...Array<number[]>(4).fill([25, 25]), [18, 25], [14, 21], [21, 28], [1, 1]]);
+    expect(['last 30 days', '7 days', 'this month', '3 months'].map((text) => (spanOf(text, NOW) as { words: string }).words)).toEqual([
+      'in the last 30 days',
+      'in the last 7 days',
+      'this month',
+      'in the last 90 days',
+    ]);
+    // A month that can't be placed is no reason to answer for the last seven days.
+    expect(['a month ago', '4 hours', '2 years ago', 'my best month'].map(from)).toEqual(['unknown', 'unknown', 'unknown', 'unknown']);
     expect(from('fees')).toBeNull();
   });
 });

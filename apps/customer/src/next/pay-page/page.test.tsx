@@ -138,7 +138,8 @@ test.each([
 ])('%s says so, offers nothing to pay, and says which money this is', async (_, address, says, title) => {
   const at = await open(address, { page: says });
   expect([...at.querySelectorAll('h1, h2')].map((h) => h.textContent)).toContain(title);
-  expect(at.querySelectorAll('button')).toHaveLength(0);
+  // The other language is no way to pay.
+  expect(at.querySelectorAll('button:not(.speech-switch)')).toHaveLength(0);
   expect(at.textContent).toContain('Simulated funds. No real dollars move.');
 });
 
