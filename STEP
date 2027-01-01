@@ -1,11 +1,3 @@
-await page.getByRole('button', { name: 'Add bot' }).click(); await kit.wait(5000); await t.snap('gp-4');
-print((await page.locator('.gp-chat').innerText().catch(() => 'no chat')).slice(0, 900));
-const back = page.locator('.gp-chat').getByRole('button', { name: 'Back' }); if (await back.count()) await back.click();
-await kit.wait(2000); await t.snap('gp-5');
-const link = await page.getByRole('link', { name: 'Open payment page' }).getAttribute('href'); 
-const other = await kit.openTester({ size: 'phone', shotName: (x) => `buyer-${x}.webp` });
-globalThis.buyer = other; globalThis.payLink = new URL(link, kit.PUBLIC).href;
-await kit.signUp(other, kit.freshTester());
-await kit.getFunded(other);
-await other.page.goto(globalThis.payLink); await kit.wait(6000); await other.snap('pay-1');
-print(await kit.pressable(other.page)); print((await other.page.locator('body').innerText()).slice(0, 1200));
+const o = globalThis.buyer, p = o.page;
+await p.getByRole('button', { name: 'Pay with your INTAFACED account' }).click(); await kit.wait(6000); await o.snap('pay-2');
+print(p.url()); print(await kit.pressable(p)); print((await p.locator('body').innerText()).slice(0, 900));
