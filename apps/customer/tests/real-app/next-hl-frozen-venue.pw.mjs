@@ -1,6 +1,6 @@
 // World: book, gates, restart, stack
 import { test, expect } from './journey.mjs';
-import { signIn, signUpViaApi } from './desk.mjs';
+import { signUpViaApi } from './desk.mjs';
 import { api, restartService } from './stack.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { madeAndCost, reviewedAndSent } from './next-hl-trade.mjs';
@@ -42,10 +42,16 @@ test('on Hyperliquid’s test network somebody whose account is frozen closes ha
   const elsewhere = await api(person);
   const froze = await elsewhere.post('/api/identity/trpc/account.compromised.start', { password: person.password });
   expect(froze.status).toBe(200);
-  await signIn(page, person, '/verification');
-  await quiet();
-  await page.goto('/trade/futures');
+  // The door says first that the account is frozen, and waits for "Go on".
+  await page.goto('/login?redirect=/trade/futures');
   await expectFront(page, 'next');
+  const press = (name) => page.getByRole('button', { name, exact: true }).click({ timeout: 30_000 });
+  await press('Password');
+  await page.getByLabel('Email, phone or handle', { exact: true }).fill(person.email);
+  await page.getByLabel('Password', { exact: true }).fill(person.password);
+  await press('Sign in');
+  await press('Go on');
+  await expect(page).toHaveURL(/\/trade\/futures/, { timeout: 30_000 });
   await openWallet(page);
 
   await quiet();
