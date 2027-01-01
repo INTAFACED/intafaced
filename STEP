@@ -1,3 +1,19 @@
-await page.getByRole('button',{name:'Your account'}).click(); await page.waitForTimeout(4000)
-const a = await page.locator('body').innerText()
-return {url:page.url(), who: Object.keys(t), s:a.slice(0,1500), p:(await kit.pressable(page)).slice(0,1500)}
+await t.go('/money'); await page.waitForTimeout(1500)
+await page.getByRole('button',{name:'Pay somebody'}).click(); await page.waitForTimeout(1000)
+const f = page.getByRole('button',{name:'Let others find me'})
+if (await f.count()) { await f.click(); await page.waitForTimeout(5000) }
+const p = o.page
+await o.go('/money'); await p.waitForTimeout(1500)
+await p.getByRole('button',{name:'Pay somebody'}).click(); await p.waitForTimeout(1500)
+const to = p.getByRole('textbox',{name:'To'})
+await to.pressSequentially('@trader_e94cbc0f3018',{delay:10}); await p.waitForTimeout(3000)
+await p.getByRole('button',{name:/trader_e94cbc0f3018/}).filter({hasNotText:/every week|\$/}).first().click({timeout:8000}); await p.waitForTimeout(1500)
+await p.getByRole('textbox',{name:/They get/}).fill('20'); await p.waitForTimeout(800)
+await p.getByRole('button',{name:'Every week',exact:true}).click(); await p.waitForTimeout(800)
+await p.getByRole('button',{name:'Review Enter'}).click({timeout:8000}); await p.waitForTimeout(3000)
+await hold(p,'Hold to pay'); await p.waitForTimeout(45000)
+await o.go('/money'); await p.waitForTimeout(1500)
+await p.getByRole('button',{name:'Pay somebody'}).click(); await p.waitForTimeout(2000)
+const a = await p.locator('body').innerText()
+await o.snap('32-open-pay')
+return a.slice(a.indexOf('Choose a name')-100, a.indexOf('Choose a name')+700)
