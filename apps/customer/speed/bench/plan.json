@@ -1,11 +1,11 @@
 {
   "builds": {
-    "before": "b66170928d9cfb45d799d02763c717efc747ebfb",
-    "now": "f6802d1846181c3afb6d450f73ed2bc72a2572aa"
+    "before": "b275dc431dc5fbc48f886f86d3fb0872e44f84c5",
+    "now": "d03d5b877008552e36a1411a6181e98bba7f6781"
   },
   "rounds": 3,
   "machines": [1, 2],
-  "what": ["hand", "trace"],
+  "what": ["hand", "busy", "trace"],
   "recording": "apps/customer/speed/bench/recording-full.txt",
-  "only": ["phone home", "laptop home"]
+  "only": ["laptop desk"]
 }
