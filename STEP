@@ -1,9 +1,7 @@
-const posts = []; page.on('request', r => { if (r.method()==='POST' && /note/i.test(r.url())) posts.push((r.postData()||'').slice(0,250)); });
-const resp = []; page.on('response', async r => { if (r.request().method()==='POST' && /notes\.write/i.test(r.url())) resp.push((await r.text().catch(()=>'')).slice(0,250)); });
-await page.getByText('+ Note').click(); await t.draws(15);
-await page.keyboard.type('Slow clock: second ETH trade'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await t.draws(20);
-await t.snap('l-slow-note');
-const a = await t.long('ETH', 300).catch(e=>String(e).slice(0,600));
-await page.waitForTimeout(4000); await t.draws(30);
-await t.snap('l-slow-sent');
-return [posts, resp, String(JSON.stringify(a)).slice(0,400)];
+await t.close('ETH'); await page.waitForTimeout(3000); await t.draws(30);
+const resp = []; page.on('response', async r => { if (r.request().method()==='POST' && /notes\.write/i.test(r.url())) resp.push([ (r.request().postData()||'').slice(0,200), (await r.text().catch(()=>'')).slice(0,250)]); });
+await page.getByText('+ Note').first().click(); await t.draws(20); await page.waitForTimeout(500);
+await page.getByPlaceholder('Breakout, fade, news...').fill('Slow clock: third ETH trade'); await t.draws(10);
+await page.getByRole('button', { name: 'Save' }).click(); await page.waitForTimeout(3000); await t.draws(20);
+await t.snap('l-slow-note-saved');
+return resp;
