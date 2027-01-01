@@ -247,8 +247,9 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
   // A message about a bill that didn’t go out opens the one month it is about.
   const receipt = home?.orders.find((o) => (o.reference ? o.plan === (pending?.id ?? id) : !!o.expired && o.id === id)) ?? answer;
   const isGoing = isUnderWay(receipt ?? last);
+  const lastGoes = !!last && isGoing;
   useEffect(() => often(isGoing ? 2000 : 8000), [isGoing]);
-  useEffect(() => follow(!!last && isGoing), [!!last && isGoing]);
+  useEffect(() => follow(lastGoes), [lastGoes]);
   const busy = action.busy !== null;
   function paste(text: string) {
     serial.current++;
