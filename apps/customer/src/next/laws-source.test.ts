@@ -12676,6 +12676,20 @@ ui/rooms/pay/state.ts
   =there → amount ×2
   =unread → amount
   Amount → amount ×2
+ui/rooms/payday/first.ts
+  .beside → value
+  .enRoute → value.stillComing | value
+  .sum → sum | amount | sub#0:gap | sub#1:fromPayday
+  .words → cap
+  =after → sub#0:free | sub#1:need
+  =fee → value.fee | value
+  =gap → sub#0:need | sub#1:free
+  =net → sub#0:out | sub#1:fee
+  =out → amount
+  =then → sub#0:fromPayday | sub#1:gap
+  =total → add#1:amount
+  Comes in, at most .sum → cap
+  inSpending() → amount | value
 ui/rooms/payday/index.tsx
   =left → value ×2
   =line → move | value
@@ -12708,6 +12722,19 @@ ui/rooms/payday/plan.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → value
   question() → cap
+ui/rooms/payday/win-pays.ts
+  =arrives → sub#0:out | sub#1:fee
+  =down → noBetter#0:of
+  =may → value
+  =needs → sub#0:amount | sub#1:free
+  =out → sub#0:net | sub#1:value | min#1:most
+  =paidSince → add#1:from | add#1:to | add#1:amount
+  =rest → sub#0:arrives | sub#1:needs
+  =up → noLess#0:of
+  Into Spending, after the # fee → fee
+  Your Friday stays as it is: #% of new wins. → cap
+  Your Friday stays as it is: up to # from new wins. → cap
+  winPays() → value
 ui/rooms/payday/win-row.tsx
   .amount → out
   .least → least
@@ -13822,8 +13849,10 @@ ui/rooms/pay/parts.tsx → 26 | 14
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
 ui/rooms/pay/state.ts → 8 | 11
+ui/rooms/payday/first.ts → 4 | 7
 ui/rooms/payday/index.tsx → 15 | 4
 ui/rooms/payday/plan.tsx → 13 | 25
+ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
