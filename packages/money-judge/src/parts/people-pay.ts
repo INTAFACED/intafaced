@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { hexOf } from '@intafaced/feature-kit';
 import * as call from '@intafaced/personal-pay-contract';
 import { claimTypedData } from '@intafaced/personal-pay-vault';
@@ -416,10 +417,14 @@ export class PeoplePay implements Part {
     if (answers.every((a) => a.is === 'nothing') && dice.chance(0.5)) await once();
   }
 
-  /** Nobody there to say: then nothing is known, and nothing is made of it. */
+  /** Only a no that the service names. A service that is just starting again is asked a few times, and no answer at all is no no. */
   private async wasRefused(who: Human, at: Record<string, string>): Promise<boolean> {
-    const heard = await this.front.ask(who, call.OUTCOME_READ, { at });
-    return heard.is !== 'yes' || Boolean(call.OUTCOME_READ.output.parse(heard.json).refused);
+    for (let n = 0; n < 10; n++) {
+      const heard = await this.front.ask(who, call.OUTCOME_READ, { at });
+      if (heard.is === 'yes') return Boolean(call.OUTCOME_READ.output.parse(heard.json).refused);
+      await sleep(200);
+    }
+    return false;
   }
 
   ask(who: Human): Promise<unknown> {
