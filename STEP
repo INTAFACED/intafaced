@@ -1,0 +1,15 @@
+for (const size of ['laptop', 'phone']) {
+  const s = size === 'phone' ? await home('phone') : t;
+  const p = s.page ?? page;
+  await p.goto(new URL('/follow', p.url()).href);
+  for (const name of ['One that gained, and so would you', 'One that gained, and you would have lost']) {
+    const b = p.getByText(name, { exact: false }).first();
+    await b.waitFor({ timeout: 20000 });
+    await b.click();
+    await p.waitForTimeout(2500);
+    const text = (await p.locator('body').innerText()).split('\n');
+    print(size, '|', name, '|', text.filter((l, i) => /fee|Paid to|Holding/i.test(l) || /fee|Paid to|Holding/i.test(text[i - 1] ?? '')).join(' / '));
+    await s.snap(size + '-' + (name.includes('lost') ? 'lost' : 'gained'));
+    await p.goto(new URL('/follow', p.url()).href);
+  }
+}
