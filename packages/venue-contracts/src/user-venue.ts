@@ -44,7 +44,6 @@ export interface VenueSigner {
 export type VenueTimeInForce = 'GTC' | 'IOC' | 'ALO';
 
 export type VenueTriggerSource = 'mark' | 'last';
-export const VENUE_TRIGGER_SOURCES: readonly VenueTriggerSource[] = ['mark', 'last'];
 
 /** How far behind the best price a stop follows it: a distance in the market's own price, or a percent ("2" is 2%) of the best price. */
 export interface VenueTrail {
@@ -567,10 +566,6 @@ export type VenueSubmitOutcome =
     };
 
 export type VenueLegOutcome = Extract<VenueSubmitOutcome, { definite: true }>;
-
-export function needsReadBack(outcome: VenueSubmitOutcome): outcome is Extract<VenueSubmitOutcome, { definite: false }> {
-  return !outcome.definite;
-}
 
 export type VenueRefusalCode =
   | 'venue_down'
@@ -1654,7 +1649,6 @@ export interface VenueSpotDay {
 }
 
 export type UserVenueMarketStatus = 'trading' | 'limit_only' | 'halted' | 'cancel_only' | 'delisted';
-export const USER_VENUE_MARKET_STATUSES: readonly UserVenueMarketStatus[] = ['trading', 'limit_only', 'halted', 'cancel_only', 'delisted'];
 
 export interface VenueBookLevel {
   readonly price: Amount;

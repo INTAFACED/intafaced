@@ -1224,7 +1224,7 @@ live/lines/safe/math.ts
   =px → price
   =r → maintenanceRate ×2
   =rem → remaining
-  =step → max·0 ×2 | max#1:min·18 ×2 | min#1:decimals ×2
+  =step → max·0 | max#1:min·18 | min#1:decimals
   =sz → size ×3
   =tick → tickSize
   =tickSize → tickSize

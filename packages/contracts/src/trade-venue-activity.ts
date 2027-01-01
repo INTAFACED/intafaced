@@ -1,8 +1,6 @@
 import { z } from 'zod';
 import type { ServiceName } from './service-keys.js';
 
-export const TRADE_VENUE_ACTIVITY_PROCEDURE = 'venue.ownActivity' as const;
-
 export const TRADE_VENUE_ACTIVITY_CALLERS: readonly ServiceName[] = ['svc-tax'];
 
 export const tradeVenueActivityInputSchema = z
@@ -10,7 +8,6 @@ export const tradeVenueActivityInputSchema = z
     userId: z.string().min(1).max(128),
   })
   .strict();
-export type TradeVenueActivityInput = z.infer<typeof tradeVenueActivityInputSchema>;
 
 const decimal = z.string().regex(/^-?\d+(\.\d+)?$/);
 
@@ -28,7 +25,6 @@ export const tradeVenueSpotFillSchema = z
     filledAt: z.string().datetime(),
   })
   .strict();
-export type TradeVenueSpotFill = z.infer<typeof tradeVenueSpotFillSchema>;
 
 export const tradeVenueOwnMoveSchema = z
   .object({
@@ -51,7 +47,6 @@ export const tradeVenueArrivalSchema = z
     arrivedAt: z.string().datetime(),
   })
   .strict();
-export type TradeVenueArrival = z.infer<typeof tradeVenueArrivalSchema>;
 
 export const tradeVenueAccountActivitySchema = z
   .object({
@@ -65,7 +60,6 @@ export const tradeVenueAccountActivitySchema = z
     asOf: z.string().datetime(),
   })
   .strict();
-export type TradeVenueAccountActivity = z.infer<typeof tradeVenueAccountActivitySchema>;
 
 export const tradeVenueActivitySchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('off') }).strict(),
@@ -78,10 +72,3 @@ export const tradeVenueActivitySchema = z.discriminatedUnion('state', [
     .strict(),
 ]);
 export type TradeVenueActivity = z.infer<typeof tradeVenueActivitySchema>;
-
-export type TradeVenueActivityResult =
-  TradeVenueActivity | { readonly state: 'unavailable'; readonly code: 'trade.venue_activity_unavailable' };
-
-export interface TradeVenueActivityPort {
-  read(input: TradeVenueActivityInput): Promise<TradeVenueActivityResult>;
-}

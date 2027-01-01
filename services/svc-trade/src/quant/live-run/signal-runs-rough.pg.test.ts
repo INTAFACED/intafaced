@@ -3,6 +3,7 @@ import type { TestDatabase } from '@intafaced/db';
 import { formatAmount, parseAmount as a } from '@intafaced/ledger-client/money';
 import { VenueRefusalError, type UserVenuePosition, type VenueSubmitOutcome } from '@intafaced/venue-contracts';
 import { createTradeDatabase } from '../../trade-database.testkit.js';
+import { requestLane } from '../../venue/venue-lane.js';
 import { signalWorld, type SignalWorld, type Steps } from './signal-runs.testkit.js';
 
 const MINUTE = 60_000;
@@ -379,6 +380,29 @@ describe('a strategy while the exchange or the database has a bad moment', () =>
     expect(await w.look(run.subAccount)).toMatchObject({ ...FLAT, fills: { length: how === 'fills' ? 4 : 2 } });
     expect(await said()).toContain('Nothing of this run is open');
     await exact(w, run);
+  });
+
+  // Catches: a close that waits behind whatever only looks, or behind a new order, while the exchange has little room for questions.
+  it('asks for a way out before everything else, and opens before whatever only looks', async () => {
+    const w = world();
+    const lanes: (string | null)[] = [];
+    w.wire.submit = async ({ intent }, forward) => {
+      lanes.push(`${intent.kind}: ${requestLane()}`);
+      return forward();
+    };
+    const [out, stopped] = [await holding(w), await holding(w)];
+    w.wait(MINUTE);
+    await w.signal(out, 'flat');
+    await stop(w, stopped);
+    const ask = w.venue.book.bind(w.venue);
+    vi.spyOn(w.venue, 'book').mockImplementation(async (...args) => {
+      lanes.push(`price: ${requestLane()}`);
+      return ask(...args);
+    });
+    lanes.splice(0, lanes.length, ...lanes.filter((one) => one?.startsWith('place_orders')));
+    await looks(w, 2);
+    expect(lanes.slice(0, 2)).toEqual(['place_orders: order', 'place_orders: order']);
+    expect(new Set(lanes.slice(2))).toEqual(new Set(['price: exit', 'place_order: exit']));
   });
 
   // Catches: any one question to the database that fails once, and after it a second order, a position without its stop, or one that nobody closes.

@@ -4,6 +4,22 @@ import { parseOwnerIntegerEnv } from './owner-int-env.js';
 import { COIN_FACTS_SOURCES } from './market-facts/coin-facts.js';
 import { DAY_RATES_SOURCES } from './market-facts/day-rates.js';
 
+/**
+ * How often a job of ours looks. Nobody has to decide it: blank is the pace the beta runs at, which stays inside what the exchange lets one
+ * address ask in a minute. `0` stops the job, and the service says so when it starts.
+ */
+const pace = (usual: number) =>
+  z
+    .string()
+    .default('')
+    .transform((raw, ctx) => {
+      const text = raw.trim();
+      if (text === '') return usual;
+      if (/^\d{1,9}$/.test(text)) return Number(text);
+      ctx.addIssue({ code: 'custom', message: 'is a whole number of milliseconds, 0 for off, or blank' });
+      return z.NEVER;
+    });
+
 const schema = serviceEnvSchema
   .merge(edgeEnvSchema)
   .merge(internalServiceEnvSchema)
@@ -29,12 +45,13 @@ const schema = serviceEnvSchema
       TRADE_AGENT_ACCOUNT_ASSET: z.string().default(''),
       /** NO DEFAULT agents.agent_key_unset */
       TRADE_AGENT_KEY_SEED: z.string().default(''),
-      TRADE_PROTECTION_ENGINE_INTERVAL_MS: z.string().default(''),
+      /** Everything that guards a trade on a person's own account: the stop that follows a fill, trailing stops, their own daily limit, a profit lock, and what tells them. */
+      TRADE_PROTECTION_ENGINE_INTERVAL_MS: pace(1_000),
       /** External: Hyperliquid's test network limits reads to 1200 weight a minute per IP. */
-      TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: z.string().default(''),
-      TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      TRADE_VENUE_BALANCE_WATCH_INTERVAL_MS: pace(15_000),
+      TRADE_VENUE_BALANCE_WATCH_ACCOUNTS_PER_MINUTE: z.string().default('8'),
       /** How long the week's profit that a profit lock read stands before it is read again (src/venue/profit-lock.ts). 0 reads it on every pass. */
-      TRADE_PROFIT_LOCK_READ_EVERY_MS: z.coerce.number().int().min(0).default(0),
+      TRADE_PROFIT_LOCK_READ_EVERY_MS: z.coerce.number().int().min(0).default(300_000),
       /** How often one listed market's day of hourly candles is read ahead (src/venue/venue-day-lines.ts). Blank reads none ahead. */
       TRADE_VENUE_DAY_LINES_PACE_MS: z.string().default(''),
       /** NO DEFAULT trade.wallet_watch_unset */
@@ -60,10 +77,10 @@ const schema = serviceEnvSchema
       /** Owner value: the largest page of GET /api/v1/venue/orders (J-developer-05 #6), a whole number 1 to 1000. Blank refuses every list `trade.venue_orders_page_max_unset`, never a guessed page size. */
       TRADE_USER_VENUE_ORDERS_PAGE_MAX: z.string().default(''),
       TRADE_BUILDER_FEE_POSTER: z.enum(['on', 'off']).default('on'),
-      TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(10_000),
-      TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: z.string().default(''),
-      TRADE_BUILDER_FEE_RECON_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(300_000),
-      TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: z.string().default(''),
+      TRADE_BUILDER_FEE_POSTER_INTERVAL_MS: z.coerce.number().int().min(1_000).max(3_600_000).default(30_000),
+      TRADE_BUILDER_FEE_POSTER_ACCOUNTS_PER_MINUTE: z.string().default('3'),
+      TRADE_BUILDER_FEE_RECON_INTERVAL_MS: z.coerce.number().int().min(10_000).max(86_400_000).default(3_600_000),
+      TRADE_BUILDER_FEE_RECON_ACCOUNTS_PER_MINUTE: z.string().default('2'),
       TRADE_BUILDER_MODE_CHECK_INTERVAL_MS: z.coerce.number().int().min(1_000).max(86_400_000).default(60_000),
       /** J-ops-console-28 (owner value): the named contact an alert goes to when our builder address leaves the mode a venue requires to accrue builder fees. Blank: the console still shows the modes, and alerting refuses `trade.builder_mode_alert_contact_unset`; no alert is recorded. */
       TRADE_BUILDER_MODE_ALERT_CONTACT: z.string().default(''),
@@ -193,6 +210,5 @@ const schema = serviceEnvSchema
       TRADE_FEE_SCHEDULE: z.string().default(''),
     }),
   );
-
-export const tradeEnvSchema = schema;
 export const env = loadEnv(schema);
+export const tradeEnvSchema = schema;
