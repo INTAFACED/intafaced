@@ -3359,7 +3359,7 @@ describe('what is said of it', () => {
     expect(order({ note: 'TEST something else' }).words).toBe('TEST something else');
     expect(order({ state: 'stored', note: "CoW's order book did not answer. Trying again." }).words).toContain('Not sent to the order book yet');
     expect(order({ state: 'stored', note: 'You froze your account, so this order waits here and is not handed over.' }).words).toContain(
-      'You froze',
+      'Your account is frozen',
     );
     expect(order({ state: 'refused', note: 'CoW refused it: TooMuch' }).words).toContain('(“TooMuch”)');
     const s = stand({

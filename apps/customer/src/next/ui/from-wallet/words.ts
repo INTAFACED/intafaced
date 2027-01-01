@@ -97,13 +97,13 @@ export function agreesTo(r: WalletReviewed): string {
     only = `${gives} from your wallet for at least ${about(r.least)}`;
   switch (r.ask.do) {
     case 'now':
-      return `You approve one trade: ${only}.`;
+      return `You allow one trade: ${only}.`;
     case 'at price':
-      return `You approve one trade: ${only}. Until it fills, the money stays in your wallet.`;
+      return `You allow one trade: ${only}. Until it fills, the money stays in your wallet.`;
     case 'repeat':
-      return `You approve ${r.ask.times} trades, one ${EVERY[r.ask.every]}. Each can take up to ${short({ ...r.gives, amount: r.ask.give })} from your wallet.`;
+      return `You allow ${r.ask.times} trades, one ${EVERY[r.ask.every]}. Each can take up to ${short({ ...r.gives, amount: r.ask.give })} from your wallet.`;
     case 'stop':
-      return `You approve one sale: ${gives} from your wallet once the price falls to ${priceWords(r.ask.price)}.`;
+      return `You allow one sale: ${gives} from your wallet once the price falls to ${priceWords(r.ask.price)}.`;
   }
 }
 /** What nobody promises. It stands right under what they agree to. */
@@ -132,7 +132,7 @@ export function factsOf(r: WalletReviewed, fuelPrice: Dec | null): readonly (rea
     ...(r.about ? ([['Est. received', about(r.about)]] as const) : []),
     ...(each
       ? ([
-          ['Each time', `Market price, max slippage ${share(each.within)}`],
+          ['Each time', `Market price, at most ${share(each.within)} worse`],
           ['First', each.times[0]! <= Date.now() + 60_000 ? 'Now' : moment(each.times[0]!)],
           ...(last ? ([['Last', fullDay(last)]] as const) : []),
           ['Total', short(r.gives)],
@@ -152,7 +152,7 @@ function permission(p: Permit, gives: string): string {
     fee = 'Costs a network fee.';
   // Not all of it is for orders from here then, so nobody promises that.
   if (p.before !== undefined)
-    return `Your wallet already approves ${short({ asset: p.asset, amount: p.before })}, which another app may use too. ${
+    return `Your wallet already allows ${short({ asset: p.asset, amount: p.before })}, which another app may use too. ${
       cmp(p.most, p.before) > 0 ? 'This adds the rest for orders you confirmed here. ' : ''
     }${fee}`;
   const others = cmp(p.most, gives) > 0 ? 'Covers this order and your other open ones. ' : '';
@@ -165,7 +165,7 @@ export function asksOf(r: WalletReviewed): readonly (readonly [string, string])[
     plan = r.ask.do === 'repeat' || r.ask.do === 'stop';
   return [
     ...(signs > 0 ? ([['Sign the order', 'Free. Covers exactly this trade.']] as const) : []),
-    ...(p ? ([[`Approve ${short({ asset: p.asset, amount: p.most })}`, permission(p, r.gives.amount)]] as const) : []),
+    ...(p ? ([[`Permission for ${short({ asset: p.asset, amount: p.most })}`, permission(p, r.gives.amount)]] as const) : []),
     ...(others > 0
       ? ([
           [
@@ -230,7 +230,7 @@ function stuckSays(x: WalletOrder): string | null {
   const [has, needs] = [x.stuck.has, x.stuck.needs].map((amount) => short({ ...x.gives, amount })),
     none = cmp(x.stuck.has, '0') === 0;
   if (x.stuck.is === 'permission')
-    return `${none ? 'Your wallet no longer approves this order' : `Your wallet approves only ${has}`}. It needs ${needs}. It can’t fill until you approve it again.`;
+    return `${none ? 'Your wallet no longer allows this order' : `Your wallet allows only ${has}`}. It needs ${needs}. It can’t fill until you allow it again.`;
   // What is left over from selling all of it is no amount that anybody reads.
   const left =
     none || cmp(mul(x.stuck.has, '10000', 'ceil'), x.stuck.needs) < 0
@@ -320,8 +320,8 @@ export const raises = (x: WalletOrder): { press: string; says: string } | null =
   if (!x.raise) return null;
   const [now, to] = [x.raise.now, x.raise.to].map((amount) => short({ ...x.gives, amount }));
   return {
-    press: `Approve ${to}`,
-    says: `Raises the approval from ${now} to ${to}, exactly what your ${x.times || x.do === 'stop' ? 'repeat orders and stops' : 'open orders'} still need in ${coins(x)}. Costs a network fee.`,
+    press: `Allow ${to}`,
+    says: `Raises the permission from ${now} to ${to}, exactly what your ${x.times || x.do === 'stop' ? 'repeat orders and stops' : 'open orders'} still need in ${coins(x)}. Costs a network fee.`,
   };
 };
 /** The press that takes back what no order here needs. Whether another app does is known only to whoever uses it. */
@@ -332,13 +332,13 @@ export const cuts = (all: readonly Permit[]) => ({
     const [now, only] = [p.most, to].map((amount) => short({ asset: p.asset, amount }));
     return [{ p, to, press: cmp(to, '0') === 0 ? `Revoke ${now}` : `Lower ${now} to ${only}` }];
   }),
-  says: 'Lowers the approval to what your orders here need. If another app still needs the rest, its orders can no longer fill.',
+  says: 'Lowers the permission to what your orders here need. If another app still needs the rest, its orders can no longer fill.',
 });
 /** After a press that ends something, until the list has it. */
 export const WENT = 'Sent. Waiting for the network to confirm. This page updates in a moment. Don’t press again.';
 /** Under the ways to take permissions away. */
 export const TAKES_AWAY =
-  'Each costs a network fee. With every permission revoked, no open order can fill. Signed orders can fill again once you approve them. Repeat orders and stops must be set again.';
+  'Each costs a network fee. With every permission revoked, no open order can fill. Signed orders can fill again once you allow them. Repeat orders and stops must be set again.';
 /** The file for the day we are gone. */
 export const GONE =
   'Your orders are on the network, not with us. This file lists every step to end them and recover your money without us. Save it again after each new order.';

@@ -310,7 +310,7 @@ const JUST_CAME = no(
 );
 const FIGURE_MOVED = no(
   'next.order_old',
-  'The amount your orders need has changed. Nothing was sent. Review it again, then approve.',
+  'The amount your orders need has changed. Nothing was sent. Review it again, then allow it.',
 );
 const NOT_FINAL = no(
   'next.not_final',
@@ -1606,7 +1606,7 @@ export function createFromWallet(deps: FromWalletDeps): FromWallet {
         say?.(
           last
             ? 'Confirm the order in your wallet. It costs a network fee.'
-            : 'Approve the permission in your wallet. It costs a network fee.',
+            : 'Confirm the permission in your wallet. It costs a network fee.',
         );
         const sent = await sendStep(
           d,

@@ -74,7 +74,7 @@ const PLAN: readonly (readonly [RegExp, Said | null])[] = [
   ],
   [
     /^CoW Protocol may take .* and your running orders need .*The last parts cannot trade/,
-    { words: 'Your permission doesn’t cover all open orders: the last ones won’t fill. Approve the rest, or cancel one of them.' },
+    { words: 'Your permission doesn’t cover all open orders: the last ones won’t fill. Allow the rest, or cancel one of them.' },
   ],
 ];
 /** Of a stop its state says it. A repeated one still goes on then, as far as its state says. */

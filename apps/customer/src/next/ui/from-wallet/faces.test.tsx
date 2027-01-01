@@ -249,17 +249,17 @@ test('before a stop is signed it says what leaves, what comes back at least, wha
   const says = box.textContent!;
   for (const words of [
     'Sell 1 ETH if it falls to $1,800',
-    'You approve one sale: 1 ETH from your wallet once the price falls to $1,800.',
+    'You allow one sale: 1 ETH from your wallet once the price falls to $1,800.',
     'Not guaranteed. It fills in full or not at all. Nothing sells if the price drops too fast',
     'while the network has no fresh price, or while our service is down',
     'Minimum received$1,746.00',
     'Network feeabout 0.0004 ETH',
     'Network fee, from the tradeKnown at the fill',
     'Expires',
-    'Approve 1 ETH',
+    'Permission for 1 ETH',
     'Cancel any time for a network fee.',
     'Revoke the permission in Money',
-    'In a wallet it is called WETH',
+    'Wallets show it as WETH',
   ])
     expect(says).toContain(words);
   expect(says).not.toMatch(/solver|slippage|approv|allowance/i);
@@ -305,7 +305,7 @@ test('a weekly buy says what protects each time, and never its emergency floor a
       each: { gives: '100', within: '0.02', least: '0.008333', times: [Date.now(), SOON] },
     });
   await show(plugOf(wallet({ review: async () => r })), <PhoneSureWallet ask={ask} at={0} />);
-  await vi.waitFor(() => expect(box.textContent).toContain('Each timeMarket price, max slippage 2 %'));
+  await vi.waitFor(() => expect(box.textContent).toContain('Each timeMarket price, at most 2 % worse'));
   expect(box.textContent).toContain('Minimum if that price is wrong0.008333 ETH each');
   expect(box.textContent).not.toMatch(/Minimum received|At worst|\$12,000/);
 });
@@ -337,9 +337,9 @@ test('what can’t trade says so where it stands and on its page, and a missing 
     await show(plug, page('stop'));
     expect(box.textContent).toContain('There is no ETH left in your wallet, so this stop sells nothing.');
     await show(plug, page('bare'));
-    expect(box.textContent).toContain('Your wallet no longer approves this order. It needs $50.');
-    expect(box.textContent).toContain('Raises the approval from $0 to $80');
-    await press('Approve $80');
+    expect(box.textContent).toContain('Your wallet no longer allows this order. It needs $50.');
+    expect(box.textContent).toContain('Raises the permission from $0 to $80');
+    await press('Allow $80');
     expect(raised).toHaveBeenLastCalledWith('bare', '80');
   }
 });
@@ -574,7 +574,7 @@ test('a wallet that can’t be read is never said to allow nothing', async () =>
   }
 });
 
-// Catches: "Approve $500" before a $200 order without a word about the other $300, and a promise that a stop trades again once it is allowed.
+// Catches: "Permission for $500" before a $200 order without a word about the other $300, and a promise that a stop trades again once it is allowed.
 test('a permission says when it covers other orders too, and what taking everything away ends for good', async () => {
   const ask: WalletAsk = { do: 'at price', side: 'buy', coin: 'ETH', give: '200', price: '2400', days: 30, opened: 1 };
   for (const [most, others] of [
@@ -583,7 +583,7 @@ test('a permission says when it covers other orders too, and what taking everyth
   ] as const) {
     const r = reviewed(ask, { gives: { asset: 'USDC', amount: '200' }, permits: [{ asset: 'USDC', most, needed: null, for: 'orders' }] });
     await show(plugOf(wallet({ review: async () => r })), <PhoneSureWallet key={most} ask={ask} at={0} />);
-    await vi.waitFor(() => expect(box.textContent).toContain(`Approve $${most}`));
+    await vi.waitFor(() => expect(box.textContent).toContain(`Permission for $${most}`));
     expect(box.textContent!.includes('your other open ones')).toBe(others);
   }
   // Where another app was allowed some of it before, nobody says that all of it is only for orders from here.
@@ -592,7 +592,7 @@ test('a permission says when it covers other orders too, and what taking everyth
     permits: [{ asset: 'USDC', most: '700', before: '500', needed: null, for: 'orders' }],
   });
   await show(plugOf(wallet({ review: async () => shared })), <PhoneSureWallet key="shared" ask={ask} at={0} />);
-  await vi.waitFor(() => expect(box.textContent).toContain('already approves $500, which another app may use too'));
+  await vi.waitFor(() => expect(box.textContent).toContain('already allows $500, which another app may use too'));
   expect(box.textContent).not.toContain('only for orders you confirmed');
   for (const face of [<PhoneWalletPlace key="p" />, <GlassWalletPlace key="g" />]) {
     await show(plugOf(wallet({ permits: live([{ asset: 'ETH', most: '1', needed: '1', for: 'plans' }]) })), face);
