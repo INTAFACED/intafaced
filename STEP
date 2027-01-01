@@ -1,9 +1,3 @@
 const r = [];
-await t.go('/money'); await page.waitForTimeout(5000);
-await page.getByText(/places couldn’t be read/).first().click().catch(e=>r.push(e.message.slice(0,100)));
-await page.waitForTimeout(2000);
-const x = await page.locator('body').innerText();
-r.push(x.match(/[\s\S]{0,300}couldn’t be read[\s\S]{0,300}/g));
-r.push(x.match(/.*(when we last looked|no ideas|Protected money).*/gi));
-await t.snap('unread-named');
+r.push(await page.evaluate(() => [...document.querySelectorAll('*')].filter(e => e.children.length===0 && /places couldn/.test(e.textContent)).map(e => [e.outerHTML.slice(0,300), e.parentElement.outerHTML.slice(0,700)])));
 return r;
