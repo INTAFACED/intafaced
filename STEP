@@ -1,2 +1,4 @@
-await page.getByText('What your wins can pay for').click(); await page.waitForTimeout(5000); await t.snap('a3-payday');
-print((await page.locator('body').innerText()).slice(0,2200));
+await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+const close = page.getByRole('button', { name: 'Close' }); if (await close.count()) await close.last().click().catch(()=>{});
+await page.getByText('Activity', { exact: true }).first().click(); await page.waitForTimeout(6000); await t.snap('a4-activity');
+print((await page.locator('body').innerText()).slice(0,1800));
