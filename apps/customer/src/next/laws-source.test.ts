@@ -4775,10 +4775,11 @@ live/you/orders.ts
   .prove email → ask
   .renew password → ask
   .tell me about → told
-  .tell me by → told ×3
+  .tell me by → told ×4
   =now → value
   =opensAt → data.ask
   =s → max·1
+  =silenceOthers → told | result
 live/you/telling.ts
   =readLocalPushBrave → value
   =readLocalPushEndpoint → value
@@ -5389,6 +5390,7 @@ ui/columns/money.tsx
   height=<Worth → min·14 | min#1:max·8
   more=<Head → today
   more=<Row → free
+  name=<Fact → from
   sure .draft → free
   title=<Fact → to
   …What lies here can’t be read right now. Nothing lies here ye → needs | from | to | value ×2
@@ -8743,12 +8745,13 @@ ui/glass/money-bills.tsx
 ui/glass/money-form.tsx
   # can go → most
   # liquidation moves to# → risk.before ×2 | risk ×4 | risk.after ×2
-  # minutes → round#0:takes ×2
-  # seconds → takes ×2
-  # seconds## minutes# # on ## → plain#0:x
+  # minutes → round#0:takes
+  # on ## → plain#0:x | from
+  # seconds → takes
   #, frozen → most
   #ch → max·1 | max#1:value
   .address → to
+  .amount → amount
   .from → from ×6 | to ×2
   .lands → arrives
   .leaves → amount
@@ -8766,6 +8769,7 @@ ui/glass/money-form.tsx
   =fee → fee ×2
   =go → safeMoney | move
   =k → toFixed·6 | max·0 | max#1:min·1 | min#1:share
+  =line → before | after
   =m → risk ×2
   =money → asset
   =most → most
@@ -8787,27 +8791,27 @@ ui/glass/money-form.tsx
   =who → to
   =x → paying
   All → most ×2
-  Arrives → arrives ×2
+  Arrives → arrives
   Asks you for → needs
   Cancel move → amount
   From To → value
-  From → from ×2
+  From → from
   Half → most
   Hold to send # → amount
   Lands() line#0 → from | to
-  Leaves → amount
   Move # from trading first → amount
   Move to # → to
+  MoveCard() endWords#0 → from | to
+  MoveCard() stepSays#1 → from
+  MoveCard() → figure
   MoveForm() useKnown#0 → safeMoney
   Quarter → most
   Send # to ### ## Withdraw Move . → move
   Send # to → amount
-  Send to ## this address Withdraw to your walletMove to ## → plain#0:words | changed | to
+  Send to ## this addressMove to ## → plain#0:words | changed | to
   Takes about → takes
-  To → to
   Transfer() useKnown#0 → safeMoney
   You have it already? Move it from your wallet to trading → most
-  Your trading account → before | after
   isEmpty() isZero#0 → value
   most=<Amount → most ×2
   move .id → move
@@ -8821,7 +8825,7 @@ ui/glass/money-form.tsx
   to # → to
   to → to
   value=<input → value
-  …Step by step → figure | plain#0:now.words
+  …# on ## → amount | arrives | takes
   …new address → who.address
   …new once# times# → address
 ui/glass/money-lately.tsx
@@ -10219,7 +10223,7 @@ ui/night/verdict.tsx
   Uncovered → bare
   hits → hit
 ui/pay/acts.ts
-  .amount → amount ×3 | arrives | all
+  .amount → amount ×4 | arrives | all
   .cash → saved.cash | saved
   .earning → saved.earning | saved
   .name → to ×2
@@ -10235,7 +10239,6 @@ ui/pay/acts.ts
   All # together# → total
   First LastAll # together# – → saved.out | saved
   In your wallet, after the first → have.before | have ×2 | have.after | sub#0:most | sub#1:amount
-  Take # → amount
   factsOf() sum#0 → amount | fee
   payments of # to → amount
   titleOf() short#0 → amount ×2
@@ -10259,6 +10262,14 @@ ui/pay/between.tsx
   .flexGrow → amount
   =shown → needs ×2 | cut | done
   was @# → was
+ui/pay/brought.ts
+  .amount → amount
+  .figure → figure
+  .place → draft.from
+  =figure → arrives | amount
+  =place → from
+  =said → value
+  =told → one
 ui/pay/form.ts
   # each → same
   # of the bill is nobody’s → left
@@ -10284,7 +10295,8 @@ ui/pay/glass.tsx
   =lack → short
   =leaves → amount
   =t → target.value | target
-  For → says
+  Collect() sum#0 → x.amount
+  Collect() → says
   Remind Let it go → amount
   Sure() factsOf#1 → most
   Sure() mustSays#1 → to
@@ -10298,7 +10310,6 @@ ui/pay/glass.tsx
   pay . → filled
   value=<Share → shares.each | shares
   value=<input → value
-  …For → x.amount
   …of # is in# They ask for this → got | amount
 ui/pay/here.ts
   useAsksMe() filter#0 → cut
@@ -10306,15 +10317,18 @@ ui/pay/here.ts
 ui/pay/lines.tsx
   .flexGrow → amount
 ui/pay/phone.tsx
-  .amount → amount
+  .amount → amount ×2
+  .from → from
   .name → was
+  .to → to
   =done → done | max·0
   =lack → short
   =share → shares.each | shares
   =shares → share
   =stands → needs
   =t → target.value | target
-  By link → x.amount | says
+  Collect() sum#0 → x.amount
+  Collect() → says
   Remind Let it go → amount
   Sure() factsOf#1 → most
   Sure() mustSays#1 → to
@@ -11059,9 +11073,8 @@ ui/phone/study.tsx
   px,#px,0) → max·14
   translate3d(#px, → max·10
 ui/phone/sure.tsx
-  # minutes → round#0:takes
-  # seconds → takes
-  #Review order# Not set yet. → plain#0:no | plain#0:words ×2 | changed | equity | equityAfter
+  #Review order# Not set yet. → plain#0:no | changed | plain#0:words | equity | equityAfter
+  .amount → amount
   =ends → x
   =go → preview.value | safeMoney | move
   =m → risk
@@ -11073,25 +11086,30 @@ ui/phone/sure.tsx
   =typed → x
   =was → before
   =who → to
+  Available → free | freeAfter
   BeforeAfter() cash#0 → a
-  Free to use → free | freeAfter
   Hold to sell # → many·8 | amount
   Hold to send # → amount
+  If SL fills at # → reach.price | reach
   Move from trading first → amount
   Move → amount
   Reading the price… → changed
   Reserved → marginUsed | marginUsedAfter
+  Stop loss # · Est. loss → at
   Take profit at # → at
   Transfer() useKnown#0 → safeMoney
-  What happens then → plain#0:x
+  Your money now after Your money now once it fills after → plain#0:line
   Your wallet now after → dollars.before | dollars ×2 | dollars.after | many·8 ×2 | have | left
-  className=<span → earns.amount | makes ×2 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target
+  at # → at
+  className=<span → earns.amount | makes ×4 | stop | other.makes | other | reach.makes | reach | whole | limit.makes | limit | target
+  from trading first Hold to send ##Hold to # ## withdraw move → plain#0:x | from
   its way, no second press needed Look once, then hold to sell → plain#0:bad | plain#0:no | plain#0:words
-  its way, no second press needed Look once, then hold to send → plain#0:words ×2 | to ×2 | changed | keeps | amount ×2 | arrives | before | after | risk.before | risk ×2 | risk.after
+  key=<Fragment → price
   move .id → move
   onChange=<input → target.value | target ×2
   onClick=<button → move
-  …Your money now after Your money now after → plain#0:value | many·8 | size | value ×2 | price | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×2 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
+  …Cancel move Move from trading first Hold to send ##Hold to # → plain#0:words ×3 | to ×2 | changed | keeps | amount ×2 | arrives | takes | before | after | risk.before | risk ×2 | risk.after
+  …Your money now after Your money now once it fills after → price ×2 | many·8 ×3 | size ×3 | plain#0:value | value ×2 | worst | earns.amount | leverage | fee | arrives | at ×3 | makes ×4 | stop | other ×3 | other.price | other.makes | reach ×3 | reach.price | reach.makes | whole | limit.price | limit ×2 | limit.makes | target
   …Your wallet now after → many·8 | amount | price | value | fee | gets
 ui/phone/taken.tsx
   .price → entry | target
@@ -12343,7 +12361,7 @@ ui/you/form.tsx
   Never → range.from | range.to
   Prove() useOn#1 → value
   press=<Press → next.to | to
-  …Change password Try again One moment… One moment… One moment → takes
+  …Change password Try again One moment… One moment… → takes
 ui/you/kept/hand-over.tsx
   , the one your new phone shows now. It counts after → waits
   =asked → to
@@ -12991,9 +13009,10 @@ ui/night/missing.tsx → 0 | 4
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
 ui/night/verdict.tsx → 2 | 3
-ui/pay/acts.ts → 6 | 10
+ui/pay/acts.ts → 6 | 11
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2
+ui/pay/brought.ts → 1 | 4
 ui/pay/form.ts → 3 | 2
 ui/pay/glass.tsx → 2 | 6
 ui/pay/phone.tsx → 5 | 9
@@ -13024,7 +13043,7 @@ ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5
 ui/phone/study.tsx → 3 | 3
-ui/phone/sure.tsx → 1 | 28
+ui/phone/sure.tsx → 1 | 30
 ui/phone/taken.tsx → 3 | 7
 ui/phone/ten/ask.tsx → 2 | 0
 ui/phone/ten/offer.tsx → 1 | 2
@@ -13090,7 +13109,7 @@ ui/spend/said.ts → 7 | 10
 ui/wallet/index.tsx → 2 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
-ui/you/form.tsx → 1 | 3
+ui/you/form.tsx → 1 | 4
 ui/you/kept/hand-over.tsx → 2 | 0
 ui/you/kept/helping.tsx → 0 | 1
 ui/you/kept/index.tsx → 3 | 1
@@ -13106,6 +13125,7 @@ ui/you/new-mark.tsx → 1 | 0
 ui/you/news.tsx → 9 | 3
 ui/you/parts.tsx → 11 | 9
 ui/you/room.tsx → 1 | 0
+ui/you/sheet.tsx → 1 | 0
 ui/you/telling.tsx → 0 | 3
 ui/you/words.ts → 6 | 1
 `;
