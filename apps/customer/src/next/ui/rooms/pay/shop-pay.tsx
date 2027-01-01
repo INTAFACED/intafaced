@@ -387,7 +387,12 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
 }
 
 const WAITS_MS = 60_000;
-const OVER = ['arrived', 'cancelled', 'stopped', 'returned'];
+const OVER = ['cancelled', 'stopped', 'returned'];
+// Once paid, the shop can still give some or all of it back while the receipt is open.
+function checkAgain(order: BankOrder | null): number | null {
+  if (order?.stage === 'arrived') return order.backCents === order.debit ? null : 5_000;
+  return order && OVER.includes(order.stage) ? null : 2_000;
+}
 /** What became of it, for whoever paid. While nobody knows, it says so and offers no second payment. */
 function says(order: BankOrder): { readonly state: string; readonly means: string } {
   const costs = cash(fromMinor(order.debit)),
@@ -398,7 +403,9 @@ function says(order: BankOrder): { readonly state: string; readonly means: strin
         state: 'Paid',
         means: order.inDoubt
           ? `${costs} left Spending. Paid another way too? Then you get it back.`
-          : `${costs} left Spending${taken(order.ours) ? `, ${cash(fromMinor(order.ours!))} of it for us` : ''}.`,
+          : taken(order.ours)
+            ? `${costs} left Spending, ${cash(fromMinor(order.ours!))} of it for us.`
+            : `${costs} left Spending. No fee.`,
       };
     return order.elsewhere
       ? { state: 'Money back', means: `This reached the shop after you paid another way. ${back} is back in your Spending.` }
@@ -417,7 +424,7 @@ function Paid({ bank, id, done }: { bank: Bank; id: string; done(): void }): JSX
     asked = useAsked(
       useCallback(async () => {
         const order = (await bank.orders()).find((one) => one.plan === id) ?? null;
-        set(order && OVER.includes(order.stage) ? null : 2_000);
+        set(checkAgain(order));
         return { order, at: Date.now() };
       }, [bank, id]),
       every,

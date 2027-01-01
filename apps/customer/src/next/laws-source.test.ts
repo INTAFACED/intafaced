@@ -7482,7 +7482,7 @@ ui/desk/parts/portfolio-risk-sums.ts
   .uncounted → profit
   .value → value
   .worst → worst
-  =ahead → add#0:ahead | add#1:ahead
+  =ahead → add#0:ahead | noBetter#0:ahead
   =at → trigger | price
   =away → div·half-up | sub#0:at | sub#1:mark | div#1:mark
   =bare → add#0:bare | add#1:bare
@@ -11615,7 +11615,6 @@ ui/rooms/pay/phone.tsx
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
   # of it, at most 2% → ours
-  , # of it for us → ours
   .warned → usual
   =here → elsewhere
   =ready → lost
@@ -11627,6 +11626,7 @@ ui/rooms/pay/shop-pay.tsx
   Spending is # short. → lacks
   You pay → costs
   is known here by the number ending in → usual
+  left Spending, # of it for us. → ours
   onChange=Amount in rupiah → target.value | target
   onChange=Tip in rupiah → target.value | target
   onClick=<button → leaves
@@ -11710,6 +11710,13 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/shop/book.tsx
+  =diff → ours | theirs
+  =refund → ours | theirs
+  Day · , → net
+  Fee → fee
+  Since you last closed Not closed yet → net
+  …Fee → gross
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -12526,6 +12533,7 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
+ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
 ui/safe/picture.tsx → 1 | 7
