@@ -28,7 +28,7 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
 await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await F.fillTicket(L.page, { market: 'SOL-PERP', side: 'long', size: '20', stop: '140', minutes: 10 });
+await F.fillTicket(L.page, { market: 'SOL-PERP', side: 'long', size: '40', stop: '50', minutes: 10 });
 await sent(F.theTrade(L.page));
 await kit.wait(40000);
 await everywhere('SOL', 'd1-spread', { asks: ['can I walk away', 'am I safe', 'what am I waiting for'] });
