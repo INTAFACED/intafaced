@@ -2,7 +2,7 @@
 //! Somebody sells something for rupiah: their bill, the code that is paid once, and the rupiah that they read of. The pretend partner runs for real.
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{
-    Answer, CUSTOMER, HOLDER, Kit, OTHER, call, call_as, principal_in, text, uuid,
+    Answer, CUSTOMER, HOLDER, Kit, OTHER, call, call_as, principal_in, principal_of, text, uuid,
 };
 use crate::shop_payments_db::{Pay, has, identity, open, pay, scan};
 use service_kit::json::Json;
@@ -66,7 +66,7 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
     assert_eq!(open[0].get("arrivedMs"), Some(&Json::Null));
 
     let shop = scan(&k, HOLDER, &code);
-    assert_eq!(text(&shop, "name"), "Simulated Kopi Ubud");
+    assert_eq!(text(&shop, "name"), "Kopi Ubud");
     assert_eq!(text(&shop, "minor"), "45000");
     let first = uuid();
     let bill = Pay {
@@ -268,10 +268,28 @@ fn a_cashier_sells_for_the_shop_and_reaches_nothing_else() {
     let said = call_as(&k, elsewhere, "bankPay.tillSales", &Json::Null).ok();
     assert_eq!(said.get("shop"), Some(&Json::Null));
 
+    // Their page loads again, and the sign-in gets its next session: the shift goes on, and its link is known.
+    let reloaded = || {
+        let (phone, next) = (
+            "99999999-9999-4999-8999-999999999999",
+            "77777777-7777-4777-8777-777777777777",
+        );
+        call_as(
+            &k,
+            principal_of(OTHER, CUSTOMER, phone, next),
+            "bankPay.tillSales",
+            &Json::Null,
+        )
+        .ok()
+    };
+    assert_eq!(text(&reloaded(), "me"), "Made");
+    assert_eq!(text(&reloaded(), "link"), made);
+
     // Let go: out at once, and the PIN opens nothing any more.
     staff(&k, HOLDER, "bankPay.tillFire", &[("id", &made)]).ok();
     assert_ne!(till(&k, OTHER, &uuid(), "16000").0, 200);
     assert_eq!(day(&k, OTHER).get("shop"), Some(&Json::Null));
+    assert_eq!(reloaded().get("me"), Some(&Json::Null));
     let again = staff(
         &k,
         OTHER,

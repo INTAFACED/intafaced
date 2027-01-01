@@ -228,6 +228,13 @@ export const BANK_PAY_TILL_SALES = defineProcedure({
   output: z.object({
     checked: z.boolean(),
     me: z.string().nullable(),
+    // The end of that cashier's own address: opened again during the shift, it leads straight back to the till.
+    link: id.nullish(),
+    // All the rupiah that lie with the partner for this shop. Null: a cashier, who doesn't read it.
+    held: z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .nullish(),
     staff: tillStaff,
     shop: tillShop.extend({ number: z.string() }).nullable(),
     sales: z.array(tillSale),
@@ -251,6 +258,8 @@ const tillDays = z.object({
   gaps: z.array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable() })).nullable(),
   // The newest first.
   days: z.array(tillDay),
+  // All the rupiah that lie with the partner for this shop.
+  held: whole.nullish(),
 });
 export const BANK_PAY_TILL_DAYS = defineProcedure({
   ...read,
