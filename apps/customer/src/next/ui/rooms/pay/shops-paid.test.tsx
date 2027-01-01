@@ -24,6 +24,8 @@ it('says in the row how much came back and when', () => {
   expect(row([back('3.33', 5), back('1.5', 6)])).toEqual([`$4.83 refunded, ${dayOf(on(6))} · Coffee`, '9', false]);
   expect(row([back('3.33', 5), back('5.67', 7)])).toEqual([`Refunded, ${dayOf(on(7))} · Coffee`, '9', true]);
   expect(row(null)).toEqual(['Coffee', '9', false]);
+  // Straight from the wallet, without a card, it reads the same.
+  expect(row([back('3.33', 5)], { way: 'till' })).toEqual([`$3.33 refunded, ${dayOf(on(5))} · Coffee`, '9', false]);
   expect(row(undefined, { sharedBy: 'ada' })).toEqual(['Coffee · @ada’s card', '9', false]);
 });
 

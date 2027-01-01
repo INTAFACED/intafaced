@@ -13914,7 +13914,7 @@ ui/rooms/pay/shop-pay.tsx
   …on → cents
 ui/rooms/pay/shops-paid.ts
   .amount → amount
-  =lost → lost ×2
+  =lost → lost ×2 | is.lost
 ui/rooms/pay/state.ts
   # bills → many
   # in Savings, withdrawn au → amount
@@ -15521,10 +15521,10 @@ ui/rooms/pay/abroad.tsx → 2 | 10
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 7
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/open.tsx → 1 | 3
+ui/rooms/pay/open.tsx → 1 | 2
 ui/rooms/pay/parts.tsx → 34 | 19
 ui/rooms/pay/pay-from.tsx → 1 | 3
-ui/rooms/pay/phone.tsx → 2 | 4
+ui/rooms/pay/phone.tsx → 2 | 3
 ui/rooms/pay/received-invoice.ts → 1 | 3
 ui/rooms/pay/shop-pay.tsx → 0 | 16
 ui/rooms/pay/shops-paid.ts → 1 | 0

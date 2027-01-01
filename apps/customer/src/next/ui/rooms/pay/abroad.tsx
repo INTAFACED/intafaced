@@ -344,13 +344,15 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
         <p role="status">{one === null ? 'This payment isn’t here. Nothing was paid.' : 'Checking this payment. Don’t pay again.'}</p>
       </>
     );
-  const isPaid = one.state === 'paid',
+  const { way } = one,
+    isTill = way === 'card' || way === 'till',
+    isPaid = one.state === 'paid',
     isBack = isPaid && cameBack(one).all;
   return (
     <>
       <Top title={one.shop} press={done} words="Done" />
-      <Sum>{one.way === 'card' ? dollars(one.amount) : one.total}</Sum>
-      {one.way === 'card' && one.total !== one.shop ? <p className="rk-note">{one.total}</p> : null}
+      <Sum>{isTill ? dollars(one.amount) : one.total}</Sum>
+      {isTill && one.total !== one.shop ? <p className="rk-note">{one.total}</p> : null}
       <p className="py-state" role="status">
         {isPaid && !isBack ? (
           <svg viewBox="0 0 16 16" aria-hidden>
@@ -367,7 +369,8 @@ export function AbroadReceipt({ abroad, id, done }: { abroad: AbroadPart; id: st
             ? `${dollars(one.amount)} left your wallet${one.ours && !isZero(one.ours) ? `, ${part(one.ours)} of it for us` : ''}.${
                 isZero(one.refunded) ? '' : ` ${dollars(one.refunded)} came back.`
               }`
-            : `${saysOf(one.way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
+            : // One from the wallet at our till is only known once it is paid.
+              `${way === 'till' ? STATE[one.state] : saysOf(way, one.state, one.shop)}${one.state === 'returned' ? ` It is ${dollars(one.amount)}.` : ''}`}
       </p>
       {isPaid
         ? one.backs?.map(({ amount, at }, i) => (
@@ -390,7 +393,7 @@ export function AbroadLately({ abroad, to }: { abroad: AbroadPart; to: (where: s
   const list = useAsked(
     useCallback(() => abroad.lately(), [abroad]),
     10_000,
-  ).is?.filter((one) => one.way !== 'bill' && one.way !== 'card');
+  ).is?.paid.filter((one) => one.way !== 'bill' && one.way !== 'card' && one.way !== 'till');
   return list?.length ? (
     <section className="py-tries">
       <h3>Paid lately</h3>

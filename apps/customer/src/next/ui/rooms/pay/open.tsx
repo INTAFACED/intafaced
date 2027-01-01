@@ -159,7 +159,6 @@ export function Lately({ all, shops, to }: { all: Between | null; shops: ShopsPa
       {me ? <MyName className="rk-note" go={(to) => open('', to)} /> : null}
       {said?.is === 'unknown' ? <p className="rk-note">Recent payments unavailable. You can still pay.</p> : null}
       {shops.lost ? <p className="rk-note">Shops you paid couldn’t be read. Activity may have them.</p> : null}
-      {shops.backsLost && !shops.lost ? <p className="rk-note">Refunds couldn’t be read. Activity may have them.</p> : null}
       {all && shops.all && !shops.lost && !done.length ? <p className="rk-note">No payments yet.</p> : null}
       <div className="list">
         {done.map((x) => {

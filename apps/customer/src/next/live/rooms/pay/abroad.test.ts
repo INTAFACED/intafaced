@@ -1,7 +1,7 @@
 import type { Spend } from '@intafaced/personal-pay-contract';
 import { expect, it } from 'vitest';
 import type { MovedFor } from '@intafaced/get-paid-contract';
-import { shopsIn, underWayIn, withBacks } from './abroad.ts';
+import { abroadPay, shopsIn, soldTo, underWayIn, withBacks } from './abroad.ts';
 
 // Catches: a shop paid from the wallet or with a card missing from the list, so that whoever closed its receipt can't find it and pays again.
 it('lists shops in Indonesia and abroad, and what was paid with a card or a pass, and nothing that never left', () => {
@@ -46,6 +46,52 @@ it('puts to a sale at our own till what Activity says came back of it, and to no
   // Nobody can say: that isn't "nothing came back".
   expect(withBacks(own!, 'own', null).backs).toBeNull();
   for (const one of [lent!, abroad!]) expect(withBacks(one, one.id, moved).backs).toBeUndefined();
+});
+
+const UNWIRED = 'edge.upstream_unwired';
+/** The two services behind it: who keeps the cards, and who keeps the till. */
+const lists = (moved: readonly MovedFor[] | string): Parameters<typeof abroadPay>[0] => {
+  const no = (code: string) => ({ ok: false, reason: 'error', message: '', code });
+  const api = {
+    scopedRest: async (service: string, path: string) =>
+      service === 'get-paid'
+        ? typeof moved === 'string'
+          ? no(moved)
+          : { ok: true, data: { moved } }
+        : path.endsWith('/spends')
+          ? { ok: true, data: { spends: [] } }
+          : no('personal_pay.not_found'),
+  };
+  return { api: () => api } as never;
+};
+// Catches: a shop paid straight from the wallet that is missing on Pay, one that reads "nothing was paid" while the till is silent, and its lost refund.
+it('has what was bought at our own till straight from the wallet, and says when nobody can tell', async () => {
+  const at = '2027-01-02T10:00:00Z',
+    moved: MovedFor[] = [
+      { hash: '2', did: 'got_back', who: '@shop', for: 'Bread', back: { of: 'b', amount: '1.25', at } },
+      { hash: '1', did: 'bought', who: '@shop', for: 'Bread', paid: { id: 'b', amount: '4', at, final: true } },
+      { hash: '0', did: 'bought', who: '@shop', for: 'With a card' },
+    ],
+    bread = {
+      id: 'b',
+      way: 'till',
+      state: 'paid',
+      shop: '@shop',
+      total: 'Bread',
+      amount: '4',
+      backs: [{ amount: '1.25', at: Date.parse(at) }],
+    };
+  expect(soldTo(moved)).toMatchObject([bread]);
+  const open = abroadPay(lists(moved));
+  expect(await open.lately()).toMatchObject({ paid: [bread], lost: false });
+  expect(await open.look('b')).toMatchObject(bread);
+  expect(await open.look('another')).toBeNull();
+  const silent = abroadPay(lists('edge.upstream_unavailable'));
+  expect(await silent.lately()).toEqual({ paid: [], lost: true });
+  await expect(silent.look('b')).rejects.toThrow('No answer');
+  // No till here at all is an answer.
+  expect(await abroadPay(lists(UNWIRED)).lately()).toEqual({ paid: [], lost: false });
+  expect(await abroadPay(lists(UNWIRED)).look('b')).toBeNull();
 });
 
 // Catches: a payment that can still leave missing from what a freeze leaves, because it went to a card or a bill and not to a shop.

@@ -372,12 +372,15 @@ it('leads back to the receipt of what was paid lately', async () => {
     codes: async () => [
       partial<Awaited<ReturnType<AbroadPart['codes']>>[number]>({ code: 'a', name: 'Som Tam', country: 'Thailand', about: '' }),
     ],
-    lately: async () => [
-      { ...paid, id: 'one' },
-      { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
-      { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
-      { ...paid, id: 'four', way: 'card', shop: 'Our own till', total: 'Coffee', state: 'paid' },
-    ],
+    lately: async () => ({
+      lost: false,
+      paid: [
+        { ...paid, id: 'one' },
+        { ...paid, id: 'two', shop: 'Ran Song', state: 'paid' },
+        { ...paid, id: 'three', way: 'shop', shop: 'Kopi Satu', total: 'Rp 45,000', state: 'paid' },
+        { ...paid, id: 'four', way: 'card', shop: 'Our own till', total: 'Coffee', state: 'paid' },
+      ],
+    }),
   });
   expect(page.text()).toContain('Krua Nueng · THB 462.00Paying');
   // That list stands beside the codes of shops. What a card paid at our own till is under Recent payments.

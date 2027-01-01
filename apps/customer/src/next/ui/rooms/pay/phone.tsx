@@ -179,7 +179,6 @@ function Between({ engine, to }: Pick<ScreenProps<PayPart>, 'engine' | 'to'>): J
       </div>
       {said.is === 'unknown' ? <p className="words">Payments unavailable right now.</p> : null}
       {shops.lost ? <p className="words">Shops you paid couldn’t be read. Activity may have them.</p> : null}
-      {shops.backsLost && !shops.lost ? <p className="words">Refunds couldn’t be read. Activity may have them.</p> : null}
       {shown.map((x) =>
         isShop(x) ? (
           <Row

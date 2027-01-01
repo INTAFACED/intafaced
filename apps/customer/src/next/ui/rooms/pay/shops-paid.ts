@@ -41,7 +41,11 @@ function backSays(one: AbroadPaid): string {
 const saysOfSpend = (one: AbroadPaid): string => {
   const { way, state, shop, total, sharedBy } = one;
   return (
-    [state === 'paid' ? backSays(one) : STATE[state], way === 'card' && total === shop ? '' : total, sharedBy ? `@${sharedBy}’s card` : '']
+    [
+      state === 'paid' ? backSays(one) : STATE[state],
+      (way === 'card' || way === 'till') && total === shop ? '' : total,
+      sharedBy ? `@${sharedBy}’s card` : '',
+    ]
       .filter(Boolean)
       .join(' · ') || STATE.paid
   );
@@ -69,8 +73,6 @@ export interface ShopsPaid {
   readonly all: readonly ShopPaid[] | null;
   /** A part of it can't be read, so nobody may take the list for all there is. */
   readonly lost: boolean;
-  /** Nobody can say right now whether any of it came back. */
-  readonly backsLost: boolean;
 }
 export function useShopsPaid({ abroad, bank }: Pick<PayPart, 'abroad' | 'bank'>): ShopsPaid {
   const spends = useAsked(
@@ -81,11 +83,10 @@ export function useShopsPaid({ abroad, bank }: Pick<PayPart, 'abroad' | 'bank'>)
       useCallback(() => bank.home(), [bank]),
       15_000,
     ),
-    lost = spends.lost !== null || home.lost !== null || home.is === null;
+    lost = spends.lost !== null || spends.is?.lost === true || home.lost !== null || home.is === null;
   return {
-    all: (spends.is && home.is !== undefined) || lost ? shopsPaid(spends.is ?? [], home.is?.orders ?? []) : null,
+    all: (spends.is && home.is !== undefined) || lost ? shopsPaid(spends.is?.paid ?? [], home.is?.orders ?? []) : null,
     lost,
-    backsLost: spends.is?.some((one) => one.backs === null) ?? false,
   };
 }
 /** Payments to people and to shops in one list, the newest first. */

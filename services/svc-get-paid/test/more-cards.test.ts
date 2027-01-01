@@ -148,10 +148,12 @@ it('a card for one purchase holds one sale, pays it, and its refund goes home', 
   await until('the refund to arrive', () => w.balance(buyer), { good: (now) => now === 100_000_000n });
   expect(await w.balance(seller)).toBe(5_000_000n);
   // By the number that the payment has on Pay, so that the purchase there can say what came back.
-  const refund = await until('the list to name it', async () => (await w.ok(buyer, call.MOVED_READ)).moved.find((one) => one.back), {
-    good: (one) => one !== undefined,
+  const all = await until('the list to name it', async () => (await w.ok(buyer, call.MOVED_READ)).moved, {
+    good: (moved) => moved.some((one) => one.back),
   });
-  expect(refund).toMatchObject({ did: 'got_back', back: { of: held.id, amount: given } });
+  // The purchase itself stands with the cards already, and would be there twice.
+  expect(all.filter((one) => one.paid)).toEqual([]);
+  expect(all.find((one) => one.back)).toMatchObject({ did: 'got_back', back: { of: held.id, amount: given } });
 });
 
 it('an ended card holds no sale', async () => {
