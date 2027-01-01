@@ -37,6 +37,7 @@ const dayLoss = (over: Partial<DayLoss> = {}, today: Partial<NonNullable<DayLoss
   ...over,
 });
 const LOST = { ok: false as const, reason: 'uncertain' as const, message: 'the connection was cut' };
+const AWAY = { ok: false as const, reason: 'uncertain' as const, status: 503, code: 'trade.daily_loss_unavailable', message: 'TEST: away' };
 const ok = <T>(data: T) => ({ ok: true as const, data });
 
 /** The rules on a pretend exchange that really cancels, with a service that keeps them. */
@@ -49,10 +50,13 @@ function world() {
     count: { ...sim, active: null, pending: null, countsFrom: null, counted: null } as Count,
     /** Its answer to a change is lost: before it arrived, or after. */
     lose: null as null | 'before' | 'after',
+    /** The exchange is away, so the limit for a day can't be read or changed. */
+    away: false,
     asked: [] as { name: string; input: Record<string, unknown> }[],
   };
   const change = <T>(name: string, input: Record<string, unknown>, apply: () => T) => {
     service.asked.push({ name, input });
+    if (service.away) return AWAY;
     if (service.lose === 'before') return LOST;
     const answer = ok(apply());
     return service.lose === 'after' ? LOST : answer;
@@ -75,7 +79,7 @@ function world() {
         service.loss = { ...service.loss, pending };
         return service.loss;
       });
-    if (name === 'trade.dailyLoss.get') return ok(service.loss);
+    if (name === 'trade.dailyLoss.get') return service.away ? AWAY : ok(service.loss);
     if (name === 'trade.coolDown.get') return ok(service.pause);
     throw new Error(name);
   };
@@ -428,5 +432,16 @@ describe('what trades by itself', () => {
     expect(words(await running(rules.do(day('500'))))).toMatch(
       /^New trades wait until .*\. Your idea closes what it holds now and stops for good\.$/,
     );
+  });
+
+  // Catches: "it may count already" about a limit that our service says it didn't change, because the exchange was away.
+  it('says that nothing is changed while the exchange is away', async () => {
+    const { service, rules } = world();
+    service.away = true;
+    expect(await running(rules.do(day('500')))).toMatchObject({
+      result: 'refused',
+      code: 'trade.daily_loss_unavailable',
+      words: 'Your limits can’t be read right now, so nothing is changed. Try again in a moment.',
+    });
   });
 });
