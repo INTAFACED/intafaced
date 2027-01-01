@@ -1,13 +1,8 @@
 const T = globalThis.n3, P = T.page;
 const form = P.getByRole('form', { name: /^Order for / }).first();
-const see = async (name) => { await P.waitForTimeout(1200); await T.snap(name); print(`--- ${name}`); print((await kit.squash(form)).slice(0, 900)); };
-print(await kit.squash(P.locator('button:visible', { hasText: /Allow trading/ }).first()));
-const b = Date.now(); await form.getByRole('button', { name: /^Allow trading/ }).click(); await see('11-allow');
-await form.getByRole('button', { name: /^(Allow|Agree)/ }).first().waitFor({ state: 'detached', timeout: 30000 }).catch(() => print('still asks')); print('allowed after', Date.now() - b);
-await see('12-allowed');
-for (const r of await form.getByRole('textbox').all()) print('box:', await r.getAttribute('aria-label') ?? await r.getAttribute('name'), JSON.stringify(await r.inputValue()), await r.isVisible());
-await form.getByRole('textbox', { name: 'Risk' }).first().fill('50').catch((e) => print(String(e).slice(0, 300))); await see('13-risk');
-// somebody new at the door that says "Sign in"
-const D = (globalThis.d = await kit.openTester({ shotName: (x) => `d-${x}.webp` })).page; await D.setViewportSize({ width: 1536, height: 730 });
-await D.goto(kit.PUBLIC + '/login'); await D.getByLabel('Email, phone or handle').fill(kit.freshTester().email); await D.getByRole('button', { name: 'Send code' }).click(); await D.waitForTimeout(3000);
-await globalThis.d.snap('no-account'); print((await kit.squash(D.locator('body'))).slice(-400));
+await form.getByRole('button', { name: /^Review/ }).click(); await P.waitForTimeout(1500); await T.snap('14-review');
+const dlg = P.getByRole('dialog').last(); print((await kit.squash(dlg)).slice(0, 1200));
+await dlg.getByRole('button', { name: /^(Confirm|Buy|Place)/ }).last().click(); await P.waitForTimeout(4000); await T.snap('15-placed');
+print((await kit.squash(P.locator('body'))).slice(0, 200)); print(await kit.pressable(P).then((x) => String(x).slice(0, 200)));
+print(JSON.stringify(await kit.venueMoney?.length));
+const D = globalThis.d.page; print(await D.getByRole('button').filter({ visible: true }).allInnerTexts());
