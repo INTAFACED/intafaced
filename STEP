@@ -1,4 +1,9 @@
-const r = await page.evaluate(async () => { const out = {}; for (const p of ['/api/follow/v1/looks', '/api/follow/v1/drawn', '/api/rooms']) { const x = await fetch(p); out[p] = x.status + ' ' + (await x.text()).slice(0, 700); } return out; });
-print(JSON.stringify(r).slice(0, 2500));
-const t0 = Date.now(); const q = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"type":"allMids"}' }); print('real exchange', q.status, Date.now() - t0);
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(280, 600));
+for (let i = 0; i < 10; i++) {
+  const b = (await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x.*(0,|000)/.test(x)).slice(0,3);
+  if (i === 9 || b.every(x => !/Waiting|Reading/.test(x))) { print(b.join(' | ')); break; }
+  await page.waitForTimeout(4000);
+}
+await page.getByRole('button', { name: /^0x7c80/ }).first().click().catch(e=>print('x', String(e).slice(0,100)));
+await page.waitForTimeout(2500);
+print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(280, 1300));
+await t.snap('answer2');
