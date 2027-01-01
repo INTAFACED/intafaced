@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Size changed again, now 0.04021 instead of 0.03989, a bit more money, but stop still 48,273 and loss $50. OK. 'Hold to long BTC' — hold the button then."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
