@@ -1,2 +1,1 @@
-console.log(Object.keys(t).join(' '), '|', Object.keys(kit).join(' '));
-return 'ok'
+return [Object.keys(t).join(' '), Object.keys(kit).join(' '), await t.long('ETH', 100, { send:false })].join('\n---\n')
