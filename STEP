@@ -1,5 +1,0 @@
-await page.keyboard.press('Escape');
-await page.getByRole('button', { name: 'Cancel move' }).click();
-await page.waitForTimeout(4000);
-const text = await page.locator('body').innerText();
-print('after Cancel move: wallet still ' + (/Dollars in your wallet|\$5,000\.35/.test(text) ? '$5,000.35' : 'changed') + ' | question gone: ' + !/anyway\?/.test(text));
