@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","35","Lots of chart. 'BTC perpetual' - what is perpetual? Am I buying Bitcoin or something else? 'Long' and 'Short' - no idea, but next to it: 'You earn when it rises'. That's what buying is, I think, so Long is fine. Stop loss is already there: 3% away at 48,039. That's what I was told to set. 1x, 'Only your own money' - good, I don't want the other numbers. I'll take 100 dollars, that's a little."]);
+await globalThis.nc.do(print, ["press","1015","286"]);
