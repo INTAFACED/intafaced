@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Create","account"]);
+await globalThis.nc.do(print, ["say","10","Back on the group page. Costs the same with or without the group, and the person who sent it wants me in. Fine, join, then find where to trade."]);
