@@ -1,9 +1,12 @@
-const p = t2.page;
-await t2.snap('k2-frozen-page');
-await p.getByRole('button',{name:'Sign out',exact:true}).last().click(); await p.waitForTimeout(4000);
-await p.getByRole('button',{name:/^Sign out/}).last().click({timeout:3000}).catch(()=>{}); await p.waitForTimeout(3000);
-try { await kit.signIn(t2, t2.who); } catch {}
-await p.waitForTimeout(6000);
-await t2.snap('k2-signin-again');
-const d = await p.getByRole('dialog').last().innerText({timeout:3000}).catch(()=> 'no dialog');
-return d.replace(/\n+/g,' | ').replace(/\S+@local-test\.invalid/g,'[mail]');
+await t2.ctx.close().catch(()=>{});
+t = await open('laptop'); const p = t.page;
+await p.keyboard.press('Escape');
+await p.getByRole('button',{name:'Close',exact:true}).last().click({timeout:3000}).catch(()=>{});
+await p.getByRole('button',{name:'Open the desk'}).first().click({timeout:5000}).catch(()=>{}); await p.waitForTimeout(3000);
+await t.ask('freeze my account'); await p.waitForTimeout(3000); await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
+await t.snap('k-desk-freeze-pop');
+const a = await p.locator('body').innerText();
+const i = a.indexOf('Freeze my account');
+const txt = a.slice(i, i+900);
+await p.getByRole('button',{name:/^Back/}).first().click({timeout:4000}).catch(()=>{});
+return txt.replace(/\n+/g,' | ');
