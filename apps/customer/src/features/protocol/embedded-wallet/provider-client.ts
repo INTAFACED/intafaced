@@ -74,6 +74,10 @@ export type ChainReadMethod = EmbeddedWalletNodeReadMethod;
 /** A ticket for this one act and exactly what `hash` stands for, for whoever is signed in. Null: there is none just now. */
 export type TicketFor = (act: EmbeddedWalletAct, hash: string) => Promise<string | null>;
 
+export interface NodeAsk {
+  readonly method: ChainReadMethod;
+  readonly params: unknown[];
+}
 /** Null: the node says there is nothing. Undefined: nobody answered. */
 export type NodeRead = (method: ChainReadMethod, params: unknown[], chainId: number) => Promise<unknown>;
 
