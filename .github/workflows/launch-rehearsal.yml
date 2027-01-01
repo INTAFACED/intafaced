@@ -4,8 +4,6 @@
 name: Launch rehearsal
 
 on:
-  push: # BRANCH ONLY, taken out before the merge
-    branches: [production/one-command]
   workflow_dispatch:
     inputs:
       parts:
@@ -27,7 +25,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: ${{ fromJSON(inputs.parts || '["prod","stranger","bad-day","load"]') }}
+        part: ${{ fromJSON(inputs.parts) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

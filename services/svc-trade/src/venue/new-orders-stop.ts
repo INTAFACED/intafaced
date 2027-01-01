@@ -25,12 +25,15 @@ const Standing = z.array(z.object({ stands: z.boolean() })).length(1);
 
 /** Asked of the database at every order, never remembered: one question of a table with at most two rows, and the switch holds from the next order on. */
 export class SqlNewOrdersStop implements NewOrdersStop {
-  constructor(private readonly sql: Sql) {}
+  private readonly sql: Sql;
+  constructor(sql: Sql) {
+    this.sql = sql;
+  }
 
   async stands(): Promise<boolean> {
     if (asked.getStore()) return true;
-    const [row] = Standing.parse(await this.sql`SELECT EXISTS (SELECT 1 FROM trade.new_orders_stops) AS stands`);
-    return row!.stands;
+    const standing = Standing.parse(await this.sql`SELECT EXISTS (SELECT 1 FROM trade.new_orders_stops) AS stands`);
+    return standing.some((one) => one.stands);
   }
 
   async stop(source: StopSource, reason: string): Promise<void> {
