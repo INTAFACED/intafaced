@@ -1,6 +1,6 @@
 const p = await home('phone');
 const box = p.page.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click(); await box.fill(''); await box.fill('alert me when ETH is above 90000'); await p.page.waitForTimeout(1500);
+await box.click(); await box.fill(''); await box.fill('alert me when ETH is above 1900'); await p.page.waitForTimeout(1500);
 await p.page.getByRole('option', { name: /alert me when ETH/ }).click();
 await p.page.waitForTimeout(2000);
 await p.snap('alert-form');
