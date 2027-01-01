@@ -1,3 +1,11 @@
-await page.getByRole('button',{name:/^Open/}).filter({visible:true}).first().click(); await page.waitForTimeout(6000);
-await t.snap('zb-morning-page');
-return { url: page.url(), page: (await page.locator('body').innerText()).slice(0,1500), can: String(await kit.pressable(page)).slice(0,900) };
+await page.getByRole('button',{name:/^ETH and SOL, risk 1% stop 2%/}).click(); await page.waitForTimeout(4000);
+await t.snap('zc-morning-filled');
+const filled = (await page.locator('body').innerText()).split('Your morning').pop().slice(0,700);
+const set = page.getByRole('button',{name:'Set it up'});
+await set.click(); await page.waitForTimeout(6000);
+await t.snap('zd-morning-set');
+const after = (await page.locator('body').innerText()).split('Your morning').pop().slice(0,600);
+await page.getByRole('button',{name:'Close', exact:true}).filter({visible:true}).last().click().catch(()=>{}); await page.waitForTimeout(3000);
+const ph = await page.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder').catch(()=>null);
+const p = await open('phone'), pg = p.page; await pg.reload(); await pg.waitForTimeout(8000); await p.snap('ze-phone-after');
+return { filled, after, ph, phonePh: await pg.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder').catch(()=>null), phSince: (await pg.locator('body').innerText()).match(/Since you left[^\n]*(\n[^\n]*){0,8}/)?.[0] };
