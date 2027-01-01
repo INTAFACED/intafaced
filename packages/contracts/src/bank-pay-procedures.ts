@@ -364,6 +364,8 @@ const tillDays = z.object({
   open: tillDay,
   // Payments and refunds that the partner's statement has otherwise. Null: it doesn't say. Either way the day stays open.
   gaps: z.array(z.object({ receipt: z.string(), ours: signed.nullable(), theirs: signed.nullable() })).nullable(),
+  // On its way back and in no day yet, so the day waits for it. Only in dollars.
+  going: whole.nullish(),
   // The newest first.
   days: z.array(tillDay),
   // All the rupiah that lie with the partner for this shop.

@@ -1,5 +1,5 @@
 /** The shop's book: what came and went since the last close, whether every rupiah of it is explained, and the days that are closed. */
-import { useCallback, useState, type JSX } from 'react';
+import { useCallback, useEffect, useState, type JSX } from 'react';
 import { clockTime, dayDate } from '../../../../shared/time.ts';
 import { sub } from '../../../base/dec.ts';
 import type { Book, BookDay, Gap, ShopPart } from '../../../plug/rooms/shop.ts';
@@ -81,13 +81,14 @@ function Unexplained({ gap }: { gap: Gap }): JSX.Element {
 }
 function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): Promise<unknown> }): JSX.Element {
   const { open, gaps } = book,
+    going = book.going && book.going !== '0' ? book.going : null,
     { busy, bad, run, hush } = useOne(),
     // One number until the day is closed, so a second press after a lost answer closes the same one.
     [id, next] = useState(() => crypto.randomUUID()),
     [typed, type] = useState(''),
     [from, begin] = useState(''),
     m = useShopMoney(),
-    { say, heard, usd, signed } = m,
+    { say, heard, usd, signed, show } = m,
     count = countOf(m.counted(typed), from),
     empty = !open.cash && open.sales === '0' && open.back === '0' && (open.guests ?? '0') === '0',
     // Right after closing, a big "Rp 0" reads like a loss. So the day that was just closed stays until something new comes in.
@@ -144,6 +145,8 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
             ))}
           </ul>
         </div>
+      ) : going ? (
+        <p role="status">{say('A refund of {amount} isn’t finished yet. You can close the day once it is.', { amount: show(going) })}</p>
       ) : empty ? (
         <p role="status">{say('Nothing has come in since.')}</p>
       ) : (
@@ -153,7 +156,7 @@ function Open({ engine, book, again }: { engine: ShopPart; book: Book; again(): 
       <button
         type="button"
         className="press"
-        disabled={empty || !gaps || gaps.length > 0 || (!!open.cash && !count) || !!busy}
+        disabled={empty || !!going || !gaps || gaps.length > 0 || (!!open.cash && !count) || !!busy}
         onClick={() =>
           void run('close', async () => {
             try {
@@ -175,9 +178,10 @@ const WEEK_MS = 7 * 86_400_000;
 export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: string; back(): void }): JSX.Element {
   const m = useShopMoney(),
     { say, heard, signed } = m,
+    [waits, wait] = useState(false),
     asked = useAsked(
       useCallback(() => engine.book(), [engine]),
-      10_000,
+      waits ? 3_000 : 10_000,
     ),
     came = useAsked(
       useCallback(() => engine.guests(), [engine]),
@@ -188,6 +192,8 @@ export function BookPage({ engine, shop, back }: { engine: ShopPart; shop: strin
     [said, tell] = useState(''),
     book = asked.is,
     save = (of: Parameters<ShopPart['file']>[0]): void => void keep(engine.file(of, shop), tell);
+  // Somebody stands there and wants to close, so a refund on its way is looked at more often.
+  useEffect(() => wait(!!book?.going && book.going !== '0'), [book]);
   if (!book)
     return (
       <>

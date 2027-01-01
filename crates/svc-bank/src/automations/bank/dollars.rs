@@ -64,6 +64,8 @@ struct Stands {
     payment: Option<String>,
     at: Option<i64>,
     backs: Vec<Back>,
+    /// Cents that are signed to go back and that no block has yet.
+    back_open: i64,
 }
 fn instant(text: &str) -> Result<i64, Refusal> {
     service_kit::time::zod_datetime(text, false)
@@ -96,6 +98,7 @@ fn stands(said: &Json) -> Result<Stands, Refusal> {
                 })
             })
             .collect::<Result<_, Refusal>>()?,
+        back_open: maybe("backOpen").as_deref().and_then(cents).unwrap_or(0),
     })
 }
 /// The till's own line to svc-get-paid. Every call of it can be made again.
@@ -187,6 +190,8 @@ struct Look {
     /// Sales that somebody is paying at this moment: `busy` until it is in a block, and `received` until it can't be taken back.
     on_way: BTreeMap<String, String>,
     gaps: Vec<Gap>,
+    /// Cents on their way back that could still come to nothing. They are in no day yet.
+    going: i64,
 }
 /// Writes down what has come and gone for good, and says what it couldn't. What is written stays, and whatever the network says otherwise afterwards is a gap.
 fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
@@ -225,6 +230,7 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     let mut found = Look {
         on_way: BTreeMap::new(),
         gaps: Vec::new(),
+        going: 0,
     };
     for mut one in all {
         if !seen.insert(one.id.clone()) {
@@ -234,7 +240,12 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
         if one.state == "over" {
             one = counter.end(owner, &one.id)?;
         }
-        found.gaps.extend(write(d, shop, &one, now)?);
+        let Some(gaps) = write(d, shop, &one, now)? else {
+            continue;
+        };
+        found.gaps.extend(gaps);
+        let unsure = one.backs.iter().filter(|b| !b.is_final);
+        found.going += one.back_open + unsure.filter_map(|b| b.minor).sum::<i64>();
         if matches!(one.state.as_str(), "busy" | "received") {
             found.on_way.insert(one.id, one.state);
         } else if one.state == "paid" {
@@ -254,7 +265,8 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     }
     Ok(found)
 }
-fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Vec<Gap>, Refusal> {
+/// None: the seller's own, and not sold at this till.
+fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Option<Vec<Gap>>, Refusal> {
     in_tx(d.store(), |tx| {
         if tx
             .query_opt(
@@ -264,8 +276,7 @@ fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Vec<Gap>, R
             .map_err(|e| pg(&e))?
             .is_none()
         {
-            // The seller's own, and not sold at this till.
-            return Ok(Vec::new());
+            return Ok(None);
         }
         match (one.state.as_str(), one.at, &one.payment) {
             ("paid", Some(at), Some(payment)) => tx.execute(
@@ -304,7 +315,7 @@ fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Vec<Gap>, R
             )
             .map_err(|e| pg(&e))?;
         }
-        Ok(left_out)
+        Ok(Some(left_out))
     })
 }
 
@@ -341,6 +352,12 @@ fn void(d: &Deps<'_>, at: &At, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
     write(d, &at.shop, &now, d.now().0)?;
     let on_way = matches!(now.state.as_str(), "busy" | "received").then_some(now.state.as_str());
     till::one(d, at, &id, on_way)?.ok_or_else(unavailable)
+}
+
+fn days(d: &Deps<'_>, shop: &str) -> Result<Json, Refusal> {
+    let found = look(d, shop).ok();
+    let going = found.as_ref().map_or(0, |f| f.going);
+    book::days(d, shop, found.map(|f| f.gaps), going)
 }
 
 pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
@@ -383,14 +400,21 @@ pub(super) fn answer(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json,
         "bankPay.tillRefund" => Bank::cash_back(d, mine()?, ctx)?.ok_or_else(invalid),
         "bankPay.tillDays" => {
             let shop = mine()?;
-            book::days(d, shop, look(d, shop).ok().map(|f| f.gaps))
+            days(d, shop)
         }
         "bankPay.tillClose" => {
             let shop = mine()?;
-            let collect = || look(d, shop).map(|_| ());
+            // Closed now, the day would hold the sale and not what goes back of it.
+            let collect = || match look(d, shop)?.going {
+                0 => Ok(()),
+                _ => Err(refuse(
+                    "bank.till_day_open",
+                    "A refund isn’t finished yet, so this day stays open.",
+                )),
+            };
             let explained = || look(d, shop).map(|f| f.gaps.is_empty());
             book::close(d, shop, ctx, collect, explained)?;
-            book::days(d, shop, look(d, shop).ok().map(|f| f.gaps))
+            days(d, shop)
         }
         "bankPay.tillBook" => Bank::till_book(d, mine()?, ctx),
         _ => Err(invalid()),

@@ -778,7 +778,7 @@ export const COUNTER_END = defineProcedure({
     { verdict: 'refuse', input: { owner: ID } },
   ],
 });
-/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then. */
+/** What isn't this seller's is left out. `backSince`: every other sale of theirs too, of which something has gone back since then or is about to. */
 export const COUNTER_READ = defineProcedure({
   ...counter,
   name: 'get_paid.counter.read',
