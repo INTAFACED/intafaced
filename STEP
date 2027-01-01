@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Another review page, numbers changed again (loss 10.94 now). Reserved 497.55 but order value 497.50? Whatever. Hold to long, like a slider. I hold it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
