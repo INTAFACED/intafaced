@@ -1,4 +1,10 @@
-const b=page.getByRole('button',{name:'Hold to buy BTC'}); await b.scrollIntoViewIfNeeded(); await b.hover(); await page.mouse.down(); for(let i=0;i<20;i++){await t.draws(5); await new Promise(r=>setTimeout(r,120));} await page.mouse.up(); await t.draws(30); await new Promise(r=>setTimeout(r,3000)); await t.draws(30);
-await t.snap('e5-bought');
-const s=await page.locator('body').innerText();
-return s.slice(s.lastIndexOf('Buy BTC')>0?s.lastIndexOf('Buy BTC'):-900, undefined).slice(0,900)+'\nPRESS: '+JSON.stringify(await kit.pressable(page)).slice(0,900);
+await page.getByRole('button',{name:/^Bitcoin \$/}).first().click(); await t.draws(20);
+const out=['A '+JSON.stringify(await kit.pressable(page)).slice(0,900)];
+await page.getByRole('button',{name:/^Sell/}).first().click().catch(async e=>{ await page.getByRole('tab',{name:/^Sell/}).first().click(); }); await t.draws(15);
+await page.getByRole('button',{name:'100%'}).first().click().catch(()=>{});
+await page.getByRole('button',{name:'Max'}).first().click({timeout:2000}).catch(()=>{});
+await t.draws(10); await t.snap('e6-sell');
+const b=await page.locator('body').innerText();
+out.push(b.slice(b.lastIndexOf('Sell')-200).slice(-1100));
+out.push('B '+JSON.stringify(await kit.pressable(page)).slice(0,900));
+return out.join('\n');
