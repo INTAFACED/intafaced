@@ -1,6 +1,12 @@
-await page.setViewportSize({ width: 1710, height: 980 });
-print(await t.long('BTC', 1000, {}));
-await page.waitForTimeout(4000);
-print(await t.snap('desk'));
-print(page.url(), await page.evaluate(() => [innerWidth, innerHeight, document.querySelectorAll('canvas').length]));
-print(await page.evaluate(() => [...document.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.innerText).filter(Boolean).join(' | ')));
+const box = page.locator('canvas').first();
+await page.getByRole('button', { name: 'Indicators and comparisons' }).first().click();
+await page.waitForTimeout(700);
+print(await t.snap('indicators'));
+print(await page.evaluate(() => [...document.querySelectorAll(':popover-open')].map(p => p.innerText.replace(/\n+/g, ' ; ')).join('\n##\n')));
+await page.keyboard.type('profile'); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.getByRole('button', { name: 'Draw', exact: true }).first().click(); await page.waitForTimeout(500);
+print(await page.evaluate(() => [...document.querySelectorAll(':popover-open')].map(p => p.innerText.replace(/\n+/g, ' ; ')).join('\n##\n')));
+print(await t.snap('draw'));
+await page.keyboard.press('Escape');
+print(await page.evaluate(() => [...document.querySelectorAll('canvas')].slice(0,12).map(c => { const r = c.getBoundingClientRect(); return [r.x|0, r.y|0, r.width|0, r.height|0, c.className, c.getAttribute('aria-label')||''].join(',') }).join(' | ')));
