@@ -1,4 +1,4 @@
-await page.getByRole('button',{name:/^Note$/}).first().click(); await page.waitForTimeout(1200);
-await t.snap('b-note-open');
-const box = page.getByRole('textbox').filter({visible:true});
-return { can: String(await kit.pressable(page)).slice(-900), boxes: await page.evaluate(()=>[...document.querySelectorAll('textarea,input')].filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.placeholder)) };
+const el = page.getByText('Note', {exact:true});
+const n = await el.count(); const info = await el.evaluateAll(es=>es.map(e=>e.outerHTML.slice(0,250)));
+const line = page.getByText('Trade picture', {exact:true});
+return { n, info, line: await line.count() };
