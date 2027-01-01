@@ -1,28 +1,4 @@
-globalThis.hold = async (p, name) => {
-  const b = p.getByRole('button', { name }).first();
-  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(600);
-  const r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-};
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000);
-const open = async (amt) => { await page.getByRole('button', { name: new RegExp('Sent to your link .*' + amt.replace('.', '\\.')) }).first().evaluate(e => e.click()); await page.waitForTimeout(4000); };
-const copy = async () => {
-  await page.evaluate(() => { window.__c = null; const o = navigator.clipboard.writeText.bind(navigator.clipboard); navigator.clipboard.writeText = (s) => { window.__c = s; return Promise.resolve(); }; });
-  await page.getByRole('button', { name: /Copy the link/ }).first().evaluate(e => e.click()); await page.waitForTimeout(1500);
-  return page.evaluate(() => window.__c);
-};
-await open('12.34'); globalThis.gift = await copy();
-await page.getByRole('button', { name: 'Back', exact: true }).first().evaluate(e => e.click()); await page.waitForTimeout(2000);
-await open('13.13'); globalThis.waits = await copy();
-await page.getByRole('button', { name: 'Back', exact: true }).first().evaluate(e => e.click()); await page.waitForTimeout(2000);
-await open('11.11'); globalThis.nobody = await copy();
-await page.getByRole('button', { name: 'Take back', exact: true }).first().evaluate(e => e.click()); await page.waitForTimeout(4000);
-const h = (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/hold|take|back/i.test(x));
-await t.snap('take-back-ask');
-if (h.some(x=>/hold to/i.test(x))) await hold(page, /Hold to/);
-await page.waitForTimeout(25000);
-await t.snap('taken-back');
 const txt = await page.locator('body').innerText();
-return { got: [!!globalThis.gift, !!globalThis.waits, !!globalThis.nobody], h, top: txt.slice(0,220), panel: txt.slice(txt.indexOf('Back\n'), txt.indexOf('Back\n')+400) };
+await t.snap('after-row');
+const a = txt.indexOf('Back\n');
+return { url: page.url(), panel: txt.slice(a, a+700), pay: txt.slice(txt.indexOf('Between you and others'), txt.indexOf('Between you and others')+600) };
