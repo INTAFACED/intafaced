@@ -95,7 +95,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const mine = usePart(plug.positions, (all) => {
       const x = all.find((y) => !!a?.markets.includes(y.market));
       return x
-        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.marginMode}|${x.size}`
+        ? `${x.market}|${x.side}|${x.stop?.trigger ?? ''}|${x.fired ? 'fired' : (x.guardsRead ?? '')}|${x.targetFired?.left ?? ''}|${x.marginMode}|${x.size}`
         : null;
     }),
     p = known(mine),
@@ -686,6 +686,8 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
         </b>
       ) : what === 'stop' && c.is === 'fired' ? (
         <b className="warn">{stopCap(p.side)} fired</b>
+      ) : what === 'target' && !e && p.targetFired ? (
+        'Take profit fired'
       ) : p.guardsRead !== 'known' ? (
         p.guardsRead === 'old' && e ? (
           `${name} ${priced(m, e.trigger)}, not checked`

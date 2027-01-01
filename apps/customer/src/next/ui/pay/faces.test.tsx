@@ -853,7 +853,7 @@ test.each([
 // Catches: a shop says "press Scan in Pay", and the Pay a guest finds in Money can't scan.
 test('Pay on the phone opens the room with the scanner, and asking stays the form', async () => {
   const leave = vi.fn(),
-    plug = { ...plugOf(payOf({})), more: { rooms: live([{ name: 'pay' }]) } as never };
+    plug = { ...plugOf(payOf({})), more: { rooms: live([{ name: 'pay' }]), holds: live([]) } as never };
   await act(async () =>
     root.render(
       <HouseIs.Provider value={partial<House>({ plug, leave })}>

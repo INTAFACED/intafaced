@@ -470,6 +470,8 @@ export interface Line extends Event {
   /** An order that the exchange filled in parts is one line: their ids, the first of them its own. */
   parts?: readonly string[];
   proof?: Move['proof'];
+  /** What it bought stands on a page of its own: its place after `/my/`, "passes/<number>". */
+  opens?: string;
 }
 /** The sums of all lines that answer the ask, also of those not read yet. `net` = the sum of every line's `effect`. */
 export interface Sums {

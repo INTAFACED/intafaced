@@ -4,6 +4,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
+import { rememberLink } from '../../../get-paid/whose.ts';
 import { bookFile } from '../../../live/rooms/shop/file.ts';
 import type { Plug } from '../../../plug.ts';
 import type { Came, Morning, Offer } from '../../../plug/rooms/get-paid.ts';
@@ -69,6 +70,7 @@ afterEach(() => {
   choose('en');
 });
 
+const OWNERS = '0x' + 'a1'.repeat(20);
 async function draw(at: string, part: Partial<ShopPart>, knows = '', came: readonly Came[] = []) {
   const host = document.body.appendChild(document.createElement('div')),
     root = createRoot(host),
@@ -88,6 +90,7 @@ async function draw(at: string, part: Partial<ShopPart>, knows = '', came: reado
       shop,
       sales: partial<TillPart['sales']>({
         urlOf: ({ code }) => 'https://shop.test/pay/' + code,
+        wallet: { read: () => OWNERS, watch: () => () => {} },
         sale: () =>
           live({
             offer: partial<Offer>({ code: 'ABC123123123', title: 'Flat white', amount: '12.4', dueAt: '', kind: 'sale', paid: true }),
@@ -219,10 +222,30 @@ it('says what the network says of a code', async () => {
     if (says === 'Waiting for payment') {
       const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined);
       await page.press('Copy link');
-      expect(copied).toHaveBeenCalledWith('https://shop.test/pay/ABC123123123');
+      expect(copied).toHaveBeenCalledWith('https://shop.test/pay/ABC123123123#to=' + OWNERS);
     }
     await page.close();
   }
+});
+// Catches: a shop's code that names no wallet, so that each buyer is stopped, and a cashier's that names their own.
+it('names the owner’s wallet in a cashier’s codes too, from the link that the owner gave them', async () => {
+  const copied = vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue(undefined),
+    given = await draw('cashiers', {});
+  await act(async () => [...given.host.querySelectorAll<HTMLButtonElement>('.till-staff button')][0]!.click());
+  await given.press('Copy link');
+  const work = copied.mock.calls.at(-1)![0];
+  expect(work).toMatch(new RegExp(`/my/till/work-${id(40)}#to=${OWNERS}$`));
+  await given.close();
+  const theirs = '#to=0x' + 'b2'.repeat(20),
+    shift = { day: async () => ({ ...day, me: 'Made', link: id(40), staff: [], sales: [sale(2, '450')] }) };
+  for (const end of ['', theirs]) {
+    rememberLink(id(40), end);
+    const page = await draw(id(2), shift);
+    await page.press('Copy link');
+    expect(copied).toHaveBeenLastCalledWith('https://shop.test/pay/ABC123123123' + end);
+    await page.close();
+  }
+  rememberLink(id(40), '');
 });
 it('closes the day against the drawer, to the cent', async () => {
   const sums = { no: null, closedMs: null, sales: '1', gross: '1999', fee: '0', back: '0', net: '1999', cash: drawer },

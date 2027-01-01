@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState, useSyncExternalStore, type JSX } from 'react';
+import { useContext, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react';
 import type { TillPart } from '../../../plug/rooms/till.ts';
 import { readDollars, typedAs } from '../../../speech/amount.ts';
 import { Meant } from '../../../speech/meant.tsx';
@@ -22,7 +22,7 @@ type CounterProps = ScreenProps<TillPart> & {
   /** They could open a shop with cashiers. */ opens?: boolean;
   /** Opens the move that fills the wallet of whoever pays. Null: back to the sale. */ bring?: BuyerProps['bring'];
 };
-/** Who said "Not now" to a name for their shop. It holds while the app is open, also after a sale, which draws the till anew. */
+/** Who said "Not now" to a name for their shop. This browser keeps it under their own name. This holds it where nothing is kept. */
 const unnamed = new Set<string>();
 export function Counter({ engine, at, to, door, plug, typing, opens = false, bring }: CounterProps): JSX.Element {
   const { owner, sales } = engine,
@@ -31,6 +31,9 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
     code = path?.[2],
     me = useKnown(plug.person?.me),
     { say } = useSpeech(),
+    later = useMemo(() => plug.kept?.<boolean>('till-unnamed', false), [plug]),
+    // Not read yet is no reason to ask them again.
+    asks = useKnown(later) === false || !later,
     // Who reads the name comes late. By then somebody may be at the form, and no question takes that away.
     [begun, begin] = useState(false),
     [, wait] = useState(false);
@@ -45,11 +48,12 @@ export function Counter({ engine, at, to, door, plug, typing, opens = false, bri
             {say('Sign in')}
           </button>
         </>
-      ) : at === '' && me && isGiven(me) && !begun && !unnamed.has(user) ? (
+      ) : at === '' && me && isGiven(me) && !begun && asks && !unnamed.has(user) ? (
         <NameFirst
           handle={me.handle}
           later={() => {
             unnamed.add(user);
+            later?.set(true);
             wait(true);
           }}
         />

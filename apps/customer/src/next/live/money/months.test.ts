@@ -5,6 +5,7 @@ import type { Statement } from '../../plug/money';
 import { cost, d, fill, iso, none, passed } from './month.testkit';
 import { movedOf, type Lists, type Moved } from './moved';
 import { edgesSince, monthsOf, pinnedIn, pinsOf, withSavings } from './months';
+import { isToldAgain } from './months-again';
 import { atTheirTime } from './months-unseen';
 import { driftOf, madeOf, NOTHING, pastOf } from './past';
 
@@ -372,11 +373,16 @@ describe('the months on paper', () => {
       const costs = (_asset: string, t: number) => (t === newYear ? d('41.5') : t === february ? d('44.25') : null);
       const unseen = [{ asset: 'HYPE', many: d(many), value }];
       const past = { moments: atTheirTime(moments, unseen, { price: costs, last: pinsOf(kept).last }), note: null, stopped: null };
-      return monthsOf({ ...past, costs: { coins: ['HYPE'], price: costs } }, kept);
+      return monthsOf({ ...past, unlisted: unseen, costs: { coins: ['HYPE'], price: costs } }, kept);
     };
     const first = read(opened + DAY, '40', NOTHING_KEPT);
     addUp(first.statements);
     expect(first.next!.opening).toMatchObject({ value: '1120', unseen: [{ asset: 'HYPE', amount: '3', price: '40' }] });
+    // The market moves between the two looks, and it is the same month all the same. More of them, or another sum beside them, is another one
+    const again = (mark: string, many?: string) => isToldAgain(first.next!, read(opened + DAY, mark, NOTHING_KEPT, many).next!);
+    expect([again('40'), again('44.123'), again('40', '4')]).toEqual([true, true, false]);
+    const other = { ...first.next!, opening: { ...first.next!.opening, value: '1120.1' } };
+    expect(isToldAgain(first.next!, other)).toBe(false);
     const kept = keeping(NOTHING_KEPT, first.next);
     // December ends at the price of its last moment, and January goes on from there, whatever the market does while it runs
     const december = read(newYear + HOUR, '42', kept);
@@ -396,11 +402,27 @@ describe('the months on paper', () => {
           { id: '2026-12', coins: '4.5' },
         ],
       });
-      // one more of them is news of the time before, and it stands still as well
+      // One more of them can't have lain there before, or what is kept would have been more: it came this month, and its price made nobody anything.
       const more = read(newYear + 5 * DAY, mark, closed, '4');
       addUp(more.statements);
-      expect(more.corrected).toBe('41.5');
+      expect(more).toMatchObject({
+        corrected: '0',
+        statements: [
+          { id: '2027-01', start: '1124.5', in: mark, coins },
+          { id: '2026-12', end: '1124.5', coins: '4.5' },
+        ],
+      });
+      expect(more.statements[0]!.corrected).toBeUndefined();
+      expect(more.statements[0]!.note).toBe('Came in includes funds with an unknown date, at their latest price.');
     }
+    // A month kept before it wrote down how many there were: a hundred of them came since, and a few dollars are a difference in price.
+    const old = { ...closed, months: closed.months.map((one) => ({ ...one, unseen: undefined })) };
+    const hundred = read(newYear + 5 * DAY, '50', old, '103');
+    addUp(hundred.statements);
+    expect(hundred.corrected).toBe('0');
+    expect(hundred.statements[0]!.start).toBe('1124.5');
+    const near = { ...old, months: old.months.map((one) => ({ ...one, end: '1120' })) };
+    expect(read(newYear + 5 * DAY, '50', near).corrected).toBe('4.5');
   });
 
   // Catches: the money of a place that is silent for a moment told as a correction, or kept in no month for good.

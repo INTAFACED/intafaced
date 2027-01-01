@@ -560,6 +560,7 @@ export default {
   'Long it…': 'Ir en long…',
   'Your {base} {side} can’t be liquidated at this size': 'Tu {side} de {base} no puede liquidarse con este tamaño',
   'No liquidation price known': 'No se conoce el precio de liquidación',
+  'The take profit on your {base} {side} fired and isn’t done': 'El take profit de tu {side} de {base} saltó y no está completo',
   'The stop on your {base} {side} fired and isn’t done': 'El stop de tu {side} de {base} saltó y no está completo',
   'Try “what if” to see what a fall does': 'Prueba “what if” para ver qué hace una caída',
   '{rate} every {everyHours} hours, {year} a year': '{rate} cada {everyHours} horas, {year} al año',

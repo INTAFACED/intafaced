@@ -1653,7 +1653,14 @@ it('names every trade without a full stop, the bill that is due first, and gives
   expect(said('where are my stops', { positions: [trade('ETH-PERP')] })).toBe('ETH has no stop loss.');
   const next = { name: 'Rent', amount: '9500', days: 7 };
   expect(said('what bills are due', { cover: { short: '9500', through: null, next } })).toBe(
-    'You’re $9,500 short for the bills you entered. Next: Rent, $9,500, due in 7 days.',
+    'Money outside trading is $9,500 short for your bills. Next: Rent, $9,500, due in 7 days.',
+  );
+  // The card of a trade names another sum for the same rent: each says what it counts, and here is how much of it can leave.
+  const safe = partial<NonNullable<QuestionFacts['safe']>>({
+    moveOffer: partial<NonNullable<NonNullable<QuestionFacts['safe']>['moveOffer']>>({ amount: '8498.83' }),
+  });
+  expect(said('can i pay my rent', { cover: { short: '9500', through: null, next }, safe })).toBe(
+    'Money outside trading is $9,500 short for your bills. You can move $8,498.83 out now. Next: Rent, $9,500, due in 7 days.',
   );
   expect(said('when is my rent due', { cover: { short: '0', through: '8 Jan 2027', next: { ...next, days: -1 } } })).toBe(
     'Money outside trading covers the bills you entered through 8 Jan 2027. Next: Rent, $9,500, overdue.',

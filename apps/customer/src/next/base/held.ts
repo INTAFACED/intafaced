@@ -35,6 +35,8 @@ export interface Held {
   readonly guards?: readonly Guard[];
   /** Its stop fired and still has a part to go. */
   readonly fired?: Fired;
+  /** The same of its take profit. */
+  readonly targetFired?: Fired;
   /** `unknown`: nobody may say "no stop". */
   readonly read: 'known' | 'old' | 'unknown';
 }
@@ -57,6 +59,7 @@ export function heldIn(
       target: p.target,
       ...(p.guards ? { guards: p.guards } : {}),
       ...(p.fired ? { fired: p.fired } : {}),
+      ...(p.targetFired ? { targetFired: p.targetFired } : {}),
       read: p.guardsRead ?? 'unknown',
     };
   const o = owned?.find((x) => x.market === market);

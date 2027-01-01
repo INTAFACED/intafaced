@@ -67,8 +67,8 @@ export async function build(settings: Settings, stopAt?: (point: StopPoint) => v
   if (settings.practice) {
     // Not the one that sends: two that count the same account's numbers would take one twice.
     const giver = privateKeyToAccount(generatePrivateKey());
-    await network.practise(giver.address);
-    if (relayer !== null) await network.practise(relayer.address);
+    await network.practise(giver);
+    if (relayer !== null) await network.practise(relayer);
     practice = new Practice(network, giver, env.GET_PAID_TOWN_URL ?? null);
   }
   const sql = overSafeLine(openDatabase(env.DATABASE_URL, env.DATABASE_POOL_MAX));

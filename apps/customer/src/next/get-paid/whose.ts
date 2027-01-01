@@ -9,8 +9,14 @@ export { rememberLink, scannedWith } from './came-with.ts';
 
 /** From here on the buyer compares it with the seller. */
 export const LARGE = '1000';
-export const asksSix = ({ amount, kind, sends }: Pick<Page, 'amount' | 'kind' | 'sends'>): boolean =>
-  sends === 'buyer' && kind !== 'member' && cmp(amount, LARGE) > 0;
+type Sum = Pick<Page, 'amount' | 'kind' | 'sends'>;
+const byThem = ({ kind, sends }: Pick<Sum, 'kind' | 'sends'>): boolean => sends === 'buyer' && kind !== 'member';
+export const isLarge = (of: Sum): boolean => byThem(of) && cmp(of.amount, LARGE) > 0;
+/**
+ * Whether the buyer compares it with the seller. Also for a small sum when the link names no address: then only our own server says whom it pays, and a
+ * signature that it hands out proves no more than that.
+ */
+export const asksSix = (of: Sum, hash: string): boolean => isLarge(of) || (byThem(of) && linkSays(hash) === undefined);
 export const lastSix = (wallet: string): string => wallet.slice(-6).toUpperCase();
 export const isTheirs = (wallet: string, typed: string): boolean => typed.trim().toUpperCase() === lastSix(wallet);
 
