@@ -6,7 +6,7 @@ import { copyFileSync, rmSync } from 'node:fs';
 import { Worker } from 'node:worker_threads';
 import { MARKET, Person, onRecord } from './person.mjs';
 import { OUTSIDE as KEPT } from './settings.mjs';
-import { ROOT, compose, exchange, files, healthy, onHost, pause, run, said, services, weight } from './stack.mjs';
+import { ROOT, compose, exchange, files, healthy, host, onHost, pause, run, said, services, weight } from './stack.mjs';
 
 const OUTSIDE = ['outside', 'mail'];
 const units = (text) => {
@@ -154,8 +154,9 @@ export async function badDay({ note, fail, ca }) {
   };
   await scene('a new version goes in, one service at a time', () => (put('next') ? null : fail('the new version did not go in')));
   await scene('a version that cannot start is turned back', () => (put('broken') ? fail('a version that cannot start went in') : null));
-  await scene('the old version comes back, one service at a time', () =>
-    put('before') ? null : fail('the old version did not come back'),
+  // As somebody on the host does it, with the commit this rehearsal was checked out at: the images are built anew from it.
+  await scene('the host is told to go to a commit, and the old version comes back, one service at a time', () =>
+    onHost('version', host().commit).ok ? null : fail('the old version did not come back'),
   );
   note(`while they trade the machine holds ${weight()}`);
   await offSwitch({ note, fail, told });

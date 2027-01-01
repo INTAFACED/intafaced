@@ -250,7 +250,7 @@ export function productionPostureS2sIssues(env: Env = process.env): string[] {
     : [
         mode === undefined || mode === 'off'
           ? 'S2S_AUTH_MODE must be exactly "keypair" here: without it this service answers to one secret that every other service knows too, ' +
-            'so whoever holds one of them speaks for all. Fix: node tooling/host/host.mjs settings'
+            'so whoever holds one of them speaks for all. Fix: give every service a key of its own, as tooling/host/settings.mjs does'
           : `S2S_AUTH_MODE must be exactly "keypair" here: "${mode === 'dual' ? 'dual' : 'that value'}" is the migration setting ` +
             '(dual accepts the shared secret as well as the key) or is not a known mode, and neither may run on a real server',
       ];

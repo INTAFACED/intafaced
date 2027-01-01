@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Brings a new version to a host while people use it, and is the only way to do that:
-//   node tooling/infra/new-version.mjs [--env-file .env] [-f docker-compose.apps.yml] [-f more.yml]
+//   node tooling/host/new-version.mjs [--env-file .env] [-f docker-compose.apps.yml] [-f more.yml]
 // The new images already carry the names that docker-compose.apps.yml gives them (docker compose build, or docker tag). First the
 // database steps, then one service at a time, each only once the one before is healthy: whoever is in the middle of something waits
 // for that one service to start, seconds, and never for all of them. One that doesn't come up gets its old image back, and nothing

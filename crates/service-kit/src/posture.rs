@@ -392,7 +392,7 @@ pub fn production_posture_s2s_issues(env: &BTreeMap<String, String>) -> Vec<Stri
         None | Some("off") if may_be_off => {}
         None | Some("off") => issues.push(
             "S2S_AUTH_MODE must be exactly \"keypair\" here: without it this service answers to one secret that every other \
-             service knows too, so whoever holds one of them speaks for all. Fix: node tooling/host/host.mjs settings"
+             service knows too, so whoever holds one of them speaks for all. Fix: give every service a key of its own, as tooling/host/settings.mjs does"
                 .to_owned(),
         ),
         Some(other) => issues.push(format!(
