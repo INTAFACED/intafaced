@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","25","Activity says 'BTC bought' — I went long on the perpetual, I didn't buy the coin. Confusing. And no stop loss line in this list at all. Where do I see my open position with its stop? Let me try Home."]);
+await globalThis.nc.do(print, ["press","Home"]);
