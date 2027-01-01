@@ -1,3 +1,4 @@
-await page.getByRole('button', { name: 'Close' }).last().click().catch(()=>{});
-t = await open('phone');
-return [Object.keys(t), typeof t.page, t.page?.url?.(), page.viewportSize()];
+t = await open('phone'); const p = t.page;
+await p.getByRole('button', { name: /BTC.*Long/ }).first().click(); await t.draws(20);
+await t.snap('p-pos');
+return [p.url(), (await kit.pressable(p)).slice(0,1500)];
