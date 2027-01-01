@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","Here I can send to any 0x address on its network. That's the real way out. But it's Base Sepolia, a test network, and I don't have an address of my own there to send to, so I can't finish the test outside. Also some text is cut off behind the 'Choose who gets it' button, I can't read what's under it. I'll take it: money moved from trading to a wallet with my key in seconds, and it can go to an address. Now the trade."]);
+await globalThis.nc.do(print, ["press","Markets"]);
