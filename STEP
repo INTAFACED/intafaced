@@ -1,1 +1,4 @@
-return page.url();
+await t.go('/money'); await page.waitForTimeout(500);
+const row = page.getByRole('button', { name: /^Buy$/ }).first();
+await row.click(); await page.waitForTimeout(1500); await t.snap('03-buy-btc');
+return [(await page.locator('body').innerText()).slice(0,1500), await kit.pressable(page)];
