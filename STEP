@@ -1,14 +1,8 @@
-await page.getByRole('button', { name: 'Done' }).first().click(); await page.waitForTimeout(800);
-await page.getByRole('button', { name: /^Edit exits/ }).first().click();
-await page.waitForTimeout(1500);
-await page.getByLabel('Trailing').last().uncheck();
-await page.waitForTimeout(800);
 await t.snap('l14-fixed-form');
-const f = page.getByLabel(/Stop loss price/).last();
+const f = page.getByRole('textbox', { name: 'Stop loss', exact: true }).last();
 await f.fill('46900');
 await page.waitForTimeout(600);
 await page.getByRole('button', { name: 'Review exits' }).click();
 await page.waitForTimeout(1500);
 await t.snap('l15-fixed-review');
-const r = await page.locator('dialog, [role=dialog]').last().innerText();
-return [r, await kit.pressable(page).then(x=>String(x).slice(0,300)).catch(()=>null)]
+return await page.locator('dialog, [role=dialog]').last().innerText()
