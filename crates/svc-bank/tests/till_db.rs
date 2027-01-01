@@ -110,6 +110,29 @@ fn one_bill_is_paid_once_and_its_shop_reads_rupiah_alone() {
 }
 
 #[test]
+fn a_frozen_seller_opens_no_code_and_still_reads_what_came() {
+    let bank = PretendBank::start();
+    let Some(mut k) = open(&bank) else { return };
+    let before = till(&k, HOLDER, &uuid(), "16000").ok();
+    k.door = {
+        let frozen = identity(&k, true);
+        k.door.with_transfers(frozen)
+    };
+    let late = uuid();
+    assert_ne!(till(&k, HOLDER, &late, "16000").0, 200);
+    let (checked, sold) = sales(&k, HOLDER);
+    assert!(checked);
+    assert_eq!(sold, vec![before]);
+    // Nothing of the refused one is left to come back once the account is open again.
+    k.door = {
+        let free = identity(&k, false);
+        k.door.with_transfers(free)
+    };
+    assert_eq!(sales(&k, HOLDER).1.len(), 1);
+    assert_eq!(text(&till(&k, HOLDER, &late, "16000").ok(), "id"), late);
+}
+
+#[test]
 fn a_shop_hears_when_nobody_can_say_and_two_shops_never_share_a_sale() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };

@@ -257,7 +257,10 @@ impl Bank {
             }
             "bankPay.shop" => bank()?.scan(d, user, v("code")),
             "bankPay.shopCodes" => bank()?.samples(),
-            "bankPay.till" => bank()?.till(d, user, ctx),
+            "bankPay.till" => {
+                may_pay(d, user)?;
+                bank()?.till(d, user, ctx)
+            }
             "bankPay.tillSales" => bank()?.till_sales(d, user),
             "bankPay.schedule" => {
                 may_pay(d, user)?;

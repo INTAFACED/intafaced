@@ -14,7 +14,12 @@ export function rupiahTill({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
   return {
     async sell(sale) {
       const made = await asMe(() => api().call(BANK_PAY_TILL, sale));
-      if (!made.ok) throw new Error('No code yet. Press again: it stays one sale.');
+      if (made.ok) return;
+      throw new Error(
+        made.code === 'bank.account_frozen_self' || made.code === 'bank.security_locked'
+          ? 'Your account is frozen, so no new code opens.'
+          : 'No code yet. Press again: it stays one sale.',
+      );
     },
     async day() {
       const read = await asMe(() => api().call(BANK_PAY_TILL_SALES, undefined));
