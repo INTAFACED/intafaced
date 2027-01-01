@@ -1,9 +1,6 @@
-await page.keyboard.press('Escape');
-const sol = await t.close('SOL');
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-const btc = await t.close('BTC');
-await page.getByRole('button',{name:/^Done/}).first().click().catch(()=>{});
-await page.waitForTimeout(3000);
-await t.go('/activity'); await page.waitForTimeout(8000);
-await t.snap('activity');
-return { sol: sol.slice(0,300), btc: btc.slice(0,300), t:(await page.locator('body').innerText()).slice(0,1200) };
+await page.getByRole('tab',{name:'Activity'}).click().catch(async()=>{await page.getByText('Activity',{exact:true}).first().click()}); await page.waitForTimeout(7000);
+await t.snap('activity-tab');
+const act=(await page.locator('body').innerText()).slice(0,900);
+await t.ask('fees'); await page.waitForTimeout(2000); await page.keyboard.press('Enter'); await page.waitForTimeout(7000);
+await t.snap('fees');
+return { act, fees: (await page.locator('body').innerText()).split('\n').filter(x=>/fee|%|bps|we take|our share|agree|allow/i.test(x)).slice(0,30).join(' | ') };
