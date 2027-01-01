@@ -45,6 +45,8 @@ const capital = (words: string): string => words.slice(0, 1).toUpperCase() + wor
 export interface AtInvite {
   readonly code: string | null;
   readonly said: Known<Group | null>;
+  /** The group they are in, as far as anybody could say. */
+  readonly mine: Known<Group | null>;
   readonly group: Group | null;
   readonly who: Who | null;
   /** They trade in this very group. */
@@ -69,7 +71,8 @@ export const FIRST: Page = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'l
 /** Everything the page knows and does. */
 export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, start: () => void, door: () => void): AtInvite {
   const house = useContext(HouseIs),
-    mine = known(useLive(part.mine)),
+    theirs = useLive(part.mine),
+    mine = known(theirs),
     kept = known(useLive(part.invited)),
     code = at || mine?.code || kept,
     said = useLive<Group | null>(code ? part.invite(code) : NO_LINK),
@@ -90,6 +93,7 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
   return {
     code,
     said,
+    mine: theirs,
     group,
     who,
     isIn,
@@ -111,7 +115,7 @@ export function useInvite({ engine: part, plug, at }: ScreenProps<GroupPart>, st
         )
         .finally(() => wait(false));
     },
-    again: () => code && part.again(code),
+    again: () => part.again(code),
     press() {
       if (!group || busy) return;
       if (isIn && !newer) return start();
@@ -313,19 +317,42 @@ export function Join({ at }: { at: AtInvite }): JSX.Element | null {
 
 /** While there is no invitation to draw: it loads, it can't be read, the link leads nowhere, or nobody invited them. */
 export function NoInvite({ at, home }: { at: AtInvite; home: () => void }): JSX.Element {
-  const { said, code } = at;
+  const { code } = at,
+    said = code ? at.said : at.mine,
+    // Whose wallet is closed here can't be told a group, nor that they have none.
+    opens = !code && !('value' in said) && at.who?.next?.wallet ? at.who.next : null;
+  if (opens)
+    return (
+      <header className="gi-asks" role="status">
+        <h2>Open your wallet to see your trading group</h2>
+        {at.who?.blocked ? <p className="gi-lead">{at.who.blocked}</p> : null}
+        <div className="gi-join">
+          <button type="button" className="press" onClick={() => void opens.start()}>
+            {opens.words}
+          </button>
+        </div>
+      </header>
+    );
   if (said.is === 'loading')
     return (
       <p className="gi-wait" role="status">
-        Opening the invitation…
+        {code ? 'Opening the invitation…' : 'Opening your trading group…'}
       </p>
     );
   const dead = 'value' in said;
   return (
     <header className="gi-asks" role="status">
-      <h2>{!code ? 'You are in no trading group' : dead ? 'This link leads to no group' : 'The invitation can’t be read right now'}</h2>
+      <h2>
+        {dead
+          ? code
+            ? 'This link leads to no group'
+            : 'You are in no trading group'
+          : code
+            ? 'The invitation can’t be read right now'
+            : 'Your trading group can’t be read right now'}
+      </h2>
       <p className="gi-lead">
-        {!code ? 'A leader’s link leads into one.' : dead ? 'Ask whoever sent it for the whole link, and open that one.' : said.why}
+        {!dead ? said.why : code ? 'Ask whoever sent it for the whole link, and open that one.' : 'A leader’s link leads into one.'}
       </p>
       <div className="gi-join">
         <button type="button" className="press" onClick={dead ? home : at.again}>

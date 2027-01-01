@@ -28,8 +28,8 @@ export interface Group {
 export interface GroupPart {
   /** What a leader's link leads to. Null: to no group. */
   invite(code: string): Live<Group | null>;
-  /** Asks again for one that couldn't be read. */
-  again(code: string): void;
+  /** Asks again for one that couldn't be read. Null: for the group they are in. */
+  again(code: string | null): void;
   /** Somebody stands at this link: it is kept for them, also through signing up and a day later, until they join. */
   opens(code: string): void;
   /** The link that is kept for them. */
