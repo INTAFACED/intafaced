@@ -367,8 +367,8 @@ export class Engine {
       put(
         p.words,
         [
-          gone.length ? `${list(gone)} would be force-closed.` : '',
-          i.unsure ? 'A forced close can’t be ruled out.' : '',
+          gone.length ? `${list(gone)} would be liquidated.` : '',
+          i.unsure ? 'Liquidation can’t be ruled out.' : '',
           stops.length
             ? `${list(stops)} close${stops.length > 1 ? '' : 's'} at ${stops.length > 1 ? `their ${guard}es` : `its ${guard}`}.`
             : '',

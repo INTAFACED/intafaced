@@ -620,14 +620,14 @@ function withoutNames(plug: Plug, said: string): string {
 }
 function standing(p: Held, what: 'stop' | 'target'): string {
   const c = what === 'stop' ? currentStop(p) : null;
-  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'target';
+  const word = what === 'stop' ? stopNoun(p.coin ? 'coin' : p.side) : 'take profit';
   if (c?.is === 'fired') return `Its ${word} fired and is still filling.`;
   const last = p[what];
   if (p.read !== 'known')
     return p.read === 'old' && last
       ? `Its ${word} can’t be read right now. Last at ${exactWords(last.trigger)}.`
       : `Its ${word} can’t be read right now, so it may have one.`;
-  if (c?.is === 'late') return `It closes by force before its ${word}.`;
+  if (c?.is === 'late') return `It would be liquidated before its ${word}.`;
   const exit = p[what];
   if (!exit) return what === 'stop' ? 'It has none: all of it can go.' : 'It has none yet.';
   const part = c?.is === 'part' ? ` for ${shareCovered(c, p.size)} of it` : c?.is === 'unsure' ? `, but ${unsureSays(c, word)}` : '';
@@ -837,7 +837,7 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
         : chases
           ? `A coin can only wait for a ${way === 'buy' ? 'lower' : 'higher'} price than now.`
           : EXIT_IN.test(rest)
-            ? 'A coin gets its stop and its target once it is yours: this leaves them out.'
+            ? 'Stop loss and take profit can be set once you own the coin. They’re left out here.'
             : note,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',

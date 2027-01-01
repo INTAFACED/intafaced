@@ -10,6 +10,8 @@ import type { Also } from '../../plug/also.ts';
 import { usePart } from '../../base/use-live.ts';
 import type { Where } from '../../plug/money.ts';
 import { gapLine, inCents } from '../../base/total.ts';
+import { handleIn, putAs } from '../pay/elsewhere.ts';
+import { usePay, useTellsRoom } from '../pay/here.ts';
 import { FROZEN } from '../pay/words.ts';
 import { Moves } from './below.tsx';
 import { PASTE, ends, looksUpNames, staysHome } from './can.ts';
@@ -413,9 +415,21 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
     people = useKnown(plug.money?.people) ?? [],
     coins = (useKnown(plug.money?.ways) ?? []).filter((w) => w.to === 'somebody' && w.from === 'wallet' && Number(w.most) > 0),
     [to, set] = useState(''),
-    name = !looksUpNames(plug) && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
+    pay = usePay(),
+    line = useTellsRoom(),
+    /** There is no wrong field: a handle is paid by name, and a code or a link goes on to where it is read. */
+    handle = pay ? handleIn(to) : null,
+    /** People are paid in dollars, so an amount of another coin stays behind. */
+    dollars = !asset || asset === 'USDC',
+    read = pay && line && putAs(to)?.is === 'line' ? line : null,
+    name = !looksUpNames(plug) && !handle && !read && !!to.trim() && !/^0(x|$)/i.test(to.trim()),
     stays = staysHome(plug),
-    ok = to.trim().length > 10 && !name,
+    ok = !!handle || !!read || (to.trim().length > 10 && !name),
+    go = (): void => {
+      if (handle) open('new', { k: 'pay', names: [handle], ...(amount && dollars ? { amount } : {}) }, true);
+      else if (read) read(to.trim());
+      else if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
+    },
     frozen = useFrozen(plug);
   return (
     <>
@@ -434,25 +448,10 @@ export function People({ asset, amount }: { asset?: string; amount?: string }): 
           />
         ))}
         <Part name="Somebody new" />
-        <Field
-          label="To"
-          wide
-          value={to}
-          set={set}
-          placeholder="0x…"
-          go={() => {
-            if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
-          }}
-        />
+        <Field label="To" wide value={to} set={set} placeholder="0x…" go={go} />
         {name ? <Words warn>{PASTE}</Words> : null}
-        <Go
-          kind="quiet"
-          press={() => {
-            if (ok) open('new', { k: 'send', to: to.trim(), name: null, ...what }, true);
-          }}
-          off={!ok}
-        >
-          Go on
+        <Go kind="quiet" press={go} off={!ok}>
+          {handle ? `Pay @${handle}${dollars ? '' : ' in dollars'}` : 'Go on'}
         </Go>
         {frozen ? <Words warn>{FROZEN}</Words> : coins.length ? <Part name="You can send" a="" b="at most" /> : <NothingToSend />}
         {(frozen ? [] : coins).map((w) => (

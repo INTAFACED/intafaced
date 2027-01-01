@@ -5,7 +5,7 @@
 //   node tooling/host/host.mjs founders                           names the two founders, once both have opened their accounts
 //   node tooling/host/host.mjs second-person <their e-mail>       whom the alarm asks when neither founder answers for ten minutes
 //   node tooling/host/host.mjs stop-orders "<why>" | allow-orders new orders stop; closing, cancelling and taking money out go on
-//   node tooling/host/host.mjs version <commit>                   a new version, one service after the other
+//   node tooling/host/host.mjs version <commit>                   a new version, one service after the other: one of main that passed everything
 //   node tooling/host/host.mjs look                               what runs, since when, and how old the backup is
 //   node tooling/host/host.mjs back <recovery sheet> [--to "2027-01-01 12:30"]   on an empty machine: the lost one comes back
 // It needs docker, git, curl, openssl and node. What it makes lies in .env and .env.d, and sealed at the other place.
@@ -14,6 +14,7 @@ import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from '
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { everybody, nginx } from './countries.mjs';
+import { judged, mustHavePassed, newestPassed } from './passed.mjs';
 import { makeSettings, readOwnerFile, writeSettings } from './settings.mjs';
 import { ROOT, WRITTEN, compose, containers, healthy, host, pause, read, run, said, services, start } from './stack.mjs';
 import { get, pack, put, recoveryCode, seal, unpack, unseal } from './store.mjs';
@@ -24,6 +25,13 @@ const SHEET = join(ROOT, '.env.d', 'recovery-sheet.txt');
 const LATEST = 'settings/latest';
 const DOOR = ['svc-edge', 'vendor-shell', 'front'];
 const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+
+const onMain = (sha) => run('git', ['-C', ROOT, 'merge-base', '--is-ancestor', sha, 'origin/main'], { quiet: true, allow: true }).ok;
+/** What was judged is what gets built, so nothing in the checkout may differ from it. */
+function untouched() {
+  const changed = git('status', '--porcelain', '--untracked-files=no');
+  if (changed) throw new Error(`files of this checkout were changed by hand, and no check has seen that:\n${changed}`);
+}
 
 const [command, ...given] = process.argv.slice(2);
 const option = (name) => {
@@ -172,6 +180,23 @@ function keepSettings() {
   put(store, `${host().as}/settings/${new Date().toISOString().replace(/[:.]/g, '-')}`, sealed);
 }
 
+/** `COMMIT` names the version, else it is main's newest that may run here. True: that one has made the machine instead of this one. */
+async function otherVersion(as) {
+  untouched();
+  git('fetch', '-q', 'origin');
+  const here = git('rev-parse', 'HEAD');
+  if (process.env.COMMIT) {
+    say(await mustHavePassed(here, { as, onMain }));
+    return false;
+  }
+  const sha = await newestPassed({ as, onMain });
+  say(`main's newest version that may run here is ${sha.slice(0, 9)}`);
+  if (sha === here) return false;
+  git('checkout', '-q', '--detach', sha);
+  execFileSync(process.execPath, process.argv.slice(1), { env: { ...process.env, COMMIT: sha }, stdio: 'inherit' });
+  return true;
+}
+
 async function first() {
   const as = option('as') ?? 'production';
   const also = option('also')?.split(',') ?? [];
@@ -186,6 +211,7 @@ async function first() {
     say('this machine was begun before: its settings stay, and the rest goes on');
     return finish();
   }
+  if (judged(as, also) && (await otherVersion(as))) return;
   const owner = readOwnerFile(readFileSync(need(given[0], 'which file holds what the owner decided?'), 'utf8'));
   await emptyMachine(as);
   const settings = makeSettings({ as, owner, compose: readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8') });
@@ -333,9 +359,12 @@ function newOrders(...words) {
 }
 
 async function version() {
-  const commit = need(given[0], 'which commit?');
-  const { commit: before } = made();
+  const wanted = need(given[0], 'which commit?');
+  const { as, files: fixed, commit: before } = made();
+  untouched();
   git('fetch', '-q', 'origin');
+  const commit = git('rev-parse', '--verify', `${wanted}^{commit}`);
+  if (judged(as, fixed)) say(await mustHavePassed(commit, { as, onMain }));
   git('checkout', '-q', '--detach', commit);
   fitToVersion();
   await whereFrom();

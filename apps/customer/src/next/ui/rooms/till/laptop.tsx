@@ -10,6 +10,7 @@ import type { ScreenProps } from '../screen.ts';
 import { TestMoney } from '../test-money.tsx';
 import { Counter, type Typed } from './counter.tsx';
 import { Dollars, useSimulated } from './dollars.tsx';
+import { TillShop } from './shop.tsx';
 import { TheyRead } from './they-read.tsx';
 import { anyIn, Today, useToday } from './today.tsx';
 
@@ -40,18 +41,24 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
       </>
     );
   return (
-    <>
-      <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
-        <Counter {...props} typing={typing} />
-      </Pane>
-      {/* An empty day beside a code that waits says nothing the code doesn't. */}
-      {day && !pays && (at === '' || anyIn(day)) ? (
-        <Pane className="till-box">
-          <Today day={day} to={to} />
-          {at === '' && !anyIn(day) ? <TheyRead typed={typed} /> : null}
-        </Pane>
-      ) : null}
-    </>
+    <TillShop
+      {...props}
+      pane={Pane}
+      simple={(opens) => (
+        <>
+          <Pane className="till-box" label={say(pays ? 'Pay a shop' : 'Take a payment')}>
+            <Counter {...props} typing={typing} opens={opens} />
+          </Pane>
+          {/* An empty day beside a code that waits says nothing the code doesn't. */}
+          {day && !pays && (at === '' || anyIn(day)) ? (
+            <Pane className="till-box">
+              <Today day={day} to={to} />
+              {at === '' && !anyIn(day) ? <TheyRead typed={typed} /> : null}
+            </Pane>
+          ) : null}
+        </>
+      )}
+    />
   );
 }
 /** The same form, review and receipt as in Pay, so a shop pays in one way only. */
