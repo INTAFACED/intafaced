@@ -1,2 +1,0 @@
-await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money0'); console.log((await page.locator('body').innerText()).slice(0,2500));
-await t.go('/activity'); await page.waitForTimeout(3000); await t.snap('activity0'); console.log((await page.locator('body').innerText()).slice(0,1500));
