@@ -1652,7 +1652,7 @@ const ALSO: Readonly<Record<string, string>> = {
   'cancel market': 'remove delete all orders',
   add: 'more double increase',
   half: 'half off reduce',
-  stop: 'stop loss sl auto-sell auto-close protect change',
+  stop: 'stop loss sl auto-sell auto-close auto sell auto close protect change',
   target: 'take profit tp change',
   'drop stop': 'remove delete cancel no sl',
   'drop target': 'remove delete cancel no tp',
