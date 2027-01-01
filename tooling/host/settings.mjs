@@ -96,7 +96,7 @@ function pushSender(kept, site) {
 }
 
 /** The services in compose that call another one and so sign, and the ones that are only asked. */
-const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|protocol|support|tax|trade|ws)$/;
+const SIGNS = /^svc-(bank|edge|get-paid|identity|ledger|money|notify|ops|partner-desk|protocol|support|trade|ws)$/;
 
 export function makeSettings({ as, owner, compose }) {
   if (!POSTURE[as]) throw new Error(`a machine is one of ${Object.keys(POSTURE).join(', ')}`);

@@ -141,6 +141,7 @@ const BASE_PORTS = {
   bank: 14509,
   notify: 14510,
   support: 14512,
+  // Nobody listens here since svc-tax left. Its place keeps the distances of a block, which svc-bank knows (automations/bank/wire.rs).
   tax: 14517,
   ops: 14519,
   protocol: 14520,
