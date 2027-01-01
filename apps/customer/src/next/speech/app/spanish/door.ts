@@ -112,7 +112,6 @@ export default {
     'No cambió nada. El más reciente de estos correos tiene un enlace que funciona.',
   'No answer came, so it may have happened. Press again: twice does no harm.':
     'No llegó respuesta, así que puede haberse hecho. Vuelve a pulsar: hacerlo dos veces no causa ningún daño.',
-  '{dateWords} at {timeWords}': '{dateWords} a las {timeWords}',
   'Emails about whether everything works': 'Correos sobre si todo funciona',
   'Press Confirm, and we write to you when something stops working and when it works again.':
     'Pulsa Confirmar y te escribimos cuando algo deje de funcionar y cuando vuelva a funcionar.',

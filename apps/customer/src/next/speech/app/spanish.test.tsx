@@ -3,6 +3,7 @@
 import { act, useState, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, expect, it, vi } from 'vitest';
+import { cover, openVeil } from '../../base/veil.ts';
 import { childrenSaid, propsSaid, saidBy } from './says.ts';
 
 vi.mock('react/jsx-dev-runtime', async (real) => {
@@ -145,4 +146,71 @@ it('leaves what it has said already, so that nothing is said twice', () => {
   two('Now');
   expect(two.late('Once')).toBe('Once');
   expect(said('Sign in')).toBe('Iniciar sesión');
+});
+
+// Catches: an amount that is hidden in English and stands open in Spanish, because the veil reads the page after it was said.
+it('what the veil covers in English it covers in Spanish too', () => {
+  const numbered = (text: string, in_: string): string =>
+      text.replace(
+        /\{(\w+)\}/g,
+        (_, name: string) => `7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name) + 11)}`,
+      ),
+    open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
+  const seen = rows
+    .filter(({ en }) => en.includes('{'))
+    .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
+    .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
+  expect(seen).toEqual([]);
+  expect(['0.5 a 1,560', 'Vender 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(cover)).toEqual([
+    '•••• a 1,560',
+    'Vender ••••',
+    'comisión ••••',
+    '•••• de •••• BTC',
+    'Cubre solo •••• de ••••',
+  ]);
+  expect(['8 de 10 veces', 'Long 3×', 'a 48,260', '3 operaciones'].map(cover)).toEqual([
+    '8 de 10 veces',
+    'Long 3×',
+    'a 48,260',
+    '3 operaciones',
+  ]);
+});
+// Catches: the veil and the language that put the browser's own calls back over one another, and a chart that then paints an amount in the clear.
+it('what is painted stays covered when the language changes under the veil, and the language stays when the veil goes', async () => {
+  const painted: string[] = [],
+    Pen = class {
+      canvas = document.createElement('canvas');
+      fillText(words: string): void {
+        painted.push(words);
+      }
+      strokeText(): void {}
+      measureText(): void {}
+    };
+  vi.stubGlobal('CanvasRenderingContext2D', Pen);
+  const { speakSpanish, speakEnglish } = await import('./spanish/index.ts'),
+    pen = new Pen();
+  let wanted = true,
+    tell = (): void => undefined;
+  const paint = (): string => {
+    pen.fillText('Close $1,234.50');
+    return painted.at(-1)!;
+  };
+  speakSpanish();
+  expect(paint()).toBe('Cerrar $1,234.50');
+  const lift = openVeil({ read: () => wanted, watch: (hear) => ((tell = hear), () => undefined) });
+  expect(paint()).toBe('Cerrar $••••');
+  speakEnglish();
+  expect(paint()).toBe('Close $••••');
+  speakSpanish();
+  wanted = false;
+  tell();
+  expect(paint()).toBe('Cerrar $1,234.50');
+  lift();
+  speakEnglish();
+  expect(paint()).toBe('Close $1,234.50');
+});
+// Catches: a filter that compares the Spanish word of a choice with the English one.
+it('a choice without a value still answers in English', () => {
+  expect(propsSaid('option', { children: 'Close' }, said, null)).toEqual({ children: 'Cerrar', value: 'Close' });
+  expect(propsSaid('option', { children: 'Close', value: 'x' }, said, null)).toEqual({ children: 'Cerrar', value: 'x' });
 });
