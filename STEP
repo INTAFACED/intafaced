@@ -1,4 +1,5 @@
-await t.go('/money'); await t.snap('l-money');
-const b = await page.locator('nav a, nav button, [role=tab], button:has-text("Pay"), a:has-text("Pay")').allInnerTexts();
-console.log(b.join(' | '));
-return (await page.locator('main').innerText()).slice(0,2000)
+await page.getByRole('button', { name: /^Pay somebody/ }).click();
+await page.waitForTimeout(2500);
+await t.snap('l-pay-room');
+console.log(page.url());
+return (await page.locator('body').innerText()).slice(0,2500)
