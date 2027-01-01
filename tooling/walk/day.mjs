@@ -42,6 +42,12 @@ export async function until(what, look, ms = 15_000) {
   return fail(`${what}. Instead: ${String(last).slice(0, 300)}`);
 }
 
+/** A trade that is open when the hour strikes pays funding, and the exchange books it minutes later. So no trade begins in an hour's last minute. */
+export async function awayFromTheHour() {
+  const left = 3_600_000 - (Date.now() % 3_600_000);
+  if (left < 60_000) await wait(left + 2000);
+}
+
 /** Everything a row needs of this one person. */
 function person(user, lt, ph) {
   const read = (route, more) => record(user(), route, more);
@@ -87,7 +93,7 @@ export async function bySentence(t, words) {
   await holds(t);
 }
 /** The exchange has the order, and its answer never comes back to the page. */
-export async function losesTheAnswer(t, sent, work) {
+export async function losesTheAnswer(t, sent, work, at = '*/api/v1/venue/submit*') {
   const cdp = await t.ctx.newCDPSession(t.page);
   let lost = 0;
   cdp.on('Fetch.requestPaused', async ({ requestId }) => {
@@ -97,7 +103,7 @@ export async function losesTheAnswer(t, sent, work) {
       .send(drop ? 'Fetch.failRequest' : 'Fetch.continueRequest', { requestId, ...(drop && { errorReason: 'ConnectionReset' }) })
       .catch(() => {});
   });
-  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: '*/api/v1/venue/submit*', requestStage: 'Response' }] });
+  await cdp.send('Fetch.enable', { patterns: [{ urlPattern: at, requestStage: 'Response' }] });
   const said = await work().then(() => 'the page took it as answered', why);
   await cdp.detach();
   if (!lost) fail(`no answer was lost: ${said}`);

@@ -576,7 +576,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [trade]
+        part: [trade, money, next]
     permissions:
       contents: read
     uses: ./.github/workflows/walk.yml
