@@ -1,0 +1,11 @@
+const S = kit.wait; const X = globalThis.X = { text: async (p, n = 3000) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, n) };
+const ph = await home('phone'); const p = ph.page; for (const q of [page, p]) q.setDefaultTimeout(9000);
+for (const [q, snap, n] of [[p, ph, 'phone'], [page, t, 'laptop']]) {
+  await q.goto(kit.PUBLIC + '/my/till'); await S(3500); await q.getByRole('button', { name: 'Choose a name' }).last().click(); await S(2500);
+  print(n + ' heading ' + (await X.text(q, 9000)).match(/What is your shop called\?.{0,20}3 to 32.{120}/)?.[0]); print(n + ' field ' + JSON.stringify(await q.locator('input[name=handle]').inputValue())); await snap.snap('name-' + n);
+}
+await page.getByRole('button', { name: 'Take it' }).click(); await S(2000); print('EMPTY ' + (await page.locator('.y-wrong').allInnerTexts()));
+await page.locator('input[name=handle]').fill('corner shop'); await page.getByRole('button', { name: 'Take it' }).click(); await S(2000); print('SPACE ' + (await page.locator('.y-wrong').allInnerTexts()));
+await page.locator('input[name=handle]').fill('corner' + Date.now().toString().slice(-6)); await page.getByRole('button', { name: 'Take it' }).click(); await S(3000); print('DONE ' + (await page.locator('.y-done').allInnerTexts())); await t.snap('named');
+await page.getByRole('button', { name: 'Good' }).click(); await S(2500); print('AFTER ' + page.url() + ' ' + (await X.text(page, 300)));
+await page.goto(kit.PUBLIC + '/uc/account'); await S(3000); await page.getByRole('button', { name: /the name others see/ }).click(); await S(2000); print('AGAIN ' + (await X.text(page, 9000)).match(/Take another name.{60}/)?.[0] + ' ' + (await page.locator('input[name=handle]').inputValue()));
