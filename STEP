@@ -1,1 +1,1 @@
-globalThis.W = await (await import(process.cwd() + '/apps/mobile/tap/played/together.mjs')).open({ kit, mailed: (...m) => t.mailedCode(...m) }); print('both are signed in');
+const F = await import(process.cwd() + '/apps/mobile/tap/played/fifty.mjs'); print(JSON.stringify(await F.payment(W, 0)));
