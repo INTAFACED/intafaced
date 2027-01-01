@@ -121,6 +121,8 @@ export const teller = (wallets = new Set()) => {
     },
   };
 };
+/** One part of the trader's day (day.mjs), for somebody who walks it by hand. */
+export const day = async (...asked) => (await import('./day.mjs')).day(...asked);
 export const why = (e) =>
   unspoken(e?.message ?? e)
     .split('\n')[0]
