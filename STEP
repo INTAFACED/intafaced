@@ -1,8 +1,9 @@
 const o={};
 const size = page.getByRole('textbox',{name:/Size/}).first();
-const avail = async()=> (await page.locator('body').innerText()).match(/Available\s+\$[\d,.]+/g);
-o.n = await page.getByRole('textbox',{name:/Size/}).count();
-o.max=[];
-for (const n of ['10%','25%','50%','Max']) { try { await page.getByRole('button',{name:n,exact:true}).first().click({timeout:5000}); await page.waitForTimeout(800); o.max.push([n, await size.inputValue(), await avail()]); } catch(e){ o.max.push([n,e.message.slice(0,200)]); } }
-await t.snap('d-max');
+await size.fill('143'); await page.waitForTimeout(1500);
+await page.reload(); await page.waitForTimeout(7000);
+o.after = await page.getByRole('textbox',{name:/Size/}).first().inputValue().catch(e=>e.message.slice(0,100));
+o.txt = (await page.locator('body').innerText()).split('\n').filter(l=>/Unsent|Start again/.test(l));
+o.head = (await page.locator('body').innerText()).match(/[A-Z]+-PERP/)?.[0];
+await t.snap('d-reload');
 return o;
