@@ -1,0 +1,19 @@
+for (const one of ['laptop', 'phone']) {
+  const w = await open(one);
+  await w.go('/home');
+  for (const words of ['family card', 'share a card']) print(one, words, await w.ask(words));
+  print(await w.snap(`search-${one}`));
+  const row = w.page.getByRole('option', { name: /^Share a card/ }).filter({ visible: true }).first();
+  if (!(await row.count())) {
+    print(one, 'no row to share a card');
+    continue;
+  }
+  await row.click();
+  const who = w.page.getByLabel('Who pays with it');
+  await who.waitFor({ timeout: 20000 });
+  await w.page.waitForTimeout(3000);
+  print(one, w.page.url(), 'form in view', await who.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.top, r.bottom, innerHeight, document.activeElement === e].join(' '); }));
+  print(await w.snap(`form-${one}`));
+  await w.page.getByRole('button', { name: 'Cancel', exact: true }).filter({ visible: true }).first().click();
+  print(await w.snap(`cancelled-${one}`));
+}
