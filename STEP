@@ -1,20 +1,6 @@
-globalThis.hold = async (p, name) => {
-  const b = p.getByRole('button', { name }).first();
-  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(600);
-  const r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
-};
 t = await open('phone'); const p = t.page;
-await p.getByLabel(/They get/).first().fill('1.01');
-await p.getByLabel('For', { exact: true }).first().fill('tea'); await p.waitForTimeout(3000);
-await p.getByRole('button', { name: /^Review/ }).first().evaluate(e => e.click()); await p.waitForTimeout(6000);
-await t.snap('p-pay-review');
-await hold(p, /Hold to/); await p.waitForTimeout(30000);
-await t.snap('p-pay-done');
-const txt = await p.locator('body').innerText();
-const c = globalThis.C; await c.page.goto('https://app.local-test.invalid/money'); await c.page.waitForTimeout(10000);
-const ct = await c.page.locator('body').innerText();
-await c.snap('c-phone-got');
-return { a: txt.slice(-500), c: ct.slice(0,200) + ' || ' + ct.slice(ct.indexOf('Transfers'), ct.indexOf('Transfers')+200) };
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(9000);
+await p.getByRole('button', { name: 'Ask', exact: true }).first().evaluate(e => e.click()); await p.waitForTimeout(4000);
+const inputs = await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type));
+await t.snap('p-ask-form');
+return { inputs, names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-10) };
