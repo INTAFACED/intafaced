@@ -1,9 +1,10 @@
-await page.getByRole('button', { name: /^Confirm buy BTC/ }).last().dblclick();
-await page.waitForTimeout(4000);
-print('SAID', (await page.getByRole('dialog').last().innerText().catch(async()=>'(none)')).replace(/\s+/g, ' ').slice(0,400));
-await kit.price('BTC', 58990);
-await page.waitForTimeout(5000);
-await t.snap('after-post-only');
-const r = await page.evaluate(async () => { const all = performance.getEntriesByType('resource').map(x=>x.name).filter(n=>/fills|trades|history/i.test(n)); return [...new Set(all)].slice(-8); });
-print(r);
-print('KIT', Object.keys(kit), 'T', Object.keys(t), 'USER', Object.keys(user));
+const fills = async () => page.evaluate(async (o) => (await (await fetch('/api/v1/venue/fills?owner=' + o + '&since=1970-01-01T00:00:00.000Z&origins=true')).json()), user);
+const show = async (w) => { const f = await fills(); const l = Array.isArray(f) ? f : (f.fills ?? f); print(w, JSON.stringify(l).slice(0, 3000)); };
+await show('FUTURES');
+// plain limit that waits
+print(await t.long('BTC', 1000, { limit: 58000, stop: false }));
+await kit.price('BTC', 57990); await page.waitForTimeout(4000);
+await show('AFTER PLAIN LIMIT');
+await page.goto(kit.PUBLIC + '/trade/spot?symbol=ETH-USDC').catch(()=>{}); await page.waitForTimeout(5000);
+await t.snap('spot');
+print('URL', page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,1500));
