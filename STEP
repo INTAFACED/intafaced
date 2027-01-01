@@ -1,20 +1,27 @@
 globalThis.trade = async (side, typed) => {
-  const nav = page.getByRole('navigation', { name: 'What you can do' });
-  await nav.getByRole('button', { name: side, exact: true }).click();
-  await page.waitForTimeout(1500);
-  const box = page.getByRole('textbox', { name: side === 'Buy' ? /^You pay/ : /sell/i }).last();
-  if (typed) await box.fill(typed);
-  await page.waitForTimeout(1500);
-  const rev = page.getByRole('button', { name: /^Review\b/, disabled: false }).last();
-  await rev.click();
-  const hold = page.getByRole('button', { name: /^Hold to (buy|sell)/i }).last();
-  await hold.waitFor();
-  const words = (await hold.locator('xpath=ancestor::section[1]').innerText()).replace(/\s+/g, ' ');
-  await hold.click({ delay: 1300 });
-  await page.waitForTimeout(6000);
+  const holdOf = () => page.getByRole('button', { name: /^Hold to (buy|sell)/i }).last();
+  if (!(await holdOf().isVisible().catch(() => false))) {
+    await page.goto(`${new URL(page.url()).origin}/coin/BTC`); await page.waitForTimeout(3000);
+    await page.getByRole('button', { name: side, exact: true }).last().click();
+    await page.waitForTimeout(1500);
+    const box = page.getByRole('textbox').filter({ visible: true }).last();
+    await box.fill(typed); await page.waitForTimeout(1500);
+    await page.getByRole('button', { name: /^Review\b/, disabled: false }).last().click();
+  }
+  await holdOf().waitFor();
+  await holdOf().click({ delay: 1300 });
+  await page.getByRole('heading', { name: side === 'Buy' ? /^Bought\b/ : /^Sold\b/ }).waitFor();
+  const words = (await page.getByRole('heading', { name: side === 'Buy' ? /^Bought\b/ : /^Sold\b/ }).locator('xpath=..').innerText()).replace(/\s+/g, ' ');
+  await page.waitForTimeout(4000);
   return words;
 };
+globalThis.read = async (name) => {
+  await page.goto(`${new URL(page.url()).origin}/coin/BTC`); await page.waitForTimeout(6000);
+  await t.snap(name);
+  const body = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+  return body.slice(body.lastIndexOf('BTC perpetual')).slice(0, 1400);
+};
 print(await globalThis.trade('Buy', '2000'));
-await t.snap('bought');
-print((await page.locator('body').innerText()).slice(-1200));
-print(await page.getByRole('button').allInnerTexts());
+print(await globalThis.read('after-buy'));
+print(await globalThis.trade('Sell', '0.02'));
+print(await globalThis.read('after-sell'));
