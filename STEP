@@ -1,10 +1,9 @@
-await page.context().grantPermissions(['clipboard-read','clipboard-write']).catch(()=>{});
-await page.getByRole('button', { name: 'Copy link' }).click(); await page.waitForTimeout(800);
-const link = await page.evaluate(() => navigator.clipboard.readText()).catch(e => 'ERR ' + e.message);
-globalThis.saleLink = link;
-const p2 = await page.context().newPage();
-await p2.goto(link); await p2.waitForTimeout(8000);
-await p2.screenshot({ path: '/dev/null' }).catch(()=>{});
-const out = { link: link.replace(/0x[0-9a-fA-F]{8,}/g,'0x…').slice(0, 200), text: (await p2.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(p2)).slice(-2000) };
-globalThis.p2 = p2;
-return JSON.stringify(out, null, 1);
+await p2.close();
+const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
+  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
+  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(3000); };
+await room(/^Pay Pay people/);
+await page.getByRole('textbox', { name: 'Pay to' }).fill(saleLink); await page.keyboard.press('Enter'); await page.waitForTimeout(8000);
+await t.snap('pay-sale');
+const b = await page.locator('body').innerText();
+return JSON.stringify({ text: b.slice(0, 2000), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
