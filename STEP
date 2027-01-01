@@ -1,0 +1,9 @@
+const o = new URL(page.url()).origin; globalThis.o = o;
+const b = await kit.another('phone'); globalThis.b = b; globalThis.p = b.page; print('SIZE', JSON.stringify(p.viewportSize()));
+globalThis.words = async (q) => (await q.locator('body').innerText()).replace(/\n+/g, ' | ');
+globalThis.make = async (line) => { await t.go('/my/get-paid'); const box = page.getByLabel('What you sell, and for how much'); await box.waitFor(); await box.fill(line); await kit.wait(500); await page.getByRole('button', { name: 'Make the link' }).click(); await page.waitForURL(/link-/, { timeout: 20000 }); const a = page.getByRole('link', { name: 'See what they see' }); await a.waitFor(); return { code: (await a.getAttribute('href')).split('/').pop(), url: page.url() }; };
+globalThis.press = async (q, name) => { const el = q.getByRole('button', { name }).first(); await el.waitFor({ timeout: 30000 }); await el.scrollIntoViewIfNeeded(); await kit.wait(900); const bb = await el.boundingBox(); await q.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await q.mouse.down(); await kit.wait(2600); await q.mouse.up(); };
+print(await b.out(100));
+globalThis.free = await make('Coaching $10 a week, 7 days free'); print(JSON.stringify(free));
+await p.goto(o + '/my/get-paid/buy-' + free.code); await kit.wait(3500); print('FREE PAGE', (await words(p)).slice(0, 1500)); await b.snap('phone-free-page');
+await press(p, /^Hold to join/); await kit.wait(3000); print('FREE JOINED', (await words(p)).slice(0, 1300)); await b.snap('phone-free-joined');
