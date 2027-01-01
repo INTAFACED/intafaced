@@ -1,0 +1,10 @@
+await t.go('/money'); await page.waitForTimeout(8000);
+const safe = async () => (await page.locator('.m-bills').allInnerTexts()).join(' | ').replace(/\n+/g, ' / ');
+print('pane |', await safe()); await t.snap('money');
+await page.getByRole('button', { name: /Pay yourself/ }).first().click(); await page.waitForTimeout(6000);
+const d = page.locator('[role=dialog]').last();
+print('pay yourself |', (await d.innerText()).replace(/\n+/g, ' / ').slice(0, 1800)); await t.snap('payday');
+const aside = d.getByText('Set aside a bill').first();
+print('aside', await aside.count());
+if (await aside.count()) { await aside.click(); await page.waitForTimeout(5000); print('open |', (await d.innerText()).replace(/\n+/g, ' / ').slice(0, 2200)); await t.snap('aside'); }
+print('inputs', await d.locator('input').count());
