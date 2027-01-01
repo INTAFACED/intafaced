@@ -1,8 +1,10 @@
 const p = await open('phone'), pg = p.page;
-await pg.reload(); await pg.waitForTimeout(6000);
-const seen = [];
-const log = (r) => { if (r.method() !== 'GET') seen.push(new URL(r.url()).pathname + ' ' + (r.postData()||'').slice(0,80)); };
-pg.on('request', log);
-const r = await p.long('SOL', 100, { limit: 140, stop: false }).catch(e=>e.message.slice(0,300));
-pg.off('request', log);
-return { r, seen: seen.slice(0,25) };
+let n = 0;
+await pg.route('**/api/v1/venue/submit', (route) => { n++; return route.abort(); });
+const r = await p.long('SOL', 150, { limit: 141, stop: false }).catch(e=>e.message.slice(0,500));
+await pg.waitForTimeout(8000);
+await p.snap('zn-ph-lost-page');
+const sheet = (await pg.locator('body').innerText()).slice(-600);
+for (let i=0;i<2;i++){ const c = pg.getByRole('button',{name:'Close this page'}).last(); if (await c.count() && await c.isVisible()) { await c.click(); await pg.waitForTimeout(800);} }
+await pg.waitForTimeout(3000); await p.snap('zo-ph-lost-home');
+return { r, n, sheet, home: (await pg.locator('body').innerText()).slice(0,900) };
