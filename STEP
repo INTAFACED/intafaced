@@ -1,10 +1,9 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
-await q.getByRole('tab',{name:'People'}).or(q.getByRole('button',{name:'People',exact:true})).first().click(); await q.waitForTimeout(2000);
-await q.getByRole('textbox',{name:'They get $'}).fill('20');
-await q.getByPlaceholder('Their @handle').first().fill('trader_1aa295c5ffef'); await q.waitForTimeout(2000);
-await q.getByRole('textbox',{name:'For'}).fill('rent');
-await q.getByRole('button',{name:'Every month'}).click(); await q.waitForTimeout(2500);
-await lap.snap('g-monthly');
+await q.getByRole('button',{name:/^Review/}).click(); await q.waitForTimeout(4000);
+await lap.snap('g-monthly-review');
+const btn=await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/hold|back/i.test(s)&&s.length<60).join(' | '));
+const b=q.getByRole('button',{name:/^Hold to/}); const box=await b.boundingBox();
+await q.mouse.move(box.x+box.width/2, box.y+box.height/2); await q.mouse.down(); await q.waitForTimeout(2000); await q.mouse.up(); await q.waitForTimeout(25000);
+await lap.snap('g-monthly-done');
 const x=await q.locator('body').innerText();
-return [x.slice(x.indexOf('Move\nPeople'), x.indexOf('Move\nPeople')+700), await q.evaluate(()=>[...document.querySelectorAll('button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/review|hold|say|month/i.test(s)&&s.length<60).join(' | '))];
+return [btn, x.slice(-900)];
