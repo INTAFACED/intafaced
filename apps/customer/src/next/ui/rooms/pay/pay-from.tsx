@@ -35,25 +35,24 @@ export function PayFrom({
   is,
   set,
   off,
-  own,
-  bank,
+  has,
 }: {
   is: From;
   set(from: From): void;
   off: boolean;
-  own: Dec | null | undefined;
-  bank: Dec | null | undefined;
+  /** What is in the wallet, and what in Spending. */
+  has: readonly [Dec | null | undefined, Dec | null | undefined];
 }): JSX.Element {
   const ways = [
-    ['wallet', 'Your wallet', own],
-    ['spending', 'Spending', bank],
+    ['wallet', 'Your wallet', has[0]],
+    ['spending', 'Spending', has[1]],
   ] as const;
   return (
     <div className="py-from" role="radiogroup" aria-label="Pay from">
-      {ways.map(([from, name, has]) => (
+      {ways.map(([from, name, holds]) => (
         <button key={from} type="button" role="radio" aria-checked={is === from} disabled={off} onClick={() => set(from)}>
           <span>{name}</span>
-          <b>{canUse(has)}</b>
+          <b>{canUse(holds)}</b>
         </button>
       ))}
     </div>
