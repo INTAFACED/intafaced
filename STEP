@@ -1,5 +1,8 @@
-await kit.price('SOL', 165); await page.waitForTimeout(5000);
-await kit.price('SOL', 163); await page.waitForTimeout(5000);
-await t.ask('trail sol 2%'); await t.draws(40);
-await t.snap('b9-search-stands');
-return [await t.book(), (await kit.squash(page.locator('body'))).slice(0,600)]
+await page.keyboard.press('Escape'); await page.waitForTimeout(8000);
+await t.ask('trail sol 2%'); await t.draws(60); await page.waitForTimeout(4000);
+await t.snap('b10-search-again');
+const s = (await kit.squash(page.locator('body'))).slice(0,500);
+await page.keyboard.press('Escape');
+await t.ask('am I safe'); await t.draws(40);
+const a = (await kit.squash(page.locator('body'))).slice(0,500);
+return [await t.book(), s, a]
