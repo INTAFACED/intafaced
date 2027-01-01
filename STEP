@@ -1,11 +1,4 @@
-await Promise.race([booting, new Promise((r) => setTimeout(r, 200000))]);
-print(globalThis.P?.name ?? 'not yet', globalThis.bootedAfter ?? '', globalThis.bootNo ?? '');
-if (!globalThis.P) return;
-globalThis.out = kit.here.out;
-const link = await P.tag(ndef);
-print('Apple reads the same link:', link === first);
-globalThis.S = async (name) => { await P.snap(kit.here.out + '/iphone-' + name + '.png'); };
-globalThis.labels = async (app) => [...new Set([...(await P.screen(app)).matchAll(/(Button|TextField|SecureTextField|StaticText|Switch|Link|Alert|Other|RadioButton|PopUpButton|ComboBox)[^\n]*?label: '([^']*)'(?:[^\n]*?value: ([^\n]{0,40}))?/g)].map((m) => `${m[1]}:${m[2]}${m[3] ? '=' + m[3] : ''}`))].join(' · ');
-await P.open(link);
-await new Promise((r) => setTimeout(r, 6000));
-await S('1-opened'); print(await labels());
+const { execSync } = await import('node:child_process');
+const sh = (c) => { try { return execSync(c, { encoding: 'utf8', timeout: 20000 }); } catch (e) { return 'NO ' + String(e.message).slice(0, 200); } };
+print('phone', globalThis.P?.name ?? 'not yet', globalThis.bootedAfter ?? '', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000));
+print(sh('uptime; vm_stat | head -8; sysctl -n vm.swapusage; ps -Ao pcpu,rss,etime,comm -r | head -14; xcrun simctl list devices booted; ls -la /tmp/iphone-hand; tail -c 600 /tmp/iphone-hand/hand.log'));
