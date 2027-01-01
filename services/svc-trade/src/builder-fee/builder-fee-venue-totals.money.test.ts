@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { houseFees, MemoryLedger, parseAmount, recipes } from '@intafaced/ledger-client';
+import { operatorReverse } from '@intafaced/ledger-client/recipes';
 import {
   VenueRefusalError,
   type UserVenue,
@@ -203,5 +204,32 @@ describe("the venue's own totals decide", () => {
       ],
     });
     expect(v.verdict).toBe('break');
+  });
+
+  // Catches: a booking taken back by mistake that no check sees. Its entries do balance, and its line is still found under its name.
+  it.each([
+    [
+      'our fee',
+      recipes.builderFeeEarn({ venueId: VENUE, venueAccount: A.owner, fillId: 't1', assetId: 'USDC', amount: a('0.25'), userId: USER }),
+      { ledgerEarned: '0.4', venueEarned: '0.65', earnedMatched: false },
+    ],
+    [
+      'its claim',
+      recipes.builderFeeReceive({ venueId: VENUE, claimId: 'claim-1', assetId: 'USDC', amount: a('0.1') }),
+      { ledgerOwed: '0.1', venueUnclaimed: '0', owedMatched: false },
+    ],
+  ])('a booking of %s that was reversed is a break, run after run', async (_what, { idempotencyKey, entries }, row) => {
+    claims = [claim('claim-1', '0.1'), claim('claim-2', '0.55')];
+    for (const { claimId, amount } of claims)
+      await ledger.post(recipes.builderFeeReceive({ venueId: VENUE, claimId, assetId: 'USDC', amount }));
+    const now = () => recon(twoFills(), venueTotals('0.65', '0'));
+    expect((await now()).verdict).toBe('matched');
+    const { id: originalTxId } = (await ledger.getTxByKey(idempotencyKey))!;
+    await ledger.post(operatorReverse({ originalTxId, entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' }));
+    for (let run = 0; run < 2; run += 1) {
+      const v = await now();
+      expect(v.verdict).toBe('break');
+      expect(v.venueTotals).toMatchObject({ rows: [row] });
+    }
   });
 });
