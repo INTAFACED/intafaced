@@ -1,17 +1,9 @@
 R.print = print; await t.draws(30);
+const b = (n) => R.form().getByRole('button', { name: n, exact: true });
 const settle = (ms = 2500) => page.waitForTimeout(ms);
 const beat = (ms = 110) => page.waitForTimeout(ms);
-await R.desk('BTC'); await kit.price('BTC', 61000); await settle(4000);
-await R.do('J11', async () => { await R.key('e', 'E'); await beat(); await R.key('Enter', 'Review'); await R.yes().waitFor({ timeout: 8000 }); await R.confirm(); await settle(3000); return R.words.slice(0, 90) + ' | ' + (await t.book()); });
-print('J18 charts at once', await page.locator('.chart[data-market]').evaluateAll((l) => l.map((x) => x.dataset.market)));
-await R.do('J20', async () => { await R.key('w', 'W'); await page.locator('.m-amount input').first().waitFor({ timeout: 15000 }); await settle(); return (await page.locator('.m-amount').first().locator('xpath=ancestor::*[4]').innerText()).replace(/\s+/g, ' ').slice(0, 300); });
-await R.desk('BTC');
-await R.do('J06', async () => {
-  await R.key('Shift+W'); await page.locator('.m-amount input').first().waitFor({ timeout: 15000 }); await settle(800);
-  await page.evaluate(() => { const d = new DataTransfer(); d.setData('text/plain', '0x52908400098527886E0F7030069857D2E4169EE7'); (document.activeElement ?? document.body).dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
-  R.human += 140; R.presses += 1; R.steps.push('paste 140'); await beat(200);
-  await R.type('2', 'Amount'); await beat(); await R.key('Enter', 'Review'); await settle(1500);
-  const at = R.human; await R.end('to the review');
-  await R.type('9EE7', 'last four'); await beat(); await page.keyboard.press('Tab'); 
-  const hold = page.getByRole('button', { name: /^Hold to send/ }); return 'hold ready: ' + (await hold.isEnabled());
-});
+const yes = async (ms = 3000) => { await R.yes().waitFor({ timeout: 8000 }); await R.confirm(); await settle(ms); return R.words.slice(0, 200) + ' | ' + (await t.book()); };
+await R.desk('BTC'); await R.do('J03', async () => { await R.key('Shift+H'); return yes(); });
+await R.desk('ETH'); print((await R.form().innerText()).replace(/\s+/g, ' ').slice(0, 300));
+await R.do('J07', async () => { await R.click(page.getByRole('button', { name: /2,999\.[0-9]/ }).first(), 'book price'); await beat(200); print(await page.evaluate(() => document.activeElement?.closest('[data-label]')?.dataset.label)); await R.type('30', 'Size'); await R.click(b('+ Take profit'), '+ Take profit'); await beat(); await R.click(R.form().getByRole('button', { name: /^\+3\s?%$/ }), '+3%'); await beat(); await R.key('Enter', 'Review'); return yes(); });
+await t.snap('main-j07');
