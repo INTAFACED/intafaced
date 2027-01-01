@@ -1,0 +1,5 @@
+t = await home('phone');
+await page.goto('https://app.local-test.invalid/coin/BTC'.replace('app.local-test.invalid', new URL(page.url()).host)); await t.settle(); await t.snap('coin');
+print(await page.evaluate(() => [...document.querySelectorAll('.c-bar button')].map(b => b.getAttribute('aria-label') + ':' + Math.round(b.getBoundingClientRect().width) + 'x' + Math.round(b.getBoundingClientRect().height)).join(' | ')));
+await page.getByRole('button', {name:'Long', exact:true}).last().tap(); await kit.wait(1500); await t.snap('long');
+print(await page.evaluate(() => { const s=[...document.querySelectorAll('.sh')].at(-1).getBoundingClientRect(); return JSON.stringify(s)}));
