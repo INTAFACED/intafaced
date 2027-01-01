@@ -3,6 +3,6 @@ const sh = (c) => { try { return x('bash', ['-c', c], { encoding: 'utf8', maxBuf
 print(sh('git fetch -q --depth=1 https://github.com/INTAFACED/intafaced.git chaos/bombadil && D=$RUNNER_TEMP/src-$(date +%s) && mkdir -p $D && git archive FETCH_HEAD tooling/bombadil | tar -x -C $D && ln -sfn $D $RUNNER_TEMP/src && echo $D'));
 const src = sh('readlink $RUNNER_TEMP/src');
 const { play } = await import(src + '/tooling/bombadil/play.mjs');
-const r = await play({ kit, minutes: 1, print });
+const r = await play({ kit, minutes: 1 });
 print('code', r.code, 'states', r.states, JSON.stringify(r.log).slice(0, 2500));
 print(r.said.split('\n').filter(l => !/DEBUG/.test(l)).slice(0, 25).join('\n').slice(0,4000)); print('...'); print(r.said.slice(-3500));
