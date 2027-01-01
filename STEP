@@ -1,8 +1,2 @@
-await mm.t.page.setViewportSize({ width: 390, height: 844 });
-await mm.t.page.reload(); await mm.t.page.waitForTimeout(8000);
-const a = await mm.asks(); if (a) await mm.no();
-await mm.t.snap('m09-narrow-money');
-const money = (await mm.t.page.locator('body').innerText()).slice(0,700);
-await mm.t.page.getByRole('button', { name: 'Home', exact: true }).last().click().catch(()=>{}); await mm.t.page.waitForTimeout(6000);
-await mm.t.snap('m10-narrow-home');
-return [money, (await mm.t.page.locator('body').innerText()).slice(0,500)]
+const p = await open('phone');
+return [p.page.url()]
