@@ -64,7 +64,8 @@ somebody was already collecting from a link is sent again once its sender is bac
 anything else for it. Stopping, taking back a link and being paid go on
 as always. A link that was open stays where it is: its sender can take it back, and whoever has it hears only that it is paused. Whoever holds the link's key
 can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SECRET`, or the word that svc-identity takes for this one question
-(`IDENTITY_FREEZE_READ_SECRET` there). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
+(`IDENTITY_FREEZE_READ_SECRET` there). Asking what somebody a person already has to do with is called now has a word of its own in the same way
+(`IDENTITY_OPEN_ACCOUNT_READ_SECRET`). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
 
 ## What a "no" means
 
