@@ -1,9 +1,5 @@
-await page.goto(new URL('/', page.url()).href);
-await page.waitForTimeout(6000);
-const r = await t.out(500);
-await page.waitForTimeout(8000);
-await page.locator('[data-goes="money"]:visible').first().click();
-await page.waitForTimeout(4000);
-const a = await page.locator('body').innerText();
-await t.snap('after-out');
-return {r: JSON.stringify(r).slice(0,300), w: a.slice(a.indexOf('Your wallet'), a.indexOf('Your wallet')+300)};
+await page.getByRole('button', { name: 'Pay somebody' }).click();
+await page.waitForTimeout(3000);
+await t.snap('pay-somebody');
+const d = (await page.getByRole('dialog').allInnerTexts()).join('|').slice(0,1500);
+return {d};
