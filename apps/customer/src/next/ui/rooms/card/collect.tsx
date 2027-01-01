@@ -20,11 +20,11 @@ export function useCollection(engine: CardPart, cardId: string | null) {
       : order.is
         ? {
             none: 'Not ordered',
-            making: 'Being made',
+            making: 'In production',
             sent: 'Sent',
             delivered: 'Ready to collect',
             active: 'Active',
-            locked: 'Activation stopped',
+            locked: 'Activation blocked',
           }[order.is.state]
         : 'Checking';
   return { ...order, label };
@@ -55,37 +55,37 @@ export function Collect({
     });
   return (
     <>
-      <p className="rk-note">This only plays the steps. No metal card will arrive. It shares this card’s Spending, limits and freeze.</p>
+      <p className="rk-note">These steps are simulated. No metal card will arrive. It shares this card’s Spending, limits and freeze.</p>
       <div className="cd-where" role="status">
         {order.lost !== null ? (
           <button className="m-copy" type="button" onClick={() => void order.again()}>
-            Check the order again
+            Check order again
           </button>
         ) : !state ? (
-          'Checking the order…'
+          'Checking order…'
         ) : state === 'none' ? (
           <button type="button" className="press" disabled={!!one.busy} onClick={() => send('metalOrder')}>
             {one.busy ? 'Ordering' : 'Order for collection'}
           </button>
         ) : state === 'making' ? (
-          'Your card is being made.'
+          'Card in production.'
         ) : state === 'sent' ? (
           'Sent to the collection point.'
         ) : state === 'locked' ? (
-          <p className="rk-warn">Activation stopped after three wrong codes. Close this card below and get a replacement.</p>
+          <p className="rk-warn">Activation blocked after three wrong codes. Close this card below and get a replacement.</p>
         ) : state === 'delivered' ? (
           <>
-            <p>Ready for collection. Give this reference to the local card printer. Only the separate print can activate your card.</p>
+            <p>Ready to collect. Give this reference to the local card printer. Only the printed code activates your card.</p>
             <code className="cd-reference">{cardId}</code>
             {!enter ? (
               <button className="press" type="button" onClick={() => show(true)}>
-                I have the code
+                Enter code
               </button>
             ) : (
               <>
                 <p>Enter the 12 characters printed on the card.</p>
                 {order.is!.left < 3 ? (
-                  <p className="rk-warn">That code didn’t match. {order.is!.left === 1 ? 'One try' : 'Two tries'} left.</p>
+                  <p className="rk-warn">Incorrect code. {order.is!.left === 1 ? '1 attempt' : '2 attempts'} left.</p>
                 ) : null}
                 <label className="rk-field">
                   <input
@@ -111,7 +111,7 @@ export function Collect({
           </>
         ) : (
           <>
-            <p>Metal card active. Try one purchase at Corner Cafe.</p>
+            <p>Metal card active. You can pay at Corner Cafe, our own shop.</p>
             {paid ? (
               <p>Paid at Corner Cafe. See Purchases for the receipt.</p>
             ) : (

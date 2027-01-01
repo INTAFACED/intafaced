@@ -3939,6 +3939,11 @@ live/rooms/borrow/index.ts
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/card/index.ts
+  .left → data.left
+  .limit → limit
+live/rooms/card/notices.ts
+  $# for bills isn’t set asid → waiting
 live/rooms/get-paid/index.ts
   .amount → amount ×2
   .done → done ×6
@@ -10943,6 +10948,78 @@ ui/rooms/borrow/words.ts
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
   isn’t enough for #, the least there is. → least
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
+ui/rooms/card/collect.tsx
+  onChange=Printed code → target.value | target
+ui/rooms/card/laptop.tsx
+  =fresh → open
+  =making → makes
+  lost=<Waits → lost
+  makes=Get card → makes
+  onClick=<button → open
+ui/rooms/card/metal.tsx
+  = → to
+  =leave → current.to
+  =move → to
+  =on → to
+  =rests → abs#0:to
+  =step → toFixed·4 ×3
+  =tx → min·1 | min#1:max·0
+  =ty → min·1 | min#1:max·0
+ui/rooms/card/parts.tsx
+  # on hold. → held
+  .height → max·7 | max#1:amount
+  .name → target.value | target
+  .perAuthorizationLimit → amount | most
+  .shop → target.value | target
+  .width → max·2 | max#1:amount
+  =done → amount | repair
+  =most → amount | max·1 | max#1:amount
+  =ok → most
+  =refill → amount
+  Available to spend → figure
+  Declined: , → says
+  Declined: → amount
+  Lately() cash#0 → sum
+  Raise limit to # → amount
+  Weeks() cash#0 → amount
+  Your cards → open
+  disabled=<button → makes ×2
+  onBlur=Custom amount → left
+  onChange=Card name → target.value | target
+  purchases → amount
+  value=<Most → most
+  value=Custom amount → value
+  …Request a refund by #.# → says
+  …in refunds deducted. → cameBack
+ui/rooms/card/phone.tsx
+  =making → makes
+  lost=<Unread → lost
+  makes=Get card → makes
+ui/rooms/card/refill.tsx
+  # is on its way → arrives
+  =all → round·2·ceil | add#0:lack | add#1:fee
+  =from → from
+  =isComing → to
+  =lack → sub#0:price | sub#1:has
+  useRefill() useKnown#0 → trading
+ui/rooms/card/state.ts
+  # refunded to Spending. Th → cameBack
+  # refunded → cameBack
+  .lost → lost
+  .repair → repair
+  .reportLost → lost
+  =backOf → cameBack
+  =counts → amount
+  =moneyOf → amount ×2
+  =sumOf → amount
+  Paid, then refunded .amount → cameBack
+  placesOf() cmp#0 → amount
+  placesOf() cmp#1 → amount
+ui/rooms/card/trouble.tsx
+  =letterOf → amount
+  =others → here
+  Included: merchant, → amount
+  onChange=<textarea → target.value | target
 ui/rooms/get-paid/buying.tsx
   # refunded# → amount
   =mine → buys
@@ -11391,6 +11468,9 @@ live/risk/own.ts → 27 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
+live/rooms/card/index.ts → 7 | 8
+live/rooms/card/notices.ts → 0 | 5
+live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 11
 live/rooms/index.ts → 10 | 5
 live/say/coming.ts → 3 | 6
@@ -11679,6 +11759,12 @@ ui/replay/own-trades.ts → 2 | 1
 ui/replay/receipt.ts → 1 | 0
 ui/replay/replay-plug.ts → 1 | 4
 ui/room-command.ts → 7 | 0
+ui/rooms/card/collect.tsx → 0 | 3
+ui/rooms/card/parts.tsx → 8 | 10
+ui/rooms/card/refill.tsx → 2 | 2
+ui/rooms/card/shop-pass.tsx → 0 | 6
+ui/rooms/card/state.ts → 3 | 11
+ui/rooms/card/trouble.tsx → 1 | 1
 ui/rooms/get-paid/buying.tsx → 1 | 4
 ui/rooms/get-paid/kit.tsx → 0 | 1
 ui/rooms/get-paid/offer.tsx → 1 | 4

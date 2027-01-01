@@ -61,14 +61,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
     );
   if (!now.card)
     return (
-      <First
-        engine={engine}
-        press={() => void now.first()}
-        busy={now.busy === 'first'}
-        bad={now.bad}
-        makes={now.makes}
-        words="Get this card"
-      />
+      <First engine={engine} press={() => void now.first()} busy={now.busy === 'first'} bad={now.bad} makes={now.makes} words="Get card" />
     );
   return (
     <div className="cdp">
@@ -84,8 +77,8 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
         <Bad now={now} />
       </Pane>
       {making ? (
-        <Pane label={lost ? 'A new one for it' : 'One more card'}>
-          <Head>{lost ? 'A new one for it' : 'One more card'}</Head>
+        <Pane label={lost ? 'Replacement card' : 'New card'}>
+          <Head>{lost ? 'Replacement card' : 'New card'}</Head>
           <Make now={now} engine={engine} old={lost} shops={shops} {...form} />
         </Pane>
       ) : (
@@ -117,14 +110,14 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
           {now.makes === false ? null : (
-            <Pane label="A card for one thing">
-              <Head>A card for one thing</Head>
+            <Pane label="Card types">
+              <Head>Card types</Head>
               <Purposes to={to} at={at} />
             </Pane>
           )}
           {shops.length > 1 ? (
-            <Pane label="Where it goes">
-              <Head>Where it goes</Head>
+            <Pane label="Spending by merchant">
+              <Head>Spending by merchant</Head>
               <Places now={now} />
             </Pane>
           ) : null}
@@ -157,7 +150,7 @@ function First({
           <Shut />
         ) : (
           <button type="button" className="press" disabled={busy || !makes} onClick={press}>
-            {busy ? 'Making it yours' : words}
+            {busy ? 'Creating card' : words}
           </button>
         )}
         {bad ? (
@@ -166,8 +159,8 @@ function First({
           </p>
         ) : null}
       </Pane>
-      <Pane className="cd-tells" label="What it does">
-        <h2>Spend what you made. Your trades don’t notice.</h2>
+      <Pane className="cd-tells" label="How the card works">
+        <h2>Pay from Spending</h2>
         <Tells />
       </Pane>
     </div>
