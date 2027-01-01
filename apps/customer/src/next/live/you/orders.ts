@@ -119,9 +119,11 @@ export interface OrdersDeps {
   readonly freezesHere: (is: boolean) => void;
   /** What the same press stops on the network, where a freeze of ours doesn't reach. */
   readonly stopsToo?: Pick<StopsToo, 'says' | 'run'>;
+  /** Whether a copy or an idea of theirs trades by itself right now. A freeze ends each of them. */
+  readonly tradesAlone?: () => boolean;
 }
 
-export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere, stopsToo }: OrdersDeps): Pick<
+export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere, stopsToo, tradesAlone }: OrdersDeps): Pick<
   Person,
   'before' | 'do' | 'prove' | 'again' | 'over'
 > & {
@@ -872,6 +874,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
           takes.push(
             'INTAFACED places no orders for you. Only a stop loss on a coin set or moved more than a day ago stays active. It sells that coin into your trading account.',
           );
+          if (tradesAlone?.()) takes.push('Your copies and ideas stop for good. What they hold stays open, with the stop loss it has.');
           takes.push('Your money stays in your own wallet and in your trading account.');
           if (order.do !== 'freeze' || order.why !== 'a break') takes.push(...(stopsToo?.says() ?? []));
           if (f && f.passkeys.count === 0 && !f.authenticator.on)

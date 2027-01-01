@@ -1178,6 +1178,10 @@ const acts = later(async () => {
     freezesHere,
     // Whatever can go on spending without a new signature of its owner needs its stop in here.
     stopsToo: everyStop([stopsToo(protectedMoney)]),
+    tradesAlone() {
+      const runs = byItself.runs.read();
+      return 'value' in runs && runs.value.some((one) => one.state === 'running');
+    },
     person: now,
   });
 });

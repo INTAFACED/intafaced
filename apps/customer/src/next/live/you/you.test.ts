@@ -46,6 +46,7 @@ function orders(
   now: Partial<Facts>,
   answer: (path: string, input: unknown) => unknown = () => ({ ok: true, data: {} }),
   stopsToo?: OrdersDeps['stopsToo'],
+  tradesAlone?: OrdersDeps['tradesAlone'],
 ) {
   const sent: { path: string; input: Record<string, unknown> }[] = [],
     reread: string[] = [],
@@ -75,6 +76,7 @@ function orders(
       changed: () => void sent.push({ path: 'read again', input: {} }),
       freezesHere: (is) => void here.push(is),
       ...(stopsToo ? { stopsToo } : {}),
+      ...(tradesAlone ? { tradesAlone } : {}),
     }),
   };
 }
@@ -543,6 +545,16 @@ describe('a change to the account', () => {
       'only Support can unfreeze your account',
     );
   });
+});
+
+// Catches: somebody who freezes and learns only afterwards that a copied trade is still open.
+it('says before a freeze that copies and ideas stop, and what they hold stays open', () => {
+  const says = (is: boolean) =>
+    orders(facts(), undefined, undefined, () => is)
+      .before({ do: 'freeze', why: 'a break' })
+      .takes.join(' ');
+  expect(says(true)).toContain('What they hold stays open, with the stop loss it has.');
+  expect(says(false)).not.toContain('What they hold stays open');
 });
 
 describe('what happened while somebody was away', () => {
