@@ -1,20 +1,14 @@
-await kit.price('BTC', 60000);
-const row = page.getByRole('button', { name: /^BTC 6/ }).first();
-if (await kit.vis(row)) await row.click();
+const line = async (p = page) => { for (const s of await p.locator('.one-line-pane, .after.oneLine').all()) if (await kit.vis(s)) return (await s.innerText()).replace(/\s+/g, ' '); return 'SILENT'; };
+await kit.price('BTC', 60500);
+await t.go('/');
 await kit.wait(2500);
-const form = page.getByRole('form', { name: /^Order for BTC/ });
-await form.getByRole('button', { name: 'Buy / Long' }).click();
-await form.getByRole('button', { name: 'market', exact: true }).click();
-await form.getByRole('textbox', { name: 'Size' }).fill('2000');
-await kit.wait(1500);
-const key = form.locator('.orderAction button[type=submit]');
-print('KEY', await key.innerText(), await key.isEnabled(), await key.getAttribute('aria-disabled'), await key.evaluate((b) => b.disabled));
-print(await form.locator('.orderAction').innerText());
-print(await form.getByRole('textbox', { name: 'Size' }).inputValue());
-const keeps = () => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.endsWith('.held-back')).map(([k, v]) => k.replace(/0x\w+/, '0x…') + ' ' + v));
-print('before', JSON.stringify(await keeps()));
-for (const p of [60000, 60200, 60400, 59900, 60100]) { await kit.price('BTC', p); await kit.wait(1200); await key.click({ force: true }); await kit.wait(300); }
-print('after', JSON.stringify(await keeps()));
-print('dialogs', await page.getByRole('dialog').count());
-await t.snap('desk-held');
-print(await t.book());
+print('up 60500, home:', await line());
+await t.snap('home-up');
+await kit.price('BTC', 59065);
+await kit.wait(2500);
+print('down 59065, home:', await line());
+await t.snap('home-down');
+const ok = page.getByRole('button', { name: /^(Got it|OK)$/ }).filter({ visible: true }).first();
+if (await kit.vis(ok)) { await ok.click(); await kit.wait(1500); }
+print('after the first button:', await line());
+await t.snap('home-held');
