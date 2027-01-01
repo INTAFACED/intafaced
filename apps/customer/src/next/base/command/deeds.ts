@@ -1248,7 +1248,6 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
   function promise(): void {
     const p = plug.promise,
       now = p && val(p.now.read());
-    console.log('DEED', !!p, now);
     if (!p || !now) return;
     const say = (trade: string | null, times?: number): Do =>
       work(async () => {

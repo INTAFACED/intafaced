@@ -634,6 +634,7 @@ test('the button says whether a press asks first or does it at once', () => {
     unread = cell<never>(),
     { type } = search(true, false, null, {
       promise,
+      rest: partial<NonNullable<Plug['rest']>>({ find: () => [], asks: cell(known([])) }),
       person: partial<NonNullable<Plug['person']>>({
         can: (what) => what === 'be findable',
         me: cell(known(partial<Me>({ handle: 'nia', findable: false, handleChanges: null }))),
