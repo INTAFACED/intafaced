@@ -331,6 +331,7 @@ export const SPEND_SIGN = defineProcedure({
     ...SIGNATURE,
     'personal_pay.frozen': 'CONFLICT',
     'personal_pay.freeze_unknown': 'SERVICE_UNAVAILABLE',
+    'personal_pay.stopped': 'SERVICE_UNAVAILABLE',
     'personal_pay.not_enough': 'CONFLICT',
     'personal_pay.over': 'CONFLICT',
     'personal_pay.wallet_off': 'CONFLICT',

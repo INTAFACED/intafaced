@@ -116,7 +116,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
       });
     check();
     if (!sale.ok) {
-      if (sale.code === 'get_paid.shut' || sale.code === 'get_paid.frozen' || sale.code === 'get_paid.yourself')
+      if (['get_paid.shut', 'get_paid.frozen', 'get_paid.stopped', 'get_paid.yourself'].includes(sale.code ?? ''))
         throw new Error(sale.message);
       return 'unanswered';
     }
@@ -178,6 +178,7 @@ export async function payWithCard(deps: CardDeps, page: Page, choice: TillChoice
         paid &&
         [
           'personal_pay.frozen',
+          'personal_pay.stopped',
           'personal_pay.over_day',
           'personal_pay.not_enough',
           'personal_pay.wallet_off',

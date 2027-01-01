@@ -145,7 +145,7 @@ export async function makeCard(app: App, who: Who, input: z.output<(typeof HELD_
   };
   // The same press again, also after a lost answer.
   if (await known(app.sql)) return listCards(app, who);
-  await awake(app, who.id);
+  await awake(app, who.id, { pays: false });
   if (!(await signedBy(terms.owner, heldCardTypedData(at, terms), signature))) throw wrongSignature();
   if (terms.deadline <= head.time || terms.deadline > head.time + LONGEST)
     throw new Refusal('personal_pay.over', 'This took too long. No card was made. Try again.');

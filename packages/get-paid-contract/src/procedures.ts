@@ -92,7 +92,12 @@ const SIGN = {
 /** They stopped payments from the wallet that the app gave them, or no more can leave it in a day. */
 const WARD = { 'get_paid.wallet_off': 'CONFLICT', 'get_paid.over_day': 'CONFLICT' } as const;
 /** Whoever froze everything of theirs signs nothing new away. `account_unseen`: nobody can say right now whether they have, so nothing is signed either. */
-const FREEZE = { 'get_paid.frozen': 'CONFLICT', 'get_paid.account_unseen': 'SERVICE_UNAVAILABLE' } as const;
+const FREEZE = {
+  'get_paid.frozen': 'CONFLICT',
+  'get_paid.account_unseen': 'SERVICE_UNAVAILABLE',
+  /** Payments are paused for everybody. What is signed waits, and goes or runs out. */
+  'get_paid.stopped': 'SERVICE_UNAVAILABLE',
+} as const;
 /** It fell due while their account was frozen, and this yes is from before. */
 const HELD = { 'get_paid.held_back': 'CONFLICT' } as const;
 /** The wallet that the app gave somebody pays from their account, where they see it and can stop it. */
@@ -807,6 +812,7 @@ export const OPEN_BUY_SEND = defineProcedure({
     ...NETWORK,
     ...OVER,
     ...REAL,
+    'get_paid.stopped': 'SERVICE_UNAVAILABLE',
     'get_paid.not_enough': 'CONFLICT',
     /** The token refuses it from this wallet, and it would only cost the fee. */
     'get_paid.wallet_cannot': 'CONFLICT',

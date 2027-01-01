@@ -137,6 +137,7 @@ export class Wallets {
         env: {
           ...shared,
           PROTOCOL_URL: identity,
+          LEDGER_URL: identity,
           PERSONAL_PAY_RPC_URL: await asked.listen(),
           PERSONAL_PAY_TOKEN: usdc.address,
           PERSONAL_PAY_RELAYER_KEY_FILE: relayer,

@@ -67,6 +67,10 @@ can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SE
 (`IDENTITY_FREEZE_READ_SECRET` there). Asking what somebody a person already has to do with is called now has a word of its own in the same way
 (`IDENTITY_OPEN_ACCOUNT_READ_SECRET`). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
 
+**Payments stopped for everybody.** In the same moments svc-ledger (`LEDGER_URL`) is asked whether payments go at all, and no answer counts as no. Then nobody
+signs a new one, what is signed waits and goes once they go again or runs out, no partner is asked, and what lies in our contract comes back by itself. It holds
+only what pays somebody: dollars to a plain address, a stop, a link that is taken back, a card's own terms and the code of a pass that is paid go on.
+
 ## What a "no" means
 
 The app believes it, and somebody who reads that nothing was sent pays again. So a refusal with a code is only for what is certain. What broke in the

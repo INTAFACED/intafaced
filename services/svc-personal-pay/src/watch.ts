@@ -16,7 +16,7 @@ import type { App } from './app.js';
 import { cardChanges } from './card.js';
 import { heldCardChanges } from './held-cards.js';
 import type { Db } from './db.js';
-import { FROZEN, isOverdue, pauseNow, UNASKED } from './freeze.js';
+import { FROZEN, isOverdue, pauseNow, paysSomebody, STOPPED, UNASKED } from './freeze.js';
 import { PAGE, type Head, type Network, type Terms, type Trace } from './network.js';
 import { FEE, linkTermsOf, termsOf, type LinkRow, type PaymentRow } from './rows.js';
 import {
@@ -74,6 +74,8 @@ interface Leaving {
   readonly tx: Hex | null;
   /** We go on with what we had handed in once they are back. Only for what can't be told from here any more in another way. */
   readonly goesOn?: boolean;
+  /** `false`: it pays nobody, so a stop for everybody doesn't hold it. */
+  readonly pays?: boolean;
   readonly say: (problem: string) => PromiseLike<unknown>;
   /** Drops the signature, so that nothing goes without a new yes. Nothing comes back when something else has happened to it meanwhile. */
   readonly keep: () => PromiseLike<readonly unknown[]>;
@@ -409,7 +411,7 @@ export class Watch {
   private async howItGoes(): Promise<'on' | 'waiting'> {
     const { sql, settings } = this.app;
     const tried = (table: 'payments' | 'links' | 'spends' | 'spend_refunds') =>
-      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND problem IS DISTINCT FROM ${FROZEN} AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
+      sql`SELECT sent_at, problem FROM ${sql(table)} WHERE outcome IS NULL AND coalesce(problem, '') NOT IN (${FROZEN}, ${STOPPED}) AND sent_at > now() - ${settings.PERSONAL_PAY_RETRY_SECONDS * 3 + 30} * interval '1 second'`;
     const [last] = await sql<{ problem: string | null }[]>`
       SELECT problem FROM (${tried('payments')} UNION ALL ${tried('links')} UNION ALL ${tried('spends')} UNION ALL ${tried('spend_refunds')}) tried ORDER BY sent_at DESC LIMIT 1`;
     return this.stuck || last?.problem === 'network' || last?.problem === UNASKED ? 'waiting' : 'on';
@@ -454,10 +456,13 @@ export class Watch {
       silent = pause === null;
       return pause;
     };
+    // The same for a stop for everybody. What pays nobody never waits for that answer.
+    let halted = false;
+    const isHalted = async (): Promise<boolean> => (halted ||= await app.stop.stopped());
     // Never frozen, or not since this could have gone: it goes, and again whenever the network lost it or didn't take it.
     const isFree = (pause: Pause, { due, tx, goesOn = false }: Leaving): boolean =>
       !isOverdue(pause, due) || (tx !== null && goesOn && !pause.now);
-    const mayLeave = async (owner: string, one: Leaving): Promise<boolean> => {
+    const isAwake = async (owner: string, one: Leaving): Promise<boolean> => {
       const pause = await ask(owner);
       if (pause === null) return (await one.say(UNASKED), false);
       if (isFree(pause, one)) return true;
@@ -466,9 +471,15 @@ export class Watch {
       // saw it can hand it in, also when it failed once. A new yes now could pay twice, so none is asked for: until its time is over it can still arrive.
       return !pause.now && one.goesOn === true ? true : (await one.say(FROZEN), false);
     };
+    const mayLeave = async (owner: string, one: Leaving): Promise<boolean> => {
+      if (!(await isAwake(owner, one))) return false;
+      if (one.pays === false || !(await isHalted())) return true;
+      // It stays signed. It goes once payments go again, or its time runs out.
+      return (await one.say(STOPPED), false);
+    };
     const stillFree = async (owner: string, one: Leaving): Promise<boolean> => {
       const pause = await ask(owner);
-      return pause !== null && isFree(pause, one);
+      return pause !== null && isFree(pause, one) && (one.pays === false || !(await isHalted()));
     };
     /**
      * When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, so it counts back from when this block was first
@@ -490,6 +501,7 @@ export class Watch {
         sql`UPDATE payments SET sent_at = now(), problem = ${problem} WHERE id = ${p.id} AND outcome IS NULL AND (stop_asked_at IS NOT NULL) = ${stops !== null}`;
       const leaving: Leaving = {
         due: since(p.valid_after, p.signed_at ?? p.created_at),
+        pays: paysSomebody(p),
         tx: p.sent_tx,
         say,
         keep: () => sql`

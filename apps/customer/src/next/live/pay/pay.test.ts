@@ -821,6 +821,10 @@ describe('paying somebody', () => {
     s.list.set({ ...emptyOverview, standing: { ...standing, service: 'off', seesNetwork: false } });
     expect(known(s.pay.now.read()).off).toMatch(/are stopped/);
     expect(away()).toBeUndefined();
+    // Paused for everybody: said before they fill anything in, and not as if it couldn't be reached.
+    s.list.set({ ...emptyOverview, standing: { ...standing, service: 'on', seesNetwork: true, stopped: true } });
+    expect(known(s.pay.now.read()).off).toMatch(/paused for everybody/);
+    expect(away()).toBeUndefined();
   });
 
   // Catches: "Your limit lets $600 go from tomorrow" to somebody who stopped payments, or a no about the amount before it.
