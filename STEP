@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Withdraw"]);
+await globalThis.nc.do(print, ["say","20","Withdraw says From Trading To Your wallet. But Your wallet is still on this page, isn't it? I want money to leave, to my own address or bank. There are little icons next to 'Your wallet', maybe one of them is another destination."]);
