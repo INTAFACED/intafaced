@@ -98,18 +98,38 @@ export default {
       if (now.length !== 1 || now[0] !== drawn) fail(`drawn at ${drawn}, and after the reload ${JSON.stringify(now)}`);
       await proof(lt);
     });
-    await part('A half-written order waits while they look elsewhere', async () => {
+    await part('A half-written order waits while they look elsewhere, and through a reload', async () => {
       const form = lt.page.getByRole('form', { name: /^Order for / }).first();
       const written = { Size: '777', 'Stop loss price': '57777' };
       const box = (name) => form.getByRole('textbox', { name, exact: true });
+      const stands = async (when) => {
+        for (const [name, value] of Object.entries(written))
+          await until(`${name} is there ${when}`, async () => (await box(name).inputValue()) === value || 'not yet');
+      };
       for (const [name, value] of Object.entries(written)) await box(name).fill(value);
       await lt.go('/home');
       await lt.go('/trade/futures');
-      for (const [name, value] of Object.entries(written)) {
-        const now = await box(name).inputValue();
-        if (now !== value) fail(`${name} was ${value}, and is ${now || 'empty'}`);
+      await stands('after Home');
+      await lt.page.reload();
+      await stands('after a reload');
+      await form.getByRole('button', { name: 'Start again' }).click();
+    });
+    await part('On the phone it waits behind its closed sheet, and through a reload', async () => {
+      const amount = () => ph.page.getByRole('dialog').last().locator('input').first();
+      const opens = async () => {
+        await visit(ph, '/coin/LINK');
+        await ph.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+        await amount().waitFor();
+      };
+      await opens();
+      await amount().fill('77');
+      await ph.page.getByRole('dialog').last().getByRole('button', { name: /close/i }).first().tap();
+      await ph.page.getByRole('button', { name: 'Long', exact: true }).last().tap();
+      for (const when of ['after its sheet was closed', 'after a reload']) {
+        await until(`77 is there ${when}`, async () => (await amount().inputValue()) === '77' || 'not yet');
+        if (when !== 'after a reload') await opens();
       }
-      for (const name of Object.keys(written)) await box(name).fill('');
+      await ph.page.getByRole('button', { name: 'Start again' }).last().tap();
     });
     await part('Their trade and its stop on the chart in their hand', async () => {
       const [stop] = await at.exits('BTC', STOP);
