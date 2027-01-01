@@ -310,10 +310,11 @@ export class BankTown {
   /** What lies at the partner, as the partner tells it. Null: no answer. */
   async partner(path: '/accounts' | '/moves', owner: string): Promise<readonly Readonly<Record<string, unknown>>[] | null> {
     if (!this.bank.on) return null;
+    const body = JSON.stringify({ account: { venueId: 'test-partner-bank', owner, subAccount: null } });
     const said = await reach(`${this.bank.url}/test-partner${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ account: { venueId: 'test-partner-bank', owner, subAccount: null } }),
+      headers: { 'content-type': 'application/json', ...asService(this.doors.keys, 'svc-ops', body) },
+      body,
     });
     const rows = said?.status === 200 ? at(parsed(said.text), 'value') : null;
     return Array.isArray(rows) ? rows.filter(isRecord) : null;
