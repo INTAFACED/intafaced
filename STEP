@@ -1,6 +1,7 @@
 const clear=async()=>{for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(120);}};
-const say=async(s,snap)=>{await clear();await page.keyboard.press('Control+k');await kit.wait(400);await page.keyboard.type(s,{delay:12});await kit.wait(1000);const d=(await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,300);print(s,'=>',d);if(snap)print(await t.snap(snap));};
-await say('long oil risk $30 stop 3%','24-oil'); await page.keyboard.press('Enter'); await kit.wait(1600); const c=page.getByRole('button',{name:/^Confirm/}); if(await c.count()){const t0=Date.now();await c.last().click();await page.getByText(/Order filled/).first().waitFor({timeout:7000}).catch(()=>{});print('ms',Date.now()-t0);} else print('no confirm',await t.snap('24b-oil'));
-await say('move btc stop to breakeven','25-breakeven'); await page.keyboard.press('Enter'); await kit.wait(1500); print(await t.snap('26-breakeven-review')); print(String(await kit.pressable(page)).slice(-200));
-await clear(); await say('which trade needs attention?','27-attention');
-const b=await kit.venueBook(user); print(b.positions.length, b.orders.length, b.orders.map(o=>o.symbol+' '+o.side).join(','));
+const go=async(s)=>{await clear();await page.keyboard.press('Control+k');await kit.wait(400);await page.keyboard.type(s,{delay:12});await kit.wait(1000);await page.keyboard.press('Enter');await kit.wait(1400);};
+const conf=async(n)=>{const c=page.getByRole('button',{name:/^(Confirm|Set )/});if(await c.count()){const t0=Date.now();await c.last().click();await page.getByText(/Order filled|Receipt/).first().waitFor({timeout:7000}).catch(()=>print('no receipt'));print(n,'ms',Date.now()-t0);}else print(n,'no confirm',await t.snap('no-'+n));};
+await go('long brentoil risk $10 stop 3%');await conf('oil'); 
+await go('short doge risk $10 stop 3%');await conf('doge');
+await go('move btc stop to breakeven');await conf('breakeven');print(await t.snap('28-breakeven-done'));
+await clear(); print(await t.snap('29-five')); const b=await kit.venueBook(user); print(b.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', '),'|',b.orders.length,'orders');
