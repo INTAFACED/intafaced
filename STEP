@@ -1,7 +1,9 @@
-const b = page.getByRole('button', { name: /Hold to remove stop loss/ }); const box = await b.boundingBox();
+await t.go('/'); await page.waitForTimeout(1000);
+await t.ask('protect my sol at 55'); await page.waitForTimeout(3000); 
+const out=[(await kit.pressable(page)).slice(0,200)];
+await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(2000);
+const b = page.getByRole('button', { name: /Hold to/ }); const box = await b.boundingBox();
 await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(5000); await t.snap('25-stop-removed');
+await page.waitForTimeout(5000); await t.snap('26-stop-again');
 await page.getByRole('button', { name: /^Close$/ }).first().click().catch(()=>{});
-await page.waitForTimeout(60000);
-const ph = await kit.phone();
-return ph.slice(1).map(x=>[x.kind,x.title,x.body,x.quiet&&x.quiet.body,x.href].join(' | '));
+return out;
