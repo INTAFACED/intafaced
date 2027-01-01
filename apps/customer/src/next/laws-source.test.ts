@@ -2145,6 +2145,7 @@ live/money/rooms.ts
   .leaving → add#0:networkFee | add#1:beside
   .movedByUs → value
   .openedAt → from
+  .ownFee → value
   .profit → unrealisedPnl
   .sentByUs → value
   .since → value
@@ -2154,7 +2155,6 @@ live/money/rooms.ts
   =crossed → from | to
   =daysFor → value ×2
   =drawn → value
-  =flies → value
   =gaps → value
   =isCopied → value
   =main → up
@@ -14657,7 +14657,7 @@ live/money/past.ts → 6 | 5
 live/money/protected.ts → 15 | 5
 live/money/reads.ts → 35 | 17
 live/money/recalled.ts → 1 | 0
-live/money/rooms.ts → 64 | 20
+live/money/rooms.ts → 65 | 20
 live/money/savings.ts → 17 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
