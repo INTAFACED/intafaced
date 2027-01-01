@@ -1,5 +1,0 @@
-await page.getByText('Pay yourself',{exact:true}).last().click(); await page.waitForTimeout(5000);
-await t.snap('l-payday-room');
-const body = await page.locator('body').innerText();
-const btns = await page.getByRole('button').allInnerTexts();
-return body.slice(-3000)+'\n--BUTTONS--\n'+btns.join(' | ');
