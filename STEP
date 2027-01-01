@@ -1,1 +1,1 @@
-await at2(page,'/follow',2000); await page.getByRole('button',{name:/^0x5fc0/}).first().click(); await kit.wait(2500); print((await sq(page,5000)).match(/Copying this trader.{0,420}/)?.[0]);
+await page.getByRole('button',{name:'Randomly selected traders'}).click().catch(()=>{}); await kit.wait(1000); const html=await page.content(); let us=[...new Set((html.match(/0x[0-9a-fA-F]{40}/g)||[]))]; print('full addresses',us.length); const short=(await page.getByRole('button',{name:/^0x/}).allInnerTexts()).map(x=>x.slice(0,11)); print(short.join(' ')); globalThis.us=us;
