@@ -1,11 +1,3 @@
-const p = await home('phone');
-globalThis.P = p;
-const q = p.page ?? page;
-await q.goto(new URL('/my/pay/shop', q.url()).href);
-await q.waitForTimeout(6000);
-const txt = async () => (await q.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1500);
-print(await txt());
-await q.getByRole('button', { name: /Kopi Satu/ }).first().click({ timeout: 8000 }).catch((e) => print('no sample: ' + String(e).slice(0, 200)));
-await q.waitForTimeout(4000);
-print('BILL ' + (await txt()));
-print(await p.snap('1-phone-bill'));
+const q = P.page; const seen = [];
+q.on('response', async (r) => { if (/bankPay/.test(r.url())) seen.push(r.status() + ' ' + r.url().split('/').pop().slice(0, 60) + ' ' + (await r.text().catch(() => '')).slice(0, 300)); });
+await q.reload(); await q.waitForTimeout(5000); print(seen.slice(0, 6).join('\n'));
