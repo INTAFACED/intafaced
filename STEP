@@ -1,6 +1,3 @@
-await page.reload(); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Start again' }).click(); await page.waitForTimeout(800);
 print(await t.long('BTC', 2000, { stop: false, target: 150000, leverage: 5 }));
 await t.snap('l1-trade');
-await t.go('/money');
-await t.snap('l2-money');
-print((await page.locator('main').innerText()).split('\n').filter(l => l.trim()).slice(0,70).join(' | '));
