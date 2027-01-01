@@ -1,5 +1,6 @@
 t = await open('phone'); const p = t.page;
-await p.goto(new URL('/coin/ETH', p.url()).href); await p.waitForTimeout(6000); await t.draws(30);
-const lines = (await p.locator('body').innerText()).split('\n');
-await t.snap('p-first-trade');
-return [lines.filter(l=>/note|Fast clock|Your position|0\.1852/i.test(l)), (await kit.pressable(p)).slice(-500)];
+const loc = p.getByText(/Fast clock|Add a note|Your note|Note$/).first();
+const dialog = p.locator('[role=dialog]').last();
+await dialog.evaluate(el => { for (const e of [el, ...el.querySelectorAll('*')]) if (e.scrollHeight > e.clientHeight + 50 && /auto|scroll/.test(getComputedStyle(e).overflowY)) e.scrollTop = e.scrollHeight; }); await t.draws(20);
+await t.snap('p-first-trade-bottom');
+return (await p.locator('body').innerText()).split('\n').filter(l=>/note|Fast clock/i.test(l));
