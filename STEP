@@ -1,14 +1,10 @@
-const n = await page.context().newPage();
-globalThis.__n = n;
-await n.goto(new URL('/trade/futures?symbol=ETH-PERP', page.url()).href);
-await n.waitForTimeout(7000);
-await n.getByRole('button', { name: 'Edit exits' }).click();
-await n.waitForTimeout(2000);
-await n.getByRole('button', { name: 'Share this trade' }).click();
-await n.waitForTimeout(2500);
-const a = await n.locator('body').innerText();
-const i = a.search(/Share/);
-const btns = (await n.getByRole('button').allInnerTexts()).filter((x) => /copy|share|link|create|make/i.test(x));
-const out = {btns, around: a.slice(-900)};
-const p0 = t.page; t.page = n; await t.snap('share-eth'); t.page = p0;
-return out;
+const n = globalThis.__n;
+const [pop] = await Promise.all([
+  n.context().waitForEvent('page', { timeout: 6000 }).catch(() => null),
+  n.getByText('Look at it').click(),
+]);
+const s = pop ?? n;
+await s.waitForTimeout(5000);
+const p0 = t.page; t.page = s; await t.snap('shared-eth-view'); await s.setViewportSize({width:390,height:844}); await s.waitForTimeout(1500); await t.snap('shared-eth-view-narrow'); await s.setViewportSize({width:1440,height:900}); t.page = p0;
+const a = await s.locator('body').innerText();
+return {popped: !!pop, a: a.slice(0,1200)};
