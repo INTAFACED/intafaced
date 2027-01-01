@@ -1,23 +1,10 @@
 const post = async (b) => { const r = await fetch('https://api.hyperliquid.xyz/info', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b) }); return r.ok ? r.json() : null; };
-const seen = new Map();
-const end = Date.now() + 75000;
-while (Date.now() < end) {
-  for (const coin of ['BTC', 'ETH', 'SOL', 'HYPE']) {
-    for (const x of (await post({ type: 'recentTrades', coin })) ?? []) for (const u of x.users ?? []) {
-      const s = seen.get(u) ?? { n: new Set(), usd: 0, coins: new Set() };
-      if (!s.n.has(x.tid)) { s.n.add(x.tid); s.usd += Number(x.px) * Number(x.sz); s.coins.add(coin); }
-      seen.set(u, s);
-    }
-  }
-  await new Promise((r) => setTimeout(r, 1500));
+const res = [];
+for (const { u, v } of globalThis.found) {
+  const f = await post({ type: 'userFills', user: u }); if (!f?.length) continue;
+  const now = Date.now(), span = (now - f.at(-1).time) / 3.6e6, by = new Map();
+  for (const x of f) if (now - x.time < 6 * 3.6e6) { const o = by.get(x.oid) ?? { usd: 0, dir: x.dir, coin: x.coin, t: x.time }; o.usd += x.px * x.sz; by.set(x.oid, o); }
+  const opens = [...by.values()].filter((o) => o.dir.startsWith('Open') && o.usd / v > 0.03);
+  res.push({ u, v, opens6h: opens.length, last30m: opens.filter((o) => now - o.t < 1.8e6).length, orders: by.size, coins: [...new Set(opens.map((o) => o.coin))].slice(0, 5).join(), fills: f.length, hours: Math.round(span) });
 }
-const top = [...seen].filter(([, s]) => s.usd > 3000).sort((a, b) => b[1].n.size - a[1].n.size);
-print('people', seen.size, 'over 3k', top.length);
-const out = [];
-for (const [u, s] of top.slice(0, 110)) {
-  const c = await post({ type: 'clearinghouseState', user: u }); if (!c) continue;
-  const v = Number(c.marginSummary.accountValue), pos = c.assetPositions.length, share = s.usd / v;
-  if (v > 3000 && share > 0.04 && share < 20) out.push({ u, v: Math.round(v), share: +share.toFixed(2), n: s.n.size, pos, coins: [...s.coins].join() });
-}
-globalThis.found = out;
-for (const o of out.sort((a, b) => b.share - a.share).slice(0, 25)) print(JSON.stringify(o));
+for (const r of res.sort((a, b) => b.last30m - a.last30m || b.opens6h - a.opens6h).slice(0, 14)) print(JSON.stringify(r));
