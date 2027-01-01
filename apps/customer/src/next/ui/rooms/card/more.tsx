@@ -11,6 +11,8 @@ import { Share } from './share.tsx';
 
 export const newSlot = (): string =>
   `0x${[...crypto.getRandomValues(new Uint8Array(32))].map((b) => b.toString(16).padStart(2, '0')).join('')}`;
+/** The contract counts a day from midnight to midnight in UTC, and by the clock of whoever reads this that is another hour. */
+export const newDay = (): string => `resets at ${clockTime((Math.floor(Date.now() / 86_400_000) + 1) * 86_400_000)}, midnight UTC`;
 type Any = HeldCard | LentCard;
 /** Whose it is, or who pays with it, from where they stand. Null: nobody else has to do with it. */
 const otherOf = (card: Any): string | null => ('of' in card ? card.of : card.sharedWith);
@@ -211,7 +213,10 @@ function Inside({ card, busy, end }: { card: Any; busy: string | null; end(): vo
     <div className="cd-in">
       <dl>
         <div>
-          <dt>{other === null ? 'Limit' : 'Per day'}</dt>
+          <dt>
+            {other === null ? 'Limit' : 'Per day'}
+            {other === null ? null : <small>{newDay()}</small>}
+          </dt>
           <dd>{cash(card.limit)}</dd>
         </div>
         {card.left !== null && card.state === 'ready' ? (

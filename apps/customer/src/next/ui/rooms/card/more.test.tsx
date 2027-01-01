@@ -118,6 +118,7 @@ it('a shared card says who pays with it and what is left today, and one press ta
     '@ada · $50.00 of $50.00 left today',
   ]);
   await press('Groceries');
+  expect(host.textContent).toContain('midnight UTC');
   await press('Stop @rio');
   expect(moreCards.end).toHaveBeenCalledTimes(1);
   // Whoever was given one can't end it, and isn't offered to.
@@ -153,6 +154,8 @@ it('a card is shared only with the person whose name was looked up and read', as
   expect(moreCards.find).toHaveBeenCalledExactlyOnceWith('@rio');
   expect(moreCards.share).not.toHaveBeenCalled();
   expect(host.textContent).toContain('$20.00');
+  // A day of the card isn't their own day, so that is read before the yes.
+  expect(host.textContent).toContain('midnight UTC');
   await press('Share card');
   expect(moreCards.share).toHaveBeenCalledExactlyOnceWith({
     slot: expect.stringMatching(/^0x[0-9a-f]{64}$/),

@@ -749,6 +749,11 @@
   & .cd-give dt {
     color: var(--w2);
   }
+  & .cd-give dt small {
+    display: block;
+    font-size: var(--rk-small);
+    color: var(--w3);
+  }
   & .cd-give dd {
     min-width: 0;
     overflow-wrap: anywhere;

@@ -225,6 +225,7 @@ export default {
   'New single-use card': 'Nueva tarjeta de un solo uso',
   'Create single-use card': 'Crear tarjeta de un solo uso',
   'Single-use cards': 'Tarjetas de un solo uso',
+  'resets at {time}, midnight UTC': 'se reinicia a las {time}, medianoche UTC',
   'Share a card': 'Compartir una tarjeta',
   'Share card': 'Compartir tarjeta',
   'Sharing card': 'Compartiendo la tarjeta',
