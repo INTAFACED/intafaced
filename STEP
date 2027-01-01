@@ -1,5 +1,9 @@
 const b = globalThis.B; const p = b.page; const red = (s) => s.replaceAll(b.who.email, '[mail]').replaceAll(b.who.password, '[pw]');
-await p.getByRole('button', { name: /^Unfreeze account Trading/ }).first().click(); await p.waitForTimeout(8000);
-await b.snap('b-unfreeze2');
+const calls = [];
+p.on('response', r => { if (r.request().method() !== 'GET' && !/analytics|events/.test(r.url())) calls.push(r.status() + ' ' + new URL(r.url()).pathname); });
+await p.reload(); await p.waitForTimeout(9000);
+if (/Nobody is signed in|Sign in/.test((await p.locator('body').innerText()).slice(0,300))) return { signedOut: p.url() };
+calls.length = 0;
+await p.getByRole('button', { name: /^Unfreeze account Trading/ }).first().click(); await p.waitForTimeout(10000);
 const txt = red(await p.locator('body').innerText());
-return { url: p.url(), inputs: await p.locator('input:visible').evaluateAll(a=>a.map(i=>(i.labels?.[0]?.innerText||i.getAttribute('aria-label')||i.placeholder||'')+':'+i.type)), text: txt.slice(0,1500), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/unfreeze|hold|confirm|code|send|back|continue/i.test(x)).map(red) };
+return { calls: calls.slice(0,15), url: p.url(), head: txt.slice(0,300), alerts: await p.locator('[role=alert],[role=status]').allInnerTexts() };
