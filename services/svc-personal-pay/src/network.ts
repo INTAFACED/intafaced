@@ -99,7 +99,7 @@ async function back<T>(head: Head, look: (range: { fromBlock: bigint; toBlock: b
 /** Everything we ask the network, and everything people sign for it. */
 export class Network {
   readonly vault: Address;
-  /** Our contract for payments to a partner. */
+  /** Our contract for payments to a partner. Where nobody said whom our part belongs to, it is never there: `spendsThere`. */
   readonly pay: Address;
   private readonly blocks = new Blocks({
     byNumber: (blockNumber) => this.client.getBlock({ blockNumber }),
@@ -111,7 +111,7 @@ export class Network {
     readonly domain: TokenDomain,
   ) {
     this.vault = vaultAddress(at.token, LONGEST_LINK);
-    this.pay = payOnceAddress(at.token);
+    this.pay = payOnceAddress(at.token, at.house ?? undefined);
   }
 
   /** Refuses a node of another network, and a token that wouldn't understand what we let people sign. */
@@ -149,8 +149,9 @@ export class Network {
   /** Our contracts, and what makes each. Only the one address that proves how it was made counts. */
   readonly contracts = (): readonly { readonly at: Address; readonly making: { readonly to: Address; readonly data: Hex } }[] => [
     { at: this.vault, making: { to: DEPLOYER, data: vaultDeployment(this.at.token, LONGEST_LINK) } },
-    { at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token) } },
+    ...(this.at.house === null ? [] : [{ at: this.pay, making: { to: DEPLOYER, data: payOnceDeployment(this.at.token, this.at.house) } }]),
   ];
+  spendsThere = async (): Promise<boolean> => this.at.house !== null && (await this.isThere(this.pay));
   async isThere(address: Address): Promise<boolean> {
     return ((await this.client.getCode({ address })) ?? '0x') !== '0x';
   }
