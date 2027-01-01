@@ -1,7 +1,6 @@
-t = await home('phone'); const p=t.page;
-const btn = async ()=> (await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-6).join(' | ');
-const allow = p.getByRole('button',{name:'Allow trading'});
-if (await allow.count()) { await allow.first().click(); await p.waitForTimeout(10000); }
-await t.snap('ladder-allowed');
+t = await open('phone'); const p=t.page; await p.waitForTimeout(1000);
+await t.ask('buy sol $600 in 3 steps from 59 to 57 stop 55.86'); await p.waitForTimeout(2000);
+await p.keyboard.press('Enter'); await p.waitForTimeout(4000); await t.snap('ladder-review2');
 const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-return {a: a.slice(a.indexOf('Review order'), a.indexOf('Review order')+900), btns: await btn()};
+const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()+(e.getAttribute('aria-disabled')==='true'||e.disabled?' (off)':'')).filter(Boolean))).slice(-5).join(' | ');
+return {a: a.slice(a.indexOf('Long SOL with'), a.indexOf('Long SOL with')+900), btns};
