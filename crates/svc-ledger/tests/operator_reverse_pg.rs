@@ -12,11 +12,13 @@ use service_kit::json::Json;
 use service_kit::s2s::Mode;
 use support::TestDb;
 use support::door::{Kit, Setup, migrated};
+use svc_ledger::db::with_client;
 use svc_ledger::desk::{self, Actor};
 use svc_ledger::errors::{FROZEN, INVALID_ENTRY};
 use svc_ledger::freeze;
 use svc_ledger::posting::{self};
 use svc_ledger::reversal::{self, ALREADY_REVERSED, TX_NOT_FOUND};
+use svc_ledger::status::read_freeze;
 
 const SEED_KEY: &str = "test:operator-reverse:seed-1";
 const UNKNOWN: &str = "99999999-9999-4999-8999-999999999999";
@@ -195,6 +197,19 @@ fn a_second_ordinal_is_refused_already_reversed_naming_the_first() {
     assert_eq!(reversals(&k), 1);
 }
 
+// Catches: taking a reversal back, which books the original a second time.
+#[test]
+fn a_reversal_is_final_and_is_never_reversed_itself() {
+    let Some((_db, k)) = door() else { return };
+    let original = seed(&k);
+    let (_, reply) = reverse(&k, "svc-ops", &original, "1");
+    let (status, refused) = reverse(&k, "svc-ops", &s(&reply, "txId"), "1");
+    assert_eq!(status, 400, "{}", refused.compact());
+    assert_eq!(s(&refused, "code"), INVALID_ENTRY);
+    assert_eq!(reversals(&k), 1);
+    assert_eq!(k.bal(&fees("USDT")), "0");
+}
+
 #[test]
 fn an_unknown_original_is_refused_tx_not_found_and_nothing_is_booked() {
     let Some((_db, k)) = door() else { return };
@@ -223,11 +238,15 @@ fn a_frozen_ledger_refuses_with_nothing_booked_and_after_the_thaw_the_same_call_
     assert_eq!(reversals(&k), 0);
     assert_eq!(k.bal(&fees("USDT")), "10.5");
 
+    let of = with_client(k.store.pool().unwrap(), read_freeze)
+        .unwrap()
+        .changed_at_precise;
     freeze::write(
         &k.store,
         freeze::Command::Thaw {
             actor: OPERATOR,
             confirm_operator_id: Some(CHECKER),
+            of: &of,
         },
     )
     .unwrap();
