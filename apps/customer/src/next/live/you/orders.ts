@@ -558,7 +558,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       };
       const no = await send();
       if (no) return no;
-      const words = 'Take a new password';
+      const words = 'Change password';
       const renew = async (code: string, newPassword: string): Promise<Answer> => {
         const answer = await api().call(
           IDENTITY_AUTH_COMPLETE_PASSWORD_RESET,
@@ -705,7 +705,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
     'ask to unfreeze': askToOpen,
     unfreeze,
     'someone got in': () =>
-      owned('Somebody got into my account', async (proof) => {
+      owned('Unauthorized account access', async (proof) => {
         freezesHere(true);
         const answer = await api().call(IDENTITY_ACCOUNT_COMPROMISED_START, proof);
         if (!answer.ok && !mayHaveHappened(answer)) freezesHere(false);
