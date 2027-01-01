@@ -1,7 +1,10 @@
 const clean=s=>String(s).replace(/0x[0-9a-fA-F…]+/g,'0x…');
-await page.getByRole('button',{name:/^BitcoinBTC/}).first().click();
+const o=[];
+await page.getByLabel(/You pay/).first().fill('100').catch(async()=>{await page.locator('input:visible').nth(3).fill('100')});
+await t.draws(30);
+await t.snap('buy-coin-filled');
+await page.getByRole('button',{name:/^(Review|Buy BTC|Buy$)/}).last().click({timeout:8000}).catch(e=>o.push('no review: '+e.message.slice(0,100)));
 await page.waitForTimeout(2500);
-await t.snap('buy-coin-form');
-const amt = page.getByRole('textbox').last();
-const names = await page.locator('input:visible').evaluateAll(els=>els.map((e,i)=>i+':'+(e.getAttribute('aria-label')||e.labels?.[0]?.innerText||e.name||e.type)));
-return names.join(' | ') + '\n' + clean((await page.locator('body').innerText()).slice(0,3500));
+await t.snap('buy-coin-review');
+o.push(clean((await page.locator('body').innerText()).split('Moves like it').pop().slice(0,1800)));
+return o.join('\n---\n');
