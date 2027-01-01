@@ -12,6 +12,7 @@ import type { Dec } from '../../../plug';
 import type { Refusal } from '../../orders/words';
 import { wrongWith } from '../../pay/may-sign';
 import { refusalOf } from '../../pay/words';
+import type { Book, Entry } from './book';
 
 export interface Handed {
   /** Of the payment, as People pay knows it. */
@@ -119,3 +120,54 @@ export function byUs({ api, sign, wait = pause }: ByUsDeps) {
   return { pay, became };
 }
 export type ByUs = ReturnType<typeof byUs>;
+
+/** What the one road that money takes lends to this. `handed`: what is at a wallet right now. */
+interface Road {
+  readonly now: () => number;
+  readonly end: (kept: Book, id: string, why: string | null, more?: Partial<Entry>, from?: Entry['is']) => void;
+  readonly handed: Set<string>;
+  readonly moved: () => void;
+}
+/** The rows that our service hands in. Nobody who only looks at the app loads this. */
+export const handsIn =
+  (by: ByUs) =>
+  ({ now, end, handed, moved }: Road) => {
+    /** What our service says of it. Null: it said nothing, so it may be on its way. */
+    function stands(kept: Book, one: Entry, fate: Standing | null): void {
+      const { is } = one;
+      if (fate?.is === 'there') kept.change(one.id, { is: 'left', tx: fate.tx.toLowerCase(), endedAt: now(), why: null }, is);
+      else if (fate?.is === 'over') end(kept, one.id, fate.words ?? 'It never left. The money is in your wallet.', { ended: 'never' }, is);
+      else if (fate?.is === 'goes' && is !== 'left') kept.change(one.id, { is: 'left', why: null }, is);
+      else if (is === 'going') kept.change(one.id, { is: 'asking' }, is);
+      else return;
+      moved();
+    }
+    return {
+      /** Signed once. Whatever is pressed again is the same payment, because its id was written down first. */
+      async pays(kept: Book, one: Entry): Promise<Refusal | null> {
+        const { by: id, door, signed: amount } = one;
+        if (id === null || !door || door.token === null) throw new Error('only dollars that are written down go this way');
+        kept.change(one.id, { is: 'going', sentAt: now(), why: null });
+        handed.add(one.id);
+        const { chainId, token, address: to } = door;
+        const said = await by
+          .pay({ id, owner: one.owner.toLowerCase(), to, amount, chainId, token })
+          .catch((): HandedIn => ({ is: 'lost' }));
+        if (said.is !== 'no') {
+          stands(kept, kept.of(one.id)!, said.is === 'lost' ? null : said);
+          return null;
+        }
+        handed.delete(one.id);
+        const { refused, words } = said;
+        // Its time is over, or it was taken back: under that id nothing goes any more.
+        if (refused === 'next.wallet_rejected' || refused === 'personal_pay.over') end(kept, one.id, words, { sentAt: null });
+        else kept.change(one.id, { is: 'sign', sentAt: null, why: words });
+        return { refused, words };
+      },
+      /** What became of one that was handed in. */
+      async looks(kept: Book, one: Entry): Promise<void> {
+        stands(kept, one, await by.became(one.by!, one.sentAt ?? one.at).catch(() => null));
+      },
+    };
+  };
+export type HandsIn = ReturnType<typeof handsIn>;

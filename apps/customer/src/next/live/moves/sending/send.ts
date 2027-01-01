@@ -49,7 +49,7 @@ import type { Behind } from '../../../plug/spend';
 import { noAnswer, passes, refusedAs, said as cleanWords, shown, type Refusal } from '../../orders/words';
 import { alone as inTurn, type Locks } from './alone';
 import { FROZEN, FROZEN_SPENDING } from './frozen';
-import type { ByUs } from './by-us';
+import type { HandsIn } from './by-us';
 import { begun, BookUnread, ofAccount, open, WALLET_MS, type Book, type Entry } from './book';
 import {
   AGAIN,
@@ -156,7 +156,11 @@ export interface SendingDeps {
   /** Has the wallet sign and send a deposit under the number the network expects next. */
   readonly pay: Pay;
   /** Dollars out of the wallet that we made can go without the network's own coin: signed once, and handed in by our service. */
-  readonly byUs?: ByUs & { readonly takes: (owner: string, coin: Coin) => Promise<boolean> };
+  readonly byUs?: {
+    readonly takes: (owner: string, coin: Coin) => Promise<boolean>;
+    /** Loaded when somebody pays, or for one that is on its way. Null: it couldn't be, so nobody was asked to sign anything. */
+    readonly load: () => Promise<HandsIn | null>;
+  };
   readonly next: Next;
   readonly became: Became;
   readonly landed: Landed;
@@ -1494,43 +1498,16 @@ export function createSending(deps: SendingDeps) {
     const facts = purse && payFacts(purses, purse, kept.list(), null, now());
     if (!facts) return waits(kept, one.id, WALLET_UNREAD);
     if ((dec(one.amount) ?? ZERO) > facts.may) return ends(kept, one.id, no('next.not_enough', STOPS.not_enough));
-    if (one.by !== null) return handsIn(kept, one, one.by);
+    if (one.by !== null) {
+      const by = await deps.byUs?.load();
+      if (by) return by({ now, end, handed, moved }).pays(kept, one);
+      return waits(kept, one.id, no('next.pay_away', 'This page couldn’t load what sends it. Nothing left. Try again.'));
+    }
     const call = { chainId, ...callOf({ token, address }, toTokenUnits(one.signed, decimals)!) };
     // of its own coin twice the fee was kept back, and a network that got dearer than that is stopped in any case
     return goes(kept, one, call, read, (fee) =>
       token !== null && fee.known && (dec(fee.amount) ?? ZERO) > facts.gas.has ? no('next.gas_short', STOPS.gas_short) : null,
     );
-  }
-  /** Signed once, and handed in by our service. Whatever is pressed again is the same payment, because its id was written down first. */
-  async function handsIn(kept: Book, one: Entry, id: string): Promise<Refusal | null> {
-    const { chainId, token, address } = one.door!;
-    const { byUs } = deps;
-    if (!byUs || token === null) return waits(kept, one.id, no('next.pay_away', 'This can’t be sent right now. Nothing left.'));
-    kept.change(one.id, { is: 'going', sentAt: now(), why: null });
-    handed.add(one.id);
-    const said = await byUs
-      .pay({ id, owner: low(one.owner), to: address, amount: one.signed, chainId, token })
-      .catch((): Awaited<ReturnType<ByUs['pay']>> => ({ is: 'lost' }));
-    if (said.is !== 'no') {
-      stands(kept, kept.of(one.id)!, said.is === 'lost' ? null : said);
-      return null;
-    }
-    handed.delete(one.id);
-    const turned = no(said.refused, said.words);
-    // Its time is over, or it was taken back: under that id nothing goes any more.
-    if (said.refused === 'next.wallet_rejected' || said.refused === 'personal_pay.over') end(kept, one.id, said.words, { sentAt: null });
-    else kept.change(one.id, { is: 'sign', sentAt: null, why: said.words });
-    return turned;
-  }
-  /** What our service says of one that it hands in. Null: it said nothing, so it may be on its way. */
-  function stands(kept: Book, one: Entry, fate: Awaited<ReturnType<ByUs['became']>>): void {
-    const { is } = one;
-    if (fate?.is === 'there') kept.change(one.id, { is: 'left', tx: low(fate.tx), endedAt: now(), why: null }, is);
-    else if (fate?.is === 'over') end(kept, one.id, fate.words ?? NEVER_LEFT, { ended: 'never' }, is);
-    else if (fate?.is === 'goes' && is !== 'left') kept.change(one.id, { is: 'left', why: null }, is);
-    else if (is === 'going') kept.change(one.id, { is: 'asking' }, is);
-    else return;
-    moved();
   }
   /** The last look and the payment itself, under the number that the network expects next. */
   async function goes(
@@ -1664,7 +1641,7 @@ export function createSending(deps: SendingDeps) {
     for (const one of rows) if (one.kind === 'payout' && one.is === 'left' && out(one)) await inWallet(kept, one);
     for (const one of rows)
       if (one.by !== null && out(one) && one.is !== 'going')
-        stands(kept, one, (await deps.byUs?.became(one.by, one.sentAt ?? one.at).catch(() => null)) ?? null);
+        await (await deps.byUs?.load())?.({ now, end, handed, moved }).looks(kept, one);
       else if ((one.kind === 'send' || one.kind === 'fill') && out(one) && one.is !== 'going')
         if (one.is === 'asking') await findPaid(kept, one);
         else if (one.kind === 'send') await mined(kept, one, []);

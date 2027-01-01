@@ -409,11 +409,6 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
       return has(now) ? now.value : null;
     }),
   );
-  const ours = () =>
-    import('./by-us').then(
-      ({ byUs }) => byUs({ api: () => api.read(), sign }),
-      () => null,
-    );
   const { start, preview, review, send, reply } = createSending({
     ...(payday ? { payday } : {}),
     api: () => api.read(),
@@ -429,14 +424,11 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     pay,
     byUs: {
       takes: async (address, coin) => isHandedIn(await soon(handsIn), address, coin),
-      // It couldn't be loaded, so nobody was asked to sign anything.
-      pay: async (one) =>
-        (await ours())?.pay(one) ?? {
-          is: 'no',
-          refused: 'next.pay_away',
-          words: 'This page couldn’t load what sends it. Nothing left. Try again.',
-        },
-      became: async (...one) => (await ours())?.became(...one) ?? null,
+      load: () =>
+        import('./by-us').then(
+          ({ byUs, handsIn: rows }) => rows(byUs({ api: () => api.read(), sign })),
+          () => null,
+        ),
     },
     next,
     became,

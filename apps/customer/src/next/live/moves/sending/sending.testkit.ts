@@ -10,6 +10,7 @@ import type { SendResult } from '../../../../features/protocol/embedded-wallet/p
 import type { Called } from '../../../../features/protocol/embedded-wallet/what-became';
 import { asksOver, blockLike } from '../../../../features/protocol/embedded-wallet/what-became.testkit';
 import type { MoneyDraft, MoneyReviewed } from '../../../plug/money';
+import { handsIn, type ByUs } from './by-us';
 import { bookOf, type Box } from './book';
 import type { Purse } from './person';
 import { rowOf } from './rows';
@@ -662,10 +663,14 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     tab: () => createSending(deps()),
     paydayTab: (payday: NonNullable<SendingDeps['payday']>) => createSending({ ...deps(), payday }),
     /** One where our service hands in dollars out of the wallet. */
-    byUsTab: (by: Omit<NonNullable<SendingDeps['byUs']>, 'takes'>) => {
+    byUsTab: (by: ByUs) => {
       const all = deps();
       const takes = (_: string, { token }: { token: string | null }) => token === DOLLAR;
-      return createSending({ ...all, byUs: { ...by, takes: async (...one) => takes(...one) }, glance: { ...all.glance, byUs: takes } });
+      return createSending({
+        ...all,
+        byUs: { takes: async (...one) => takes(...one), load: async () => handsIn(by) },
+        glance: { ...all.glance, byUs: takes },
+      });
     },
     /** The newest move as a screen shows it. */
     row() {
