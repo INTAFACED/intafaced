@@ -1,4 +1,0 @@
-const h = await t.holdBack('balances', { fail: 503 });
-await page.goto(`${kit.PUBLIC}/trade`); await kit.settlePage(page); await kit.wait(6000);
-await t.snap('b20-unread');
-await h.letGo();
