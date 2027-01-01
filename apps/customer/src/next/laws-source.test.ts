@@ -1672,7 +1672,7 @@ live/money/have.ts
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
   haveOf() setAside#2 → value
-  haveOf() → trading | apart
+  haveOf() → trading | apart | savings | between.unknown
   parts() compare#0 → value
   parts() compare#1 → value
   together() filter#0 → amount
@@ -1696,7 +1696,7 @@ live/money/ideas.ts
   madeBy() row#3 → fees
 live/money/index.ts
   .all → total
-  .amount → total | sub#0:amount | sub#1:fee | amount ×5 | worth ×2
+  .amount → total | amount ×6 | sub#0:amount | sub#1:fee | worth ×2
   .apart → value | amount
   .buysCoins → free | value ×2
   .change → change24h
@@ -1712,7 +1712,7 @@ live/money/index.ts
   .read → value
   .separateDollars → amount
   .stays → value
-  .takes → amount ×4 | add#0:asked | add#1:fee.value | add#1:fee
+  .takes → amount ×5 | add#0:asked | add#1:fee.value | add#1:fee
   .value → value ×3
   .words → symbol ×2 | remaining
   =amount → amount
@@ -1723,6 +1723,7 @@ live/money/index.ts
   =everything → value.everything | value
   =extra → value | equity
   =freeOf → free
+  =heardAt → min#0:at
   =interest → interest
   =isTold → value
   =known → value
@@ -1737,6 +1738,7 @@ live/money/index.ts
   =mayLend → value
   =other → value ×2
   =owed → amount | owed
+  =own → value
   =ownAccount → value
   =priced → value ×2
   =rows → value
@@ -1767,11 +1769,15 @@ live/money/lists.ts
   = → min#0:at | min#1:at
   =asked → value.from | now.value
   =door → value
+  =found → proof.value
   =home → value
+  =leftWallet → value
   =newer → value ×2
   =passed → value
+  =rows → value
   =take → value
   =up → value ×2
+  =wholeOf → value
 live/money/lots.ts
   .cost → sub#0:bare | sub#1:fee | cost ×3 | add#0:own.cost | add#1:cost | own.cost | sub#0:own.cost | sub#1:own.cost
   .fee → add#0:fee ×3 | sub#0:paid ×2 | sub#1:bare ×2 | fee ×5 | add#1:fee ×2 | add#0:own.fee | own.fee | sub#0:fee | sub#1:fee | sub#0:own.fee | sub#1:own.fee
@@ -1942,18 +1948,26 @@ live/money/names.ts
   =same → plain#0:a | plain#0:b
   =why → value
 live/money/once.ts
+  =before → max#0:before | max#1:block
   =by → sub#0:worth ×2 | sub#1:worth ×2
   =counted → left ×4 | whole
+  =had → amount
   =isBy → add#0:step | add#1:step
   =landed → left
+  =landedBy → min#0:landedBy | min#1:block
   =late → left
+  =mayBeTheirs → up | savings | rest ×2
   =off → sub#0:amount | sub#1:step | sub#0:step | sub#1:amount
   =rest → sub#0:rest | sub#1:amount
   =step → up | rest ×2
+  =whole → departs.whole | whole
   =worth → worth
+  byBlock() → left ×2
   createOnce() → value | add#0:id
+  heardAt() → before ×2
   isApart() compare#0 → add#0:by | add#1:by
   isApart() → worth ×2 | left | whole ×3
+  isUnsaid() → from
   moved() → rest
 live/money/orders-wallet.ts
   .amount → add#0:amount
@@ -2038,6 +2052,20 @@ live/money/past.ts
   wayBack() set#1 → add#1:value
   worthAt() times#0 → amount
   worthAt() → amount
+live/money/protected.ts
+  .amount → amount
+  .at → value ×2
+  .keys → value
+  .paid → value
+  .to → to
+  .unproven → value
+  .value → value
+  =all → value
+  =clock → value
+  =coins → value
+  =inWallet → value | amount
+  =said → to
+  outOfProtected() get#0 → paying
 live/money/reads.ts
   .amount → withdrawable
   .at → value
@@ -13730,10 +13758,10 @@ live/money/cents.ts → 1 | 0
 live/money/coins.ts → 4 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 6
-live/money/have.ts → 32 | 38
+live/money/have.ts → 32 | 39
 live/money/ideas.ts → 13 | 6
-live/money/index.ts → 81 | 15
-live/money/lists.ts → 38 | 12
+live/money/index.ts → 89 | 15
+live/money/lists.ts → 40 | 12
 live/money/months-kept.ts → 1 | 4
 live/money/months-savings.ts → 4 | 2
 live/money/months-shared.ts → 1 | 0
@@ -13743,10 +13771,11 @@ live/money/moved.ts → 15 | 0
 live/money/moves.ts → 7 | 7
 live/money/named.ts → 3 | 2
 live/money/names.ts → 2 | 3
-live/money/once.ts → 11 | 0
+live/money/once.ts → 13 | 1
 live/money/orders-wallet.ts → 23 | 7
 live/money/over-circle.ts → 2 | 0
 live/money/past.ts → 6 | 5
+live/money/protected.ts → 15 | 5
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 61 | 20
