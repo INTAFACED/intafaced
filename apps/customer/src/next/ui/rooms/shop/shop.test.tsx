@@ -298,8 +298,13 @@ it('closes the day only when every rupiah is explained, and once after a lost an
     [[{ ...gap, ours: null, theirs: '-1' }], 'Refund …4ffca0 Only the partner shows this Rp 1 refund.'],
     [null, 'The payment partner doesn’t answer right now'],
   ] as const) {
-    const { host, close } = await draw('book', { ...till([]), book: async () => ({ open: sums, gaps: gaps as Gap[] | null, days: [] }) });
+    const { host, close } = await draw('book', {
+      ...till([]),
+      book: async () => ({ open: sums, gaps: gaps as Gap[] | null, days: [], held: '97500' }),
+    });
     expect(host.textContent).toContain(words);
+    expect(host.textContent).not.toContain('of yours is at the payment partner');
+    expect(host.textContent).toContain('automatically');
     expect([...host.querySelectorAll('button')].find((one) => one.textContent === 'Close the day')).toHaveProperty('disabled', true);
     await close();
   }
@@ -332,7 +337,7 @@ it('says where the shop’s rupiah are, to the owner alone', async () => {
     ['Made', null],
   ] as const) {
     const { host, close } = await draw('', { ...till([]), day: async () => ({ checked: true, shop, me, held, staff: [], sales: [] }) });
-    expect(host.textContent!.includes('Rp 137,500 of yours is at the payment partner')).toBe(me === null);
+    expect(host.textContent!.includes('Your book shows Rp 137,500 in sales after refunds')).toBe(me === null);
     await close();
   }
 });
