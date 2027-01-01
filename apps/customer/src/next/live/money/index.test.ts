@@ -659,6 +659,20 @@ describe('whose money it is', () => {
     expect(together()).toMatchObject(nothing);
     w.readings.get(key)!.set(ok({ ...main, dexEquity: { known: false } }));
     expect(together()).toMatchObject(nothing);
+    // An empty one still names its rate, or the review of the first order there would have no dollar figure. Without a price it takes nothing from the sum.
+    const empty = (asset: string) =>
+      ok({
+        ...main,
+        dexEquity: { known: true, value: [{ dex: 'flx', asset, equity: '0', usedMargin: '0' }] },
+        freeOn: [{ dex: 'flx', free: '0' }],
+      });
+    for (const [asset, rate] of [
+      ['PURR', '4'],
+      ['UNPRICED', null],
+    ] as const) {
+      w.readings.get(key)!.set(empty(asset));
+      expect(together()).toMatchObject({ equity: '0.00717', lists: [{ list: '' }, { list: 'flx', equity: '0', rate }] });
+    }
     // A service from before it named the margin of each list.
     w.readings.get(key)!.set(says([{ ...stocks, usedMargin: undefined }]));
     expect(together()).toMatchObject({ ...all, marginUsed: null });

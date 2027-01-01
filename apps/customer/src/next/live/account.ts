@@ -306,9 +306,11 @@ export function listsOf(get: Get, now: VenueAccountSummary): Account['together']
     ...now.dexEquity.value.map(({ dex, asset, equity, usedMargin }) => {
       const own = [equity, now.freeOn?.find((one) => one.dex === dex)?.free, usedMargin].map((one) => dec(one));
       const nothing = own.every((one) => one === ZERO);
-      const price = nothing ? '1' : dollarRate(get, asset);
+      // An empty list has nothing to convert, and the first order into it still has to know the rate.
+      const rate = dollarRate(get, asset);
+      const price = nothing ? '1' : rate;
       const [is, free, used] = own.map((one) => (one === null || dec(price) === null ? null : str(times(one, dec(price)!))));
-      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate: nothing && asset !== 'USDC' ? null : price };
+      return { list: dex, equity: is!, free: free!, marginUsed: used!, rate };
     }),
   ];
   const all = (of: 'equity' | 'free' | 'marginUsed'): string | null => {

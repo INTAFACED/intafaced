@@ -184,7 +184,8 @@ const orders = createOrders({
   rate(market, coin) {
     const now = account.account.read(),
       own = 'value' in now ? now.value : null;
-    return own?.together ? rateOf(own, { market, dollar: coin }) : account.dollarRate((one) => one.read(), coin);
+    // a list that nothing of theirs lies in yet has the coin's own rate, which is where the account has its rates from as well
+    return rateOf(own, { market, dollar: coin }) ?? account.dollarRate((one) => one.read(), coin);
   },
   whole: account.whole,
   ownRule: () => {

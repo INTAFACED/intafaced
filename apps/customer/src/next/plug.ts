@@ -855,6 +855,11 @@ export interface Preview {
   orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
   riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
   problems: readonly Problem[];
+  /**
+   * Only where the market counts in another dollar coin and the amounts here were brought to dollars: at this rate. Null: it isn't known, and no amount is
+   * told. What a trade of the account says is in that coin still, so whoever holds it against these amounts asks `besideReview` first.
+   */
+  rate?: Dec | null;
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */

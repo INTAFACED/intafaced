@@ -28,6 +28,7 @@ export function previewInDollars(p: Preview, rate: Dec | null): Preview {
   const { feeParts, inAndOut, bare, filled, stood, stopReach, earns } = p;
   const now: Preview = {
     ...p,
+    rate,
     value: at(p.value),
     margin: at(p.margin),
     waits: maybe(p.waits),
