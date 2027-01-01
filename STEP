@@ -1,11 +1,6 @@
-t = await home('phone');
-await t.page.waitForTimeout(6000);
-await t.snap('82-home-eth');
-const s=await t.page.locator('body').innerText();
-const a = s.slice(s.indexOf('Open positions'), s.indexOf('No action')) + s.slice(s.indexOf('Upcoming'), s.indexOf('Upcoming')+200);
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=ETH-PERP');
-await page.waitForTimeout(9000);
+await page.waitForTimeout(3000);
 await page.getByText(/^Positions$/).last().click().catch(()=>{});
 await page.waitForTimeout(2000);
-await t.snap('83-desk-eth');
-return a;
+await t.snap('84-desk-eth');
+const a=await page.locator('body').innerText(); const j=a.indexOf('Positions');
+return a.slice(j,j+600);
