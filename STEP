@@ -1,4 +1,4 @@
 const d = page.getByRole('dialog').last();
-await d.getByRole('textbox',{name:'Percent of new wins'}).fill('50'); await d.getByRole('button',{name:'Set my Friday'}).click(); await page.waitForTimeout(8000);
-await t.snap('friday-set');
+await d.getByRole('button',{name:'Confirm'}).click(); await page.waitForTimeout(9000);
+await t.snap('friday-empty-week');
 print(await d.innerText()); print(JSON.stringify(await kit.pressable(page)));
