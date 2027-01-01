@@ -1,4 +1,10 @@
-const b = page.getByRole('button', { name: 'Close positions and stop', exact: true }); if (await b.count()) await b.first().click();
-const seen = async () => { const el = page.locator('.fo-copy').first(); return (await el.count()) ? (await el.innerText()).replace(/\s+/g,' ') : 'no .fo-copy: '+(await page.getByRole('button').allInnerTexts()).filter(b=>/stop|close|bring|money|copy/i.test(b)).join(' | '); };
-let last=''; const end=Date.now()+45000; while (Date.now()<end) { const s=await seen(); if (s!==last) print(new Date().toISOString().slice(11,19), s.slice(0,600)); last=s; if (/Bring/.test(s)) break; await page.waitForTimeout(2000); }
-await t.snap('copy-stopped');
+const seen = async () => (await page.locator('.fo-copy').first().innerText().catch(()=>'-')).replace(/\s+/g,' ').slice(0,300);
+await page.getByRole('button', { name: /^Bring its/ }).first().click();
+let last=''; const end=Date.now()+25000; while (Date.now()<end) { const s=await seen(); if (s!==last) print(new Date().toISOString().slice(11,19), s); last=s; await page.waitForTimeout(1500); if (!/Bring|Waiting/.test(s)) break; }
+await t.snap('copy-money-back');
+// a new answer, with what they hold
+const a='0xec31c16f2ec50d846580c74b0ed1645d94f0d4da';
+await page.getByPlaceholder(/public address|0x/).or(page.getByLabel(/public address/)).first().fill(a);
+for (const n of ['30 days','At once','Include open positions','Stop loss 10% away']) { const b=page.getByRole('button',{name:n,exact:true}).first(); print(n, await b.getAttribute('aria-pressed')); if ((await b.getAttribute('aria-pressed'))!=='true') await b.click(); }
+await page.getByRole('button',{name:'View results',exact:true}).first().click(); await page.waitForTimeout(3000);
+print((await page.getByRole('button').allInnerTexts()).map(x=>x.replace(/\s+/g,' ')).filter(x=>/^0x/.test(x)).join(' | '));
