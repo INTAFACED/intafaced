@@ -11115,6 +11115,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =canSpread → borrowed
   =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
