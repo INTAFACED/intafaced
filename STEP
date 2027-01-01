@@ -1,8 +1,4 @@
-const p = t.page;
-await t.go('/money'); await p.waitForTimeout(1500);
-await t.snap('p-money');
-const pays = p.getByRole('button', { name: /^Pay/ });
-const names = await pays.allInnerTexts();
-await pays.first().click(); await p.waitForTimeout(3500);
-await t.snap('p-money-pay');
-return { names, url: p.url(), text: (await p.locator('body').innerText()).slice(0,900) }
+t = await open('phone');
+await t.go('/money'); await page.waitForTimeout(500);
+await t.snap('money2');
+return Object.keys(t).join(',')
