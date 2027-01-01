@@ -3,7 +3,7 @@ import { compare, formatAmount, mul, parseAmount, ZERO, type Amount } from '@int
 import { refuseKeys, type Principal } from '@intafaced/auth';
 import type { SpreadRequest } from '@intafaced/contracts/trade-spread-procedures';
 import { stopWorstPrice } from './close-slippage.js';
-import { PRACTICE_VENUE_ID, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
+import { PRACTICE_VENUE_ID, VENUE_ORDER_FINAL, venueClientOrderId, type UserVenueFill } from '@intafaced/venue-contracts';
 import { bringsItsStop, PIECE_MS, pieceKeys, spreadPlan, spreadProgress, spreadStopKey, takesSpreads, venueAlgoKey } from './spread.js';
 import type { PlaceUserOrderIntent, PlaceUserOrdersIntent, UserVenueAccount, UserVenueMarket } from '@intafaced/venue-contracts';
 import type { Switch } from './by-itself.js';
@@ -718,16 +718,20 @@ export class VenueAlgoOrders {
 
   /**
    * External: Hyperliquid stands the stop as soon as some of the piece filled, and refuses one the price has already passed.
-   * What filled without one is closed again, and no other piece follows.
+   * What filled without one is closed again, and no other piece follows. Until the exchange says how much that is, the piece isn't settled.
    */
-  private async closeBare(row: VenueAlgoOrder, index: number, filled: Amount): Promise<boolean> {
-    if (filled === ZERO) return true;
+  private async closeBare(row: VenueAlgoOrder, index: number): Promise<boolean> {
+    const venue = await this.spreadVenue();
+    const account = await this.deps.door.account(row.owner);
+    const entry = (await venue.orderByClientId(account, venueClientOrderId(row.venueId, pieceKeys(row, index).entry))).value;
+    if (!entry || !VENUE_ORDER_FINAL[entry.status]) return false;
+    if (entry.filled === ZERO) return true;
     const closed = await this.deps.agent.sendAsAgent(row, {
       kind: 'place_order',
       symbol: row.symbol,
       side: row.side === 'buy' ? 'sell' : 'buy',
       type: 'market',
-      amount: filled,
+      amount: entry.filled,
       price: ZERO,
       timeInForce: 'IOC',
       reduceOnly: true,
@@ -813,7 +817,7 @@ export class VenueAlgoOrders {
       });
     if (result.kind === 'pending') return false;
     const bare = result.kind === 'done' ? result.bare : undefined;
-    if (bare !== undefined && result.kind === 'done' && !(await this.closeBare(claimed, index, result.order?.filled ?? ZERO))) return false;
+    if (bare !== undefined && !(await this.closeBare(claimed, index))) return false;
     const at = this.deps.now();
     if (claimed.status === 'cancelling') {
       await this.deps.store.update(claimed, { status: 'cancelled', nextSlice: index + 1 }, at);

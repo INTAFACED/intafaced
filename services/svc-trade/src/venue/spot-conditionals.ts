@@ -1693,8 +1693,13 @@ function outcomeOf(
   const [entry, ...exits] = outcome.legs ?? [];
   if (entry) {
     if (!entry.accepted) return { kind: 'refused', detail: entry.refusal.detail };
-    const gone = exits.find((one) => !one.accepted);
-    return { kind: 'done', order: entry.order ?? null, ...(gone && !gone.accepted ? { bare: gone.refusal.detail } : {}) };
+    // After a lost answer the exchange may still list a stop that it refused.
+    const gone = exits.find((one) => !one.accepted || one.order?.status === 'rejected');
+    return {
+      kind: 'done',
+      order: entry.order ?? null,
+      ...(gone ? { bare: gone.accepted ? 'the exchange refused its stop' : gone.refusal.detail } : {}),
+    };
   }
   return { kind: 'done', order: outcome.order ?? null };
 }

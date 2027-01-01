@@ -28,8 +28,9 @@ export const isOfAnAlgo = (key: string): boolean => key.startsWith(ALGO_KEY);
  */
 export const takesSpreads = (venue: UserVenueDescriptor): boolean => venue.practice === true || takesExitsWithEntry(venue);
 
-export const bringsItsStop = (row: Pick<VenueAlgoOrder, 'stop' | 'venueId'>): boolean =>
-  row.stop !== undefined && row.venueId !== PRACTICE_VENUE_ID;
+/** Which exchange it is at, and whether it has a stop at all. */
+type ItsStop = Pick<VenueAlgoOrder, 'venueId'> & { readonly stop?: unknown };
+export const bringsItsStop = (row: ItsStop): boolean => row.stop !== undefined && row.venueId !== PRACTICE_VENUE_ID;
 /** A piece that leaves with its own stop, the two orders of one signed action, and what may have to follow it. */
 export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slice: number) => {
   const piece = venueAlgoKey(row, slice);
@@ -38,6 +39,9 @@ export const pieceKeys = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'>, slic
   if (stop === null) throw new TypeError('An entry always has a name for its stop.');
   return { entry, stop, closed: `${piece}:closed-again` };
 };
+/** The name the exchange gives the fills of a piece. */
+export const pieceFillKey = (row: Pick<VenueAlgoOrder, 'owner' | 'clientKey'> & ItsStop, slice: number): string =>
+  bringsItsStop(row) ? pieceKeys(row, slice).entry : venueAlgoKey(row, slice);
 
 /** Divide whole lots. Vary neighbouring pieces in pairs, without changing their total or crossing the minimum. Persist this plan once. */
 export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, vary }: { minutes: number; vary: boolean }) {
@@ -70,7 +74,7 @@ export function spreadPlan(market: UserVenueMarket, total: Amount, { minutes, va
 export function spreadProgress(row: VenueAlgoOrder, fills: ReadonlyMap<string, UserVenueFill[]>, pausedByPlatform: boolean): SpreadOrder {
   if (row.spreadBps === undefined) throw new TradeError('Not a spread order.', 'trade.algo_bad_state');
   const childIds = Array.from({ length: Math.min(row.nextSlice + 1, row.plan.length) }, (_, i) =>
-    venueClientOrderId(row.venueId, bringsItsStop(row) ? pieceKeys(row, i).entry : venueAlgoKey(row, i)),
+    venueClientOrderId(row.venueId, pieceFillKey(row, i)),
   );
   let filled = 0n;
   let cost = 0n;
