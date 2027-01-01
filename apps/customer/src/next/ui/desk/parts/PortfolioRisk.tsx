@@ -308,7 +308,7 @@ function Stat({ name, title, children }: { name: string; title?: string | undefi
     </div>
   );
 }
-/** The most pressing first: what has no room in the box is left out whole, from the end. */
+/** The most pressing first: what has no room on the first line stands on the next. */
 function Totals({
   rows,
   fresh,

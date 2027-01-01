@@ -69,7 +69,7 @@ describe('where buys and sells of one future wait, the larger side is held for b
     const { x, tab } = await waiting();
     const made = await agrees(x, tab, waits('short', '200'));
     expect(made.preview).toMatchObject({ margin: '4400', shares: '4400', after: { free: '91000', marginUsed: '9000' } });
-    expect(made.words).toContain('4,400.00 USDC of its margin is already kept aside for your waiting purchases.');
+    expect(made.words).toContain('4,400.00 USDC of its margin is already held for your open buy orders.');
     // 400 more at 110 are 8,800: together 13,200, of which 4,200 are new.
     const more = await agrees(x, tab, waits('short', '400'));
     expect(more.preview).toMatchObject({ margin: '8800', shares: '4600', after: { free: '86800', marginUsed: '13200' } });

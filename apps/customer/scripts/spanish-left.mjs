@@ -185,7 +185,9 @@ export function isSaid(text, said) {
   const all = text
     .split(/(\{#\d+\})/)
     .filter(Boolean)
-    .map((part) => (/^\{#/.test(part) ? { element: n++ } : part.replace(/\{\w*\}/g, '7')));
+    .map((part) =>
+      /^\{#/.test(part) ? { element: n++ } : part.replace(/\{(\w*)\}/g, (_, name) => (/clock|hour|time/i.test(name) ? '14:05' : '7')),
+    );
   const next = childrenSaid(all, said);
   if (ALL[text] !== undefined) return true;
   const left = next.filter((it, i) => typeof it === 'string' && it === all[i] && TEXT.test(it));

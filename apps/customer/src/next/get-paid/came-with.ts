@@ -4,8 +4,9 @@ export const rememberLink = (code: string, hash: string): void => void (hash ===
 export const scannedWith = (code: string): string => said.get(code) ?? '';
 
 /**
- * A shop's sale opened by its address, as by a phone that was held to the till. It is heard before anything is drawn, because the app then writes its
- * own address without the #. Whoever signs in first still has it in the address they come back to.
+ * A shop's sale opened by its address, as by a phone that was held to the till, or a payment that somebody goes on with from its link into the app. It is
+ * heard before anything is drawn, because the app then writes its own address without the #. Whoever signs in first still has it in the address they
+ * come back to.
  */
 export function catchTillLink(href: string): void {
   const [, behind = href] = /[?&]redirect=([^&#]*)/.exec(href) ?? [];
@@ -15,6 +16,6 @@ export function catchTillLink(href: string): void {
   } catch {
     // An address that nobody can read names no sale.
   }
-  const [, code, hash] = /\/my\/till\/pay\/([A-Za-z0-9_-]{12,40})(#to=.*)$/.exec(to) ?? [];
+  const [, code, hash] = /\/my\/(?:till\/pay\/|get-paid\/buy-)([A-Za-z0-9_-]{12,40})(#to=.*)$/.exec(to) ?? [];
   if (code !== undefined && hash !== undefined) rememberLink(code, hash);
 }

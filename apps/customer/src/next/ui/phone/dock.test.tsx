@@ -356,3 +356,21 @@ it('is shut and has let go of the keyboard once a page of the manual comes', asy
   expect(document.activeElement).not.toBe(field());
   await does(() => manual.close());
 });
+
+// Catches: the page that answers "can I sleep" for any other account found by the search and left out under the answer.
+it.each([true, false])('"can I sleep" shows the page for any address, with an answer of its own (%s) above it or not', async (answers) => {
+  const opened = vi.spyOn(window, 'open').mockReturnValue(null);
+  own.lines = partial<NonNullable<Plug['lines']>>({ on: answers, now: cell(known(null)) });
+  await ready();
+  for (const l of 'can i sleep') await letter(l);
+  await passes(1000);
+  expect(!!box.querySelector('.ans')).toBe(answers);
+  const any = [...box.querySelectorAll<HTMLElement>('.found [role=option], .found button')].find((b) =>
+    b.textContent?.includes('any Hyperliquid address'),
+  );
+  expect(any, says()).toBeTruthy();
+  await does(() => any!.click());
+  expect(opened).toHaveBeenCalledExactlyOnceWith('/walk-away', '_blank', 'noopener,noreferrer');
+  expect(open).not.toHaveBeenCalled();
+  opened.mockRestore();
+});

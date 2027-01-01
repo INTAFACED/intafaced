@@ -2017,7 +2017,7 @@ describe('several targets', () => {
     await typeIntoFocus('500');
     press1('+ Take profit');
     await write(field('Take profit price'), '104');
-    press1('+ Another target');
+    press1('+ Add take profit');
     expect([field('Take profit 1').value, field('Take profit 2').value]).toEqual(['104', '108']);
     await send();
     expect(reviewed()).toMatchObject({
@@ -2027,11 +2027,11 @@ describe('several targets', () => {
         { at: '108', share: '0.5' },
       ],
     });
-    press1('+ Another target');
+    press1('+ Add take profit');
     expect([0, 1, 2].map((i) => field('Closes', i).value)).toEqual(['34', '33', '33']);
     await write(field('Closes', 0), '20');
-    expect(document.body.textContent).toContain('14% has no target');
-    press1('+ Another target');
+    expect(document.body.textContent).toContain('14% has no take profit');
+    press1('+ Add take profit');
     // Somebody chose a share, so the new one takes what was left and moves nobody else's.
     expect([0, 1, 2, 3].map((i) => field('Closes', i).value)).toEqual(['20', '33', '33', '14']);
     press1('− Take profit');
@@ -2042,7 +2042,7 @@ describe('several targets', () => {
   test('are no choice where the exchange takes one', async () => {
     await showTicket();
     press1('+ Take profit');
-    expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Another target')).toBe(false);
+    expect([...document.querySelectorAll('button')].some((one) => one.textContent === '+ Add take profit')).toBe(false);
   });
 });
 
@@ -2060,7 +2060,7 @@ test('a stop entry waits past the price of now, turns with the side, and can hav
   const trigger = () => document.querySelector<HTMLInputElement>('[data-label="Trigger price"] input')!;
   expect(trigger().value).toBe('101');
   expect(document.querySelector('.whenNote')!.textContent).toContain(
-    'Buys by itself once the price rises there, also with this page closed.',
+    'Buys once the mark price rises to the trigger. The exchange holds the order, also with this page closed.',
   );
   await act(async () => box().focus());
   await typeIntoFocus('1000');

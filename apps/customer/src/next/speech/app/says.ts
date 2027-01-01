@@ -61,6 +61,8 @@ interface Pattern {
   readonly test: RegExp;
   readonly gaps: readonly string[];
   readonly says: string;
+  /** The gaps behind "a las": only a time of day stands there, and no price. "At 14:05" is "a las 14:05", and "at 47,037" isn't. */
+  readonly clocks: ReadonlySet<string>;
   /** How much of it stands written. The one that says most is the one that is meant. */
   readonly weight: number;
 }
@@ -77,6 +79,8 @@ export interface Said {
   readonly missed: ReadonlySet<string>;
 }
 const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+/** "SOL order" is "Orden de SOL" by itself, and in the middle of a sentence "tu orden de SOL". */
+const LABEL = /^(?:Orden|Órdenes|Stop|Take|Objetivo|Objetivos)(?= )/;
 const MOST = 6_000;
 /** As many signs stand written in a pattern that is a sentence by itself. */
 const SENTENCE = 14;
@@ -122,6 +126,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
         ),
         gaps,
         says,
+        clocks: new Set([...says.matchAll(/\ba las? \{(\w+)\}/g)].map(([, name]) => name!)),
         weight: written.join('').length,
       };
     // Looked for by its longest word that stands free, so that a new price in a sentence doesn't try the whole list.
@@ -155,7 +160,7 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
     // "stop loss" in the middle of a line is the "Stop loss" of a label.
     if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
     const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
-    for (const { test, gaps, says, weight } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
+    for (const { test, gaps, says, weight, clocks } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
       const [, ...by] = test.exec(text) ?? [];
       if (!by.length) continue;
       // "Last {when}" is no sentence yet: with a word filled in, "Last week" has to be on the list itself, or it would be glued from two halves.
@@ -163,13 +168,16 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
       const filled = new Map<string, string>();
       if (
         !gaps.every((name, i) => {
-          const it = gap(by[i]!, name);
+          const it = clocks.has(name) && !/\d:\d\d/.test(by[i]!) ? null : gap(by[i]!, name);
           if (it !== null) filled.set(name, it);
           return it !== null;
         })
       )
         continue;
-      return says.replace(GAP, (_, name: string) => filled.get(name) ?? '');
+      return says.replace(GAP, (_, name: string, at: number) => {
+        const it = filled.get(name) ?? '';
+        return /[\p{L},] $/u.test(says.slice(0, at)) ? it.replace(LABEL, (word) => word.toLowerCase()) : it;
+      });
     }
     // "Long · 5× · BTC" is three labels, and two sentences are two.
     for (const [cut, glue] of [

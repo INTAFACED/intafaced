@@ -19,10 +19,9 @@ vi.mock('react/jsx-dev-runtime', async (real) => {
 });
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
-  ['./spanish/*.ts', '!./spanish/index.ts', '!./spanish/all.ts'],
-  { eager: true },
-);
+const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(['./spanish/*.ts', '!./spanish/{index,all,said,ahead}.ts'], {
+  eager: true,
+});
 const { ALL } = await import('./spanish/all.ts');
 const said = saidBy(ALL);
 const rows = Object.entries(files).flatMap(([file, { default: list }]) => Object.entries(list).map(([en, es]) => ({ file, en, es })));
@@ -62,8 +61,8 @@ it('no text that moves money says the opposite, and none is called like a coin',
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
           (side, i) => side.test(whole) !== [/\bcompras?\b/i, /\bventas?\b/i][i]!.test(said),
         );
-      // What is filled in says itself.
-      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}/g, '')) as [string, string];
+      // What is filled in says itself, and what somebody may type into Search is typed in English.
+      const [en, es] = [whole, said].map((text) => text.replace(/\{\w+\}|“[^”]*”/g, '')) as [string, string];
       return (
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
@@ -124,6 +123,11 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
   ]);
   const ours = ['Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
   expect(ours.map(strict)).toEqual(ours);
+});
+// Catches: "Stop loss, from now, at 47,037" read as an hour of the day.
+it('a price is never said as a time', () => {
+  const at = saidBy({ 'Read at {clock}': 'Leído a las {clock}', 'Read at {price}': 'Leído a {price}' });
+  expect(['Read at 14:05', 'Read at 47,037', 'Read at 1×'].map(at)).toEqual(['Leído a las 14:05', 'Leído a 47,037', 'Leído a 1×']);
 });
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
@@ -280,4 +284,38 @@ it('only the switch of the whole app draws its pages anew', async () => {
   off();
   const { speakEnglish } = await import('./spanish/index.ts');
   speakEnglish();
+});
+// Catches: "Tu Orden de SOL en 95", a label in the middle of a sentence.
+it('a label that is filled into a sentence starts small', () => {
+  expect(said('Your SOL order at 95 is cancelled.')).toBe('Tu orden de SOL en 95 está cancelada.');
+});
+// Catches: an English welcome before a Spanish app, and the app's own place read a second time.
+it('what stands there before the app does is said too', async () => {
+  const frame = document.createElement('div');
+  frame.attachShadow({ mode: 'open' }).innerHTML = '<button>Sign in</button>';
+  document.body.innerHTML =
+    '<div id="root"><p>Close</p></div><div class="pa" aria-label="A short look around"><h1>Welcome to INTAFACED</h1></div>';
+  document.documentElement.insertBefore(frame, document.body);
+  await import('./spanish/ahead.ts');
+  const read = (): string => document.body.textContent + frame.shadowRoot!.textContent;
+  expect(read()).toBe('CloseTe damos la bienvenida a INTAFACEDIniciar sesión');
+  const late = document.createElement('p');
+  late.innerHTML = '<b>Skip</b>';
+  document.querySelector('.pa')!.append(late);
+  await vi.waitFor(() => expect(read()).toContain('Saltar'));
+  // Back to English: what opens beside the app from now on, and inside what stood there before, stays English.
+  document.documentElement.lang = 'en';
+  const opens = document.createElement('div'),
+    more = document.createElement('p');
+  opens.innerHTML = '<b>Skip</b>';
+  more.textContent = 'Close';
+  // This one listens last, so the others have heard it by then.
+  const all = new Promise<unknown>((go) => new MutationObserver(go).observe(document.querySelector('.pa')!, { childList: true }));
+  document.body.append(opens);
+  document.querySelector('.pa')!.append(more);
+  await all;
+  expect(opens.textContent + more.textContent).toBe('SkipClose');
+  frame.remove();
+  document.body.innerHTML = '';
+  document.documentElement.lang = 'en';
 });
