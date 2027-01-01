@@ -1,3 +1,9 @@
 const p = await open('phone'), l = await open('laptop'); p.page.setDefaultTimeout(9000); const d = () => p.page.getByRole('dialog').last();
-await d().getByRole('button', { name: /^Withdraw/ }).first().tap(); await kit.wait(1500);
-print((await kit.squash(d())).slice(200, 800)); print((await kit.pressable(p.page)).toString().slice(0,900));
+const t0 = Date.now(); let was = ''; const flow = async () => (await l.page.locator('body').innerText().catch(()=>'')).replace(/\n+/g,' | ').match(/Recent transfers.{0,160}/)?.[0];
+const see = async (ms, tag) => { const end = Date.now() + ms; while (Date.now() < end) { const s = await total(); if (s !== was) { print(tag + ' +' + ((Date.now() - t0) / 1000).toFixed(1) + 's ' + s); was = s; } await kit.wait(200); } };
+await see(1000, 'before'); print('LIST ' + await flow());
+await d().getByLabel('Amount', { exact: true }).fill('20'); await d().getByRole('button', { name: 'Review', exact: true }).last().tap(); await kit.wait(2000);
+await d().getByLabel(/I am not located in/).last().check({ timeout: 2500 }).catch(() => {}); await kit.wait(500);
+const h = p.page.getByRole('button', { name: /^Hold to/ }).last(); await h.waitFor({ timeout: 9000 }); print('REVIEW ' + (await kit.squash(d())).slice(230, 650)); await h.click({ delay: 1600 });
+await see(4000, 'open laptop'); await l.page.reload(); await see(22000, 'reloaded'); await l.snap('after-back'); print('LIST ' + await flow()); print('PHONE ' + (await kit.squash(d())).slice(140, 330));
+await l.page.reload(); await see(6000, 'again');
