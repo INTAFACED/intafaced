@@ -230,7 +230,7 @@ it('a freeze after the signature asks no supplier, and the dollars go back once'
 it.each(['frozen now', 'frozen and open again', 'nobody can say', 'past the time for asking'] as const)(
   'what the supplier did before its answer got lost stays paid, once: %s',
   async (then) => {
-    const may = await w.person(`may ${then}`, { dollars: 30 });
+    const may = await w.person('may', { dollars: 30 });
     const supplier = passes().supplier;
     const [tell, found] = [supplier.make.bind(supplier), supplier.found.bind(supplier)];
     const told: string[] = [];

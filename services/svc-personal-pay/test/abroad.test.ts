@@ -237,7 +237,7 @@ it('a freeze after the signature asks no partner, and the dollars go back once',
 it.each(['frozen now', 'frozen and open again', 'nobody can say', 'past the time for asking'] as const)(
   'what the partner did before its answer got lost stays paid, once: %s',
   async (then) => {
-    const may = await w.person(`may ${then}`, { dollars: 30 });
+    const may = await w.person('may', { dollars: 30 });
     const shops = w.running?.abroad?.partner ?? expect.fail('nobody pays shops abroad');
     const [tell, found] = [shops.pay.bind(shops), shops.found.bind(shops)];
     const told: string[] = [];
