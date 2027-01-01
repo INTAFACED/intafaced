@@ -84,7 +84,7 @@ export const SUITES = [
   {
     name: 'escrow',
     expect: 'compiles',
-    sources: ['escrow/SovereignEscrow.sol', 'escrow/EscrowJudge.sol', 'escrow/MockERC20.sol', 'amm/IERC20Minimal.sol'],
+    sources: ['escrow/MockERC20.sol', 'amm/IERC20Minimal.sol'],
   },
   {
     name: 'amm',

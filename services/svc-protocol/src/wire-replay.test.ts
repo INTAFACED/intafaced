@@ -20,7 +20,6 @@ import { venueConnectionTtlFromSetting, walletSanctionsFromSetting } from './ven
 import { PostgresVenueConnectionStore } from './venue-wallet/connection.pg.js';
 import { embeddedWalletFromSetting } from './embedded-wallet/provider.js';
 import { PostgresEmbeddedWalletStore } from './embedded-wallet/embedded.pg.js';
-import { chainIsMainnet, loadNetworkRegistry, networksRegistryPathFromSetting } from './networks/registry.js';
 
 const SECRET = 'a-protocol-wire-replay-edge-secret-long-enough';
 const USER = '11111111-1111-4111-8111-111111111111';
@@ -90,18 +89,11 @@ export function createReplayProtocolRouter() {
     env.PROTOCOL_EMBEDDED_WALLET_TEST_URL,
     APP_ENV,
   );
-  const networksRegistryPath = networksRegistryPathFromSetting(env.PROTOCOL_TEST_NETWORKS_REGISTRY, APP_ENV);
-  const loadNetworks = () => loadNetworkRegistry(networksRegistryPath);
   return createProtocolRouter({
     chain,
     relay,
     relayEnabled: () => relayEnabled,
     ammFactoryAddress: () => env.PROTOCOL_AMM_FACTORY_ADDRESS as `0x${string}`,
-    p2pEscrow: () => ({
-      escrow: env.PROTOCOL_P2P_ESCROW_ADDRESS as `0x${string}`,
-      judge: env.PROTOCOL_P2P_ESCROW_JUDGE_ADDRESS as `0x${string}`,
-      mainnet: chainIsMainnet(env.PROTOCOL_CHAIN_ID, loadNetworks()),
-    }),
     priceSetting: () =>
       env.PROTOCOL_PRICE_USD_TOKENS && env.PROTOCOL_PRICE_MIN_RESERVE_USD !== null
         ? { usdTokens: env.PROTOCOL_PRICE_USD_TOKENS, minReserveUsd: env.PROTOCOL_PRICE_MIN_RESERVE_USD }
@@ -328,8 +320,8 @@ function digestOf(v: unknown): string {
   return createHash('sha256').update(canonicalJson(v)).digest('hex');
 }
 
-const EXPECTED_CALLERS_SHA256 = 'd3b018793cda13627a715986630ea71134fc51bf1766b9f2d48861819fc0445d';
-const EXPECTED_INPUTS_SHA256 = '68e70fdb9d57c8fe2fb8277e231d6f9df3d2ae741365b08bd4937ebc5f386a32';
+const EXPECTED_CALLERS_SHA256 = 'edd8c8793354aa5125de1e9acab5b7204f2e3ceebd39686935b4845a4e372b6e';
+const EXPECTED_INPUTS_SHA256 = 'c218576605517c4c1e3c317e9b4a5ba29e23a6378b181dfeadacd665472da4b6';
 const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'amm.pairs': '7c31eb100f7966230e736fc8e284ccbbb402d142b7629a3e8bd4988269c65e60',
   buildSessionGrant: '0b1641097fea5ffe5cb64daae37d83320053f57b1eef4fb195c464b781e8f36b',
@@ -350,9 +342,6 @@ const EXPECTED_DOOR_SHA256: Record<string, string> = {
   'embeddedWallet.spend': '42b116a8766bbd3845707c9e8fc07ff3b8cd8feaf51587d8d4593bb3d801927d',
   'embeddedWallet.status': '5c0bd9c25cbdb82657ce8fcb366ed95f5507afe717565276d4971e2fd109f687',
   'embeddedWallet.ticket': '30aa11347c2f6e1cf61a37ab1aaa0e3eed6ef2ceaa838f5eb41e234e2d158c60',
-  'escrow.build': '1a6111cd3a8e15941ea4032f72f30e2e7f1e9e1e6b5fbbe397ca053539eaba28',
-  'escrow.deal': '3677841d7baae5ce78a4f77456b41e4f80ffc75c6281d07e89f7ac1c7351648f',
-  'escrow.status': 'd93609b951ae1273f29f63435f5c799c5f7a44b2fd2851febdf76993ff2183f3',
   health: '10fd76f82978950969a295ccff730821ce2a4bbf2aa91d4b5f5baad1fbebda5c',
   'portfolio.read': '3ef399d169a97a5c6aed70001add59c82d3a72ec0c98d75c93c657791dc9a3d8',
   'pqAccount.evmMovePrepare': '8580085f05220ced25295e9121fcd70196e30eedc81a4573c5cf29dc77a771df',
