@@ -89,9 +89,9 @@ export default {
   'A changed email address is told to the old one.': 'Un cambio de correo se avisa al correo anterior.',
   'If you had confirmed the old address, that mail holds a link that freezes the account.':
     'Si habías confirmado el correo anterior, ese mensaje lleva un enlace que bloquea la cuenta.',
-  'You can freeze everything yourself.': 'Puedes bloquearlo todo tú.',
-  'It signs out every device and ends every key for programs.':
-    'Cierra la sesión en todos los dispositivos y anula todas las claves para programas.',
+  'You can freeze your account.': 'Puedes bloquear tu cuenta.',
+  'It signs out every device and ends every API key. Some payments can still go through, and open positions and permissions you gave outside the app can stay active.':
+    'Cierra la sesión en todos los dispositivos y anula todas las claves API. Algunos pagos aún pueden completarse, y las posiciones abiertas y los permisos que diste fuera de la app pueden seguir activos.',
   'Who else can see or do something': 'Quién más puede ver o hacer algo',
   'Our servers show your orders to no other customer.': 'Nuestros servidores no muestran tus órdenes a ningún otro cliente.',
   'Somebody else who asks for one gets the same answer as for an order that doesn’t exist.':

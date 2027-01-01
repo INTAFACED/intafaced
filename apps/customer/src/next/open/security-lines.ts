@@ -86,8 +86,8 @@ export const PARTS: readonly Part[] = [
         ],
       },
       {
-        says: 'You can freeze everything yourself.',
-        more: 'It signs out every device and ends every key for programs.',
+        says: 'You can freeze your account.',
+        more: 'It signs out every device and ends every API key. Some payments can still go through, and open positions and permissions you gave outside the app can stay active.',
         holds: [
           `${IDENTITY}self-freeze.pg.test.ts`,
           'revokes every session and key, records one open freeze, and a repeat changes nothing',
