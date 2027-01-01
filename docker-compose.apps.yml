@@ -167,6 +167,8 @@ services:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: '5432'
       POSTGRES_DB: intafaced
+      # `?sslmode=verify-full` on a host (tooling/host): encrypted, and only to our own database. Blank: open, as on a laptop.
+      DATABASE_LINE: ${DATABASE_LINE:-}
       # Each role's rotated password, when a deployment set one (blank: the published dev password).
       SVC_IDENTITY_DB_PASSWORD: ${SVC_IDENTITY_DB_PASSWORD:-}
       SVC_TRADE_DB_PASSWORD: ${SVC_TRADE_DB_PASSWORD:-}
@@ -205,7 +207,7 @@ services:
     restart: 'no'
     command: ['/app/svc-ledger', 'migrate']
     environment:
-      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced${DATABASE_LINE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -226,7 +228,7 @@ services:
       SERVICE_NAME: svc-ledger
       HTTP_PORT: '4001'
       IDENTITY_URL: http://svc-identity:4002
-      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_ledger:${SVC_LEDGER_DB_PASSWORD:-svc_ledger}@postgres:5432/intafaced${DATABASE_LINE:-}
       # svc-ledger merges `authEnvSchema` for its OPERATOR surface
       # (the operator doors, src/env.rs), so this is required at boot with no default — and it
       # was never set here. The service crash-looped on `JWT_ACCESS_SECRET:
@@ -385,7 +387,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-identity
       HTTP_PORT: '4002'
-      DATABASE_URL: postgres://svc_identity:${SVC_IDENTITY_DB_PASSWORD:-svc_identity}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_identity:${SVC_IDENTITY_DB_PASSWORD:-svc_identity}@postgres:5432/intafaced${DATABASE_LINE:-}
       JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?missing — copy .env.example to .env}
       JWT_ISSUER: ${JWT_ISSUER:-intafaced}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-intafaced.api}
@@ -497,7 +499,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-trade
       HTTP_PORT: '4004'
-      DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_trade:${SVC_TRADE_DB_PASSWORD:-svc_trade}@postgres:5432/intafaced${DATABASE_LINE:-}
       LEDGER_URL: http://svc-ledger:4001
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
@@ -684,7 +686,7 @@ services:
     restart: 'no'
     command: ['/app/svc-bank', 'migrate']
     environment:
-      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced${DATABASE_LINE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -704,7 +706,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-bank
       HTTP_PORT: '4009'
-      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_bank:${SVC_BANK_DB_PASSWORD:-svc_bank}@postgres:5432/intafaced${DATABASE_LINE:-}
       LEDGER_URL: http://svc-ledger:4001
       # Identity answers who a handle is, step-up approvals and account state.
       IDENTITY_URL: http://svc-identity:4002
@@ -805,7 +807,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-notify
       HTTP_PORT: '4015'
-      DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_notify:${SVC_NOTIFY_DB_PASSWORD:-svc_notify}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Same public ticker surface svc-bank reads for portfolio values.
       # Without this, price watches stay dark forever in the compose stack even
       # though trade is up and the live MarkSource factory is wired in code.
@@ -856,7 +858,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-support
       HTTP_PORT: '4017'
-      DATABASE_URL: postgres://svc_support:${SVC_SUPPORT_DB_PASSWORD:-svc_support}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_support:${SVC_SUPPORT_DB_PASSWORD:-svc_support}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Read-only dependency. No LEDGER_URL, and there never will be one: this
       # mountain moves no value (§0.6) and a refund is a request it files, not a
       # transaction it posts.
@@ -899,7 +901,7 @@ services:
     restart: 'no'
     command: ['/app/svc-tax', 'migrate']
     environment:
-      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced${DATABASE_LINE:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -935,7 +937,7 @@ services:
       # Role svc_tax and schema tax come from postgres-init.
       # svc-tax-migrate applies its migrations. Blank DATABASE_POOL_MAX (x-service-env)
       # refuses tax.database_pool_max_unset when this URL is set. Never invent a pool size.
-      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_tax:${SVC_TAX_DB_PASSWORD:-svc_tax}@postgres:5432/intafaced${DATABASE_LINE:-}
     expose: ['4020']
     healthcheck:
       <<: *healthcheck
@@ -960,7 +962,7 @@ services:
       <<: *service-env
       SERVICE_NAME: svc-trader-record
       HTTP_PORT: '4036'
-      DATABASE_URL: postgres://svc_trader_record:${SVC_TRADER_RECORD_DB_PASSWORD:-svc_trader_record}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_trader_record:${SVC_TRADER_RECORD_DB_PASSWORD:-svc_trader_record}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Who asks, for the limit per caller: the web front says it, and whatever else svc-edge believes.
       TRADER_RECORD_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
     # The signing key: key.json in .env.d/svc-trader-record/, made by services/svc-trader-record/scripts/new-key.mjs.
@@ -987,7 +989,7 @@ services:
       <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-payout-desk
       HTTP_PORT: '4035'
-      DATABASE_URL: postgres://svc_payout_desk:${SVC_PAYOUT_DESK_DB_PASSWORD:-svc_payout_desk}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_payout_desk:${SVC_PAYOUT_DESK_DB_PASSWORD:-svc_payout_desk}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Who asks, for the limits per caller: the web front says it, and whatever else svc-edge believes.
       PAYOUT_DESK_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
     # secret.json, and relayer.json when it sends by itself, in .env.d/svc-payout-desk/.
@@ -1015,7 +1017,7 @@ services:
       <<: [*service-env, *edge-verify]
       SERVICE_NAME: svc-follow
       HTTP_PORT: '4061'
-      DATABASE_URL: postgres://svc_follow:${SVC_FOLLOW_DB_PASSWORD:-svc_follow}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_follow:${SVC_FOLLOW_DB_PASSWORD:-svc_follow}@postgres:5432/intafaced${DATABASE_LINE:-}
     expose: ['4061']
     healthcheck: *healthcheck
     depends_on:
@@ -1034,7 +1036,7 @@ services:
       <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-money
       HTTP_PORT: '4062'
-      DATABASE_URL: postgres://svc_money:${SVC_MONEY_DB_PASSWORD:-svc_money}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_money:${SVC_MONEY_DB_PASSWORD:-svc_money}@postgres:5432/intafaced${DATABASE_LINE:-}
       IDENTITY_URL: http://svc-identity:4002
     expose: ['4062']
     healthcheck: *healthcheck
@@ -1054,7 +1056,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-savings
       HTTP_PORT: '4067'
-      DATABASE_URL: postgres://svc_savings:${SVC_SAVINGS_DB_PASSWORD:-svc_savings}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_savings:${SVC_SAVINGS_DB_PASSWORD:-svc_savings}@postgres:5432/intafaced${DATABASE_LINE:-}
       PROTOCOL_URL: http://svc-protocol:4012
       SAVINGS_MONEY_URL: http://svc-money:4062
       IDENTITY_URL: http://svc-identity:4002
@@ -1079,7 +1081,7 @@ services:
       <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-personal-pay
       HTTP_PORT: '4038'
-      DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_personal_pay:${SVC_PERSONAL_PAY_DB_PASSWORD:-svc_personal_pay}@postgres:5432/intafaced${DATABASE_LINE:-}
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
     # relayer.json, which pays the network's fees, in .env.d/svc-personal-pay/.
@@ -1103,7 +1105,7 @@ services:
       <<: [*service-env, *internal-secret, *edge-verify]
       SERVICE_NAME: svc-get-paid
       HTTP_PORT: '4064'
-      DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_get_paid:${SVC_GET_PAID_DB_PASSWORD:-svc_get_paid}@postgres:5432/intafaced${DATABASE_LINE:-}
       IDENTITY_URL: http://svc-identity:4002
       PROTOCOL_URL: http://svc-protocol:4012
     # keys.json, which pays the network's fees and opens the doorman's chats, in .env.d/svc-get-paid/.
@@ -1127,7 +1129,7 @@ services:
       <<: [*service-env, *edge-verify, *internal-secret]
       SERVICE_NAME: svc-onchain-desk
       HTTP_PORT: '4039'
-      DATABASE_URL: postgres://svc_onchain_desk:${SVC_ONCHAIN_DESK_DB_PASSWORD:-svc_onchain_desk}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_onchain_desk:${SVC_ONCHAIN_DESK_DB_PASSWORD:-svc_onchain_desk}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Whether somebody froze their account, asked right before anything of theirs goes out.
       IDENTITY_URL: http://svc-identity:4002
     expose: ['4039']
@@ -1149,7 +1151,7 @@ services:
       <<: *service-env
       SERVICE_NAME: svc-partner-desk
       HTTP_PORT: '4030'
-      DATABASE_URL: postgres://svc_partner_desk:${SVC_PARTNER_DESK_DB_PASSWORD:-svc_partner_desk}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_partner_desk:${SVC_PARTNER_DESK_DB_PASSWORD:-svc_partner_desk}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Who asks, for the limit per caller: the web front says it, and whatever else svc-edge believes.
       PARTNER_DESK_FRONT_DOOR: ${EDGE_TRUST_PROXY:-172.30.0.10}
     expose: ['4030']
@@ -1174,7 +1176,7 @@ services:
       # The CRM schema (`ops`, 6 migrations). Without this the fleet never creates it and
       # outreach intake refuses ops.crm.storage_unconfigured. Storage also needs a positive
       # OPS_DATABASE_POOL_MAX, which stays a blank pass-through: never invent a pool size.
-      DATABASE_URL: postgres://svc_ops:${SVC_OPS_DB_PASSWORD:-svc_ops}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_ops:${SVC_OPS_DB_PASSWORD:-svc_ops}@postgres:5432/intafaced${DATABASE_LINE:-}
       OPS_DATABASE_POOL_MAX: ${OPS_DATABASE_POOL_MAX:-}
       # IDENTITY_URL below is the founder authority and approval client.
       LEDGER_URL: http://svc-ledger:4001
@@ -1237,7 +1239,7 @@ services:
       # 4012: the code default is 4004, which svc-trade already holds.
       HTTP_PORT: '4012'
       IDENTITY_URL: http://svc-identity:4002
-      DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_protocol:${SVC_PROTOCOL_DB_PASSWORD:-svc_protocol}@postgres:5432/intafaced${DATABASE_LINE:-}
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       PROTOCOL_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}
       # No :-http://evm:8545: unset must not invent a live RPC. env.ts refuses
@@ -1293,7 +1295,7 @@ services:
       SERVICE_NAME: svc-indexer
       # 4013: every port from 4000 to 4012 is already taken above.
       HTTP_PORT: '4013'
-      DATABASE_URL: postgres://svc_indexer:${SVC_INDEXER_DB_PASSWORD:-svc_indexer}@postgres:5432/intafaced
+      DATABASE_URL: postgres://svc_indexer:${SVC_INDEXER_DB_PASSWORD:-svc_indexer}@postgres:5432/intafaced${DATABASE_LINE:-}
       # Matches PROTOCOL_CHAIN_ID — the two services describe one chain.
       # No :-31337: unset must not echo Anvil as live. env.ts refuses blank.
       INDEXER_CHAIN_ID: ${PROTOCOL_CHAIN_ID:-}

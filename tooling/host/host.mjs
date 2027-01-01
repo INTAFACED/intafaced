@@ -1,0 +1,299 @@
+#!/usr/bin/env node
+// One machine, from nothing to the whole platform, and everything somebody has to do on it afterwards:
+//   node tooling/host/host.mjs first <owner's file> [--as copy]   makes it: production, or with `copy` its twin for testing
+//   node tooling/host/host.mjs open | shut "<why>"                lets people in, or shows everybody a closed door
+//   node tooling/host/host.mjs stop-orders "<why>" | allow-orders new orders stop; closing, cancelling and taking money out go on
+//   node tooling/host/host.mjs version <commit>                   a new version, one service after the other
+//   node tooling/host/host.mjs look                               what runs, since when, and how old the backup is
+//   node tooling/host/host.mjs back <recovery sheet> [--to "2027-01-01 12:30"]   on an empty machine: the lost one comes back
+// It needs docker, git, curl, openssl and node. What it makes lies in .env and .env.d, and sealed at the other place.
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { makeSettings, readOwnerFile, writeSettings } from './settings.mjs';
+import { ROOT, WRITTEN, compose, containers, healthy, host, pause, read, run, said, services, start } from './stack.mjs';
+import { get, pack, put, recoveryCode, seal, unpack, unseal } from './store.mjs';
+
+const began = Date.now();
+const say = (line) => console.log(`■ ${String(Math.round((Date.now() - began) / 1000)).padStart(4)} s  ${line}`);
+const SHEET = join(ROOT, '.env.d', 'recovery-sheet.txt');
+const LATEST = 'settings/latest';
+const DOOR = ['svc-edge', 'vendor-shell', 'front'];
+const git = (...args) => execFileSync('git', args, { cwd: ROOT, encoding: 'utf8' }).trim();
+
+const [command, ...given] = process.argv.slice(2);
+const option = (name) => {
+  const at = given.indexOf(`--${name}`);
+  return at < 0 ? undefined : given.splice(at, 2)[1];
+};
+const need = (value, words) => {
+  if (!value?.trim()) throw new Error(words);
+  return value.trim();
+};
+const made = () => {
+  const one = host();
+  if (!one) throw new Error('nothing was made on this machine yet: first `first` or `back`');
+  return one;
+};
+
+async function emptyMachine() {
+  if (existsSync(WRITTEN) || existsSync(join(ROOT, '.env')) || existsSync(join(ROOT, '.env.d')))
+    throw new Error('this machine already has settings (.env, .env.d); making new ones would lock everybody out of what is here');
+  const volumes = run('docker', ['volume', 'ls', '-q', '--filter', 'name=intafaced_pgdata'], { quiet: true }).stdout.trim();
+  if (volumes) throw new Error('a database of ours lies on this machine already (docker volume intafaced_pgdata)');
+  const [cpus, memory] = run('docker', ['info', '--format', '{{.NCPU}} {{.MemTotal}}'], { quiet: true }).stdout.split(' ').map(Number);
+  const { bavail, bsize } = statfsSync(ROOT);
+  const gb = (bytes) => Math.round(bytes / 2 ** 30);
+  say(`this machine: ${cpus} processors, ${gb(memory)} GB memory, ${gb(bavail * bsize)} GB free`);
+  if (gb(memory) < 7 || gb(bavail * bsize) < 25) throw new Error('too small: it takes 8 GB of memory and 25 GB of free disk');
+  for (const port of [80, 443]) {
+    const taken = await new Promise((done) => {
+      const one = createServer()
+        .once('error', (err) => done(err.code === 'EADDRINUSE'))
+        .listen(port, '0.0.0.0', () => one.close(() => done(false)));
+    });
+    if (taken) throw new Error(`something else listens on port ${port} already`);
+  }
+}
+
+/** Written once the settings are there: from then on every command here uses the same files. */
+function writeDown(as, also) {
+  const site = /^SITE=(.+)$/m.exec(readFileSync(join(ROOT, '.env'), 'utf8'))[1];
+  const files = ['tooling/host/host.yml', ...also, '.env.d/line.json'];
+  const note = { as, site, commit: git('rev-parse', 'HEAD'), made: new Date().toISOString(), files };
+  writeFileSync(join(ROOT, '.env.d', 'line.json'), '{}\n');
+  writeFileSync(WRITTEN, `${JSON.stringify(note, null, 2)}\n`, { mode: 0o600 });
+  fitToVersion();
+}
+/** What follows from the compose files of this version: who may check the database's certificate, and whom the probes ask. */
+function fitToVersion() {
+  writeFileSync(join(ROOT, '.env.d', 'line.json'), '{}\n');
+  const all = JSON.parse(read('config', '--format', 'json')).services;
+  const line = {
+    environment: { NODE_EXTRA_CA_CERTS: '/settings/ca.pem', DATABASE_CA_FILE: '/settings/ca.pem' },
+    volumes: ['./.env.d/ca.pem:/settings/ca.pem:ro'],
+  };
+  const talks = Object.keys(all).filter(
+    (name) => 'DATABASE_LINE' in (all[name].environment ?? {}) || 'DATABASE_URL' in (all[name].environment ?? {}),
+  );
+  writeFileSync(
+    join(ROOT, '.env.d', 'line.json'),
+    `${JSON.stringify({ services: Object.fromEntries(talks.map((name) => [name, line])) })}\n`,
+  );
+  const here = new Set(services());
+  const targets = JSON.parse(readFileSync(join(ROOT, 'tooling/infra/probe-targets.json'), 'utf8'));
+  writeFileSync(join(ROOT, '.env.d', 'probe-targets.json'), JSON.stringify(targets.filter((one) => here.has(one.labels.service))), {
+    mode: 0o644,
+  });
+}
+
+function build() {
+  const out = compose(['--progress', 'plain', 'build'], { quiet: true, allow: true });
+  if (!out.ok) {
+    const why = out.text.split('\n').filter((line) => /error|ERR|cannot|failed/i.test(line));
+    throw new Error(`an image does not build:\n${why.slice(-40).join('\n')}`);
+  }
+  say(`every image is built from ${git('rev-parse', '--short=12', 'HEAD')}`);
+}
+
+const broke = (broken) => {
+  for (const one of broken) console.log(`✖ ${one.name} does not start: ${JSON.stringify(one)}\n${said(one.name)}`);
+  return broken.length > 0;
+};
+async function database() {
+  if (broke(await start(['postgres'], 900))) throw new Error('the database did not start');
+}
+async function everything() {
+  const all = services();
+  const broken = await start(all, 400);
+  // Production's public door stays shut by itself until the owner's list of countries is signed. Everything behind it runs.
+  const door = broken.filter((one) => DOOR.includes(one.name));
+  if (broke(broken.filter((one) => !door.includes(one)))) throw new Error('not everything started');
+  if (door.length === 0) return say(`${all.length} containers are healthy`);
+  const why = /(denied|config|edge)\.[a-z_]+/.exec(said('svc-edge', 200))?.[0];
+  say(
+    `${all.length - DOOR.length} containers are healthy; the public door stays shut by itself: ${why ?? 'see docker compose logs svc-edge'}`,
+  );
+}
+
+const storeOf = (values) => ({
+  endpoint: values.ENDPOINT ?? values.PGBACKREST_REPO1_S3_ENDPOINT,
+  region: values.REGION ?? values.PGBACKREST_REPO1_S3_REGION,
+  bucket: values.BUCKET ?? values.PGBACKREST_REPO1_S3_BUCKET,
+  id: values.KEY_ID ?? values.PGBACKREST_REPO1_S3_KEY,
+  secret: values.KEY_SECRET ?? values.PGBACKREST_REPO1_S3_KEY_SECRET,
+});
+const valuesIn = (path) =>
+  Object.fromEntries([...readFileSync(path, 'utf8').matchAll(/^([A-Z0-9_]+)=(['"]?)(.*)\2$/gm)].map(([, name, , value]) => [name, value]));
+/** The settings as they are now go to the other place, sealed. Every change of them does this. */
+function keepSettings() {
+  const sheet = valuesIn(join(ROOT, '.env.d', 'sheet.env'));
+  const store = { ...storeOf(sheet), ca: join(ROOT, '.env.d', 'store.pem') };
+  const sealed = seal(pack(ROOT), sheet.RECOVERY_CODE);
+  put(store, `${host().as}/${LATEST}`, sealed);
+  put(store, `${host().as}/settings/${new Date().toISOString().replace(/[:.]/g, '-')}`, sealed);
+}
+
+async function first() {
+  const as = option('as') ?? 'production';
+  const also = option('also')?.split(',') ?? [];
+  const storeCa = option('store-ca');
+  const outsideCa = option('outside-ca');
+  const owner = readOwnerFile(readFileSync(need(given[0], 'which file holds what the owner decided?'), 'utf8'));
+  await emptyMachine();
+  const text = (path) => (path ? readFileSync(path, 'utf8') : undefined);
+  const settings = makeSettings({ as, owner, compose: readFileSync(join(ROOT, 'docker-compose.apps.yml'), 'utf8') });
+  if (process.env.GITHUB_ACTIONS === 'true') for (const value of settings.secrets) console.log(`::add-mask::${value}`);
+  writeSettings(ROOT, settings, { storeCa: text(storeCa), outsideCa: text(outsideCa) });
+  const code = recoveryCode();
+  const { endpoint, region, bucket, id, secret } = storeOf(settings.store);
+  const sheet = `AS=${as}\nENDPOINT=${endpoint}\nREGION=${region}\nBUCKET=${bucket}\nKEY_ID=${id}\nKEY_SECRET=${secret}\nRECOVERY_CODE=${code}\n`;
+  writeFileSync(join(ROOT, '.env.d', 'sheet.env'), sheet, { mode: 0o600 });
+  writeDown(as, also);
+  say('the settings are made: every secret is random and every service has a key of its own');
+  build();
+  await database();
+  compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
+  keepSettings();
+  say('the first backup and the sealed settings lie at the other place');
+  await everything();
+  writeFileSync(
+    SHEET,
+    `INTAFACED, ${as}, made ${new Date().toISOString().slice(0, 10)}\n\n` +
+      `1. Each founder keeps this block in their password manager. With it a new machine becomes this one:\n\n${sheet}\n` +
+      `2. Each founder opens their account at https://${host().site} with one of these, within 24 hours:\n\n${settings.invites.join('\n')}\n\n` +
+      `3. Then delete this file: rm ${SHEET}\n`,
+    { mode: 0o600 },
+  );
+  say(`what the founders keep, and their two invitations: ${SHEET}`);
+  say('the door is shut until somebody opens it: node tooling/host/host.mjs open');
+}
+
+async function back() {
+  const to = option('to');
+  const sheet = valuesIn(need(given[0], 'where is the recovery sheet?'));
+  const ca = option('store-ca');
+  if (to && Number.isNaN(Date.parse(`${to.replace(' ', 'T')}Z`))) throw new Error('--to is a time in UTC, such as "2027-01-01 12:30"');
+  await emptyMachine();
+  const sealed = get({ ...storeOf(sheet), ca }, `${sheet.AS}/${LATEST}`);
+  unpack(ROOT, unseal(sealed, sheet.RECOVERY_CODE));
+  const { commit } = host();
+  say(`the settings of the lost machine are here again; it ran ${commit.slice(0, 12)}`);
+  if (git('rev-parse', 'HEAD') !== commit) {
+    git('fetch', '-q', 'origin', commit);
+    git('checkout', '-q', '--detach', commit);
+  }
+  build();
+  compose(['run', '--rm', '-T', '--no-deps', 'backup', 'back', ...(to ? [`${to}${/:\d\d:\d\d/.test(to) ? '' : ':00'}+00`] : [])], {
+    quiet: true,
+  });
+  await database();
+  for (;;) {
+    const [[recovering, now]] = [
+      read(
+        'exec',
+        '-T',
+        'postgres',
+        'psql',
+        '-XAtq',
+        '-U',
+        'intafaced',
+        '-c',
+        `SELECT pg_is_in_recovery(), pg_last_xact_replay_timestamp()`,
+      )
+        .trim()
+        .split('|'),
+    ];
+    if (recovering === 'f') break;
+    say(`the database plays back, at ${now}`);
+    await pause(2_000);
+  }
+  say(`the database is back${to ? ` as it was at ${to} UTC` : ', up to the last change that reached the other place'}`);
+  await everything();
+  compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now', 'full'], { quiet: true });
+  say('a fresh backup of this machine lies at the other place');
+  say('the door is shut until somebody opens it. The lost machine must stay off: two of them would trade side by side');
+}
+
+/** The kill-switch file of the public door. Without one it keeps everything shut (docs/runbooks/OPS-KILL-SWITCH-RUNBOOK.md). */
+async function door(killed) {
+  const text = JSON.stringify({ killed });
+  compose(['exec', '-T', 'svc-edge', 'sh', '-c', 'cat > "$EDGE_KILL_STATE_PATH"'], { input: text });
+  compose(['restart', 'svc-edge'], { quiet: true });
+  if (broke(await healthy(['svc-edge', 'vendor-shell', 'front']))) throw new Error('the public door does not answer');
+}
+
+/** Straight into svc-trade's own table, so it holds when the public door, sign-in or the console are gone. */
+function newOrders(...words) {
+  const args = ['node', 'services/svc-trade/dist/new-orders.js', ...words];
+  const at = compose(['exec', '-T', 'svc-trade', ...args], { quiet: true, allow: true });
+  const out = at.ok ? at : compose(['run', '--rm', '-T', '--no-deps', 'svc-trade', ...args], { quiet: true });
+  say(out.stdout.trim());
+}
+
+async function version() {
+  const commit = need(given[0], 'which commit?');
+  const { commit: before } = made();
+  git('fetch', '-q', 'origin');
+  git('checkout', '-q', '--detach', commit);
+  fitToVersion();
+  build();
+  const files = ['docker-compose.apps.yml', ...host().files].flatMap((file) => ['-f', file]);
+  const went = run('node', ['tooling/host/new-version.mjs', ...files], { allow: true });
+  if (!went.ok) {
+    git('checkout', '-q', '--detach', before);
+    fitToVersion();
+    throw new Error(`the new version did not go in, and ${before.slice(0, 12)} is what the settings name again`);
+  }
+  writeFileSync(WRITTEN, `${JSON.stringify({ ...host(), commit: git('rev-parse', 'HEAD') }, null, 2)}\n`);
+  keepSettings();
+  say(`${commit} runs`);
+}
+
+function look() {
+  const { as, site, commit } = made();
+  console.log(`${as} at https://${site}, ${commit.slice(0, 12)}`);
+  for (const one of containers()) console.log(one.name.padEnd(20), one.state, one.health ?? '-', `restarts=${one.restarts}`);
+  console.log(compose(['exec', '-T', '-u', 'postgres', 'backup', 'pgbackrest', 'info'], { quiet: true, allow: true }).text.trim());
+  newOrders('show');
+}
+
+const COMMANDS = {
+  first,
+  back,
+  version,
+  look,
+  open: async () => (made(), await door([]), say(`https://${host().site} is open`)),
+  shut: async () => {
+    const reason = need(given[0], 'why? It is kept beside the switch');
+    const modules = made() && /'([a-z-]+)'/g;
+    const list = readFileSync(join(ROOT, 'services/svc-edge/src/kill-switch.ts'), 'utf8').split('MODULE_IDS = [')[1].split(']')[0];
+    await door([...list.matchAll(modules)].map(([, module]) => ({ module, reason })));
+    say('everything that starts something new is shut; reading, closing and taking money out go on');
+  },
+  'stop-orders': () => (made(), newOrders('stop', need(given[0], 'why? It is kept beside the switch'))),
+  'allow-orders': () => (made(), newOrders('allow')),
+  backup: () => (
+    made(),
+    compose(['run', '--rm', '-T', '--no-deps', 'backup', 'now'], { quiet: true }),
+    say('a backup lies at the other place')
+  ),
+  settings: () => (made(), fitToVersion(), keepSettings(), say('the settings as they are now lie sealed at the other place')),
+};
+if (!COMMANDS[command]) {
+  console.error(
+    readFileSync(new URL(import.meta.url), 'utf8')
+      .split('\n')
+      .slice(1, 10)
+      .map((line) => line.slice(3))
+      .join('\n'),
+  );
+  process.exit(2);
+}
+try {
+  await COMMANDS[command]();
+} catch (err) {
+  console.error(`✖ ${err instanceof Error ? err.message : err}`);
+  process.exit(1);
+}
