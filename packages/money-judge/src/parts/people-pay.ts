@@ -276,6 +276,14 @@ export class PeoplePay implements Part {
     if (found.changed.what === 'renamed' && now?.names.has(typed) === true && !payees.includes(now)) payees.push(now);
     return found.changed.sawChange;
   }
+  private finished = 0;
+  finishes = async (): Promise<void> => {
+    const today = this.pays
+      .slice(this.finished)
+      .filter(({ deal }) => !deal.yes && !deal.stopping && deal.no === null && deal.over === null);
+    this.finished = this.pays.length;
+    for (const pay of today) if (this.parts.dice.chance(0.8)) await this.goesOn(pay);
+  };
   /** The person goes on with it, from wherever it is: they get its words, look at them and sign. */
   async goesOn(pay: Pay): Promise<void> {
     const { dice, people } = this.parts;
