@@ -1,7 +1,4 @@
 t = await open('phone'); const p = t.page;
-const posts = []; p.on('request', r => { if (r.method()==='POST') posts.push(new URL(r.url()).pathname + ' ' + (r.postData()||'').slice(0,200)); });
-const resp = []; p.on('response', async r => { if (r.request().method()==='POST' && /note/i.test(r.url())) resp.push((await r.text().catch(()=>'')).slice(0,300)); });
-await p.getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(3000); await t.draws(20);
-await p.getByRole('button', { name: 'Review' }).click(); await t.draws(30);
-await t.snap('p-note-review');
-return [posts.filter(x=>/note/i.test(x)), resp, (await kit.pressable(p)).slice(-500), (await p.locator('body').innerText()).split('\n').filter(l=>/Fast clock|note|Waiting|device/i.test(l))];
+await p.getByRole('button', { name: 'Allow trading' }).click(); await p.waitForTimeout(5000); await t.draws(30);
+await t.snap('p-note-allowed');
+return (await kit.pressable(p)).slice(-500);
