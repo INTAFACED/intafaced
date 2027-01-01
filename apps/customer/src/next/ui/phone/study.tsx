@@ -1,29 +1,33 @@
 /** The chart of a coin on the phone for whoever studies it: the desk's own, under a finger. This file and the desk's chart come only when it is opened. */
-import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { cmp, fromPixel, toPixel } from '../../base/dec.ts';
+import { cmp, div, fromPixel, sub, toPixel } from '../../base/dec.ts';
 import { keptOnce } from '../../base/kept.ts';
 import { still } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
+import { atStop, winsAt } from '../../base/exits.ts';
 import type { Dec, Known, Live, Market, Plug } from '../../plug.ts';
 import type { Mark } from '../columns/chart.tsx';
-import { priced, usePlug } from '../columns/kit.tsx';
+import { Sign, cash, pct, plain, priced, tone, usePlug } from '../columns/kit.tsx';
 import { known } from '../columns/trail.ts';
 import { alike, onto, setsOf, words } from '../desk/chart/chart-sets.ts';
+import { NONE, SHAPES, type Drawing, type Drawings, type Shape, type Shelf } from '../desk/chart/drawings.ts';
 import { Slot } from '../desk/chart/loop.ts';
 import type { Mark as Line } from '../desk/chart/marks.ts';
-import type { Setup } from '../desk/chart/stage.ts';
+import type { Ears, Setup } from '../desk/chart/stage.ts';
 import { INKS, nameOf, studyOf, type Ink, type Used } from '../desk/chart/studies.ts';
+import { useDrawn } from '../desk/chart/use-drawn.ts';
 import { plotInk } from '../desk/look/chart.ts';
 import type { Held, Hands } from '../desk/parts.ts';
 import { chartSettings } from '../desk/parts/scan-charts.ts';
 import { look } from '../glass/tone.ts';
+import { makes } from './cents.ts';
 import { takes } from './finger.tsx';
 import type { Any } from './opens.ts';
 import { BehindSheet } from './pool.tsx';
 import { PhoneStage, phoneInks } from './study-stage.ts';
 import { thumb } from './study-thumb.ts';
-import type { Choice, StudyStep } from './study-way.ts';
+import type { Choice, Pen, StudyStep } from './study-way.ts';
 import type { Spot } from './there.tsx';
 import { tick } from './touch.ts';
 
@@ -49,8 +53,10 @@ export interface StudyProps {
   height: number | null;
   says: ReactNode;
   go(page: Any): void;
+  /** The chart gives its drawing to the row under it. Null: it is gone. */
+  lends(pen: Pen | null): void;
 }
-export function Study({ id, m, name, step, studies, volume, own, spot, at, height, says, go }: StudyProps): JSX.Element {
+export function Study({ id, m, name, step, studies, volume, own, spot, at, height, says, go, lends }: StudyProps): JSX.Element {
   const plug = usePlug(),
     covered = useContext(BehindSheet),
     box = useRef<HTMLDivElement>(null),
@@ -60,8 +66,14 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
     [stage, put] = useState<PhoneStage | null>(null),
     [held, hold] = useState(false),
     setup = useRef<Setup>(null!),
-    latest = useRef({ own, at, go, whole: height === null, covered });
-  latest.current = { own, at, go, whole: height === null, covered };
+    large = height === null,
+    shelf = useShelfOf(plug, m.id),
+    { drawings, latest: fresh, keep } = useDrawn(shelf),
+    [tool, take] = useState<Shape | null>(null),
+    [writing, write] = useState<Drawing | null>(null),
+    [refused, say] = useState(''),
+    latest = useRef({ own, at, go, whole: large, covered, keep, fresh, tool });
+  latest.current = { own, at, go, whole: large, covered, keep, fresh, tool };
   const next: Setup = {
     iv: step,
     style: 'candles',
@@ -79,19 +91,22 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
       back = phoneInks(),
       hands: Hands = {
         press: () => {},
-        review: () => {},
+        // A line that was pulled only asks: the same review as from every page, and the thumb holds there.
+        review: (draft) => latest.current.go({ k: 'sure', draft }),
         open: () => {},
         held: NOTHING,
+      },
+      ears: Ears = {
+        hands,
+        say,
+        menu: () => {},
+        drawn: (next) => latest.current.keep(next),
+        latest: () => latest.current.fresh(),
+        tool: take,
+        write,
+        still: quiet(),
       };
-    const one = new PhoneStage(el, [...el.querySelectorAll('canvas')], plug, m, setup.current, {
-      hands,
-      say: () => {},
-      menu: () => {},
-      drawn: () => {},
-      tool: () => {},
-      write: () => {},
-      still: quiet(),
-    });
+    const one = new PhoneStage(el, [...el.querySelectorAll('canvas')], plug, m, setup.current, ears);
     one.hear(latest.current.own, latest.current.at);
     one.showReady();
     put(one);
@@ -128,6 +143,12 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
         hold(on);
       },
       pull,
+      hand: (x, y) => {
+        if (!latest.current.whole || latest.current.covered) return null;
+        const it = one.hand(x, y);
+        if (it) tick(4);
+        return it;
+      },
       tap: (x, y) => {
         const line = one.tapped(x, y);
         if (line) {
@@ -136,6 +157,13 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
           return;
         }
         if (x >= one.plot || y > one.floor) return;
+        if (latest.current.whole) {
+          const had = one.picked.read();
+          if (one.pick(x, y) || had) {
+            tick(4);
+            return;
+          }
+        }
         tick(4);
         pull(y);
       },
@@ -157,6 +185,30 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
   const drawn = setup.current;
   useLayoutEffect(() => stage?.change(drawn), [stage, drawn]);
   useLayoutEffect(() => stage?.hear(own, at), [stage, own, at]);
+  useLayoutEffect(() => stage?.draw(drawings), [stage, drawings]);
+  useLayoutEffect(() => stage?.take(tool), [stage, tool]);
+  const picked = useSyncExternalStore(stage?.picked.watch ?? NEVER, () => stage?.picked.read() ?? null),
+    one = drawings.find((d) => d.id === picked) ?? null;
+  // Small again: nothing is in the hand, and a finger scrolls the page.
+  useLayoutEffect(() => {
+    if (!stage) return;
+    // One press more lies over the first line then.
+    stage.corner = large ? 152 : 116;
+    stage.repaint();
+    if (large) return;
+    take(null);
+    write(null);
+    stage.picked.set(null);
+  }, [large, stage]);
+  useLayoutEffect(() => {
+    lends(stage && large ? { stage, tool, take, one, writing, write, some: drawings.length > 0 } : null);
+  }, [stage, large, tool, one, writing, drawings, lends]);
+  useLayoutEffect(() => () => lends(null), [lends]);
+  useEffect(() => {
+    if (!refused) return;
+    const t = setTimeout(() => say(''), 4000);
+    return () => clearTimeout(t);
+  }, [refused]);
   useLayoutEffect(() => {
     if (!stage) return;
     if (covered) stage.pause();
@@ -183,6 +235,13 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
       <canvas />
       <canvas role="img" aria-label={`${name}, candles of ${step}`} />
       {stage ? <Around stage={stage} held={held} /> : null}
+      {stage && large ? <Aimed stage={stage} m={m} /> : null}
+      {stage && large ? <Pulled stage={stage} m={m} /> : null}
+      {refused ? (
+        <p className="st-said" role="status">
+          {plain(refused)}
+        </p>
+      ) : null}
       {held && at
         ? createPortal(
             <div className="loupe" ref={loupe} aria-hidden>
@@ -197,6 +256,213 @@ export function Study({ id, m, name, step, studies, volume, own, spot, at, heigh
           )
         : null}
     </div>
+  );
+}
+const NEVER = (): (() => void) => () => {};
+/** Where a card of `w` by `h` stands over a place of the chart, clear of the finger on it: above it, and beside it where there is no room above. */
+function clearOf(el: HTMLElement | null, x: number, y: number): void {
+  const box = el?.offsetParent as HTMLElement | null;
+  if (!el || !box) return;
+  const w = el.offsetWidth,
+    h = el.offsetHeight,
+    over = y - h - 46 > 0,
+    left = over ? x - w / 2 : x > box.offsetWidth / 2 ? x - w - 62 : x + 62;
+  el.style.transform = `translate3d(${Math.max(4, Math.min(box.offsetWidth - w - 4, left))}px,${over ? y - h - 46 : Math.max(4, Math.min(box.offsetHeight - h - 4, y - h / 2))}px,0)`;
+}
+/** The point of a shape while the finger lies over it: a piece of the chart, its price, and how far it is from the point before. */
+function Aimed({ stage, m }: { stage: PhoneStage; m: Market }): JSX.Element | null {
+  const at = useSyncExternalStore(stage.aim.watch, stage.aim.read),
+    card = useRef<HTMLDivElement>(null),
+    glass = useRef<HTMLCanvasElement>(null);
+  useLayoutEffect(() => {
+    if (!at) return;
+    clearOf(card.current, at.x, at.y);
+    const run = requestAnimationFrame(() => glass.current && stage.loupe(glass.current, at.price, at.x));
+    return () => cancelAnimationFrame(run);
+  }, [stage, at]);
+  if (!at) return null;
+  const far = at.from && cmp(at.from, '0') > 0 ? div(sub(at.price, at.from), at.from, 'half-up') : null;
+  return (
+    <div className="loupe aim" ref={card} aria-hidden>
+      <canvas ref={glass} />
+      <b>{priced(m, at.price)}</b>
+      {far && cmp(far, '0') !== 0 ? <span className={tone(far)}>{pct(far, 2)}</span> : null}
+    </div>
+  );
+}
+/** A line of theirs in the hand: what it would mean there, in the engine's own figures. */
+function Pulled({ stage, m }: { stage: PhoneStage; m: Market }): JSX.Element | null {
+  const plug = usePlug(),
+    it = useSyncExternalStore(stage.card.watch, stage.card.read),
+    now = it?.is === 'drag' && !it.still ? it : null,
+    card = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (now) clearOf(card.current, now.x, now.y);
+  });
+  if (!now) return null;
+  const v = now.draft ? plug.preview(now.draft) : null,
+    no = v?.problems.find((x) => x.weight === 'stops'),
+    result =
+      now.as === 'stop'
+        ? atStop(v)
+        : now.as === 'target'
+          ? v?.targets
+            ? (v.targets.find((x) => cmp(x.at, now.price) === 0)?.makes ?? null)
+            : winsAt(v)
+          : null,
+    name = now.mark.kind === 'entry' ? (now.as === 'stop' ? 'New stop loss' : 'New take profit') : now.mark.name;
+  return (
+    <div className="loupe pulled" ref={card} role="status">
+      <span>{name}</span>
+      <b>{priced(m, now.price)}</b>
+      {no ? (
+        <span className="down">{plain(no.words)}</span>
+      ) : result ? (
+        <span className={tone(result)}>{makes(result)}</span>
+      ) : now.as === 'price' && v?.value ? (
+        <span>{cash(v.value)}</span>
+      ) : null}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- drawing
+
+/** Nothing keeps it here: then what is drawn stands as long as the page does. */
+const LOOSE = new WeakMap<Plug, Map<string, Live<Drawings> & Shelf>>();
+function useShelfOf(plug: Plug, market: string): Live<Drawings> & Shelf {
+  const name = `desk:drawings:${market}`,
+    [all] = useState(() => LOOSE.get(plug) ?? new Map<string, Live<Drawings> & Shelf>());
+  if (plug.kept) return keptOnce(plug, name, () => plug.kept!<Drawings>(name, NONE));
+  LOOSE.set(plug, all);
+  let one = all.get(name);
+  if (!one) {
+    const slot = new Slot<Known<Drawings>>({ is: 'known', value: NONE, at: 0 });
+    one = { read: slot.read, watch: slot.watch, set: (value) => slot.set({ is: 'known', value, at: Date.now() }) };
+    all.set(name, one);
+  }
+  return one;
+}
+const SHORT: Partial<Record<Shape, string>> = { fib: 'Fib', long: 'Long', short: 'Short' };
+const Glyph = ({ d }: { d: string }): JSX.Element => (
+  <svg viewBox="0 0 24 24" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+/** Under the chart while somebody draws: the shapes, and for the one that is picked its colours and what can be done to it. */
+export function DrawRow({ pen, done }: { pen: Pen; done(): void }): JSX.Element {
+  const { stage, tool, take, one, writing, write, some } = pen;
+  if (writing) return <Note key={writing.id} pen={pen} d={writing} done={() => write(null)} />;
+  if (one)
+    return (
+      <div className="st-pen" role="toolbar" aria-label="Drawing">
+        <div>
+          {INKS.filter((i) => i !== 'sand').map((i) => (
+            <button
+              key={i}
+              type="button"
+              className="dot"
+              aria-label={i}
+              aria-pressed={(one.ink ?? 'pale') === i}
+              onClick={() => {
+                tick(4);
+                stage.alter(one.id, { ink: i });
+              }}
+            >
+              <i style={{ background: plotInk[i] }} />
+            </button>
+          ))}
+          {one.shape === 'text' || one.shape === 'level' ? (
+            <button type="button" onClick={() => write(one)}>
+              <Glyph d="M5 6V4h14v2M12 4v16M9 20h6" />
+              Words
+            </button>
+          ) : null}
+          <button type="button" aria-pressed={!!one.locked} onClick={() => stage.alter(one.id, { locked: !one.locked })}>
+            <Glyph d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3" />
+            {one.locked ? 'Unlock' : 'Lock'}
+          </button>
+          <button type="button" onClick={() => stage.copy(one.id)}>
+            <Glyph d="M9 9h11v11H9zM5 15H4V4h11v1" />
+            Copy
+          </button>
+          <button type="button" onClick={() => stage.drop(one.id)}>
+            <Glyph d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" />
+            Remove
+          </button>
+        </div>
+        <button type="button" onClick={() => stage.picked.set(null)}>
+          <Sign of="done" />
+          Done
+        </button>
+      </div>
+    );
+  return (
+    <div className="st-pen" role="toolbar" aria-label="Draw">
+      <div>
+        {SHAPES.map((x) => (
+          <button
+            key={x.shape}
+            type="button"
+            aria-label={x.name}
+            aria-pressed={tool === x.shape}
+            onClick={() => {
+              tick(4);
+              take(tool === x.shape ? null : x.shape);
+            }}
+          >
+            <Glyph d={x.icon} />
+            {SHORT[x.shape] ?? x.name}
+          </button>
+        ))}
+      </div>
+      <button type="button" disabled={!some} onClick={() => stage.undo()}>
+        <Glyph d="M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3" />
+        Undo
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          take(null);
+          done();
+        }}
+      >
+        <Sign of="done" />
+        Done
+      </button>
+    </div>
+  );
+}
+function Note({ pen: { stage }, d, done }: { pen: Pen; d: Drawing; done(): void }): JSX.Element {
+  const [text, type] = useState(d.words ?? ''),
+    end = (): void => {
+      const said = text.trim();
+      if (said && said !== d.words) stage.alter(d.id, { words: said });
+      else if (d.shape === 'text' && !d.words && !said) stage.drop(d.id);
+      done();
+    };
+  return (
+    <form
+      className="st-pen note"
+      onSubmit={(e) => {
+        e.preventDefault();
+        end();
+      }}
+    >
+      <input
+        autoFocus
+        aria-label="Words on the chart"
+        placeholder="Write a note"
+        maxLength={80}
+        enterKeyHint="done"
+        value={text}
+        onChange={(e) => type(e.target.value)}
+      />
+      <button type="submit">
+        <Sign of="done" />
+        Done
+      </button>
+    </form>
   );
 }
 /** The same list for the same indicators, so that a price that ticks works nothing out again. */

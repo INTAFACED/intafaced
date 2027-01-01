@@ -197,6 +197,110 @@
   }
 }
 
+/* ---- drawing: the row that stands where the lengths stood, and what the finger has in hand */
+.ph .st-pen {
+  flex: 1;
+  min-width: 0;
+  height: 44px;
+  display: flex;
+  align-items: stretch;
+  & > div {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    overflow: auto hidden;
+    scrollbar-width: none;
+    overscroll-behavior: contain;
+    touch-action: pan-x;
+  }
+  & > button {
+    border-inline-start: var(--hl) solid rgba(var(--t3), 0.18);
+  }
+  & button {
+    flex: 1 0 auto;
+    min-width: 50px;
+    padding: 0 6px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 3px;
+    font-size: 11px;
+    line-height: 13px;
+    color: var(--w2);
+    border-radius: var(--r);
+  }
+  & > button {
+    flex: none;
+    border-radius: 0;
+  }
+  & button:disabled {
+    color: var(--w3);
+  }
+  & button[aria-pressed='true'] {
+    color: var(--w1);
+    background: rgba(var(--t3), 0.14);
+  }
+  & button.dot {
+    min-width: 44px;
+  }
+  & .dot i {
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+  }
+  & svg {
+    width: 18px;
+    height: 18px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  & input {
+    flex: 1;
+    min-width: 0;
+    padding: 0 12px;
+    font-size: 16px;
+    color: var(--w1);
+    background: rgba(var(--t3), 0.07);
+    border-radius: var(--r);
+  }
+}
+.ph .study > .loupe {
+  z-index: 3;
+  animation: none;
+  &.aim {
+    width: 132px;
+  }
+  &.aim canvas {
+    height: 72px;
+  }
+  &.pulled {
+    width: auto;
+    min-width: 120px;
+    max-width: 220px;
+    padding: 7px 12px 8px;
+  }
+  & b {
+    font-size: 16px;
+    line-height: 20px;
+  }
+}
+.ph .st-said {
+  position: absolute;
+  inset: auto 64px 34px 8px;
+  z-index: 3;
+  padding: 8px 11px;
+  border-radius: var(--r);
+  font-size: 12.5px;
+  line-height: 16px;
+  color: var(--w1);
+  background: rgb(var(--g2));
+  box-shadow: 0 0 0 var(--hl) rgba(var(--t3), 0.42);
+  pointer-events: none;
+}
+
 /* ---- the chart alone: over the whole phone, standing or on its side */
 .ph .sh[data-large] {
   & .sh-body {

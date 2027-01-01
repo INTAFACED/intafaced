@@ -54,7 +54,7 @@ import { useOpens, type Any } from './opens.ts';
 import { contractOf } from '../columns/contract.ts';
 import { apart, placeOf } from './place.ts';
 import { RollPrice } from './roll.tsx';
-import { STEPS, SPANS, Study, StudyMenu, setChoice, useChoice, type Choice, type StudyStep } from './study-way.ts';
+import { DrawRow, STEPS, SPANS, Study, StudyMenu, setChoice, useChoice, type Choice, type Pen, type StudyStep } from './study-way.ts';
 import { There, ThereActs, ThereSays, makeSpot, useSpot, type Spot } from './there.tsx';
 
 /** Candles of one length, and beside them the ranges of time: one row says both. */
@@ -81,6 +81,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
     /** The chart has the page to itself: they asked for it, or lay the phone on its side. */ [grown, grow] = useState(false),
     lies = useGlass(LIES),
     large = grown || lies,
+    /** They draw on it, and the large chart has lent its pen. */ [draws, draw] = useState(false),
+    [pen, lends] = useState<Pen | null>(null),
     rowId = a?.id ?? id;
   usePart(plug.daily?.board ?? NO_BOARD, (b) => {
     const r = b.rows[rowId];
@@ -130,6 +132,21 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
       delete sheet.dataset['large'];
     };
   }, [large]);
+  useEffect(() => {
+    if (!large) draw(false);
+  }, [large]);
+  // Who turns the phone wants the chart they work on, with their lines to pull and what they drew: candles, and the range comes back with the phone upright.
+  const ranged = useRef(false);
+  useEffect(() => {
+    if (lies && !choice.step) {
+      ranged.current = true;
+      setChoice(plug, { step: choice.last });
+    } else if (!lies && ranged.current) {
+      ranged.current = false;
+      setChoice(plug, { step: null });
+    }
+    // Only turning the phone does it: a range that is chosen while it lies there stays.
+  }, [lies]);
   // A touch anywhere else puts the further presses away.
   useEffect(() => {
     if (!more) return;
@@ -255,18 +272,31 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
         <ReadyHere markets={a.markets} review={(draft) => go(sure(draft))} />
         <Risk a={a} at={at} primary={market} />
         <div className="c-chart">
-          <Picture a={a} market={future} choice={choice} spot={spot} height={large ? null : HIGH} go={go} />
+          <Picture a={a} market={future} choice={choice} spot={spot} height={large ? null : HIGH} go={go} lends={lends} />
           <Tools
             choice={choice}
             set={(next) => setChoice(plug, next)}
             grown={grown}
             grow={lies ? null : () => grow(!grown)}
             tell={() => go({ k: 'alert', id: a.id, market: a.main })}
+            draw={
+              large
+                ? () => {
+                    if (!choice.step) setChoice(plug, { step: choice.last });
+                    draw(!draws);
+                  }
+                : null
+            }
+            draws={draws}
           />
         </div>
         <There a={a} market={future} spot={spot} />
         <div className="spans">
-          <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
+          {pen && (draws || pen.one || pen.writing) ? (
+            <DrawRow pen={pen} done={() => draw(false)} />
+          ) : (
+            <Lengths choice={choice} set={(next) => setChoice(plug, next)} />
+          )}
         </div>
         <dl className="cells">
           {cells.map(([w, v, t]) => (
@@ -360,6 +390,7 @@ function Picture({
   spot,
   height,
   go,
+  lends,
 }: {
   a: Asset;
   market: string | null;
@@ -367,6 +398,7 @@ function Picture({
   spot: Spot;
   /** Null: as high as the page lets it. */ height: number | null;
   go(page: Any): void;
+  lends(pen: Pen | null): void;
 }): JSX.Element {
   const m = useMarket(a.main),
     own = useMarks(a),
@@ -405,6 +437,7 @@ function Picture({
         height={high}
         says={<ThereSays a={a} market={market} spot={spot} />}
         go={go}
+        lends={lends}
       />
     );
   }
@@ -461,12 +494,16 @@ export function Tools({
   grown,
   grow,
   tell,
+  draw,
+  draws,
 }: {
   choice: Choice;
   set(next: Partial<Choice>): void;
   grown: boolean;
   /** Null: the phone lies on its side, and standing it up is the way back. */ grow: (() => void) | null;
   tell(): void;
+  /** Null: the chart is small, and a finger on it moves the page. */ draw: (() => void) | null;
+  draws: boolean;
 }): JSX.Element {
   const [open, turn] = useState(false);
   useEffect(() => {
@@ -490,6 +527,20 @@ export function Tools({
   return (
     <>
       <div className="c-tools">
+        {draw ? (
+          <button
+            type="button"
+            aria-label="Draw"
+            aria-pressed={draws}
+            className={draws ? 'on' : ''}
+            onPointerDown={() => DrawRow.near()}
+            onClick={draw}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden>
+              <path d="M3 13l.7-3L11 2.700 13.300 5 6 12.300zM9.500 4.200l2.300 2.300" />
+            </svg>
+          </button>
+        ) : null}
         <button type="button" aria-label="Set price alert" onClick={tell}>
           <Sign of="bell" />
         </button>
