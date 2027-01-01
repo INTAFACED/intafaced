@@ -1,4 +1,3 @@
-const a = globalThis.all, { shop } = a, p = shop.page;
-await p.goto('/my/till/name'); await kit.wait(3500);
-a.look = async () => (await p.evaluate(() => [...document.querySelectorAll('.till')].map((e) => e.innerText).join(' | '))).replace(/\s+/g, ' ').slice(0, 400);
-print(await a.look());
+const { shop } = globalThis.all; const p = shop.page;
+const got = []; p.on('response', async (r) => { if (/bank|till/i.test(r.url()) && !/\.(js|css|webp|png|svg)/.test(r.url())) got.push(r.status() + ' ' + r.url().slice(0, 140) + ' ' + (await r.text().catch(() => '')).slice(0, 160)); });
+await p.goto('/my/till'); await kit.wait(5000); print(got.join('\n'));
