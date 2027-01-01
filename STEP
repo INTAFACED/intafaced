@@ -1,0 +1,20 @@
+const measure = () => page.evaluate(() => {
+  const r = (s) => [...document.querySelectorAll('.money ' + s)].map((e) => { const b = e.getBoundingClientRect(); return `${e.className.replace(/\s+/g,'.')} y${b.top.toFixed(0)}-${b.bottom.toFixed(0)} h${b.height.toFixed(0)}`; });
+  return JSON.stringify({ total: r('.m-total'), flow: r('.flow'), right: r('.f-right'), kids: r('.f-right > *'), pair: r('.m-pair .aparts'), months: r('.months'), lens: r('.months .lens button').length, text: document.querySelector('.money .m-total')?.innerText }, null, 1);
+});
+const M = (id, from, to, start, end) => ({ id, from, to, start, in: '0', out: '0', apart: '0', trading: String(end - start), coins: '0', funding: '0', fees: '0', corrected: '0', end: String(end), made: '0', prices: [], note: null });
+const KEPT = { opening: { at: '2026-10-03T09:12:00.000Z', value: '9000', made: '0', prices: [] }, months: [
+  M('2026-10', '2026-10-03T09:12:00.000Z', '2026-11-01T00:00:00.000Z', 9000, 9300), M('2026-11', '2026-11-01T00:00:00.000Z', '2026-12-01T00:00:00.000Z', 9300, 9800), M('2026-12', '2026-12-01T00:00:00.000Z', '2027-01-01T00:00:00.000Z', 9800, 10000)] };
+await page.route(/keptMonths/, async (route) => {
+  const res = await route.fetch(); const text = await res.text(); let j; try { j = JSON.parse(text); } catch { return route.fulfill({ response: res }); }
+  const names = new URL(route.request().url()).pathname.split('/').pop().split(',');
+  const put = (x, n) => { if (/keptMonths/.test(n) && x.result) x.result.data = x.result.data?.json ? { ...x.result.data, json: KEPT } : KEPT; };
+  Array.isArray(j) ? j.forEach((x, i) => put(x, names[i] ?? names[0])) : put(j, names[0]);
+  print('kept months answered: ' + names.join());
+  await route.fulfill({ response: res, json: j });
+});
+print(await t.out(1500));
+await page.goto('/money'); await page.waitForTimeout(7000);
+print(await measure());
+print(await page.evaluate(() => document.querySelector('.money .f-right').innerText + '\n====\n' + document.querySelector('.money .months').innerText));
+await t.snap('months');
