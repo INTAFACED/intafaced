@@ -5414,10 +5414,12 @@ ui/alerts/TellHere.tsx
   .part → part
   .value → value
   =all → value
+  =fresh → value
   =stops → waits
   =to → to
   =told → value
   onChange=The six digits in our message → target.value | target
+  …Show Close → price ×3
 ui/alerts/offer.ts
   =kind → about
 ui/app/coin.tsx
@@ -7561,13 +7563,11 @@ ui/desk/parts.ts
   =madeAt → add#0:size | add#0:price | size
 ui/desk/parts/ActivityNotice.tsx
   =failed → value
-  =fresh → value
-  =now → value
+  =fresh → value ×2
   =volume → volume
   =waits → value ×2
+  ActivityNotice() price#0 → price
   ActivityNotice() useEffect#0 → value | add#0:id ×2
-  Alert ·# → on.says
-  fell to rose to# → price
 ui/desk/parts/AlertSound.tsx
   .volume → target.value | target
   knock() exponentialRampToValueAtTime#0 → max·0.0002
@@ -14538,7 +14538,7 @@ live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 7 | 20
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
-ui/alerts/TellHere.tsx → 10 | 6
+ui/alerts/TellHere.tsx → 11 | 6
 ui/alerts/offer.ts → 2 | 1
 ui/app/coin.tsx → 1 | 0
 ui/around/film.ts → 1 | 0
@@ -14651,7 +14651,7 @@ ui/desk/look/Field.tsx → 0 | 1
 ui/desk/margins.ts → 1 | 0
 ui/desk/one-click-go.tsx → 7 | 1
 ui/desk/one-click-send.ts → 3 | 0
-ui/desk/parts/ActivityNotice.tsx → 10 | 0
+ui/desk/parts/ActivityNotice.tsx → 9 | 0
 ui/desk/parts/Book.tsx → 15 | 5
 ui/desk/parts/ContextPanels.tsx → 8 | 4
 ui/desk/parts/DepthCost.tsx → 4 | 2
