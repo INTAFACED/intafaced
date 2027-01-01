@@ -1,11 +1,3 @@
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true });
-await form.getByRole('textbox', { name: 'Size' }).fill('1000');
-await page.waitForTimeout(500);
-await form.getByRole('button', { name: /^Review/ }).click();
-await page.waitForTimeout(4000);
-print('DESK MARKET STOP ENTRY\n' + (await page.getByRole('dialog').last().innerText().catch(() => 'no dialog')));
-await t.snap('stop-entry-desk');
-await page.keyboard.press('Escape'); await page.waitForTimeout(400);
-await form.getByRole('button', { name: '+ Limit' }).click(); await page.waitForTimeout(500);
-await form.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(3000);
-print('DESK LIMIT STOP ENTRY\n' + (await page.getByRole('dialog').last().innerText().catch(() => 'no dialog')));
+print((await form.getByRole('button').allInnerTexts()).join(' ; '));
+await t.snap('ticket');
