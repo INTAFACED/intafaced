@@ -1,1 +1,0 @@
-await page.goto(recUrl); await page.reload(); await kit.wait(2000); await press(page,'Delete this'); await kit.wait(1000); await press(page,'Yes, delete it'); await kit.wait(2500); print((await sq(page,300))); const S=await kit.openTester({size:'phone'}); await S.page.goto(recUrl); await S.settle(); await kit.wait(2000); print('AFTER',await sq(S.page,300));
