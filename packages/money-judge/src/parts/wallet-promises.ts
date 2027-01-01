@@ -42,7 +42,8 @@ interface Began {
   readonly from: number;
   /** What could leave in a day by what they had heard, when this got to the service. */
   limit: bigint | null;
-  readonly isNew: boolean;
+  /** Nobody had asked the service about one of them before. */
+  isNew: boolean;
 }
 /** One payment that a part of the app wants to send, and its promise. */
 interface Order {
@@ -56,6 +57,8 @@ interface Order {
   readonly gives: Order | null;
   /** The newest block when it was asked first. */
   first: Block | null;
+  /** One who asked about it got to the service, whatever came of that. */
+  isThere: boolean;
   /** Asked, and not answered yet. */
   under: number;
   sent: boolean;
@@ -265,6 +268,7 @@ export class WalletPromises implements Part {
       asked: [units],
       gives,
       first: null,
+      isThere: false,
       under: 0,
       sent: false,
       final: false,
@@ -347,7 +351,7 @@ export class WalletPromises implements Part {
     const once = (): Promise<Heard> => {
       const asked = world.newest;
       const ward = this.wardOf(who);
-      const at: Began = { from: Date.now(), limit: mostOf(ward, Date.now()), isNew: all.some((o) => o.first === null) };
+      const at: Began = { from: Date.now(), limit: mostOf(ward, Date.now()), isNew: false };
       for (const o of all) {
         o.first ??= asked;
         o.early ??= o.gives !== null && !o.gives.final;
@@ -362,7 +366,10 @@ export class WalletPromises implements Part {
       };
       return this.front.ask(ROOMS[one.room], call.MONEY_TAKE, {
         body: input,
-        goes: () => void (at.limit = mostOf(ward, Date.now())),
+        goes: () => {
+          [at.limit, at.isNew] = [mostOf(ward, Date.now()), all.some((o) => !o.isThere)];
+          for (const o of all) o.isThere = true;
+        },
         done: (heard) => this.answered(all, heard, { ...at, units }),
       });
     };
@@ -400,7 +407,7 @@ export class WalletPromises implements Part {
       // What was signed before anybody was asked was never judged, and less of it is no new promise.
       if (first !== null && isMore) book.taken(deal.who, first, { what: name, deals: all.map((o) => o.deal) });
       this.backNotAbove(all);
-      this.keepsWard(all, at);
+      if (isMore) this.keepsWard(all, at);
       return;
     }
     if (heard.is === 'nothing') for (const o of all) o.unheard ??= at.from;
@@ -424,13 +431,16 @@ export class WalletPromises implements Part {
     const { who } = sure(all[0]).deal;
     const name = all.map((o) => o.deal.name).join(', ');
     this.book.must('5 off', who.frozen.between(from, Date.now()).includes(false), () => `${name} got a yes while everything is frozen`);
-    if (!isNew) return;
-    this.book.must(
-      '3 free',
-      !this.isHeld(who),
-      () => `${name} was agreed to, and something that contradicts it can still leave the wallet`,
-    );
-    this.book.must('5 off', this.wardOf(who).off.between(from, Date.now()).includes(false), () => `${name} was agreed to while all is off`);
+    // One that had been there before can have been agreed to then, before any of this.
+    if (isNew) {
+      const isOn = this.wardOf(who).off.between(from, Date.now()).includes(false);
+      this.book.must(
+        '3 free',
+        !this.isHeld(who),
+        () => `${name} was agreed to, and something that contradicts it can still leave the wallet`,
+      );
+      this.book.must('5 off', isOn, () => `${name} was agreed to while all is off`);
+    }
     const today = (o: Order): boolean => o.gives === null && o.terms.validFrom === null;
     if (limit !== null)
       this.book.keepsDays(

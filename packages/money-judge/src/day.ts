@@ -148,13 +148,15 @@ async function play(options: DayOptions): Promise<Day> {
   }
   const everyPart = (does: (part: Part) => Promise<unknown>) => Promise.all(parts.map(does));
 
+  /** When the last round began. A service goes by the earlier of its two newest looks, so only the round after that one shows it this time for sure. */
+  let before = 0;
   /** Every service that runs has looked at the network from beginning to end since now. */
   const rounds = async (most = 5_000): Promise<boolean> => {
     const from = [...heads];
     const final = secondOf(world.final);
     for (const end = performance.now() + most; performance.now() < end; await sleep(4))
       if (stations.every((s, i) => !s.on || (heads[i] ?? 0) >= (from[i] ?? 0) + 2)) {
-        book.seen = final;
+        [book.seen, before] = [before, final];
         return true;
       }
     return false;
@@ -278,9 +280,11 @@ async function play(options: DayOptions): Promise<Day> {
     for (const s of stations) s.plan(null);
     for (const s of stations) await starts(s);
     await everyPart((part) => part.front.arrive());
-    const late = new Set(book.deals.filter((d) => d.validBefore <= BigInt(world.seconds) + 60n));
+    // What has less time left than this needn't make it any more: a try that the network turned down a moment ago has to be made again first.
+    const soon = BigInt(world.seconds) + 600n;
+    const late = new Set(book.deals.filter((d) => d.validBefore <= soon));
     for (const h of [...all, ...people.guests]) book.gives(h, 1_000_000_000_000n);
-    book.calmAt = BigInt(world.seconds) + 60n;
+    book.calmAt = soon;
     await everyPart(async (part) => part.catchesUp?.());
     await settles(book, { parts, rounds });
     book.look();
