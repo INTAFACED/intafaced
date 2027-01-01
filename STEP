@@ -1,0 +1,14 @@
+await t.out(500).catch(e=>e.message);
+await page.waitForTimeout(75000);
+await page.getByRole('tab', { name: 'Home' }).click();
+await page.waitForTimeout(3000);
+await t.snap('c01-home-whole');
+const a = (await page.locator('body').innerText()).slice(100,260);
+const h = await t.holdBack('balances', { fail: 503 });
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('tab', { name: 'Home' }).click();
+await page.waitForTimeout(25000);
+await t.snap('c02-home-part');
+const b = (await page.locator('body').innerText()).slice(100,420);
+await h.letGo();
+return a + '\n=== HELD\n' + b;
