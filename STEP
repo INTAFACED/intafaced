@@ -1,11 +1,13 @@
-kit.here.awake = true; t.draws(4);
-const sq = (s) => s.replace(/\s+/g, ' ');
-globalThis.N = { began: Date.now(), user };
-print('opened', await t.long('BTC', 6000, { stop: 57000, target: 66000, leverage: 5 }));
-print('rests', await t.long('ETH', 1500, { limit: 2700, stop: false }));
-print('rests', await t.short('SOL', 1000, { limit: 171, stop: false }));
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(5000);
-print('user', typeof user, kit.bookLine(await kit.venueBook(typeof user === 'function' ? user() : user)));
-print('can press', await kit.pressable(page));
-print('text', sq(await page.locator('body').innerText()).slice(0, 6000));
-await t.snap('start');
+const u = user, sq = (s) => s.replace(/\s+/g, ' ');
+const v = (await (await fetch(kit.here.exchange + '/venue')).json()).venue.id;
+for (const at of ['/balances', '/positions', '/account-summary', '/open-orders', '/liquidation-status'])
+  print(at, JSON.stringify(await (await fetch(kit.here.exchange + at, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: v, owner: u.toLowerCase(), subAccount: null } }) })).json()).slice(0, 900));
+await page.getByRole('button', { name: 'Add a box' }).click(); await page.waitForTimeout(700);
+print('boxes', await kit.pressable(page));
+const a = page.getByRole('dialog').last().getByText('Alerts', { exact: false }).first();
+if (await a.count()) { await a.click(); await page.waitForTimeout(1500); } 
+print('now', sq(await page.locator('body').innerText()).match(/.{100}(No alerts yet|New alert).{300}/)?.[0]);
+const nw = page.getByRole('button', { name: 'New alert' }).last();
+if (await nw.count()) { await nw.click(); await page.waitForTimeout(900); }
+await t.snap('alert');
+print('form', await page.evaluate(() => [...document.querySelectorAll('input,select,button')].filter((e) => e.closest('[class*=lert]')).map((e) => e.tagName + ':' + (e.ariaLabel || e.labels?.[0]?.innerText || e.innerText || e.value)).join(' | ')));
