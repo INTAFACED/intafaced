@@ -6,7 +6,7 @@ import { whileItRests } from '../../../base/press';
 import { LossLine } from '../../columns/LossLine.tsx';
 import { SmallerLine } from '../../columns/SmallerLine.tsx';
 import { riskOf } from '../../../base/risk.ts';
-import { LOSS_EMPTY, LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
+import { LOSS_QUESTION, LOSS_SHARES } from '../../../base/loss.ts';
 import { aheadAt, atStop, atTarget, STOP_SAYS, stopOf, targetOf } from '../../../base/exits.ts';
 import { noStopStatus, stopCap, stopFormLabel, stopNoun } from '../../../base/stop-words.ts';
 import { FIRST_TRAIL, TRAILS, trailBehind } from '../../../base/trail.ts';
@@ -1198,11 +1198,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           >
             {guest ? null : line != null ? (
               line
-            ) : emptySize && !t.warning ? (
-              byLoss && !t.next ? (
-                LOSS_EMPTY
-              ) : null
-            ) : !emptySize && t.issue && dollars(t.issue) ? (
+            ) : emptySize && !t.warning ? null : !emptySize && t.issue && dollars(t.issue) ? (
               <>
                 {t.next && does && <span className="does">{does}</span>}
                 {dollars(t.issue)}

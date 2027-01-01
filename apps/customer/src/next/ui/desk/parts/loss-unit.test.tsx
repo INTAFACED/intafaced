@@ -131,8 +131,7 @@ it('only offers loss first on a confirmed empty history and keeps the chosen uni
     await press('[data-unit="loss"]');
     await draw('picked', live([{ ended: 'filled' } as Past]));
     expect(unit()).toBe('Loss');
-    // Catches: an empty field called Risk, with no word on what it asks for and nothing to press.
-    expect(box.querySelector('.orderAction')!.textContent).toContain('Your loss at the stop loss, fees included.');
+    // Catches: an empty field called Risk and nothing to press.
     expect([...box.querySelectorAll('[data-size-chips] button')].map((one) => one.textContent)).toEqual(['$5.00', '$10.00', '$20.00']);
     saved.clear();
     plug.money = history;
