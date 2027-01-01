@@ -1,0 +1,5 @@
+print(await t.long('BTC', 1000, { stop: false }));
+await t.go('/trade');
+await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await t.snap('l-desk');
+print(await page.locator('button:visible, [role=tab]:visible, label:visible').allInnerTexts().then(a => a.map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ')));
