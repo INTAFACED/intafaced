@@ -218,13 +218,14 @@ export async function firstWeighed(commits, weighOne, say = console.log) {
     }
   throw why;
 }
-const before = (commit) =>
-  [
-    ...new Set([
-      git('rev-parse', commit),
-      ...git('rev-list', '--first-parent', '--max-count=12', commit, '--', APP, 'packages').split('\n'),
-    ]),
-  ].filter(Boolean);
+/** That commit, and the ones before it that changed the app. Our machines on GitHub fetch only the newest two, so the others are fetched once they are asked for. */
+function* before(commit) {
+  const newest = git('rev-parse', commit);
+  yield newest;
+  if (git('rev-parse', '--is-shallow-repository') === 'true') git('fetch', '--quiet', '--no-tags', '--depth=100', 'origin', newest);
+  for (const one of git('rev-list', '--first-parent', '--max-count=12', newest, '--', APP, 'packages').split('\n'))
+    if (one && one !== newest) yield one;
+}
 async function compared(commit) {
   await built(ROOT); // first, so the other tree finds in the cache what both share
   const [now, was] = await Promise.all([weigh(ROOT), firstWeighed(before(commit), weighCommit)]);
