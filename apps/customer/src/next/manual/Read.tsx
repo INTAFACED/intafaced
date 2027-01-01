@@ -82,7 +82,7 @@ function Drawn({ of, to }: { of: Block; to: To }): JSX.Element {
       <dl>
         {of.ways.map(([where, what]) => (
           <div key={where}>
-            <dt>{where}</dt>
+            <dt>{say(where)}</dt>
             <dd>{say(what)}</dd>
           </div>
         ))}
