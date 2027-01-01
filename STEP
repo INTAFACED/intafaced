@@ -2,14 +2,12 @@ page.setDefaultTimeout(12000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
 const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)); };
 const name = globalThis.__name;
-// a friend by name, while stopped
-await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await until(page, /Pay to|You can spend/, 15);
-await page.getByRole('textbox', { name: 'Pay to' }).fill(name + ' 10'); await page.waitForTimeout(2500); await t.snap('friend-stopped');
-print('FRIEND ' + (/.{0,200}paused for everybody.{0,160}/.exec(await txt(page))?.[0] ?? (await txt(page)).slice(0, 600)));
-print('BUTTONS ' + (await page.getByRole('button', { name: /Pay|Review|Hold/ }).allInnerTexts()).join(' / ').slice(0, 300));
-// a shop abroad
-await page.goto(kit.PUBLIC + '/my/pay/shop'); await until(page, /In other countries/, 20);
-await page.locator('.py-tries').getByText('Kopitiam One').first().click(); print('SHOP ' + (/Not a real payment.{0,420}/.exec(await until(page, /You pay|can’t|paused/, 15))?.[0])); await page.waitForTimeout(1500); await t.snap('shop-stopped');
-// the phone, and Spanish
-const ph = globalThis.__ph; await ph.page.bringToFront(); await ph.page.goto(kit.PUBLIC + '/money'); await ph.page.waitForTimeout(4500);
-print('PHONE ' + (/.{0,120}paused.{0,120}/.exec(await txt(ph.page))?.[0] ?? (await txt(ph.page)).slice(0, 400))); await ph.snap('phone-stopped');
+await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await until(page, /You can send|You can spend/, 15);
+print('CARD ' + (/.{0,10}INTAFACED.{0,120}/.exec(await txt(page))?.[0]));
+await page.getByRole('textbox', { name: 'Pay to' }).fill(name + ' 10'); await page.waitForTimeout(2000);
+await page.getByRole('button', { name: new RegExp('^Pay @' + name) }).first().click(); await page.waitForTimeout(3000); await t.snap('friend-review-stopped');
+const dlg = page.getByRole('dialog').last(); const where = (await dlg.count()) ? dlg : page.locator('body');
+print('REVIEW ' + (await where.innerText()).replace(/\s*\n\s*/g, ' | ').slice(0, 900));
+print('OFF? ' + (await where.getByRole('button').evaluateAll((b) => b.map((x) => x.innerText.replace(/\n/g, ' ').slice(0, 40) + (x.disabled || x.getAttribute('aria-disabled') === 'true' ? ' [off]' : '')).join(' / '))).slice(0, 500));
+await page.goto(kit.PUBLIC + '/my/pay/shop'); await until(page, /In other countries/, 20); await page.locator('.py-tries').getByText('Kopitiam One').first().click();
+print('SHOP ' + (/Not a real payment.{0,520}/.exec(await until(page, /From your wallet|can’t be paid|paused/, 25))?.[0])); await t.snap('shop-stopped');
