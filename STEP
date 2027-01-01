@@ -1,7 +1,14 @@
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('11-home-after-borrow');
-const h = (await page.locator('body').innerText()).slice(0,500);
-t = await home('phone'); await page.waitForTimeout(4000); await t.snap('12-home');
-const a = (await page.locator('body').innerText()).slice(0,600);
-await t.go('/money'); await page.waitForTimeout(3000); await t.snap('13-money');
-const b = (await page.locator('body').innerText()).slice(0,1200);
-return [h,a,b, await kit.pressable(page)];
+t = await open('laptop'); 
+await page.addInitScript(() => {
+  const ep = 'https://push.local-test.invalid/walk-' + 'laptop-1';
+  const b = (n) => btoa(String.fromCharCode(...Array.from({length:n},(_,i)=>(i*7+4)%256))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const sub = { endpoint: ep, expirationTime: null, options: {}, toJSON(){ return { endpoint: ep, keys: { p256dh: b(65), auth: b(16) } }; }, getKey(){ return new Uint8Array(16).buffer; }, unsubscribe: async () => true };
+  let have = false;
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
+  Notification.requestPermission = async () => 'granted';
+  PushManager.prototype.subscribe = async () => { have = true; localStorage.setItem('walk-sub','1'); return sub; };
+  PushManager.prototype.getSubscription = async () => (localStorage.getItem('walk-sub') ? sub : null);
+});
+await page.reload(); await page.waitForTimeout(5000);
+await t.ask('notifications'); await page.waitForTimeout(1500); await t.snap('14-ask-notifications');
+return await kit.pressable(page);
