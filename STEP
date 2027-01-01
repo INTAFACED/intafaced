@@ -1,4 +1,4 @@
-print(await t.out(3000)); await page.waitForTimeout(12000); await t.go('/money'); await page.waitForTimeout(6000);
-let s=await page.locator('body').innerText(); print('MONEY', (s.match(/You can spend[^]{0,200}/)||[''])[0].replace(/\n+/g,' / '));
-await page.getByRole('button',{name:/^Pay yourself/}).first().click(); await page.waitForTimeout(5000); await t.snap('r-payday-limit');
-s=await page.locator('body').innerText(); print('PAYDAY', s.slice(s.lastIndexOf('Comes in'), s.lastIndexOf('Comes in')+200).replace(/\n+/g,' / '));
+const ph = await home('phone'); const p = ph.page; await ph.go('/money'); await p.waitForTimeout(5000);
+let s=await p.locator('body').innerText(); print('MONEY', (s.match(/You can spend[^]{0,180}/)||[''])[0].replace(/\n+/g,' / '));
+const l = p.getByText('What your wins can pay for').first(); await l.scrollIntoViewIfNeeded(); await l.click(); await p.waitForTimeout(6000); await ph.snap('r-payday-limit');
+s=await p.locator('body').innerText(); print('PAYDAY', s.slice(s.lastIndexOf('Comes in'), s.lastIndexOf('Comes in')+200).replace(/\n+/g,' / '));
