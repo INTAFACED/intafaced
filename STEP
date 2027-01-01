@@ -1,10 +1,14 @@
-globalThis.words = async (p) => (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-globalThis.holdOn = async (p, name) => { const h = p.getByRole('button', { name }).first(); await h.waitFor({ timeout: 15000 }); await h.scrollIntoViewIfNeeded(); await kit.wait(300); const at = await h.boundingBox(); await p.mouse.move(at.x + at.width / 2, at.y + at.height / 2); await p.mouse.down(); await kit.wait(2200); await p.mouse.up(); };
-const { chooseWay } = await import(process.cwd() + '/apps/customer/tests/real-app/next-hl-money.mjs');
-print(await t.out(900)); await kit.wait(12000);
-await t.go('/money'); await chooseWay(page, 'Your wallet', 'Spending'); await kit.wait(1000);
-await page.getByRole('textbox', { name: /Amount/ }).first().fill('300'); await kit.wait(1200);
-await page.getByRole('button', { name: /^Review/ }).first().click(); await kit.wait(1200);
-const tick = page.getByRole('checkbox').first(); if (await tick.count()) await tick.click({ force: true }); await holdOn(page, /^Hold to move/);
-for (let i = 0; i < 90; i++) { await kit.wait(1000); if (/Spending \$?300\.00|you pay with \$300/.test(await words(page))) break; }
-await page.goto(new URL('/my/pay', page.url()).href); await kit.wait(3000); print('PAY', (await words(page)).slice(60, 900)); await t.snap('1-pay');
+const ready = async (p, re, n = 60) => { for (let i = 0; i < n; i++) { if (re.test(await words(p))) return true; await kit.wait(700); } return false; };
+const say = async (p) => (await words(p)).slice(50, 620);
+await page.goto(new URL('/my/pay', page.url()).href); await ready(page, /Pay a shop in Indonesia/); await page.getByRole('button', { name: /Pay a shop in Indonesia/ }).first().click();
+await ready(page, /Kopi Satu/); const rows = page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }); print('CODES', await rows.allInnerTexts());
+await rows.last().click(); print('BEFORE ANY PAYMENT', await ready(page, /From Spending|may not be/), await say(page)); await page.getByRole('button', { name: 'Cancel' }).first().click();
+await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).first().click(); await ready(page, /after/);
+if (await page.getByLabel('Amount in rupiah').count()) await page.getByLabel('Amount in rupiah').fill('45000');
+await ready(page, /now, \$[\d.]+ after/); print('REAL', await say(page)); await holdOn(page, /^Hold to pay/); print('PAID', await ready(page, /received/), await say(page));
+await page.getByRole('button', { name: 'Done' }).first().click(); await ready(page, /Try one of these/);
+await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click(); print('STICKER', await ready(page, /may not be/), await say(page)); await t.snap('sticker-laptop');
+print('HOLDS WHILE WARNED', await page.getByRole('button', { name: /^Hold to pay/ }).count());
+const ph = await home('phone'), p = ph.page; await p.goto(new URL('/my/pay/shop', page.url()).href); await p.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click({ timeout: 60000 }); print('PHONE', await ready(p, /may not be/), await say(p)); await ph.snap('sticker-phone');
+await page.getByRole('button', { name: 'Scan another code' }).click(); print('BACK', await ready(page, /Try one of these/));
+await page.locator('.py-hit').filter({ hasText: 'Kopi Satu' }).last().click(); await ready(page, /may not be/); await page.getByRole('button', { name: /is right$/ }).click(); await ready(page, /From Spending/); print('SURE', await say(page));
