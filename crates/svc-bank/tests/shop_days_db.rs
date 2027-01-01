@@ -162,7 +162,7 @@ fn a_number_that_stands_in_two_statements_is_named_and_keeps_the_later_day_open(
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
     bank.rehearse(&["daily"]);
-    let code = code_of(&k, "Simulated Warung Dua");
+    let code = code_of(&k, "Warung Dua");
     let (shop, id) = (scan(&k, HOLDER, &code), uuid());
     let bill = Pay {
         id: &id,

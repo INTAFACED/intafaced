@@ -186,6 +186,18 @@ it('gives a cashier the till after the PIN, and nothing of the owner', async () 
     await again.close();
   }
 });
+// Catches: a cashier whose page loaded again, and who has to type the PIN in the middle of a shift or is offered a shop of their own.
+it('leads a cashier on shift straight back to the till with their own link, and to no other one', async () => {
+  const day = async () => ({ checked: true, shop, me: 'Made', link: id, staff: [], sales: [] }),
+    back = await draw('work-' + id, { ...till([]), day });
+  expect(back.host.textContent).toContain('Made · End my shift');
+  expect(back.host.textContent).toContain('Amount');
+  expect(back.host.textContent).not.toMatch(/PIN|Open your shop/);
+  await back.close();
+  const other = await draw('work-9b3f2222-30b9-4155-8813-ba61ff346495', { ...till([]), day });
+  expect(other.host.textContent).toContain('PIN');
+  await other.close();
+});
 // Catches: parts that add up to another sum than the bill, a part that is asked for twice, and a cancelled one that still counts as taken.
 it('splits a bill into parts that add up to it, to the rupiah', async () => {
   const split = { id, minor: '100000' },
@@ -276,16 +288,21 @@ it('closes the day only when every rupiah is explained, and once after a lost an
   const sums = { no: null, closedMs: null, sales: '2', gross: '145000', fee: '0', back: '45000', net: '100000' },
     gap = { receipt: 'aaaaaaaa-0000-4000-8000-0000004ffca0', ours: '97500', theirs: '95700' };
   for (const [gaps, words] of [
-    [[gap], '…4ffca0 Your book says Rp 97,500, the bank says Rp 95,700.'],
-    [[{ ...gap, theirs: null }], 'the bank says nothing.'],
-    [null, 'The bank doesn’t answer right now'],
+    [[gap], '…4ffca0 Your book says Rp 97,500, the partner says Rp 95,700.'],
+    [[{ ...gap, theirs: null }], 'the partner says nothing.'],
+    [null, 'The payment partner doesn’t answer right now'],
   ] as const) {
     const { host, close } = await draw('book', { ...till([]), book: async () => ({ open: sums, gaps: gaps as Gap[] | null, days: [] }) });
     expect(host.textContent).toContain(words);
     expect([...host.querySelectorAll('button')].find((one) => one.textContent === 'Close the day')).toHaveProperty('disabled', true);
     await close();
   }
-  const done = { open: { ...sums, sales: '0', gross: '0', back: '0', net: '0' }, gaps: [], days: [{ ...sums, no: '1', closedMs: now }] };
+  const done = {
+    open: { ...sums, sales: '0', gross: '0', back: '0', net: '0' },
+    gaps: [],
+    days: [{ ...sums, no: '1', closedMs: now }],
+    held: '100000',
+  };
   let book: Book = { open: sums, gaps: [], days: [] };
   const closeDay = vi
       .fn<ShopPart['closeDay']>()
@@ -299,7 +316,19 @@ it('closes the day only when every rupiah is explained, and once after a lost an
   expect(closeDay.mock.calls[0]).toEqual(closeDay.mock.calls[1]);
   expect(host.textContent).toContain('Day 1 ·');
   expect(host.textContent).toContain('Nothing has come in since.');
+  expect(host.textContent).toContain('Rp 100,000 of yours is at the payment partner. Nothing has been paid out to a bank account.');
   await close();
+});
+// Catches: an owner who can't tell where yesterday's rupiah are, and a cashier who reads what the shop has.
+it('says where the shop’s rupiah are, to the owner alone', async () => {
+  for (const [me, held] of [
+    [null, '137500'],
+    ['Made', null],
+  ] as const) {
+    const { host, close } = await draw('', { ...till([]), day: async () => ({ checked: true, shop, me, held, staff: [], sales: [] }) });
+    expect(host.textContent!.includes('Rp 137,500 of yours is at the payment partner')).toBe(me === null);
+    await close();
+  }
 });
 // Catches: a file whose sums aren't its lines, a note that a spreadsheet runs, and a month that loses its first hours.
 it('makes a file of whole rupiah that adds up', () => {

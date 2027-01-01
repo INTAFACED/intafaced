@@ -58,6 +58,7 @@ export interface Book {
  /** Null: the partner doesn't say. Empty: every rupiah is explained. */
  gaps:Gap[]|null;
  days:BookDay[];
+ /** All the rupiah that lie with the partner for this shop. */ held?:string|null|undefined;
 }
 /** Somebody who works at the till. */
 export interface Cashier {
@@ -71,7 +72,9 @@ export interface ShopDay {
  shop:Shop|null;
  /** The cashier this account works as now, who reads only what they sold. Null: whoever reads it is the owner. */
  me:string|null;
+ /** The cashier's own link, while their shift runs. */ link?:string|null|undefined;
  staff:Cashier[];
+ /** All the rupiah that lie with the partner for this shop. Null: a cashier doesn't read it. */ held?:string|null|undefined;
  /** The newest hundred. */
  sales:ShopSale[];
 }

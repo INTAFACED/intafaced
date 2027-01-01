@@ -322,7 +322,7 @@ impl Bank {
             "bankPay.shopElsewhere" => orders::elsewhere(bank()?, d, user, v("id")),
             "bankPay.shopCodes" => bank()?.samples(),
             "bankPay.till" => {
-                let at = staff::at(d, user, &p.sid)?;
+                let at = staff::at(d, p)?;
                 // Whoever freezes everything opens no code, and neither does a cashier of a frozen owner.
                 may_pay(d, user)?;
                 if at.staff.is_some() {
@@ -330,21 +330,21 @@ impl Bank {
                 }
                 bank()?.till(d, &at, ctx)
             }
-            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, user, &p.sid)?, ctx),
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, p)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
                 Self::till_hire(d, user, ctx)
             }
             "bankPay.tillFire" => Self::till_fire(d, user, ctx),
-            "bankPay.tillEnter" => Self::till_enter(d, user, &p.sid, ctx),
-            "bankPay.tillLeave" => Self::till_leave(d, user, &p.sid),
+            "bankPay.tillEnter" => Self::till_enter(d, p, ctx),
+            "bankPay.tillLeave" => Self::till_leave(d, p),
             "bankPay.tillShop" => {
                 may_pay(d, user)?;
                 bank()?.till_shop(d, user, ctx)
             }
             "bankPay.tillRefund" => {
                 // Only the owner gives back.
-                if staff::at(d, user, &p.sid)?.staff.is_some() {
+                if staff::at(d, p)?.staff.is_some() {
                     return Err(invalid());
                 }
                 may_pay(d, user)?;
@@ -352,7 +352,7 @@ impl Bank {
             }
             // The book and its days are the owner's alone.
             book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook") => {
-                if staff::at(d, user, &p.sid)?.staff.is_some() {
+                if staff::at(d, p)?.staff.is_some() {
                     return Err(invalid());
                 }
                 match book {
@@ -361,7 +361,7 @@ impl Bank {
                     _ => Self::till_book(d, user, ctx),
                 }
             }
-            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
+            "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, p)?),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)

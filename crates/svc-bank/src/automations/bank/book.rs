@@ -31,6 +31,17 @@ const OPEN: &str = "
 SELECT (SELECT count(*) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
   (SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL AND day IS NULL)::int8,
   (SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL AND day IS NULL)::int8";
+/// Every rupiah that came, less what went back. Nothing is paid out from the partner, so all of it lies there.
+const HELD: &str = "
+SELECT ((SELECT COALESCE(sum(minor),0) FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL)
+  -(SELECT COALESCE(sum(minor),0) FROM bank.shop_refunds WHERE user_id=$1 AND gave_ms IS NOT NULL))::int8";
+pub(super) fn held(d: &Deps<'_>, owner: &str) -> Result<Json, Refusal> {
+    with(d.store(), |c| {
+        c.query_one(HELD, &[&owner])
+            .map(|r| number(r.get(0)))
+            .map_err(|e| pg(&e))
+    })
+}
 const LINES: &str = "
 SELECT 'sale',t.made_ms,t.arrived_ms,t.receipt,NULL::text,t.minor,t.what,w.name,t.day FROM bank.till_sales t
   LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.arrived_ms IS NOT NULL
@@ -78,6 +89,7 @@ impl Bank {
                 gaps.map_or(Json::Null, |all| Json::Array(all.iter().map(gap).collect())),
             ),
             ("days", Json::Array(closed.iter().map(day).collect())),
+            ("held", held(d, owner)?),
         ]))
     }
 

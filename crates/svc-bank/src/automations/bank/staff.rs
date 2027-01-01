@@ -3,6 +3,7 @@
 use super::{Bank, Deps, Json, Refusal, invalid, pg, text, unavailable, with};
 use crate::{cards::issuer::sha256_hex, door::Ctx, partner::refuse, spaces::space::in_tx};
 use scrypt::{Params, scrypt};
+use service_kit::edge::Principal;
 
 const SHIFT_MS: i64 = 12 * 60 * 60 * 1000;
 const MINUTE: i64 = 60 * 1000;
@@ -47,9 +48,13 @@ fn rests(wait: i64) -> Refusal {
     )
 }
 
+/// The sign-in on this one phone, as a hash. A session ends whenever the page loads again or its token is renewed, and the sign-in goes on.
+fn phone(p: &Principal) -> String {
+    sha256_hex(p.fam.as_deref().unwrap_or(&p.sid))
+}
 /// Asked with every call and never kept, so that whoever is let go is out at once.
-pub(super) fn at(d: &Deps<'_>, user: &str, sid: &str) -> Result<At, Refusal> {
-    let (session, now) = (sha256_hex(sid), d.now().0);
+pub(super) fn at(d: &Deps<'_>, p: &Principal) -> Result<At, Refusal> {
+    let (user, session, now) = (p.user_id.as_str(), phone(p), d.now().0);
     let row = with(d.store(), |c| {
         c.query_opt(
             "SELECT s.user_id,s.id::text,s.name FROM bank.till_shifts x JOIN bank.till_staff s ON s.id=x.staff
@@ -144,14 +149,9 @@ impl Bank {
         all(d, owner)
     }
     /// A link that leads nowhere, one of somebody who was let go and a wrong PIN all get the same answer.
-    pub(super) fn till_enter(
-        d: &Deps<'_>,
-        user: &str,
-        sid: &str,
-        ctx: &Ctx<'_>,
-    ) -> Result<Json, Refusal> {
+    pub(super) fn till_enter(d: &Deps<'_>, p: &Principal, ctx: &Ctx<'_>) -> Result<Json, Refusal> {
         let (id, pin) = (text(&ctx.input, "staff"), pin_of(text(&ctx.input, "pin"))?);
-        let (session, now) = (sha256_hex(sid), d.now().0);
+        let (user, session, now) = (p.user_id.as_str(), phone(p), d.now().0);
         // Each try waits for the one before it, so many at once are counted one by one.
         let tried = in_tx(d.store(), |tx| {
             tx.execute(
@@ -233,8 +233,8 @@ impl Bank {
             )),
         }
     }
-    pub(super) fn till_leave(d: &Deps<'_>, user: &str, sid: &str) -> Result<Json, Refusal> {
-        let session = sha256_hex(sid);
+    pub(super) fn till_leave(d: &Deps<'_>, p: &Principal) -> Result<Json, Refusal> {
+        let (user, session) = (p.user_id.as_str(), phone(p));
         with(d.store(), |c| {
             c.execute(
                 "DELETE FROM bank.till_shifts WHERE user_id=$1 AND session=$2",
