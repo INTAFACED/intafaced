@@ -18,6 +18,6 @@
 4. **Near money, try to break it once:** the crash in the middle, the lost answer, two at the same time, the other person. Then repair it and run the same again. Further rounds only for what would really hurt.
 5. **A finished feature brings its record,** `<name>.feature.ts` beside the code: what it is for, and what a later change must not lose ([how](features.md)). "Never" is for the owner's words and for money, privacy and safety. How the code happens to work today is a note.
 
-**Until the launch two checks stop only real harm.** The first download: a change that itself adds more than 5,000 bytes to it. The list of screen texts in `laws-source.test.ts`: another figure under the same words. `pnpm check` renews everything else in that list by itself, so commit that too. Use `TOLD=write` only for a changed figure you have worked out yourself.
+**Until the launch a rule about style reports and stops nobody.** Rules about money, and about a value that isn't read yet, stop. Two more stop only real harm. The first download: a change that itself adds more than 5,000 bytes to it. The list of screen texts in `laws-source.test.ts`: another figure under the same words. `pnpm check` renews everything else in that list by itself, so commit that too. Use `TOLD=write` only for a changed figure you have worked out yourself.
 
 Stop when a person can do it, the right figures came out, and nothing else moved.

@@ -4,7 +4,7 @@
 
 **Make it better than anything they have used.** You own the result for the person, across every screen and service it touches. When you see a bolder way to the same goal, take it and say so. Ask before you build only for what can't be taken back.
 
-**The first version somebody can open ends your job.** Build what a trader uses every day, whole, and leave the rare case. Say where to open it, then go to the next thing a trader lacks. Polish what a person has opened and remarked on. Until then repair only what blocks them or touches money, privacy or a key.
+**The first version somebody can open ends your job.** Build what a trader uses every day, whole, and leave the rare case. Say where to open it, then go to the next thing a trader lacks. Polish what a person has opened and remarked on. Until then repair only what blocks them or touches money, privacy or a key. Endless polishing is only for a look or a text the owner is judging himself.
 
 **One fact, one source.** Protection, spendable money, leverage, results and the cents of an amount are each worked out in one place, and every screen asks it. One repair in four existed because a screen worked out a shared fact itself. If you are about to, stop and share it.
 
