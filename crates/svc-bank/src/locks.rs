@@ -99,6 +99,18 @@ fn enter(pool_key: Gate, cap: usize, waited: &mut bool) -> Slot {
     }
 }
 
+/// How many wait for one of `store`'s connections now. Whoever counts here has
+/// already been told that it waits.
+pub fn in_line(store: &Store) -> u64 {
+    let Ok(pool) = store.pool() else { return 0 };
+    gates()
+        .active
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&Gate::Pool(std::ptr::from_ref(pool) as usize))
+        .map_or(0, |q| q.next.wrapping_sub(q.serving))
+}
+
 /// Only if nobody has it and nobody is in line for it.
 fn enter_now(key: Gate) -> Option<Slot> {
     let mut active = gates()
