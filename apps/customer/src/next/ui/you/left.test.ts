@@ -440,6 +440,17 @@ describe('what a freeze leaves', () => {
     }
     const asked = { everyday: null, waiting: [{ id: '1', deed: { what: 'unknown' as const }, from: 1, until: 2 }] };
     expect(of(asked).decide.map((x) => [x.id, x.off])).toEqual([['kept asks 0xacc', '0xacc']]);
+    expect(
+      of(asked, false)
+        .runs.filter((x) => !x.ends)
+        .map((x) => x.id),
+    ).toEqual(['kept 0xacc']);
+    const claim = partial<NonNullable<Account['next']>>({ by: 'guardians' });
+    expect(
+      of({ next: claim }, false)
+        .runs.filter((x) => !x.ends)
+        .map((x) => x.id),
+    ).toEqual(['kept asks 0xacc']);
     expect(of({ canTake: null }).decide[0]!.more).toContain('up to your limit a day');
     expect(of({ everyday: null })).toMatchObject({ decide: [], runs: [{ face: 'lock' }] });
     // Catches: "whoever has your main key" to an heir whose wallet owns the account, and a promise about the wallet on a phone somebody lost: it signs by itself.

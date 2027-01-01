@@ -253,14 +253,15 @@ export function State({ go }: { go: Go }): JSX.Element | null {
 }
 
 /** While they have frozen everything: what that does here, and what it can't. */
-function Frozen(): JSX.Element | null {
+function Frozen({ account }: { account: Account }): JSX.Element | null {
   if (useKnown(usePlug().person?.standing)?.is !== 'frozen') return null;
   return (
     <div className="y-say" role="status">
       <p>
         {FROZEN_HOLDS} {FROZEN_WORKS}
       </p>
-      <p>{FROZEN_REACH}</p>
+      {/* Once it is stopped there too, only the main key can take something out, and the line under the sum says that. */}
+      {toStop(account) ? <p>{FROZEN_REACH}</p> : null}
     </div>
   );
 }
@@ -308,7 +309,7 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
     <div className="k-set" key={account.address}>
       <Which {...picked} />
       <Warnings account={account} phone={phone} go={go} />
-      <Frozen />
+      <Frozen account={account} />
       <Unwarned account={account} />
       <TellOfIt account={account} />
       {unknownKey(account) && !findsInWarning(account) ? <FindKey account={account} /> : null}

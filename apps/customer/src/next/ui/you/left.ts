@@ -170,6 +170,8 @@ function keptOf(one: Account, frozen: boolean, many: boolean): { readonly line: 
         name: 'Something waits for your protected money',
         more: 'A freeze doesn’t stop it, because it waits on the network. Look at what it is, and stop it there if it wasn’t you.',
         at,
+        // What friends or the heir asked for can go on beside a stop, so it stands there before the press too.
+        ...(!frozen && here && one.next?.by !== 'guardians' && !one.heir?.opens && { ends: true as const }),
         ...(frozen && here && one.everyday === null && one.restsUntil === null && { off: one.address }),
       },
     });
