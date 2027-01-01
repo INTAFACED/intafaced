@@ -1,7 +1,10 @@
 const out = {};
+const close = async () => { for (let i=0;i<3;i++){ await page.keyboard.press('Escape'); await page.waitForTimeout(300);} };
 const text = async () => (await page.locator('body').innerText()).split('\n').filter(l=>l.trim()).join(' | ');
-await page.mouse.wheel(0, -5000); await page.waitForTimeout(800);
-await page.getByText('0x5fc0…4137', { exact: true }).first().click(); await page.waitForTimeout(9000);
-await t.snap('w26-trader'); out.buttons = (await page.getByRole('button').allInnerTexts()).filter(x=>/copy|follow|start|approve/i.test(x));
-let s = await text(); out.s = s.slice(s.indexOf('View results'), s.indexOf('View results')+900);
+await page.getByRole('button', { name: 'Home', exact: true }).first().click().catch(()=>{}); await page.waitForTimeout(2000);
+for (const [i,q] of ['help','bring my hyperliquid account','transfer still pending','why was my order rejected'].entries()) {
+  await close(); await t.ask(q); await page.waitForTimeout(2500);
+  await t.snap('w27-'+i);
+  out[q] = (await page.getByRole('dialog').last().innerText().catch(async()=> (await text()).slice(-500))).replace(/\n+/g,' | ').slice(0,500);
+}
 return out;
