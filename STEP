@@ -1,6 +1,5 @@
 const ph = await open('phone'), p = ph.page;
-const probe = () => p.evaluate(()=>({tunes: document.querySelector('.ph')?.hasAttribute('data-tunes'), tuner: !!document.querySelector('.ph > .tuner'), dock: (d=>d&&[getComputedStyle(d).opacity,getComputedStyle(d).translate, getComputedStyle(d).pointerEvents])(document.querySelector('.ph .dock'))}));
-await p.keyboard.press('Escape'); await ph.draws(30);
-await p.goto(new URL('/home?colours=1', p.url()).href); await new Promise(r=>setTimeout(r,6000)); await ph.draws(30); await ph.snap('p-colours'); const on = await probe();
-await p.keyboard.press('Escape'); await ph.draws(40); const off = await probe(); await ph.snap('p-colours-off');
-return { on, off };
+await new Promise(r=>setTimeout(r,3000)); await ph.draws(60); await new Promise(r=>setTimeout(r,1500));
+const v = await p.evaluate(()=>(d=>[getComputedStyle(d).opacity,getComputedStyle(d).translate, getComputedStyle(d).transition, d.className, document.querySelector('.ph').outerHTML.slice(0,200)])(document.querySelector('.ph .dock')));
+await ph.snap('p-colours-off2');
+return v;
