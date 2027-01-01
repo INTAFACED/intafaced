@@ -1,0 +1,7 @@
+await t.both('/money'); print('laptop row', await t.page.locator('.m-kept-row').allInnerTexts());
+globalThis.T = await home('phone'); await T.go('/money'); await T.page.waitForTimeout(3000);
+const r = T.page.locator('.places .ln-row', { hasText: 'Protected money' }); print('phone row', await r.allInnerTexts());
+await r.scrollIntoViewIfNeeded(); await T.snap('phone-money');
+const w = await kit.getFunded(T).catch((e)=>String(e)); print('wallet', w);
+await r.click(); await T.page.waitForTimeout(5000); print(T.page.url(), (await T.page.locator('.k-set').last().innerText()).replace(/\n+/g,' / ')); await T.snap('phone-start');
+await t.page.locator('.m-kept-row').click(); await t.page.waitForTimeout(4000); print('LAP', t.page.url()); await t.snap('laptop-start');
