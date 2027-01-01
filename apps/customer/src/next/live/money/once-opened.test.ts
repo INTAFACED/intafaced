@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Where } from '../../plug/money';
-import { createOnce, type Lying, type Way } from './once';
+import { asksNext, createOnce, type Lying, type Way } from './once';
 
 const real = Date.now;
 afterEach(() => void (Date.now = real));
@@ -65,9 +65,10 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
   const every = { old: EVERY[from]!, next: EVERY[to]!, list: LIST_S, own: 20 };
   const first = { old: after[0], next: after[1], list: after[2], own: after[3] };
   const all: { readonly t: number; readonly sum: number; readonly unknown: boolean }[] = [];
-  let [asks, askedAt] = [false, -Infinity];
+  let asks: { readonly from?: number | undefined } | null = null;
+  let askedAt = -1e6;
   for (let t = opens; t <= opens + 50; t += 0.5) {
-    const again = asks && t - askedAt >= 2.5;
+    const again = asks !== null && T + t * 1000 >= asksNext(T + askedAt * 1000, asks.from);
     if (again) askedAt = t;
     for (const one of ['old', 'next', 'list', 'own'] as const) {
       const due = reads[one] === -Infinity ? t >= opens + first[one] : t - reads[one] >= every[one] || again;
@@ -110,7 +111,7 @@ function saysOf(move: Move, { opens, after, behind }: Phase) {
       ...is,
     };
     const now = once('ann', places, { value: is ? [way] : [], at: Date.now() });
-    asks = now.asks === true;
+    asks = now.asks ? { from: now.asksFrom } : null;
     if (now.apart || !('value' in now)) continue;
     const away = now.value.reduce((sum, one) => sum + Math.round(Number(one.amount) * 100), 0);
     const there = places.reduce((sum, one) => sum + Math.round(Number(one.coins![0]!.amount) * 100), 0);
@@ -139,6 +140,16 @@ describe('a page that is opened while money is on its way counts it once', () =>
                 if (found.length > 0) expect({ phase, found: found.slice(0, 3) }).toEqual({ phase, found: [] });
               }
           }
+  });
+
+  // Catches: a total that waited out a turn begun before any answer could tell it: with a deposit on its way it came 2.5 s after the last question.
+  it('is asked again when the answer can tell it, and no sooner', () => {
+    const deposit: Move = { from: 'wallet', to: 'trading', came: 40, said: 40 };
+    const all = saysOf(deposit, { opens: 20, after: [0.5, 0.5, 0.5, 0.5], behind: null });
+    expect(all[0]).toEqual({ t: 21.5, sum: RIGHT, unknown: false });
+    expect([asksNext(0), asksNext(0, 900), asksNext(0, 100), asksNext(0, 60_000), asksNext(0, -1)]).toEqual([
+      2_500, 900, 500, 2_500, 2_500,
+    ]);
   });
 
   it('says the right sum again within seconds, and for good', () => {
