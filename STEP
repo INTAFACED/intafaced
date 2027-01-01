@@ -1,3 +1,4 @@
-print(page.url());
+await page.getByRole('tab', { name: 'Trailing' }).click();
+await t.draws(5);
 print(JSON.stringify(await kit.pressable(page)).slice(0, 2000));
-await t.snap('eth-stop-form');
+await t.snap('eth-trail');
