@@ -4,6 +4,7 @@
  */
 import { afterEach, expect, it } from 'vitest';
 import { throughout, until } from '@intafaced/feature-test-kit';
+import { ApiError } from '../support/api-error.js';
 import type { Person } from '../support/client.js';
 import { World } from '../support/world.js';
 
@@ -94,11 +95,23 @@ it.each([
     const stateOfFirst = () => world.sql`SELECT state, contradiction FROM partner_desk.order_intents WHERE id = ${lost.id}`;
     if (known) await until('the first one to be given up', stateOfFirst, { good: ([o]) => o?.contradiction === 'hole', seconds: 180 });
 
-    // The looks for the first one may have used up this minute.
-    const p = await until('room to prepare', () => member.prepare('later').catch(() => null), { good: (o) => o !== null, seconds: 120 });
-    if (p === null) throw new Error('not prepared');
-    await world.set({ loseOrders: [(JSON.parse(p.actionJson) as { orders: { c: string }[] }).orders[0]!.c] });
-    const later = await member.submit(p.order.id, await member.sign(p));
+    // The looks for the first one can use up a minute's room, before it is prepared or before it is sent. Then nothing was sent, and it is tried anew.
+    let tries = 0;
+    const loseLater = async () => {
+      const p = await member.prepare(`later-${(tries += 1)}`);
+      await world.set({ loseOrders: [(JSON.parse(p.actionJson) as { orders: { c: string }[] }).orders[0]!.c] });
+      return member.submit(p.order.id, await member.sign(p));
+    };
+    const later = await until(
+      'room for a later order',
+      () =>
+        loseLater().catch((error: unknown) => {
+          if (error instanceof ApiError && error.code === 'venue.unavailable') return null;
+          throw error;
+        }),
+      { good: (o) => o !== null, seconds: 150, everyMs: 2_000 },
+    );
+    if (later === null) throw new Error('never sent');
     await clockAt(Date.parse(later.expiresAt) + 10_000);
     const end = await until('the later one', () => member.order(later.id), { good: (o) => o.state === 'not_placed', seconds: 240 });
     expect(end.mayRetryWithNewKey).toBe(true);
