@@ -1,0 +1,5 @@
+const plain = (p) => p.evaluate(() => [...document.querySelectorAll('span.coin.letters')].filter((e) => !(e.nextElementSibling?.tagName === 'IMG')).map((e) => (e.closest('button,a,li,tr,.row')?.innerText ?? e.textContent).replace(/\s+/g, ' ').slice(0, 60)));
+await t.page.setViewportSize({ width: 1710, height: 980 });
+await t.page.goto(kit.PUBLIC + '/markets'); await t.settle(); await t.snap('markets-1710');
+print('markets', await plain(t.page), await t.page.evaluate(() => document.querySelectorAll('.coin').length));
+print((await t.page.locator('main, #root').first().innerText()).replace(/\n+/g, ' | ').slice(0, 2500));
