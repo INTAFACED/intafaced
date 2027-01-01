@@ -16,9 +16,7 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off();
-const box = await P.locator('canvas').first().boundingBox(); print(JSON.stringify(box));
-await err('level', async () => { await P.getByRole('button', { name: 'Draw' }).first().click(); await P.getByRole('button', { name: 'Level' }).or(P.getByText('Level', { exact: true })).first().click(); await P.mouse.move(700, 300); await P.mouse.click(700, 300); await P.waitForTimeout(800); await t.snap('level'); return sq(P.locator('[role=menu]:visible,.floating:visible').last()); });
-await err('line', async () => { await P.getByRole('button', { name: /^Draw/ }).first().click(); await P.getByText('Line', { exact: true }).first().click(); await P.mouse.click(500, 320); await P.mouse.move(800, 260, { steps: 5 }); await P.mouse.click(800, 260); await P.waitForTimeout(800); await t.snap('line'); return sq(P.locator('.floating:visible').last()); });
-await esc(2);
-await err('drag stop', async () => { await P.mouse.move(1330, 178); await P.mouse.down(); await P.mouse.move(1330, 200, { steps: 6 }); await P.waitForTimeout(300); await t.snap('dragging'); await P.mouse.up(); await P.waitForTimeout(2000); await t.snap('dragged'); return top(); });
+const lab = async () => (await sq(P.locator('.chartCard:visible, .pointer:visible, [role=tooltip]:visible').last()));
+// slow drag like a hand
+await err('slow drag', async () => { await P.mouse.move(1330, 178); await P.mouse.down(); for (let y = 180; y <= 200; y += 2) { await P.mouse.move(1330, y); await P.waitForTimeout(80); } await t.snap('slow1'); await P.mouse.move(1330, 201); await P.waitForTimeout(300); await P.mouse.move(1330, 200); await P.waitForTimeout(300); await P.screenshot({ path: '/tmp/x.webp' }).catch(()=>{}); await t.snap('slow2'); await P.mouse.up(); await P.waitForTimeout(1500); await t.snap('slow3'); return top(); });
 print(await exs()); await off();
