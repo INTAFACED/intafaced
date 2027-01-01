@@ -9,6 +9,7 @@ import type { Asset, MarketsPart } from '../../plug/markets';
 import type { Activity, Day, Line, Sums } from '../../plug/money';
 import type { Paid, Rest, Told } from '../../plug/rest';
 import { told as answered } from '../../live/rest/told';
+import { bringManual } from '../../base/manual.ts';
 import { asked } from '../glass/asked';
 import { pageAt } from '../columns/trail';
 import { Commands, useDeskReader } from './Commands';
@@ -826,4 +827,18 @@ test('"pay myself" finds the newest win that still pays, and opens the review of
   } finally {
     Object.assign(own, { mode, money, trades, spend, payPlan });
   }
+});
+
+// Catches: a page of the manual in the place of an answer, because its words are the ones somebody asks with.
+test('the desk’s own answer stands above a page of the manual with the same words', async () => {
+  await import('../glass/stage-told');
+  await bringManual();
+  orders = { is: 'known', value: [], at: 0 };
+  await type('upcoming');
+  await vi.waitFor(() => expect(says()).toMatch(/^No scheduled activity or pending price triggers\..*Home, and what happened/), {
+    interval: 1,
+  });
+  await type('everything you can do');
+  await vi.waitFor(() => expect(says()).toContain('Home, and what happened'), { interval: 1 });
+  expect(says()).not.toMatch(/No matches|don’t understand/);
 });
