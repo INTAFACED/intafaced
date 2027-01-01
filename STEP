@@ -1,8 +1,5 @@
 t = await open('phone'); const q = t.page;
-await q.keyboard.press('Escape'); await q.waitForTimeout(500);
-await t.ask('long $900 sol stop 135 over 30 minutes'); await q.waitForTimeout(3000);
-await t.snap('k-ph-spread-ask');
-await q.keyboard.press('Enter'); await q.waitForTimeout(3500);
-await t.snap('k-ph-spread-review');
-const btn = await q.locator('button:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,60)).filter(s=>/hold|confirm|allow|review|long/i.test(s)));
+await q.getByRole('button',{name:'Allow trading'}).click(); await q.waitForTimeout(9000);
+await t.snap('k-ph-spread-allowed');
+const btn = await q.locator('button:visible').evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').slice(0,60)).filter(s=>/hold|confirm|allow|buy|long/i.test(s)));
 return JSON.stringify(btn);
