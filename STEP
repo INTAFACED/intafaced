@@ -1,15 +1,12 @@
-await home('laptop').catch(()=>{});
 const lp = await open('laptop');
 const pg = lp.page;
-await lp.go('/follow');
-await pg.waitForTimeout(2000);
-const out = {};
-for (const [k, a] of [['elsewhere','0x85ecf584f25db6f146718b86d493e33c5af72052'], ['machine','0xdfc24b077bc1425ad1dea75bcb6f8158e10df303']]) {
-  await pg.getByRole('textbox', { name: /public address/ }).fill(a);
-  await pg.getByRole('button', { name: 'View results' }).click();
-  await pg.waitForTimeout(60000);
-  const s = await pg.evaluate(() => document.body.innerText);
-  out[k] = s.slice(s.indexOf('View results'), s.indexOf('View results') + 900);
-  await lp.snap(k + '-laptop');
+const s = await pg.evaluate(() => document.body.innerText);
+const i = s.indexOf('Recent traders');
+const out = { recent: s.slice(i, i+350) };
+for (const a of ['0x85ec…2052', '0xdfc2…f303']) {
+  await pg.getByRole('button', { name: new RegExp(a.replace('…', '…')) }).first().click();
+  await pg.waitForTimeout(2000);
+  const x = await pg.evaluate(() => document.body.innerText);
+  out[a] = x.slice(x.indexOf('View results'), x.indexOf('View results') + 700);
 }
 return out;
