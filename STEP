@@ -1,4 +1,6 @@
-try{
-await t.notice(t).first().waitFor({timeout:8000});if(t.gaveBack||!t.approved)throw Error('Check decision');const p=t.mobile.page;if(!await t.find(p,/^Take it back$/).isVisible())throw Error('Not at the decision');
-t.gaveBack=1;await t.hit(p,/^Take it back$/);await p.getByText('Not pay it at all?',{exact:true}).filter({visible:true}).first().waitFor({timeout:4800});t.released=Date.now();await t.hit(p,/^Yes$/);await p.waitForTimeout(1600);print('phone',await t.cues(p));await t.mobile.go('/home');await p.waitForTimeout(1800);print('phone after',await t.notice(t.mobile).count(),await t.cues(p));await t.mobile.snap('resolved',{scale:'css'});await t.notice(t).first().waitFor({state:'hidden',timeout:19500}).catch(()=>{});print('laptop without refresh',await t.notice(t).count(),Date.now()-t.released);await t.snap('after',{scale:'css'});print(await t.cash(t));await t.snap('released',{scale:'css'});
-}catch(e){print('STOP',String(e.message).split('\n')[0].replace(/0x[0-9a-f]+/gi,'address').slice(0,110))}
+const T0=Date.now(); const say=(n,x)=>print(((Date.now()-T0)/1000).toFixed(0)+'s',n,String(x??'').replace(/\s*\n\s*/g,' | ').slice(0,900));
+const step=async(n,f)=>{try{say('OK '+n,await f());}catch(e){say('BAD '+n,String(e?.message??e).slice(0,500));}};
+const text=(p)=>p.evaluate(()=>document.body.innerText); const book=async()=>kit.bookLine(await kit.venueBook(user));
+const ph = await home('phone'); const lt = await home('laptop');
+for (const r of ['/home', '/money', '/my/pay', '/my/payday', '/my/card', '/money/activity']) { for (const d of [lt, ph]) { await d.page.goto('https://app.local-test.invalid' + r); await kit.settlePage(d.page); say(d.size + ' ' + r + ' ' + new URL(d.page.url()).pathname, await text(d.page)); await d.snap('room' + r.replace(/\//g, '-') + '-' + d.size); } }
+for (const q of ['pay a friend', 'my card', 'get paid', 'pay a bill', 'what do I earn by', 'my results']) await step(q, () => lt.ask(q));
