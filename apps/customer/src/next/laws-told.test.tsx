@@ -2415,7 +2415,7 @@ At @ phone order → −5% | −2% | −1% | +1% | +2% | +5%
 At @ phone there → 52,000 | +3.48% | 46,900 | −6.67% | 160.00 | +5.75% | 2,900.0 | −7.27% | 130.00 | −14.08%
 At a price → 3,127.4 | 50,250 | 151.30
 At auto-close @ desk a → −$10.56 | −$10.41
-At auto-close @ desk ticket → −$10.59 | −$10.41 | −$1,006.90 | −$902.38 | −$603.09 | −$12.00
+At auto-close @ desk ticket → −$13.07 | −$10.41 | −$1,235.55 | −$1,107.80 | −$741.36 | −$14.81
 At auto-close from now · est. after fees → −$71.65
 At auto-sell → −$10.27
 At auto-sell from entry → −$314.80
@@ -4025,7 +4025,7 @@ Amount @ glass people → $20 | $50 | $100 | $200 | $500
 Arrives @ glass shift → $100.00
 Arrives @ phone shift → $100.00
 At a price → 3,127.4 | 50,250
-At auto-close @ desk ticket → −$10.59
+At auto-close @ desk ticket → −$13.07
 At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 Auto-close covers → 3.3
@@ -4300,7 +4300,7 @@ Amount @ glass people → $20 | $50 | $100 | $200 | $500
 Arrives @ glass shift → $100.00
 Arrives @ phone shift → $100.00
 At a price → 3,127.4 | 50,250
-At auto-close @ desk ticket → −$10.59
+At auto-close @ desk ticket → −$13.07
 At or above @ phone swap → +5.8% | +1% | +2% | +3% | +5%
 At or above @ phone trade → +1.1%
 Auto-close covers → 3.3
@@ -5621,7 +5621,7 @@ Arrives @ glass send → $6,542.21
 Arrives @ glass shift → $6,542.21
 Ask @ desk ticket → 151.31
 At auto-close @ desk a → −$89.43
-At auto-close @ desk ticket → −$1.06
+At auto-close @ desk ticket → −$1.31
 At auto-sell → −$8.93
 At auto-sell from now · est. after fees → −$20.65
 At auto-sell · after fees → −$52.00
