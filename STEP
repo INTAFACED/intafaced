@@ -1,7 +1,5 @@
-const S = kit.wait; const { b, q, who } = B2, v = q.page, p = b.page;
-await p.goto('https://app.local-test.invalid/uc/account'); await S(2000); await p.getByRole('button', { name: /^Freeze everything/ }).first().click(); await S(800); await p.locator('input[type=password]:visible').last().fill(who.password);
-await v.getByRole('button', { name: /^A day out of it/ }).last().click(); await S(800); await v.getByLabel('How much a day').last().fill('900'); await S(400); await v.getByRole('button', { name: 'Look at it once more' }).last().click(); await S(2500); await X.hold(v, /^Hold to set it/); await S(5000); print('waits ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count());
-await X.hold(p, /Hold to freeze/); await S(4500); print('laptop: ' + p.url() + ' ' + (await X.text(p, 300)));
-await v.reload(); await S(3000); print('phone: ' + v.url() + ' ' + (await X.text(v, 250))); await q.snap('s-frozen');
-await kit.signIn(q, who).catch((e) => print('sign in ' + e.message.slice(0, 200))); await S(2500); await v.goto('https://app.local-test.invalid/uc/account'); await S(3500);
-print('doors ' + (await X.btn(v)).match(/[^|]*(rotect|main key|waits)[^|]*/g)?.join('|').slice(0, 500)); await q.snap('s-back');
+const S = kit.wait; const { b, q, who } = B2, v = q.page; await X.prf(q).catch((e) => print('prf ' + e.message.slice(0, 100)));
+const panel = async () => { const x = await X.text(v, 30000); const i = x.lastIndexOf('a day can leave'); return i < 0 ? 'no change waits. ' + x.slice(-1100) : x.slice(Math.max(0, i - 60), i + 900); };
+await v.getByRole('button', { name: /Something waits. Look at it now/ }).last().click(); await S(2500); print('1 ' + await panel()); await q.snap('s-door');
+const k = v.getByRole('button', { name: /^My main key is on this device/ }); if (!(await v.getByRole('button', { name: 'Stop it', exact: true }).count()) && (await k.count())) { await k.first().click(); await S(6000); print('2 ' + (await panel()).slice(0, 500)); }
+await v.getByRole('button', { name: 'Stop it', exact: true }).last().click(); await S(3000); print('3 ' + (await panel()).slice(0, 700)); await X.hold(v, /^Hold to stop it/); await S(9000); await q.snap('s-stopped'); print('4 stop buttons ' + await v.getByRole('button', { name: 'Stop it', exact: true }).count() + ' ' + (await panel()).slice(0, 900));
