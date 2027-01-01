@@ -1,5 +1,5 @@
 t = await open('phone');
-const ctx2 = await t.browser.newContext({ viewport: t.size ?? { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, storageState: await t.ctx.storageState(), ignoreHTTPSErrors: true });
+const ctx2 = await t.browser.newContext({ viewport: t.page.viewportSize(), deviceScaleFactor: 3, isMobile: true, hasTouch: true, storageState: await t.ctx.storageState(), ignoreHTTPSErrors: true });
 const p2 = await ctx2.newPage();
 const cdp = await ctx2.newCDPSession(p2);
 await cdp.send('WebAuthn.enable');
