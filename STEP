@@ -1,10 +1,6 @@
-await page.getByRole('button', { name: /Pay somebody/ }).first().evaluate(e => e.click());
-await page.waitForTimeout(5000);
-let txt = await page.locator('body').innerText();
-const i = txt.indexOf('Between you and others');
-const money = txt.slice(i, i+500);
-await t.snap('asked-of-me');
-await t.go('/'); await page.waitForTimeout(6000);
-const home = (await page.locator('body').innerText()).slice(0,900);
-await t.snap('home-asked');
-return { money, home };
+await page.getByRole('button', { name: /asks you/ }).first().evaluate(e => e.click()).catch(async () => { await page.getByText('Answer').first().click(); });
+await page.waitForTimeout(6000);
+await t.snap('ask-answer');
+const txt = await page.locator('body').innerText();
+const i = txt.indexOf('Back');
+return { panel: txt.slice(i, i+600), names: (await page.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(x=>/pay|hold|say no|back|review/i.test(x)) };
