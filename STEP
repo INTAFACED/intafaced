@@ -1,13 +1,8 @@
 t=await home('phone'); const np=t.ctx.pages().filter(p=>p!==t.page).pop(); await np.bringToFront();
 const dd=()=>np.getByRole('dialog').last();
 const sent=[]; np.on('request',(r)=>{const m=r.url().match(/embeddedWallet\.(send|open|close|again)/g); if(m) sent.push(...m);});
-await np.setViewportSize({width:1440,height:900});
-await np.getByRole('tablist',{name:'Rooms'}).getByRole('tab',{name:'Money'}).click(); await np.waitForTimeout(8000);
-await np.getByRole('button',{name:/^Protected money/}).first().click(); await np.waitForTimeout(6000);
-await np.screenshot({path:'/tmp/w5860/gh/l-prot.png'});
-await np.getByRole('button',{name:'Send in'}).last().click(); await np.waitForTimeout(3000);
+await np.getByRole('button',{name:/^Send back/}).first().click(); await np.waitForTimeout(3000);
 await np.getByRole('textbox',{name:/How much/}).last().fill('10.10'); await np.waitForTimeout(3000);
-await np.getByRole('button',{name:'Look at it once more'}).first().click(); await np.waitForTimeout(5000);
-await np.screenshot({path:'/tmp/w5860/gh/l-prot-in.png'});
-const h=np.getByRole('button',{name:/^Hold to send it in/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await np.mouse.down(); await np.waitForTimeout(2300); await np.mouse.up(); await np.waitForTimeout(35000);
-await np.screenshot({path:'/tmp/w5860/gh/l-prot-done.png'}); print('sent',sent.join(' '));
+await np.getByRole('button',{name:'Look at it once more'}).last().click(); await np.waitForTimeout(5000);
+const h=np.getByRole('button',{name:/^Hold to send it back/}); await h.scrollIntoViewIfNeeded(); await h.hover(); await np.mouse.down(); await np.waitForTimeout(2300); await np.mouse.up(); await np.waitForTimeout(35000);
+await np.screenshot({path:'/tmp/w5860/gh/l-prot-back.png'}); const x=await np.locator('body').innerText(); const a=x.indexOf('Your account\n'); const b=x.indexOf('Protected money'); print(x.slice(b,b+500));
