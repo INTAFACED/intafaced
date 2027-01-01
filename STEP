@@ -1,0 +1,9 @@
+const ASKS = ['close everything','how much can i spend','can i leave','help','can i sleep','am i safe','what needs me','what if everything falls 10%','what if btc falls 10%','why am i down','why am i up today','how did i do this week','fees this month','fees today','how far to liquidation','where are my stops','buying power','what is my leverage','what did i miss','open orders','my trades','btc price','btc funding','what is a stop loss','how much can i withdraw','deposit','take money out','what bills are due','can i pay my rent','win rate','day limit 200','hide amounts','sign out','asdf qwer','is this real money','top gainers','buy 100 of btc with stop 2%','cancel all orders','tax file'];
+await t.long('BTC', 1000);
+const one = await open('laptop');
+await one.page.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await one.go('/trade/futures?symbol=BTC-PERP');
+await one.page.reload();
+await one.page.waitForTimeout(4000);
+for (const words of ASKS) print('desk | ' + words + ' => ' + (await one.ask(words).catch((e) => 'FAILED ' + e.message)).slice(0, 420));
+print('STILL ' + JSON.stringify(await one.page.evaluate(() => [...(globalThis.stillEnglish ?? [])])));
