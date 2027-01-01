@@ -1,7 +1,10 @@
-const one=async(m,p=[])=>{const r=(await rpc([m,p]))[0]; return r.result??r.error;}; globalThis.one=one;
-await one('anvil_dropAllTransactions'); await one('anvil_setNextBlockBaseFeePerGas',['0xba43b7400']); await one('evm_mine'); await one('anvil_setNextBlockBaseFeePerGas',['0x1']);
-print('lies there: '+JSON.stringify(await one('eth_sendRawTransaction',[raw])), await tell());
-const base=async()=>Number((await one('eth_getBlockByNumber',['latest',false])).baseFeePerGas)/1e9; globalThis.base=base; print('base '+await base());
-const from=Date.now(); let was='';
-while(Date.now()-from<70000){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(140,560); if(s!==was){ print(Math.round((Date.now()-from)/1000)+' s: '+s); was=s; } if(await page.getByRole('button',{name:'Raise the fee'}).count()) break; await page.waitForTimeout(1000); }
-await t.snap('fee-offered'); print('waiting: '+await tell()+' base '+await base());
+await page.getByRole('button',{name:'Raise the fee'}).dblclick().catch(async()=>page.getByRole('button',{name:'Raise the fee'}).click()); 
+const line=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(140,480);
+await page.waitForTimeout(1200); print('pressed: '+await line()); await page.waitForTimeout(5000);
+print('waiting: '+(await tell()).split('],').filter(x=>/number 3"/.test(x)).join()); print('same call: '+(await all()).filter(x=>Number(x.nonce)===3&&x.from===first.from).map(x=>x.input===first.input&&x.to===first.to&&x.value===first.value).join());
+await t.snap('fee-raised');
+print('the old one again: '+JSON.stringify(await one('eth_sendRawTransaction',[raw])));
+await one('evm_setAutomine',[true]); await one('evm_mine'); await one('evm_setIntervalMining',[5]); await page.waitForTimeout(12000);
+print('after: '+await line()); print('the old one afterwards: '+JSON.stringify(await one('eth_sendRawTransaction',[raw])));
+await nina.page.reload(); await nina.page.waitForTimeout(6000); print('nina: '+(await nina.page.locator('body').innerText()).replace(/\n+/g,' · ').slice(80,400));
+await t.snap('fee-arrived');
