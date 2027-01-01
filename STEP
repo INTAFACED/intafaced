@@ -1,13 +1,14 @@
-let auth = null;
-page.on('request', (r) => { const a = r.headers()['authorization']; if (a && r.url().includes('/venue/')) auth = a; });
-print(await t.long('BTC', 300, { limit: 45000, stop: 43000 }).catch((e) => 'laptop: ' + e.message));
-await new Promise((r) => setTimeout(r, 2500));
-const call = (method, path, body) => page.evaluate(async ([method, path, body, auth]) => {
-  const r = await fetch(path, { method, headers: { authorization: auth, 'content-type': 'application/json' }, ...(body ? { body: JSON.stringify(body) } : {}) });
-  return r.status + ' ' + (await r.text()).slice(0, 700);
-}, [method, path, body, auth]);
-print('agent', await call('GET', `/api/v1/venue/protection-agent?owner=${user}`));
-print('stop', await call('POST', '/api/v1/venue/protections', { owner: user, symbol: 'BTC-PERP', kind: 'stop_market', side: 'sell', quantity: '0.0201', triggerPrice: '47000', triggerSource: 'index', clientOrderId: 'walk22024' }));
-await new Promise((r) => setTimeout(r, 6000));
-print('ROWS', (await page.locator('tr[data-market]').allInnerTexts()).join(' || ').replace(/\s+/g, ' '));
-await t.snap('desk');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+await page.getByRole('button', { name: 'Edit BTC exits' }).first().click(); await sleep(1500);
+print('EXITS', (await page.getByRole('dialog').last().innerText().catch(() => page.locator('body').innerText())).replace(/\s+/g, ' ').slice(0, 900));
+await t.snap('exits');
+await page.keyboard.press('Escape');
+await t.go('/home'); await sleep(3000);
+print('HOME', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 700));
+await t.snap('home');
+const ph = await home('phone');
+await ph.page.goto(new URL('/coin/BTC', page.url()).href); await sleep(5000);
+const text = (await ph.page.locator('body').innerText()).replace(/\s+/g, ' ');
+print('PHONE', text.slice(Math.max(0, text.indexOf('Price levels') - 50), text.indexOf('Price levels') + 400));
+const row = ph.page.getByText(/on our server/).first(); if (await row.count()) await row.scrollIntoViewIfNeeded();
+await ph.snap('phone');
