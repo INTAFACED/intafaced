@@ -1,5 +1,2 @@
-await page.getByRole('button', { name: '$1,000', exact: true }).last().click(); await page.waitForTimeout(3000);
-const b = page.getByRole('button', { name: /^(Hold to buy|Buy|Review)/ }).last(); print(await b.innerText()); await b.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(6000);
-const c = page.getByRole('button', { name: /^(Hold|Confirm)/ }).last(); if (await c.count() && await c.isVisible()) { await c.hover(); await page.mouse.down(); await page.waitForTimeout(2000); await page.mouse.up(); await page.waitForTimeout(6000); }
-await t.snap('i2-bought'); await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(6000); await t.snap('i3-money-coin');
-print((await kit.pressable(page)).slice(0,1500));
+await t.ask('borrow 150.50'); await page.waitForTimeout(3000); await page.keyboard.press('Enter'); await page.waitForTimeout(6000); await t.snap('i4-borrow');
+print((await kit.pressable(page)).slice(-500));
