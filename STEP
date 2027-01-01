@@ -1,4 +1,2 @@
-globalThis.s = await kit.another('laptop','shop'); const p = s.page ?? s.t?.page; print(Object.keys(s));
-globalThis.sp = p; await p.goto(new URL('/my/shop', page.url()).href); await p.waitForTimeout(5000);
-print(p.url(), (await p.locator('body').innerText()).slice(0,1500)); await p.screenshot({path: kit.here.out+'/shop-room.png'});
-print(await t.out(100));
+await sp.getByLabel('Shop name').fill('Warung Sari'); await sp.getByLabel('Town').fill('Ubud'); await sp.getByRole('button',{name:'Open the shop'}).click(); await sp.waitForTimeout(4000);
+print((await sp.locator('body').innerText()).slice(90,1800)); await sp.screenshot({path: kit.here.out+'/shop-open.png'});
