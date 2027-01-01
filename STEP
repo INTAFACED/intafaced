@@ -1,7 +1,9 @@
-await page.mouse.move(400, 380); await t.draws(5);
-await page.mouse.click(567, 380); await t.draws(15);
-const close = page.getByRole('button', { name: 'Close Alt W' });
-if (!(await close.count())) { await t.snap('l-desk-menu2'); return 'no menu'; }
+await page.mouse.move(400, 381); await t.draws(5);
+await page.mouse.move(566, 381); await t.draws(5);
+await page.mouse.click(566, 381); await t.draws(15);
+let close = page.getByRole('button', { name: 'Close Alt W' });
+if (!(await close.count())) { await page.mouse.click(420, 381, { button: 'right' }); await t.draws(15); }
+if (!(await close.count())) { await t.snap('l-desk-menu2'); return 'no menu ' + (await kit.pressable(page)).slice(0,300); }
 await close.click(); await t.draws(30);
 await t.snap('l-desk-closed-first');
 await page.keyboard.press('Alt+z'); await t.draws(30);
