@@ -3,7 +3,7 @@
 name: Speed bench
 on:
   push:
-    branches: ['bench/speed-5771']
+    branches: ['bench/press-5771']
     paths: ['apps/customer/speed/bench/plan.json']
 permissions:
   contents: read
