@@ -190,6 +190,8 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
     short = missing !== null,
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
     notNow = !!preview?.notNow,
+    // The bank has the money already, and the list of what is there is read a moment later: until then it isn't called short.
+    still = !!preview && !short && !!costs && !!has && cmp(has, costs) < 0,
     // Nobody moves money for a bill that can't be paid afterwards either.
     lacks = short && !over && !notNow && !frozen ? missing : null,
     began = useRef(false),
@@ -264,7 +266,9 @@ function Ask({ bank, shop, code, to, hold, bring, back }: Omit<BillProps, 'engin
           </div>
           <div>
             <dt>From Spending</dt>
-            <dd>{missing && costs ? canUse(sub(costs, missing)) : costs ? afterSays(has, costs).words : canUse(has)}</dd>
+            <dd>
+              {missing && costs ? canUse(sub(costs, missing)) : costs ? afterSays(still ? undefined : has, costs).words : canUse(has)}
+            </dd>
           </div>
         </dl>
       ) : null}

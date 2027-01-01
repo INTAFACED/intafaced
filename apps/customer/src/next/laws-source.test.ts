@@ -11562,6 +11562,7 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  =here → elsewhere
   =ready → lost
   From Spending → sub#0:costs | sub#1:missing
   Hold to pay # → costs
