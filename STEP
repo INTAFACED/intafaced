@@ -1,10 +1,9 @@
 const el = (await t.native.hand('POST', '/elements', { using: 'predicate string', value: 'name BEGINSWITH "TabOverviewItemView"' })).at(-1);
-await t.native.hand('POST', `/element/${Object.values(el)[0]}/click`, {});
 await kit.wait(2000);
 await t.native.hand('POST', '/appium/settings', { settings: { snapshotMaxDepth: 200 } });
 t.device.again();
 print(t.snap('20-back'), JSON.stringify(await t.state()));
-await t.tap('Nationality', { box: true });
+await t.js(() => document.getElementById("walk-pane")?.remove()); await t.tap("Nationality", { box: true });
 await kit.wait(1500);
 print(t.snap('21-open'));
 const s = await t.native.source();
