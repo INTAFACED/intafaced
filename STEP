@@ -1,6 +1,10 @@
-await page.waitForTimeout(2000);
-await page.mouse.click(440,425); await page.waitForTimeout(2500);
-await t.snap('65-chart-card');
-const n = await page.locator('.oneClickHere button').count();
-const m = await page.locator('.pointActions').count();
-return n+' '+m+' '+(m? await page.locator('.pointActions').first().innerText():'');
+const c = page.getByRole('application',{name:/BTC chart/});
+await page.waitForTimeout(1500);
+const b = await c.boundingBox();
+await page.mouse.move(b.x+b.width*0.5, b.y+b.height*0.6, {steps:8});
+await page.waitForTimeout(1500);
+await page.mouse.down(); await page.mouse.up();
+await page.waitForTimeout(2500);
+await t.snap('66-chart-point');
+const html = await page.locator('.pointActions, .atPointer, [class*=point]').evaluateAll(els=>els.map(e=>e.className+':'+e.textContent.slice(0,120)));
+return JSON.stringify({b,html});
