@@ -1,7 +1,5 @@
-await page.getByRole('button',{name:/Review · long/}).click().catch(()=>{});
-await page.waitForTimeout(1500);
-await page.keyboard.press('Enter');
-await page.waitForTimeout(6000);
 await t.snap('07-filled');
-const u = await kit.venueBook?.(t.user).catch(e=>String(e.message));
-return JSON.stringify(u)?.slice(0,3000);
+const out={};
+for (const f of ['venueBook','venueMoney']) { try{ out[f]=await kit[f](t.user||t.me||t); }catch(e){out[f]=String(e.message)} }
+out.keys=Object.keys(t);
+return JSON.stringify(out).slice(0,3000);
