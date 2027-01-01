@@ -13292,7 +13292,7 @@ ui/rooms/pay/pay-from.tsx
   =has → sub#0:most | sub#1:saved
   =left → today.left | today
   One bill from your wallet can be # at most. → bill.most
-  .lacks → shop.most | sub#0:costs | sub#1:has
+  .lacks → most | sub#0:costs | sub#1:has
   Your wallet is # short. → sub#0:costs | sub#1:has
   yment from your wallet to a shop can be # at most. → shop.most
 ui/rooms/pay/phone.tsx
