@@ -26,19 +26,9 @@ const send = async (amount, shot) => {
   return true;
 };
 return { p, text, names, seen, send }; };
-const ph = await home('phone'); const { p, text, names, seen } = mk(ph);
-const sheet = async () => (await text()).slice(-650); const step = async (n) => { await ph.snap(n); print(n, (await sheet()), '##', (await names()).slice(-8).join(' | ')); };
-await kit.wait(1500);
-if (!(await p.getByPlaceholder('0x…').filter({ visible: true }).count())) { await p.getByRole('button', { name: 'Money', exact: true }).filter({ visible: true }).last().click(); await kit.wait(2000); const to = p.getByRole('button', { name: 'To an address' }).first(); await to.scrollIntoViewIfNeeded(); await to.click(); await kit.wait(2000); }
-await vis(p.getByPlaceholder('0x…')).fill('0x' + '5e'.repeat(20)); await kit.wait(800);
-await p.getByRole('button', { name: /^go on/i }).filter({ visible: true }).last().click(); await kit.wait(2000); await step('p-amount');
-const wallet = p.getByRole('button', { name: /your wallet/i }).filter({ visible: true }); print('wallets', await wallet.count());
-const field = p.locator('input[inputmode=decimal]').filter({ visible: true }); if (await field.count()) await field.last().fill('25'); else for (const k of ['2', '5']) await vis(p.getByRole('button', { name: k, exact: true })).click();
-await kit.wait(2000); await step('p-25');
-const last = async () => (await text()).split('You can’t undo it').pop().slice(0, 900);
-await p.getByRole('button', { name: 'Review', exact: true }).filter({ visible: true }).last().click(); await kit.wait(4000); await ph.snap('p-review'); print('REVIEW', (await text()).slice(-900));
-for (const b of await p.getByRole('checkbox').filter({ visible: true }).all()) if (!(await b.isChecked())) await b.click();
-if (/last four/i.test(await text())) await p.getByRole('textbox').filter({ visible: true }).last().fill('5e5e');
-await kit.wait(600); const h = p.getByRole('button', { name: /hold/i }).filter({ visible: true }).last(); const b = await h.boundingBox();
-await p.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await p.mouse.down(); await kit.wait(2800); await p.mouse.up(); await kit.wait(1500); await ph.snap('p-just'); print('JUST', (await text()).slice(-500));
-await kit.wait(8000); await ph.snap('p-after'); print('AFTER', (await text()).slice(-500)); print(seen.join('; '));
+const { p: lp, text: lt, seen: ls, send: lsend } = mk(t);
+let cut = 0; await lp.route(/\/assets\/.*by-us.*\.js/, (r) => { cut++; return r.abort(); }); await lp.reload(); await kit.wait(4000);
+const ok = await lsend('7', 'b-7'); await kit.wait(5000); await t.snap('b-7-blocked'); print('BLOCKED', ok, cut, (await lt()).split('You can’t undo it').pop().slice(-600));
+print(ls.join('; ')); ls.length = 0;
+await lp.unroute(/\/assets\/.*by-us.*\.js/);
+await t.go('/money'); await kit.wait(3000); print('ROW', (await lt()).split('What moved lately')[1]?.slice(0, 400), '##', /wait|goes on|confirm/i.test(await lt())); await t.snap('b-7-row');
