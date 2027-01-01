@@ -25,13 +25,13 @@ const fill = (fillId: string, venueClientOrderId: string | null, at = 0) =>
     positionBefore: a('0'),
     filledAt: new Date(NOW.getTime() + at),
   });
-const told = (fills: UserVenueFill[], pieces: ReturnType<typeof piecesOf>) =>
+const told = (fills: UserVenueFill[], pieces: ReturnType<typeof piecesOf>, tickSize = a('0.1')) =>
   fillNotices({
     venue: partial<UserVenue>({ venue: partial<UserVenue['venue']>({ proofLevel: 'test' as never }) }),
     account,
     seen: new Set(),
     fills,
-    markets: [partial<UserVenueMarket>({ symbol: 'ETH-PERP', kind: 'perpetual' })],
+    markets: [partial<UserVenueMarket>({ symbol: 'ETH-PERP', kind: 'perpetual', tickSize })],
     pieces,
     now: NOW,
   });
@@ -61,5 +61,31 @@ describe('the fills of an order over time', () => {
   it('are known from the moment a piece goes out, before it is written down', () => {
     expect(piecesOf([row('one', 'k-1', 0)], account).get(nameOf('k-1', 0))).toEqual({ id: 'one', total: '3', last: false });
     expect(piecesOf([row('one', 'k-1', 3)], account).size).toBe(3);
+  });
+});
+
+describe('the price of an order that filled at several prices', () => {
+  const at = (price: string, amount: string, i: number) => ({ ...fill(`p${i}`, '0xone', i), price: a(price), amount: a(amount) });
+  const priceOf = async (tick: string, ...fills: [string, string][]) => {
+    const list = await told(
+      fills.map(([price, amount], i) => at(price, amount, i)),
+      new Map(),
+      a(tick),
+    );
+    return (list as { price: string }[]).map(({ price }) => price);
+  };
+
+  // Catches: "at 60001.741212355716805443" on a phone; an average cut down instead of rounded to the nearest; and one rounded to nothing on a market of tiny prices.
+  it('is the average in the decimals of the market, a half going up, and a single price stays as it is', async () => {
+    expect(await priceOf('0.1', ['60001', '1.1'], ['60003', '0.65'])).toEqual(['60001.7']);
+    expect(await priceOf('0.1', ['60001', '1'], ['60001.1', '1'])).toEqual(['60001.1']);
+    expect(await priceOf('1', ['60001', '1'], ['60002', '2'])).toEqual(['60002']);
+    expect(await priceOf('1', ['0.000012', '1'], ['0.000013', '2'])).toEqual(['0.000013']);
+    expect(await priceOf('1', ['60001.25', '1'], ['60001.25', '2'])).toEqual(['60001.25']);
+  });
+
+  it('leaves each fill, the amount and the fee exact', async () => {
+    const list = await told([at('60001', '1.10001', 0), at('60003', '0.65', 1)], new Map());
+    expect(list).toMatchObject([{ amount: '1.75001', fills: [{ price: '60001', amount: '1.10001' }, { price: '60003' }] }]);
   });
 });

@@ -1,5 +1,19 @@
 import type { Payload } from '@intafaced/events';
-import { abs, add, compare, div, formatAmount, isNegative, isZero, max, mul, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
+import {
+  abs,
+  add,
+  compare,
+  DECIMALS,
+  div,
+  formatAmount,
+  isNegative,
+  isZero,
+  max,
+  mul,
+  sub,
+  ZERO,
+  type Amount,
+} from '@intafaced/ledger-client/money';
 import {
   isTestVenue,
   orderOriginOf,
@@ -9,6 +23,7 @@ import {
   type UserVenueMarket,
   type UserVenueOrderRecord,
 } from '@intafaced/venue-contracts';
+import { floorTo } from './floor-to.js';
 import type { PieceOf } from './spread-fills.js';
 import { isRateLimitError } from './venue-capabilities.js';
 
@@ -18,7 +33,7 @@ type Fired = { readonly key: string; readonly exit: Exit; readonly order: string
 type Fills = [UserVenueFill, ...UserVenueFill[]];
 type Group = {
   readonly exit: Exit | null;
-  readonly market: UserVenueMarket['kind'];
+  readonly market: UserVenueMarket;
   /** The order they are all of. Null: the venue doesn't name it. */
   readonly order: string | null;
   /** The order over time these are pieces of. */
@@ -108,7 +123,7 @@ function asTheyWent(a: UserVenueFill, b: UserVenueFill): number {
 }
 
 /** Each fill by itself, for whoever wants to see how the order went. */
-const partOf = (fill: UserVenueFill, market: Group['market']): NonNullable<VenueFillNotice['fills']>[number] => {
+const partOf = (fill: UserVenueFill, market: UserVenueMarket['kind']): NonNullable<VenueFillNotice['fills']>[number] => {
   const { result, fee, stillOpen } = market === 'perpetual' ? outcomeOf([fill]) : {};
   return {
     fillId: fill.fillId,
@@ -121,13 +136,18 @@ const partOf = (fill: UserVenueFill, market: Group['market']): NonNullable<Venue
   };
 };
 
-function averagePrice(fills: Fills): Amount {
+const decimalsOf = (value: Amount) => formatAmount(value).split('.')[1]?.length ?? 0;
+
+/** For reading only: in the decimals of the market's prices, and never fewer than its fills have. To the nearest, a half going up. */
+function averagePrice(fills: Fills, tickSize: Amount): Amount {
   const [first] = fills;
   if (fills.every((fill) => compare(fill.price, first.price) === 0)) return first.price;
-  return div(
+  const average = div(
     totalOf(fills, (fill) => mul(fill.price, fill.amount)),
     totalOf(fills, (fill) => fill.amount),
   );
+  const step = 10n ** BigInt(DECIMALS - Math.max(decimalsOf(tickSize), ...fills.map((fill) => decimalsOf(fill.price))));
+  return floorTo(average + step / 2n, step);
 }
 
 export async function fillNotices(input: {
@@ -141,14 +161,14 @@ export async function fillNotices(input: {
   now: Date;
 }): Promise<VenueFillNotice[] | 'not_listed_yet'> {
   const { venue, account, seen, now } = input;
-  const kinds = new Map(input.markets.map((m) => [m.symbol, m.kind]));
-  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && kinds.has(f.symbol)).sort(asTheyWent);
-  const closing = fresh.filter((f) => kinds.get(f.symbol) === 'perpetual' && reduces(f));
+  const markets = new Map(input.markets.map((m) => [m.symbol, m]));
+  const fresh = input.fills.filter((f) => !seen.has(`fill:${f.fillId}`) && markets.has(f.symbol)).sort(asTheyWent);
+  const closing = fresh.filter((f) => markets.get(f.symbol)?.kind === 'perpetual' && reduces(f));
   const orders = await ordersBehind(closing, { venue, account, now });
   if (orders === 'not_listed_yet') return orders;
   const groups = new Map<string, Group>();
   for (const fill of fresh) {
-    const market = kinds.get(fill.symbol);
+    const market = markets.get(fill.symbol);
     if (market === undefined) continue;
     const fired = reduces(fill) ? firedBy(orders, fill) : null;
     // The person placed one order, and each piece of it is an order of its own to the venue.
@@ -178,20 +198,22 @@ export async function fillNotices(input: {
     return {
       // The first and the last: after a stop the same order may be read again with more fills, and those are told too.
       fillKey: `venue-fill:${accountTag(account)}:${first.fillId}${fills.length > 1 ? `~${last.fillId}` : ''}`,
-      ...(order === null ? {} : { orderKey: `venue-order:${accountTag(account)}:${order}`, fills: fills.map((f) => partOf(f, market)) }),
+      ...(order === null
+        ? {}
+        : { orderKey: `venue-order:${accountTag(account)}:${order}`, fills: fills.map((f) => partOf(f, market.kind)) }),
       venueId: account.venueId,
       owner: account.owner.toLowerCase(),
       subAccount: account.subAccount,
       symbol: first.symbol,
-      market,
+      market: market.kind,
       side: first.side,
-      price: formatAmount(averagePrice(fills)),
+      price: formatAmount(averagePrice(fills, market.tickSize)),
       amount: formatAmount(totalOf(fills, (fill) => fill.amount)),
       test: isTestVenue(venue.venue),
       filledAt: last.filledAt.toISOString(),
       ...(exit ? { exit } : {}),
       ...(spread ? { spread } : {}),
-      ...(market === 'perpetual' ? outcomeOf(fills) : {}),
+      ...(market.kind === 'perpetual' ? outcomeOf(fills) : {}),
     };
   });
 }
