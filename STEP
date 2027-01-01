@@ -1,0 +1,28 @@
+print(await t.out(500));
+const phone = await open('phone');
+const lost = async (route) => {
+  const response = await route.fetch();
+  const json = await response.json();
+  print('the real reply', JSON.stringify(json));
+  return route.fulfill({ response, json: { ...json, opens: null, earned: null } });
+};
+const look = async (w, name) => {
+  await w.page.goto('/money/activity');
+  await w.settle();
+  const ask = w.page.locator('.cash-day > summary').filter({ visible: true }).first();
+  await ask.click();
+  const box = w.page.locator('.cash-day').filter({ visible: true }).first();
+  let said = '';
+  for (let i = 0; i < 40; i++) {
+    said = (await box.innerText()).replace(/\s+/g, ' ');
+    if (/through/.test(said)) break;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  print(w.size, name, said);
+  print(await w.snap(name));
+};
+for (const w of [t, phone]) {
+  await look(w, 'cash-known');
+  await w.page.route(/\/v1\/days\//, lost);
+  await look(w, 'cash-midnight-unknown');
+}
