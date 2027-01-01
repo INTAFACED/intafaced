@@ -1,16 +1,14 @@
-globalThis.hold = async (p, name) => {
-  const b = p.getByRole('button', { name }).first();
-  await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-  await p.waitForTimeout(600);
-  const r = await b.boundingBox();
-  await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-  await p.mouse.down(); await p.waitForTimeout(2500); await p.mouse.up();
+await kit.clock('2027-01-10T01:00:00Z');
+await page.waitForTimeout(60000);
+const b = globalThis.B; const p = b.page;
+const look = async (pg, snap, who) => {
+  await pg.goto('https://app.local-test.invalid/money'); await pg.waitForTimeout(10000);
+  let txt = await pg.locator('body').innerText();
+  if (/Sign in/.test(txt.slice(0,200))) return 'signed out';
+  const btn = pg.getByRole('button', { name: /Pay somebody/ }).first(); if (await btn.count()) await btn.evaluate(e => e.click());
+  await pg.waitForTimeout(4000);
+  await who.snap(snap);
+  txt = await pg.locator('body').innerText();
+  return { head: txt.slice(100,400), recent: txt.slice(txt.indexOf('Recent transfers'), txt.indexOf('Recent transfers')+400), list: txt.slice(txt.indexOf('Between you and others'), txt.indexOf('Between you and others')+500) };
 };
-await page.goto(globalThis.held); await page.waitForTimeout(9000);
-await t.snap('a-held-link');
-let txt = await page.locator('body').innerText();
-const open = txt.slice(-350);
-const btn = page.getByRole('button', { name: /^Take \$4\.44/ }).first();
-let after = null;
-if (await btn.count()) { await btn.evaluate(e => e.click()); await page.waitForTimeout(6000); if (await page.getByRole('button', { name: /Hold to/ }).count()) await hold(page, /Hold to/); await page.waitForTimeout(25000); await t.snap('a-held-try'); after = (await page.locator('body').innerText()).slice(-400); }
-return { open, after };
+return { b: await look(p, 'b-frozen-week-later', b), a: await look(page, 'a-week-later', t) };
