@@ -111,6 +111,7 @@ function makePlug(way: Way = {}, onOrder: (o: PersonOrder) => Promise<Answer> = 
       person,
       positions: positions as never,
       orders: cell(known([])) as never,
+      markets: cell(known([{ id: 'ETH-PERP', base: 'ETH', priceStep: () => '0.1' }])) as never,
       daily: { alerts, asset: () => cell(known({ id: 'ETH' })) } as never,
       kept: <T,>(name: string, first: T) => {
         const one = of(name, first);
@@ -132,6 +133,22 @@ function makePlug(way: Way = {}, onOrder: (o: PersonOrder) => Promise<Answer> = 
       positions.set(known([partial<Position>({ market, side: 'long', stop: (stop ? { price: '1' } : null) as never })])),
     alert: (...ids: string[]) =>
       alerts.set(known({ list: ids.map((id) => ({ id, market: 'ETH-PERP', state: 'watching' })), watched: 'always' } as never)),
+    rang: (...ids: string[]) =>
+      alerts.set(
+        known({
+          list: ids.map((id) => ({
+            id,
+            market: 'ETH-PERP',
+            price: '3050',
+            way: 'up',
+            note: null,
+            again: false,
+            state: 'rang',
+            rang: null,
+          })),
+          watched: 'always',
+        } as never),
+      ),
   };
 }
 type Made = ReturnType<typeof makePlug>;
@@ -174,6 +191,23 @@ describe('being asked for a way to be told with the app closed', () => {
     await act(async () => found.click());
     await later(0);
   };
+
+  // Catches: an alert that rang on Home or the phone was gone from the list without a word, with messages off and the app open.
+  it('says on Home and the phone what rang while they were there, once, and leaves it to the desk on the desk', async () => {
+    device(UA.iphone, { now: 'denied' });
+    const one = makePlug();
+    one.rang('old');
+    await stands(one);
+    expect(host.querySelector('.tellme-rang')).toBeNull();
+    await act(async () => one.rang('old', 'new'));
+    expect(host.querySelector('.tellme-rang p')?.textContent).toBe('Alert · ETH rose to 3,050.0');
+    await press('Close', '.tellme-rang');
+    await act(async () => one.rang('old', 'new'));
+    expect(host.querySelector('.tellme-rang')).toBeNull();
+    await act(async () => root.render(<TellHost plug={one.plug} desk go={go} />));
+    await act(async () => one.rang('old', 'new', 'third'));
+    expect(host.querySelector('.tellme-rang')).toBeNull();
+  });
 
   it('asks after the first trade with a stop, and not for one that stood there already or has none', async () => {
     device(UA.windows);
