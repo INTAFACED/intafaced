@@ -1,7 +1,2 @@
-await page.getByRole('textbox',{name:'24h, percent'}).fill('-50')
-await page.getByRole('button',{name:'Independent chart limit'}).click()
-await page.waitForTimeout(700)
-await page.getByRole('option',{name:'Top 3'}).or(page.getByRole('menuitemradio',{name:'Top 3'})).first().click()
-await page.getByRole('textbox',{name:'Name of this scan'}).fill('Green net')
-await page.waitForTimeout(500)
-await t.snap('l5-scan-set')
+const b = page.locator('[aria-label="Independent chart limit"]')
+return { n: await b.count(), html: await b.evaluateAll(a=>a.map(x=>x.outerHTML.slice(0,400))), val: await page.getByRole('textbox',{name:'24h, percent'}).inputValue() }
