@@ -1,11 +1,7 @@
 const dlg = page.getByRole('dialog').last();
-const i = dlg.locator('input:visible');
-await i.nth(0).fill('Rent');
-await i.nth(1).fill('30');
-await i.nth(2).fill('2027-01-03');
+await dlg.getByRole('button', { name: 'Back', exact: true }).click();
+await page.waitForTimeout(1500);
 await dlg.getByRole('button', { name: /Review bill/ }).click();
-await page.waitForTimeout(4000);
-await t.snap('27-bill-review');
-const b = await dlg.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
-const els = await dlg.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.getAttribute('aria-label')||x.name))));
-return JSON.stringify(b)+JSON.stringify(els) + '\n' + (await dlg.innerText()).slice(200,1600);
+await page.waitForTimeout(6000);
+await t.snap('28-bill-review-again');
+return (await dlg.innerText()).slice(300,900);
