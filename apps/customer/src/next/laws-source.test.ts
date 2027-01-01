@@ -5541,11 +5541,13 @@ ui/columns/called.tsx
   onChange=<input → target.value | target
 ui/columns/can.ts
   =amount → add#0:lacks | add#1:fee
+  =isFeeCoin → from | to | fee
   =isOut → from | to
   =isUnread → amount
   =lacks → sub#0:amount | sub#1:most
   =lies → from | to
   =out → from | to
+  =outToAddress → from | to | off.closed
   =payers → from
   =pays → to | most ×3
   =placesOf → from ×2 | to
@@ -9684,12 +9686,12 @@ ui/glass/money-bills.tsx
   onChange=<input → target.value ×4 | target ×4
   onClick=<button → safeMoney ×2
 ui/glass/money-form.tsx
-  # can go → most
+  # can go → most ×2
   # liquidation moves to# → risk.before ×2 | risk ×4 | risk.after ×2
   # minutes → round#0:takes
   # on ## → plain#0:x | from
   # seconds → takes
-  #, frozen → most
+  #, frozen → most ×2
   #ch → max·1 | max#1:value
   .address → to ×2
   .amount → amount | raise ×2 | raise.most
@@ -9705,8 +9707,10 @@ ui/glass/money-form.tsx
   =Trouble → plain#0:children
   =after → sub#0:before | sub#1:moved | add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
+  =both → from
   =brings → move
   =cents → noBetter#0:x
+  =coins → out | from
   =exp → max#0:floorExp | max#1:exp
   =fee → fee ×2
   =go → safeMoney | move
@@ -9726,6 +9730,7 @@ ui/glass/money-form.tsx
   =raw → target.value | target
   =safeDip → safeMoney ×2
   =safeOn → safeMoney ×2
+  =shut → from | to
   =sixth → div·floor | div#0:most
   =sumOf → x ×2 | many·8
   =way → from ×3 | to ×2 | asset
@@ -9754,9 +9759,11 @@ ui/glass/money-form.tsx
   Send to ## this addressMove to ## → plain#0:words | changed | to
   Takes about → takes
   Transfer() useKnown#0 → safeMoney
+  autoFocus=<input → out
   isEmpty() isZero#0 → value
   most=<Amount → most ×2
   move .id → move
+  on=<Out → to
   onBlur=<input → left
   onChange=<input → target.value | target ×2
   onChange=The six digits from your authenticator → target.value | target
@@ -9766,6 +9773,7 @@ ui/glass/money-form.tsx
   shift .to → to
   to # → to
   to → to
+  useTill() leaves#0 → from ×2
   value=<input → value
   …# on ## → amount | arrives | takes
   …new address → who.address
@@ -12078,6 +12086,7 @@ ui/phone/scrub.tsx
 ui/phone/sheet.tsx
   .amount → amount ×4
   .from → from
+  .leaves → from
   .left → left ×3
   .nx → left | t.left
   .opacity → toFixed·3
@@ -14531,7 +14540,7 @@ ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
 ui/glass/markets.tsx → 10 | 14
 ui/glass/money-bills.tsx → 12 | 13
-ui/glass/money-form.tsx → 2 | 19
+ui/glass/money-form.tsx → 4 | 19
 ui/glass/money-lately.tsx → 0 | 5
 ui/glass/money-picture.tsx → 0 | 11
 ui/glass/money-routes.tsx → 4 | 4
