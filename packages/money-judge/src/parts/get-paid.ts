@@ -72,6 +72,8 @@ const DAY = 86_400n;
 const GRACE: Readonly<Record<string, bigint>> = { week: DAY, month: 3n * DAY };
 /** Whoever is let in before the first payment came, and then has too little for so many seconds, is out. */
 const TRUST_S = 180;
+/** Money from an exchange has to be there this long before its signature is over, so that it can still be sent. */
+const LAST_HOUR_S = 3_600;
 
 /** Money that a seller gives back. */
 interface Back {
@@ -1343,6 +1345,13 @@ export class GetPaid implements Part {
     // Whoever pays from an exchange has nothing in that wallet at first, and is waited for. Not after free days: by then it has to be there.
     const isDue = !buy.byExchange || buy.offer.freeDays > 0;
     if (n === 1 && buy.offer.kind === 'member' && isDue && book.isOver(deal, short)) return short;
+    // What was to come from an exchange is waited for until an hour before the end, and the page that asks for it says so. Money after that is theirs again.
+    const unsent: Ending = {
+      by: 'short',
+      seconds: Number(deal.validBefore - deal.validAfter) - LAST_HOUR_S,
+      why: 'the money from their exchange never came in time',
+    };
+    if (n === 1 && buy.offer.kind === 'member' && buy.byExchange && deal.validAfter > 0n && book.isOver(deal, unsent)) return unsent;
     if (buy.offer.isEnded) return { by: 'stop', to: buy.offer.endedAt, why: 'its seller ended it' };
     // Whoever has missed a month, or got it back, is out, and is never charged for a later one.
     return [...buy.parts.values()]
