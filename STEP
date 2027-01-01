@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["open"]);
+await globalThis.nc.do(print, ["say","6","Member 7 has traded about $6 for them - is that me? Confusing, but ok, I'll just create the account."]);
