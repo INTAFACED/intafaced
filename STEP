@@ -1,7 +1,12 @@
 const dlg = page.getByRole('dialog').last();
-await dlg.getByRole('button',{name:'Back'}).click(); await page.waitForTimeout(1500);
-const seen=[]; const on = async r => { if (/bill|bank|preview|quote/i.test(r.url())) { let b=''; try{b=(await r.text()).slice(0,400)}catch{} seen.push(r.status()+' '+r.url().split('/').slice(3).join('/').slice(0,120)+' '+b) } };
-page.on('response', on);
-await dlg.getByRole('button',{name:'Review bill'}).click(); await page.waitForTimeout(6000);
-page.off('response', on);
-return (await dlg.innerText()).split('Review bill').pop().slice(0,600) + '\nNET\n' + seen.join('\n');
+await dlg.getByRole('button',{name:'Close'}).click().catch(()=>{});
+await page.waitForTimeout(1000);
+await t.go('/money'); await page.waitForTimeout(2000);
+const to = page.getByRole('textbox',{name:/^To$/}).first();
+const invoice = 'From: Test Apartment\nAccount: 0000000001\nTotal: USD 160.00\nDue: 2027-01-15\nReference: WATER-9';
+await to.click();
+await page.evaluate(async (text)=>{ const el=document.activeElement; const dt=new DataTransfer(); dt.setData('text/plain',text); el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:dt,bubbles:true,cancelable:true})); }, invoice);
+await page.waitForTimeout(3000);
+await t.snap('l-invoice-paste');
+const body = await page.locator('body').innerText();
+return body.slice(body.indexOf('Pay an invoice')-200, body.indexOf('Pay an invoice')+1500);
