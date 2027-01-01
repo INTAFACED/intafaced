@@ -1,10 +1,6 @@
-await page.getByRole('button', { name: /Load history/ }).first().click();
+const r = await t.out(500);
 await page.waitForTimeout(5000);
-const a = (await page.evaluate(() => document.querySelector('main')?.innerText ?? document.body.innerText)).slice(0, 900);
-await t.snap('drawn-loading-laptop');
 await t.go('/money');
-await page.waitForTimeout(3000);
-const m = (await page.evaluate(() => document.body.innerText)).slice(0, 1500);
-await t.snap('money-laptop');
-const names = await page.getByRole('button').allInnerTexts();
-return { a, m, names: names.filter(Boolean).slice(0,50) };
+const m = (await page.evaluate(() => document.body.innerText));
+await t.snap('after-out-laptop');
+return { r, m: m.slice(0, 1700), book: await kit.venueBook?.(t.user ?? undefined).catch(e => String(e.message)) };
