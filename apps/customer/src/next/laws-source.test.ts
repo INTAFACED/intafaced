@@ -3985,7 +3985,7 @@ live/say/reader.ts
   #× leverage → n ×2
   , not #. → n ×2
   , or # → many
-  .amount → mul·floor | mul#0:equity | round·2 | mul#0:may
+  .amount → mul·floor ×2 | mul#0:equity | mul#0:may
   .lev → lev
   .stop → mul#0:from | mul#1:away
   .w → n
@@ -4054,7 +4054,7 @@ live/say/reader.ts
   =tg → targetAim ×3 | dir ×3 | mark | stop.price | stop | div#0:cost | div#1:size | at | start
   =to → stopAim | dir | mark
   =w → low ×3
-  =ways → cut#0:low | n ×2 | cut#0:gone
+  =ways → cut#0:low | cut#0:gone | n
   =words → low
   =worth → mul#0:have | mul#1:mark | mul#0:n ×2 | mul#1:start ×2
   =x → lev
@@ -4078,7 +4078,7 @@ live/say/reader.ts
   price → entry
   read() → add#0:raw ×2 | add#0:sp | add#0:many | add#1:value | add#0:w
   sayCore() no#2 → cut#0:gone
-  sayCore() num#0 → toStep#1:mark | from | n
+  sayCore() num#0 → toStep#1:mark | from
   sayCore() → lev ×2 | target ×3 | stop | risk ×2 | share ×3 | size ×2 | entry ×2
   stop # → n
   stop → stop
@@ -4882,7 +4882,7 @@ ui/columns/margin.ts
   .ready → after
   =ended → at
   =mark → mark
-  =most → toStep·floor | toStep#0:most
+  =most → noBetter#0:most
   =there → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =to → amount
   Free to use → before.free | ownMargin.before | after.free | ownMargin.after
@@ -5229,7 +5229,7 @@ ui/desk/CommandRow.tsx
   Price() dayOf#0 → value
   Price() percent#0 → change
   Price() price#0 → p
-  data-tone=<span → round·2·half-up | round#0:value | round·4·half-up | round#0:change
+  data-tone=<span → nearest#0:value | round·4·half-up | round#0:change
   value=<Money → trade.result | value
   …gone → soundAlike.label
 ui/desk/Commands.tsx
@@ -5266,7 +5266,7 @@ ui/desk/FirstTrade.tsx
   .loss → ifStop
   .v → mark
   .width → abs#0:loss
-  =amount → min#1:round·2·floor | round#0:div·floor | div#0:mul·floor | mul#0:money
+  =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
   =ids → up | down
@@ -5566,7 +5566,7 @@ ui/desk/after/SaidWas.tsx
   =all → abs#0:amount ×2
   =amount → add#0:amount ×2 | sub#0:whole
   =cent → round·2·half-up | round#0:x
-  =whole → sub#0:result | sub#1:amount
+  =whole → nearest#0:result | noBetter#0:amount
   Said → said.amount
   SaidWas() cash#0 → result
   Was → result
@@ -6442,7 +6442,7 @@ ui/desk/parts/Keep.tsx
   =close → toStep·floor | toStep#0:mul·floor | mul#0:size | mul#1:div·floor | sub#1:n | toStep#1:step
   =gross → add#0:gross | add#1:value
   =left → raw | size
-  =ratio → round·2·half-up | round#0:div·half-up | div#0:value | div#1:equity
+  =ratio → hundredths·half-up | hundredths#0:div·half-up | div#0:value | div#1:equity
   =remaining → add#0:remaining | add#1:mul·half-up | mul#0:size | mul#1:mark
   =same → size ×2 | entry ×2
   =share → div·ceil | sub#0:size | sub#1:left | div#1:size
@@ -6617,7 +6617,7 @@ ui/desk/parts/PortfolioRisk.tsx
   =resting → value
   =rows → min·36
   =share → abs#0:value
-  =times → round·2·ceil | round#0:div·ceil | div#0:of | div#1:equity
+  =times → hundredths·ceil | hundredths#0:div·ceil | div#0:of | div#1:equity
   =way → net
   =whole → equity
   Available → free
@@ -7266,7 +7266,7 @@ ui/first/entry.ts
   =ready → value
   =returning → made ×2
   =stamp → made
-  riskDollars() → round·2·floor | round#0:proposed ×2 | round·0·half-up
+  riskDollars() → noBetter#0:proposed | round·0·half-up | round#0:proposed
   useExample() riskDollars#0 → everything
 ui/first/history.tsx
   .path → toFixed·2 ×2
@@ -7327,7 +7327,7 @@ ui/first/scenario.tsx
   =change → change | mul·half-up | mul#0:value | mul#1:factor
   =deltas → sub#0:profit
   =factor → toFixed·12
-  =got → add#0:held | add#1:coins | cash
+  =got → add#0:held | add#1:coins | nearest#0:cash
   =had → profit
   =held → cents
   =move → move
@@ -7335,13 +7335,13 @@ ui/first/scenario.tsx
   =ofOrders → add#1:change
   =places → each | value
   =proceeds → add#0:trades | add#1:cash
-  =profit → add#0:value.openProfit | add#0:value | add#1:trades | sub#1:ofOrders ×2
+  =profit → nearest#0:value.openProfit | nearest#0:value | add#1:trades | sub#1:ofOrders ×2
   =profits → profit
   =rounded → add#1:c
   =roundedCoins → change
   =shown → round·2·half-up | round#0:amount
   =there → value.everything | value ×2 | each
-  =total → add#0:value.everything ×2 | add#0:value ×2 | add#1:change ×2
+  =total → nearest#0:value.everything | nearest#0:value | add#1:change ×2 | add#0:value.everything | add#0:value
   =values → value ×2 | add#0:value ×2 | add#1:proceeds | add#1:byIdeas
   At worst → answer.worst
   Coins → parts.coins
@@ -7387,12 +7387,12 @@ ui/from-wallet/acts.ts
   =ready → stop
   useFuelPrice() → mark
 ui/from-wallet/form.ts
-  .amount → about | least | round·6·floor | round#0:div·floor | div#0:give | div#1:price | round·2·floor | round#0:mul·floor | mul#0:give | mul#1:price
+  .amount → about | least | round·6·floor | round#0:div·floor | div#0:give | div#1:price | noBetter#0:mul·floor | mul#0:give | mul#1:price
   .far → sub#0:div·half-up | div#0:price | div#1:mark
   .prices → abs#0:n
   .setTimes → max·2 | min#0:most | min#1:n
   .together → mul·floor | mul#0:give
-  =amount → have | add#0:n | add#1:amount
+  =amount → add#0:n | add#1:amount | have
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark | mul#1:div·half-up
   =have → have
   =here → here ×2 | have
@@ -7451,13 +7451,13 @@ ui/from-wallet/words.ts
   #, already taken off → fee
   , # of → times.done
   . Each may take # from your wallet, and no → gives
-  .amount → round#0:fuel | round·4·floor | round·floor | round#0:amount ×2 | round#1:min·18 | give | times.gives | round·2·floor | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
+  .amount → round·floor | round#0:amount | round#1:min·18 | give | noBetter#0:amount | round·4·floor | round#0:fuel | ask.give | ask | least | before | most ×2 | others.cut | needed ×2 | mul·floor | mul#0:times.gives | mul#1:times.done | got
   .asset → least
   .each → most
   =all → have
   =coins → gives
   =does → gives ×2
-  =dollars → round·2·ceil | round#0:mul·ceil | mul#0:amount | mul#1:price
+  =dollars → noLess#0:mul·ceil | mul#0:amount | mul#1:price
   =each → each
   =gives → gives ×2
   =nothing → got
@@ -7485,10 +7485,10 @@ ui/from-wallet/words.ts
   You have # → many·6 | amount
   about # → dollars | many·6 | amount | plain#0:round·ceil | round#0:amount | round#1:min·18
   agreesTo() → ask
-  at # → price ×2
+  at # → price
   costs # or less, all of it is so → price
   he price falls so fast that nobody pays # any more, or while the n → least
-  if it falls to # → price ×2
+  if it falls to # → price
   leave your wallet, and only if at least # comes back for it → least
   our wallet once the price has fallen to #. → ask.price | ask
   stuckSays() short#0 → gives
@@ -7740,7 +7740,7 @@ ui/glass/below.tsx
   =made → add#0:a | add#1:b
   more → made
 ui/glass/came.ts
-  =cents → round·2·half-up | round#0:sum
+  =cents → nearest#0:sum
   =clear → to
   =fits → from
   =free → to | from
@@ -8158,7 +8158,7 @@ ui/glass/money-form.tsx
   =after → sub#0:before | sub#1:moved | add#0:before | add#1:moved
   =before → add#0:a | add#1:amount
   =brings → move
-  =cents → toStep·floor | toStep#0:x
+  =cents → noBetter#0:x
   =exp → max#0:floorExp | max#1:exp
   =fee → fee ×2
   =go → safeMoney | move
@@ -8427,7 +8427,7 @@ ui/glass/since.ts
   =away → daily.away
   =cents → round·2·half-up | round#0:v
   =checking → everything
-  =coins → made
+  =coins → made | nearest#0:coins
   =each → abs#0:made ×2 | each
   =had → had
   =is → value
@@ -9410,7 +9410,7 @@ ui/night/verdict.tsx
 ui/pay/acts.ts
   # is on its way from → arrives
   .who → to ×3
-  =all → round·2·ceil | add#0:lack | add#1:fee
+  =all → add#0:lack | add#1:fee
   =before → open
   =elsewhere → pay.elsewhere
   =most → most ×2
@@ -9497,7 +9497,7 @@ ui/pay/phone.tsx
   …of # is in# They ask for this → got | amount
 ui/pay/shares.ts
   .mine → add#0:one | add#1:over
-  =one → round·2·floor | round#0:div·floor | div#0:rest
+  =one → noBetter#0:div·floor | div#0:rest
   =over → sub#0:rest | sub#1:mul·half-up | mul#0:one | sub#0:over | sub#1:CENT
   =rest → sub#0:total | sub#1:typed
   =typed → add#0:n
@@ -10391,8 +10391,8 @@ ui/replay/charts.tsx
   y2=<line → max#0:yA | max#1:yB | lowPrice
 ui/replay/format.ts
   # of → amount
-  =mag → abs#0:r ×2
-  =r → round·half-up | round#0:value ×4 | round#1:decimals | round·2·half-up ×3
+  =mag → abs#0:r
+  =r → round·half-up | round#0:value | round#1:decimals | nearest#0:value ×2
   =within → max#0:top | min#0:to | min#1:y
   at # → price ×2 | stopPrice | targetPrice
   compactSignedUsd() fixedDec#0 → div·half-up ×2 | div#0:mag ×2
@@ -10413,7 +10413,7 @@ ui/replay/happened.tsx
   =equity → equity | min#0:step | startEquity
   =fee → add#0:fee | add#1:fee
   =left → min#0:step | size
-  =made → sub#1:startEquity
+  =made → nearest#0:equity | nearest#0:startEquity
   =size → add#0:size | add#1:size
   What happened Estimated fills → fee | equity
   at # → price
@@ -10509,7 +10509,7 @@ ui/replay/outcome.tsx
   .word → price
   .words → size
   =at → toFixed·2
-  =c → round·2·half-up ×2 | round#0:difference | round#0:made
+  =c → nearest#0:difference | nearest#0:made
   =changedGerund → changed
   =changedName → changed
   =distance → sub#0:extreme | sub#1:stopPrice
@@ -10620,24 +10620,24 @@ ui/replay/receipt.ts
   .remainingSize → size
   .remainingUnrealised → unrealisedPnl
   .rounding → sub#0:total | add#0:price | add#1:liquidation | add#2:fees | add#3:funding
-  =a → sub#0:breakdown.pricePnl | startEquity
+  =a → nearest#0:breakdown.pricePnl | startEquity
   =addMove → add#1:delta
-  =b → sub#0:breakdown.pricePnl | sub#0:changed | changed ×2 | startEquity
+  =b → nearest#0:breakdown.pricePnl | nearest#0:changed | changed ×2 | startEquity
   =cents → round·2·half-up | round#0:value
   =clamped → max·0 | min#0:stepIndex
   =closedQty → min#0:remainingSize | min#1:size
   =difference → sub#0:totalB | sub#1:totalA
   =equity → equity
-  =fees → sub#0:fees | sub#1:fee
-  =feesDiff → sub#0:fees | sub#1:fees
-  =funding → add#0:funding | add#1:realisedPnl
-  =fundingDiff → sub#0:funding | sub#1:funding
+  =fees → nearest#0:feesTotal | sub#0:fees | sub#1:fee
+  =feesDiff → nearest#0:fees ×2
+  =funding → nearest#0:fundingTotal | add#0:funding | add#1:realisedPnl
+  =fundingDiff → nearest#0:funding ×2
   =heroDiff → equity ×2
   =hiddenDiff → add#0:sum | add#1:diff
   =idx → max·0 | min#0:stepIndex
   =keep → max·1
-  =liquidation → sub#0:totalChange | add#0:priceTotal | add#1:fees | add#2:funding
-  =liquidationDiff → sub#0:liquidation | sub#1:liquidation
+  =liquidation → nearest#0:liquidationPnl | sub#0:totalChange | add#0:priceTotal | add#1:fees | add#2:funding
+  =liquidationDiff → nearest#0:liquidation ×2
   =markets → abs#0:diff ×2 | abs#0:a ×2
   =marketsSum → add#0:sum | add#1:diff
   =net → sub#0:gross | sub#1:fee
@@ -10809,9 +10809,9 @@ ui/rooms/borrow/parts.tsx
   =open → open ×3
   Pay back # → min#0:amount | min#1:owed
   Stands behind it → behind | coin
-  Up to # more. → round·2·floor | round#0:room
-  Up to #. That is → round·2·floor | round#0:room
-  You owe → round·2·ceil | round#0:owed
+  Up to # more. → noBetter#0:room
+  Up to #. That is → noBetter#0:room
+  You owe → noLess#0:owed
   he exchange hasn’t said yet whether your last press worked ( → open.amount | open
   onChange=<input → currentTarget.value
   …Borrowing…Borrow ## Borrow → least
@@ -10820,7 +10820,7 @@ ui/rooms/borrow/phone.tsx
 ui/rooms/borrow/words.ts
   # stands behind it. It sta → needs | coin
   , # from here, the exchange → fall
-  =costSays → round·2·ceil | round#0:cost
+  =costSays → noLess#0:cost
   =day → div·ceil | div#0:mul·ceil | max#0:owed | mul#1:yearly
   =lacks → sub#0:div·ceil | add#0:owed | add#1:amount | div#1:most | sub#1:worth
   =many → round·8·ceil | round#0:amount
@@ -10831,12 +10831,12 @@ ui/rooms/borrow/words.ts
   =worth → add#0:worth | add#1:mul·floor | mul#0:behind | mul#1:price
   At least #. → least
   If they fall # together, the exchange s → fall
-  Only # is free in your trading → round·2·floor | max#0:mayLeave
-  You can borrow up to # on your → round·2·floor | round#0:room
-  about # → round·2·ceil | round#0:value
+  Only # is free in your trading → max#0:mayLeave
+  You can borrow up to # on your → noBetter#0:room
+  about # → noLess#0:value
   falls below $#, → round·ceil | round#0:price | round#1:digits | step
   isn’t enough for #, the least there is. → least
-  takes() → max#0:needs | min#0:free | min#1:round·8·ceil | mul#0:needs | round#0:mul·ceil
+  takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
 ui/safe/picture.tsx
   .insetInlineStart → from
   .price → market | price
