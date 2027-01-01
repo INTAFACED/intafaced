@@ -1,14 +1,21 @@
-const xrp=async()=>(await kit.venueBook(user)).positions.filter(p=>p.symbol==='XRP-PERP').map(p=>p.size).join();
 const p = await home('phone'); const pg=p.page; const o=[];
 await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(5000);
-await pg.getByRole('button',{name:/^XRP1×/}).first().click(); await pg.waitForTimeout(2000);
-const dlg=()=>pg.locator('body').innerText().then(x=>x.split('\n').filter(l=>/filled|left|Paused|Resume|spread|Stopped/i.test(l)).slice(-6).join(' / '));
-o.push('start '+await xrp()+' '+await dlg());
-await pg.getByRole('button',{name:'Pause'}).last().click(); await pg.waitForTimeout(3000);
-const a=await xrp(); o.push('paused '+a+' '+await dlg()); await p.snap('sp-ph-paused'); await pg.waitForTimeout(35000); o.push('35s later '+await xrp());
-await pg.getByRole('button',{name:'Resume'}).last().click(); await pg.waitForTimeout(34000); o.push('resumed+34s '+await xrp());
-await pg.getByRole('button',{name:'Stop spread'}).last().click(); await pg.waitForTimeout(4000);
-const f=await xrp(); await p.snap('sp-ph-stopped'); o.push('stopped '+f+' '+await dlg()); await pg.waitForTimeout(40000); o.push('40s later '+await xrp());
+await pg.getByRole('button',{name:/Markets/}).last().click(); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:/^D Dogecoin|^Dogecoin/}).first().click(); await pg.waitForTimeout(1500);
+await pg.getByRole('button',{name:'Long',exact:true}).click(); await pg.waitForTimeout(1500);
+const w=pg.getByRole('button',{name:'Worth',exact:true}); if(await w.count()){ await w.click(); await pg.waitForTimeout(500);}
+await pg.locator('input[aria-label="Worth"]').first().fill('400');
+const sp=pg.getByRole('textbox',{name:/Spread over time/}); o.push('spread field '+await sp.count());
+await sp.first().fill('2'); await pg.waitForTimeout(1500);
+await p.snap('sp-ph-form');
+await pg.getByRole('button',{name:'Review',exact:true}).click(); await pg.waitForTimeout(2500);
+const al=pg.getByRole('button',{name:'Allow trading'}); if(await al.count()){ await al.click(); await pg.waitForTimeout(3000);}
+await p.snap('sp-ph-review');
+o.push((await pg.locator('[role=dialog]').last().innerText()).slice(0,700));
+await pg.getByRole('button',{name:/hold/i}).last().click({delay:2500}); await pg.waitForTimeout(8000);
+await p.snap('sp-ph-started');
+o.push((await pg.locator('[role=dialog]').last().innerText()).slice(0,500));
+await pg.waitForTimeout(120000);
 const book=await kit.venueBook(user);
-o.push(JSON.stringify(book.orders.filter(x=>x.status==='open'&&x.symbol==='XRP-PERP').map(x=>[x.side,x.amount,x.trigger?.price])));
+o.push('after 2 min '+JSON.stringify(book.positions.filter(x=>x.symbol==='DOGE-PERP').map(x=>x.size)));
 return o.join('\n');
