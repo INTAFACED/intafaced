@@ -6944,7 +6944,7 @@ ui/desk/after/missed.ts
   .text → result | pct·1 | change | funding
   =move → away.moved ×4 | away ×4
   =within → from | to
-  filled at# → price ×2
+  filled at# → price ×3
   is# → pct·1 | room
   limit filled in part at# → price
   missed() → away.told | away
@@ -14886,6 +14886,7 @@ ui/desk/after/fresh.ts → 2 | 0
 ui/desk/after/memory.ts → 5 | 2
 ui/desk/after/missed.ts → 7 | 3
 ui/desk/after/receipt.ts → 1 | 0
+ui/desk/after/while-away.feature.ts → 0 | 1
 ui/desk/asked.ts → 2 | 0
 ui/desk/boxes/Boxes.tsx → 3 | 2
 ui/desk/boxes/desks.ts → 12 | 0
