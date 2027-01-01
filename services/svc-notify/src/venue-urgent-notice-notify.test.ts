@@ -1311,7 +1311,7 @@ it.each(strategyRunEnded.schema.shape.reason.options)(
       const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
         { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
         said = JSON.stringify(Object.entries(en).find(([key]) => key === bodyKey)?.[1]);
-      expect(/are being closed/.test(said), said).toBe(state === 'closing');
+      expect(/(is|are) being closed/.test(said), said).toBe(state === 'closing');
       expect(/Check whether it still has/.test(said), said).toBe(state === 'unknown' || state === null);
       expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
     }
