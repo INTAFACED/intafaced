@@ -1,0 +1,2 @@
+await t.go('/pay'); await t.snap('l-pay');
+return (await page.locator('body').innerText()).slice(0,2500)
