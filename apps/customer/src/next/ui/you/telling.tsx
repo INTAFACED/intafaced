@@ -60,7 +60,7 @@ export function reachOf(ways: Told['ways'], canPush = false, about: Told['about'
     others = pushWay?.others ?? 0,
     device = ` On ${placesOf(pushWay?.here !== false, others)} you hear of ${listed(told)}, also with the app closed.`,
     chat =
-      ' On Telegram you hear of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
+      ' On Telegram you hear of your alerts, of orders that fill, of margin use at 80% and 90%, and of your profit target for the week, and of nothing else.';
   if (on.length)
     return `It stands in What happened, and reaches you ${listed(on)} too.${off.length ? ` Nothing comes ${listed(off)}.` : ''}${push ? device : ''}${telegram ? chat : ''}`;
   const why = out.some((w) => w.state !== 'off')

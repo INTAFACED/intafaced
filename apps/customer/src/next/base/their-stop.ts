@@ -18,3 +18,9 @@ export function startsAt(side: Side, limit: Dec, q: Pick<Quote, 'mark' | 'bid' |
     meets = (side === 'long' ? q.ask : q.bid) ?? q.mark;
   return cmp(limit, meets) * way >= 0 && cmp(limit, q.mark) * way > 0 ? q.mark : limit;
 }
+
+/** Whether an order of this side trades at once at its own price instead of waiting there. Not known without a quote, and then it isn't said to wait. */
+export function tradesNow(side: Side, limit: Dec, q: Pick<Quote, 'mark' | 'bid' | 'ask'> | null | undefined): boolean | null {
+  if (!q) return null;
+  return cmp(limit, (side === 'long' ? q.ask : q.bid) ?? q.mark) * (side === 'long' ? 1 : -1) >= 0;
+}
