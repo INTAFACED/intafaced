@@ -7,6 +7,7 @@ import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop
 import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Code } from '../till/ticket.tsx';
+import { GiveBack, WentBack } from './back.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
 import { Begin, Cashiers, WORK } from './staff.tsx';
 import '../till/till.css';
@@ -84,6 +85,8 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
               sales={day.sales}
               sure={sure}
               to={to}
+              engine={day.me ? null : engine}
+              again={asked.again}
               cancel={async () => {
                 await engine.cancel(id);
                 await asked.again();
@@ -306,12 +309,17 @@ function Sale({
   sales,
   sure,
   to,
+  engine,
+  again,
   cancel,
 }: {
   sale: ShopSale | undefined;
   sales: readonly ShopSale[];
   sure: boolean;
   to(where: string): void;
+  /** Null: a cashier, who gives nothing back. */
+  engine: ShopPart | null;
+  again(): Promise<unknown>;
   cancel(): Promise<void>;
 }): JSX.Element {
   const { busy, bad, run } = useOne(),
@@ -348,10 +356,12 @@ function Sale({
                 <ReceiptNo of={receipt} />
               </p>
             ) : null}
+            <WentBack sale={sale} />
             <NotReal />
           </section>
           {open && open.paid === split?.minor ? <p role="status">The whole bill is paid: {rupiah(split.minor)}</p> : null}
           {next}
+          {engine ? <GiveBack engine={engine} sale={sale} again={again} /> : null}
         </>
       ) : closed ? (
         <>
@@ -394,13 +404,21 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
   const lines = day.sales.filter(isToday),
     paid = lines.filter((one) => one.arrivedMs !== null),
     // A hundred are read, so a busier day than that isn't all here.
-    partly = lines.length >= 100;
+    partly = lines.length >= 100,
+    // What went back today counts today, whenever it was sold.
+    back = add(
+      '0',
+      ...day.sales.flatMap((one) =>
+        one.refunds.filter((r) => r.state === 'done' && r.atMs && dayIn(Number(r.atMs)) === dayIn(Date.now())).map((r) => r.minor),
+      ),
+    ),
+    came = add('0', ...paid.map((one) => one.minor));
   return (
     <section className="till-today" aria-label="Today">
       <header>
         <h2>{(partly ? 'Newest today' : 'Today') + (day.me ? ', by you' : '')}</h2>
-        <Sum>{rupiah(add('0', ...paid.map((one) => one.minor)))}</Sum>
-        <p>{paid.length === 1 ? '1 sale' : `${paid.length} sales`}</p>
+        <Sum>{rupiah(sub(came, back))}</Sum>
+        <p>{(paid.length === 1 ? '1 sale' : `${paid.length} sales`) + (back === '0' ? '' : ` · ${rupiah(back)} given back`)}</p>
         {sure ? null : <p role="status">Couldn’t check just now. A new payment can be missing here.</p>}
       </header>
       <ul>
@@ -411,7 +429,16 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
               <span>
                 <b>{one.what || (one.split ? `Part of ${rupiah(one.split.minor)}` : 'Sale')}</b>
                 <small>
-                  {[one.arrivedMs ? 'received' : one.closed ? 'cancelled' : 'not paid yet', day.me ? null : one.by]
+                  {[
+                    one.arrivedMs
+                      ? one.refunded === '0'
+                        ? 'received'
+                        : `${rupiah(one.refunded)} given back`
+                      : one.closed
+                        ? 'cancelled'
+                        : 'not paid yet',
+                    day.me ? null : one.by,
+                  ]
                     .filter(Boolean)
                     .join(' · ')}
                 </small>

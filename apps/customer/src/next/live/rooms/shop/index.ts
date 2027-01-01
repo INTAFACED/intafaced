@@ -4,6 +4,7 @@ import {
   BANK_PAY_TILL_FIRE,
   BANK_PAY_TILL_HIRE,
   BANK_PAY_TILL_LEAVE,
+  BANK_PAY_TILL_REFUND,
   BANK_PAY_TILL_SALES,
   BANK_PAY_TILL_SHOP,
   BANK_PAY_TILL_VOID,
@@ -39,6 +40,14 @@ export function createShop({ api, userId }: Pick<CheckoutDeps, 'api' | 'userId'>
     async cancel(id) {
       const off = await asMe(() => api().call(BANK_PAY_TILL_VOID, { id }));
       if (!off.ok) throw new Error('Not cancelled yet, so it can still be paid. Press again.');
+    },
+    async giveBack(refund) {
+      const back = await asMe(() => api().call(BANK_PAY_TILL_REFUND, refund));
+      if (back.ok) return back.data.state;
+      if (back.code === 'bank.shop_refund_refused') throw new Error(back.message || 'This can’t be given back. Nothing has moved.');
+      throw new Error(
+        isFrozen(back.code) ? 'Your account is frozen, so nothing goes back.' : 'No answer yet. Press again: it goes back only once.',
+      );
     },
     async hire(cashier) {
       const made = await asMe(() => api().call(BANK_PAY_TILL_HIRE, cashier));

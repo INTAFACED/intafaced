@@ -21,6 +21,17 @@ export interface ShopSale {
  split:Split|null;
  /** Called off: nobody can pay its code any more. */
  closed:boolean;
+ /** Whole rupiah that went back. */
+ refunded:string;
+ refunds:GoneBack[];
+}
+/** Rupiah of one sale that go back. `checking`: nobody has said yet, and they count as gone until then. */
+export interface GoneBack {
+ id:string;
+ sale:string;
+ minor:string;
+ state:'checking'|'done'|'refused';
+ atMs:string|null;
 }
 export interface Split {
  id:string;
@@ -51,6 +62,8 @@ export interface ShopPart {
  sell(sale:Pick<ShopSale,'id'|'minor'|'what'>&{split?:Split}):Promise<void>;
  /** Calls off a code that nobody has paid. If somebody was quicker, the sale is paid. */
  cancel(id:string):Promise<void>;
+ /** Only the owner. The same refund asked for again gives nothing back twice. */
+ giveBack(refund:Pick<GoneBack,'id'|'sale'|'minor'>):Promise<GoneBack['state']>;
  /** The same cashier asked for again stays one. */
  hire(cashier:Cashier&{pin:string}):Promise<void>;
  /** They are out at once. */

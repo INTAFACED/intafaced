@@ -6,6 +6,7 @@ import type { Plug } from '../../../plug.ts';
 import type { Cashier, Shop, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { YourShop } from './laptop.tsx';
 import { asCode } from './shop.tsx';
+import { leftOf } from './back.tsx';
 import { shareOf } from './split.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -23,6 +24,8 @@ const id = '7b3f2222-30b9-4155-8813-ba61ff346495',
     by: null,
     split: null,
     closed: false,
+    refunded: '0',
+    refunds: [],
   },
   paid: ShopSale = { ...open, arrivedMs: now, receipt: '11111111-1111-4111-8111-111111111111' };
 afterEach(() => document.body.replaceChildren());
@@ -43,6 +46,14 @@ async function draw(at: string, part: Partial<ShopPart>) {
   const press = (words: string) => act(async () => [...host.querySelectorAll('button')].find((one) => one.textContent === words)!.click());
   return { host, to, write, send, press, close: () => act(async () => root.unmount()) };
 }
+/** Holds the one button that is held, with Enter, until it is full. */
+const hold = (host: HTMLElement) =>
+  act(async () => {
+    const button = host.querySelector('.hold')!;
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await new Promise((done) => setTimeout(done, 750));
+    button.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', bubbles: true }));
+  });
 const shop: Shop = { name: 'Kopi Satu', city: 'Ubud', number: 'ID9000000000001' };
 const till = (sales: ShopSale[], checked = true, is: Shop | null = shop): Pick<ShopPart, 'sell' | 'day'> => ({
   sell: vi.fn(async () => {}),
@@ -214,4 +225,42 @@ it('calls a code off, and then shows no code', async () => {
   expect(host.textContent).toContain('Cancelled');
   expect(host.querySelector('svg[aria-label="Scan in Pay"]')).toBeNull();
   await close();
+});
+// Catches: more going back than came, a part that goes back twice after a lost answer, and a cashier who gives the shop's money away.
+it('gives a sale back in parts, never more than is left, and only for the owner', () => {
+  const half = { id: '9b3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '15000', atMs: now };
+  expect(leftOf({ minor: '45000', refunds: [] })).toBe('45000');
+  expect(leftOf({ minor: '45000', refunds: [{ ...half, state: 'checking' }] })).toBe('30000');
+  expect(leftOf({ minor: '45000', refunds: [{ ...half, state: 'refused' }] })).toBe('45000');
+});
+it('shows what went back, and offers the rest to the owner alone', async () => {
+  const sold: ShopSale = {
+    ...paid,
+    refunded: '15000',
+    refunds: [{ id: '9b3f2222-30b9-4155-8813-ba61ff346495', sale: id, minor: '15000', state: 'done', atMs: now }],
+  };
+  const giveBack = vi
+      .fn<ShopPart['giveBack']>()
+      .mockRejectedValueOnce(new Error('No answer yet. Press again: it goes back only once.'))
+      .mockResolvedValue('done'),
+    { host, write, press, close } = await draw(id, { ...till([sold]), giveBack });
+  expect(host.textContent).toContain('Rp 15,000 given back');
+  expect(host.textContent).toContain('1 sale · Rp 15,000 given back');
+  expect(host.querySelector('.till-today .sum, .till-today')!.textContent).toContain('Rp 30,000');
+  await press('Give money back');
+  expect(host.textContent).toContain('Hold to give back Rp 30,000');
+  await write('30.001');
+  expect(host.textContent).toContain('Only Rp 30,000 of this sale can still go back.');
+  await write('10.000');
+  await hold(host);
+  expect(host.textContent).toContain('No answer yet.');
+  await hold(host);
+  const [first, second] = giveBack.mock.calls.map(([one]) => one);
+  expect(first).toEqual(second);
+  expect(first).toMatchObject({ sale: id, minor: '10000' });
+  await close();
+  const cashier = await draw(id, { ...till([]), day: async () => ({ checked: true, shop, me: 'Made', staff: [], sales: [sold] }) });
+  expect(cashier.host.textContent).toContain('received');
+  expect(cashier.host.textContent).not.toContain('Give money back');
+  await cashier.close();
 });
