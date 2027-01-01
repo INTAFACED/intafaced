@@ -305,9 +305,11 @@ it('what stands there before the app does is said too', async () => {
     more = document.createElement('p');
   opens.innerHTML = '<b>Skip</b>';
   more.textContent = 'Close';
+  // This one listens last, so the others have heard it by then.
+  const all = new Promise<unknown>((go) => new MutationObserver(go).observe(document.querySelector('.pa')!, { childList: true }));
   document.body.append(opens);
   document.querySelector('.pa')!.append(more);
-  await new Promise((go) => setTimeout(go));
+  await all;
   expect(opens.textContent + more.textContent).toBe('SkipClose');
   frame.remove();
   document.body.innerHTML = '';
