@@ -53,6 +53,22 @@ test.each<[string, Seen]>([
   expect(hits(seen)).toEqual([]);
 });
 
+// Catches: "free 5 s" and "70 s" on one line, where a taller sum above leaves Spending only its heading (#22788).
+test.each<[string, Seen]>([
+  ['1280 × 720', { gap: 74, trading: [184, 360], outside: [184, 228], wallet: [250, 346], people: [368, 400], spending: [411, 457] }],
+  [
+    '1280 × 720, a little taller',
+    { gap: 74, trading: [156, 332], outside: [156, 200], wallet: [222, 334], people: [356, 388], spending: [399, 445] },
+  ],
+  ['1366 × 768', { gap: 74, trading: [184, 360], outside: [184, 228], wallet: [250, 352], people: [374, 406], spending: [417, 463] }],
+  [
+    '1366 × 768, with trades',
+    { gap: 74, trading: [184, 463], outside: [184, 228], wallet: [250, 352], people: [374, 406], spending: [417, 463] },
+  ],
+])('no word beside a route stands on another one where Spending is only its heading: %s', (_, seen) => {
+  expect(hits(seen)).toEqual([]);
+});
+
 // Catches: the seconds written over the two lanes to Spending on a wide screen, where there is room before them.
 test('on a wide screen the words of the way to somebody end before the lanes to Spending', () => {
   const at = lay(picture({ ...LAPTOP, gap: 124, people: [420, 518], spending: [560, 656] }))!.tracks.find(
