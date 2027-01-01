@@ -1,4 +1,4 @@
-const SIZE = '1536', phone = SIZE === 'phone';
+const SIZE = '1920', phone = SIZE === 'phone';
 const T = await kit.openTester({ size: phone ? 'phone' : 'laptop', shotName: (x) => `${SIZE}-${x}.webp` }); const P = T.page, who = kit.freshTester();
 if (!phone) await P.setViewportSize(SIZE === '1920' ? { width: 1920, height: 1080 } : { width: 1536, height: 730 });
 const t0 = Date.now(); let person = 0, n = 0; const rows = [];
