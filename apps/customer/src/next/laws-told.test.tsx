@@ -6579,7 +6579,7 @@ const TRUE_PART = `
 A calm day: none of # moves twice as far as usual @ glass markets → 2
 After reserve → $7,432.10
 Alert → 8.7%
-All of it → $11,801.00
+Equity @ glass sure → $11,801.00
 All your places together → $13,793.91
 At a price → 1 | 5
 At stop loss from entry → −$293.58
@@ -6789,13 +6789,13 @@ glass money: network fee → $1.00
 glass own home: Everything you have → $0.00
 glass own home: Long → 47,100 | 55,500
 glass place trading: Year → $0.00
-glass sure cancel: All of it → $12,345.67
-glass sure ladder: All of it → $12,345.67
-glass sure no stop: All of it → $12,345.67
-glass sure no stop: Free to use → $7,011.11
-glass sure open without a stop: All of it → $12,345.67
-glass sure protect: All of it → $12,345.67
-glass sure protect: Free to use → $7,011.11
+glass sure cancel: Equity → $12,345.67
+glass sure ladder: Equity → $12,345.67
+glass sure no stop: Equity → $12,345.67
+glass sure no stop: Available → $7,011.11
+glass sure open without a stop: Equity → $12,345.67
+glass sure protect: Equity → $12,345.67
+glass sure protect: Available → $7,011.11
 glass trade BTC BTC-PERP short 900 5 51200 48000: , or press on the chart → 5
 glass trade BTC BTC-PERP short 900 5 51200 48000: at → 3% | 5%
 glass trade ETH ETH-PERP long 500: , or press on the chart → 5
@@ -6819,12 +6819,12 @@ phone own home: Long → 47,100 | 55,500
 phone place trading: Kept by: Hyperliquid → $0.00
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo 100: # ETH → 0.0321
 phone send 0xb2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2 TEST Bo ETH 0.01: # ETH → 0.0321
-phone sure ladder: Trading account → $12,345.67
-phone sure no stop: Free to use → $7,011.11
-phone sure no stop: Trading account → $12,345.67
-phone sure open without a stop: Trading account → $12,345.67
-phone sure protect: Free to use → $7,011.11
-phone sure protect: Trading account → $12,345.67
+phone sure ladder: Equity → $12,345.67
+phone sure no stop: Available → $7,011.11
+phone sure no stop: Equity → $12,345.67
+phone sure open without a stop: Equity → $12,345.67
+phone sure protect: Available → $7,011.11
+phone sure protect: Equity → $12,345.67
 phone worth: at the end → $0.00
 `;
 const UNREAD_SIGNS = `

@@ -299,7 +299,7 @@ function Order({ draft: asked, at, said, beside }: OrderAsk): JSX.Element {
                 [
                   [worthName(v, 'Equity'), was.equity, sums.equityAfter],
                   ['Available', was.free, sums.freeAfter],
-                  ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                  ['Reserved', was.marginUsed, sums.marginUsedAfter],
                 ] as const
               ).map(([w, a1, z]) =>
                 // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.

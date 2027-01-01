@@ -599,7 +599,7 @@ function Order({ draft }: { draft: Draft }): JSX.Element {
                     [
                       [worthName(v, 'Equity'), was.equity, sums.equityAfter],
                       ['Available', was.free, sums.freeAfter],
-                      ['Set aside', was.marginUsed, sums.marginUsedAfter],
+                      ['Reserved', was.marginUsed, sums.marginUsedAfter],
                     ] as const
                   ).filter(
                     // What the account is worth with one more coin in it isn't worked out, so that line says nothing here.
