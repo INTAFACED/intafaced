@@ -34,9 +34,11 @@ export const bareOf = ({ covers, bare }: Pick<Exit, 'covers' | 'bare'>, size: De
 export function coverOf({ size, stop, fired, guardsRead, guards }: Of): Cover {
   if (!stop) return fired ? { is: 'fired' } : guardsRead === 'known' ? { is: 'none' } : { is: 'unread' };
   const { covers, trigger: at } = stop;
-  // Nobody read it, so nobody may say that it protects.
-  if (guardsRead !== 'known' && guardsRead !== 'old') return { is: 'unread' };
-  if (covers === undefined || cmp(covers, '1') >= 0) return stop.unsure ? { is: 'unsure', at, why: stop.unsure } : { is: 'whole', at };
+  if (covers === undefined || cmp(covers, '1') >= 0) {
+    // Nobody read it, so nobody may say that it protects.
+    if (guardsRead !== 'known' && guardsRead !== 'old') return { is: 'unread' };
+    return stop.unsure ? { is: 'unsure', at, why: stop.unsure } : { is: 'whole', at };
+  }
   const bare = bareOf(stop, size);
   if (cmp(bare, size) >= 0) return { is: 'late', at };
   const armed = guards?.filter((g) => g.kind === 'stop' && g.state === 'armed') ?? [];
