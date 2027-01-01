@@ -1,1 +1,5 @@
-return { kept: typeof globalThis.who };
+globalThis.t2 = await kit.another('laptop', 'second');
+const r = await kit.signUp(globalThis.t2, globalThis.who);
+await globalThis.t2.page.waitForTimeout(5000);
+await globalThis.t2.snap('18-second-in');
+return { keys: Object.keys(globalThis.t2), body: (await globalThis.t2.page.locator('body').innerText()).slice(0,700) };
