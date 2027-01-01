@@ -3,7 +3,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { takeFromMail } from './live/door/from-mail';
 import { PLACES, type Room } from './base/house';
 import { feesPlace, nowhereOf } from './base/nowhere';
-import { ROOM_AUTH, backFrom, behind, doorBefore, hrefOf, joinIn, inviteIn, isOwn, isPrivateRoom, otherDoor, signInAt, visitAt, whereIs } from './places';
+import {
+  ROOM_AUTH,
+  backFrom,
+  behind,
+  doorBefore,
+  hrefOf,
+  joinIn,
+  inviteIn,
+  isOwn,
+  isPrivateRoom,
+  otherDoor,
+  signInAt,
+  visitAt,
+  whereIs,
+} from './places';
 import { houseRoom } from './ui/columns/trail';
 
 const origin = 'https://app.example';

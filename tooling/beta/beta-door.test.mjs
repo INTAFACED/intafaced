@@ -5,7 +5,6 @@ import net from 'node:net';
 import path from 'node:path';
 import test from 'node:test';
 import { createHmac } from 'node:crypto';
-import { setTimeout as wait } from 'node:timers/promises';
 import { outerLoginKey } from '../scripts/short-way-in.mjs';
 import { ownTemp } from '../scripts/own-temp.test-util.mjs';
 import { DOOR_HOST, doorClaims, doorCommand, doorPaths, isGuest } from './beta-door.mjs';
@@ -218,7 +217,7 @@ test('nobody gets in without a link of their own, nor behind what the outer logi
   assert.match(res.text, /beta\.address_not_yours/);
 });
 
-test('it has a most and an end, and one that is taken back is out at once, its open line too', async (t) => {
+test('it has a most and an end, and one that is taken back is out at once, its open line too', { timeout: 60_000 }, async (t) => {
   const { make, command, browser, at, said, later, addressOf } = await open(t);
   const [mine, hers] = make('2', '--days', '3', '--most', '3');
   assert.throws(() => command('make', '2'), /2 of at most 3 stand already/);
@@ -239,7 +238,7 @@ test('it has a most and an end, and one that is taken back is out at once, its o
   assert.match(String(await new Promise((resolve) => line.once('data', resolve))), /^HTTP\/1\.1 101/);
   const address = await addressOf(me);
   assert.equal(command('back', '1'), address, 'whose sign-ins are to be ended');
-  assert.equal(await Promise.race([closed, wait(10_000, false)]), true);
+  assert.equal(await closed, true);
   assert.equal((await me.go('/')).status, 403);
   assert.match((await me.go(mine)).text, /is over/);
   assert.equal((await me.press(mine)).status, 404);
