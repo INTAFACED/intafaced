@@ -1,0 +1,15 @@
+const step = async (n, f) => { try { print('OK ' + n, String((await f()) ?? '').slice(0, 1100)); } catch (e) { print('BAD ' + n, String(e?.message ?? e).slice(0, 400)); } };
+const B = 'https://app.local-test.invalid';
+const lt = await home('laptop');
+const ph = await home('phone');
+const both = async (n, room) => { for (const d of [lt, ph]) await step(d.size + ' ' + n, async () => { await d.page.goto(B + room); await kit.settlePage(d.page); await d.snap(n + '-' + d.size); return (await d.page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | '); }); };
+await step('win', async () => { await lt.long('ETH', 2000, { stop: 2900 }); await kit.price('ETH', 3300); return lt.close('ETH'); });
+await step('leave', async () => { await ph.long('SOL', 500, { stop: 140 }); await ph.page.goto(B + '/home'); await kit.settlePage(ph.page); await ph.page.getByRole('button', { name: /^Before you leave/ }).tap(); await ph.page.waitForTimeout(1500); return kit.squash(ph.page.getByRole('dialog').last()); });
+await ph.snap('ph-before-leave');
+await step('lt leave', async () => { await lt.ask('Can I leave?'); await lt.page.keyboard.press('Enter'); await kit.settlePage(lt.page); return lt.page.url() + ' ' + (await lt.page.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | '); });
+await lt.snap('lt-leave');
+await step('pay yourself', async () => { await ph.page.goto(B + '/money'); await kit.settlePage(ph.page); await ph.page.getByRole('button', { name: /Pay yourself|What your wins/ }).first().tap(); await ph.page.waitForTimeout(1500); return ph.page.url() + ' ' + (await kit.squash(ph.page.getByRole('dialog').last())); });
+await ph.snap('ph-payself');
+await step('exits', () => kit.pressable(ph.page));
+await both('activity', '/money/activity');
+await step('push', () => JSON.stringify(kit.phone()));
