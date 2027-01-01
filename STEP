@@ -1,3 +1,5 @@
-await page.getByRole('button', { name: /Verify your wallet/ }).click(); await page.waitForTimeout(6000); await t.draws(30);
-await t.snap('l-verified');
-return [(await kit.pressable(page)).slice(-900), (await page.locator('[role=dialog]').last().innerText()).slice(-600)];
+await page.getByRole('button', { name: /Put \$10,000/ }).click(); await page.waitForTimeout(12000); await t.draws(30);
+await page.getByRole('tab', { name: 'Recurring' }).click(); await t.draws(20);
+await page.getByRole('textbox', { name: /You pay/ }).fill('14'); await t.draws(20); await page.waitForTimeout(2000);
+await t.snap('l-recurring');
+return [(await kit.pressable(page)).slice(-700), (await page.locator('[role=dialog]').last().innerText()).slice(-700)];
