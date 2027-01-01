@@ -37,6 +37,8 @@ fn sold(k: &Kit, minor: &str, debit: &str) -> (String, String) {
         debit,
     };
     assert_eq!(text(&pay(k, HOLDER, &shop, &bill).ok(), "stage"), "arrived");
+    // The shop reads what came before it gives any of it back.
+    let _read = book(k);
     (sale, id)
 }
 
