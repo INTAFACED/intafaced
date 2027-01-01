@@ -1,6 +1,8 @@
 const a0=await page.locator('body').innerText();
-const full=a0.slice(a0.indexOf('Review · Set SOL stop'), a0.indexOf('Review · Set SOL stop')+700);
-await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(6000);
+const k=a0.indexOf('Review · Set SOL stop');
+const full=a0.slice(k, k+900);
+await page.getByRole('button',{name:/^Set SOL stop to/}).click(); await page.waitForTimeout(7000);
 await t.snap('untrail-receipt');
 const b=await page.locator('body').innerText();
-return {full, receipt:b.slice(b.indexOf('Receipt'), b.indexOf('Receipt')+300)};
+const orders=await kit.venueBook(user);
+return {full, receipt:b.slice(b.indexOf('Receipt'), b.indexOf('Receipt')+300), orders:JSON.stringify(orders.orders?.filter(o=>/SOL/.test(JSON.stringify(o)))).slice(0,900)};
