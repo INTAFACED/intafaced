@@ -16,7 +16,7 @@ const exs = async (w = t) => { const b = await kit.venueBook(w.user ?? user); re
 const key = async (k, ms = 1200) => { await off(); await P.keyboard.press(k); await P.waitForTimeout(ms); };
 const esc = async (n = 4) => { for (let i = 0; i < n; i++) { await P.keyboard.press('Escape'); await P.waitForTimeout(120); } };
 await off(); const f = form('ETH');
-print(JSON.stringify(await f.locator('button').evaluateAll(a=>a.slice(0,20).map(x=>[x.outerHTML.slice(0,200)]))));
-await err('stop entry', async () => { await f.getByRole('button', { name: /Stop entry/i }).first().click({timeout:4000}); await P.waitForTimeout(500); await t.snap('stopentry'); return sq(f) + JSON.stringify(await f.locator('input').evaluateAll(a=>a.map(x=>[x.ariaLabel||x.labels?.[0]?.innerText||x.closest('.field')?.dataset.label||'',x.value]))); });
-await err('orders tab', async () => JSON.stringify(await F.ordersShown(P)));
-await err('cancel last stop', async () => { const r = P.locator('table.openOrders:visible tbody tr').filter({ hasText: '0.101' }); await r.getByRole('button', { name: /^Cancel/ }).click({timeout:5000}); await P.waitForTimeout(1500); await t.snap('cancelstop'); const x = await top(); await off(); return x; });
+await err('place stop entry', async () => { await f.getByRole('textbox', { name: 'Trigger price' }).fill('3020'); await f.getByRole('textbox', { name: 'Size' }).fill('400'); await f.getByRole('textbox', { name: 'Stop loss price' }).fill('2950'); await P.waitForTimeout(1200); await t.snap('se'); print(await sq(f)); return go2(F.theTrade(P), 'se-rev'); });
+print(await exs()); await off(); print(await led());
+await err('hurried: passed', async () => { await f.getByRole('textbox', { name: 'Trigger price' }).fill('2990'); await f.getByRole('textbox', { name: 'Size' }).fill('400'); await P.waitForTimeout(1200); return sq(f.locator('.orderAction')); });
+await err('fire', async () => { await kit.price('ETH', 3021); await P.waitForTimeout(6000); return exs(); }); print(await led()); await t.snap('se-fired');
