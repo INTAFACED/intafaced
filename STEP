@@ -1,3 +1,4 @@
-await page.getByRole('tab',{name:'Withdraw'}).first().click(); await page.waitForTimeout(800)
-await page.getByRole('button',{name:'Your wallet',exact:true}).first().click().catch(()=>{}); 
-await t.snap('wd-tab'); return await kit.pressable(page)
+await page.getByRole('radio',{name:'Your wallet'}).first().click(); await page.waitForTimeout(600)
+await page.getByRole('radio',{name:'An address'}).first().click(); await page.waitForTimeout(600)
+await page.getByRole('textbox',{name:'Amount $'}).fill('60'); await page.waitForTimeout(1500)
+await t.snap('wd-60'); return await kit.pressable(page)
