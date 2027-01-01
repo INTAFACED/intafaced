@@ -1,3 +1,13 @@
-await t.go('/money');
-await t.snap('money-laptop-start');
-print((await page.locator('body').innerText()).slice(0,3500));
+await page.getByRole('button', { name: '+ Add reminder' }).click();
+await page.getByPlaceholder('Rent on the 1st').fill('Rent');
+await page.getByPlaceholder('2500').fill('4,800.00');
+await t.snap('form-filled');
+await page.getByRole('button', { name: 'Save reminder' }).dblclick();
+await page.waitForTimeout(3000);
+await t.snap('after-save');
+const pane = page.locator('.m-safe');
+print('PANE: ' + (await pane.innerText()));
+await t.go('/');
+await page.waitForTimeout(4000);
+await t.snap('home-after-rent');
+print('HOME: ' + (await page.locator('body').innerText()).slice(0, 1500));
