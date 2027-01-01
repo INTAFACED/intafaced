@@ -1,2 +1,4 @@
-await page.goto(new URL('/pay', page.url()).href); await page.waitForTimeout(6000)
-await t.snap('pay-page'); return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,1500)
+await t.go('/money'); await page.waitForTimeout(3000)
+await t.ask('pay a bill'); await page.waitForTimeout(1500); await t.snap('ask-pay-bill')
+await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await t.snap('bill-page')
+return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,1800)
