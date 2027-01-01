@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Ah, now it says: buys 0.03995 BTC, if it falls to 48,254 it sells, loss about $50. So the stop is 48,254. That's almost $2,000 of Bitcoin though. Do I have that? Still no balance shown. Let's hit Review and see."]);
+await globalThis.nc.do(print, ["press","Review"]);
