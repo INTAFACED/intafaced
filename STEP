@@ -1,7 +1,5 @@
-await page.setViewportSize({width:390,height:844}); await page.waitForTimeout(4000);
-await t.snap('n-unfrozen-account');
-const n = (await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/You decide this.{0,200}/)?.[0];
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(9000);
-const m = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
-await t.snap('n-money-unfrozen');
-return [n, m.slice(0,200), m.match(/Your wallet \| Only you \| \$[\d.,]+/)?.[0]];
+await page.setViewportSize({width:1440,height:900});
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(10000);
+await page.getByRole('button',{name:/^\$7 to @trader/}).first().click(); await page.waitForTimeout(6000);
+await t.snap('l-paynow');
+return [page.url(), (await page.locator('body').ariaSnapshot()).split('region "Move, send, add"')[1]?.split('region "Lower')[0].slice(0,900)];
