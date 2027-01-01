@@ -3,7 +3,7 @@
  * page. It stands there until the money is back or they put it away. The computer and the phone draw it in their own card.
  */
 import { useContext, useEffect, useRef, useState, type ComponentType, type JSX, type ReactNode } from 'react';
-import { ALONE_LOST, backWords, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also-said.ts';
+import { ALONE_LOST, backWords, cameBack, emptyAs, holdingOf, isEmpty, liesIn, settledAs } from '../../base/also-said.ts';
 import { aloneAsked } from '../../base/alone-of.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { usePart } from '../../base/use-live.ts';
@@ -69,9 +69,7 @@ export function EndedIdeas({ Pane, Title }: Card): JSX.Element | null {
     setSaid({
       of: x,
       good: answer.ok,
-      words: answer.ok
-        ? backWords(answer.amount === null ? null : cash(liesIn({ worth: answer.amount })), answer.permission)
-        : answer.words,
+      words: answer.ok ? backWords(answer.amount === null ? null : cash(cameBack(answer.amount)), answer.permission) : answer.words,
     });
   }
   const back = said?.good ? said : null,
