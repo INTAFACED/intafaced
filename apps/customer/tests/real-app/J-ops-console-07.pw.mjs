@@ -1,7 +1,7 @@
 // World: stack, restart
 import { expect, test } from './journey.mjs';
 import { randomUUID } from 'node:crypto';
-import { clearOfDayTurn, dayTurnWait, MINUTE } from './clock.mjs';
+import { clearOfDayTurn, MINUTE } from './clock.mjs';
 import {
   alertsOf,
   awaitAlerts,
@@ -649,8 +649,8 @@ test.describe.serial('J-ops-console-07 reconcile the books', () => {
     // #7's repeat run and #8 (about 2 minutes on CI) count on #7's alerts, which are one per asset and UTC day: start
     // only when the UTC day has this long left, or a run after midnight opens a second alert for the new day.
     const sameDay = 15 * MINUTE;
-    test.setTimeout(600_000 + dayTurnWait(Date.now(), sameDay));
-    await clearOfDayTurn((await founders(browser)).a, sameDay);
+    test.setTimeout(600_000);
+    await clearOfDayTurn(test, (await founders(browser)).a, { need: sameDay, timeout: 600_000 });
     const { a } = await founders(browser);
     const section = await openLedger(a);
     await requireTreasury(section);
