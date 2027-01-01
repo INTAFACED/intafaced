@@ -1,5 +1,2 @@
-globalThis.mm = await kit.metamask();
-await kit.signUp(mm.t, kit.freshTester());
-await mm.t.go('/money'); await mm.t.page.waitForTimeout(3000);
-await mm.t.snap('w-other-money');
-return (await mm.t.page.locator('body').innerText()).replace(/\n+/g,' | ').match(/.{0,200}find .{0,120}/gi);
+const m = globalThis.mm || mm;
+return [typeof m, (await m.t.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,900), await kit.pressable(m.t.page).then(x=>JSON.stringify(x).slice(0,900))];
