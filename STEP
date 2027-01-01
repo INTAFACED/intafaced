@@ -1,6 +1,6 @@
 globalThis.fing = async (pg, pts, { rest = 0, step = 16, up = true } = {}) => { const c = await pg.context().newCDPSession(pg); const P=(x,y)=>[{x,y}]; await c.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:P(...pts[0])}); if (rest) await kit.wait(rest); for (let i=1;i<pts.length;i++){ const [a,b]=[pts[i-1],pts[i]]; for(let k=1;k<=8;k++){ await c.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:P(a[0]+(b[0]-a[0])*k/8,a[1]+(b[1]-a[1])*k/8)}); await kit.wait(step);} } if (up) await c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]}); return c; };
-t = await home('phone'); const pg = t.page; const B=(n)=>pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last(); await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(1500);
-await B('Candles').tap(); await kit.wait(1500); await t.snap('b-1-small'); await pg.getByRole('button',{name:'Make the chart large'}).tap(); await kit.wait(1500); await B('Draw').tap(); await kit.wait(900);
+t = await home('phone'); const pg = t.page; const B=(n)=>pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last(); await pg.setViewportSize({width:390,height:844}); await pg.goto('/coin/BTC'); await t.settle(); await kit.wait(1500);
+if (await kit.vis(B('Candles'))) await B('Candles').tap(); await kit.wait(1500); await t.snap('b-1-small'); await pg.getByRole('button',{name:'Make the chart large'}).tap(); await kit.wait(1500); await B('Draw').tap(); await kit.wait(900);
 await t.snap('b-2-large');
 const r = await pg.locator('.study').boundingBox(); const E=async(c)=>c.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
 await B('Done').tap(); await kit.wait(300);
