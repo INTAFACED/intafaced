@@ -1,11 +1,10 @@
 t = await open('phone'); const pg=t.page; const o={};
-for (let k=0;k<3;k++) { const x = pg.getByRole('button',{name:'Close this page'}); if (!(await x.count())) break; await x.last().click(); await pg.waitForTimeout(1200); }
-await t.go('/markets'); await pg.waitForTimeout(1500);
-await pg.getByText('Solana').first().click(); await pg.waitForTimeout(2500);
+const x = pg.getByRole('button',{name:'Close this page'}); if (await x.count()) { await x.last().click(); await pg.waitForTimeout(1500); }
+await pg.getByText('Bitcoin').first().click(); await pg.waitForTimeout(2500);
 await pg.getByRole('button',{name:'Long',exact:true}).click(); await pg.waitForTimeout(2000);
 const w = pg.getByRole('textbox',{name:'Worth'});
 const use = async()=> (await pg.locator('body').innerText()).match(/You can use \$[\d,.]+/)?.[0];
-o.sol = [await w.inputValue(), (await pg.locator('body').innerText()).includes('Unsent order')];
+o.start = [await w.inputValue(), (await pg.locator('body').innerText()).includes('Unsent order')];
 o.max=[];
 for (const n of ['25%, worth','50%, worth','75%, worth','Max, worth']) { await pg.getByRole('button',{name:n}).click(); await pg.waitForTimeout(800); o.max.push([n, await w.inputValue(), await use()]); }
 await t.snap('p-max');
