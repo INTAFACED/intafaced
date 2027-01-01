@@ -11,6 +11,7 @@ import {
 } from '@intafaced/contracts/bank-pay-procedures';
 import type { CheckoutDeps } from '../checkout-deps.ts';
 import type { BankPart } from '../../../plug/rooms/bank.ts';
+const NOT_NOW = 'This shop can’t be paid right now. Nothing was sent. Pay another way.';
 class BankRefusal extends Error {
   override name = 'BankRefusal';
 }
@@ -35,6 +36,8 @@ export function bankPay({ api, userId, moved, again }: CheckoutDeps): BankPart {
       throw new BankRefusal('The bank already received this payment. Check its receipt.');
     if (!answer.ok && answer.code === 'bank.personal_transfer_daily_limit_exceeded')
       throw new BankRefusal('That’s more than your limit for 24 hours still has room for. Nothing was sent. Choose a smaller amount.');
+    // The shop's partner was asked before any dollars moved, so this is a sure no.
+    if (!answer.ok && answer.code === 'bank.shop_not_now') throw new BankRefusal(NOT_NOW);
     // The bill of a shop: the bank says itself whose payment it was.
     if (!answer.ok && answer.code === 'bank.partner_move_conflict' && /already (?:been )?paid/.test(answer.message ?? ''))
       throw new BankRefusal(answer.message);

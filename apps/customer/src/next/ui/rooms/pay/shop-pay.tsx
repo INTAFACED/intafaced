@@ -172,7 +172,8 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
     has = useSpending(),
     short = !!preview?.missing,
     over = !!preview && !!costs && (cmp(costs, preview.nowLeft) > 0 || !!preview.leavesMs),
-    ready = !!price && !!preview && !busy && frozen === false && asked.lost === null && !short && !over;
+    notNow = !!preview?.notNow,
+    ready = !!price && !!preview && !busy && frozen === false && asked.lost === null && !short && !over && !notNow;
   const pay = (): void =>
     void run('pay', async () => {
       if (!ready || !price) return;
@@ -240,6 +241,7 @@ function Ask({ bank, shop, code, to, hold, back }: Omit<BillProps, 'engine'> & {
       ) : null}
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {frozen ? <p className="rk-warn">{FROZEN}</p> : null}
+      {notNow ? <p className="rk-warn">This shop can’t be paid right now. Nothing was sent. Pay another way.</p> : null}
       {short ? <p className="rk-warn">Spending is {cash(fromMinor(preview.missing!))} short.</p> : null}
       {!short && over ? (
         <p className="rk-warn">
