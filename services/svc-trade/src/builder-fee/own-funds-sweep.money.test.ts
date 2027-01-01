@@ -10,6 +10,7 @@ import {
   treasuryWallet,
   venueBuilderAccount,
 } from '@intafaced/ledger-client';
+import { operatorReverse } from '@intafaced/ledger-client/recipes';
 import type { UserVenue, UserVenueAccount } from '@intafaced/venue-contracts';
 import { HyperliquidTestnetUserVenue, PERP_COLLATERAL_ASSET, type FetchLike } from '@intafaced/venue-hyperliquid';
 import { TEST_VENUE_MARKETS, TestVenueSimulator, type TestVenueTypedData } from '@intafaced/venue-sim';
@@ -364,6 +365,28 @@ describe('our fee on its way to our wallet', () => {
     expect(await forgotten()).toEqual({ status: 'nothing_forgotten' });
     expect(moves()).toHaveLength(2);
     await agree();
+  });
+
+  // Catches: a transfer taken out of our books by mistake while every check stays green, as its entries do balance.
+  it('one whose booking was reversed is said to be missing at the exchange', async () => {
+    await sweepOwnFunds(deps());
+    pay('0xreversed');
+    await sweepOwnFunds(deps());
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('0');
+    const { id: originalTxId } = moves()[0]!;
+    const { entries } = recipes.ownFundsMove({
+      from: { kind: 'venue-builder-account', venueId: sim.venue.id },
+      to: { kind: 'treasury-wallet', walletId: WALLET.walletId },
+      assetId: 'USDC',
+      amount: a('7.75'),
+      costs: [
+        { kind: 'venue-withdrawal-fee', paidTo: sim.venue.id, amount: a('1') },
+        { kind: 'network-fee', paidTo: 'test-chain', amount: a('0.25') },
+      ],
+      reference: '0xreversed',
+    });
+    await ledger.post(operatorReverse({ originalTxId, entries, ordinal: '1', why: 'TEST mistake', caseRef: 'TEST-1' }));
+    expect(formatAmount(await shortAtVenue(deps()))).toBe('9');
   });
 
   // Catches: one that the exchange answered with a no and paid all the same, left out of our books for good.
