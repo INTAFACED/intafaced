@@ -1,2 +1,1 @@
-await t.snap('home1');
-console.log('snapped');
+return 'RETURNED ' + (await kit.pressable(page));
