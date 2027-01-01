@@ -379,8 +379,8 @@ export class PeoplePay implements Part {
       const done = (heard: Heard) => {
         // It is written down, and whoever keeps the promises hasn't said yes yet: that can still become a no.
         const text = heard.is === 'yes' ? JSON.stringify(heard.json) : '';
-        // Or it has become one since: then it stands there to be signed again, and nothing was agreed to.
-        const isUnsigned = text.includes('"state":"to_sign"');
+        // Or it has become one since: then it stands there to be signed again, and nothing was agreed to. What somebody was asked for reads asked then.
+        const isUnsigned = /"state":"(to_sign|asked)"/.test(text);
         const waits = isUnsigned || text.includes('"waitsFor":"service"') || text.includes('"state":"unclear"');
         for (const d of deals) {
           d.handing--;
