@@ -1,5 +1,6 @@
-const S = kit.wait;
-X.ph = await home('phone'); const p = X.ph.page; p.setDefaultTimeout(9000);
-await p.goto(kit.PUBLIC + '/my/till'); await S(3000); await X.ph.snap('p1-till');
-await p.getByRole('button', { name: /Your dollars and suppliers/ }).click(); await S(2500); print('P DOLLARS ' + (await X.text(p, 1200))); await X.ph.snap('p2-dollars');
-await p.getByRole('button', { name: 'Pay a supplier', exact: true }).click(); await S(2000); print('P FORM ' + (await X.btn(p))); print(JSON.stringify(await p.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label')])))); await X.ph.snap('p3-form');
+const S = kit.wait, p = X.ph.page;
+await p.getByLabel('They get').fill('2'); await p.getByRole('button', { name: /^T trader_a91c8f03dfc8/ }).last().click(); await S(1200); await p.getByPlaceholder('Its number, or what it is for').fill('inv 204'); await S(1500);
+print('P AGAIN ' + (await X.text(p, 3000)).slice(-500) + ' || ' + (await X.btn(p)).slice(-160)); await X.ph.snap('p4-again');
+await p.getByPlaceholder('Its number, or what it is for').fill('INV-205'); await S(1200); print('P OTHER ' + (await X.btn(p)).slice(-60)); await p.getByRole('button', { name: /^Review/ }).last().click(); await S(2000); print('P REVIEW ' + (await X.text(p, 4000)).slice(-500)); await X.ph.snap('p5-review');
+await X.hold(p, /^Hold to pay/); await S(6000); print('P SENT ' + (await X.text(p, 4000)).slice(-500)); await X.ph.snap('p6-sent');
+await p.goto(kit.PUBLIC + '/my/till/dollars'); await S(3000); print('P LIST ' + (await X.text(p, 1500))); await X.ph.snap('p7-list');
