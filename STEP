@@ -1,6 +1,7 @@
-const say = async (n) => { await kit.wait(1200); await t.snap(n); const row = page.locator('.waitReady'); print(n, await row.evaluateAll((all) => all.map((e) => ({ high: e.offsetHeight, width: e.offsetWidth, words: e.querySelector('.afterWords').clientWidth, first: e.querySelector('.afterWords span').offsetWidth, text: e.querySelector('.afterWords').innerText })))); };
-await t.long('BTC', 1000).then(print, (e) => print(String(e)));
-await say('open-trade');
-await t.go('/home'); await t.go('/trade/futures');
-await say('again');
-print(await page.evaluate(() => [...document.querySelectorAll('[data-box]')].map((b) => [b.dataset.box, b.offsetWidth, b.offsetHeight])));
+const say = async (n) => { await kit.wait(1200); await t.snap(n); const row = page.locator('.waitReady'); print(n, await row.evaluateAll((all) => all.map((e) => ({ high: e.offsetHeight, width: e.offsetWidth, words: e.querySelector('.afterWords').clientWidth, first: e.querySelector('.afterWords span').offsetWidth, kids: [...e.children].map((c) => c.offsetWidth) })))); };
+await page.keyboard.press('Escape').catch(() => {});
+await page.getByRole('tab', { name: /^Positions/ }).first().click();
+await say('positions');
+await page.getByRole('button', { name: 'Desks', exact: true }).first().click();
+await kit.wait(800); await t.snap('desks');
+print(await kit.pressable(page));
