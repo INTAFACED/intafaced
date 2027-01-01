@@ -1,21 +1,5 @@
-// Types a size, reloads many times, and says how often the ticket came back empty while the browser still held it.
-await t.long('BTC', 500);
-await page.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP');
-await kit.settlePage(page);
-const form = () => page.getByRole('form', { name: /^Order for / }).first();
-const size = () => form().getByRole('textbox', { name: 'Size', exact: true });
-await size().fill('777');
-await new Promise((r) => setTimeout(r, 500));
-const held = () => page.evaluate(() => Object.keys(localStorage).filter((k) => k.endsWith('.unsent-orders')).map((k) => localStorage.getItem(k).includes('777')));
-print('held before', JSON.stringify(await held()));
-let lost = 0, n = 0;
-const end = Date.now() + 60_000;
-while (Date.now() < end && n < 60) {
-  n++;
-  await page.reload();
-  let ok = false;
-  for (const stop = Date.now() + 7000; Date.now() < stop && !ok; await new Promise((r) => setTimeout(r, 100)))
-    ok = (await size().inputValue({ timeout: 500 }).catch(() => '')) === '777';
-  if (!ok) { lost++; print('reload', n, 'empty; browser holds it:', JSON.stringify(await held())); }
-}
-print('reloads', n, 'came back empty', lost);
+print(JSON.stringify(await t.long('BTC', 1000)));
+print(JSON.stringify(await t.long('ETH', 500, { limit: 1000, stop: false })));
+print(JSON.stringify(await t.close('BTC', { half: true })));
+print(JSON.stringify(await t.close('BTC')));
+print(JSON.stringify(await t.out(100)));
