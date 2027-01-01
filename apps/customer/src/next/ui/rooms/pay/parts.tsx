@@ -1,7 +1,7 @@
 /** The pieces of the Pay room, once for the laptop and the phone. */
 import { useCallback, useContext, useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp, isZero, sub } from '../../../base/dec.ts';
-import { useFrozen } from '../../../base/frozen.ts';
+import { useFreeze, useFrozen } from '../../../base/frozen.ts';
 import { limitSays } from '../../../base/spend-day.ts';
 import { letThemGo, STOPPED } from '../../../base/stopped.ts';
 import type { Dec } from '../../../plug.ts';
@@ -27,19 +27,20 @@ export interface Begins {
   /** Money that comes over from Spending or trading first: its review, or the page of what is on its way. */
   bring(page: Page): void;
 }
-/** Said instead of a figure that a freeze makes untrue. The card says the same. */
+/** Holds the line while nobody has said yet whether the account is frozen: no figure is better than one that is gone a second later. */
+const NOTHING_YET = '\u00a0';
 /** The first figure of the room: what they can pay with now. What their limit for 24 hours keeps is named under it, and never counted in it. */
 export function Can(): JSX.Element {
   const plug = usePlug(),
     all = useKnown(plug.spend?.now),
     day = useKnown(plug.pay?.now)?.today,
-    frozen = useFrozen(plug);
+    frozen = useFreeze(plug);
   if (!all) return <CanSend />;
   const { now, today, stopped } = all,
     // The wallet's limit knows when more fits. Where Spending has one of its own, nobody here does.
     more = today !== undefined && day && canUse(day.left) === canUse(today) ? day.more : null,
     limit =
-      frozen || today === undefined
+      frozen !== false || today === undefined
         ? null
         : stopped
           ? `${canUse(now)} is there in all. ${isZero(today) ? STOPPED : 'You stopped payments from your wallet, so only Spending pays.'}`
@@ -47,8 +48,8 @@ export function Can(): JSX.Element {
   return (
     <div className="py-can" aria-live="polite">
       <h2>{limit === null ? 'You can spend' : 'You can spend now'}</h2>
-      <Sum>{canUse(frozen ? '0' : (today ?? now))}</Sum>
-      <p className="rk-note">{[frozen ? FROZEN : limit, splitSays(all)].filter(Boolean).join(' ')}</p>
+      <Sum>{frozen === null ? NOTHING_YET : canUse(frozen ? '0' : (today ?? now))}</Sum>
+      <p className="rk-note">{frozen === null ? NOTHING_YET : [frozen ? FROZEN : limit, splitSays(all)].filter(Boolean).join(' ')}</p>
     </div>
   );
 }
@@ -56,18 +57,18 @@ export function Can(): JSX.Element {
 export function CanSend({ after }: { after?: ReactNode }): JSX.Element {
   const plug = usePlug(),
     now = useKnown(plug.pay?.now),
-    frozen = useFrozen(plug),
+    frozen = useFreeze(plug),
     besides = useKnown(plug.spend?.now)?.parts.find((one) => one.pocket === 'spending')?.amount ?? null,
     { leave } = useContext(HouseIs),
-    isOff = !frozen && now?.stopped === true,
+    isOff = frozen === false && now?.stopped === true,
     again = isOff ? letThemGo(leave) : undefined,
     /** Only where it is what holds them back. */
-    today = !frozen && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
+    today = frozen === false && !isOff && now?.today && now.most !== null && cmp(now.today.left, now.most) < 0 ? now.today : null;
   return (
     <div className="py-can" aria-live="polite">
       <h2>You can send now</h2>
-      <Sum>{now ? canUse(frozen || isOff ? '0' : today ? today.left : now.most) : '…'}</Sum>
-      <p className="rk-note">{frozen ? FROZEN : isOff ? STOPPED : (after ?? canSay(now, besides))}</p>
+      <Sum>{!now ? '…' : frozen === null ? NOTHING_YET : canUse(frozen || isOff ? '0' : today ? today.left : now.most)}</Sum>
+      <p className="rk-note">{frozen === null ? NOTHING_YET : frozen ? FROZEN : isOff ? STOPPED : (after ?? canSay(now, besides))}</p>
       {again ? (
         <button type="button" className="m-copy py-add" onClick={() => void again.start()}>
           {again.words}
@@ -409,6 +410,8 @@ export function Ways({ begins, bank, invoice }: { begins: Begins; bank: PayPart[
     </div>
   );
 }
+/** Whether the card for the shops has a place here: not while nobody can get one and this person has none. */
+export const useHasCard = (): boolean => !useKnown(usePlug().more?.rooms)?.find((one) => one.name === 'card')?.closed;
 /** The card they pay shops with: pressed, it opens its own room. */
 export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
   const { leave } = useContext(HouseIs),

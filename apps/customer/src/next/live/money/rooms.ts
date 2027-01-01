@@ -119,10 +119,11 @@ const told = derive((get): Answer<Told> => {
   if (!has(copied) && copied.missing === 'loading') return LOADING;
   // each line is right whosever account it is. Only what they come to isn't: beside a copy the person's own are in no sum
   const isCopied = has(copied) && copied.value;
-  const { orders } = lists.value;
+  const { orders, ideas } = lists.value;
   const ours: Listed['gaps'] = [
     ...(has(copied) ? [] : [{ of: 'trading' as const, words: COPY_UNREAD }]),
     ...(orders?.unread ? [{ of: 'orders' as const, words: orders.unread }] : []),
+    ...(ideas ? [{ of: 'ideas' as const, words: ideas }] : []),
   ];
   const gaps = [...lists.value.gaps, ...ours];
   return {
@@ -336,6 +337,8 @@ export const monthly = later(async () => {
   reveal(part.statements);
   return part;
 });
+const dailyCash = later(() => import('./cash-day'));
+const cashDay = perKey((day) => dailyCash.live((part) => part.cashDay(day)));
 const months = monthly.live((part) => part.statements);
 const behind = lazyLive(() => requested);
 const preparedStatements: typeof months = {
@@ -560,6 +563,7 @@ export const moneyWith = (sending: Sending = closed): Money => ({
   untold: everyUntold,
   cut: everyOne((now) => now.fills >= MOST_FILLS),
   activity,
+  cashDay,
   statements,
   preparedStatements,
   years,

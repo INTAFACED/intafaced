@@ -24,6 +24,18 @@ import { derive, has, LOADING, perKey, type Answer, type Get, type Store } from 
 const session = pageSession;
 export const signIn: Store<ReturnType<typeof session.getState>> = { read: session.getState, watch: session.subscribe };
 export const userId = derive((get) => get(signIn).session?.userId ?? null);
+let frozeHere = false;
+/** They freeze their account in this very tab, and its own page tells them what comes next. */
+export const freezesHere = (is: boolean): void => void (frozeHere = is);
+/** A freeze signed this device out from somewhere else. */
+export const endedByFreeze = derive((get) => get(signIn).notice === 'freeze' && !frozeHere);
+let someoneIn = false;
+session.subscribe(() => {
+  const is = session.getState().session !== null;
+  // Whoever signs in now is told of the next freeze like everybody else.
+  if (is && !someoneIn) frozeHere = false;
+  someoneIn = is;
+});
 let visitorSoFar = false;
 /** Nobody has said yet who this is. In a page opened ahead, in a browser where nobody was ever signed in, that is a visitor until the server says otherwise. */
 export const asking = derive((get) => get(signIn).restoring && !visitorSoFar);

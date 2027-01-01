@@ -60,7 +60,7 @@ it.each([
   'btc over 60000',
 ])('“%s” is something else', (line) => expect(overTime(line)).toBeNull());
 it('makes the trade in pieces, with nothing beside it', () => {
-  const { asked, said } = read('buy $250000 BTC over 30 minutes');
+  const { asked, said } = read('buy $250000 BTC no stop over 30 minutes');
   expect(asked).toEqual(['long $250000 btc no stop']);
   expect(said?.draft).toEqual({ ...OPEN, cover: 'no', spread: { minutes: 30, vary: false } });
 });
@@ -75,11 +75,18 @@ it.each([
   expect(asked[0]).not.toMatch(/no stop/);
   expect(said?.draft).toEqual({ ...OPEN, stop: '59500', cover: 'no', spread: { minutes: 30, vary: false } });
 });
+// Catches: a trade without a stop that nobody asked for. Where it ends is asked, and each answer goes out over the same time.
+it('never leaves the stop out by itself', () => {
+  const { asked, said } = read('buy $250000 btc over 30 minutes', seen(), null);
+  expect(asked).toEqual(['long $250000 btc']);
+  expect([said?.draft, said?.next]).toEqual([null, ['buy btc $5 no stop over 30 minutes']]);
+  expect(read('buy $250000 btc over 30 minutes').said?.draft).toBeNull();
+});
 // Catches: a stop or a target that the reader found, or missed, dropped without a word.
 it('says no more and no less than was typed', () => {
   expect(read('long btc $250000 stop 59500 over 30 minutes').said?.draft).toBeNull();
-  expect(read('buy $250000 btc over 30 minutes', seen(), { ...OPEN, target: '70000' }).said?.draft).toBeNull();
-  expect(read('buy $250000 btc over 30 minutes', seen(), { ...OPEN, stop: '59500' }).said?.draft).toBeNull();
+  expect(read('buy $250000 btc no stop over 30 minutes', seen(), { ...OPEN, target: '70000' }).said?.draft).toBeNull();
+  expect(read('buy $250000 btc no stop over 30 minutes', seen(), { ...OPEN, stop: '59500' }).said?.draft).toBeNull();
 });
 // Catches: a trade that goes out at once, or without what was said for it, because it can't be done over time.
 it.each([
@@ -112,13 +119,13 @@ it('never makes a short out of a coin that is owned', () => {
     expect(said?.next[0], line).toMatch(/^sell \$500 of (?:my )?btc$/);
   }
   for (const [line, who] of [
-    ['sell $500 of btc over 30 minutes', owns('0')],
-    ['short $500 of btc over 30 minutes', owns('0.2')],
+    ['sell $500 of btc no stop over 30 minutes', owns('0')],
+    ['short $500 of btc no stop over 30 minutes', owns('0.2')],
   ] as const)
     expect(read(line, who, short).said?.draft, line).toMatchObject({ side: 'short', spread: { minutes: 30 } });
 });
 it('never closes an open trade in pieces, and is only where such orders are', () => {
-  const { said } = read('buy $5000 btc over 30 minutes', seen([{ market: 'BTC-PERP', side: 'short' }]));
+  const { said } = read('buy $5000 btc no stop over 30 minutes', seen([{ market: 'BTC-PERP', side: 'short' }]));
   expect([said?.draft, said?.problems[0]?.words]).toEqual([null, 'You hold a short there, and this would close it. A close goes at once.']);
   const elsewhere: Partial<Plug>[] = [
     { mode: 'test' },

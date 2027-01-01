@@ -8,22 +8,21 @@ import {
   verifyTarget,
 } from '../../../features/notifications/screen/notify-api';
 import {
-  BRAVE_RESTART_NOTE,
   browserHost,
   clearPushOwner,
   isBraveBrowser,
-  isIosNonStandalone,
-  pushDeviceGuidance,
   readPermission,
   unsubscribeDevice,
   writePushOwner,
   type PushHost,
 } from '../../../features/notifications/screen/push-device';
+import { BRAVE_RESTART_NOTE, isIosNonStandalone, pushDeviceGuidance } from '../../../features/notifications/screen/push-guidance';
 import { askPermission, deviceAddress, waitForVerifyCode } from '../../../features/notifications/screen/push-setup';
 import type { ApiClient } from '../../../shared/api';
 import type { Answer, Way } from '../../plug/person';
 import { done, failed, refused } from './parts';
-import { cellOf, enabling, readLocalPushBrave, readLocalPushEndpoint, setLocalPushEndpoint, type Told } from './telling';
+import { enabling, readLocalPushBrave, readLocalPushEndpoint, setLocalPushEndpoint, type Told } from './telling';
+import { cellOf } from './telling-words';
 
 /** One switch. The service answers with how all of them stand now, so nobody is told "saved" for a choice it didn't take. */
 export async function tellAbout(api: ApiClient, now: Told | null, id: string, way: Way, on: boolean): Promise<Answer> {

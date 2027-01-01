@@ -511,18 +511,24 @@ export function createPay(deps: PayDeps): Pay {
     })),
   );
   /** What the wallet itself has for a payment, and what can join it from the savings this second. */
-  const savings = asksSavings(deps),
+  const unread = (one: Answer<unknown> | null): boolean => one !== null && !has(one) && one.missing === 'unread',
+    savings = asksSavings(deps),
     /** Null: they have some, and nobody can say how much of it can come. Whoever has none doesn't hear that it can't be read. */
     joins = (get: Get): Dec | null => {
       const user = get(userId);
-      if (user === null || !deps.saves || !get(deps.saves)) return '0';
+      if (user === null || !deps.saves) return '0';
+      // Their service isn't among those that run now. Whoever may have some hears that nobody can say how much, and never that it is nothing.
+      if (!get(deps.saves)) return unread(inSavings(get)) ? null : '0';
       const [said, mine] = [get(savings.reading(user)), free(get)];
       // Before the first answer nothing of them is counted, and nobody is told yet that they can't be read.
       if ((!said.data && !said.failure) || mine === null) return '0';
       const o = overview(get);
       return (
-        savings.canCome(said, mine, said.data && has(o) ? savings.spare(said.data, o.value) : undefined) ??
-        (inSavings(get) === null ? '0' : null)
+        savings.canCome(
+          { ...said, at: savings.heardAt(user, said) },
+          mine,
+          said.data && has(o) ? savings.spare(said.data, o.value) : undefined,
+        ) ?? (inSavings(get) === null ? '0' : null)
       );
     };
   /** What has to come out of their savings before so much can go. Null: nothing, or they haven't got it. */
@@ -542,7 +548,7 @@ export function createPay(deps: PayDeps): Pay {
     payment: string,
     amount: Dec,
     list: Promise<ApiResult<Overview>>,
-  ): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
+  ): Promise<(Pick<PayReviewed, 'have' | 'saved'> & { readonly isWaitedFor?: boolean }) | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
       free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
@@ -551,7 +557,7 @@ export function createPay(deps: PayDeps): Pay {
       notHere = savings.notHere(there.data);
     if (notHere === null || !wallet.ok) return null;
     // What the wallet has more than the savings know of came from what was on its way first.
-    const joined = savings.canCome({ data: there.data, failure: null }, free, notHere),
+    const joined = savings.canCome({ data: there.data, failure: null, at: Date.now() }, free, notHere),
       came = sub(dec(wallet.data.free ?? null) ?? ZERO, dec(there.data.free) ?? ZERO);
     if (joined === null) return null;
     const can = compare(dec(joined)!, dec(s.canLeaveNow)!) > 0 ? s.canLeaveNow : joined;
@@ -582,9 +588,12 @@ export function createPay(deps: PayDeps): Pay {
       // What stands as "in your wallet" is the wallet's own, unless savings pay a part.
       return after && { after, before: after.out === ZERO ? has : sumOf([has, more, spare]) };
     };
-    // Whoever was told longest ago that their money is there, and still hasn't paid, gives way when there is too little for both. So does the service.
-    const one = split(over(spoken, own)) ?? split(ZERO);
-    if (one === null) return { have: null };
+    // Whoever was told longest ago that their money is there, and still hasn't paid, gives way when there is too little for both. Who still waits for what
+    // comes out for them doesn't, also with what they take from the wallet, and the service says no to whoever wants it. It doesn't say who of them waits,
+    // so while anything comes out nobody gives way here: rather a no for a moment than a yes that isn't kept.
+    const isLeaving = there.data.moves.some((m) => m.way === 'out' && m.state === 'sending'),
+      one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
+    if (one === null) return { have: null, isWaitedFor: isLeaving && split(ZERO) !== null };
     const { after, before } = one;
     return {
       have: { before: str(before), after: str(sub(before, need)) },
@@ -871,7 +880,12 @@ export function createPay(deps: PayDeps): Pay {
       return no('next.savings_unread', 'Your savings can’t be read right now. Nothing was sent. Try again in a moment.');
     if (shared && !shared.have) {
       again();
-      return no('next.pay_short', 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.');
+      return no(
+        'next.pay_short',
+        shared.isWaitedFor
+          ? 'Another payment of yours is waiting for its money from your savings, and there isn’t enough for both. Nothing was sent. Pay less, or try again once that one has gone.'
+          : 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
+      );
     }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
       free = inWallet.read(),
@@ -982,7 +996,8 @@ export function createPay(deps: PayDeps): Pay {
     }
     // The yes is given, so what the wallet lacks comes back from their savings now: what goes out at once, and not what a repeat takes later.
     if (!s.aside && comesFirst(r.amount) !== null) {
-      const short = await savings.bring(r.id, r.amount);
+      // Of a repeat that is its first one: the others are signed after it, and go on a later day.
+      const short = await savings.bring(r.id, r.amount, s.toSign[0]?.typedData.message['nonce']);
       if (userId.read() !== s.user) return refuse(OTHER);
       if (short) return refuse(short);
     }

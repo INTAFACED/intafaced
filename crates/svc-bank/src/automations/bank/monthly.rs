@@ -106,7 +106,7 @@ fn extend(
 }
 
 pub(super) fn advance(d: &Deps<'_>) -> Result<(), Refusal> {
-    if !d.monthly_bills {
+    if !d.can_pay_monthly() {
         return Ok(());
     }
     let now = d.now().0;
@@ -126,8 +126,17 @@ pub(super) fn advance(d: &Deps<'_>) -> Result<(), Refusal> {
     result
 }
 
-pub(super) fn cancel(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Option<Result<Json, Refusal>> {
+pub(super) fn cancel(
+    bank: Option<&super::Bank>,
+    d: &Deps<'_>,
+    user: &str,
+    ctx: &Ctx<'_>,
+) -> Option<Result<Json, Refusal>> {
     let skip = ctx.input.get("skip").as_str().map(str::to_ascii_lowercase);
+    // A skip also starts the next month. Stopping the whole plan remains available.
+    if skip.is_some() && !d.monthly_bills {
+        return Some(Err(unavailable()));
+    }
     let plan = text(
         &ctx.input,
         if skip.is_some() { "monthlyPlan" } else { "id" },
@@ -140,11 +149,17 @@ pub(super) fn cancel(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Option<Result<J
         Err(e) => Some(Err(e)),
         Ok(None) if skip.is_some() => Some(Err(invalid())),
         Ok(None) => None,
-        Ok(Some(_)) => Some(stop(d, user, &plan, skip.as_deref())),
+        Ok(Some(_)) => Some(stop(bank, d, user, &plan, skip.as_deref())),
     }
 }
 
-fn stop(d: &Deps<'_>, user: &str, plan: &str, skip: Option<&str>) -> Result<Json, Refusal> {
+fn stop(
+    bank: Option<&super::Bank>,
+    d: &Deps<'_>,
+    user: &str,
+    plan: &str,
+    skip: Option<&str>,
+) -> Result<Json, Refusal> {
     let pending = with_lock(d.store(), "bank-pay", plan, || {
         in_tx(d.store(), |tx| {
             tx.query_one("SELECT 1 FROM bank.bank_plans WHERE id=$1::text::uuid AND user_id=$2 AND monthly_zone IS NOT NULL FOR UPDATE", &[&plan,&user]).map_err(|e|pg(&e))?;
@@ -166,7 +181,9 @@ fn stop(d: &Deps<'_>, user: &str, plan: &str, skip: Option<&str>) -> Result<Json
             let rows=tx.query("WITH pending AS (
             UPDATE bank.bank_orders SET stage='cancelling',retry_ms=0
             WHERE plan=$1::text::uuid AND ($2::text IS NULL OR id=$2::text::uuid)
-            AND stage IN ('waiting','reserved','cancelling','submitting','review') RETURNING id,occurrence)
+            AND stage IN ('waiting','reserved','cancelling')
+            AND EXISTS (SELECT 1 FROM bank.dated_bills b WHERE b.id=bank_orders.id AND b.sent_at IS NULL)
+            RETURNING id,occurrence)
             UPDATE bank.dated_bills b SET stage='cancelling' FROM pending p WHERE b.id=p.id RETURNING p.occurrence::int8",
             &[&plan,&skip]).map_err(|e|pg(&e))?;
             if skip.is_some() {
@@ -178,7 +195,7 @@ fn stop(d: &Deps<'_>, user: &str, plan: &str, skip: Option<&str>) -> Result<Json
     // The stop already stands. Try to return reserved money locally. The
     // worker reconciles any handoff that still needs the remote bank.
     for row in pending {
-        let _release = orders::process(None, d, user, plan, row.get(0));
+        let _release = orders::process(bank, d, user, plan, row.get(0));
     }
     orders::list(d, user)
 }

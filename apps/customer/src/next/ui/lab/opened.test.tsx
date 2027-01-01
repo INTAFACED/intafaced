@@ -3,6 +3,7 @@
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { labWords } from '../../base/lab-of.ts';
 import { still } from '../../base/still.ts';
 import type { Known, Plug } from '../../plug.ts';
 import type { AlonePart, AloneRun } from '../../plug/alone.ts';
@@ -159,6 +160,34 @@ for (const size of ['laptop', 'phone'] as const) {
     expect(stands()).toBe('H2 There is no answer.');
   });
 }
+
+// Catches: an idea pressed in another room that doesn't arrive in a Lab that is open already, is tested without a yes, takes somebody's own words away for good, or
+// opens the door by itself for somebody who isn't signed in.
+it.each([
+  ['person', 1],
+  ['visitor', 0],
+] as const)('puts an idea pressed in another room into the field, and only reads it (%s)', async (as, times) => {
+  const base = plug(),
+    read = vi.fn<LabPart['read']>(async () => ({ ok: false, words: 'Not now.' })),
+    confirm = vi.fn<LabPart['confirm']>(),
+    door = vi.fn(),
+    all = {
+      ...base,
+      who: still(known({ as, name: null, blocked: null })) as Plug['who'],
+      lab: { ...base.lab!, carried: () => 'my own words', read, confirm },
+    },
+    field = () => box.querySelector('textarea')!;
+  labWords.say('Buy ETH when it falls 5%.');
+  await act(async () => root.render(<LabRoom plug={all} door={door} />));
+  expect(field().value).toBe('Buy ETH when it falls 5%.');
+  await act(async () => labWords.say('Buy SOL when it falls 5%.'));
+  expect(field().value).toBe('Buy SOL when it falls 5%.');
+  expect(read.mock.calls.map(([one]) => one.text)).toEqual(['Buy ETH when it falls 5%.', 'Buy SOL when it falls 5%.'].slice(0, times * 2));
+  expect(labWords.read()).toBe('');
+  expect(confirm).not.toHaveBeenCalled();
+  expect(door).not.toHaveBeenCalled();
+  expect(box.querySelector('.lab-wrote')!.textContent).toContain('You wrote my own words');
+});
 
 // Catches: an answer that comes while somebody is somewhere else already, and takes them away from there.
 it('leaves the focus where somebody went while the answer was on its way', async () => {

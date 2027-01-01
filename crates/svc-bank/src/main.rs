@@ -111,6 +111,18 @@ fn jobs<'a>(door: &'a BankDoor, env: &'a BankEnv) -> Vec<(&'static str, Job<'a>)
         ));
     }
     let wiring = door.partner();
+    if timers::shared_day_enabled(env)
+        && let Some(partner) = wiring.partner.as_ref()
+    {
+        out.push((
+            "Shared daily amount",
+            Box::new(move || {
+                partner
+                    .retry_shared_day(door.now())
+                    .map_err(|_| "The daily amount will be checked again.".to_owned())
+            }),
+        ));
+    }
     if let (Some(partner), Some(rail)) = (wiring.partner.as_ref(), wiring.pay_in.as_ref()) {
         out.push((
             "TEST pay-in chain poll",

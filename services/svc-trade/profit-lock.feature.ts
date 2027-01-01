@@ -9,6 +9,7 @@ export default {
   ],
   reads: ['result', 'balance', 'permission'],
   changes: ['transfer', 'rule'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['services/svc-trade/src/venue/profit-lock.ts', 'packages/contracts/src/trade-profit-lock-procedures.ts'],
   marks: ['PROFIT_LOCK_GET', 'PROFIT_LOCK_SET'],
   proof: ['services/svc-trade/src/venue/profit-lock.test.ts', 'services/svc-trade/src/venue/profit-lock-net.test.ts'],

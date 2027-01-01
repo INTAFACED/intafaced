@@ -8,7 +8,7 @@ import {
   type TakeNo,
   type Terms,
 } from '@intafaced/money-contract';
-import type { Db, Sql } from './db.js';
+import { transact, type Db, type Sql } from './db.js';
 import { toAmount } from './money.js';
 import type { PaymentRow } from './rows.js';
 
@@ -53,8 +53,14 @@ const termsOf = (p: Promised, units = BigInt(p.units)): Terms => ({
 /** An earlier signature is still good at the token, so the most that was ever signed is what can leave. */
 const mostOf = (p: PaymentRow): bigint => p.was_units.map(BigInt).reduce((a, b) => (a > b ? a : b), BigInt(p.units));
 
+/** What the open question names. */
+const askedOf = (p: PaymentRow): bigint => BigInt(p.asked_units ?? p.units);
+
 export const unseen = () =>
   new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Nothing was sent. Try again in a moment.');
+/** It fell due in a freeze, and this yes is from before it. */
+export const heldBack = () =>
+  new Refusal('get_paid.held_back', 'Not paid: your account was frozen when this was due. Look at it again to pay it now.');
 /** Why nothing went, for whoever pays. The signature is gone, so each of these is true for good. */
 export function saidNo(code: string | null): Refusal | null {
   switch (code) {
@@ -77,8 +83,11 @@ export function saidNo(code: string | null): Refusal | null {
       return new Refusal('get_paid.over', 'This can’t be paid from this wallet any more. Nothing was sent.');
   }
 }
-/** What goes back can wait for these, until its own time is over. The first are up to whoever gives it back, the others are over by themselves. */
-const THEIRS: ReadonlySet<string> = new Set<TakeNo>(['money.not_enough', 'money.off', 'money.over_day', 'money.frozen']);
+/**
+ * What goes back can wait for these, until its own time is over. The first are up to whoever gives it back, the others are over by themselves. Payments
+ * that they stopped are none of them: what was signed before those go again never goes, so it is given back anew.
+ */
+const THEIRS: ReadonlySet<string> = new Set<TakeNo>(['money.not_enough', 'money.over_day']);
 const OURS: ReadonlySet<string> = new Set<TakeNo>(['money.wallet_held', 'money.refund_early', 'money.refund_unknown']);
 
 interface Parts {
@@ -129,7 +138,41 @@ export class Promises {
     return all.map(({ pay_id, ...p }): Asked => ({ ...p, pay: pay_id === null ? null : (of.get(pay_id) ?? null) })).filter(isPromised);
   }
 
-  /** Asks for everything that was signed in one go. Without an answer it stays as it is, and the next round asks again. */
+  /**
+   * Said before anybody signs what goes back, so that it isn't counted as money that they pay. svc-money looks itself at what came. Where it doesn't see
+   * that, the same payment counts like any other, and their limit decides.
+   */
+  async goesBack(back: PaymentRow, pay: PaymentRow): Promise<void> {
+    const { from_wallet: wallet, to_wallet: to, nonce } = back;
+    if (wallet === null || to === null || pay.from_wallet === null) return;
+    const came = { from: pay.from_wallet, nonce: pay.nonce, ...(pay.seen_block !== null && { block: Number(pay.seen_block) }) };
+    const what = {
+      userId: back.owner,
+      wallet,
+      nonce,
+      to,
+      amount: toAmount(BigInt(back.units)),
+      diesAt: toInstant(back.valid_before),
+      came,
+    };
+    const said = await this.sure(() => this.parts.door.givesBack(what)).catch((err: unknown) => {
+      throw err instanceof MoneyUnanswered ? unseen() : err;
+    });
+    if (!said.ok) this.parts.log.warn({ code: said.code }, 'what goes back counts as a payment');
+  }
+
+  /** Somebody else's wallet turned out to be one of ours, so svc-money hears of what was signed from it. */
+  tellSoon(): void {
+    this.tellsAgain = true;
+  }
+
+  /**
+   * Asks for everything that was signed in one go. Without an answer it stays as it is, and the next round asks again.
+   *
+   * The price can fall while a question is open. Then what was signed first can still leave the wallet, so that question is asked to its end, at the amount
+   * it was asked at, and only its answer decides what follows: after a yes the same promise is asked for less, and after a no the lower amount is a new
+   * question. So nothing can go that nobody was asked for, and a no to the old price says nothing about the new one.
+   */
   async ask(no: bigint, isPressed = false): Promise<void> {
     const { sql, door } = this.parts;
     // What is being stopped needs no yes: it is never sent.
@@ -139,26 +182,44 @@ export class Promises {
     const [one] = rows;
     if (!one || !(await this.isTime(one))) return;
     const said = await this.sure(() =>
-      door.take({ userId: one.by_user, wallet: one.from_wallet, takes: rows.map((p) => termsOf(p)) }),
+      door.take({
+        userId: one.by_user,
+        wallet: one.from_wallet,
+        takes: rows.map((p) => ({ ...termsOf(p, askedOf(p)), signedAt: p.signed_at.toISOString() })),
+      }),
     ).catch((err: unknown) => {
       if (err instanceof MoneyUnanswered) return null;
       throw err;
     });
     if (said === null) return;
-    await sql.begin(async (tx) => {
-      for (const p of rows)
-        // Signed for less since the question went out: the yes was to the other amount, so it is asked once more.
+    const next = await transact(sql, async (tx) => {
+      const less = await this.next(tx);
+      let isLess = false;
+      for (const p of rows) {
         if (said.ok)
           await tx`
-            UPDATE payments SET asks = false, promise_no = coalesce(promise_no, take_no), take_no = NULL, no_code = NULL, sent_at = NULL, problem = NULL, short_since = NULL
-            WHERE id = ${p.id} AND take_no = ${no} AND asks AND units = ${p.units}`;
-        else await this.no(tx, p, { no, code: said.code, isPressed });
+            UPDATE payments SET asks = false, promise_no = coalesce(promise_no, take_no), take_no = NULL, asked_units = NULL, no_code = NULL, sent_at = NULL, problem = NULL, short_since = NULL
+            WHERE ${this.mine(tx, p)} AND units = ${askedOf(p).toString()}`;
+        else await this.no(tx, p, { code: said.code, isPressed });
+        // Signed for less since: that is a question of its own, under the promise that is there by now or under a new number.
+        const [asked] = await tx`
+          UPDATE payments SET promise_no = ${said.ok ? tx`coalesce(promise_no, take_no)` : tx`promise_no`}, take_no = ${less}, asked_units = units, no_code = NULL,
+            sent_at = NULL, problem = NULL, short_since = NULL
+          WHERE ${this.mine(tx, p)} AND units < ${askedOf(p).toString()} AND (${said.ok} OR (stop_asked_at IS NULL AND dead_at IS NULL)) RETURNING id`;
+        if (asked) isLess = true;
+      }
+      return isLess ? less : null;
     });
+    if (next !== null) await this.ask(next, isPressed);
   }
-  private async no(tx: Db, p: Promised, { no, code, isPressed }: { no: bigint; code: TakeNo; isPressed: boolean }): Promise<void> {
-    const mine = tx`id = ${p.id} AND take_no = ${no} AND asks AND outcome IS NULL AND seen IS NULL`;
+  /** Still the question that was asked, and nothing has become of it meanwhile. */
+  private mine(tx: Db, p: Promised) {
+    return tx`id = ${p.id} AND take_no = ${p.take_no} AND asks AND asked_units IS NOT DISTINCT FROM ${p.asked_units} AND outcome IS NULL AND seen IS NULL`;
+  }
+  private async no(tx: Db, p: Promised, { code, isPressed }: { code: TakeNo; isPressed: boolean }): Promise<void> {
+    const mine = tx`${this.mine(tx, p)} AND units = ${askedOf(p).toString()}`;
     // It had its yes at a higher amount, and that one can arrive at any moment. For less it goes all the same.
-    if (p.promise_no !== null) await tx`UPDATE payments SET asks = false, take_no = NULL WHERE ${mine}`;
+    if (p.promise_no !== null) await tx`UPDATE payments SET asks = false, take_no = NULL, asked_units = NULL WHERE ${mine}`;
     // Whoever gives back has said so and gone, and the money can still come: the signature stays, and a new question is asked later.
     else if (p.kind === 'back' && (OURS.has(code) || (!isPressed && THEIRS.has(code))))
       await tx`
@@ -167,7 +228,7 @@ export class Promises {
           short_since = CASE WHEN ${code === 'money.not_enough'} THEN coalesce(short_since, extract(epoch FROM now())::bigint) END WHERE ${mine}`;
     else
       await tx`
-        UPDATE payments SET asks = false, take_no = NULL, signature = NULL, signed_at = NULL, was_units = '{}', no_code = ${code},
+        UPDATE payments SET asks = false, take_no = NULL, asked_units = NULL, signature = NULL, signed_at = NULL, was_units = '{}', no_code = ${code},
           dead_at = CASE WHEN ${p.kind === 'back' && !isPressed} THEN now() END WHERE ${mine} AND stop_asked_at IS NULL AND dead_at IS NULL`;
   }
   /** Money goes back once the payment it came with can't be undone any more, and svc-money sees that with its own eyes. */

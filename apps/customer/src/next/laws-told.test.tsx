@@ -707,7 +707,8 @@ say('spending', 'next-money-spaces:ann', null);
 say('rules', 'next-money-pools:ann', null);
 say('spending', 'next-protected-where:ann', { places: [] }, true);
 say('spending', 'alone:ann:money', { runs: [] }, true);
-say('spending', 'next-next-door', []);
+// Nothing else runs here, and nothing that belongs here is down.
+say('spending', 'next-next-door', { value: [], away: [], asOf: ago(0) }, true);
 say('moves', /^next-passage:/, {
   network: 'Base Sepolia',
   chainId: 84532,
@@ -3708,7 +3709,7 @@ You add to your short → 151.30 | −3.07%
 You added → +$2,814.40
 You are up # in ~ → $73.49
 You can use # @ glass swap → $7,011.11 | $25 | $100 | $500 | $1,000 | $5,000
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
+You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11 | $7,313.18
 You can use # @ phone swap → $7,011.11
 You can use # @ phone trade → $4,896.56 | $7,011.11
 You can use # in trading → $7,011.11
@@ -4212,7 +4213,7 @@ Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11
+You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11
 You get @ glass swap → $479.88
 You get @ phone swap → $479.88
 You get about @ glass exit → $874.52 | $1,062.23
@@ -4459,7 +4460,7 @@ Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
-You can use # @ glass trade → $6,829.86 | $100 | $500 | $1,000 | $5,000 | $7,011.11
+You can use # @ glass trade → $4,896.56 | $100 | $500 | $1,000 | $5,000 | $7,011.11
 You get @ glass swap → $479.88
 You get @ phone swap → $479.88
 You get about @ glass exit → $874.52 | $1,062.23
@@ -6509,9 +6510,9 @@ You have # SOL free to sell. → 0
 You have # in dollars → $0.00
 You have now → $0.00
 You made # since ~ → $0.00
-You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ desk sure → $175.38 | $160.32 | $300.81 | $225.19 | $1,500.74
 You need # more in your trading account for this size. @ desk whole → $11.63
-You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19
+You need # more in your trading account for this size. @ glass if → $175.38 | $160.32 | $300.81 | $225.19 | $1,500.74
 You need # more in your trading account for this size. @ phone trade → $51.20
 You paid in ~ → $0.00
 You sell: # → 1.2
@@ -6596,7 +6597,7 @@ All your places together → $13,793.91
 At a price → 1 | 5
 At auto-sell from entry → −$293.58
 At auto-sell from now · est. after fees → −$539.91
-At or above @ glass trade → $11 | 5
+At or above @ glass trade → $11 | 1
 At the target, # → −4.5% | −6.4%
 At worst @ asked what → −$11,533.23 | −$3,325.49
 Auto-close @ phone trade → +1.9% | −0.1%
@@ -6810,9 +6811,9 @@ glass sure protect: All of it → $12,345.67
 glass sure protect: Free to use → $7,011.11
 glass trade BTC BTC-PERP short 900 5 51200 48000: , or press on the chart → 5
 glass trade BTC BTC-PERP short 900 5 51200 48000: at → 3% | 5%
-glass trade ETH ETH-PERP long 500: , or press on the chart → 5
+glass trade ETH ETH-PERP long 500: , or press on the chart → 1
 glass trade ETH ETH-PERP long 500: at → 3% | 5%
-glass trade SOL SOL-PERP short 40 153 157: , or press on the chart → 5
+glass trade SOL SOL-PERP short 40 153 157: , or press on the chart → 1
 glass trade SOL SOL-PERP short 40 153 157: at → 3% | 5%
 glass worth: Year → $0.00
 phone add: Send USDC on Base Sepolia to → 1717
@@ -7473,6 +7474,8 @@ const KNOWN: readonly (readonly [view: RegExp, line: RegExp, only: RegExp])[] = 
   [/^desk orders$/, /^No$/, /\{\}/],
   // The form of a trade that turns into one that makes theirs smaller, once theirs is read.
   [/ trade BTC .* short /, /^None$/, /"\*"|coin stops|positions/],
+  // The name of a place, over the words that it couldn't be read.
+  [/^(glass|phone|column) (money|worth)$/, /^Protected money$/, /^back now \{"\*":"failed",/],
 ];
 /** What a screen says of nothing, or of all being well, only while something isn't read. */
 function early({ seen, whole, missing }: (typeof partly)[number]): string[] {

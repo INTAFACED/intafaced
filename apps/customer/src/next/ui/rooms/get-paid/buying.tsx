@@ -6,6 +6,7 @@ import {
   askStop,
   CHAT,
   counted,
+  firstFree,
   firstOf,
   INVITE_USED,
   isBought,
@@ -62,11 +63,15 @@ export function Buying({ code, invite, months }: { code: string; invite?: string
     </div>
   );
 }
+/** Said once, and then it stands on the page. */
+const FREE_USED = 'next.free_used';
 const GONE = ['get_paid.over', 'get_paid.not_found', 'next.differs'];
-function Buy({ page, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
+function Buy({ page: its, invite, first, alone }: { page: Page; invite: string | undefined; first: number; alone(): void }): JSX.Element {
   const { engine, Box, Hold, to, money } = useHere(),
     [picked, pick] = useState(first),
     [opened, open] = useState(() => Date.now()),
+    [hadFree, had] = useState(false),
+    page = hadFree ? { ...its, freeDays: 0 } : its,
     { busy, no, why, run } = useGo(),
     doing = known(useLive(engine.doing)),
     member = page.kind === 'member',
@@ -107,7 +112,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
           <Sum>{sum(page.amount)}</Sum>
           <p className="rk-note">
             {page.every ? PER[page.every] : 'once'}
-            {page.freeDays > 0 && invite === undefined ? `, the first ${page.freeDays} days free` : ''}
+            {invite === undefined ? firstFree(page.freeDays) : ''}
             {group ? `. You get into ${group.title ?? 'the group'} on ${CHAT[group.chat]}.` : ''}
           </p>
         </div>
@@ -166,6 +171,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
                 void run(async () => {
                   const begins = Date.parse(place?.payments[0]?.startsAt ?? ''),
                     is = await engine.buy(page, invite === undefined ? { months, opened } : { months, opened, invite, begins });
+                  if ('refused' in is && is.refused === FREE_USED) had(true);
                   // What stood here can't be signed any more, so it is made ready anew before they press again.
                   if ('refused' in is && GONE.includes(is.refused)) {
                     keep(null);
@@ -193,7 +199,7 @@ function Buy({ page, invite, first, alone }: { page: Page; invite: string | unde
 /** Signed once, and stopped before it left. */
 const NEVER_LEFT = ['to_sign', 'planned', 'stopping', 'stopped', 'missed'];
 /** Except for what they have to know about: it can still arrive after their stop, or it was free. */
-const isShown = ({ state, why }: Payment): boolean => !NEVER_LEFT.includes(state) || why === 'sent' || why === 'ours';
+const isShown = ({ state, why }: Payment): boolean => !NEVER_LEFT.includes(state) || why === 'sent' || why === 'ours' || why === 'frozen';
 export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
   const { engine, Box, to } = useHere(),
     { busy, no, run } = useGo(),
@@ -250,11 +256,11 @@ export function Mine({ purchase: p }: { purchase: Purchase }): JSX.Element {
                 : null}
             </>
           ) : null}
-          {asks === 'cheaper' ? (
+          {asks === 'skipped' ? (
+            button(`Pay ${sum(p.amount)} now`, () => void run(() => engine.renew(p, 1)))
+          ) : asks === 'cheaper' ? (
             <>
-              <p className="rk-note">
-                It costs less now. Sign the lower price for what you signed before, and the higher one is never taken.
-              </p>
+              <p className="rk-note">What you signed at the higher price is never taken.</p>
               {button('Sign the lower price', () => void run(() => engine.renew(p, AT_FIRST)))}
             </>
           ) : asks === 'again' ? (

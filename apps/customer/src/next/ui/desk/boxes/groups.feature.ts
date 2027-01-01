@@ -8,6 +8,7 @@ export default {
   note: 'History, Funding and a chosen position turn the desk whatever their group says.',
   reads: ['setup'],
   changes: ['selection'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/boxes/BoxMenu.tsx', phone: 'not on the phone' },
   code: [
     'apps/customer/src/next/ui/desk/boxes/kinds.ts#sends',
     'apps/customer/src/next/ui/desk/boxes/BoxMenu.tsx',

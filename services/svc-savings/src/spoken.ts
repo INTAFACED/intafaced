@@ -1,107 +1,59 @@
 import { toAmount } from '@intafaced/money-contract';
+import type { Hex } from 'viem';
 import type { App } from './app.js';
-import type { Db, MoveRow } from './db.js';
-import type { Picture, Purse } from './holding.js';
+import type { Db } from './db.js';
 
 /** One question for money to pay with. */
 export interface FillRow {
   readonly id: string;
   readonly given: string;
   readonly need: string;
+  /** The number of the payment it is for. Null: they didn't say it, so nobody can see when it is paid. */
+  readonly pays: Hex | null;
   readonly move_id: string | null;
   /** What of its need comes out of savings. */
   readonly share: string;
   /** How much of the move has to arrive, so that this one and those that asked before it have theirs. */
   readonly least: string;
-  /** The block that it was decided by, and what others had been promised out of the wallet then. Null: from before that was written down. */
-  readonly block: bigint | null;
-  readonly laid: string | null;
   readonly created_at: Date;
+  /** Since when its money has been there. */
+  readonly came_at: Date | null;
 }
 
-/** Those that asked before, and whose money is still coming out. */
-export const waiting = (db: Db, outs: readonly MoveRow[]): Promise<readonly FillRow[]> =>
-  outs.length === 0
-    ? Promise.resolve([])
-    : db<FillRow[]>`SELECT * FROM fills WHERE move_id IN ${db(outs.map((move) => move.id))} ORDER BY created_at, id`;
-
 /**
- * Those that were told a moment ago that their money is there, and not that it won't come, even if it came after all. Whether they have paid with it since,
- * only the wallet says.
+ * THE ONE PLACE THAT SAYS WHOSE MONEY IT IS that comes out of savings for a payment. It is that payment's from the question on: while it is on its way, and
+ * for a while from the moment it is there. It ends sooner in one of two ways only: the payment itself is laid aside or gone, which `settled` says by its
+ * number, or the move was given up. That is said for good. If it lands after all it belongs to no payment, and lies in the wallet like any other dollar.
+ *
+ * Asked again for the same payment, only the last question counts. If the wallet had enough by then, it is still kept until what the one before it takes out
+ * has come: whoever asked first waits for that.
  */
-export const told = (app: App, db: Db, userId: string): Promise<readonly FillRow[]> =>
+export const kept = (app: App, db: Db, userId: string): Promise<readonly FillRow[]> =>
   db<FillRow[]>`
     SELECT f.* FROM fills f LEFT JOIN moves m ON m.id = f.move_id LEFT JOIN runs r ON r.run = m.run AND r.wallet = m.wallet AND r.way = m.way
-    WHERE f.user_id = ${userId} AND f.block IS NOT NULL AND (f.move_id IS NULL OR (r.units >= f.least AND m.gave_up IS NULL))
-      AND f.created_at > now() - make_interval(secs => ${app.settings.env.SAVINGS_PAYING_SECONDS}) ORDER BY f.created_at, f.id`;
-/** What was promised to others out of the wallet, without what goes into savings. */
-export const laidOf = ({ going, left }: Picture, { has, free }: Purse): bigint =>
-  has - free - [...going, ...left].reduce((all, one) => all + (one.promised_at === null || one.way === 'out' ? 0n : BigInt(one.units)), 0n);
-/** What each of those who asked still has to pay, `coming` and `told` in their order. */
-export interface Unpaid {
-  readonly coming: readonly bigint[];
-  readonly told: readonly bigint[];
-}
-/**
- * What of it has not been paid yet, of those that wait for their money and of those that were told it is there. From one to the next, what has left the
- * wallet or been promised since pays for those before, and nothing is kept of it when it was more: somebody who asked later hasn't paid by it. Who waits can
- * have paid as well: the money was there, and the network took back the block that it came in. So a payment is that of whoever needed exactly as much. When
- * nobody did, it is that of whoever was told first, and never of somebody who waits.
- */
-export async function unpaid(
-  app: App,
-  picture: Picture,
-  { purse, coming, told }: { purse: Purse; coming: readonly FillRow[]; told: readonly FillRow[] },
-): Promise<Unpaid> {
-  const now = { block: picture.head.newest.number, laid: laidOf(picture, purse) };
-  const asked = (one: FillRow) => ({
-    at: one.created_at,
-    rest: BigInt(one.need),
-    block: one.block ?? now.block,
-    laid: BigInt(one.laid ?? now.laid),
-  });
-  const [those, before] = [told.map(asked), coming.map(asked)];
-  const inTime = [...those, ...before].sort((a, b) => a.at.getTime() - b.at.getTime());
-  const fromBlock = inTime.reduce((least, one) => (one.block < least ? one.block : least), now.block) + 1n;
-  // Nobody can say it, so none of them has.
-  const paid =
-    fromBlock > now.block ? [] : await app.network.payments(picture.person.wallet, { fromBlock, toBlock: now.block }).catch(() => null);
-  for (const [i, one] of inTime.entries()) {
-    if (paid === null) break;
-    const next = inTime[i + 1] ?? now;
-    const spent = paid.filter(({ block }) => block > one.block && block <= next.block).map(({ units }) => units);
-    const laid = next.laid - one.laid;
-    const gone = spent.reduce((sum, units) => sum + units, laid);
-    const until = new Set(inTime.slice(0, i + 1));
-    const [toldBy, comingBy] = [those.filter((other) => until.has(other)), before.filter((other) => until.has(other))];
-    const exact = (units: bigint) => [...toldBy, ...comingBy].find(({ rest }) => rest === units);
-    // What was laid aside before and has left the wallet now is one payment, and not two.
-    for (const units of exact(gone) || laid < 0n ? [gone] : [...spent, laid]) {
-      const its = exact(units);
-      payOff(its ? [its] : toldBy, units);
-    }
-  }
-  const rests = (some: typeof those): readonly bigint[] => some.map(({ rest }) => rest);
-  return { coming: rests(before), told: rests(those) };
-}
-function payOff(those: readonly { rest: bigint }[], units: bigint): void {
-  let left = units;
-  for (const one of those) {
-    if (left <= 0n) return;
-    const part = one.rest < left ? one.rest : left;
-    one.rest -= part;
-    left -= part;
-  }
-}
+    WHERE f.user_id = ${userId}
+      AND NOT EXISTS (SELECT 1 FROM fills n WHERE n.user_id = f.user_id AND n.pays = f.pays AND (n.created_at, n.id) > (f.created_at, f.id))
+      AND CASE WHEN f.move_id IS NULL THEN ${isFresh(app, db, db`f.created_at`)} OR EXISTS (
+          SELECT 1 FROM fills o JOIN moves a ON a.id = o.move_id LEFT JOIN runs b ON b.run = a.run AND b.wallet = a.wallet AND b.way = a.way
+          WHERE o.user_id = f.user_id AND o.pays = f.pays AND a.gave_up IS NULL AND a.over IS NULL
+            AND (b.run IS NULL OR o.came_at IS NULL OR ${isFresh(app, db, db`o.came_at`)}))
+        WHEN m.gave_up IS NOT NULL OR m.over IS NOT NULL THEN false
+        WHEN r.run IS NULL THEN true
+        ELSE r.units >= f.least AND (f.came_at IS NULL OR ${isFresh(app, db, db`f.came_at`)}) END
+    ORDER BY f.created_at, f.id`;
+const isFresh = (app: App, db: Db, at: ReturnType<Db>) =>
+  db`${at} > now() - make_interval(secs => ${app.settings.env.SAVINGS_PAYING_SECONDS})`;
+
+/** Which payments nothing has to be kept for any more, by their numbers. As of the same moment as what the wallet has free. */
+export type Settled = ReadonlySet<string>;
+/** What of it this payment still needs: all of it or nothing. Something else that was paid never pays for it, and never for a part of it. */
+export const stillNeeds = ({ need, pays }: Pick<FillRow, 'need' | 'pays'>, settled: Settled): bigint =>
+  pays !== null && settled.has(pays) ? 0n : BigInt(need);
 export const inAll = (some: readonly bigint[]): bigint => some.reduce((sum, one) => sum + one, 0n);
 
 /**
  * What other payments still need, of what lies in the wallet and of what is coming out of savings together: those that wait for it, and those that were
  * told that it is there and haven't paid yet. It can be more than lies in the wallet now.
  */
-export async function spokenFor(app: App, picture: Picture, purse: Purse): Promise<string> {
-  const outs = picture.going.filter((move) => move.way === 'out');
-  const [coming, had] = await Promise.all([waiting(app.sql, outs), told(app, app.sql, picture.person.user_id)]);
-  const still = await unpaid(app, picture, { purse, coming, told: had });
-  return toAmount(inAll([...still.coming, ...still.told]));
-}
+export const spokenFor = async (app: App, userId: string, settled: Settled): Promise<string> =>
+  toAmount(inAll((await kept(app, app.sql, userId)).map((one) => stillNeeds(one, settled))));

@@ -1,6 +1,6 @@
 import { hexOf, Refusal } from '@intafaced/feature-kit';
 import { splitBill, type Bill, type Payment, type Signed, type ToSign } from '@intafaced/personal-pay-contract';
-import type { Address } from 'viem';
+import { isAddress, zeroAddress, type Address } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { transact, type Db } from './db.js';
@@ -11,11 +11,16 @@ import { signedBy } from './network.js';
 import { askee, nameChanged, otherPerson, payee, remember, walletOf, type Row, type Who } from './people.js';
 import { onePersonAtATime, seenNow, withMoney } from './purse.js';
 import { isHeld, isStill, paymentId, paymentsWhere, termsOf, type PaymentRow, type PaymentView } from './rows.js';
-import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, type BillRow } from './views.js';
+import { billOf, DAY_MS, MOST_REMINDERS, nextReminder, paymentOf, readBy, type BillRow } from './views.js';
 
 export type Wallet = Row & { readonly wallet: Address };
+/** A wallet that is paid by its address. Whose it is nobody here says. */
+const NOBODYS = { user_id: null, handle: '' } as const;
+type Payee = Wallet | (typeof NOBODYS & { readonly wallet: Address });
 /** A payment that is made now is over after an hour: nobody is surprised by one from yesterday. */
 const SEND_SECONDS = 3_600n;
+/** Out to an address it holds its place in the day for as long as it can go, so that is shorter. */
+const OUT_SECONDS = 600n;
 const DAY = 86_400n;
 const MOST_OPEN = 60;
 /** How often one person can ask the same other one within a day. */
@@ -51,7 +56,7 @@ interface Making {
   readonly given?: string;
   readonly kind: PaymentRow['kind'];
   readonly from: Wallet;
-  readonly to: Wallet;
+  readonly to: Payee;
   readonly creator: string;
   readonly units: bigint;
   readonly note: string;
@@ -109,8 +114,19 @@ async function iPay(app: App, who: Who, id: string): Promise<PaymentView> {
   if (row.from_user !== who.id || (row.repeat_id !== null && row.held_at === null)) throw notFound();
   return row;
 }
-const answer = async (app: App, who: Who, id: string): Promise<Payment> => paymentOf(app, await mine(app, who, id), { me: who.id });
+const seen = (app: App, who: Who, row: PaymentView): Promise<Payment> => readBy(app, who.id, (reader) => paymentOf(app, row, reader));
+export const answer = async (app: App, who: Who, id: string): Promise<Payment> => seen(app, who, await mine(app, who, id));
 
+/** Where money would be lost for good it isn't sent: the coin's own contract, ours that keeps links, and the address of nobody. Capital letters check the rest. */
+function addressee({ network, settings }: App, typed: string): Payee | null {
+  if (!/^0x[0-9a-f]{40}$/i.test(typed)) return null;
+  if (settings.PERSONAL_PAY_ADDRESSES !== 'on')
+    throw new Refusal('personal_pay.addresses_off', 'Only people can be paid here. Nothing was sent.');
+  const wallet = hexOf(typed.toLowerCase());
+  if (!isAddress(typed) || [zeroAddress, network.at.token, network.vault].some((one) => one.toLowerCase() === wallet))
+    throw new Refusal('personal_pay.address_wrong', 'This isn’t the address of a wallet. Nothing was sent.');
+  return { ...NOBODYS, wallet };
+}
 type Words = { payment: Payment; paidTo: Address; toSign: ToSign[] };
 export async function createSend(
   app: App,
@@ -126,12 +142,12 @@ export async function createSend(
   if (!(await known(app.sql))) {
     const { time } = seenNow(app);
     await awake(app, who.id);
-    const to = await payee(app, who, { typed: input.to, saw: input.sawChange });
+    const to = addressee(app, input.to) ?? (await payee(app, who, { typed: input.to, saw: input.sawChange }));
     await withMoney(app, { id: who.id, wallet: me.wallet }, async (tx, enough) => {
       if (await known(tx)) return;
       await room(tx, who.id);
       if (!input.savingsFirst) await enough(units);
-      const when = { validAfter: 0n, validBefore: time + SEND_SECONDS };
+      const when = { validAfter: 0n, validBefore: time + (to.user_id === null ? OUT_SECONDS : SEND_SECONDS) };
       await addPayment(tx, {
         ...when,
         id: ownId(who.id, input.id),
@@ -156,7 +172,7 @@ export async function wordsFor(
   { id, again = false, saw, savingsFirst }: { id: string; again?: boolean; saw?: string | undefined; savingsFirst?: boolean | undefined },
 ): Promise<Words> {
   const row = await fromTheirWallet(app, who, await iPay(app, who, id));
-  const [payment, paidTo] = [paymentOf(app, row, { me: who.id }), row.to_wallet];
+  const [payment, paidTo] = [await seen(app, who, row), row.to_wallet];
   // Made before, and signed or over by now: the answer to the same call again is what became of it.
   if (row.is_signed || (again && row.outcome !== null)) return { payment, paidTo, toSign: [] };
   open(app, row);
@@ -262,7 +278,8 @@ async function writeDown(
         WHERE id = ${row.id} AND NOT is_signed AND outcome IS NULL AND stop_asked_at IS NULL RETURNING id`;
       if (!done) throw takenBack();
       // Only now, when it is the person they know or they saw that it is another one.
-      for (const name of [row.to_handle, row.to_now]) if (name !== null) await remember(tx, who.id, { name, person: row.to_user });
+      if (row.to_user !== null)
+        for (const name of [row.to_handle, row.to_now]) if (name !== null) await remember(tx, who.id, { name, person: row.to_user });
     }
     return no;
   });

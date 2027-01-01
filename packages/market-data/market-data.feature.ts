@@ -4,6 +4,7 @@ export default {
   for: 'Reads prices, books and accounts from the exchange, and plays an exchange with real prices for practice.',
   never: ['The practice exchange answers like the real one, and never reaches it.', 'A late price is called late.'],
   changes: ['price', 'position', 'order', 'balance'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Markets.tsx', phone: 'apps/customer/src/next/ui/phone/coin.tsx' },
   code: [
     'packages/market-data/src',
     'packages/venue-hyperliquid/src',

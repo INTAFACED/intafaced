@@ -1,9 +1,11 @@
 import { MoneyUnanswered, toUnits } from '@intafaced/money-contract';
+import type { Hex } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
 import { movesWhere, planNow, type Db, type MoveRow, type PersonRow, type PlanRow } from './db.js';
 import { nobodyThere, type Head, type PoolNow, type Position } from './network.js';
+import { kept, type Settled } from './spoken.js';
 
 /** All we know about one person's savings. What the network says is of one block, the same that our own books were read up to. */
 export interface Picture {
@@ -47,28 +49,36 @@ export async function pictureOf(app: App, person: PersonRow): Promise<Picture | 
       if (head === null) return null;
       const { wallet, pool } = person;
       const at = head.newest;
-      const [plan, flows, lost, open, there] = await Promise.all([
+      const [plan, flows, lost, open, before, there] = await Promise.all([
         planNow(sql, person.user_id),
         flowsOf(sql, person),
         lostAt(sql, wallet, pool),
         openMoves(sql, person.user_id),
+        network.newestNumber(),
         app.borrower === null ? true : network.isThere(pool, at),
       ]);
-      const answers = await Promise.all([
-        there ? network.position(pool, wallet, at) : NOTHING,
-        // Only our own practice pool says it in these words.
-        there && app.borrower !== null ? network.pool(pool, at) : null,
-        network.lowest(wallet, at),
-        network.mayTake(wallet, at),
-        network.has(wallet, at),
-      ]).catch((err: unknown) => {
+      // They were written while we read them, so what is on its way can be of a later block than the rest.
+      if ((await countedTo(sql))?.newest.hash !== at.hash) {
+        if (left > 0) continue;
+        throw new Error('our own books moved on each time they were read');
+      }
+      const ask = () =>
+        Promise.all([
+          there ? network.position(pool, wallet, at) : NOTHING,
+          // Only our own practice pool says it in these words.
+          there && app.borrower !== null ? network.pool(pool, at) : null,
+          network.lowest(wallet, at),
+          network.mayTake(wallet, at),
+          network.has(wallet, at),
+        ]);
+      const answers = await network.exactlyAt(at, before, ask).catch((err: unknown) => {
         // A pool that is made in this moment can be there for one question and not yet for the next. Once more, then both are of one moment.
         if (left > 0 && nobodyThere(err)) return null;
         throw err;
       });
       if (answers === null) continue;
       const [position, now, lowest, mayTake, has] = answers;
-      // Our own books moved on while the network was asked. Once more, so that nothing is counted twice or not at all.
+      // Our own books moved on while the network was asked. Once more, so that it is as new as it can be. What we have is of one block all the same.
       const after = await countedTo(sql);
       if (after?.newest.hash !== at.hash && left > 0) continue;
       return { person, plan, head, position, pool: now, flows, lostAt: lost, ...partOf(open), lowest, mayTake, has };
@@ -106,17 +116,19 @@ export const isSame = ({ going, left }: Picture, open: readonly MoveRow[]): bool
 const sum = (moves: readonly MoveRow[], way: 'in' | 'out'): bigint =>
   moves.filter((move) => move.way === way).reduce((all, move) => all + BigInt(move.units), 0n);
 export const comingOut = ({ going }: Picture): bigint => sum(going, 'out');
-export const goingIn = ({ going, left }: Picture): bigint => sum([...going, ...left], 'in');
+/** Given up, and the network could still take it. */
+export const mayCome = ({ left }: Picture): readonly MoveRow[] => left.filter((move) => move.dead_at === null);
+export const goingIn = (picture: Picture): bigint => sum([...picture.going, ...mayCome(picture)], 'in');
 /** Decided, and nobody who keeps the promises knows of it yet: what the wallet has free still counts it. */
 export const unpromised = ({ going }: Picture): bigint =>
   sum(
     going.filter((move) => move.promised_at === null),
     'in',
   );
-/** What can still be asked of the pool this second, without what is on its way out already. */
-export function canLeave(app: App, picture: Picture): bigint {
+/** What can still be asked of the pool this second, without what is on its way out already, nor what these take that were given up and could still come. */
+export function canLeave(app: App, picture: Picture, late: readonly MoveRow[]): bigint {
   if (!canBring(app, picture)) return 0n;
-  const left = picture.position.pays - comingOut(picture);
+  const left = picture.position.pays - comingOut(picture) - sum(late, 'out');
   return left > 0n ? left : 0n;
 }
 
@@ -127,14 +139,19 @@ export interface Purse {
   readonly free: bigint;
   /** By which second of the network. */
   readonly at: bigint;
+  /** Of the payments that money came out of savings for, those that it needn't be kept for any more. */
+  readonly settled: Settled;
 }
-/** Null: nobody can say right now. */
-export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
+const AT_MOST = 100;
+/** Null: nobody can say right now. `pays`: also whether this payment still needs its money. */
+export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow, pays: Hex | null = null): Promise<Purse | null> {
   try {
-    const { has, promised, asOf } = await app.money.purse({ userId, wallet });
-    return has === null || promised === null || asOf === null
-      ? null
-      : { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000) };
+    const all = new Set([...(await kept(app, app.sql, userId)).map((one) => one.pays), pays].filter((one) => one !== null));
+    // The newest ones, if somebody asked for more than one question holds. What isn't asked about counts as unpaid.
+    const numbers = [...all].slice(-AT_MOST);
+    const { has, promised, asOf, settled } = await app.money.purse({ userId, wallet, ...(numbers.length > 0 && { numbers }) });
+    if (has === null || promised === null || asOf === null) return null;
+    return { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000), settled: new Set(settled) };
   } catch (err) {
     if (!(err instanceof MoneyUnanswered)) throw err;
     app.log.warn({ err: err.message }, 'what is promised out of a wallet could not be asked');

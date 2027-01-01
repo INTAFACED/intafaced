@@ -61,7 +61,7 @@ const datedBill = z.object({
   why: z.literal('day').optional(),
   wait: z
     .object({
-      reason: z.enum(['day', 'firstDay', 'spending', 'frozen', 'bank', 'sent', 'checking']),
+      reason: z.enum(['day', 'firstDay', 'turn', 'spending', 'frozen', 'bank', 'sent', 'checking']),
       fromMs: z.string().optional(),
       limit: z.enum(['1000', '5000']).optional(),
     })

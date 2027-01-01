@@ -21,6 +21,8 @@ export interface OwnAccounts {
   keyOf(at: Place): Promise<string | null>;
   /** Only for an account that is on their list, and only after they were told. Noted already: it stays as old as it was. */
   note(at: Place, key: string): Promise<void>;
+  /** It isn't theirs by this key any more. By another one that they showed meanwhile it stays theirs. */
+  forget(at: Place, key: string): Promise<void>;
 }
 
 /** By the clock of the database. It stands beside the account on their list, so whoever takes that off the list ends it. */
@@ -37,6 +39,12 @@ export const postgresOwnAccounts = (sql: Sql): OwnAccounts => ({
       UPDATE protocol.followed_accounts SET own_key = ${key.toLowerCase()}, own_since = now()
       WHERE user_id = ${userId}::uuid AND chain_id = ${chainId} AND lower(account) = ${account.toLowerCase()}
         AND own_key IS DISTINCT FROM ${key.toLowerCase()}`;
+  },
+  async forget({ userId, chainId, account }, key) {
+    await sql`
+      UPDATE protocol.followed_accounts SET own_key = NULL, own_since = NULL, own_ended = own_ended + 1
+      WHERE user_id = ${userId}::uuid AND chain_id = ${chainId} AND lower(account) = ${account.toLowerCase()}
+        AND own_key = ${key.toLowerCase()}`;
   },
 });
 

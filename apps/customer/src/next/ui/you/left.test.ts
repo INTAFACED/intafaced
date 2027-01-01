@@ -9,7 +9,7 @@ import type { DueBill } from '../../plug/payday.ts';
 import type { Account } from '../../plug/protected.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
 import type { SavingsNow } from '../../plug/rooms/savings.ts';
-import { leftOf, listed, type Left, type LeftFrom } from './left.ts';
+import { leftOf, loanOf, listed, type Left, type LeftFrom } from './left.ts';
 
 const known = <T>(value: T): { is: 'known'; value: T; at: number } => ({ is: 'known', value, at: 1 }),
   paid = (more: Partial<PayItem>): PayItem => ({
@@ -101,9 +101,23 @@ describe('what a freeze leaves', () => {
   it('says that a loan goes on, and where it is paid back', () => {
     for (const frozen of [true, false])
       expect(leftOf({ loan: known('149.5') }, frozen).runs).toMatchObject([
-        { name: '$149.50 you borrowed on your coins', more: expect.stringMatching(/interest.*pay it back/), at: { part: 'borrow' } },
+        {
+          name: '$149.50 you borrowed on your coins',
+          more: expect.stringMatching(/interest.*pay it back.*with the dollars in your trading account.*no coins can be sold/),
+          at: { part: 'borrow' },
+        },
       ]);
     expect(leftOf({}, true).runs).toEqual([]);
+  });
+  // Catches: a debt that nobody hears of because Money couldn't be read.
+  it('says that it can’t tell what was borrowed while trading isn’t read', () => {
+    const place = (read: 'known' | 'unknown', amount?: string) =>
+      known([{ where: 'trading' as const, read, stuck: amount ? [{ why: 'loan' as const, words: '', amount, until: null }] : [] }]);
+    expect(leftOf({ loan: loanOf({ is: 'unknown', why: 'no answer' }) }, true).unread).toEqual(['what you borrowed']);
+    expect(leftOf({ loan: loanOf(place('unknown')) }, true).unread).toEqual(['what you borrowed']);
+    expect(loanOf({ is: 'loading' })).toEqual({ is: 'loading' });
+    expect(loanOf(place('known'))).toBeUndefined();
+    expect(names(leftOf({ loan: loanOf(place('known', '-0.01')) }, true)).runs).toEqual(['$0.01 you borrowed on your coins']);
   });
   // Catches: "frozen" over money that is still on its way out, and a payment that waits standing among those that left.
   it('keeps apart what goes on, what waits and what is over', () => {
@@ -328,6 +342,15 @@ describe('what a freeze leaves', () => {
       unread: false,
     });
     expect(names(leftOf({ standing, trades: known(all.slice(0, 2)) }, true)).decide).toEqual(['ETH has no auto-close any more']);
+    // A coin sells only once the account is open. A trade closes in both.
+    const coin = known({
+      stops: [{ id: 'c', coin: 'ETH-USDC', holds: 'coin' as const, size: '2', price: '2900' }],
+      orders: [],
+      unread: false,
+    });
+    expect(leftOf({ standing: coin }, true).decide[0]!.more).toMatch(/To sell it, open your account again\.$/);
+    expect(leftOf({ standing: coin }, false).decide[0]!.more).toMatch(/You can sell it\.$/);
+    expect(leftOf({ standing }, true).decide[0]!.more).toMatch(/You can close it now\.$/);
     expect(names(leftOf({ trades: known(['A', 'B', 'C', 'D', 'E'].map((x) => trade(`${x}-PERP`))) }, true)).runs).toEqual([
       '5 open trades, each with its auto-sell',
     ]);

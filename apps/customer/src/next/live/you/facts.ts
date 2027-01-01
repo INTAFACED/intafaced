@@ -218,7 +218,7 @@ export function standing(
   return {
     is: freeze.frozen ? 'frozen' : on === null ? 'open' : 'closing',
     limits,
-    may: freeze.frozen ? ['sign in'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
+    may: freeze.frozen ? ['sign in', 'close positions'] : ['sign in', 'trade', 'withdraw', 'close positions', 'change sign-in'],
     appeal: null,
     closing: closing === null ? undefined : on === null ? null : { on },
     brokenInto: one

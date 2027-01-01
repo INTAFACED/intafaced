@@ -14,7 +14,7 @@ const priced = (w: World, btc = 60_000, hype = 40): void => {
 };
 /** Somebody with a tenth of a bitcoin and a hundred HYPE, less what buying them cost. */
 async function lender(
-  over: { readonly path?: string; readonly lends?: boolean } = {},
+  over: { readonly path?: string; readonly lends?: boolean; readonly onlyNeeded?: boolean } = {},
 ): Promise<{ readonly w: World; readonly who: Person }> {
   const w = worldIn({ path: freshFile(), start: '100000', lends: true, ...over });
   priced(w);
@@ -29,14 +29,34 @@ function done(outcome: VenueSubmitOutcome): string | null {
     throw new Error(`refused: ${JSON.stringify(outcome, (_, v) => (typeof v === 'bigint' ? f(v) : v))}`);
   return outcome.venueRef;
 }
-const borrow = (amount: string, { coin = 'BTC', most = '100', moveKey = key('loan') } = {}): VenueIntent => ({
+/** Five times the loan in the coin, unless something else is said: exactly what it takes at the prices of `priced`. */
+const takes = (amount: string, price: string): string => {
+  const unit = a('0.00000001');
+  return f(((div(mul(a(amount), a('5')), a(price), 'ceil') + unit - 1n) / unit) * unit);
+};
+const borrow = (
+  amount: string,
+  {
+    coin = 'BTC',
+    behind = takes(amount, coin === 'BTC' ? '60000' : '40'),
+    moveKey = key('loan'),
+    changes = undefined as number | undefined,
+  } = {},
+): VenueIntent => ({
   kind: 'borrow',
   asset: 'USDC',
   amount: a(amount),
-  behind: { asset: coin, most: a(most) },
+  behind: { asset: coin, amount: a(behind) },
   moveKey,
+  ...(changes === undefined ? {} : { changes }),
 });
-const repay = (amount: string, moveKey = key('repay')): VenueIntent => ({ kind: 'repay', asset: 'USDC', amount: a(amount), moveKey });
+const repay = (amount: string, moveKey = key('repay'), changes?: number): VenueIntent => ({
+  kind: 'repay',
+  asset: 'USDC',
+  amount: a(amount),
+  moveKey,
+  ...(changes === undefined ? {} : { changes }),
+});
 const refusedWith = (code: string) => ({ definite: true, accepted: false, refusal: { code } });
 
 const loan = async (w: World, who: Person): Promise<UserVenueLoan> => (await w.venue.loan(who.account)).value;
@@ -107,7 +127,7 @@ it('lends nothing beyond what stands behind it, and says why', async () => {
   const room = coinIn(await loan(w, who), 'BTC').room!;
   expect(await send(w, who, borrow(f(add(room, a('0.01')))))).toMatchObject(refusedWith('insufficient_balance'));
   await expect(send(w, who, borrow('19.99'))).rejects.toMatchObject({ refusal: { code: 'order_below_venue_min' } });
-  expect(await send(w, who, borrow('600', { most: '0.049' }))).toMatchObject(refusedWith('venue_rejected'));
+  expect(await send(w, who, borrow('600', { behind: '0.049' }))).toMatchObject(refusedWith('venue_rejected'));
   expect(await send(w, who, borrow('100', { coin: 'HYPE' }))).toMatchObject(refusedWith('insufficient_balance'));
   await expect(send(w, who, borrow('100', { coin: 'SOL' }))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
   done(await send(w, who, order('sell', { symbol: coinSymbol('BTC'), amount: '0.09', price: '70000' })));
@@ -129,8 +149,9 @@ it('lends exactly the room it names', async () => {
   await buys(w, who, 'BTC', '0.12345', '61000');
   await buys(w, who, 'HYPE', '33.3', '41');
   priced(w, 61_237.5, 41.337);
-  done(await send(w, who, borrow(f(coinIn(await loan(w, who), 'HYPE').room!), { coin: 'HYPE' })));
-  done(await send(w, who, borrow(f(coinIn(await loan(w, who), 'BTC').room!))));
+  const [hype, btc] = [f(coinIn(await loan(w, who), 'HYPE').room!), f(coinIn(await loan(w, who), 'BTC').room!)];
+  done(await send(w, who, borrow(hype, { coin: 'HYPE', behind: takes(hype, '41.337') })));
+  done(await send(w, who, borrow(btc, { behind: f(coinIn(await loan(w, who), 'BTC').free) })));
   expect(coinIn(await loan(w, who), 'BTC').room! < a('0.01')).toBe(true);
   w.close();
 });
@@ -204,7 +225,7 @@ it('sells of the coins only once they have fallen far enough, and never more tha
   const { sells } = await loan(w, who);
   // Half a bitcoin stands behind 6,000 dollars, and the exchange sells once they are three quarters of its worth.
   expect(sells).toEqual({ fall: div(sub(a('60000'), a('16000')), a('60000'), 'floor'), price: a('16000') });
-  // From these shares the page says the same before anybody signs (the app's `once`, with this very loan).
+  // From these shares the page says the same before anybody signs (the app's `once`).
   expect((await loan(w, who)).coins.map((one) => [one.asset, one.sellsAt])).toEqual([
     ['BTC', a('0.75')],
     ['HYPE', a('0.825')],
@@ -237,6 +258,115 @@ it('sells of the coins only once they have fallen far enough, and never more tha
   w.close();
 });
 
+// Catches: coins that take a price named before the press nearer, because the exchange put another amount behind the loan than the person read.
+it('puts exactly so much behind the loan as was agreed to, whatever the price does until it arrives', async () => {
+  const { w, who } = await lender();
+  await buys(w, who, 'BTC', '0.2', '61000');
+  // Named before the press at $60,000: 0.05 bitcoin, sold below $16,000.
+  priced(w, 61_200);
+  done(await send(w, who, borrow('600', { behind: '0.05' })));
+  expect(coinIn(await loan(w, who), 'BTC').pledged).toBe(a('0.05'));
+  expect((await loan(w, who)).sells?.price).toBe(a('16000'));
+  // Half of it paid back, at twice the price: the rest is still sold below $16,000.
+  priced(w, 120_000);
+  done(await send(w, who, repay('300')));
+  expect(await loan(w, who)).toMatchObject({ owed: a('300'), sells: { price: a('16000') } });
+  expect(coinIn(await loan(w, who), 'BTC').pledged).toBe(a('0.025'));
+  await expect(send(w, who, borrow('600', { behind: '0.050000001' }))).rejects.toMatchObject({ refusal: { code: 'venue_rejected' } });
+  w.close();
+});
+
+// Catches: one wish pressed in two tabs or on two devices that becomes two loans, or is paid back twice.
+it('does nothing for whoever read the loan before it last changed', async () => {
+  const { w, who } = await lender();
+  await buys(w, who, 'BTC', '0.1', '61000');
+  const { changes } = await loan(w, who);
+  const [first, second] = ['first', 'second'].map((one) => borrow('200', { moveKey: key(one), changes }));
+  done(await send(w, who, first!));
+  expect(await send(w, who, second!)).toMatchObject(refusedWith('venue_rejected'));
+  // The same wish again, after an answer that was lost, is told what became of it.
+  done(await send(w, who, first!));
+  expect((await purse(w, who)).owed).toBe(a('200'));
+  w.now += HOUR;
+  w.venue.tick();
+  const { changes: now } = await loan(w, who);
+  expect(now).toBe(changes + 1);
+  done(await send(w, who, repay('50', key('repay'), now)));
+  const { owed } = await purse(w, who);
+  expect(await send(w, who, repay('50', key('repay'), now))).toMatchObject(refusedWith('venue_rejected'));
+  expect((await purse(w, who)).owed).toBe(owed);
+  w.restart();
+  expect((await loan(w, who)).changes).toBe(now + 1);
+  w.close();
+});
+
+// Catches: dollars taken for a loan while every coin behind it stays locked, because nobody knew a price yet, and a loan on one coin that waits for the
+// price of the other.
+it('frees coins and lends on a second one right after a restart', async () => {
+  const { w, who } = await lender({ onlyNeeded: true });
+  await buys(w, who, 'BTC', '0.1', '61000');
+  await buys(w, who, 'HYPE', '100', '41');
+  done(await send(w, who, borrow('600')));
+  w.restart(() => (w.now += 1_000));
+  done(await send(w, who, repay('300')));
+  expect((await purse(w, who)).coin('BTC')?.locked).toBe(a('0.025'));
+  w.restart(() => (w.now += 1_000));
+  for (const [coin, price] of [
+    ['BTC', '60000'],
+    ['HYPE', '40'],
+  ] as const)
+    w.prices(coin, price);
+  done(await send(w, who, borrow('100', { coin: 'HYPE' })));
+  expect(w.books.followed).toEqual(expect.arrayContaining(['BTC', 'HYPE']));
+  w.close();
+});
+
+// Catches: coins kept by the exchange beyond the debt and its price for them, and a loan that is due by its interest and waits for the next price.
+it('takes no more than the debt at its own price, and looks after each hour of interest', async () => {
+  const { w, who } = await lender();
+  await buys(w, who, 'BTC', '1', '61000');
+  const has = (await purse(w, who)).coin('BTC')!.total;
+  done(await send(w, who, borrow('6000')));
+  // Right at the line, an hour of interest is what is missing.
+  priced(w, 16_000);
+  expect((await loan(w, who)).owed).toBe(a('6000'));
+  w.now += HOUR;
+  priced(w, 16_000);
+  expect((await loan(w, who)).owed).toBe(a('6000'));
+  w.venue.tick();
+  expect((await loan(w, who)).owed < a('6000')).toBe(true);
+  w.close();
+
+  const deep = await lender();
+  await buys(deep.w, deep.who, 'BTC', '1', '61000');
+  done(await send(deep.w, deep.who, borrow('6000')));
+  priced(deep.w, 14_399);
+  const left = (await purse(deep.w, deep.who)).coin('BTC')!;
+  const gone = sub(has, left.total);
+  // $6,000 at 16.5% under $14,399.
+  expect([(await loan(deep.w, deep.who)).owed, left.locked]).toEqual([ZERO, ZERO]);
+  expect(gone < a('0.5') && compare(mul(mul(gone, a('14399')), a('0.835')), a('6000')) >= 0).toBe(true);
+  expect(compare(mul(mul(sub(gone, a('0.0000001')), a('14399')), a('0.835')), a('6000')) < 0).toBe(true);
+  deep.w.close();
+});
+
+// Catches: borrowed dollars that stand in the record of the account as if they were theirs.
+it('writes down what is theirs, without what is owed', async () => {
+  const { w, who } = await lender();
+  await buys(w, who, 'BTC', '0.1', '61000');
+  const worth = async () => {
+    const { accountValue } = (await w.venue.accountHistory(who.account, 'all')).value;
+    return accountValue.known ? accountValue.value.map((one) => one.value) : [];
+  };
+  const before = (await worth()).at(-1);
+  w.now += 1_000;
+  done(await send(w, who, borrow('600')));
+  expect((await worth()).slice(-2)).toEqual([before, before]);
+  done(await send(w, who, repay('600')));
+  expect((await worth()).slice(-2)).toEqual([before, before]);
+  w.close();
+});
+
 // Catches: a switch that lends although it is off, or that takes the way back from somebody who owes already.
 it('lends nothing while it is switched off, and still takes back what was lent before', async () => {
   const path = freshFile();
@@ -250,6 +380,7 @@ it('lends nothing while it is switched off, and still takes back what was lent b
   expect((await purse(off, who)).owed).toBe(a('600'));
   await expect(send(off, who, borrow('50'))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
   expect((await loan(off, who)).coins.every(({ room }) => room === null)).toBe(true);
+  await expect(send(off, person('owes nothing'), repay('50'))).rejects.toMatchObject({ refusal: { code: 'not_offered' } });
   done(await send(off, who, repay('600')));
   expect((await purse(off, who)).owed).toBe(ZERO);
   const nobody = person('never borrowed');

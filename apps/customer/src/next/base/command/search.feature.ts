@@ -13,6 +13,7 @@ export default {
   note: 'Desk, Home and phone supply their own places. A coin comes first.',
   reads: ['position', 'price', 'balance', 'account', 'selection'],
   changes: ['ticket', 'selection'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Commands.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: [
     'apps/customer/src/next/base/command/rows.ts',
     'apps/customer/src/next/base/command/typed.ts',

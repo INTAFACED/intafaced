@@ -7,12 +7,14 @@ type Method = 'eth_call' | 'eth_getBlockByNumber' | 'eth_estimateGas' | 'eth_sen
 interface Stop {
   /** Once a call like this has come in, and hasn't got further. */
   readonly here: Promise<void>;
-  readonly goOn: () => void;
+  /** `asOfNow`: asked about one block, the network answers by what it has now, as our practice network can while it makes the next one. */
+  readonly goOn: (how?: 'asOfNow') => void;
 }
 interface Asked {
   readonly method?: unknown;
   readonly params?: readonly unknown[];
 }
+type How = 'asOfNow' | undefined;
 
 /** How a call of our contract begins. */
 export const beginOf = (name: 'putIn' | 'bringBack' | 'bringAll' | 'broughtBack'): Hex =>
@@ -42,7 +44,7 @@ function handedOf(raw: Hex): Handed | null {
 
 /** The way from the service to the network, where a test can hold up one call at an exact moment, or let the newest block say a wrong time. */
 export class Line {
-  private readonly stops: { method: Method; data: readonly string[]; came: () => void; until: Promise<void>; goOn: () => void }[] = [];
+  private readonly stops: { method: Method; data: readonly string[]; came: () => void; until: Promise<How>; goOn: Stop['goOn'] }[] = [];
   /** So many seconds more than the truth, for the newest block alone. */
   ahead = 0n;
   readonly handed: Handed[] = [];
@@ -64,9 +66,9 @@ export class Line {
   /** Holds up the next call of this kind that has all of `data` in it. */
   stopAt(method: Method, ...data: readonly string[]): Stop {
     let came = (): void => undefined;
-    let goOn = (): void => undefined;
+    let goOn: Stop['goOn'] = () => undefined;
     const here = new Promise<void>((ready) => (came = ready));
-    const until = new Promise<void>((ready) => (goOn = ready));
+    const until = new Promise<How>((ready) => (goOn = ready));
     this.stops.push({ method, data: data.map((one) => one.replace(/^0x/, '').toLowerCase()), came, until, goOn });
     return { here, goOn };
   }
@@ -90,10 +92,11 @@ export class Line {
   private async one(asked: Asked): Promise<unknown> {
     const words = JSON.stringify(asked.params ?? []).toLowerCase();
     const at = this.stops.findIndex((stop) => stop.method === asked.method && stop.data.every((one) => words.includes(one)));
+    let its = asked;
     if (at >= 0) {
       const [stop] = this.stops.splice(at, 1);
       stop?.came();
-      await stop?.until;
+      if ((await stop?.until) === 'asOfNow') its = { ...asked, params: [asked.params?.[0], 'latest'] };
     }
     if (asked.method === 'eth_sendRawTransaction') {
       const one = handedOf(asked.params?.[0] as Hex);
@@ -102,7 +105,7 @@ export class Line {
     const answer = await fetch(this.network, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(asked),
+      body: JSON.stringify(its),
       signal: AbortSignal.timeout(20_000),
     });
     const said = (await answer.json()) as { result?: { timestamp?: string } };

@@ -11,6 +11,7 @@ export default {
   reads: ['position', 'price', 'balance', 'rule'],
   changes: ['order', 'ticket'],
   does: ['plug:ladder'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ladder.tsx', phone: 'apps/customer/src/next/ui/phone/sure.tsx' },
   code: ['apps/customer/src/next/live/orders/ladder.ts#judgeLadder', 'apps/customer/src/next/ui/desk/parts/Ladder.tsx'],
   marks: ['judgeLadder'],
   proof: ['apps/customer/src/next/live/orders/ladder.test.ts', 'apps/customer/src/next/ui/desk/ladder-ui.test.tsx'],

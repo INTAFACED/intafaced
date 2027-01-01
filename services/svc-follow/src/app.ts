@@ -13,11 +13,11 @@ import {
   termsSchema,
   wantsAskedSchema,
 } from '@intafaced/follow-contract';
+import { DRAWN_FROM } from '@intafaced/follow-contract/drawn';
 import { EDGE_PRINCIPAL_HEADER } from '@intafaced/contracts/edge';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import type { Besides } from './beside.js';
-import { DRAWN_FROM } from './drawn.js';
 import { Follows, isFew, NoSuchFollow, Unread } from './follows.js';
 import type { Looks } from './looks.js';
 import { FRESH_MS } from './looks.js';

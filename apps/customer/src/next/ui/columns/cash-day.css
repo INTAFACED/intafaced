@@ -1,0 +1,70 @@
+.cash-day {
+  flex: none;
+  min-width: 0;
+  max-height: min(58vh, 540px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  text-align: left;
+  border-radius: 14px;
+  background: var(--wash);
+  color: var(--w1);
+  font-size: 12px;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.cash-day summary,
+.cash-day dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.cash-day summary {
+  padding: 10px 12px;
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.cash-day summary::-webkit-details-marker {
+  display: none;
+}
+.cash-day[open] > summary > .face,
+.cash-beside[open] > summary > .face {
+  transform: rotate(90deg);
+}
+.cash-day dl,
+.cash-day p {
+  margin: 0 12px 7px;
+}
+.cash-day dl:empty {
+  display: none;
+}
+.cash-day dl > div {
+  padding: 1px 0;
+}
+.cash-day p,
+.cash-day dt {
+  color: var(--w2);
+}
+.cash-day dd {
+  white-space: nowrap;
+  margin: 0;
+  text-align: right;
+}
+.cash-day .cash-total {
+  font-weight: 600;
+  padding: 4px 0;
+}
+.cash-day .cash-total dt {
+  color: var(--w1);
+}
+.cash-day dl > div + .cash-total {
+  margin-top: 2px;
+  border-top: 1px solid var(--wash);
+}
+.cash-beside summary {
+  padding: 5px 12px 7px;
+  font-size: inherit;
+  color: var(--w2);
+}

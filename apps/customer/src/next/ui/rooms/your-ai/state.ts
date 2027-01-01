@@ -4,7 +4,8 @@ import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
 import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
-import { answerOf } from '../../lab/words.ts';
+import { answerOf, exact } from '../../lab/words.ts';
+import { liesIn } from '../../../base/also-said.ts';
 import { abs, round, sign } from '../../../base/dec.ts';
 import { short, sum } from '../../pay/words.ts';
 
@@ -28,6 +29,11 @@ export const behind = (test: { readonly first: boolean; readonly last: boolean }
 /** The days it is tested on, and those that stay closed until somebody opens them once. */
 export const daysOf = (idea: Pick<TestIdea, 'days'>): { readonly open: number; readonly closed: number } =>
   idea.days === 2 ? { open: 1, closed: 1 } : { open: 63, closed: 27 };
+/**
+ * Why this test can never be checked on days nobody has looked at, as the Lab says it: none were kept back, or another test showed them since.
+ * Null: they are still closed, or were opened for exactly this idea.
+ */
+export const uncheckable = (r: LabResult | null): string | null => r?.trust?.checks.find((one) => one.name === 'unseen_days')?.says ?? null;
 export const dayWords = (n: number): string => (n === 1 ? 'day' : `${n} days`);
 /**
  * Its test in one line once it trades. Both parts stand there with their own days and trades: the average beside it counts the first days, so a sum of the
@@ -44,10 +50,16 @@ export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: Lab
         ? 'traded nothing'
         : `${way < 0 ? `lost ${sum(abs(net))}` : way > 0 ? `made ${sum(net)}` : 'made nothing'} in ${r.trades} ${r.trades === 1 ? 'trade' : 'trades'}`;
     },
-    start = (last ?? first).trades === 0 ? 'It' : begins;
+    start = (last ?? first).trades === 0 ? 'It' : begins,
+    // The average above counts only what a rule closed (`testedOf`), the sum here all of it. Said, because whoever multiplies the two finds the gap.
+    cut = [last, first].filter((r) => r?.list.some((t) => t.ended === 'end')).length,
+    without =
+      cut === 0
+        ? ''
+        : ` Counted here, but not in the average above: the ${cut === 1 ? 'trade that was' : 'two trades that were'} still open at the end.`;
   return last
-    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.`
-    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.`;
+    ? `Its test. ${start} ${made(last)} on the last ${dayWords(closed)}, and ${made(first)} on the first ${dayWords(open)}.${without}`
+    : `Its test. ${start} ${made(first)} on the first ${dayWords(open)}.${without}`;
 }
 
 /** The rule in its parts, each a thing that happens. */
@@ -81,28 +93,40 @@ export const STOPPED: Record<Stop['reason'], string> = {
   end_time: 'its time was over',
 };
 
+/** Whether a whole cent or more lies there. Less than that can't come back, and nothing offers to bring it. */
+export const hasCents = (worth: Dec): boolean => sign(liesIn({ worth })!) > 0;
+/** What lies in its account, in the whole cents that come back: the figure of the button that brings it, "$499.62" for 499.628866. */
+export const liesWords = (worth: Dec): string => exact(liesIn({ worth })!, false);
 /** A start that ended before it could trade, and what lies in its account. An amount that can't be read is left out. */
-const neverOf = (worth: Dec | null): string =>
-  worth === null
-    ? 'Over. It never traded'
-    : sign(worth) > 0
-      ? `Over. It never traded, and ${short(worth)} is still in its account`
-      : 'Over. It never traded and holds no money';
+function neverOf(worth: Dec | null, permission: boolean | null): string {
+  const lies = worth !== null && hasCents(worth) ? `${liesWords(worth)} is still in its account` : '',
+    lists = permission ? 'the exchange still lists its permission' : '';
+  if (lies || lists) return ['Over. It never traded', lies, lists].filter(Boolean).join(', and ');
+  if (worth === null || permission === null) return 'Over. It never traded';
+  return `Over. It never traded and holds ${sign(worth) > 0 ? 'less than a cent' : 'no money'}`;
+}
 /**
  * One line for a job in the list, from what is known now. A review alone never says that something trades. `worth`: what lies in its account, null while
- * nobody can say. `arrives`: something they had signed for its start still can.
+ * nobody can say. `left`: of a start that never traded, what they had signed for it and still can arrive, or stands there.
  */
-export function lineOf(job: AssistantJob, run: AssistantRunState, now: number, worth: Dec | null = null, arrives = false): string {
+export function lineOf(
+  job: AssistantJob,
+  run: AssistantRunState,
+  now: number,
+  worth: Dec | null = null,
+  left: AloneRun['left'] = undefined,
+): string {
   if (run === 'running') return 'Trades by itself';
   if (run === 'waiting') return 'Waits for your wallet';
   if (run === 'stopping') return 'Stopped, and still closing its trade';
   if (run === 'open') return 'Stopped, and a trade is still open';
-  if (run === 'never') return arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth);
+  if (run === 'never')
+    return left?.arrives ? 'Taken back, and what you signed has no answer yet' : neverOf(worth, left ? left.permission : false);
   if (run === 'closed') return 'Stopped, nothing is open';
   if (run === 'unknown') return 'Whether it trades can’t be read';
   if (job.state === 'locked') return 'Locked';
   if (!isOn(job, now)) return job.state === 'ended' ? 'Disconnected' : 'Its time is over';
-  if (limitsOf(job)) return 'Asks to trade by itself';
+  if (limitsOf(job)) return job.refused ? 'Didn’t start, nothing trades' : 'Asks to trade by itself';
   if (paymentOf(job)) return 'Asks you to pay';
   if (ideaOf(job)) return 'Has an idea for you';
   return 'Connected, no idea yet';

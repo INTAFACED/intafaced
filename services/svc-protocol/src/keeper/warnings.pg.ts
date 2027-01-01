@@ -11,7 +11,7 @@ interface Row {
   created_at: Date | string;
   keys: string[];
   own_key: string | null;
-  own_since: Date | string | null;
+  own_ended: number;
 }
 const toFollowed = (row: Row): Followed => ({
   userId: row.user_id,
@@ -21,7 +21,8 @@ const toFollowed = (row: Row): Followed => ({
   silenceSaid: row.silence_said,
   createdAt: new Date(row.created_at),
   keys: row.keys.map((one) => getAddress(one)),
-  own: row.own_key === null || row.own_since === null ? null : { key: getAddress(row.own_key), since: new Date(row.own_since) },
+  own: row.own_key === null ? null : getAddress(row.own_key),
+  ownEnded: row.own_ended,
 });
 
 export function postgresFollowStore(sql: Sql): FollowStore {
@@ -50,14 +51,14 @@ export function postgresFollowStore(sql: Sql): FollowStore {
 
     async of(userId) {
       const rows = await sql<Row[]>`
-      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys, own_key, own_since FROM protocol.followed_accounts
+      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys, own_key, own_ended FROM protocol.followed_accounts
       WHERE user_id = ${userId} ORDER BY created_at, chain_id, account`;
       return rows.map(toFollowed);
     },
 
     async on(chainId) {
       const rows = await sql<Row[]>`
-      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys, own_key, own_since FROM protocol.followed_accounts
+      SELECT user_id, chain_id, account, seen_block, silence_said, created_at, keys, own_key, own_ended FROM protocol.followed_accounts
       WHERE chain_id = ${chainId}`;
       return rows.map(toFollowed);
     },

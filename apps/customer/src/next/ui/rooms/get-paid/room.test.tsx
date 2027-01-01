@@ -275,8 +275,25 @@ it('a purchase says what is still on its way after a stop, and what a pause is',
   expect(stopped).not.toContain('Nothing more is charged');
   expect(says({ state: 'over', payments: [one({ state: 'stopped' })] })).toContain('Nothing more is charged.');
   const paused = says({ state: 'paused', payments: [one({ state: 'held', why: 'paused' })] });
-  expect(paused).toContain('Nothing leaves your wallet while your account is frozen or can’t be checked.');
+  expect(paused).toContain(
+    'We can’t check your account right now, so nothing leaves your wallet. It can still go by itself once we can, unless your account was frozen in the meantime.',
+  );
   expect(paused).not.toMatch(/isn’t enough|on its way/);
+  // Catches: a payment that is promised for after the time their place ends, or for after a freeze. It goes in neither case.
+  const until = says({ state: 'paused', outAt: begins, payments: [one({ state: 'held', why: 'paused' })] });
+  expect(until).toMatch(
+    /You stay in until .+\. The payment goes by itself only if we can check before then and your account wasn’t frozen in the meantime\./,
+  );
+  expect(until).not.toContain('Once we can, it goes by itself');
+  // Catches: a month that a freeze kept back, and that reads as if it would still go by itself, or as an empty wallet.
+  const kept = one({ state: 'to_sign', why: 'frozen' });
+  const skipped = says({ state: 'short', asks: 'skipped', outAt: begins, payments: [kept] });
+  expect(skipped).toContain(
+    'This month isn’t paid, because your account was frozen when it was due. It doesn’t go by itself any more. You stay in until',
+  );
+  expect(skipped).toContain('Pay $50 now');
+  expect(skipped).toContain('Not paid: the account was frozen');
+  expect(says({ state: 'over', payments: [{ ...kept, state: 'stopping' }] })).toContain('It wasn’t paid, because your account was frozen.');
 });
 // Catches: somebody led here for one month who signs for three.
 it('a time that was proposed is the one that is picked', async () => {

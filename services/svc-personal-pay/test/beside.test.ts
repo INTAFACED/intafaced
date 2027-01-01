@@ -181,6 +181,45 @@ it('without an answer it waits and is not sent, and a no that comes later throws
   expect(await w.balance(max)).toBe(usd(7));
 });
 
+// Catches: "it goes by itself" about something that a freeze keeps back, wherever they read it, and a payment that goes by itself once they are back.
+it('what still waits for its yes says that it is paused while they have frozen their account, and doesn’t go afterwards', async () => {
+  const [nia, oli] = [await w.person('nia', { dollars: 30 }), await w.person('oli')];
+  const one = await made(nia, { to: 'oli', amount: '7' });
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(nia, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '3', note: '', openForDays: 7 },
+  });
+  const byLink = { at: { code: link.code }, body: await w.sign(nia, toSign) };
+  const id = randomUUID();
+  const often = await w.ok(nia, call.REPEATS_CREATE, { body: { id, to: 'oli', amount: '2', note: '', every: 'day', times: 2 } });
+  line.isCut = /takes$/;
+  await w.ok(nia, call.PAYMENT_SIGN, one);
+  await w.ok(nia, call.LINK_SIGN, byLink);
+  await w.ok(nia, call.REPEAT_SIGN, { at: { id }, body: await w.sign(nia, often.toSign) });
+  /** Of the payment, the link and each time of the repeat: on its own page and among all of them. */
+  const says = async () => {
+    const all = await w.ok(nia, call.OVERVIEW_READ);
+    const [payment, itsLink, repeat] = [await w.payment(nia, one.at.id), await w.link(nia, link.code), await w.repeat(nia, id)];
+    const times = (r: typeof repeat | undefined) => (r?.payments ?? []).map((p) => p.payment.waitsFor);
+    const listed = [all.sent.find((p) => p.id === payment.id), all.links.find((l) => l.id === itsLink.id)].map((x) => x?.waitsFor);
+    return [payment.waitsFor, itsLink.waitsFor, ...times(repeat), ...listed, ...times(all.repeats.find((r) => r.id === id))];
+  };
+  expect(await says()).toEqual(Array.from({ length: 8 }, () => 'service'));
+  w.frozen.add(nia.id);
+  expect(await says()).toEqual(Array.from({ length: 8 }, () => 'frozen'));
+  // Whoever presses once more hears the same.
+  expect(await w.ok(nia, call.PAYMENT_SIGN, one)).toMatchObject({ state: 'sending', waitsFor: 'frozen' });
+  // Whoever is to get it hears nothing of a freeze.
+  expect(JSON.stringify(await w.ok(oli, call.OVERVIEW_READ))).not.toContain('"frozen"');
+  w.frozen.clear();
+  w.thawed.set(nia.id, new Date());
+  line.isCut = null;
+  await until('the payment to be kept back', () => w.payment(nia, one.at.id), { good: (p) => p.heldBack === true });
+  await until('the link to be kept back', () => w.link(nia, link.code), { good: (l) => l.heldBack === true });
+  await w.rounds(3);
+  expect([await w.balance(nia), await w.balance(oli)]).toEqual([usd(30), 0n]);
+});
+
 // Catches: a payment or a link that goes out after its owner stopped it, because the yes came after that.
 it('what is stopped while there is no answer never goes, whatever the answer is', async () => {
   const [nel, ole] = [await w.person('nel', { dollars: 20 }), await w.person('ole')];
@@ -325,6 +364,33 @@ it('what somebody said about their wallet holds for a friend as well, and the no
   expect(await w.balance(kim)).toBe(usd(10));
 });
 
+// Catches: a payment that somebody signed while payments were stopped, whoever that was, and that goes by itself as soon as they go again.
+it('what was signed before payments went again never goes by itself, and goes once they say yes again', async () => {
+  const [ray, sam] = [await w.person('ray', { dollars: 20 }), await w.person('sam')];
+  const [before, during] = [await made(ray, { to: 'sam', amount: '3' }), await made(ray, { to: 'sam', amount: '7' })];
+  const key = privateKeyToAccount(generatePrivateKey());
+  const { link, toSign } = await w.ok(ray, call.LINKS_CREATE, {
+    body: { id: randomUUID(), claimKey: key.address, amount: '2', note: '', openForDays: 7 },
+  });
+  const byLink = { at: { code: link.code }, body: await w.sign(ray, toSign) };
+  line.isCut = /takes$/;
+  expect(await w.ok(ray, call.PAYMENT_SIGN, before)).toMatchObject({ state: 'sending' });
+  await say(ray, 'off');
+  expect(await w.ok(ray, call.PAYMENT_SIGN, during)).toMatchObject({ state: 'sending' });
+  expect(await w.ok(ray, call.LINK_SIGN, byLink)).toMatchObject({ state: 'sending' });
+  await say(ray, 'on');
+  line.isCut = null;
+  for (const one of [before, during]) await w.until('the no to come', () => w.payment(ray, one.at.id), 'to_sign');
+  await w.until('the no to come', () => w.link(ray, link.code), 'to_sign');
+  await w.rounds(3);
+  expect(await w.ok(ray, call.OUTCOME_READ, { at: during.at })).toMatchObject({ answer: 'not_paid' });
+  expect([await w.balance(ray), await w.balance(sam), (await purse(ray)).promised]).toEqual([usd(20), 0n, '0']);
+  await w.ok(ray, call.PAYMENT_SIGN, during);
+  await w.until('it to arrive', () => w.payment(ray, during.at.id), 'arrived');
+  await w.rounds(3);
+  expect([await w.balance(ray), await w.balance(sam)]).toEqual([usd(13), usd(7)]);
+});
+
 // Catches: a no that comes long after the press and that nobody ever hears of, so that a payment that never goes looks as if it were on its way.
 it('a no that comes late says why, and nothing goes until they sign again', async () => {
   const [una, vic] = [await w.person('una', { dollars: 100 }), await w.person('vic')];
@@ -385,4 +451,20 @@ it('what a freeze kept back stays promised once, and "Pay now" can take the whol
   await w.rounds(3);
   expect(await w.chain.transfers(lea.wallet.address, max.wallet.address)).toEqual([usd(10)]);
   await until('the purse to agree', () => purse(lea), { good: ({ has, promised }) => has === '0' && promised === '0' });
+});
+
+// Catches: a payment that never left and takes up their day for good.
+it('one to an address that got stuck holds its place in the day for ten minutes and no longer', async () => {
+  const [una, to] = [await w.person('una', { dollars: 50 }), `0x${'a3'.repeat(20)}`];
+  await say(una, 'day', { day: '9' });
+  await w.chain.automine(false);
+  const stuck = await made(una, { to, amount: '8' });
+  await w.ok(una, call.PAYMENT_SIGN, stuck);
+  await until('it to be on its way', () => w.payment(una, stuck.at.id), { good: (p) => p.state === 'sending' && p.waitsFor === null });
+  expect(await shop(una, '8')).toMatchObject({ ok: false, code: 'money.over_day' });
+  await w.wait(601n);
+  await w.chain.automine(true);
+  await w.chain.finish();
+  await w.until('its time to be over', () => w.payment(una, stuck.at.id), 'missed');
+  await until('the day to be free again', () => shop(una, '8'), { good: (said) => said.ok, everyMs: 200 });
 });

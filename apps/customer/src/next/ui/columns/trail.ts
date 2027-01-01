@@ -3,6 +3,7 @@
  * are. Every page may have a line that is chosen already (`first`), so a trail goes on by itself to the right with what matters most.
  */
 import { failsWords, nameOf as walletOrder } from '../from-wallet/name.ts';
+import { known } from '../../base/use-live.ts';
 import { carried } from '../../base/carried.ts';
 import { coversRest, currentPosition, isPart } from '../../base/cover.ts';
 import { stopAction } from '../../base/stop-words.ts';
@@ -215,7 +216,7 @@ export function houseRoom(p: {
   }
 }
 
-export const known = <T>(k: Known<T> | undefined): T | null => (k && 'value' in k ? k.value : null);
+export { known };
 export const keyOf = (p: Page): string => JSON.stringify(p);
 /** The payment this money is brought over for. Null: it moves for itself. */
 export const paysOf = (p: Page | undefined): Paying | null => (p && 'pays' in p ? (p.pays ?? null) : null);
@@ -401,8 +402,9 @@ const asksNow = (plug: Plug): Need[] =>
 export const isAsked = (n: Need): boolean => n.page.k === 'sure' && !!n.page.draft.wait;
 /** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
 export const isLost = (n: Need): boolean => n.page.k === 'lost';
-/** An unanswered order, a transfer waiting on the person's code or signature, an order that asks for their yes, or an order of their own wallet that can't trade: none is spoken by Home's one sentence, so none may be hidden under it. */
-export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet' || isAsked(n);
+/** An unanswered order, a transfer waiting on the person's code or signature, an order that asks for their yes, an order of their own wallet that can't trade, or a missed bill: none is spoken by Home's one sentence, so none may be hidden under it. */
+export const isStanding = (n: Need): boolean =>
+  n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet' || n.page.k === 'account' || isAsked(n);
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {

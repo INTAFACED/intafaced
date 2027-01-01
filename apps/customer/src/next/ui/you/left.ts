@@ -7,7 +7,7 @@ import { price } from '../../base/format.ts';
 import { stopNoun, stopNouns } from '../../base/stop-words.ts';
 import type { AloneNow } from '../../plug/alone.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
-import type { Move } from '../../plug/money.ts';
+import type { Move, Place } from '../../plug/money.ts';
 import type { PayAct, PayItem } from '../../plug/pay.ts';
 import type { PaydayEdit, PaydayPlan } from '../../plug/payday.ts';
 import type { BankHome } from '../../plug/rooms/bank.ts';
@@ -345,7 +345,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       id: `stop ${s.id}`,
       face: 'alarm',
       name: `${coinOf(s.coin)} has no ${stopNoun(s.holds)} any more`,
-      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? 'You can sell it.' : 'You can close it now.'}`,
+      more: `${exactly(s.size)} ${s.holds === 'coin' ? 'that you own' : s.holds}. Its ${stopNoun(s.holds)} at ${exactly(s.price)} ended with the freeze. ${s.holds === 'coin' ? (frozen ? 'To sell it, open your account again.' : 'You can sell it.') : 'You can close it now.'}`,
       at: HOME,
     });
   // One whose stop ended with the freeze stands above already.
@@ -471,7 +471,7 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
       id: 'loan',
       face: 'clock',
       name: `${short(loan)} you borrowed on your coins`,
-      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells some of those behind it, or all if it must. You can pay it back at any time, also while your account is frozen.',
+      more: 'It goes on costing interest, and if the coins fall very far, the exchange still sells some of those behind it, or all if it must. You can pay it back at any time with the dollars in your trading account. While your account is frozen, no coins can be sold for that.',
       at: BORROW,
     });
   const all = Object.keys(NAMES) as (keyof LeftFrom)[];
@@ -491,6 +491,14 @@ export function leftOf(from: LeftFrom, frozen: boolean, today = Date.now()): Lef
     unread: [...unread],
     loading: all.some((key) => from[key]?.is === 'loading'),
   };
+}
+/** What they borrowed on their coins, which stands beside what lies in trading. While that isn't read, nobody can say whether they owe. Undefined: nothing. */
+export function loanOf(places: Known<readonly Pick<Place, 'read' | 'stuck' | 'where'>[]>): Known<Dec> | undefined {
+  if (!('value' in places)) return places.is === 'loading' ? { is: 'loading' } : { is: 'unknown', why: '' };
+  const there = places.value.find((one) => one.where === 'trading');
+  if (there?.read === 'unknown') return { is: 'unknown', why: '' };
+  const owed = there?.stuck.find((one) => one.why === 'loan')?.amount;
+  return owed === undefined ? undefined : { is: 'known', value: owed.replace(/^-/, ''), at: 0 };
 }
 /** As `live/alone/shape.ts` calls them. */
 const PROTECTS = 'Auto-sells that protect a coin in your wallet';

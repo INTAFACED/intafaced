@@ -39,7 +39,10 @@ with, so that nobody can put it in again.
 ready, and a last time right before it goes to the network; no answer counts as frozen (`src/freeze.ts`). What falls due while it is frozen, or fell
 due before they came back, never goes by itself: we drop its signature (`held_at`), and it says "Not paid: your account was frozen". Until its time is up they
 can pay it with a new yes (`payNow`), and as its words keep their number it is paid once, however often that is pressed. The later times of a repeat go as
-planned. What the network had already says that it can't be called back. Stopping, taking back a link and being paid go on
+planned. What we had handed to a node once says that it can't be called back,
+also when that node no longer knows it: we don't send that payment again, and it can still arrive until its time is over or its owner stops it. Only what
+somebody was already collecting from a link is sent again once its sender is back: the contract pays each link once, and neither of the two could sign
+anything else for it. Stopping, taking back a link and being paid go on
 as always. A link that was open stays where it is: its sender can take it back, and whoever has it hears only that it is paused. Whoever holds the link's key
 can still collect it from the contract without us. It needs `INTERNAL_SERVICE_SECRET`, or the word that svc-identity takes for this one question
 (`IDENTITY_FREEZE_READ_SECRET` there). What svc-money hadn't said yes to before the freeze never goes by itself: its owner signs it again afterwards.
@@ -57,5 +60,8 @@ local chain: Anvil if it is there (or named in `ANVIL`), else the same version i
 
 With `PERSONAL_PAY_PRACTICE=on`, only on a chain of this machine, it makes its own sender at each start and asks that chain for the fee money. That is how
 it runs on a walk's machine (`tooling/walk/walk.mjs`), as the room `people-pay` of `tooling/beta/beta-rooms-list.mjs`.
+
+With `PERSONAL_PAY_ADDRESSES=on` a wallet can be paid by its address too, and such a payment is over ten minutes after it was made. Blank is off: then only
+people are paid, and `standing` in the overview says so to the app.
 
 **Not built:** raising the fee of a transaction that a busy public network leaves lying. A public network needs that first.

@@ -54,6 +54,9 @@ const waiting = (row: Tried, app: App): Payment['waitsFor'] =>
       : row.problem !== null || row.asked_signature !== null || app.sends !== 'on'
         ? 'service'
         : null;
+/** What would go by itself doesn't while they have frozen their account: it is kept back, unless it had been handed to the network. */
+const keptFrom = (frozen: boolean, row: Tried & Pick<PaymentRow, 'sent_tx'>, why: Payment['waitsFor']): Payment['waitsFor'] =>
+  frozen && (why === 'money' || why === 'service') ? (row.sent_tx === null ? 'frozen' : 'left_before_freeze') : why;
 /** The network's clock may be a few blocks further than we know: this long before its time nobody can be about to send it. */
 const SOON_SECONDS = 60n;
 
@@ -81,16 +84,18 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
     amount: toAmount(BigInt(p.units)),
     note: p.note,
     from: personOf(p.from_now, p.from_handle, pays),
-    to: personOf(p.to_now, p.to_handle, p.to_user === me),
+    to: p.to_user === null ? { handle: null, handleThen: null, me: false } : personOf(p.to_now, p.to_handle, p.to_user === me),
+    ...(p.to_user === null ? { toAddress: p.to_wallet } : {}),
     changed: pays && (state === 'to_sign' || state === 'asked') ? otherPerson(p.to_user, p.others) : null,
     // That somebody hasn't enough is theirs alone.
     waitsFor: !pays
       ? null
       : state === 'sending' || state === 'stopping'
-        ? waiting(p, app)
+        ? // Their stop goes out all the same.
+          keptFrom(frozen && state === 'sending', p, waiting(p, app))
         : // Nobody has agreed to it yet, so it doesn't read as if it were settled.
           state === 'planned' && p.asked_signature !== null
-          ? 'service'
+          ? keptFrom(frozen, p, 'service')
           : frozen && state === 'planned' && p.sent_tx === null && p.valid_after > (app.head?.time ?? 0n) + SOON_SECONDS
             ? 'frozen'
             : null,
@@ -198,7 +203,7 @@ export const goesBack = (l: LinkRow, time: bigint): boolean =>
   l.outcome === 'missed' ||
   l.seen === 'returned' ||
   (l.outcome === null && l.seen !== 'collected' && (l.back_signature !== null || time >= l.expires));
-export function linkOf(app: App, l: LinkView, me: string): Link {
+export function linkOf(app: App, l: LinkView, { me, frozen = false }: Reader): Link {
   const mine = l.owner === me;
   const leaving = l.seen === 'collected' || l.seen === 'returned' || l.collect_signature !== null || l.back_signature !== null;
   const over = (app.head?.time ?? 0n) >= l.expires;
@@ -217,6 +222,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
             ? 'leaving'
             : 'open');
   const collects = l.collector === me && !back;
+  const arrived = l.seen === 'collected' || l.seen === 'returned';
   const knows = mine || collects;
   return {
     id: linkRowId(l, me),
@@ -224,7 +230,7 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
     state,
     final: l.outcome !== null,
     goes: state === 'leaving' ? (back ? 'back' : 'to_collector') : null,
-    arrived: state !== 'unclear' && (l.seen === 'collected' || l.seen === 'returned'),
+    arrived: state !== 'unclear' && arrived,
     amount: toAmount(BigInt(l.units)),
     // Whoever could still take it reads what it is for. Afterwards that is between the two.
     note: knows || (!leaving && !over && l.outcome === null) ? l.note : '',
@@ -237,8 +243,8 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
     claimKey: mine ? l.claim_key : null,
     // What goes back isn't kept by a freeze.
     waitsFor:
-      mine && (state === 'sending' || state === 'leaving')
-        ? waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app)
+      mine && !arrived && (state === 'sending' || state === 'leaving')
+        ? keptFrom(frozen && !back, l, waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app))
         : null,
     ...(mine && isHeld(l) ? { heldBack: true as const } : {}),
     openUntil: iso(l.expires),
@@ -255,6 +261,13 @@ export function linkOf(app: App, l: LinkView, me: string): Link {
         : [],
     createdAt: l.created_at.toISOString(),
   };
+}
+
+/** One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself. */
+export async function readBy<T extends Payment | Link>(app: App, me: string, see: (reader: Reader) => T): Promise<T> {
+  const one = see({ me });
+  const goes = one.state === 'planned' || one.waitsFor === 'service' || one.waitsFor === 'money';
+  return goes && (await pausedNow(app, me)) === FROZEN ? see({ me, frozen: true }) : one;
 }
 
 /**
@@ -347,6 +360,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
       token: network.at.token,
       service: app.sends ?? 'off',
       links: app.links,
+      ...(app.settings.PERSONAL_PAY_ADDRESSES === 'on' ? { addresses: true as const } : {}),
       seesNetwork: sees(app),
       asOf: head === null ? null : iso(head.time),
       settlesIn: head === null ? null : Number(head.time - head.finalTime),
@@ -363,7 +377,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
       ),
     ),
     repeats: repeats.map((r) => repeatOf(app, r, { rows: times.filter((p) => p.repeat_id === r.id), frozen })),
-    links: links.map((l) => linkOf(app, l, me)).filter((l) => l.from.me || l.collectedBy !== null),
+    links: links.map((l) => linkOf(app, l, { me, frozen })).filter((l) => l.from.me || l.collectedBy !== null),
     ...left,
   };
 }

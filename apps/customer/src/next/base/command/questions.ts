@@ -301,6 +301,7 @@ function besideThem(r: Reply, f: QuestionFacts, q: Question, unknown: Reply): Re
       'no',
       say(`your idea holds ${bare.coin}, and nothing protects it`, `deine Idee hält ${bare.coin}, und nichts schützt das`),
     );
+  if (f.also.coming) return unknown;
   const most = ideasMost(f.also);
   if (f.also.unread.length || most === null)
     return reply(

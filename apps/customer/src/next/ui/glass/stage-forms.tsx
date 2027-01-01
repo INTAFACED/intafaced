@@ -16,7 +16,9 @@ import { did } from '../../base/command/did.ts';
 import { STOP_SAYS, atStop, winsAt, endLabel, onLine, sinceAt } from '../../base/exits.ts';
 import { stopCap, stopFormLabel, stopNoun } from '../../base/stop-words.ts';
 import { aheadSays, exitChange, endAhead, endAt, endMakes } from '../../base/held.ts';
+import { LOSS_LEVERAGE } from '../../base/loss.ts';
 import { startsAt, stopFor } from '../../base/their-stop.ts';
+import { marginStore, readMargin, ticketOptions, ticketTerms } from '../../base/ticket-terms.ts';
 import { useLive } from '../../base/use-live.ts';
 import { beginReview } from '../../base/warm-review.ts';
 import type { Bill, Book, Dec, Draft, Live, MarketId, Preview, Problem, Quote } from '../../plug.ts';
@@ -31,6 +33,7 @@ import { OrderNote } from '../columns/note.tsx';
 import { buysWith } from '../../base/free-in.ts';
 import { sells, youCanUse } from '../columns/can.ts';
 import { REDUCTIONS, useTradeAmount } from '../columns/trade-amount.ts';
+import { useTrouble } from '../columns/trouble.ts';
 import { useMarks } from '../columns/coin.tsx';
 import {
   Away,
@@ -209,6 +212,8 @@ export function TradeForm({
       (Boolean(plug.bills) && billsFeed.is !== 'known') || (safeOn && Boolean(plug.safeMoney) && safeSettingFeed.is !== 'known'),
     quote = known(useLive(plug.quote(market))),
     mark = quote?.mark,
+    picks = useKnown(marginStore(plug)),
+    options = useKnown(ticketOptions(plug)),
     all = useMarks(a);
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
@@ -257,7 +262,11 @@ export function TradeForm({
       pick(null);
       write(v);
     },
-    lever = pulled ?? Math.min(most, same ? Number(same.leverage) : 5),
+    /** What stands on the desk's ticket for this market stands here too. */
+    onTicket = m
+      ? ticketTerms(m, same ?? undefined, readMargin(picks?.[market]), options?.leverage ?? LOSS_LEVERAGE, null).leverage
+      : LOSS_LEVERAGE,
+    lever = pulled ?? Number(onTicket),
     free = useFreeIn(account, m, same, String(lever), side);
   const targets = useTargets({ offered: manyTargets && !against, side, from, step: (x) => m?.priceStep(x) ?? '1', one: aim });
   const at = (part: number): Dec =>
@@ -312,7 +321,7 @@ export function TradeForm({
   const v: Preview | null = draft ? plug.preview(draft) : null,
     sums = shownOpenSums(v),
     hidden = useSyncExternalStore(veil.watch, veil.on),
-    trouble = worst(v?.problems),
+    trouble = useTrouble(v?.problems, !less),
     asks = useStepOf(trouble),
     ready = !!draft && trouble?.weight !== 'stops',
     // What is open in this market already can go with it: a new order adds to that.
@@ -762,9 +771,9 @@ function Exchange({
   const s = ask && plug.daily ? plug.daily.swap(ask as never) : null,
     hidden = useSyncExternalStore(veil.watch, veil.on),
     swapPreview = s?.draft ? plug.preview(s.draft) : null,
-    trouble = worst(s?.problems),
+    trouble = useTrouble(s?.problems, buys),
     asks = useStepOf(trouble),
-    ready = !!s?.draft && !(kind === 'at' && !good(at)),
+    ready = !!s?.draft && trouble?.weight !== 'stops' && !(kind === 'at' && !good(at)),
     hasContext = (positions?.some((p) => p.market !== a?.own) ?? false) || hasBills || hasSafeTarget || safeOrBillsUnread,
     inCoinMode = inCoins || Boolean(word),
     swapSizingPx =

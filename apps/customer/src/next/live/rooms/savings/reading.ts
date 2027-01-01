@@ -20,15 +20,19 @@ export interface SavingsDeps {
 }
 type No = Extract<ApiResult<unknown>, { ok: false }>;
 const LOOKS_MS = 5_000,
-  /** So long the service keeps what it told a payment is there (`spokenFor` in its overview). */
+  /** So long the service keeps what is there for a payment that hasn't gone yet (`spokenFor` in its overview). */
   PAYING_MS = 120_000,
-  /** So long somebody waits for their own money before they hear that it takes longer. A move that didn't happen within three minutes never does. */
+  /** A move that didn't happen by then never does. */
+  MOVE_MS = 180_000,
+  /** So long somebody waits for their own money before they hear that it takes longer. */
   PATIENCE_MS = 60_000,
   LOOK_AGAIN_MS = 700,
   /** An older figure is no promise. */
   LATE_MS = 60_000,
   /** One look that got lost changes no figure: the last answer still counts until the next two should have come. */
   MISSED_MS = 15_000,
+  /** More of them never come out before the savings are read again. */
+  CAME_MOST = 50,
   TRIES_MS = [600, 1_500, 3_000];
 export const AWAY = 'Your savings can’t be reached right now. Try again in a moment.';
 export const no = (refused: string, words: string): Refused => ({ refused, words });
@@ -42,20 +46,28 @@ interface Read {
   readonly free?: Dec | null;
   readonly freeAt?: string | null;
 }
-/** What came out for a payment of this device, by person. It hears of it before the next look at the savings, and so can the wallet. */
+/** When the service last answered, by person. On a quiet network an answer can be word for word the one before, and it is of now all the same. */
+const heard = new Map<string, number>();
+/**
+ * What came out for payments of this device, by person. It hears of it before the next look at the savings, and so can the wallet. Two can come out between
+ * two looks, so each is kept until the savings were read after its block.
+ */
 const cameHere = (() => {
-  let all: ReadonlyMap<string, Move> = new Map();
+  let all: ReadonlyMap<string, readonly Move[]> = new Map();
   const tells = new Set<() => void>();
   return {
     read: () => all,
     watch: (tell: () => void) => (tells.add(tell), () => void tells.delete(tell)),
     add(user: string, move: Move): void {
-      all = new Map(all).set(user, move);
+      all = new Map(all).set(user, [...(all.get(user) ?? []).filter((one) => one.id !== move.id), move].slice(-CAME_MOST));
       for (const tell of tells) tell();
     },
   };
 })();
-/** The same savings once this move is out of them, where they were read before its block. For what they have, never for what can be paid with. */
+/**
+ * The same savings once this move is out of them, where they were read before its block. For what they have, never for what can be paid with. They stay as of
+ * the block they were read at: what else moved since, nobody has said.
+ */
 export function since(now: Overview, move: Move | undefined): Overview {
   const block = move?.transaction?.block;
   if (!move || !block || move.way !== 'out' || !now.asOf || !now.savings || BigInt(block) <= BigInt(now.asOf.block)) return now;
@@ -69,7 +81,6 @@ export function since(now: Overview, move: Move | undefined): Overview {
     wasGoing = now.moves.some((one) => one.id === move.id && one.state === 'sending');
   return {
     ...now,
-    asOf: { ...now.asOf, block },
     savings: {
       ...savings,
       worth: less(savings.worth),
@@ -104,6 +115,7 @@ export function asksSavings(deps: SavingsDeps) {
       async (signal) => {
         const [asked, answer] = [performance.now(), await ask(signal)];
         // Said once the answer itself is there to be read.
+        if (answer.ok) heard.set(user, Date.now());
         if (answer.ok) setTimeout(() => signal.aborted || readSavings(user, answer.data, asked));
         return answer;
       },
@@ -116,10 +128,17 @@ export function asksSavings(deps: SavingsDeps) {
       if (user === null) return { missing: 'unread', why: 'Sign in to see your savings.', over: true };
       const one = get(reading(user));
       if (one.data && !one.failure) heardOfSavings(user, one.data);
-      if (one.data) return { value: since(one.data, get(cameHere).get(user)), at: one.at, ...(one.failure ? { late: true } : {}) };
+      if (one.data)
+        return {
+          value: (get(cameHere).get(user) ?? []).reduce(since, one.data),
+          at: heardAt(user, one),
+          ...(one.failure ? { late: true } : {}),
+        };
       return one.failure ? { missing: 'unread', why: AWAY } : LOADING;
     },
   );
+  /** Of when the last answer is: when it came, however long ago the network had its last block. The service says itself when it can't see the network. */
+  const heardAt = (user: string, one: Pick<Reading<Overview>, 'at'>): number => Math.max(heard.get(user) ?? 0, one.at);
   const again = (): void => {
     const user = deps.userId.read();
     if (user !== null) deps.again(keyOf(user));
@@ -130,12 +149,17 @@ export function asksSavings(deps: SavingsDeps) {
    * because it wasn't read, not all of it, or too long ago to go by.
    * The two services answer in turn, so money on its way between the wallet and savings could stand in both answers. The savings service knows both places
    * at one moment. So together they are never more than it says, and whatever moves in between is counted once.
+   * `at`: when the service said it (`heardAt`).
    * `coming`: what is on its way out already and nobody else needs (`spare`). It counts until the wallet has more than the savings know of: then it is there.
    */
-  function canCome({ data: one, failure }: Pick<Reading<Overview>, 'data' | 'failure'>, mine: Dec, coming: Scaled = ZERO): Dec | null {
+  function canCome(
+    { data: one, failure, at }: Pick<Reading<Overview>, 'data' | 'failure' | 'at'>,
+    mine: Dec,
+    coming: Scaled = ZERO,
+  ): Dec | null {
     if (one && !one.wallet) return '0';
     if (!one?.asOf || !one.savings || one.free === null) return null;
-    if (Date.now() - Date.parse(one.asOf.at) > (failure ? MISSED_MS : LATE_MS)) return null;
+    if (Date.now() - at > (failure ? MISSED_MS : LATE_MS)) return null;
     const [can, free, there] = [one.savings.canLeaveNow, one.free, mine].map((x) => dec(x)!) as [Scaled, Scaled, Scaled];
     if (there <= free) return str(sumOf([can, coming]));
     const beside = sub(sumOf([free, can, coming]), there);
@@ -182,23 +206,30 @@ export function asksSavings(deps: SavingsDeps) {
   };
   /** For which payment money is being brought back, and under which id. Once it is known what became of it, the next try is a new one. */
   const asking = new Map<string, string>();
-  /** So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice. */
-  async function bring(payment: string, need: Dec): Promise<Refused | null> {
+  /**
+   * So that `need` is free in the wallet before this payment goes out. Null: it is. Whoever asks again before there is an answer never brings it twice.
+   * `pays`: the number the payment is signed with. By it the service knows whose money that is, and when it has gone.
+   */
+  async function bring(payment: string, need: Dec, pays?: string): Promise<Refused | null> {
     const user = deps.userId.read(),
       id = asking.get(payment) ?? crypto.randomUUID();
     asking.set(payment, id);
     const began = Date.now(),
       until = began + PATIENCE_MS;
-    needs.set(payment, { need, until: Infinity });
-    let one = await sure(() => call(fillSchema, '/v1/fills', { id, need }));
+    needs.set(payment, { need, until: began + MOVE_MS + PAYING_MS });
+    let one = await sure(() => call(fillSchema, '/v1/fills', { id, need, ...(pays === undefined ? {} : { pays }) }));
+    // The service keeps it from the moment it is there, and that is after the last look that still said "coming".
+    let notYet = began;
     while (one.ok && one.data.state === 'coming' && Date.now() < until) {
       await wait(LOOK_AGAIN_MS);
-      const next = await call(fillSchema, `/v1/fills/${id}`);
+      const asked = Date.now(),
+        next = await call(fillSchema, `/v1/fills/${id}`);
       if (next.ok || !lost(next)) one = next;
+      if (next.ok && next.data.state === 'coming') notYet = asked;
     }
     if (one.ok ? one.data.state !== 'coming' : !lost(one)) asking.delete(payment);
     if (one.ok ? one.data.state === 'not_there' : !lost(one)) needs.delete(payment);
-    else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: began + PAYING_MS });
+    else if (one.ok && one.data.state !== 'coming') needs.set(payment, { need, until: notYet + PAYING_MS });
     if (!one.ok) return refusalOf(one);
     if (one.data.state === 'enough') return null;
     if (user !== null && one.data.move) cameHere.add(user, one.data.move);
@@ -208,5 +239,5 @@ export function asksSavings(deps: SavingsDeps) {
       ? no('next.savings_slow', 'Your money is still on its way out of your savings. Nothing was paid. Try again in a moment.')
       : no('next.savings_short', 'Your savings couldn’t pay it out just now. Nothing was paid, and nothing is lost. Try again.');
   }
-  return { call, sure, ask, reading, said, again, canCome, comingOut, notHere, spare, cameSince, bring, needOf };
+  return { call, sure, ask, reading, said, again, heardAt, canCome, comingOut, notHere, spare, cameSince, bring, needOf };
 }

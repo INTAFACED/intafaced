@@ -12,6 +12,7 @@ export default {
   ],
   note: 'A trade is named by market and opening moment. `next:` waits for the first trade after it.',
   reads: ['position', 'result', 'account'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/after/OrderNote.tsx', phone: 'apps/customer/src/next/ui/columns/note.tsx#OrderNote' },
   code: [
     'apps/customer/src/next/base/trade-notes.ts#notedOf',
     'apps/customer/src/next/base/use-note.ts#useNote',

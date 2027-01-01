@@ -417,7 +417,7 @@ pub fn serves(path: &str) -> bool {
     matches!(
         path.split_once('.').map_or(path, |(a, _)| a),
         "spaces" | "sharedPots" | "currencies" | "assets"
-    ) || matches!(path, "partnerHolds" | "partnerPast")
+    ) || matches!(path, "partnerHolds" | "partnerPast" | "spendingDay")
 }
 
 pub fn answer(
@@ -639,6 +639,7 @@ pub fn answer(
             )
         }
         "partnerHolds" => home::partner_holds(&money, user),
+        "spendingDay" => custody.spending_day(user, text(input, "day"), now),
         "partnerPast" => home::partner_past(&money, user, input),
         "assets.list" => home::assets_list(w.ledger.as_ref()),
         other => Err(Refusal::Trpc(TrpcError::plain(

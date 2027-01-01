@@ -13,7 +13,7 @@ import { Mark } from './bits.tsx';
 import { Order } from './kept/order.tsx';
 import { Row } from './parts.tsx';
 import { short } from '../pay/words.ts';
-import { leftOf, listed, type Left, type LeftLine, type Missed, type Stop } from './left.ts';
+import { leftOf, listed, loanOf, type Left, type LeftLine, type Missed, type Stop } from './left.ts';
 
 /** The engine of another room, where that is offered. Null: it isn't there yet, or didn't load. */
 function useRoom<T>(plug: Plug, name: string, wanted: boolean): { offered: boolean | null; part: T | null; lost: boolean } {
@@ -66,7 +66,6 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
     bills = useLive(plug.payPlan ?? NOT_YET),
     trades = useLive((all && plug.positions) || NOT_YET),
     places = useLive((all && plug.money?.places) || NOT_YET),
-    owes = 'value' in places ? places.value.flatMap((p) => p.stuck).find((s) => s.why === 'loan') : undefined,
     here = useLive((all && plug.protected?.here) || NOT_YET),
     kept = useLive((all && plug.protected?.accounts) || NOT_YET),
     alone = useLive((frozen && plug.alone?.now) || NOT_YET),
@@ -103,7 +102,7 @@ function useLeft(when: 'before' | 'frozen' | 'after'): Left & { again(): void } 
       // Only where it is offered: nobody hears of protected money who can't have any.
       kept: all && 'value' in here && here.value ? kept : undefined,
       savings: frozen && savings.offered !== false ? saved : undefined,
-      loan: owes && { is: 'known', value: owes.amount.replace(/^-/, ''), at: 0 },
+      loan: all && plug.money ? loanOf(places) : undefined,
     },
     frozen,
   );
@@ -164,7 +163,15 @@ function StopOne({ how, again }: { how: Stop; again: () => void }): JSX.Element 
   );
 }
 /** Pay it now or take the money back. Either is asked once more, because the first moves money and the second ends the bill. */
-function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () => void }): JSX.Element {
+function PayOrNot({
+  of: { bill, to, later },
+  again,
+  answered,
+}: {
+  of: Missed;
+  again: () => void;
+  answered?: ((words: string) => void) | undefined;
+}): JSX.Element {
   const plug = usePlug(),
     [sure, ask] = useState<'resume' | 'release' | null>(null),
     [done, tell] = useState(''),
@@ -182,7 +189,9 @@ function PayOrNot({ of: { bill, to, later }, again }: { of: Missed; again: () =>
         );
       if (answer === 'day') throw new Error('That is more than today’s limit leaves. Try again tomorrow, or take the money back.');
       if (answer !== true) throw new Error('No sure answer came. Look at this bill again before you pay it another way.');
-      tell(action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid');
+      const words = action === 'release' ? 'Going back to Spending' : later ? 'It goes out after its waiting day' : 'Being paid';
+      tell(words);
+      answered?.(words);
       again();
     });
   if (done)
@@ -223,8 +232,11 @@ const Lines = ({
   under,
   again,
   stops = again,
+  answered,
   phone = false,
 }: {
+  /** What came of a yes or a no, for as long as they stay: the line itself is gone once the bank has it. */
+  answered?: ((one: LeftLine, words: string) => void) | undefined;
   /** The same for one that can only be stopped, not paid. */ stops?: (() => void) | undefined;
   title: string;
   of: readonly LeftLine[];
@@ -247,7 +259,7 @@ const Lines = ({
               {...(one.stop && stops
                 ? { end: <StopOne how={one.stop} again={stops} /> }
                 : one.missed && again
-                  ? { end: <PayOrNot of={one.missed} again={again} /> }
+                  ? { end: <PayOrNot of={one.missed} again={again} answered={answered && ((words) => answered(one, words))} /> }
                   : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
             />
             {one.off ? (
@@ -290,11 +302,19 @@ export function CantStop(): JSX.Element | null {
 /** The answer to a freeze. It stands there as long as the account is frozen, and afterwards only for what they still have to decide. */
 export function WhatIsLeft({ frozen, phone = false }: { frozen: boolean; phone?: boolean }): JSX.Element | null {
   const left = useLeft(frozen ? 'frozen' : 'after'),
-    asks = left.decide.length;
+    asks = left.decide.length,
+    [answers, keep] = useState<readonly LeftLine[]>([]),
+    decided = answers.filter((x) => !left.decide.some((one) => one.id === x.id));
   if (!frozen)
-    return asks ? (
+    return asks || decided.length ? (
       <div className="y-left-over" role="status">
-        <Lines title={asks === 1 ? 'You decide this' : 'You decide these'} of={left.decide} again={left.again} />
+        <Lines
+          title={asks === 1 ? 'You decide this' : 'You decide these'}
+          of={left.decide}
+          again={left.again}
+          answered={({ id, face, name, at }, more) => keep((all) => [...all.filter((x) => x.id !== id), { id, face, name, at, more }])}
+        />
+        <Lines title="Decided" of={decided} />
       </div>
     ) : null;
   const words = listed(left.stopped);

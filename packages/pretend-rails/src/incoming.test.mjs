@@ -34,3 +34,41 @@ test('wrong references stay at the receiving account, amounts bind to bank ids, 
   assert.deepEqual(read('one', last.seq), []);
   db.close();
 });
+
+test('the same statement identifies itself on restart and reports its current head', () => {
+  const db = new DatabaseSync(':memory:');
+  const book = bankBook(db, Date.now);
+  const a = book.request({ op: 'assign', owner: 'one' });
+  const read = () => book.request({ op: 'arrivals', owner: 'one', after: '0' });
+  const first = read();
+  assert.match(first.bookId, /^[0-9a-f-]{36}$/);
+  assert.equal(first.headSeq, '0');
+  assert.equal(book.incoming({ ...a, kind: 'deposit', ref: 'first', cents: '200' }), true);
+  const restarted = bankBook(db, Date.now);
+  assert.deepEqual(restarted.request({ op: 'status' }), { bookId: first.bookId, headSeq: '1' });
+  assert.equal(read().headSeq, '1');
+  db.close();
+});
+
+test('the cursor belongs to one entry and never reveals a different account’s receipt', () => {
+  const db = new DatabaseSync(':memory:');
+  // A book made before the receipt markers existed.
+  db.exec('CREATE TABLE arrivals(seq INTEGER PRIMARY KEY,ref TEXT NOT NULL,state TEXT NOT NULL,UNIQUE(ref,state))');
+  const book = bankBook(db, Date.now);
+  const one = book.request({ op: 'assign', owner: 'one' });
+  const two = book.request({ op: 'assign', owner: 'two' });
+  const deposit = { ...one, kind: 'deposit', ref: 'one', cents: '1000' };
+  assert.equal(book.incoming(deposit), true);
+  const read = (owner, after) => book.request({ op: 'arrivals', owner, after });
+  const [event] = read('one', '0').events;
+  assert.match(event.mark, /^[a-f0-9]{32}$/);
+  assert.equal(read('two', '1').anchor, null);
+  const resumed = bankBook(db, Date.now).request({ op: 'arrivals', owner: 'one', after: '1' });
+  assert.equal(resumed.anchor.mark, event.mark);
+  db.exec('DELETE FROM arrivals; DELETE FROM deposits');
+  assert.equal(book.incoming(deposit), true);
+  assert.notEqual(read('one', '1').anchor.mark, event.mark);
+  assert.equal(book.incoming({ ...deposit, ...two, ref: 'two' }), true);
+  assert.equal(read('one', '2').anchor, null);
+  db.close();
+});

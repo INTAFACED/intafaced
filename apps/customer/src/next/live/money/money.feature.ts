@@ -15,6 +15,7 @@ export default {
   changes: ['balance', 'transfer'],
   rooms: ['money'],
   does: ['money:move', 'plug:withdraw'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/money.tsx', phone: 'apps/customer/src/next/ui/phone/room-money.tsx' },
   code: [
     'apps/customer/src/next/plug/money.ts',
     'apps/customer/src/next/live/money/index.ts',

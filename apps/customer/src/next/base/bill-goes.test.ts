@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DueBill } from '../plug/payday.ts';
-import { billGoes, billSays, missedBill, sameMiss } from './bill-goes.ts';
+import { billGoes, billSays, billTime, missedBill, sameMiss } from './bill-goes.ts';
 
 const now = Date.parse('2027-01-05T12:00:00Z'),
   HOUR = 3_600_000,
@@ -76,6 +76,16 @@ it('says why one still waits, and from when only where the bank named it', () =>
   for (const stage of ['reserved', 'checking'] as const)
     for (const dueAt of [iso(now - HOUR), iso(now + HOUR)]) expect(billSays(bill({ stage, dueAt }), now)).not.toMatch(/receipt/);
 });
+it('warns against paying twice when the bank has yet to confirm a cancellation', () => {
+  const pending = { stage: 'cancelling', wait: { reason: 'bank' } } as const;
+  for (const frozen of [false, true]) {
+    for (const one of [bill({ ...pending, releaseFrozen: true }), order(pending)]) {
+      expect(billGoes(one, now, frozen)).toEqual({ is: 'going' });
+      expect(billSays(one, now, frozen)).toBe('It may have been paid already. The bank is checking. Don’t pay it a second time.');
+    }
+    expect(billGoes(bill({ stage: 'cancelling' }), now, frozen)).toEqual({ is: 'ending', held: frozen });
+  }
+});
 it('takes a payment that has left for nothing that could still wait', () => {
   for (const stage of ['accepted', 'on_way'] as const) expect(billGoes(order({ stage, pause: '5' }), now, true)).toEqual({ is: 'sent' });
   for (const stage of ['arrived', 'stopped', 'returned', 'cancelled'] as const)
@@ -97,4 +107,14 @@ it('answers for exactly one freeze, and for the account it was saved for', () =>
   expect(missedBill(bill({ pause: 'paused' }))).toBeNull();
   expect(sameMiss(missed, order({ pause: '5' }))).toBe(true);
   for (const other of [order({ pause: '6' }), order(), undefined]) expect(sameMiss(missed, other)).toBe(false);
+});
+
+it('explains when a later month can be set aside, separately from when it is due', () => {
+  const at = now + HOUR;
+  const wait = { reason: 'turn' as const, fromMs: String(at) };
+  for (const row of [bill({ stage: 'waiting', wait }), { ...order(), stage: 'waiting' as const, wait }]) {
+    expect(billSays(row, now)).toContain('from ' + billTime(at) + '. Until then the money stays free');
+    expect(billSays(row, now, true)).toContain('frozen');
+    expect(billSays(row, at)).toContain('Checking whether');
+  }
 });
