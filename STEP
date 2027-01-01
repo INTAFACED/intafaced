@@ -1,5 +1,0 @@
-print(JSON.stringify(await t.long('BTC', 1000)));
-print(JSON.stringify(await t.long('ETH', 500, { limit: 1000, stop: false })));
-print(JSON.stringify(await t.close('BTC', { half: true })));
-print(JSON.stringify(await t.close('BTC')));
-print(JSON.stringify(await t.out(100)));
