@@ -1,4 +1,8 @@
 const p = globalThis.p2;
 await p.bringToFront();
-await p.waitForTimeout(2000);
-return { url: p.url(), closed: p.isClosed(), text: (await p.locator('body').innerText()).slice(0,300) + ' ... ' + (await p.locator('body').innerText()).slice(-900), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-15) };
+await p.getByRole('button', { name: /Protected money/ }).click({ timeout: 15000, force: true });
+await p.waitForTimeout(4000);
+await p.getByRole('button', { name: 'Create main key' }).click({ timeout: 10000, force: true });
+await p.waitForTimeout(12000);
+const txt = (await p.locator('body').innerText());
+return { url: p.url(), tail: txt.slice(-1300), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-12), inputs: await p.locator('input').evaluateAll(a=>a.map(i=>i.placeholder||i.getAttribute('aria-label')||i.type)) };
