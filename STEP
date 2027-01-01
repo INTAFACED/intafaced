@@ -1,4 +1,8 @@
-const ph = await open('phone'); t = ph; const p=ph.page;
-await p.getByRole('dialog').last().getByRole('button',{name:/^Everyday wallet/}).click(); await p.waitForTimeout(4000);
-await ph.snap('g-ph-everyday');
-return [(await p.getByRole('dialog').last().innerText()).slice(300,1200), await p.evaluate(()=>[...document.querySelectorAll('[role=dialog] button')].filter(b=>b.offsetParent).map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>s.length<60).join(' | '))];
+const ph = await open('phone'); t = ph; const p=ph.page; const lap=await open('laptop'); const q=lap.page;
+const still=(await q.locator('body').innerText()).includes('New payments are stopped');
+await p.getByRole('button',{name:'Switch it off'}).click(); await p.waitForTimeout(5000);
+const review=(await p.getByRole('dialog').last().innerText()).slice(0,700);
+const h=p.getByRole('button',{name:/^Hold to/}); await h.scrollIntoViewIfNeeded(); const box=await h.boundingBox(); await p.mouse.move(box.x+box.width/2, box.y+box.height/2); await p.mouse.down(); await p.waitForTimeout(2200); await p.mouse.up(); await p.waitForTimeout(30000);
+await ph.snap('g-ph-switched-off');
+const after=(await p.getByRole('dialog').last().innerText());
+return ['laptop still stopped: '+still, review, '=== AFTER', after.slice(0,1500)];
