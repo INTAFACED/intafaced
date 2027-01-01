@@ -1,9 +1,7 @@
-const b = page.getByRole('button', { name: 'Hold to make the link' });
-const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(15000);
-await t.snap('link-made');
-const r = (await page.locator('body').innerText()).slice(0, 700).replace(/https?:\S+/g,'[link]');
-await t.go('/money'); await page.waitForTimeout(6000); await t.snap('money-link');
-const m = (await page.locator('body').innerText()).slice(0, 700);
-return JSON.stringify({ r, m }, null, 1);
+const m = await page.locator('body').innerText();
+const i = m.indexOf('Month by month');
+const ph = await home('phone');
+await ph.waitForTimeout?.(100);
+globalThis.ph = t;
+await t.go('/money'); await page.waitForTimeout(100);
+return JSON.stringify({ month: m.slice(i, i+500), recent: m.slice(m.indexOf('Recent transfers'), i) });
