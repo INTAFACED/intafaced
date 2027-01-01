@@ -3689,7 +3689,7 @@ Worth @ glass stories → $4,466.70
 Worth @ glass sure → $4,271.17 | $12,022.46
 Worth @ phone close → $4,271.17 | $3,480.13 | $2,135.58 | $870.03 | $8,542.33 | $181.57
 Worth @ phone line → $4,466.70 | $5,171.10
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86 | $1,280.00
 Worth: # → 1.2
 XRP @ glass home → +2.67% | 2.115
 XRP @ glass if → +2.67%
@@ -4209,7 +4209,7 @@ Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05
@@ -4456,7 +4456,7 @@ Worst price @ desk ticket → 150.54
 Worth @ glass line → $4,466.70 | $875.00
 Worth @ phone close → $4,271.17 | $3,480.13
 Worth @ phone line → $4,466.70
-Worth @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
+Order value @ phone sure → $4,271.17 | $12,022.46 | $6,960.26 | $696.49 | $1,492.45 | $899.86
 XRP @ glass home → +2.67%
 Year @ glass worth → $14,168.73 | +$498.77
 Yesterday @ phone activity → +$80.05

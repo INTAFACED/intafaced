@@ -6817,7 +6817,7 @@ ui/desk/parts/StopKeys.tsx
   useStopKeys() useEffect#0 → add#0:one
 ui/desk/parts/Ticket.tsx
    fill#With an ## Use Sign in to trade Review · Market closed → open
-  . at this size Equity Est. after fees of opened at opened at → value
+   Equity Est. after fees of at worst entry at entry opened at → value
   .availableAfter → freeAfter
   .exactAfterFree → after.free | after
   .leverage → leverage
@@ -6890,8 +6890,10 @@ ui/desk/parts/Ticket.tsx
   onChange=<select → target.value | target
   onClick=<button → safeBase | fits
   onClick=Maximum order with leverage, after fees % of available as or → div·half-up
-  opened at → makes ×2 | price | limit ×2 | limit.makes
-  opened at# → price | limit.price | limit
+  at entry# → price
+  at worst entry at entry → makes ×2 | price | limit ×2 | limit.makes
+  at worst entry# → worst
+  opened at# → limit.price | limit
   orders · average → average
   says=<Cash → fee
   size=<LossLine → size
