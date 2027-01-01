@@ -1,4 +1,2 @@
-const b = page.getByRole('button',{name:/Pay yourself/}).last(); await b.scrollIntoViewIfNeeded(); await b.click(); await page.waitForTimeout(2500); print(page.url()); await t.snap('rule2');
-globalThis.sheet = async (n=1600) => { const d = page.getByRole('dialog').or(page.locator('.pd-plan,.pd-pane,[class^=pd-]')); const all = await d.allInnerTexts(); return all.sort((a,b)=>b.length-a.length)[0]?.replace(/\n+/g,' / ').slice(0,n); };
-print('SHEET', await sheet());
-print('CONTROLS', await page.evaluate(()=>[...document.querySelectorAll('button,input,select')].filter(e=>e.closest('[class*=pd-],[role=dialog]')&&e.offsetParent).map(e=>e.tagName[0]+(e.disabled?'(off)':'')+':'+(e.getAttribute('aria-label')||e.innerText||e.labels?.[0]?.innerText||'').slice(0,50)+(e.value?'='+e.value:'')).join(' ; ')));
+globalThis.S = page.locator('dialog.pd-sheet'); globalThis.sh = async (n=1600) => (await S.innerText()).replace(/\n+/g,' / ').slice(0,n);
+print('SHEET', await sh()); print('CONTROLS', await S.evaluate((d)=>[...d.querySelectorAll('button,input,select')].filter(e=>e.offsetParent).map(e=>e.tagName[0]+(e.disabled?'(off)':'')+':'+(e.getAttribute('aria-label')||e.innerText||e.labels?.[0]?.innerText||'').replace(/\n/g,' ').slice(0,60)+(e.value?'='+e.value:'')).join(' ; ')));
