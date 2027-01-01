@@ -1,6 +1,4 @@
-await page.bringToFront();
-await page.getByRole('button', { name: '← Get paid' }).click().catch(()=>{}); await page.waitForTimeout(1500);
-await page.getByRole('button', { name: /^Take a payment/ }).first().click(); await page.waitForTimeout(3000);
-await t.snap('a-till');
+await page.getByRole('button', { name: 'Not now' }).click(); await page.waitForTimeout(3000);
+await t.snap('a-till2');
 const a = await page.locator('body').innerText();
-return { url: page.url(), s: a.slice(60,900), btns: (await page.getByRole('button').allInnerTexts()).slice(0,40) };
+return { s: a.slice(60,1200), btns: (await page.getByRole('button').allInnerTexts()).slice(0,40) };
