@@ -63,6 +63,7 @@ export interface Terms {
 /** The newest block, and the newest one that nothing can take back. Times are the network's own, in seconds. */
 export interface Head {
   readonly block: bigint;
+  readonly hash: Hex;
   readonly time: bigint;
   readonly final: Header & { readonly time: bigint };
 }
@@ -163,24 +164,24 @@ export class Network {
       throw new Error('the network gave two answers for the same block');
     if (final.number > newest.number || final.timestamp > newest.timestamp) throw new Error('the final block is ahead of the latest');
     const { number, hash, parentHash, timestamp } = final;
-    return { block: newest.number, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
+    return { block: newest.number, hash: newest.hash, time: newest.timestamp, final: { number, hash, parentHash, time: timestamp } };
   }
   /** These blocks and all between them, in their order. */
   readonly headers = (from: bigint, to: bigint): Promise<Header[]> =>
     Promise.all(Array.from({ length: Number(to - from) + 1 }, (_, i) => this.client.getBlock({ blockNumber: from + BigInt(i) })));
-  /** What a wallet has, and at which block. */
-  async purse(of: Address): Promise<{ readonly has: bigint; readonly block: bigint }> {
-    const block = await this.client.getBlockNumber({ cacheTime: 0 });
-    return { has: await this.balance(of, block), block };
+  /** The newest block that the network has at this moment. */
+  async newest(): Promise<{ readonly block: bigint; readonly hash: Hex }> {
+    const { number, hash } = await this.client.getBlock({ blockTag: 'latest' });
+    return { block: number, hash };
   }
-  balance(of: Address, block?: bigint): Promise<bigint> {
+  balance(of: Address, blockHash?: Hex): Promise<bigint> {
     const asked = { address: this.at.token, abi: TOKEN_ABI, functionName: 'balanceOf', args: [of] } as const;
-    return this.client.readContract(block === undefined ? asked : { ...asked, blockNumber: block });
+    return this.client.readContract(blockHash === undefined ? asked : { ...asked, blockHash });
   }
 
-  private readonly known = new Map<Address, { readonly block: bigint; readonly has: Promise<bigint> }>();
-  /** What a wallet has in the newest block that we have seen. Asked once for each block, however many look at it. */
-  balanceAt(of: Address, block: bigint): Promise<bigint> {
+  private readonly known = new Map<Address, { readonly block: Hex; readonly has: Promise<bigint> }>();
+  /** What a wallet has in this very block. Asked once for each block, however many look at it. A node that doesn't know the block refuses. */
+  balanceAt(of: Address, block: Hex): Promise<bigint> {
     const known = this.known.get(of);
     if (known?.block === block) return known.has;
     if (this.known.size > 5_000) this.known.clear();
