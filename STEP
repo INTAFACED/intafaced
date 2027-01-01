@@ -1,5 +1,8 @@
-const g = await home(); await g.page.waitForTimeout(6000);
-const gt=await g.page.locator('body').innerText(); print('HOME after', gt.includes('differently'));
-await g.page.goto('https://app.local-test.invalid/desk'); await g.page.waitForTimeout(8000);
+const g = await home(); await g.go('/trade/futures'); await g.page.waitForTimeout(7000);
 await g.snap('m3-morning-desk'); print(g.page.url());
-const d=(await g.page.locator('body').innerText()); print(d.match(/.{0,200}differently.{0,80}/s)?.[0] ?? 'NOT ON DESK', d.slice(0,900));
+const d=(await g.page.locator('body').innerText()); print(d.match(/.{0,200}differently.{0,80}/s)?.[0] ?? 'NOT ON DESK');
+await g.go('/home'); await g.page.waitForTimeout(3000);
+await g.page.getByText('What if I’d done it differently?').first().click(); await g.page.waitForTimeout(6000); await g.snap('m6-replay-laptop'); print(g.page.url());
+await g.page.goBack(); await g.page.waitForTimeout(4000);
+print('HOME after own press', g.page.url(), (await g.page.locator('body').innerText()).includes('differently'));
+const ph = await home('phone'); await ph.page.waitForTimeout(5000); print('PHONE later', (await ph.page.locator('body').innerText()).includes('differently'));
