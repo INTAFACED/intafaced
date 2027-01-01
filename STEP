@@ -1,3 +1,4 @@
-const S=shop.page; await S.getByRole('button',{name:'Not now'}).click().catch(()=>{}); await S.waitForTimeout(1200); print('TILL '+await txt(S,700));
-print((await S.getByRole('textbox').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.getAttribute('aria-label')||e.placeholder||e.name))).join(' ; '));
-print((await S.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,30)+(e.disabled?'(off)':'')))).join(' ; '));
+globalThis.sale=async(a,w)=>{const S=shop.page; let code=null; const h=async r=>{try{const x=await r.text(); const m=x.match(/"code":"([^"]+)"/); if(m&&r.request().method()==='POST')code=m[1];}catch{}}; S.on('response',h); await S.goto(B+'/my/till'); await S.waitForTimeout(2000); await S.getByLabel('Amount in dollars').fill(a); await S.getByLabel('What for?').fill(w); await S.getByRole('button',{name:/Show code/}).click(); await S.waitForTimeout(2500); S.off('response',h); return {code,url:S.url(),words:await txt(S,500)};};
+globalThis.s1=await sale('12.50','Groceries bag'); print(JSON.stringify(s1));
+const u=s1.url.includes('code')||/till\/./.test(s1.url)?s1.url:B+'/my/till?code='+s1.code;
+await two.page.goto(u); await two.page.waitForTimeout(3500); print('BUYER '+two.page.url()+' '+await txt(two.page,1300)); await two.snap('till');
