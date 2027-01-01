@@ -168,7 +168,7 @@ describe.each([true, false])('the phone’s Home, the one sentence switched on: 
     });
   });
 
-  // Catches: a card that says a trade has no stop loss and leaves no way to set one (project-state#6079).
+  // Catches: a card that says a trade has no stop loss and leaves no way to set one.
   it('sets the missing stop loss from Home, at the price the check found, and moves nothing for it', async () => {
     const walk: Walk = {
         is: 'not yet',
