@@ -3564,7 +3564,6 @@ export default {
   'Est. received if triggered': 'Recibes (est.) si se activa',
   'Sell {coin} for at least {least}': 'Vender {coin} por al menos {least}',
   '{done} of {all} filled': '{done} de {all} ejecutadas',
-  'Rejected in your wallet.': 'Rechazado en tu billetera.',
   'Nothing changed.': 'No cambió nada.',
   'This page ordered nothing more.': 'Esta página no ordenó nada más.',
   'This page sent nothing more.': 'Esta página no envió nada más.',
@@ -4028,6 +4027,8 @@ export default {
   '{what} is in trading.': '{what} en trading.',
   'Wallet provider not responding. Nothing was sent. Try again.':
     'El proveedor de la billetera no responde. No se envió nada. Inténtalo de nuevo.',
-  'Move {amount} from your wallet to trading. It arrives in about {n} minutes.': 'Mover {amount} de tu billetera a trading. Llega en unos {n} minutos.',
-  'Move {amount} from your wallet to trading. It arrives in about {n} seconds.': 'Mover {amount} de tu billetera a trading. Llega en unos {n} segundos.',
+  'Move {amount} from your wallet to trading. It arrives in about {n} minutes.':
+    'Mover {amount} de tu billetera a trading. Llega en unos {n} minutos.',
+  'Move {amount} from your wallet to trading. It arrives in about {n} seconds.':
+    'Mover {amount} de tu billetera a trading. Llega en unos {n} segundos.',
 };
