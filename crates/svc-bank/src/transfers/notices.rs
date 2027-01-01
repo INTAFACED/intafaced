@@ -39,6 +39,18 @@ pub struct OtherShopNumber {
     pub yours: String,
 }
 
+/// The time to pay a bill ran out before the bank took it, and the bank has confirmed that nothing left.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BillExpired {
+    /// One month of a repeating bill has its own.
+    pub bill_id: String,
+    pub user_id: String,
+    /// False: it was asked to go at once.
+    pub scheduled: bool,
+    pub due_at: String,
+    pub expired_at: String,
+}
+
 pub(crate) fn units(s: &str) -> usize {
     s.encode_utf16().count()
 }
@@ -132,6 +144,27 @@ impl Notices<'_> {
                 ("name", Json::str(n.name.clone())),
                 ("number", Json::str(n.number.clone())),
                 ("yours", Json::str(n.yours.clone())),
+            ]),
+            valid,
+        )
+    }
+
+    /// No name and no amount: a phone shows this on a locked screen.
+    pub fn bill_expired(&self, n: &BillExpired) -> Result<(), String> {
+        let valid = is_guid(&n.bill_id)
+            && is_guid(&n.user_id)
+            && js_date(&n.due_at).is_some()
+            && js_date(&n.expired_at).is_some();
+        self.publish(
+            "billExpired",
+            "intafaced.bank.bill.expired",
+            &format!("bank.bill_expired:{}", n.bill_id),
+            Json::obj([
+                ("billId", Json::str(n.bill_id.clone())),
+                ("userId", Json::str(n.user_id.clone())),
+                ("scheduled", Json::Bool(n.scheduled)),
+                ("dueAt", Json::str(n.due_at.clone())),
+                ("expiredAt", Json::str(n.expired_at.clone())),
             ]),
             valid,
         )

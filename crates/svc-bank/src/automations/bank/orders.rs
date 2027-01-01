@@ -11,6 +11,7 @@ use crate::{
         door::{BILL, OVER_THE_DAY, TRANSFER},
         payouts_account,
     },
+    transfers::notices::BillExpired,
 };
 use service_kit::money::Amount;
 use service_kit::time::Instant;
@@ -35,7 +36,7 @@ fn select() -> String {
         p.monthly_zone,extract(day from p.monthly_start)::int8,p.monthly_stopped,
         bank.monthly_due(p.monthly_start,p.monthly_zone,o.occurrence::integer+1),{TURN},
         CASE WHEN t.shop THEN t.name END,s.code,s.elsewhere_ms IS NOT NULL,s.late_ms,
-        CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0)
+        CASE WHEN s.back_ms IS NULL THEN (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) ELSE p.debit END,COALESCE(s.ours,0),o.expired_ms IS NOT NULL
      FROM bank.bank_orders o JOIN bank.dated_bills b ON b.id=o.id JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id LEFT JOIN bank.shop_payments s ON s.plan=p.id")
 }
 pub(super) const CENT: i128 = 10_000_000_000_000_000;
@@ -91,6 +92,8 @@ struct Order {
     back: i64,
     /// Cents of `debit` that stay with us. The partner is sent the rest.
     ours: i64,
+    /// Its time ran out. Whether it may still have left, only the stage says.
+    expired: bool,
 }
 fn over_the_day(e: &Refusal) -> bool {
     matches!(e, Refusal::Bank(b) if b.row.code == OVER_THE_DAY)
@@ -133,6 +136,7 @@ impl Order {
             late: r.get(32),
             back: r.get(33),
             ours: r.get(34),
+            expired: r.get(35),
         }
     }
     fn too_late(&self, now: i64) -> bool {
@@ -228,6 +232,9 @@ impl Order {
             if self.back > 0 {
                 fields.push(("backCents".to_owned(), Json::str(self.back.to_string())));
             }
+            if self.expired && self.stage == "cancelled" {
+                fields.push(("expired".to_owned(), Json::Bool(true)));
+            }
             if self.elsewhere {
                 fields.push(("elsewhere".to_owned(), Json::Bool(true)));
             } else if self.in_doubt(d.now().0) {
@@ -287,8 +294,8 @@ impl Order {
         };
         super::in_tx(d.store(), |tx| {
             let changed=tx.execute(
-                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3,left_ms=COALESCE(left_ms,$4),arrived_ms=COALESCE(arrived_ms,$5) WHERE id=$1::text::uuid AND stage=$6",
-                &[&self.id, &stage, &retry,&self.left,&self.arrived,&self.stage],
+                "UPDATE bank.bank_orders SET stage=$2,retry_ms=$3,left_ms=COALESCE(left_ms,$4),arrived_ms=COALESCE(arrived_ms,$5),expired_ms=COALESCE(expired_ms,CASE WHEN $7 THEN $8::bigint END) WHERE id=$1::text::uuid AND stage=$6",
+                &[&self.id, &stage, &retry,&self.left,&self.arrived,&self.stage,&self.expired,&d.now().0],
             )
             .map_err(|e| pg(&e))?;
             if changed != 1 {
@@ -306,6 +313,16 @@ impl Order {
         self.retry = retry;
         self.stage = stage.to_owned();
         Ok(())
+    }
+    /// Nobody chose this end. Somebody at a till has paid another way or gone, and a stopped plan was stopped by its owner.
+    fn ran_out(&self, decision: Decision) -> bool {
+        decision == Decision::Expired && self.code.is_none() && !self.stopped
+    }
+    /// Written down before any money moves back, in the step that stops it, so a crash in between forgets neither.
+    fn expire(&mut self, d: &Deps<'_>) -> Result<(), Refusal> {
+        self.expired = true;
+        self.save(d, "cancelling")
+            .inspect_err(|_| self.expired = false)
     }
     fn leg(&self, what: &str, from: AccountRef, to: AccountRef) -> MoveRequest {
         MoveRequest {
@@ -390,6 +407,9 @@ impl Order {
             checks.status(self.set_up.0, self.due, self.reviewed, d.now().0)
         };
         if exists(&cancel)? || self.stage == "cancelling" || decision == Decision::Expired {
+            if self.ran_out(decision) && !exists(&cancel)? {
+                self.expire(d)?;
+            }
             if sent {
                 // The outgoing move is local. The bank must still settle the reference.
                 if !self.sent {
@@ -565,7 +585,9 @@ impl Order {
                 }
                 // A stopped plan can still have a handoff that never reached
                 // this book. Only its confirmed cancel can release that debit.
-                if decision != Decision::Ready
+                if self.ran_out(decision) {
+                    self.expire(d)?;
+                } else if decision != Decision::Ready
                     || self.too_late(d.now().0)
                     || (self.zone.is_some() && (!d.monthly_bills || self.stopped))
                 {
@@ -1068,6 +1090,43 @@ fn recover_cancelled(d: &Deps<'_>) -> Result<(), Refusal> {
     }
     Ok(())
 }
+/// Tells its owner, once, that a bill didn't go out. Only after the cancellation is final: until the bank has confirmed it, the money may
+/// have left, and nobody should think of paying again. A notice that couldn't be sent is sent the next time around, under the same key.
+fn tell_expired(d: &Deps<'_>) -> Result<(), Refusal> {
+    let rows = with(d.store(), |c| {
+        c.query("SELECT o.id::text,p.user_id,o.due_ms,o.expired_ms,floor(extract(epoch from b.set_up_at)*1000)::int8
+        FROM bank.bank_orders o JOIN bank.bank_plans p ON p.id=o.plan JOIN bank.dated_bills b ON b.id=o.id AND b.user_id=p.user_id
+        WHERE o.expired_ms IS NOT NULL AND NOT o.expiry_told AND o.stage='cancelled' ORDER BY o.expired_ms,o.id LIMIT 50",&[]).map_err(|e|pg(&e))
+    })?;
+    let mut out = Ok(());
+    // One notice that doesn't get through holds up no other.
+    for row in rows {
+        let bill_id: String = row.get(0);
+        let due: i64 = row.get(2);
+        let told =
+            d.t.notices()
+                .bill_expired(&BillExpired {
+                    bill_id: bill_id.clone(),
+                    user_id: row.get(1),
+                    scheduled: !immediate(due, row.get(4)),
+                    due_at: Instant(due).iso(),
+                    expired_at: Instant(row.get(3)).iso(),
+                })
+                .map_err(Refusal::Other)
+                .and_then(|()| {
+                    with(d.store(), |c| {
+                        c.execute(
+                            "UPDATE bank.bank_orders SET expiry_told=true WHERE id=$1::text::uuid",
+                            &[&bill_id],
+                        )
+                        .map(|_| ())
+                        .map_err(|e| pg(&e))
+                    })
+                });
+        out = out.and(told);
+    }
+    out
+}
 pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     let recovered = recover_cancelled(d);
     let now = d.now().0;
@@ -1094,5 +1153,6 @@ pub(crate) fn run(bank: Option<&Bank>, d: &Deps<'_>) -> Result<(), Refusal> {
     }
     // Give this month's payment first use of any money that just arrived.
     // A concurrent timer must also wait while that payment still needs it.
-    super::monthly::advance(d).and(recovered)
+    let told = tell_expired(d);
+    super::monthly::advance(d).and(recovered).and(told)
 }

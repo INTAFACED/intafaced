@@ -127,6 +127,8 @@ export const paymentSchema = z.object({
   to: personSchema,
   /** It was made out to a wallet by its address, and not to a person. Only the one who pays has it here. */
   toAddress: addressSchema.optional(),
+  /** For whoever pays: a shop paid a supplier with it. Whoever is paid doesn’t read it. */
+  supplier: z.literal(true).optional(),
   /**
    * For whoever pays, until it is signed: they paid another person under the name that is to be paid here. Whoever asks can be that other person, so
    * its words need `sawChange`, exactly as given here, whether it was typed or asked for.

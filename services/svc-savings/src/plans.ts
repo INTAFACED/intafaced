@@ -66,6 +66,9 @@ export async function words(
   const now = nowBy(picture.head);
   const row = await transact(sql, async (tx) => {
     await onePersonAtATime(tx, person.user_id);
+    // They have another wallet since we looked, so these would be the words of the one before it.
+    const [still] = await tx`SELECT 1 FROM people WHERE user_id = ${person.user_id} AND wallet = ${person.wallet}`;
+    if (still === undefined) throw unseen();
     const [last] = await tx<{ number: bigint | null }[]>`SELECT max(number) AS number FROM plans WHERE user_id = ${person.user_id}`;
     const highest = last?.number ?? 0n;
     const [made] = await tx<PlanRow[]>`
@@ -117,7 +120,9 @@ export async function sign(
     const stopped = await transact(sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const now = await planNow(tx, person.user_id);
-      if (row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
+      // Its words went with the wallet they were for.
+      const [still] = await tx`SELECT 1 FROM plans WHERE id = ${row.id}`;
+      if (still === undefined || row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
       await tx`UPDATE plans SET signature = ${signature}, signed_at = now(), for_dollars = ${given.get('dollars') ?? null}, for_shares = ${given.get('shares') ?? null}
         WHERE id = ${row.id} AND signature IS NULL`;
       await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;

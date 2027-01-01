@@ -34,6 +34,8 @@ const order = price.extend({
   // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
   inDoubt: z.literal(true).optional(),
   elsewhere: z.literal(true).optional(),
+  // Cancelled because the time to pay it ran out, and it is certain that nothing left. A skip or a stop never says this.
+  expired: z.literal(true).optional(),
   leftMs: z.string().optional(),
   arrivedMs: z.string().optional(),
   reference: z.string().optional(),
