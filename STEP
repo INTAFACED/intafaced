@@ -1,10 +1,11 @@
 const r=[];
-await page.keyboard.press('Escape'); await page.waitForTimeout(1500);
-await page.mouse.click(1165, 725); await page.waitForTimeout(3000);
-await page.getByRole('button', { name: /Confirm cancel order/ }).click().catch(e=>r.push('ERR '+e.message.slice(0,300)));
-await page.waitForTimeout(5000);
-await t.snap('lap-stop-cancelled');
-r.push((await page.locator('body').innerText()).match(/Positions[\s\S]{0,60}/)?.[0]);
-for (let i=0;i<14;i++){ await page.waitForTimeout(10000); if (kit.phone().length>3) break; }
-r.push(JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])));
+for (const q of ['alert me when btc rsi above 20 on 1m','alert me when btc funding above 0.0001%','alert me when btc open interest above $1B']) {
+  await t.ask(q).catch(e=>r.push('ERR '+e.message.slice(0,200)));
+  await page.waitForTimeout(3500);
+  await t.snap('lap-ask-'+q.split(' ')[4]);
+  r.push('Q '+q+' -> '+await page.evaluate(() => { const d=[...document.querySelectorAll('[role=dialog],[role=listbox]')].at(-1); return d?d.innerText.slice(0,700):'nodialog' }));
+  await page.keyboard.press('Enter'); await page.waitForTimeout(3500);
+  r.push('after enter -> '+await page.evaluate(() => { const d=[...document.querySelectorAll('[role=dialog],[role=status]')].map(e=>e.innerText).filter(Boolean); return d.join(' // ').slice(0,700) }));
+  await page.keyboard.press('Escape'); await page.waitForTimeout(800);
+}
 return r.join('\n');
