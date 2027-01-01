@@ -3,12 +3,12 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { pause as wait } from '../launch/stack.mjs';
+
 const { chromium } = createRequire(path.join(process.env.RUNNER_TEMP, 'pw', 'package.json'))('playwright-core');
 const PAGE = fs.readFileSync('tooling/beta/beta-tell-page.js');
 fs.mkdirSync('out', { recursive: true });
 let bad = 0;
-/** A recording of twenty seconds takes twenty real seconds: the browser's own recorder has no clock that could be moved. */
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 for (const [name, exe] of [
   ['chrome', null],
   ['brave', process.env.WINDOWS_BRAVE],
