@@ -1,8 +1,7 @@
 const m=mm.t; const out=[];
-await mm.unlock().catch(e=>out.push('unlock: '+String(e.message).slice(0,100))); await new Promise(r=>setTimeout(r,3000));
-await m.page.reload(); await new Promise(r=>setTimeout(r,8000));
-await m.page.getByRole('button',{name:'Allow trading'}).first().click().catch(e=>out.push('no allow button')); await new Promise(r=>setTimeout(r,6000));
-for(let i=0;i<7;i++){ const a=await mm.asks().catch(()=>null); if(!a) break; out.push('ask: '+String(a).slice(0,80)); await mm.yes().catch(e=>out.push(String(e.message).slice(0,80))); await new Promise(r=>setTimeout(r,6000)); }
-await new Promise(r=>setTimeout(r,5000)); await m.snap('k14-allowed'); out.push(((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|\$10,000|closed)[^\n]*/g)||[]).slice(0,6).join(' | '));
-out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,500));
+await m.page.getByRole('button',{name:'Skip'}).click().catch(()=>{}); await new Promise(r=>setTimeout(r,4000));
+await m.snap('k15-before-lock'); out.push(((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|\$10,000|closed)[^\n]*/g)||[]).slice(0,6).join(' | '));
+await mm.lock(); await m.page.goto(new URL('/home',m.page.url()).href); await new Promise(r=>setTimeout(r,9000));
+await m.snap('k16-locked'); out.push('LOCKED: '+((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|closed|can’t be read|loading)[^\n]*/gi)||[]).slice(0,6).join(' | '));
+await m.page.goto(new URL('/money',m.page.url()).href); await new Promise(r=>setTimeout(r,9000)); await m.snap('k17-money-locked'); out.push('MONEY: '+((await m.page.locator('body').innerText()).match(/[^\n]*(MetaMask|closed|can’t be read)[^\n]*/gi)||[]).slice(0,6).join(' | '));
 return out.join('\n');
