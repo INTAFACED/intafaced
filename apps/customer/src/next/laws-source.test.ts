@@ -11307,10 +11307,12 @@ ui/phone/forms.tsx
   note=<GoBar → many·8 | have | most ×2
   of # → many·8 | size
   of=<Chips → x ×2 | abs#0:x
+  off=<GoBar → ready
   onBlur=<input → left ×3
   onChange=<input → target ×3 | target.value ×2
   onClick=<button → safeQuote
   open, #× → leverage
+  press=<GoBar → ready
   says=<Finger → many·5 | size | s | t | brings
   set=How much of the trade → div·floor
   size=<LossLine → many·8 | size
