@@ -1,0 +1,10 @@
+await t.go('/lab');
+await page.locator('.lab-say textarea').fill('Buy BTC when it falls 1% in an hour, sell after it rises 1%, stop 2%, on the 1 hour chart');
+await page.getByRole('button', { name: 'Review strategy' }).click();
+const yes = page.getByRole('button', { name: 'Run backtest', exact: true });
+await yes.waitFor({ timeout: 40000 }).catch(() => {});
+print((await page.locator('main.lab').innerText()).slice(0, 1500));
+if (await yes.isVisible()) { await yes.click(); 
+await page.getByRole('button', { name: /^Let it trade/ }).first().waitFor({ timeout: 90000 }).catch((e) => print('no offer'));
+print((await page.locator('main.lab').innerText()).slice(0, 2500)); }
+print(await t.snap('tested'));
