@@ -1,0 +1,11 @@
+const { leader } = await import(process.cwd() + '/.walk/tooling/walk/phone/index.mjs');
+const l = await leader();
+globalThis.L = l;
+print(l.name, Object.keys(l.desk), l.desk.inviteCode);
+await t.go('/join/' + l.desk.inviteCode);
+await kit.wait(2500);
+print(t.snap('01-invite'));
+print(JSON.stringify(await t.state()));
+print(await t.names());
+print((await t.text()).slice(0, 1500));
+print(await t.native.says(600));
