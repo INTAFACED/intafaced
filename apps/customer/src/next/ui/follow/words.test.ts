@@ -9,6 +9,7 @@ import {
   aheadOf,
   allDrawnWords,
   apartWords,
+  costs,
   atTheirsWords,
   cannotWords,
   elsewhereWords,
@@ -177,11 +178,11 @@ describe('both ends', () => {
   // Catches: money that holding brought in a list of costs as if it had been paid, and the other way round.
   it('says which way holding went', () => {
     expect(heldWords('0.2182')).toEqual(['Holding brought you', '+$0.21']);
-    expect(heldWords('-50.129')).toEqual(['Holding cost', '$50.12']);
+    expect(heldWords('-50.129')).toEqual(['Holding cost', '$50.13']);
     expect(heldWords('0')).toEqual(['Holding cost', '$0']);
     // What isn't known is no zero, and a part of it isn't all of it.
     expect(heldWords('0', false)).toEqual(['Holding cost', 'Unknown']);
-    expect(heldWords('-50.129', false)).toEqual(['Holding cost, as far as known', '$50.12']);
+    expect(heldWords('-50.129', false)).toEqual(['Holding cost, as far as known', '$50.13']);
   });
   // Catches: a gain in green where the lower end is a loss.
   it('have no colour while one of them is a gain and the other a loss', () => {
@@ -207,8 +208,29 @@ describe('a result that looks impossible', () => {
     expect(reasonsOf(holder, terms)?.all[0]).toEqual({
       step: 'exchange_fee',
       words: 'the exchange’s fee, higher than theirs',
-      amount: '$36.11',
+      amount: '$36.12',
     });
+  });
+  // Catches: one fee as $36.11 in the sentence and −$36.12 on its bar (#22443).
+  it('gives each amount the same cents as its bar, and no cost smaller than it was', () => {
+    let seen = 0;
+    for (const a of [holder, scalper, strange])
+      for (const { step } of a.steps) {
+        // Alone, so that it is among the two that are told, whatever its size beside the others.
+        const only = { ...a, steps: a.steps.filter((one) => one.step === step) },
+          told = reasonsOf(only, terms)?.all[0];
+        if (!told) continue;
+        seen++;
+        expect(told.amount).toBe(
+          wayOf(only, terms)
+            .find((one) => one.key === step)!
+            .says.replace(/^[−+]/, ''),
+        );
+      }
+    expect(seen).toBeGreaterThan(5);
+    const fee = (amount: string) => reasonsOf({ ...holder, steps: [{ step: 'exchange_fee', amount }] }, terms)?.all[0]?.amount;
+    expect([fee('-36.1101'), fee('-36.11')]).toEqual(['$36.12', '$36.11']);
+    expect([costs('36.1101'), costs('36.11'), costs('0')]).toEqual(['$36.12', '$36.11', '$0']);
   });
   // Catches: a cost that is said to have spared somebody money.
   it('never calls a cost something that spared them money', () => {
@@ -286,7 +308,7 @@ describe('a result nobody can be sure of', () => {
     );
     expect(headOf(unsure).tone).toBe('');
     const forced = { ...unsure, unsure: ['forced'] as const, between: { least: '0', most: '1067.261' } };
-    expect(verdictWords(forced)).toContain('may have closed everything by force');
+    expect(verdictWords(forced)).toContain('everything may have been liquidated');
     expect(headOf(forced).lit).toBe('$0 to $1,067.26');
     expect(verdictWords(strange)).toBe('A gain after every cost, and more than Bitcoin.');
   });
@@ -298,13 +320,13 @@ describe('a result nobody can be sure of', () => {
       unsure: ['forced', 'own_margin', 'funding', 'their_money', 'sub_accounts'] as const,
     };
     expect(verdictWords(alone)).toBe(
-      'A gain by what is known, and nobody can say for sure, because the exchange may have closed a position by force on the way, and what holding cost isn’t known for all of it. There are 2 more reasons.',
+      'A gain by what is known, and nobody can say for sure, because a position may have been liquidated on the way, and what holding cost isn’t known for all of it. There are 2 more reasons.',
     );
     expect(verdictWords({ ...alone, few: true })).toMatch(
-      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\), and not even that is sure: the exchange may have closed a position .+\. There are 2 more reasons\.$/,
+      /become \$1,014\.03 to \$1,067\.26 \(.+ to .+%\), and not even that is sure: a position may have been liquidated .+\. There are 2 more reasons\.$/,
     );
     const all = { ...alone, between: { least: '0', most: '1067.261' } };
-    expect(verdictWords(all)).toContain('closed everything by force on the way, and then nothing is left');
+    expect(verdictWords(all)).toContain('everything may have been liquidated on the way, and then nothing is left');
   });
   // Catches: a day counted as won because the likely figure was above, though the worst one was below.
   it('counts a beginning only where the gain is sure', () => {
@@ -356,7 +378,7 @@ describe('every sentence says what the figure beside it says', () => {
       'Your loss limit of 10% most likely ended it on 15 Nov.',
     );
     expect(endedWords({ ...lost, forcedAt: at, between: { least: '0', most: '0' } })).toMatch(
-      /^The exchange would have closed everything by force on 15 Nov/,
+      /^Everything would have been liquidated on 15 Nov: not enough margin left\./,
     );
   });
   // Catches: "at most $1,000 in each market" for somebody who chose fifty times that.

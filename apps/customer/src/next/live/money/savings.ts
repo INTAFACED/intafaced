@@ -69,6 +69,12 @@ const isIn = ({ plan, savings, moves }: Overview): boolean =>
   plan !== null ||
   (savings !== null && dec(savings.worth) !== ZERO) ||
   moves.some((one) => one.state === 'sending' || one.state === 'arrived');
+/**
+ * Their service knows of no yes of theirs and of no dollar that ever went in, and nothing goes in without it. So there is nothing, also while the network
+ * can't be seen, as for somebody whose wallet was made a moment ago.
+ */
+const neverSaved = ({ state, plan, canSignStop, moves, elsewhere }: Overview): boolean =>
+  state === 'off' && plan === null && !canSignStop && moves.length === 0 && elsewhere === undefined;
 /** Whoever hears from the savings service says it here. What is no longer there needn't be waited for next time. */
 export function heardOfSavings(user: string, now: Overview): void {
   if (!now.wallet) without = user;
@@ -145,7 +151,8 @@ export function inSavings(get: Get): Answer<InSavings> | null {
     if (Date.now() - now.at > OLD_MS) return unread;
   }
   const { savings } = now.value;
-  if (savings === null) return unread;
+  if (savings === null)
+    return now.is === 'known' && now.value.wallet && neverSaved(now.value) ? { value: { worth: '0' }, at: now.at } : unread;
   return {
     value: { worth: savings.worth, ...(dec(savings.putIn) === ZERO ? {} : { grown: grownBy(savings) }), ...readAt(now.value) },
     at: now.at,

@@ -620,7 +620,7 @@ export function usePlan(m: Market, seat: Seat = '') {
                     : !selected && targets.fields.some((one) => !valid(one.at))
                       ? 'Enter a price for each take profit'
                       : !selected && targets.fields.some((one) => !valid(one.percent))
-                        ? 'Enter how much each take profit closes'
+                        ? 'Enter the size of each take profit'
                         : !selected && !targets.draft && targetValue && !valid(targetValue)
                           ? 'Enter a take profit price'
                           : timed && !(until > Date.now())

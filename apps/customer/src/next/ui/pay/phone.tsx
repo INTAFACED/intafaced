@@ -73,7 +73,8 @@ import {
   noWord,
 } from './acts.ts';
 import { Before } from './before.tsx';
-import { usePayRoom } from './here.ts';
+import { pastedInto } from './elsewhere.ts';
+import { usePayRoom, useTellsRoom } from './here.ts';
 import { MyCode } from './my-code.tsx';
 import { TestMoney } from '../rooms/test-money.tsx';
 import './pay.css';
@@ -108,12 +109,16 @@ export function PhonePay({ asked, at }: { asked: PayAsked; at: number }): JSX.El
   );
 }
 function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element {
-  const f = usePayForm(asked),
+  const open = useOpens(),
+    line = useTellsRoom(),
+    f = usePayForm(asked, {
+      address: ({ to, ...what }) => open({ k: 'send', to, name: null, asset: 'USDC', ...what }, at),
+      line,
+    }),
     plug = usePlug(),
     speech = useSpeech(),
     { say } = speech,
     { leave } = useContext(HouseIs),
-    open = useOpens(),
     wallet = useStep('wallet'),
     lack = useLack(f.short),
     onItsWay = useOnItsWay(lack),
@@ -149,7 +154,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
     off = asking || (f.way === 'pay' ? !f.draft : !f.request);
   return (
     <>
-      <div className="sh-body pay-form">
+      <div className="sh-body pay-form" onPaste={pastedInto(f.hears)}>
         {asked.supplier ? (
           <div className="pay-tabs">
             <b>{say('Pay a supplier')}</b>
@@ -185,6 +190,7 @@ function PayFields({ asked, at }: { asked: PayAsked; at: number }): JSX.Element 
         <label className="f-amount note">
           <span>{say(f.supplier ? 'Invoice' : 'For')}</span>
           <input
+            data-field="note"
             value={f.note}
             maxLength={120}
             placeholder={f.supplier ? say('Its number, or what it is for') : f.way === 'split' ? 'Dinner' : 'Say what it is for'}
@@ -305,6 +311,7 @@ function Who({ f }: { f: Form }): JSX.Element {
         ) : (
           <input
             id={id}
+            data-field="name"
             value={f.query}
             placeholder={many && f.who.length ? 'Add somebody' : say('Their @handle')}
             autoCapitalize="none"

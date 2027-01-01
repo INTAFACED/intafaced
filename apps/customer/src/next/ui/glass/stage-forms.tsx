@@ -1518,12 +1518,10 @@ function Behind({
         </>
       ) : null}
       <div className="f-if">
-        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <span>{ends.after ? 'New liquidation price' : 'Liquidation price'}</span>
         <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
         <small>
-          {ends.after
-            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
-            : `That is ${farOf(ends.now)}.`}
+          {ends.after ? `Now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.` : `${farOf(ends.now)}.`}
         </small>
       </div>
       {own ? (
@@ -1539,7 +1537,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}

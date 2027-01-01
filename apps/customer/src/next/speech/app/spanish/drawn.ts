@@ -293,6 +293,7 @@ export default {
     'Tu dinero está en sitios separados: una parte puede pagar cosas ahora, y otra está ahí para operar. “Puedes gastar” es la parte que puede pagar.',
   'Your other device{a}': 'Tu otro dispositivo{a}',
   'Your own rules': 'Tus propias reglas',
+  'Your past trades can’t be read right now.': 'Ahora no se pueden leer tus operaciones pasadas.',
   'Your past trades are still being read': 'Tus operaciones pasadas todavía se están leyendo',
   'Your price': 'Tu precio',
   'Your stop losses': 'Tus stop loss',
