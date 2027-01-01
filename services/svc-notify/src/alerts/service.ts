@@ -1274,6 +1274,7 @@ export class AlertService {
 
   private async deliveryOwed(userId: string, created: CreateResult, notificationId: string | null): Promise<boolean> {
     if (!created.dispatch?.retry) return false;
+    if (created.dispatch.outcomes.some((one) => one.untold)) return true;
     if (notificationId === null || typeof this.notify.deliveriesFor !== 'function') return true;
     const rows = await this.notify.deliveriesFor(userId, notificationId);
     return rows.some((row) => row.status === 'failed' || (row.status === 'pending' && row.attempts > 0));

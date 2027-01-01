@@ -155,7 +155,7 @@ import {
   type IdentityOrderGates,
   type TradingRestrictionRead,
 } from './trading-restriction.js';
-import type { LiveSignInsRead } from './live-sign-ins.js';
+import type { LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { KycGatesUnavailable, type KycGatesRead } from './kyc-gates.js';
 import type { Guard } from '@intafaced/contracts/actions/guard';
 import type { Ref } from '@intafaced/contracts/actions/ref';

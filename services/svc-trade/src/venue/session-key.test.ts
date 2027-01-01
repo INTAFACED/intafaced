@@ -12,7 +12,7 @@ import { InMemoryPreparedActionStore, type PreparedActionStore } from './prepare
 import { SESSION_KEY_NAMES } from '@intafaced/contracts/trade-venue-door';
 import { SESSION_KEY_TTL_MS, SessionKeys } from './session-key.js';
 import { UserVenueDoor, UserVenueDoorError, type BuilderFeeValue } from './user-venue-door.js';
-import { createIdentityLiveSignInsRead, type LiveSignInsRead } from './live-sign-ins.js';
+import { createIdentityLiveSignInsRead, type LiveSignInsRead } from '@intafaced/contracts/identity-live-sign-ins-client';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
 import { signerRecoveryThreads, type RecoverSigner } from './signer-recovery.js';
@@ -387,6 +387,7 @@ describe('J-wallet-22 #8: one approval per trading session for a fresh key that 
   it("#14048: while svc-identity cannot say who is signed in, a start ends no one else's session", async () => {
     const answering = (status: number, body: unknown) =>
       createIdentityLiveSignInsRead({
+        service: 'svc-trade',
         baseUrl: 'http://identity.test/',
         internalSecret: 'a-live-sign-ins-read-test-secret-32x',
         s2s: undefined,
