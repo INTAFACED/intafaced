@@ -1,3 +1,3 @@
-const q = mm.t.page; await q.getByRole('button', { name: 'Save', exact: true }).last().click(); for (let i = 0; i < 4; i++) { await q.waitForTimeout(1500); const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 450)); if (!a) break; }
+const q = mm.t.page; q.setDefaultTimeout(7000); const b = q.locator('input').last(); print('field ' + (await b.getAttribute('placeholder')) + ' ' + (await b.getAttribute('aria-label'))); await b.fill('Owner'); await q.getByRole('button', { name: 'Save', exact: true }).last().click(); for (let i = 0; i < 4; i++) { await q.waitForTimeout(1500); const a = await mm.yes(); print('ASKS ' + String(a).slice(0, 450)); if (!a) break; }
 await q.bringToFront(); await q.waitForTimeout(2500); const x = await txt(q); print(x.slice(x.indexOf('People you help')).slice(0, 1100)); await mm.t.snap('helped');
 print(await q.locator('input').evaluateAll((a) => a.map((e) => e.getAttribute('aria-label') + ':' + e.type).join(' | ')));
