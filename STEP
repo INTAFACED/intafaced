@@ -1,13 +1,6 @@
-const p = await open('phone'); await p.page.goto(new URL('/uc/account?kept=protect', p.page.url()).href); await kit.wait(6000);
-p.page.setDefaultTimeout(9000); const d = () => p.page.getByRole('dialog').last();
-if (!globalThis.keyHolder) { const keep = p.keep ? (await p.keep()).credentials : []; const cdp = await p.page.context().newCDPSession(p.page); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.disable'); await cdp.send('WebAuthn.enable');
-const o = { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true };
-const { authenticatorId } = await cdp.send('WebAuthn.addVirtualAuthenticator', { options: o }); globalThis.keyHolder = { cdp, authenticatorId };
-for (const credential of keep ?? []) await cdp.send('WebAuthn.addCredential', { authenticatorId, credential }).catch((e) => print('old one: ' + e.message.slice(0, 120))); print('had', (keep ?? []).length); }
-if (!(await p.page.getByLabel(/A friend: /).count())) await p.page.getByRole('button', { name: 'Create main key' }).tap();
-await p.page.getByLabel(/A friend: /).first().waitFor({ timeout: 15000 }).catch(() => print('no friends form'));
-if (await p.page.getByLabel(/A friend: /).count()) for (const n of [1, 2, 3, 4]) { await d().getByLabel(/A friend: /).first().fill('0x' + String(n).repeat(40)); await d().getByLabel('Name for them').fill('Friend ' + n, { timeout: 1500 }).catch(() => {}); await d().getByRole('button', { name: 'Add', exact: true }).first().tap(); await kit.wait(700); }
-await d().getByRole('button', { name: 'Review', exact: true }).tap();
-const hold = p.page.getByRole('button', { name: /^Hold to protect/ }).last(); await hold.waitFor({ timeout: 15000 });
-await hold.click({ delay: 1500 }); await d().getByLabel('Amount to deposit').waitFor({ timeout: 30000 }).catch(() => print('no deposit field yet'));
-print((await kit.squash(d())).slice(0, 900)); await p.snap('ready-to-deposit');
+const p = await open('phone'), l = await open('laptop'); l.page.setDefaultTimeout(9000);
+const at = await p.page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('protected-at')).map((k) => localStorage.getItem(k)).join(' ')); const safe = at.match(/0x[0-9a-fA-F]{40}/)?.[0]; print('has an address: ' + !!safe);
+await l.page.goto(new URL('/money', l.page.url()).href); await kit.wait(5000);
+await l.page.getByRole('tab', { name: /Withdraw/ }).first().click().catch(async () => l.page.getByRole('button', { name: /^Withdraw/ }).first().click()); await kit.wait(1200);
+await l.page.getByRole('radio', { name: 'An address' }).first().click(); await kit.wait(900);
+print((await kit.squash(l.page.locator('.m-form').first())).slice(0, 700)); print(String(await kit.pressable(l.page)).slice(0, 1200)); await l.snap('tp-form');
