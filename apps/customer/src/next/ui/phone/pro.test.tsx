@@ -5,7 +5,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { still } from '../../base/still.ts';
-import type { Account, Draft, Known, Market, Order, Plug, Position, Preview, Quote } from '../../plug.ts';
+import type { Account, Draft, Known, Market, Order, Plug, Position, Preview, Quote, Told } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Unsent } from '../../plug/unsent.ts';
 import { HouseIs, type House } from '../columns/kit.tsx';
@@ -18,23 +18,42 @@ const partial = <T,>(some: Partial<T>): T => some as T,
   is = <T,>(value: T): Known<T> => ({ is: 'known', value, at: 1 }),
   live = <T,>(value: T) => still(is(value)),
   none = live([] as never);
+const keptLive = () => {
+  const tell = new Set<() => void>();
+  let now = is<readonly Told[]>([]);
+  return {
+    read: () => now,
+    watch: (f: () => void) => (tell.add(f), () => void tell.delete(f)),
+    set: (all: readonly Told[]) => {
+      now = is(all);
+      tell.forEach((f) => f());
+    },
+  };
+};
 type Trade = Extract<Page, { k: 'trade' }>;
 const LONG: Trade = { k: 'trade', id: 'BTC', market: 'BTC-PERP', side: 'long' };
+let shelves: Record<string, never>;
 let orders: Readonly<Record<string, Unsent>>, root: Root, box: HTMLElement, opened: Any[];
+let became: ReturnType<typeof keptLive>;
 const send = vi.fn(),
   review = vi.fn();
 beforeEach(() => {
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener: () => undefined, removeEventListener: () => undefined }));
   localStorage.setItem('intafaced:switch:one-line', '0');
   orders = {};
-  send.mockClear();
-  review.mockClear();
+  shelves = {};
+  became = keptLive();
+  send.mockReset();
+  review.mockReset();
 });
 const shut = async (): Promise<void> => {
   await act(async () => root.unmount());
   box.remove();
 };
-afterEach(shut);
+afterEach(async () => {
+  await shut();
+  vi.useRealTimers();
+});
 async function open(page: Trade = LONG, positions: Partial<Position>[] = [], waiting: Partial<Order>[] = []): Promise<void> {
   opened = [];
   const plug = partial<Plug>({
@@ -64,14 +83,38 @@ async function open(page: Trade = LONG, positions: Partial<Position>[] = [], wai
       }),
     ]),
     quote: () =>
-      live(partial<Quote>({ mark: '60000', last: '60000', bid: '59999', ask: '60001', high24h: '60000', low24h: '60000', change24h: '0' })),
+      still({
+        is: 'known',
+        at: Date.now(),
+        value: partial<Quote>({
+          mark: '60000',
+          last: '60000',
+          bid: '59999',
+          ask: '60001',
+          high24h: '60000',
+          low24h: '60000',
+          change24h: '0',
+        }),
+      }),
+    setting: () => live({ leverage: '1', marginMode: 'cross' } as never),
     book: () =>
       live({
         bids: ['59999', '59998', '59997'].map((price) => ({ price, size: '0.5' })),
         asks: ['60001', '60002', '60003'].map((price) => ({ price, size: '0.25' })),
       } as never),
     candles: () => Object.assign(none, { older: async () => false }),
-    kept: <T,>(_: string, first: T) => ({ ...live(first), set: () => undefined }),
+    kept: <T,>(name: string, first: T) => {
+      const tell = new Set<() => void>();
+      let as = is(first);
+      return (shelves[name] ??= {
+        read: () => as,
+        watch: (f: () => void) => (tell.add(f), () => void tell.delete(f)),
+        set: (value: T) => {
+          as = is(value);
+          tell.forEach((f) => f());
+        },
+      } as never) as never;
+    },
     preview: () =>
       partial<Preview>({
         problems: [],
@@ -83,6 +126,7 @@ async function open(page: Trade = LONG, positions: Partial<Position>[] = [], wai
       } as never),
     review,
     send,
+    became,
     daily: partial<NonNullable<Plug['daily']>>({
       asset: () => live(partial<Asset>({ id: 'BTC', symbol: 'BTC', name: 'Bitcoin', markets: ['BTC-PERP'], future: 'BTC-PERP' })),
       assets: none,
@@ -201,4 +245,82 @@ it('is the order that a sentence said, whatever was left unsent', async () => {
   await open({ ...LONG, amount: '250', at: '58000', stop: '57000' });
   await press('Review');
   expect(asked()).toMatchObject({ size: { in: 'quote', amount: '250' }, kind: 'limit', price: '58000', stop: '57000' });
+});
+
+const later = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+const holdFor = async (ms: number) => {
+  const on = box.querySelector<HTMLElement>('.f-go .hold')!,
+    at = (type: string) => on.dispatchEvent(Object.assign(new KeyboardEvent(type, { key: 'Enter', bubbles: true, cancelable: true })));
+  await act(async () => void at('keydown'));
+  await later(ms);
+  await act(async () => void at('keyup'));
+  await later(20);
+};
+const ready = async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true });
+  review.mockImplementation(async (draft: Draft) => ({
+    id: 'one',
+    draft,
+    words: 'TEST',
+    until: Date.now() + 30_000,
+    preview: { problems: [], size: '0.05', value: '2999.85', liquidation: { before: null, after: null }, before: {}, after: {} },
+  }));
+  await open();
+  await count('base');
+  await write('Size', '0.05');
+  await row('59998');
+};
+const turnOn = async () => {
+  await press('One-click trading');
+  await press('Turn it on');
+};
+// Catches: an order that leaves unread before somebody asked for that, at a touch that slipped, or twice.
+it('sends a small limit at a hold once that is switched on, and nothing at a touch', async () => {
+  await ready();
+  expect(box.querySelector('.f-go .hold')).toBeNull();
+  await turnOn();
+  expect(box.querySelector('.f-go .hold span')!.textContent).toBe('Hold to buy 0.05 BTC');
+  expect(box.querySelector('.f-note')!.textContent).toContain('At 59,998 · stop 5');
+  await row('59997');
+  await holdFor(200);
+  expect(send).not.toHaveBeenCalled();
+  let answer!: (out: unknown) => void;
+  send.mockImplementation((_, way) => (way.left(), new Promise((done) => (answer = done))));
+  await holdFor(900);
+  await holdFor(900);
+  expect(send).toHaveBeenCalledOnce();
+  expect(send.mock.calls[0]![0].draft).toMatchObject({ do: 'open', side: 'long', kind: 'limit', price: '59997' });
+  expect(send.mock.calls[0]![1].atOnce).toBe(true);
+  await act(async () => answer({ result: 'accepted', filled: '0', price: null, orders: ['a'], protected: false }));
+  expect(box.querySelector('.p-said')!.textContent).toContain('Placed: buy 0.05 BTC at 59,997 · stop 5');
+  // Every other kind still opens its review.
+  await press('Market');
+  expect(box.querySelector('.f-go .hold')).toBeNull();
+});
+// Catches: an order without an answer that nobody hears of, because its page was closed meanwhile.
+it('tells the answer on a page of its own when Pro was closed', async () => {
+  await ready();
+  await turnOn();
+  let answer!: (out: unknown) => void;
+  send.mockImplementation((_, way) => (way.left(), new Promise((done) => (answer = done))));
+  await holdFor(900);
+  await act(async () => root.render(null));
+  await act(async () => answer({ result: 'unanswered', words: 'TEST no answer yet' }));
+  await later(50);
+  expect(opened.at(-1)).toMatchObject({ k: 'done', out: { result: 'unanswered' }, draft: { price: '59998' } });
+  expect(send).toHaveBeenCalledOnce();
+});
+// Catches: "no answer yet" that goes away in silence, so that nobody knows whether to send it again.
+it('says what became of an order that had no answer at first', async () => {
+  await ready();
+  await turnOn();
+  send.mockImplementation(
+    async (_, way) => (way.left(), { result: 'unanswered', words: 'TEST Sent at 11:00, no answer yet.', presses: ['one'] }),
+  );
+  await holdFor(900);
+  expect(box.querySelector('.p-said')!.textContent).toContain('Buy 0.05 BTC at 59,998. Sent at 11:00, no answer yet.');
+  await act(async () =>
+    became.set([{ market: 'BTC-PERP', at: Date.now(), review: 'one', words: 'It never reached the exchange.', reached: false }]),
+  );
+  expect(box.querySelector('.p-said')!.textContent).toContain('It never reached the exchange.');
 });

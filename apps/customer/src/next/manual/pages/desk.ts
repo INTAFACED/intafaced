@@ -77,7 +77,10 @@ export default {
       has: [
         {
           facts: [
-            ['One-click trading sends without a review.', 'It is off until you switch it on, and works only for limit orders.'],
+            [
+              'One-click trading sends without a review.',
+              'It is off until you switch it on, and works only for limit orders. On the phone it is a hold, switched on in Pro.',
+            ],
             ['A narrow window has its own arrangement.', 'Your wide one is still there when you make it wide again.'],
             ['Closed a panel by mistake?', `${key('Alt+Z')} brings it back.`],
           ],
