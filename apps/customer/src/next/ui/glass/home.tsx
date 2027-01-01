@@ -60,6 +60,7 @@ import {
   whole,
 } from '../columns/kit.tsx';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { ToEntry } from '../columns/to-entry.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads } from '../columns/can.ts';
@@ -426,6 +427,7 @@ function GlassBody({
               {!reading ? <Coming1 /> : null}
             </div>
             <Below rows={trades.map((p) => p.market)} />
+            {!reading && !scenario ? <ToEntry review={(draft) => open('', { k: 'sure', draft })} /> : null}
             {!reading && !scenario ? <AllEnds close={(draft) => open('', { k: 'sure', draft })} /> : null}
             <Holds name="trades" waits={false} />
           </Pane>

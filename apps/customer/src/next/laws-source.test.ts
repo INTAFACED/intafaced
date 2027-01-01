@@ -5534,6 +5534,8 @@ ui/columns/times.tsx
   Stretch() size#0 → current
   leftFor() → max·0 | max#1:left
   onPointerMove=The time, or a move of every price → moved
+ui/columns/to-entry.tsx
+  …, fees included → at
 ui/columns/today-scale.ts
   =down → max·0
   =isCut → abs#0:by
@@ -6941,6 +6943,7 @@ ui/desk/parts/Ledger.tsx
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare
+  …with fees → at
   ▲ Long ▼ Short × → value | entry | mark | pct·1 | share | liquidation
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Levels.tsx
@@ -12276,6 +12279,7 @@ ui/columns/state.tsx → 17 | 28
 ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/times.tsx → 32 | 3
+ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
 ui/columns/waiting.ts → 1 | 0
