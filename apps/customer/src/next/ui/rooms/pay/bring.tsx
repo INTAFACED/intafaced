@@ -58,9 +58,9 @@ const toSpending = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from: 
 const isOut = (m: Move): boolean =>
   m.from.where === 'trading' && m.to.where === 'spending' && (m.state === 'moving' || m.state === 'asking' || m.state === 'needs you');
 /** What their safe money still lacks outside Trading. Null: nobody can say. */
-function safeLacks(plug: Plug): Dec | null {
-  if (!plug.safeMoney) return '0';
-  const now = known(plug.safeMoney.status.read());
+function useSafeLacks({ safeMoney }: Plug): Dec | null {
+  const now = known(useLive(safeMoney?.status ?? NOT_YET));
+  if (!safeMoney) return '0';
   if (!now || now.coming || now.unknownReason) return null;
   return now.target === null ? '0' : now.shortfall;
 }
@@ -74,6 +74,9 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
     [last, follow] = useState<{ readonly id: string; readonly goneAt: number | null } | null>(null),
     tell = useRef(landed);
   const ways = useLive(money?.ways ?? NOT_YET);
+  const safe = useSafeLacks(plug);
+  // What open trades need is asked below, and nobody reads it as long as nobody listens.
+  useLive<unknown>(plug.spend?.trading ?? NOT_YET);
   // A preview tells nobody when what it waits for was read, so it is asked again.
   useNow();
   useEffect(() => {
@@ -102,13 +105,12 @@ export function useTopUp(lacks: Dec | null, readAt: number | null, landed: () =>
   const stop = money.preview(toSpending(leaves)).problems.find((one) => one.weight === 'stops');
   if (stop) return { ...none, move: stop.reading ? null : { why: stop.words } };
   const round = leavesFor(ROUND, { fee }),
-    safe = safeLacks(plug),
     isFree =
       cmp(lacks, SMALL) <= 0 &&
       safe !== null &&
+      // Every open trade still reaches its stop without it.
       !!plug.spend?.mayLeave(add(round, safe)) &&
-      // Here a warning is enough: what nobody asked for is offered only where nothing speaks against it.
-      !money.preview(toSpending(round)).problems.length;
+      !money.preview(toSpending(round)).problems.some((one) => one.weight === 'stops');
   return {
     ...none,
     move: { leaves, fee },
