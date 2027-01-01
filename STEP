@@ -1,14 +1,17 @@
-const s = await kit.webShop();
-const ctx = await globalThis.own.newContext({ viewport: { width: 1280, height: 800 }, recordVideo: { dir: kit.here.out, size: { width: 1280, height: 800 } } });
-const b = await ctx.newPage(); globalThis.buyer = b;
+const b = globalThis.buyer, s = await kit.webShop();
 const pic = (n) => b.screenshot({ path: kit.here.out + `/${n}.png` });
-await b.goto(s.url + '/shop/').catch((e) => print(e.message));
-print('shop', b.url(), (await b.title()));
-await pic('10-shop');
-await b.locator('a.add_to_cart_button, button.add_to_cart_button').nth(1).click();
+await b.getByLabel('Email address').fill('guest@example.com');
+await b.getByLabel('Country/Region').selectOption({ label: 'Indonesia' });
+await b.waitForTimeout(1500);
+for (const [l, v] of [['First name', 'Sample'], ['Last name', 'Guest'], ['Address', 'Example Street 1'], ['City', 'Ubud'], ['Postcode', '80571'], ['ZIP Code', '80571'], ['Postal code', '80571']]) {
+  const f = b.getByLabel(l, { exact: true }); if (await f.count()) await f.first().fill(v);
+}
+const prov = b.getByLabel(/^(Province|State)/); if (await prov.count()) await prov.first().selectOption({ label: 'Bali' }).catch((e) => print('prov ' + e.message.slice(0, 80)));
 await b.waitForTimeout(2500);
-await b.goto(s.url + '/checkout/');
-await b.waitForTimeout(4000);
-await pic('11-checkout');
-print((await b.locator('body').innerText()).slice(0, 1500));
-print(await kit.pressable(b).catch((e) => e.message));
+await b.getByRole('button', { name: 'Place Order' }).scrollIntoViewIfNeeded();
+await pic('12-checkout-filled');
+await b.getByRole('button', { name: 'Place Order' }).click();
+await b.waitForURL(/\/pay\//, { timeout: 25000 }).catch(async () => print('stays at', b.url(), (await b.locator('.wc-block-components-notice-banner, .wc-block-components-validation-error').allInnerTexts()).join(' | ')));
+await b.waitForTimeout(3000);
+await pic('13-pay-page');
+print(b.url().replace(/#.*/, '#…'), (await b.locator('body').innerText()).slice(0, 900));
