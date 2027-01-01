@@ -1,6 +1,6 @@
-const p = await home('phone'), ph = p.page;
-const lines = async () => (await ph.getByRole('dialog').last().innerText().catch(() => 'no sheet')).split('\n').filter(Boolean).slice(0, 45).join(' | ');
-await ph.getByRole('button', { name: /^Alert · BTC funding/ }).first().tap();
-await ph.waitForTimeout(1500);
-print('sheet', await lines());
-await p.snap('phone-sheet');
+await page.goto('https://app.local-test.invalid/');
+await page.waitForTimeout(2500);
+await page.getByRole('button', { name: /Alert · BTC funding/ }).first().click({ timeout: 8000 });
+await page.waitForTimeout(1500);
+print('laptop', page.url(), (await page.locator('body').innerText()).split('\n').filter((l) => /alert|goes|funding/i.test(l)).slice(0, 20).join(' | '));
+await t.snap('laptop-form');
