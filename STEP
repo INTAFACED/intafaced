@@ -1,0 +1,5 @@
+await page.setViewportSize({ width: 1710, height: 980 });
+print('REFUSED', await t.long('BTC', 90000, { leverage: 20, stop: 54020, send: false }).catch((e) => e.message.slice(0, 600)));
+await t.snap('01-refused-at-liq');
+const use = page.getByRole('button', { name: /^Use \$/ });
+print('use buttons', await use.count(), await use.first().innerText().catch(() => ''));
