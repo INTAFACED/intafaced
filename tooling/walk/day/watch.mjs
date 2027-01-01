@@ -1,6 +1,6 @@
 // Open, Find, Study, Walk away and Come back: one account from the morning look to what the night did.
 import * as kit from '../kit.mjs';
-import { dollars, holds, signed, STOP, until, visit } from '../day.mjs';
+import { dollars, drawsLevel, holds, levels, signed, STOP, until, visit } from '../day.mjs';
 
 const { fail, settlePage, units } = kit;
 const AWAY = 'Can I walk away?';
@@ -80,23 +80,12 @@ export default {
   },
   /** Charts, their own levels, and the order they were writing. */
   async Study({ lt, ph, at, part, proof, shows }) {
-    const kept = () =>
-      lt.page.evaluate(() => {
-        const key = Object.keys(localStorage).find((k) => k.endsWith('desk:drawings:BTC-PERP'));
-        return JSON.parse(localStorage.getItem(key) ?? '[]').flatMap((one) => (one.shape === 'level' ? one.at.map(({ p }) => p) : []));
-      });
     await part('Their own level is still there after a reload', async () => {
       await visit(lt, '/trade/futures?symbol=BTC-PERP');
-      const box = lt.page.locator('[data-box="chart1"]');
-      await box.getByRole('button', { name: 'Draw', exact: true }).click();
-      await box.getByRole('button', { name: 'Level', exact: true }).click();
-      const at = await box.locator('canvas[role="application"]').first().boundingBox();
-      await lt.page.mouse.click(at.x + at.width / 2, at.y + at.height / 3);
-      await until('the level is kept', async () => (await kept()).length === 1 || JSON.stringify(await kept()));
-      const [drawn] = await kept();
+      const drawn = await drawsLevel(lt, 'BTC');
       await lt.page.reload();
       await settlePage(lt.page);
-      const now = await kept();
+      const now = await levels(lt, 'BTC');
       if (now.length !== 1 || now[0] !== drawn) fail(`drawn at ${drawn}, and after the reload ${JSON.stringify(now)}`);
       await proof(lt);
     });
