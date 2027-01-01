@@ -1,0 +1,35 @@
+const acct = '0x00000000000000000000000000000000000000c1', id = '7b1e4c2a-9d3f-4a6b-8c7d-1e2f3a4b5c6d';
+const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+const run = { runId: id, name: 'Steady trader', trades: true, isOnItsWay: false, isClosing: false, open: [], state: 'running', ended: null, symbol: null, intervalMs: null,
+  orderValue: null, stopPercent: '5', source: 'trader', followId: null, traderAddress: acct, did: [], sees: null, testId: null, alertKeySince: null, account: acct,
+  limits: { maxOrder: '100', maxOpen: '500', maxLeverage: '3', dailyLoss: '50', totalLoss: '100', ordersPerMinute: 6, markets: ['*'] }, limitsWaiting: null,
+  made: { today: '-28.10', total: '-28.10', worth: '471.90', asOf: ago(0) }, worth: '471.90', madeInAll: '-28.10', permission: null, startedAt: ago(300), stoppedAt: null, signals: [], log: [], test: false };
+const one = (n, symbol, net, fees, m) => ({ n, symbol, side: 'long', size: '10', openedAt: ago(m + 60), openPrice: '1', closedAt: ago(m), closePrice: '1', fees, net });
+const result = { runId: id, testId: null, from: ago(300), to: ago(0), money: '500', net: '-28.10', netPercent: '-5.62', funding: '0',
+  trades: [one(1, 'STRK-PERP', '-20.10', '2.50', 40), one(2, 'ZEC-PERP', '-8.00', '1.21', 20)], won: 0, lost: 2, skipped: [] };
+const copies = async (p) => {
+  const asked = [];
+  await p.route(/strategyRuns\.(list|result)/, async (r) => {
+    asked.push(new URL(r.request().url()).pathname);
+    const real = await r.fetch().catch(() => null);
+    const body = real ? await real.text() : '';
+    if (asked.length < 3) print('real answer', asked.at(-1), body.slice(0, 200));
+    const data = /result/.test(r.request().url()) ? result : { runs: [run], asOf: new Date().toISOString() };
+    await r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ result: { data } }) });
+  });
+  return asked;
+};
+const look = async (tt, name) => {
+  const asked = await copies(tt.page);
+  await tt.page.reload();
+  await kit.wait(6000);
+  await tt.go('/money/activity');
+  await kit.wait(6000);
+  print(name, 'asked', [...new Set(asked)].join(' '));
+  print((await tt.page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 1800));
+  await tt.snap(name);
+};
+print(await t.long('ETH', 500));
+print(await t.close('ETH'));
+await look(t, 'laptop-both');
+await look(await home('phone'), 'phone-both');
