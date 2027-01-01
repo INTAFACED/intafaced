@@ -1,1 +1,0 @@
-await (await import(process.cwd() + '/apps/customer/speed/bench/full.walk.mjs')).make({ page, home, kit, print });
