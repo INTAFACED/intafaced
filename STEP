@@ -1,11 +1,11 @@
 const r = [];
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
-t = await home('phone');
-await t.go('/lab'); await page.waitForTimeout(3000);
-r.push((await page.locator('body').innerText()).slice(0,900));
-await t.snap('lab-run');
-await t.ask('day loss limit 200'); await page.waitForTimeout(2000);
+t = await open('phone');
+await t.go('/money').catch(e=>r.push(e.message));
+await page.waitForTimeout(2000);
+await t.ask('day loss limit 200'); await page.waitForTimeout(2500);
 r.push((await kit.pressable(page)).slice(0,300));
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: /^Review/ }).first().click().catch(async()=>{ await page.getByText('Day limit $200').first().click(); });
+await page.waitForTimeout(3000);
+r.push((await page.locator('body').innerText()).match(/Day limit[\s\S]{0,700}/)?.[0]);
 await t.snap('daylimit');
 return r;
