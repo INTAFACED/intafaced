@@ -1,9 +1,5 @@
-await t.go('/'); await t.draws(10);
-await t.snap('a6-home');
-const home=(await page.locator('body').innerText()).split('\n').filter(l=>/stop|liq|walk/i.test(l)).join(' | ');
-await t.go('/trade/futures?symbol=BTC-PERP').catch(()=>{}); await t.draws(5);
-await page.getByText(/Move stop loss to/).first().click();
-await t.draws(5);
-await t.snap('a7-move');
-const txt=await page.locator('body').innerText();
-return home+'\n---\n'+txt.slice(txt.indexOf('Review'), txt.indexOf('Review')+900);
+await page.getByRole('button',{name:/Set BTC stop to 54,988/}).first().click();
+await t.draws(30);
+await t.snap('a8-moved');
+const b=await page.locator('body').innerText();
+return (b.match(/[^\n]*(Stop below|Late|54,988|Stop close)[^\n]*/g)||[]).join(' | ');
