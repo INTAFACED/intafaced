@@ -1,13 +1,2 @@
-t = await home(); page = t.page;
-const p = t.page; const all = async () => (await p.locator('body').innerText()).replace(/\n+/g,' | ').replace(/^.*?Desk \| /,'');
-const ready = async () => { await p.getByText('Opening…').first().waitFor({state:'detached',timeout:25000}).catch(()=>{}); await p.waitForTimeout(1200); };
-const show = async (n, len=900) => { await ready(); print(n, p.url().replace(/.*\/my/,'/my'), (await all()).slice(0,len)); };
-const tap = async (re) => { await p.getByRole('button',{name:re}).filter({visible:true}).first().click({timeout:8000}); await p.waitForTimeout(1500); };
-const ui = async () => { print('BTN', JSON.stringify(await p.locator('button:visible').evaluateAll(a=>a.slice(9).map(x=>(x.getAttribute('aria-label')||x.innerText).replace(/\n/g,' / ').slice(0,50)+(x.disabled?' (off)':''))))); print('IN', JSON.stringify(await p.locator('input:visible').evaluateAll(a=>a.slice(1).map(x=>(x.getAttribute('aria-label')||x.placeholder||x.closest('label')?.innerText)+'='+x.value)))); };
-await t.out(200);
-const opens = async (name) => { await p.goto(new URL('/my/pay/shop', p.url()).href); await p.getByRole('button', { name: /^Show all/ }).first().waitFor({ timeout: 15000 }); await p.getByRole('button', { name: /^Show all/ }).first().evaluate((b) => b.click()); await p.waitForTimeout(400); await p.getByRole('button', { name: new RegExp(name) }).first().click(); };
-const hold = async () => { const b = p.getByRole('button', { name: /^Hold to pay \$/ }).first(); await b.waitFor({timeout:15000}); await p.waitForTimeout(500); await b.scrollIntoViewIfNeeded(); const r = await b.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.waitForTimeout(2600); await p.mouse.up(); };
-await p.goto(new URL('/my/pay', p.url()).href); await p.getByLabel('Pay to').waitFor(); await p.waitForTimeout(3000); await show('BEFORE', 300); await t.snap('p0');
-for (const n of ['Stall Three', 'Kopitiam One']) { await opens(n); await hold(); await p.locator('.py-state', { hasText: /^(Paid|Money back)/ }).waitFor({ timeout: 50000 }).catch(() => print('NOT SETTLED')); print(n, (await p.locator('.py-main').first().innerText()).replace(/\n+/g,' | ')); }
-await p.goto(new URL('/my/pay', p.url()).href); await p.getByLabel('Pay to').waitFor(); await p.waitForTimeout(3500); print('AFTER', (await p.locator('.py-lately').innerText()).replace(/\n+/g,' | ')); await t.snap('p1');
-await p.locator('.py-lately .py-row').first().click(); await p.waitForTimeout(2500); print('ROW OPENS', p.url(), (await p.locator('.py-main').first().innerText()).replace(/\n+/g,' | '));
+const h = await home('phone'); const q = h.page; await q.goto(new URL('/my/pay', q.url()).href); await q.getByLabel('Pay to').waitFor(); await q.waitForTimeout(4500); await h.snap('ph1'); print('PHONE', (await q.locator('.people').last().innerText()).replace(/\n+/g,' | '));
+await q.getByRole('button', { name: /Kopitiam One/ }).first().click(); await q.waitForTimeout(2500); print('PHONE OPENS', q.url(), (await q.locator('.py-main').first().innerText()).replace(/\n+/g,' | '));
