@@ -1,8 +1,7 @@
-await page.locator('button:visible',{hasText:/^Review/}).click(); await page.waitForTimeout(1500);
-await t.snap('lim-review');
-const a=await page.locator('body').innerText();
-const al=page.getByRole('button',{name:/Allow (trading|stops)/}); if(await al.count()){ await al.first().click(); await page.waitForTimeout(3000); }
-await page.locator('button:visible',{hasText:/confirm/i}).first().click(); await page.waitForTimeout(5000);
-await t.snap('lim-receipt');
-const book=await kit.venueBook(user);
-return a.slice(a.indexOf('Review ·'),a.indexOf('Review ·')+700)+'\n'+JSON.stringify(book.orders.filter(o=>o.status==='open'&&o.symbol==='SOL-PERP').map(o=>[o.side,o.type,o.amount,o.price,o.trigger?.price,o.trigger?.role,o.trigger?.trail]));
+await page.getByRole('button',{name:/^done/i}).click({timeout:3000}).catch(()=>{});
+await page.getByRole('tab',{name:/Open orders/}).click(); await page.waitForTimeout(800);
+await t.snap('orders-all');
+const p = await home('phone'); const pg=p.page;
+await pg.goto(new URL('/home',pg.url()).href); await pg.waitForTimeout(6000);
+const rows=(await pg.getByRole('button').allInnerTexts()).filter(x=>/SOL/.test(x)).map(x=>x.replace(/\n/g,' '));
+return rows.join(' || ');
