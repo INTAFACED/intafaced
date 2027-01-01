@@ -1,10 +1,4 @@
 const p = t.page;
-const inputs = p.locator('input:visible[type=text], input:visible:not([type])');
-const price = inputs.nth(0), size = inputs.nth(1);
-await price.fill('59000'); await size.fill('12000'); await p.waitForTimeout(1500);
-await t.snap('k-oc-over');
-const over = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ')).filter(s=>/review|· long|buy|1-click|Enter/i.test(s)).slice(0,8));
-await size.fill('600'); await p.locator('input:visible').last().fill('58000').catch(()=>{}); await p.waitForTimeout(2000);
-await t.snap('k-oc-ready');
-const under = await p.locator('button:visible').evaluateAll(a=>a.map(e=>(e.innerText||'').replace(/\s+/g,' ')).filter(s=>/review|long|buy|1-click|Enter/i.test(s)).slice(0,8));
-return JSON.stringify(over)+'\n'+JSON.stringify(under);
+await t.snap('k-oc-ready2');
+const b = await p.locator('body').innerText();
+return b.slice(b.indexOf('Limit\n'), b.indexOf('Slippage')+10).replace(/\n+/g,' | ').slice(0,900);
