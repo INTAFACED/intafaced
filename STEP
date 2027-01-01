@@ -1,16 +1,13 @@
-await page.getByRole('button', { name: /^Hold to buy SOL/ }).click({ delay: 1500 });
+const at = page.getByRole('textbox', { name: /^Sell if it falls to/ });
+await at.fill('140');
 await page.waitForTimeout(4000);
-await t.snap('bought');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-500));
-const stopBtn = page.getByRole('button', { name: /^(Stop loss|Auto-sell)/ });
-await page.goto(kit.PUBLIC + '/trade');
-await kit.settlePage(page);
-await page.getByRole('tab', { name: 'Markets', exact: true }).click();
-await page.getByRole('listbox', { name: 'Markets' }).getByRole('option', { name: /\bSOL\b/ }).click();
+const tail = async (n = 500) => print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n));
+await tail();
+const allow = page.getByRole('button', { name: /Allow/ });
+if (await allow.count()) { await allow.last().click(); await page.waitForTimeout(5000); await tail(300); }
+await page.getByRole('button', { name: /^Review\b/ }).click({ timeout: 15000 });
 await page.waitForTimeout(1500);
-print((await page.getByRole('button').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).slice(-15).join(' | '));
-await stopBtn.first().click({ timeout: 8000 }).catch((e) => print(String(e).slice(0, 300)));
-await page.waitForTimeout(1500);
-await t.snap('stop-form');
-print((await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(-700));
-print((await page.getByRole('textbox').evaluateAll((x) => x.map((e) => e.getAttribute('aria-label') ?? e.id))).join(' | '));
+await page.getByRole('button', { name: /^Hold to set/i }).click({ delay: 1500, timeout: 15000 });
+await page.waitForTimeout(3500);
+await t.snap('stop-stands');
+await tail();
