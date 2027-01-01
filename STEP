@@ -1,0 +1,4 @@
+print(await t.long('SOL', 1000, { stop: 140 }));
+await page.keyboard.press('Control+k');
+print(await t.ask('trail sol 2%'));
+await t.snap('search-before');
