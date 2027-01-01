@@ -1,8 +1,5 @@
-const b = page.getByRole('button', { name: 'Hold to buy BTC' });
-const bb = await b.boundingBox();
-await page.mouse.move(bb.x+bb.width/2, bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up();
-await page.waitForTimeout(9000);
-await t.draws(30);
-await t.snap('bought');
-const s = await page.locator('body').innerText();
-return s.split('Median daily move').pop().slice(0,900);
+await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Your account' }).click();
+await t.draws(60);
+await t.snap('account');
+return (await page.locator('body').innerText()).slice(0,2500) + '\n---\n' + (await page.getByRole('button').allInnerTexts()).join(' | ').slice(0,1500);
