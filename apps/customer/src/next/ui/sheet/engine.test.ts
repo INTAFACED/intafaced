@@ -162,7 +162,7 @@ it('says of no trade that it has none because the orders stopped being readable'
 
 // Catches: "No trade is open." of somebody with two, while their trades are still being read or can't be.
 it.each([
-  [{ is: 'loading' }, 'Reading your trades…'],
+  [{ is: 'loading' }, 'Loading positions…'],
   [UNREAD, 'Your trades can’t be read right now.'],
   [{ is: 'old', value: [], at: 0 }, 'Your trades can’t be read right now.'],
   [known([]), 'No trade is open.'],

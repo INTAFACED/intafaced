@@ -71,7 +71,7 @@ export function createRoomCommand({
   ];
   for (const [id, title, called, also, page] of [
     ['worth', 'Everything you have', ['portfolio', 'balance', 'net worth'], 'total worth money', { k: 'worth' }],
-    ['next', 'What comes next', [], 'orders stops targets waiting', { k: 'next' }],
+    ['next', 'Upcoming', ['What comes next', 'Comes next'], 'orders stops targets waiting', { k: 'next' }],
     ['activity', 'Activity', ['profit'], 'history trades orders journal results pnl loss what happened', { k: 'activity' }],
     ['markets', 'Markets', ['prices'], phone ? 'coins' : 'coins shares stocks', { k: 'markets' }],
     ['taxes', 'For your taxes', ['tax', 'taxes', 'tax report', 'tax form'], 'year file csv export statement', { k: 'taxes' }],

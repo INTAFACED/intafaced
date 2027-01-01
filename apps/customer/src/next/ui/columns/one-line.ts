@@ -81,18 +81,16 @@ export function useRoomCard(
     walk = useAlone(plug, trades && !why && !comes),
     safe = useSafeNote(plug),
     asked = useAsked(plug),
-    words =
-      (leaving && staysWords(leaving, walk)) ??
-      (!calm ? null : plug.money ? `Nothing ${asked ? 'else' : 'of yours'} waits.` : 'None of your trades needs you.');
+    words = (leaving && staysWords(leaving, walk)) ?? (!calm ? null : pendingNote(!!plug.money, asked));
   if (why || comes || !words)
     return {
-      title: 'What needs you',
+      title: 'Account status',
       words: why ?? 'Reading your account…',
       read: false,
       speaks: !!why && !/^(Still r|R)eading /.test(why),
     };
   return {
-    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'What needs you',
+    title: calm || (walk && walk.is !== 'go') ? aloneTitle(trades, walk, safe, asked) : 'Account status',
     words: safe.words + words + aloneBut(walk),
     read: true,
     speaks: (!safe.clear && !safe.reading) || (calm && !!aloneBut(walk)),
@@ -140,4 +138,9 @@ export function pageForLine(plug: Plug, line: Line): Page | null {
     }
   }
   return null;
+}
+
+export function pendingNote(money: boolean, asked = false): string {
+  if (!money) return 'No position needs attention.';
+  return asked ? 'Nothing else pending.' : 'Nothing pending.';
 }

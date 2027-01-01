@@ -49,7 +49,7 @@ const SENT = 1_000,
   accepted = (more: Partial<Extract<Outcome, { result: 'accepted' }>> = {}): Outcome =>
     ({ result: 'accepted', filled: '0', price: null, orders: ['0x1'], protected: false, ...more }) as Outcome,
   protect = (stop: string, target = 'keep', at = 'SOL-PERP'): Draft => ({ do: 'protect', market: at, stop, target }) as Draft;
-const ALONE = 'You can leave it alone';
+const ALONE = 'No action pending';
 
 let root: Root, box: HTMLElement;
 const text = (): string => box.textContent ?? '';
@@ -181,7 +181,7 @@ for (const [where, Page] of BOTH) {
     expect(text()).toContain('Your stop isn’t there');
     expect(text()).toContain('SL coversNone · No auto-close');
     expect(text()).not.toContain('auto-sell');
-    expect(text()).not.toContain('You can leave it alone');
+    expect(text()).not.toContain('No action pending');
   });
 
   test(`${where}: one that was taken away and is listed again isn’t gone, and a lost target is named`, () => {

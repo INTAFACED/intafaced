@@ -329,7 +329,7 @@ function Waiting({ plug, market }: { plug: Plug; market: string }) {
           ))}
         </p>
       ) : null}
-      <Shown of={all} name="What waits">
+      <Shown of={all} name="Upcoming activity">
         {(rows) => (
           <ul data-bare="waits">
             {rows.length === 0 ? <li>Nothing waits.</li> : null}

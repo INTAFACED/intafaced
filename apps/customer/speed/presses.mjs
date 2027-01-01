@@ -85,7 +85,7 @@ export function observePress() {
       if (name === 'Markets') return [true, path === '/trade' && /Bitcoin\s*BTC/.test(content) && /Ethereum\s*ETH/.test(content)];
       if (name === 'Activity') return [true, path === '/money/activity' && /SOL bought/.test(content) && /ETH bought/.test(content)];
       const markets = [...document.querySelectorAll(phone ? 'button' : '[role=tab]')].find((el) => visible(el) && text(el) === 'Markets');
-      return [true, home() && reachable(markets) && /Open trades/.test(content) && /BTC\s*(?:1× )?Long/.test(content)];
+      return [true, home() && reachable(markets) && /Open positions/.test(content) && /BTC\s*(?:1× )?Long/.test(content)];
     }
     if (name === 'Open orders' || name === 'Positions') {
       const on = selected('.ledger [role=tab][aria-selected=true]', name);

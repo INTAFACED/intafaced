@@ -86,7 +86,7 @@ it('says how old it is, and has no name, address, window or other room in it', (
   expect(copy.querySelector('.me')!.textContent).toHaveLength('Ann Smith'.length);
 
   const asks = glass(
-    '<section class="needs warm"><p>One thing needs you</p></section><section class="needs calm"><p>Nothing waits</p></section>',
+    '<section class="needs warm"><p>1 item to review</p></section><section class="needs calm"><p>Nothing waits</p></section>',
   );
   asOld(asks, AT);
   expect([...asks.querySelectorAll<HTMLElement>('.needs p')].map((one) => one.style.visibility)).toEqual(['hidden', '']);

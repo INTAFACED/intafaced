@@ -64,7 +64,7 @@ it('sends whoever reads of a lost cancellation to places that are there', () => 
   const words = `Your cancellation in SOL at 15:15 never reached the exchange. ${LOOK_ON_DESK}`;
   const said = saidOf({ id: 'told:1', what: 'words', at: 1, state: 'nothing', words }, deal({}), 'SOL', m).words;
   expect(said).toBe(
-    'Your cancellation in SOL at 15:15 never reached the exchange. Look for the order under “Comes next” on Home, and for fills in Activity',
+    'Your cancellation in SOL at 15:15 never reached the exchange. Check Upcoming on Home for the order and Activity for fills',
   );
 });
 

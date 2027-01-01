@@ -285,7 +285,7 @@ export function Next(): JSX.Element {
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
     <>
-      <Head face={<Sign of="clock" />} name="What comes next" sub="By itself, whether you look or not" />
+      <Head face={<Sign of="clock" />} name="Upcoming" sub="Scheduled activity and price triggers" />
       <div className="body">
         {leaving ? <Words>{leaving.words}</Words> : null}
         {timed.length ? (
@@ -314,7 +314,7 @@ export function Next(): JSX.Element {
         ))}
         {near.length ? (
           <>
-            <Part name="At a price, the nearest first" a="at" b="from now" c="away" />
+            <Part name="Nearest price triggers" a="at" b="from now" c="away" />
             {near.map((x) => (
               <SoonRow key={x.id} x={x} />
             ))}

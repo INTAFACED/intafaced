@@ -158,7 +158,7 @@ export function ReadSum(): JSX.Element {
         {!r
           ? why
           : r.past.state === 'reading'
-            ? 'Reading your trades…'
+            ? 'Loading positions…'
             : r.past.state === 'read'
               ? `From ${r.past.words}, fees and funding inside.${r.best.length ? '' : ' Nothing in them stands out clearly enough to say.'}`
               : r.past.words}
