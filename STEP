@@ -1,13 +1,2 @@
-await page.bringToFront(); await page.goto('https://app.local-test.invalid/my/pay'); await page.waitForTimeout(9000);
-await page.getByRole('textbox', { name: 'Pay to' }).fill('@' + globalThis.__fname); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /Find @trader_|@trader_/ }).first().click(); await page.waitForTimeout(5000);
-await page.getByRole('textbox', { name: /They get/ }).fill('7'); await page.waitForTimeout(3000);
-const h = await t.holdBack('sign', { fail: 503 }); globalThis.__held = h;
-await page.getByRole('button', { name: /^Review/ }).click(); await page.waitForTimeout(6000);
-const b = page.getByRole('button', { name: /^Hold to/ }).first(); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(25000);
-const y = await page.locator('body').innerText(); print(y.slice(y.indexOf('You can send'), y.indexOf('Recent payments')).slice(0, 600), 'held', h.times());
-await h.letGo();
-await page.goto('https://app.local-test.invalid/my'); await page.waitForTimeout(4000);
-await page.getByRole('button', { name: /^What can leave/ }).click(); await page.waitForTimeout(7000);
-const z = await page.locator('body').innerText(); print('LEAVE PAGE', page.url(), z.split('Which trade needs attention?').pop().slice(0, 700));
+const z = await page.locator('body').innerText(); print(z.split('What stays yours').pop().slice(0, 600));
+print(JSON.stringify((await page.getByRole('button').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').slice(0, 60)).filter((s) => /stop|Stop|freeze|Freeze|Pause|pause/.test(s))));
