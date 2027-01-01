@@ -1000,7 +1000,13 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
             </button>
           </p>
         )}
-        {byLoss && <div className="lossQuestion">{LOSS_QUESTION}</div>}
+        {/* The stop it counts to stands here from the first look: without it the amounts below read as what is bought. */}
+        {byLoss && (
+          <div className="lossQuestion">
+            Loss at the {stopNoun(side)}
+            {m && stopAt && stopAt !== 'none' ? `, ${priced(m, stopAt)}` : null}
+          </div>
+        )}
         <Amount
           label={byLoss ? LOSS_QUESTION : byRisk ? `Loss at the ${stopNoun(side)}` : coins ? 'Size' : 'Worth'}
           unit={coins ? (m?.base ?? '') : '$'}

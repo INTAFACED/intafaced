@@ -546,6 +546,12 @@ export function TradeForm({
             {aside && sub(aside, '0') !== '0' && !aside.startsWith('-') ? (
               <>
                 You set <b>{cash(aside)}</b> aside.{' '}
+                {/* A buy at market is counted from the worst price it may get (`sizingPrice`), so it takes a little less than was typed. */}
+                {side === 'long' && !limit && amount && v?.worst ? (
+                  <>
+                    Sized at the worst fill, to stay within <b>{cash(amount)}</b>.{' '}
+                  </>
+                ) : null}
               </>
             ) : (
               <>{lever === 1 ? 'Only your own money' : `${lever} times your own money`}. </>

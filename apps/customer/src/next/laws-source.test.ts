@@ -9869,7 +9869,6 @@ ui/glass/stage-forms.tsx
   You get about → arrives.amount | arrives
   You have → have
   You keep → left
-  You set aside. Only your own money# times your own money# . → liq
   at # → price
   es#At all take profits, # makes#If it gets there, # makes# – → entry | past
   fired, and #. A new → many·8 | x
@@ -9877,9 +9876,11 @@ ui/glass/stage-forms.tsx
   ice and how much it closes.This # can’t be read as a price.# → plain#0:words
   more=<Head → size | leverage
   name=<Line → k | price
+  o stay within . Only your own money# times your own money# . → liq
   of # filled → size
   of=How far away → x
   of=How much → mul·floor ×2 | mul#0:here | mul#1:k ×2 | mul#0:have
+  off=<Press → ready
   on=How far away its liquidation then is → picked
   onClick=<button → safeQuote ×2 | safeBase ×2
   picks=Stop → x
@@ -9896,7 +9897,7 @@ ui/glass/stage-forms.tsx
   was=In this trade → before.margin | before
   worth → worth
   worth=<Could → gives.amount | gives | value
-  …No price liquidates it. It is liquidated at . → aside
+  …No price liquidates it. It is liquidated at . → aside | amount
   …The price is there already, so this goes out at once. → mark
   …You get about , after fees. → brings
   …at → brings
@@ -11304,6 +11305,7 @@ ui/phone/forms.tsx
   It stands at → now
   Liquidation of all of it Liquidation → liquidation.after | liquidation
   Liquidation then Liquidation → now.at
+  Loss at the → stopAt
   Price of one Price of one, on average → price
   Price of one → price ×2
   ShiftForm() useKnown#0 → safeMoney
@@ -11367,7 +11369,7 @@ ui/phone/forms.tsx
   wrong=You pay You sell → plain#0:words
   wrong=You sell → plain#0:problem
   …# seconds## minutes# → neg#0:amount | arrives | before | after
-  …Details → was
+  …Loss at the , ## → was
   …Take it away → price ×2
   …can’t be read, it may have one → past
 ui/phone/home.tsx
