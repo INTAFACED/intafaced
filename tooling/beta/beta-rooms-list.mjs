@@ -249,6 +249,7 @@ const EVERY_ROOM = [
   },
   {
     // The rooms named in MONEY_ROOMS ask it before they agree to a payment, and through the front door people ask what of theirs can still go.
+    // On the beta with test money, ahead of the rooms that can't be without it (project-state decision PR #6078).
     name: 'money',
     is: 'What is promised out of a wallet',
     edge: 'MONEY_URL',
@@ -259,7 +260,6 @@ const EVERY_ROOM = [
     heapMb: 256,
     reaches: [],
     shares: { INTERNAL_SERVICE_SECRET: 'moneyRooms' },
-    waitsOnBeta: 'it decides what can be sent, and has to pass on a test machine first',
     settings: {
       // As people-pay: the only one that may stand on a chain of this machine.
       APP_ENV: 'dev',
