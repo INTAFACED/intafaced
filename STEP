@@ -1,2 +1,0 @@
-const got = []; page.on('response', async (r) => { if (/till/.test(r.url())) got.push(r.url().slice(-60) + ' ' + r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 200)); });
-await page.goto(site + '/my/till'); await kit.wait(8000); print(JSON.stringify(got.slice(0, 4))); print((await words(page)).slice(100, 400));
