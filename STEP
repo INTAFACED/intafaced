@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","An invite to a group called Night Shift. It says I trade from my own wallet, so where is Connect wallet? I only see Create an account and Sign in. I'd rather connect MetaMask, but I'll try Create an account."]);
+await globalThis.nc.do(print, ["press","Create","an","account","to","join"]);
