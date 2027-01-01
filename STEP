@@ -1,1 +1,1 @@
-console.log('hi', page.url())
+console.log('A2'); process.stdout.write('C2\n'); return 'D2'
