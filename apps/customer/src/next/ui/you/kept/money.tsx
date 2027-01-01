@@ -9,6 +9,7 @@ import {
   protectedWords,
   restsWords,
   stopsWith,
+  endsClaim,
   toStop,
 } from '../../../base/protected-said.ts';
 import type { Dec } from '../../../plug.ts';
@@ -383,6 +384,9 @@ export function Kept({ picked, phone, go }: { picked: Picked; phone: boolean; go
           <p className="y-say">
             Ends the everyday wallet and everything pending, on the network itself. Only{' '}
             {account.key === 'wallet' ? 'the wallet that owns it' : 'your main key'} names a wallet again.
+            {endsClaim(account)
+              ? ' It ends your friends’ claim too. Nothing leaves while that stands, so leave it alone if you asked them.'
+              : ''}
           </p>
         </div>
       ) : null}

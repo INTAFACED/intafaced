@@ -1,7 +1,7 @@
 /** What a change to protected money is, in words, with whom and how much: what somebody confirms is what these say, for the account that stands beside it. */
 import type { Account, Deed, ProtectedOrder, Someone } from '../../../plug/protected.ts';
 import { many } from '../../columns/kit.tsx';
-import { NAMED_FOR_LATER } from '../../../base/protected-said.ts';
+import { endsClaim, NAMED_FOR_LATER } from '../../../base/protected-said.ts';
 import { long } from './ends.ts';
 
 export const short = (address: string): string => `${address.slice(0, 6)}…${address.slice(-4)}`;
@@ -95,7 +95,10 @@ export function orderWords(it: ProtectedOrder, account: Account | null, key: str
     case 'stop':
       return 'Cancel everything that is pending';
     case 'stop all':
-      return 'End the everyday wallet, every allowance and everything pending. Only your main key can pay then';
+      return [
+        'End the everyday wallet, every allowance and everything pending. Only your main key can pay then',
+        ...(account && endsClaim(account) ? ['It ends your friends’ claim too'] : []),
+      ].join('. ');
     case 'alive':
       return 'You are there. Nobody inherits it now';
     case 'leave':

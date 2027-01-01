@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { sleep } from '@intafaced/contracts/sleep';
 import type { Known } from '../../plug';
 import type { Account, Offer, ProtectedOrder, ProtectedOutcome, ProtectedReviewed } from '../../plug/protected';
 import { stopsToo } from './stop-all';
@@ -75,11 +76,73 @@ describe('what a freeze stops on the network', () => {
   });
 
   it('asks nobody for their face where nothing can go out', async () => {
-    const none = stand([account({ everyday: null }), account({ inside: '0' })]);
+    const none = stand([account({ everyday: null }), account({ inside: '0', everyday: null })]);
     expect([none.says(), await none.run()]).toEqual([[], null]);
+    // Nothing is in it, and what comes in tomorrow can be taken: that is said.
+    const empty = stand([account({ inside: '0' })]);
+    expect([empty.says(), await empty.run()]).toEqual([[expect.stringContaining('with nothing in it isn’t stopped')], null]);
+    expect(empty.review).not.toHaveBeenCalled();
     // What the main key asked for, or a new key that it named, can have been a thief's.
     const next = partial<NonNullable<Account['next']>>({ by: 'main key' });
     for (const more of [{ waiting: [partial<Account['waiting'][number]>({ id: '1' })] }, { next }])
       expect(await stand([account({ everyday: null, ...more })]).run()).toContain('is stopped on the network too');
+  });
+
+  // Catches: a freeze that ends the claim with which somebody's friends bring them back, after which a thief with the main key pays on for weeks.
+  it('leaves an account alone that friends are claiming, and says so', async () => {
+    const next = partial<NonNullable<Account['next']>>({ by: 'guardians', yours: true, overrules: false }),
+      one = stand([account({ next, restsUntil: 9 })]);
+    expect(one.says()).toEqual([expect.stringContaining('claim on your protected money goes on, and nothing leaves it meanwhile')]);
+    expect(await one.run()).toContain('goes on, and nothing leaves it meanwhile');
+    const both = stand([account({ next }), account({ address: '0xtwo' })]);
+    expect(await both.run()).toMatch(/is stopped on the network too\. Your friends’ claim/);
+    expect([one, both].map(({ review }) => review.mock.calls.map(([order]) => order))).toEqual([
+      [],
+      [{ do: 'stop all', account: '0xtwo' }],
+    ]);
+  });
+
+  // Catches: "stopped" about one that the network turned down or has in no block yet, when a mistyped password makes somebody press again.
+  it('calls only that stopped which is in a block, also at the second press', async () => {
+    let refuse = (): void => undefined;
+    const send = vi
+        .fn<(of: ProtectedReviewed) => Promise<ProtectedOutcome>>()
+        .mockImplementationOnce(() => new Promise((resolve) => void (refuse = () => resolve({ result: 'refused', code: 'x', words: '' }))))
+        .mockResolvedValue({ result: 'done', words: '' }),
+      { review } = stand([account()]),
+      one = stopsToo(
+        { here: live(true), offer: live(partial<Offer>({})), accounts: live([account()]), review, send, out: async () => true },
+        300,
+      );
+    expect(await one.run()).toContain('it isn’t through yet');
+    // While it is on its way nobody is asked for a second face, and it isn't called stopped.
+    expect(await one.run()).toContain('it isn’t through yet');
+    expect(send).toHaveBeenCalledTimes(1);
+    refuse();
+    await sleep(0);
+    expect(await one.run()).toBe('Your protected money is stopped on the network too.');
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  // Catches: a freeze out of Search, where nobody has read the accounts yet, that passes an open everyday wallet over in silence.
+  it('waits for the accounts to be read, asks for them, and says it when it couldn’t look', async () => {
+    let now: Known<readonly Account[]> = { is: 'loading' };
+    const watching = new Set<() => void>(),
+      { review, send } = stand([]),
+      accounts = { read: () => now, watch: (tell: () => void) => (watching.add(tell), () => void watching.delete(tell)) },
+      part = { here: live(true), offer: live(partial<Offer>({})), accounts, review, send, out: async () => true },
+      one = stopsToo(part, 2_000);
+    expect(one.says().join()).toContain('If you have protected money');
+    const going = one.run();
+    expect(watching.size).toBe(1);
+    now = { is: 'known', value: [account()], at: 0 };
+    for (const tell of watching) tell();
+    expect(await going).toBe('Your protected money is stopped on the network too.');
+    expect(watching.size).toBe(0);
+    for (const is of [{ is: 'loading' }, { is: 'unknown', why: '' }] as const) {
+      now = is;
+      expect(await stopsToo(part, 20).run()).toMatch(/^We couldn’t look.*Stop everything/);
+    }
+    expect(await stopsToo({ ...part, here: live(false) }, 20).run()).toBeNull();
   });
 });

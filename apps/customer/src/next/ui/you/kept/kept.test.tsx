@@ -15,6 +15,7 @@ import { AccountRoom } from '../room.tsx';
 import { AccountSheet } from '../sheet.tsx';
 import { visitAt } from '../../../places.ts';
 import { pageAt } from '../../columns/trail.ts';
+import { orderWords } from './said.ts';
 import { endsOf, linkHelp, linkTo, proposed, requestOf } from './ends.ts';
 
 const partial = <T,>(one: Partial<T>): T => one as T,
@@ -233,6 +234,23 @@ it('offers to stop everything only where this device can and something is to sto
   expect(await offers({ key: null, everydayHere: true, everyday: '0xday' }, { onlySigns: true })).toBe(false);
   expect(await offers({ key: null, everyday: '0xday' })).toBe(false);
   expect(await offers({ key: 'main', everyday: null })).toBe(false);
+});
+// Catches: somebody whose friends are bringing the account back, who ends that themselves without a word about it.
+it('says that stopping everything ends the friends’ claim, where it does', async () => {
+  const claim = partial<NonNullable<Account['next']>>({ by: 'guardians', key: '0xnew', overrules: false }),
+    said = async (more: Partial<Account>): Promise<boolean[]> => {
+      const one = account({ everyday: '0xday', ...more });
+      return [
+        (await show({ accounts: some(one), offer: is(partial<Offer>({ waits })) }, 'kept money')).includes(
+          'It ends your friends’ claim too',
+        ),
+        orderWords({ do: 'stop all', account: one.address }, one, '0xmain').includes('It ends your friends’ claim too'),
+      ];
+    };
+  expect(await said({ key: 'main', next: claim })).toEqual([true, true]);
+  expect(await said({ key: 'main', next: null })).toEqual([false, false]);
+  expect(await said({ key: 'main', next: { ...claim, overrules: true } })).toEqual([false, false]);
+  expect(await said({ key: null, everydayHere: true, next: claim })).toEqual([false, false]);
 });
 const telling = (state: 'on' | 'not set up' | 'off', here: boolean, others = 0) =>
   partial<NonNullable<Plug['person']>>({

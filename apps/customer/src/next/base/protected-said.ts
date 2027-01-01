@@ -133,3 +133,6 @@ export function stopsWith(one: Pick<Account, 'key' | 'everydayHere'>, onlySigns:
   if (one.key === 'main') return 'main key';
   return (one.key === 'wallet' || one.everydayHere) && !onlySigns ? 'wallet' : null;
 }
+/** Only the key that owns it ends with its stop what friends began. From the everyday wallet their claim goes on. */
+export const endsClaim = ({ key, next }: Pick<Account, 'key' | 'next'>): boolean =>
+  (key === 'main' || key === 'wallet') && next?.by === 'guardians' && !next.overrules;
