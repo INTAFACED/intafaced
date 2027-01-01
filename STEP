@@ -1,2 +1,11 @@
-const cp = await import('node:child_process'); const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', timeout: 15000 }).trim().slice(0, 1500); } catch (e) { return 'ERR ' + String(e.message).slice(0, 300); } };
-print(sh("env | grep -E '^LOCAL_STACK_(ROOMS|MONTHLY_BILLS|WEEKLY_PAYDAY|PROFILE|PAYDAY_TO_WALLET|SLOT|DOLLARS_AT_HOME|RESTART_ON_SETTINGS)'")); print(sh("sudo cat /proc/$(pgrep -f dist/svc-bank | head -1)/environ | tr '\\0' '\\n' | grep -E '^(RAIL_BANK|BANK_TEST_PARTNER)' | cut -d= -f1")); print(sh("ps axo pid,args | grep -iE 'test-|stack' | grep -v grep | cut -c1-150 | head -20"));
+const cp = await import('node:child_process'), fs = await import('node:fs'), os = await import('node:os'), crypto = await import('node:crypto');
+const sh = (c) => { try { return cp.execSync(c, { encoding: 'utf8', timeout: 15000 }).trim().slice(0, 1500); } catch (e) { return 'ERR ' + String(e.message).slice(0, 300); } };
+const pid = sh('pgrep -f dist/svc-bank | head -1'); const env = Object.fromEntries(sh2(pid)); function sh2(p) { return cp.execSync(`sudo cat /proc/${p}/environ`).toString().split('\0').filter(Boolean).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]); }
+const exe = sh(`sudo readlink /proc/${pid}/exe`), cwd = sh(`sudo readlink /proc/${pid}/cwd`); print('bank ' + exe.split('/').slice(-2).join('/') + ' uid ' + sh(`ps -o user= -p ${pid}`));
+const dir = fs.mkdtempSync(os.tmpdir() + '/landlord-'); fs.writeFileSync(dir + '/signing', crypto.randomBytes(32), { mode: 0o600 });
+const rail = { RAIL_BANK: 'stand-in', RAIL_BANK_URL: 'http://127.0.0.1:14527', RAIL_BANK_SECRET_FILE: dir + '/signing' };
+const log = fs.openSync(dir + '/log', 'a'); const run = (cmd, args, e, d) => cp.spawn(cmd, args, { env: e, cwd: d, detached: true, stdio: ['ignore', log, log] }).unref();
+run(process.execPath, [process.cwd() + '/packages/pretend-rails/src/bank.mjs'], { PATH: process.env.PATH, APP_ENV: 'test', BANK_TEST_PARTNER: 'test', TEST_BANK_FILE: dir + '/book.sqlite', ...rail }, process.cwd());
+await kit.wait(1500); sh(`sudo kill ${pid}`); await kit.wait(2500); delete env.RAIL_BANK_STATUS; run(exe, [], { ...env, ...rail }, cwd); await kit.wait(4000);
+globalThis.L = { dir, exe, cwd, env: { ...env, ...rail }, run }; print('bank now ' + sh('pgrep -f dist/svc-bank | wc -l') + ' ' + sh(`tail -c 600 ${dir}/log`).replace(/secret|key/gi, '…'));
+const l = await open('laptop'); const e = await globalThis.api('bankPay.home', {}); print(e.status + ' ' + e.text.slice(0, 500));
