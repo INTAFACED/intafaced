@@ -75,8 +75,8 @@ export default {
         {
           steps: [
             'Type `protected money` in Search.',
-            'Choose **A day out of it** and how many **Friends who bring you back**. The table shows what happens on each bad day, and after how long.',
-            'On a laptop, go on with your phone: point its camera at the code.',
+            'On a laptop, choose **A day out of it** and how many **Friends who bring you back**. The table shows what happens on each bad day, and after how long. Then point your phone’s camera at the code.',
+            'On the phone, press **Make my main key**. It asks for your face or finger twice.',
             'Say who your friends are, and hold to protect.',
           ],
         },

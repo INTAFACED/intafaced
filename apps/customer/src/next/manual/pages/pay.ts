@@ -47,8 +47,11 @@ export default {
       has: [
         {
           ways: [
-            ['One person', '**Ask for money**, or `ask` their name `for 20`. They pay it with one press, or say no.'],
-            ['Several', '**Split a bill**, or `split 60`. You see who has paid.'],
+            [
+              'One person',
+              '**Ask for money**, or type `ask` and their name `for 20` in Search on Home. They pay it with one press, or say no.',
+            ],
+            ['Several', '**Split a bill**, or type `split 60` there. You see who has paid.'],
           ],
         },
       ],

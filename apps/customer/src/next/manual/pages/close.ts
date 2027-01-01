@@ -28,12 +28,15 @@ export default {
       has: [
         {
           ways: [
-            ['Desk', 'In **Positions**, press **Half** or **Close** in its row.'],
+            [
+              'Desk',
+              'In **Positions**, press **Half** or **Close** in its row. A short press opens the review. Holding the button closes at once, without one.',
+            ],
             ['Home and phone', 'Open the trade and press **Close half** or **Close**.'],
             ['Search', '`close btc`, `close half btc`'],
             [
               'Keyboard, Desk',
-              `${key(defaults['Close market']!)} closes the trade you have selected, and ${key(defaults['Close half']!)} half of it.`,
+              `Select the row first. Hold ${key(defaults['Close market']!)} to close the trade, or press ${key(defaults['Close half']!)} for half. Both open the review.`,
             ],
           ],
         },
@@ -60,7 +63,10 @@ export default {
           facts: [
             ['You close all of it:', 'the stop loss and the take profit of that trade are cancelled.'],
             ['You close half:', 'the stop goes on protecting what is left.'],
-            ['An entry order is still waiting:', 'it stays, and can open the trade again. Cancel it under **Open orders**.'],
+            [
+              'An entry order is still waiting:',
+              'it can open the trade again. The review says so if it is cancelled too. If not, cancel it under **Open orders**.',
+            ],
           ],
         },
       ],

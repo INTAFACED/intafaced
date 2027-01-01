@@ -89,7 +89,7 @@ export default {
         {
           ways: [
             ['Market', '`long btc $500 stop 2%`'],
-            ['Limit', '`long btc $500 at 45000`'],
+            ['Limit', '`long btc $500 at 45000 stop 44000`'],
             ['Stop entry', '`buy btc above 90000 $500 stop 2%`'],
           ],
         },

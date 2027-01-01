@@ -28,7 +28,7 @@ export default {
         {
           ways: [
             ['A market', '`eth`'],
-            ['A question', '`show me coins down today`, `why am i down`, `what can hurt me`'],
+            ['A question', '`show me coins down today`, `what can hurt me`'],
             ['A trade', '`long eth risk 50 stop 3%`'],
             ['A word', '`what is funding` opens its page here.'],
           ],

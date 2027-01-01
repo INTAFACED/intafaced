@@ -25,18 +25,21 @@ export default {
     {
       title: 'Ask before you leave',
       has: [
-        'Type `can i walk away` in Search. Home shows the same answer by itself once you have a trade.',
+        'Type `can i walk away` in Search. Home and the phone say the same by themselves once you have a trade.',
         {
           facts: [
-            ['Yes', 'is said only when every stop and every danger was read. It also tells you what you lose if your stops are hit.'],
             [
-              'Not yet',
-              'names what is missing, such as a trade without a [stop loss](stop-loss), and offers the fix. You still see a review.',
+              '“If your stop loss is hit…”',
+              'means that every trade is covered. It says what your stops would cost you, and is said only when all of them were read.',
             ],
-            ['Can’t tell', 'means that something couldn’t be read. Take it as a no.'],
+            [
+              '“No”',
+              'names what is missing, such as a trade without a [stop loss](stop-loss), and what a very bad day would cost. One button sets it right, after a review.',
+            ],
+            ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
           ],
         },
-        'Yes is about protection. It doesn’t say that the price will go your way.',
+        'This is about protection. It doesn’t say that the price will go your way.',
       ],
     },
     {
@@ -46,8 +49,8 @@ export default {
           steps: [
             'Open the app on your phone and sign in. On an iPhone, press Share and **Add to Home Screen** first, and open it from there.',
             'In Search, type `notifications`.',
-            'Press **Tell me here**, and allow it when the phone asks.',
-            'A first message arrives. Press **I saw it**.',
+            'Switch on **Alerts on this device**, and press Allow when the phone asks.',
+            'After your first trade or alert the app may ask you by itself: press **Yes, tell me**. Once the first message has come, press **I saw it**.',
           ],
         },
       ],
@@ -74,7 +77,7 @@ export default {
             ['An indicator', '`alert btc rsi above 70`. It is checked each time a candle closes.'],
           ],
         },
-        'Press **Set the alert**. It rings once, also with the app closed. All of them stand under Alerts, where you can take one off.',
+        'Press **Set the alert**. It rings once. With the app closed it reaches only the devices you allowed above. All of them stand under Alerts, where you can take one off.',
       ],
     },
     {
