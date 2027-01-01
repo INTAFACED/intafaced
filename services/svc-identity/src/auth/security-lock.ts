@@ -6,6 +6,7 @@ import type { SecurityLockView } from '@intafaced/contracts';
 export type SecurityLockCode =
   | 'identity.security_locked'
   | 'identity.security_lock_by_support'
+  | 'identity.security_lock_nothing_to_prove'
   | 'identity.security_lock_unlock_wait_unset'
   | 'identity.security_lock_not_found';
 

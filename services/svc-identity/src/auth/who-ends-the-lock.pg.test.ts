@@ -15,9 +15,9 @@ import { createSupportRecoveryRouter } from '../support-recovery-router.js';
 import { audienceOfApproval } from './action-approval-audience.js';
 import { ActionApprovalService } from './action-approval-service.js';
 import { SqlActionApprovalStore } from './action-approval-store.js';
-import { AuthService } from './auth-service.js';
+import { AuthError, AuthService } from './auth-service.js';
 import { SecurityLock } from './security-lock.js';
-import type { SecurityStepUp } from './security-step-up.js';
+import { SecurityStepUp } from './security-step-up.js';
 import { freezeWithdrawalsForSupport } from './support-withdrawal-freeze.js';
 
 const URL = process.env.TEST_DATABASE_URL ?? 'postgres://intafaced_ops:intafaced_ops@localhost:5433/intafaced_test';
@@ -124,6 +124,20 @@ describe.skipIf(!(await postgresAvailable(URL)))('who ends a security lock', asy
     await owner.set();
     await owner.requestUnlock({ clientRequestId: 'r1' });
     expect(await owner.read()).toMatchObject({ locked: false });
+  });
+
+  // Catches: an owner without a passkey who is told to add one first, which their own lock refuses.
+  it('whoever locked it with nothing to prove themselves by is sent to support', async () => {
+    const userId = await person();
+    const stepUp = new SecurityStepUp({
+      sql: db.sql,
+      approvals: { consume: async () => undefined, check: async () => undefined },
+      secondFactor: async () => Promise.reject(new AuthError('no second factor', 'auth.mfa_not_enrolled')),
+    });
+    const owner = createSecurityLockRouter(lock, stepUp).createCaller(await signedIn(userId)).securityLock;
+    await owner.set();
+    await expect(owner.requestUnlock({ clientRequestId: 'r1' })).rejects.toMatchObject(refusal('identity.security_lock_nothing_to_prove'));
+    expect(await owner.read()).toMatchObject({ locked: true, unlocksAt: null });
   });
 
   // Catches: one person alone ending a lock, or an approval for one lock, reason or account that ends another.

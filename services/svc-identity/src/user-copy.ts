@@ -101,6 +101,8 @@ const LOCAL_COPY: Readonly<Record<string, string>> = {
     'Set a new password through the link we mail you first. The old password cannot reactivate an account someone else got into.',
   'identity.security_locked': 'Your security lock is on, so this change is refused until the lock ends.',
   'identity.security_lock_by_support': 'Support locked this account, so only Support can unlock it. Write to us.',
+  'identity.security_lock_nothing_to_prove':
+    'This account has no passkey or authenticator app to unlock it with, and none can be added while it is locked. Write to us.',
   'identity.security_lock_approval_required': 'A second person must approve this before the lock ends.',
   'identity.security_lock_unlock_wait_unset': 'Unlocking is not available. The waiting time is not published.',
   'identity.security_lock_not_found': 'That account was not found.',
