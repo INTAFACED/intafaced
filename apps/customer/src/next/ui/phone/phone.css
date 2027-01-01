@@ -4746,3 +4746,27 @@ body {
     text-underline-offset: 3px;
   }
 }
+
+/* ---- the phone on its side: an iPhone's notch stands beside the page then, on either hand. Glass may lie under it, never a word or a figure. The chart alone (study.css) keeps its own. */
+@media (orientation: landscape) and (max-height: 520px) {
+  .ph {
+    --notch: max(env(safe-area-inset-left, 0px), env(safe-area-inset-right, 0px));
+    --side: max(10px, var(--notch));
+  }
+  .ph[data-small] .dock:not(.typing) {
+    left: max(26px, var(--notch));
+    right: max(26px, var(--notch));
+  }
+  .ph .dock.typing {
+    left: max(8px, var(--notch));
+    right: max(8px, var(--notch));
+  }
+  .ph :is(.sh:not(.tall, [data-large]), .later.over) {
+    left: max(6px, var(--notch));
+    right: max(6px, var(--notch));
+  }
+  .ph .sh.tall:not([data-large]) {
+    left: var(--notch);
+    right: var(--notch);
+  }
+}
