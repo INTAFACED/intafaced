@@ -5064,6 +5064,7 @@ ui/columns/home.tsx
   .bought → amount
   .came → arrives
   .coin → size
+  .name → on.says
   .near → price
   .price → did.price | did
   .width → max·1 | max#1:b
