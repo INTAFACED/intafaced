@@ -399,6 +399,12 @@ export class World {
     const { sql } = this.running.app;
     await sql`UPDATE moves SET sent_at = now() + make_interval(secs => ${seconds}) WHERE user_id = ${who.id} AND over IS NULL AND sent_tx IS NOT NULL`;
   }
+  /** Nothing of this person's goes into savings by itself for the next hour, as if something had held it until then. */
+  async putsNothingAway(who: Human): Promise<void> {
+    if (this.running === null) throw new Error('nothing runs');
+    const { sql } = this.running.app;
+    await sql`UPDATE people SET held_at = now() + interval '1 hour' WHERE user_id = ${who.id}`;
+  }
   /** Off, and signed, and everything is back. */
   async switchOff(who: Human): Promise<Overview> {
     const { toSign } = await this.ok(who, call.SAVINGS_OFF);

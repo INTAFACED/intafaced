@@ -93,6 +93,8 @@ export function pageAsked(text: string): Head | null {
   if (about === said) return null;
   return heads.find(({ title, asked }) => [title, ...asked].some((one) => plain(one) === about)) ?? null;
 }
+/** The page for somebody who asks how to do a thing that Search then offers to do: "how do I close my trade". The thing stands first, this under it. */
+export const pageHow = (text: string): Head | null => pageAsked(text) ?? pageAsked(text.replace(/\b(?:my|the)\b/i, 'a'));
 /** A page is found by one of its words, or by the whole of a longer name: "pay my rent" holds words of several, and asks for none of them. */
 export const manualFits = (id: string, text: string): boolean => {
   const said = plain(text),

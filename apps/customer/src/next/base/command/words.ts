@@ -57,7 +57,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           d.spread ? 'in pieces' : d.kind === 'limit' && d.price ? `at ${at(d.price)}` : 'at market',
           d.stop === 'none' ? (m?.kind === 'spot' ? '' : 'no stop') : `stop ${at(d.stop)}${behind(d.trail)}`,
-          d.targets ? `targets ${aimWords(d.targets, at)}` : d.target !== 'none' && `target ${at(d.target)}`,
+          d.targets ? `take profits ${aimWords(d.targets, at)}` : d.target !== 'none' && `take profit ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
@@ -70,7 +70,7 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
         note: [
           `${d.count} orders from ${at(d.from)} to ${at(d.to)}`,
           d.stop === 'none' ? 'no stop' : `stop ${at(d.stop)}`,
-          d.target !== 'none' && `target ${at(d.target)}`,
+          d.target !== 'none' && `take profit ${at(d.target)}`,
           d.leverage && `${short(d.leverage)}× ${d.marginMode ?? ''}`.trim(),
         ]
           .filter(Boolean)
@@ -123,8 +123,8 @@ export function describe(d: Draft, by: ReadonlyMap<MarketId, Market>, label: (m:
           d.stop !== 'keep' &&
             (d.stop === 'none' ? 'no stop' : d.stop === 'entry' ? 'stop to entry' : `stop ${at(d.stop)}${behind(d.trail)}`),
           d.targets
-            ? `targets ${aimWords(d.targets, at)}`
-            : d.target !== 'keep' && (d.target === 'none' ? 'no target' : `target ${at(d.target)}`),
+            ? `take profits ${aimWords(d.targets, at)}`
+            : d.target !== 'keep' && (d.target === 'none' ? 'no take profit' : `take profit ${at(d.target)}`),
         ]
           .filter(Boolean)
           .join(' · '),

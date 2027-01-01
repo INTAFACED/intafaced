@@ -392,6 +392,11 @@ it('says what became of each of their last trades, also of one it left alone', (
   // Nothing is known to have happened: that is what it says, and no position.
   expect(more({ did: null })).toBe('yours has done nothing so far');
   expect(more({ did: null }, NOW + 120_000)).toBe('yours stayed as it was');
+  // Held back by a limit: "less than their part" only where something of it did trade.
+  expect(more({ why: 'limited' })).toBe('yours bought 0.0077, less than their part, your limits held it back');
+  expect(more({ did: null, why: 'limited' }, NOW + 120_000)).toBe('yours stayed as it was, your limits held it back');
+  expect(more({ did: null, why: 'limited' })).toBe('yours has done nothing so far, your limits held it back');
+  expect(more({ ...did({ isOnItsWay: true }), why: 'limited' })).toBe('yours is on its way, your limits held it back');
   expect(holdsNothing({ ...COPY, theirs: [] })).toMatch(/waits for their next trade/);
   for (const phone of [false, true]) {
     const { says } = open(phone, [seen('a', 'holder')], {

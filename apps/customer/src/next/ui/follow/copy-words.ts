@@ -7,7 +7,7 @@ import type { AloneHeld } from '../../plug/alone.ts';
 import type { FollowAnswer, FollowLook, FollowTerms } from '../../plug/follow.ts';
 import type { FollowCopy, NotCopied, TheirTrade } from '../../plug/follow-copy.ts';
 import { when } from '../columns/kit.tsx';
-import { day, dollars, late, many, percent, rangeWords } from './words.ts';
+import { costs, day, dollars, late, many, percent, rangeWords } from './words.ts';
 
 export const COPY_TITLE = 'Copy trader';
 /** Just begun, or its service just started: it asks for them at once, and an answer comes in seconds. */
@@ -67,7 +67,7 @@ export function doesWords(t: FollowTerms, { mostLoss, sharpest }: Pick<FollowAns
     `Copy *new* trades *as soon as they are known*, mostly within seconds.${t.delaySeconds ? ` The estimate assumed ${late(t.delaySeconds)}.` : ''} Existing positions are excluded.`,
     `*No borrowed money.* All copied positions together never cost more than *${dollars(t.money)}*, even where the trader borrows. At two and a half times that value, a part is sold.`,
     ...(t.stop === null ? [] : [`Every order has a stop loss *${percent(t.stop)} away*.`]),
-    `At a loss of *${dollars(mul(t.money, mostLoss, 'floor'))}*, copying stops permanently and all copied positions close.`,
+    `At a loss of *${costs(mul(t.money, mostLoss, 'ceil'))}*, copying stops permanently and all copied positions close.`,
     // A stop is no promise: how far a price really went in one hour says what can lie beyond it.
     `A gap past a stop loss can increase losses up to the full *${dollars(t.money)}* allocation. ${sharpest ? `While they traded, a price in their markets moved by up to *${percent(sharpest.part, { up: true })} in one hour* (${sharpest.coin}, ${day(sharpest.at)}). The next jump can be larger.` : 'How far prices jumped in their markets isn’t known.'}`,
     'If the trader may have exited, the copied position closes.',
@@ -141,10 +141,13 @@ function didWords({ did, why, isPassed, at }: TheirTrade, now: Time): string {
     is = traded ?? (did?.isOnItsWay ? 'yours is on its way' : did?.size === null ? 'what yours did can’t be read right now' : null),
     // Nobody knows yet whether it opened: then what held it back is said, and not that nothing came of it.
     held = traded ? 'less than their part: ' : is ? 'held back by your limits: ' : 'nothing opened for it: ',
+    nothing = now - at < ACTS_MS ? 'yours has done nothing so far' : 'yours stayed as it was',
     not = did?.words ? held + did.words : why && NOT_COPIED[why];
+  // "Less than their part" is only true of something that traded.
+  if (!traded && why === 'limited' && !did?.words) return `${is ?? nothing}, your limits held it back`;
   if (is || not) return [is, not].filter(Boolean).join(', ');
   if (isPassed) return 'their next one came right after it';
-  return now - at < ACTS_MS ? 'yours has done nothing so far' : 'yours stayed as it was';
+  return nothing;
 }
 /** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
 export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>

@@ -145,7 +145,7 @@ it('says where the money is when nothing of it can be spent, and says so while t
   const none = known<SpendNow>({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [{ pocket: 'wallet', amount: '0' }] });
   const text = draw(none, { is: 'loading' });
   expect(text).toContain('You can spend$0.00');
-  expect(text).toContain('No spendable balance outside Trading');
+  expect(text).toContain('Your money is in Trading. Transfer it out to spend it');
   expect(text).toContain('Checking available funds in Trading…');
   expect(host.querySelector('button:not(.manualMark)')).toBeNull();
   // Whoever has dollars there reads what they wait for, and not that there is nothing.
@@ -200,7 +200,9 @@ it('puts what can go now in the figure, says the limit or the stop that keeps th
   }
   // What could go an hour ago says nothing about now.
   const old = { is: 'old', value: { ...NOW, today: '100' }, at: Date.now() - 3_600_000, since: Date.now() - 3_600_000 } as Known<SpendNow>;
-  expect(draw(old)).not.toContain('limit');
+  const then = draw(old);
+  expect(then).toMatch(/^You could spend .*\$100\.00\$1,516\.40 was there in all\. Your limit for 24 hours kept the rest\. /);
+  expect(then).not.toMatch(/You can spend|keeps the rest|can go/);
 });
 // Catches: "You can spend $1,516.40" and "Transfer from Trading" on an account whose owner has frozen it, where every press is then refused.
 it('promises nothing while the account is frozen, and still says where the money is', async () => {

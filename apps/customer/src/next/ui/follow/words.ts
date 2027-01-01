@@ -1,5 +1,5 @@
 /** What the room says. The lower end stands beside the upper one at the same size, and bad news is said in the same words as good news. */
-import { noBetter, percentOf, usd } from '../../base/cents.ts';
+import { noBetter, noLess, percentOf, usd } from '../../base/cents.ts';
 import { abs, add, cmp, isDec, isZero, max, min, mul, neg, round, sign, sub, div } from '../../base/dec.ts';
 import { money } from '../../base/format.ts';
 import { dayIn, monthShort, numberFormatter, yearOf } from '../../base/shared.ts';
@@ -23,8 +23,10 @@ import type {
 export const dollars = (of: Dec, plus = false): string => {
   return usd(noBetter(of), { plus, bare: true });
 };
-/** What a thing took or spared, without a sign. */
-const size = (of: Dec): string => dollars(abs(of));
+/** What a thing took (below zero) or spared, without its sign. Cut with the sign still on, so it is the same to the cent as the signed figure beside it. */
+const size = (of: Dec): string => dollars(abs(noBetter(of)));
+/** A cost or a loss that is told as a plain amount: never shown smaller than it was. */
+export const costs = (of: Dec): string => dollars(noLess(of));
 /** A part as percent with one decimal, cut toward less: "0.3142" is "31.4%". What is below zero, or a loss without its sign (`up`), is never shown smaller than it was. */
 export const percent = (of: Dec, how: { plus?: boolean; up?: boolean } = {}): string => {
   const way = (how.up ?? sign(of) < 0) ? 'ceil' : 'floor',
@@ -304,7 +306,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
   made === null || onYourMoney === null
     ? 'What they made themselves isn’t in the exchange’s record.'
     : sign(onYourMoney) < 0
-      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(noBetter(onYourMoney))} on your money.`
+      ? `They themselves lost ${percent(abs(made), { up: true })}, which is ${size(onYourMoney)} on your money.`
       : `They themselves made ${percent(made)}, which is ${dollars(onYourMoney)} on your money.`;
 
 /** What holds back whoever trades as large as they do: their own limits are off then, so nothing may be called that. In a sentence, and in the chart. */

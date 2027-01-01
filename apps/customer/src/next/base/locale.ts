@@ -24,3 +24,6 @@ export const hour = (at: number): string => {
 };
 export const day = (at: number): string => dateWords(at, { day: 'numeric', month: 'short' });
 export const when = (at: number): string => (new Date(at).toDateString() === new Date().toDateString() ? hour(at) : day(at));
+/** "What you had at 14:30", and "on 1 Jan" for an earlier day: the name of a figure that is from before. */
+export const hadWords = (at: number, what = 'What you had'): string =>
+  `${what} ${new Date(at).toDateString() === new Date().toDateString() ? `at ${hour(at)}` : `on ${day(at)}`}`;

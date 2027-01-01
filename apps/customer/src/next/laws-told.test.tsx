@@ -2786,7 +2786,7 @@ Chainlink @ phone home → 14.62 | −3.18%
 Chainlink, the coin itself → 14.62 | −3.18%
 Change stop at # → 157.00 | 3,057.8 | 2,996.7
 Changed what you have by → +$2,814.40
-Close → −$539.90
+Close → −$539.91
 Close # of your # BTC long at market, at no less than #. At the price  → 0.085 0.17 49,747 $129.31
 Close # positions at market: BTC long # and SOL short #. At the prices → 2 0.17 23 $202.39 2,911.6
 Close everything → +$202.39
@@ -3094,7 +3094,7 @@ If SOL rises #, your short costs about # more than your SOL makes. → 10% $253
 If Solana falls #, you make # → 14% $380.53 | 20% $586.61
 If Solana rises #, you lose # → 20% $191.88
 If every stop loss fires → −$539.91
-If every target is reached → +$887.31
+If every take profit is reached → +$887.31
 If everything falls #, you lose # → 10% $372.51 | 25% $269.82
 If everything falls #, you’d lose about #. Of your trades, one would e → 10% $373
 If everything goes to zero, you make # → $318.01
@@ -3323,9 +3323,9 @@ No answer came, so nobody knows yet whether this was saved. @ glass alert → 8.
 No answer came, so nobody knows yet whether this was saved. @ glass coin → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ glass home → 3,400.0 | 8.7%
 No answer came, so nobody knows yet whether this was saved. @ phone coin → 3,400.0 | 8.7%
-No take profit @ glass home → −$48.30 | −9.9% | −$539.90
-No take profit @ glass if → −$48.30 | −9.9% | −$539.90
-No take profit @ glass own → −$48.30 | −9.9% | −$539.90
+No take profit @ glass home → −$48.30 | −9.9% | −$539.91
+No take profit @ glass if → −$48.30 | −9.9% | −$539.91
+No take profit @ glass own → −$48.30 | −9.9% | −$539.91
 No take profit @ phone home → −$48.30 | −9.9%
 No take profit @ phone own → −$48.30 | −9.9%
 None shown → 46,000
