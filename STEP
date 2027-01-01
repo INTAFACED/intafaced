@@ -1,5 +1,4 @@
-const m = await open('phone');
-await m.page.goto('https://app.local-test.invalid/home'); await m.page.waitForTimeout(8000);
-const x = await m.page.locator('body').innerText();
-const i = x.indexOf('Since you left'); print(i >= 0 ? x.slice(i, i + 200) : 'NO SINCE CARD ' + x.slice(0, 600));
-await m.snap('since-left');
+await page.getByRole('button', { name: /^Everything you can do/ }).click().catch(async () => { await t.go('/'); }); await page.waitForTimeout(3000);
+print(page.url());
+print((await page.locator('body').innerText()).split('Which trade needs attention?').pop().slice(0, 2500));
+print(JSON.stringify(await kit.pressable(page)).slice(0, 1500));
