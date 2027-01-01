@@ -1,6 +1,7 @@
 import { defineProcedure } from './procedure.js';
 import { WALLET_NODE_DOWN, WALLET_NODE_NO_WALLET, WALLET_NODE_UNSET } from './protocol-embedded-wallet.js';
 import {
+  WALLET_KEY_SIGN_IN_AGAIN,
   protocolEmbeddedWalletAgainInputSchema,
   protocolEmbeddedWalletAgainOutputSchema,
   protocolEmbeddedWalletCloseInputSchema,
@@ -39,7 +40,7 @@ export const PROTOCOL_EMBEDDED_WALLET_MAY_SIGN = defineProcedure({
   refusals: join(
     PAID_SIGNATURES,
     refuse('TOO_MANY_REQUESTS', 'wallet.paid_signatures_gone'),
-    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK, WALLET_SEND_FROZEN, WALLET_SEND_OFF),
+    refuse('FORBIDDEN', WALLET_SEND_REAL_NETWORK, WALLET_SEND_FROZEN, WALLET_SEND_OFF, WALLET_KEY_SIGN_IN_AGAIN),
     refuse('BAD_REQUEST', WALLET_SEND_REFUSED),
     refuse('CONFLICT', WALLET_SEND_OVER_DAY),
     refuse('PRECONDITION_FAILED', WALLET_NODE_UNSET),
@@ -52,6 +53,7 @@ export const PROTOCOL_EMBEDDED_WALLET_MAY_SIGN = defineProcedure({
     { verdict: 'accept', input: { what: 'transaction', chainId: 84532, unsigned: '0x02c0' } },
     { verdict: 'accept', input: { what: 'typed data', json: '{}' } },
     { verdict: 'accept', input: { what: 'message', message: 'Sign in' } },
+    { verdict: 'accept', input: { what: 'key' } },
     { verdict: 'refuse', input: { what: 'transaction', chainId: 84532, unsigned: '0x12' } },
     { verdict: 'refuse', input: { what: 'transaction', chainId: 0, unsigned: '0x02c0' } },
     { verdict: 'refuse', input: { what: 'way out', chainId: 84532, unsigned: '0x02c0' } },

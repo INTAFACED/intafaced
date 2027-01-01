@@ -102,7 +102,8 @@ async function offer(): Promise<void> {
   // Whoever tells of the wallet goes on telling others first, and by then somebody else may sit here.
   await Promise.resolve();
   if (userId.read() !== user) return;
-  const one = announcedWallet(own.provider, own.wallet, OWN, undefined, undefined, onChain, outward, ticketFor);
+  const passkeys = own.ways?.passkeys.map((each) => each.credentialId);
+  const one = announcedWallet(own.provider, { ...own.wallet, passkeys }, OWN, undefined, undefined, onChain, outward, ticketFor);
   shut = !one;
   if (!one) return;
   ours = one.provider;

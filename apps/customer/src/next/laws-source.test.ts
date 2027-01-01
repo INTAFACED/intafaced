@@ -5062,7 +5062,13 @@ live/you/traders.ts
   =access → value
   =up → up
 live/you/wallets.ts
+  .back → value ×3
+  .more → signatures.left
+  .on → value
+  .to → value
+  .waitSeconds → value
   =it → value
+  =to → value
 ui/account-scope.ts
   =as → value
   =made → value.made | value
@@ -12837,9 +12843,19 @@ ui/wallet/index.tsx
   =busy → waits
   =top → ours
   aria-busy=<button → waits
+  of=<Left → left
   off=<Line → waits ×2
   second=<Ours → here | ours
+  to #, after a wait of → to
+  waits=<Back → waits
   waits=<Ours → waits
+ui/wallet/need.ts
+  =made → value.made | value
+  Possible from #, → back.due
+  Someone asked for a new passkey to your wallet .says → back.due
+ui/wallet/ways.tsx
+  From # an email code can open y → due
+  onChange=<input → target.value | target
 ui/you/begin-way.ts
   Get # or more from us → least
 ui/you/begin.tsx
@@ -13355,7 +13371,7 @@ live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
 live/you/wallets.feature.ts → 0 | 1
-live/you/wallets.ts → 0 | 11
+live/you/wallets.ts → 7 | 20
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
 ui/alerts/TellHere.tsx → 10 | 6
@@ -13680,6 +13696,8 @@ ui/sheet/moment.ts → 8 | 0
 ui/sheet/rows.ts → 7 | 10
 ui/spend/said.ts → 7 | 10
 ui/wallet/index.tsx → 2 | 1
+ui/wallet/need.ts → 3 | 0
+ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4

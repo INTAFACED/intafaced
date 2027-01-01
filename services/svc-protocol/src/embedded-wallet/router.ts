@@ -8,6 +8,7 @@ import {
   type ProtocolEmbeddedWalletRefusal,
 } from '@intafaced/contracts/protocol-embedded-wallet';
 import {
+  WALLET_KEY_SIGN_IN_AGAIN,
   WALLET_SEND_CLOSED,
   WALLET_SEND_FEE,
   WALLET_SEND_FREEZE_UNREAD,
@@ -47,6 +48,7 @@ import {
   EmbeddedWalletRefusedError,
   createEmbeddedWallet,
   embeddedWalletStatus,
+  passkeysOf,
   recordProviderOutcome,
   ticketOf,
   type EmbeddedProviderOutcomeLine,
@@ -119,6 +121,7 @@ const HTTP_CODE: Record<ProtocolEmbeddedWalletRefusal, TRPCError['code']> = {
   [WALLET_SEND_OFF]: 'FORBIDDEN',
   [WALLET_SEND_OVER_DAY]: 'CONFLICT',
   [WALLET_SEND_LIMIT_UNREAD]: 'SERVICE_UNAVAILABLE',
+  [WALLET_KEY_SIGN_IN_AGAIN]: 'FORBIDDEN',
 };
 
 export function embeddedWalletTrpcError(err: unknown): TRPCError {
@@ -192,15 +195,18 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
           wallet: wallet ? embeddedWalletOut(wallet) : null,
           gasSponsor: deps.gasSponsor ?? gasSponsorFromSetting(undefined),
           ...(wallet?.backedUpAt ? { backedUpAt: wallet.backedUpAt.toISOString() } : {}),
+          ...(wallet && !provider?.noPasskey
+            ? { ways: { key: wallet.keyOutAt != null, mail: wallet.mailBackAt != null, passkeys: [...passkeysOf(wallet)] } }
+            : {}),
           ...(second ? { second } : {}),
           ...(signatures ? { signatures } : {}),
           ...(first ? { first: { provider: first.provider, wallet: embeddedWalletOut(first.wallet) } } : {}),
         };
       }),
     ),
-    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx }) =>
+    backedUp: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_BACKED_UP, ({ ctx, input }) =>
       guarded(async () => ({
-        backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now()))?.backedUpAt?.toISOString() ?? null,
+        backedUpAt: (await deps.store.markBackedUp(ctx.principal.userId, now(), input))?.backedUpAt?.toISOString() ?? null,
       })),
     ),
     ticket: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_TICKET, ({ ctx, input }) =>
@@ -208,7 +214,7 @@ export function createEmbeddedWalletRouter(deps: EmbeddedWalletRouterDeps) {
     ),
     read: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_READ, ({ ctx, input }) => guarded(() => readNode(ctx.principal.userId, input))),
     maySign: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_MAY_SIGN, ({ ctx, input }) =>
-      guarded(() => counter.maySign(ctx.principal.userId, input, now())),
+      guarded(() => counter.maySign(ctx.principal.userId, input, now(), ctx.principal.sid)),
     ),
     handedIn: mountProtocolRecord(PROTOCOL_EMBEDDED_WALLET_HANDED_IN, ({ ctx, input: { from, chainId, wallet } }) =>
       guarded(async () => whatWentIn({ chainId, wallet: (await theirs(walletOf, ctx.principal.userId, wallet)).address }, from)),
