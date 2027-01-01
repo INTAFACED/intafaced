@@ -416,7 +416,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
                 onClick={() => open('', Number(p.value) ? { k: 'shift', from: 'trading', to: 'wallet' } : { k: 'add' })}
               >
                 <Sign of={Number(p.value) ? 'out' : 'in'} />
-                {Number(p.value) ? 'Move it to your wallet' : 'Add money'}
+                {Number(p.value) ? 'Withdraw' : 'Add money'}
               </button>
             </nav>
           </div>

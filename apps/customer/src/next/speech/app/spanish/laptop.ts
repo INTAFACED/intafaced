@@ -250,7 +250,7 @@ export default {
   'Lent out': 'Prestado a otros',
   'Your account is frozen.': 'Tu cuenta está bloqueada.',
   '{a}Trade with it': '{a}Operar con él',
-  '{a}Move it to your wallet': '{a}Moverlo a tu billetera',
+  '{a}Withdraw': '{a}Retirar',
   'Only you have the key, on {on}': 'Solo tú tienes la clave, en {on}',
   'Only you have the key': 'Solo tú tienes la clave',
   'You can pay it by name, free': 'Puedes pagarlo por nombre, gratis',
