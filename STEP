@@ -1,4 +1,0 @@
-const p = await home('phone'); const P=p.page;
-await P.evaluate(()=>{const b=[...document.querySelectorAll('button')].filter(x=>!x.closest('[inert]')&&/^(Protect your money|Protected money)/.test(x.textContent.trim())); b.at(-1).click();}); await P.waitForTimeout(6000);
-const b=await P.locator('body').innerText(); print(b.slice(b.lastIndexOf('Protected money'),b.lastIndexOf('Protected money')+500)); await p.snap('protected-after');
-await P.goto('/money'); await P.waitForTimeout(4000); const m=await P.locator('body').innerText(); print(m.match(/Your wallet[\s\S]{0,80}/)?.[0], m.match(/Protected money[\s\S]{0,80}/)?.[0]);
