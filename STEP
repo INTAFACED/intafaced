@@ -1,3 +1,5 @@
-await page.getByRole('option',{name:/^Borrow dollars on your coins/}).click().catch(async()=>{await t.ask('borrow'); await page.getByRole('option').first().click();}); await page.waitForTimeout(6000);
+await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(1500);
+await t.ask('borrow'); await page.waitForTimeout(2000);
+await page.getByRole('option',{name:/^Borrow Borrow dollars against/}).click(); await page.waitForTimeout(6000);
 await t.snap('borrow-room');
-const x = await page.locator('main, body').first().innerText(); const i=x.indexOf('Borrow'); print(x.slice(i,i+2000)); print(JSON.stringify(await kit.pressable(page)).slice(0,1200));
+const d = page.getByRole('dialog').last(); print(await d.count()); print((await page.locator('body').innerText()).slice(-1500)); print(JSON.stringify(await kit.pressable(page)).slice(0,600));
