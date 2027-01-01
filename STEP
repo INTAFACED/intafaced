@@ -1,1 +1,12 @@
-print(globalThis.bootedAfter ?? 'starting', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000)); print((await import('node:fs')).readFileSync('/tmp/iphone-hand/hand.log', 'utf8').slice(-300));
+for (let i = 0; i < 160 && !globalThis.P && !globalThis.bootNo; i++) await nap(500);
+if (!globalThis.P) return print('phone not ready', globalThis.bootNo ?? '', Math.round((Date.now() - began) / 1000));
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+const step = async (name, f) => { try { const r = await f(); print(name, r ?? '', at()); return true; } catch (e) { print('NO ' + name, e.message.slice(0, 300), at()); return false; } };
+print('booted after', bootedAfter); globalThis.guest = kit.freshTester();
+await P.open(kit.PUBLIC + '/register'); if (!(await step('register', () => seen('Email', 40000).then(() => '')))) return S('z-stuck');
+await P.press('Close', { seconds: 1 }).catch(() => {});
+await step('email', () => P.press('Email', { seconds: 5 })); await nap(500); await step('type', () => P.type(guest.email));
+await step('send', () => P.press('Send code', { seconds: 5 }));
+const code = await kit.mailedCode(guest.email, 'signup-code');
+await step('code', async () => { await seen('6-digit code', 10000); await P.press('6-digit code', { seconds: 3 }); await P.type(code); });
+await step('about', () => seen('Full legal name', 15000).then(() => '')); await S('z1-about');
