@@ -200,3 +200,28 @@ it('offers with play money only what leads somewhere', () => {
   expect(offered(false, [])).toEqual([true, true, true, true]);
   expect(offered(false, [{ asset: 'USDC', amount: '40', sure: true }], false)).toEqual([true, true, true, true]);
 });
+
+// Catches: "The network's own" fee and a time nobody knows in the form, where the review says that we pay and it takes ten seconds (the beta, 1 Jan 2027).
+it('says of dollars that our service sends what the review says, and only of those', () => {
+  // Two dollars of one name: only the contract that our service sends is said to be sent by us.
+  const coins = ['0xours', '0xother'].map((token) => ({ asset: 'USDC', token, amount: '5', sure: true })),
+    out = (ours: number | null) =>
+      waysOf({
+        address: '0xme',
+        exchange: 'Hyperliquid',
+        route: { value: null, at: 1 },
+        networks: [1, 2].map((chainId) => ({ chainId, name: 'Test', coins: { value: coins, at: 1 }, unread: [], gas: 'ETH' })),
+        sentByUs: ({ chainId, token }) => chainId === ours && token === '0xours',
+        leaves: '10',
+        stays: false,
+        dollar: 'USDC',
+        terms: { missing: 'loading' },
+        spending: null,
+        into: null,
+      }).filter((one) => one.to === 'somebody' && one.from === 'wallet');
+  expect(out(1).map((one) => !!one.weSend)).toEqual([true, false, false, false]);
+  // It needs no coin of the network's own either.
+  expect(out(1)[0]).toMatchObject({ fee: '0', takes: 10, off: null, feeWords: 'We pay the network’s fee' });
+  expect(out(1)[1]!.off?.words).toContain('You need ETH');
+  expect(out(null).every((one) => !one.weSend && one.takes === null && one.off !== null)).toBe(true);
+});

@@ -12,6 +12,7 @@ import { HouseIs, Sign, cash, useKnown, usePlug } from '../../columns/kit.tsx';
 import { hadWords } from '../../columns/state.tsx';
 import { useComing, useLack } from '../../pay/acts.ts';
 import { FROZEN, at as nameOf, dayOf, keyOf, lastOf, short } from '../../pay/words.ts';
+import { onTold } from '../../pay/elsewhere.ts';
 import { beginsLike, type PayAsked } from '../../pay/form.ts';
 import { canStartInvoice, receiptLine } from './received-invoice.ts';
 import { Letter, Sum, afterSays, brief, canUse, useAsked, fromMinor } from '../family.tsx';
@@ -217,6 +218,8 @@ export function Line({
   useEffect(() => {
     hear.current = type;
   });
+  // What was put into the field for a name of a form, and is none.
+  useEffect(() => onTold((text) => hear.current(text)), []);
   return (
     <>
       {figure ? isSent(meant) || stopped ? <CanSend /> : <Can /> : null}
@@ -471,6 +474,18 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
       30_000,
     ),
     card = cards.is?.find((x) => x.status !== 'closed') ?? null,
+    first = cards.is && !card && engine.card.walletCard?.first ? engine.card.walletCard : null,
+    wallet = useAsked(
+      useCallback(async () => first?.read(), [first]),
+      first ? 15000 : null,
+    ),
+    own =
+      first && wallet.is?.current
+        ? {
+            panTail: wallet.is.cardId.slice(-4).toUpperCase(),
+            status: wallet.is.current.frozen ? ('frozen' as const) : ('active' as const),
+          }
+        : undefined,
     id = card?.status === 'active' ? card.id : null,
     report = useAsked(
       useCallback(async () => (id ? engine.card.report(id) : undefined), [engine, id]),
@@ -478,7 +493,7 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
     );
   return (
     <button type="button" className="py-shop" onClick={() => leave?.({ room: 'more', part: 'card' })}>
-      <Plate engine={engine.card} card={card ?? undefined} name={card ? card.purpose?.trim() || 'Everyday' : undefined} />
+      <Plate engine={engine.card} card={card ?? own} name={card ? card.purpose?.trim() || 'Everyday' : own ? 'Wallet' : undefined} />
       <span>
         <b>Pay by card</b>
         <small>
@@ -488,15 +503,25 @@ export function AtShop({ engine }: { engine: PayPart }): JSX.Element {
               : id && !report.is
                 ? 'Loading card'
                 : shopSays(card, report.is)
-            : cards.is
-              ? makes.is === true
-                ? 'Create a card to pay from Spending.'
-                : makes.is === false
-                  ? 'Cards are unavailable.'
-                  : 'Loading card'
-              : cards.lost !== null
+            : first
+              ? wallet.lost !== null
                 ? 'Card details unavailable.'
-                : 'Loading card'}
+                : !wallet.is
+                  ? 'Loading card'
+                  : !own
+                    ? 'Create a card to pay from your wallet.'
+                    : own.status === 'frozen'
+                      ? 'Wallet card frozen'
+                      : 'Pay from your wallet.'
+              : cards.is
+                ? makes.is === true
+                  ? 'Create a card to pay from Spending.'
+                  : makes.is === false
+                    ? 'Cards are unavailable.'
+                    : 'Loading card'
+                : cards.lost !== null
+                  ? 'Card details unavailable.'
+                  : 'Loading card'}
         </small>
       </span>
       <Sign of="go" />

@@ -44,7 +44,7 @@ it('every gap and every figure of a sentence is in its Spanish', () => {
 it('no text that moves money says the opposite, and none is called like a coin', () => {
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
-      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
+      [/\b(buy|buys|buying|bought|buyers?|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
       [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
@@ -53,9 +53,9 @@ it('no text that moves money says the opposite, and none is called like a coin',
       [/\bliquidat/i, /\bliquid/i],
     ],
     time =
-      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|^— |\b(is|are)\s+short( together|\.| —)/i,
+      /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(Bid|Ask)s?( \{|$)|\bbids?\b.*\basks?\b/i,
+    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{|, average|$)|\bbids?\b.*\basks?\b/i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
@@ -67,7 +67,9 @@ it('no text that moves money says the opposite, and none is called like a coin',
         sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
         moves.some(([here, there]) => here.test(en) && !there.test(es)) ||
         (!time.test(en) &&
-          ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es)))
+          ['long', 'short'].some(
+            (side) => new RegExp(`\\b${side}(s|ing)?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es),
+          ))
       );
     });
   expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
@@ -105,6 +107,8 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
   const strict = saidBy(
     {
       '{coin} order': 'orden de {coin}',
+      '{coin} waits.': '{coin} espera.',
+      '{n} bid {a}.': '{n} compra {a}.',
       'Open {name}': 'Abrir {name}',
       'Last {when}': 'Último {when}',
       'Me{badge}': 'Yo{badge}',
@@ -121,7 +125,7 @@ it('nothing that is filled in is a word of the sentence, and two words are no se
     'Último 24h',
     'Yo2',
   ]);
-  const ours = ['Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
+  const ours = ['It waits.', '1 bid 47,000. They waits.', 'Review order', 'Open it here', 'Last week', 'Last day', 'Meta'];
   expect(ours.map(strict)).toEqual(ours);
 });
 // Catches: "Stop loss, from now, at 47,037" read as an hour of the day.
@@ -191,27 +195,37 @@ it('what the veil covers in English it covers in Spanish too', () => {
   /** What a sentence names is a name, what it counts is a figure of its own. */
   const numbered = (text: string, in_: string): string =>
       text.replace(/\{(\w+?)(\d*)\}/g, (_, name: string, n: string) =>
-        /^(coin|coinOf|baseOf)$/.test(name)
+        /^(c|coin|coinOf|baseOf)$/.test(name)
           ? 'HYPE'
           : /^(quote|asset|paidIn)$/.test(name)
             ? 'USDC'
-            : /^(clock|hour|time|when)$/.test(name)
+            : /^(clock|hour|time|timeWords|when)$/.test(name)
               ? '14:05'
-              : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
-                ? 'stop loss'
-                : /^(side|now|old)$/.test(name)
-                  ? 'long'
-                  : `7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
+              : name === 'dateWords'
+                ? '9 January'
+                : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
+                  ? 'stop loss'
+                  : /^(side|now|old)$/.test(name)
+                    ? 'long'
+                    : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
-    .filter(({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} orders/.test(en))
+    .filter(
+      ({ en }) => en.includes('{') && !/\} A \{|\{length\} \{coin\} (orders|stops)|\} hour chart when|^\{n\} \{coin\} orders? /.test(en),
+    )
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);
-  expect(['0.5 a 1,560', 'Vender 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(cover)).toEqual([
+  expect(
+    ['0.5 a 1,560', 'Vender 0.5', 'la tuya vendió 0.5', 'la tuya compró 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(
+      cover,
+    ),
+  ).toEqual([
     '•••• a 1,560',
     'Vender ••••',
+    'la tuya vendió ••••',
+    'la tuya compró ••••',
     'comisión ••••',
     '•••• de •••• BTC',
     'Cubre solo •••• de ••••',
