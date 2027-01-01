@@ -1,1 +1,1 @@
-const s = S, p = s.page; await at2(p, '/home', 3500); print('HOME', await sq(p, 1500)); await s.snap('home'); await p.reload(); await kit.settlePage(p); await kit.wait(2500); await p.getByText(/Solana|SOL/).filter({ visible: true }).first().tap(); await kit.wait(2000); print('TRADE', p.url().replace(kit.PUBLIC, ''), await sq(p, 1100)); print(await kit.pressable(p)); await s.snap('trade');
+const s = S, p = s.page; await go2('Mover stop loss'); await kit.wait(1200); print('STOP', await sq(p, 900)); print(await kit.pressable(p)); await s.snap('stop');
