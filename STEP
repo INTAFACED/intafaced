@@ -1,0 +1,5 @@
+await t.both('/fees').catch((e) => print(String(e)));
+await page.goto(kit.PUBLIC + '/fees'); await kit.wait(5000); await t.snap('fees');
+print((await page.locator('main, body').first().innerText()).slice(0, 2500));
+await page.goto(kit.PUBLIC + '/get-paid'); await kit.wait(5000); await t.snap('getpaid');
+print(page.url()); print(await kit.pressable(page));
