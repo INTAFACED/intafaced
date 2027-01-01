@@ -1,6 +1,7 @@
 const p = await home('phone'); const P=p.page;
-const c = await p.ctx.newCDPSession(P); await c.send('WebAuthn.enable');
+const c = await p.ctx.newCDPSession(P); await c.send('WebAuthn.enable'); await c.send('WebAuthn.disable'); await c.send('WebAuthn.enable');
 await c.send('WebAuthn.addVirtualAuthenticator',{options:{protocol:'ctap2',ctap2Version:'ctap2_1',transport:'internal',hasResidentKey:true,hasUserVerification:true,isUserVerified:true,automaticPresenceSimulation:true,hasPrf:true}}).catch(e=>print(String(e).slice(0,200)));
+globalThis.cdpKeep=c;
 const see = async (n)=>{ const b=await P.locator('body').innerText(); print('--'+n+'\n'+b.slice(b.lastIndexOf('01%'))); print(await P.evaluate(()=>[...document.querySelectorAll('input,textarea')].map(i=>[i.getAttribute('aria-label'),i.placeholder].join('/')).join(' | '))); await p.snap(n); };
 await P.getByRole('button',{name:/^Protect your money/}).first().click(); await P.waitForTimeout(2500);
 await P.getByText('Create main key',{exact:true}).last().click(); await P.waitForTimeout(6000); await see('k1');
