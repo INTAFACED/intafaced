@@ -1,8 +1,11 @@
-const ph = await open('phone'); const p=ph.page; await ph.go('/money'); await p.waitForTimeout(3000);
-const b = p.getByText('Month by month',{exact:false}).first();
-const n = await b.count();
-if (n) { await b.scrollIntoViewIfNeeded(); await p.waitForTimeout(800); }
-const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
-await ph.snap('month-phone');
-const btns=(await p.locator('button:visible').evaluateAll(n=>n.map(e=>(e.getAttribute('aria-label')||e.innerText||'').replace(/\s+/g,' ').trim()).filter(Boolean)));
-return {n, month: a.slice(a.indexOf('Month by month'), a.indexOf('Month by month')+500), url: p.url(), btns: btns.filter(x=>/month|activity|statement|balances|savings/i.test(x))};
+const ph = await open('phone'); const p=ph.page; await ph.go('/'); await p.waitForTimeout(3000);
+await p.getByText('Borrowed',{exact:true}).first().scrollIntoViewIfNeeded(); await p.mouse.wheel(0,300); await p.waitForTimeout(1200); await ph.snap('borrowed-line');
+const h=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+const r={home: h.slice(h.indexOf('Everything you have'), h.indexOf('Everything you have')+60)+' ... '+h.slice(h.indexOf('What you own'), h.indexOf('What you own')+420)};
+for (const [q,n] of [['how much do I have','ask-have'],['how many dollars do I have','ask-dollars']]) {
+  await ph.go('/'); await ph.ask(q); await p.waitForTimeout(2500); await ph.snap(n);
+  const a=(await p.locator('body').innerText()).replace(/\n+/g,' · ');
+  const i=a.indexOf('You have $'); r[q]= i<0? a.slice(0,300) : a.slice(i, i+300);
+  await p.keyboard.press('Escape'); await p.waitForTimeout(800);
+}
+return r;
