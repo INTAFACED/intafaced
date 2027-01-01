@@ -1,9 +1,2 @@
-const near = async (re) => page.evaluate((src) => { const s = document.body.innerText.replace(/\s+/g,' '); return [...s.matchAll(new RegExp(src,'g'))].map((m) => s.slice(Math.max(0,m.index-40), m.index+200)).slice(0,3); }, re);
-await page.keyboard.press('Escape');
-const phone = await t.open('phone').catch(() => null) ?? t;
-print((await t.ask('pay a friend')).slice(0,200)); await page.keyboard.press('Enter'); await page.waitForTimeout(4000);
-print('pay', page.url(), JSON.stringify(await near('You (can|could) spend|You can send now|can spend now')));
-await t.snap('pay2');
-await page.keyboard.press('Escape');
-print((await t.ask('stop payments')).slice(0,300));
-await t.snap('stop');
+t = await home('phone');
+print('phone ask', (await t.ask('how much can i lose')).slice(0,200));
