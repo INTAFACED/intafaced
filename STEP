@@ -1,14 +1,5 @@
-const box = page.getByRole('textbox',{name:'Stop loss distance'}).last();
-const unit = page.getByRole('combobox',{name:'Distance in'}).last();
-const out = [await box.inputValue()];
-for (let i=0;i<2;i++){
-  await unit.click(); await page.getByRole('option',{name:/USDC/}).click(); await t.draws(30);
-  out.push('$ '+await box.inputValue());
-  if (i===0) await t.snap('d12-in-dollars');
-  await unit.click(); await page.getByRole('option',{name:/%/}).click(); await t.draws(30);
-  out.push('% '+await box.inputValue());
-}
-await page.getByRole('button',{name:'Review change'}).click(); await t.draws(30);
-await t.snap('d13-review-unchanged');
-out.push((await page.locator('body').innerText()).match(/Nothing changed[^\n]*/)?.[0] ?? 'no nothing-changed line');
-return [out, await t.book()]
+await page.keyboard.press('Escape');
+t = await home('phone');
+await t.draws(60); await page.waitForTimeout(4000);
+await t.snap('p1-home');
+return [JSON.stringify(await kit.pressable(page)).slice(0,1200), await t.book()]
