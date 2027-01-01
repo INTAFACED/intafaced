@@ -1,4 +1,6 @@
 const m=mm.t; const out=[];
-await m.page.getByRole('button',{name:/^Your wallet/}).first().click(); await new Promise(r=>setTimeout(r,4000));
-await m.snap('k9-wallet'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,900));
+await m.page.getByRole('button',{name:'Your account'}).first().click(); await new Promise(r=>setTimeout(r,3000));
+out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,900));
+await m.page.getByRole('button',{name:/Wallet/}).first().click().catch(async()=>{ await m.page.getByRole('tab',{name:/Wallet/}).first().click(); }); await new Promise(r=>setTimeout(r,3000));
+await m.snap('k10-wallets'); out.push(JSON.stringify(await kit.pressable(m.page)).slice(0,900));
 return out.join('\n');
