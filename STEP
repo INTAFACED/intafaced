@@ -1,11 +1,11 @@
-const out = []
-for (const q of ['follow this trader with practice money', 'stop copying', 'ideas and copies']) {
-  await t.ask(q)
-  await page.waitForTimeout(1500)
-  const p = await kit.pressable(page)
-  await t.snap('13-ask-' + q.split(' ')[0])
-  const s = (await page.locator('[role=dialog], [role=listbox]').allInnerTexts().catch(()=>[])).join(' | ').replace(/\n+/g,' | ').slice(0,600)
-  out.push(q + ' => ' + s)
-  await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
-}
-return out.join('\n')
+await t.ask('stop following')
+await page.waitForTimeout(1200)
+await t.snap('14-ask-stopfollowing')
+const q = (await page.locator('[role=dialog], [role=listbox]').allInnerTexts().catch(()=>[])).join(' | ').replace(/[\n |]+/g,' ').slice(0,400)
+await page.keyboard.press('Escape'); await page.keyboard.press('Escape')
+await page.getByRole('button',{name:'Stop following'}).dblclick()
+await page.waitForTimeout(1500)
+await t.snap('15-stopping')
+const p = JSON.stringify(await kit.pressable(page)).slice(300,1500)
+const s = (await page.locator('body').innerText()).replace(/\n+/g,' | ')
+return q + '\n----\n' + s.slice(s.indexOf('Closed trades'), s.indexOf('Closed trades')+900) + '\n' + p
