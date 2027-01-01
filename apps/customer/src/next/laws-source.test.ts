@@ -6183,9 +6183,9 @@ ui/columns/today.tsx
   rose , fell → day
 ui/columns/trade-amount.ts
   =mine → value
+  =part → share
   =price → mark
-  =share → div·ceil | div#0:size | div#1:size
-  =size → toStep·floor | toStep#0:div·floor | div#0:amount | div#1:price | toStep#1:step
+  =taken → size
   =worth → mul·floor | mul#0:size | mul#1:limit | value
 ui/columns/trade-line.ts
   =brought → effect | amount
@@ -8183,7 +8183,7 @@ ui/desk/parts/plan.ts
   .keptMore → stop | target
   .limit → limit ×2 | heard.limit
   .set → leverage
-  .share → div·half-up | div#0:sizeValue
+  .share → div·half-up | div#0:sizeValue | share
   =at → mark
   =bandWaits → from ×2
   =beginFrom → from
@@ -8191,6 +8191,8 @@ ui/desk/parts/plan.ts
   =best → bid ×2 | ask ×2
   =beyond → mark
   =blocked → closed
+  =canSpread → borrowed
+  =coins → size
   =current → limit
   =fits → fits
   =from → from
@@ -8200,8 +8202,9 @@ ui/desk/parts/plan.ts
   =most → value
   =oldStop → trigger | stop.trigger | stop
   =other → ask | bid
+  =part → size | mark | sizeStep
   =past → mark
-  =reduceTo → limit | size | from | to
+  =reduceTo → size ×2 | limit | from | to
   =reducing → beside
   =ref → near | price
   =reference → far
@@ -8219,7 +8222,9 @@ ui/desk/parts/plan.ts
   =to → to
   =usual → equity
   =waits0 → buy | price ×2
+  Size · At least # → sizeStep
   Size · Use steps of# → sizeStep
+  Your position is only # → size
   orderValue() sizeTo#0 → noBetter#0:mul·floor | mul#0:free | mul#1:share
   suggested() → max#0:least | min#1:round·0·floor
   typeSize() orderValue#0 → div·floor | div#0:pct
@@ -11259,6 +11264,7 @@ ui/phone/forms.tsx
   =mark → mark ×5
   =mine → amount
   =nextVal → safeQuote | safeBase
+  =over → size
   =part → min#0:div·ceil | div#0:typed | div#1:size
   =picked → value
   =price → target
@@ -11324,6 +11330,7 @@ ui/phone/forms.tsx
   You keep → many·8 ×2 | left | have
   You pay at most You get at least → worst ×2
   Your # ## on our server, stays until now Your first target u → now
+  Your position is only # → many·8 | size
   all # → many·8 | size
   all of # can go → all ×2
   answer=<GoBar → earns.amount ×2 | s | t | plain#0:words ×5 | gets ×2 | plain#0:problem | brings | after | arrives ×3 | many·8
@@ -11557,13 +11564,13 @@ ui/phone/pro.tsx
   =all → lev
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:from
   =issue → plain#0:issue
-  =next → size | value | noBetter#0:value
+  =next → size ×2 | value ×2 | noBetter#0:value ×2
   =of → mark
-  =used → margin | free
+  =used → size ×2 | margin | free
   At #, after fees# → s
   At all take profits At take profit → wins
   Available after → freeAfter
-  Close Loss Size % → value | many·8 | size
+  Close Loss Size → value | many·8 | size
   Est. PnL after fee → earns.amount
   Est. fee → fee
   Est. fill → price | ask | mark ×2 | bid
@@ -11583,7 +11590,7 @@ ui/phone/pro.tsx
   far=Limit → mark
   far=Trigger → mark
   from # → trailAt
-  have=How much to close, in percent Loss Size → size
+  have=How much to close Loss Size → size
   key=Limit # · ## → price
   left=<ProBook → left
   mark=<End → mark
