@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises';
-import { messageOf, type Pause } from '@intafaced/feature-kit';
+import { feesFor, lowerHex, messageOf, Places, type Noted, type NotedWaiting, type Pause } from '@intafaced/feature-kit';
 import { keccak256, type Address, type Hex, type PrivateKeyAccount } from 'viem';
 import { fund, letGo } from './address.js';
 import { staleSeconds, type App } from './app.js';
@@ -21,12 +21,19 @@ interface Call {
 type Still = () => Promise<void>;
 /** What is written down about it, before it goes out and afterwards. */
 interface Steps {
+  /** The same for each try of the same payment, and for nothing else. */
+  readonly what: string;
+  /** Where what waits for a block stands. */
+  readonly places: Places;
   readonly still: Still;
   /** The last question before it goes, to whoever knows. False: it stays here. */
   readonly may: () => Promise<boolean>;
   /** False: it must not go out any more. */
   readonly write: (tx: Hex) => Promise<boolean>;
+  /** It is with the network: it has just gone out, or it lies there already and offers enough. */
   readonly sent: () => PromiseLike<unknown>;
+  /** It lies there already, so it isn't asked about again before its next turn. */
+  readonly waits: () => PromiseLike<unknown>;
   readonly fail: (why: string) => Promise<void>;
 }
 class TurnLost extends Error {
@@ -291,6 +298,17 @@ export class Watch {
   private async sendAll(head: Head, relayer: PrivateKeyAccount, still: Still): Promise<void> {
     const { sql, network } = this.app;
     const free = this.asksOnce(head);
+    const us = lowerHex(relayer.address);
+    const done = await network.client
+      .getTransactionCount({ address: relayer.address, blockHash: head.final.hash, requireCanonical: true })
+      .catch(() => null);
+    // Nothing is forgotten while nobody can say how many of ours stand in blocks that nothing can take back.
+    if (done !== null) await sql`DELETE FROM handed WHERE relayer = ${us} AND nonce < ${done}`;
+    const places = new Places(
+      network.client,
+      relayer.address,
+      () => sql<Noted[]>`SELECT tx, nonce::int AS number, what, asked_at AS at FROM handed WHERE relayer = ${us}`,
+    );
     for (const p of await this.dueNow(head)) {
       const stops = p.stop_signature;
       const data =
@@ -301,6 +319,9 @@ export class Watch {
         relayer,
         { to: network.at.token, data },
         {
+          // Whoever stops it stops this one: its place goes to the stop.
+          what: `payment:${p.id}`,
+          places,
           still,
           // What somebody takes back goes in any case: it keeps their money where it is.
           may: async () => stops !== null || free(p),
@@ -318,6 +339,7 @@ export class Watch {
                         OR (m.seat = 'in' AND m.chat_asked_at > now() - ${2 * staleSeconds(this.app)} * interval '1 second'))))))
                 RETURNING id`
             ).length === 1,
+          waits: () => sql`UPDATE payments SET sent_at = now() WHERE id = ${p.id} AND outcome IS NULL`,
           sent: () => sql`UPDATE payments SET problem = NULL, short_since = NULL WHERE id = ${p.id} AND outcome IS NULL`,
           fail: async (why) => {
             // Written down first: the network that didn't take it may not say either what there is.
@@ -330,6 +352,26 @@ export class Watch {
         },
       );
     }
+    /**
+     * One that was stopped, skipped or came too late, and offers less than the network asks for: nobody will raise it, and every payment of ours waits behind
+     * it. So its place goes to something that does nothing. Twice as long as between two tries: then nobody tries it any more.
+     */
+    for (const one of await places.forsaken(new Date(Date.now() - this.app.settings.GET_PAID_RETRY_SECONDS * 2_000)))
+      await this.submit(
+        relayer,
+        { to: us, data: '0x' },
+        {
+          what: `nothing:${one.number}`,
+          places,
+          still,
+          may: async () => true,
+          write: async () => true,
+          waits: async () => undefined,
+          sent: async () => undefined,
+          fail: async () => undefined,
+        },
+        one,
+      );
   }
 
   /**
@@ -385,16 +427,27 @@ export class Watch {
     return owners;
   }
 
-  /** Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. */
-  private async submit(relayer: PrivateKeyAccount, call: Call, { still, may, write, sent, fail }: Steps): Promise<void> {
+  /**
+   * Written down before it goes out. Whatever becomes of it, the next rounds ask the network and not our memory. What lies there already isn't sent again
+   * behind itself: it waits, or takes its own place once more with a higher fee. Of the two the network can only ever take one.
+   */
+  private async submit(
+    relayer: PrivateKeyAccount,
+    call: Call,
+    { what, places, still, may, write, waits, sent, fail }: Steps,
+    instead?: NotedWaiting,
+  ): Promise<void> {
     const { app } = this;
     const { client, at } = app.network;
     await still();
     try {
+      const its = instead === undefined ? await places.of(what, call) : { one: instead, gives: true };
+      const there = its?.one ?? null;
       const [gas, fees, nonce] = await Promise.all([
-        client.estimateGas({ account: relayer.address, ...call }),
+        // By the last block, for one that waits: what the network would do next has that very payment in it already, and would refuse it a second time.
+        client.estimateGas({ account: relayer.address, ...call, ...(there === null ? {} : { blockTag: 'latest' as const }) }),
         client.estimateFeesPerGas(),
-        client.getTransactionCount({ address: relayer.address, blockTag: 'pending' }),
+        there?.number ?? client.getTransactionCount({ address: relayer.address, blockTag: 'pending' }),
       ]);
       const raw = await relayer.signTransaction({
         type: 'eip1559',
@@ -403,13 +456,21 @@ export class Watch {
         data: call.data,
         nonce,
         gas: (gas * 3n) / 2n,
-        maxFeePerGas: fees.maxFeePerGas * 2n,
-        maxPriorityFeePerGas: fees.maxPriorityFeePerGas,
+        ...feesFor(fees, there),
       });
       if (!(await may())) return;
+      if (its?.gives === false) {
+        await app.sql`UPDATE handed SET asked_at = now() WHERE tx = ${its.one.tx}`;
+        await waits();
+        await sent();
+        return;
+      }
       // The network may have been slow to answer, and whoever has the turn by now takes the same number.
       await still();
-      if (!(await write(keccak256(raw)))) return;
+      const tx = keccak256(raw);
+      await app.sql`INSERT INTO handed (tx, relayer, nonce, what) VALUES (${tx}, ${lowerHex(relayer.address)}, ${nonce}, ${what})
+        ON CONFLICT (tx) DO UPDATE SET asked_at = now()`;
+      if (!(await write(tx))) return;
       this.stopAt('written');
       await client.sendRawTransaction({ serializedTransaction: raw });
       this.stopAt('sent');
@@ -418,6 +479,7 @@ export class Watch {
     } catch (err) {
       if (err instanceof TurnLost) throw err;
       const refused = /revert/i.test(messageOf(err));
+      if (refused) places.letGo(what);
       app.log.warn({ err: messageOf(err).slice(0, 300) }, 'something could not be sent yet');
       await fail(refused ? 'refused' : 'network').catch(() => undefined);
     }
