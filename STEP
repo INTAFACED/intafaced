@@ -1,3 +1,16 @@
-await kit.wait(3000); await t.snap('stuck');
-print(await kit.squash(page.getByRole('dialog').last()).then(s=>s.slice(0,300)));
-for (const c of ['BTC','SOL','LINK']) { const b = await page.evaluate(async (c)=>{ const r=await fetch('/api/v1/venue/trades?symbol='+c+'-PERP&limit=3'); return r.status+' '+(await r.text()).slice(0,260); }, c); print(c, b); }
+const charts = async () => page.evaluate(() => [...document.querySelectorAll('[data-box^="chart"]')].map(e => e.dataset.box + ':' + (e.innerText.match(/\b(BTC|ETH|SOL|LINK|ADA|XRP|DOGE|BNB|AVAX|SUI|LTC)\b/)||[])[0]+' '+(e.innerText.match(/\b(1m|5m|15m|1h|4h|1D)\b/)||[])[0]).join(', '));
+const size = page.getByRole('form', { name: /^Order for / }).first().getByRole('textbox',{name:'Size'});
+const where = ()=>page.evaluate(()=>document.activeElement.tagName+' '+(document.activeElement.labels?.[0]?.innerText||document.activeElement.ariaLabel||''));
+const said = () => page.evaluate(()=>[...document.querySelectorAll('[role=status],[role=alert]')].filter(e=>e.checkVisibility()).map(e=>e.innerText.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | '));
+await page.keyboard.press('Escape'); await kit.wait(500);
+print(await t.long('BTC', 600, { stop: 58000 }));
+await page.getByRole('button',{name:/^How many charts/}).click(); await page.getByRole('button',{name:'5 charts',exact:true}).click(); await t.settle(); await kit.wait(1500);
+await size.fill('137'); print('before', await charts(), '| size', await size.inputValue()); await t.snap('a-before');
+await page.keyboard.press('Control+k'); const box = page.getByRole('combobox').filter({visible:true}).last(); await box.pressSequentially('btc leaders charts and notify'); await kit.wait(2500); print(new Date().toISOString(), (await kit.squash(page.locator('.found, .inkbody').filter({visible:true}).last())).slice(0,220)); await page.keyboard.press('Enter'); await kit.wait(2500);
+print('after', await charts(), '| size', await size.inputValue(), '| focus', await where()); await t.snap('b-after');
+await page.keyboard.press('Alt+z'); await kit.wait(1500);
+print('Alt+Z from Size', await charts(), '| size', await size.inputValue(), '| focus', await where()); await t.snap('c-undone');
+await page.keyboard.press('Alt+Shift+z'); await kit.wait(1500);
+print('redo', await charts(), '| size', await size.inputValue());
+await page.keyboard.press('Alt+z'); await kit.wait(1500); print('undo again', await charts(), '| size', await size.inputValue());
+print('book', await t.book());
