@@ -1,0 +1,43 @@
+# Throw-away: the pass code, old and new. Never merged.
+name: Pass
+on:
+  push:
+    branches: [chance/pass]
+permissions:
+  contents: read
+jobs:
+  pass:
+    name: ${{ matrix.leg }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [old, new-1, new-2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tooling/ci/prepull-images.sh
+      - uses: ./.github/actions/node-modules
+      - run: node_modules/.bin/turbo run build '--filter=@intafaced/svc-personal-pay^...' --filter=@intafaced/svc-money
+      - if: matrix.leg == 'new-1'
+        run: pnpm --filter @intafaced/svc-personal-pay typecheck
+      - name: Play
+        env:
+          LEG: ${{ matrix.leg }}
+        run: |
+          set +e
+          [ "$LEG" = old ] && cp .repeat/spends.ts services/svc-personal-pay/src/spends.ts
+          cd services/svc-personal-pay
+          bad=0
+          for r in 1 2 3 4; do
+            for b in 1 2 3; do (npx vitest run test/passes.test.ts > /tmp/$r-$b.txt 2>&1; echo $? > /tmp/code-$r-$b) & done
+            wait
+            for b in 1 2 3; do
+              c=$(cat /tmp/code-$r-$b); echo "ROUND $r.$b exit $c"
+              if [ "$c" != 0 ]; then bad=$((bad + 1)); sed 's/\x1b\[[0-9;]*m//g' /tmp/$r-$b.txt | grep -E " FAIL |Error: " | sort -u | head -6; fi
+            done
+          done
+          echo "VERDICT $LEG: $bad bad"
+          [ "$bad" = 0 ]
