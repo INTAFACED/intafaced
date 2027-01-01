@@ -78,10 +78,13 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
   /** It lies on the network, and nothing else is the matter with it. */
   const needsFee = pays && state === 'sending' && !frozen && p.problem === FEE && waiting(p, app) === null;
   const can: Payment['can'] = [];
-  if (state === 'to_sign' && pays && alone) can.push('sign');
+  if (state === 'to_sign' && pays && alone && p.held_for === null) can.push('sign');
   // Kept back in a freeze. Somebody may still have its first signature, so leaving it makes that worthless, and only then is its money free again.
   const isLeft = pays && isHeld(p) && (state === 'to_sign' || state === 'asked');
-  if (state === 'asked') can.push(...(!pays ? (['withdraw'] as const) : isLeft ? (['pay'] as const) : (['pay', 'decline'] as const)));
+  if (state === 'asked')
+    can.push(
+      ...(!pays ? (['withdraw'] as const) : isLeft ? (p.held_for === null ? (['pay'] as const) : []) : (['pay', 'decline'] as const)),
+    );
   if (state === 'asked' && !pays && nextAt !== null && nextAt.getTime() <= Date.now()) can.unshift('remind');
   if (isLeft || (['sending', 'planned'].includes(state) && pays && alone)) can.push('stop');
   return {
@@ -107,7 +110,11 @@ export function paymentOf(app: App, p: PaymentView, { me, frozen = false }: Read
           ? keptFrom(frozen, p, p.asked_signature !== null ? 'service' : null)
           : null,
     ...(pays && isHeld(p) && p.outcome !== 'declined' && p.outcome !== 'withdrawn'
-      ? { heldBack: true as const, ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }) }
+      ? {
+          heldBack: true as const,
+          ...(p.held_for === null ? {} : { heldFor: p.held_for }),
+          ...(p.kept_no === null || p.outcome !== null ? {} : { setAside: true as const }),
+        }
       : {}),
     ...(pays && p.repeat_id !== null && p.held_at !== null && !isHeld(p) ? { paidLate: true as const } : {}),
     ...(pays && p.repeat_id !== null ? { startsAt: iso(p.valid_after + 1n) } : {}),
@@ -318,7 +325,13 @@ async function leftOf(app: App, me: string, wallet: Address | null): Promise<Lef
 /** More than looked at: they pressed, so a signature of theirs can come in, or it has one, or had one. */
 const isMeant = (sql: Db, of: 'p' | 'l') =>
   sql`(${sql(of)}.pressed_at IS NOT NULL OR ${sql(of)}.is_signed OR ${sql(of)}.asked_signature IS NOT NULL OR ${sql(of)}.seen IS NOT NULL OR ${sql(of)}.held_at IS NOT NULL)`;
-export async function overviewOf(app: App, me: string, wallet: Address | null): Promise<Overview> {
+/** `made`: the wallet the app made for them. `pays`: the one that `free` is about. `asked`: one they brought and named, and why it can't pay. */
+export interface Open {
+  readonly made: Address | null;
+  readonly pays: Address | null;
+  readonly asked?: NonNullable<Overview['wallet']>;
+}
+export async function overviewOf(app: App, me: string, { made: wallet, pays, asked }: Open): Promise<Overview> {
   const { sql, network, head } = app;
   const payments = () =>
     paymentsWhere(
@@ -343,7 +356,7 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
         OR EXISTS (SELECT 1 FROM payments p WHERE p.repeat_id = r.id AND ${isMeant(sql, 'p')}))
       ORDER BY created_at DESC LIMIT 50`,
     theirLinks(),
-    leftOf(app, me, wallet),
+    leftOf(app, me, pays),
     pausedNow(app, me).then((paused) => paused === FROZEN),
     app.stop.stopped(),
   ]);
@@ -388,5 +401,6 @@ export async function overviewOf(app: App, me: string, wallet: Address | null): 
     repeats: repeats.map((r) => repeatOf(app, r, { rows: times.filter((p) => p.repeat_id === r.id), frozen })),
     links: links.map((l) => linkOf(app, l, { me, frozen })).filter((l) => l.from.me || l.collectedBy !== null),
     ...left,
+    ...(asked === undefined ? {} : { wallet: asked }),
   };
 }
