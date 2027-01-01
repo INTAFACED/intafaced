@@ -47,6 +47,16 @@ describe('whether each part works', () => {
       { trade: ok({ newOrders: 'stopped' }) },
       ['works', 'partly new_orders_stopped', 'works', 'works'],
     ],
+    [
+      'new orders are stopped and wallets can’t sign',
+      { stopped: true, protocol: null, protocolRuns: null },
+      ['works', 'partly new_orders_stopped', 'down away', 'works'],
+    ],
+    [
+      'signing in is gone and prices are old',
+      { identity: null, book: book({ reportedAt: ago(600_000) }) },
+      ['down away', 'partly exchange_old', 'partly exchange_old', 'partly exchange_old'],
+    ],
     ['nobody knows whether they are stopped', { trade: ok({ newOrders: 'unknown' }) }, ['works', 'unknown', 'works', 'works']],
     ['the network is gone', { protocol: { status: 503, body: { ready: false } } }, ['works', 'works', 'partly network_away', 'works']],
     ['the network hangs', { protocol: null }, ['works', 'works', 'partly network_away', 'works']],

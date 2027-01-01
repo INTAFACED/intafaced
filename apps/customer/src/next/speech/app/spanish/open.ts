@@ -34,7 +34,6 @@ export default {
   Works: 'Funciona',
   'Partly works': 'Funciona en parte',
   'Doesn’t work': 'No funciona',
-  'Not known': 'No se sabe',
   'Nobody can sign in right now.': 'Ahora mismo nadie puede iniciar sesión.',
   'No order can be sent or closed through us right now. A stop that lies at the exchange doesn’t need us.':
     'Ahora mismo no se puede enviar ni cerrar ninguna orden a través de nosotros. Un stop que está en el exchange no nos necesita.',
@@ -53,8 +52,7 @@ export default {
     'El exchange responde tarde, así que un movimiento puede aparecer más tarde de lo normal.',
   'Prices from the exchange are old, so an alert may ring late.':
     'Los precios del exchange son viejos, así que una alerta puede sonar tarde.',
-  'We stopped new orders. You can still close, cancel and take money out.':
-    'Hemos parado las órdenes nuevas. Aún puedes cerrar, cancelar y sacar dinero.',
+  'We stopped new orders. You can still close and cancel.': 'Hemos parado las órdenes nuevas. Aún puedes cerrar y cancelar.',
   'The network that deposits travel on doesn’t answer us. A deposit may not go, or may show up late.':
     'La red por la que viajan los depósitos no nos responde. Un depósito puede no salir o aparecer tarde.',
   'Alerts weren’t checked for some minutes. Don’t rely on one right now.':
@@ -95,15 +93,16 @@ export default {
   'It signs out every device and ends every key for programs.':
     'Cierra la sesión en todos los dispositivos y anula todas las claves para programas.',
   'Who else can see or do something': 'Quién más puede ver o hacer algo',
-  'Support can’t see your balance unless you allow it.': 'Soporte no puede ver tu saldo si no lo permites.',
-  'A permission ends at its time, and each look is recorded.': 'Un permiso termina a su hora, y cada consulta queda registrada.',
-  'Our servers show your orders to you alone.': 'Nuestros servidores solo te muestran tus órdenes a ti.',
+  'Our servers show your orders to no other customer.': 'Nuestros servidores no muestran tus órdenes a ningún otro cliente.',
   'Somebody else who asks for one gets the same answer as for an order that doesn’t exist.':
-    'Si otra persona pregunta por una, recibe la misma respuesta que por una orden que no existe.',
+    'Si otro cliente pregunta por una, recibe la misma respuesta que por una orden que no existe.',
   'An assistant’s key can’t take money out.': 'La clave de un asistente no puede sacar dinero.',
   'A key for an AI can’t withdraw, pay out or change your settings, whatever it is told.':
     'Una clave para una IA no puede retirar, pagar ni cambiar tus ajustes, le digan lo que le digan.',
   'Where it ends': 'Dónde termina',
+  'Our staff can see your account.': 'Nuestro personal puede ver tu cuenta.',
+  'People who run the app can look up your balances, orders and payments without asking you first.':
+    'Quienes llevan la app pueden consultar tus saldos, órdenes y pagos sin preguntarte antes.',
   'A stop doesn’t promise its price.': 'Un stop no promete su precio.',
   'In a fast market it can fill far from it.': 'En un mercado rápido puede ejecutarse lejos de él.',
   'Your own wallet is yours alone.': 'Tu propia billetera es solo tuya.',

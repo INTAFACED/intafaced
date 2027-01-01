@@ -31,7 +31,7 @@ const WHY: Readonly<Record<Exclude<PlatformReason, 'away'>, Readonly<Partial<Rec
     moves: 'The exchange answers late, so a move may show up later than usual.',
     alerts: 'Prices from the exchange are old, so an alert may ring late.',
   },
-  new_orders_stopped: { trading: 'We stopped new orders. You can still close, cancel and take money out.' },
+  new_orders_stopped: { trading: 'We stopped new orders. You can still close and cancel.' },
   network_away: { moves: 'The network that deposits travel on doesn’t answer us. A deposit may not go, or may show up late.' },
   late: { alerts: 'Alerts weren’t checked for some minutes. Don’t rely on one right now.' },
   not_connected: {

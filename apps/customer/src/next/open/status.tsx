@@ -65,7 +65,7 @@ export function verdictOf(parts: readonly PlatformPartStatus[]): string {
     only = wrong.length === 1 ? wrong[0]! : null;
   if (parts.length > 0 && parts.every((one) => one.state === 'works')) return 'Everything works';
   if (only) return ONLY[only.part];
-  if (wrong.length === parts.length) return 'Nothing works right now';
+  if (parts.length > 0 && parts.every((one) => one.state === 'down')) return 'Nothing works right now';
   return wrong.length > 0 ? 'Some things don’t work right now' : 'We can’t tell about everything';
 }
 const ONLY: Readonly<Record<PlatformPartStatus['part'], string>> = {

@@ -40,6 +40,28 @@ it('says that everything works only when each part was measured and does', () =>
   expect(verdictOf(parts({ account: away, trading: away, moves: away, alerts: away }))).toBe('Nothing works right now');
 });
 
+// Catches: "Nothing works" while a part of it does, so that somebody doesn't try the way out that is still open.
+it('says that nothing works only when all four are down', () => {
+  const away = { state: 'down', why: 'away' } as const,
+    old = { state: 'partly', why: 'exchange_old' } as const;
+  expect(verdictOf(parts({ account: away, trading: old, moves: old, alerts: old }))).toBe('Some things don’t work right now');
+  expect(verdictOf(parts({ account: away, trading: away, moves: { state: 'partly', why: 'network_away' }, alerts: away }))).toBe(
+    'Some things don’t work right now',
+  );
+  expect(verdictOf(parts({ account: away, trading: away, moves: away, alerts: { state: 'unknown' } }))).toBe(
+    'Some things don’t work right now',
+  );
+});
+
+// Catches: the row about trading promising that money can leave while the row under it says that it can't.
+it('leaves it to the row about money whether money can leave', async () => {
+  const page = await open(says(parts({ trading: { state: 'partly', why: 'new_orders_stopped' }, moves: { state: 'down', why: 'away' } })));
+  expect(page.text()).toMatch(/We stopped new orders\. You can still close and cancel\./);
+  expect(page.text()).toMatch(/No money can be sent through us right now/);
+  expect(page.text()).not.toMatch(/take money out/);
+  await page.leave();
+});
+
 it('names what is wrong, what it means for them and since when', async () => {
   const page = await open(says(parts({ moves: { state: 'down', why: 'exchange_away', since: AT } })));
   expect(page.text()).toMatch(/Deposits and withdrawals have a problem/);

@@ -99,15 +99,7 @@ export const PARTS: readonly Part[] = [
     title: 'Who else can see or do something',
     lines: [
       {
-        says: 'Support can’t see your balance unless you allow it.',
-        more: 'A permission ends at its time, and each look is recorded.',
-        holds: [
-          'services/svc-support/src/read-grants.test.ts',
-          'nothing before the leave and nothing after it ends, and every read is told to the customer',
-        ],
-      },
-      {
-        says: 'Our servers show your orders to you alone.',
+        says: 'Our servers show your orders to no other customer.',
         more: 'Somebody else who asks for one gets the same answer as for an order that doesn’t exist.',
         holds: [`${VENUE}venue-convert.money.test.ts`, 'says accepted for an order the venue holds, and knows no order of another person'],
       },
@@ -125,6 +117,7 @@ export const PARTS: readonly Part[] = [
 
 /** What none of it can do. Nothing here is softened: somebody decides by it how much they bring. */
 export const LIMITS: readonly (readonly [says: string, more: string])[] = [
+  ['Our staff can see your account.', 'People who run the app can look up your balances, orders and payments without asking you first.'],
   ['A stop doesn’t promise its price.', 'In a fast market it can fill far from it.'],
   ['Your own wallet is yours alone.', 'Whoever has its key or recovery words can empty it, and nobody can bring that back.'],
   ['The exchange is public.', 'Whoever knows the address of your account there can look up its trades, without us.'],
