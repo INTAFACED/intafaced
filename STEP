@@ -1,4 +1,5 @@
-t = await home('phone');
-await t.page.waitForTimeout(3000);
-await t.snap('p01-home');
-return [(await t.page.locator('body').innerText()).slice(0,800), await kit.pressable(t.page).then(x=>String(x).slice(0,900))]
+const p = await open('phone');
+await p.page.getByRole('button', { name: /^Bitcoin 4/ }).first().click();
+await p.page.waitForTimeout(3000);
+await p.snap('p02-btc');
+return await kit.pressable(p.page).then(x=>String(x).slice(0,700))
