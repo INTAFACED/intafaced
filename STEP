@@ -1,5 +1,7 @@
 const o={};
 const b=async()=>(await page.innerText('body'));
-await t.go('/activity'); await page.waitForTimeout(5000); await t.snap('activity-stopped');
-let H=await b(); o.url=page.url().replace(/https?:\/\/[^/]+/,''); o.page=H.slice(0,2500);
+await t.go('/'); await page.waitForTimeout(800);
+await page.getByRole('tab',{name:'Activity'}).click(); await page.waitForTimeout(6000); await t.snap('activity-stopped');
+let H=await b(); o.url=page.url().replace(/https?:\/\/[^/]+/,''); const i=H.search(/spend|Comes in|statement/i); o.page=H.slice(0,2500); o.spend=(H.match(/[^\n]*spend[^\n]*(\n[^\n]*){0,3}/gi)||[]).slice(0,8);
+o.buttons=(await page.getByRole('button').allInnerTexts()).filter(x=>x).slice(0,30);
 return JSON.stringify(o,null,1)
