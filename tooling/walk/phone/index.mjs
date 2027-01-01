@@ -162,6 +162,8 @@ export async function phoneOf(kind, { say }) {
       const { who } = this;
       const fresh = await (await import(path.join(to, 'index.mjs'))).phoneOf(kind, { say: print });
       fresh.who = who;
+      // The hand came in front of the browser when it woke.
+      await fresh.back();
       return Object.assign(this, fresh);
     },
     who: freshTester(),

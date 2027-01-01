@@ -245,6 +245,7 @@ export async function iphone({ say }) {
       }
       return fail(`the list has no "${label}"`);
     },
+    keyboard: async () => (await hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeKeyboard' })).length > 0,
     source: () => hand('GET', '/source'),
     hand,
     ask,

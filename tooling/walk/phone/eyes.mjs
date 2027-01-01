@@ -52,7 +52,13 @@ export function eyes({ want, pattern, flags, nth = -1, box = false }) {
     letters: getComputedStyle(e).fontSize,
     at: { x, y, left: r.left, top: r.top, width: r.width, height: r.height },
     // Inside what the keyboard and the bars leave free.
-    free: y > vv.offsetTop && y < vv.offsetTop + vv.height && x > vv.offsetLeft && x < vv.offsetLeft + vv.width,
+    free:
+      r.right > 0 &&
+      r.left < innerWidth &&
+      y > vv.offsetTop &&
+      y < vv.offsetTop + vv.height &&
+      x > vv.offsetLeft &&
+      x < vv.offsetLeft + vv.width,
     under: mine
       ? null
       : over

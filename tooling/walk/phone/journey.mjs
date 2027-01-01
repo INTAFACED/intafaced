@@ -36,8 +36,11 @@ export function journey(t, print) {
       const code = await mailedCode(t.who.email, 'signup-code');
       await t.there('6-digit code', { box: true });
       say('the code is asked for:', await still('03-code'));
-      // The field has the keyboard already.
-      await t.keys(code);
+      // The field has the keyboard already, or the person has to touch it first.
+      if ((await t.native.keyboard?.()) === false) {
+        say('NO KEYBOARD: the code box waits without one');
+        await t.type('6-digit code', code);
+      } else await t.keys(code);
       await t.type('Full legal name', 'TEST Walk Person');
       await t.type('Birth date · DDMMYYYY', '01051990');
       for (const list of ['Nationality', 'Country of residence']) {
