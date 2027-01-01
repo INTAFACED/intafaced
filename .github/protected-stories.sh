@@ -39,7 +39,17 @@ plant() { cp $2 /tmp/w0; sed -i "$3" $2; cmp -s $2 /tmp/w0 && echo "nothing plan
 W=src/keeper; E=src/embedded-wallet
 seeds() { local q=$1 n=0; shift; fresh $q; for s in "$@"; do n=$((n+1)); one $s $q $q-$n-$s "$T" 1 120 twice; done; }
 case $MACHINE in
-*) for q in 1 2 3; do seeds $q $(for i in $(seq 40); do echo 98141323; done) & done; wait;;
+1) for q in 1 2 3; do seeds $q 91641204 91642206 88240712 91641204 91642206 88240712 91641204 91642206 88240712 91641204 91642206 88240712 & done; wait
+   for k in 1 2 3; do many $((B + 100000 + k * 20000)) $k "$T" 25 twice & done; wait;;
+2|3|4) for k in 1 2 3; do many $((B + MACHINE * 100000 + k * 20000)) $k "$T" 25 twice & done; wait;;
+5) plant 1 src/numbers-over.ts "s/at.is === 'failed'/at.is === 'failed' || ('isDown' in at \&\& at.isDown === true)/" 510000
+   plant 2 $W/sends.ts "s/AND hash = \${hash} AND tries = 1/AND hash = \${hash}/" 520000
+   plant 3 $W/sends.ts "s/ ? 'twin' : 'new'/ ? 'new' : 'new'/" 530000
+   plant 4 $E/sends.ts "s/ ? 'twin' : null;/ ? null : null;/" 540000;;
+6) plant 1 $E/node-send.ts "s/await sends.close({ ...press, nonce, call: null }).catch(() => undefined);//" 610000
+   plant 2 $E/node-send.ts "s/if (!isThere) goesOn(await sends.wouldTake(press, one, isOver));//" 620000
+   plant 3 src/numbers-over.ts "s/blockAt(ask, top.height - DEEP)/blockAt(ask, top.height)/" 630000
+   plant 4 $W/use.ts "s/return whileFrozen.heldFor({ client, keeper, chainId }, { by: userId, from, data });/return null;/" 640000;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"
