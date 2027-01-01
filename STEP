@@ -1,12 +1,15 @@
 const say = (w) => page.evaluate((w) => { const a = document.activeElement; const d = [...document.querySelectorAll('dialog[open]')]; return w + ': ' + JSON.stringify({ on: a.tagName + '.' + String(a.className).slice(0, 30) + ' ' + (a.ariaLabel || a.textContent || a.placeholder || '').slice(0, 30), in: !!a.closest('dialog'), open: d.map((x) => [x.ariaLabel, x.className, x.matches(':popover-open')]), shut: document.querySelector('.workArea').hasAttribute('data-shut') }); }, w);
-await page.keyboard.press('Escape'); await page.keyboard.press('Escape'); await kit.wait(300);
-const size = page.locator('.ticket form.orderForm input').first(); print(await page.locator('.ticket form.orderForm input').evaluateAll((l) => l.map((x) => x.ariaLabel || x.placeholder || x.closest('label')?.textContent)));
-await size.click(); await page.keyboard.type('300'); await kit.wait(300); print(await say('typed size'));
-await page.keyboard.press('Control+k'); await kit.wait(500); print(await say('search over ticket'));
-await page.keyboard.press('Escape'); await kit.wait(300); print(await say('back in ticket'));
-await page.keyboard.press('Enter'); await kit.wait(900); print(await say('review')); await t.snap('review');
-for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); print(await say('tab' + i)); }
-await page.mouse.click(300, 400); await kit.wait(400); print(await say('beside review')); await t.snap('beside-review');
-if (!(await page.locator('dialog[open]').count())) { await size.click(); await page.keyboard.press('Enter'); await kit.wait(900); print(await say('review again')); }
+print(String(await t.long('BTC', 500, { stop: 46900, leverage: 5 }).catch((e) => e)).slice(0, 300));
+await page.goto(kit.PUBLIC + '/trade/futures'); await kit.wait(6000);
+const close = page.getByRole('button', { name: /^Close/ }); print(await close.evaluateAll((l) => l.map((x) => x.ariaLabel || x.textContent)));
+await close.first().click(); await kit.wait(900); print(await say('close')); await t.snap('close');
+for (let i = 0; i < 6; i++) { await page.keyboard.press('Tab'); print(await say('tab' + i)); }
 print(await page.evaluate(() => { const b = document.querySelector('.workArea button'); b.focus(); return document.activeElement === b; }), await say('focus by code behind'));
-await page.keyboard.press('Escape'); await kit.wait(400); print(await say('escape review'));
+await page.mouse.move(200, 300); print(await page.evaluate(() => document.querySelector('.workArea').matches(':hover')));
+await page.mouse.click(300, 300); await kit.wait(400); print(await say('beside'));
+await close.first().click(); await kit.wait(900); print(await say('close again'));
+await page.keyboard.press('Control+k'); await kit.wait(600); print(await say('ctrl k over review'));
+await page.keyboard.press('Escape'); await kit.wait(400); print(await say('escape'));
+await page.keyboard.press('Escape'); await kit.wait(400); print(await say('escape 2'));
+print(String(await t.close('BTC', { half: true }).catch((e) => e)).slice(0, 300));
+await t.snap('after-half');
