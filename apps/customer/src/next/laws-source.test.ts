@@ -7169,23 +7169,27 @@ ui/desk/one-click-go.tsx
   =byHand → lev
   =now → value
   =row → dataset.price | target
+  OneClickAsk() useState#0 → most
   …Try again Take it back → words
 ui/desk/one-click-send.ts
   .amount → size
   .crosses → price | value
   .filled → filled
+  .price → worst
   .stands → add#0:one
   .watch → add#0:run
-  =MOST → AT_ONCE_MOST
   =filled → filled
   =rests → sub#0:size | sub#1:filled
   =sets → leverage | lev
   =size → size
   =stop → stop | cover.stop
   =taken → cover.stop
+  =upTo → most
   Close Buy Sell# → size
   at # → price
   at# → price ×2
+  rest wasn’t filled: the price went past # → worst
+  worst# → preview.worst
   · target# → target
 ui/desk/one-line.tsx
   .stop → stop
