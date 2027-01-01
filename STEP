@@ -1,0 +1,25 @@
+globalThis.__rec = 1;
+const rec = (pg) => pg.evaluate(() => { window.__log = []; const t0 = performance.now(), put = (x) => window.__log.push(`${Math.round(performance.now()-t0)} ${x}`);
+  let was = ''; const look = () => { const b = document.querySelector('button.hold'); const now = b ? `${b.textContent.slice(0,40)}|off=${b.getAttribute('aria-disabled')}|${b.className}|lead=${(document.querySelector('.sure .lead')||{}).textContent?.slice(0,110)}|small=${(document.querySelector('.s-head small')||{}).textContent}|notes=${[...document.querySelectorAll('.sure .warn')].map(x=>x.textContent.slice(0,120)).join(';')}` : 'NO HOLD: ' + (document.querySelector('[role=dialog]:last-of-type')?.innerText ?? '').slice(0,200).replace(/\n+/g,' / '); if (now !== was) put(was = now); };
+  window.__look = setInterval(look, 30); look();
+  for (const e of ['pointerdown','pointerup','pointercancel','pointerleave','blur','lostpointercapture','visibilitychange','online','offline','pagehide']) addEventListener(e, (x) => put(`EVENT ${e} ${x.target?.className?.toString?.().slice(0,20) ?? x.target?.nodeName ?? 'window'}`), true);
+  document.addEventListener('visibilitychange', () => put(`VIS ${document.visibilityState}`));
+  const f = window.fetch; window.fetch = (...a) => { const u = String(a[0]?.url ?? a[0]).replace(/^https?:\/\/[^/]+/, '').split('?')[0].slice(0,80); put(`> ${u}`); return f(...a).then((r) => (put(`< ${r.status} ${u}`), r), (e) => { put(`x ${u} ${e.message}`); throw e; }); }; });
+const toReview = async (p, coin = 'ETH') => { const pg = p.page, top = () => pg.getByRole('dialog').last(); await pg.goto(`${new URL(pg.url()).origin}/coin/${coin}`); await pg.waitForTimeout(2500);
+  if (!(await pg.getByRole('button', { name: 'Long', exact: true }).last().isVisible().catch(() => false))) { await pg.getByRole('button', { name: 'More', exact: true }).last().tap(); await pg.waitForTimeout(700); }
+  await pg.getByRole('button', { name: 'Long', exact: true }).last().tap(); await pg.getByRole('textbox', { name: 'Worth' }).last().fill('100'); await pg.waitForTimeout(900); await top().getByRole('button', { name: 'Review', exact: true }).tap(); await pg.waitForTimeout(2000);
+  const al = pg.getByRole('button', { name: 'Allow trading' }); if (await al.count()) await al.last().tap();
+  const h = pg.getByRole('button', { name: /^Hold to long/ }).last(); await h.waitFor(); for (let i=0;i<60 && (await h.getAttribute('aria-disabled'));i++) await pg.waitForTimeout(100); return h; };
+// At once, without waiting for anything as Playwright's click would.
+const raw = async (pg, ms) => { const b = await pg.evaluate(() => { const r = document.querySelector('button.hold').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await new Promise((r) => setTimeout(r, ms)); await pg.mouse.up(); };
+const dump = async (pg) => (await pg.evaluate(() => window.__log.splice(0))).join('\n');
+const p = await open('phone'); const pg = p.page;
+for (const after of [0]) {
+  await toReview(p); await rec(pg);
+  await pg.evaluate((after) => { Element.prototype.setPointerCapture = () => {}; const b = () => document.querySelector('button.hold'); let was = performance.now();
+    const fire = (type) => { const el = b(); if (!el) return window.__log.push('no button'); const r = el.getBoundingClientRect(); el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, buttons: 1, clientX: r.x + r.width / 2, clientY: r.y + r.height / 2 })); };
+    const t = setInterval(() => { const now = performance.now(); if (now - was > 5000) { clearInterval(t); window.__log.push(`WOKE after ${Math.round(now - was)}`); setTimeout(() => { fire('pointerdown'); setTimeout(() => fire('pointerup'), 1500); }, after); } was = now; }, 10); }, after);
+  await kit.rest(); await new Promise((r) => setTimeout(r, 40000)); await kit.wake(); await pg.waitForTimeout(7000);
+  print(`--- thumb ${after} ms after it woke`); print(await dump(pg)); print(kit.bookLine(await kit.venueBook(user))); print(await p.snap('sleep-' + after)); await pg.waitForTimeout(1);
+  const before = kit.bookLine(await kit.venueBook(user)); const h = pg.locator('button.hold').last(); if (await h.count()) { await h.click({ delay: 1200 }); await pg.waitForTimeout(4000); print('SECOND HOLD:', before, '=>', kit.bookLine(await kit.venueBook(user))); }
+}
