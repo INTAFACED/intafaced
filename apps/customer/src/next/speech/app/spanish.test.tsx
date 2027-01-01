@@ -1,0 +1,145 @@
+// @vitest-environment happy-dom
+/** The whole app in Spanish: what is said at a button that moves money, that no figure is touched, and that an element keeps its place. */
+import { act, useState, type JSX } from 'react';
+import { createRoot } from 'react-dom/client';
+import { afterEach, expect, it, vi } from 'vitest';
+import { childrenSaid, propsSaid, saidBy } from './says.ts';
+
+vi.mock('react/jsx-dev-runtime', async (real) => {
+  const { Fragment, jsxDEV } = await real<{ Fragment: symbol; jsxDEV(...all: unknown[]): unknown }>();
+  const { ALL } = await import('./spanish/all.ts'),
+    says = await import('./says.ts'),
+    said = says.saidBy(ALL);
+  return {
+    Fragment,
+    jsxDEV: (type: unknown, props: Record<string, unknown>, ...more: unknown[]) =>
+      jsxDEV(type, says.propsSaid(type, props, said, Fragment), ...more),
+  };
+});
+Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+
+const files = import.meta.glob<{ default: Readonly<Record<string, string>> }>(
+  ['./spanish/*.ts', '!./spanish/index.ts', '!./spanish/all.ts'],
+  { eager: true },
+);
+const { ALL } = await import('./spanish/all.ts');
+const said = saidBy(ALL);
+const rows = Object.entries(files).flatMap(([file, { default: list }]) => Object.entries(list).map(([en, es]) => ({ file, en, es })));
+const gaps = (text: string): string =>
+  [...text.matchAll(/\{\w+\}/g)]
+    .map(([one]) => one)
+    .sort()
+    .join(' ');
+const figures = (text: string): string => (text.match(/\d[\d.,:]*\d|\d/g) ?? []).sort().join(' ');
+
+it('every file is on the list, and a text that stands in two of them says the same in both', () => {
+  expect(rows.filter(({ en, es }) => ALL[en] !== es)).toEqual([]);
+  expect(rows.length).toBeGreaterThan(400);
+});
+it('every gap and every figure of a sentence is in its Spanish', () => {
+  expect(rows.filter(({ en, es }) => gaps(en) !== gaps(es) || figures(en) !== figures(es))).toEqual([]);
+  expect(rows.filter(({ en }) => new Set(en.match(/\{\w+\}/g)).size !== (en.match(/\{\w+\}/g)?.length ?? 0))).toEqual([]);
+});
+// Catches: a button that says Buy in one language and Sell in the other.
+it('no text that moves money says the opposite, and none is called like a coin', () => {
+  /** Each word in English, and the one that has to stand in its Spanish, and only there. */
+  const sides: readonly (readonly [RegExp, RegExp])[] = [
+      [/\b(buy|buys|buying|bought|buyer)\b/i, /\b(re)?compr(?!ob|ueb|end)/i],
+      [/\b(sell|sells|selling|sold|seller)\b/i, /\bv(e|i)nd(?!r)/i],
+      [/\bwithdr[ae]w/i, /\bretir/i],
+      [/\bdeposit/i, /\bdep[oó]sit/i],
+      [/\bliquidat/i, /\bliquid/i],
+    ],
+    time = /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b/i,
+    wrong = rows.filter(
+      ({ en, es }) =>
+        sides.some(([here, there]) => here.test(en) !== there.test(es)) ||
+        (!time.test(en) &&
+          ['long', 'short'].some((side) => new RegExp(`\\b${side}s?\\b`, 'i').test(en) !== new RegExp(`\\b${side}s?\\b`, 'i').test(es))),
+    );
+  expect(wrong.map(({ en, es }) => `${en} → ${es}`)).toEqual([]);
+  expect(rows.filter(({ en }) => /^[A-Z0-9]{2,10}$/.test(en) && !/^(TP|SL|TWAP|OK|PNL|ROE|OI|AM|PM)$/.test(en))).toEqual([]);
+});
+
+const some = saidBy({
+  Fee: 'Comisión',
+  'Stop loss': 'Stop loss de aquí',
+  Buy: 'Comprar',
+  Long: 'Long',
+  'Buy {coin}': 'Comprar {coin}',
+  'Hold to buy {size} {coin} for {money}': 'Mantén pulsado para comprar {size} {coin} por {money}',
+  'Closes {size} of {coin}.': 'Cierra {size} de {coin}.',
+  'Your stop is at {price}.': 'Tu stop está en {price}.',
+  'Sent to {name}': 'Enviado a {name}',
+  '{n} trades': '{n} operaciones',
+  'We sent {a} a code': 'Enviamos un código a {a}',
+  '{a} before {b}': '{b} después de {a}',
+});
+it('says a sentence whole with every figure as it stands, and what it doesn’t know stays English, whole', () => {
+  expect(some('Hold to buy 0.1005 BTC for $6,030.00')).toBe('Mantén pulsado para comprar 0.1005 BTC por $6,030.00');
+  expect(some('Buy Bitcoin')).toBe('Comprar Bitcoin');
+  expect(some('Buy back later than that')).toBe('Buy back later than that');
+  expect(some('Your stop is at the last price.')).toBe('Your stop is at the last price.');
+  expect(some('Sent to Ana de la Cruz')).toBe('Enviado a Ana de la Cruz');
+  expect(some(' fee ')).toBe(' comisión ');
+  expect(some('Fee · 1.000 · Long')).toBe('Comisión · 1.000 · Long');
+  expect(some('Closes 2 of SOL. Your stop is at 61,000.5.')).toBe('Cierra 2 de SOL. Tu stop está en 61,000.5.');
+  expect(some('Closes 2 of SOL. Nobody knows this one.')).toBe('Closes 2 of SOL. Nobody knows this one.');
+  expect(some('1,000.50')).toBe('1,000.50');
+});
+it('a day keeps its figures', () => {
+  expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
+    '2 ene',
+    'vie 2 ene, 14:05',
+    '1 dic, 00:00 UTC',
+    '2 de enero de 2027',
+    'lun',
+    'marzo',
+  ]);
+});
+it('words around an element are one sentence, and the element keeps its place', () => {
+  const b = { b: 1 },
+    c = { c: 1 };
+  expect(childrenSaid(['We sent ', b, ' a code'], some)).toEqual(['Enviamos un código a ', b, null]);
+  expect(childrenSaid([b, ' before ', c], some)).toEqual(['', c, ' después de ', b, '']);
+  expect(childrenSaid(['Buy ', null, 'SOL', b, 'Unknown words'], some)).toEqual(['Comprar SOL', null, null, b, 'Unknown words']);
+  const props = { value: 'Fee', className: 'Fee', title: 'Fee' };
+  expect(propsSaid('input', props, some, null)).toEqual({ value: 'Fee', className: 'Fee', title: 'Comisión' });
+  expect(propsSaid('p', { translate: 'no', children: 'Fee' }, some, null)).toEqual({ translate: 'no', children: 'Fee' });
+});
+
+const root = document.createElement('div');
+document.body.append(root);
+const page = createRoot(root);
+afterEach(() => act(async () => page.render(null)));
+const Wraps = ({ children }: { children: React.ReactNode }): JSX.Element => <button aria-label="Back">{children}</button>;
+it('a page says it, through a component too, and a field keeps the hand while the words beside it change', async () => {
+  let turn = (): void => undefined;
+  const Page = (): JSX.Element => {
+    const [email, set] = useState('ana@x.test');
+    turn = () => set('leo@x.test');
+    return (
+      <form>
+        <Wraps>Resend code in {5} s</Wraps>
+        <p>
+          We sent a code to <b>{email}</b>.<input defaultValue="Back" />
+        </p>
+      </form>
+    );
+  };
+  await act(async () => page.render(<Page />));
+  const field = root.querySelector('input')!;
+  expect(root.querySelector('button')!.outerHTML).toBe('<button aria-label="Atrás">Reenviar código en 5 s</button>');
+  field.focus();
+  await act(async () => turn());
+  expect(root.querySelector('b')!.textContent).toBe('leo@x.test');
+  expect(document.activeElement).toBe(field);
+  expect(field.value).toBe('Back');
+});
+it('leaves what it has said already, so that nothing is said twice', () => {
+  // Written past React, a Spanish word may look like an English one.
+  const two = saidBy({ Now: 'Once', Once: 'Una vez' });
+  two('Now');
+  expect(two.late('Once')).toBe('Once');
+  expect(said('Sign in')).toBe('Iniciar sesión');
+});

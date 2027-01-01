@@ -12,6 +12,7 @@ import { openPlug } from './live';
 import { takeByMail } from './live/door/by-mail';
 import { catchPayLink } from './live/pay/link';
 import { attachRewindBelief } from './live/rewind-belief';
+import { followChoice } from './speech/app/follow';
 
 /**
  * Every figure of the plug in plain words, at `/home?plain`: the browser walk reads there what no room shows yet, such as what the
@@ -73,15 +74,20 @@ export function open(visitor = false): void {
     },
     watch: (tell) => wants?.watch(tell) ?? (() => undefined),
   });
-  root.render(
-    plain() ? (
-      <Suspense>
-        <Plain plug={plug} />
-      </Suspense>
-    ) : (
-      <Whole>
-        <Front plug={plug} door={door} />
-      </Whole>
-    ),
-  );
+  // Another language draws the page anew. What is underneath, such as an order on its way, goes on.
+  let drawn = 0;
+  const draw = (): void =>
+    root.render(
+      plain() ? (
+        <Suspense>
+          <Plain plug={plug} />
+        </Suspense>
+      ) : (
+        <Whole key={drawn++}>
+          <Front plug={plug} door={door} />
+        </Whole>
+      ),
+    );
+  draw();
+  followChoice(draw);
 }

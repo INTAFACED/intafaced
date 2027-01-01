@@ -1,0 +1,286 @@
+/**
+ * Finds the Spanish of an English text that is about to stand on a page. English is its own key, with a {gap} for whatever is filled in, so nobody who
+ * writes a screen has to think of it: what isn't on the list stays English, whole.
+ */
+
+/** Stands for an element in the middle of a sentence: "We sent a code to <b>…</b>." */
+const FIRST = 0xe000,
+  ELEMENT = /[\ue000-\uefff]/;
+const LETTERS = /\p{L}{2}/u;
+/** A word of English that isn't a name: what is filled in may not hold one, or half a sentence would be Spanish and half of it not. */
+const ENGLISH_WORD = /(?:^|[\s(“"‘/])[a-z]{2,}/;
+const GAP = /\{(\w+)\}/g;
+const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
+
+// ---------------------------------------------------------------- days
+const DAYS: Readonly<Record<string, string>> = {
+  ...{ Mon: 'lun', Tue: 'mar', Wed: 'mié', Thu: 'jue', Fri: 'vie', Sat: 'sáb', Sun: 'dom' },
+  ...{
+    Monday: 'lunes',
+    Tuesday: 'martes',
+    Wednesday: 'miércoles',
+    Thursday: 'jueves',
+    Friday: 'viernes',
+    Saturday: 'sábado',
+    Sunday: 'domingo',
+  },
+};
+const MONTHS: Readonly<Record<string, string>> = {
+  ...{ Jan: 'ene', Feb: 'feb', Mar: 'mar', Apr: 'abr', May: 'may', Jun: 'jun', Jul: 'jul', Aug: 'ago', Sep: 'sep', Sept: 'sep' },
+  ...{ Oct: 'oct', Nov: 'nov', Dec: 'dic', January: 'enero', February: 'febrero', March: 'marzo', April: 'abril', June: 'junio' },
+  ...{ July: 'julio', August: 'agosto', September: 'septiembre', October: 'octubre', November: 'noviembre', December: 'diciembre' },
+};
+const names = (all: object): string =>
+  Object.keys(all)
+    .sort((a, b) => b.length - a.length)
+    .join('|');
+const DAY = new RegExp(
+  `^(?:(${names(DAYS)})(,?)(?: |$))?(?:(\\d{1,2})(?: (${names(MONTHS)}))?|(${names(MONTHS)})(?: (\\d{1,2}))?)?(,? \\d{4})?((?:,| at)? \\d{1,2}:\\d{2}(?::\\d{2})?)?( UTC)?$`,
+);
+/** "Fri 2 Jan, 14:05" is "vie 2 ene, 14:05": the same day, and no figure is touched. */
+function dayOf(text: string): string | null {
+  const [, weekday, comma = '', d1, m1, m2, d2, year = '', time = '', zone = ''] = DAY.exec(text) ?? [],
+    month = m1 ?? m2,
+    day = d1 ?? d2;
+  if (!weekday && !month) return null;
+  const long = !!month && MONTHS[month]!.length > 3,
+    said = [day, month ? `${day && long ? 'de ' : ''}${MONTHS[month]!}` : ''].filter(Boolean).join(' ');
+  return (
+    [weekday ? DAYS[weekday]! + comma : '', said].filter(Boolean).join(' ') +
+    (long ? year.replace(/^,? /, ' de ') : year) +
+    time.replace(' at ', ' a las ') +
+    zone
+  );
+}
+
+// ---------------------------------------------------------------- the list
+interface Pattern {
+  readonly test: RegExp;
+  readonly gaps: readonly string[];
+  readonly says: string;
+  /** How much of it stands written. The one that says most is the one that is meant. */
+  readonly weight: number;
+}
+export interface Said {
+  /** The text in Spanish, or the very same text. */
+  (text: string): string;
+  /** Like it, and null where a word of it isn't on the list. */
+  whole(text: string): string | null;
+  /** For what is written past React: what was said already is left alone. */
+  late(text: string): string;
+  /** What was asked for and stayed English. */
+  readonly missed: ReadonlySet<string>;
+}
+const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const MOST = 6_000;
+
+export function saidBy(list: Readonly<Record<string, string>>): Said {
+  const exact = new Map<string, string>(),
+    byWord = new Map<string, Pattern[]>(),
+    bare: Pattern[] = [],
+    found = new Map<string, string | null>(),
+    missed = new Set<string>(),
+    told = new Set<string>();
+  for (const [english, says] of Object.entries(list)) {
+    if (!english.includes('{')) {
+      exact.set(english, says);
+      continue;
+    }
+    const written = english.split(/\{\w+\}/),
+      gaps = [...english.matchAll(GAP)].map(([, name]) => name!),
+      pattern: Pattern = {
+        test: new RegExp(`^${written.map(escaped).join('([^]+?)')}$`),
+        gaps,
+        says,
+        weight: written.join('').length,
+      };
+    // Looked for by its longest word that stands free, so that a new price in a sentence doesn't try the whole list.
+    const [word] = written
+      .flatMap((part, i) =>
+        [...part.matchAll(/[\p{L}’']+/gu)]
+          .filter((m) => (m.index > 0 || i === 0) && (m.index + m[0].length < part.length || i === written.length - 1))
+          .map((m) => m[0]),
+      )
+      .sort((a, b) => b.length - a.length);
+    if (!word) bare.push(pattern);
+    else byWord.set(word, [...(byWord.get(word) ?? []), pattern]);
+  }
+
+  /** What is filled in: a figure and a name stay, a word that is on the list is said, and with any other word the sentence isn't ours. */
+  const gap = (text: string, as: string): string | null => {
+    const name = as.replace(/\d+$/, '');
+    // Somebody's own name, or "the leader" where there is none.
+    if (name === 'name') return /^the /i.test(text) ? (whole(text) ?? text) : text;
+    if (name === 'coin') return /^\S+(?: \S+)?$/.test(text) ? text : null;
+    if (!LETTERS.test(text)) return text;
+    return whole(text) ?? (name === 'words' || ENGLISH_WORD.test(text) ? null : text);
+  };
+  const look = (text: string): string | null => {
+    const hit = exact.get(text) ?? dayOf(text);
+    if (hit !== null && hit !== undefined) return hit;
+    const first = text[0]!,
+      other = first === first.toLowerCase() ? first.toUpperCase() : first.toLowerCase(),
+      same = exact.get(other + text.slice(1));
+    // "stop loss" in the middle of a line is the "Stop loss" of a label.
+    if (same && text.length > 1) return (first === first.toLowerCase() ? same[0]!.toLowerCase() : same[0]!.toUpperCase()) + same.slice(1);
+    const near = [...new Set(text.match(/[\p{L}’']+/gu))].flatMap((word) => byWord.get(word) ?? []);
+    for (const { test, gaps, says } of [...near, ...bare].sort((a, b) => b.weight - a.weight)) {
+      const [, ...by] = test.exec(text) ?? [];
+      if (!by.length) continue;
+      const filled = new Map<string, string>();
+      if (
+        !gaps.every((name, i) => {
+          const it = gap(by[i]!, name);
+          if (it !== null) filled.set(name, it);
+          return it !== null;
+        })
+      )
+        continue;
+      return says.replace(GAP, (_, name: string) => filled.get(name) ?? '');
+    }
+    // "Long · 5× · BTC" is three labels, and two sentences are two.
+    for (const [cut, glue] of [
+      [' · ', ' · '],
+      [/(?<=[.?!]) (?=[\p{Lu}\d“$])/u, ' '],
+    ] as const) {
+      const parts = text.split(cut);
+      if (parts.length < 2) continue;
+      const all = parts.map((part) => (LETTERS.test(part) ? (whole(part) ?? (ENGLISH_WORD.test(part) ? null : part)) : part));
+      if (all.every((part) => part !== null) && all.some((part, i) => part !== parts[i])) return all.join(glue);
+    }
+    if (text.endsWith(':')) {
+      const label = whole(text.slice(0, -1));
+      if (label) return `${label}:`;
+    }
+    return null;
+  };
+  function whole(text: string): string | null {
+    const key = flat(text);
+    if (!LETTERS.test(key)) return null;
+    let it = found.get(key);
+    if (it === undefined) {
+      it = look(key);
+      if (found.size > MOST) {
+        found.clear();
+        told.clear();
+      }
+      found.set(key, it);
+      if (it !== null) told.add(it);
+      if (it === null && missed.size < MOST) missed.add(key);
+    }
+    return it;
+  }
+  const said = (text: string): string => {
+    const it = whole(text);
+    // The space around it belongs to what stands beside it.
+    return it === null ? text : /^\s*/.exec(text)![0] + it + /\s*$/.exec(text)![0];
+  };
+  return Object.assign(said, { whole, missed, late: (text: string) => (told.has(flat(text)) ? text : said(text)) });
+}
+
+// ---------------------------------------------------------------- an element
+/** What a person reads or hears beside the text itself. */
+const HEARD = [
+  'aria-label',
+  'aria-description',
+  'aria-valuetext',
+  'aria-roledescription',
+  'aria-placeholder',
+  'title',
+  'placeholder',
+  'alt',
+  'label',
+];
+/** What stands in these is no text of ours. */
+const OWN = new Set(['style', 'script', 'textarea', 'input', 'code', 'pre']);
+
+/** The children of an element with their words said. Each element keeps its place among them, so none is built anew and no field loses the hand. */
+export function childrenSaid(all: readonly unknown[], said: Said): readonly unknown[] {
+  const isText = (it: unknown): it is string | number => typeof it === 'string' || typeof it === 'number',
+    elements: unknown[] = [],
+    line = all
+      .map((it) => {
+        if (isText(it)) return String(it);
+        if (it === null || it === undefined || typeof it === 'boolean') return '';
+        elements.push(it);
+        return String.fromCharCode(FIRST + elements.length - 1);
+      })
+      .join('');
+  if (!all.some((it) => typeof it === 'string' && LETTERS.test(it))) return all;
+  const whole = elements.length && elements.length < 900 ? said.whole(line) : null;
+  if (whole !== null) {
+    const order = [...whole].filter((c) => ELEMENT.test(c)).map((c) => c.charCodeAt(0) - FIRST),
+      around = (/^\s*/.exec(line)![0] + whole + /\s*$/.exec(line)![0]).split(ELEMENT);
+    if (order.length === elements.length && order.every((n, i) => n === i)) {
+      // The same order: what is written between two elements goes into the first place between them.
+      const next: unknown[] = all.map(() => null);
+      let at = 0,
+        open = -1,
+        fits = true;
+      const close = (): void => {
+        const text = around[at++]!;
+        if (!text) return;
+        if (open < 0) fits = false;
+        else next[open] = text;
+        open = -1;
+      };
+      all.forEach((it, i) => {
+        if (isText(it) || it === null || it === undefined || typeof it === 'boolean') {
+          if (open < 0) open = i;
+          return;
+        }
+        close();
+        next[i] = it;
+        open = -1;
+      });
+      close();
+      if (fits) return next;
+    }
+    if (order.length === elements.length) return around.flatMap((text, i) => (i < order.length ? [text, elements[order[i]!]] : [text]));
+  }
+  // Otherwise each stretch of text between two elements is a label of its own.
+  const next = [...all];
+  for (let i = 0; i < all.length; i++) {
+    if (!isText(all[i])) continue;
+    let end = i;
+    while (
+      end + 1 < all.length &&
+      (isText(all[end + 1]) || all[end + 1] === null || typeof all[end + 1] === 'boolean' || all[end + 1] === undefined)
+    )
+      end++;
+    const text = all
+        .slice(i, end + 1)
+        .filter(isText)
+        .join(''),
+      it = said(text);
+    if (it !== text) {
+      next[i] = it;
+      next.fill(null, i + 1, end + 1);
+    }
+    i = end;
+  }
+  return next;
+}
+/** What an element of the page gets, in Spanish. What a component gets stays as it is: it may reckon with it, and hands it on to an element. */
+export function propsSaid(type: unknown, props: Record<string, unknown>, said: Said, fragment: unknown): Record<string, unknown> {
+  if (typeof type !== 'string' && type !== fragment) return props;
+  if (!props || props.translate === 'no') return props;
+  let next = props;
+  const put = (name: string, value: unknown): void => {
+    if (value === props[name]) return;
+    if (next === props) next = { ...props };
+    next[name] = value;
+  };
+  if (type !== fragment) for (const name of HEARD) if (typeof props[name] === 'string') put(name, said(props[name]));
+  const { children } = props;
+  if (children === undefined || children === null || (typeof type === 'string' && OWN.has(type))) return next;
+  if (typeof children === 'string') put('children', said(children));
+  else if (Array.isArray(children)) {
+    // Words that were handed on by a component stand among the others as a list of their own.
+    const inner = children.map((it) => (Array.isArray(it) ? same(it, childrenSaid(it, said)) : it));
+    put('children', same(children, childrenSaid(same(children, inner), said)));
+  }
+  return next;
+}
+const same = <T>(was: readonly T[], is: readonly T[]): readonly T[] =>
+  was.length === is.length && was.every((it, i) => it === is[i]) ? was : is;

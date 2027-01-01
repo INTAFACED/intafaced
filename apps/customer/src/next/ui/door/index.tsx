@@ -12,6 +12,7 @@ import type { Door, Person } from '../../plug/person.ts';
 import { SHUT, SignPath } from '../columns/sign.tsx';
 import { Mark } from '../columns/mark.tsx';
 import { Over } from '../over/index.tsx';
+import { PickLanguage } from '../../speech/app/pick.tsx';
 import type { Turn } from './back-in.tsx';
 import { SAFE } from './parts.tsx';
 import { Step } from './steps.tsx';
@@ -120,6 +121,7 @@ export default function DoorSheet({
         {at ? (
           <Step at={at} door={door} part={part} turn={turn} gotIn={back === SAFE.gotIn} goOn={goOn} brings={brings} link={link} />
         ) : null}
+        {at?.at === 'name' ? <PickLanguage /> : null}
         {at?.at === 'name' && kept() ? <p className="dr-kept">{KEPT}</p> : null}
       </Over>
     </div>
