@@ -1,3 +1,4 @@
+import { overTime } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -28,7 +29,7 @@ import type { Way as NoticeWay } from '../plug/markets';
 import { toldAtTheDoor } from '../base/ended-by-freeze';
 import { oneLineOn } from '../base/one-line';
 import { defaults, usualTerms, type OPTIONS, type PICKED, type Picks } from '../base/ticket-terms';
-import { askedNext, createAccess, partsOf, type Allow, type Offered } from './access';
+import { askedNext, createAccess, mayCancelAway, partsOf, type Allow, type Offered } from './access';
 import { earlierAlerts } from './alert-refresh';
 import type { AlertsDeps } from './alerts';
 import { daily } from './around-later';
@@ -894,10 +895,7 @@ const ownRules = createRules({
     const answer = address ? await venueApi(api.read()).orderByClientId(address, id) : null;
     return answer?.ok ? answer.data.value : null;
   },
-  watched() {
-    const now = access.now.read();
-    return !('value' in now && now.value.missing.some(({ what }) => what === 'stops'));
-  },
+  watched: () => mayCancelAway(access.now.read()),
   borrowed() {
     const now = ownCopy.now.read();
     return 'value' in now && now.value.at === 'copied';
@@ -1302,6 +1300,7 @@ const rooms = later(async () => {
 
 const plug: Plug = {
   spreads,
+  overTime,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {
     return practice() ? 'practice' : 'test';

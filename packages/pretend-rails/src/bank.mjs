@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { DatabaseSync } from 'node:sqlite';
 import { bankBook } from './bank-book.mjs';
+import { onlyForADay } from './daily.mjs';
+import { rehearsal } from './rehearsal.mjs';
 import { isSilent } from './shops.mjs';
 
 const env = process.env;
@@ -21,6 +23,8 @@ const db = new DatabaseSync(env.TEST_BANK_FILE);
 db.exec('CREATE TABLE IF NOT EXISTS clock(id INTEGER PRIMARY KEY,offset INTEGER NOT NULL); INSERT OR IGNORE INTO clock VALUES(1,0)');
 const clock = () => Date.now() + db.prepare('SELECT offset FROM clock WHERE id=1').get().offset;
 const book = bankBook(db, clock);
+const goesWrong = rehearsal(db, clock);
+const daily = onlyForADay(book.request, clock);
 const sign = (raw) => createHmac('sha256', key).update(raw).digest();
 let drop = null;
 const send = (res, status, value) => {
@@ -49,8 +53,10 @@ async function handle(req, res) {
   } catch {
     return send(res, 400, {});
   }
-  const result = book.request(q);
+  if (goesWrong.isSilent() || goesWrong.isNow('deaf', q.op)) return void res.destroy();
+  const result = (goesWrong.isDaily() ? daily : book.request)(q);
   if (!result) return send(res, 400, {});
+  if (goesWrong.isNow('lose', q.op)) return void res.destroy();
   if (q.op === 'submit' && (q.ref === drop || isSilent(q.token))) {
     if (q.ref === drop) drop = null;
     res.destroy();

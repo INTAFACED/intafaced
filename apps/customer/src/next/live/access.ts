@@ -28,7 +28,7 @@ import {
   type VenueStatus,
   type VenueUp,
 } from '../../features/trade/plain';
-import type { Refused } from '../plug';
+import type { Known, Refused } from '../plug';
 import { feeFirst, notSent, refusedAs } from './orders/words';
 import { cell } from './cell';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
@@ -115,6 +115,9 @@ export interface Access {
   /** For each that is missing. `none`: every place is taken by something that runs. Null: nobody has to, or it isn't known yet. */
   readonly makesRoom: Readonly<Record<Given['what'], MakesRoom | 'none' | null>>;
 }
+/** Whether INTAFACED may cancel for them while they are away: the same permission as for their stops. Null: nobody could read it. */
+export const mayCancelAway = (now: Known<Pick<Access, 'missing' | 'unread'>>): boolean | null =>
+  !('value' in now) || now.value.unread.includes('stops') ? null : now.value.missing.every(({ what }) => what !== 'stops');
 export interface OtherProgram {
   readonly address: string;
   readonly name: string;

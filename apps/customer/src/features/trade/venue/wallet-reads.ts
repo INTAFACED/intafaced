@@ -37,6 +37,7 @@ export type WalletRead =
   | 'openOrders'
   /** Somebody else's: without our own labels, which our server is asked for by address. */
   | 'theirOpenOrders'
+  | 'ordersOverTime'
   | 'orderByClientId'
   | 'orderHistory'
   | 'leverage'
@@ -186,6 +187,7 @@ export function walletReader(
           const shown = await labelled(account.owner, open.value);
           value = { ...open, value: shown.orders };
         } else if (read === 'theirOpenOrders') value = await reads.openOrders(account);
+        else if (read === 'ordersOverTime') value = await reads.ordersOverTime(account);
         else if (read === 'orderByClientId') {
           const one = await reads.orderByClientId(account, typeof arg === 'string' ? arg : '');
           if (one.value === null) value = one;

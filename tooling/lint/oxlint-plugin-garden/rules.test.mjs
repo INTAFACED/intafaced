@@ -29,6 +29,25 @@ const CASES = [
     },
   },
   {
+    rule: 'no-unheard-send',
+    fault: { [TRADE]: 'export function go(venue, order) {\n  venue.placeOrder(order);\n}\n' },
+    right: { [TRADE]: 'export async function go(venue, order) {\n  await venue.placeOrder(order);\n}\n' },
+  },
+  {
+    rule: 'no-unheard-send',
+    fault: { [TRADE]: 'export async function go(door, key, sig) {\n  await door.submit(key, sig).catch(() => undefined);\n}\n' },
+    right: { [TRADE]: 'export async function go(door, key, sig, log) {\n  await door.submit(key, sig).catch((e) => log.warn(e));\n}\n' },
+  },
+  {
+    rule: 'no-unheard-send',
+    fault: { [NEXT]: 'export const go = (pay, r, say) => {\n  void pay.send(r).then((o) => say(o.words));\n};\n' },
+    right: {
+      [NEXT]:
+        'export const go = (pay, r, say) => {\n  void pay.send(r).catch(() => null).then((o) => say(o ? o.words : "No answer yet."));\n' +
+        '  void pay.send(r).then((o) => say(o.words), () => say("No answer yet."));\n};\n',
+    },
+  },
+  {
     rule: 'no-made-up-principal',
     fault: { [TRADE]: "export const a = (userId) => ({ userId, scopes: ['trade:write'], tier: 'basic' });\n" },
     right: { [TRADE]: "export const a = (userId, tier) => ({ userId, scopes: ['trade:write'], tier });\n" },

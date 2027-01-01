@@ -73,23 +73,15 @@ impl PretendBank {
     fn book(&self) -> PathBuf {
         self.dir.join("book.sqlite")
     }
-    /// Somebody else has used up the partner's rupiah, down to this much.
-    pub fn leave(&self, rupiah: &str) {
+    /// Calls up something that can go wrong at the partner: see `rehearsal.mjs`.
+    pub fn rehearse(&self, what: &[&str]) {
         let done = Command::new("node")
-            .arg("--input-type=module")
-            .arg("-e")
-            .arg(
-                "const [book, db, minor] = process.argv.slice(1);
-                 const { DatabaseSync } = await import('node:sqlite');
-                 const { rupiahBook } = await import(book);
-                 rupiahBook(new DatabaseSync(db), Date.now).leave(minor);",
-            )
             .arg(concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../packages/pretend-rails/src/rupiah.mjs"
+                "/../../packages/pretend-rails/src/rehearsal.mjs"
             ))
             .arg(self.book())
-            .arg(rupiah)
+            .args(what)
             .status()
             .unwrap();
         assert!(done.success());

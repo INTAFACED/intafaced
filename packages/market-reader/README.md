@@ -10,6 +10,9 @@ the mark and oracle price, the funding rate and the candles. It can only read.
 - When a price can't be trusted, `onAway` says so at once. A coin is back when its next `onBook` and its next `onPrices` have
   both arrived. An old book is never used again.
 - A price that has not changed comes again every 15 seconds, so `onPrices` falls silent only when prices stop.
+- **A market list that doesn't fit its names** (the exchange is adding or removing a market) is never used. Its markets go on with the quick
+  prices, which come by name, and only funding, volume and open interest wait. Where a mark doesn't come by name, or after ten minutes, the
+  connection starts again as for a list that stopped.
 - What the exchange leaves unanswered it may have refused, for example because it still counts the connection before. It is asked for again after 10
   seconds, then after a growing wait. A chart lives from its market's trades only once the exchange has answered for them.
 - `onTrades` gives only trades made while the reader was listening and the coin had a real price.

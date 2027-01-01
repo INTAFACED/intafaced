@@ -168,6 +168,7 @@ interface Sealed {
   going: Promise<PayOutcome> | null;
 }
 const no = (refused: string, words: string): Refused => ({ refused, words });
+const UNCOLLECTED = no('next.not_loaded', 'A part of the app didn’t load, so this press did nothing. Reload the page and try again.');
 const OTHER = no('next.other_account', 'Another account is open now. Nothing was sent.');
 const valueOf = <T>(k: Known<T>): T | null => ('value' in k ? k.value : null);
 
@@ -950,13 +951,44 @@ export function createPay(deps: PayDeps): Pay {
     links: (x: unknown): PayItem | null => ofLink(x as Link, urlOf(valueOf(deps.secrets.read()) ?? {}, x as Link)),
   };
   const SCHEMA: Record<Kind, ZodType<unknown>> = { payments: paymentSchema, repeats: repeatSchema, links: linkSchema };
+  /** What this page itself is at, by the names below. */
+  const mine = new Set<string>();
+  /**
+   * What only one tab of this browser may be at: this very payment, and one to this person. Whoever saw the one that is open and pays anyway wants two, so
+   * for them it is the payment alone. Its own names, because looking for a press that was cut off takes the lock of a payment for a moment.
+   */
+  const underWay = (r: PayReviewed, user: string, agreed: readonly string[]): readonly string[] => [
+    `intafaced.paying.${user}.${r.id}`,
+    ...(r.to && !agreed.includes(PAY_ANYWAY) ? [`intafaced.paying.${user}.@${r.to.handle.toLowerCase()}`] : []),
+  ];
+  /** Held from before anything is marked or signed until it is over. The browser gives it to one tab alone, and takes it back from a tab that goes. */
+  async function alone(names: readonly string[], r: PayReviewed, work: () => Promise<PayOutcome>): Promise<PayOutcome> {
+    const [name, ...others] = names;
+    if (!locks || name === undefined) return work();
+    return await locks.request(name, { ifAvailable: true }, async (lock) => {
+      if (lock === null) {
+        // What the other tab is at stands in the list then, to be looked at.
+        again();
+        const what = r.to ? `A payment to @${r.to.handle}` : 'This',
+          where = mine.has(name) ? '' : ' in another tab';
+        return refuse(no('next.under_way', `${what} is already under way${where}. Look at that one first. Nothing was sent from here.`));
+      }
+      mine.add(name);
+      try {
+        return await alone(others, r, work);
+      } finally {
+        mine.delete(name);
+      }
+    });
+  }
   async function send(r: PayReviewed, agreed: readonly string[]): Promise<PayOutcome> {
     const s = sealed.get(r);
     if (!s) return { result: 'refused', code: 'next.review_unknown', words: 'Review it again. Nothing was sent.' };
     if (s.going) return s.going;
-    const goes = (): Promise<PayOutcome> => go(r, s, agreed);
     // Held for as long as this tab is at it, so that no other one takes it for a press whose page has gone.
-    s.going = (locks ? (locks.request(lockOf(r.id), { ifAvailable: true }, goes) as Promise<PayOutcome>) : goes()).finally(() => {
+    const goes = async (): Promise<PayOutcome> =>
+      locks ? await locks.request(lockOf(r.id), { ifAvailable: true }, () => go(r, s, agreed)) : go(r, s, agreed);
+    s.going = alone(underWay(r, s.user, agreed), r, goes).finally(() => {
       s.going = null;
       // By now it is kept with its signature, or it was turned down. Of one that ends because the page does, the next page says it.
       if (pressing.delete(r.id) && userId.read() === s.user && !pageGoes()) keepMade({ id: r.id, ends: r.ends });
@@ -1316,7 +1348,15 @@ export function createPay(deps: PayDeps): Pay {
   /** The link that they pressed for here. */
   const pressed = cell<{ user: string; is: string } | null>({ is: 'known', value: null, at: 0 });
   let collecting: Promise<PayOutcome> | null = null;
+  /** The code of the link whose yes went out with this press. Until then a part that doesn't load, as after a new version, has done nothing. */
+  let wentOut: string | null = null;
+  const notCertain = (code: string): PayOutcome => ({
+    result: 'unanswered',
+    item: code,
+    words: 'Not certain yet whether it got through. This page asks again by itself.',
+  });
   async function collectNow(): Promise<PayOutcome> {
+    wentOut = null;
     const link = cameLink.read(),
       user = userId.read();
     if (!link || user === null) return refuse(no('next.gone', 'There is no link open here.'));
@@ -1333,6 +1373,7 @@ export function createPay(deps: PayDeps): Pay {
     const signature = await signClaim(link.secret, claim);
     if (userId.read() !== user) return refuse(OTHER);
     pressed.set({ is: 'known', value: { user, is: link.code }, at: Date.now() });
+    wentOut = link.code;
     const answer = await post(linkSchema, `/v1/links/${link.code}/collect`, { signature });
     if (answer.ok || lost(answer)) {
       deps.again(`next-people-pay-link:${key}`);
@@ -1350,7 +1391,7 @@ export function createPay(deps: PayDeps): Pay {
         // Somebody else has it, or it went back. While it is open or nobody can say, theirs may still be on its way.
         if (l.state === 'collected' || l.state === 'leaving' || isBack(l)) return refuse(no('personal_pay.link_not_open', cameWords(l)!));
       }
-      return { result: 'unanswered', item: link.code, words: 'Not certain yet whether it got through. This page asks again by itself.' };
+      return notCertain(link.code);
     }
     return refuse(refusalOf(answer));
   }
@@ -1376,7 +1417,10 @@ export function createPay(deps: PayDeps): Pay {
     ask,
     act,
     came,
-    collect: () => (collecting ??= collectNow().finally(() => (collecting = null))),
+    collect: () =>
+      (collecting ??= collectNow()
+        .catch(() => (wentOut === null ? refuse(UNCOLLECTED) : notCertain(wentOut)))
+        .finally(() => (collecting = null))),
     forget: forgetLink,
     shown: letLinkGo,
   };

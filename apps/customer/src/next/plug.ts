@@ -814,7 +814,8 @@ export type Draft = /** `wait`: the waiting order it carries out. Once it went o
   | { do: 'cancel'; orders: readonly string[] | 'all'; market?: MarketId }
   | { do: 'leverage'; market: MarketId; leverage: Dec; marginMode: 'cross' | 'isolated' }
   /** Money put into an open trade that has its own margin, or taken out of it. The trade itself keeps its size and its price. */
-  | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec }
+  /** `most`: of a `take`, all that can come out. `amount` is then the highest it may be, and where the limit fell since, less goes out (`Outcome.took`). */
+  | { do: 'margin'; market: MarketId; change: 'add' | 'take'; amount: Dec; most?: true }
   | { do: 'withdraw'; asset: string; amount: Dec; to: string }
 );
 
@@ -1162,6 +1163,8 @@ export type Outcome =
         /** Only of a part without an answer: the name its press goes by, under which `Told.review` says what became of it. */
         press?: string;
       }[];
+      /** Only of a margin whose `most` was taken out: what really came out, never more than the review said. */
+      took?: Dec;
       /** Several markets: what everything this press closed earned, fees and funding included, the sum of its `parts`. Of one market says `Plug.records`. */
       earned?: Dec;
     }
@@ -1283,7 +1286,21 @@ export interface SpreadTerms {
   vary: boolean;
 }
 export type Spread = import('@intafaced/contracts/trade-spread-procedures').SpreadOrder;
+/** An order that the exchange itself works off in small pieces over time (a TWAP), started in another app. We show it and never change it. */
+export interface OverTime {
+  readonly id: string;
+  readonly market: MarketId;
+  readonly side: 'buy' | 'sell';
+  /** In all, and how much of it has traded. */
+  readonly size: Dec;
+  readonly filled: Dec;
+  readonly closesOnly: boolean;
+  /** Null: it hasn't begun, and waits for `startsAt`. */
+  readonly ends: Time | null;
+  readonly startsAt: { readonly price: Dec; readonly above: boolean } | null;
+}
 export interface Plug {
+  overTime?: Live<readonly OverTime[]>;
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
   spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;

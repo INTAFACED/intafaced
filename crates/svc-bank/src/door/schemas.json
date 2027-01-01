@@ -4423,6 +4423,80 @@
         ["minor", 529],
         ["what", 530]
       ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[!-~](?:[ -~]{0,23}[!-~])?$/"
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^[!-~](?:[ -~]{0,13}[!-~])?$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["name", 532],
+        ["city", 533]
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "min_length",
+          "n": 1
+        },
+        {
+          "k": "max_length",
+          "n": 40
+        }
+      ]
+    },
+    {
+      "t": "string",
+      "checks": [
+        {
+          "k": "regex",
+          "src": "/^\\d{6,8}$/"
+        }
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["name", 535],
+        ["pin", 536]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [["id", 3]]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["staff", 3],
+        ["pin", 536]
+      ]
+    },
+    {
+      "t": "object",
+      "shape": [
+        ["id", 3],
+        ["sale", 3],
+        ["minor", 529]
+      ]
     }
   ],
   "inputs": {
@@ -4537,7 +4611,13 @@
     "bankPay.save": 501,
     "bankPay.schedule": 502,
     "bankPay.shop": 528,
+    "bankPay.shopElsewhere": 482,
     "bankPay.till": 531,
+    "bankPay.tillRefund": 540,
+    "bankPay.tillShop": 534,
+    "bankPay.tillHire": 537,
+    "bankPay.tillFire": 538,
+    "bankPay.tillEnter": 539,
     "partnerPast": 517,
     "cards.sale": 520
   }

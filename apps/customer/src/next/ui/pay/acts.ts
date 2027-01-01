@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
-import type { PayAct, PayDraft, PayItem, PayNow, PayReviewed } from '../../plug/pay.ts';
+import type { PayAct, PayDraft, PayItem, PayNow, PayOutcome, PayReviewed } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { useDoor, useKnown, usePlug, useStep, type Step } from '../columns/kit.tsx';
 import { useReview } from '../columns/sure.tsx';
@@ -124,6 +124,9 @@ export const tooLittle = (r: PayReviewed): string | null =>
 export const GOES = { read: null, sending: 'Being sent, no second press needed', sent: 'On its way' } as const;
 /** On the button. It is on its way once the service has it, and not before. */
 export const GOING = { sending: 'Being sent', sent: 'On its way' } as const;
+/** What a press says when it ended without any answer. Nobody knows then whether it got out, so the words don't say that it didn't. */
+export const noWord = (words: string) => (): PayOutcome => ({ result: 'refused', code: 'next.no_answer', words });
+export const ASKED_ONCE = 'No answer yet. Press again: nobody is asked twice.';
 /** The press of the review, for the phone and the Mac. */
 export function useSurePay(draft: PayDraft, done: (item: string) => void, open: (page: Page) => void) {
   const plug = usePlug(),
@@ -132,6 +135,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     items = useKnown(pay.items),
     [state, put] = useState<'read' | 'sending' | 'sent'>('read'),
     [bad, fail] = useState<string | null>(null),
+    /** The press ended without an answer, so nobody may say that nothing went out. */ [unsure, wonder] = useState(false),
     [given, give] = useState<readonly string[]>([]),
     once = useRef(false),
     look = useReview<PayDraft, PayReviewed>(draft, (d) => pay.review(d), state !== 'read', 0),
@@ -159,17 +163,21 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
     put('sending');
     fail(null);
     navigator.vibrate?.(12);
-    void pay.send(r, given).then((o) => {
-      // Also without an answer it goes on there: the page of it says that nobody is certain, and nothing here can be pressed a second time.
-      if (o.result !== 'refused') {
-        put('sent');
-        done(o.item);
-        return;
-      }
-      once.current = false;
-      put('read');
-      fail(o.words);
-    });
+    void pay
+      .send(r, given)
+      .catch(noWord('No answer yet. It may be on its way, so look at your payments before you send it again.'))
+      .then((o) => {
+        // Also without an answer it goes on there: the page of it says that nobody is certain, and nothing here can be pressed a second time.
+        if (o.result !== 'refused') {
+          put('sent');
+          done(o.item);
+          return;
+        }
+        once.current = false;
+        put('read');
+        wonder(o.code === 'next.no_answer');
+        fail(o.words);
+      });
   };
   return {
     /** A refused press takes the figures along: under "nothing was signed" nothing may stand as if it could still be held. */ r:
@@ -190,6 +198,7 @@ export function useSurePay(draft: PayDraft, done: (item: string) => void, open: 
         ? look.afresh
         : (bring ?? (no ? (step ?? (lack === null ? look.afresh : undefined)) : undefined)),
     state,
+    unsure: bad !== null && unsure,
     ready,
     missing,
     before: bad === null ? before : [],
@@ -278,12 +287,15 @@ export function useCollect(done: (item: string) => void) {
       once.current = true;
       wait(true);
       fail(null);
-      void pay.collect().then((o) => {
-        once.current = false;
-        wait(false);
-        if (o.result === 'accepted') done(o.item);
-        else fail(o.words);
-      });
+      void pay
+        .collect()
+        .catch(noWord('No answer yet. Look here again in a moment.'))
+        .then((o) => {
+          once.current = false;
+          wait(false);
+          if (o.result === 'accepted') done(o.item);
+          else fail(o.words);
+        });
     },
   };
 }

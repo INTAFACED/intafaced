@@ -16,6 +16,7 @@ import { ordinary } from '../../base/command/ordinary.ts';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { ownMoney } from '../../base/command/own-money.ts';
 import { marketsOf } from '../../base/command/rows.ts';
+import { PAYS_SELF } from '../../base/command/room-names.ts';
 import { amountOf, describe } from '../../base/command/words.ts';
 import { alsoNow } from '../../base/also.ts';
 import { coinAt, doubtsOf, heldWords, holdsNone } from '../../base/also-said.ts';
@@ -362,6 +363,9 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   )
     return [];
   if (unclearDollars(words)) return [];
+  // No form that looks for somebody called "myself", unless they saved one under that name.
+  if (PAYS_SELF.test(words.trim()) && !known(plug.money?.people.read())?.some((p) => /^(?:me|myself)$/i.test(p.name?.trim() ?? '')))
+    return [];
   // "Buy 200 of bitcoin and sell if it falls 3%": the line carries where it ends or asks for it, and a form would leave that out.
   if (LEAVES.test(words) && ordinary(words, (w) => calls.has(w) || said.has(w))) return [];
   // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.

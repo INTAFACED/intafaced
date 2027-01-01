@@ -26,6 +26,11 @@ const order = price.extend({
   billLabel: z.string().optional(),
   // The name of a shop that was paid at its till.
   shop: z.string().optional(),
+  // Dollars of it that came back: the shop gave it back, or they had paid another way too.
+  backCents: unit.optional(),
+  // At a till: no answer for so long that they may pay another way. `elsewhere`: they have said that they did.
+  inDoubt: z.literal(true).optional(),
+  elsewhere: z.literal(true).optional(),
   leftMs: z.string().optional(),
   arrivedMs: z.string().optional(),
   reference: z.string().optional(),
@@ -128,6 +133,33 @@ export const BANK_PAY_SHOP_CODES = defineProcedure({
   path: 'bankPay.shopCodes',
   output: z.array(z.object({ name: z.string(), about: z.string(), minor: unit.nullable(), code: shopCode })),
 });
+/** False: the partner doesn't answer, so nobody is asked to scan. */
+export const BANK_PAY_SHOPS_OPEN = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.shopsOpen',
+  path: 'bankPay.shopsOpen',
+  output: z.object({ open: z.boolean() }),
+});
+/** They got no answer and paid another way. What never reached the shop is called off, and what did comes back. */
+export const BANK_PAY_SHOP_ELSEWHERE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.shopElsewhere',
+  path: 'bankPay.shopElsewhere',
+  input: z.object({ id }),
+  output: order,
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** What a shop gives back of one sale. `checking`: the partner hasn't said yet. Only with `done` whoever paid has their dollars. */
+const tillRefund = z.object({
+  id,
+  sale: id,
+  minor: unit,
+  state: z.enum(['checking', 'done', 'refused']),
+  atMs: z.string().nullable(),
+});
 /** One sale at somebody's own till, in whole rupiah. The shop is told nothing about what its customer paid with. */
 const tillSale = z.object({
   id,
@@ -138,6 +170,19 @@ const tillSale = z.object({
   // Null: not seen yet. The receipt number is the same as the customer's.
   arrivedMs: z.string().nullable(),
   receipt: z.string().nullable(),
+  // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
+  refunded: z.string().regex(/^\d{1,12}$/),
+  refunds: z.array(tillRefund),
+  // The cashier who took it. Null: the owner.
+  by: z.string().nullable(),
+});
+/** Somebody who works at the till. Their number is the end of their link. */
+const tillStaff = z.array(z.object({ id, name: z.string() }));
+const pin = z.string().regex(/^\d{6,8}$/);
+/** What customers read before they pay, as a shop code can carry it. `number`: the national one, which the partner gives. */
+const tillShop = z.object({
+  name: z.string().regex(/^[!-~](?:[ -~]{0,23}[!-~])?$/),
+  city: z.string().regex(/^[!-~](?:[ -~]{0,13}[!-~])?$/),
 });
 export const BANK_PAY_TILL = defineProcedure({
   ...write,
@@ -150,12 +195,85 @@ export const BANK_PAY_TILL = defineProcedure({
     { verdict: 'refuse', input: 42 },
   ],
 });
+/** The same `id` is the same refund, so asking again after a lost answer gives nothing back twice. */
+export const BANK_PAY_TILL_REFUND = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillRefund',
+  path: 'bankPay.tillRefund',
+  input: z.object({ id, sale: id, minor: unit }),
+  output: tillRefund,
+  samples: [
+    { verdict: 'accept', input: { id: testId, sale: testId, minor: '100000' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
 export const BANK_PAY_TILL_SALES = defineProcedure({
   ...read,
   name: 'bank.bankPay.tillSales',
   path: 'bankPay.tillSales',
   // `checked` false: nobody could say what came in, so a sale that looks open may have been paid.
-  output: z.object({ checked: z.boolean(), sales: z.array(tillSale) }),
+  // `shop` null: they haven't named it yet, and sell nothing before that. `me`: a cashier on shift, who reads what they sold themselves.
+  output: z.object({
+    checked: z.boolean(),
+    me: z.string().nullable(),
+    staff: tillStaff,
+    shop: tillShop.extend({ number: z.string() }).nullable(),
+    sales: z.array(tillSale),
+  }),
+});
+/** Opens the shop, or changes what its customers read. Asked again, it stays the same shop. */
+export const BANK_PAY_TILL_SHOP = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillShop',
+  path: 'bankPay.tillShop',
+  input: tillShop,
+  output: tillShop.extend({ number: z.string() }),
+  samples: [
+    { verdict: 'accept', input: { name: 'Kopi Satu', city: 'Ubud' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** A cashier with a PIN. Only for the caller's own shop. Asked again, it is the same cashier. */
+export const BANK_PAY_TILL_HIRE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillHire',
+  path: 'bankPay.tillHire',
+  input: z.object({ id, name: z.string().min(1).max(40), pin }),
+  output: tillStaff,
+  samples: [
+    { verdict: 'accept', input: { id: testId, name: 'Made', pin: '123456' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** They are out at once. */
+export const BANK_PAY_TILL_FIRE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillFire',
+  path: 'bankPay.tillFire',
+  input: z.object({ id }),
+  output: tillStaff,
+  samples: [
+    { verdict: 'accept', input: { id: testId } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** A cashier begins, from an account of their own. The shift belongs to this session. */
+export const BANK_PAY_TILL_ENTER = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillEnter',
+  path: 'bankPay.tillEnter',
+  input: z.object({ staff: id, pin }),
+  output: z.object({ ok: z.literal(true) }),
+  samples: [
+    { verdict: 'accept', input: { staff: testId, pin: '123456' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_PAY_TILL_LEAVE = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillLeave',
+  path: 'bankPay.tillLeave',
+  output: z.object({ ok: z.literal(true) }),
 });
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
