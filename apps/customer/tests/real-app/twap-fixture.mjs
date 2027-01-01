@@ -32,7 +32,7 @@ export async function twapFixture(page) {
     json = await response.json();
   const status = url.pathname === statusPath ? json : json.answers[pathsOf(url).indexOf(statusPath)]?.body;
   assert.ok(status?.test === true && status.venue?.proofLevel === 'simulator' && !status.walletReads, 'requires a TEST simulator');
-  const state = { position: false, mixed: false, filled: '0.2', writes: 0, schedules: 0 };
+  const state = { position: false, mixed: false, extra: 0, filled: '0.2', writes: 0, schedules: 0 };
   const startedAt = new Date().toISOString(),
     endsAt = new Date(Date.now() + 1800000).toISOString();
   await page.route('**/api/v1/venue/**', (route) => {
@@ -57,7 +57,8 @@ export async function twapFixture(page) {
     if (!state.mixed) return sells;
     return [
       { ...sells[0], amount: '0.015', filled: '0.005' },
-      { ...sells[1], amount: '0.012', filled: '0.002', reduceOnly: true },
+      { ...sells[1], amount: state.extra ? '0.123456789' : '0.012', filled: state.extra ? '0.023456781' : '0.002', reduceOnly: true },
+      ...Array.from({ length: state.extra }, (_, i) => ({ ...sells[0], venueOrderId: String(10 + i), amount: '0.004', filled: null })),
       {
         venueOrderId: '9',
         symbol,
@@ -154,6 +155,33 @@ async function checkRows(list, home) {
   assert.ok(texts.some((s) => s.includes('0.003 left · 0 of 0.003 filled') && /Starts below\s*45,000/.test(s)));
 }
 
+// Count only complete rows. An order in the DOM below the card is not visible.
+export async function checkUpcoming(page, total) {
+  const card = page.locator('.home .coming:visible');
+  await card
+    .locator('.list > .soon')
+    .nth(total - 1)
+    .waitFor({ state: 'attached' });
+  await card.evaluate(async () => document.fonts.ready.then(() => true));
+  await page.waitForFunction(
+    (n) => {
+      const card = document.querySelector('.home .coming');
+      const list = card?.querySelector('.list');
+      if (!list) return false;
+      const rows = [...list.querySelectorAll(':scope > .soon')].filter((row) => getComputedStyle(row).visibility === 'visible');
+      const edge = list.getBoundingClientRect().bottom;
+      return (
+        rows.length > 0 &&
+        rows.every((row) => row.getBoundingClientRect().bottom <= edge) &&
+        (rows.length === n || card.querySelector('.title').textContent.includes(`the next ${rows.length} of ${n}`))
+      );
+    },
+    total,
+    { timeout: 10000 },
+  );
+  return card.locator('.list > .soon:visible').count();
+}
+
 /** Leaves the half-close review open. Dispose the page after the check. */
 export async function checkTwaps(page, size, seen = () => {}) {
   const state = await twapFixture(page);
@@ -202,6 +230,13 @@ export async function checkTwaps(page, size, seen = () => {}) {
     await visible(answer, query === 'my orders' ? /^3 orders open$/ : /^You have 1 trade and 3 orders open$/);
     await checkRows(answer.locator('.a-told'), false);
     await seen('mixed-' + query);
+  }
+  if (!phone) {
+    state.extra = 2;
+    await page.goto(origin + '/home');
+    await checkUpcoming(page, 5);
+    await seen('five-upcoming');
+    state.extra = 0;
   }
   state.mixed = false;
   const reviewStop = async () => {

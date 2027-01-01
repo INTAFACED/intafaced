@@ -14,7 +14,7 @@ import { revokeAllApiKeys } from './revoke-all-api-keys.js';
 import { assertNotSecurityLocked } from './security-lock.js';
 
 const SUPPORT_RECOVERY_ACTION_TYPE = 'identity.support_recovery_link';
-const SUPPORT_RECOVERY_TARGET_SERVICE = 'svc-identity';
+export const SUPPORT_RECOVERY_TARGET_SERVICE = 'svc-identity';
 const SUPPORT_RECOVERY_VERSION = '1';
 
 const MAX_LINK_TTL_SECONDS = 86_400;
@@ -32,6 +32,7 @@ export type SupportRecoveryErrorCode =
   | 'identity.support_recovery_approval_required'
   | 'identity.support_recovery_link_invalid'
   | 'identity.support_recovery_unconfigured'
+  | 'identity.security_lock_approval_required'
   | 'auth.codes_unwired'
   | 'vendor.email';
 
@@ -59,9 +60,9 @@ function supportRecoveryPayloadHash(userId: string, caseId: string): string {
   return founderChangeHash({ userId: userId.toLowerCase(), caseId: caseId.toLowerCase() }, SUPPORT_RECOVERY_VERSION);
 }
 
-type Operator = { readonly userId: string; readonly sessionId: string };
+export type Operator = { readonly userId: string; readonly sessionId: string };
 
-function requireOperator(context: Context): Operator {
+export function requireOperator(context: Context): Operator {
   const principal = context.principal;
   if (!principal || context.service !== null || principal.kid || principal.sub_account || !principal.scopes.includes('admin:write')) {
     throw new SupportRecoveryError('operator.denied');
@@ -70,11 +71,58 @@ function requireOperator(context: Context): Operator {
   return { userId: principal.userId.toLowerCase(), sessionId: principal.sid };
 }
 
-async function lockOperatorSession(tx: Queryable, actor: Operator, now: Date): Promise<void> {
+export async function lockOperatorSession(tx: Queryable, actor: Operator, now: Date): Promise<void> {
   const [session] = await tx<Array<{ revoked: boolean; mfa: boolean; expires_at: Date }>>`
     SELECT revoked, mfa, expires_at FROM sessions WHERE id = ${actor.sessionId} AND user_id = ${actor.userId} FOR UPDATE`;
   if (!session || session.revoked || session.expires_at.getTime() <= now.getTime()) throw new SupportRecoveryError('operator.denied');
   if (!session.mfa) throw new SupportRecoveryError('mfa.required');
+}
+
+/** Uses up an approval that somebody else gave for exactly this, about this account. Null: there is none, and nothing was used up. */
+export async function consumeSecondPerson(
+  tx: Queryable,
+  actor: Operator,
+  want: {
+    readonly approvalId: string;
+    readonly actionType: string;
+    readonly userId: string;
+    readonly expectedVersion: string;
+    readonly payloadHash: string;
+    readonly requestId: string;
+    readonly now: Date;
+  },
+): Promise<string | null> {
+  const approval = await sqlGetApprovalForUpdate(tx, want.approvalId);
+  const requester = approval?.requesterId.toLowerCase();
+  const approver = approval?.approverId?.toLowerCase() ?? null;
+  const bound =
+    approval !== null &&
+    approval.status === 'APPROVED' &&
+    approval.kind !== 'same_person' &&
+    approval.actionType === want.actionType &&
+    approval.targetService === SUPPORT_RECOVERY_TARGET_SERVICE &&
+    approval.targetId.toLowerCase() === want.userId &&
+    approval.expectedVersion === want.expectedVersion &&
+    approval.payloadHash === want.payloadHash &&
+    requester === actor.userId &&
+    approver !== null &&
+    approver !== requester &&
+    approver !== want.userId &&
+    approval.expiresAt.getTime() > want.now.getTime();
+  if (!bound || approval === null || approver === null) return null;
+  const consumed = await sqlCasConsume(tx, {
+    approvalId: approval.approvalId,
+    operationId: approval.operationId,
+    payloadHash: approval.payloadHash,
+    targetService: approval.targetService,
+    targetId: approval.targetId,
+    expectedVersion: approval.expectedVersion,
+    now: want.now,
+    requestId: want.requestId,
+    consumedByService: SUPPORT_RECOVERY_TARGET_SERVICE,
+    consumedByPrincipal: actor.userId,
+  });
+  return consumed ? approver : null;
 }
 
 function tokenHash(key: string, token: string): string {
@@ -229,42 +277,21 @@ export async function sendSupportRecoveryLink(
     await assertNotSecurityLocked(tx, row.user_id);
 
     const now = deps.now();
-    const approval = await sqlGetApprovalForUpdate(tx, approvalId);
-    const requester = approval?.requesterId.toLowerCase();
-    const approver = approval?.approverId?.toLowerCase() ?? null;
-    const bound =
-      approval !== null &&
-      approval.status === 'APPROVED' &&
-      approval.kind !== 'same_person' &&
-      approval.actionType === SUPPORT_RECOVERY_ACTION_TYPE &&
-      approval.targetService === SUPPORT_RECOVERY_TARGET_SERVICE &&
-      approval.targetId.toLowerCase() === row.user_id &&
-      approval.expectedVersion === SUPPORT_RECOVERY_VERSION &&
-      approval.payloadHash === supportRecoveryPayloadHash(row.user_id, row.id) &&
-      requester === actor.userId &&
-      approver !== null &&
-      approver !== requester &&
-      approver !== row.user_id &&
-      approval.expiresAt.getTime() > now.getTime();
-    if (!bound || approval === null || approver === null) throw new SupportRecoveryError('identity.support_recovery_approval_required');
-    const consumed = await sqlCasConsume(tx, {
-      approvalId: approval.approvalId,
-      operationId: approval.operationId,
-      payloadHash: approval.payloadHash,
-      targetService: approval.targetService,
-      targetId: approval.targetId,
-      expectedVersion: approval.expectedVersion,
-      now,
+    const approver = await consumeSecondPerson(tx, actor, {
+      approvalId,
+      actionType: SUPPORT_RECOVERY_ACTION_TYPE,
+      userId: row.user_id,
+      expectedVersion: SUPPORT_RECOVERY_VERSION,
+      payloadHash: supportRecoveryPayloadHash(row.user_id, row.id),
       requestId: `support-recovery:${row.id}`,
-      consumedByService: SUPPORT_RECOVERY_TARGET_SERVICE,
-      consumedByPrincipal: actor.userId,
+      now,
     });
-    if (!consumed) throw new SupportRecoveryError('identity.support_recovery_approval_required');
+    if (approver === null) throw new SupportRecoveryError('identity.support_recovery_approval_required');
 
     const token = randomBytes(32).toString('base64url');
     const [sent] = await tx<CaseRow[]>`
       UPDATE support_recovery_cases
-      SET state = 'link_sent', approval_id = ${approval.approvalId}, approved_by = ${approver}, token_hash = ${tokenHash(key, token)},
+      SET state = 'link_sent', approval_id = ${approvalId}, approved_by = ${approver}, token_hash = ${tokenHash(key, token)},
         link_sent_at = clock_timestamp(), link_expires_at = clock_timestamp() + make_interval(secs => ${ttl}),
         updated_at = clock_timestamp()
       WHERE id = ${row.id}

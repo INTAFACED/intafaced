@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 /** The Mac's money room: the review of a withdrawal, the card that follows it, what the form begins with, and a month. TEST figures. */
+import { readFileSync } from 'node:fs';
 import { act, type JSX } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, test, vi } from 'vitest';
@@ -478,6 +479,15 @@ test('the file of a month has a row of its own under the figures', () => {
   expect(box.querySelector('.mo-line button')).toBeNull();
   expect(box.querySelector('.mo-foot button')?.textContent).toBe('Save it as a file');
   act(() => root.unmount());
+});
+
+// Catches: "… and was found only…", the note under a month with a correction cut after two lines at 1440 × 900 (#22351).
+test('the note of a month is never cut off in a low box', () => {
+  const rules = readFileSync('src/next/ui/glass/money.css', 'utf8').replace(/\s+/g, ' ');
+  const words = /&\.low \.words \{([^}]*)/.exec(rules)?.[1];
+  expect(words).toContain('flex: 1 0 100%;');
+  expect(words).toContain('overflow-y: auto;');
+  expect(words).not.toMatch(/line-clamp|overflow: hidden/);
 });
 
 // Catches: rejecting a wallet signature or leaving a move at `needs.what === 'signature'` immediately re-prompting the wallet via `sign()`.

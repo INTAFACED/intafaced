@@ -248,11 +248,16 @@ export function linkOf(app: App, l: LinkView, { me, frozen = false }: Reader): L
         : null,
     collectedAt: knows && !back && l.seen === 'collected' ? (l.collected_at?.toISOString() ?? null) : null,
     claimKey: mine ? l.claim_key : null,
-    // What goes back isn't kept by a freeze.
-    waitsFor:
-      mine && !arrived && (state === 'sending' || state === 'leaving')
-        ? keptFrom(frozen && !back, l, waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app))
-        : null,
+    // What goes back isn't kept by a freeze. One that lies there is: `linkAwake` lets nobody collect it.
+    waitsFor: !mine
+      ? null
+      : state === 'open'
+        ? frozen
+          ? 'frozen'
+          : null
+        : !arrived && (state === 'sending' || state === 'leaving')
+          ? keptFrom(frozen && !back, l, waiting(back && l.problem === FROZEN ? { ...l, problem: null } : l, app))
+          : null,
     ...(mine && isHeld(l) ? { heldBack: true as const } : {}),
     openUntil: iso(l.expires),
     // It leads to the wallets of both.
@@ -276,12 +281,12 @@ interface Read<Row, T> {
   readonly see: (row: Row, reader: Reader) => T;
 }
 /**
- * One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself. If they have, it is read
- * once more: it can have gone since it was read.
+ * One of theirs as they read it now. Whether they have frozen their account is asked only of what would otherwise go by itself, or could be collected. If
+ * they have, it is read once more: it can have gone since it was read.
  */
 export async function readBy<Row, T extends Payment | Link>(app: App, me: string, { row, again, see }: Read<Row, T>): Promise<T> {
   const one = see(row, { me });
-  const goes = one.from.me && (['planned', 'sending', 'leaving'].includes(one.state) || one.waitsFor !== null);
+  const goes = one.from.me && (['planned', 'sending', 'leaving', 'open'].includes(one.state) || one.waitsFor !== null);
   return goes && (await pausedNow(app, me)) === FROZEN ? see(await again(), { me, frozen: true }) : one;
 }
 

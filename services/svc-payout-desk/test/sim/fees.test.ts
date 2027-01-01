@@ -227,3 +227,26 @@ it('an empty one that only uses up an old number counts as well, and so does one
   expect(fees).toBe(await chain.fees(0n));
   expect(await counted()).toBe(fees);
 });
+
+// Catches: a waiting payout is raised by less than nodes take. Every node then answers "underpriced", and it waits for as long as the network is dear.
+it('one that waits is raised by enough for every node, also when the network asks for hardly more than before', async () => {
+  await approved(app, holder, [line(1)]);
+  chain.automine = false;
+  await round();
+  const [first] = chain.waiting;
+  const gone = async () => {
+    await sql`UPDATE relay_transactions SET created_at = created_at - interval '1 hour', sent_at = sent_at - interval '1 hour'`;
+    await round();
+  };
+  for (let raised = 1; raised <= 3; raised++) {
+    const before = chain.waiting[0]!;
+    await gone();
+    expect(chain.waiting).toHaveLength(1);
+    expect(chain.waiting[0]!.hash).not.toBe(before.hash);
+  }
+  expect(chain.waiting[0]!.data).toBe(first!.data);
+  chain.automine = true;
+  await rounds(FINAL_AFTER + 4);
+  expect((await statuses()).filter((s) => s !== 'replaced')).toEqual(['succeeded']);
+  expect(chain.payments()).toHaveLength(1);
+});
