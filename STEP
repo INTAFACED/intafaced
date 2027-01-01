@@ -14,8 +14,4 @@ globalThis.btns = async (n=40)=> 'BTNS '+(await page.getByRole('button').filter(
 globalThis.go1 = async (f)=>{ try { print(await f()); } catch(e){ print('FAIL '+String(e.message).split('\n')[0].slice(0,160)); } };
 globalThis.run = async (...fs)=>{ for(const f of fs) await go1(f); };
 globalThis.askP = async (P,q)=>{ await P.goto('https://app.local-test.invalid/home'); await P.waitForTimeout(3000); const f=P.getByRole('combobox',{name:/Search or say/}).first(); await f.tap(); await f.fill(q); await P.waitForTimeout(1800); return 'P '+q+': '+(await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,420); };
-globalThis.ph ??= await home('phone');
-globalThis.pp = async(f)=>{const was=globalThis.page; return f();};
-const P=ph.page; globalThis.ptxt=async(n=2500)=>{await P.waitForTimeout(1500); return (await P.evaluate(()=>document.body.innerText)).replace(/\n+/g,' | ').slice(0,n)};
-print(await ptxt()); await ph.snap('p1');
-print((await P.getByRole('button').filter({visible:true}).evaluateAll(a=>a.map(e=>(e.getAttribute('aria-label')||e.innerText).replace(/\n/g,' ').slice(0,40)))).join(' ¦ '));
+await run(()=>at('/my/savings',1500), ()=>t.snap('m2'), ()=>press('One month later'), ()=>press('Everything lent out'), ()=>press('Turn off and withdraw all'), ()=>t.snap('m3'), ()=>at('/my/limits',500), ()=>press('Stop now'), ()=>t.snap('m4'), ()=>btns(10));
