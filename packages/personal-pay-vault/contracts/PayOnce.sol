@@ -93,12 +93,21 @@ contract PayOnce {
     /// All that waits for its partner, and all of ours that could still go back. Together never more than the balance, except in the middle of a call.
     uint256 public held;
     uint256 public ours;
+    /// One call at a time. Whoever is called from here, a guard or anything behind it, can change nothing here until that call is over.
+    bool private busy;
 
     event Held(bytes32 indexed id, address indexed payer, address indexed partner, uint256 amount, uint256 ours, uint256 until);
     event Paid(bytes32 indexed id, address indexed partner, uint256 amount);
     event Returned(bytes32 indexed id, address indexed payer, uint256 amount);
     event Refunded(bytes32 indexed id, address indexed payer, uint256 amount, uint256 ours, uint256 refunded);
     event Collected(bytes32 indexed id, uint256 amount);
+
+    modifier alone() {
+        require(!busy, "pay: one at a time");
+        busy = true;
+        _;
+        busy = false;
+    }
 
     constructor(IDollars token_, address house_, uint256 longest_, uint256 refundTime_) {
         require(address(token_).code.length > 0, "pay: no token");
@@ -120,7 +129,7 @@ contract PayOnce {
     }
 
     /// Takes the payer's USDC in. `signature` is theirs, over the token's own `ReceiveWithAuthorization` with the id as nonce.
-    function open(Terms calldata t, uint256 validBefore, bytes calldata signature, bytes calldata proof) external returns (bytes32 id) {
+    function open(Terms calldata t, uint256 validBefore, bytes calldata signature, bytes calldata proof) external alone returns (bytes32 id) {
         require(t.payer != address(this) && t.payer != t.partner, "pay: bad payer");
         require(t.partner != address(0) && t.partner != address(this) && t.partner != address(token), "pay: bad partner");
         require(t.amount > 0 && t.amount <= type(uint128).max && t.ours < t.amount, "pay: bad amount");
@@ -131,33 +140,39 @@ contract PayOnce {
         payments[id] =
             Payment(t.payer, uint64(t.until), State.Held, t.partner, 0, uint128(t.amount), uint128(t.ours), 0, false);
         held += t.amount;
+        // Settled before anybody else's code runs. Should a step after it fail, none of it has happened.
+        if (t.until == 0) settle(payments[id]);
         takeIn(t.payer, t.amount, validBefore, id, signature);
         // Last, because whose code that is only the payer knows. By now everything here is as it stays.
         if (t.guard != address(0)) require(IGuard(t.guard).spend(id, t.partner, t.amount, proof) == t.payer, "pay: guard says no");
         emit Held(id, t.payer, t.partner, t.amount, t.ours, t.until);
-        if (t.until == 0) pay(id, payments[id]);
+        if (t.until == 0) send(id, payments[id]);
     }
 
     /// The partner has made the payment, and gets their part. Too late after `until`, whatever they have done.
-    function take(bytes32 id, bytes calldata signature) external {
+    function take(bytes32 id, bytes calldata signature) external alone {
         Payment storage p = payments[id];
         require(p.state == State.Held, "pay: not waiting");
         require(block.timestamp < p.until, "pay: too late");
         require(signedBy(p.partner, paidDigest(id), signature), "pay: not the partner");
-        pay(id, p);
+        settle(p);
+        send(id, p);
     }
 
-    function pay(bytes32 id, Payment storage p) private {
+    function settle(Payment storage p) private {
         p.state = State.Paid;
         p.refundsUntil = uint64(block.timestamp + refundTime);
         held -= p.amount;
         ours += p.ours;
+    }
+
+    function send(bytes32 id, Payment storage p) private {
         require(token.transfer(p.partner, p.amount - p.ours), "pay: transfer failed");
         emit Paid(id, p.partner, p.amount);
     }
 
     /// Back to the payer: when the partner says so, and by anyone once the time is over.
-    function giveBack(bytes32 id, bytes calldata signature) external {
+    function giveBack(bytes32 id, bytes calldata signature) external alone {
         Payment storage p = payments[id];
         require(p.state == State.Held, "pay: not waiting");
         require(block.timestamp >= p.until || signedBy(p.partner, notPaidDigest(id), signature), "pay: still waiting");
@@ -180,7 +195,7 @@ contract PayOnce {
     }
 
     /// `back` to the payer: the partner's part out of their wallet, with their signature over `ReceiveWithAuthorization`, and ours from here.
-    function refund(bytes32 id, uint256 back, uint256 validBefore, bytes calldata signature) external {
+    function refund(bytes32 id, uint256 back, uint256 validBefore, bytes calldata signature) external alone {
         Payment storage p = payments[id];
         require(p.state == State.Paid && !p.collected, "pay: no refund");
         require(block.timestamp < p.refundsUntil, "pay: too late");
@@ -195,7 +210,7 @@ contract PayOnce {
     }
 
     /// What is left of our part, once nothing of the payment can come back any more. Anybody may send it home.
-    function collect(bytes32 id) external {
+    function collect(bytes32 id) external alone {
         Payment storage p = payments[id];
         require(p.state == State.Paid && !p.collected, "pay: nothing here");
         require(block.timestamp >= p.refundsUntil, "pay: still refundable");

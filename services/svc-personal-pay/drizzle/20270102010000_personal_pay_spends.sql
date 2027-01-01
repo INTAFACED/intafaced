@@ -15,8 +15,10 @@ CREATE TABLE personal_pay.spends (
   sign_within int NOT NULL,
   open_for int NOT NULL CHECK (open_for >= 0),
   request_hash text NOT NULL,
-  -- From here on it is theirs alone: it is fixed when they first look at it. `until` is 0 where nothing waits.
-  from_wallet text CHECK (from_wallet ~ '^0x[0-9a-f]{40}$'),
+  -- The one wallet that can sign it, where the service that offered it said so.
+  only_wallet text CHECK (only_wallet ~ '^0x[0-9a-f]{40}$'),
+  -- From here on it is theirs alone: it is fixed when they first look at it, or at once where `only_wallet` is known. `until` is 0 where nothing waits.
+  from_wallet text CHECK (from_wallet ~ '^0x[0-9a-f]{40}$' AND from_wallet = coalesce(only_wallet, from_wallet)),
   spend_id text UNIQUE CHECK (spend_id ~ '^0x[0-9a-f]{64}$'),
   put_in_before bigint,
   until bigint,

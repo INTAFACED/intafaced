@@ -26,6 +26,20 @@ contract Guard is IGuard {
     }
 }
 
+/// Says yes, and uses the moment for calls of its own.
+contract CallsBack is IGuard {
+    uint256 public went;
+
+    function spend(bytes32, address, uint256, bytes calldata proof) external returns (address payer) {
+        bytes[] memory calls;
+        (payer, calls) = abi.decode(proof, (address, bytes[]));
+        for (uint256 i; i < calls.length; i++) {
+            (bool ok,) = msg.sender.call(calls[i]);
+            if (ok) went++;
+        }
+    }
+}
+
 /// Everything that signs for these tests.
 abstract contract WithPayOnce is WithUsdc {
     uint256 internal constant LONGEST = 31 days;
@@ -40,6 +54,36 @@ abstract contract WithPayOnce is WithUsdc {
         id = pay.idOf(t);
         uint256 before = block.timestamp + 1 hours;
         return pay.open(t, before, depositTo(address(pay), key, t.amount, before, id), "");
+    }
+
+    /// Every call that changes something, signed by everybody it takes: on the payment that is being opened, on another one, and a new one.
+    function everyCall(PayOnce pay, uint256 partner, PayOnce.Terms memory t, bytes32 other, uint256 newPayer)
+        internal
+        view
+        returns (bytes[] memory calls)
+    {
+        bytes32 id = pay.idOf(t);
+        calls = new bytes[](9);
+        calls[0] = abi.encodeCall(pay.giveBack, (id, ""));
+        calls[1] = abi.encodeCall(pay.giveBack, (id, signed(partner, pay.notPaidDigest(id))));
+        calls[2] = abi.encodeCall(pay.take, (id, signed(partner, pay.paidDigest(id))));
+        calls[3] = allBack(pay, partner, id, t);
+        calls[4] = abi.encodeCall(pay.collect, (id));
+        calls[5] = abi.encodeCall(pay.giveBack, (other, signed(partner, pay.notPaidDigest(other))));
+        calls[6] = abi.encodeCall(pay.take, (other, signed(partner, pay.paidDigest(other))));
+        calls[7] = abi.encodeCall(pay.collect, (other));
+        calls[8] = oneMore(pay, newPayer, PayOnce.Terms(vm.addr(newPayer), t.partner, address(0), 1, 0, id, 0));
+    }
+
+    function allBack(PayOnce pay, uint256 partner, bytes32 id, PayOnce.Terms memory t) private view returns (bytes memory) {
+        uint256 before = block.timestamp + 1 hours;
+        bytes memory signature = depositTo(address(pay), partner, t.amount - t.ours, before, pay.refundIdOf(id, t.amount));
+        return abi.encodeCall(pay.refund, (id, t.amount, before, signature));
+    }
+
+    function oneMore(PayOnce pay, uint256 payer, PayOnce.Terms memory t) private view returns (bytes memory) {
+        uint256 before = block.timestamp + 1 hours;
+        return abi.encodeCall(pay.open, (t, before, depositTo(address(pay), payer, t.amount, before, pay.idOf(t)), ""));
     }
 
     function refundWith(PayOnce pay, uint256 partner, bytes32 id, uint256 back) internal view returns (bytes memory) {
@@ -260,6 +304,38 @@ contract PayOnceTest is WithPayOnce {
         require(has(payer) == START, "nothing left");
     }
 
+    function test_a_guard_that_calls_back_changes_nothing() public {
+        // Somebody else's dollars wait here, and somebody's were paid.
+        uint256 other = 0xb0b;
+        usdc.mint(vm.addr(other), START);
+        PayOnce.Terms memory t = terms;
+        t.payer = vm.addr(other);
+        bytes32 waits = openWith(pay, other, t);
+        CallsBack guard = new CallsBack();
+        usdc.mint(partner, AMOUNT);
+        (terms.guard, terms.until) = (address(guard), 0);
+        openCalled(waits, other);
+        require(has(partner) == 2 * AMOUNT - OURS && has(payer) == START - AMOUNT, "paid once");
+        terms.until = block.timestamp + 1 hours;
+        terms.purpose = keccak256("one that waits");
+        bytes32 id = openCalled(waits, other);
+        (,, PayOnce.State state,,,,,,) = pay.payments(id);
+        require(state == PayOnce.State.Held && pay.held() == 2 * AMOUNT && pay.ours() == OURS, "waits");
+        require(guard.went() == 0, "one of them went through");
+        require(has(address(pay)) == 2 * AMOUNT + OURS && has(vm.addr(other)) == START - AMOUNT, "everything is there");
+        // Afterwards it goes on as always.
+        pay.take(id, paid(PARTNER, id));
+        pay.giveBack(waits, notPaid(PARTNER, waits));
+        require(has(vm.addr(other)) == START, "theirs is back");
+    }
+
+    function openCalled(bytes32 other, uint256 newPayer) private returns (bytes32 id) {
+        id = pay.idOf(terms);
+        uint256 before = block.timestamp + 1 hours;
+        bytes memory proof = abi.encode(payer, everyCall(pay, PARTNER, terms, other, newPayer));
+        pay.open(terms, before, depositTo(address(pay), PAYER, AMOUNT, before, id), proof);
+    }
+
     function test_bad_terms_are_refused() public {
         PayOnce.Terms memory t = terms;
         t.amount = 0;
@@ -322,6 +398,7 @@ contract Crowd is WithPayOnce {
     }
 
     PayOnce public immutable pay;
+    CallsBack public immutable meddler = new CallsBack();
     Made[] public made;
     uint256 public stray;
     uint256 private constant PARTNER = 0x9a;
@@ -343,8 +420,17 @@ contract Crowd is WithPayOnce {
         PayOnce.Terms memory t =
             PayOnce.Terms(vm.addr(payer), vm.addr(PARTNER), address(0), amount, ours, bytes32(made.length), until);
         bool now_ = until == 0;
-        made.push(Made(openWith(pay, payer, t), payer, amount, ours, until, 0, now_ ? block.timestamp + REFUNDS : 0, now_ ? 1 : 0));
+        made.push(Made(made.length % 2 == 0 ? openWith(pay, payer, t) : meddled(t, payer), payer, amount, ours, until, 0, now_ ? block.timestamp + REFUNDS : 0, now_ ? 1 : 0));
         out[payer] += amount;
+    }
+
+    /// Every second payment has a guard that tries everything in the middle of it.
+    function meddled(PayOnce.Terms memory t, uint256 payer) private returns (bytes32 id) {
+        t.guard = address(meddler);
+        id = pay.idOf(t);
+        uint256 before = block.timestamp + 1 hours;
+        bytes memory proof = abi.encode(t.payer, everyCall(pay, PARTNER, t, made[t.amount % made.length].id, 1 + (payer % 3)));
+        pay.open(t, before, depositTo(address(pay), payer, t.amount, before, id), proof);
     }
 
     function take(uint256 which) external {
@@ -450,6 +536,7 @@ contract PayOnceInvariants is WithPayOnce {
         require(usdc.balanceOf(address(pay)) == held + ours + crowd.stray(), "balance");
         require(usdc.balanceOf(vm.addr(0x9a)) == partner, "partner");
         require(usdc.balanceOf(HOUSE) == house, "house");
+        require(crowd.meddler().went() == 0, "somebody got in between");
         for (uint256 i = 1; i <= 3; i++) require(usdc.balanceOf(vm.addr(i)) == START - crowd.out(i), "payer");
     }
 
