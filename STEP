@@ -1,10 +1,8 @@
-const asked=[]; page.on('request', r=>{ if (/statements|months/i.test(r.url())) asked.push(r.url().split('/').pop().slice(0,60)); });
-await page.goto(new URL('/', page.url()).href); await page.waitForTimeout(9000);
-const before = asked.slice();
-await t.ask('january statement'); await page.waitForTimeout(6000);
-await t.snap('l2-search-january');
-const s = await page.locator('body').innerText(); const i = s.search(/January/);
-const after = asked.slice();
-await page.keyboard.press('Escape'); await t.go('/money'); await page.waitForTimeout(9000);
 const m = await page.locator('body').innerText(); const j = m.indexOf('Month by month');
-return 'code asked before search: '+JSON.stringify(before)+'\nafter: '+JSON.stringify(after)+'\nSEARCH '+s.slice(Math.max(0,i-200), i+400)+'\nMONEY '+m.slice(j, j+450)+'\nTOTAL '+(m.match(/Everything you have\n\$[\d,.]+/)||[])[0];
+await t.snap('l2-money-month');
+const ph = await open('phone');
+await ph.go('/money').catch(()=>{}); await ph.page.waitForTimeout(8000);
+await ph.page.getByText('Month by month').first().scrollIntoViewIfNeeded().catch(()=>{}); await ph.page.waitForTimeout(3000);
+await ph.snap('phone2-money-month');
+const p = await ph.page.locator('body').innerText(); const k = p.indexOf('Month by month');
+return 'LT '+m.slice(j, j+420)+'\nPH '+p.slice(k, k+420)+'\nPH total '+(p.match(/Everything you have\n\$[\d,.]+|[^\n]*in all[^\n]*/)||[])[0];
