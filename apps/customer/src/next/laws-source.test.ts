@@ -1088,7 +1088,7 @@ live/lines/leave.ts
   leaveComes() isDec#0 → size
   leaveComes() sign#0 → size
   liquidation_cost .amount → cost
-  positionCandidate() → add#0:market ×3
+  positionCandidate() → add#0:market ×5
   stopIsSafe() behindEnd#2 → liquidation
   stopIsSafe() isDec#0 → liquidation
   stopIsSafe() sign#0 → liquidation
@@ -1097,9 +1097,10 @@ live/lines/leave.ts
   toldOf() cmp#1 → stake
 live/lines/live.ts
   .stops → stops ×2
-  =addDeferred → add#0:key
   =dayLimitOffered → value
+  =deferKeyOf → value
   =next → near | value ×3
+  =open → value
   =pos → value
   =readVal → value
   =roomOf → room | value
@@ -2757,7 +2758,7 @@ live/orders/aside.ts
   needed() → add#0:margin | add#1:waits | add#1:beside
   setAside() dec#0 → summary.equity | summary.free
 live/orders/at-once.ts
-  =mostOf → min#0:most | min#1:AT_ONCE_MOST
+  =mostOf → noBetter#0:div·floor | div#0:most | div#1:rate | min#1:AT_ONCE_MOST
 live/orders/change.ts
   # of it has filled already → filled ×2
   .after → after
@@ -3029,21 +3030,23 @@ live/orders/in-dollars.ts
   .after → after
   .aheadIfStop → aheadIfStop
   .aheadIfTarget → aheadIfTarget
-  .amount → div·floor | div#0:amount | div#1:rate | amount
+  .amount → round·floor | round#0:div·floor | div#0:amount ×2 | div#1:rate ×2 | round#1:MARGIN_PLACES | div·floor | amount
   .before → before ×2
   .by → by
   .carriedByRest → carriedByRest
   .equity → equity
   .fee → fee
   .fees → fees
-  .free → free
+  .free → free ×3
   .fromEntry → fromEntry
   .ifStop → ifStop ×2
   .ifStopNow → ifStopNow
   .ifTarget → ifTarget ×2
+  .keeps → keeps
   .makes → makes ×3
-  .margin → margin ×2
+  .margin → margin ×4
   .marginUsed → marginUsed
+  .most → most
   .ownIfStop → ownIfStop
   .ownIfTarget → ownIfTarget
   .platform → platform
@@ -3060,6 +3063,7 @@ live/orders/in-dollars.ts
   .was → was
   =coin → value
   =dearer → mul·floor | mul#0:was | mul#1:DRIFT
+  =marginInDollars → round·floor | round#0:mul·floor | mul#0:coin | mul#1:rate | round#1:MARGIN_PLACES
 live/orders/keep.ts
   # covers the # # you keep.# .entryAt → price
   , # filled: → filled
@@ -3139,14 +3143,16 @@ live/orders/margin.ts
   =account → before
   =adds → change
   =after → change
+  =amount → mul·ceil | mul#1:rate ×2 | mul·floor
   =asked → amount
   =before → liquidationPrice
   =end → liquidationPrice ×2
   =most → free | removable
   =said → free
   =used → marginUsed
-  At most # → removable
-  You have # → free
+  =worth → mul#0:value | mul#1:rate
+  At most # can come out: the exchan → removable
+  You have # free. → free
   endWith() endAt#1 → add#0:cash | add#1:by | sub#0:cash | sub#1:by
 live/orders/move-orders.ts
   # stays: → price
@@ -3701,6 +3707,8 @@ live/pay/whose-payment.ts
   =shares → shares
   betweenOf() put#1 → from ×2
   betweenOf() → sent
+live/protected/check.ts
+  =to → to
 live/protected/index.ts
   .ahead → max·1 | max#1:nonce | ahead
   .amount → amount ×2
@@ -11115,6 +11123,7 @@ ui/phone/forms.tsx
   =automatic → value
   =away → toStep·half-up | toStep#0:mul·half-up | mul#0:mark
   =bills → value ×2
+  =canSpread → borrowed
   =changed → changed ×3
   =far → pct·1 | sub#0:div·half-up | div#0:price | div#1:mark
   =froms → from
@@ -13101,6 +13110,11 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/kept/ends.ts
+  =atLeast → round·floor | round#0:has
+  =atMost → round·ceil | round#0:fee
+  =limitOf → aDay | canTake
+  =linkOf → dollarsADay
 ui/you/kept/friend.tsx
   =isPast → result
   From # the new key can take the → from
@@ -13281,14 +13295,15 @@ ui/you/left.ts
   # at → amount
   # for → amount
   # has no # any more# .more → size
-  # in savings → round·2·floor | round#0:worth
   # to → amount ×3 | div·half-up | div#0:debit
   # you borrowed on your coi → loan
   , # now → nearest#0:value
+  . At that price it sells up to # → size
   .name → size
   .stop → stop
   =calm → bare
   =dated → stop
+  =ended → stops
   =exactly → plain#0:a ×2
   =gives → gives.amount | gives
   =kept → waits
@@ -13298,8 +13313,9 @@ ui/you/left.ts
   =now → alone
   =of → value
   =owed → amount
+  =saved → savings
   =there → value
-  =worth → savings.worth
+  =worth → savings.worth | savings
   It was due on #. It isn’t paid while you → due
   Not paid on #: your account was frozen → due
   Set for #. It isn’t paid while you → due
@@ -13308,11 +13324,11 @@ ui/you/left.ts
   at # ended with the freeze. → price
   at # lies at the exchange and → at
   at # lies at the exchange, bu → at
-  at # → to | price
+  at # → to | price ×2
   at #. You can close it. → at
   closes only a part, and # → bare
   for # → gives.amount | gives
-  leftOf() → each | add#0:id
+  leftOf() → each | add#0:id | stops | keeps
   open trades, each with its # → bare
 ui/you/letters.tsx
   =words → current.value
@@ -13411,7 +13427,7 @@ live/later.ts → 0 | 1
 live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 31 | 11
-live/lines/live.ts → 13 | 2
+live/lines/live.ts → 15 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
 live/lines/safe/engine.ts → 23 | 26
@@ -13516,6 +13532,7 @@ live/pay/later.ts → 0 | 1
 live/pay/may-sign.ts → 1 | 4
 live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
+live/protected/check.ts → 0 | 2
 live/protected/index.ts → 66 | 14
 live/protected/words.ts → 4 | 18
 live/reading/choose.ts → 1 | 0

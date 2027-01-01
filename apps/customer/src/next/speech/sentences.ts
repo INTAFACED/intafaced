@@ -281,6 +281,7 @@ export const SENTENCES = {
     'Sent without a purchase': 'Enviado sin una compra',
     'Awaiting funds': 'Esperando fondos',
     'Not paid: the account was frozen': 'No pagado: la cuenta estaba congelada',
+    'Waiting for the wallet to send it': 'Falta que la billetera lo envíe',
     'Check in progress. Nothing is charged before it’s done': 'Revisión en curso. No se cobra nada hasta que termine',
     'Charged automatically': 'Se cobra automáticamente',
     'Not authorized': 'Sin autorizar',
@@ -775,6 +776,14 @@ export const REFUSED = {
   'get_paid.hook_refused': [
     'We don’t send messages to this address. Your shop can still ask us itself.',
     'No mandamos mensajes a esa dirección. La tienda puede consultarnos igual.',
+  ],
+  'get_paid.real_money_shut': [
+    'Payments with real money aren’t open here. Nothing was signed and nothing was sent.',
+    'Acá todavía no se puede pagar con dinero real. No se firmó ni se envió nada.',
+  ],
+  'get_paid.wallet_cannot': [
+    'These dollars don’t take payments from this kind of wallet. Pay from another one. Nothing was sent.',
+    'Estos dólares no aceptan pagos desde este tipo de billetera. Pagá desde otra. No se envió nada.',
   ],
   'get_paid.shop_key_wrong': [
     'This key opens no shop here. Make a new one in Get paid.',

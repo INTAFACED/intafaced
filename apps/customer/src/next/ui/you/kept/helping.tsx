@@ -10,7 +10,7 @@ import type { Act } from '../../columns/trail.ts';
 import { Mark, Press } from '../bits.tsx';
 import { ONLY_OPEN_FRIEND } from '../../../base/protected-said.ts';
 import { Copy } from './copy.tsx';
-import { addressIn, linkBad, long } from './ends.ts';
+import { addressIn, GOOD, linkBad, long } from './ends.ts';
 import { Heard, Order } from './order.tsx';
 import { NotYet, Setting, startFrom } from './protect.tsx';
 import { at } from './rescue.tsx';
@@ -184,7 +184,7 @@ function Heir({ of: { account }, phone, go }: { of: Helped; phone: boolean; go(a
   ) : (
     <Setting
       offer={offer}
-      start={{ ...startFrom(account, offer), friends: 5, people: [], heir: null }}
+      start={{ ...startFrom(account, offer), friends: GOOD, people: [], heir: null }}
       take={{ account: account.address, as: 'heir' }}
       phone={phone}
       done={() => go({ do: 'kept money', id: account.address })}
