@@ -1,0 +1,4 @@
+await t.snap('01-home-laptop');
+console.log(await t.spread ? 'has spread step' : 'no spread step');
+console.log(Object.keys(t));
+console.log(Object.keys(kit));
