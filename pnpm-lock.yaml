@@ -2183,6 +2183,9 @@ importers:
       '@intafaced/onchain-desk-contract':
         specifier: workspace:*
         version: link:../../packages/onchain-desk-contract
+      '@intafaced/personal-pay-vault':
+        specifier: workspace:*
+        version: link:../../packages/personal-pay-vault
       '@intafaced/real-money-lock':
         specifier: workspace:*
         version: link:../../packages/real-money-lock

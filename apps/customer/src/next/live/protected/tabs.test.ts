@@ -320,7 +320,7 @@ it('says what the network did with it, whatever the review expected', async () =
     a = tab();
   expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^Requested\./) as string });
   net.did = set;
-  expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^The limit is set\./) as string });
+  expect(await a.send(await looked(a, limit))).toMatchObject({ words: expect.stringMatching(/^Limit set\./) as string });
 });
 
 // Catches: a stop that has to be looked at a second time because something else went out, while somebody is taking the money.

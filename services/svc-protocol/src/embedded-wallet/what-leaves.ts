@@ -3,6 +3,7 @@ import type { ServiceAuthMode, ServiceSigner } from '@intafaced/contracts';
 import { lowerHex } from '@intafaced/feature-kit';
 import { leavesDoor, toAmount, toInstant, type Leaves, type LeavesDoor } from '@intafaced/money-contract';
 import { NETWORK } from '@intafaced/onchain-desk-contract';
+import { payOnceAddress, payTogetherAddress } from '@intafaced/personal-pay-vault';
 import { practiceKey, practicePoolPlace, practiceRunner, savingsPlace } from '@intafaced/savings-pool';
 import { decodeFunctionData, erc20Abi, parseAbi, zeroAddress, type Abi } from 'viem';
 import { privateKeyToAddress } from 'viem/accounts';
@@ -22,8 +23,16 @@ export interface OwnPlaces {
   readonly trading: readonly (Dollars & { readonly to: string })[];
   /** Where Spending takes theirs in. Null: nobody can say, so that counts as a payment. */
   readonly spending: ((userId: string) => string) | null;
-  /** The contract that puts these dollars into their own savings, who of ours moves them there, and the pool where they lie. Null: there are no savings. */
-  readonly savings: { readonly at: string; readonly runner: string; readonly poolOf: (userId: string) => string } | null;
+  /**
+   * The contract that puts these dollars into their own savings, who of ours moves them there, and the pool where they lie. `together`: the one that takes a
+   * part out for a payment of theirs, in the step that pays it. Null: there are no savings.
+   */
+  readonly savings: {
+    readonly at: string;
+    readonly runner: string;
+    readonly together: string;
+    readonly poolOf: (userId: string) => string;
+  } | null;
 }
 /** Where the TEST partner of svc-bank takes in this person's dollars, as `partner/pay_in.rs` there makes it. */
 export const testSpending = (userId: string): string =>
@@ -113,7 +122,7 @@ interface Known {
   readonly isDollars: (coin: Payment['coin']) => boolean;
   /** Those of this text that are dollars on some network, or their savings: some name the coin and not where it is. */
   readonly named: (text: string) => Dollars | null;
-  readonly savings: { readonly at: string; readonly runner: string } | null;
+  readonly savings: { readonly at: string; readonly runner: string; readonly together: string } | null;
   /** Their part of their savings pool. Whoever has it takes the dollars out there, so it is held like dollars. It isn't worth one each, so no limit can count it. */
   readonly shares: Dollars | null;
 }
@@ -124,7 +133,9 @@ const isWorthDollars = ({ isDollars, shares }: Known, coin: Payment['coin']): bo
 const fetches = (known: Known, coin: Payment['coin'], who: string): Pays => {
   const { savings, dollars, shares } = known;
   const isOurs = who.toLowerCase() === savings?.at.toLowerCase() && (isSame(dollars, coin) || isSame(shares, coin));
-  return !isWorthDollars(known, coin) || isOurs ? 'lets fetch' : 'lets anybody fetch';
+  // It takes their part of the pool and never their dollars, and only with their word for that very payment, which is counted by its own signature.
+  const paysTogether = who.toLowerCase() === savings?.together.toLowerCase() && isSame(shares, coin);
+  return !isWorthDollars(known, coin) || isOurs || paysTogether ? 'lets fetch' : 'lets anybody fetch';
 };
 
 /** The wallet that is asked, in small letters, and on which network. */
@@ -327,6 +338,15 @@ function paidBySignature(act: Typed, { keeper, known }: { keeper: string | undef
     const isTheirs = known.shares !== null && text(message.pool).toLowerCase() === known.shares.token;
     return isTheirs && text(message.runner).toLowerCase() === known.savings?.runner ? 'lets fetch' : 'lets anybody fetch';
   }
+  // A part of a payment out of their own savings. The contract puts it into their wallet and that payment in, or does nothing.
+  if (primaryType === 'FromSavings') {
+    const isTheirs = known.shares !== null && text(message.pool).toLowerCase() === known.shares.token;
+    const isOurs = isSame(
+      namedBy(act),
+      known.shares && { chainId: known.shares.chainId, token: known.savings?.together.toLowerCase() ?? null },
+    );
+    return isTheirs && isOurs ? 'lets fetch' : 'lets anybody fetch';
+  }
   // A swap. For how little it goes is up to whoever wrote it, so "off" holds it also when the other coin comes back to this wallet.
   if (primaryType === 'Order') {
     const to = text(message.receiver).toLowerCase();
@@ -512,6 +532,7 @@ export function leavesFromSetting(at: {
     return {
       at: savingsPlace(lowerHex(token)).address,
       runner: practiceRunner(secret).toLowerCase(),
+      together: payTogetherAddress(payOnceAddress(lowerHex(token))),
       // As svc-savings has it: in practice everybody has a pool of their own.
       poolOf: (userId: string) => practicePoolPlace(lowerHex(token), borrower, userId).address.toLowerCase(),
     };

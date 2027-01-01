@@ -411,7 +411,7 @@ it('knows what the rooms are called elsewhere', () => {
     ['developers', 'Room ai'],
     ['merchant', 'Room till'],
     ['capital gains', 'Tax reports'],
-    ['forgot password', 'Make new recovery codes'],
+    ['forgot password', 'Create new recovery codes'],
     ['sessions', 'Your account'],
     ['kyc', 'Your account'],
   ] as const)

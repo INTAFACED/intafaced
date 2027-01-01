@@ -1074,7 +1074,6 @@ export default {
   'Code to {name}': 'Código a {name}',
   'Hold to bring {cash}': 'Mantén pulsado para traer {cash}',
   'Hold to confirm {cash}': 'Mantén pulsado para confirmar {cash}',
-  'Hold to hand it in': 'Mantén pulsado para entregarla',
   'Hold to protect': 'Mantén pulsado para proteger',
   'Hold to request limit': 'Mantén pulsado para solicitar el límite',
   'Hold to set limit': 'Mantén pulsado para poner el límite',
