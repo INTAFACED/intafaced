@@ -1,5 +1,7 @@
 const p = await home('phone'); const pg=p.page;
+await pg.getByRole('button',{name:/Ethereum /}).first().click();
+await pg.waitForTimeout(1500);
 await pg.getByRole('button',{name:'Long',exact:true}).click();
 await pg.waitForTimeout(2000);
 await p.snap('eth-long');
-return (await pg.getByRole('button').or(pg.getByRole('tab')).allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')).slice(-20).join(' | ');
+return (await pg.getByRole('button').or(pg.getByRole('tab')).or(pg.getByRole('radio')).allInnerTexts()).filter(Boolean).map(x=>x.replace(/\n/g,' ')).slice(-25).join(' | ');
