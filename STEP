@@ -1,4 +1,4 @@
-await page.getByRole('link',{name:'Desk'}).or(page.getByRole('button',{name:'Desk'})).first().click();
-await page.waitForTimeout(4000);
-await t.snap('b-desk');
-return { url: page.url(), can: String(await kit.pressable(page)).slice(0,2500) };
+await page.goto('https://app.local-test.invalid/trade/futures?symbol=OP-PERP');
+await page.waitForTimeout(6000);
+await t.snap('c-desk-op');
+return String(await kit.pressable(page)).split('button "ADA')[1]?.slice(-2500) + ' ||| ' + (await page.locator('body').innerText()).slice(-1200);
