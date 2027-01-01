@@ -20,7 +20,7 @@ import { calls } from '../../base/calls.ts';
 import { coverOf } from '../../base/cover.ts';
 import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
+import { pendingNote, pageForLine, roomForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
@@ -658,6 +658,11 @@ function OneLineNeed({ line, onLater }: { line: Line; onLater: (line: Line) => v
     }
     if (!line.press || (isOpen(line.press) && line.press.open === 'dismiss')) {
       plug.lines?.dismiss(line);
+      return;
+    }
+    const room = roomForLine(line);
+    if (room) {
+      house.leave?.(room);
       return;
     }
     if (isOpen(line.press) && line.press.open === 'day-limit') {

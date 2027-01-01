@@ -136,6 +136,9 @@ export const balances = own(
   (one) => `b:${one}`,
   (from, one, signal) => from.balances(one, signal),
 );
+export const loanKey = (one: string): string => `next-loan:${one.toLowerCase()}`;
+/** What is owed on coins. Borrow reads it under the same key. */
+export const loan = own(loanKey, (from, one, signal) => from.loan(one, signal), 10_000);
 export const summary = own(
   (one) => `perps-account-summary:${one}`,
   (from, one, signal) => from.accountSummary(one, signal),

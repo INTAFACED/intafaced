@@ -970,6 +970,7 @@ live/index.ts
   .loss → loss | value
   .mayLeave → free
   .other → other
+  .owes → owed
   .ownRule → value
   .pause → value
   .platformFeeBps → up ×2
@@ -1216,6 +1217,8 @@ live/lines/live.ts
   =roomOf → room | value
   =urgent → value
   sameLine() → stake ×2
+live/lines/loan.ts
+  =line → value
 live/lines/of-now.ts
   =limit → rules.value
   =listed → markets.value
@@ -6371,6 +6374,7 @@ ui/columns/number.ts
 ui/columns/one-line.ts
   =comes → value
   =current → value
+  =leaving → leaving
   =several → bare
   =soon → value
   pageForLine() → open
@@ -13398,7 +13402,7 @@ ui/rooms/borrow/words.ts
   Minimum #. → least
   Only # available in Trading. Tr → max#0:mayLeave
   about # → noLess#0:value
-  falls below $#, → round·ceil | round#0:price | round#1:digits | step
+  falls below $#, → price
   for the minimum loan of #. → least
   takes() → max#0:needs | min#0:free | min#1:round·8·ceil | round#0:mul·ceil | mul#0:needs
 ui/rooms/card/asks.tsx
@@ -14932,7 +14936,7 @@ live/from-wallet/later.ts → 0 | 1
 live/from-wallet/notes.ts → 0 | 3
 live/from-wallet/steps.ts → 0 | 3
 live/from-wallet/words.ts → 0 | 15
-live/index.ts → 26 | 17
+live/index.ts → 28 | 18
 live/lab/index.ts → 18 | 2
 live/lab/numbers.ts → 5 | 0
 live/lab/said.ts → 0 | 12
@@ -14945,6 +14949,7 @@ live/lines/day.ts → 6 | 3
 live/lines/held-back.ts → 3 | 0
 live/lines/leave.ts → 31 | 11
 live/lines/live.ts → 15 | 2
+live/lines/loan.ts → 5 | 4
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
 live/lines/safe/engine.ts → 23 | 27

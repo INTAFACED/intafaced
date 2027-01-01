@@ -55,7 +55,7 @@ import { registerVipRest } from './spot/vip-rest.js';
 import { createRequestEdgeContext } from './edge-trust.js';
 import { installRouteInventory } from './route-inventory.js';
 import { installOwnWalletGuard } from './venue/own-wallets.js';
-import { SqlPreparedActionStore } from './venue/prepared-action-store.js';
+import { RISK_KINDS, SqlPreparedActionStore } from './venue/prepared-action-store.js';
 import { SharedTrades, SqlSharedTradeStore } from './venue/shared-trades.js';
 import { SqlKeptMonthsStore } from './statements/kept-months.js';
 import { FreezeLeft, SqlFreezeLeftStore } from './venue/freeze-left.js';
@@ -443,10 +443,13 @@ const marginUseWatch = new MarginUseWatch({
 const urgentNoticeWatch = new UrgentNoticeWatch({
   venue: userVenue ? () => userVenue.venue() : null,
   accounts: (venueId) => userVenueStore.ownerSignedAccountsAll(venueId),
-  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since),
+  orderedSince: (venueId, since) => userVenueStore.orderedSince(venueId, since, RISK_KINDS),
   store: new SqlUrgentNoticeStore(sql),
   publish: async (notice) => {
     await bus.publish('venueUrgentNotice', notice, { idempotencyKey: notice.alertKey });
+  },
+  loanNear: async (notice) => {
+    await bus.publish('venueLoanNear', notice, { idempotencyKey: notice.noticeKey });
   },
   moved: (account, at) => balanceWatchStore.moved(account, at),
   unwatched: async (notice) => {

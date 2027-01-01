@@ -51,6 +51,10 @@ export default {
               'If their price falls to the one on the page, the exchange can sell some or all of them, and below the market price.',
             ],
             ['That price comes closer by itself.', 'Interest adds to what you owe. Borrow less, or repay a part, to move it away.'],
+            [
+              'You hear of it before.',
+              'Home says so once the price is under 10% away. Your phone gets a message there, and again at 5% and 2%, if you allowed them.',
+            ],
             ['Locked coins can’t be sold', 'until you repay.'],
             ['Borrowed dollars aren’t yours.', 'The app never counts them in what you have.'],
             ['A lost answer never makes a second loan.', 'Press again, and it first finds out what happened to the last one.'],

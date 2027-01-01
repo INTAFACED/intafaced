@@ -41,6 +41,7 @@ export { day } from './day.ts';
 export { leave } from './leave.ts';
 export { createLines, type KeptValue, type LinesDeps } from './live.ts';
 export { createHeldBack, type HeldBack } from './held-back.ts';
+export { createLoanLine } from './loan.ts';
 export { createSoldLine, createStopSold } from './sold.ts';
 export { SPEAKERS, lineId, pick } from './speakers.ts';
 export {

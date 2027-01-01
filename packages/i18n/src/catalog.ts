@@ -407,6 +407,16 @@ export const en = {
   'notify.trade.urgent.unwatched.title': 'We can’t read your positions',
   'notify.trade.urgent.unwatched.body':
     'We couldn’t read your account for {minutes} minutes, so we can’t warn you. Stop losses held at the exchange still work.',
+  'notify.trade.urgent.unwatched.title_loan': 'We can’t check your loan',
+  'notify.trade.urgent.unwatched.body_loan':
+    'We couldn’t read your loan or the price of its collateral for {minutes} minutes, so we can’t warn you before a liquidation.',
+  'notify.trade.urgent.loan.title': 'Your loan is near liquidation',
+  'notify.trade.urgent.loan.title_nearer': 'Your loan is now even nearer to liquidation',
+  'notify.trade.urgent.loan.body':
+    '{coin} is {distancePct}% from ${price}. Below that, it can be sold to repay your loan. Repaying lowers that price.',
+  'notify.trade.urgent.loan.body_coins':
+    'Your collateral is {distancePct}% from liquidation. Below that, it can be sold to repay your loan. Repaying gives it more room.',
+  'notify.trade.urgent.loan.body_at': 'Your collateral is at its liquidation price and can be sold now to repay your loan.',
   'notify.trade.urgent.order_stays.title': 'Your {coin} order is still open',
   'notify.trade.urgent.order_stays.body_buy':
     'Your own rule blocks new positions, but we couldn’t cancel this order: buy {amount} {coin} at {price}. It can still fill until you cancel it.',

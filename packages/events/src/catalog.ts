@@ -843,9 +843,31 @@ export const venueUnwatched = defineEvent(
     /** When the account was last read, and its trades have been unseen since. */
     since: z.string().datetime({ offset: true }),
     minutes: z.number().int().min(1),
+    /** It is a loan that can't be seen, and no trade. */
+    loan: z.literal(true).optional(),
     raisedAt: z.string().datetime({ offset: true }),
   }),
-  'The exchange hasn’t let svc-trade read an account with an open trade for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+  'The exchange hasn’t let svc-trade read an account with an open trade or a loan for a while, so none of its dangers would be told. svc-trade publishes once until a read works again; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
+);
+
+export const venueLoanNear = defineEvent(
+  'trade',
+  'venue_loan_near',
+  'triggered',
+  1,
+  z.object({
+    noticeKey: z.string().min(1).max(256),
+    userId: userIdSchema,
+    /** The one coin behind the loan, and below which price the exchange sells of it, as it is said. Null: several stand behind it. */
+    coin: z.string().min(1).max(32).nullable(),
+    price: z.string().min(1).max(40).nullable(),
+    /** In percent. "0": the price is there, or past it. */
+    distancePct: z.string().regex(/^\d{1,3}(\.\d{1,6})?$/),
+    /** Told again because it got nearer: 2 under 5%, 3 under 2%. */
+    worse: z.number().int().min(2).max(3).optional(),
+    raisedAt: z.string().datetime({ offset: true }),
+  }),
+  'The coins behind a loan at the exchange are near the price at which it sells them (under 10%, told again under 5% and under 2%, and anew after 15%). svc-trade publishes before it marks the step as told; svc-notify dedupes on (noticeKey) and delivers on push only to people who allowed pushes.',
 );
 
 export const venueOrderStays = defineEvent(
@@ -1204,6 +1226,7 @@ export const EVENT_CATALOG = {
   venueExitFailed,
   venueUrgentNotice,
   venueUnwatched,
+  venueLoanNear,
   venueOrderStays,
   venueAutoTopUpEnded,
   strategyRunEnded,

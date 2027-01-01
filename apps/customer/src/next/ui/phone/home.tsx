@@ -36,7 +36,16 @@ import { add, isZero, toPixel } from '../../base/dec.ts';
 import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import { opensAt } from '../../base/reviews.ts';
 import type { Line as OneLine } from '../../plug/lines.ts';
-import { pendingNote, pageForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard, type SetStop } from '../columns/one-line.ts';
+import {
+  pendingNote,
+  pageForLine,
+  roomForLine,
+  useHomeOneLine,
+  putOff,
+  useLineRoom,
+  useRoomCard,
+  type SetStop,
+} from '../columns/one-line.ts';
 import { countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
 import { short } from '../../base/format.ts';
 import { usePricesOf, useUnsure } from '../../base/prices.ts';
@@ -860,6 +869,7 @@ function CalmLeaving({ walk, safe }: { walk: Walk | null; safe: SafeNote }): JSX
 }
 function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: OneLine) => void }): JSX.Element {
   const plug = usePlug();
+  const { leave } = useContext(HouseIs);
   const open = useOpens();
   const [chosen, setLimit] = useState<{ most: Dec; hard: true; from?: 'tomorrow' } | null>(null);
   // What was chosen stands only for as long as the line still offers it: with another worth of the account it offers another one.
@@ -905,7 +915,9 @@ function OneLinePhoneNeed({ line, onLater }: { line: OneLine; onLater: (line: On
       open(page);
       return;
     }
-    onPress();
+    const room = roomForLine(line);
+    if (room) leave?.(room);
+    else onPress();
   };
 
   const told = isTold(line),
