@@ -1203,7 +1203,7 @@ describe('an entry that waits for its price and brings its stop', { timeout: 60_
     }
   });
 
-  // Catches: looking seldom at an order the mark price sets off, which no trade on this market has to show (project-state#5781).
+  // Catches: looking seldom at an order the mark price sets off, which no trade on this market has to show.
   it('gets its stop within seconds of firing while nobody traded at its price', async () => {
     const t = await trader();
     await t.approveEngine();
