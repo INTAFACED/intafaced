@@ -93,6 +93,7 @@ import {
   useStep,
   type Step,
   useFreeIn,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { Called, nameAt } from '../columns/called.tsx';
 import { plainly } from '../columns/number.ts';
@@ -2370,7 +2371,7 @@ export function ShiftForm({ from: a, to: z, amount: said, at }: { from: Where; t
     money = plug.money!,
     open = useOpens(),
     frozen = useFrozen(plug),
-    ways = useKnown(money.ways) ?? [],
+    ways = useSomeRead(money.ways),
     places = useKnown(money.places),
     [[from, to], put] = useState<readonly [Where, Where]>([a, z]),
     ends = placesOf(plug),

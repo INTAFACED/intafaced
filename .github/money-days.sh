@@ -31,12 +31,12 @@ G=../../services/svc-personal-pay
 old() { git fetch -q --depth 1 origin main; git checkout -q FETCH_HEAD -- src; git diff --cached --stat > "$O/old-src.txt"; }
 case $MACHINE in
 1) cd $G; node ../../tooling/scripts/tsc.mjs -p tsconfig.json --noEmit > "$O/types.txt" 2>&1; echo "types $?" >> "$O/types.txt"; (cd ../..; node_modules/.bin/oxlint services/svc-personal-pay) > "$O/lint.txt" 2>&1; echo "lint $?" >> "$O/lint.txt"
-   for t in 1 2 3; do npx vitest run test/left.test.ts > "$O/new$t.txt" 2>&1; done;;
-2) cd $G; old; for t in 1 2; do npx vitest run test/left.test.ts > "$O/old$t.txt" 2>&1; done;;
+   for t in 1 2 3 4 5; do npx vitest run test/left.test.ts > "$O/new$t.txt" 2>&1; BESIDE_MONEY=1 npx vitest run test/left.test.ts > "$O/new-beside$t.txt" 2>&1; done;;
+2) cd $G; old; for t in 1 2; do npx vitest run test/left.test.ts > "$O/old$t.txt" 2>&1; BESIDE_MONEY=1 npx vitest run test/left.test.ts > "$O/old-beside$t.txt" 2>&1; done; BESIDE_MONEY=1 npx vitest run test/beside.test.ts > "$O/old-beside-file.txt" 2>&1;;
 3) cd $G; npx vitest run > "$O/all.txt" 2>&1;;
 4) cd $G; BESIDE_MONEY=1 npx vitest run > "$O/all-beside.txt" 2>&1;;
-5) cd $G; for t in 1 2; do BESIDE_MONEY=1 npx vitest run test/left.test.ts > "$O/new-beside$t.txt" 2>&1; done; old; BESIDE_MONEY=1 npx vitest run test/left.test.ts > "$O/old-beside.txt" 2>&1;;
-6) known people-pay 50 60 1740104;;
+5) known people-pay 50 110 1740104;;
+6) known people-pay 8 220 1740104; Q=people-pay T=420 play 1760000;;
 esac
 
 tar cz -C "$O" . | openssl smime -encrypt -binary -aes256 -outform DER -out "$D/said.bin" "$RUNNER_TEMP/cert.pem"

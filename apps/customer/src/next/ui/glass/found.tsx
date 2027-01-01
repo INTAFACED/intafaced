@@ -2,7 +2,7 @@
  * What the one line (`palette.tsx`) found. It stands under the line, and beside it what the chosen one is or would do, before anything is pressed. Enter
  * goes there; whatever moves money goes to its review first. This comes in a file of its own, a moment after the page stands.
  */
-import { add } from '../../base/dec.ts';
+import { ownedOf } from '../../base/owned-of.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode, type RefObject } from 'react';
 import { manual } from '../../base/manual.ts';
@@ -10,14 +10,15 @@ import { createPortal } from 'react-dom';
 import { UNSEEN } from '../../base/command/command.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { leadsThere } from '../../base/command/rows.ts';
+import { withSuggested } from '../../base/command/suggested.ts';
 import { STOP_ENTRY } from '../../base/command/typed.ts';
 import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index.ts';
 import { goesItself } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
-import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
+import type { Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
 import { costs, makes } from '../columns/cents.ts';
 import {
@@ -42,6 +43,7 @@ import {
   waitingOrder,
   when,
   whole,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { sentTo } from '../columns/called.tsx';
 import {
@@ -76,7 +78,7 @@ import { createRoomCommand } from '../room-command.ts';
 import { useKept, useOnLayout } from '../columns/kept.ts';
 import { freeMoments } from '../../base/free.ts';
 import { ENTER, keys } from '../../base/keys.ts';
-import { inCents, madeInCents } from '../../base/total.ts';
+import { madeInCents } from '../../base/total.ts';
 
 /** The list by its name, so that a screen reader says which line the arrows are on while the cursor stays in the field. */
 const LIST = 'found-list';
@@ -147,9 +149,9 @@ const actsFor = (plug: Plug, id: string, main: MarketId, own: boolean): Entry['m
 /** Before a letter is typed: what is pressing, what people do most, what is theirs, and three sentences to try. */
 function starts(plug: Plug): Entry[] {
   const out: Entry[] = [],
-    trades = [...(known(plug.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+    trades = [...someRead(plug.positions.read())].sort((a, b) => Number(b.value) - Number(a.value)),
     coins = new Map<string, number>();
-  for (const h of known(plug.holdings.read()) ?? [])
+  for (const h of someRead(plug.holdings.read()))
     if (h.asset !== 'USDC') coins.set(h.asset, (coins.get(h.asset) ?? 0) + Number(h.value ?? 0));
   for (const n of needs(plug).slice(0, 3))
     out.push({
@@ -219,7 +221,7 @@ function starts(plug: Plug): Entry[] {
       });
   }
   const first = trades[0] ? baseOf(plug, trades[0].market).toLowerCase() : null;
-  for (const [say, words] of [
+  for (const [say, words] of withSuggested(plug, [
     ...(first
       ? [[`close half of ${first}`, 'Sells half of your trade. You see the review before anything is sent.']]
       : idea(plug)
@@ -230,7 +232,7 @@ function starts(plug: Plug): Entry[] {
       : [['tell me when eth hits 1600', 'We watch it for you. It trades nothing.']]),
     ...(first ? [['what if everything falls 10%', 'What your trades would make or lose.']] : []),
     ...(tellsTrading(plug) ? [[TRADING_ASK, 'What your closed trades have in common, and what each sentence rests on.']] : []),
-  ] as [string, string][])
+  ] as [string, string][]))
     out.push({
       key: `say:${say}`,
       group: 'Say it',
@@ -300,7 +302,9 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
   if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last && !there)
-    for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
+    for (const p of someRead(plug.money?.people.read())
+      .filter((x) => x.name?.toLowerCase().startsWith(q))
+      .slice(0, 4))
       out.push({
         key: `who:${p.id}`,
         group: 'People',
@@ -1095,8 +1099,8 @@ function CoinLook({
     a = useAsset(id),
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
-    p = (known(useLive(plug.positions)) ?? []).find((x) => a?.markets.includes(x.market)),
-    has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
+    p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
+    has = ownedOf(useSomeRead(plug.holdings), a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
   if (!a) return null;
   const market = (buys ? a.own : p?.market) ?? a.main;
@@ -1122,15 +1126,10 @@ function CoinLook({
         </Pair>
         <Pair name="Median daily move">{f?.usual ? `±${pct(f.usual, 1, false)}` : '–'}</Pair>
       </dl>
-      {has.length ? (
+      {has.all.length ? (
         <dl className="mine">
-          <Pair
-            name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(
-              has.reduce<Dec>((n, h) => add(n, h.amount), '0'),
-              4,
-            )}`}
-          >
-            {has.every((h) => h.value) ? cash(has.reduce<Dec>((n, h) => add(n, inCents(h)!), '0')) : 'Not known'}
+          <Pair name={`${unreadHere(plug, a.symbol).length ? `${SOME}:` : 'You own'} ${many(has.amount, 5)}`}>
+            {has.worth === null ? 'Not known' : cash(has.worth)}
           </Pair>
         </dl>
       ) : null}

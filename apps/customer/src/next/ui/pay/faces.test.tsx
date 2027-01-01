@@ -1056,7 +1056,7 @@ test('says their own name where people pay each other, and offers to choose one 
     await show(of('trader_0700d21fb8ba'), face);
     expect(box.textContent).toContain('You are @trader_0700d21fb8ba');
     await press('Choose a name');
-    expect(opened.at(-1)).toEqual({ k: 'account', act: { do: 'change handle' } });
+    expect(opened.at(-1)).toEqual({ k: 'account', act: { do: 'change handle', id: 'first' } });
     await show(of('test_mia'), face);
     expect(box.textContent).toContain('You are @test_mia');
     expect(box.textContent).not.toContain('Choose a name');
@@ -1123,4 +1123,14 @@ test.each([
   }
   await press(words);
   expect(opened).toEqual([null]);
+});
+
+// Catches: a second try of a payment that nobody has an answer for, after which the page says nothing and offers the same press again.
+test.each(FACES)('a second try without an answer says so on %s', async (_face, _form, page) => {
+  const stuck = item({ id: 'p7', kind: 'payment', way: 'out', who: ana, amount: '20', state: 'not there', may: ['again'] }),
+    again = vi.fn<Pay['again']>(async () => ({ result: 'unanswered', item: 'p7', words: 'TEST don’t pay it a second time' }));
+  await show(plugOf(payOf({ items: live([stuck]), again })), page('p7'));
+  await hold('Hold to try it again');
+  await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(1), 5000);
+  await vi.waitFor(() => expect(box.textContent).toContain('TEST don’t pay it a second time'));
 });

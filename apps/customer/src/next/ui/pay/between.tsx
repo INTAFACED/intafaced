@@ -2,7 +2,7 @@
 import type { JSX } from 'react';
 import { toPixel } from '../../base/dec.ts';
 import type { Payee, PayItem } from '../../plug/pay.ts';
-import { Sign, useKnown, useOpen, usePlug } from '../columns/kit.tsx';
+import { Sign, useKnown, useOpen, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { Dot, Title } from '../glass/parts.tsx';
 import { Pane } from '../glass/pool.tsx';
 import { useBetween } from './all-between.ts';
@@ -39,7 +39,7 @@ export const Bar = ({ x }: { x: PayItem }): JSX.Element => (
 export function PeopleByName({ lit }: { lit: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    all = useKnown(plug.pay?.people) ?? [];
+    all = useSomeRead(plug.pay?.people);
   return (
     <Pane className={`people${lit}`} label="Pay somebody">
       <Title press={() => open('', { k: 'pay' })}>Pay somebody</Title>

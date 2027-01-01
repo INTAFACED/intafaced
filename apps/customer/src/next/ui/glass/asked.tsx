@@ -2,6 +2,8 @@
  * A question typed into the one line, answered from the person's own account: "why am i down", "what did i pay in fees this month", "how far to
  * liquidation". The engine answers with figures that stand on other screens too; here they are drawn, one under the other, and never guessed.
  */
+import { ownedOf } from '../../base/owned-of.ts';
+import { someRead } from '../../base/known.ts';
 import { NY_CLOSE, dayIn, spanWords } from '../../base/day.ts';
 import { borrowedNow } from '../../base/borrowed.ts';
 import { marketsOf } from '../../base/command/rows.ts';
@@ -21,7 +23,7 @@ import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } fro
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
 import { movedBy } from '../../base/command/moved-by.ts';
-import { add, cmp, mul, neg, toPixel } from '../../base/dec.ts';
+import { cmp, mul, neg, toPixel } from '../../base/dec.ts';
 import { ageNow, useAge } from '../../base/prices.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
@@ -30,10 +32,9 @@ import type { Told } from '../../plug/rest.ts';
 import { asksSpend, spendLive } from '../../base/can-spend.ts';
 import { asksWord, manual } from '../../base/manual.ts';
 import '../../base/manual-mark.css';
-import { inCents } from '../../base/total.ts';
 import { unreadHere } from '../columns/can.ts';
 import { SOME } from '../columns/state.tsx';
-import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, tone, useKnown, usePlug } from '../columns/kit.tsx';
+import { Face, Moved, Price, cash, many, marketsBy, pct, plain, priced, seenOf, tone, usePlug, useSomeRead } from '../columns/kit.tsx';
 import { Picture } from '../safe/picture.tsx';
 import { baseOf, known, type Page } from '../columns/trail.ts';
 import { gets } from '../columns/cents.ts';
@@ -357,7 +358,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
     rows = known(plug.daily?.board?.read())?.rows,
     all = known(plug.daily?.assets?.read()) ?? [];
   if (!rows) return null;
-  const mine = /\b(mine|own|my)\b/i.test(t) ? new Set((known(plug.holdings.read()) ?? []).map((h) => h.asset)) : null,
+  const mine = /\b(mine|own|my)\b/i.test(t) ? new Set(someRead(plug.holdings.read()).map((h) => h.asset)) : null,
     /** With a place unread, one of theirs that did more could lie there. */ part = !!mine && unreadHere(plug).length > 0,
     span = /\bmonth\b/i.test(t) ? 'month' : /\bweek\b/i.test(t) ? 'week' : 'day',
     only = /\b(coins?|crypto\w*|tokens?)\b/i.test(t)
@@ -548,20 +549,16 @@ const inkOf = (l: Told['lines'][number] & { good?: boolean }): string =>
 /** How much of it they own, wherever it lies. */
 function Yours({ of }: { of: string }): JSX.Element | null {
   const plug = usePlug(),
-    all = (useKnown(plug.holdings) ?? []).filter((h) => h.asset === of && cmp(h.amount, '0') > 0);
+    { all, amount, worth } = ownedOf(useSomeRead(plug.holdings), of);
   useLive<unknown>(plug.money?.gaps ?? NEVER);
   if (!all.length) return null;
   return (
     <p>
       <span>
-        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'}{' '}
-        {many(
-          all.reduce((n, h) => add(n, h.amount), '0'),
-          5,
-        )}
+        {unreadHere(plug, of).length ? `${SOME}:` : 'You own'} {many(amount, 5)}
       </span>
       <i />
-      <strong>{all.every((h) => h.value !== null) ? cash(all.reduce((n, h) => add(n, inCents(h)!), '0')) : '–'}</strong>
+      <strong>{cash(worth)}</strong>
     </p>
   );
 }

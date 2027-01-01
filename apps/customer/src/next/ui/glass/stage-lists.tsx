@@ -1,3 +1,4 @@
+import { someRead } from '../../base/known.ts';
 import { useClosedList } from '../columns/closed-list.ts';
 import type { Selection } from '../../base/closed-summary.ts';
 /** The pages without a coin: everything he has, one place, what comes next, one line of what happened, what was said, and the coins to buy. Each in one narrow column, with one figure or one word that leads. */
@@ -45,6 +46,7 @@ import {
   usePlug,
   when,
   seenOf,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { baseOf, coinOf, known, placePage, type Page } from '../columns/trail.ts';
 import { brought, onlyPaid } from '../columns/trade-line.ts';
@@ -286,7 +288,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     p = useKnown(plug.money?.places)?.find((x) => x.where === where),
     may = useLeaves(p),
     byName = useByName(p),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     trades = where === 'trading',
     points = useKnown(trades ? plug.worth(range, 'place') : undefined),
     today = useMadeInADay(trades ? 'place' : null, p?.value),
@@ -434,7 +436,7 @@ export function NextIs(): JSX.Element {
     leaving = useKnown(plug.leaving),
     timed = all.filter(byTime),
     near = all.filter((x) => !byTime(x)),
-    funded = [...(known(plug.positions.read()) ?? [])]
+    funded = [...someRead(plug.positions.read())]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
@@ -519,7 +521,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ id }))?.lines[0] ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    t = (useKnown(everyTrade(plug)) ?? []).find((y) => l?.trade === y.id),
+    t = useSomeRead(everyTrade(plug)).find((y) => l?.trade === y.id),
     made = useRecordOf(id),
     m = useMarket(x?.market),
     b = x?.market ? baseOf(plug, x.market) : null;

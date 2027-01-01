@@ -37,22 +37,16 @@ export function useSureWallet(ask: WalletAsk, done: (item: string) => void) {
     void it
       .send(r, anyway ? ['order anyway'] : [], (words) => tell(words))
       // It ended without saying how. Whether it got out is known only to the list of their orders, which the next review reads again.
-      .catch((): WalletOutcome => ({ result: 'refused', code: 'next.no_answer', words: NO_WORD }))
+      .catch((): WalletOutcome => ({ result: 'unanswered', item: null, words: NO_WORD }))
       .then((o) => {
         // Also without an answer it goes on there: its page says that nobody is certain, and nothing here can be pressed a second time.
-        if (o.result !== 'refused') {
-          put('sent');
-          done(o.item);
-          return;
-        }
-        if (o.item) {
-          done(o.item);
-          return;
-        }
+        if (o.item && o.result !== 'refused') put('sent');
+        if (o.item) done(o.item);
+        if (o.item || o.result === 'accepted') return;
         once.current = false;
         put('read');
         tell(null);
-        wonder(o.code === 'next.no_answer');
+        wonder(o.result === 'unanswered');
         fail(o.words);
       });
   };

@@ -50,6 +50,17 @@ describe('the form of an order that was typed', () => {
   });
 });
 
+// Catches: somebody who never chose a name and has to delete ours first, without a word of what a name may hold.
+it('asks for a first name with an empty field and its rules, and leaves the form of a chosen one as it is', () => {
+  const me = { handle: 'trader_280e612051bb', handleChanges: 3 },
+    shop = deedOf({ do: 'change handle', id: 'shop' }, null, null, me),
+    again = deedOf({ do: 'change handle' }, null, null, { ...me, handle: 'corner' });
+  expect(shop?.title).toBe('What is your shop called?');
+  expect(shop?.lead).toBe('3 to 32 letters, numbers or underscores, without spaces. You can change it 2 times later.');
+  expect(shop?.fields?.[0]?.first).toBeUndefined();
+  expect(shop?.order({ handle: 'corner' })).toEqual({ do: 'change handle', handle: 'corner' });
+  expect([again?.title, again?.fields?.[0]?.first]).toEqual(['Take another name', 'corner']);
+});
 describe('what we tell somebody', () => {
   // Catches: somebody with Telegram or device push counting on it for a price alert, fill or sign-in, which it never sends.
   it('says of each way only what it sends', () => {

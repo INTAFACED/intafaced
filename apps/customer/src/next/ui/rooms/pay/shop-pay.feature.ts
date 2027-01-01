@@ -7,7 +7,7 @@ export default {
     'The hold shows the whole price, any charge, our part and the rate. We take 2% at most, nothing on a trader’s first $300 a month.',
     'One bill is paid once, and ends as paid, unpaid or money back.',
     'A known name with another number is said before the hold, and to the shop.',
-    'Every screen says SIMULATED MONEY, NOT A REAL PAYMENT. Real shops are refused.',
+    'Every screen says: Simulated money. Not a real payment. Real shops are refused.',
   ],
   reads: ['spendable'],
   changes: ['spendable'],

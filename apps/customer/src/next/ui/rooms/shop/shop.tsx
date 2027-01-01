@@ -8,6 +8,7 @@ import { ReceiptNo, Sum, useAsked, useOne } from '../family.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Code } from '../till/ticket.tsx';
 import { GiveBack, WentBack } from './back.tsx';
+import { useShopTill } from './arrivals.ts';
 import { BookPage, Held } from './book.tsx';
 import { GuestsPage } from './guests.tsx';
 import { partsOf, splitAt, splitIn, SplitBill } from './split.tsx';
@@ -17,12 +18,12 @@ import '../till/till.css';
 
 type Box = ComponentType<{ className?: string; label?: string; children: ReactNode }>;
 type Props = ScreenProps<ShopPart> & { /** The laptop and the phone each have their own. */ readonly pane: Box };
-export function ShopRoom({ engine, at, to, door, pane }: Props): JSX.Element {
+export function ShopRoom({ engine, at, to, door, pane, plug }: Props): JSX.Element {
   const { owner } = engine,
     user = useSyncExternalStore(owner.watch, owner.read, owner.read),
     Pane = pane;
   return user ? (
-    <Mine key={user} engine={engine} at={at} to={to} pane={pane} />
+    <Mine key={user} plug={plug} engine={engine} at={at} to={to} pane={pane} />
   ) : (
     <Pane className="till-box" label="Your shop">
       <div className="till">
@@ -43,7 +44,7 @@ const EDIT = 'name',
   BOOK = 'book',
   GUESTS = 'guests',
   OWNERS = [EDIT, STAFF, BOOK, GUESTS];
-function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX.Element {
+function Mine({ engine, at, to, pane: Pane, plug }: Inside & Pick<Props, 'pane' | 'plug'>): JSX.Element {
   const opened = at.startsWith(WORK) ? at.slice(WORK.length) : null,
     split = splitIn(at),
     splits = split !== null,
@@ -67,6 +68,8 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
     // A cashier who types the owner's address stays at the till.
     settles = OWNERS.includes(at) && !day?.me,
     sure = asked.lost === null && !!day?.checked,
+    selling = !!day?.shop && link === null && !settles && !(worked && !day.me),
+    sound = useShopTill(plug, engine, day, selling, asked.lost !== null),
     named = async (): Promise<void> => {
       await asked.again();
       to('');
@@ -74,7 +77,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
   return (
     <>
       <Pane className="till-box" label="Your shop">
-        <div className="till">
+        <div className="till" onSubmitCapture={sound.unlock}>
           {day === null ? (
             <p role="status">Rupiah can’t be taken here yet.</p>
           ) : day === undefined ? (
@@ -101,7 +104,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
               }}
             />
           ) : split && day.shop ? (
-            <SplitBill key={split.id} engine={engine} split={split} sales={day.sales} sure={sure} to={to} />
+            <SplitBill key={split.id} sell={sound.sell} split={split} sales={day.sales} sure={sure} to={to} />
           ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
           ) : at === BOOK && !day.me ? (
@@ -112,7 +115,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
             <Cashiers engine={engine} staff={day.staff} again={asked.again} back={() => to('')} />
           ) : (
             <Form
-              engine={engine}
+              sell={sound.sell}
               shop={day.shop}
               me={day.me}
               to={to}
@@ -122,6 +125,7 @@ function Mine({ engine, at, to, pane: Pane }: Inside & Pick<Props, 'pane'>): JSX
               }}
             />
           )}
+          {selling ? sound.controls : null}
         </div>
       </Pane>
       {day && (day.sales.some(isToday) || (day.held && day.held !== '0')) && !settles && link === null ? (
@@ -215,12 +219,13 @@ function Name({ engine, shop, done }: { engine: ShopPart; shop: Shop | null; don
   );
 }
 
-type Till = Pick<Inside, 'engine' | 'to'> & {
+type Till = Pick<Inside, 'to'> & {
+  sell: ShopPart['sell'];
   shop: Shop;
   /** The cashier who stands here. Null: the owner. */ me: string | null;
   leave(): Promise<void>;
 };
-function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
+function Form({ sell, shop, me, to, leave }: Till): JSX.Element {
   const [typed, type] = useState(''),
     [note, say] = useState(''),
     what = note.trim(),
@@ -233,7 +238,7 @@ function Form({ engine, shop, me, to, leave }: Till): JSX.Element {
     const key = JSON.stringify([minor, what]),
       id = drafts.get(key) ?? crypto.randomUUID();
     drafts.set(key, id);
-    await engine.sell({ id, minor, what });
+    await sell({ id, minor, what });
     to(id);
   };
   return (
@@ -438,7 +443,7 @@ function Today({ day, sure, to }: { day: ShopDay; sure: boolean; to(where: strin
         <Sum>{rupiah(sub(came, back))}</Sum>
         <p>{(paid.length === 1 ? '1 sale' : `${paid.length} sales`) + (back === '0' ? '' : ` · ${rupiah(back)} given back`)}</p>
         {sure ? null : <p role="status">Couldn’t check just now. A new payment can be missing here.</p>}
-        <Held all={day.held} />
+        <Held all={day.held} checked={false} />
       </header>
       <ul>
         {lines.map((one) => (
