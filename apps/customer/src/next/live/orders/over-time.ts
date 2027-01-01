@@ -1,5 +1,6 @@
 import type { VenueOrderOverTime } from '@intafaced/contracts/trade-venue-door';
 import type { Known, OverTime } from '../../plug';
+import { workingTwap } from '../../base/spread';
 import { orNone, own, whose } from '../account';
 import { venueStatus } from '../services';
 import { live, map, perObject } from '../store';
@@ -15,16 +16,18 @@ const read = own(
 /** The practice exchange carries out no order over time: ours there are `spreads`. */
 const NONE = { value: [], at: 0 };
 const made = perObject((rows: readonly VenueOrderOverTime[]) =>
-  rows.map((one): OverTime => ({
-    id: one.venueOrderId,
-    market: one.symbol,
-    side: one.side,
-    size: one.amount,
-    filled: one.filled,
-    closesOnly: one.reduceOnly,
-    ends: one.endsAt === null ? null : Date.parse(one.endsAt),
-    startsAt: one.startsAt,
-  })),
+  rows
+    .map((one): OverTime => ({
+      id: one.venueOrderId,
+      market: one.symbol,
+      side: one.side,
+      size: one.amount,
+      filled: one.filled,
+      closesOnly: one.reduceOnly,
+      ends: one.endsAt === null ? null : Date.parse(one.endsAt),
+      startsAt: one.startsAt,
+    }))
+    .filter(workingTwap),
 );
 /** What the exchange itself works off for this account, started in another app. Without an answer it is unknown, never none. */
 export const overTime = live<readonly OverTime[]>(whose, (get) =>

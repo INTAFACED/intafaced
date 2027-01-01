@@ -429,6 +429,25 @@ describe('createLines live engine', () => {
       stop();
     });
 
+    // Catches: two trades without a stop, and whoever puts the first one off never hears of the second.
+    it('names the next trade without a stop, and the first one again once it lacks it anew', () => {
+      const ETH: Position = { ...BARE_BTC, market: 'ETH-PERP', size: '1', mark: '3000', entry: '3000', value: '3000', liquidation: '2800' };
+      const { deps, positions } = makeDeps({ positions: [BARE_SOL, ETH] });
+      const { lines } = createLines(deps);
+      expect(said(lines)?.id).toBe(ID);
+      lines.ignore(said(lines)!);
+      expect(said(lines)?.id).toBe('leave:ETH-PERP:no-stop');
+      lines.ignore(said(lines)!);
+      expect(said(lines)).toBeNull();
+      // Neither comes back because the other one is asked first.
+      positions.set(known([ETH, BARE_SOL]));
+      expect(said(lines)).toBeNull();
+      positions.set(known([ETH]));
+      expect(said(lines)).toBeNull();
+      positions.set(known([ETH, BARE_SOL]));
+      expect(said(lines)?.id).toBe(ID);
+    });
+
     it('starts at zero over a count that is stored under the bare id, and only that count speaks while nobody knows when it was opened', () => {
       const { deps, positions } = makeDeps({ positions: [{ ...BARE_SOL, openedAt: null }] });
       deps.silence.set({ ignored: { [ID]: 3 } });
