@@ -143,7 +143,7 @@ it('sends dollars without the network’s own coin: asked once, handed in by our
   const { w, s, tab } = here();
   expect(tab.preview(toFriend('wallet')).problems.filter(({ weight }) => weight === 'stops')).toEqual([]);
   const made = await reviewed(tab, toFriend('wallet'));
-  expect(made.preview).toMatchObject({ amount: '20', fee: '0', arrives: '20' });
+  expect(made.preview).toMatchObject({ amount: '20', fee: '0', arrives: '20', way: { weSend: true } });
   expect(made.preview.gas ?? null).toBeNull();
   expect(made.steps.join(' ')).toMatch(/we send it on Base Sepolia and pay the network/);
   await Promise.all([tab.send(made, KNOWS), tab.send(made, KNOWS), tab.send(made, KNOWS)]);
@@ -152,7 +152,7 @@ it('sends dollars without the network’s own coin: asked once, handed in by our
   // The wallet itself sent nothing.
   expect(w.chain.sent).toEqual([]);
   await tab.look();
-  expect(w.row().move).toMatchObject({ kind: 'send', state: 'moving' });
+  expect(w.row().move).toMatchObject({ kind: 'send', state: 'moving', weSend: true, late: false, expected: expect.any(Number) });
   s.comes();
   await tab.look();
   expect(w.row().move).toMatchObject({ state: 'arrived', words: 'Sent 20 USDC to 0x5aae…eaed' });

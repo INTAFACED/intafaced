@@ -39,21 +39,22 @@ export const endWords = (e: End): string =>
 const big = (w: string): string => (w.startsWith('0x') ? w : w.charAt(0).toUpperCase() + w.slice(1));
 
 /** "including the $1.00 fee". A wallet pays its network in that network's own coin, which no amount here holds. */
+const ownFee = (m: Move): boolean => m.from.where === 'wallet' && !m.weSend;
 function feeWords(m: Move): string {
   if (m.fee === null) return ', the fee isn’t known yet';
   const beside = m.also ? ` and a ${sumIn(m.also.asset, m.also.amount)} fee` : '';
   if (!isZero(m.fee)) return `, including the ${sumIn(m.asset, m.fee)} fee${beside}`;
-  return beside || (m.from.where === 'wallet' ? ' and the network’s own fee' : ', no fee');
+  return beside || (ownFee(m) ? ' and the network’s own fee' : ', no fee');
 }
 /** The same as a figure in a list of facts. It is never "None" where a network was paid. */
 export const feeOf = (m: Move): string =>
   m.fee === null
     ? 'Not known'
     : [...(isZero(m.fee) ? [] : [sumIn(m.asset, m.fee)]), ...(m.also ? [sumIn(m.also.asset, m.also.amount)] : [])].join(' and ') ||
-      (m.from.where === 'wallet' ? 'The network’s own' : 'None');
+      (ownFee(m) ? 'The network’s own' : 'None');
 
-/** The wallet pays its network for this one, beside whatever comes off the amount. So it is never "free". */
-export const paysNetwork = (w: Pick<Way, 'from' | 'legs'>): boolean => w.from === 'wallet' || w.legs === 2;
+/** The wallet pays its network for this one, beside whatever comes off the amount. So it is never "free", unless we send it. */
+export const paysNetwork = (w: Pick<Way, 'from' | 'legs' | 'weSend'>): boolean => !w.weSend && (w.from === 'wallet' || w.legs === 2);
 /** The same before it leaves: what comes off the amount, and what the network takes beside it, as far as anybody knows by then. */
 export function feeAhead({ fee, gas, way }: Pick<MoneyPreview, 'fee' | 'gas' | 'way'>): string {
   if (fee === null || !way) return 'Not known';
@@ -85,7 +86,7 @@ export function moveAmounts(m: Move): MoveAmount[] {
     facts.push(['Amount', sumIn(m.asset, m.amount)]);
     if (m.also) facts.push(['Fee', sumIn(m.also.asset, m.also.amount)]);
     else if (m.from.where === 'trading' && m.now.where === 'trading') facts.push(['Fee', 'None']);
-    else if (m.state === 'came back' && m.now.where === 'wallet') facts.push(['Fee', 'The network’s own']);
+    else if (m.state === 'came back' && m.now.where === 'wallet') facts.push(['Fee', m.weSend ? 'None' : 'The network’s own']);
     return facts;
   }
   if (m.from.where !== 'outside') facts.push([hasLeft(m) ? 'Left' : 'Leaves', sumIn(m.asset, m.amount)], ['Fee', feeOf(m)]);
