@@ -26,9 +26,9 @@ const parsed = (text) => {
 
 /**
  * `kit` is the walk's own (tooling/walk/kit.mjs). `jar` and `kept` are what the browser of somebody signed in holds, its cookies and its memory (the key
- * it trades with among it), `owner` is their wallet. `plant` makes one thing wrong on purpose, to see that its rule catches it.
+ * it trades with among it), `owner` is their wallet. `mood` says what a run may meet: 'fair', 'storm', 'two devices' or 'all'. `plant` makes one thing wrong on purpose, to see that its rule catches it.
  */
-export async function world({ kit, owner, jar, kept, plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
+export async function world({ kit, owner, jar, kept, mood = 'all', plant = null, keys = path.join(process.env.RUNNER_TEMP, 'door') }) {
   const [host, port] = kit.here.door.split(':');
   const exchange = async (at, more) => {
     const r = await fetch(kit.here.exchange + at, {
@@ -97,6 +97,7 @@ export async function world({ kit, owner, jar, kept, plant = null, keys = path.j
     const seen = {
       at: Date.now(),
       began: now.began,
+      mood,
       calmFor: calm() ? Date.now() - Math.max(now.until, now.began) : 0,
       positions: positions.map((p) => ({ market: p.symbol, side: p.side, size: p.size, entry: p.entryPrice, pnl: p.unrealisedPnl })),
       orders: orders.map((o) => ({

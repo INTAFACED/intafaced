@@ -28,7 +28,7 @@ async function got(dir) {
   return path.join(dir, 'bombadil');
 }
 
-export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1710, 980], plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
+export async function play({ kit, minutes = 3, room = '/trade/futures', size = [1710, 980], mood = 'all', plant = null, dir = path.join(process.env.RUNNER_TEMP, 'bombadil'), trace = null, shrink = null }) {
   mkdirSync(dir, { recursive: true });
   const bin = await got(dir);
   // The person allows everything once, so that no run ends at a question only a wallet can answer.
@@ -44,7 +44,7 @@ export async function play({ kit, minutes = 3, room = '/trade/futures', size = [
     globalThis.__ready = { owner: t.user, jar, kept };
     await t.ctx.close();
   }
-  const w = await world({ kit, ...globalThis.__ready, plant });
+  const w = await world({ kit, ...globalThis.__ready, mood, plant });
   const chrome = path.join(dir, `chrome-${w.at.split(':')[1]}.sh`);
   const real = createRequire(path.join(process.cwd(), 'package.json'))('@playwright/test').chromium.executablePath();
   writeFileSync(chrome, `#!/bin/sh\nexec "${real}" "$@" --no-sandbox --host-resolver-rules="MAP *.${kit.ZONE}:443 ${w.at}" --ignore-certificate-errors-spki-list=${kit.here.spki} --font-render-hinting=none\n`);

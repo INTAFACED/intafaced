@@ -35,11 +35,11 @@ const steps = extract((state) => {
   add('position', all('table.openPositions .rowActions button, table.openPositions td:nth-child(9) button'));
   add('order', all('table.openOrders tbody button:not([data-goes])'));
   add('window', all('dialog[open] button').filter((e) => /^Review/.test(e.innerText)));
-  add('market', all('[data-goes^="coin "]'));
+  add('market', all('[data-goes^="coin "]').filter((e) => /^coin (BTC|ETH|SOL)\b/.test(e.dataset.goes)));
   // Every other room has the same door back to the desk.
   if (!form) add('desk', all('button').filter((e) => e.innerText.trim() === 'Desk'));
   const box = document.activeElement;
-  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!form, review: !!document.querySelector('dialog.review[open]') };
+  return { found, typing: box?.matches?.('input[inputmode=decimal], input[inputmode=numeric]') ?? false, form: !!form, review: !!document.querySelector('dialog.review[open]'), mood: window.__truth?.mood ?? '' };
 });
 const press = (is, as = 'Click') => offers(() => steps.current.found.filter((one) => one.is === is).map((one) => ({ [as]: one.at })));
 
@@ -118,8 +118,9 @@ const [closes, halves, adds, cancels] = ['elsewhere closes', 'elsewhere halves',
 
 const SIZE = '(100|250|1000|5000|9999|0\\.5%|2k|0|-5|0\\.00001|1e5|=1000/3|12,5|100000|[0-9]{1,5}(\\.[0-9]{1,6})?)';
 const PRICE = '(57000|59000|60500|63000|2900|3050|3300|140|149|151|170|0|[1-9][0-9]{1,4}(\\.[0-9]{1,3})?)';
+const writes = () => steps.current.form && !steps.current.review;
 const filling = offers(() =>
-  steps.current.form
+  writes()
     ? [
         ...['100', '250', '1000', '5000', '9999', '0.5%', '2k', '0'].map((v) => fill('Size', v)),
         ...['57000', '59000', '60500', '63000', '2900', '3050', '140', '149', '151'].flatMap((v) => [fill('Limit price', v), fill('Stop loss price', v)]),
@@ -127,7 +128,7 @@ const filling = offers(() =>
     : [],
 );
 const drafts = offers(() =>
-  steps.current.form
+  writes()
     ? ['long', 'short'].flatMap((side) => ['market', 'limit'].flatMap((type) => ['250', '1000', '4000'].flatMap((usd) => [0, 2, 6].map((away) => draft(side, type, usd, away)))))
     : [],
 );
@@ -135,8 +136,10 @@ const typing = offers(() => (steps.current.typing ? [SIZE, PRICE].map((Regexp) =
 const keys = offers(() => [13, 27, 83, 77, 66, 72, 67, 82, 191].map((code) => ({ PressKey: { code } })));
 const markets = offers(() => COINS.flatMap((coin) => [0.9, 0.97, 0.995, 1.005, 1.03, 1.1].map((by) => price(coin, by))));
 const books = offers(() => ['ETH', 'SOL'].flatMap((coin) => [50, 1000000].map((dollars) => thin(coin, dollars))));
-const storms = offers(() => [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1)));
-const others = offers(() => COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))));
+/** Each run has a mood (world.mjs): in a storm all the time nobody ever gets a trade, and in fine weather nobody meets a lost answer. */
+const mood = (...some) => some.includes(steps.current.mood);
+const storms = offers(() => (!mood('storm', 'all') ? [] : [lost, never, slow, down, half, cut].map((storm) => storm('BTC', 1))));
+const others = offers(() => !mood('two devices', 'all') ? [] : COINS.flatMap((coin) => [closes, halves, adds, cancels].map((does) => does(coin, 1))));
 
 const safe = clicks.filter((one) => !(isAction(one, 'Click') && (ENDS.test(called(one.Click.fingerprint)) || steps.current.review)));
 /** In a review a person mostly reads on until its button is there. Everything else in it, Dismiss too, comes now and then. */
