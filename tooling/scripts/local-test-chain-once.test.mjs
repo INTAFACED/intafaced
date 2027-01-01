@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
@@ -7,7 +8,8 @@ import { anvilArgs, anvilBin } from './local-test-chain.mjs';
 import { hasPaid, OtherTerms, paidList, sendOnce } from './local-test-chain-once.mjs';
 import { ownTemp } from './own-temp.test-util.mjs';
 
-const HOUSE = '5e'.repeat(32);
+/** Keys made for this run alone. */
+const [HOUSE, OTHER, FORMER] = Array.from({ length: 3 }, () => randomBytes(32).toString('hex'));
 const TOKEN = '0x000000000000000000000000000000000000d011';
 const word = (hex) => hex.replace(/^0x/, '').padStart(64, '0');
 const text = (said) => `${word(said.length.toString(16))}${Buffer.from(said).toString('hex').padEnd(64, '0')}`;
@@ -74,16 +76,15 @@ test(
 
     // Somebody else signs under the very same name with a key of their own: nobody's payment is in their hands.
     const ben = `0x${'b2'.repeat(20)}`;
-    await sendOnce({ ask, mined, token: { address: TOKEN }, to: ben, units: 1n, key: 'home:five', house: '77'.repeat(32) });
+    await sendOnce({ ask, mined, token: { address: TOKEN }, to: ben, units: 1n, key: 'home:five', house: OTHER });
     await pay('home:five', 1n);
     assert.equal(await holds(), 1_000_000_024n);
     await assert.rejects(sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units: 1n, key: 'home:six' }), /no key/);
 
     // What the partner paid with the key before this one isn't paid again, nor under other terms. Anybody can sign with that key, so what somebody else
     // sent with it doesn't take the name away.
-    const former = '66'.repeat(32);
     const byFormer = (key, to, units, sends = mined) =>
-      sendOnce({ ask, mined: sends, token: { address: TOKEN }, to, units, key, house: former });
+      sendOnce({ ask, mined: sends, token: { address: TOKEN }, to, units, key, house: FORMER });
     const outsider = (tx) => mined(tx.data.startsWith('0xcf092995') ? { ...tx, from } : tx);
     const paidThen = await byFormer('home:then', ann, 8n);
     const used = `0x${Buffer.from('AuthorizationUsed(address,bytes32)').toString('hex')}`;
