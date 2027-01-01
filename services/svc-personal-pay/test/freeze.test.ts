@@ -338,6 +338,8 @@ it.each([
   await askedToSend(ola, () => w.ok(ola, call.PAYMENT_SIGN, pay), { nth, act });
   expect(said).toBe(says);
   await both();
+  // What stayed can be paid with a new yes, because it is certain that it never went out.
+  if (says === 'frozen') expect(await w.payment(ola, pay.id)).toMatchObject({ state: 'to_sign', heldBack: true, waitsFor: null });
   w.frozen.clear();
   await both();
   expect(await got(ola, rex)).toEqual(says === 'frozen' ? [] : [usd(5)]);
