@@ -1,3 +1,2 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('textbox', { name: 'Pay to' }).fill('0x000000000000000000000000000000000000dEaD'); await page.getByRole('textbox', { name: 'Pay to' }).press('Enter'); await page.waitForTimeout(3000); await t.snap('g4-to');
-print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /textbox|radio|tab |button "(Review|ETH|Dollars|Ethereum|Continue|Next)/i.test(l)).slice(-12).join('\n'));
+const f = page.getByRole('textbox', { name: 'Pay to' }); print('length ' + (await f.inputValue()).length + ' ends ' + (await f.inputValue()).slice(-6));
