@@ -2575,6 +2575,8 @@ export default {
   'Check your devices': 'Revisa tus dispositivos',
   'End keys you don’t recognize': 'Termina las claves que no reconozcas',
   'Check your saved addresses': 'Revisa tus direcciones guardadas',
+  'Unfreezing needs a passkey or an authenticator. Without one, only Support can unfreeze your account.':
+    'Para descongelarla necesitas una llave de acceso o una app de autenticación. Sin una de ellas, solo Soporte puede descongelar tu cuenta.',
   'You can unfreeze it with your passkey or authenticator.': 'Puedes descongelarla con tu llave de acceso o tu app de autenticación.',
   'your messages to us': 'tus mensajes para nosotros',
   'Liquidated or closed by the exchange': 'Liquidada o cerrada por el exchange',
