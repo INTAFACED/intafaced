@@ -1,17 +1,8 @@
-const cut = () => page.evaluate(() => {
-  const r=[]; const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
-  while(w.nextNode()){const s=w.currentNode.data; if(!/Withdraw it on|Only dollars can|own page|automatically/.test(s))continue;
-    const range=document.createRange(); range.selectNodeContents(w.currentNode); const b=range.getBoundingClientRect(); const chain=[];
-    for(let e=w.currentNode.parentElement,i=0;e&&i<7;e=e.parentElement,i++){const c=getComputedStyle(e),q=e.getBoundingClientRect(); chain.push(`${e.tagName}.${e.className} ${Math.round(q.width)}x${Math.round(q.height)} sw${e.scrollWidth}/${e.clientWidth} ${c.overflowX} ${c.whiteSpace}`)}
-    r.push({s,w:Math.round(b.width),h:Math.round(b.height),chain});}
-  return r;});
-await t.go('/money');
-for (const [w,h] of [[1440,900],[1710,980]]) {
-  await page.setViewportSize({width:w,height:h}); await page.waitForTimeout(1200);
-  await page.keyboard.press('Escape');
-  const b=page.locator('.money button').filter({hasText:/Savings|savings/});
-  print(w, await b.evaluateAll(x=>x.map(e=>e.className+'|'+e.parentElement.className+'|'+e.innerText.replace(/\n/g,' / '))));
-  await page.locator('.m-keys button, .m-total button').filter({hasText:/avings/}).first().click();
-  await page.waitForTimeout(1500);
-  print(JSON.stringify(await cut(),null,1)); await t.snap('panel'+w);
-}
+// a coin in the trading account: buy a little spot BTC from the markets
+const info = async () => page.locator('.money .trading .v-group').evaluateAll(x=>x.map(e=>({t:e.innerText, box:[e.clientWidth,e.clientHeight], name:[e.querySelector('.name').scrollWidth,e.querySelector('.name').clientWidth], vessel:e.closest('.v-in').clientWidth, two:e.closest('.v-two').className, why:getComputedStyle(e.querySelector('.v-why')??e).display})));
+await page.setViewportSize({width:1440,height:900});
+print(await info());
+await page.goto('https://app.local-test.invalid/trade/spot?symbol=HYPE-USDC'); await page.waitForTimeout(5000);
+print(page.url(), (await page.locator('form').allInnerTexts()).join('\n---\n').slice(0,1500));
+print(await page.getByRole('form').evaluateAll(x=>x.map(e=>e.getAttribute('aria-label'))));
+await t.snap('spot');
