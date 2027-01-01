@@ -1,6 +1,4 @@
-await kit.price('BTC', 75600); await page.waitForTimeout(1500);
-await page.locator('.summit button.dangerAction',{hasText:/^Close$/}).first().click(); await page.waitForTimeout(1000);
-await page.locator('.summit button.primary.danger').click(); const at=Date.now();
-for (let i=0;i<30;i++){ await page.waitForTimeout(250); if (await page.locator('.payLine').count()) break; }
-print('line after ms '+(Date.now()-at));
-await t.snap('receipt2'); print(await page.evaluate(()=>[...document.querySelectorAll('.summit .window,.summit .after')].map(x=>x.innerText.replace(/\n/g,' ')).join(' || ')));
+await page.goto('/money'); await page.waitForTimeout(4000);
+await page.locator('.pd-start').first().click(); await page.waitForTimeout(4000); await t.snap('bill1');
+print(await page.evaluate(()=>[...document.querySelectorAll('.pd-inline, dialog[open]')].map(x=>x.innerText.replace(/\n+/g,' | ')).join(' ## ').slice(0,2500)));
+print(await page.evaluate(()=>[...document.querySelectorAll('.pd-inline button,.pd-inline input,.pd-inline summary, dialog[open] button, dialog[open] input, dialog[open] summary')].filter(x=>x.offsetParent).map(x=>x.tagName+':'+(x.getAttribute('aria-label')||x.textContent||x.placeholder).slice(0,40)+(x.value?'='+x.value:'')).join(' ; ').slice(0,2000)));
