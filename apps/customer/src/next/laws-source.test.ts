@@ -8939,30 +8939,30 @@ ui/glass/stage-taken.tsx
   =off → pct·1 | entry
   At take profit → makes
   Closed ## → pct·1 | result
-  If the # at # fires#If the # fires# → makes
+  Est. PnL at # ##Est. PnL at ## → makes
   Share your in → stop
-  So your size is # → size
+  Shared entry → entry
   Take profit # → makes
   Take profit → target
   Their #, ##Their ## → stop.price | stop
-  Their target, # → target
-  Their target, ## Their target → target
-  They got in at → entry
-  They would be liquidated before that . → plain#0:trouble | plain#0:note
+  Their liquidation price comes before their . → plain#0:trouble | plain#0:note
+  Their take profit, # → target
+  Their take profit, ## Their take profit → target
   Wait for # → own.waits
-  You got in at → entry
-  at # fires → at
+  Your entry → entry
+  Your size # → size
   className=<span → result | makes ×2
-  is for → part.covers | stop.part | stop
+  covers → part.covers | stop.part | stop
+  name=Est. PnL at # ##Est. PnL at ## → at
   name=Their #, ##Their ## → stop.price | stop
-  of their → part.of | stop.part | stop
+  of → part.of | stop.part | stop
   off=<Press → size
-  on=How much of what you trade with → share
+  on=Risk percentage → share
   onFocus=<input → target
   set=<Small → put
-  under=Loss at the ## → value
+  under=Risk amount → value
   value=<Small → stop
-  value=Loss at the ## → risk
+  value=Risk amount → risk
   …since → pct·1 | moved
 ui/glass/stage-told.ts
   # and → pct·1 | low
@@ -10351,29 +10351,29 @@ ui/phone/taken.tsx
   =way → share
   At take profit → makes
   Closed ## → pct·1 | result
-  If the # at # fires#If the # fires# → makes
-  So your size is → size | value
+  Est. PnL at # ##Est. PnL at ## → makes
+  Share your # → stop
+  Shared entry → entry
   Take profit → target
   Their #, ##Their ## → stop.price | stop
-  Their target, # → target
-  Their target, ## Their target → target
-  They got in at → entry
-  They would be liquidated before that . → plain#0:trouble | plain#0:note
+  Their liquidation price comes before their . → plain#0:trouble | plain#0:note
+  Their take profit, # → target
+  Their take profit, ## Their take profit → target
   Wait for # → own.waits
-  You got in at → entry
+  Your entry → entry
+  Your size → size | value
   answer=<GoBar → plain#0:trouble | size | value
-  at # fires → at
   className=<span → result | makes ×2
-  is for → part.covers | stop.part | stop
+  covers → part.covers | stop.part | stop
   mark=<End → mark
-  means=Loss at the ## → risk
+  means=Risk amount → risk
+  name=Est. PnL at # ##Est. PnL at ## → at
   name=Their #, ##Their ## → stop.price | stop
-  of their → part.of | stop.part | stop
+  of → part.of | stop.part | stop
   off=<GoBar → size
-  share=Loss at the ## → share
+  share=Risk amount → share
   text=<End → stop
   value=<End → stop
-  …Not how much, not what it made, and not who you are. Whoever → stop
   …since → pct·1 | moved
 ui/phone/ten/ask.tsx
   # at ## the market → earns.amount

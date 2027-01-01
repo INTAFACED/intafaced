@@ -41,20 +41,20 @@ const NOT_ON_RECORD = 'This isn’t the trade on record. The link was changed or
 const CUT_SHORT = 'This link was changed or cut short, so nothing in it counts. Ask for a new one.';
 const WHY = {
   not_on_record: NOT_ON_RECORD,
-  too_far_back: 'The exchange no longer keeps a record that goes back to its opening.',
-  unread: 'The exchange’s record of it isn’t complete right now. We keep trying.',
-  elsewhere: 'Its market isn’t traded here.',
-  old_network: 'It was shared on an exchange that we no longer read.',
+  too_far_back: 'The exchange no longer has the entry record.',
+  unread: 'Exchange history incomplete. Checking again…',
+  elsewhere: 'Market not supported.',
+  old_network: 'This exchange is no longer supported.',
 } as const;
 const STEP = {
-  'sign-in': 'Sign in to see this trade on the exchange’s record.',
-  verify: 'Confirm your email to see this trade on the exchange’s record.',
+  'sign-in': 'Sign in to view the exchange record.',
+  verify: 'Confirm your email to view the exchange record.',
 } as const;
-const TO_TAKE = { 'sign-in': 'Sign in to take this trade.', verify: 'Confirm your email to take this trade.' } as const;
+const TO_TAKE = { 'sign-in': 'Sign in to review this trade.', verify: 'Confirm your email to review this trade.' } as const;
 const no = (refused: string, words: string): Refused => ({ refused, words });
-const NOT_READ = no('next.shared_unread', 'Their record couldn’t be read again, so there is nothing to review. Try again.');
-const NO_PRICE = no('next.shared_unread', 'The price or your account couldn’t be read again, so there is nothing to review. Try again.');
-const CHANGED = no('next.shared_changed', 'Their trade or your account just changed. Look again before you review.');
+const NOT_READ = no('next.shared_unread', 'Couldn’t verify the trade. Try again.');
+const NO_PRICE = no('next.shared_unread', 'Price or account unavailable. Try again.');
+const CHANGED = no('next.shared_changed', 'The shared trade or your account changed. Review the updated figures.');
 
 const holds = (rows: readonly VenuePosition[], market: string) => rows.some((one) => one.symbol === market && dec(one.size) !== ZERO);
 
@@ -76,12 +76,12 @@ type Mine = { readonly address: string | null; readonly held: readonly VenuePosi
 
 function barredBy(found: FoundTrade, { address, held }: Mine): Refused | null {
   const { market, closedAt } = found.trade;
-  if (closedAt !== null) return no('next.shared_over', 'This trade is over, so it can’t be taken.');
-  if (address === null) return no('next.no_wallet', 'Connect the wallet you trade with to take it.');
+  if (closedAt !== null) return no('next.shared_over', 'Position closed. This trade can’t be copied.');
+  if (address === null) return no('next.no_wallet', 'Connect your trading wallet to continue.');
   if (isMine(found, address)) return no('next.shared_own', 'This is your own trade.');
-  if (held === null) return no('next.account_unread', 'Your own positions can’t be read right now. We keep trying.');
+  if (held === null) return no('next.account_unread', 'Your positions can’t be read. Checking again…');
   if (holds(held, market))
-    return no('next.shared_held', `You already have a position in ${coinOf(market)}. Close it first to take this trade.`);
+    return no('next.shared_held', `You already have a ${coinOf(market)} position. Copying requires closing it first.`);
   return null;
 }
 
@@ -91,26 +91,24 @@ function agreed({ market, found, best, barred, onRecord }: Seen, ownStop: string
   const theirs = found.trade;
   const { offer, own, limit, stop } = termsOf(theirs, ownStop, market, best);
   if (offer?.is === 'too_late')
-    return no('next.shared_too_late', 'Too late: the price has moved more than a quarter of the way to their stop or their target.');
+    return no('next.shared_too_late', 'Too late to copy. Price moved more than 25% of the way to their stop loss or take profit.');
   if (offer?.is === 'stop_at_entry')
     return no(
       'next.shared_stop_at_entry',
-      'Too late: their stop now stands at their entry or past it, so there’s no loss left to size yours by.',
+      'Too late to copy. Their stop loss is at or beyond entry. Order size can’t be calculated from that risk.',
     );
-  if (best === null || offer?.is === 'no_price') return no('next.no_price', 'The price can’t be read right now. We keep trying.');
+  if (best === null || offer?.is === 'no_price') return no('next.no_price', 'Price unavailable. Checking again…');
   if (stop === '')
     return no(
       'next.shared_needs_stop',
-      onRecord
-        ? 'They may have a stop that the exchange doesn’t show. Yours needs one here: set it.'
-        : 'It was sent without a stop. Yours needs one: set it.',
+      onRecord ? 'The exchange may omit their stop loss. Set your own stop loss.' : 'No stop loss in this link. Set your own stop loss.',
     );
   if (own?.is === 'too_late')
     return no(
       'next.shared_stop_near',
-      `Your stop has to sit further ${theirs.side === 'long' ? 'below' : 'above'} their entry, ${shown(theirs.entry)}.`,
+      `Set your stop loss further ${theirs.side === 'long' ? 'below' : 'above'} their entry, ${shown(theirs.entry)}.`,
     );
-  if (limit === null) return no('trade.exit.not_number', 'Set the stop as a price above zero.');
+  if (limit === null) return no('trade.exit.not_number', 'Enter a stop loss price above zero.');
   return { worst: limit, stop };
 }
 
@@ -181,7 +179,7 @@ export function createShared(deps: SharedDeps): Shared {
       if (!has(listed)) return listed;
       if (here === null) return LOADING;
       const record = get(behind(code, here));
-      if (!record.data) return record.failure ? unread('The exchange didn’t answer. We keep trying.') : LOADING;
+      if (!record.data) return record.failure ? unread('No response from the exchange. Retrying…') : LOADING;
       const found = record.data.value;
       if (found.is !== 'trade') return unread(WHY[found.is]);
       const market = listed.value.find((one) => one.symbol === found.trade.market);
@@ -201,7 +199,7 @@ export function createShared(deps: SharedDeps): Shared {
             first !== null
               ? no('next.no_wallet', TO_TAKE[first])
               : unknown && found.trade.closedAt === null
-                ? no('next.account_unread', 'Still reading your own positions.')
+                ? no('next.account_unread', 'Loading your positions…')
                 : barredBy(found, mine),
           own: address !== null && isMine(found, address),
           onRecord: !plain,
@@ -234,9 +232,9 @@ export function createShared(deps: SharedDeps): Shared {
       (get) => get(owner).address ?? '',
       (get) => {
         const { address, unknown } = get(owner);
-        if (address === null) return unknown ? LOADING : unread('Connect the wallet you trade with first.');
+        if (address === null) return unknown ? LOADING : unread('Connect your trading wallet first.');
         const { data, failure, at } = get(links(JSON.stringify([address, of.market, of.side, of.openedAt, of.closedAt])));
-        if (!data) return failure ? unread('Your record can’t be read right now. We keep trying.') : LOADING;
+        if (!data) return failure ? unread('Trading history unavailable. Checking again…') : LOADING;
         return { value: data.value === null ? null : `${location.origin}${sharedTradePath(data.value)}`, at };
       },
     );

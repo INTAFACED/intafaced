@@ -92,8 +92,8 @@ export function useTaken(): Taken {
         ? no
         : !risk
           ? account
-            ? 'Say what you can lose.'
-            : 'Your account is still being read.'
+            ? 'Enter your risk amount.'
+            : 'Loading account…'
           : needs && !mine
             ? `Set your ${stopNoun(t.side)}.`
             : null;
@@ -138,7 +138,7 @@ export function useTaken(): Taken {
       if (!here.current) return null;
       wait(false);
       if (out && !('refused' in out)) return out;
-      say(out?.words ?? 'It couldn’t be read again, so there is nothing to review. Try again.');
+      say(out?.words ?? 'Couldn’t refresh this trade. Try again.');
       return null;
     },
   };
@@ -172,11 +172,15 @@ export interface Given {
   m: Market | null;
   stop: Dec | null;
   target: Dec | null;
-  /** What stands where there is no stop or target to show. */ none: 'none' | 'not read';
+  /** What stands where there is no stop or target to show. */ none: 'none' | 'Unknown';
   /** Null: `why` says it. */ url: string | null;
   why: string | null;
   /** What whoever sends it should know before. */ note: string | null;
 }
+export const SHARE_DETAILS =
+  'The link excludes your name, position size and PnL. Recipients set their own risk and review their own order.';
+export const LINK_DETAILS = 'The link doesn’t verify the trader’s identity or whether the position is still open.';
+
 /** An open trade as a link that names nobody. Only an exit for all of the trade goes in: one for a part would say more than is true. */
 export function useGiven(market: MarketId): Given {
   const plug = usePlug(),
@@ -185,8 +189,8 @@ export function useGiven(market: MarketId): Given {
     m = useMarket(market),
     a = useAsset(idOf(plug, market));
   if (!p) {
-    const why = known(read) ? 'This trade is over.' : read.is === 'unknown' ? read.why : 'Your trade is still being read.';
-    return { p, a, m, stop: null, target: null, none: 'not read', url: null, why, note: null };
+    const why = known(read) ? 'Position closed.' : read.is === 'unknown' ? read.why : 'Loading position…';
+    return { p, a, m, stop: null, target: null, none: 'Unknown', url: null, why, note: null };
   }
   const { side, entry } = p,
     long = side === 'long',
@@ -203,21 +207,21 @@ export function useGiven(market: MarketId): Given {
     m,
     stop,
     target,
-    none: blind ? 'not read' : 'none',
+    none: blind ? 'Unknown' : 'Not shared',
     url,
     why: url
       ? null
       : blind
-        ? `Your ${guard} and your target can’t be read right now, so the link could be wrong. It comes as soon as they are.`
-        : 'This trade can’t go into a link.',
+        ? `Exit orders unavailable. Sharing is paused until we can verify your ${guard} and take profit.`
+        : 'Link unavailable for this position.',
     note: !url
       ? null
       : stop && cmp(stop, entry) * (long ? 1 : -1) >= 0
-        ? `Your ${guard} is at your entry or past it, so nobody can take it at your price any more. They can plan their own from it.`
+        ? `Your ${guard} is at or beyond entry. Recipients need a new entry or ${guard}.`
         : !stop && p.stop
-          ? `Your ${guard} isn’t for all of the trade, so the link goes without one, and whoever opens it sets their own.`
+          ? `Your ${guard} covers only part of the position. The link omits it. Recipients set their own.`
           : !stop
-            ? `Your trade has no ${guard}, so whoever opens it sets their own.`
+            ? `No ${guard} on this position. Recipients set their own.`
             : null,
   };
 }

@@ -5484,7 +5484,7 @@ it('the phone: a trade can be copied as a link where it can be shared', async ()
   const copied = vi.spyOn(navigator.clipboard, 'writeText').mockImplementation(async (x) => void calls.push(`copy ${x}`));
   await show(mac(sheet({ k: 'share', market: 'ETH-PERP' }), plugOf()));
   calls.length = 0;
-  await press(button('Copy the link'));
+  await press(button('Copy link'));
   await settle();
   expect([calls.join(), wordsOf(box)]).toEqual([
     expect.stringContaining('https://trade.example/ETH-PERP'),
