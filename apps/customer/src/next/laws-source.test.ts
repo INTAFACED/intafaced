@@ -7682,6 +7682,7 @@ ui/from-wallet/acts.ts
   =before → open
   =here → here
   =ready → stop
+  =useWalletOrder → was
   useFuelPrice() → mark
 ui/from-wallet/form.ts
   .amount → about | least | round·6·floor | round#0:div·floor | div#0:give | div#1:price | noBetter#0:mul·floor | mul#0:give | mul#1:price
@@ -11685,6 +11686,34 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… One mo → takes
+ui/you/kept/money.tsx
+  # can take it over until → key
+  # is to have it → key
+  # left today → left | canTake
+  # of → need
+  .Everyday wallet → everyday
+  .Send back → holds
+  .silence → waits
+  =fuel → fuel
+  =here → here
+  =tooMuch → left
+  A day, now # → aDay
+  A stolen everyday wallet could take # today → canTake
+  Change() long#0 → waits
+  Hold to ask for it, it counts after # → waits ×2
+  How much, # left today → left
+  Less counts at once. More counts after #, so that there is time t → waits
+  Use # → everyday
+  Your main key asks for it, and after # you confirm it here once → waits
+  after # → waits
+  asked for it. It can be done from #. If it wasn’t you, stop → from
+  can take # a day, and all of it → byMainKey.aDay
+  onChange=How much How much a day → target.value | target
+  onChange=The address of another wallet of yours → target.value | target
+  onChange=The address of the wallet it goes to → target.value | target
+  onChange=Which coin → target.value | target
+  waits=<NotCovered → waits
+  …Not everything about this account could be read, so a coin o → inside
 ui/you/left.ts
   # at → amount
   # for → amount
@@ -12261,6 +12290,7 @@ ui/wallet/index.tsx → 2 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 3
+ui/you/kept/money.tsx → 1 | 9
 ui/you/left.ts → 25 | 10
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
