@@ -175,6 +175,7 @@ class Twice {
       nodes: () => ({ kind: 'set' as const, urls: new Map([[chain.id, SERVICE_NODE]]) }),
       sends: this.presses,
       staysHere,
+      keeperOn: () => at.keeper,
     };
     return {
       use: protectedAccountUse({
@@ -191,7 +192,6 @@ class Twice {
       send: walletNodeSender({
         ...nodes,
         counted: async () => undefined,
-        keeperOn: () => at.keeper,
         isOwnKey: async () => false,
         mayHandIn: () => true,
       }),
