@@ -1,0 +1,2 @@
+await page.goto(kit.PUBLIC + '/trade/futures'); await kit.wait(6000);
+print(await page.evaluate(() => [...document.querySelectorAll('.box')].map((b) => [b.dataset.box, b.querySelector('.head')?.innerText?.slice(0, 20), [...b.querySelectorAll('.head button')].map((x) => x.ariaLabel || x.title || x.innerText).slice(0, 8)])));
