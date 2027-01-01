@@ -262,6 +262,7 @@ export function Press({
   children,
   press,
   begins,
+  tries,
   autoFocus,
   off,
   quiet,
@@ -271,13 +272,14 @@ export function Press({
   children: ReactNode;
   press(): void;
   /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
+  /** It was pressed while it is off. */ tries?: () => void;
   /** It takes the place of the hold: the keyboard comes to it, and it waits until its words were seen. */ autoFocus?: boolean;
   off?: boolean;
   quiet?: boolean;
   hint?: string;
   step?: Step | undefined;
 }): JSX.Element {
-  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus);
+  const go = useMeant(step?.words ?? '', !step && !!off, () => (step ? void step.start() : press()), autoFocus, tries);
   return (
     <button
       key={step?.words}

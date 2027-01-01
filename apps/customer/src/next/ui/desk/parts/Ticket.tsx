@@ -1328,7 +1328,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ) : (
             <button
               className={'cta ' + (selected ? 'short' : side)}
-              disabled={!missing && (!!t.issue || !v)}
+              disabled={!missing && !t.shut && (!!t.issue || !v)}
+              aria-disabled={t.shut || undefined}
               type="submit"
               ref={go.ref}
               onPointerDown={(e) => {
