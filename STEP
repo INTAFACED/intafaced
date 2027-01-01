@@ -1,4 +1,8 @@
-await page.keyboard.press('Escape'); await page.reload(); await page.waitForTimeout(12000);
-await t.ask('stop what trades'); await page.waitForTimeout(3000); await page.getByRole('option',{name:/^Stop what trades by itself/}).click(); await page.waitForTimeout(8000);
-await t.snap('stop-holding-before'); let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('What trades without you')).slice(0,900));
-const b=page.getByRole('button',{name:'Stop everything'}); if(await b.count()) { await b.click(); await page.waitForTimeout(20000); await t.snap('stop-holding-after'); x=await page.locator('body').innerText(); print('--- after', x.slice(x.indexOf('What trades without you')).slice(0,900)); }
+const p = await open('phone');
+const seen=[]; p.page.on('response',r=>{ const u=new URL(r.url()); if(/\.(js|css)$/.test(u.pathname)) seen.push(u.pathname.split('/').pop()); });
+p.page.on('pageerror',e=>print('page error', String(e.message).slice(0,200)));
+await p.page.goto(new URL(page.url()).origin+'/'); await p.page.waitForTimeout(12000);
+await p.snap('home-phone'); print('loaded on Home:', seen.length, seen.filter(n=>/desk|chart|glass|liquid|desktop/i.test(n)));
+const n=seen.length;
+await p.page.getByRole('button',{name:/^Bitcoin 0\.0/}).click(); await p.page.waitForTimeout(8000);
+await p.snap('home-coin-phone'); print('after coin press:', seen.slice(n)); print((await p.page.locator('body').innerText()).slice(0,500)); print(await p.page.locator('canvas, svg').count());
