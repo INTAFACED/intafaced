@@ -1,6 +1,5 @@
 const body = async (x) => (await x.page.locator('body').innerText()).replace(/\s+/g,' ');
 const rent = (s) => s.match(/.{0,200}Rent.{0,220}/g);
-await t.go('/trade/futures'); await t.page.waitForTimeout(6000);
-await t.page.getByRole('button',{name:'Search',exact:true}).first().click(); await t.page.waitForTimeout(1500);
-await t.page.keyboard.type('long SOL $9000 stop 145'); await t.page.waitForTimeout(3500); await t.snap('b3-desk-typed'); print('DESK TYPED', rent(await body(t)));
-await t.page.keyboard.press('Enter'); await t.page.waitForTimeout(4000); await t.snap('b3-desk-review'); print('DESK REVIEW', rent(await body(t)), (await t.page.locator('[role=dialog]:visible').allInnerTexts()).join(' // ').replace(/\s+/g,' ').slice(0,900));
+let ph = await home('phone'); await ph.page.waitForTimeout(6000); print('PHONE HOME', rent(await body(ph)));
+const c = ph.page.getByRole('combobox',{name:/Search or say/}).last(); await c.click(); await c.fill('long SOL $9000 stop 145'); await ph.page.waitForTimeout(3500); await ph.snap('b4-phone-typed'); print('PHONE TYPED', rent(await body(ph)));
+await c.press('Enter'); await ph.page.waitForTimeout(5000); await ph.snap('b4-phone-review'); print('PHONE REVIEW', rent(await body(ph)));
