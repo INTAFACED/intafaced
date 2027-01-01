@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","Long SOL, stop 58.832, lose about .48. Fine. But 'If the stop loss only fills at 52.949' minus .56? Why would my stop fill 10% lower? A bit scary. And I typed 100 but it says .23. 'Allow trading in this browser' ok, press it."]);
+await globalThis.nc.do(print, ["press","Allow","trading"]);
