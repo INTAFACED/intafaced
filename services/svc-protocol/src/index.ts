@@ -5,6 +5,7 @@ import { createDb } from '@intafaced/db/drizzle';
 import { createEdgeContext } from '@intafaced/contracts/edge';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
 import { JetStreamEventBus } from '@intafaced/events';
+import { RealMoneyLock } from '@intafaced/real-money-lock';
 import { betaShortcuts, checkAccess, edgeTrustFromEnv, isBetaPostureEnv, isExplicitDevOrTest } from '@intafaced/config';
 import { getAddress, isAddressEqual, isHex, type Address } from 'viem';
 import { env } from './env.js';
@@ -30,11 +31,13 @@ import { registerSigningDoor } from './embedded-wallet/signing-door.js';
 import { leavesFromSetting, paysNobody, whatLeaves } from './embedded-wallet/what-leaves.js';
 import { whilePaused } from './embedded-wallet/while-paused.js';
 import { gasSponsorFromSetting } from './embedded-wallet/gas-sponsor.js';
-import { walletNodesFromSetting } from './embedded-wallet/node-read.js';
+import { nodesBehindLock, walletNodesFromSetting } from './embedded-wallet/node-read.js';
 import { PostgresEmbeddedWalletStore, postgresSecondWallets } from './embedded-wallet/embedded.pg.js';
 import { PostgresPaidSignatureStore } from './embedded-wallet/paid-signatures.pg.js';
 import { PostgresTestGiftStore } from './test-gift/gift.pg.js';
 import { registerTestGiftDoor } from './test-gift/door.js';
+import { postgresHandInLimit } from './embedded-wallet/send-hours.js';
+import { PostgresTally } from './embedded-wallet/real-sends.js';
 import { PostgresSendStore } from './embedded-wallet/sends.js';
 import { monthOf, paidSignatureCeilingFromSetting } from './embedded-wallet/paid-signatures.js';
 import { relayCapFromSetting } from './pq-account/relay-cap.js';
@@ -141,7 +144,10 @@ const embeddedWalletSetting = embeddedWalletFromSetting(
   env.IDENTITY_URL,
   { internalSecret: env.INTERNAL_SERVICE_SECRET, s2sMode: s2s.s2sMode, signer: s2s.signer },
 );
-const walletNodes = walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS);
+// Once a release has ended, what only takes something away still goes.
+const walletNodes = await nodesBehindLock(walletNodesFromSetting(env.PROTOCOL_WALLET_NODE_URLS), () =>
+  RealMoneyLock.open({ tally: new PostgresTally(db.sql), evenIfEnded: true }),
+);
 const keepers = keepersFromSetting(env.PROTOCOL_ACCOUNT_KEEPERS);
 const keeperNodeOf = (chainId: number) =>
   (walletNodes.kind === 'set' ? walletNodes.urls.get(chainId) : undefined) ??
@@ -309,6 +315,7 @@ export const appRouter = createProtocolRouter({
     paidLog: writeLine,
     nodes: () => walletNodes,
     sends: new PostgresSendStore(db.sql),
+    mayHandIn: postgresHandInLimit(db.sql),
     keeperOn,
     isOwnKey,
     staysHere,

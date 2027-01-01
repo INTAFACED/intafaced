@@ -376,6 +376,7 @@ function stand(
     await each();
     if (deaf && went === 0) return null;
     if (silent?.method === method && quietly < silent.times) return ((quietly += 1), null);
+    if (method === 'eth_chainId') return `0x${(84_532).toString(16)}`;
     if (method === 'eth_getBalance') return chain.gas === null ? null : `0x${chain.gas.toString(16)}`;
     if (method === 'eth_estimateGas') return '0xc350';
     if (method === 'eth_gasPrice') return '0x3b9aca00';

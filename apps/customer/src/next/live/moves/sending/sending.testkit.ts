@@ -408,6 +408,7 @@ export function world(start: { trading?: string; wallet?: string; spending?: str
     mined: 5,
   });
   const node = async (method: string, params: unknown[]): Promise<unknown> => {
+    if (method === 'eth_chainId') return word(84_532n);
     if (method === 'eth_blockNumber') return word(BigInt(state.block));
     if (method === 'eth_getBalance') return word(state.gas);
     // Everything it sent went into the first block.
