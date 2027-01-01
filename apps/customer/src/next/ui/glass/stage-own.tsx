@@ -458,9 +458,7 @@ export function TradeCard({
         {quiet || !p.carry ? null : cell('Funding comes', <Left to={p.carry.next} />)}
         {quiet || !p.openedAt ? null : cell('Open since', when(p.openedAt))}
       </dl>
-      {quiet || !plug.deal ? null : (
-        <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Everything that happened to it" />
-      )}
+      {quiet || !plug.deal ? null : <Line to={{ k: 'deal', market, id: null }} face={<Sign of="chart" />} name="Trade history" />}
       {quiet || p.marginMode !== 'isolated' ? null : <OwnMargin id={a.id} market={market} margin={p.margin} />}
     </Group>
   );
@@ -653,7 +651,7 @@ function Did({ a }: { a: Asset }): JSX.Element | null {
   );
   return (
     <Group
-      name="What it made you"
+      name="Realized PnL"
       more={one ? `1 ended, ${when(one.closedAt)}` : did.trades ? `${did.trades} ended, ${did.won} won` : undefined}
       className="did"
     >
