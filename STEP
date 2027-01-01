@@ -1,2 +1,5 @@
-console.log('url', page.url());
-return (await page.locator('button:visible').allInnerTexts()).join(' | ').slice(0, 3000);
+const bell = page.locator('button[aria-label*="lert" i]:visible').first();
+await bell.click();
+await t.draws(5);
+await t.snap('l-02-alert-form');
+return (await page.locator('body').innerText()).slice(-1500);
