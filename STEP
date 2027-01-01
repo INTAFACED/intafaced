@@ -1,3 +1,6 @@
 const r = [];
-r.push(await page.evaluate(() => [...document.querySelectorAll('*')].filter(e => e.children.length===0 && /places couldn/.test(e.textContent)).map(e => [e.outerHTML.slice(0,300), e.parentElement.outerHTML.slice(0,700)])));
+await page.locator('.unread button:visible').first().click();
+await page.waitForTimeout(1500);
+r.push(await page.locator('.unread').first().evaluate(e=>e.parentElement.innerText));
+await t.snap('unread-named');
 return r;
