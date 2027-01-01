@@ -1,14 +1,6 @@
 const p = globalThis.p2;
 await p.bringToFront();
-const b = p.getByRole('button', { name: 'Hold to protect' });
-await b.evaluate(e => e.scrollIntoView({ block: 'center' }));
-await p.waitForTimeout(500);
-const r = await b.boundingBox();
-await p.mouse.move(r.x + r.width/2, r.y + r.height/2);
-await p.mouse.down();
-await p.waitForTimeout(3000);
-await p.mouse.up();
-await p.waitForTimeout(25000);
+const c = await kit.clock('2027-01-03T00:05:00Z');
+await p.reload(); await p.waitForTimeout(9000);
 const txt = (await p.locator('body').innerText());
-const i = txt.indexOf('Tax reports');
-return { url: p.url(), tail: txt.slice(i+60), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-10) };
+return { c: String(JSON.stringify(c)), url: p.url(), head: txt.slice(0,900), tail: txt.slice(txt.indexOf('Tax reports')+60), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-14) };
