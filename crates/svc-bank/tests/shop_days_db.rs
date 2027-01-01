@@ -2,7 +2,7 @@
 //! The partner's statement beside our book. One figure of it is wrong, and the day stays open until it is explained.
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{CUSTOMER, HOLDER, Kit, OTHER, call, text, uuid};
-use crate::shop_payments_db::{Pay, alarms, open, pay, scan, tick};
+use crate::shop_payments_db::{Pay, alarms, code_of, open, pay, scan, tick};
 use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
 
@@ -154,4 +154,40 @@ fn a_refund_whose_dollars_have_not_come_back_keeps_the_day_open() {
     tick(&k);
     assert_eq!(text(looked(&k).last().unwrap(), "state"), "closed");
     assert!(differences(&k).is_empty());
+}
+
+/// A partner whose numbers are good for a day gets one of them again on the next day, and pays it again. Each statement alone looks right.
+#[test]
+fn a_number_that_stands_in_two_statements_is_named_and_keeps_the_later_day_open() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    bank.rehearse(&["daily"]);
+    let code = code_of(&k, "Simulated Warung Dua");
+    let (shop, id) = (scan(&k, HOLDER, &code), uuid());
+    let bill = Pay {
+        id: &id,
+        code: &code,
+        minor: "97500",
+        debit: "527",
+    };
+    pay(&k, HOLDER, &shop, &bill).ok();
+    bank.rehearse(&["clock", DAY]);
+    assert_eq!(text(looked(&k).last().unwrap(), "state"), "closed");
+    // What we never do, done here by hand: everything we wrote down about having sent it is gone.
+    k.db.client()
+        .batch_execute(
+            "UPDATE bank.shop_payments SET head=NULL,sent_day=NULL;
+             UPDATE bank.bank_orders SET attempted=false,stage='submitting'",
+        )
+        .unwrap();
+    tick(&k);
+    bank.rehearse(&["clock", DAY]);
+    let days = looked(&k);
+    let late = days.iter().find(|d| text(d, "state") == "open").unwrap();
+    assert_eq!(text(late, "unexplained"), "97500");
+    let named = differences(&k);
+    assert_eq!(named.len(), 1);
+    assert!(named[0].ends_with(&format!(
+        "Payment {id} stands in the partner’s statements more than once. Rp 97,500 unexplained."
+    )));
 }
