@@ -1,0 +1,19 @@
+globalThis.a = await kit.another('laptop', 'first');
+await a.long('BTC', 500);
+const form = (one) => one.page.getByRole('form', { name: /^Order for / });
+globalThis.askOf = (one) => form(one).getByRole('button', { name: /^Allow/ }).first();
+globalThis.rest = {};
+for (const name of ['second', 'third']) {
+  const one = (rest[name] = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` }));
+  await kit.go(one.page, '/trade/futures');
+  await askOf(one).click({ timeout: 30000 });
+  await askOf(one).waitFor({ state: 'hidden', timeout: 30000 });
+  print(name + ' may trade');
+}
+await kit.go(a.page, '/trade/futures');
+await kit.wait(5000);
+print((await kit.squash(form(a))).slice(0, 500));
+await a.ask('buy stop btc 62000 $500 stop 2%');
+await kit.wait(1500);
+await a.snap('search');
+print((await kit.squash(a.page.getByRole('dialog').last())).slice(0, 900));
