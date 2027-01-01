@@ -17,10 +17,10 @@ import { followChoice, speakChosen } from './speech/app/follow';
 import { lang } from './speech/lang';
 
 /**
- * Whoever chose Spanish, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the Spanish
+ * Whoever chose Spanish or Indonesian, or chose nothing in a browser that speaks it, gets it with the first picture. It is asked for with the app's own files. Only the drawing waits for it, never this file: the other
  * one needs parts of this one and would wait for it in turn. Should it not come, the app stands in English, and English waits for nothing.
  */
-const spoken = lang() === 'es' ? speakChosen() : null;
+const spoken = lang() !== 'en' ? speakChosen() : null;
 const onceSpoken = (draw: () => void): void => (spoken ? void spoken.then(draw) : draw());
 
 /**

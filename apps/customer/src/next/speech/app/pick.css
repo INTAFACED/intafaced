@@ -1,5 +1,9 @@
-.app-language {
+.app-languages {
+  display: flex;
+  justify-content: center;
   align-self: center;
+}
+.app-language {
   min-width: 44px;
   min-height: 44px;
   padding: 0 10px;
