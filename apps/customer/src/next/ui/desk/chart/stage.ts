@@ -56,7 +56,7 @@ import {
   timeLabel,
 } from './scale.ts';
 import { DAY, type Interval, closes, heikin, isHole, lasts, placeOf, timeAt } from './steps.ts';
-import { type Columns, type Line, type Used, columns, studyOf } from './studies.ts';
+import { type Columns, type Line, type Used, columns, figure, loosely, studyOf } from './studies.ts';
 
 export type Style = 'candles' | 'hollow' | 'bars' | 'line' | 'area' | 'heikin';
 export interface Setup {
@@ -1591,7 +1591,7 @@ export class Stage implements Drawn {
       if (!s.marks)
         for (const m of [hi, lo]) {
           c.fillStyle = thin(ink.dim, 0.8);
-          c.fillText(s.big ? short(Math.round(m).toFixed(0)) : this.loose(m), this.w - 15, y(m) + 0.5);
+          c.fillText(figure(s, m), this.w - 15, y(m) + 0.5);
         }
       this.clip(c, lane.top + 5, lane.bottom, () => this.traces(c, w, from, to, y));
     }
@@ -1600,10 +1600,7 @@ export class Stage implements Drawn {
   }
   /** Three or four figures that count. */
   loose(v: number): string {
-    if (!Number.isFinite(v)) return '–';
-    const size = Math.abs(v),
-      places = size >= 1000 ? 0 : size >= 100 ? 1 : size >= 1 ? 2 : size ? Math.min(8, 2 - Math.floor(Math.log10(size))) : 0;
-    return money(v.toFixed(Math.max(places, 1)), { places });
+    return loosely(v);
   }
 
   private times(c: CanvasRenderingContext2D, from: number): void {

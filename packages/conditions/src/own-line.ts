@@ -220,7 +220,7 @@ const EXAMPLE: Readonly<Record<string, string>> = {
   supertrend: '10, 3',
 };
 
-export type OwnLine = { readonly is: Formula; readonly on: Study['on']; readonly big: boolean } | { readonly wrong: string };
+export type OwnLine = { readonly is: Formula; readonly on: Study['on'] } | { readonly wrong: string };
 const read = new Map<string, OwnLine>();
 /** What a formula says, or in words why it can't be read. The same text is read once. */
 export function ownLine(text: string): OwnLine {
@@ -234,7 +234,7 @@ export function ownLine(text: string): OwnLine {
     if (kind.yes) wrong('This is a condition. A line needs a number: put “? 1 : 0” behind it.');
     // "close * 1.05" is a price too, five percent higher. Twice a price would squeeze the candles flat.
     const price = kind.level !== null && kind.level > 0.5 && kind.level < 1.5;
-    one = { is, on: price ? 'price' : 'lane', big: kind.level === null };
+    one = { is, on: price ? 'price' : 'lane' };
   } catch (error) {
     if (!(error instanceof Wrong)) throw error;
     one = { wrong: error.message };
@@ -392,7 +392,6 @@ export function ownStudy(id: string): (Study & { readonly needs: number }) | und
     on: one.on,
     inputs: [],
     traces: [{ name, ink: 'sky' }],
-    ...(one.big ? { big: true } : {}),
     run: (c) => [workedOut(one.is, c)],
   };
 }

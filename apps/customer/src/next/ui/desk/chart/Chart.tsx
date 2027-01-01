@@ -57,7 +57,7 @@ import { Stage, type Setup, type Style } from './stage';
 import { FAVOURITES, fitting, INTERVALS, lasts, madeOf, readInterval, type Interval } from './steps';
 import { KINDS } from '../boxes/kinds';
 import type { Kind } from './scale';
-import { DEPENDS_ON_START, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
+import { DEPENDS_ON_START, figure, fit, INKS, nameOf, ownId, ownOf, studyOf, type Used } from './studies';
 import { later } from '../../columns/later';
 import type { AskedAlert } from './AskAlert';
 import { useBox } from './Lines';
@@ -787,7 +787,7 @@ function Legends({
                 .filter((v) => v.value === v.value)
                 .map((v) => (
                   <span key={v.name} style={{ color: v.ink, marginRight: 7 }}>
-                    {s.big ? short(Math.round(v.value).toFixed(0)) : s.on === 'price' ? stage.words(v.value) : stage.loose(v.value)}
+                    {s.on === 'price' ? stage.words(v.value) : figure(s, v.value)}
                   </span>
                 ))}
             </span>
