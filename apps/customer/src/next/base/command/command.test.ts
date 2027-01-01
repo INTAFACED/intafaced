@@ -1245,6 +1245,32 @@ it('answers what fees and funding cost in the last 7 and 30 days, and never a ze
   }
 });
 
+// Catches: a position that no price closes being told as one whose liquidation price couldn't be read (#22185), and the other way round.
+it('says that a position has no liquidation price at its size, and "not known" only where it wasn’t read', () => {
+  const market = { ...ETH, priceStep: () => '0.1', sizeStep: '0.01' };
+  const answer = (own: Partial<Position>, text: string): string | undefined => {
+    const position = partial<Position>({ market: ETH.id, side: 'long', size: '0.3', entry: '3000', mark: '3000', ...own });
+    const quote = partial<Quote>({ mark: '3000' });
+    const box = new Command(
+      { ...plug, markets: live([market]), positions: live([position]), quotes: live({ [ETH.id]: quote }), quote: () => live(quote) },
+      { here: () => ETH.id, open: () => undefined },
+    );
+    box.open();
+    box.type(text);
+    const row = box.read().rows.find((r) => r.typed);
+    return row && `${row.title} · ${row.note}`;
+  };
+  for (const text of ['liquidation price eth', 'liq eth', 'eth liquidation']) {
+    expect(answer({ liquidation: null, noLiquidation: true }, text), text).toBe('None at size · Liquidation of your ETH long');
+    expect(answer({ liquidation: null }, text), text).toBe('Not known right now · Liquidation of your ETH long');
+    expect(answer({ liquidation: null, noLiquidation: true, unread: ['liquidation'] }, text), text).toBe(
+      'Not known right now · Liquidation of your ETH long',
+    );
+  }
+  expect(answer({ liquidation: null, noLiquidation: true }, 'eth to liq')).toContain('can’t be liquidated at this size');
+  expect(answer({ liquidation: null, noLiquidation: true, unread: ['liquidation'] }, 'eth to liq')).toContain('No liquidation price known');
+});
+
 // Catches: "fees 7d" saying "Loading" for as long as it stands there, because the week is only fetched while somebody watches it and the box
 // only looked (#18697); each part is right by itself, and a figure that is there from the start never shows it.
 it('watches the week an answer is read from while it stands there, and says it when it comes', async () => {

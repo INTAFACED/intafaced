@@ -1343,7 +1343,7 @@ export interface OverTime {
 export interface Plug {
   overTime?: Live<readonly OverTime[]>;
   /** Schedules on this person's own account. Pausing or stopping leaves filled trades alone. */
-  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> };
+  spreads?: { orders: Live<readonly Spread[]>; change(row: Spread, action: 'stop' | 'pause' | 'resume'): Promise<boolean> } | undefined;
   payPlan?: Live<import('./plug/payday.ts').PaydayPlan>;
   previewBill?(
     bill: Pick<import('./plug/payday.ts').DueBill, 'id' | 'name' | 'amount' | 'dueAt'>,

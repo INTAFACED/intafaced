@@ -1300,6 +1300,28 @@ function WorkspaceApp({
     }, 400);
     return () => clearTimeout(t);
   }, []);
+  const { reader: reads } = reader;
+  useEffect(() => {
+    let gone = false,
+      stop = (): void => {
+        gone = true;
+      };
+    const t = setTimeout(
+      () =>
+        void import('./practise').then(
+          (m) => {
+            if (!gone) stop = m.practise(reads);
+          },
+          // Whoever opens Search asks for its files again, and hears of it.
+          () => {},
+        ),
+      400,
+    );
+    return () => {
+      clearTimeout(t);
+      stop();
+    };
+  }, [reads]);
   const shutModal = useCallback(() => show(null), []);
   return (
     <Shell.Provider value={shell}>

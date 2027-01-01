@@ -99,6 +99,11 @@ export function num(one: Amount, places = 8): string {
   const [whole = '0', part = ''] = formatAmount(abs(round(one, places))).split('.');
   return (one < ZERO ? '-' : '') + whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (part ? `.${part}` : '');
 }
+
+/** Two percent away, on the market's step, written as it is typed. */
+export function suggest(m: Market, dir: Dir, from: Amount): string {
+  return num(toStep(m, dir === 1 ? from - from / 50n : from + from / 50n)).replace(/,/g, '');
+}
 /** "214.30 USDC" */
 export function usd(one: Amount, quote = 'USDC'): string {
   const [whole = '0', part = ''] = formatAmount(abs(centsNear(one))).split('.');

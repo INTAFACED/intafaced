@@ -20,7 +20,7 @@ export function checkSpread(asked: Open, f: Facts, total: string | null) {
     mark: market.mark.known ? market.mark.value : null,
     total,
   });
-  return !status.venue.practice ||
+  return status.spreads !== true ||
     asked.kind !== 'market' ||
     market.kind !== 'perpetual' ||
     asked.when !== undefined ||
@@ -68,7 +68,7 @@ export function describeSpread(draft: Open, order: OpenOrder, f: Facts, key: str
   if (spread.stop && (!order.atStop?.money || !order.exits.some(([kind, price]) => kind === 'stop_loss' && price === spread.stop)))
     return { error: 'Check the stop price and loss for the full size.' };
   const protection = spread.stop
-    ? 'The stop covers every fill from the first. If it fires or changes, the remaining pieces stop. Stopping the spread keeps the filled position and its stop.'
+    ? `${f.status.spreadStopsByPiece ? 'Each piece leaves with its own stop, and the exchange holds it.' : 'The stop covers every fill from the first.'} If it fires or changes, the remaining pieces stop. Stopping the spread keeps the filled position and its stop.`
     : 'No stop covers new fills automatically. Stopping leaves fills open.';
   const description = `${buys} ${shown(order.size)} ${coin} over ${spread.minutes} minutes. ${pieces.pieces} market orders of about ${shown(pieces.each)} ${coin}${spread.vary ? ', varying in size' : ''}, about 30 seconds apart. Minimum total ${shown(pieces.smallest)} ${coin}. Each piece allows up to ${mul(String(spread.slipBps), '0.01', 'floor')}% from its own quote. Prices and total cost can change. INTAFACED keeps going with this page closed. ${protection}`;
   return { spread, description };

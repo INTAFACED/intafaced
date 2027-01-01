@@ -465,6 +465,22 @@ it('shows the same closed trades net of costs on Home and phone, with the matchi
   }
 });
 
+// Catches: "Best xyz:TSLA" in an answer, the exchange's own prefix (seen on the beta, 1 Jan 2027), and two markets of one name that nobody can tell apart.
+it('names a stock market as the rest of the screen does', () => {
+  const one = (market: string, result: string) =>
+      partial<Trade>({ market, side: 'long', result, closedAt: Date.now() - 1000, costs: { fees: '-0.1', funding: '0' } }),
+    those = (market: string, result: string) => Array.from({ length: 10 }, () => one(market, result)),
+    said = (phone: boolean, text: string, trades: readonly Trade[]) =>
+      first(phone, text, { ...plug, money: { ...plug.money!, trades: live(trades) } });
+  for (const phone of [false, true]) {
+    const plain = [...those('xyz:TSLA-PERP', '1'), ...those('BTC-PERP', '-1')];
+    expect(said(phone, 'which coin makes me money', plain)).toMatch(/^Answer: Best TSLA \+10\.00 USDC \(10\) · Worst BTC −10\.00 USDC/);
+    expect(said(phone, 'what costs me the most', plain)).toContain('Best TSLA +10.00 USDC (10)');
+    const twice = [...those('xyz:TSLA-PERP', '1'), ...those('flx:TSLA-PERP', '-1')];
+    expect(said(phone, 'which coin makes me money', twice)).toMatch(/^Answer: Best TSLA on xyz \+10\.00 .* · Worst TSLA on flx −10\.00/);
+  }
+});
+
 // Catches a calendar month silently widened to 30 days, or another account's last trade shown as a fresh answer.
 it('keeps calendar boundaries and never ranks old, incomplete or public history', () => {
   const selection = { span: 'Last month', market: 'xyz:GOLD-PERP', side: 'short' } as const;

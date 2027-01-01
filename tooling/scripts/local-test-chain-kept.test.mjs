@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { anvilArgs, anvilBin } from './local-test-chain.mjs';
-import { keepChain, keepChainEvery, putChainBack } from './local-test-chain-kept.mjs';
+import { keepChain, keepChainEvery, putChainBack, runFromNow } from './local-test-chain-kept.mjs';
 
 const folder = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'chain-kept-'));
@@ -131,5 +131,13 @@ test(
     assert.equal(await ask('eth_getBalance', [ann, 'latest']), '0x38d7ea4c68000');
     assert.equal((await ask('eth_getBlockByNumber', ['latest', false])).hash, last.hash, 'the indexer’s rows are of this chain');
     assert.equal((await ask('eth_getTransactionReceipt', [sent])).status, '0x1');
+
+    // Catches: every payment refused for five minutes after a whole restart, and a clock that ends a signed payment too early (#22193).
+    const from0 = Math.floor(Date.now() / 1000);
+    await runFromNow({ ask });
+    const final = await ask('eth_getBlockByNumber', ['finalized', false]);
+    assert.equal(await ask('eth_getBalance', [ann, { blockHash: final.hash, requireCanonical: true }]), '0x38d7ea4c68000');
+    const clock = Number((await ask('eth_getBlockByNumber', ['latest', false])).timestamp);
+    assert.ok(clock >= from0 && clock <= Math.floor(Date.now() / 1000) + 1, `the chain says ${clock}, and it is ${from0}`);
   },
 );

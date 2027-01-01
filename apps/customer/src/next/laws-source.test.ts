@@ -1556,13 +1556,16 @@ live/money/cents.ts
   =may → sub#0:down | sub#1:over
   =others → sub#0:around | sub#1:down
   =over → add#0:down | sub#1:around
+  =owes → value
   =own → amount ×2
   =rest → sub#0:whole | sub#0:value | sub#1:amount
   =said → amount
   =says → amount
   =takes → amount
+  =top → sub#0:total
+  =under → sub#0:total
   =whole → value | amount
-  =written → sub#0:whole | sub#1:coins
+  =written → value | sub#0:whole | sub#1:coins
   writtenOf() filter#0 → value
 live/money/closes.ts
   .price → open ×2
@@ -4811,11 +4814,12 @@ live/say/seen-now.ts
   =size → size
   =valueOf → value
 live/say/seen.ts
+  =dollarsOrCoins → worth
   =price → mul#0:made | div#1:made ×2
   =results → ownIfStop | ownIfTarget | ifStop | ifTarget
   =wanted → mul·ceil | mul#0:lost | mul#1:r
   num() formatAmount#0 → round#0:one | round#1:places
-  usd() formatAmount#0 → abs#0:round·2 | round#0:one
+  or # → many
 live/say/spoken.ts
   .words → ask
   =after → index ×4
@@ -5256,6 +5260,8 @@ ui/columns/beside.tsx
   =own → amount
   =worth → add#0:a | add#1:b | round·2·floor | round#0:worth
   besideOf() cash#0 → worth
+ui/columns/bill-noted.ts
+  =frame → value
 ui/columns/called.tsx
   onChange=<input → target.value | target
 ui/columns/can.ts
@@ -6036,16 +6042,18 @@ ui/columns/waiting.ts
 ui/desk/Answer.tsx
   =asksOneCoin → rest
   =left → daily.away
+  =lies → about
   =told → rest | told
   Answer() useFeed#0 → rest ×2
   Answer() → money.mayLeave
   Mine() → before
   Missed() map#0 → figure ×2
+  MyTrades() → money.cut
   Safe() → safeMoney
   className=<span → amount | figure.sign | figure
   name=<Pair → words
   of=<Unread → money.mayLeave
-  …From your own account, as it is now. → title | amount
+  …From your own account, as it is now. → title | amount ×2
 ui/desk/ChartPreview.tsx
   =left → left ×2
   =place → style.left
@@ -9152,6 +9160,7 @@ ui/glass/money-bills.tsx
   =allShortfallInTrading → covered | outsideSafe ×2 | shortfall ×2
   =bills → value
   =configured → target ×2
+  =form → amount
   =inTransitPos → inTransitToSafe ×2
   =openSafeEdit → target | suggestedFromBills
   =safeEnabled → safeMoney
@@ -10170,7 +10179,7 @@ ui/glass/sums.tsx
   You get → arrives | gets
   You keep → many·5 | left
   You sell → many·5 | amount
-  Your price Price now → price
+  Your price Est. fill Price now → price
   at # → price ×2
   at target # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
@@ -11423,6 +11432,7 @@ ui/phone/room-money.tsx
   =bills → value
   =blank → size | value | amount
   =configured → target ×2
+  =form → amount
   =going → needs
   =held → amount
   =inTransitPos → inTransitToSafe ×2
@@ -12494,7 +12504,6 @@ ui/rooms/pay/flowing.tsx
   .amount → amount | sub#0:most | sub#1:leaves
   .from → from
   .to → to
-  =most → most
   hidden=<div → bare
 ui/rooms/pay/laptop.tsx
   .amount → amount
@@ -12508,13 +12517,13 @@ ui/rooms/pay/parts.tsx
   # more than your wallet ba → lack
   .amount → saved ×2 | sub#0:most | sub#1:saved | besides
   =besides → amount
+  =heldToday → today
   =lack → asked.amount
   =none → most ×2 | amount
+  =sendsNow → left | most
   =take → to | amount
-  =today → today
   =useHasCard → closed
   Bill Cancel Done → amount
-  CanSend() canUse#0 → left | most
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
@@ -12580,6 +12589,15 @@ ui/rooms/pay/state.ts
   =there → amount ×2
   =unread → amount
   Amount → amount ×2
+ui/rooms/payday/index.tsx
+  =left → value ×2
+  =line → move | value
+  =trading → spend.trading
+  Covers# → covers
+  onToggle=<details → currentTarget.open
+  paydayLine() cash#0 → amount
+  paydayLine() → value
+  · leaves from# → from
 ui/rooms/payday/plan.tsx
   .amount → amount
   .cap → cap ×2
@@ -13363,7 +13381,7 @@ live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
 live/say/index.ts → 0 | 1
-live/say/ladder-line.ts → 0 | 2
+live/say/ladder-line.ts → 0 | 3
 live/say/numbers-spoken.ts → 2 | 0
 live/say/own-sale.ts → 9 | 4
 live/say/portfolio.ts → 12 | 7
@@ -13707,6 +13725,7 @@ ui/rooms/pay/parts.tsx → 26 | 14
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15
 ui/rooms/pay/state.ts → 8 | 11
+ui/rooms/payday/index.tsx → 15 | 4
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1

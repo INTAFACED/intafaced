@@ -1282,6 +1282,13 @@ async function route(
       sim.setTriggerSources(str(body, 'symbol'), sources as ('mark' | 'last')[]);
       return { ok: true, label: 'TEST' };
     }
+    case '/test/market-minimum': {
+      const { minOrderNotional } = body;
+      if (typeof minOrderNotional !== 'bigint' || minOrderNotional <= 0n)
+        throw new VenueWireError('minOrderNotional is a decimal string above zero');
+      sim.setMarketLimits(str(body, 'symbol'), { minOrderNotional });
+      return { ok: true, label: 'TEST' };
+    }
     case '/test/market-add': {
       const symbol = str(body, 'symbol');
       const asset = (k: string): string => {

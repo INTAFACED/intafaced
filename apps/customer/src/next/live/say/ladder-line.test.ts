@@ -83,6 +83,19 @@ it.each([
 ])('“%s” asks for the one thing that is missing', (line, asks) => {
   expect(read(line)).toMatch(asks);
 });
+// Catches: a stop reckoned from the market (100) that lies before the last order, which the review refuses.
+it.each([
+  ['buy eth $600 in 3 steps from 96 to 90', { side: 'long', from: '96', to: '90', stop: '88.2' }],
+  ['buy eth $600 in 3 steps from 90 to 96', { side: 'long', from: '90', to: '96', stop: '88.2' }],
+  ['short eth $600 in 3 steps from 104 to 110', { side: 'short', from: '104', to: '110', stop: '112.2' }],
+])('the stop offered for “%s” lies beyond its last order', (line, want) => {
+  const { draft, next } = say(line, null);
+  expect(draft).toBeNull();
+  expect(next?.map((one) => read(one))).toMatchObject([
+    { do: 'ladder', ...want },
+    { do: 'ladder', stop: 'none' },
+  ]);
+});
 // Catches: coins read as dollars or the other way round. 5,000 of a cheap coin would be an order many times the one that was meant.
 it.each(['buy ladder eth 20 3 orders from 90 to 95 stop 85', 'buy ladder 20 eth 3 orders from 90 to 95 stop 85'])(
   'asks whether the number in “%s” is dollars or coins, and either answer goes on',

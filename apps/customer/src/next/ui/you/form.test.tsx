@@ -178,6 +178,44 @@ it('starts again after the proof stood open for too long', async () => {
   expect(said()).toContain('Your account stays open.');
 });
 
+// Catches: a wrong old password that shows only after the passkey, with nothing left on the page to type the right one in.
+it('goes back to the passwords when the old one didn’t fit after the proof', async () => {
+  const over = vi.fn(),
+    nothing = { read: () => ({ is: 'loading' as const }), watch: () => () => undefined },
+    person = partial<PersonHere>({
+      security: still({ is: 'known', value: partial<Security>({ ways: [], open: [] }), at: 0 }),
+      standing: nothing,
+      devices: nothing,
+      me: nothing,
+      before: () => ({ refused: null, takes: [] }),
+      over,
+      do: async (): Promise<Answer> => ({ result: 'asks', ask: { id: '1', words: 'Change password', good: ['passkey'], until: 0 } }),
+      prove: async (): Promise<Answer> => ({
+        result: 'refused',
+        code: 'auth.invalid_credentials',
+        words: 'That isn’t your password.',
+        field: 'now',
+      }),
+    }),
+    press = async (name: string): Promise<void> => {
+      const one = [...document.querySelectorAll('button')].find((b) => b.textContent === name)!;
+      await act(async () => one.click());
+    };
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug: partial<Plug>({ person }) })}>
+        <AccountForm act={{ do: 'change password' }} back={() => undefined} go={() => undefined} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await press('Save password');
+  expect(document.querySelector('[name="now"]')).toBeNull();
+  await press('Confirm with my passkey');
+  expect(document.body.textContent).toContain('That isn’t your password.');
+  expect(document.querySelector('[name="now"]')?.getAttribute('aria-invalid')).toBe('true');
+  expect(over).toHaveBeenCalledOnce();
+});
+
 // Catches: signing out clearing session and unmounting the form before p.do() resolves, skipping the reload to Home (#18759).
 it('still reloads Home after sign-out resolves even if the form unmounted mid-flight', async () => {
   let finish!: (a: Answer) => void;

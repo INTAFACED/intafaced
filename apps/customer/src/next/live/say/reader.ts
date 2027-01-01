@@ -23,6 +23,7 @@ import {
   dollarsOrCoins,
   posOf,
   round,
+  suggest,
   targetOf,
   text,
   toStep,
@@ -2188,11 +2189,6 @@ function sayCore(s: Mine, look: Look, all: readonly Market[], line: string, here
       target,
     }) as const;
   return done(paid(trade(tg), tg, dir, trade, 'none' as const));
-}
-
-/** Two percent away, on the market's step, written as it is typed. */
-function suggest(m: Market, dir: Dir, from: Amount): string {
-  return num(toStep(m, dir === 1 ? from - from / 50n : from + from / 50n)).replace(/,/g, '');
 }
 
 /** One wrong letter in a longer name: "bitcon", "solona". Only when no other market is as near. */

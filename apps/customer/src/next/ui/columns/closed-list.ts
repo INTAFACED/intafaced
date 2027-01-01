@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { closedSummary, spanName, type Selection } from '../../base/closed-summary.ts';
+import { closedSummary, marketNames, spanName, type Selection } from '../../base/closed-summary.ts';
 import { counted } from '../../base/results-said.ts';
 import { NOT_YET } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
@@ -16,7 +16,7 @@ export function useClosedList(selection: Selection) {
     cut = useLive(own ? (plug.money?.cut ?? NOT_YET) : NOT_YET),
     [most, more] = useState(40),
     of = closedSummary(selection, Date.now(), trades, plug.money?.untold && left, plug.money?.cut && cut, !!plug.money?.trades),
-    market = (name: string) => name.replace(/-PERP$/, ''),
+    market = marketNames(trades),
     subtitle = [spanName(selection.span), selection.market && market(selection.market), selection.side && `${selection.side}s only`]
       .filter(Boolean)
       .join(' · ');

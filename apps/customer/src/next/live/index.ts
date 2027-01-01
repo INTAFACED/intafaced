@@ -1384,7 +1384,9 @@ const rooms = later(async () => {
 });
 
 const plug: Plug = {
-  spreads,
+  get spreads() {
+    return venueStatus.read().up?.spreads === true ? spreads : undefined;
+  },
   overTime,
   /** The venue itself says when its balances and orders are play money. */
   get mode() {

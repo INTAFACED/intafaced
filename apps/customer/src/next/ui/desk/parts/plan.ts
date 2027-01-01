@@ -182,14 +182,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const unit = pickedUnit ?? (preference.preferred === 'loss' && (laddered || when != null) ? 'quote' : preference.preferred);
   const [schedule, scheduleTo] = useState<import('../../../plug').SpreadTerms | null>(was?.spread ?? null);
   const canSpread =
-    !!p.spreads &&
-    p.mode === 'practice' &&
-    p.replayAt === undefined &&
-    m.kind === 'perp' &&
-    kind === 'market' &&
-    when === null &&
-    !reduce &&
-    !p.borrowed;
+    !!p.spreads && p.replayAt === undefined && m.kind === 'perp' && kind === 'market' && when === null && !reduce && !p.borrowed;
   const spread = canSpread && unit !== 'risk' && unit !== 'loss' ? schedule : null;
   const byLoss = unit === 'loss';
   const leaveLoss = () => {

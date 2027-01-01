@@ -17,6 +17,7 @@ import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
 import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
+import { liquidationOf } from '../liquidation.ts';
 import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
@@ -250,7 +251,7 @@ function distance(s: Seen, names: Shelf, t: string): Said | null {
     return {
       title:
         what === 'liquidation'
-          ? (p as { noLiquidation?: boolean }).noLiquidation
+          ? liquidationOf(p).is === 'none'
             ? `Your ${m.base} ${p.side} can’t be liquidated at this size`
             : 'No liquidation price known'
           : p.guardsRead === 'unknown' || p.guardsRead === 'old'
@@ -625,6 +626,8 @@ function fact(s: Seen, names: Shelf, t: string): Said | null {
           of,
           more,
         };
+      if (p && liquidationOf(p).is === 'none')
+        return { title: 'None at size', note: `Liquidation of your ${m.base} ${p.side}${since(s, m)}`, of, more };
       return mine(p?.liquidation, px, 'Liquidation');
     default:
       return mine((p as { breakEven?: Dec | null } | undefined)?.breakEven, px, 'Break-even');
