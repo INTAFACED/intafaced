@@ -576,6 +576,9 @@ export const SENTENCES = {
     'Nothing was sent, and it can’t go any more.': 'No se envió nada, y ya no puede salir.',
     'Paused: you froze your account. What comes due while it is frozen isn’t paid later by itself.':
       'En pausa: congelaste tu cuenta. Lo que vence mientras está congelada no se paga solo después.',
+    'Nobody can collect it while your account is frozen.': 'Nadie puede cobrarlo mientras tu cuenta esté congelada.',
+    'Nobody can collect it while your account is frozen. If nobody has it by {day}, it comes back to you.':
+      'Nadie puede cobrarlo mientras tu cuenta esté congelada. Si nadie lo tiene para el {day}, vuelve a vos.',
     'It went out before you froze your account and can’t be called back. It can still arrive.':
       'Salió antes de que congelaras tu cuenta y no se puede frenar. Todavía puede llegar.',
     'We are still checking whether it can go. Nothing leaves before that.':
