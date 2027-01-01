@@ -26,7 +26,7 @@ const CHANGED = no('next.loan_changed', `Your loan changed after you opened this
 const DIFFERS = no('next.not_what_was_asked', 'The request doesn’t match what you reviewed. Nothing was signed.');
 
 export function createBorrow(
-  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave'> & {
+  deps: Pick<RoomDeps, 'api' | 'userId' | 'address' | 'read' | 'again' | 'alone' | 'moved' | 'acting' | 'mayLeave' | 'loanToPay'> & {
     readonly box?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
     readonly wait?: (ms: number) => Promise<void>;
   },
@@ -140,6 +140,13 @@ export function createBorrow(
     return done ? done.done : no('next.elsewhere', 'Your wallet has an open request in another tab. Finish it first.');
   }
 
+  // A loan that was made elsewhere, or whose answer got lost, changes the count as well.
+  let stood: { readonly owner: string; readonly changes: number; readonly since: number } | null = null;
+  const since = (owner: string, changes: number, at: number): number => {
+    if (stood?.owner !== owner || stood.changes !== changes) stood = { owner, changes, since: at };
+    return stood.since;
+  };
+
   return {
     owner: userId,
     now: live(
@@ -157,6 +164,7 @@ export function createBorrow(
             owed,
             cost: charged,
             changes,
+            since: since(owner, changes, one.at),
             yearly,
             most,
             least,
@@ -189,6 +197,7 @@ export function createBorrow(
         return () => stops.forEach((stop) => stop());
       },
     },
+    toPay: { most: deps.loanToPay, set: (most) => deps.loanToPay.set(most) },
     borrow: ({ amount, coin, behind, changes }) =>
       does(changes, (moveKey, loan) => ({
         kind: 'borrow',

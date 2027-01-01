@@ -158,6 +158,8 @@ export const SENTENCES = {
     'Checking your wallet…': 'Comprobando tu billetera…',
     'Checking Trading…': 'Comprobando Trading…',
     'Trading doesn’t have enough either. Add money first.': 'En Trading tampoco alcanza. Agregá dinero primero.',
+    'Trading doesn’t have enough either. Move money from savings to your wallet, or add some.':
+      'En Trading tampoco alcanza. Pasá dinero de ahorros a tu billetera, o agregá más.',
     'Move {amount} from Trading': 'Mover {amount} desde Trading',
     'Includes a {fee} fee, the same for any amount.': 'Incluye una comisión de {fee}, la misma para cualquier importe.',
     'Hold to pay': 'Mantené apretado para pagar',

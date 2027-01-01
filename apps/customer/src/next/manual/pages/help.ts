@@ -7,6 +7,8 @@ export default {
   asked: [
     'support',
     'contact',
+    'status page',
+    'outage',
     'contact support',
     'write to us',
     'customer service',
@@ -24,7 +26,15 @@ export default {
     'delete my account',
     'delete account',
   ],
-  about: ['Help and support', 'Manual', 'Programs and keys', 'Your AI', 'Close the account or take the data'],
+  about: [
+    'Help and support',
+    'Manual',
+    'Programs and keys',
+    'Your AI',
+    'Close the account or take the data',
+    'Status page',
+    'Security page',
+  ],
   opens:
     'Ask Search first: type what you want to know, and it answers or opens the page of this manual. If that isn’t enough, a person reads what you write to us.',
   parts: [
@@ -39,6 +49,12 @@ export default {
           ],
         },
         'Never write a password, a code or the key of your wallet. Nobody here asks for them. If you can’t sign in, press **Can’t get in?** on the sign-in page.',
+      ],
+    },
+    {
+      title: 'Is it us, or you?',
+      has: [
+        'Type `is it down` in Search and open **Is everything working?**. It says whether signing in, trading, moving money and alerts work right now. **What protects my money** says what protects you here, and where that ends. Both open without an account.',
       ],
     },
     {

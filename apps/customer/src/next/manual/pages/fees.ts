@@ -18,7 +18,7 @@ export default {
   title: 'Fees and funding',
   part: 'Trade',
   asked: ['fee', 'funding', 'funding rate', 'commission', 'slippage', 'spread', 'maker', 'taker', 'maker fee', 'taker fee'],
-  about: ['History and funding paid', 'Activity and results', 'Referral at the exchange'],
+  about: ['Fees', 'History and funding paid', 'Activity and results', 'Referral at the exchange'],
   opens:
     'A fee is taken each time an order fills, so once when you open and once when you close. Funding is a payment between longs and shorts every hour while a trade stands.',
   parts: [
