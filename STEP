@@ -1,5 +1,8 @@
-await P.page.getByText('Withdrawal above an account’s limit requested').last().click();
-await P.page.waitForTimeout(7000);
-await P.snap('from-message');
+await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
+await P.page.waitForTimeout(8000);
+await P.page.getByRole('button', { name: 'Confirm withdrawal' }).last().click();
+await P.page.waitForTimeout(5000);
+await P.snap('confirm-sheet');
 const b = await P.page.locator('body').innerText();
-return { url: P.page.url(), s: b.split('Protected money\n').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+const btns = await P.page.getByRole('button').filter({ visible: true }).allInnerTexts();
+return { s: b.split('Protected money\n').slice(-1)[0].slice(0, 700).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), h: btns.filter((x) => /Hold|Confirm/.test(x)) };
