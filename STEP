@@ -1,7 +1,8 @@
-globalThis.one=async(method,params=[])=>{const r=await fetch('http://127.0.0.1:17531',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});const j=await r.json();return j.result??j.error;};
-print(JSON.stringify(await one('eth_blockNumber')));
+print(JSON.stringify(await t.out(500)).slice(0,300));
 await page.goto(`${kit.PUBLIC}/my/savings`); await page.waitForTimeout(9000);
-globalThis.text=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-print((await text()).slice(0,2500));
-print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,1200));
-await t.snap('savings');
+const f=page.getByLabel(/Keep in wallet/).first(); print('field '+await f.count()); if(await f.count()) { await f.fill('100'); await page.waitForTimeout(1000);}
+print((await text()).slice(100,1200));
+// From here on a block comes only when this says so.
+await page.getByRole('button',{name:'Turn on savings'}).click(); await page.waitForTimeout(4000);
+print('after: '+(await text()).slice(100,1500)); print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,600));
+await t.snap('savings-on');
