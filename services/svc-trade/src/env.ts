@@ -211,3 +211,4 @@ const schema = serviceEnvSchema
     }),
   );
 export const env = loadEnv(schema);
+export const tradeEnvSchema = schema;
