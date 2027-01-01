@@ -1,1 +1,2 @@
-print(page.url().replace(/0x[0-9a-f]+/gi,'0x…')); print(Object.keys(globalThis).filter(k=>['friend','sale','payUrl','hold','send','review','fresh'].includes(k)));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page; await pg.bringToFront();
+print((await pg.locator('main').last().innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(-700));
