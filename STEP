@@ -75,4 +75,4 @@ K.try = async ({ name, act, moment, how = 'rollback', press, also, pg = page, mo
 };
 print('healthy ' + (await K.health()), 'cmd ' + K.trade.argv.map((a) => a.split('/').slice(-3).join('/')).join(' '), 'history ' + (await K.history()).length);
 ; const f = await K.front(); await page.keyboard.press('Escape');
-await K.try({ name: '6 stop moved, killed with the answer in hand', act: await f.anotherStop(page, 'BTC-PERP', '44000'), moment: 'answer', shot: 'k6' });
+await K.try({ name: '6 stop moved, killed with the answer in hand', act: await f.anotherStop(page, 'BTC-PERP', '46000'), moment: 'answer', shot: 'k9' });
