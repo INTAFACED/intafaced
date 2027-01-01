@@ -1,5 +1,0 @@
-print(await t.long('BTC', 1000));
-await page.keyboard.press('Control+K'); await page.waitForTimeout(600); await page.keyboard.type('close half of btc'); await page.waitForTimeout(6000);
-const rows = await page.evaluate(() => (document.querySelector('.cmdPanel, .fline')?.parentElement?.innerText ?? 'none').slice(0, 300)); print(rows);
-await t.snap('desk-close-half-typed'); await page.keyboard.press('Enter'); await page.waitForTimeout(1200); await t.snap('desk-close-half-review');
-print(await page.evaluate(() => (document.querySelector('dialog[open]')?.innerText ?? 'no review').slice(0, 300)));
