@@ -14,7 +14,7 @@ export const SCREENS = {
     {
       name: 'home',
       path: '/home',
-      stands: [/Dollars in trading\s+\$\d/, /BTC\s+Long/, /Bitcoin\s*BTC\s+4\d,\d{3}/, /Open trades/],
+      stands: [/Dollars in trading\s+\$\d/, /BTC\s+Long/, /Bitcoin\s*BTC\s+4\d,\d{3}/, /Open positions/],
       live: 10,
       presses: [
         ['Markets', tab('Markets')],
@@ -70,7 +70,7 @@ export const SCREENS = {
     {
       name: 'home',
       path: '/home',
-      stands: [/Everything you have\s+\$\d/, /Open trades/, /BTC\s*1×\s*Long/, /ETH\s*1×\s*Long/],
+      stands: [/Everything you have\s+\$\d/, /Open positions/, /BTC\s*1×\s*Long/, /ETH\s*1×\s*Long/],
       live: 10,
       presses: [
         ['Markets', button('Markets')],

@@ -161,7 +161,7 @@ test('J-derivatives-03 a ladder stops at the rejected second order', async ({ pa
   const action = theTrade(page);
   const check = await review(action);
   expect(check.sends, check.words).toBe(true);
-  expect(check.words).toContain('3 orders');
+  expect(check.words).toContain('Buy 0.3 ETH · 3 limit orders');
   expect(await orders()).toEqual([]);
   const account = await venueAccount(owner);
   const set = async (mode, actionsToday) =>

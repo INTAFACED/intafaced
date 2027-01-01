@@ -191,7 +191,7 @@ describe.each([
     await press('0xbbbb');
     const buttons = [...page.querySelectorAll('button')].map((one) => (one.textContent ?? '').trim());
     expect(buttons.filter((one) => /^(follow|copy trad|begin|start|delete|forget|yes)/i.test(one))).toEqual([]);
-    expect(says()).toContain('Look at them yourself');
+    expect(says()).toContain('View trader');
     expect(ask).not.toHaveBeenCalled();
     act(() => root?.unmount());
     document.body.replaceChildren();
@@ -204,9 +204,9 @@ describe.each([
     const lot = Array.from({ length: 50 }, (_one, n) => `0x${String(n + 10).repeat(20)}`),
       drawn = { from: 885, of: 50, rows: [], lot };
     const { at, ask, press, says } = open(phone, { drawn });
-    expect(says()).toContain('We recommend nobody.');
+    expect(says()).toContain('These aren’t recommendations.');
     expect(says()).toContain('0x1010');
-    expect(says()).toContain('Press one, and it is read for you.');
+    expect(says()).toContain('Select a trader to see their history.');
     if (phone) expect(at.querySelector('.fo-top')!.textContent).toMatch(/0x1010.*0x1111.*0x1212.*All 50/);
     await press('Show all 50');
     expect(says()).toContain('0x5959');
@@ -255,8 +255,8 @@ describe.each([
           looks: [own('a', { ...holder, terms: { ...holder.terms, stop } })],
           rows: [listed(EXAMPLES.holder, 'a')],
         });
-        if (stop) expect(one.says()).toContain('a stop 10% away');
-        await one.press('Stop 10% away');
+        if (stop) expect(one.says()).toContain('a stop loss 10% away');
+        await one.press('Stop loss 10% away');
         act(() => root?.unmount());
         document.body.replaceChildren();
         return one.ask.mock.calls;
@@ -270,7 +270,7 @@ describe.each([
     const mine = own('a', lookOf(EXAMPLES.holder)),
       { at, ask, press, says } = open(phone, { looks: [mine], rows: [listed(EXAMPLES.holder, 'a')] }),
       field = at.querySelector<HTMLInputElement>('.fo-money input')!,
-      look = [...at.querySelectorAll('button')].find((b) => b.textContent === 'Look')!;
+      look = [...at.querySelectorAll('button')].find((b) => b.textContent === 'View results')!;
     expect(look.disabled).toBe(true);
     for (const [typed, line] of [
       ['', 'With no amount yet, 90 days'],
@@ -287,7 +287,7 @@ describe.each([
       if (phone) expect(says(), typed).toContain(line);
     }
     expect(look.disabled).toBe(false);
-    await press('Look');
+    await press('View results');
     expect(ask.mock.calls).toEqual([[WHOM, expect.objectContaining({ money: '2500.5' }), false]]);
   });
 
@@ -295,7 +295,7 @@ describe.each([
   it('stands while the trader they looked at last is still on the way', () => {
     const { at, says } = open(phone, { rows: [listed(EXAMPLES.holder, 'a')], late: true });
     expect(at.querySelector('.fo-field input')).not.toBeNull();
-    expect(says()).toContain('Opening what you looked at last.');
+    expect(says()).toContain('Loading recent traders…');
   });
 
   // Catches: a question that goes out for a visitor, or a door that opens before they asked for anything.
@@ -312,7 +312,7 @@ describe.each([
   it('somebody without an address learns where one stands, and has three made-up traders to play with', async () => {
     const { at, press, says } = open(phone, {});
     expect(says()).toContain('No address yet?');
-    expect(says()).toContain('We recommend nobody.');
+    expect(says()).toContain('These aren’t recommendations.');
     expect(at.querySelector('.fo-top')!.textContent).not.toMatch(/0x[0-9a-f]{2}/i);
     const names = phone
         ? ['You gain too', 'Only they gain', 'Can’t be followed']

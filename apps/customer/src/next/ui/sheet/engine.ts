@@ -397,7 +397,7 @@ export class Engine {
       trades = [...positions.values()];
     if (!trades.length && !all) return { words: '' };
     if (positionsRead !== 'known')
-      return { words: positionsRead === 'loading' ? 'Reading your trades…' : 'Your trades can’t be read right now.' };
+      return { words: positionsRead === 'loading' ? 'Loading positions…' : 'Your trades can’t be read right now.' };
     if (!trades.length) return { words: noneOpen(alsoNow(this.plug.also?.read()), 'No trade is open.', 'No trade of your own is open.') };
     const guard = 'stop loss',
       unread = { words: `Your ${guard}es can’t be read right now.` },
