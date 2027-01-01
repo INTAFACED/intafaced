@@ -20,6 +20,17 @@ function candleFor(recording, name) {
 // Installed before the app. Only the first real input starts the clock. A tick, a paint or a long event proves nothing.
 export function observePress() {
   let pending;
+  // Bench only: what the browser itself says of the first picture after each event of the press.
+  const told = [];
+  const eyes = new PerformanceObserver((list) => {
+    for (const e of list.getEntries()) if (/^(pointerdown|mousedown|pointerup|mouseup|click|keydown|keyup)$/.test(e.name)) told.push([e.name, e.startTime, e.duration, e.processingEnd - e.processingStart]);
+  });
+  eyes.observe({ type: 'event', durationThreshold: 16, buffered: true });
+  window.__picture = (at) => {
+    const mine = told.filter(([, start]) => start >= at - 1);
+    const most = mine.toSorted((a, b) => b[2] - a[2])[0];
+    return most ? [Math.round(most[2]), most[0], Math.round(mine.reduce((n, e) => n + e[3], 0))] : [16, 'none', 0];
+  };
   const visible = (el) =>
     el && !el.closest('[inert],[aria-hidden="true"]') && el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const first = (css, root = document) => [...root.querySelectorAll(css)].find(visible);
@@ -221,7 +232,8 @@ export async function measure(page, step, spec, live) {
       while (!one.error && one.stands === null && performance.now() - one.at < 5500) await new Promise((done) => setTimeout(done, 25));
       if (one.stands === null) one.error ??= one.answered === null ? 'ignored' : 'never ready';
       await one.price;
-      return { answered: one.answered, stands: one.stands, error: one.error };
+      await new Promise((done) => setTimeout(done, 120));
+      return { answered: one.answered, stands: one.stands, error: one.error, picture: window.__picture(one.at) };
     });
     if (live && !live()) result.error ??= 'live prices unavailable';
     return result;

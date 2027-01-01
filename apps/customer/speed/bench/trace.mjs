@@ -4,7 +4,7 @@ import { chromium } from '@playwright/test';
 import { believes, livePrices, openBrowser, readRecording, replay } from '../replay.mjs';
 import { measure, observePress } from '../presses.mjs';
 import { SCREENS, SIZES } from '../screens.mjs';
-const [dist, only, into, runs = '2', mode = 'live', gap = '700'] = process.argv.slice(2);
+const [dist, only, into, runs = '2', mode = 'live', gap = '700', slow = '1'] = process.argv.slice(2);
 const recording = readRecording();
 const size = only.split(' ')[0];
 const screen = SCREENS[size].find((o) => `${size} ${o.name}` === only);
@@ -101,7 +101,7 @@ for (let run = 0; run < Number(runs); run++) {
         const ms = (at - begin.ts) / 1000;
         if (ms < -5 || at > until) return;
         const stack = [];
-        for (let n = nodes.get(id); n; n = nodes.get(n.parent)) stack.push(n.callFrame.functionName || '?');
+        for (let n = nodes.get(id); n; n = nodes.get(n.parent)) stack.push(n.callFrame.functionName && !/^[a-z]?\$?\d*$/.test(n.callFrame.functionName) ? n.callFrame.functionName + (n.callFrame.url ? ':' + n.callFrame.lineNumber : '') : `?${(n.callFrame.url ?? '').split('/').at(-1).split('-')[0]}:${n.callFrame.lineNumber}`);
         samples.push([Math.round(ms * 10) / 10, stack.slice(0, -1).join('<')]);
       });
     }

@@ -290,7 +290,7 @@ for (const [size, screens] of Object.entries(SCREENS))
               .join(' | ')
           : [middle(took.map((one) => one.answered)), middle(took.map((one) => one.stands))]
               .map((n) => `${Math.round(n)}`.padStart(9))
-              .join('') + `   ${took.map((one) => `${Math.round(one.answered)}/${Math.round(one.stands)}`).join(' ')}`;
+              .join('') + `   ${took.map((one) => `${Math.round(one.answered)}/${Math.round(one.stands)}/${one.picture?.[0]}/${one.picture?.[2]}`).join(' ')}`;
         console.log(`${`${size} ${screen.name}: ${name}`.padEnd(34)}${told}`);
       });
       continue;

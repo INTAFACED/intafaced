@@ -47,8 +47,8 @@ for (let round = 0; round < plan.rounds; round++)
                 .map((s) => s.trim())
             : line.slice(34).split('   ').at(-1).trim().split(' ');
           for (const pair of pairs) {
-            const p = /^(\d+)\/(\d+)$/.exec(pair);
-            keep({ build, round, screen: at[1], press: at[2], ...(p ? { answers: +p[1], stands: +p[2] } : { fault: pair }) });
+            const p = /^(\d+)\/(\d+)(?:\/(\d+)\/(\d+))?$/.exec(pair);
+            keep({ build, round, screen: at[1], press: at[2], ...(p ? { answers: +p[1], stands: +p[2], ...(p[3] && { picture: +p[3], hand: +p[4] }) } : { fault: pair }) });
           }
         }
       }
@@ -118,12 +118,8 @@ if (what === 'profile') {
 if (what === 'trace')
   for (const build of names)
     for (const only of ['laptop desk', 'laptop home', 'phone home'])
-      for (const [mode, gap] of [
-        ['live', '0'],
-        ['live', '700'],
-        ['settled', '700'],
-      ])
-        console.log(node('apps/customer/speed/bench/trace.mjs', `dists/${build}-named`, only, `out/${build}`, '3', mode, gap));
+      for (const [mode, gap] of [['live', '500']])
+        console.log(node('apps/customer/speed/bench/trace.mjs', `dists/${build}-named`, only, `out/${build}`, '6', mode, gap));
 if (what === 'style')
   for (const build of names)
     for (const only of ['laptop desk', 'laptop home', 'phone home'])
