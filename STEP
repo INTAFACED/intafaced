@@ -1,7 +1,5 @@
-await page.getByRole('button', { name: 'Cancel' }).first().click().catch(()=>{});
-await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(6000);
-await t.ask('pay @trader_28e5f965ad7c 20'); await page.waitForTimeout(1500);
-await page.keyboard.press('Enter'); await page.waitForTimeout(3000);
-await t.snap('a-payroom');
+t = await home('phone'); await page.waitForTimeout(4000);
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click(); await page.waitForTimeout(3000);
+await t.snap('pay-open');
 const a = await page.locator('body').innerText();
-return { url: page.url(), can: a.match(/You can send now[\s\S]{0,120}/)?.[0] };
+return { s: a.slice(-900), inputs: await page.locator('input:visible').evaluateAll(x => x.map(e => e.placeholder)) };
