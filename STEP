@@ -1,13 +1,9 @@
 const p = t.page;
-await p.getByRole('button',{name:'Done'}).first().click({timeout:3000}).catch(()=>{});
-const req = await p.waitForRequest(r=>/positions(\?|%3F)owner/.test(r.url()) && r.headers().authorization, {timeout:30000});
-const auth = req.headers().authorization;
-const owner = decodeURIComponent(req.url()).match(/owner=(0x[0-9a-fA-F]{40})/)[1];
-const out = await p.evaluate(async ([auth, owner]) => {
-  const r = await fetch('/api/v1/venue/protections', {method:'POST', headers:{authorization:auth,'content-type':'application/json'}, body: JSON.stringify({owner, symbol:'XRP-PERP', kind:'stop_market', side:'sell', quantity:'379', triggerPrice:'2', triggerSource:'index', clientOrderId:'walk-xrp-server-stop-1'})});
-  const j = await r.json(); return [r.status, j.restsOn, j.status, j.triggerPrice, j.quantity, j.code || j.error || '', j.message || ''];
-}, [auth, owner]);
-await p.waitForTimeout(8000);
-await t.snap('k-xrp-server-desk');
-const b = await p.locator('body').innerText();
-return JSON.stringify(out) + ' | ' + b.slice(b.indexOf('Positions'), b.indexOf('Positions')+500).replace(/\n+/g,' | ');
+await p.keyboard.press('Escape');
+await t.ask('long $900 sol stop 135 over 30 minutes'); await p.waitForTimeout(3000);
+await t.snap('k-spread-search');
+await p.keyboard.press('Enter'); await p.waitForTimeout(3000);
+await t.snap('k-spread-review');
+const d = await p.getByRole('dialog').last().innerText().catch(e=>e.message);
+const btn = await p.getByRole('dialog').last().locator('button:visible').allInnerTexts().catch(()=>[]);
+return d.replace(/\n+/g,' | ') + '\n' + JSON.stringify(btn);
