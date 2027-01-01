@@ -239,7 +239,7 @@ export function nextOnHyperliquid(name, open) {
     signedOnVenue(await venueNow(), privateKeyToAccount(privateKey), { kind: 'update_leverage', symbol, leverageBps, marginMode });
 
   /** Somebody else, who takes the other side of an order that waits. Live it is the daily run's own fourth wallet, and it leaves with nothing open. */
-  async function somebodyElse() {
+  async function somebodyElse(symbol) {
     const name = `next-hl-${randomBytes(6).toString('hex')}`;
     const key = privateKeyToAccount(exchange.live ? hlLiveKey({ ...process.env, HL_DAILY_WALLET: '4' }) : otherTraderSecret(name));
     const owner = key.address.toLowerCase();
@@ -247,8 +247,9 @@ export function nextOnHyperliquid(name, open) {
     else
       expect(await testDeposit(owner, 'USDC', '3000', `${(await venueInfo()).chainId}:0x${randomBytes(32).toString('hex')}:0`)).toBe(true);
     const at = await venueNow();
+    await signedOnVenue(at, key, { kind: 'update_leverage', symbol, leverageBps: 50_000, marginMode: 'isolated' });
     return {
-      sells: (symbol, amount, price) =>
+      sells: (amount, price) =>
         saidOnVenue(at, key, {
           kind: 'place_order',
           symbol,

@@ -157,7 +157,7 @@ test('on Hyperliquid’s test network the part of a waiting order that filled ha
   // Live, a market whose book has room between its two sides: in a full one others would sell to everybody else first.
   const symbol = exchange.live ? 'ATOM-PERP' : SYMBOL;
   const { privateKey, owner } = await trader();
-  const other = await somebodyElse();
+  const other = await somebodyElse(symbol);
   const before = await exchange.account(owner);
   const began = Date.now() - 1_000;
   await quiet();
@@ -177,7 +177,7 @@ test('on Hyperliquid’s test network the part of a waiting order that filled ha
     .poll(
       async () => {
         if (toUnits(await held()) >= toUnits(part)) return true;
-        await other.sells(symbol, part, price);
+        await other.sells(part, price);
         return toUnits(await held()) >= toUnits(part);
       },
       { timeout: 60_000, intervals: [3_000], message: 'a part of the order has filled' },
