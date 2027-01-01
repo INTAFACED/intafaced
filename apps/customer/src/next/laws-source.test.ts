@@ -474,7 +474,7 @@ live/alert-refresh.ts
 live/alerts.ts
   .open → open ×3
   .price → targetPrice | markPrice | price
-  .room → max·0
+  .room → max·0 | max#1:used
   .says → says
   .targetPrice → targetPrice
   .watch → add#0:tell
@@ -5402,9 +5402,9 @@ live/you/answers.ts
   .mark → value
   .unread → value
   =ours → value ×2
-  We marked your letter as settled We answered you .at → changed
-  We marked your letter as settled We answered you .id → changed
-  We marked your letter as settled We answered you .read → changed
+  We marked your message as resolved We answered you .at → changed
+  We marked your message as resolved We answered you .id → changed
+  We marked your message as resolved We answered you .read → changed
 live/you/closing.ts
   closingOf() set#1 → add#1:amount
 live/you/facts.ts
@@ -5461,10 +5461,11 @@ live/you/traders.ts
 live/you/wallets.ts
   .back → value ×3
   .more → signatures.left
-  .on → value
+  .on → value.wallet | value
   .to → value
   .waitSeconds → value
   =it → value
+  =own → wallet
   =to → value
 ui/account-scope.ts
   =as → value
@@ -13961,6 +13962,22 @@ ui/rooms/till/today.tsx
   =returned → add#0:back | add#1:backComing
   =took → amount
   Today() cash#0 → kept | amount ×2
+ui/rooms/your-ai/ask.tsx
+  .words → says
+  =isBad → net
+  =lies → free
+  =t → value
+  =told → spend.trading | spend
+  AsksToRun() short#0 → money
+  AsksToRun() uncheckable#0 → state.result
+  AsksToRun() → says
+  Hold to trade with # → money
+  Last # not yet checked. → closed
+  Last First → closed | open | net
+  Starting requires → money
+  rice gap can push losses past the strategy’s limit. The full → money
+  · Max drawdown → pct·1 | fallPercent
+  …to @ → amount
 ui/rooms/your-ai/connect.tsx
   .until → min#1:MOST
   =beside → value
@@ -14201,17 +14218,17 @@ ui/wallet/ways.tsx
   From # an email code can open y → due
   onChange=<input → target.value | target
 ui/you/begin-way.ts
-  Get # or more from us → least
+  Add # or more to this account → add.least
 ui/you/begin.tsx
   # to → least
   , # of it with your ideas → worth
   =holdsOf → worth
   =madeOf → made
-  Began with # on → start
-  Dollars not known now → size
+  Balance unknown right now → size
   Runs() fits#0 → least
   Runs() fits#1 → most
   Runs() useState#0 → least
+  Started with # on → start
   Whole dollars, from → least
   got # more → added
   onChange=<input → target.value | target
@@ -14223,7 +14240,7 @@ ui/you/closing.tsx
   =kept → made
   =made → made
   =press → to
-  ing comes first.# things come first.# Then it can be closed. → amount
+  One step# steps# left before you can close it. → amount
 ui/you/form.tsx
   =actsHere → ready
   =heard → ask ×2
@@ -14447,7 +14464,7 @@ ui/you/kept/which.tsx
 ui/you/left.ts
   # at → amount
   # for → amount
-  # has no # any more# .more → size
+  # no longer has a ## .more → size
   # to → amount ×4 | div·half-up | div#0:debit
   # you borrowed on your coi → loan
   , # now → nearest#0:value
@@ -14472,8 +14489,8 @@ ui/you/left.ts
   =worth → savings.worth | savings
   It was due on #. It isn’t paid while you → due
   Not paid on #: your account was frozen → due
+  Pending request on your protected money . → next.by
   Set for #. It isn’t paid while you → due
-  Something waits for your protected money . → next.by
   at # can still fill → price
   at # closes only a part, and → at
   at # ended with the freeze. → price
@@ -14485,13 +14502,15 @@ ui/you/left.ts
   at #. You can close it. → at
   closes only a part, and # → bare
   for # → gives.amount | gives
-  leftOf() → each | add#0:id ×2 | stops | keeps
+  leftOf() → each | add#0:id ×2 | stops | keeps | stays
   open trades, each with its # → bare
 ui/you/left.tsx
   .value → value
   =alone → alone
   =approved → part
+  =atHome → value
   =cards → part ×2
+  =fromWallet → part ×2
   =here → protected.here
   =none → value
   =offered → value
@@ -14500,10 +14519,11 @@ ui/you/left.tsx
   =sells → fromWallet.here
   =words → stopped
   Pay # for → amount
-  Waits for its day → waits | stop
+  Scheduled → waits | stop
   We couldn’t check → of
+  face=<Row → face
   how=<StopOne → stop
-  of=Waits for its day → waits
+  of=Scheduled → waits
 ui/you/letters.tsx
   =words → current.value
   =write → current.value
@@ -14524,18 +14544,21 @@ ui/you/parts.tsx
   # blocks the rest → stops
   # stops them. → stops
   , since # → added
-  =address → made
+  =address → used | made
   =all → reach
   =can → gets
   =far → gets
-  =list → here ×2
+  =list → here ×2 | used ×2
   =n → here
   =on → value
-  =one → here
+  =one → here | used
   end=<Row → done
   never used, made # → made
   press=<Press → act.to
   since #. → added
+  used # → used
+  …Mine Not mine Sign out → used
+  …Reject and sign it out That was me → used
 ui/you/qr.ts
   =d → abs#0:x | abs#0:y
   squareCode() put#1 → min·4
@@ -14549,7 +14572,7 @@ ui/you/telling.tsx
   On # you hear of → here
   On this device Confirming… Confirm this device → about
   onChange=6-digit verification code → target.value | target
-  tands in What happened, and reaches you # too. → on
+  shows in What happened, and reaches you # too. → on
   to=<Telegram → to
   you hear of #, also with the app close → told
   …On this device Confirming… Confirm this device → about
@@ -14584,11 +14607,11 @@ live/copy/visitor.ts → 3 | 16
 live/copy/words.ts → 0 | 18
 live/deal/index.ts → 19 | 8
 live/deal/tell.ts → 8 | 4
-live/door/back-in.ts → 1 | 0
+live/door/back-in.ts → 1 | 1
 live/door/from-mail.ts → 1 | 0
-live/door/index.ts → 3 | 6
-live/door/mail-links.ts → 4 | 1
-live/door/words.ts → 0 | 19
+live/door/index.ts → 3 | 5
+live/door/mail-links.ts → 4 | 0
+live/door/words.ts → 0 | 18
 live/follow/said.ts → 0 | 5
 live/follow/shape.ts → 0 | 2
 live/from-wallet/index.ts → 82 | 26
@@ -14814,11 +14837,11 @@ live/you/facts.ts → 2 | 4
 live/you/inbox.ts → 16 | 1
 live/you/index.ts → 2 | 0
 live/you/later.ts → 0 | 2
-live/you/letters.ts → 0 | 6
-live/you/lock.ts → 2 | 3
+live/you/letters.ts → 0 | 5
+live/you/lock.ts → 2 | 4
 live/you/notices.feature.ts → 0 | 1
-live/you/orders.ts → 12 | 13
-live/you/parts.ts → 0 | 17
+live/you/orders.ts → 12 | 14
+live/you/parts.ts → 0 | 15
 live/you/reads.ts → 0 | 1
 live/you/sign-in-lock.feature.ts → 1 | 1
 live/you/somebody-got-in.feature.ts → 0 | 1
@@ -14827,7 +14850,7 @@ live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
 live/you/wallets.feature.ts → 0 | 1
-live/you/wallets.ts → 7 | 20
+live/you/wallets.ts → 7 | 23
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
 ui/alerts/TellHere.tsx → 11 | 6
@@ -15193,6 +15216,7 @@ ui/rooms/till/sale.tsx → 22 | 16
 ui/rooms/till/tap.tsx → 0 | 2
 ui/rooms/till/they-read.tsx → 0 | 2
 ui/rooms/till/today.tsx → 1 | 1
+ui/rooms/your-ai/ask.tsx → 14 | 9
 ui/rooms/your-ai/connect.tsx → 4 | 5
 ui/rooms/your-ai/idea.tsx → 32 | 22
 ui/rooms/your-ai/room.tsx → 14 | 19
@@ -15208,8 +15232,8 @@ ui/wallet/index.tsx → 2 | 1
 ui/wallet/need.ts → 3 | 0
 ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
-ui/you/closing.tsx → 0 | 2
-ui/you/form.tsx → 3 | 5
+ui/you/closing.tsx → 0 | 3
+ui/you/form.tsx → 3 | 4
 ui/you/in-turn.ts → 1 | 1
 ui/you/kept/allow.tsx → 0 | 2
 ui/you/kept/friend.tsx → 0 | 2
@@ -15226,11 +15250,11 @@ ui/you/kept/said.ts → 0 | 3
 ui/you/kept/send-in.tsx → 0 | 1
 ui/you/kept/unwarned.tsx → 0 | 2
 ui/you/kept/which.tsx → 4 | 0
-ui/you/left.ts → 27 | 10
-ui/you/left.tsx → 9 | 18
+ui/you/left.ts → 27 | 14
+ui/you/left.tsx → 9 | 20
 ui/you/letters.tsx → 4 | 2
 ui/you/new-mark.tsx → 1 | 0
-ui/you/news.tsx → 9 | 3
+ui/you/news.tsx → 9 | 2
 ui/you/parts.tsx → 15 | 12
 ui/you/room.tsx → 1 | 0
 ui/you/sheet.tsx → 1 | 0
