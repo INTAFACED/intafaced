@@ -1,2 +1,5 @@
-const p = await open('phone'); const x=await p.page.locator('body').innerText(); print(x.slice(0,1800));
-let y=await page.locator('body').innerText(); print('--laptop', y.slice(y.indexOf('Amount owed'), y.indexOf('Amount owed')+120));
+await page.getByRole('textbox',{name:'Repay $'}).fill('100'); await page.waitForTimeout(2000);
+await page.getByRole('button',{name:/^Repay( \$100)?$/}).click(); await page.waitForTimeout(8000);
+let x=await page.locator('body').innerText(); print(x.slice(x.indexOf('Amount owed'), x.indexOf('Amount owed')+160));
+await t.go('/money'); await page.waitForTimeout(4000); await t.snap('money-with-loan');
+x=await page.locator('body').innerText(); print(x.slice(x.indexOf('You can spend'), x.indexOf('Coins you can own'))); print(x.slice(x.indexOf('Month by month'), x.indexOf('Tax reports')));
