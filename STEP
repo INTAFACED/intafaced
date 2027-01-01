@@ -1,6 +1,11 @@
-globalThis.B = 'https://app.local-test.invalid'; const p = t.page;
-globalThis.bodyOf = async (q) => (await q.locator('body').innerText()).replace(/\n+/g, ' | ');
-print('OUT', JSON.stringify(await t.out(200)).slice(0, 160)); await p.goto(B + '/my/savings');
-const field = p.getByLabel('Keep in wallet').first(); await field.waitFor({ timeout: 20000 }); const on = p.getByRole('button', { name: 'Turn on savings' });
-for (let i = 0; i < 20; i++) { await field.fill('10'); await p.waitForTimeout(500); if (await on.isEnabled()) break; }
-await on.click(); let s = ''; for (let i = 0; i < 30; i++) { s = (await bodyOf(p)).split('| Desk |').pop().slice(0, 200); if (/Savings balance \| \$[1-9]/.test(s)) break; await p.waitForTimeout(900); } print('SAVINGS', s);
+const p = t.page; await t.go('/money'); await p.waitForTimeout(4000);
+await p.getByRole('button', { name: 'People', exact: true }).or(p.getByRole('tab', { name: 'People' })).first().click(); await p.waitForTimeout(600);
+await p.getByRole('button', { name: 'To an address' }).or(p.getByRole('tab', { name: 'To an address' })).first().click(); await p.waitForTimeout(1000);
+globalThis.facts = async () => { const s = await bodyOf(p); return [s.match(/Dollars in your wallet \| \$[\d,.]+[^|]*/)?.[0], s.match(/You can spend[^|]*\| \$[\d,.]+/)?.[0], s.match(/Savings \|[^$]{0,60}\$[\d,.]+/)?.[0]].join(' · '); };
+const add = p.getByPlaceholder(/0x/).first(); const fresh = p.getByRole('button', { name: /New address/i }).first();
+if (!(await add.count()) && (await fresh.count())) await fresh.click(); await p.waitForTimeout(500);
+if (await add.count()) { await add.fill('0x' + '1'.repeat(40)); await p.keyboard.press('Enter'); } await p.waitForTimeout(1500);
+await p.locator('input[placeholder="0"]:visible').first().fill('25'); await p.waitForTimeout(1500); await t.snap('offer');
+print('FORM', (await facts()), (await p.locator('button:visible').allInnerTexts()).filter((x) => /savings|trading first|Review|address|gets it/i.test(x)).join(' / ').replace(/\n/g, ' '));
+const first = p.getByRole('button', { name: /out of savings/i }).first();
+if (await first.count()) { const at = Date.now(); await first.dblclick(); let was = ''; for (let i = 0; i < 45; i++) { const s = (await facts()) + ' ' + (await p.getByRole('button', { name: /savings first|savings…|^Review/i }).allInnerTexts()).join('/').replace(/\n/g, ' '); if (s !== was) { print(((Date.now() - at) / 1000).toFixed(1) + 's', s); was = s; } if (/Review/.test(s)) break; await p.waitForTimeout(500); } await t.snap('ready'); }
