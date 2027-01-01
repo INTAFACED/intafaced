@@ -199,48 +199,13 @@ const Where = () => (
   </>
 );
 
-/** The page's own headers may forbid it to copy. Then the link stands here, selected, and the person copies it. */
-function LinkTo({ address }: { address: string }) {
-  const [copied, say] = useState(false);
-  const [link, show] = useState<string | null>(null);
-  const field = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    field.current?.focus();
-    field.current?.select();
-  }, [link]);
-  const copy = async () => {
-    const made = `${location.origin}${location.pathname}#${address}`;
-    try {
-      await navigator.clipboard.writeText(made);
-      say(true);
-    } catch {
-      show(made);
-    }
-  };
-  if (link !== null)
-    return (
-      <>
-        <p role="status">Your browser doesn’t let this page copy. The link is selected, so copy it from here.</p>
-        <div className="field">
-          <input ref={field} readOnly value={link} aria-label="Link to this account" />
-        </div>
-      </>
-    );
-  return (
-    <button type="button" className="secondary full" onClick={() => void copy()}>
-      {copied ? 'Link copied' : 'Copy a link to this account'}
-    </button>
-  );
-}
-
 interface ChangeProps {
-  /** The account that is open. It stays open until the person confirms another one. */
-  address: string;
+  /** The account that is open stays open until the person confirms another one. */
   filled: string;
   look(address: string): void;
   close(): void;
 }
-export function ChangeAddress({ address, filled, look, close }: ChangeProps) {
+export function ChangeAddress({ filled, look, close }: ChangeProps) {
   const field = useRef<HTMLInputElement>(null);
   return (
     <Sheet title="Change address" close={close}>
@@ -251,7 +216,6 @@ export function ChangeAddress({ address, filled, look, close }: ChangeProps) {
       </AddressForm>
       <h3>Where your address goes</h3>
       <Where />
-      <LinkTo address={address} />
     </Sheet>
   );
 }

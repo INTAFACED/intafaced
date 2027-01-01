@@ -58,7 +58,7 @@ import { BEGUN, EXACT, GAPPED, INSIDE, NEAR, type Names, type Tier, WORDS, fits,
 import { examplesOf, isPersonalWord, type Mine, type Word } from './mine.ts';
 import { asksWhichDollars, badNumberIn, numbersIn, unclearDollars } from './numbers.ts';
 import { inOurWords } from './our-words.ts';
-import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves } from './question-words.ts';
+import { asksLeverage, asksMissed, asksNext, asksPastWithdrawal, asksTaxes, asksWhatLeaves, questionOf } from './question-words.ts';
 import { ownMoney } from './own-money.ts';
 import { STOP_ENTRY, typedRow, typedToo, WHAT_IF } from './typed.ts';
 import { billRow } from './bill-said.ts';
@@ -978,6 +978,12 @@ const seeAccount = (s: Seen, address: string): Do => {
 /** Read for somebody without an account, who stays where they are: the desk itself becomes that account, and so does Home. */
 const seeHere = (s: Seen, copy: NonNullable<Plug['copy']>, address: string): Do =>
   readFor(copy, address, room(s, s.host.owns ? 'home' : 'desk'));
+/** "Can I sleep?" for an account that isn't here. That page reads the address in this browser, and none of our servers hears it. */
+const anyAccount = (s: Seen): Row =>
+  step(s, 'sleep', 'Can I sleep? For any Hyperliquid address', 'paste it, read only', {
+    to: 'go',
+    run: () => void window.open('/walk-away', '_blank', 'noopener,noreferrer'),
+  });
 const USE = 'step:use ';
 /** Every trade that is over, the newest first. `plug.trades` lacks one that was open for more than a week, so the last one is never told from it while the whole list is still on its way. */
 const endedOnes = (plug: Plug, last = false): readonly Trade[] => {
@@ -1199,7 +1205,10 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   )
     return [];
   const question = accountQuestion(s, names, raw);
-  if (question) return [{ title: 'Answer', rows: [question] }];
+  // Said aloud there is one answer, and nothing beside it to press.
+  const sleep = questionOf(raw);
+  const any = sleep?.intent === 'sleep' && !s.spoken?.() ? [anyAccount(s)] : [];
+  if (question || (sleep?.direct && any.length > 0)) return [{ title: 'Answer', rows: [...(question ? [question] : []), ...any] }];
   // A whole question about taxes finds what "tax file" finds: the desk has no page for it, only the file of each year.
   if (s.plug.money?.years && soundsLikeQuestion(raw) && asksTaxes(raw))
     return searchAll(s, `tax file ${/\b20\d\d\b/.exec(raw)?.[0] ?? ''}`.trim());

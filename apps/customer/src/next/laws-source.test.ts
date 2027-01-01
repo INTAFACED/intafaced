@@ -10685,6 +10685,7 @@ ui/night/missing.tsx
   key=<CopyPrice → price
   onFocus=Exit price → target
   price=<CopyPrice → price
+  value=Whole market stop losses in time → stops
 ui/night/picture.tsx
   # of → read.have
   , from → from
@@ -10703,25 +10704,26 @@ ui/night/prices.tsx
   =place → max·0 | max#1:min·100
   title=<span → at
 ui/night/rows.tsx
-  # #, worth #, open profit or loss #, #price #, 24 hours #, # → size | value | entry
+  # #, worth #, open profit or loss #, ##price #, 24 hours #,  → size | value | entry
   , 24 hours #, → change24h
   , distance #, forced close → toStop
   , distance #, hits → room
   , forced close #, distance → forced
   , worth #, open profit or loss → value
+  =cost → each
   =gain → gain
   =stop → stop
-  Forced close Not quoted → hold
   Forced close → forced
   Last reading Reading past prices… → mark | change24h | stop | toStop
   Long Short# → leverage
   Not quoted → room
   Price → price
   Size → size
+  a bad night could cost #, → night
   className=<span → gain | change24h
   mark=<Prices → mark
+  night=<Row → each
   price #, 24 hours → mark
-  wide# → hold
 ui/night/say.ts
   =digits → abs#0:amount
   =quantity → num·18
@@ -10738,7 +10740,6 @@ ui/night/verdict.tsx
   =age → max·0
   Open value → all
   Uncovered → bare
-  hits → hit
 ui/pay/acts.ts
   .amount → amount ×4 | arrives | all
   .cash → saved.cash | saved
@@ -13470,6 +13471,7 @@ live/risk/impact-adapter.ts → 16 | 9
 live/risk/index.ts → 21 | 4
 live/risk/margin.ts → 2 | 2
 live/risk/own.ts → 31 | 2
+live/risk/walk-away.feature.ts → 0 | 1
 live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
@@ -13755,10 +13757,10 @@ ui/lab/words.ts → 0 | 3
 ui/night/art.tsx → 1 | 0
 ui/night/before.tsx → 0 | 9
 ui/night/index.tsx → 2 | 4
-ui/night/missing.tsx → 0 | 4
+ui/night/missing.tsx → 0 | 5
 ui/night/picture.tsx → 0 | 2
 ui/night/rows.tsx → 0 | 6
-ui/night/verdict.tsx → 2 | 3
+ui/night/verdict.tsx → 2 | 4
 ui/pay/acts.ts → 6 | 11
 ui/pay/all-between.ts → 1 | 0
 ui/pay/between.tsx → 1 | 2

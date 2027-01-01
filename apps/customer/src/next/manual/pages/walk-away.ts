@@ -39,6 +39,7 @@ export default {
             ['“I couldn’t read…”', 'means that nobody can say right now. Take it as a no.'],
           ],
         },
+        'For a Hyperliquid account that isn’t here, type `can i sleep` and choose **Can I sleep? For any Hyperliquid address**. It reads the public address you paste, and adds what one bad night could cost.',
         'This is about protection. It doesn’t say that the price will go your way.',
       ],
     },
