@@ -1,14 +1,1 @@
-if (t.renewed) Object.assign(t, await t.renewed('d2594037638521c87ab68b438a60e76eacd34a9f', print));
-else {
-  const fs = await import('node:fs'); const path = await import('node:path');
-  const to = path.resolve('.walk/tooling/walk/phone-d2594037638521c87ab68b438a60e76eacd34a9f'.slice(0, -30));
-  fs.mkdirSync(to, { recursive: true });
-  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
-    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/d2594037638521c87ab68b438a60e76eacd34a9f/tooling/walk/phone/' + f);
-    if (!r.ok) throw new Error(f + ' ' + r.status);
-    fs.writeFileSync(path.join(to, f), await r.text());
-  }
-  const { who } = t;
-  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
-}
-print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
+print(t.snap('now'), JSON.stringify(await t.state()), await t.names());
