@@ -15,6 +15,7 @@
  *   await t.both('/money')                 the room as a picture on the laptop and on the phone
  *   await t.ask('what needs me')           types it into the search and leaves the answer open; also t.safe(8000) in Money
  *   await kit.price('SOL', 144)            only with --own-prices: moves a price, so that a stop goes off, an alert rings, a gain grows
+ *   kit.phone()                            what the phone got: kind, title, body, and `quiet` for whoever hides amounts
  *
  *   walk.mjs run <file.js> [more ...] [--branch <branch>] [--into <folder>]   each file on a machine of its own, all at once
  *
@@ -126,10 +127,11 @@ async function ready() {
   }
 }
 const remote = (branch) => `refs/remotes/origin/${branch}`;
+const isCommit = (name) => /^[0-9a-f]{40}$/.test(name);
 const has = (ref) => git(['rev-parse', '-q', '--verify', ref]).catch(() => null);
-/** The newest commit of each branch. Two starts at once share the file that says how deep this copy goes, so one waits for the other. */
+/** Each branch's newest commit, or a commit by its id. Two starts at once share the file that says how deep this copy goes, so one waits. */
 async function fetchRefs(branches) {
-  const refs = [...new Set(branches)].map((branch) => `+refs/heads/${branch}:${remote(branch)}`);
+  const refs = [...new Set(branches)].map((branch) => (isCommit(branch) ? branch : `+refs/heads/${branch}:${remote(branch)}`));
   for (let go = 1; ; go++) {
     try {
       return await git(['fetch', '-q', '--depth=1', '--filter=blob:none', '--no-tags', 'origin', ...refs]);
@@ -227,10 +229,13 @@ async function answer(run, name, out, until = Infinity) {
 
 async function start({ out, branch, commit: wanted, untouched, ownPrices, first = null, say = console.log }) {
   await ready();
-  const tool = process.env.WALK_TOOL || 'main';
-  await fetchRefs(['walks/root', tool, branch ?? 'main']);
-  const app = wanted ?? (await git(['rev-parse', remote(branch ?? 'main')]));
-  if (!/^[0-9a-f]{40}$/.test(app)) throw new Error('--at needs a whole commit id');
+  const from = wanted ?? branch ?? 'main';
+  if (wanted && !isCommit(wanted)) throw new Error('--at needs a whole commit id');
+  const { WALK_TOOL: other } = process.env;
+  await fetchRefs(['walks/root', from, ...(other ? [other] : [])]);
+  const app = isCommit(from) ? from : await git(['rev-parse', remote(from)]);
+  // The walk's files come from the version it walks: main's may already look for the words of a newer screen.
+  const tool = other ? await git(['rev-parse', remote(other)]) : app;
   const until = Date.now() + (Number(process.env.WALK_WITHIN) || 30 * 60) * 1000;
   const n = await claim();
   fs.rmSync(at(n, 'tester.json'), { force: true });
@@ -241,7 +246,7 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, first 
       START: `${JSON.stringify({ app, first: first !== null, untouched, ownPrices, at: new Date().toISOString() })}\n`,
       STEP: first ?? '',
     };
-    const sha = await commit(files, remote(tool), parent, app);
+    const sha = await commit(files, tool, parent, app);
     await push(sha, mine);
     let run = null;
     for (let i = 0; !run; i++) {
@@ -249,7 +254,7 @@ async function start({ out, branch, commit: wanted, untouched, ownPrices, first 
       await wait(1000);
       run = (await patient(() => api(`/actions/runs?head_sha=${sha}&event=push&per_page=5`))).workflow_runs?.find((r) => r.name === 'Walk');
     }
-    const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool: remote(tool), files, out };
+    const tester = { n, run: run.id, link: run.html_url, branch: mine, tip: sha, app, tool, files, out };
     fs.writeFileSync(at(n, 'tester.json'), JSON.stringify(tester, null, 2));
     const got = await answer(run.id, 'ready', out, until);
     if (!got.ok) throw new Error(`${got.said}${got.files.join(' ')}\n${run.html_url}`);
@@ -360,7 +365,9 @@ async function main(argv) {
   }
   if (cmd === 'stop' && rest[0]) return void (stop(rest[0]), console.log(`tester ${rest[0]} is closed`));
   if (cmd === 'run' && rest.length)
-    return void ((await runFiles(rest, { branch, commit, untouched, ownPrices, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1));
+    return void (
+      (await runFiles(rest, { branch, commit, untouched, ownPrices, into: path.resolve(into ?? stamp()) })) || (process.exitCode = 1)
+    );
   throw new Error(
     "walk.mjs: start [folder] [--branch b | --at commit] | do g<n> <<'JS' … JS | stop g<n> | run <file.js> … [--branch b] [--into folder] [--own-prices]",
   );
