@@ -20,7 +20,7 @@ import { Bring, useTopUp } from './bring.tsx';
 import { localAmount } from './local-amount.ts';
 import { PASSES } from './passes-in.ts';
 import type { HoldOf } from './shop-pay.tsx';
-import { BACK_TO_WALLET, bringFor, FromBoth, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
+import { BACK_TO_WALLET, bringFor, FromBoth, limitNo, partsOf, savingsFirst, shortOf, shortSays, thenSays } from './pay-from.tsx';
 import { Top } from './shop-top.tsx';
 import { codeSays } from './state.ts';
 
@@ -164,11 +164,11 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
     lacks = price ? shortOf(now, price.amount) : null,
     most = WAYS[wayIn(currency)].most,
     over = !!price && cmp(price.amount, most) > 0,
-    today = now?.today && price && cmp(price.amount, now.today.left) > 0 ? now.today.left : null,
+    limit = price && limitNo(now, price.amount),
     stops = frozen ? FROZEN : now?.stopped ? 'You stopped payments, so nothing goes out.' : null,
-    ready = !!price && !busy && frozen === false && !stops && !over && !today && has !== undefined && has !== null && !lacks,
+    ready = !!price && !busy && frozen === false && !stops && !over && !limit && has !== undefined && has !== null && !lacks,
     brings = bringFor(now, lacks),
-    isShort = !!lacks && !stops && !over && !today,
+    isShort = !!lacks && !stops && !over && !limit,
     // Trading goes before a loan, so that one is offered only where Trading hasn't enough either.
     { less } = useTopUp(isShort ? brings : null, wallet.is === 'known' ? wallet.at : null, 'wallet', (arrived) => {
       // The transfer's page lies over this one on the phone. Once the money is here, the payment is next.
@@ -228,9 +228,7 @@ function Ask({ abroad, shop, code, to, hold, bring, back }: Omit<Props, 'engine'
       {asked.lost !== null ? <p className="rk-warn">The price can’t be read right now. Nothing was paid.</p> : null}
       {stops ? <p className="rk-warn">{stops}</p> : null}
       {over ? <p className="rk-warn">One payment to a shop can be {dollars(most)} at most.</p> : null}
-      {today && !stops ? (
-        <p className="rk-warn">{isZero(today) ? 'Your daily limit is used up.' : `Your daily limit lets ${canUse(today)} go now.`}</p>
-      ) : null}
+      {limit && !stops ? <p className="rk-warn">{limit}</p> : null}
       {bad ? (
         <p className="rk-warn" role="alert">
           {bad}
