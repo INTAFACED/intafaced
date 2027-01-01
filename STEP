@@ -1,0 +1,21 @@
+// A BTC long opens just under $1,000 and grows past it while Home stands open on the phone.
+await t.long('BTC', 1000);
+const phone = await home('phone');
+await phone.go('/home');
+const read = () => phone.page.evaluate(() => [...document.querySelectorAll('.ln-row.trade .ln')].filter((e) => e.offsetParent).map((e) => {
+  const s = e.querySelector('small'), r = e.closest('.ln-row');
+  return { says: s.textContent, needs: (() => { const g = document.createRange(); g.selectNodeContents(s); return g.getBoundingClientRect().width; })(), has: s.getBoundingClientRect().width, row: [r.scrollWidth, r.clientWidth], page: [document.documentElement.scrollWidth, innerWidth] };
+}));
+await phone.page.waitForSelector('.ln-row.trade .ln small');
+print('opened', await read());
+await phone.snap('1-opened');
+await kit.price('BTC', 61000);
+await phone.page.waitForTimeout(6000);
+print('grown', await read());
+await phone.snap('2-grown');
+for (const width of [320, 360]) {
+  await phone.page.setViewportSize({ width, height: 844 });
+  await phone.page.waitForTimeout(1000);
+  print(String(width), await read());
+  await phone.snap('3-wide-' + width);
+}
