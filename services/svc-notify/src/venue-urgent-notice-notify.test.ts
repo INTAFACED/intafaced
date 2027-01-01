@@ -1135,6 +1135,50 @@ describe('one order is one notice', () => {
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
 
+  // Catches: "Result -3.102 USDC, fees 0.081128 USDC" read as the whole trade after its fees, when it is this close before them and its fees alone (#22821).
+  it('says of which fills the PnL and the fees are, closed and still open, over one fill and over several', async () => {
+    const { bus, byOrder } = await inbox();
+    const part = (n: number, amount: string, result: string, fee: string, stillOpen: string): Fill => ({
+      ...fill(n, stillOpen),
+      price: '57949',
+      amount,
+      result,
+      fee,
+    });
+    const stop = (order: string, fills: Fill[], all: Pick<Filled, 'amount' | 'result' | 'fee' | 'stillOpen'>): Filled => ({
+      ...filled(order, fills),
+      symbol: 'BTC-PERP',
+      side: 'sell',
+      price: '57949',
+      priceStep: '1',
+      exit: { as: 'stop_loss', trigger: '57949' },
+      ...all,
+    });
+    const whole = { amount: '0.002', result: '-3.102', fee: '0.081128', stillOpen: '0' };
+    const half = { amount: '0.001', result: '-1.551', fee: '0.040564', stillOpen: '0.001' };
+    const [first, second] = [part(2, '0.001', '-1.551', '0.040564', '0.001'), part(3, '0.001', '-1.551', '0.040564', '0')];
+    await bus.publish('venueOrderFilled', stop('all', [part(1, '0.002', '-3.102', '0.081128', '0')], whole));
+    await bus.publish('venueOrderFilled', stop('in-two', [first], half));
+    const said = async (order: string) => {
+      const row = (await byOrder()).get(order)!;
+      const { body } = renderNotification(row, 'en', 'push');
+      expect(['es', 'fr'].map((locale) => renderNotification(row, locale, 'push').body)).toEqual([body, body]);
+      return [body, renderQuiet(row, 'en')?.body];
+    };
+    const closed = [
+      'sell 0.002 on BTC-PERP at 57,949. This close: PnL before fees -3.102 USDC, fees 0.081128 USDC. The position is closed.',
+      'sell •••• on BTC-PERP at 57,949. This close: PnL before fees •••• USDC, fees •••• USDC. The position is closed.',
+    ];
+    expect(await said('all')).toEqual(closed);
+    expect(await said('in-two')).toEqual([
+      'sell 0.001 on BTC-PERP at 57,949. This close: PnL before fees -1.551 USDC, fees 0.040564 USDC. 0.001 is still open.',
+      'sell •••• on BTC-PERP at 57,949. This close: PnL before fees •••• USDC, fees •••• USDC. •••• is still open.',
+    ]);
+    // the order goes on: the notice then speaks of both its fills
+    await bus.publish('venueOrderFilled', stop('in-two', [second], { ...half, stillOpen: '0' }));
+    expect(await said('in-two')).toEqual(closed);
+  });
+
   // Catches: a short stop-loss fill described as a sale.
   it('names stop-loss fills consistently on longs and shorts', async () => {
     const { bus, byOrder } = await inbox();
