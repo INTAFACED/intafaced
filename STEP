@@ -1,5 +1,7 @@
-const { execSync, spawn } = await import('node:child_process'); const fs = await import('node:fs');
-const f = 'services/svc-personal-pay/test/stop.test.ts'; let s = fs.readFileSync(f, 'utf8');
-if (!s.includes('DBG')) { s = s.replace("  const stop = await w.ok(eve, call.PAYMENT_STOP_WORDS", "  console.log('DBG', JSON.stringify(await w.repeat(eve, body.id)), JSON.stringify(await w.app.sql`SELECT id, outcome, seen, valid_after, signature IS NOT NULL AS sig, asked_signature IS NOT NULL AS asked, problem FROM payments ORDER BY created_at DESC LIMIT 5`, (_, v) => typeof v === 'bigint' ? String(v) : v));\n  const stop = await w.ok(eve, call.PAYMENT_STOP_WORDS"); fs.writeFileSync(f, s); }
-const sh = `export PATH=/usr/lib/postgresql/16/bin:$PATH; export ANVIL="$LOCAL_STACK_ANVIL_BIN"; bash tooling/ci/services.sh start intafaced_test redis; cd services/svc-personal-pay && npx vitest run test/stop.test.ts`;
-spawn('bash', ['-c', sh + ' > /tmp/stop-test.log 2>&1'], { detached: true, stdio: 'ignore' }).unref(); print('started');
+const ph = globalThis.__ph2 ?? (await home('phone')); const q = ph.page; q.setDefaultTimeout(8000);
+const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
+const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)).slice(0, 700); };
+await q.bringToFront(); await q.goto(kit.PUBLIC + '/my/pay/shop'); await until(q, /Kopitiam One/, 15); await q.locator('.py-tries').getByText('Kopitiam One').first().click();
+print('PHONE SHOP ' + (/.{0,260}paused for everybody.{0,60}/.exec(await until(q, /Payments are paused for everybody right now\./, 12))?.[0])); await ph.snap('phone-shop-says-why');
+await q.goto(kit.PUBLIC + '/my/passes'); await until(q, /Coffee Two/, 10); await q.getByText('Coffee Two').first().click(); await q.getByLabel(/Price at the till/).fill('10');
+print('PHONE PASS ' + (/.{0,260}paused for everybody.{0,60}/.exec(await until(q, /Payments are paused for everybody right now\./, 10))?.[0])); await ph.snap('phone-pass-says-why');
