@@ -1,8 +1,6 @@
-const n = globalThis.__n, who = globalThis.__who, p = n.page; const f=(x)=>p.getByLabel(x,{exact:true});
-const say = async (x,len=1100) => { await p.waitForTimeout(900); print('== '+x+' '+new URL(p.url()).pathname); print((await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,len)); await n.snap(x); };
-await f('Kode 6 angka').fill('000000'); await p.waitForTimeout(1800); await say('5-kode-salah',700);
-const b = p.getByRole('button',{name:'Verifikasi email',exact:true});
-await f('Kode 6 angka').fill(await n.mailedCode(who.email,'signup-code')); await p.waitForTimeout(2500);
-const t2 = (await p.locator('body').innerText()).replace(/\n+/g,' / '); print('== 6', t2.slice(120,1100)); await n.snap('6-tentang'); print((await kit.pressable(p)).slice(0,900));
-await f('Nama lengkap sesuai KTP').fill('TEST Walk Person'); await p.getByLabel(/^Tanggal lahir/).fill('01051990');
-await f('Kewarganegaraan').selectOption('ID'); await f('Negara tempat tinggal').selectOption('ID'); await p.waitForTimeout(500); await say('7-isi',1100); print((await kit.pressable(p)).slice(0,700));
+const n = globalThis.__n, who = globalThis.__who, p = n.page;
+const prov = p.getByLabel('Provinsi',{exact:true}); const o = await prov.locator('option').allInnerTexts(); print(o.slice(0,6)); await prov.selectOption({label:o.find(x=>/Bali/.test(x))});
+await p.getByRole('radio',{name:'Tidak',exact:true}).check(); await p.getByLabel('Buat kata sandi',{exact:true}).fill(who.password); await n.snap('8-terisi');
+await p.getByRole('button',{name:'Buat akun',exact:true}).click();
+for (let i=0;i<3;i++) { await p.waitForTimeout(3500); print('==', new URL(p.url()).pathname, (await p.locator('body').innerText()).replace(/\n+/g,' / ').slice(0,420)); }
+await n.snap('9-masuk');
