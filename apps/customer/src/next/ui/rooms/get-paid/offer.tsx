@@ -8,6 +8,7 @@ import { known } from '../../columns/trail.ts';
 import { squareCode } from '../../you/qr.ts';
 import { Letter, Sum } from '../family.tsx';
 import { PaysTo } from '../pays-to.tsx';
+import { billSays, LinesOf } from './invoice.tsx';
 import { CameRow, Copy, No, useGo, useHere } from './kit.tsx';
 import { isExample, memberSays } from './says.ts';
 
@@ -16,8 +17,11 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
     url = engine.urlOf(o),
     came = morning.came.filter((c) => c.code === o.code),
     member = o.kind === 'member',
-    open = o.state === 'open';
-  const change = o.state !== 'ended' ? <Change offer={o} /> : null;
+    open = o.state === 'open',
+    bill = o.invoice,
+    stands = bill ? billSays(bill) : null,
+    // A paid one is done: its link takes nobody, so there is nothing left to end.
+    change = o.state !== 'ended' && !bill?.paid ? <Change offer={o} /> : null;
   return (
     <div className={member ? 'gr' : 'gr two'}>
       <div className="gr-col">
@@ -31,15 +35,29 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
             <h2>{o.title}</h2>
             <Sum>{sum(o.amount)}</Sum>
             <p className="rk-note">
-              {o.every ? `${PER[o.every]} per member` : 'One-time payment'}
+              {bill ? `Invoice ${bill.number} for ${bill.to}` : o.every ? `${PER[o.every]} per member` : 'One-time payment'}
               {firstFree(o.freeDays)}
             </p>
+            {stands === null ? null : <p className="rk-note">{stands}</p>}
           </div>
+          {bill ? <LinesOf lines={bill.lines} /> : null}
           {o.state === 'ended' ? (
             <p className="rk-note">This link has ended. Nobody can join or pay, and nobody is charged any more.</p>
+          ) : stands === 'Paid' ? (
+            <p className="rk-note">This invoice is paid. Its link can’t be paid again.</p>
+          ) : stands === 'Past due' ? (
+            <>
+              <p className="rk-note">The due date has passed, so this link can’t be paid any more. Create a new invoice to ask again.</p>
+              <button type="button" className="press quiet" onClick={() => to('invoice')}>
+                New invoice
+              </button>
+            </>
           ) : (
             <>
-              <Link url={url} />
+              <Link
+                url={url}
+                {...(bill ? { says: 'Send it to your customer. Anyone with the link can read the invoice and pay it, once.' } : {})}
+              />
               <PaysTo of={o} wallet={engine.wallet} />
             </>
           )}
@@ -78,14 +96,20 @@ export function OfferPage({ offer: o, morning }: { offer: Offer; morning: Mornin
   );
 }
 /** The link, as a code to scan and to copy. */
-export function Link({ url }: { url: string }): JSX.Element {
+export function Link({
+  url,
+  says = 'Share it, add it to your profile or let someone scan the code. The link never changes.',
+}: {
+  url: string;
+  says?: string;
+}): JSX.Element {
   const rows = useMemo(() => squareCode(url), [url]);
   return (
     <div className="gr-link">
       {rows ? <Square rows={rows} /> : null}
       <div>
         <code>{url.replace(/^https?:\/\//, '')}</code>
-        <p className="rk-note">Share it, add it to your profile or let someone scan the code. The link never changes.</p>
+        <p className="rk-note">{says}</p>
         <div className="gr-few">
           <Copy of={url} words="Copy link" />
           <a className="m-copy" href={url} target="_blank" rel="noreferrer">
