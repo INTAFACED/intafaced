@@ -1,7 +1,4 @@
-t = await home('laptop');
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/^[\s\S]*?\nDesk\n/, '').replace(/\n+/g,' | ');
-await page.goto('https://app.local-test.invalid/follow'); await page.waitForTimeout(6000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /One that gained, and so would you/ }).click(); await page.waitForTimeout(6000); await t.snap('fw1');
-const press = (await kit.pressable(page)); const b = page.getByRole('button', { name: /^Copy/ }).first(); let c = null;
-if (await b.count()) { c = await b.innerText(); await b.click(); await page.waitForTimeout(3000); await t.snap('fw2'); }
-return { press: press.slice(-900), c, a: (await T(page)).slice(0,900), tail: (await T(page)).slice(-900) };
+await page.goto('https://app.local-test.invalid/uc/account'); await page.waitForTimeout(3000); if (await page.locator('.veil').count()) await page.keyboard.press('Escape');
+await page.getByRole('button', { name: 'Keys and your AI' }).click(); await page.waitForTimeout(3000); await t.snap('ai-keys');
+return { a: (await T(page)).slice(-1200) };
