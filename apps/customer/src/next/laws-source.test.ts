@@ -2531,8 +2531,8 @@ live/moves/sending/book.ts
   .owner → min·1
   .watch → add#0:onChange
 live/moves/sending/by-us.ts
-  .looks → by
   .pays → add#0:id
+  =fate → by
 live/moves/sending/index.ts
   .amount → amount
   .decimals → decimals ×3
@@ -13570,7 +13570,7 @@ live/moves/listed.ts → 9 | 1
 live/moves/owned.ts → 11 | 6
 live/moves/rule-engine.ts → 1 | 0
 live/moves/sending/book.ts → 5 | 2
-live/moves/sending/by-us.ts → 8 | 1
+live/moves/sending/by-us.ts → 9 | 1
 live/moves/sending/index.ts → 31 | 5
 live/moves/sending/own.ts → 2 | 0
 live/moves/sending/pace.ts → 1 | 0
