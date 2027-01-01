@@ -11,7 +11,6 @@ globalThis.ways = async function (print, { builds, rounds = 3, busy = 0, hover =
       const ctx = await browser.newContext({ storageState: { cookies: await t.page.context().cookies(), origins: [{ origin: kit.PUBLIC, localStorage: [{ name: 'intafaced.next.around', value: 'seen' }] }] }, viewport: { width: 1710, height: 980 }, ignoreHTTPSErrors: true });
       const p = await ctx.newPage();
       if (latency) { const net = await ctx.newCDPSession(p); await net.send('Network.enable'); await net.send('Network.emulateNetworkConditions', { offline: false, latency, downloadThroughput: 6e6, uploadThroughput: 2e6 }); }
-      await p.addInitScript(() => { for (const kind of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) for (const call of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'generateMipmap']) kind.prototype[call] = function () {}; });
       await p.goto(kit.PUBLIC + '/home', { waitUntil: 'commit' }); await kit.wait(busy ? 20000 : 9000);
       await p.evaluate(() => { const out = (window.__w = {}); addEventListener('pointerdown', () => { out.t = performance.now();
         const look = () => { const now = performance.now() - out.t, put = (k, v) => { if (v && out[k] === undefined) out[k] = Math.round(now); };
