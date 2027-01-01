@@ -5,6 +5,7 @@ import desk from './desk.ts';
 import door from './door.ts';
 import drawn from './drawn.ts';
 import follow from './follow.ts';
+import ideas from './ideas.ts';
 import lab from './lab.ts';
 import laptop from './laptop.ts';
 import manual from './manual.ts';
@@ -28,6 +29,7 @@ export const ALL: Readonly<Record<string, string>> = {
   ...door,
   ...drawn,
   ...follow,
+  ...ideas,
   ...lab,
   ...laptop,
   ...manual,

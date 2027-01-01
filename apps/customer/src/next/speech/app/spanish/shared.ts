@@ -151,7 +151,7 @@ export default {
   Year: 'Año',
   'A long of $1,000 gets': 'Un long de $1,000 recibe',
   'A long of $1,000 pays': 'Un long de $1,000 paga',
-  'Last {stopNoun}, not checked': 'Último {stopNoun}, sin comprobar',
+  'Last stop loss, not checked': 'Último stop loss, sin comprobar',
   'First {stopNoun}': 'Primer {stopNoun}',
   'First {stopNoun}, {shareCovered} in all': 'Primer {stopNoun}, {shareCovered} en total',
   '{stopCap}, on our server': '{stopCap}, en nuestro servidor',
