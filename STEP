@@ -1,1 +1,2 @@
-const fs = await import('node:fs'); for (const n of ['base','a','b','rust','p']) { const x = fs.readFileSync('/tmp/m-'+n+'.log','utf8').replace(/\x1b\[[0-9;]*m/g,''); print('== ' + n + (x.includes('DONE') ? ' done' : '') + '\n' + x.split('\n').filter((l) => /^\s+(✓|×)|Tests |AssertionError|test result|FAILED|Error:/.test(l)).slice(0, 16).join('\n')); }
+const fs = await import('node:fs'); const x = fs.readFileSync('/tmp/m-base.log','utf8'); print((/last seen: (.{0,900})/.exec(x))?.[1]);
+const y = fs.readFileSync('/tmp/m-a.log','utf8').replace(/\x1b\[[0-9;]*m/g,''); print('A ' + y.split('\n').filter((l) => /^\s+(✓|×)|Tests /.test(l)).join('\n')); const p = fs.readFileSync('/tmp/m-p.log','utf8').replace(/\x1b\[[0-9;]*m/g,''); print('P ' + p.slice(0, 500));
