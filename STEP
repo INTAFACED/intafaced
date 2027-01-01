@@ -1,5 +1,6 @@
-await P.page.getByRole('button', { name: /^Deposit/ }).last().click();
-await P.page.waitForTimeout(5000);
-await P.snap('deposit-open');
-const b = await P.page.locator('body').innerText();
-return { d: b.split('Deposit\n').slice(-2).join('Deposit\n').slice(0, 400), inputs: await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => i.getAttribute('aria-label') || i.placeholder)) };
+await P.page.getByLabel('Amount to deposit').last().fill('300');
+await P.page.waitForTimeout(3000);
+await P.snap('deposit-300');
+const sheet = async () => (await P.page.locator('[role=dialog]:visible, .ln-sheet:visible').last().innerText().catch(() => '')).replace(/0x[0-9a-fA-F]{4,}/g, '0x…');
+const btns = await P.page.getByRole('button').filter({ visible: true }).evaluateAll((e) => e.slice(-14).map((b) => b.innerText.replace(/\n/g, ' ') + (b.disabled ? ' (off)' : '')));
+return { s: (await sheet()).slice(0, 900), btns };
