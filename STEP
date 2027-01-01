@@ -1,13 +1,5 @@
-await one('evm_mine'); await page.waitForTimeout(4000);
-const borrower='0x1122b3';
-await page.getByRole('button',{name:'Turn off and withdraw all'}).click(); await page.waitForTimeout(1500);
-const mine=async()=>(await all()).filter(x=>!x.from.startsWith(borrower)); globalThis.mine=mine;
-for(let i=0;i<20&&!(await mine()).length;i++){ await page.waitForTimeout(700); if(i===4) print('buttons '+JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,400)); }
-await page.waitForTimeout(2500);
-print('pool: '+await tell()); print((await text()).slice(100,700));
-const wait=(await mine()).sort((a,b)=>a.nonce-b.nonce); globalThis.raws=[]; for(const x of wait) raws.push(await one('eth_getRawTransactionByHash',[x.hash]));
-await one('anvil_dropAllTransactions'); await one('anvil_setNextBlockBaseFeePerGas',['0xba43b7400']); await one('evm_mine'); await one('anvil_setNextBlockBaseFeePerGas',['0x1']);
-for(const r of raws) print('lies there: '+JSON.stringify(await one('eth_sendRawTransaction',[r])).slice(0,80));
-print('base '+Number((await one('eth_getBlockByNumber',['latest',false])).baseFeePerGas)/1e9);
-let was=''; const from=Date.now(); while(Date.now()-from<75000){ const s=JSON.stringify((await mine()).map(x=>[x.hash.slice(0,10),x.from.slice(0,8),'number '+Number(x.nonce),(Number(x.maxFeePerGas)/1e9).toFixed(2)+' gwei',x.input.slice(0,10)])); if(s!==was){print(Math.round((Date.now()-from)/1000)+' s '+s); was=s;} await page.waitForTimeout(1000);} 
-print((await text()).slice(100,700)); await t.snap('savings-raised');
+print('old: '+JSON.stringify(await one('eth_sendRawTransaction',[raws[1]])));
+await one('evm_setAutomine',[true]); await one('evm_mine'); await one('evm_setIntervalMining',[5]); await page.waitForTimeout(12000);
+print('old afterwards: '+JSON.stringify(await one('eth_sendRawTransaction',[raws[1]])));
+print((await text()).slice(100,600)); await t.snap('savings-back');
+await page.goto(`${kit.PUBLIC}/my/get-paid`); await page.waitForTimeout(8000); print((await text()).slice(0,1500)); print(JSON.stringify(await page.getByRole('button').allInnerTexts()).slice(0,900)); await t.snap('get-paid');
