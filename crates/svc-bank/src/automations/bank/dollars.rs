@@ -49,7 +49,8 @@ fn cents(amount: &str) -> Option<i64> {
 
 struct Back {
     id: String,
-    minor: i64,
+    /// None: finer than a cent, which no day of a till can hold.
+    minor: Option<i64>,
     at: i64,
     is_final: bool,
 }
@@ -57,7 +58,8 @@ struct Back {
 struct Stands {
     id: String,
     code: String,
-    minor: i64,
+    /// None: finer than a cent. The seller's own links can ask for that, and this till never does.
+    minor: Option<i64>,
     state: String,
     payment: Option<String>,
     at: Option<i64>,
@@ -79,7 +81,7 @@ fn stands(said: &Json) -> Result<Stands, Refusal> {
     Ok(Stands {
         id: field(said, "id")?.to_owned(),
         code: field(said, "code")?.to_owned(),
-        minor: cents(field(said, "amount")?).ok_or_else(unavailable)?,
+        minor: cents(field(said, "amount")?),
         state: field(said, "state")?.to_owned(),
         payment: maybe("payment"),
         at: maybe("at").as_deref().map(instant).transpose()?,
@@ -88,7 +90,7 @@ fn stands(said: &Json) -> Result<Stands, Refusal> {
             .map(|one| {
                 Ok(Back {
                     id: field(one, "id")?.to_owned(),
-                    minor: cents(field(one, "amount")?).ok_or_else(unavailable)?,
+                    minor: cents(field(one, "amount")?),
                     at: instant(field(one, "at")?)?,
                     is_final: one.get("final") == Some(&Json::Bool(true)),
                 })
@@ -142,7 +144,7 @@ impl Counter<'_> {
             });
         }
         let sale = stands(&said)?;
-        if sale.id != id || sale.minor != minor {
+        if sale.id != id || sale.minor != Some(minor) {
             return Err(unavailable());
         }
         Ok(sale.code)
@@ -186,7 +188,7 @@ struct Look {
     on_way: BTreeMap<String, String>,
     gaps: Vec<Gap>,
 }
-/// Writes down what has come and gone for good. What is written stays, and whatever the network says otherwise afterwards is a gap.
+/// Writes down what has come and gone for good, and says what it couldn't. What is written stays, and whatever the network says otherwise afterwards is a gap.
 fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     let counter = Counter(d.counter.ok_or_else(unavailable)?);
     let owner = owner_of(shop);
@@ -232,11 +234,11 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
         if one.state == "over" {
             one = counter.end(owner, &one.id)?;
         }
-        write(d, shop, &one, now)?;
+        found.gaps.extend(write(d, shop, &one, now)?);
         if matches!(one.state.as_str(), "busy" | "received") {
             found.on_way.insert(one.id, one.state);
         } else if one.state == "paid" {
-            paid.insert((one.id, one.minor));
+            paid.extend(one.minor.map(|minor| (one.id, minor)));
         }
     }
     // One that we wrote down as paid, and that isn't there, or not with this sum.
@@ -252,7 +254,7 @@ fn look(d: &Deps<'_>, shop: &str) -> Result<Look, Refusal> {
     }
     Ok(found)
 }
-fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<(), Refusal> {
+fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<Vec<Gap>, Refusal> {
     in_tx(d.store(), |tx| {
         if tx
             .query_opt(
@@ -263,7 +265,7 @@ fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<(), Refusal
             .is_none()
         {
             // The seller's own, and not sold at this till.
-            return Ok(());
+            return Ok(Vec::new());
         }
         match (one.state.as_str(), one.at, &one.payment) {
             ("paid", Some(at), Some(payment)) => tx.execute(
@@ -284,16 +286,25 @@ fn write(d: &Deps<'_>, shop: &str, one: &Stands, now: i64) -> Result<(), Refusal
             &[&shop, &one.id, &there],
         )
         .map_err(|e| pg(&e))?;
+        let mut left_out = Vec::new();
         for back in &one.backs {
+            let Some(minor) = back.minor else {
+                left_out.push(Gap {
+                    receipt: back.id.clone(),
+                    ours: None,
+                    theirs: None,
+                });
+                continue;
+            };
             let gave = back.is_final.then_some(back.at);
             tx.execute(
                 "INSERT INTO bank.till_backs(user_id,id,sale,minor,made_ms,gave_ms) VALUES($1,$2::text::uuid,$3::text::uuid,$4,$5,$6)
                  ON CONFLICT(user_id,id) DO UPDATE SET gave_ms=COALESCE(till_backs.gave_ms,excluded.gave_ms)",
-                &[&shop, &back.id, &one.id, &back.minor, &back.at, &gave],
+                &[&shop, &back.id, &one.id, &minor, &back.at, &gave],
             )
             .map_err(|e| pg(&e))?;
         }
-        Ok(())
+        Ok(left_out)
     })
 }
 

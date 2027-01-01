@@ -1,3 +1,4 @@
+-- intafaced:destructive a check is replaced by a stricter one that also knows shops in dollars, and no data goes
 -- The same till in dollars. A shop that is paid in dollars is a shop of its own, `usd:` and its owner's number, with its own cashiers, drawer and days. Its
 -- `minor` is cents. What guests pay lies in the owner's wallet, and svc-get-paid says what came and what went back.
 -- It has a name and no national number.

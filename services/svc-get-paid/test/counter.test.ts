@@ -54,6 +54,9 @@ describe('a sale that a cashier makes for the shop', () => {
     expect(await w.balance(maya)).toBe(usd(4.5));
     expect((await w.ok(maya, call.SALE_READ, { params: { code } })).came.map((c) => c.id)).toEqual([paid.payment]);
 
+    // Less than a cent of it would be in no day of the till.
+    const odd = { params: { id: paid.payment ?? '' }, body: { id: randomUUID(), amount: '1.255', left: '4.5' } };
+    expect(await w.no(maya, call.BACKS_CREATE, odd)).toContain('get_paid.back_cents');
     const back = randomUUID();
     const { toSign } = await w.ok(maya, call.BACKS_CREATE, {
       params: { id: paid.payment ?? '' },

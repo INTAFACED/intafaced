@@ -769,6 +769,10 @@ export const REFUSED = {
   ],
   'get_paid.address_wrong': ['Nobody would get it there. Look at the address again.', 'Ahí no lo recibiría nadie. Revisá la dirección.'],
   'get_paid.amount_zero': ['How much?', '¿Cuánto?'],
+  'get_paid.back_cents': [
+    'A sale goes back in whole cents. Nothing was sent.',
+    'Una venta se devuelve en centavos enteros. No se envió nada.',
+  ],
   'get_paid.chat_unseen': [
     'The chat doesn’t answer right now. Try again in a moment.',
     'El chat no responde ahora. Probá de nuevo en un momento.',
