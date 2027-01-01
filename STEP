@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","An invite to a group. Before I join anything I want to know how money gets out. It says money stays in my own wallet, whatever that means here. I'll look at Money first."]);
+await globalThis.nc.do(print, ["press","Money"]);
