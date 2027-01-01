@@ -1,5 +1,5 @@
 const p = mm.t.page, a = mm.t;
-const form = p.getByRole('form', { name: /^Order for / });
-mm.says = async () => { const x = (await form.innerText()).replace(/\s+/g, ' '); return x.match(/(Two things|Allow this|Agree|Our fee|Review|INTAFACED takes).{0,160}/)?.[0]; };
-print(p.url(), 'form:', await mm.says()); await a.snap('desk-now'); print('MetaMask:', String(await mm.asks()).slice(0, 300));
-const calls = (mm.calls = []); p.on('response', async (r) => { if (/agent|builder-fee|venue\/(prepare|submit|action)/i.test(r.url())) calls.push([r.request().method(), new URL(r.url()).pathname.slice(-60), r.status()].join(' ')); });
+const ask = p.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^(Allow|Agree)/ });
+for (let i = 0; i < 6; i++) { const said = await mm.yes(); if (said) { print('asks:', said.match(/Kind: \w+ Nonce: \d+/)?.[0]); await kit.wait(1500); continue; } if (await kit.vis(ask)) { print('press:', await ask.innerText()); await ask.click(); await kit.wait(800); continue; } break; }
+print('form:', await mm.says()); print('calls', mm.calls.splice(0));
+print('trade:', await a.long('BTC', 1000).catch((e) => 'FAILED ' + kit.why(e))); await a.snap('trade');
