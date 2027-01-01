@@ -1,16 +1,7 @@
-globalThis.rpc = async (...calls)=> (await fetch('http://127.0.0.1:17531',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(calls.map(([method,params=[]],i)=>({jsonrpc:'2.0',id:i,method,params})))})).json();
-const name=(await nina.page.locator('body').innerText()).match(/@(trader_\w+)/)[1];
-await page.goto(`${kit.PUBLIC}/my/pay`); await page.waitForTimeout(5000);
-await page.getByLabel('Pay to').first().fill(name); await page.waitForTimeout(2000);
-await page.getByRole('button',{name:/^Find @trader/}).click(); await page.waitForTimeout(2000);
-await page.getByPlaceholder('0',{exact:true}).first().fill('20'); await page.waitForTimeout(1500);
-await page.locator('button').filter({hasText:/^Review/}).last().click(); await page.waitForTimeout(3000);
-print('base '+Number((await rpc(['eth_getBlockByNumber',['latest',false]]))[0].result.baseFeePerGas)/1e9);
-await rpc(['evm_setAutomine',[false]]);
-const b = page.getByRole('button',{name:/Hold to pay/}); const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up();
-await page.waitForTimeout(3000);
-const pool=(await rpc(['txpool_content']))[0].result; const txs=Object.values(pool.pending).flatMap(x=>Object.values(x));
-print('waiting: '+JSON.stringify(txs.map(x=>[x.hash,x.nonce,Number(x.maxFeePerGas)/1e9])));
-globalThis.stuck = txs.at(-1);
-globalThis.raw = (await rpc(['eth_getRawTransactionByHash',[stuck.hash]]))[0].result ?? null; print('raw '+(raw?raw.length:null));
-const s=(await page.locator('body').innerText()).replace(/\n+/g,' · '); print(s.slice(80,500));
+await rpc(['anvil_setNextBlockBaseFeePerGas',['0xba43b7400']],['evm_mine']);
+const again = await rpc(['anvil_setNextBlockBaseFeePerGas',['0x1']],['eth_sendRawTransaction',[raw]]); print('lies there: '+JSON.stringify(again[1].result ?? again[1].error));
+print('base now '+Number((await rpc(['eth_getBlockByNumber',['latest',false]]))[0].result.baseFeePerGas)/1e9);
+const from=Date.now(); let was='';
+while(Date.now()-from<60000){ const s=(await page.locator('body').innerText()).replace(/\n+/g,' · ').slice(140,620); if(s!==was){ print(Math.round((Date.now()-from)/1000)+' s: '+s); was=s; } if(/Raise the fee/.test(s)&&await page.getByRole('button',{name:'Raise the fee'}).count()) break; await page.waitForTimeout(1000); }
+await t.snap('fee-offered');
+const pool=(await rpc(['txpool_content']))[0].result; print('waiting: '+JSON.stringify(Object.values(pool.pending).flatMap(x=>Object.values(x)).map(x=>[x.hash,x.nonce,Number(x.maxFeePerGas)/1e9])));
