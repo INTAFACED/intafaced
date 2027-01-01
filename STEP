@@ -1,10 +1,5 @@
-await page.getByRole('button',{name:/^Show /}).last().click(); await page.waitForTimeout(15000);
-await t.snap('g-gp-record-shown');
-const me=(await page.locator('body').innerText()).slice(100,2000);
-const link=page.getByRole('button',{name:'← Get paid'}); if (await link.count()) await link.click(); await page.waitForTimeout(2000);
-const [buyer]=await Promise.all([page.context().waitForEvent('page'), page.getByRole('link',{name:'Open payment page'}).click()]);
-await buyer.waitForTimeout(6000);
-globalThis.buyer=buyer;
-const b=await buyer.locator('body').innerText();
-await buyer.screenshot({path:'/tmp/none.png'}).catch(()=>{});
-return me+'\n=== BUYER\n'+b.slice(0,2500)+'\n'+JSON.stringify(await kit.pressable(buyer)).slice(0,1500);
+const url=globalThis.buyer.url(); await globalThis.buyer.close();
+await page.goto(url); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:'Pay from an exchange'}).click(); await page.waitForTimeout(5000);
+await t.snap('g-exch');
+return (await page.locator('body').innerText()).slice(0,2500)+'\n'+JSON.stringify(await kit.pressable(page)).slice(0,1800);
