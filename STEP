@@ -1,7 +1,4 @@
-await t.page.getByRole('button', { name: 'Edit BTC exits', exact: true }).click(); await t.page.waitForTimeout(600);
-await t.page.getByRole('button', { name: 'Share this trade' }).click(); await t.page.waitForTimeout(3000);
-const d = t.page.getByRole('dialog').last(); print('share', flat(await d.innerText())); const url = await d.getByLabel('Trade link').inputValue({ timeout: 8000 }).catch(() => ''); print('has link', url.length > 0, url.replace(/[\w-]{12,}/g, '…')); await t.snap('share');
-await d.getByRole('button', { name: 'Look at it' }).click().catch((e) => print(String(e).slice(0, 80))); await t.page.waitForTimeout(2000); print('the other side sees', flat(await t.page.getByRole('dialog').last().innerText())); await t.snap('shared-trade'); await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
-print('limit', String(await t.long('BTC', 500, { limit: 48900, stop: 48000 }).catch((e) => e)).slice(0, 500));
-print('second, not sent', String(await t.long('BTC', 500, { limit: 48950, stop: 48000, send: false }).catch((e) => e)).slice(0, 900)); await t.snap('waiting-review');
-print('cancel button', await t.page.getByRole('button', { name: 'Cancel those' }).count());
+print('close', String(await t.close('BTC').catch((e) => e)).slice(0, 300));
+for (const w of ['my last trade', 'past trades', 'btc trade from today', 'what did i make on btc', 'hide my balance', 'leaderboard', 'top traders']) print('ASK', w, '=>', String(await t.ask(w).catch((e) => 'ERR ' + String(e).slice(0, 120))).replace(/\n+/g, ' | ').slice(0, 380));
+await t.page.keyboard.press('Escape'); await t.page.keyboard.press('Escape');
+for (const [n, p] of [['account-keys', '/uc/safe/api-keys'], ['status', '/status'], ['agents', '/agents'], ['developers', '/developers'], ['follow', '/follow'], ['p2p', '/p2p'], ['spaces', '/spaces'], ['help', '/help'], ['move-convert', '/money/move?do=convert'], ['coin', '/trade/coin/BTC'], ['money-wallet', '/money']]) { await t.page.goto(kit.PUBLIC + p).catch(String); await t.settle(); await t.snap('r-' + n); print(n, t.page.url(), (await t.page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 420)); }
