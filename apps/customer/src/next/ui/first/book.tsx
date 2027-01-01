@@ -661,7 +661,9 @@ export function ReadLine({ phone = false }: { phone?: boolean }) {
             <Before record={record} note={note} coming={note === COMING} phone={phone} />
             {knownLine ? (
               <div className="ft-forecast">
-                <span className="ft-caption">{every ? 'If every price moves' : 'If only ' + symbol + ' moves'}</span>
+                <span className="ft-caption">
+                  {every ? 'If every price moves, before fees' : 'If only ' + symbol + ' moves, before fees'}
+                </span>
                 <div
                   className="ft-bend"
                   role="slider"
