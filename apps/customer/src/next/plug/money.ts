@@ -584,6 +584,14 @@ export interface Fees {
   agreed: Dec | null;
 }
 
+/** What changes for somebody who names us as the one who brought them to the exchange, as shares of the exchange's own fees. */
+export interface Referral {
+  /** Theirs: so much less they pay. */
+  takesOff: Dec;
+  /** Ours: so much of what they pay there comes to us. */
+  bringsUs: Dec;
+}
+
 // ---------------------------------------------------------------- the money part of the plug
 
 /**
@@ -681,6 +689,10 @@ export interface Money {
       | { trades: readonly TradeOnPaper[]; gaps: readonly string[] },
   ): Promise<{ name: string; type: string; text: string } | Refused>;
   fees: Live<Fees>;
+  /** What to ask them, once. Null: nothing. They have no money there yet, somebody was named already, or we have no referral. */
+  referral?: Live<Referral | null>;
+  /** Their yes. Nothing else ever names us. */
+  refer?(): Promise<Refused | null>;
 
   /** Practice only: makes something happen, so that a room can be seen with life in it. */
   pretend?(what: 'deposit' | 'small deposit' | 'next fails' | 'next is lost' | 'next is late' | 'a gap'): Promise<void>;

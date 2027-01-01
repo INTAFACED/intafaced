@@ -2,21 +2,22 @@
 
 Use the same terms on desktop, phone, in Search, alerts and messages. Keep old names as Search aliases. Spell out abbreviations for screen readers.
 
-| Where    | Words                                                                                        | Tight columns                     |
-| -------- | -------------------------------------------------------------------------------------------- | --------------------------------- |
-| Ticket   | Buy / Long, Sell / Short, Market, Limit, Stop entry, Trigger price, Limit price, Reduce only | Trigger, Limit                    |
-| Position | Size, Entry price, Mark price, Leverage, Margin, Liquidation price                           | Entry, Mark, Lev., Liq. price     |
-| Exits    | Stop loss, Take profit, Close position                                                       | SL, TP, Close                     |
-| Orders   | Open orders, Sent, Placed, Partially filled, Filled, Canceled, Rejected, Expired             | Open, Partial                     |
-| Results  | Average fill price, Unrealized PnL, Realized PnL, Funding, Fees                              | Avg. fill, Open PnL, Realized PnL |
-| Alerts   | Price alerts, Triggered, Notifications                                                       | Alerts                            |
-| Money    | Balance, Available, On hold, Send, Receive, Pay, Save, Withdraw                              | Available                         |
-| Pay      | Request, Recipient, Pending, Scheduled, Paid, Unpaid, Refund                                 | Fee, You receive                  |
-| Card     | Limit per purchase, Merchant, Freeze, Close card                                             | On hold, Declined                 |
-| Get paid | Payment link, Members, Next payment, Past due                                                | Free trial, Renew                 |
-| Savings  | Deposit, Withdrawal, Interest earned, Keep in wallet                                         | Annual rate                       |
-| Borrow   | Amount owed, Collateral, Repay, Liquidation price                                            | Liq. price                        |
-| Tax      | Tax reports, Realized gains, Net result                                                      | Gains                             |
+| Where           | Words                                                                                        | Tight columns                     |
+| --------------- | -------------------------------------------------------------------------------------------- | --------------------------------- |
+| Ticket          | Buy / Long, Sell / Short, Market, Limit, Stop entry, Trigger price, Limit price, Reduce only | Trigger, Limit                    |
+| Position        | Size, Entry price, Mark price, Leverage, Margin, Liquidation price                           | Entry, Mark, Lev., Liq. price     |
+| Exits           | Stop loss, Take profit, Close position                                                       | SL, TP, Close                     |
+| Orders          | Open orders, Sent, Placed, Partially filled, Filled, Canceled, Rejected, Expired             | Open, Partial                     |
+| Results         | Average fill price, Unrealized PnL, Realized PnL, Funding, Fees                              | Avg. fill, Open PnL, Realized PnL |
+| Alerts          | Price alerts, Triggered, Notifications                                                       | Alerts                            |
+| Money           | Balance, Available, On hold, Send, Receive, Pay, Save, Withdraw                              | Available                         |
+| Pay             | Request, Recipient, Pending, Scheduled, Paid, Unpaid, Refund                                 | Fee, You receive                  |
+| Card            | Limit per purchase, Merchant, Freeze, Close card                                             | On hold, Declined                 |
+| Get paid        | Payment link, Members, Next payment, Past due                                                | Free trial, Renew                 |
+| Savings         | Deposit, Withdrawal, Interest earned, Keep in wallet                                         | Annual rate                       |
+| Protected money | Daily limit, Deposit, Withdraw, Main key, Everyday wallet, Friends, Heir, Pending request    | Review, Confirm                   |
+| Borrow          | Amount owed, Collateral, Repay, Liquidation price                                            | Liq. price                        |
+| Tax             | Tax reports, Realized gains, Net result                                                      | Gains                             |
 
 1. Name the field in one to three words. “How much loss is okay?” → “Risk per trade”.
 2. Start actions with a verb. “This trade, from its first order on” → “View trade history”.

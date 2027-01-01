@@ -129,6 +129,37 @@ function study(w: Wishes, text: string): Place | null {
   );
 }
 
+const PROFILE =
+  /^(?:(vpvr|visible range|screen)|(vpsv|daily|session|day|each day))?(?: ?(?:volume profiles?|(?:visible range|daily|session) volume|poc|point of control|value area))?$/;
+/** How much was traded at each price, on the chart itself. "Volume by price" is the panel. */
+function traded(w: Wishes, text: string): Place | null {
+  const drops = DROPS.test(text) || text.endsWith(' off'),
+    said = text.replace(DROPS, '').replace(ADDS, '').replace(TAIL, '').trim(),
+    hit = /vol|vp|poc|control|value/.test(said) ? PROFILE.exec(said) : null;
+  if (!hit) return null;
+  const at = w.chart(),
+    now = at?.set.profile,
+    how = drops ? undefined : hit[2] ? 'days' : 'screen',
+    title = drops ? 'Take the volume profile off' : hit[2] ? 'Daily volume profile' : 'Visible range volume profile';
+  return place(
+    'wish-profile',
+    title,
+    at?.name ?? '',
+    () => {
+      const now = w.chart();
+      w.done();
+      if (now) w.store.set1(now.id, { chosen: { ...now.set, profile: how } }, title);
+    },
+    !at
+      ? 'No chart stands on this desk.'
+      : now !== how
+        ? undefined
+        : drops
+          ? 'No volume profile stands on this chart.'
+          : 'It stands on this chart.',
+  );
+}
+
 // ---------------------------------------------------------------- how a chart is drawn
 
 const SCALE: Readonly<Record<string, readonly [ChartChoice['scale'], string]>> = {
@@ -205,7 +236,7 @@ function drawn(w: Wishes, text: string): Place | null {
 }
 /** The chart's own menu, where the lines to draw are picked. */
 const DRAWS =
-  /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?)$/;
+  /^(?:draw|add|put)(?: (?:an?|the|some))? ?(?:trend ?lines?|lines?|fib\w*|rays?|channels?|rectangles?|volume profiles?|horizontal lines?|support|resistance|levels?)?(?: on (?:the )?chart)?$|^(?:trend ?lines?|fib\w*|drawing tools?|drawings?)$/;
 function draws(w: Wishes, text: string): Place | null {
   if (!DRAWS.test(text) || /^(?:add|put)$/.test(text)) return null;
   const at = w.chart();
@@ -235,7 +266,6 @@ const SLANG: Readonly<Record<string, Kind>> = {
   'order book depth': 'depth',
   liquidity: 'depth',
   slippage: 'depth',
-  'volume profile': 'profile',
   'market profile': 'profile',
   cvd: 'flow',
   delta: 'flow',
@@ -535,6 +565,7 @@ export function deskWish(typed: string, w: Wishes, ways: DeskWays): Place | null
   return (
     setWish(w, text) ??
     study(w, text) ??
+    traded(w, text) ??
     scans(w, text) ??
     split(w, text) ??
     results(w, text) ??

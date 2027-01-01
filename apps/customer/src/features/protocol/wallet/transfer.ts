@@ -19,6 +19,8 @@ export const isContractCode = (code: string) => code !== '0x' && code !== '0x0' 
 const NATIVE: Readonly<Record<number, { symbol: string; decimals: number }>> = {
   84532: { symbol: 'ETH', decimals: 18 },
   421614: { symbol: 'ETH', decimals: 18 },
+  // where dollars go in and out of the real exchange
+  42161: { symbol: 'ETH', decimals: 18 },
   31337: { symbol: 'ETH', decimals: 18 },
 };
 export const nativeCurrency = (chainId: number = APP_CHAIN_ID) => (Object.hasOwn(NATIVE, chainId) ? NATIVE[chainId]! : null);
