@@ -479,6 +479,14 @@ export function spendingBook(secrets) {
   return new Map(rows.filter(([who]) => UUID_RE.test(who)).map(([who, free, aside]) => [who, { free: whole(free), aside: whole(aside) }]));
 }
 
+/** Every payment on the TEST chain that the bank has put into somebody's Spending, by its transaction. */
+export const paidIntoSpending = (secrets) =>
+  new Set(
+    psqlRead(secrets, 'svc_bank', `SELECT split_part(key, ':', 4) FROM bank.partner_moves WHERE key LIKE 'bank.pay-in:usdc:%'`).map(
+      ([tx]) => tx,
+    ),
+  );
+
 /** Who has a bill that goes from Spending every month, by the words svc-bank pays it by (monthly.rs). It would find nothing there. */
 export const monthlyFromSpending = (secrets) =>
   new Set(
