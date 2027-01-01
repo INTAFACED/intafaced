@@ -2,7 +2,7 @@ import { expect, it } from 'vitest';
 import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { partial } from '@intafaced/service-kit/testing';
 import type { UserVenueOrder, UserVenuePosition, VenueIntent } from '@intafaced/venue-contracts';
-import { takesStopOff } from './stops-by-key.js';
+import { inPlaceOf, takesStopOff } from './stops-by-key.js';
 
 interface Resting extends Partial<Omit<UserVenueOrder, 'price' | 'remaining' | 'trigger'>> {
   readonly at?: string;
@@ -38,8 +38,16 @@ const cancel = (...ids: string[]): VenueIntent => ({
   kind: 'cancel_orders',
   orders: ids.map((venueClientOrderId) => ({ symbol: 'ETH-PERP', venueClientOrderId })),
 });
+/** `new-for-old` was put there in the place of `old`. */
 const looser = (intent: VenueIntent, resting: UserVenueOrder[], positions = [held('long')]) =>
-  takesStopOff(intent, { resting, positions, idOf: (key) => `id-of-${key}`, isSpot: async (symbol) => symbol.includes('/') });
+  takesStopOff(intent, {
+    owner: '0xa',
+    resting,
+    positions,
+    idOf: (key) => `id-of-${key}`,
+    keyOf: async (id) => (id.includes('-for-') ? `${inPlaceOf('0xa', id.split('-for-')[1] ?? '')}95` : `protection:${id}`),
+    isSpot: async (symbol) => symbol.includes('/'),
+  });
 
 // Catches: a stop that goes because another one only looks like it does the same.
 it('a stop goes only when those before it close the whole position as surely', async () => {
@@ -59,6 +67,23 @@ it('a stop goes only when those before it close the whole position as surely', a
   // Two halves close as much as one whole.
   const halves = ['a', 'b'].map((id) => rest(id, { at: '95', size: '0.5' }));
   expect(await looser(cancel('old'), [old, ...halves])).toBe(false);
+});
+
+// Catches: a program that puts the stop of a part closer where the exchange can't move it, and then can never take the old one back. And one that counts
+// the new one for another stop as well.
+it('a stop of a part goes when one was put in its very place, and that one counts once', async () => {
+  const of = (id: string, at: string, size = '1') => rest(id, { at, price: '1', size });
+  const two = [held('long', '2')];
+  expect(await looser(cancel('old'), [of('old', '90'), of('new-for-old', '95')], two)).toBe(false);
+  expect(await looser(cancel('old'), [of('old', '90'), of('new', '95')], two)).toBe(true);
+  expect(await looser(cancel('old'), [of('old', '90'), of('new-for-old', '95', '0.9')], two)).toBe(true);
+  expect(await looser(cancel('old'), [of('old', '90'), of('new-for-old', '85')], two)).toBe(true);
+  expect(await looser(cancel('new-for-old'), [of('old', '90'), of('new-for-old', '95')], two)).toBe(true);
+  // A position may be smaller by now than what was set for it.
+  expect(await looser(cancel('old'), [of('old', '90', '5'), of('new-for-old', '95', '2')], two)).toBe(false);
+  const other = of('other', '80');
+  expect(await looser(cancel('other'), [of('old', '90'), of('new-for-old', '95'), other], two)).toBe(true);
+  expect(await looser(cancel('other'), [of('new-for-old', '95'), of('second', '90'), other], two)).toBe(false);
 });
 
 it('counts the other way round for a short', async () => {

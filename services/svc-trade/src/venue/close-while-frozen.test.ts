@@ -578,7 +578,7 @@ describe('a program with a key, and the stop of an open trade', () => {
     const mine = stop('2800');
     await press(mine);
     const { venueClientOrderId: id, venueOrderId: number } = (await rests())[0]!;
-    const far = await place(stop('100'));
+    const far = await place(stop('700'));
     const limit = await place(stop('2850', { type: 'limit', timeInForce: 'GTC', price: a('9000') }));
     const asked: [VenueIntent, object?][] = [
       [move(id!, '2799')],
@@ -594,11 +594,11 @@ describe('a program with a key, and the stop of an open trade', () => {
       [{ kind: 'schedule_cancel', timeoutSec: 60, time: null }],
     ];
     for (const [intent, more] of asked) await expect(ready(program, intent, more), JSON.stringify(more)).rejects.toMatchObject(LOOSER);
-    expect(await at()).toEqual(['100', '2800', '2850']);
+    expect(await at()).toEqual(['2800', '2850', '700']);
     // The person may, as before.
     expect(await (await ready(principal, move(id!, '2700')))()).toMatchObject({ accepted: true });
     expect(await (await ready(principal, cancel(id!), { removesStop: true }))()).toMatchObject({ accepted: true });
-    expect(await at()).toEqual(['100', '2850']);
+    expect(await at()).toEqual(['2850', '700']);
   });
 
   it('it puts one closer, and takes back what a closer one does already, or what is left of a trade that is over', async () => {

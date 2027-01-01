@@ -3183,7 +3183,12 @@ export class UserVenueDoor {
     const looser = await takesStopOff(intent, {
       resting: resting.value,
       positions: positions.value,
+      owner: account.owner,
       idOf: (key) => venueClientOrderId(account.venueId, key),
+      keyOf: async (id) => {
+        const placed = (await this.deps.store.placedOrder(principal.userId, id.toLowerCase()))?.prepared.intent;
+        return placed?.kind === 'place_order' ? placed.clientOrderKey : null;
+      },
       isSpot: async (symbol) => (await this.marketKind(venue, symbol)) === 'spot',
     });
     onlyThePersonLoosens(principal, looser);

@@ -25,17 +25,23 @@ function closesAsSurely(one: Stop, other: Stop): boolean {
 const comesFirst = (one: Stop, other: Stop): boolean =>
   isEarlier(one, other) || (one.trigger.price === other.trigger.price && (idsOf(one)[0] ?? '') < (idsOf(other)[0] ?? ''));
 
+/** What we call a stop that is put in the place of another one, where the exchange can't move it. */
+export const inPlaceOf = (owner: string, id: string): string => `trigger-move:${owner}:${id}:`;
+
 /**
  * Whether this would leave less stop than there is, by what rests and what is open right now. A stop goes only when nothing is left for it to close, or when
- * stops that come before it already close the whole position. A move is only ever towards the price.
+ * stops that come before it already close the whole position, or when one was put in its very place for no less. A move is only ever towards the price.
  */
 export async function takesStopOff(
   intent: VenueIntent,
   at: {
+    readonly owner: string;
     readonly resting: readonly UserVenueOrder[];
     readonly positions: readonly UserVenuePosition[];
     /** The client id that the exchange knows one of our own orders by. */
     readonly idOf: (clientOrderKey: string) => string;
+    /** Our own name of an order, by the client id that the exchange knows it by. Null: it isn't ours. */
+    readonly keyOf: (venueClientOrderId: string) => Promise<string | null>;
     readonly isSpot: (symbol: string) => Promise<boolean>;
   },
 ): Promise<boolean> {
@@ -62,6 +68,13 @@ export async function takesStopOff(
   // The timer of the exchange takes every order with it.
   if (named === null && (intent.kind !== 'schedule_cancel' || intent.time === null)) return false;
   const leaves = (order: UserVenueOrder): boolean => named === null || idsOf(order).some((id) => named.has(id));
+  const keys = new Map(
+    await Promise.all(stops.map(async (stop) => [stop, stop.venueClientOrderId && (await at.keyOf(stop.venueClientOrderId))] as const)),
+  );
+  const isInPlaceOf = (one: Stop, other: Stop): boolean => {
+    const key = keys.get(one);
+    return key != null && idsOf(other).some((id) => key.startsWith(inPlaceOf(at.owner, id)));
+  };
   const takesOff = (stop: Stop): boolean => {
     if (!stop.reduceOnly) return true;
     if (stop.waitsForEntry === true) {
@@ -72,9 +85,14 @@ export async function takesStopOff(
     const open = at.positions.find((one) => one.symbol === stop.symbol && (one.side === 'long') === (stop.side === 'sell'));
     if (open === undefined || open.size <= 0n) return false;
     if (stop.trigger.trail != null) return true;
-    const closes = stops
+    const before = stops
       .filter((one) => one.symbol === stop.symbol && one.side === stop.side && one.waitsForEntry !== true && !leaves(one))
-      .filter((one) => comesFirst(one, stop) && closesAsSurely(one, stop))
+      .filter((one) => comesFirst(one, stop) && closesAsSurely(one, stop));
+    const needed = stop.remaining < open.size ? stop.remaining : open.size;
+    if (before.some((one) => isInPlaceOf(one, stop) && one.remaining >= needed)) return false;
+    // One that was put in the place of another that still stands is the same stop twice.
+    const closes = before
+      .filter((one) => !stops.some((other) => other !== one && isInPlaceOf(one, other)))
       .reduce((sum, one) => sum + one.remaining, 0n);
     return closes < open.size;
   };
