@@ -2175,6 +2175,7 @@ function transferPart() {
     'bank-book',
     'incoming',
     'shops',
+    'tills',
   ]);
 }
 

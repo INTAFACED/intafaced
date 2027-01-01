@@ -10,7 +10,7 @@ use svc_bank::transfers::{
     ports::{LockState, MemoryIdentity},
 };
 
-fn identity(k: &Kit, frozen: bool) -> Wiring {
+pub fn identity(k: &Kit, frozen: bool) -> Wiring {
     let lock = MemoryIdentity::default();
     lock.locks.lock().unwrap().insert(
         HOLDER.into(),
@@ -28,7 +28,7 @@ fn identity(k: &Kit, frozen: bool) -> Wiring {
         ..Wiring::none()
     }
 }
-fn open(bank: &PretendBank) -> Option<Kit> {
+pub fn open(bank: &PretendBank) -> Option<Kit> {
     let mut k = with_settings(Opts::default(), bank.settings())?;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired);
@@ -51,7 +51,7 @@ fn code_of(k: &Kit, name: &str) -> String {
         "code",
     )
 }
-fn scan(k: &Kit, user: &str, code: &str) -> Json {
+pub fn scan(k: &Kit, user: &str, code: &str) -> Json {
     let said = call(
         k,
         user,
@@ -62,13 +62,13 @@ fn scan(k: &Kit, user: &str, code: &str) -> Json {
     .ok();
     said.get("shop").unwrap().clone()
 }
-struct Pay<'a> {
-    id: &'a str,
-    code: &'a str,
-    minor: &'a str,
-    debit: &'a str,
+pub struct Pay<'a> {
+    pub id: &'a str,
+    pub code: &'a str,
+    pub minor: &'a str,
+    pub debit: &'a str,
 }
-fn pay(k: &Kit, user: &str, shop: &Json, p: &Pay<'_>) -> Answer {
+pub fn pay(k: &Kit, user: &str, shop: &Json, p: &Pay<'_>) -> Answer {
     call(
         k,
         user,
@@ -95,7 +95,7 @@ fn tick(k: &Kit) {
         .unwrap();
     k.door.run_bank_orders().unwrap();
 }
-fn has(k: &Kit, user: &str) -> String {
+pub fn has(k: &Kit, user: &str) -> String {
     k.money().holds(user, None, "USDC")
 }
 

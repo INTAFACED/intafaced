@@ -128,6 +128,35 @@ export const BANK_PAY_SHOP_CODES = defineProcedure({
   path: 'bankPay.shopCodes',
   output: z.array(z.object({ name: z.string(), about: z.string(), minor: unit.nullable(), code: shopCode })),
 });
+/** One sale at somebody's own till, in whole rupiah. The shop is told nothing about what its customer paid with. */
+const tillSale = z.object({
+  id,
+  minor: unit,
+  what: z.string(),
+  code: shopCode,
+  madeMs: z.string(),
+  // Null: not seen yet. The receipt number is the same as the customer's.
+  arrivedMs: z.string().nullable(),
+  receipt: z.string().nullable(),
+});
+export const BANK_PAY_TILL = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.till',
+  path: 'bankPay.till',
+  input: z.object({ id, minor: unit, what: z.string().max(60) }),
+  output: tillSale,
+  samples: [
+    { verdict: 'accept', input: { id: testId, minor: '16000', what: 'Coffee' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+export const BANK_PAY_TILL_SALES = defineProcedure({
+  ...read,
+  name: 'bank.bankPay.tillSales',
+  path: 'bankPay.tillSales',
+  // `checked` false: nobody could say what came in, so a sale that looks open may have been paid.
+  output: z.object({ checked: z.boolean(), sales: z.array(tillSale) }),
+});
 export const BANK_PAY_QUOTE = defineProcedure({
   ...read,
   name: 'bank.bankPay.quote',

@@ -4,6 +4,7 @@ mod incoming;
 mod monthly;
 pub(crate) mod orders;
 mod shop;
+mod till;
 mod wire;
 use crate::{
     automations::{Deps, new_payee},
@@ -256,6 +257,11 @@ impl Bank {
             }
             "bankPay.shop" => bank()?.scan(d, user, v("code")),
             "bankPay.shopCodes" => bank()?.samples(),
+            "bankPay.till" => {
+                may_pay(d, user)?;
+                bank()?.till(d, user, ctx)
+            }
+            "bankPay.tillSales" => bank()?.till_sales(d, user),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
                 bank()?.schedule(d, user, ctx)
