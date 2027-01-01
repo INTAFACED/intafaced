@@ -1,3 +1,7 @@
 const g = globalThis.guest;
-await g.getByRole('button',{name:'Send $11, minus its fee'}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,20000));
-print((await g.locator('body').innerText()).slice(0,1700)); print(await kit.pressable(g));
+const other = await page.context().browser().newContext({viewport:{width:1440,height:900}, ignoreHTTPSErrors:true}); const o = await other.newPage();
+await o.goto(g.url()); await new Promise(r=>setTimeout(r,6000));
+const txt = await o.locator('body').innerText();
+print('SECOND BROWSER sees address:', /0x39c8b699/.test(txt)); print(txt.slice(0,900)); await other.close();
+await g.getByRole('button',{name:'Send $1',exact:true}).dispatchEvent('click'); await new Promise(r=>setTimeout(r,25000));
+print('BUYER AFTER:', (await g.locator('body').innerText()).slice(0,1300)); print(await kit.pressable(g));
