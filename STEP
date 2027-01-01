@@ -1,2 +1,7 @@
-await page.waitForTimeout(1500);
-const txt = await page.locator('[class*=ticket]').first().innerText(); print(txt.includes('Waiting for account') ? 'WAITING '+txt.slice(0,400) : 'ready');
+await page.setViewportSize({width:1710,height:980});
+// one-click via search
+await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
+await page.keyboard.type('one-click'); await page.waitForTimeout(800);
+print(await page.getByRole('option').allInnerTexts());
+await t.snap?.('search-oneclick'); 
+print(Object.keys(t));
