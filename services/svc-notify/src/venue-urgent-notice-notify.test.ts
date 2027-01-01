@@ -273,8 +273,8 @@ it('says on the phone that nobody can see their trades, and what stands without 
   expect(push.sent.map((m) => [m.tag, m.title, m.body])).toEqual([
     [
       'unwatched:29979360',
-      'We can’t see your open trades',
-      'We haven’t been able to read your account for 16 minutes, so we can’t warn you. Stops that are at the exchange work without us.',
+      'We can’t read your positions',
+      'We couldn’t read your account for 16 minutes, so we can’t warn you. Stop losses held at the exchange still work.',
     ],
   ]);
 });
@@ -298,8 +298,8 @@ it('tells a nearer forced close and an account that can’t be read to their own
   }
 });
 
-// Catches: somebody who set a limit, closed the app and never hears that an order of theirs still waits. Or somebody else who hears it.
-it('tells its owner alone which order still waits, once, and hides the size where they hide amounts', async () => {
+// Catches: somebody who set a limit, closed the app and never hears that an order of theirs is still open. Or somebody else who hears it.
+it('tells its owner alone which order is still open, once, and hides the size where they hide amounts', async () => {
   const { push, targets, store, bus } = await setup();
   await verifyTarget(targets, { userId: ALICE, channel: 'push', address: 'https://push.example.invalid/alice' });
   await verifyTarget(targets, { userId: BOB, channel: 'push', address: 'https://push.example.invalid/bob' });
@@ -319,13 +319,13 @@ it('tells its owner alone which order still waits, once, and hides the size wher
   expect(push.sent.map((m) => [m.address, m.title, m.body])).toEqual([
     [
       'https://push.example.invalid/alice',
-      'Your BTC order still waits',
-      'Your own rule lets nothing new open now, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
+      'Your BTC order is still open',
+      'Your own rule blocks new positions, but we couldn’t cancel this order: buy 0.5 BTC at 49950. It can still fill until you cancel it.',
     ],
     [
       'https://push.example.invalid/alice',
-      'Your BTC order still waits',
-      'Your own rule lets nothing new open now, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
+      'Your BTC order is still open',
+      'Your own rule blocks new positions, but we couldn’t cancel 3 of your orders. One of them: sell 0.5 BTC at 49950. They can still fill until you cancel them.',
     ],
   ]);
   expect(push.sent[0]?.quiet?.body).not.toContain('0.5');
@@ -1202,8 +1202,8 @@ describe('failed stop or target notice (#16490)', () => {
     ]);
     // Catches: "set a new one" said while our own stop still sells. Somebody who does that sells twice.
     const words = items.map(({ bodyKey }) => String(en[bodyKey as keyof typeof en]));
-    expect(words.filter((body) => body.includes('We keep trying, so place no second order.'))).toHaveLength(1);
-    expect(words.filter((body) => body.includes('close the position or set a new one'))).toHaveLength(1);
+    expect(words.filter((body) => body.includes('We keep trying. Don’t place a second order.'))).toHaveLength(1);
+    expect(words.filter((body) => body.includes('close the position or set a new stop loss'))).toHaveLength(1);
   });
 });
 
@@ -1236,7 +1236,7 @@ it.each([
     bodyKey: body,
     params: { coin: 'ETH' },
   });
-  expect(en[body]).toContain('Nothing goes into your {coin} trade by itself any more.');
+  expect(en[body]).toContain('No more margin is added to your {coin} position automatically.');
 });
 
 // Catches: a strategy that stops opening and closing after three months, and nobody told its person that one signature lets it go on.
@@ -1311,8 +1311,8 @@ it.each(strategyRunEnded.schema.shape.reason.options)(
       const { items } = await notify.list({ userId: PERSON, limit: 20, unreadOnly: false }),
         { bodyKey } = items.find((one) => one.sourceIdempotencyKey === endKey)!,
         said = JSON.stringify(Object.entries(en).find(([key]) => key === bodyKey)?.[1]);
-      expect(/is being closed/.test(said), said).toBe(state === 'closing');
-      expect(/Look at (it|this one) to see whether/.test(said), said).toBe(state === 'unknown' || state === null);
+      expect(/(is|are) being closed/.test(said), said).toBe(state === 'closing');
+      expect(/Check whether it still has/.test(said), said).toBe(state === 'unknown' || state === null);
       expect(said).not.toMatch(/\b(run|runs|strategy|strategies)\b(?! it)/i);
     }
   },

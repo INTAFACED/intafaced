@@ -956,10 +956,12 @@ const ORDER: readonly Part[] = [
   'past',
   'help',
 ];
+/** Under everything that the words find otherwise. */
+const UNDER = 6;
 interface Hit {
   part: Part;
   row: Row;
-  tier: Tier | -2 | -1;
+  tier: Tier | -2 | -1 | typeof UNDER;
   weight: number;
 }
 
@@ -1612,6 +1614,8 @@ function searchAll(s: Seen, words: string): readonly Group[] {
   // "Again" says nothing new beside the very thing it would do again.
   const again = hits.find((h) => h.row.id === 'step:again');
   if (again && hits.some((h) => again.row.means === `again|${h.row.means}|${h.row.acts?.[0]?.id}`)) hits.splice(hits.indexOf(again), 1);
+  // A page of the manual explains, so whatever does something stands above it, also one that the words fit less well: "borrow" once led to the page first.
+  for (const h of hits) if (h.row.id.startsWith('place:manual-')) Object.assign(h, { tier: UNDER, weight: -h.tier });
   const best = new Map<Part, number>();
   // A page of the manual stands under whatever else the words find, also where they are its whole name: "borrow" does something before it explains.
   for (const h of hits) best.set(h.part, Math.min(best.get(h.part) ?? 9, h.row.id.startsWith('place:manual-') ? 8 : h.tier));

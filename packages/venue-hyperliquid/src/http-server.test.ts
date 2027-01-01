@@ -48,6 +48,13 @@ describe('the recorded TEST order (hl-recorded)', () => {
 });
 
 describe('the venue protocol over HTTP (answerUserVenue)', () => {
+  it('says what is left of the minute for a page, and null where nothing is counted', async () => {
+    const ask = async (more: object) =>
+      (await answerUserVenue(recorded(), { ...info, ...more }, { method: 'GET', path: '/weight', rawBody: '' }))[1];
+    expect(await ask({ weightLeft: () => 420 })).toEqual({ left: 420 });
+    expect(await ask({})).toEqual({ left: null });
+  });
+
   // Catches: a previous amount or a different account's fill sent after a trade, and a new row disappearing behind an old list.
   it('carries unchanged frozen fills across new lists and writes exactly the fresh amounts and times', async () => {
     const base = recorded();
