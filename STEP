@@ -1,36 +1,9 @@
-const w=globalThis.walk,{btn,p,m,guest,shop,assert,wait,until,words,set}=w;
-assert.equal(await w.free(),'100');assert.equal((await w.orders()).length,0);
-w.requests=[];w.sales20=[];
-w.begin20=Date.now();
-set('deaf','lookup','99999');
-w.doOne=async n=>{
- const b=await w.show('18522','Cup '+n);
- w.sales20.push(b);
- await w.scan(b);
- const [sent]=await Promise.all([p.waitForResponse(r=>r.url().includes('trpc/bankPay.schedule')&&r.request().method()==='POST'),w.pay()]);
- const r=(await sent.json()).result?.data;
- if(!r)throw Error('sale '+n+' was not accepted ('+sent.status()+') '+await words(p,'.py-till'));
- w.requests.push(r.id);assert.equal(r.stage,'submitting');
- await w.waitText(p,/Don’t pay this again/);
- if(n<20){
-  await Promise.all([btn(m,/^New sale$/).click(),btn(p,/^Done$/).click()]);
-  await btn(p,/^Cancel$/).click();
-  await p.getByLabel('Pay to',{exact:true}).waitFor();
- }
-};
-w.complete=async()=>{
- const before=await w.orders();print(['waiting',before.length,before.filter(o=>o.stage==='submitting').length,await w.free(),w.sql('select count(*) n from rupiah_holds'),Date.now()-w.begin20]);
- assert.equal(before.length,20);
- w.arm('before send');set('over');
- w.kills=[];
- for(const next of ['after send','before receipt',null]){
-  const hit=await w.crash(next);w.kills.push(hit);print(hit);
- }
- w.restart=Date.now();
- const t=async()=>[(await words(p,'.py-till')).slice(0,220),(await words(m,'.till')).slice(0,220),await m.locator('.till-today li').count(),await m.locator('.till-today li').filter({hasText:'received'}).count()];
- const screens=await until('twenty',async()=>{const x=await t();return x[0].includes('Paid')&&x[3]===20&&x},{seconds:30,every:250}).catch(()=>t());
- print(['phones ms',Date.now()-w.restart,screens]);
- await Promise.all([guest.t.snap('after-restart'),shop.t.snap('after-restart')]);
-};
-for(let n=1;n<=20;n++){await w.doOne(n);if(n%5===0)print([n,Date.now()-w.begin20]);}
-await w.complete();
+const w=globalThis.walk,{p,m,sql,words}=w;
+const orders=await w.orders(),sales=await w.sales(),rows=await w.activity();
+print({start:Date.now()-w.begin20,stops:w.kills,n:w.requests.length,codes:w.sales20.length,rows:rows.length,stages:orders.reduce((a,b)=>({...a,[b.stage]:(a[b.stage]||0)+1}),{}),sales:sales.length,atShop:sales.filter(x=>x.receipt).length,lines:w.lines(),free:await w.free(),holds:sql('select count(*) n from rupiah_holds')[0].n});
+print([(await words(p)).slice(0,230),(await words(m)).slice(0,270)]);
+if(orders.length===20&&orders.every(o=>o.stage==='arrived')){
+ const lines=sql("select ref,cast(-minor as text) amount from rupiah_lines where kind='paid'");
+ const seen=orders.filter(o=>o.debit==='100'&&o.minor==='18522'&&sales.filter(r=>r.receipt===o.id&&r.minor===o.minor).length===1&&rows.filter(r=>r.id==='bill:'+o.id&&r.gone==='100'&&r.waits==='0'&&r.minor===o.minor).length===1&&lines.filter(l=>l.ref===o.id&&l.amount===o.minor).length===1);
+ print(['matched',seen.length,'distinct',new Set(seen.map(o=>o.id)).size]);
+}
