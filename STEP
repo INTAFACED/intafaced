@@ -1,5 +1,5 @@
-await page.mouse.move(805,384);await kit.wait(250);await page.mouse.down();for(let i=1;i<=10;i++){await page.mouse.move(805,384-i*2);await kit.wait(30);}print(await t.snap('31-dragging'));await page.mouse.up();await kit.wait(1500);print(await t.snap('32-dropped'));print(String(await kit.pressable(page)).slice(0,160));
-const c=page.getByRole('button',{name:/^(Confirm|Set |Move )/});if(await c.count()){print(await c.last().innerText());await c.last().click();await kit.wait(1500);} for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(100);}
-// hold Half on HYPE
-const h=page.getByRole('button',{name:/Half/}).nth(2);const b=await h.boundingBox();await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await kit.wait(1300);await page.mouse.up();await kit.wait(1500);print(await t.snap('33-half-held'));
-const k=await kit.venueBook(user);print(k.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', '),'|',k.orders.map(o=>o.symbol+' '+o.side+' '+(o.remaining??'')+'@'+(o.trigger??o.price??'')).join(', '));
+for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(150);}
+print(await t.snap('33-state')); 
+const rows=page.getByRole('button',{name:/^Half/}); print('halfs', await rows.count(), await page.getByText('Half',{exact:true}).count());
+const H=page.getByText('Half',{exact:true}).nth(2); const b=await H.boundingBox({timeout:3000}); await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await kit.wait(500);print(await t.snap('34-half-ring'));await kit.wait(1100);await page.mouse.up();await kit.wait(1600);print(await t.snap('35-half-done'));
+const k=await kit.venueBook(user);print(k.positions.map(p=>p.side+' '+p.size+' '+p.symbol).join(', '),'|',k.orders.length, JSON.stringify(k.orders.filter(o=>/HYPE/.test(o.symbol))).slice(0,500));
