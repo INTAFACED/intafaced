@@ -545,7 +545,7 @@ export const en = {
   'notify.alert.watch.crossed.fact.note.body': '{message} It is at {reading} now. The price is {markPrice}.',
   'notify.alert.scan.matched.title': '{scan}: {markets}',
   'notify.alert.scan.matched.one.body': 'It matches now: {reading}.',
-  'notify.alert.scan.matched.many.body': '{count} markets newly match: {condition}.',
+  'notify.alert.scan.matched.many.body': '{count} markets match now: {condition}.',
   'notify.alert.liquidation_proximity.crossed.title': 'Liquidation-proximity watch',
   'notify.alert.liquidation_proximity.crossed.body':
     'Liquidation-proximity watch on {marketId} crossed {direction} {targetPrice} (mark {markPrice}).',
