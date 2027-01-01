@@ -1,3 +1,0 @@
-const pages = page.context().browser().contexts().flatMap((c) => c.pages()); let p2 = null; for (const q of pages) if (await q.evaluate(() => !!window.__words).catch(() => false)) p2 = q;
-const buyer2 = await p2.evaluate(() => window.foxy), b0 = await has(page, buyer2); print('SHOWN', await until(page, /\$12.00 more came/, 30), (await words(page)).slice(60, 600)); await kit.wait(500); await t.snap('twice-2');
-await holdIt(page, /Hold to refund \$12/); await kit.wait(5000); print('SECOND PHONE HAS', b0, '->', await has(page, buyer2), (await words(page)).slice(60, 600)); await t.snap('twice-3');
