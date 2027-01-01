@@ -245,7 +245,7 @@ test.each(['add', 'take'] as const)('Max follows the exact %s limit only while s
 
 // Catches: rounding up past the removable amount, carrying Add across tabs, or treating an unknown price as safe.
 test('fixed and percentage amounts floor to cents and removal warnings stay visible through Review', async () => {
-  const words = 'The exchange would then close this trade before your stop is reached.';
+  const words = 'The exchange would then close this trade before your stop can fill.';
   preview.mockImplementation((d) => ({
     ...answer,
     liquidation: { before: null, after: null },

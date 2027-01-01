@@ -579,7 +579,7 @@ describe('30s send-claim races against the real practice exchange (project-state
     const feePrep = await door.prepare(principal, {
       owner,
       signer,
-      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+      intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
       actionKey: `builder-fee:${owner}:claim-race`,
     });
     expect((await door.submit(principal, feePrep.actionKey, await sign(feePrep.prepared))).outcome).toMatchObject({ accepted: true });

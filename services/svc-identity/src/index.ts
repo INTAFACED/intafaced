@@ -12,7 +12,7 @@ import http from 'node:http';
 import { resolve as resolvePath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyRequestHandler, fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { s2sFromEnv } from '@intafaced/contracts/s2s-env';
@@ -225,7 +225,7 @@ const sql = postgres(env.DATABASE_URL, {
   infer: true,
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   // The limits createDb gives the other services: a statement or a transaction that waits for ever gives its connection back.
   connection: {
     search_path: 'identity,public',

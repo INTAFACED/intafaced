@@ -1,10 +1,12 @@
 /** Paying somebody, asking for money and sharing a bill are one form: an amount, who, and what for. What it holds and what it comes to. */
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { noBetter } from '../../base/cents.ts';
 import { cmp, isDec, neg } from '../../base/dec.ts';
 import { useFrozen } from '../../base/frozen.ts';
 import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Refused, Time } from '../../plug.ts';
-import type { AskDraft, Every, Payee, PayDraft, PayItem, PayProblem } from '../../plug/pay.ts';
+import type { AskDraft, Every, Payee, PayDraft, PayItem, PayNow, PayProblem } from '../../plug/pay.ts';
+import { useSpeech, type Speech } from '../../speech/speech.ts';
 import { useOn } from '../columns/kept.ts';
 import { useKnown, usePlug } from '../columns/kit.tsx';
 import type { PayWay } from '../../base/pay-said.ts';
@@ -78,6 +80,8 @@ export function usePayForm(asked: PayAsked) {
   const plug = usePlug(),
     pay = plug.pay!,
     isFrozen = useFrozen(plug),
+    speech = useSpeech(),
+    { say, money } = speech,
     now = useKnown(pay.now),
     listed = useKnown(pay.people),
     people = listed ?? [],
@@ -127,7 +131,9 @@ export function usePayForm(asked: PayAsked) {
   const find = (handle: string): Promise<Payee | null | Refused> => {
     const was = ask.current.get(handle);
     if (was) return was;
-    const next = pay.find(handle).catch((): Refused => ({ refused: 'next.no_answer', words: `@${handle} can’t be looked up right now.` }));
+    const next = pay
+      .find(handle)
+      .catch((): Refused => ({ refused: 'next.no_answer', words: say('{name} can’t be looked up right now.', { name: `@${handle}` }) }));
     ask.current.set(handle, next);
     // One that failed is worth asking again.
     void next.then((x) => isRefused(x) && ask.current.delete(handle));
@@ -196,18 +202,20 @@ export function usePayForm(asked: PayAsked) {
       : hits.length
         ? null
         : /[^a-z0-9_]/.test(q)
-          ? 'A handle has letters, digits and _ only.'
+          ? say('A handle has letters, digits and _ only.')
           : q.length < 3
             ? null
             : mine === undefined
               ? looking === q
-                ? 'Looking…'
+                ? say('Looking…')
                 : null
               : isRefused(mine)
-                ? mine.words
+                ? mine.refused === 'next.no_answer'
+                  ? mine.words
+                  : speech.no(mine.refused, mine.words)
                 : mine === null
-                  ? `Nobody here is called @${q}.`
-                  : 'Already in it.';
+                  ? say('Nobody here is called {name}.', { name: `@${q}` })
+                  : say('Already in it.');
 
   const typed = isDec(text) && cmp(text, '0') > 0 ? text : null,
     amount = typed && inWholeCents(typed) ? typed : null;
@@ -234,16 +242,16 @@ export function usePayForm(asked: PayAsked) {
     way === 'pay' || !amount || !shares || hunted.length
       ? null
       : { from: who.map((p) => ({ who: p, amount: shares.each.get(keyOf(p))! })), total: amount, opened, ...said };
-  const problems: readonly PayProblem[] = draft ? pay.look(draft) : [],
+  const problems: readonly PayProblem[] = (draft ? pay.look(draft) : []).map((p) => ({ ...p, words: inTheWay(p, now, amount, speech) })),
     stops = (field: PayProblem['field'], words: string): PayProblem => ({ field, words, weight: 'stops' }),
     zero = request?.from.find((x) => cmp(x.amount, '0') <= 0);
   /** The first thing that is in the way, in words. What is only not filled in yet is said by the button. */
   const byThem = way === 'pay' && !isFrozen && now?.stopped === true,
     stopped = way === 'pay' && (isFrozen || byThem),
     bad: PayProblem | undefined = stopped
-      ? stops('account', byThem ? STOPPED : FROZEN)
+      ? stops('account', say(byThem ? STOPPED : FROZEN))
       : typed && !amount
-        ? stops('amount', partly(typed))
+        ? stops('amount', speech.lang === 'en' ? partly(typed) : say('A payment has no part of a cent.'))
         : shares && cmp(shares.left, '0') < 0
           ? stops('amount', `The shares come to ${sum(neg(shares.left))} more than the bill.`)
           : shares && cmp(shares.left, '0') > 0
@@ -251,7 +259,7 @@ export function usePayForm(asked: PayAsked) {
             : zero
               ? stops('to', `${at(zero.who)} would be asked for nothing. Take them out, or give them a share.`)
               : way === 'pay' && !link && to?.noWallet
-                ? stops('to', `${at(to)} has no wallet yet, so nothing can arrive.`)
+                ? stops('to', say('{name} has no wallet yet, so nothing can arrive.', { name: at(to) }))
                 : (problems.find((p) => p.weight === 'stops') ?? problems[0]);
   const paidBefore = supplier && to && said.note && items ? paidFor(items, to, said.note) : null;
   /** What is still to be filled in, as the button says it. Null: all of it is. */
@@ -261,13 +269,13 @@ export function usePayForm(asked: PayAsked) {
         ? 'Looking for them'
         : `Say who ${hunted[0]!.name} is`
       : !typed
-        ? 'Say how much'
+        ? say('Say how much')
         : !(link && way === 'pay') && !who.length
           ? supplier
-            ? 'Say which supplier'
-            : 'Say who'
+            ? say('Say which supplier')
+            : say('Say who')
           : supplier && !said.note
-            ? 'Say which invoice'
+            ? say('Say which invoice')
             : null;
   const same = shares && sameFor(shares),
     // None while the amount can't be asked for: then the button names nobody's figure.
@@ -357,16 +365,20 @@ export function usePayForm(asked: PayAsked) {
     /** Said under the invoice before it is paid a second time. Null: nobody knows of a first time. */
     paidBefore: paidBefore
       ? paidBefore.state === 'arrived'
-        ? `You already paid ${at(to!)} ${sum(paidBefore.amount)} for this invoice, ${dayOf(paidBefore.at)}.`
-        : openSays(paidBefore)
+        ? say('You already paid {name} {amount} for this invoice, {day}.', {
+            name: at(to!),
+            amount: money(sum(paidBefore.amount)),
+            day: speech.date(dayOf(paidBefore.at), paidBefore.at),
+          })
+        : openSays(paidBefore, speech)
       : null,
     /** What a press on the button does, in words. */
     does:
       missing ??
       (way === 'pay'
         ? paidBefore
-          ? 'Review a second payment'
-          : 'Review'
+          ? say('Review a second payment')
+          : say('Review')
         : who.length === 1
           ? `Ask ${at(to!)}${asks ? ` for ${short(asks)}` : ''}`
           : `Ask ${who.length} people for ${same ? `${short(same)} each` : 'their share'}`),
@@ -375,6 +387,20 @@ export function usePayForm(asked: PayAsked) {
 export type PayForm = ReturnType<typeof usePayForm>;
 /** So long a link can be collected, and so long an ask can be paid. */
 export const LINK_DAYS = 7;
+/** What the engine finds in the way, in the language of the form: from the same figures, because it says it in English only. */
+function inTheWay({ field, words }: PayProblem, now: PayNow | null, amount: Dec | null, { lang, say, money }: Speech): string {
+  if (lang === 'en') return words;
+  if (field !== 'amount') return say('Payments can’t go out right now.');
+  if (now?.most === '0') return say('There are no dollars in your wallet.');
+  if (now?.most && amount && cmp(amount, now.most) > 0)
+    return say(now.saved ? 'You can pay with {amount} now, your savings included.' : 'Your wallet has {amount}.', {
+      amount: money(sum(noBetter(now.most))),
+    });
+  const left = now?.today?.left ?? '0';
+  return left === '0'
+    ? say('Your limit lets nothing more go now.')
+    : say('Your limit lets {amount} go now.', { amount: money(sum(noBetter(left))) });
+}
 /** "1.250" is 1250 in half of the world and 1.25 in the other. */
 function partly(x: Dec): string {
   const [whole = '', part = ''] = x.split('.');
