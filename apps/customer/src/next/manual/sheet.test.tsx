@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
 import { manual } from '../base/manual.ts';
 import { PAGES, pageOf } from './index.ts';
+import { speakEnglish, speakSpanish } from '../speech/app/spanish/index.ts';
 import Sheet from './Sheet.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -36,4 +37,23 @@ it('draws every page without the signs it is written with', async () => {
     expect(/\*\*|\[\[|\]\(|`/.exec(box.textContent!)?.input ?? '', id).toBe('');
   }
   await act(async () => root.unmount());
+});
+
+// Catches: half a line in Spanish, because it was taken apart at its bold names before it was said. What somebody types into Search stays as Search knows it.
+it('says a line whole in Spanish, with its names, keys and links where they belong', async () => {
+  const box = document.body.appendChild(document.createElement('div')),
+    root = createRoot(box);
+  speakSpanish();
+  try {
+    await act(async () => root.render(<Sheet at={{ id: 'stop-loss', side: 'left' }} phone={false} size={1} leave={() => {}} />));
+    expect(box.textContent).toContain('es para una operación que ya tienes, y long btc 1000 with a 2% trailing stop para una nueva.');
+    expect(
+      [...box.querySelectorAll('li, section > p')]
+        .map((one) => one.textContent)
+        .filter((line) => /\b(the|your|with the|press)\b/i.test(line ?? '')),
+    ).toEqual([]);
+  } finally {
+    speakEnglish();
+    await act(async () => root.unmount());
+  }
 });

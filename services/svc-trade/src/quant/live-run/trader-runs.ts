@@ -71,7 +71,7 @@ export const OPENS_BY_MS = 60_000;
 export const UNREAD_MS = 5 * 60_000;
 
 export const UNREAD_WORDS =
-  'For five minutes nobody could see what they do. They may have closed since then, so what you held was closed and the copy ended.';
+  'We couldn’t read the trader’s account for five minutes. They may have closed since then, so your positions were closed and the copy ended.';
 
 const sizeOf = (amount: Amount): Amount => (isNegative(amount) ? sub(ZERO, amount) : amount);
 const isTurn = (from: Amount, to: Amount): boolean => from !== ZERO && to !== ZERO && isNegative(from) !== isNegative(to);

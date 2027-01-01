@@ -7,6 +7,9 @@ import { no } from './words';
 
 const FORM = /^0x[0-9a-fA-F]{40}$/;
 const MOST_GUARDIANS = 10;
+/** As the contract has it. */
+const MOST_ALLOWANCES = 20;
+const LONGEST_MS = 366 * 86_400_000;
 /** An address in both cases carries a check of its own, and one that fails it was typed wrong. */
 export function readAddress(text: string): { readonly address: string } | Refused {
   const address = text.trim();
@@ -84,6 +87,27 @@ export function problemOf(order: ProtectedOrder, account: Account | null, { key,
     case 'cap': {
       const to = readAddress(order.payee.address);
       return 'refused' in to ? to : null;
+    }
+    case 'end allowance':
+      return same(order.who.address, account.everyday)
+        ? no('protected.everyday_ends', 'This is the everyday wallet. Switch it off there.')
+        : null;
+    case 'allow': {
+      for (const one of [order.who, ...order.only]) {
+        const read = readAddress(one.address);
+        if ('refused' in read) return read;
+      }
+      if (own.some((x) => same(x, order.who.address)) || same(order.who.address, account.owner))
+        return no(
+          'protected.own_allowance',
+          'This wallet or key belongs to the account itself. An allowance is for somebody else, or for an app.',
+        );
+      const others = (account.allowances ?? []).filter((one) => !same(one.who.address, order.who.address));
+      if (others.length >= MOST_ALLOWANCES) return no('protected.many_allowances', 'Twenty allowances are the most. End one first.');
+      if (order.only.length > MOST_ALLOWANCES) return no('protected.many_payees', 'Twenty addresses are the most.');
+      if (order.until <= account.now || order.until > account.now + LONGEST_MS)
+        return no('protected.allowance_end', 'An allowance ends within a year. Choose an earlier day.');
+      return null;
     }
     case 'guardians':
       return guardiansWrong(order, own);

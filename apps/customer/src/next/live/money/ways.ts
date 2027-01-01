@@ -18,6 +18,8 @@ export interface WaysIn {
   readonly networks: readonly Network[];
   /** Whether our service sends this very coin of the wallet and pays for it. */
   readonly sentByUs?: (coin: { readonly chainId: number; readonly token: string | null }) => boolean;
+  /** The same into trading and Spending. */
+  readonly movedByUs?: (coin: { readonly chainId: number; readonly token: string | null }) => boolean;
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
   /** Why less may leave than lies free there, where the exchange says it. */
@@ -29,12 +31,13 @@ export interface WaysIn {
   /** What may leave Spending, coin by coin, and who keeps it. Null: there is none. */
   readonly spending: { readonly label: string; readonly leaves: readonly Coin[] | null } | null;
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
-  readonly into: ({ readonly chainId: number; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
+  readonly into: ({ readonly chainId: number; readonly token?: string; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
 const PLAY: Way['off'] = { words: 'Not real money. It can’t leave INTAFACED.', until: null, closed: true };
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
+const HANDED_IN = { feeWords: BY_US.feeWords, weSend: BY_US.weSend } as const;
 const UNSAID_FEE = 'The Spending fee is unknown right now.';
 const place: Record<Where, string> = {
   trading: 'your trading account',
@@ -74,6 +77,7 @@ export function waysOf(all: WaysIn): Way[] {
   const door = has(route) ? route.value : null;
   // the exchange names the balance it credits (`USDC-PERP`); what a person sends is the coin
   const coin = door ? depositCoin(door) : dollar;
+  const inByUs = door !== null && !door.circle && all.movedByUs?.(door) === true;
 
   // ---- from outside
   const home = networks.find((one) => one.chainId === door?.chainId) ?? networks[0];
@@ -141,13 +145,15 @@ export function waysOf(all: WaysIn): Way[] {
         takes: door.arrivalSeconds ?? null,
         needs: ['signature'],
         legs: 1,
-        off: why === null ? empty(most, off(short('wallet', coin, most, dec(door.minimum)) ?? dry)) : off(why),
+        off: why === null ? empty(most, off(short('wallet', coin, most, dec(door.minimum)) ?? (inByUs ? null : dry))) : off(why),
         network: net.name,
         dangers: dangersOf(door),
+        ...(inByUs ? HANDED_IN : {}),
       });
     }
     if (all.spending && all.into?.chainId === net.chainId) {
-      const { asset, fee, takes } = all.into;
+      const { asset, fee, takes, chainId, token = null } = all.into;
+      const byUs = all.movedByUs?.({ chainId, token }) === true;
       const most = sumOf(coins.filter((one) => one.asset === asset).map((one) => of(one.amount)));
       const why = most > ZERO ? null : unsaid(net, asset);
       out.push({
@@ -162,9 +168,10 @@ export function waysOf(all: WaysIn): Way[] {
         takes,
         needs: ['signature'],
         legs: 1,
-        off: off(why ?? short('wallet', asset, most, null) ?? dry ?? (fee === null ? UNSAID_FEE : null)),
+        off: off(why ?? short('wallet', asset, most, null) ?? (byUs ? null : dry) ?? (fee === null ? UNSAID_FEE : null)),
         network: net.name,
         dangers: [],
+        ...(byUs ? HANDED_IN : {}),
       });
     }
     for (const one of coins) {
@@ -203,7 +210,8 @@ export function waysOf(all: WaysIn): Way[] {
     const least = way.fees.networkFee.known ? add(cost ?? ZERO, CENT) : null;
     const network = nameOf(way.chainId, way.network);
     const net = networks.find((one) => one.chainId === way.chainId);
-    const dry = net && lacksGas(net);
+    // what comes back by our service needs none of the network's coin
+    const dry = inByUs && net?.chainId === door?.chainId ? null : net && lacksGas(net);
     out.push({
       id: `trading-wallet-${dollar}${way === ways[0] ? '' : `-${way.id}`}`,
       from: 'trading',
@@ -290,7 +298,7 @@ export function waysOf(all: WaysIn): Way[] {
           to: 'trading',
           least: door.minimum ?? null,
           takes: plus(mined, door.arrivalSeconds ?? null),
-          feeWords: net?.gas ? `The network’s fee is paid in ${net.gas}` : 'The network takes a fee',
+          feeWords: inByUs ? BY_US.feeWords : net?.gas ? `The network’s fee is paid in ${net.gas}` : 'The network takes a fee',
           legs: 2,
           off: why(dec(door.minimum)),
           ...(net ? { network: net.name } : {}),

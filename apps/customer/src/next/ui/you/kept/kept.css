@@ -995,7 +995,8 @@
 }
 .k-what {
   display: grid;
-  grid-template-columns: auto 1fr;
+  /* A whole address stands in it, and no phone is as wide as that. */
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 0;
   & dt,
   & dd {
@@ -1009,6 +1010,7 @@
   & dd {
     padding-inline-start: 16px;
     text-align: end;
+    overflow-wrap: anywhere;
     color: var(--w1);
     font-variant-numeric: tabular-nums;
   }

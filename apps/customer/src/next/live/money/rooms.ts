@@ -26,7 +26,7 @@ import { later } from '../later';
 import { feesIn } from '../rest/fees';
 import { ourWayOut, type SoFar } from '../orders/so-far';
 import { oursOn } from '../our-fee';
-import { handsIn, isHandedIn } from '../moves/sending/hands-in';
+import { handsIn, isHandedIn, isHandedInHome } from '../moves/sending/hands-in';
 import { soonOf } from '../moves/sending/pace';
 import { ownRate } from '../moves/coin-figures';
 import { keeperOf, stays } from '../moves/sending/ways';
@@ -468,6 +468,7 @@ const ways = part((get): Answer<readonly Way[]> => {
       route,
       networks,
       sentByUs: (coin) => has(byUs) && isHandedIn(byUs.value, address, coin),
+      movedByUs: (coin) => has(byUs) && isHandedInHome(byUs.value, address, coin),
       leaves: has(now) ? account.withdrawable(get, now.value) : null,
       because: has(now) ? becauseOf(now.value) : [],
       stays: stays(up),

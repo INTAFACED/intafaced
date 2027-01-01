@@ -52,6 +52,8 @@ export interface QuestionFacts {
   dangers?: readonly Danger[] | null;
   positions?: readonly Position[] | null;
   orders?: readonly Order[] | null;
+  /** How many orders are still worked off in pieces, a paused one too. They stand in a list of their own. Null: one of those can't be read. */
+  running?: number | null;
   /** The coins they own of what they trade. Null: that can't be read. Not there: this reader knows the trades alone. */
   owns?: readonly string[] | null;
   moves?: readonly Move[] | null;
@@ -498,7 +500,7 @@ function safetyOf({ de, direct }: Question, f: QuestionFacts, unknown: Reply): R
       : reply('Yes', 'yes', `You have no open trades or orders ${own}right now`);
   }
   if (walk?.is === 'go' || night?.is === 'go' || night?.is === 'empty') {
-    const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0);
+    const empty = night?.is === 'empty' || (f.positions?.length === 0 && f.orders?.length === 0 && !f.running);
     // Whoever reads only the first words must not hear that all is well: a stop limits a loss, and bills aren't in here.
     if (empty)
       return reply(
@@ -682,11 +684,16 @@ export function answerQuestion(q: Question, f: QuestionFacts): Reply {
       );
     }
     case 'orders': {
-      if (!f.orders) return unknown;
-      const n = f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
-      const kind = q.limits ? say('limit orders', 'Limitaufträge') : say('orders', 'Aufträge');
+      // None of those in pieces waits at a limit, so a list of them that can't be read says nothing against the limit orders.
+      const running = q.limits ? 0 : f.running === undefined ? 0 : f.running;
+      if (!f.orders || running === null) return unknown;
+      const n = running + f.orders.filter((o) => o.role !== 'stop' && o.role !== 'target' && (!q.limits || o.kind === 'limit')).length;
+      const kind = (q.limits ? say('limit order', 'Limitauftr') : say('order', 'Auftr')) + (n === 1 ? say('', 'ag') : say('s', 'äge'));
       return reply(
-        say(`You have ${n} open ${kind} excluding stop losses and take profits`, `Du hast ${n} offene ${kind} ohne Stopps und Kursziele`),
+        say(
+          `You have ${n} open ${kind} excluding stop losses and take profits`,
+          `Du hast ${n} ${n === 1 ? 'offenen' : 'offene'} ${kind} ohne Stopps und Kursziele`,
+        ),
       );
     }
     case 'transfers': {
