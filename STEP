@@ -1,0 +1,2 @@
+await t.go('/money'); await page.waitForTimeout(3000); await t.snap('g-money');
+console.log(await kit.pressable(page));
