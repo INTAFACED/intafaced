@@ -2526,7 +2526,7 @@ live/moves/coins.ts
   .words → left ×2
   .worst → amount | limit
   =after → add#0:before | add#1:gives | add#1:gets
-  =answers → from | to
+  =answers → from | to | spend ×2
   =apart → sub#0:after | sub#1:before | sub#0:before | sub#1:after
   =asks → builderFee.bps
   =before → dollars
@@ -14777,7 +14777,7 @@ live/orders/spread.feature.ts → 0 | 1
 live/orders/still-trades.ts → 0 | 2
 live/orders/trail.ts → 0 | 1
 live/orders/trailing-stop.feature.ts → 0 | 2
-live/orders/words.ts → 0 | 4
+live/orders/words.ts → 0 | 6
 live/pay/index.ts → 29 | 15
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1

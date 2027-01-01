@@ -6,6 +6,7 @@ import type { ActionResult, VenueUp } from '../../../features/trade/plain';
 import { wentNowhere, type ApiResult } from '../../../shared/api';
 import { when } from '../../base/locale';
 import { moment } from '../../base/reviews';
+import type { Draft } from '../../plug';
 import type { Offered } from '../access';
 import { mostOfOurs, oursOn, type OurWay } from '../our-fee';
 import { nextDay } from '../rest/met';
@@ -72,11 +73,22 @@ export const TRADING_FIRST: Refusal = {
   words: 'First allow this browser to send your orders, only this once. It can never withdraw.',
   allow: 'trading',
 };
-/** Said instead of it in a frozen account, where our service gives no permission to trade. */
-export const NOTHING_NEW: Refusal = {
-  refused: 'next.frozen',
-  words: 'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.',
-};
+/** Whether a frozen account still gets out of a trade here: by its wallet's own signature, or by our service's. */
+export const closesFrozen = (up: Pick<VenueUp, 'tradesSignedBy' | 'ownerSignsCloses' | 'serviceSignsCloses'> | null): boolean =>
+  up?.tradesSignedBy === 'session_key' && (up.ownerSignsCloses === true || up.serviceSignsCloses === true);
+/** Said instead of it in a frozen account, where our service gives no permission to trade. It names what was refused, and a way out only where there is one. */
+export function frozenFirst(draft: Pick<Draft, 'do'> & { readonly market?: string }, up: Parameters<typeof closesFrozen>[0]): Refusal {
+  const no = (words: string): Refusal => ({ refused: 'next.frozen', words });
+  if (draft.do === 'close')
+    return draft.market !== undefined && tradesCoins(draft.market)
+      ? no('Your account is frozen, so this coin can’t be sold here.')
+      : no('Your account is frozen, so this trade couldn’t be closed here. It stays open.');
+  if (draft.do === 'close all') return no('Your account is frozen, so nothing could be closed here. Your trades stay open.');
+  if (draft.do === 'cancel') return no('Your account is frozen, so nothing could be cancelled here. Nothing was sent.');
+  return closesFrozen(up)
+    ? no('Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.')
+    : no('Your account is frozen, so nothing new starts.');
+}
 
 /** Said with the step that allows trading here, when every place is taken. `name`: as the list of their devices calls it. Null: it isn't read yet. */
 export const roomWords = (name: string | null, used: number | null): string =>

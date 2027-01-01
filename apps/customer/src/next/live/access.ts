@@ -32,7 +32,7 @@ import {
   type VenueUp,
 } from '../../features/trade/plain';
 import type { Known, Refused } from '../plug';
-import { feeFirst, notSent, refusedAs } from './orders/words';
+import { closesFrozen, feeFirst, notSent, refusedAs } from './orders/words';
 import { mostOfOurs } from './our-fee';
 import { cell } from './cell';
 import { wentNowhere, type ApiClient, type ApiResult } from '../../shared/api';
@@ -205,9 +205,8 @@ export function createAccess(person: Person, wallet: Wallet) {
    * signature lets nobody do anything else, so it is never the riskier one.
    */
   async function closesByWallet(lacks: boolean): Promise<boolean> {
-    const byService = status()?.serviceSignsCloses === true,
-      bySelf = status()?.ownerSignsCloses === true;
-    const is = byKey() && (bySelf || byService) && owner() !== null && (await isFrozen(lacks));
+    const bySelf = status()?.ownerSignsCloses === true;
+    const is = closesFrozen(status()) && owner() !== null && (await isFrozen(lacks));
     // Our service closes only for an account that it knows is frozen.
     byWallet = is ? 'frozen' : bySelf && lacks && is === null ? 'unread' : null;
     // What holds the order against its review is there before the press, and says itself when it isn't.
