@@ -1,0 +1,7 @@
+const seen=[];
+page.on('response', async r=>{ if(/payYourself|partnerHolds|spaces|together/i.test(r.url())) seen.push(r.url().slice(0,400)+' :: '+(await r.text().catch(()=>'')).slice(0,1500)); });
+await page.setViewportSize({width:1280,height:720});
+await page.goto('https://app.local-test.invalid/money'); await t.settle(); await page.waitForTimeout(3000);
+print(seen.filter(s=>/spaces|payY|partnerH/i.test(s)).join('\n\n').slice(0,9000));
+print(await page.evaluate(()=>[...document.querySelectorAll('.money .flow .vessel,.money .outside,.money .people')].map(e=>e.className+' '+JSON.stringify(e.getBoundingClientRect())).join('\n')));
+await t.snap('main-none');
