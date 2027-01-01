@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","8","Tapping the stop line did nothing. The stop even moves by itself (59.407 -> 59.410). Maybe 'Details' has it."]);
+await globalThis.nc.do(print, ["press","Details"]);
