@@ -1,6 +1,6 @@
+await t.go('/money'); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(3000);
 const d = page.getByRole('dialog');
-await d.getByRole('button', { name: 'Confirm' }).click(); await page.waitForTimeout(5000);
-await t.snap('bill-done');
-print((await d.innerText()).slice(0,1500));
-await page.keyboard.press('Escape'); await page.waitForTimeout(3000);
-const b = await page.locator('body').innerText(); print(b.slice(0,600));
+await d.getByText('Choose my Friday', {exact:true}).click(); await page.waitForTimeout(1500);
+print((await d.ariaSnapshot()).slice(0,1800));
+await t.snap('friday-form');
