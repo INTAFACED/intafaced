@@ -1,8 +1,6 @@
-await t.tap(/^Your account/); await kit.wait(2000); await t.tap('Sign out'); await kit.wait(1500); await t.tap('Sign out'); await kit.wait(4000); print(t.snap('61-out'), await t.names());
-const { freshTester } = kit; Object.assign(t.who, freshTester());
-const j = await t.journey(print);
-await t.js(() => location.assign('/register') ?? 1); await kit.wait(5000); print(await t.names());
-await t.type('Email', t.who.email); await t.tap('Send code');
-const code = await kit.mailedCode(t.who.email, 'signup-code'); await t.there('6-digit code', { box: true }); await kit.wait(1000);
-print('keyboard', await t.native.keyboard()); await t.keys(code); await kit.wait(2500);
-print(JSON.stringify(await t.js(() => { const e = document.querySelector('.dr-whose'); const r = e?.getBoundingClientRect(); return e && { v: e.value, attr: e.getAttribute('value'), x: r.x, y: r.y, w: r.width, h: r.height, vis: e.checkVisibility(), form: e.form?.className, names: [...e.form.elements].map((x) => `${x.name}:${x.type}:${x.autocomplete}`) }; })));
+await t.type('Full legal name', 'TEST Walk Person'); await t.type('Birth date · DDMMYYYY', '01051990');
+for (const l of ['Nationality', 'Country of residence']) { await t.tap(l, { box: true }); await kit.wait(1200); await t.native.pick('Germany'); await kit.wait(900); }
+print((await t.see('Nationality', { box: true })).value, (await t.see('Country of residence', { box: true })).value);
+await t.tap('No'); await t.type('Choose a password', t.who.password); await kit.wait(1000);
+print(JSON.stringify(await t.js(() => [...document.querySelectorAll('[name=username]')].map((e) => [e.outerHTML, JSON.stringify(e.getBoundingClientRect())]))));
+await t.tap('Create account'); for (let i = 0; i < 6; i++) { await kit.wait(1500); const s = await t.native.says(9000); print(i, t.snap('70-' + i), s.match(/Save Password[^]{0,130}/)?.[0]); if (/Save Pass/.test(s)) break; }
