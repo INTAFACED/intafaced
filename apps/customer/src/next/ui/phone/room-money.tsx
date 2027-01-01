@@ -500,7 +500,7 @@ function PhoneTaxes(): JSX.Element | null {
           b={<span className={tone(y.booked)}>{cash(y.booked, true)}</span>}
         />
       ) : (
-        <Why what="Your years" of={[plug.money.years]} />
+        <Why what="Your tax reports" of={[plug.money.years]} />
       )}
     </Pane>
   );

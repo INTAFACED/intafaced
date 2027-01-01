@@ -1398,7 +1398,7 @@ live/money/activity.ts
   =won → result
   =year → min#0:a | min#1:b
   Closed futures trades → sub#0:closed | sub#1:sold
-  Coins you sold, against what they cost on average → sold
+  Coins you sold, minus their average cost → sold
   Correction of the time before → corrected
   Fees → fees ×2
   From (UTC) → from
@@ -1410,7 +1410,7 @@ live/money/activity.ts
   Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
   To (UTC) → to
   To and from sub-accounts, vaults, staking and loans, not cou → apart
-  Together → booked
+  Net result → booked
   Total → fee | total
   Trading → trading
   coinsSold() flatMap#0 → closed | cost
@@ -8365,9 +8365,9 @@ ui/glass/money-lately.tsx
   Futures, from # → next.volume
   It began with → from | start | v
   Not counted here → apart
-  So far Together → booked
+  Net result so far Net result → booked
   Traded in 14 days → volume | next.waits
-  Trades → sub#0:closed | sub#1:sold
+  Closed futures trades → sub#0:closed | sub#1:sold
   Went out → out
   What moved lately → many·5 | size | plain#0:more
   You have now It ended with → to | end
