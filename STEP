@@ -1,4 +1,3 @@
 const T = async (pg) => (await pg.locator('body').innerText()).replace(/\n+/g,' | ');
-await s.page.goto('https://app.local-test.invalid/pay/VM2mo8XvhWDKaT4B'); await s.page.waitForTimeout(6000);
-await s.page.getByRole('button', { name: 'Pay with your INTAFACED account' }).click({ timeout: 6000 }).catch(()=>{}); await s.page.waitForTimeout(5000); await s.snap('join1');
+const b = s.page.getByRole('button', { name: 'Hold to join' }); const box = await b.boundingBox(); await s.page.mouse.move(box.x+box.width/2, box.y+box.height/2); await s.page.mouse.down(); await s.page.waitForTimeout(2800); await s.page.mouse.up(); await s.page.waitForTimeout(15000); await s.snap('join2');
 return { a: (await T(s.page)).slice(0,1500), press: (await kit.pressable(s.page)).slice(-600) };
