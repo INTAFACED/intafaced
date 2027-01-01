@@ -1,5 +1,12 @@
-await page.getByRole('button', { name: 'Close', exact: true }).last().click().catch(()=>{});
-await page.getByRole('button', { name: /^Edit exits/ }).first().click();
-await page.waitForTimeout(2000);
-await t.snap('l11-edit-exits');
-return (await page.locator('body').innerText()).split('Buy / Long')[1]?.split('Slippage')[0] ?? (await page.locator('dialog, [role=dialog]').last().innerText())
+const dlg = () => page.locator('dialog, [role=dialog], aside').filter({ hasText: 'BTC · long' }).last();
+await page.getByRole('button', { name: '3%', exact: true }).last().click();
+await page.waitForTimeout(600);
+await page.getByRole('button', { name: 'Review exits' }).click();
+await page.waitForTimeout(1500);
+await t.snap('l12-review-3');
+const r1 = await page.locator('dialog, [role=dialog]').last().innerText();
+await page.getByRole('button', { name: /^Confirm/ }).first().click();
+await page.waitForTimeout(6000);
+await t.snap('l13-after-3');
+const after = await page.locator('body').innerText();
+return [r1, after.slice(after.indexOf('Open orders'), after.indexOf('Open orders')+600), await page.locator('dialog, [role=dialog]').last().innerText().catch(()=>null)]
