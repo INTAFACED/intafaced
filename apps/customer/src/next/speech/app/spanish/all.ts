@@ -2,10 +2,12 @@
 import account from './account.ts';
 import desk from './desk.ts';
 import door from './door.ts';
+import follow from './follow.ts';
 import laptop from './laptop.ts';
 import orders from './orders.ts';
 import path from './path.ts';
 import phone from './phone.ts';
+import screens from './screens.ts';
 import search from './search.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
@@ -15,10 +17,12 @@ export const ALL: Readonly<Record<string, string>> = {
   ...account,
   ...desk,
   ...door,
+  ...follow,
   ...laptop,
   ...orders,
   ...path,
   ...phone,
+  ...screens,
   ...search,
   ...sent,
   ...shared,

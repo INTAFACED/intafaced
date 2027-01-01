@@ -44,7 +44,7 @@ it('every gap and every figure of a sentence is in its Spanish', () => {
 it('no text that moves money says the opposite, and none is called like a coin', () => {
   /** Each word in English, and the one that has to stand in its Spanish, and only there. */
   const sides: readonly (readonly [RegExp, RegExp])[] = [
-      [/\b(buy|buys|buying|bought|buyer|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
+      [/\b(buy|buys|buying|bought|buyers?|purchases?)\b/i, /\b(re)?compr(?!ob|ueb|uéb|end|omet)/i],
       [/\b(sells?|selling|sold|sellers?|sales?)\b/i, /\b(v(e|i)nd(?!r)|ventas?\b)/i],
     ],
     moves: readonly (readonly [RegExp, RegExp])[] = [
@@ -199,11 +199,13 @@ it('what the veil covers in English it covers in Spanish too', () => {
             ? 'USDC'
             : /^(clock|hour|time|timeWords|when)$/.test(name)
               ? '14:05'
-              : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
-                ? 'stop loss'
-                : /^(side|now|old)$/.test(name)
-                  ? 'long'
-                  : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
+              : name === 'dateWords'
+                ? '9 January'
+                : /^(kind|roleOf|guard|stopNoun|what|cancelOf)$/.test(name)
+                  ? 'stop loss'
+                  : /^(side|now|old)$/.test(name)
+                    ? 'long'
+                    : `${/^usd/i.test(name) ? '$' : ''}7.${String([...in_.matchAll(/\{(\w+)\}/g)].findIndex(([, one]) => one === name + n) + 11)}`,
       ),
     open = (text: string): string[] => (cover(text).match(/7\.\d\d/g) ?? []).sort();
   const seen = rows
@@ -211,9 +213,15 @@ it('what the veil covers in English it covers in Spanish too', () => {
     .map(({ en, es }) => ({ en: numbered(en, en), es: numbered(es, en) }))
     .filter(({ en, es }) => open(es).some((one) => !open(en).includes(one)));
   expect(seen).toEqual([]);
-  expect(['0.5 a 1,560', 'Vender 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(cover)).toEqual([
+  expect(
+    ['0.5 a 1,560', 'Vender 0.5', 'la tuya vendió 0.5', 'la tuya compró 0.5', 'comisión 0.02', '0.5 de 1.2 BTC', 'Cubre solo 1 de 10'].map(
+      cover,
+    ),
+  ).toEqual([
     '•••• a 1,560',
     'Vender ••••',
+    'la tuya vendió ••••',
+    'la tuya compró ••••',
     'comisión ••••',
     '•••• de •••• BTC',
     'Cubre solo •••• de ••••',
