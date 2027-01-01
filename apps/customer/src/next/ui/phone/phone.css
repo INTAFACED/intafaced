@@ -2462,7 +2462,7 @@ body {
 /* WebKit can accept backdrop-filter without painting the blur behind a sheet.
    Blur the covered page and older sheets themselves so their words cannot show through.
    No `:has()` may ask for `beneath`: the browser then styles half the page anew with each sheet that opens. */
-.ph .scene[inert],
+.ph .scene[data-shut],
 .ph .sh.beneath,
 [data-phone][data-card] .ph :is(.scene, .sh) {
   filter: blur(10px);
@@ -4680,7 +4680,7 @@ body {
 :root[data-phone][data-stalled] :is(.ph, .glass.over) {
   --main-blur: none;
 }
-[data-phone][data-stalled] .ph :is(.scene[inert], .sh.beneath),
+[data-phone][data-stalled] .ph :is(.scene[data-shut], .sh.beneath),
 [data-phone][data-stalled][data-card] .ph :is(.scene, .sh) {
   filter: none;
 }
@@ -4696,7 +4696,7 @@ body {
   display: none;
 }
 @media (prefers-reduced-transparency: reduce) {
-  .ph .scene[inert],
+  .ph .scene[data-shut],
   .ph .sh.beneath,
   [data-phone][data-card] .ph :is(.scene, .sh) {
     filter: none;

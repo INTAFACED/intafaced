@@ -16,7 +16,7 @@ const host = () => document.getElementById('phone-around'),
   root = () => document.getElementById('root')!,
   press = (what: string) =>
     [...host()!.querySelectorAll<HTMLElement>(what)]
-      .find((one) => !one.closest('[inert]'))!
+      .find((one) => !one.closest('[inert],[data-shut]'))!
       .dispatchEvent(new MouseEvent('click', { bubbles: true }));
 const MARKETS =
   '<div class="ph"><div class="markets"><div class="filter"><div class="lens" data-on="far"></div></div><div class="list"><button class="ln-row"></button></div></div></div>';

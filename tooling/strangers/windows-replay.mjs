@@ -296,7 +296,7 @@ async function replayOneTape(browser, tape, { customerUrl, venueUrl, outboxPath,
     const eq = await page
       .evaluate(() => {
         const wallet = document.querySelector('section.wallet');
-        if (!wallet || wallet.offsetParent === null || wallet.closest('[hidden],[inert]')) return null;
+        if (!wallet || wallet.offsetParent === null || wallet.closest('[hidden],[inert],[data-shut]')) return null;
         return wallet.querySelector('strong data')?.getAttribute('value') ?? null;
       })
       .catch(() => null);
