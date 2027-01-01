@@ -1,7 +1,4 @@
-const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
-const box=(n)=>page.getByRole('textbox',{name:n,exact:true});
-await box('Bill name').fill('Rent'); await box('Bill in dollars').fill('150'); await box('Due date (UTC)').click(); 
-print(await box('Due date (UTC)').evaluate(e=>e.outerHTML));
-await box('Due date (UTC)').fill(new Date(Date.now()+5*864e5).toISOString().slice(0,10)); await kit.wait(500);
-await page.getByRole('button',{name:'Review bill'}).click(); await kit.wait(1500); await t.snap('bill-review'); print(await kit.pressable(page));
-print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' '));
+const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
+await page.getByRole('button',{name:'Confirm',exact:true}).click(); await kit.wait(2500); await t.snap('bill-set'); print((await page.getByRole('dialog').last().innerText()).replace(/\s+/g,' ').slice(0,900));
+await t.long('BTC', 6000, {stop:false}); await kit.price('BTC', 62000); print(await t.close('BTC')); await kit.wait(2500); await t.snap('closed'); print((await txt(page)).slice(0,1500)); print(await kit.pressable(page));
+const ph = await home('phone'); await ph.page.goto(kit.PUBLIC+'/money/activity'); await ph.settle(); await kit.wait(1000); await ph.snap('activity'); print((await txt(ph.page)).slice(0,1200));
