@@ -61,7 +61,11 @@ export default {
         {
           facts: [
             ['Liquidation is near:', 'less than 10% away, and again below 5% and 2%.'],
-            ['A trade isn’t covered:', 'it has no stop loss, the stop covers only a part, or it comes after the liquidation.'],
+            [
+              'A trade isn’t covered:',
+              'the stop covers only a part, it comes after the liquidation, or there is none and a bad day could liquidate the trade.',
+            ],
+            ['A trade without a stop sends nothing', 'while even the market’s worst day of the past year wouldn’t liquidate it.'],
             ['We can’t see your trades:', 'we couldn’t look for a while.'],
           ],
         },

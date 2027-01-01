@@ -7,6 +7,7 @@ export default {
   never: [
     'Each danger is told once, and again when a forced close gets much nearer, only to who allowed it.',
     'Switching other messages off never silences these.',
+    'The settings say that a trade without a stop can stay silent.',
     'The service’s sum equals the screen’s.',
   ],
   reads: ['position', 'protection', 'price', 'account'],
