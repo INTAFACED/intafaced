@@ -1,5 +1,19 @@
-await page.getByRole('button',{name:'Change keys'}).click(); await page.waitForTimeout(700);
-await page.getByLabel('Enable trading keys').click(); await page.waitForTimeout(300); print('enabled '+await page.getByLabel('Enable trading keys').isChecked());
-await page.keyboard.press('Escape'); await page.waitForTimeout(600);
-const d=page.getByRole('button',{name:'Dismiss'}); if(await d.count()) await d.first().click().catch(()=>{});
-await page.waitForTimeout(400); print('open dialogs '+await page.locator('dialog[open]').count()); await t.snap('before-jobs');
+
+const posts=[]; const on=r=>{ if(r.method()!=='GET' && !/preview/.test(r.url())) posts.push(new URL(r.url()).pathname.replace('/api/v1/venue/','')); }; page.on('request',on);
+const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,600):'(no window)'};
+const head=async()=>(await page.locator('.ticket').first().innerText()).replace(/\n+/g,' | ').slice(0,60);
+
+// 13
+await page.getByText('ETH',{exact:true}).first().click(); await page.waitForTimeout(1200); await page.evaluate(()=>document.activeElement?.blur());
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+print('url '+page.url().replace(/.*invalid/,'')+' head '+await head());
+await page.keyboard.press('l'); await page.locator('.marginChoices').waitFor(); await page.keyboard.press('i'); await page.keyboard.press('5'); await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(1500);
+print('13 review: '+await win()); await page.keyboard.press('Enter'); await page.waitForTimeout(3500); print('13 after: '+await win()+' head '+await head()+' posts '+JSON.stringify(posts));
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+// 20 and 6
+posts.length=0; await page.evaluate(()=>document.activeElement?.blur());
+await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+await page.evaluate(()=>navigator.clipboard.writeText('0x1111111111111111111111111111111111111111'));
+await page.keyboard.press('Shift+W'); await page.waitForTimeout(1500); await page.keyboard.press('Control+V'); await page.waitForTimeout(600); await page.keyboard.type('2'); await page.keyboard.press('Enter'); await page.waitForTimeout(1800);
+print('6 review: '+(await page.locator('.summit').first().innerText().catch(()=>'')).replace(/\n+/g,' | ').slice(0,100)+' || '+await win()); await t.snap('send-review');
+page.off('request',on);
