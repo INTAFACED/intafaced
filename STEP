@@ -1,9 +1,7 @@
-const F = await import(process.cwd() + '/tooling/scripts/local-test-facts.mjs');
-const DOLLAR = '0x000000000000000000000000000000000000d011';
-globalThis.rpc = async (method, params) => { const r = await (await fetch(`http://127.0.0.1:${F.CHAIN_PORTS.gate}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })).json(); if (r.error) throw new Error(r.error.message); return r.result; };
-globalThis.toShop = async () => (await rpc('eth_getLogs', [{ address: DOLLAR, fromBlock: '0x0', toBlock: 'latest', topics: ['0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef', null, '0x' + user.slice(2).padStart(64, '0')] }])).map((l) => `${Number(BigInt(l.data)) / 1e6} from …${l.topics[1].slice(-4)}`);
-print('every dollar that came to the shop:', JSON.stringify(await toShop()));
-print('the tag after payment:', await T.held(shop.tag));
-await P.open(first); await nap(5000);
-print('the same bill opened again:', await labels());
-await S('5-again');
+const s0 = Date.now(), at = () => ((Date.now() - s0) / 1000).toFixed(1);
+globalThis.guest = kit.freshTester();
+await P.open(kit.PUBLIC + '/register'); await nap(5000);
+print(await labels(), at());
+await P.press('Email', { seconds: 8 }).then((x) => print('field', x, at()), (e) => print(e.message));
+await P.type(guest.email).then(() => print('typed', at()), (e) => print(e.message, at()));
+await S('6-email');
