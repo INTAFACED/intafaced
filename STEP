@@ -1,0 +1,6 @@
+print(await t.long('BTC', 4000, { stop: 54000, target: 69000 }));
+await t.go('/'); await page.waitForTimeout(4000);
+await t.snap('home');
+print((await page.locator('body').innerText()).slice(0, 2500));
+const s = page.locator('input[type=range], [role=slider]');
+print(await s.count(), await s.evaluateAll(a => a.map(x => [x.getAttribute('aria-label'), x.getAttribute('aria-valuetext')])));
