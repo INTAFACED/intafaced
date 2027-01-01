@@ -1,12 +1,15 @@
 // The small lines of watchlist and account, and what measures a box.
-import { useId, useInsertionEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
+import { useCallback, useId, useInsertionEffect, useLayoutEffect, useMemo, useState, type RefObject } from 'react';
 import type { Candle, Live, MarketId, Point, Step } from '../../../plug';
 import { opensAhead } from '../../../../data/page-away';
 import { whenLaidOut } from '../../../base/rest';
 import { nextFrame } from '../../../base/windows';
 import { useFeed, usePlug, val } from '../core';
 
-/** `mark` goes on the element whose size it is, where a desk behind Home should know it before somebody comes: it has no refs yet. */
+/**
+ * `mark` goes on the element whose size it is, where a desk behind Home should know it before somebody comes: it has no refs yet. `look` measures it now, for
+ * whoever began with `initial` and 'laid out': once the page was laid out anyway, it costs nothing.
+ */
 export function useBox<T extends Element>(
   ref: RefObject<T | null>,
   initial: { w: number; h: number } = { w: 0, h: 0 },
@@ -14,7 +17,9 @@ export function useBox<T extends Element>(
 ) {
   const [box, set] = useState(initial),
     id = useId(),
-    mark = useMemo(() => ({ 'data-size-of': id }), [id]);
+    mark = useMemo(() => ({ 'data-size-of': id }), [id]),
+    put = useCallback((w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h })), []),
+    look = useCallback(() => void (ref.current && put(ref.current.clientWidth, ref.current.clientHeight)), [ref, put]);
   useInsertionEffect(
     () =>
       whenLaidOut((room) => () => {
@@ -26,7 +31,6 @@ export function useBox<T extends Element>(
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const put = (w: number, h: number) => set((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
     // A child can mount before its enclosing boxes have their final size.
     if (first === 'immediate') put(el.clientWidth, el.clientHeight);
     const observer = new ResizeObserver((entries) => {
@@ -40,8 +44,8 @@ export function useBox<T extends Element>(
       ahead?.();
       observer.disconnect();
     };
-  }, [ref, first]);
-  return { ...box, mark };
+  }, [ref, first, put]);
+  return { ...box, mark, look };
 }
 
 export function useBars(id: MarketId, step: Step) {
