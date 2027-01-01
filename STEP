@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","562","247"]);
+await globalThis.nc.do(print, ["say","15","Buy BTC. Now, At a price, Stop entry. Stop entry isn't a stop loss. I don't see a stop loss field. Maybe it shows once I put an amount. 100 dollars."]);
