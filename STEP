@@ -1,0 +1,3 @@
+print(await t.js(() => JSON.stringify([CSS.supports('text-size-adjust','100%'), CSS.supports('-webkit-text-size-adjust','100%'), getComputedStyle(document.body).textSizeAdjust, getComputedStyle(document.body).webkitTextSizeAdjust, getComputedStyle(document.documentElement).textSizeAdjust, document.documentElement.hasAttribute('data-phone'), innerWidth, visualViewport.scale])));
+await t.letters('most');
+print(await t.js(() => JSON.stringify([getComputedStyle(document.body).textSizeAdjust, getComputedStyle(document.documentElement).fontSize, innerWidth])));
