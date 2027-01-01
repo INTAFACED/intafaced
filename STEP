@@ -1,9 +1,7 @@
-await P.page.waitForTimeout(5000);
-const out = await t.out(500);
 await P.page.goto('https://app.local-test.invalid/uc/account?kept=protect');
-await P.page.waitForTimeout(8000);
-const txt = await P.page.locator('body').innerText();
-await P.page.getByRole('button', { name: /^Deposit/ }).last().click();
-await P.page.waitForTimeout(4000);
-await P.snap('deposit');
-return { out: JSON.stringify(out).slice(0, 300), warn: (txt.match(/Warnings[^\n]*/g) || []), tx: (await P.page.locator('body').innerText()).split('Deposit').slice(-2).join('Deposit').slice(0, 900).replace(/0x[0-9a-fA-F]{4,}/g, '0x…') };
+await P.page.waitForTimeout(6000);
+await P.page.getByRole('button', { name: /Tell me on this/ }).last().click();
+await P.page.waitForTimeout(20000);
+await P.snap('tell2');
+const b = await P.page.locator('body').innerText();
+return { top: b.split('Protected money\n').slice(-1)[0].slice(0, 500).replace(/0x[0-9a-fA-F]{4,}/g, '0x…'), n: kit.phone().map((m) => m.kind + ' ' + m.title), inputs: await P.page.locator('input:visible').evaluateAll((e) => e.map((i) => i.getAttribute('aria-label') || i.placeholder)) };
