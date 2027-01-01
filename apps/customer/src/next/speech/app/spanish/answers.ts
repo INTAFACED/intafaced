@@ -120,8 +120,9 @@ export default {
   'Only trades that began in the last 7 days are read here': 'Aquí solo se leen operaciones que empezaron en los últimos 7 días',
   'Your bills are {short} short, with {leaving} already on its way': 'A tus facturas les faltan {short}, con {leaving} ya en camino',
   'Your bills are {short} short': 'A tus facturas les faltan {short}',
-  'Your safe money is {short} short, with {leaving} already on its way': 'A tu dinero seguro le faltan {short}, con {leaving} ya en camino',
-  'Your safe money is {short} short': 'A tu dinero seguro le faltan {short}',
+  'Your safe money is {short} short, with {leaving} already on its way':
+    'A tu dinero a salvo le faltan {short}, con {leaving} ya en camino',
+  'Your safe money is {short} short': 'A tu dinero a salvo le faltan {short}',
   '{shown} is there in all. Your limit for 24 hours is used up': 'Hay {shown} en total. Tu límite de 24 horas está agotado',
   '{shown} is there in all. Your limit for 24 hours keeps the rest': 'Hay {shown} en total. Tu límite de 24 horas retiene el resto',
   '{shown} was there in all. Your limit for 24 hours was used up.': 'Había {shown} en total. Tu límite de 24 horas estaba agotado.',
@@ -692,21 +693,21 @@ export default {
     '{coin}: el riesgo actual no se puede confirmar. Tu cuenta se leyó por última vez {readAt}.',
   'Your current risk can’t be confirmed. Your account was last read {readAt}.':
     'Tu riesgo actual no se puede confirmar. Tu cuenta se leyó por última vez {readAt}.',
-  'Your safe money and bills are still loading.': 'Tu dinero seguro y tus facturas todavía se están cargando.',
-  'Your safe money can’t be checked right now.': 'Ahora no se puede comprobar tu dinero seguro.',
+  'Your safe money and bills are still loading.': 'Tu dinero a salvo y tus facturas todavía se están cargando.',
+  'Your safe money can’t be checked right now.': 'Ahora no se puede comprobar tu dinero a salvo.',
   'The {targetStr} for your bills is still in trading.': 'Los {targetStr} para tus facturas siguen en trading.',
   '{shortStr} for your bills is still in trading.': '{shortStr} para tus facturas siguen en trading.',
-  'Your {targetStr} safe money is still in trading.': 'Tus {targetStr} de dinero seguro siguen en trading.',
-  '{shortStr} of your safe money is still in trading.': '{shortStr} de tu dinero seguro siguen en trading.',
+  'Your {targetStr} safe money is still in trading.': 'Tus {targetStr} de dinero a salvo siguen en trading.',
+  '{shortStr} of your safe money is still in trading.': '{shortStr} de tu dinero a salvo siguen en trading.',
   'Move it out?': '¿Sacarlos?',
   'Move {offerStr} out now?': '¿Sacar {offerStr} ahora?',
   'Move the rest out?': '¿Sacar el resto?',
   'Your bills are {shortStr} short. Move {offerStr} out of trading?':
     'A tus facturas les faltan {shortStr}. ¿Mover {offerStr} fuera de trading?',
   'Your safe money is {shortStr} short. Move {offerStr} out of trading?':
-    'A tu dinero seguro le faltan {shortStr}. ¿Mover {offerStr} fuera de trading?',
+    'A tu dinero a salvo le faltan {shortStr}. ¿Mover {offerStr} fuera de trading?',
   'Your safe money can’t be checked right now. Still move this to trading?':
-    'Ahora no se puede comprobar tu dinero seguro. ¿Mover esto a trading de todos modos?',
+    'Ahora no se puede comprobar tu dinero a salvo. ¿Mover esto a trading de todos modos?',
   'Your balance outside trading can’t be read right now. Still move this to trading?':
     'Ahora no se puede leer tu saldo fuera de trading. ¿Mover esto a trading de todos modos?',
   'Your bills need this {dipStr}. Move it to trading anyway?': 'Tus facturas necesitan estos {dipStr}. ¿Moverlos a trading de todos modos?',
@@ -730,7 +731,7 @@ export default {
   'What can leave your wallet couldn’t be read.': 'No se pudo leer lo que puede salir de tu billetera.',
   'Your wallet balance couldn’t be read right now.': 'Ahora no se pudo leer el saldo de tu billetera.',
   'Your {asset} balance outside trading couldn’t be read.': 'No se pudo leer tu saldo de {asset} fuera de trading.',
-  'Your safe-money figure couldn’t be read.': 'No se pudo leer tu cifra de dinero seguro.',
+  'Your safe-money figure couldn’t be read.': 'No se pudo leer tu cifra de dinero a salvo.',
   'One of your saved bills can’t be read.': 'Una de tus facturas guardadas no se puede leer.',
   'Watched accounts are read-only.': 'Las cuentas observadas son solo de lectura.',
   'Money cannot leave this trading account.': 'De esta cuenta de trading no puede salir dinero.',
