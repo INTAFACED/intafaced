@@ -1,2 +1,7 @@
-const who = await kit.another('phone', 'pemilik');
-print(Object.keys(who), Object.keys(t), Object.keys(kit).join(' '));
+await page.setViewportSize({width:360,height:780});
+await page.evaluate(() => localStorage.setItem('if.speech','id'));
+await page.goto(kit.PUBLIC + '/my/shop');
+await t.settle();
+print(page.url(), await kit.pressable(page));
+print((await page.locator('body').innerText()).slice(0,1500));
+await t.snap('01-open');
