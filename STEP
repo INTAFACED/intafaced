@@ -1,6 +1,6 @@
 const ctxs=page.context().browser().contexts(); let q=null; for(const c of ctxs) for(const pg of c.pages()) if(/\/pay\//.test(pg.url())) q=pg;
-await q.bringToFront(); let x=await q.locator('body').innerText(); print(x.slice(150,900));
-await q.screenshot({path:'/tmp/look-5988/gh/nofree-terms.png'}).catch(e=>print('shot failed'));
-await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(25000);
-x=await q.locator('body').innerText(); print('--- after', x.slice(150,1300));
+let x=await q.locator('body').innerText(); print('free trial still shown:', /Free trial\n7 days/.test(x));
 await q.screenshot({path:'/tmp/look-5988/gh/paid-from-day-one.png'}).catch(e=>print('shot failed'));
+await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(25000);
+x=await q.locator('body').innerText(); print('--- after third press', x.slice(100,1300)); print(await q.getByRole('button').allInnerTexts());
+await q.screenshot({path:'/tmp/look-5988/gh/joined-paid.png'}).catch(e=>print('shot failed'));
