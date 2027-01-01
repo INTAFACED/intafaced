@@ -1,4 +1,4 @@
-await t.device.touch(354, 110, 80); await kit.wait(3000); print(t.snap('46-home'));
-const f = await t.native.find('INTAFACED'); print(f.length);
-const r = await t.native.hand('GET', `/element/${Object.values(f.at(-1))[0]}/rect`); await t.device.touch(r.x + r.width / 2, r.y + r.height / 2 - 8, 80); await kit.wait(10000);
-print(t.snap('47-app'), JSON.stringify(t.device.pages()), (await t.native.says(2500)));
+t.device.again();
+print(JSON.stringify(await t.js(() => { const h = (s) => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;top:0;visibility:hidden;' + s; document.body.append(d); const r = d.getBoundingClientRect().height; d.remove(); return r; };
+ return { standalone: navigator.standalone, path: location.pathname, inner: innerHeight, vv: visualViewport.height, screen: screen.height, vh: h('height:100vh'), lvh: h('height:100lvh'), svh: h('height:100svh'), dvh: h('height:100dvh'), inset: h('bottom:0'), top: h('height:env(safe-area-inset-top)'), bottom: h('height:env(safe-area-inset-bottom)'), body: document.body.getBoundingClientRect().height, html: document.documentElement.clientHeight }; })));
+await t.tap('Skip').catch((e) => print(e.message)); await kit.wait(2500); print(t.snap('48-app-home'), (await t.names()).slice(0, 300));
