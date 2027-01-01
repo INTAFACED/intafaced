@@ -3,6 +3,7 @@ import { announce, FIRST_WALLET_RDNS } from '../../features/protocol/embedded-wa
 import {
   createEmbeddedWalletApi,
   lateDoor,
+  networkLabel,
   runSignRequest,
   type NodeRead,
   type SignRequest,
@@ -16,6 +17,7 @@ import { cell } from './cell';
 import { chosenOf } from './chosen';
 import { api, choice, made, madeWallet, passkeyHere, signIn, userId, wallet, walletNow } from './services';
 import type { Get } from './store';
+import { closedWords, foundShut, isShut, shutWallet, walletName } from './wallet-shut';
 
 const OWN = 'INTAFACED wallet';
 const FIRST = 'INTAFACED wallet with a passkey';
@@ -40,6 +42,48 @@ const LISTEN_MS = 5_000;
 async function letsIn(one: DiscoveredWallet): Promise<boolean> {
   const late = new Promise<null>((resolve) => setTimeout(resolve, LISTEN_MS, null));
   return firstAddress(await Promise.race([one.provider.request({ method: 'eth_accounts' }), late]).catch(() => null)) !== null;
+}
+
+/** So long the front has to open a wallet that lets it in, and a wallet to answer before the page says that it waits for it. */
+const OPENS_MS = 3_000;
+/** The one that is listened to. `over`: what came of it is known. */
+let heard: { readonly one: DiscoveredWallet['provider']; over: boolean; readonly end: () => void } | null = null;
+function unhear(): void {
+  heard?.end();
+  heard = null;
+}
+/**
+ * The wallet they chose may be locked, and nobody else finds out: the front waits for it, and their balance with it. It is asked once whether it lets
+ * this page in, which opens no window. Shut, it is said, and it connects by itself as soon as they unlock it.
+ */
+function hear(): void {
+  const { status, wallets } = walletNow.read(),
+    one = chosenOf(wallets, choice.read()),
+    user = userId.read();
+  if (user === null || !one || status === 'connected') {
+    if (status === 'connected' || !one) foundShut(null);
+    return unhear();
+  }
+  if (status === 'restoring') return;
+  const { provider, info } = one;
+  if (heard?.one === provider) {
+    if (heard.over) foundShut(info.rdns);
+    return;
+  }
+  unhear();
+  const unlocked = (accounts: unknown): void => {
+    if (heard === mine && walletNow.read().status === 'disconnected' && firstAddress(accounts) && userId.read() === user)
+      void wallet.connect(one);
+  };
+  const mine = { one: provider, over: false, end: () => provider.removeListener?.('accountsChanged', unlocked) };
+  heard = mine;
+  provider.on?.('accountsChanged', unlocked);
+  void letsIn(one).then(async (lets) => {
+    if (lets) await new Promise((resolve) => setTimeout(resolve, OPENS_MS));
+    if (heard !== mine) return;
+    mine.over = true;
+    hear();
+  });
 }
 
 /** What lies on the chain, asked through our service: a wallet that opens with a passkey can't say it itself. */
@@ -94,6 +138,28 @@ export async function connect(): Promise<Refused | null> {
   if (one === 'choose') pick(true);
   else await wallet.connect(one);
   return null;
+}
+
+/**
+ * The wallet they chose stands shut. `name`: which one. `other`: the one we made opens at once, and where there is none the card has every way on.
+ * Null: nothing stands shut.
+ */
+export function shutNow(
+  get: Get = (one) => one.read(),
+): { name: string; words: string; other: { words: string; start(): Promise<void> } } | null {
+  const { wallets, status, connecting } = get(walletNow),
+    one = chosenOf(wallets, get(choice));
+  get(shutWallet);
+  if (!one || (status !== 'connecting' && status !== 'disconnected') || !isShut(one.info.rdns)) return null;
+  const name = walletName(one.info.name),
+    own = wallets.find(isOurs);
+  return {
+    name,
+    words: connecting?.provider === one.provider ? `Waiting for ${name}. Confirm there.` : closedWords(name),
+    other: own
+      ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
+      : { words: 'Use another wallet', start: async () => pick(true) },
+  };
 }
 
 /** They trade from this one from now on, also the next time on this device. When it says no, the wallet before it stays. */
@@ -168,6 +234,16 @@ export async function sign(request: SignRequest, chainId: number, by?: string): 
   }
   if (on !== chainId) await wallet.switchNetwork(chainId);
   const answer = await runSignRequest(held.provider, address, request, undefined, chainId);
+  // It was asked to switch, and given the network if it never heard of it. It stays elsewhere: the card has ours, which is on the right one by itself.
+  if (answer.status === 'failed' && answer.reason === 'chain_mismatch' && !isOurs(held)) {
+    pick(true);
+    const { known, name } = networkLabel(chainId),
+      theirs = walletName(held.info.name);
+    return {
+      ...answer,
+      message: `${theirs} is on another network. Switch it to ${known ? name : 'the right one'}, or choose another wallet, then press again. Nothing was signed or sent.`,
+    };
+  }
   // They closed the question, or it isn't here after all: the card has the way on without it.
   if (answer.status === 'rejected' && maybeElsewhere) pick(true);
   return answer;
@@ -195,6 +271,8 @@ export const ownWallets = (): readonly OwnWallet[] =>
 /** Whose wallet this tab holds. */
 let whose: string | null = null;
 function leave(): void {
+  unhear();
+  foundShut(null);
   opened = false;
   ours = null;
   shut = false;
@@ -210,12 +288,14 @@ function whoIsIn(): void {
 export function startWallet(): () => void {
   const again = () => void offer();
   // Hears a sign-out in any tab, and before the page knows of it: a front that closes at that very moment would miss it otherwise.
-  const stops = [signIn.watch(whoIsIn), onForgetDeviceSessionKeys(leave), made.watch(again)];
+  const stops = [signIn.watch(whoIsIn), onForgetDeviceSessionKeys(leave), made.watch(again), walletNow.watch(hear), choice.watch(hear)];
   window.addEventListener('eip6963:requestProvider', again);
   whoIsIn();
   wallet.start();
   again();
+  hear();
   return () => {
+    unhear();
     for (const stop of stops) stop();
     window.removeEventListener('eip6963:requestProvider', again);
     wallet.stop();

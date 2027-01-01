@@ -5371,3 +5371,31 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(said()).toEqual([]);
   });
 });
+
+// Catches: a balance that loads for ever, because one of their places never answers.
+it('goes on without a place that has not answered for ten seconds, names it, and counts it once it does', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  onTestFinished(() => void vi.useRealTimers());
+  account('0xslow', 'slow', '1000');
+  w.answers.delete('b:0xslow');
+  w.userId.set('slow');
+  w.owner.set({ address: '0xslow', unknown: false });
+  onTestFinished(() => {
+    w.userId.set('ann');
+    w.owner.set({ address: '0xann', unknown: false });
+  });
+  reload();
+  const { have } = await load('./index');
+  expect(have.read()).toEqual({ is: 'loading' });
+  const heard = vi.fn();
+  onTestFinished(have.watch(heard));
+  vi.advanceTimersByTime(9_000);
+  expect(have.read()).toEqual({ is: 'loading' });
+  vi.advanceTimersByTime(1_500);
+  expect(heard).toHaveBeenCalled();
+  expect(have.read()).toMatchObject({
+    value: { everything: null, gaps: expect.arrayContaining([expect.objectContaining({ id: 'trading' })]) },
+  });
+  w.readings.get('b:0xslow')!.set(ok([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+  expect(have.read()).toMatchObject({ value: { everything: '1000' } });
+});

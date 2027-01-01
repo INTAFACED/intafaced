@@ -848,6 +848,7 @@ live/index.ts
   .lends → owed
   .loss → loss
   .mayLeave → free
+  .other → other
   .ownRule → value
   .platformFeeBps → up ×2
   .price → mark ×2 | value ×4
@@ -861,7 +862,7 @@ live/index.ts
   .told → told
   .tradingStays → up
   .usual → value ×2 | value.leverage
-  .value → value ×5 | up ×2
+  .value → value ×6 | up ×2
   .venue → up ×2
   .venueId → up
   .visits → value
@@ -1593,6 +1594,7 @@ live/money/index.ts
   .buysCoins → free | value ×2
   .change → change24h
   .copied → value
+  .dollars → total
   .each → mark
   .everything → everything
   .exchange → up
@@ -1601,12 +1603,12 @@ live/money/index.ts
   .orders → value
   .out → value
   .price → mark
+  .read → value
   .separateDollars → amount
   .stays → value
   .takes → amount ×4 | add#0:asked | add#1:fee.value | add#1:fee
   .value → value ×3
   .words → symbol ×2 | remaining
-  .worth → value
   =amount → amount
   =behind → asset | value
   =coinsBehind → value.moved | value
@@ -1614,29 +1616,39 @@ live/money/index.ts
   =debit → add#0:id
   =everything → value.everything | value
   =extra → value | equity
+  =freeOf → free
+  =interest → interest
+  =isTold → value
   =known → value
   =lands → sub#0:asked | sub#1:networkFee.value
   =last → value
+  =left → value.moved | value
+  =lends → value ×2 | owed
   =lying → value ×2
   =margins → value | margin
   =match → value | amount
   =mayLeave → value
+  =mayLend → value
   =other → value ×2
+  =owed → amount | owed
   =ownAccount → value
   =priced → value ×2
   =rows → value
   =separate → value
   =silent → value
   =sum → mayLeave
+  =there → value ×2
   =till → value
   =total → add#0:sum | add#1:amount
   =unsaid → value
   =value → value
   =waits → value
   =whole → value.moved | value
+  =worth → dollars | value
   at # → price
   between() dec#0 → amount
   between() flatMap#0 → add#0:credit
+  seenOf() or#0 → behind
 live/money/lists.ts
   .amount → fee | decimals ×2 | amount ×2 | token.decimals
   .credits → value
@@ -4681,6 +4693,8 @@ live/wallet-first.ts
   .words → value
   =next → value
   =words → value
+live/wallet-shut.ts
+  =isShut → value
 live/wallet.ts
   =said → data.value
 live/you/acts.ts
@@ -5456,6 +5470,11 @@ ui/columns/sell.tsx
   at → price
   figure=# sold# → gets
   …at → many·8 | amount
+ui/columns/shut.tsx
+  =ShutWallet → shut.other
+  =which → shut.other
+  onClick=<button → shut.other
+  useShut() → value
 ui/columns/spread.tsx
   =current → mul·floor | mul#0:slippage
   Est. slippage → noLess#0:slips | value
@@ -7079,9 +7098,9 @@ ui/desk/parts/Markets.tsx
   Liq. → pct·1 | room
   Margin used → pct·1 | div·half-up | div#0:marginUsed | div#1:equity | marginUsed
   Mark → mark
-  Unrealized PnL → openProfit
   Open interest → openInterest
   Position → size | leverage | room
+  Unrealized PnL → openProfit
   Wallet() cash#0 → made
   Wallet() → from
   WatchPanel() useState#0 → max·24
@@ -12430,7 +12449,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 14 | 11
-live/account.ts → 27 | 8
+live/account.ts → 34 | 12
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -12496,7 +12515,7 @@ live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 8
 live/money/have.ts → 20 | 22
-live/money/index.ts → 66 | 10
+live/money/index.ts → 81 | 15
 live/money/lists.ts → 22 | 6
 live/money/months-kept.ts → 1 | 4
 live/money/months.ts → 1 | 2
@@ -12608,7 +12627,7 @@ live/say/seen-now.ts → 12 | 3
 live/say/seen.ts → 1 | 0
 live/say/spoken.ts → 47 | 4
 live/say/whole.ts → 0 | 1
-live/services.ts → 11 | 6
+live/services.ts → 18 | 6
 live/shared-link.ts → 0 | 2
 live/shared.ts → 28 | 11
 live/standing.ts → 1 | 0
@@ -12620,7 +12639,8 @@ live/waits/index.ts → 17 | 14
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 0
 live/waits/words.ts → 2 | 0
-live/wallet.ts → 5 | 4
+live/wallet-shut.ts → 0 | 1
+live/wallet.ts → 5 | 5
 live/you/acts.ts → 1 | 0
 live/you/answers.ts → 5 | 0
 live/you/can.ts → 2 | 0
@@ -12638,6 +12658,7 @@ live/you/telling-sends.ts → 0 | 5
 live/you/telling-words.ts → 1 | 0
 live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
+live/you/wallets.feature.ts → 0 | 1
 live/you/wallets.ts → 0 | 11
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
@@ -12687,7 +12708,7 @@ ui/columns/record.tsx → 6 | 8
 ui/columns/rest.tsx → 1 | 3
 ui/columns/spread.tsx → 4 | 4
 ui/columns/stands.ts → 3 | 1
-ui/columns/state.tsx → 17 | 28
+ui/columns/state.tsx → 18 | 30
 ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/times.tsx → 32 | 3
@@ -12786,7 +12807,7 @@ ui/first/reading.tsx → 0 | 4
 ui/first/risk.tsx → 3 | 8
 ui/first/scenario.tsx → 8 | 8
 ui/first/trade-risks.tsx → 25 | 11
-ui/first/welcome.tsx → 1 | 12
+ui/first/welcome.tsx → 1 | 13
 ui/from-wallet/acts.ts → 0 | 5
 ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6
@@ -12879,7 +12900,7 @@ ui/phone/roll.tsx → 0 | 1
 ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 24
-ui/phone/scrub.tsx → 32 | 8
+ui/phone/scrub.tsx → 33 | 8
 ui/phone/sheet.tsx → 2 | 0
 ui/phone/study-stage.ts → 0 | 1
 ui/phone/study-thumb.ts → 0 | 5

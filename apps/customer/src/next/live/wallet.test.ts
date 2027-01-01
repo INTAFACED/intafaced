@@ -183,6 +183,53 @@ it('keeps the wallet before it when the other one says no', async () => {
   expect(at.choice).toBeNull();
 });
 
+// Catches: a balance that loads for ever. They chose MetaMask once, it is locked, and nothing said so or led on.
+it('says that the wallet they chose is closed, opens ours on a press, and opens theirs once it is unlocked', async () => {
+  let unlock: (accounts: unknown) => void = () => {};
+  const locked = {
+    info: METAMASK.info,
+    provider: {
+      ...METAMASK.provider,
+      on: (_: string, hear: typeof unlock) => void (unlock = hear),
+      removeListener: () => void (unlock = () => {}),
+    },
+  };
+  Object.assign(at, { said: HAS_OURS, wallets: [OURS, locked], choice: 'io.metamask' });
+  const { shutNow, startWallet } = await import('./wallet');
+  vi.stubGlobal('window', new EventTarget());
+  expect(shutNow()).toBeNull();
+  const stop = startWallet();
+  await vi.waitFor(() => expect(shutNow()).not.toBeNull());
+  expect(shutNow()).toMatchObject({
+    name: 'MetaMask',
+    words: 'MetaMask is closed, so your balance can’t be read.',
+    other: { words: 'Use your INTAFACED wallet' },
+  });
+  unlock([]);
+  expect(at.held).toBeNull();
+  unlock(['0x1111111111111111111111111111111111111111']);
+  expect(at.held).toBe(locked);
+  expect(shutNow()).toBeNull();
+  // and without waiting for it: ours, from now on
+  Object.assign(at, { held: null });
+  await shutNow()!.other.start();
+  expect([at.held, at.choice]).toEqual([OURS, null]);
+  stop();
+});
+
+// Catches: a press that ends in "another network" without saying which, or any way on.
+it('names the network a wallet has to go to, and shows the other wallets', async () => {
+  const held = { info: RABBY.info, provider: { request: async () => '0x1' } };
+  Object.assign(at, { said: HAS_OURS, held, wallets: [held], address: '0x1111111111111111111111111111111111111111' });
+  const { sign } = await import('./wallet');
+  expect(await sign({ kind: 'message', message: 'TEST' }, 421614)).toMatchObject({
+    reason: 'chain_mismatch',
+    message:
+      'Rabby is on another network. Switch it to Arbitrum Sepolia, or choose another wallet, then press again. Nothing was signed or sent.',
+  });
+  expect(await isPicking()).toMatchObject({ value: true });
+});
+
 // Catches: a second wallet that takes the first one's place in the list, or a page that goes on trading from the one nobody can open here.
 it('opens the second wallet at once, and keeps the first one in the list', async () => {
   Object.assign(at, { said: { ...HAS_OURS, first: HAS_OURS }, held: FIRST, wallets: [FIRST] });

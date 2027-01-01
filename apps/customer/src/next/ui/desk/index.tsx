@@ -18,6 +18,7 @@ import { toldOf } from './told';
 import { heldOf, TicketLink, useLink } from './Link';
 import { useAcceptedMargins } from './margins';
 import { later } from '../columns/later.tsx';
+import { ShutWallet, useShut } from '../columns/shut.tsx';
 import {
   createElement,
   memo,
@@ -269,13 +270,16 @@ function AccountBox() {
     lies = a && inTrading(a),
     { go, popup, connected, out } = useShell(),
     name = val(useFeed(p.who))?.name,
-    visits = useVisits();
+    visits = useVisits(),
+    shut = useShut(p);
   const { look, busy, message } = useLook(),
     [address, type] = useState('');
   return (
     <Card title={p.borrowed ? accountWord(p.borrowed.address) : 'Trading account'}>
       {visits ? (
         <GuestDoor says="No account open. Prices, charts and books here are live." />
+      ) : !a && shut ? (
+        <ShutWallet next={shut} press="" />
       ) : (
         <Buffered of={s}>
           {a && (

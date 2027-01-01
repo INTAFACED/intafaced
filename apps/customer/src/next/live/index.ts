@@ -142,7 +142,7 @@ import { records } from './records';
 import { trades } from './trades';
 import { usualStop } from './usual';
 import { createWaits } from './waits';
-import { asksThem, connect, connected, ownWallets, pick, sign, startWallet, suggested } from './wallet';
+import { asksThem, connect, connected, ownWallets, pick, sign, shutNow, startWallet, suggested } from './wallet';
 import { walletFirst } from './wallet-first';
 import { personLater } from './you/later';
 import { createSettings } from './you/settings';
@@ -373,6 +373,21 @@ const who: Live<Who> = derive((get): Known<Who> => {
   if (!('value' in now) || now.value.as === 'visitor' || get(firstStep) === 'verify') return now;
   const { status, address } = get(walletNow);
   if (status !== 'connected') {
+    const closed = shutNow(get);
+    if (closed)
+      return {
+        ...now,
+        value: {
+          ...now.value,
+          blocked: closed.words,
+          next: {
+            words: `Open ${closed.name}`,
+            wallet: true,
+            start: () => take(connect),
+            shut: { words: closed.words, other: closed.other },
+          },
+        },
+      };
     if (status !== 'disconnected') return now;
     const one = suggested(get);
     if (one === 'choose') {

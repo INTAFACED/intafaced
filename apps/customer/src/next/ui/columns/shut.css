@@ -1,0 +1,26 @@
+.wallet-shut {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  white-space: normal;
+}
+.wallet-shut-ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ph .wallet-shut-ways {
+  width: 100%;
+  & button {
+    min-height: 44px;
+  }
+}
+.summit .wallet-shut {
+  flex-direction: column;
+  align-items: stretch;
+  padding-top: 6px;
+}
+.summit .wallet-shut-ways {
+  flex-direction: column;
+}

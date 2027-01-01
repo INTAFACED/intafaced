@@ -1,3 +1,4 @@
+import { ShutWallet, useShut } from '../../columns/shut.tsx';
 import { dayOf, sinceWords } from '../../../base/day';
 import { DaySpan, NyMark } from '../../../base/day-words';
 import { madeInCents } from '../../../base/total.ts';
@@ -167,6 +168,7 @@ export function Wallet() {
     until = lies?.all ? madeUntil(day, lies.all) : null,
     made = until && madeBy(until);
   const visitor = val(useFeed(p.who))?.as === 'visitor',
+    shut = useShut(p),
     { look, message, busy } = useLook();
   const [address, type] = useState('');
   // A line of now never ends in a total of then.
@@ -188,6 +190,8 @@ export function Wallet() {
           <div className="grow" />
           <small>Reconnecting…</small>
         </div>
+      ) : !v && shut ? (
+        <ShutWallet next={shut} press="" />
       ) : (
         <Buffered of={a}>
           {v && (
