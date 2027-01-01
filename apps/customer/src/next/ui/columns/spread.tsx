@@ -3,7 +3,7 @@ import type { Known, OverTime, Plug, Preview, Side } from '../../plug';
 import { mul } from '../../base/dec';
 import { NOT_YET, still } from '../../base/known';
 import { useLive, usePart } from '../../base/use-live';
-import { FIRST_SPREAD } from '../../base/spread';
+import { FIRST_SPREAD, ownTwaps } from '../../base/spread';
 import { later } from './later';
 // With the checkbox, not with the settings behind it: before the tick its words stood against the box.
 import '../../base/spread-field.css';
@@ -41,8 +41,7 @@ const NOTHING_RUNS = still<readonly OverTime[]>({ is: 'known', value: [], at: 0 
  * orders were read: without those, the list around it says already that it can't be read.
  */
 export function useOverTime(plug: Plug): Known<readonly OverTime[]> {
-  const here = plug.replayAt === undefined && !plug.borrowed ? plug.overTime : undefined;
-  const now = useLive(here ?? NOTHING_RUNS);
+  const now = useLive(ownTwaps(plug) ?? NOTHING_RUNS);
   const others = usePart(plug.orders, () => true);
   return now.is === 'unknown' && !('value' in others) ? { is: 'loading' } : now;
 }

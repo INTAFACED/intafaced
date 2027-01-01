@@ -1,7 +1,7 @@
 import type { OverTime } from '../../plug';
-import { OVER_TIME, UNREAD_OVER_TIME } from '../../base/spread';
+import { OVER_TIME, twapLeft, UNREAD_OVER_TIME } from '../../base/spread';
 import { stopNoun } from '../../base/stop-words';
-import { compare, dec, str, sub, ZERO } from './amounts';
+import { add, cmp, min, sign } from '../../base/dec';
 import { clock, coinOf, shown } from './words';
 
 /** What the exchange works off over time in every market. Null: it couldn't be read. Absent: nobody has asked yet. */
@@ -12,42 +12,75 @@ const warns = (field: Said['field'], words: string): Said => ({ field, code: OVE
 /** One that nobody could read may be running in any market. */
 export const unreadPieces = (coin?: string): Said => warns('market', `${UNREAD_OVER_TIME}. One may still trade${coin ? ` ${coin}` : ''}.`);
 
-/** What has traded only grows, so what is left is at most this, and all of it where nobody said what has traded. */
-const leftOf = (one: OverTime) => sub(dec(one.size) ?? ZERO, one.filled === null ? ZERO : (dec(one.filled) ?? ZERO));
 const does = (one: OverTime): string => {
-  const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(str(leftOf(one)))} ${coinOf(one.market)}`;
+  const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(twapLeft(one))} ${coinOf(one.market)}`;
   if (one.startsAt) return `A TWAP that starts ${one.startsAt.above ? 'above' : 'below'} ${shown(one.startsAt.price)} ${what}`;
   return `A TWAP still ${what}${one.ends !== null && one.ends > Date.now() ? ` until ${clock(one.ends)}` : ''}`;
 };
 const opens = (one: OverTime): Side => (one.side === 'buy' ? 'long' : 'short');
-const inMarket = (pieces: readonly OverTime[], market: string) => pieces.filter((one) => one.market === market && leftOf(one) > ZERO);
+type Position = { readonly side: Side; readonly size: string };
 
-/** What they do once a close is through. `rest`: what stays open then. Null: nothing. */
-export function afterClosing(pieces: Pieces, market: string, rest: { readonly side: Side; readonly size: string } | null): Said[] {
-  if (pieces === undefined) return [];
-  if (pieces === null) return [unreadPieces(coinOf(market))];
-  return inMarket(pieces, market).flatMap((one) => {
+/** Orders that add can fill later, so never net them against the opposite side. Reduce-only orders can fill first, but only to flat. */
+function effects(pieces: readonly OverTime[], market: string, rest: Position | null, field: Said['field']): Said[] {
+  const out: Said[] = [];
+  const against: OverTime[] = [];
+  for (const one of pieces) {
+    if (one.market !== market || sign(twapLeft(one)) <= 0) continue;
     const way = opens(one);
-    if (!rest) return one.closesOnly ? [] : [warns('market', `${does(one)}, and can open a new ${way} after this close.`)];
-    if (way === rest.side) return one.closesOnly ? [] : [warns('market', `${does(one)}, and can add to your ${rest.side}.`)];
-    const turns = !one.closesOnly && compare(leftOf(one), dec(rest.size) ?? ZERO) > 0;
-    return [
-      warns('market', `${does(one)}, and ${turns ? `can turn your ${rest.side} into a ${way}` : `makes your ${rest.side} smaller`}.`),
-    ];
-  });
+    if (rest && way !== rest.side) {
+      against.push(one);
+      continue;
+    }
+    if (one.closesOnly) continue;
+    const effect = rest ? `add to your ${rest.side}` : `open a new ${way} after this close`;
+    const covers =
+      field === 'stop' && rest ? ` This ${stopNoun(rest.side)} is for the ${shown(rest.size)} ${coinOf(market)} open now.` : '';
+    out.push(warns(field, `${does(one)}, and can ${effect}.${covers}`));
+  }
+  const first = against[0];
+  if (!rest || !first) return out;
+  let reduces = '0',
+    other = '0';
+  for (const one of against) {
+    if (one.closesOnly) reduces = add(reduces, twapLeft(one));
+    else other = add(other, twapLeft(one));
+  }
+  const total = add(min(reduces, rest.size), other);
+  if (cmp(total, rest.size) > 0) {
+    const what =
+      against.length === 1
+        ? `${does(first)},`
+        : `${against.length} TWAPs can ${first.side} up to ${shown(total)} ${coinOf(market)} together`;
+    const when =
+      against.length === 1
+        ? ''
+        : against
+            .flatMap(({ startsAt }) => (startsAt ? [` One starts ${startsAt.above ? 'above' : 'below'} ${shown(startsAt.price)}.`] : []))
+            .join('');
+    out.push(
+      warns(
+        field,
+        `${what} and can turn your ${rest.side} into a ${opens(first)}.${field === 'stop' ? ' That one has no stop.' : ''}${when}`,
+      ),
+    );
+  } else if (field === 'market') {
+    for (const one of against) out.push(warns(field, `${does(one)}, and makes your ${rest.side} smaller.`));
+  }
+  return out;
 }
 
-/** What they do to a stop, which is for what is open at this moment. One that only makes the trade smaller leaves nothing without it. */
-export function besideStop(pieces: Pieces, market: string, { side, size }: { readonly side: Side; readonly size: string }): Said[] {
+/** What they do once a close is through. `rest`: what stays open then. Null: nothing. */
+export function afterClosing(pieces: Pieces, market: string, rest: Position | null): Said[] {
   if (pieces === undefined) return [];
+  return pieces === null ? [unreadPieces(coinOf(market))] : effects(pieces, market, rest, 'market');
+}
+
+/** A stop is for what is open now. A reduction alone leaves nothing uncovered. */
+export function besideStop(pieces: Pieces, market: string, position: Position): Said[] {
+  if (pieces === undefined) return [];
+  if (pieces !== null) return effects(pieces, market, position, 'stop');
   const coin = coinOf(market);
-  const covers = `This ${stopNoun(side)} is for the ${shown(size)} ${coin} open now.`;
-  if (pieces === null) return [warns('stop', `${unreadPieces(coin).words} ${covers}`)];
-  return inMarket(pieces, market).flatMap((one) => {
-    if (one.closesOnly) return [];
-    if (opens(one) === side) return [warns('stop', `${does(one)}, and can add to your ${side}. ${covers}`)];
-    return compare(leftOf(one), dec(size) ?? ZERO) > 0
-      ? [warns('stop', `${does(one)}, and can turn your ${side} into a ${opens(one)}. That one has no stop.`)]
-      : [];
-  });
+  return [
+    warns('stop', `${unreadPieces(coin).words} This ${stopNoun(position.side)} is for the ${shown(position.size)} ${coin} open now.`),
+  ];
 }

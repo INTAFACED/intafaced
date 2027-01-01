@@ -3203,8 +3203,11 @@ live/orders/so-far.ts
   wholeAt() → add#0:net
 live/orders/still-trades.ts
   =does → startsAt.price
-  =leftOf → sub#0:size | sub#1:filled
-  =turns → size
+  =other → add#0:other
+  =reduces → add#0:reduces
+  =total → min#0:reduces | min#1:size | add#1:other
+  =when → price
+  is for the # → size ×2
 live/orders/turn.ts
   .after → liquidation.after | liquidation | after
   .amount → size
@@ -9399,10 +9402,12 @@ ui/glass/stage-told.ts
   # away → pct·1 | room
   # counted → coins
   # has no → size
+  # of → filled
   # since → abs#0:total
   # times as far → toFixed·1
   # to → amount
   # waits in its account. → lies
+  # · filled unknown → size
   #, since → amount
   #×, at → leverage
   #×, worth → leverage
@@ -9480,11 +9485,13 @@ ui/glass/stage-told.ts
   =stop → stop
   =sum → amount
   =target → mul·half-up
+  =timed → value
   =together → abs#0:v | add#1:ideasLose
   =tot → add#0:n | add#1:v
   =total → everything
   =trade → fee
   =trades → value ×2
+  =trigger → startsAt.price ×2
   =u → usual
   =unheard → waits
   =usd → plus
@@ -9501,7 +9508,7 @@ ui/glass/stage-told.ts
   Your # → many·5 | amount
   Your trades are worth # times what lies in tradi → div·floor | div#0:v ×2 | div#1:held ×2 | round·1·half-up | round#0:div·half-up
   and # → pct·1 | high
-  at # → trigger ×2 | price ×3 | bought.price | k ×2 | at ×2
+  at # → trigger | price ×2 | bought.price | k ×2 | at ×2
   can lose about # at → abs#0:lost | abs#0:v
   can lose about # today → together
   changed() find#0 → move
@@ -9545,6 +9552,7 @@ ui/glass/stage-told.ts
   missed() cash#0 → made
   missed() gain#1 → made | rest
   missed() say#1 → each
+  of # filled · → size
   onOne() gain#1 → booked | neg#0:fees | neg#0:funded
   onOne() map#0 → booked | carry
   sells # → many·5 | size
@@ -12502,7 +12510,7 @@ live/orders/keep.ts → 0 | 1
 live/orders/ladder.ts → 2 | 3
 live/orders/margin.ts → 0 | 7
 live/orders/moved.ts → 2 | 0
-live/orders/over-time.feature.ts → 0 | 2
+live/orders/over-time.feature.ts → 1 | 3
 live/orders/over-time.ts → 5 | 2
 live/orders/plan.ts → 3 | 3
 live/orders/plans.ts → 0 | 4
@@ -12785,7 +12793,7 @@ ui/glass/stage-money.tsx → 3 | 0
 ui/glass/stage-own.tsx → 21 | 10
 ui/glass/stage-sure.tsx → 0 | 22
 ui/glass/stage-taken.tsx → 1 | 6
-ui/glass/stage-told.ts → 76 | 98
+ui/glass/stage-told.ts → 80 | 102
 ui/glass/stage.tsx → 1 | 4
 ui/glass/sums.tsx → 6 | 5
 ui/glass/tiles.tsx → 12 | 9
