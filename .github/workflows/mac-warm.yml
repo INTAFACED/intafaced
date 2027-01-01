@@ -1,0 +1,64 @@
+# Once for each kind of Mac: the Rust services as files, and a look at the simulator.
+name: Mac warm-up
+on:
+  push:
+    branches: ['iphone/**']
+    paths: [.github/workflows/mac-warm.yml]
+permissions:
+  contents: read
+jobs:
+  rust:
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: |
+          echo "LOCAL_STACK_STATE=$RUNNER_TEMP/stack-state" >> "$GITHUB_ENV"
+          echo "RUST_NAME=mac-rust-$(uname -m)-$(git ls-files -s -- Cargo.lock Cargo.toml rust-toolchain.toml crates | shasum -a 256 | cut -c1-24)" >> "$GITHUB_ENV"
+          [ -e "$(dirname "$(command -v node)")/pnpm" ] || ln -sf "$(command -v pnpm)" "$(dirname "$(command -v node)")/pnpm"
+          rustup toolchain install
+      - run: pnpm install --frozen-lockfile
+      - name: Build
+        env:
+          CARGO_INCREMENTAL: '0'
+        run: |
+          df -h /; sysctl hw.memsize hw.ncpu
+          time node tooling/scripts/local-test-stack.mjs build --no-admin
+      - if: always()
+        run: ls -la crates/*/dist; tail -30 "$RUNNER_TEMP"/stack-state/logs/build-rust.log || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.RUST_NAME }}
+          path: crates/*/dist
+          retention-days: 2
+  phone:
+    strategy:
+      fail-fast: false
+      matrix:
+        on: [macos-26, macos-26-intel]
+    runs-on: ${{ matrix.on }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - run: node apps/mobile/iphone/played/probe.mjs "$RUNNER_TEMP/out"
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: phone-${{ matrix.on }}
+          path: ${{ runner.temp }}/out
+          retention-days: 2
