@@ -1,3 +1,3 @@
-await page.getByRole('button', { name: /^Pay yourself/ }).click(); await page.waitForTimeout(5000);
-await t.snap('100-payday2');
-return await page.evaluate(() => [...document.querySelectorAll('button,a,summary,[role=button]')].filter(e => /bill|Friday|Compare/i.test(e.innerText)).map(e => e.tagName + ':' + e.innerText.slice(0,80) + ' inert=' + !!e.closest('[inert]')));
+await page.locator('summary', { hasText: 'Set aside a bill' }).click(); await page.waitForTimeout(3000);
+await t.snap('101-bill-form');
+return await page.locator('summary', { hasText: 'Set aside a bill' }).locator('..').innerText();
