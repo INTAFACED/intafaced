@@ -1,5 +1,10 @@
-const grab = () => { const out = new Set(); for (const e of document.querySelectorAll('*')) { for (const a of ['aria-label','title','aria-description','aria-valuetext','placeholder','alt']) if (e.getAttribute(a)) out.add(e.getAttribute(a)); let l = '', n = 0, t = false; for (const c of e.childNodes) { if (c.nodeType === 3) { l += c.data; t = true; out.add(c.data); } else if (c.nodeType === 1) l += String.fromCharCode(0xe000 + n++); } if (t) out.add(l); } return [...out].filter((x) => /[a-z]{2}/i.test(x)); };
-const p = ph.page; const all = new Set();
-await p.evaluate(() => localStorage.setItem('if.speech', 'en')); await p.goto(kit.PUBLIC + '/home'); await ph.settle();
-for (const [w, h] of [[390, 844], [1710, 980]]) { await p.setViewportSize({ width: w, height: h }); await new Promise((r) => setTimeout(r, 2500)); (await kit.within(8000, p.evaluate(grab), 'late')).forEach((x) => all.add(x)); }
-print(JSON.stringify([...all]));
+const W = kit.within, sec = (x) => new Promise((r) => setTimeout(r, x * 1000)); const p = ph.page;
+const c = globalThis.arm2 ??= await p.context().newCDPSession(p); await W(5000, c.send('Debugger.enable'), 'late').catch((e) => print(e.message));
+const c2 = globalThis.cpu2 ??= await p.context().newCDPSession(p);
+const alive = (ms = 4000) => W(ms, p.evaluate(() => 1), 'stuck').then(() => true, () => false);
+const dump = async (n) => { print(n, 'STUCK'); for (let k = 0; k < 7; k++) { const got = new Promise((r) => c.once('Debugger.paused', r)); c.send('Debugger.pause').catch(() => {}); const e = await W(4000, got, 'never paused').catch((x) => print(x.message)); if (e) { print('STACK ' + e.callFrames.slice(0, 22).map((f) => `${f.functionName || '(anon)'}@${f.url.split('/').pop()}:${f.location.lineNumber + 1}:${f.location.columnNumber}`).join(' < ')); if (k < 3) for (const f of e.callFrames.slice(0, 2)) for (const s of f.scopeChain.filter((x) => /local|block/.test(x.type))) print('  ' + s.type + ' ' + (await c.send('Runtime.getProperties', { objectId: s.object.objectId, ownProperties: true })).result.map((x) => x.name + '=' + String(JSON.stringify(x.value?.value ?? x.value?.description ?? null)).slice(0, 200)).join(', ').slice(0, 1500)); } await c.send('Debugger.resume').catch(() => {}); await sec(0.2); } await c.send('Runtime.terminateExecution').catch(() => {}); };
+await p.evaluate(() => localStorage.setItem('if.speech', 'es')); await p.goto(kit.PUBLIC + '/home'); await ph.settle();
+const end = Date.now() + 75000; let n = 0;
+const sizes = [[1710, 980], [390, 844], [1710, 980], [1440, 900], [390, 844], [844, 980]];
+while (Date.now() < end) { const [w, h] = sizes[n % sizes.length]; await W(9000, p.setViewportSize({ width: w, height: h }), 'no size').catch((e) => print(e.message)); await sec(1.5); if (!(await alive())) { await dump(`turn ${n} at ${w}`); break; } n++; if (n % 7 === 0) { await W(15000, p.reload({ waitUntil: 'commit' }), 'no reload').catch((e) => print(e.message)); await sec(1); } }
+print('turns', n, await alive());
