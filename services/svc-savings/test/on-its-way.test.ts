@@ -5,7 +5,7 @@ import { getAbiItem, toFunctionSelector } from 'viem';
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { count } from '../src/book.js';
 import type { PersonRow } from '../src/db.js';
-import { pictureOf } from '../src/holding.js';
+import { countedOnce, pictureOf, purseOf } from '../src/holding.js';
 import { Line } from './support/line.js';
 import { units, usd, World, type Human } from './support/world.js';
 
@@ -86,6 +86,10 @@ it('is never told by books of two moments', async () => {
     const app = w.running?.app;
     if (app === undefined) throw new Error('nothing runs');
     const [row] = await app.sql<PersonRow[]>`SELECT * FROM people WHERE user_id = ${eva.id}`;
+    if (!row) throw new Error('no savings account');
+    const before = await purseOf(app, row);
+    if (!before) throw new Error('no wallet balance');
+    expect(before.has).toBe(0n);
     let times = 0;
     const movesOn = async (): Promise<void> => {
       times++;
@@ -102,6 +106,16 @@ it('is never told by books of two moments', async () => {
     expect(row && (await pictureOf({ ...app, sql }, row))).toBeNull();
     expect(times).toBe(3);
     expect(await told(eva)).toEqual({ free: '250', coming: '0', can: '250', isSending: false });
+
+    // Catches: the old wallet read and the block that recorded the withdrawal have the
+    // same timestamp. The first read must not hide the money once it is no longer pending.
+    const after = await pictureOf(app, row);
+    if (!after) throw new Error('no savings balance');
+    expect(after.has).toBe(usd(250));
+    expect(after.going).toHaveLength(0);
+    const sameSecond = { ...before, at: after.head.newest.time };
+    const counted = await countedOnce(app, after, sameSecond);
+    expect(counted).toMatchObject({ purse: { has: usd(250), free: usd(250) }, coming: 0n });
   });
 });
 it('adds up to the same in every answer while it comes out by itself', async () => {
