@@ -223,6 +223,13 @@ test('whoever paid a second time reads that it bought nothing, and who can send 
   expect(at.textContent).toContain('Llegó dos veces');
   expect(at.textContent).toContain('@frio lo ve y puede devolverlo a tu billetera');
 });
+// Catches: somebody whose money came without a purchase, and who then can't buy what is still for sale.
+test.each(['over', 'to_sign'] as const)('whoever sent it without a purchase can still buy here: %s', async (state) => {
+  await open(page(), purchase({ why: 'stray' }, { state }));
+  expect(at.textContent).toContain('llegó, pero no compró nada');
+  expect(at.textContent).not.toContain('Llegó dos veces');
+  expect(at.querySelector('.gp-wallets button')).not.toBeNull();
+});
 // Catches: a membership that is half in Spanish. Only the shop's page is translated.
 test('leaves a membership in English, whatever this device speaks', async () => {
   await open(page({ kind: 'member', every: 'month', title: 'Morning calls', shop: null }));

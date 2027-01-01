@@ -108,8 +108,9 @@ function ByLink(): JSX.Element {
     [chat, open] = useState<string | null>(null),
     [picked, pick] = useState(AT_FIRST),
     months = page?.kind === 'member' ? Math.min(picked, page.months) : 1,
-    // Money of theirs that bought nothing is the first thing they have to read here.
-    member = bought !== null && (!['over', 'to_sign'].includes(bought.state) || extraOf(bought) !== undefined);
+    // Money of theirs that bought nothing is the first thing they have to read, where nothing can be bought any more. Anywhere else it stands above the ways to pay.
+    isDone = page !== null && page.shut !== null && ['paid', 'closed', 'ended'].includes(page.shut),
+    member = bought !== null && (!['over', 'to_sign'].includes(bought.state) || (isDone && extraOf(bought) !== undefined));
   // The wallet this page made needs nobody to open it.
   const { choose } = p,
     comes = member && bought.address === null && p.now.payer === null && page?.practice === true && hasMade();
@@ -488,7 +489,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
     lacks = bought.payments.some(isShort);
   const extra = extraOf(bought);
   const title = extra
-    ? say(extra.back === '0' ? 'Came twice' : 'Refunded')
+    ? say(extra.back !== '0' ? 'Refunded' : page.shut === 'paid' ? 'Came twice' : 'Bought nothing')
     : bought.state === 'on'
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'

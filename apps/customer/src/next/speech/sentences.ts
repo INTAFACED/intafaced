@@ -198,8 +198,9 @@ export const SENTENCES = {
     'Save receipt (PDF)': 'Guardar comprobante (PDF)',
     'The receipt can’t be read right now. Try again in a moment.': 'Ahora no podemos leer el comprobante. Probá de nuevo en un momento.',
     'Came twice': 'Llegó dos veces',
-    '{amount} arrived when this was already paid or over, so it bought nothing. {name} sees it and can send it back to your wallet.':
-      '{amount} llegó cuando esto ya estaba pagado o terminado, así que no compró nada. {name} lo ve y puede devolverlo a tu billetera.',
+    'Bought nothing': 'No compró nada',
+    '{amount} arrived, but it bought nothing. {name} sees it and can send it back to your wallet.':
+      '{amount} llegó, pero no compró nada. {name} lo ve y puede devolverlo a tu billetera.',
     '{amount} is back in the wallet you paid with.': '{amount} volvió a la billetera con la que pagaste.',
     'Not sent yet': 'Todavía sin enviar',
     'You’ve signed it, and your wallet hasn’t sent it. Send it by {time}, or it’s over and nothing is paid.':
