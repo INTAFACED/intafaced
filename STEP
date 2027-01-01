@@ -1,0 +1,13 @@
+const T = await open(); const P = T.page;
+const shot = async (n, w, h) => { await P.setViewportSize({ width: w, height: h }); await P.waitForTimeout(1500); await T.snap(n); };
+await P.goto(kit.PUBLIC + '/trade/futures?symbol=BTC-PERP'); await kit.settlePage(P);
+for (const [w, h] of [[1366, 650], [1536, 730], [1920, 1080]]) await shot(`desk-${w}`, w, h);
+print('smallest letters', await P.evaluate(() => { let least = 99, of = ''; for (const e of document.querySelectorAll('.summit *')) { if (!e.offsetParent || ![...e.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) continue; let z = 1; for (let p = e; p; p = p.parentElement) z *= Number(getComputedStyle(p).zoom) || 1; const s = parseFloat(getComputedStyle(e).fontSize) * (CSS.supports('zoom', '1') && e.currentCSSZoom ? 1 : 1); if (s < least) { least = s; of = `${e.textContent.trim().slice(0, 20)} zoom ${z}`; } } return [least, of]; }));
+// chart: another time frame, and back
+const head = P.locator('.summit'); for (const f of ['5m', '4h', '1D', '1h']) { await P.getByRole('button', { name: f, exact: true }).filter({ visible: true }).first().click().catch((e) => print(f, String(e).slice(0, 80))); await P.waitForTimeout(2500); await T.snap(`chart-${f}`); }
+await P.reload(); await kit.settlePage(P); await P.waitForTimeout(2000); await T.snap('chart-reload');
+await P.setViewportSize({ width: 1536, height: 730 }); await P.getByText('Open orders', { exact: false }).filter({ visible: true }).first().click().catch((e) => print(String(e).slice(0, 100))); await P.waitForTimeout(1500); await T.snap('ranges');
+await P.goto(kit.PUBLIC + '/trade'); await kit.settlePage(P); await P.waitForTimeout(1500); await T.snap('markets');
+await P.goto(kit.PUBLIC + '/money'); await kit.settlePage(P); await P.waitForTimeout(1500); await T.snap('money');
+const ph = await home('phone'); await ph.go('/money'); await ph.page.waitForTimeout(2500); await ph.snap('money');
+print((await kit.squash(ph.page.locator('.places').filter({ visible: true }).first())).slice(0, 200));
