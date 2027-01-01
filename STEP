@@ -1,8 +1,5 @@
-const p = o.page;
-await p.goto('https://app.local-test.invalid/home'); await p.waitForTimeout(8000);
-await p.getByRole('button', { name: 'Your account' }).click(); await p.waitForTimeout(3000);
-const row = p.getByRole('button', { name: /Others can find me by it/ });
-await row.click().catch(async()=>{ await p.getByRole('switch').first().click(); }); await p.waitForTimeout(3000);
-await o.snap('o-account');
-const txt = await p.locator('body').innerText();
-return txt.split('\n').filter(l=>/name others see|trader_|walk|find me/i.test(l)).slice(0,8).map(l=>l.replace(/\S+@\S+/g,'[mail]'));
+const r = await t.out(500).catch(e => String(e).slice(0,400));
+await page.goto('https://app.local-test.invalid/money'); await page.waitForTimeout(8000); await t.draws(30);
+await page.getByRole('tab', { name: 'People' }).first().click().catch(async()=>{ await page.getByText('Pay somebody').click(); }); await t.draws(20);
+await t.snap('l-pay');
+return [String(JSON.stringify(r)).slice(0,200), (await kit.pressable(page)).slice(-1200)];
