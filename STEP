@@ -1,0 +1,8 @@
+const seen = [];
+page.on('response', async (r) => { if (r.url().includes('bankPay.home')) seen.push(r.status() + ' ' + (await r.text().catch(() => '')).slice(0, 260)); });
+await t.ask('Freeze everything');
+await t.snap('search');
+await page.keyboard.press('Enter');
+await new Promise((r) => setTimeout(r, 9000));
+await t.snap('form');
+print(page.url(), (await page.locator('.y-left-over').allInnerTexts()).join(' | ') || 'no list', seen);
