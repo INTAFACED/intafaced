@@ -1,7 +1,8 @@
 /** What a shop or a bill is paid with: the dollars in somebody's own wallet, or Spending. */
 import type { JSX } from 'react';
 import { WAYS } from '@intafaced/money-contract/ways';
-import { cmp, isZero, round, sub } from '../../../base/dec.ts';
+import { noBetter } from '../../../base/cents.ts';
+import { cmp, isZero, sub } from '../../../base/dec.ts';
 import { NOT_YET } from '../../../base/known.ts';
 import { known, useLive } from '../../../base/use-live.ts';
 import type { Dec } from '../../../plug.ts';
@@ -20,7 +21,7 @@ const freeOf = (now: PayNow): Dec | null => (now.most === null || now.saved === 
 export function partsOf(now: PayNow | undefined, costs: Dec): Parts | null {
   const has = now ? freeOf(now) : null;
   if (!now?.beside || !now.saved || has === null || cmp(costs, has) <= 0) return null;
-  const wallet = round(has, 2, 'floor'),
+  const wallet = noBetter(has),
     savings = sub(costs, wallet);
   return cmp(savings, now.saved) <= 0 ? { wallet, savings } : null;
 }
