@@ -1,10 +1,4 @@
-const bal = async (x) => { await x.go('/money'); await x.draws(40); const a = await x.page.locator('body').innerText(); return a.slice(a.indexOf('You can spend'), a.indexOf('You can spend')+200) }
-globalThis.bal = bal
-const before2 = await bal(o)
-const r1 = await payOnce(t,'trader_e1f1358365a8',300)
-await t.snap('23-savings-pay1-review')
-await hold(page,'Hold to pay')
-await t.draws(5)
-const r2 = await payOnce(t,'trader_e1f1358365a8',300)
-await t.snap('24-savings-pay2-review')
-return {before2, r1, r2, p:(await kit.pressable(page)).slice(-200)}
+await page.getByRole('textbox',{name:/They get/}).fill('300')
+await t.draws(40)
+const a = await page.locator('body').innerText()
+return {v: await page.getByRole('textbox',{name:/They get/}).inputValue(), s:a.slice(a.indexOf('They get'), a.indexOf('They get')+500)}
