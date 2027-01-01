@@ -1,3 +1,4 @@
-const q = V.page; await q.getByRole('button', { name: 'Join Walk Traders' }).tap(); await kit.wait(5000); print('PHONE JOINED', await sq(q, 500)); await V.snap('joined');
-const p = L.page; await p.reload(); await L.settle(); await kit.wait(2000); print('NOW', (await sq(p, 5000)).match(/Your members.{0,400}/)?.[0]);
-await press(p, 'Share it with somebody'); await kit.wait(1200); print('SHARE', (await sq(p, 6000)).slice(-1500)); print((await kit.pressable(p)).slice(-700)); await L.snap('share');
+const p = L.page; await p.getByRole('textbox', { name: 'Percent' }).fill('30'); await press(p, 'Save'); await kit.wait(1500); print('OVER', (await sq(p, 6000)).slice(-420));
+await p.getByRole('textbox', { name: 'Percent' }).fill('10'); await press(p, 'Save'); await kit.wait(2500); print('SAVED?', await sq(p, 500)); const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }); if (await d.count()) { print(await d.last().locator('button').allInnerTexts()); await d.last().locator('button').last().click(); await kit.wait(2500); } print('AFTER', (await sq(p, 6000)).slice(-500)); await L.snap('newterms');
+await at2(page, '/trade/futures'); const r = await t.long('ETH', 100, { stop: false }).catch((e) => kit.why(e)); print('ORDER WITH NEW TERMS', r); await t.snap('order-newterms');
+await at2(page, '/my/group'); print('GROUP', await sq(page, 900)); print((await kit.pressable(page)).slice(-400)); await t.snap('group-newterms');
