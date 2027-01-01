@@ -52,7 +52,7 @@ jobs:
           xcrun simctl install "$id" "$app"
           xcrun simctl launch "$id" app.intafaced.mobile
           mkdir "$RUNNER_TEMP/seen"
-          sleep 2; xcrun simctl io "$id" screenshot "$RUNNER_TEMP/seen/early.png"
+          for n in 1 2 3 4 5 6; do xcrun simctl io "$id" screenshot "$RUNNER_TEMP/seen/early$n.png"; sleep 1; done
           sleep 25; xcrun simctl io "$id" screenshot "$RUNNER_TEMP/seen/open.png"
           xcrun simctl spawn "$id" launchctl list | grep app.intafaced.mobile
           xcrun simctl terminate "$id" app.intafaced.mobile
