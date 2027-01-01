@@ -1,3 +1,5 @@
+await kit.price('ETH', 3030);
 const month = page.locator('section, .pane').filter({ has: page.getByRole('heading', { name: 'Month by month' }) }).last();
-print((await month.innerText()).replace(/\s*\n\s*/g, ' | '));
-await t.snap('money-main');
+for (let i = 0; i < 2; i++) { await page.waitForTimeout(20000);
+print((await month.innerText()).replace(/\s*\n\s*/g, ' | ')); }
+await t.snap('money-main-moved');
