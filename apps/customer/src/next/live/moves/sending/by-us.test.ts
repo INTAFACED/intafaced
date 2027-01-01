@@ -173,7 +173,7 @@ it('has arrived only once our service says that it is final', async () => {
   for (const _ of [1, 2]) {
     s.comes('arrived');
     await tab.look();
-    expect(w.row().move).toMatchObject({ state: 'moving', endedAt: null, now: { words: 'In a block, not final yet.' } });
+    expect(w.row().move).toMatchObject({ state: 'moving', endedAt: null, inBlock: true, now: { words: 'In a block, not final yet.' } });
     Object.assign(s.only(), { state: 'sending', tx: null });
     await tab.look();
     expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/block|arrived/);

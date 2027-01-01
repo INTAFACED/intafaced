@@ -19,6 +19,7 @@
     "@intafaced/events": "workspace:*",
     "@intafaced/feature-kit": "workspace:*",
     "@intafaced/money-contract": "workspace:*",
+    "@intafaced/personal-pay-vault": "workspace:*",
     "@intafaced/savings-pool": "workspace:*",
     "fastify": "^5.12.10",
     "postgres": "^4.4.0",
