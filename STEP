@@ -1,2 +1,9 @@
-const p = await open('phone');
-return [p.page.url()]
+const l = await open('laptop');
+await l.page.goto(l.page.url().replace(/(\.invalid|\.com)\/.*/, '$1/home'));
+await l.page.waitForTimeout(4000);
+await l.page.getByRole('button', { name: /^Your account/ }).first().click();
+await l.page.waitForTimeout(2000);
+await l.page.getByRole('button', { name: /^Partner desk/ }).first().click();
+await l.page.waitForTimeout(5000);
+await l.snap('g01-partner');
+return [l.page.url(), (await l.page.locator('body').innerText()).slice(0,1200), await kit.pressable(l.page).then(x=>String(x).slice(-700))]
