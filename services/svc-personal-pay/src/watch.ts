@@ -106,11 +106,16 @@ export class Watch {
     }
   }
 
+  /** What the network's clock said last, and when it said so first. */
+  private cameAt: { time: bigint; at: number } | undefined;
+
   /** One round. */
   async look(): Promise<void> {
     const { app } = this;
+    const before = Date.now();
     const head = await app.network.head();
     const asked = Date.now();
+    if (head.time !== this.cameAt?.time) this.cameAt = { time: head.time, at: before };
     await this.lookAtPayments(head);
     await this.lookAtLinks(head);
     // Whoever has made the contract, everyone sees it.
@@ -290,9 +295,13 @@ export class Watch {
       const pause = await ask(owner);
       return pause !== null && isFree(pause, one);
     };
-    /** When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, and one that stands still wasn't later. */
+    /**
+     * When a time on the network's clock was by ours. A clock that runs ahead was there earlier than it says, so it counts back from when this block was first
+     * seen. While the network stands still that stays the same: counted from now, what came due before a freeze would seem to come due after it.
+     */
+    const came = this.cameAt?.at ?? Date.now();
     const since = (time: bigint, signed: Date | null): Date =>
-      new Date(Math.max(signed?.getTime() ?? 0, Math.min(Number(time) * 1000, Date.now() - Number(head.time - time) * 1000)));
+      new Date(Math.max(signed?.getTime() ?? 0, Math.min(Number(time) * 1000, came - Number(head.time - time) * 1000)));
     const payments = await sql<PaymentRow[]>`
       SELECT * FROM payments WHERE outcome IS NULL AND seen IS NULL AND (signature IS NOT NULL OR stop_signature IS NOT NULL) AND valid_before > ${head.time}
         AND (${due} OR hurried_at > sent_at OR ${isFirst})

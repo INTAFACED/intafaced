@@ -102,8 +102,10 @@ export interface Between {
 }
 export interface Seen {
   readonly address: string;
-  /** Who keeps the trading account, by name. Null: the exchange hasn't said it yet. */
+  /** Who keeps the trading account, by name. Empty: the practice exchange, which is no name to a person. Null: the exchange hasn't said it yet. */
   readonly exchange: string | null;
+  /** Money leaves that account, and only with a signature of their own wallet. */
+  readonly yours?: boolean | undefined;
   readonly trading: Answer<Trading>;
   readonly wallet: readonly Network[];
   /** Null: there is no such account. */
@@ -318,6 +320,7 @@ export function haveOf(seen: Seen, now: number): Have {
       ...(on ? { on } : {}),
       ...(because?.length ? { because } : {}),
       ...(day ? { day } : {}),
+      ...(where === 'trading' && seen.yours ? { yours: true as const } : {}),
       ...aside(where),
     });
   };

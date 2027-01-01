@@ -2,6 +2,7 @@ import type { VenueCandle } from '@intafaced/contracts/trade-venue-door';
 import { add, compare, dec, ratio, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../data/decimal';
 import { endOf, restingExits } from '../../features/trade/screen/futures/exit-figures';
 import { isOwnExit, openedOnTheWay, wholeOnTheWay, type PathResult } from '../../features/trade/screen/futures/pointed-path';
+import type { ServerStop } from '../../features/trade/risk/hurt';
 import type { VenueOrder, VenuePosition } from '../../features/trade/venue-api';
 import { metFirst } from './orders/guards';
 import { coverOfStops } from '@intafaced/venue-contracts';
@@ -117,7 +118,7 @@ export type Standing = Pick<Position, 'side' | 'size' | 'entry' | 'liquidation' 
 };
 /**
  * A position when the market reaches this price. What comes first on the way there ends it, and what it made stops at that level.
- * A stop or a target for a part closes that part and no more.
+ * A stop or a target for a part closes that part and no more. One that our server holds ends nothing here: nobody can count on it in a fast move.
  */
 export function standsAt(one: Standing, asked: Dec): Stands {
   const long = one.side === 'long';
@@ -131,7 +132,9 @@ export function standsAt(one: Standing, asked: Dec): Stands {
   };
   const part = (exit: Pick<Exit, 'covers'> | null) => (exit?.covers === undefined ? size : times(size, dec(exit.covers) ?? ZERO));
   const exits = one.guards
-    ? one.guards.flatMap((x) => (x.state === 'armed' ? passed(x.trigger, x.kind, x.kind === 'stop', dec(x.covers) ?? ZERO) : []))
+    ? one.guards.flatMap((x) =>
+        x.state === 'armed' && x.rests !== 'ours' ? passed(x.trigger, x.kind, x.kind === 'stop', dec(x.covers) ?? ZERO) : [],
+      )
     : [...passed(one.stop?.trigger, 'stop', true, part(one.stop)), ...passed(one.target?.trigger, 'target', false, part(one.target))];
   // on the way down the highest comes first, on the way up the lowest
   const met = [...exits, ...passed(one.liquidation, 'liquidation', true, size)].sort((a, b) => compare(a.met, b.met));
@@ -225,15 +228,16 @@ export interface Trade {
 }
 
 /** Why not all of a trade is protected although its stops would close all of it. Null: every part is. */
-function unsureOf(position: VenuePosition, size: Scaled, stops: readonly VenueOrder[]): Exit['unsure'] | null {
+function unsureOf(position: VenuePosition, size: Scaled, stops: readonly (VenueOrder | ServerStop)[]): Exit['unsure'] | null {
   const standing = stops.map((one) => ({
     trigger: dec(one.trigger?.price) ?? ZERO,
     size: dec(one.remaining) ?? ZERO,
     limit: /limit/i.test(one.type),
+    ours: 'ours' in one,
   }));
   const { kind, weak } = coverOfStops({ side: position.side, size, end: endOf(position) }, standing);
   if (kind === 'whole') return null;
-  return weak.some(({ worth }) => worth === 'limit') ? 'limit' : 'end';
+  return weak.some(({ worth }) => worth === 'server') ? 'server' : weak.some(({ worth }) => worth === 'limit') ? 'limit' : 'end';
 }
 
 /**
@@ -245,8 +249,10 @@ export function exitTold(
   orders: readonly VenueOrder[],
   role: 'stop_loss' | 'take_profit',
   { sum, bps }: Trade,
+  /** The stops that wait on our server (`serverStops`). */
+  ours: readonly ServerStop[] = [],
 ): Exit | null {
-  const all = restingExits(position, orders, role);
+  const all: readonly (VenueOrder | ServerStop)[] = [...restingExits(position, orders, role), ...(role === 'stop_loss' ? ours : [])];
   const kind = role === 'stop_loss' ? 'stop' : 'target';
   const end = position.liquidationPrice.known ? position.liquidationPrice.value : null;
   const { parts, bare } = metFirst(position, all, kind, end);

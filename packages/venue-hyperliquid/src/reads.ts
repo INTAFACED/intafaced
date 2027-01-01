@@ -49,6 +49,7 @@ import {
   type UserVenueOwnMove,
   type UserVenueDeposit,
   type UserVenueBuilderClaim,
+  type UserVenueReferral,
   type UserVenueAssetRoute,
   type VenueBuilderTotals,
   type SignedScheduledCancels,
@@ -106,7 +107,7 @@ import {
   numberOfOrder,
 } from './core.js';
 import { OPENING_FEE, owesOpeningFee, USDC_SYSTEM_ADDRESS, type FastWithdrawalArrival, type FastWithdrawals } from './fast-withdrawal.js';
-import { accountFeeRates } from './fee-rates.js';
+import { accountFeeRates, REFERRAL_TERMS } from './fee-rates.js';
 import { homeTermsAt } from './home-hours.js';
 import { freeOfSeparate, freeOfUnified, heldApart, MAIN_LIST, oneBalanceOf, type OneBalance, type Resting } from './free-margin.js';
 import { heldPosition, liquidationAfterFill } from './margin.js';
@@ -332,6 +333,9 @@ const TWAP_PIECES = {
   unwrap: (entry: Json): { [key: string]: Json } => obj(obj(entry, 'twap slice fill').fill, 'twap slice fill.fill'),
   what: 'twap slice fills',
 };
+
+/** External: a claim in dollars names no token (`token: ""`), one in another coin names it. */
+const claimedIn = (delta: { readonly [key: string]: Json }): string => str(delta.token, 'rewardsClaim token') || PERP_QUOTE;
 
 export abstract class HyperliquidReads extends HyperliquidCore {
   private madeList: MadeList | null = null;
@@ -2411,7 +2415,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
           with: does,
           direction: took ? 'out' : 'in',
           place: '',
-          asset: delta.type === 'rewardsClaim' ? String(delta.token || PERP_QUOTE) : str(delta.token, `${String(delta.type)} token`),
+          asset: delta.type === 'rewardsClaim' ? claimedIn(delta) : str(delta.token, `${String(delta.type)} token`),
           amount: listed < ZERO ? sub(ZERO, listed) : listed,
         };
       } else continue;
@@ -2565,6 +2569,15 @@ export abstract class HyperliquidReads extends HyperliquidCore {
     return this.asOf(tenthsToBps(int(tenths, 'maxBuilderFee')));
   }
 
+  async referral(account: UserVenueAccount): Promise<AsOf<UserVenueReferral>> {
+    const { referredBy } = obj(await this.info({ type: 'referral', user: this.user(account) }), 'referral');
+    const by = referredBy == null ? null : obj(referredBy, 'referredBy');
+    return this.asOf({
+      ...REFERRAL_TERMS,
+      referredBy: by && { address: str(by.referrer, 'referrer').toLowerCase(), code: str(by.code, 'referral code') },
+    });
+  }
+
   async builderTotals(builder: string): Promise<AsOf<MaybeKnown<VenueBuilderTotals>>> {
     const b = builder.toLowerCase();
     const { tokens, alone } = await this.builderRewards(b);
@@ -2602,7 +2615,7 @@ export abstract class HyperliquidReads extends HyperliquidCore {
       claims.push({
         claimId: n === 0 ? hash : `${hash}/${n}`,
         builder: b,
-        asset: str(delta.token, 'rewardsClaim token'),
+        asset: claimedIn(delta),
         amount: amt(delta.amount, 'rewardsClaim amount'),
         claimedAt: new Date(int(e.time, 'rewardsClaim time')),
       });

@@ -11,7 +11,7 @@ import * as account from '../account';
 import { quotes } from '../market';
 import { its } from '../moves/sending/own';
 import { keepers } from '../orders/aside';
-import { keeperOf, stays } from '../moves/sending/ways';
+import { stays } from '../moves/sending/ways';
 import { owner, venueStatus } from '../services';
 import { all, derive, has, live, LOADING, map, perObject, reached, type Answer, type Get, type Store } from '../store';
 import { createBehind, SOON_MS, WAIT_MS } from './behind';
@@ -468,10 +468,13 @@ function seenOf(
   if (address === null) return has(own) ? LOADING : own;
   if ([copied, ...parts].some((one) => !has(one) && one.missing === 'loading')) return LOADING;
   const read = parts.flatMap((one) => (has(one) ? [one] : []));
+  const { up } = get(venueStatus);
   return {
     value: {
       address,
-      exchange: keeperOf(get(venueStatus).up) ?? null,
+      exchange: up ? (up.venue.practice ? '' : up.venue.displayName) : null,
+      // `OWNER_ONLY_INTENTS`: an exchange takes no withdrawal that another key signed, and ours neither
+      yours: !!up && !stays(up),
       trading: own,
       wallet: coins,
       // a bank that names no address for this person pays nothing out for them either

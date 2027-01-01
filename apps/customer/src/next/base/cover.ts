@@ -21,11 +21,16 @@ export type Cover =
   /** Nobody may say that it has none. */
   | { readonly is: 'unread' };
 
-/** Count distinct armed prices. Two orders at 123 and 123.0 stand at one price. */
+/** Count distinct armed prices at the exchange: one that our server holds is named by itself. Two orders at 123 and 123.0 stand at one price. */
 export function several(p: Pick<Position, 'guards'> | null | undefined, kind: 'stop' | 'target' = 'stop'): number {
-  const prices = new Set(p?.guards?.filter((g) => g.kind === kind && g.state === 'armed').map((g) => plain(g.trigger)));
+  const prices = new Set(
+    p?.guards?.filter((g) => g.kind === kind && g.state === 'armed' && g.rests !== 'ours').map((g) => plain(g.trigger)),
+  );
   return prices.size > 1 ? prices.size : 0;
 }
+/** Our server holds a stop of it. What is set in the app goes to the exchange, so it neither moves that one nor takes its place. */
+export const heldByUs = (p: Pick<Position, 'guards'> | null | undefined): boolean =>
+  !!p?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && g.rests === 'ours');
 /** Whether the stop lies past the liquidation, or ahead of it by no more than this share of it, in hundredths of a percent. */
 const within = (side: Position['side'], stop: Dec, liquidation: Dec, bps: bigint): boolean => {
   const [at, end] = [toAtoms(stop), toAtoms(liquidation)];
@@ -86,7 +91,11 @@ export function coverOf({ size, stop, fired, guardsRead, guards }: Of): Cover {
 }
 /** Why nobody can count on a stop that would close all of it: the end of a sentence. */
 export const unsureSays = ({ why }: Extract<Cover, { is: 'unsure' }>, guard: string): string =>
-  why === 'limit' ? `a fast move can jump over the ${guard}` : `the ${guard} may come after the liquidation`;
+  why === 'server'
+    ? `the ${guard} waits on our server and not at the exchange`
+    : why === 'limit'
+      ? `a fast move can jump over the ${guard}`
+      : `the ${guard} may come after the liquidation`;
 /** "122.39 of 130.34 ANT": what has no stop, out of all of it. `size` writes an amount the way the screen does. */
 export const openPart = ({ bare }: Extract<Cover, { is: 'part' }>, whole: Dec, coin: string, size: (x: Dec) => string): string =>
   `${size(bare)} of ${size(whole)} ${coin}`;

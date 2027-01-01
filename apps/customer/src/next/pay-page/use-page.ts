@@ -102,7 +102,14 @@ export function usePayPage(code: string | null) {
     const said = await ask(get.PAGE_READ, { params: { code } });
     if (said.ok) put({ page: forThem(said.value, latest.current), nothing: false, unread: null });
     else if (said.code === 'get_paid.not_found') put({ nothing: true });
-    else put({ unread: tongue.current.no(said.code, said.words) });
+    else
+      put({
+        unread: said.code.startsWith('get_paid.')
+          ? tongue.current.no(said.code, said.words)
+          : tongue.current.say(
+              'We can’t reach INTAFACED for a moment. This page opens by itself as soon as we can. If you have paid already, don’t pay again.',
+            ),
+      });
   }, [code, put]);
   /** Null: there is none that anybody signed. */
   const readBought = useCallback(async (): Promise<Purchase | null> => {
@@ -402,6 +409,16 @@ export function usePayPage(code: string | null) {
     put({ bought: found.value });
     return null;
   };
+  /** The same where the sale is closed: whoever paid it opens their wallet, and it proves that it is theirs. */
+  const reopen = (wallet: DiscoveredWallet) =>
+    act(say('Finding your purchase'), async () => {
+      const { page } = latest.current;
+      if (page === null) return null;
+      const opened = await openWallet(wallet, page.network.chainId, speech);
+      if ('no' in opened) return opened.no;
+      put({ payer: opened });
+      return openTheirs(page, opened);
+    });
   const find = () =>
     act(say('Finding your purchase'), async () => {
       const { page, payer } = latest.current;
@@ -589,6 +606,7 @@ export function usePayPage(code: string | null) {
     asNew,
     buy,
     find,
+    reopen,
     own,
     keptIt,
     anew,

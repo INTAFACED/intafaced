@@ -1,7 +1,7 @@
 // Every screen the ruler opens and every press it counts, for a computer and a phone. The recording walks the same list, so whatever a step asks
 // the services for has its answer there. `stands`: the words that are on the screen once somebody can read what they came for.
 export const SIZES = {
-  laptop: { viewport: { width: 1440, height: 900 } },
+  laptop: { viewport: { width: 1710, height: 980 } },
   phone: { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3 },
 };
 

@@ -24,12 +24,31 @@ export interface Door {
   readonly sign: string;
   readonly go: () => void;
 }
+/**
+ * How many protected accounts they have, for every row that leads there. Null: it isn't offered here, nobody knows yet, or they have none and their wallet
+ * can't send, which setting one up takes.
+ */
+export function useKeptCount(plug: Plug): number | null {
+  const person = known(useLive(plug.who ?? NOT_YET))?.as === 'person',
+    here = known(useLive(plug.protected?.here ?? NOT_YET)) === true,
+    count = known(useLive(plug.protected?.accounts ?? NOT_YET))?.length,
+    may = useLive(plug.fromWallet?.sends ?? NOT_YET),
+    sends = !plug.fromWallet?.sends || known(may) === true;
+  if (!person || plug.mode === 'watching' || plug.borrowed || plug.replayAt !== undefined) return null;
+  return here && count !== undefined && (count > 0 || sends) ? count : null;
+}
+/** For whoever has none: the row among their places in Money. */
+export const KEPT_ROW = {
+  name: KEPT_TITLE,
+  does: 'Daily limit, main key, recovery',
+  press: 'Set up',
+  to: { k: 'account', act: { do: 'protect' } },
+} as const satisfies { to: Page } & Record<'name' | 'does' | 'press', string>;
 export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
   const { leave } = useContext(HouseIs),
     person = known(useLive(plug.who))?.as === 'person',
     rooms = useLive(plug.nextDoor ?? NOT_YET),
-    here = known(useLive(plug.protected?.here ?? NOT_YET)) === true,
-    accounts = known(useLive(plug.protected?.accounts ?? NOT_YET))?.length,
+    accounts = useKeptCount(plug),
     // Whoever's wallet can't send yet isn't led to a form that would turn them away.
     may = useLive(plug.fromWallet?.sends ?? NOT_YET),
     sends = !plug.fromWallet?.sends || known(may) === true,
@@ -64,8 +83,7 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
         orders ? `${orders} open order${orders === 1 ? '' : 's'}.` : null,
         () => open(orders ? { k: 'fromwallet' } : { k: 'swap', id: coin, way: 'buy', from: 'wallet' }),
       );
-    // setting one up is a transaction of the wallet too
-    if (here && accounts !== undefined && (accounts > 0 || sends))
+    if (accounts !== null)
       door(
         accounts ? KEPT_TITLE : KEPT_DOOR,
         'shield',
@@ -80,5 +98,5 @@ export function useDoors(plug: Plug, open: (p: Page) => void): readonly Door[] {
       return out;
     }
     return out.sort((a, b) => Number(b.on) - Number(a.on));
-  }, [plug, leave, waits, goes, person, rooms, here, accounts, sends, coin, ideas, orders, open]);
+  }, [plug, leave, waits, goes, person, rooms, accounts, sends, coin, ideas, orders, open]);
 }

@@ -1,25 +1,13 @@
 // What the app tells the person, beside what whoever keeps the money says. It reads the page as a person does: by its words.
 import { unexplained, unpromised } from './adds.mjs';
 import { cents, said, until, wait } from './world.mjs';
+import { amount, keptBack, tradingSays } from './says.mjs';
 import { text } from './steps.mjs';
 
-const amount = (words, after) => {
-  const m = new RegExp(`${after}\\s*(?:<\\s*)?([−-]?)\\$([\\d,]+(?:\\.\\d+)?)`).exec(words);
-  return m ? (m[1] ? -1n : 1n) * cents(m[2].replaceAll(',', '')) : null;
-};
+export { keptBack };
+
 const near = (a, b, room = 10_000n) => a !== null && b !== null && (a > b ? a - b : b - a) <= room;
 
-/** What the head of Money says is held: for each bill, for the card, and what can't leave for another reason. The places under it say it once more. */
-export const keptBack = (body) => {
-  const from = Math.max(0, body.indexOf('Everything you have')),
-    to = body.indexOf('Trading Kept by', from);
-  const head = body.slice(from, to < 0 ? from + 900 : to);
-  return [
-    ...head.matchAll(
-      /(?:Set aside for [^$]+|Held for card purchases|Dollars in trading(?=\s*\$[\d,.]+\s*<?[\d.]+%, held)|Kept back)\s*(\$[\d,.]+)/g,
-    ),
-  ].reduce((n, [, x]) => n + amount(x, ''), 0n);
-};
 /** Money's own figures. `coins`: what the test coins in the wallet are worth, which no sum of dollars knows. */
 export async function moneySays(p) {
   const { page } = p.t;
@@ -35,7 +23,7 @@ export async function moneySays(p) {
     // Its own words, for whoever has to find out why no amount stands there.
     row: at < 0 ? 'no wallet on the page' : body.slice(at, at + 160),
     all: amount(body, 'Everything you have'),
-    trading: amount(body, 'Trading Kept by INTAFACED(?:, [−+]\\$[\\d,.]+ in 24h)?'),
+    trading: tradingSays(body),
     wallet: dollars,
     coins: wallet === null ? null : wallet - dollars,
     spending: amount(body, 'Spending(?: Money you pay with(?: Can leave now)?)?'),
