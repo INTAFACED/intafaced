@@ -1,4 +1,4 @@
-print(await t.close('BTC')); 
-print(await t.long('BTC', 120000, { leverage: 20, stop: false }));
-const at = (await kit.venueBook(user)).positions.map((p) => [p.symbol, p.size, p.markPrice, p.liquidationPrice]); print(JSON.stringify(at));
-await t.snap('n3');
+const show = () => JSON.stringify(kit.phone().slice(1).map((x) => [x.kind.replace('trade.', ''), x.title, x.body, x.quiet?.body]));
+const wait = async (n, s) => { for (let i = 0; i < s; i++) { if (kit.phone().length >= n) return true; await new Promise((r) => setTimeout(r, 1000)); } return false; };
+const before = kit.phone().length; print('now ' + show());
+await kit.price('BTC', 58500); print('at 58500'); await wait(before + 1, 75); print(show());
