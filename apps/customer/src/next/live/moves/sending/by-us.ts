@@ -23,10 +23,12 @@ export interface Handed {
   readonly chainId: number;
   readonly token: string;
 }
-/** `there`: the network has it, by that transaction. `goes`: signed, and on its way. `over`: it never left, and nobody can hand it in any more. `open`: our service
+/** `there`: the network has it, by that transaction, and while it isn't `final` it can still take that block back. `goes`: signed, and on its way. `over`: it never left, and nobody can hand it in any more. `open`: our service
  * has no signature for it, and one can still come. */
 export type Standing =
-  { readonly is: 'there'; readonly tx: string } | { readonly is: 'goes' | 'open' } | { readonly is: 'over'; readonly words?: string };
+  | { readonly is: 'there'; readonly tx: string; readonly final: boolean }
+  | { readonly is: 'goes' | 'open' }
+  | { readonly is: 'over'; readonly words?: string };
 /** `lost`: it may be on its way. `no`: nothing left. */
 export type HandedIn = Standing | { readonly is: 'lost' } | ({ readonly is: 'no' } & Pick<Refusal, 'refused' | 'words'>);
 export interface ByUsDeps {
@@ -44,8 +46,8 @@ type Failed = Extract<ApiResult<unknown>, { ok: false }>;
 const isLost = ({ reason }: Failed): boolean => reason === 'uncertain' || reason === 'unreachable' || reason === 'invalid_response';
 const pause = (ms: number) => new Promise<void>((go) => setTimeout(go, ms));
 
-function standing({ state, transaction }: Payment): Standing {
-  if ((state === 'arrived' || state === 'paid') && transaction) return { is: 'there', tx: transaction.hash };
+function standing({ state, transaction, final }: Payment): Standing {
+  if ((state === 'arrived' || state === 'paid') && transaction) return { is: 'there', tx: transaction.hash, final };
   if (state === 'missed' || state === 'stopped') return { is: 'over' };
   return { is: state === 'to_sign' ? 'open' : 'goes' };
 }
@@ -135,9 +137,15 @@ export const handsIn =
     /** What our service says of it. Null: it said nothing, so it may be on its way. */
     function stands(kept: Book, one: Entry, fate: Standing | null): void {
       const { is } = one;
-      if (fate?.is === 'there') kept.change(one.id, { is: 'left', tx: fate.tx.toLowerCase(), endedAt: now(), why: null }, is);
-      else if (fate?.is === 'over') end(kept, one.id, fate.words ?? 'It never left. The money is in your wallet.', { ended: 'never' }, is);
-      else if (fate?.is === 'goes' && is !== 'left') kept.change(one.id, { is: 'left', why: null }, is);
+      if (fate?.is === 'there') {
+        const tx = fate.tx.toLowerCase();
+        if (!fate.final && is === 'left' && one.passed?.tx === tx) return;
+        kept.change(one.id, { is: 'left', tx, why: null, ...(fate.final ? { endedAt: now() } : { passed: { at: now(), tx } }) }, is);
+      } else if (fate?.is === 'over')
+        end(kept, one.id, fate.words ?? 'It never left. The money is in your wallet.', { ended: 'never' }, is);
+      // Also one whose block was taken back: it is on its way again.
+      else if (fate?.is === 'goes' && (is !== 'left' || one.passed !== null))
+        kept.change(one.id, { is: 'left', why: null, passed: null }, is);
       else if (is === 'going') kept.change(one.id, { is: 'asking' }, is);
       else return;
       moved();

@@ -129,7 +129,14 @@ function service() {
   };
   const by = byUs({ api: () => api as never, sign: sign as never, wait: async () => undefined });
   const only = () => [...rows.values()][0]!;
-  return { state, rows, by, only, payment, comes: () => Object.assign(only(), { state: 'arrived', tx: `0x${'cd'.repeat(32)}` }) };
+  return {
+    state,
+    rows,
+    by,
+    only,
+    payment,
+    comes: (state: 'arrived' | 'paid' = 'paid') => Object.assign(only(), { state, tx: `0x${'cd'.repeat(32)}` }),
+  };
 }
 function here() {
   const [w, s] = [world({ wallet: '80' }), service()];
@@ -157,6 +164,23 @@ it('sends dollars without the network’s own coin: asked once, handed in by our
   await tab.look();
   expect(w.row().move).toMatchObject({ state: 'arrived', words: 'Sent 20 USDC to 0x5aae…eaed' });
   expect(w.kept()[0]).toMatchObject({ tx: `0x${'cd'.repeat(32)}` });
+});
+
+// Catches: "It arrived" about a payment whose block the network takes back a moment later.
+it('has arrived only once our service says that it is final', async () => {
+  const { w, s, tab } = here();
+  await tab.send(await reviewed(tab, toFriend('wallet')), KNOWS);
+  for (const _ of [1, 2]) {
+    s.comes('arrived');
+    await tab.look();
+    expect(w.row().move).toMatchObject({ state: 'moving', endedAt: null, now: { words: 'In a block, not final yet.' } });
+    Object.assign(s.only(), { state: 'sending', tx: null });
+    await tab.look();
+    expect(w.row().move?.now.words, 'its block was taken back').not.toMatch(/block|arrived/);
+  }
+  s.comes();
+  await tab.look();
+  expect(w.row().move).toMatchObject({ state: 'arrived', now: { where: 'somebody' } });
 });
 
 // Catches: “nothing left” about a payment that can still go, and a second one beside it.

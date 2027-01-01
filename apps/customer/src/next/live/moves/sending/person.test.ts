@@ -53,7 +53,7 @@ describe('sending to somebody out of the wallet', () => {
       expect(move).toMatchObject({ state: 'moving', endedAt: null, expected: null, now: { words: 'In a block, not final yet.' } });
       expect(move.steps.map(({ state }) => state)).toEqual(['done', 'done', 'now']);
     }
-    expect((await reviewed(tab, toFriend('wallet', '10'))).preview.from.before).toBe('60');
+    expect((await reviewed(tab, toFriend('wallet', '10'))).preview.from?.before).toBe('60');
     const [it] = w.chain.sent.splice(0);
     w.state.tells = false;
     vi.setSystemTime(Date.now() + MINUTE);
