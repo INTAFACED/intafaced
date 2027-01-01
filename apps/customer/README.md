@@ -1,6 +1,6 @@
 # apps/customer
 
-The customer app (Vite and React). Every screen is in `src/next/` ([its page](src/next/AGENTS.md)), and `src/app/` starts it. `src/features/`, `src/data/` and `src/shared/` hold plain code the screens use through the plug: calls, sums, the sign-in and the wallet. How to add a page: [shape.md](../../docs/agents/shape.md), parts 2 and 4.
+The customer app (Vite and React). Every screen is in `src/next/` ([how it is built](../../docs/agents/build.md)), and `src/app/` starts it. `src/features/`, `src/data/` and `src/shared/` hold plain code the screens use through the plug: calls, sums, the sign-in and the wallet. How to add a page: [shape.md](../../docs/agents/shape.md).
 Types come from a browser-safe `@intafaced/contracts` subpath (add one to `packages/contracts` if none exists); never hand-declare response schemas. Where no contract exists, say so at the top of the file, keep the schema small and tolerant of extra keys, money as decimal strings. The contracts root pulls in server code; narrow a contract schema with `.refine` or `.extend`, never copy its fields.
 
 **Play money says so where it counts** (project-state#5356): where somebody gets their first dollars, on their account, and where it is the reason for an answer or the risk of a move. No screen calls itself a test or a practice (`src/next/wall.test.ts`).
@@ -9,7 +9,7 @@ Types come from a browser-safe `@intafaced/contracts` subpath (add one to `packa
 
 ## From a desk action to its proof
 
-Start with [what should happen](../../docs/agents/product.md). The links below show where to look. A passing test on the revision you’re checking tells you what actually ran.
+Start with [which market, chart and ticket a command means](../../docs/agents/product.md). The links below show where to look. A passing test on the revision you’re checking tells you what actually ran.
 
 - **Search** follows a [command](src/next/base/command/command.ts) to the [desk](src/next/ui/desk/Commands.tsx). Check [permission](src/next/live/access.ts) separately from [order review and submission](src/next/live/orders/engine.ts). The [Raycast reader](../raycast/README.md) sees public address data only. It can’t read a private practice account or place an order.
 - **Panels and presets** start with [panel kinds](src/next/ui/desk/boxes/kinds.ts), [layouts](src/next/ui/desk/boxes/layout.ts) and [presets and saved groups](src/next/ui/desk/boxes/desks.ts). Follow the group’s market to the [order box](tests/real-app/next-boxes-venue.pw.mjs).
