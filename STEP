@@ -1,6 +1,8 @@
 const r = [];
-const ph = page.context().pages().find(x=>x.viewportSize()?.width<600);
-await ph.locator('body').click({position:{x:190,y:100}}).catch(()=>{});
+const ph = t.page;
+r.push(ph.viewportSize());
+await ph.getByRole('button', { name: 'Clear' }).click().catch(()=>{});
+await ph.keyboard.press('Escape');
 await t.go('/lab'); await ph.waitForTimeout(3000);
 await ph.getByRole('button', { name: /Buy SOL on the 5 minute/ }).first().click();
 await ph.waitForTimeout(3000);
