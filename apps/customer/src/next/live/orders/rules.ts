@@ -40,20 +40,7 @@ import {
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
-import {
-  asideAt,
-  asideBefore,
-  bareMargin,
-  behindTrade,
-  freedNow,
-  kept,
-  keptBy,
-  once,
-  opposes,
-  setAside,
-  sharedBy,
-  spareFor,
-} from './aside';
+import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
@@ -1350,7 +1337,7 @@ function afterClose(
 ): { readonly after: Short; readonly frees: Frees } {
   const now = short(f, position.marginMode);
   const waits = f.orders.filter((o) => o.symbol === position.symbol && !o.reduceOnly);
-  const back = sweeps ? freedNow(waits, f) : ZERO;
+  const back = sweeps ? freed(waits, f) : ZERO;
   if (rests) {
     const frees = freesIn(f, back, position.marginMode);
     const [used, free] = [asideBefore(f), freeAfter([frees])];

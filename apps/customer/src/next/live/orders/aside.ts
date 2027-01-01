@@ -220,27 +220,29 @@ function needed(held: Held): Scaled | null {
   const [margin, waits, beside] = [dec(held.summary?.usedMargin), kept(held), besideMargin(held)];
   return margin === null || waits === null || beside === null ? null : add(add(margin, waits), beside);
 }
+interface Sums {
+  readonly equity: string | null | undefined;
+  readonly free: string | null | undefined;
+}
 /**
- * The most that can be set aside beside what is free. External: Hyperliquid never holds more for orders than lies there (`hold` is never above `total`:
- * 59 accounts whose orders need more, 1 January 2027), and it goes on holding what an order was placed with after the market's highest leverage was
- * lowered. The trades' own margin is another matter: a loss can make it more than there is. Null: these figures set no limit.
+ * The most that can be set aside of an account with these sums. External: Hyperliquid never holds more for orders than lies there (`hold` is never above
+ * `total`: 59 accounts whose orders need more, 1 January 2027). The trades' own margin is another matter: a loss can make it more than there is. Null:
+ * these figures set no limit.
  */
 const mostAside = ({ equity, free }: Sums, margin: Scaled | null, { status }: Pick<Held, 'status'>): Scaled | null => {
   const worth = dec(equity);
   return status.venue.practice || worth === null || margin === null ? null : larger(sub(worth, dec(free) ?? ZERO), margin);
 };
-interface Sums {
-  readonly equity: string | null | undefined;
-  readonly free: string | null | undefined;
-}
 /** What a review counts on from: what everything needs, and at the practice exchange what is set aside. */
 export const asideBefore = (held: Held): Scaled | null => (held.status.venue.practice ? dec(setAside(held)) : needed(held));
-/** What is set aside once all needs that much, `margin` of it behind trades, and the account stands at those sums. */
+/**
+ * What is set aside once all needs that much, `margin` of it behind trades, and the account stands at those sums. While something is free all of it is
+ * held: the sums can be a moment older than the orders, and a review goes by the orders.
+ */
 export function asideAt(all: Scaled, sums: Sums, margin: Scaled | null, held: Pick<Held, 'status'>): string {
-  const most = mostAside(sums, margin, held);
+  const most = (dec(sums.free) ?? ZERO) > ZERO ? null : mostAside(sums, margin, held);
   return str(most !== null && all > most ? most : all);
 }
-
 /** All that is set aside right now, so that with what is free it comes to what the account is worth. */
 export function setAside(held: Held): string | null {
   const [all, beside] = [needed(held), besideMargin(held)];
@@ -251,6 +253,15 @@ export function setAside(held: Held): string | null {
   // The results are read a moment apart from the account's own figures. Those are of one moment, so they decide where the two nearly meet.
   const said = sub(worth, free);
   return str(far(said, all) * 100n <= all ? said : all);
+}
+
+/**
+ * The same as the account shows it, where it stands beside what is free: never more than the exchange holds by its own figures. They can say less than the
+ * orders need, for it goes on holding what an order was placed with after the market's highest leverage was lowered.
+ */
+export function asideShown(held: Held): string | null {
+  const [all, most] = [dec(setAside(held)), held.summary && mostAside(held.summary, dec(held.summary.usedMargin), held)];
+  return all === null ? null : str(most !== null && all > most ? most : all);
 }
 
 const far = (a: Scaled, b: Scaled): Scaled => (a > b ? a - b : b - a);
@@ -330,13 +341,4 @@ export function freed(gone: readonly VenueOrder[], held: Held): Scaled | null {
       return now === null || then === null ? null : sub(now, then);
     }),
   );
-}
-/**
- * The same of orders that wait now, held against the account's own figures. Null too while something is free and the exchange holds less for all of them
- * than they need at the leverage of now: it doesn't say for which.
- */
-export function freedNow(gone: readonly VenueOrder[], held: Held): Scaled | null {
-  const [all, waits] = [needed(held), kept(held)];
-  const most = held.summary && (dec(held.summary.free) ?? ZERO) > ZERO ? mostAside(held.summary, dec(held.summary.usedMargin), held) : null;
-  return all !== null && waits !== null && most !== null && (all - most) * 100n > waits ? null : freed(gone, held);
 }

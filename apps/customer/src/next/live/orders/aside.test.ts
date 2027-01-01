@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Draft, Outcome, Reviewed } from '../../plug';
 import type { VenueOrder, VenuePosition } from '../../../features/trade/venue-api';
 import { dec, str } from './amounts';
-import { bareMargin, belowZero, freedNow, setAside, type Held } from './aside';
+import { asideShown, bareMargin, belowZero, freed, setAside, type Held } from './aside';
 import type { Orders } from './engine';
 import { exchange, type Exchange } from './exchange.testkit';
 
@@ -356,14 +356,13 @@ describe('what orders ask for is never more than the exchange holds', () => {
     expect(setAside(all)).toBe('100');
     // the margin of open trades can be more than there is, and is said
     expect(setAside(held('100', '0', [small], '150'))).toBe('150');
-    expect(str(freedNow([large], all)!)).toBe('4000');
+    expect(str(freed([large], all)!)).toBe('4000');
   });
-  it('with something free it is the rest, and nobody says what one order lets go', () => {
+  it('with something free the account shows the rest', () => {
     const all = held('3000', '1400', [small, rests('3', '40')]);
-    expect(setAside(all)).toBe('1600');
-    expect(freedNow([small], all)).toBeNull();
-    const even = held('3000', '1200', [small, rests('3', '40')]);
-    expect([setAside(even), str(freedNow([small], even)!)]).toEqual(['1800', '1000']);
+    expect([asideShown(all), setAside(all)]).toEqual(['1600', '1800']);
+    expect(asideShown(held('3000', '1200', [small, rests('3', '40')]))).toBe('1800');
+    expect(asideShown(held('3000', '0', [], '3500'))).toBe('3500');
   });
 });
 

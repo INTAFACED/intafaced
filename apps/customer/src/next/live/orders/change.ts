@@ -8,7 +8,7 @@ import { canonical, entryKeyOf, keys, sentTogether, type ExitLeg, type OrderInte
 import type { Aim, Draft, Preview, Trail } from '../../plug';
 import { add, compare, dec, str, sub, ZERO } from './amounts';
 import { isCoin, judgeCoin } from './coin';
-import { asideAt, freed, freedNow } from './aside';
+import { asideAt, freed } from './aside';
 import { dollarsIn, freeAfter, positionIn, withMoreFree, type Facts } from './facts';
 import { attachedExits, exitsOf, exitsOnceIn, isExit, kindOf, orderFill, waitsToEnter } from './guards';
 import { owes } from './keep';
@@ -35,7 +35,7 @@ export function withoutIt(f: Facts, order: VenueOrder): Facts {
   const locked = dec(order.locked) ?? ZERO;
   // A sale of a coin keeps the coin aside, and no dollars.
   const inCoin = isCoin(f) && order.side === 'sell';
-  const summary = inCoin ? f.summary : withMoreFree(f, isCoin(f) ? locked : freedNow([order], f));
+  const summary = inCoin ? f.summary : withMoreFree(f, isCoin(f) ? locked : freed([order], f));
   const { coins } = f;
   const back = coins && (inCoin ? { ...coins, coin: add(coins.coin, locked) } : { ...coins, dollars: add(coins.dollars, locked) });
   return {
