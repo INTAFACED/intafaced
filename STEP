@@ -1,11 +1,17 @@
 const ph = await home('phone'), pg = ph.page, out = [];
 await pg.goto(new URL('/', pg.url()).href); await pg.waitForTimeout(3000);
-await ph.ask('how do I close my trade'); await pg.waitForTimeout(3000);
-const dump = () => pg.evaluate(() => { const i = document.activeElement; let e = i; while (e.parentElement && e.parentElement !== document.body && e.getBoundingClientRect().height < 300) e = e.parentElement; const lists = [...document.querySelectorAll('[role="listbox"]')].map(l => ({ n: l.children.length, sh: l.scrollHeight, ch: l.clientHeight, st: l.scrollTop, text: l.innerText.replace(/\n+/g,' | ').slice(0,300) })); return JSON.stringify({ input: i.tagName + ':' + i.value, lists }); });
-out.push(await dump());
-const input = pg.locator('input:focus');
-for (const w of ['', 'sell at a counter', 'safe money', 'phone', 'how do I close my trade']) {
-  await input.fill(w); await pg.waitForTimeout(2000);
-  if (w) { out.push(w + ': ' + await dump()); await ph.snap('again-' + w.split(' ')[0]); }
+out.push(String(await ph.long('BTC', 200)).slice(0,200));
+out.push(String(await ph.close('BTC')).slice(0,200));
+await ph.go('/activity'); await pg.waitForTimeout(4000);
+const marks = () => pg.locator('.manualMark').evaluateAll(a => a.filter(e => e.offsetParent).map(e => e.getAttribute('aria-label')));
+out.push(pg.url() + ' marks ' + (await marks()).join('; '));
+await ph.snap('activity');
+const m = pg.getByRole('button', { name: 'What is a win rate?' }).first();
+if (await m.count()) {
+  await m.click(); await pg.waitForTimeout(1500);
+  out.push('page: ' + await pg.evaluate(() => document.querySelector('.mn-sheet h1')?.textContent ?? null));
+  await ph.snap('q-results');
+  await pg.goBack(); await pg.waitForTimeout(1200);
+  out.push('after back: page ' + await pg.evaluate(() => document.querySelector('.mn-sheet h1')?.textContent ?? null) + ' · ' + pg.url());
 }
 return out.join('\n');
