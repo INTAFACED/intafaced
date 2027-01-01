@@ -1,9 +1,1 @@
-const r = [];
-await page.getByRole('button', { name: 'Borrow $300' }).click(); await page.waitForTimeout(3000);
-r.push((await kit.pressable(page)).slice(-200));
-const h = page.getByRole('button', { name: /Hold to|Confirm/ });
-if (await h.count()) { const box = await h.last().boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(1800); await page.mouse.up(); }
-await page.waitForTimeout(6000);
-r.push((await page.locator('body').innerText()).match(/Borrow against your coins[\s\S]{0,800}/)?.[0]);
-await t.snap('borrowed');
-return r;
+return (await page.locator('body').innerText()).slice(100,1000);
