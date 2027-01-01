@@ -237,10 +237,21 @@ const ANVIL_SLOT_LABEL = 'intafaced.beta.slot';
 
 const shQuote = (value) => `'${String(value).replaceAll("'", "'\\''")}'`;
 
+/** The programs that run the TEST chain. A switch leaves that chain up, so a change in one of them counts as a new chain: it is kept, and starts anew. */
+const CHAIN_PROGRAMS = ['local-test-chain.mjs', 'local-test-chain-kept.mjs', 'local-test-chain-once.mjs'];
+const chainProgram = (paths) => {
+  const all = crypto.createHash('sha256');
+  for (const name of CHAIN_PROGRAMS) {
+    const file = path.join(paths.checkout, 'tooling', 'scripts', name);
+    all.update(fs.existsSync(file) ? fs.readFileSync(file) : 'none');
+  }
+  return all.digest('hex').slice(0, 16);
+};
+
 const anvilLauncher = (paths, image = ANVIL_IMAGE, slot = BETA_SLOT) => {
   const dir = path.resolve(path.dirname(paths.anvil));
   return (
-    '#!/bin/sh\n' +
+    `#!/bin/sh\n# chain program ${chainProgram(paths)}\n` +
     `exec docker run --rm --init --network host --label ${shQuote(`${ANVIL_DIR_LABEL}=${dir}`)} --label ${shQuote(`${ANVIL_SLOT_LABEL}=${slot}`)} ${image} "anvil $*"\n`
   );
 };
