@@ -1,7 +1,7 @@
 const q = globalThis.q;
-await q.getByRole('button', { name: /Open TEST Wallet/ }).click(); await q.waitForTimeout(8000);
+await q.getByRole('button', { name: 'Open TEST Wallet Enter' }).click(); await q.waitForTimeout(8000);
 const v = q.getByRole('button', { name: /Verify your wallet/ });
-if (await v.count()) { await v.click(); await q.waitForTimeout(8000); }
+if (await v.count()) { await v.first().click(); await q.waitForTimeout(8000); }
 const put = q.getByRole('button', { name: /Put \$10,000/ });
 const had = await put.count();
 if (had) { await put.click(); await q.waitForTimeout(15000); }
