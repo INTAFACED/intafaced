@@ -1,8 +1,4 @@
 const q=ph.page; const out=[];
-await ph.snap('f6-notice');
-const s=await q.locator('body').innerText(); const i=s.search(/Bought 0\.05/); out.push(s.slice(i, i+300));
-await q.getByRole('button',{name:'Open market · Bitcoin'}).click(); await ph.draws(15);
-out.push(JSON.stringify(await kit.pressable(q)).slice(0,700));
-await q.getByRole('button',{name:'Close',exact:true}).click(); await ph.draws(15);
+await q.getByRole('button',{name:'Close',exact:true}).last().click(); await ph.draws(15);
 await ph.snap('f7-close'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,1000));
 return out.join('\n');
