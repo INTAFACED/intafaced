@@ -1,1 +1,1 @@
-const s = S, p = s.page; await go2('Long', true); await kit.wait(1500); print('TICKET', await sq(p, 1100)); print(await kit.pressable(p)); await s.snap('ticket');
+const s = S, p = s.page; await go2('$50.00, riesgo'); await kit.wait(1500); print('T', await sq(p, 900)); await go2('Revisar', true); await kit.wait(2000); print('REVIEW', await sq(p, 1500)); print(await kit.pressable(p)); await s.snap('review');
