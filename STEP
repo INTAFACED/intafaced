@@ -1,8 +1,10 @@
 const o={};
-await t.go('/'); await page.waitForTimeout(1000);
-o.a=(await t.close('ETH',{half:true}).catch(e=>String(e))).slice(0,200); await page.keyboard.press('Escape');
-await kit.clock('2027-01-02T13:10:00Z'); await page.waitForTimeout(8000);
-await t.go('/'); await page.waitForTimeout(3000); await t.snap('day2'); o.h=(await page.innerText('body')).slice(0,600);
-o.b=(await t.close('ETH').catch(e=>String(e))).slice(0,300); await page.keyboard.press('Escape');
-for (const q of ['how much did I make on ETH in the last 7 days']) { await t.ask(q); await page.waitForTimeout(3000); await t.snap('days-eth'); o[q]=(await page.innerText('body')).split('Your account')[0].slice(0,800); await page.keyboard.press('Escape'); }
+await page.keyboard.press('Escape');
+await kit.clock('2027-01-20T13:00:00Z'); await page.waitForTimeout(8000);
+await t.go('/'); await page.waitForTimeout(3000);
+o.b=(await t.close('BTC',{half:true}).catch(e=>String(e))).slice(0,300); await page.keyboard.press('Escape');
+await kit.clock('2027-02-02T13:00:00Z'); await page.waitForTimeout(8000);
+await t.go('/'); await page.waitForTimeout(3000); await t.snap('feb');
+for (const q of ['how much did I make in the last 30 days','how much did I make in the last 7 days','how much did I make this month','how much did I make the past month','how much did I make on BTC last month']) { try { await t.ask(q); await page.waitForTimeout(3000); await t.snap('f-'+q.replace(/\W+/g,'-').slice(-20)); o[q]=(await page.innerText('body')).split('Your account')[0].slice(0,500);} catch(e){o[q]=String(e).slice(0,150)} await page.keyboard.press('Escape'); }
+o.url=page.url().replace(/https?:\/\/[^/]+/,'');
 return JSON.stringify(o,null,1)
