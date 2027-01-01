@@ -3,6 +3,6 @@
     "now": "49f060f866d7b1fcba9d3daa84a8280547b48d76"
   },
   "rounds": 4,
-  "machines": [1, 2],
-  "what": ["trace"]
+  "machines": [1],
+  "what": ["style"]
 }

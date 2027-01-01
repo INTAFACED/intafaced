@@ -121,3 +121,7 @@ if (what === 'trace')
         ['settled', '700'],
       ])
         console.log(node('apps/customer/speed/bench/trace.mjs', `dists/${build}-named`, only, `out/${build}`, '3', mode, gap));
+if (what === 'style')
+  for (const build of names)
+    for (const only of ['laptop desk', 'laptop home', 'phone home'])
+      console.log(node('apps/customer/speed/bench/why-style.mjs', `dists/${build}`, only, `out/${build}`));
