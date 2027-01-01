@@ -1,7 +1,3 @@
-const cp = await import('node:child_process'), cr = await import('node:crypto'), fs = await import('node:fs');
-const S = await import(process.cwd() + '/apps/customer/tests/real-app/stack.mjs');
-try { cp.execSync("pkill -f 'next dev'"); } catch {}
-const out = fs.openSync('/tmp/admin-out.log', 'a');
-const c = cp.spawn('pnpm', ['exec', 'next', 'dev', '--port', '6100', '--hostname', '127.0.0.1'], { cwd: 'apps/admin', env: { ...process.env, APP_ENV: 'dev', EDGE_URL: S.EDGE, ADMIN_ORIGIN: A.ADMIN, ADMIN_SESSION_SECRET: cr.randomBytes(32).toString('base64url') }, stdio: ['ignore', out, out], detached: true }); c.unref();
-let r; for (let i = 0; i < 60; i++) { r = await fetch(A.ADMIN + '/login').then((x) => x.status, (e) => String(e.cause?.code ?? e)); if (r === 200) break; await kit.wait(1000); } print(r, fs.readFileSync('/tmp/admin-out.log', 'utf8').slice(-300));
-const c1 = (globalThis.c1 = await kit.openTester({ shotName: (x) => `founderA-${x}.webp` })); const who = await A.founderSignIn(c1.page, 'a', { fresh: true }); print('in', c1.page.url(), !!who); await kit.wait(1500); print(await sq(c1.page, 2500)); await c1.snap('console');
+// the console again, with the settings its stack gives it
+const cp = await import('node:child_process'), cr = await import('node:crypto'), fs = await import('node:fs'); const S = await import(process.cwd() + '/apps/customer/tests/real-app/stack.mjs');
+const src = fs.readFileSync('tooling/scripts/local-test-stack.mjs', 'utf8'); print(/consoleTreasuryToken[^;]{0,120}from '([^']+)'/.exec(src)?.[1] ?? src.match(/import[^;]*consoleTreasuryToken[^;]*;/)?.[0]);
