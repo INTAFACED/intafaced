@@ -4652,10 +4652,12 @@ live/rooms/card/sale.ts
   =open → value
 live/rooms/get-paid/index.ts
   .amount → amount ×2
-  .done → done ×6
-  .network → value ×3
+  .done → done ×7
+  .id → sold
+  .network → value ×3 | done
   .read → done
   .says → done.says | done
+  .to → leader ×2
   .toSign → done | max·1 | max#1:months
   .value → value
   =backFor → done
@@ -4663,10 +4665,11 @@ live/rooms/get-paid/index.ts
   =came → done
   =giveBack → done
   =kept → amount
-  =leader → value.trading | value
+  =leader → trading.leader | value.trading | value
   =mine → value.buys | value
   =readOf → done
   =renew → done
+  =signOffer → done
   =stop → done
   =withWallet → done
 live/rooms/index.ts
@@ -12528,6 +12531,7 @@ ui/rooms/family.tsx
   =canUse → noBetter#0:of
 ui/rooms/get-paid/buying.tsx
   # refunded# → amount
+  , to → leader
   =mine → buys
   =months → min#0:picked | min#1:months
   Hold to pay # → amount
@@ -12566,6 +12570,7 @@ ui/rooms/get-paid/room.tsx
   Create a link people can pay with. Sell something else → trading
   Scheduled, next 31 days → amount
   key=<button → amount
+  of=<Letter → leader
   onChange=Product and price → target.value | target
   past due Access ends unless they pay. Nothing for you to do. → amount
   trading=<TradingPage → trading
@@ -12794,6 +12799,10 @@ ui/rooms/payday/win-row.tsx
   =arrives → noBetter#0:arrives
   =trading → spend.trading
   =way → from | to
+ui/rooms/pays-to.tsx
+  onChange=<input → target.value | target
+ui/rooms/receipt-file.tsx
+  onClick=<button → done
 ui/rooms/savings/parts.tsx
   .most → offers.most
   .now → value
@@ -12888,8 +12897,11 @@ ui/rooms/till/sale.tsx
   =part → amount
   =practice → value
   =returned → amount
+  =shop → leader
   =spend → value
+  =theirs → value.buys | value
   =unread → min#0:at
+  Buyer() → leader ×3
   Return() useEffect#1 → left
   Seller() → value
   amount=<Ticket → amount ×2
@@ -13566,7 +13578,7 @@ live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
-live/rooms/get-paid/index.ts → 11 | 11
+live/rooms/get-paid/index.ts → 11 | 12
 live/rooms/index.ts → 10 | 5
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
@@ -13914,7 +13926,7 @@ ui/rooms/get-paid/buying.tsx → 1 | 4
 ui/rooms/get-paid/kit.tsx → 0 | 1
 ui/rooms/get-paid/offer.tsx → 1 | 4
 ui/rooms/get-paid/receipt.tsx → 1 | 2
-ui/rooms/get-paid/room.tsx → 3 | 6
+ui/rooms/get-paid/room.tsx → 4 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
 ui/rooms/pay/bring.tsx → 2 | 3
@@ -13931,6 +13943,8 @@ ui/rooms/payday/index.tsx → 15 | 4
 ui/rooms/payday/plan.tsx → 13 | 25
 ui/rooms/payday/win-pays.ts → 4 | 0
 ui/rooms/payday/win-row.tsx → 1 | 0
+ui/rooms/pays-to.tsx → 0 | 2
+ui/rooms/receipt-file.tsx → 0 | 1
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
