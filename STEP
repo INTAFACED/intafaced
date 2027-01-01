@@ -1,2 +1,5 @@
+await page.getByRole('button',{name:'Copy trader'}).click()
+await page.waitForTimeout(5000)
+await t.snap('08-review')
 const p = await kit.pressable(page)
-return JSON.stringify(p).slice(0,2500)
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(300,2200) + '\n' + JSON.stringify(p).slice(0,600)
