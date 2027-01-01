@@ -1,6 +1,5 @@
 const ph = await home('phone');
-await kit.price('ETH', 3000);
-for(let i=0;i<2;i++){await ph.page.keyboard.press('Escape'); await ph.page.waitForTimeout(400);}
-await ph.page.getByRole('button',{name:/^Ethereum\s*3,000/}).first().click(); await ph.page.waitForTimeout(3000);
-print('BUTTONS', (await ph.page.getByRole('button').allInnerTexts()).filter(Boolean).slice(-14).join(' / '));
-await ph.snap('c6-phone-eth');
+await ph.page.getByRole('button',{name:'Short',exact:true}).first().click(); await ph.page.waitForTimeout(3000);
+await ph.snap('c7-phone-short-form');
+print((await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-700));
+print('textboxes', await ph.page.getByRole('textbox').count());
