@@ -1,5 +1,4 @@
-print(await page.evaluate(() => [...document.querySelectorAll('.orderForm input')].map((i) => (i.closest('[data-label]')?.dataset.label ?? '') + '|' + (i.getAttribute('aria-label') ?? '') + '|' + i.value).join(' ; ')));
-const box = page.locator('.orderForm input').first(); await box.fill('1000'); await page.waitForTimeout(1500);
-const d = page.locator('.orderForm summary, .orderForm details'); print(await d.count());
-print((await page.locator('.orderForm').first().innerText()).replace(/\n/g,' | '));
-await t.snap('ticket');
+await page.getByRole('button',{name:'Desk settings'}).click(); await page.waitForTimeout(1500); await t.snap('settings');
+await page.getByRole('button',{name:/One-click trading/}).first().click(); await page.waitForTimeout(1200); await t.snap('one-click-card');
+await page.getByRole('button',{name:/Turn it on/}).click(); await page.waitForTimeout(1500);
+const unit = page.locator('.orderForm input').first(); print(await page.locator('.orderForm').first().innerText());
