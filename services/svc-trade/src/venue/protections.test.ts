@@ -899,6 +899,15 @@ describe('venue protections (J-derivatives-03)', { timeout: 60_000 }, () => {
       const again = await p.breakeven(person, { owner, symbol: ETH, clientOrderId: id('be') });
       expect(again.steps).toEqual([]);
       expect(again.triggerPrice).toBe(press.triggerPrice);
+
+      // Catches: a stop that stands above the opening price, and that somebody else's program brings back down to it.
+      const program = { ...person, kid: 'key-1' } as Principal;
+      expect((await p.breakeven(program, { owner, symbol: ETH, clientOrderId: id('be') })).steps).toEqual([]);
+      const up = { owner, symbol: ETH, venueClientOrderId: resting[0]!.venueClientOrderId!, triggerPrice: '3150' };
+      expect((await send(await p.move(person, up))).outcome).toMatchObject({ accepted: true });
+      await expect(p.breakeven(program, { owner, symbol: ETH, clientOrderId: id('be') })).rejects.toMatchObject({
+        cause: { code: 'scope.interactive_only' },
+      });
     } finally {
       sim.setMarketFees(ETH, { makerFeeBps: fees.makerFeeBps, takerFeeBps: fees.takerFeeBps });
       sim.setMark(ETH, a('3000'));
