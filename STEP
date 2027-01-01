@@ -4,7 +4,7 @@ const L = await open('laptop');
 const P = await open('phone');
 const ask = async (at, body) => { const r = await fetch(kit.here.exchange + at, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return r.ok ? r.json() : 'HTTP ' + r.status; };
 const V = (await ask('/venue')).venue.id;
-const rec = async (route, more) => (await ask(route, { account: { venueId: V, owner: user(), subAccount: null }, ...more })).value;
+const rec = async (route, more) => (await ask(route, { account: { venueId: V, owner: String(typeof user === 'function' ? user() : user).toLowerCase(), subAccount: null }, ...more })).value;
 const held = async (coin) => {
   const p = (await rec('/positions')).filter((x) => x.symbol === coin + '-PERP').map((x) => `${x.side} ${x.size} @${x.entryPrice}`);
   const o = (await rec('/open-orders')).filter((x) => x.symbol === coin + '-PERP').map((x) => `${x.trigger?.role ?? (x.reduceOnly ? 'reduce' : 'ENTRY')} ${x.side} ${x.remaining} @${x.trigger?.price ?? x.price}${x.trigger?.trail ? ' trail ' + JSON.stringify(x.trigger.trail) : ''}`);
@@ -27,9 +27,4 @@ const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', '
   await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
 };
 const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
-await T.visit(L, '/trade/futures?symbol=SOL-PERP');
-await F.fillTicket(L.page, { market: 'SOL-PERP', side: 'long', size: '20', stop: '140', minutes: 5 });
-await L.snap('c1-ticket');
-await sent(F.theTrade(L.page));
-await kit.wait(40000);
 await everywhere('SOL', 'c1-spread');
