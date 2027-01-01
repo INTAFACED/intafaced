@@ -22,7 +22,7 @@
   --hl: 0.66667px;
 }
 .surfaceControls
-  :is(button, em):where(
+  :is(button, em, a:where(.press)):where(
     .who > *,
     .do > *,
     .s-do > *,
@@ -95,6 +95,7 @@
   font-style: normal;
   white-space: nowrap;
   text-align: center;
+  text-decoration: none;
   transition:
     border-color 0.08s linear,
     background-color var(--quick),
