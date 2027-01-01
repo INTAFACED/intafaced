@@ -1,6 +1,6 @@
 /** What the room says about following somebody with practice money: what a yes is about, what the copy does, and how it went. */
-import { noBetter } from '../../base/cents.ts';
-import { abs, add, cmp, mul, neg, round, sign, sub } from '../../base/dec.ts';
+import { noBetter, noLess } from '../../base/cents.ts';
+import { abs, add, cmp, mul, sign, sub } from '../../base/dec.ts';
 import { price } from '../../base/format.ts';
 import type { Dec, Time } from '../../plug.ts';
 import type { AloneHeld } from '../../plug/alone.ts';
@@ -162,7 +162,7 @@ export function inCents(b: {
   readonly byCopy: Dec;
   readonly reasons: readonly { readonly words: string; readonly amount: Dec }[];
 } {
-  const cut = (of: Dec): Dec => (sign(of) < 0 ? neg(round(abs(of), 2, 'floor')) : round(of, 2, 'floor')),
+  const cut = (of: Dec): Dec => (sign(of) < 0 ? noLess(of) : noBetter(of)),
     [byPage, byCopy] = [cut(b.byPage), cut(b.byCopy)],
     all = b.reasons.map((one) => ({ ...one, amount: cut(one.amount), rest: sub(one.amount, cut(one.amount)) }));
   let apart = sub(sub(byCopy, byPage), add('0', ...all.map((one) => one.amount)));

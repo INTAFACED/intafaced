@@ -205,7 +205,7 @@ describe.each([
         watch: (tell) => (heard.add(tell), () => void heard.delete(tell)),
       };
     const { says } = open(phone, [seen('a', 'holder')], { all });
-    expect(says()).toContain('So far it lost $12.41');
+    expect(says()).toContain('PnL to date −$12.41');
     now = { ...COPY, state: 'over', holds: [], ended: NOW, why: 'You reached your own limit for the day, so all your strategies stopped.' };
     act(() => heard.forEach((tell) => tell()));
     expect(says()).toContain('You reached your own limit for the day');
@@ -303,7 +303,7 @@ it('says before the yes that a jump goes past the stop, and how far one went', (
   const { terms } = seen('a', 'holder'),
     says = (sharpest: Parameters<typeof doesWords>[1]['sharpest']) => doesWords(terms, { mostLoss: '0.5', sharpest }).join(' ');
   expect(says({ coin: 'HYPE', at: Date.UTC(2026, 11, 3, 14), part: '0.1312' })).toContain(
-    'the trade closes only where the jump ends. While they traded, a price in their markets moved by up to *13.2% in one hour* (HYPE, 3 Dec 2026). The next jump can be larger.',
+    'A gap past a stop loss can increase losses up to the full *$1,000* allocation. While they traded, a price in their markets moved by up to *13.2% in one hour* (HYPE, 3 Dec 2026). The next jump can be larger.',
   );
   expect(says(null)).toContain('isn’t known');
 });

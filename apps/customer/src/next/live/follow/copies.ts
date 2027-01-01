@@ -14,6 +14,7 @@ import { sleep } from '@intafaced/contracts/sleep';
 import type { ZodType } from 'zod';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { cmp } from '../../base/dec.ts';
+import { someRead, type SomeRead } from '../../base/known.ts';
 import type { Dec, Known } from '../../plug';
 import type { AlonePart, AloneStarted, AloneStep } from '../../plug/alone';
 import type { CopyAsk, CopyBeside, FollowCopies, FollowCopy } from '../../plug/follow-copy';
@@ -202,10 +203,7 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
   const every = mine(all);
 
   // ---- what was begun here
-  const begunHere = (): readonly CopyBegun[] => {
-    const now = asks.read();
-    return 'value' in now ? now.value : [];
-  };
+  const begunHere = (): SomeRead<CopyBegun> => someRead(asks.read());
   // All tabs write the same list, so each looks before it writes.
   const keep = (one: CopyBegun): void => {
     asks.look();
@@ -213,7 +211,7 @@ export function createCopies(deps: CopiesDeps): FollowCopies {
   };
   const drop = (id: string): void => {
     asks.look();
-    if (begunHere().some((one) => one.id === id)) asks.set(begunHere().filter((one) => one.id !== id));
+    if (begunHere().some((one) => one.id === id)) asks.set([...begunHere().filter((one) => one.id !== id)]);
   };
   const refresh = (id: string): void => {
     const user = userId.read();
