@@ -1,9 +1,6 @@
-const clear=async()=>{for(let i=0;i<3;i++){await page.keyboard.press('Escape');await kit.wait(120);}};
-const q=async(s)=>{await clear(); await page.keyboard.press('Control+k');await kit.wait(400);await page.keyboard.type(s,{delay:12});await kit.wait(1100);};
-await q('long sol $1500 stop entry 60.5 stop 58'); print((await page.locator('[role=dialog]').last().innerText()).replace(/\n+/g,' | ').slice(0,420)); print(await t.snap('18-stopentry-typed'));
-await page.keyboard.press('Enter');await kit.wait(1600); print('REVIEW', await t.snap('19-stopentry-review')); print((await page.locator('[role=dialog]').last().innerText().catch(()=>'-')).replace(/\n+/g,' | ').slice(0,700));
-await clear();
-// the same by the ticket
-await page.getByRole('button',{name:/^SOL 5/}).first().click(); await kit.wait(900);
-await page.getByRole('tab',{name:/Stop Entry/i}).or(page.getByRole('button',{name:/^Stop Entry/i})).or(page.getByRole('radio',{name:/Stop Entry/i})).first().click({timeout:4000}); await kit.wait(500);
-print(await t.snap('20-ticket-stopentry')); print(await page.evaluate(()=>[...document.querySelectorAll('input')].map(i=>(i.ariaLabel||i.name||i.placeholder||i.id)+'='+i.value).join(' ; ')));
+const inp=page.locator('input'); 
+await page.locator('[id="_r_3l_"]').fill('60.5').catch(e=>print('e1')); await page.locator('[id="_r_2v_"]').fill('1000').catch(e=>print('e2')); await page.locator('[id="_r_31_"]').fill('59.3').catch(e=>print('e3')); await kit.wait(900);
+print(await t.snap('21-ticket-filled')); print((await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/Order \| (Cross|Isolated).{0,900}/)?.[0]);
+await page.getByRole('button',{name:/^Review/}).last().click({timeout:4000}).catch(e=>print('noreview')); await kit.wait(1500); print(await t.snap('22-sol-review'));
+const c=page.getByRole('button',{name:/^(Confirm|Allow)/}); print(await c.count()? await c.last().innerText():'none'); if(await c.count()){const t0=Date.now();await c.last().click();await kit.wait(2500);print(await t.snap('23-sol-sent'));const c2=page.getByRole('button',{name:/^Confirm/});if(await c2.count()){await c2.last().click();await kit.wait(2000);}}
+print(kit.bookLine(await kit.venueBook(user)));
