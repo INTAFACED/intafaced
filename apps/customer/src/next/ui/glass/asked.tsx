@@ -20,7 +20,8 @@ import type { Row } from '../../base/command/index.ts';
 import { asksHow, asksTradeCost, inOurWords, asksRealMoney, asksRealPrices } from '../../base/command/our-words.ts';
 import { asksLeverage, asksNoPast, asksPastWithdrawal, asksTaxes, asksToLeave, asksWhatLeaves } from '../../base/command/question-words.ts';
 import { WHAT_IF } from '../../base/command/typed.ts';
-import { add, cmp, toPixel } from '../../base/dec.ts';
+import { movedBy } from '../../base/command/moved-by.ts';
+import { add, cmp, mul, neg, toPixel } from '../../base/dec.ts';
 import { ageNow, useAge } from '../../base/prices.ts';
 import { useAll, useLive, usePart } from '../../base/use-live.ts';
 import type { Account, Change, Dec, Known, Live, MarketId, Plug } from '../../plug.ts';
@@ -324,21 +325,25 @@ function whyMoved(plug: Plug, t: string): Asked | null {
 }
 /** "Which coin rose most today", of all that trade enough, or only of theirs. */
 function whichMoved(plug: Plug, t: string): Asked | null {
-  const m =
-    /^(?:which|what|whats|what['’]s|show(?: me)?|the|top|best|worst|biggest|strongest|weakest|hot(?:test)?|today['’]?s|my)?\b.*?\b(rose|risen|rising|rises|up|gain\w*|won|winn\w*|best|top|strongest|hot\w*|pump\w*|fell|fallen|falling|falls|down|los\w+|worst|weakest|drop\w*|dump\w*|mov\w+)\b/i
-      .exec(t)?.[1]
-      ?.toLowerCase();
+  const whole = movedBy(t, true),
+    far = whole ?? movedBy(t),
+    m =
+      /^(?:which|what|whats|what['’]s|show(?: me)?|the|top|best|worst|biggest|strongest|weakest|hot(?:test)?|today['’]?s|my)?\b.*?\b(rose|risen|rising|rises|up|gain\w*|won|winn\w*|best|top|strongest|hot\w*|pump\w*|fell|fallen|falling|falls|down|los\w+|worst|weakest|drop\w*|dump\w*|mov\w+)\b/i
+        .exec(t)?.[1]
+        ?.toLowerCase();
   if (
     !m ||
-    !/\b(coins?|crypto\w*|tokens?|shares?|stocks?|markets?|compan\w+|ind(?:ex|ices|exes)|metals?|commodit\w+|currenc\w+|everything|most|today|biggest|gainers?|losers?|winners?|movers?|hot|pump\w*|dump\w*)\b/i.test(
-      t,
-    ) ||
-    /\b(i|my trades?|me|trades?|positions?|days?)\b(?!.*\bown\b)/i.test(t) ||
+    (!whole &&
+      (!/\b(coins?|crypto\w*|tokens?|shares?|stocks?|markets?|compan\w+|ind(?:ex|ices|exes)|metals?|commodit\w+|currenc\w+|everything|most|today|biggest|gainers?|losers?|winners?|movers?|hot|pump\w*|dump\w*)\b/i.test(
+        t,
+      ) ||
+        /\b(i|my trades?|me|trades?|positions?|days?)\b(?!.*\bown\b)/i.test(t))) ||
     namedIn(plug, t).length
   )
     return null;
-  const way =
-      /^(fell|fall|down|los|worst|weak|drop|dump)/.test(m) || /\b(losers?|worst|fell|dropped|down)\b/i.test(t)
+  const way = far
+      ? far.way
+      : /^(fell|fall|down|los|worst|weak|drop|dump)/.test(m) || /\b(losers?|worst|fell|dropped|down)\b/i.test(t)
         ? -1
         : /^mov|\bmovers?\b/i.test(/\bmovers?\b/i.test(t) ? 'mov' : m)
           ? 0
@@ -370,11 +375,18 @@ function whichMoved(plug: Plug, t: string): Asked | null {
           (!only || a.group === only) &&
           !/ - /.test(a.name ?? '') &&
           !(only === 'stock' && /\b\d(\.\d)?x\b/i.test(a.name ?? ''))
-          ? [{ a, v: Number(v), closed }]
+          ? [
+              {
+                a,
+                v: Number(v),
+                closed,
+                enough: !far || cmp(far.way < 0 ? neg(v) : v, mul(far.than, '0.01', 'floor')) >= (far.more ? 1 : 0),
+              },
+            ]
           : [];
       })
       .sort((x, y) => (way ? (y.v - x.v) * way : Math.abs(y.v) - Math.abs(x.v))),
-    right = pool.filter((x) => !way || x.v * way > 0),
+    right = pool.filter((x) => (!way || x.v * way > 0) && x.enough),
     none = !right.length,
     list = (none ? pool : right).slice(0, 6),
     first = list[0];
@@ -387,7 +399,7 @@ function whichMoved(plug: Plug, t: string): Asked | null {
   return {
     ...NOTHING,
     title: none
-      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${when}`
+      ? `Nothing ${part ? 'that could be read ' : mine ? 'of yours ' : ''}${way < 0 ? 'fell' : 'rose'} ${far ? `${far.more ? 'more than' : 'at least'} ${far.than}% ` : ''}${when}`
       : `${name(first.a)} ${way < 0 ? 'fell' : way ? 'rose' : 'moved'} most ${when}${part ? ', of what could be read' : mine ? ', of what you own' : ''}`,
     go: null,
     page: [`Open ${name(first.a)}`, { k: 'coin', id: first.a.id }],
