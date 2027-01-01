@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { askNoStopButton, askNoStopReason, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from './stop-words.ts';
+import { askNoStopButton, askNoStopReason, metNoun, noStopStatus, stopAction, stopCap, stopFormLabel, stopNoun } from './stop-words.ts';
 
 describe('stop-words (protective exits)', () => {
   it('uses stop loss for longs and owned coins and in form labels', () => {
@@ -15,6 +15,18 @@ describe('stop-words (protective exits)', () => {
     expect(askNoStopButton('long', false)).toBe('Set stop loss');
     expect(askNoStopReason('BTC', 'long', true)).toBe('Dein BTC-Kauf hat keinen Stop-Loss bei Kursfall. Möchtest du einen?');
     expect(askNoStopButton('long', true)).toBe('Stop-Loss setzen');
+  });
+
+  // Catches: an answer to "what if" that prints the code's own word "target", or calls an order that opens a trade an exit.
+  it('a what-if answer calls what fills on the way what every other screen calls it', () => {
+    expect((['stop', 'target', 'buy', 'sell', 'liquidation'] as const).map((what) => metNoun(what))).toEqual([
+      'stop loss',
+      'take profit',
+      'buy',
+      'sell',
+      'liquidation',
+    ]);
+    expect(metNoun('stop', 'short')).toBe(stopNoun('short'));
   });
 
   it('never says auto-sell or Auto-Verkauf for a short trade', () => {

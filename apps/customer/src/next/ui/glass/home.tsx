@@ -22,6 +22,7 @@ import { isOpen, isTold, toldTitle, urgencyOf } from '../../base/one-line.ts';
 import type { Line } from '../../plug/lines.ts';
 import { pendingNote, pageForLine, roomForLine, useHomeOneLine, putOff, useLineRoom, useRoomCard } from '../columns/one-line.ts';
 import { useUnsure } from '../../base/prices.ts';
+import { metNoun } from '../../base/stop-words.ts';
 import { Holds, useExpected } from '../columns/holds.tsx';
 import { asSeen, useLastVisit } from '../columns/last-trades.ts';
 import { TINY, countedIn, inCents, liesThere, madeInCents } from '../../base/total.ts';
@@ -1060,7 +1061,11 @@ const Trade = memo(function Trade({ id }: { id: MarketId }): JSX.Element {
                 'Unknown'
               )
             ) : projected ? (
-              (projected.ends ?? 'projected')
+              projected.ends ? (
+                metNoun(projected.ends)
+              ) : (
+                'projected'
+              )
             ) : share_ ? (
               <span className={shareIs}>{share_}</span>
             ) : (
