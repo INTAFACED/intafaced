@@ -240,6 +240,8 @@ const EVERY_ROOM = [
       PERSONAL_PAY_TOKEN: '0x000000000000000000000000000000000000d011',
       PERSONAL_PAY_COIN: 'USDC',
       PERSONAL_PAY_MONEY_URL: here(4062),
+      // Dollars to a plain address, signed once and over after ten minutes, with test money (project-state decision PR #6078).
+      PERSONAL_PAY_ADDRESSES: 'on',
       IDENTITY_URL: here(stack.identity),
       PROTOCOL_URL: here(stack.protocol),
     },
