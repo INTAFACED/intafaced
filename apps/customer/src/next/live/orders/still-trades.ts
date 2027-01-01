@@ -12,8 +12,8 @@ const warns = (field: Said['field'], words: string): Said => ({ field, code: OVE
 /** One that nobody could read may be running in any market. */
 export const unreadPieces = (coin?: string): Said => warns('market', `${UNREAD_OVER_TIME}. One may still trade${coin ? ` ${coin}` : ''}.`);
 
-/** What has traded only grows, so what is left is at most this. */
-const leftOf = (one: OverTime) => sub(dec(one.size) ?? ZERO, dec(one.filled) ?? ZERO);
+/** What has traded only grows, so what is left is at most this, and all of it where nobody said what has traded. */
+const leftOf = (one: OverTime) => sub(dec(one.size) ?? ZERO, one.filled === null ? ZERO : (dec(one.filled) ?? ZERO));
 const does = (one: OverTime): string => {
   const what = `${one.side === 'buy' ? 'buys' : 'sells'} up to ${shown(str(leftOf(one)))} ${coinOf(one.market)}`;
   if (one.startsAt) return `A TWAP that starts ${one.startsAt.above ? 'above' : 'below'} ${shown(one.startsAt.price)} ${what}`;

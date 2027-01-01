@@ -32,9 +32,7 @@ export function OverTimeRows({ now, markets }: { now: Known<readonly OverTime[]>
           <strong>
             {one.market.replace(/-PERP$/, '')} · {one.side === 'buy' ? 'Buy' : 'Sell'} TWAP
           </strong>
-          <span>
-            {exact(one.filled)} / {exact(one.size)} filled
-          </span>
+          <span>{one.filled === null ? `${exact(one.size)} · filled unknown` : `${exact(one.filled)} / ${exact(one.size)} filled`}</span>
           {one.closesOnly && <span>Reduce only</span>}
           <span>
             {now.is === 'old' ? 'Last read · ' : ''}

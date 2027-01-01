@@ -8,7 +8,7 @@ import { sumOf, toUnits } from './money.js';
 import { walletOf, type Who } from './people.js';
 import { oneAtATime } from './purse.js';
 import { isOnlyOnce, isUnsigned, unfunded, wholes, type GroupRow, type OfferRow } from './rows.js';
-import { cameOf, cameTo, groupOf, memberOf, offerViews } from './views.js';
+import { cameOf, cameTo, groupOf, memberOf, offerViews, undoneOf } from './views.js';
 
 const MOST_OFFERS = 200;
 const MOST_GROUPS = 20;
@@ -123,7 +123,7 @@ export async function readSale(app: App, who: Who, code: string): Promise<Sale> 
   const all = await wholes(app.sql, app.sql`m.offer_id = ${offer.id} AND NOT ${unfunded(app.sql)}`, 5_000);
   const [view] = await offerViews(app, [offer], all);
   if (!view) throw notFound();
-  return { offer: view, came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))) };
+  return { offer: view, came: all.flatMap((w) => cameTo(w).map((line) => cameOf(app, line))), undone: undoneOf(app, all) };
 }
 
 export async function membersOf(app: App, who: Who, id: string): Promise<{ members: Member[] }> {

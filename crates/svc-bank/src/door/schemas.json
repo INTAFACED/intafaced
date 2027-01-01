@@ -4190,7 +4190,8 @@
       "t": "object",
       "shape": [
         ["payee", 3],
-        ["minor", 481]
+        ["minor", 481],
+        ["shopCode", 527]
       ]
     },
     {
@@ -4224,7 +4225,8 @@
         ["timeZone", 505],
         ["nextMs", 505],
         ["shopCode", 527],
-        ["warned", 549]
+        ["warned", 549],
+        ["back", 553]
       ]
     },
     {
@@ -4524,7 +4526,20 @@
       ]
     },
     { "t": "string", "checks": [{ "k": "regex", "src": "/^[0-9A-Z]{4}$/" }] },
-    { "t": "optional", "in": 548 }
+    { "t": "optional", "in": 548 },
+    { "t": "string", "checks": [{ "k": "regex", "src": "/^(?:[01]\\d|2[0-3]):[0-5]\\d$/" }] },
+    { "t": "enum", "values": ["420", "480", "540"] },
+    {
+      "t": "object",
+      "shape": [
+        ["on", 9],
+        ["from", 550],
+        ["to", 550],
+        ["zone", 551],
+        ["most", 529]
+      ]
+    },
+    { "t": "optional", "in": 481 }
   ],
   "inputs": {
     "addMoney.methods": 10,
@@ -4641,6 +4656,7 @@
     "bankPay.shopElsewhere": 482,
     "bankPay.till": 531,
     "bankPay.tillRefund": 542,
+    "bankPay.tillOffer": 552,
     "bankPay.tillShop": 534,
     "bankPay.tillHire": 537,
     "bankPay.tillVoid": 538,

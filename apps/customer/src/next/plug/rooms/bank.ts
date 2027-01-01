@@ -1,4 +1,5 @@
 import type { BillWait } from '../payday.ts';
+import type { OfferHours } from './shop.ts';
 export interface Destination {
  country:'DE'|'GB'|'US'|'ID';
  bank:string;
@@ -18,6 +19,20 @@ export interface BankPrice {
  minor:string;
  debit:string;
  fee:'0';
+}
+/** What a shop gives them for the first bill they ever pay there. Cents. */
+export interface FirstBill {
+ cents:string;
+ /** `waiting`: theirs from `atMs` on. `came`: in their Spending since then. `none`: the sale went back, and this with it. `owed`: the shop couldn't give it yet. */
+ state:'waiting'|'came'|'none'|'owed';
+ atMs:string|null;
+}
+/** A shop where they would be a new guest. `upTo`: the biggest bill it still holds for, in whole rupiah. */
+export interface ShopOffer extends OfferHours {
+ name:string;
+ city:string;
+ now:boolean;
+ upTo:string;
 }
 interface Repeat {
  cadence:'once'|'weekly'|'monthly';
@@ -40,6 +55,8 @@ export interface BankPlan extends BankPrice,Repeat {
  shopCode?:string;
  /** What they were warned of before they paid this shop: its `usual`. */
  warned?:string;
+ /** The cents they read would come back to them. Changed meanwhile, nothing is paid. */
+ back?:string;
 }
 export interface BankOrder extends BankPrice,Repeat {
  wait?:BillWait|undefined;
@@ -56,6 +73,7 @@ export interface BankOrder extends BankPrice,Repeat {
  backCents?:string|undefined;
  /** At a till: cents of `debit` that stayed with us. */
  ours?:string|undefined;
+ newGuest?:FirstBill|undefined;
  /** At a till: no answer for so long that they may pay another way. `elsewhere`: they say that they did. */
  inDoubt?:true|undefined;
  elsewhere?:true|undefined;
@@ -95,6 +113,10 @@ export interface TillShop {
  usual:string|null;
  /** Whole rupiah. Null: whoever pays types it. */
  minor:string|null;
+ /** Whole rupiah the till adds to its bill, such as service. They are in `minor`. */
+ charge:string|null;
+ /** The code asks for a tip, so more than `minor` may be paid. */
+ asksTip:boolean;
  /** The code is one bill. `taken`: somebody has paid it. `paid`: the number of this person's own payment of it. */
  once:boolean;
  taken:boolean;
@@ -109,6 +131,8 @@ export interface BankPart {
  shopsOpen():Promise<boolean>;
  /** No answer came and they paid another way: this payment is called off, or its dollars come back. */
  shopElsewhere(id:string):Promise<BankOrder>;
+ /** Shops that give them something back for their first bill there. */
+ shopOffers():Promise<ShopOffer[]>;
  /** Made-up shops to try it with, where there are any. */
  shopCodes():Promise<{name:string;about:string;minor:string|null;code:string}[]>;
 receive():Promise<Receiving>;
@@ -116,7 +140,7 @@ receive():Promise<Receiving>;
  home():Promise<BankHome|null>;
  save(details:Destination&{id:string;name:string}):Promise<{match:'exact'|'different'|'unknown';id:string|null}>;
  /** At a shop `ours` are the cents of it that stay with us, and `free` what is left this month without them for somebody who trades here. */
- quote(payee:string,minor:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;ours?:string|undefined;free?:string|undefined}|undefined}>;
+ quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;ours?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;

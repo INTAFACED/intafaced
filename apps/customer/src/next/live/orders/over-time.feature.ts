@@ -5,7 +5,7 @@ export default {
   for: 'Shows an order the exchange itself works off in small pieces, so a position that changes by itself has its reason beside it.',
   never: [
     'A list that couldn’t be read is said, and never shown as none.',
-    'What is done is the sum of the order’s own pieces.',
+    'What is done is the sum of all its pieces, or what the live connection says. Else it is unknown.',
     'Nobody sees another account’s.',
     'It never holds up a close or a stop.',
   ],

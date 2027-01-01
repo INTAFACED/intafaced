@@ -7,7 +7,24 @@ import type { Also } from '../../plug/also.ts';
 import type { Where } from '../../plug/money.ts';
 import { Spark } from './chart.tsx';
 import { Stops } from './below.tsx';
-import { NEVER, Away, Face, Head, Part, Row, Sign, cash, marketsBy, pct, priced, tone, useCol, useKnown, usePlug } from './kit.tsx';
+import {
+  NEVER,
+  Away,
+  Face,
+  Head,
+  Part,
+  Row,
+  Sign,
+  cash,
+  marketsBy,
+  pct,
+  priced,
+  tone,
+  useCol,
+  useKnown,
+  usePlug,
+  useSomeRead,
+} from './kit.tsx';
 import { baseOf, coinOf, idOf, known } from './trail.ts';
 import { useKept } from './kept.ts';
 import { Why } from './state.tsx';
@@ -18,7 +35,7 @@ import { noneOpen } from '../../base/also-said.ts';
 export function Trades(): JSX.Element {
   const plug = usePlug(),
     col = useCol(),
-    all = useKnown(plug.positions) ?? [],
+    all = useSomeRead(plug.positions),
     account = useKnown(plug.account),
     paths = useKnown(plug.daily?.paths?.('1D')),
     by = marketsBy(plug);

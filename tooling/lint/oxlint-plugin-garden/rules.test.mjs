@@ -67,6 +67,11 @@ const CASES = [
     fault: { [TRADE]: 'export const fills = (v) => v.fills().catch(() => []);\n' },
     right: { [TRADE]: 'export const fills = (v) => v.fills();\n' },
   },
+  ...['known(x)?.list', 'useKnown(x)', 'valueOf(x)'].map((read) => ({
+    rule: 'unread-is-not-empty',
+    fault: { 'apps/customer/src/next/ui/planted.ts': `export const all = (x) => ${read} ?? [];\n` },
+    right: { 'apps/customer/src/next/ui/planted.ts': 'export const all = (x) => someRead(x);\n' },
+  })),
   {
     rule: 'prefer-redacted-config',
     fault: { [TRADE]: 'export const leak = (logger) => logger.error(process.env.API_SECRET);\n' },

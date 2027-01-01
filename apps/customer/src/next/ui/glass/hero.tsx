@@ -2,6 +2,7 @@
  * Everything you have, and the line that runs through it. Left of now it is a time, right of now a move of every price at once. The other panes
  * follow it: they say what was then, or what would be.
  */
+import { someRead } from '../../base/known.ts';
 import { useCopiedAt } from '../first/reading.tsx';
 import { useContext, useEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type JSX } from 'react';
 import { isWithout } from '../../base/fired.ts';
@@ -460,7 +461,7 @@ const NONE = { read: () => ({ is: 'loading' as const }), watch: () => () => {} }
 function marksOf(plug: Plug, came: readonly Crossed[]): readonly Mark[] {
   const out: Mark[] = [];
   for (const { at, amount, out: went } of came) out.push({ t: at, amount, out: went, is: 'money' });
-  for (const t of known(everyTrade(plug)?.read()) ?? []) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
+  for (const t of someRead(everyTrade(plug)?.read())) out.push({ t: t.closedAt, v: Number(t.result), is: 'trade' });
   return out;
 }
 /** What the hand stands on, exactly: when, how much, how far that was from the start of the picture, and what made it. On the right: what the move would make, and which stops and targets it reaches at which price. */

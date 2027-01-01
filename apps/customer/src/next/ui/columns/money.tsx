@@ -47,6 +47,7 @@ import {
   useOpen,
   usePlug,
   when,
+  useSomeRead,
 } from './kit.tsx';
 import { gets } from './cents.ts';
 import { dueWords, moveAmounts, outcomeOf } from './outcome.ts';
@@ -244,7 +245,7 @@ export function PlaceIs({ where }: { where: Where }): JSX.Element {
     may = useLeaves(p),
     byName = useByName(p),
     mine = (useKnown(plug.holdings) ?? []).filter((h) => h.where === where && !h.onItsWay),
-    ways = useKnown(plug.money?.ways) ?? [],
+    ways = useSomeRead(plug.money?.ways),
     /** The span Home opens with: its prices are there already, and a month reads those of every coin first. */ [range, set] =
       useState<Range>('1W'),
     trades = where === 'trading',

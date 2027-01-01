@@ -31,6 +31,8 @@ export interface Deal {
   payees: Human[];
   /** The most that can leave the wallet by it. It is another sum only once they were told no and sign anew. */
   units: bigint;
+  /** The most of it that got a yes, where it was signed for more than one amount. Null: nobody has told these apart, so all of it counts. */
+  sure: bigint | null;
   /** Every amount that was signed under its number: only one of them can ever move. */
   readonly amounts: bigint[];
   readonly note: string;
@@ -78,7 +80,11 @@ export type Ending = { readonly why: string } & (
       readonly deal: Deal;
       readonly backs: readonly Deal[];
     }
-  | { /** So many seconds without the money, once it was due, and they are out. */ readonly by: 'short'; readonly seconds: number }
+  | {
+      /** So many seconds without the money, once it was due, and they are out. */ readonly by: 'short';
+      readonly seconds: number;
+      readonly since?: bigint;
+    }
   | { /** Nobody had to take it any more from this second on. */ readonly by: 'time'; readonly second: bigint }
 );
 
@@ -202,6 +208,7 @@ export class Book {
     const all: Deal = {
       ...deal,
       amounts: [deal.units],
+      sure: null,
       numbers: [],
       validAfter: 0n,
       validBefore: 0n,
@@ -242,6 +249,8 @@ export class Book {
   everPaid = (deal: Deal): boolean => this.fates(deal).includes('used');
   /** Whether the token ever took its number, for this or for something else. */
   everUsed = (deal: Deal): boolean => this.fates(deal).some((fate) => fate !== null);
+  /** The same, and only on the branch that wins by now. */
+  isUsed = (deal: Deal): boolean => deal.numbers.some((nonce) => this.usdc.fate(deal.who.address, nonce) !== null);
   private fates(deal: Deal) {
     const { chain, left } = this.world;
     return [chain, ...left].flatMap((branch) => deal.numbers.map((nonce) => this.usdc.fate(deal.who.address, nonce, branch.newest)));
@@ -370,7 +379,7 @@ export class Book {
         .filter((d) =>
           d.numbers.every((n) => this.usdc.fate(who.address, n, block) === null && this.usdc.fate(who.address, n) !== 'cancelled'),
         )
-        .reduce((sum, d) => sum + d.units, 0n)
+        .reduce((sum, d) => sum + (d.sure ?? d.units), 0n)
     );
   }
 
@@ -475,20 +484,21 @@ export class Book {
     for (const d of deals) if (!d.yes && d.pressed !== null) d.pressed.last = press;
     return press;
   }
-  /** How many seconds on end the wallet had less than this costs, once it was due and until the faults were over, by the blocks alone. */
-  wasShort(deal: Deal): number {
+  /** How many seconds on end the wallet had less than this costs, once it was due, or since then, and until the faults were over, by the blocks alone. */
+  wasShort(deal: Deal, then = 0n): number {
     const { chain } = this.world;
     const least = lowest(deal.amounts) ?? deal.units;
     const end = Math.min(Number(this.calmAt), Number(deal.validBefore));
+    const begins = Math.max(Number(deal.validAfter), Number(then));
     let [most, since]: [number, number | null] = [0, null];
     for (let n = 0; n <= chain.top; n++) {
       const block = chain.get(n);
       if (block === undefined) continue;
       const until = Math.min(end, n < chain.top ? secondOf(chain.get(n + 1) ?? block) : end);
-      if (until <= Number(deal.validAfter)) continue;
+      if (until <= begins) continue;
       if (this.hadThen(deal.who, block) >= least) since = null;
       else {
-        since ??= Math.max(secondOf(block), Number(deal.validAfter));
+        since ??= Math.max(secondOf(block), begins);
         most = Math.max(most, until - since);
       }
     }
@@ -510,7 +520,7 @@ export class Book {
         return this.moved(ending.deal).length === 0 || back >= (this.paidBy(ending.deal) ?? 1n);
       }
       case 'short':
-        return this.wasShort(deal) >= ending.seconds;
+        return this.wasShort(deal, ending.since) >= ending.seconds;
       case 'time':
         return ending.second <= this.calmAt;
     }
@@ -541,7 +551,7 @@ export class Book {
   private canLeave(d: Deal): { readonly at: number; readonly last: number; readonly units: bigint } | null {
     if (!this.canStill(d)) return null;
     // What has moved counts as what moved, and else the most that was signed can still go.
-    const units = this.paidBy(d) ?? (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.units;
+    const units = this.paidBy(d) ?? (this.everPaid(d) ? lowest(d.amounts) : null) ?? d.sure ?? d.units;
     const went = this.moved(d).find(({ final }) => final);
     if (went !== undefined) return { at: secondOf(went.block) * 1000, last: secondOf(went.block) * 1000, units };
     // Nobody has to take these any more.

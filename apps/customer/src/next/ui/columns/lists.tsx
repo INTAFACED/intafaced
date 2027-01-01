@@ -1,3 +1,4 @@
+import { someRead } from '../../base/known.ts';
 import { useClosedList } from '../columns/closed-list.ts';
 import type { Selection } from '../../base/closed-summary.ts';
 /** The lists: what happened, what comes next, and one order. */
@@ -45,6 +46,7 @@ import {
   useOpen,
   usePlug,
   when,
+  useSomeRead,
 } from './kit.tsx';
 import { WhatFor } from '../glass/what-for.tsx';
 import { ToReview } from './act.tsx';
@@ -166,7 +168,7 @@ export function LineIs({ id }: { id: string }): JSX.Element {
     l = useKnown(plug.money?.activity({ id }))?.lines[0] ?? null,
     e = useKnown(plug.events)?.find((x) => x.id === id),
     x = l ?? e,
-    trades = useKnown(everyTrade(plug)) ?? [],
+    trades = useSomeRead(everyTrade(plug)),
     t = trades.find((y) => l?.trade === y.id),
     // the trade this line is a part of, also when the line itself doesn't name it: over already, or still open
     during = x?.market
@@ -298,7 +300,7 @@ export function Next(): JSX.Element {
     /** The same verdict as on Home, so that whoever looks at what comes next can repair it there. */
     walk = useAlone(plug, (known(plug.positions.read()) ?? []).length > 0),
     press = stopToSet(plug, walk),
-    funded = [...(known(plug.positions.read()) ?? [])]
+    funded = [...someRead(plug.positions.read())]
       .filter((p) => p.carry)
       .sort((a, b) => Math.abs(Number(b.carry!.day)) - Math.abs(Number(a.carry!.day)));
   return (
@@ -348,7 +350,7 @@ export function Next(): JSX.Element {
 export function AwayIs(): JSX.Element {
   const plug = usePlug(),
     away = useKnown(plug.daily?.away),
-    events = useKnown(plug.events) ?? [];
+    events = useSomeRead(plug.events);
   if (!away)
     return (
       <>
@@ -402,7 +404,7 @@ export function AwayIs(): JSX.Element {
 export function OrderIs({ id }: { id: string }): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
-    o = (useKnown(plug.orders) ?? []).find((x) => x.id === id),
+    o = useSomeRead(plug.orders).find((x) => x.id === id),
     m = useMarket(o?.market),
     [text, set] = useState<string | null>(null),
     b = o ? baseOf(plug, o.market) : '';

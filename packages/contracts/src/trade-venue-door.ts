@@ -539,7 +539,7 @@ export const venueOrderOverTimeSchema = z.object({
   symbol: z.string(),
   side: z.enum(['buy', 'sell']),
   amount: decimalSchema,
-  filled: decimalSchema,
+  filled: decimalSchema.nullable(),
   reduceOnly: z.boolean(),
   startedAt: isoTime.nullable(),
   endsAt: isoTime.nullable(),

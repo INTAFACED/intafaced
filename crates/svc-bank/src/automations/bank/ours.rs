@@ -14,7 +14,7 @@ const NO_MS: i64 = 600_000;
 
 const USED: &str = "
 SELECT COALESCE(sum(p.debit-CASE WHEN s.back_ms IS NOT NULL THEN p.debit ELSE
-    (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND f.back_ms IS NOT NULL) END),0)::int8
+    (SELECT COALESCE(sum(f.cents),0)::int8 FROM bank.shop_refunds f WHERE f.paid=o.id AND NOT f.new_guest AND f.back_ms IS NOT NULL) END),0)::int8
 FROM bank.shop_payments s JOIN bank.bank_plans p ON p.id=s.plan JOIN bank.bank_orders o ON o.plan=p.id
 WHERE s.user_id=$1 AND o.stage NOT IN ('cancelled','returned','stopped') AND o.due_ms>=floor(extract(epoch FROM
     date_trunc('month',to_timestamp($2::int8/1000.0) AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')*1000)::int8";

@@ -327,6 +327,36 @@ it('answers for a longer time from everything that was booked, never from the se
   expect(title(plugWith('5000', {}), 'how much did i make on btc')).toBe('Your past trades can’t be read right now');
 });
 
+// Catches: "No trade of yours ended yet" and "Nothing was booked" from a list of before, while the trade that ended just now isn't on it yet.
+it('says none of their past trades only of what was read just now', () => {
+  const day = {
+      at: Date.now() - 30 * 86_400_000,
+      booked: '0',
+      cents: '0',
+      closed: '0',
+      fees: '0',
+      funding: '0',
+      won: 0,
+      lost: 0,
+      markets: [],
+    },
+    plug = (is: <T>(value: T) => Live<T>): Plug => {
+      const base = plugWith('5000', {});
+      return { ...base, money: partial({ ...base.money, people: is([]), trades: is([]), days: () => is([day]) }) as never };
+    };
+  for (const [ask, none] of [
+    ['my last trade', 'No trade of yours ended yet'],
+    ['worst trade', 'No trade of yours ended'],
+    ['win rate', 'No trade of yours ended'],
+    ['win rate today', 'No trade of yours ended today'],
+    ['which coin made me most', 'No coin made you money'],
+    ['how much did i make last week', 'Nothing was booked last week'],
+    ['how much did i make on btc today', 'Nothing was booked on BTC today'],
+  ] as const) {
+    expect(title(plug(live), ask)).toBe(none);
+    expect(title(plug(staleRows), ask)).toMatch(/^Your (past|ended) trades are being checked$/);
+  }
+});
 // Catches: "No trade ended −$132,357.47" for a half that was closed, and a coin that was sold told as nothing or as its fees alone.
 it('keeps what a closed part and a sold coin brought apart from the count of trades', () => {
   const day = partial<Day>({

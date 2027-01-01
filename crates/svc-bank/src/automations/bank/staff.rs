@@ -222,6 +222,11 @@ impl Bank {
                 &[&user, &session, &id, &(now + SHIFT_MS)],
             )
             .map_err(|e| pg(&e))?;
+            tx.execute(
+                "INSERT INTO bank.till_hands(user_id,worker) SELECT user_id,$1 FROM bank.till_staff WHERE id=$2::text::uuid ON CONFLICT DO NOTHING",
+                &[&user, &id],
+            )
+            .map_err(|e| pg(&e))?;
             Ok(Tried::In)
         })?;
         match tried {
