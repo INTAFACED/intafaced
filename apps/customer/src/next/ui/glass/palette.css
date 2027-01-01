@@ -740,6 +740,9 @@
       margin: 0;
       line-height: 17px;
     }
+    & .name small.warn {
+      color: var(--warn);
+    }
   }
   & .n {
     color: var(--w2);
