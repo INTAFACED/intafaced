@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { it, expect, vi } from 'vitest';
+import { afterAll, beforeAll, it, expect, vi } from 'vitest';
 import { still } from '../../../base/still.ts';
 import type { Money, MoneyPreview, MoneyReviewed, Move } from '../../../plug/money.ts';
 import type { Plug } from '../../../plug.ts';
@@ -13,6 +13,9 @@ import { PracticePlan, billWords } from './plan.tsx';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const partial = <T,>(fields: Partial<T>): T => fields as T;
 const rent = { name: 'Rent', amount: '50', id: 'r', dueAt: '2027-01-12T00:00:00Z', stage: 'reserved' as const, receipt: null };
+// The rent below falls due on 12 January 2027, and these are the days before it. On the day itself, and ever after, the app rightly says other words.
+beforeAll(() => void vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2027, 0, 2, 12) }));
+afterAll(() => void vi.useRealTimers());
 it('never says a bill was paid without the bank receipt', () => {
   expect(billWords({ ...rent, stage: 'paid' })).not.toMatch(/Paid/);
   expect(billWords({ ...rent, stage: 'paid', receipt: 'r17' })).toContain('r17');

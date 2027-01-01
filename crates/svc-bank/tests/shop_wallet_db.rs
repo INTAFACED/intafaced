@@ -246,6 +246,10 @@ impl Wallet {
 
 /// The guest has no account at the bank that holds Spending. The shop has one.
 fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
+    start_where(bank, false)
+}
+/// `at_home`: everybody's dollars lie in their own wallet, also of somebody who has an account at that bank.
+fn start_where(bank: &PretendBank, at_home: bool) -> Option<(Kit, Wallet)> {
     let opts = Opts {
         lasts: true,
         partner: Some(partner_of(&[OTHER])),
@@ -265,6 +269,7 @@ fn start(bank: &PretendBank) -> Option<(Kit, Wallet)> {
         realised: Some(Box::new(Trades::say(false))),
         to_wallet: false,
     };
+    wiring.own_moves.at_home = at_home;
     let wired = identity(&k, false);
     k.door = k.door.with_transfers(wired).with_automations(wiring);
     Some((k, wallet))
@@ -697,6 +702,19 @@ fn goes_on(k: &Kit, bank: &PretendBank, ms: &str) {
         .execute("UPDATE bank.bank_orders SET retry_ms=0", &[])
         .unwrap();
     k.door.run_bank_orders().unwrap();
+}
+
+// Catches: a bill set aside, or asked for each month, out of a Spending that nothing comes into any more.
+#[test]
+fn where_dollars_lie_in_the_wallet_a_bill_is_only_paid_from_there() {
+    let bank = PretendBank::start();
+    for at_home in [false, true] {
+        let Some((k, _)) = start_where(&bank, at_home) else {
+            return;
+        };
+        let home = call(&k, OTHER, CUSTOMER, "bankPay.home", &Json::Null).ok();
+        assert_eq!(home.get("onlyWallet"), Some(&Json::Bool(at_home)));
+    }
 }
 
 // Catches: a bill paid before the dollars wait, twice after a lost answer, or called paid while the bank is still sending it.

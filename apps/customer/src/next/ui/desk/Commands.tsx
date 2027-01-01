@@ -12,7 +12,6 @@ import { veil } from '../../base/veil.ts';
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Market, Step, Draft } from '../../plug';
 import { type Box, type Place, type VoiceHook, useCommand, useVoice } from '../../base/command';
-import { feesPlace } from '../../base/nowhere';
 import { labPlaces } from '../../base/lab-of.ts';
 import { placesNextDoor } from '../../base/next-door.ts';
 import { FIRST, RECORDED_ALSO, RECORDED_TITLE, recordedOn, takeOver } from '../../base/recorded.ts';
@@ -851,7 +850,6 @@ export function Commands({
           takeOver(FIRST);
         },
       });
-    list.push(feesPlace((it) => shell.tell(it.words)));
     return list;
   }, [
     shell,

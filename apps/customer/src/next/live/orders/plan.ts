@@ -673,7 +673,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     alone && !shares && preview.earns && !resting && problems.every((one) => one.code === OVER_TIME) && preview.price
       ? {
           terms: words,
-          title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
+          title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${order.lasts === 'ALO' ? 'Limit, post only' : limit ? 'Limit' : 'Market'}`,
           rows: [],
           notes: [
             ...(rests

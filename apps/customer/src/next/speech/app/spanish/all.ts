@@ -1,5 +1,6 @@
 /** All of it. A text that stands in two of these files says the same in both (`spanish.test.tsx`). */
 import account from './account.ts';
+import answers from './answers.ts';
 import boxes from './boxes.ts';
 import desk from './desk.ts';
 import door from './door.ts';
@@ -19,12 +20,15 @@ import phone from './phone.ts';
 import rest from './rest.ts';
 import screens from './screens.ts';
 import search from './search.ts';
+import searching from './searching.ts';
+import sending from './sending.ts';
 import sent from './sent.ts';
 import shared from './shared.ts';
 import wallet from './wallet.ts';
 
 export const ALL: Readonly<Record<string, string>> = {
   ...account,
+  ...answers,
   ...boxes,
   ...desk,
   ...door,
@@ -44,6 +48,8 @@ export const ALL: Readonly<Record<string, string>> = {
   ...rest,
   ...screens,
   ...search,
+  ...searching,
+  ...sending,
   ...sent,
   ...shared,
   ...wallet,

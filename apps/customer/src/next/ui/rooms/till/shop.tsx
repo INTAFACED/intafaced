@@ -9,7 +9,7 @@ import { InDollars } from '../shop/money.tsx';
 import { isShopPage, ShopRoom } from '../shop/shop.tsx';
 import { WORK } from '../shop/staff.tsx';
 import { TakenBack } from './sale.tsx';
-import { useToday } from './today.tsx';
+import { Today, useEarlier, useToday } from './today.tsx';
 
 type Pane = Parameters<typeof ShopRoom>[0]['pane'];
 /** `simple`: the till as it is for whoever opened no shop. Their codes, a receipt and what they have keep their own pages. */
@@ -20,7 +20,8 @@ export function TillShop({
   ...rest
 }: ScreenProps<TillPart> & { simple: (opens: boolean) => ReactNode; pane: Pane }): JSX.Element {
   const { shop, owner, sales } = engine,
-    { at, to } = rest;
+    { at, to } = rest,
+    earlier = useEarlier(engine);
   // Whoever follows a cashier's link reads why they have to sign in.
   return shop && (at.startsWith(WORK) || (owner.read() && (at === '' || isShopPage(at)))) ? (
     <InDollars value>
@@ -30,6 +31,7 @@ export function TillShop({
         pane={pane}
         simple={simple}
         link={(code) => sales.urlOf({ code })}
+        besides={earlier ? <Today day={earlier} to={to} /> : undefined}
         first={
           <>
             <TakenBack sales={sales} />
