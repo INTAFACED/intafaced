@@ -1,12 +1,8 @@
-const { a } = mm; const p = a.page;
-mm.card = async () => { if (!(await kit.vis(p.getByRole('dialog', { name: /wallet/i })))) { await p.getByRole('button', { name: /^Your wallet 0x/ }).click(); await kit.wait(1200); } };
-mm.says = async () => (await p.getByRole('dialog').last().innerText().catch(() => '(no dialog)')).replace(/\s+/g, ' ').slice(0, 900);
-mm.wins = () => mm.ctx.pages().map((x) => x.url().replace(mm.id, 'MM').slice(0, 110));
-await mm.card();
-print('card:', await mm.says()); await a.snap('b7-5-card');
-await p.getByRole('dialog').getByRole('button', { name: /^MetaMask/ }).click();
-await kit.wait(4000);
-print('after press:', await mm.says()); print(mm.wins());
-await a.snap('b7-6-card-asks');
-const note = mm.ctx.pages().find((x) => /notification|sidepanel|popup/.test(x.url()));
-if (note) { print(await mm.ids(note)); await note.screenshot({ path: kit.here.out + '/b7-7-metamask-asks.png' }); }
+const { a, h, ctx } = mm;
+const cdp = await ctx.newCDPSession(a.page);
+print((await cdp.send('Target.getTargets')).targetInfos.map((x) => x.type + ' ' + x.url.replace(mm.id, 'MM').slice(0, 90)));
+print('MM home tab:', await mm.ids(h));
+const n = (mm.n = await ctx.newPage()); n.setDefaultTimeout(12000);
+await n.setViewportSize({ width: 400, height: 640 });
+await n.goto(`chrome-extension://${mm.id}/notification.html`); await kit.wait(2500);
+print('MM window:', await mm.ids(n)); await n.screenshot({ path: kit.here.out + '/b7-7-metamask-window.png' });
