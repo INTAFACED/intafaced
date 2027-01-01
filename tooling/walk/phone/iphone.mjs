@@ -204,7 +204,16 @@ export async function iphone({ say }) {
       for (const end = performance.now() + most; ; await wait(400)) {
         const all = await native.find(label);
         const one = all.at(-1);
-        if (one) return hand('POST', `/element/${one.ELEMENT ?? Object.values(one)[0]}/click`, {});
+        if (one) {
+          const at = await hand('GET', `/element/${Object.values(one)[0]}/rect`);
+          // By its place: a click by name is not heard in iOS's own menus.
+          return touch([
+            move(at.x + at.width / 2, at.y + at.height / 2),
+            { type: 'pointerDown' },
+            { type: 'pause', duration: 80 },
+            { type: 'pointerUp' },
+          ]);
+        }
         if (performance.now() > end) fail(`the phone itself shows no "${label}"`);
       }
     },
