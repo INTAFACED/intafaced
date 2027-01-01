@@ -53,6 +53,24 @@ function isLimitExceeded(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { code?: unknown }).code === LIMIT_EXCEEDED;
 }
 
+/** External: EIP-1193's "unauthorized". Whoever says it has signed and sent nothing. */
+const UNAUTHORIZED = 4100;
+/**
+ * MetaMask (seen in 13.61.1) takes a network that a page gives it, goes there, and then lets this account sign nothing on it until the page has asked once
+ * more to be connected. So it is asked once more, and then for the same thing again.
+ */
+async function askToSign(provider: Eip1193Provider, asked: { method: string; params: unknown[] }, still: () => Promise<boolean>) {
+  try {
+    return await provider.request(asked);
+  } catch (error) {
+    if (OURS.has(provider) || (error as { code?: unknown } | null)?.code !== UNAUTHORIZED) throw error;
+    await provider.request({ method: 'wallet_requestPermissions', params: [{ eth_accounts: {} }] });
+    // They may have chosen another account there, or the page may have said by now that it took too long.
+    if (!(await still())) throw error;
+    return await provider.request(asked);
+  }
+}
+
 export const SIGN_TIMEOUT_MS = 120_000;
 
 /** Only a wallet of ours knows for certain whether anything left, and only its words for it are passed on. Any other wallet could say what it likes. */
@@ -73,19 +91,19 @@ export async function runSignRequest(
 ): Promise<SignResult> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let handedOver = false;
+  let over = false;
   const timeout = new Promise<SignResult>((resolve) => {
-    timer = setTimeout(
-      () =>
-        resolve({
-          status: 'failed',
-          reason: 'timeout',
-          message:
-            handedOver && OURS.has(provider)
-              ? 'The wallet did not answer in time. Whether it was sent is not known.'
-              : 'The wallet did not answer in time. Nothing was signed or sent.',
-        }),
-      timeoutMs,
-    );
+    timer = setTimeout(() => {
+      over = true;
+      resolve({
+        status: 'failed',
+        reason: 'timeout',
+        message:
+          handedOver && OURS.has(provider)
+            ? 'The wallet did not answer in time. Whether it was sent is not known.'
+            : 'The wallet did not answer in time. Nothing was signed or sent.',
+      });
+    }, timeoutMs);
   });
   const call = (async (): Promise<SignResult> => {
     try {
@@ -96,8 +114,13 @@ export async function runSignRequest(
         reason: 'chain_mismatch',
         message: 'Your wallet is on another network. Switch it and try again. Nothing was signed or sent.',
       };
-      if (!chainGuard(parseChainId(await provider.request({ method: 'eth_chainId' })), configuredChain).ok) return wrongChain;
-      if (firstAddress(await provider.request({ method: 'eth_accounts' }))?.toLowerCase() !== account.toLowerCase())
+      const isThere = async () => chainGuard(parseChainId(await provider.request({ method: 'eth_chainId' })), configuredChain).ok;
+      const isTheirs = async () =>
+        firstAddress(await provider.request({ method: 'eth_accounts' }))?.toLowerCase() === account.toLowerCase();
+      const ask = (method: string, params: unknown[]) =>
+        askToSign(provider, { method, params }, async () => !over && (await isThere()) && (await isTheirs()));
+      if (!(await isThere())) return wrongChain;
+      if (!(await isTheirs()))
         return { status: 'failed', reason: 'not_connected', message: 'The wallet account changed. Nothing was signed or sent.' };
       if (request.kind === 'typedData') {
         const domainChain = request.typedData.domain.chainId;
@@ -107,22 +130,19 @@ export async function runSignRequest(
           parseChainId(typeof domainChain === 'string' && /^\d+$/.test(domainChain) ? Number(domainChain) : domainChain) !== configuredChain
         )
           return wrongChain;
-        const signature = await provider.request({ method: 'eth_signTypedData_v4', params: [account, JSON.stringify(request.typedData)] });
+        const signature = await ask('eth_signTypedData_v4', [account, JSON.stringify(request.typedData)]);
         return typeof signature === 'string' && signature.startsWith('0x')
           ? { status: 'signed', signature }
           : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no signature.' };
       }
       if (request.kind === 'message') {
-        const signature = await provider.request({ method: 'personal_sign', params: [utf8Hex(request.message), account] });
+        const signature = await ask('personal_sign', [utf8Hex(request.message), account]);
         return typeof signature === 'string' && signature.startsWith('0x')
           ? { status: 'signed', signature }
           : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no signature.' };
       }
       handedOver = true;
-      const hash = await provider.request({
-        method: 'eth_sendTransaction',
-        params: [transactionParams(request, account, configuredChain)],
-      });
+      const hash = await ask('eth_sendTransaction', [transactionParams(request, account, configuredChain)]);
       return typeof hash === 'string' && /^0x[0-9a-fA-F]{64}$/.test(hash)
         ? { status: 'sent', hash }
         : { status: 'failed', reason: 'wallet_error', message: 'The wallet returned no transaction hash.' };
