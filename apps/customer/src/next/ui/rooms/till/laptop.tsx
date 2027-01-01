@@ -54,7 +54,9 @@ function Room(props: ScreenProps<TillPart>): JSX.Element {
           </Pane>
           {pays && flow ? (
             <Pane className="till-box">
-              <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
+              <div className="till-supplier">
+                <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} />
+              </div>
             </Pane>
           ) : null}
           {/* An empty day beside a code that waits says nothing the code doesn't. */}
