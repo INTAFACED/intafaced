@@ -385,8 +385,39 @@ export const BETA_ROUND_HOSTS = Object.freeze(
   new Set([...BETA_OWN_HOSTS, new URL(HL_TESTNET_WALLET_NODE.url).host, new URL(HL_TESTNET_BALANCE_NODE.url).host]),
 );
 
+const NODE_NETWORKS = new Map(
+  [HL_TESTNET_WALLET_NODE, HL_TESTNET_BALANCE_NODE].map(({ chainId, url }) => [new URL(url).host, String(chainId)]),
+);
+/** How a host off this machine may be reached: never in the open. */
+const SEALED = new Set(['https', 'wss']);
+
+/** Every text in a setting. One that is JSON is also read as JSON, where an address can be written in other letters, and under the name it has there. */
+function textsIn(value) {
+  const out = [{ text: value, under: null }];
+  let json;
+  try {
+    json = JSON.parse(value);
+  } catch {
+    return out;
+  }
+  const walk = (at, under) => {
+    if (typeof at === 'string') out.push({ text: at, under });
+    else if (at && typeof at === 'object')
+      for (const [name, one] of Object.entries(at)) {
+        // `{"1": "https://…"}` and `{"chainId": 1, "url": "https://…"}` both say which network that node is for.
+        const id = /^\d+$/.test(name) && !Array.isArray(at) ? name : Object.hasOwn(at, 'chainId') ? String(at.chainId) : under;
+        walk(one, id);
+      }
+  };
+  walk(json, null);
+  return out;
+}
+
 export function outsideAddresses(entries, allow = NO_HOSTS) {
   const out = [];
+  const add = (one) => {
+    if (!out.some((it) => it.key === one.key && it.scheme === one.scheme && it.host === one.host)) out.push(one);
+  };
   for (const [key, value] of entries) {
     // A proxy can be just host:port, with or without credentials. Never
     // echo any part of the setting. NO_PROXY only excludes destinations.
@@ -397,10 +428,18 @@ export function outsideAddresses(entries, allow = NO_HOSTS) {
       out.push({ key, scheme: 'proxy', host: 'configured' });
       continue;
     }
-    for (const m of String(value).matchAll(/\b([a-z][a-z0-9+.-]*):\/\/(?:[^/\s@"',;]*@)?(\[[^\]]+\]|[^/\s:,;"'?#]+)/gi)) {
-      const host = m[2].toLowerCase();
-      if (!LOOPBACK.has(host) && !reservedHost(host) && !allow.has(host)) out.push({ key, scheme: m[1].toLowerCase(), host });
-    }
+    for (const { text, under } of textsIn(String(value)))
+      // External: a browser and Node read `https:\\host` and `https:/host` as `https://host` (https://url.spec.whatwg.org/#special-authority-ignore-slashes-state).
+      for (const m of text.matchAll(
+        /\b(?:([a-z][a-z0-9+.-]*):\/\/|(https?|wss?):[\\/]+)(?:[^/\\\s@"',;]*@)?(\[[^\]]+\]|[^/\\\s:,;"'?#]+)/gi,
+      )) {
+        const scheme = (m[1] ?? m[2]).toLowerCase();
+        const host = m[3].toLowerCase();
+        if (LOOPBACK.has(host) || reservedHost(host)) continue;
+        if (!allow.has(host) || !SEALED.has(scheme)) add({ key, scheme, host });
+        // Each of these nodes serves one test network and is named for no other.
+        else if (under !== null && (NODE_NETWORKS.get(host) ?? under) !== under) add({ key, scheme, host: `${host} for network ${under}` });
+      }
   }
   return out;
 }
