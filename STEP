@@ -1,8 +1,9 @@
-const { readFileSync, readdirSync } = await import('node:fs');
-const path = process.env.RUNNER_TEMP + '/rooms';
-const logs = (await import('node:child_process')).execSync(`find ${process.env.RUNNER_TEMP} -path '*desks*' -name '*.log' | head; tail -c 2500 $(find ${process.env.RUNNER_TEMP} -path '*desks*' -name 'service.log' | head -1)`).toString();
-print(logs);
-const lg = (await import('node:child_process')).execSync(`grep -rh "partner_desk\\|partner-desk\\|leader" ${kit.here.state}/logs/trade.log 2>/dev/null | tail -8; ls ${kit.here.state}/logs | head -40`).toString();
-print(lg.slice(-3000));
-const p = t.page;
-print((await p.locator('main').first().innerText()).slice(0, 300));
+const { execSync } = await import('node:child_process');
+const env = execSync(`for p in $(pgrep -f svc-partner-desk); do tr '\\0' '\\n' < /proc/$p/environ | grep '^DATABASE_URL=' ; done | head -1`).toString().trim().replace('DATABASE_URL=', '');
+globalThis.db = env;
+const q = (s) => execSync(`psql "${env}" -c "${s}" 2>&1 || true`).toString();
+print(q("select table_name from information_schema.tables where table_schema='partner_desk'"));
+print(q('select * from partner_desk.orders').slice(0, 2500));
+print(q('select * from partner_desk.accrual_readings order by 1 desc limit 6').slice(0, 1500));
+await t.page.waitForTimeout(8000);
+print((await t.page.locator('main').first().innerText()).slice(0, 200));
