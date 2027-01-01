@@ -133,7 +133,7 @@ export function judgeMargin(draft: Margin, f: Facts): Judged<MarginOrder> {
     problems.push({
       field: 'size',
       code: 'next.older_stop_too_late',
-      words: `The exchange would then close this trade near ${shown(after!.at)}, before your stop at ${shown(late.trigger!.price)} can fill.`,
+      words: `This trade would then be liquidated near ${shown(after!.at)}, before your stop loss at ${shown(late.trigger!.price)} can fill.`,
       weight: 'warns',
     });
   const change = adds ? amount : -(amount ?? ZERO);
@@ -191,9 +191,7 @@ const wordsOf = (
       : then === null
         ? []
         : [
-            before === null
-              ? `Liquidation price after: ${shown(then)}.`
-              : `Liquidation price after: ${shown(then)}, now ${shown(before)}.`,
+            before === null ? `Liquidation price after: ${shown(then)}.` : `Liquidation price after: ${shown(then)}, now ${shown(before)}.`,
           ]),
   ].join(' ');
 };

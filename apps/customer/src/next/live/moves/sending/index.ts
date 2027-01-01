@@ -78,7 +78,7 @@ const inNow = derive((get): InFacts | Why => {
   if (!has(to)) return why(to);
   if (rows === null) return UNKEPT;
   const route = to.value;
-  if (!route) return { why: 'The exchange takes no money from a wallet right now.' };
+  if (!route) return { why: 'The exchange isn’t accepting wallet deposits right now.' };
   const [coin, network] = [depositCoin(route), networkOf(route)];
   const on = wallet(get).find((one) => one.chainId === route.chainId);
   if (!on) return READING;

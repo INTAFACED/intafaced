@@ -171,7 +171,7 @@ export function wrongIn(form: Form, test: LabTest, room: Room): Partial<Record<F
     if (room.mostEach !== null && cmp(each, room.mostEach) > 0) wrong.each = `One trade can be ${exact(room.mostEach, false)} at most.`;
     // The size is rounded down to what the exchange counts in, so a trade of exactly its smallest order can fall under it.
     else if (room.least !== null && cmp(each, mul(room.least, '1.1', 'ceil')) < 0)
-      wrong.each = `The exchange takes no order that small. Say ${exact(mul(room.least, '1.1', 'ceil'), false)} or more.`;
+      wrong.each = `Below the exchange’s minimum order size. Enter ${exact(mul(room.least, '1.1', 'ceil'), false)} or more.`;
     else if (money && room.times !== null && cmp(each, mul(money, String(room.times), 'floor')) > 0)
       wrong.each = `With ${exact(money, false)} the exchange allows ${exact(mul(money, String(room.times), 'floor'), false)} at most.`;
   }

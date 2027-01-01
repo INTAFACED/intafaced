@@ -9952,7 +9952,7 @@ ui/glass/stage-forms.tsx
   Now # has no → size
   One() → plain#0:words
   Take profit # → wins
-  The exchange wants kept → keeps
+  Minimum margin → keeps
   The first is from your entry, #. → entry
   TradeForm() useTradeAmount#4 → sizeStep
   Until now # → now
@@ -11403,7 +11403,7 @@ ui/phone/forms.tsx
   Price of one → price ×2
   ShiftForm() useKnown#0 → safeMoney
   Size → size | value
-  The exchange wants kept → keeps
+  Minimum margin → keeps
   TradeFields() String#0 → lever
   TradeFields() useState#0 → lever | by | spread | stop ×2 | target ×2
   TradeFields() useTradeAmount#2 → amount

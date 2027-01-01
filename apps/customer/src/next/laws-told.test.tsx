@@ -3603,8 +3603,8 @@ That is worth less than the smallest order, #. Close all of it at the  → $10
 Liquidation price → 167.86
 Held back by the exchange → $3,628.54
 Liquidation price after: → 169.98 | 167.43 | 167.15
-The exchange wants kept @ glass margin → $497.13
-The exchange wants kept @ phone margin → $497.13 | $16.59
+Minimum margin @ glass margin → $497.13
+Minimum margin @ phone margin → $497.13 | $16.59
 The last ~, side by side → −2%
 The price has to go → 6.9%
 The price since then → −$48.30 | +$263.50
@@ -5377,7 +5377,7 @@ The stop loss on SOL covers # of #. # lower · Liquidation: → 12 30 21.7% | �
 The stop loss on SOL covers # of #. # lower · Liquidation: about −⁠# b → 12 30 21.7% $677.40 $828.78 7%
 Held back by the exchange → $2,818.39
 Liquidation price after: → 167.15
-The exchange wants kept @ phone margin → $497.13
+Minimum margin @ phone margin → $497.13
 The exchange would then close this trade near #, before your stop at # @ glass margin → 167.15 144.2
 The exchange would then close this trade near #, before your stop at # @ phone margin → 167.8 144.2 | $16.59
 The new short can't be opened, so nothing would be closed either: You  → $544.67 $500

@@ -113,7 +113,7 @@ function priceOf(wanted: string | undefined, side: Side, f: Facts, stops: Say): 
     stops(
       'price',
       'next.price_outside_band',
-      `The exchange takes prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
+      `The exchange accepts prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
     );
   return { price, rests };
 }

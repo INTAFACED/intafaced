@@ -440,7 +440,7 @@ describe('cancelling the rest of an order that filled in part', () => {
     owes(there, '0');
     there.state.forced = '48500';
     const again = await reviewed(second.tab, cancel(second.id));
-    expect(again.words).toContain('stay on the 0.4. The exchange would close this trade near 48,500, before your stop can fill.');
+    expect(again.words).toContain('stay on the 0.4. This trade would be liquidated near 48,500, before your stop loss can fill.');
     expect(lines(await sent(second.tab, again))).toEqual([CANCELLED, late, KEPT[1]]);
     expect(stands(there)).toEqual(['stop_loss 0.4 at 48000', 'take_profit 0.4 at 52000']);
   });

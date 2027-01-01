@@ -2067,7 +2067,7 @@ export function MarginForm({
                 {gets(own.before.free)}
                 {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
-              {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
+              {adds ? null : <Fact name="Minimum margin">{cash(own.keeps)}</Fact>}
             </>
           ) : null}
         </div>

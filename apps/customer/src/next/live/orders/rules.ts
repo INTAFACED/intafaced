@@ -797,7 +797,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
       stops(
         'price',
         'next.price_outside_band',
-        `The exchange takes prices between ${shown(market.priceBand.value.bandLow)} and ${shown(market.priceBand.value.bandHigh)} right now.`,
+        `The exchange accepts prices between ${shown(market.priceBand.value.bandLow)} and ${shown(market.priceBand.value.bandHigh)} right now.`,
       );
   }
 
@@ -1069,7 +1069,10 @@ function judgeLimit(price: string | undefined, side: 'buy' | 'sell', worst: stri
     );
   const band = market.priceBand?.known ? market.priceBand.value : null;
   if (band && clampToBand(at, band, market.tickSize).outside)
-    return no('next.price_outside_band', `The exchange takes prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`);
+    return no(
+      'next.price_outside_band',
+      `The exchange accepts prices between ${shown(band.bandLow)} and ${shown(band.bandHigh)} right now.`,
+    );
   return { price: at, rests };
 }
 
@@ -1417,7 +1420,7 @@ export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
 export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
-  `The exchange would close this trade near ${shown(liquidation)}, before your stop can fill.`;
+  `This trade would be liquidated near ${shown(liquidation)}, before your stop loss can fill.`;
 /** The stop comes first now, by less than a day of fees can move the liquidation. */
 const closeToEnd = (liquidation: string): Found => ({
   field: 'stop',
@@ -1436,7 +1439,7 @@ export const behind = {
   found: (late: readonly VenueOrder[], liquidation: string): Found => ({
     field: 'size',
     code: behind.code,
-    words: `With this order the exchange would close the whole position near ${shown(liquidation)}, before your stop at ${shown(late[0]!.trigger!.price)} can fill. Move that stop closer first, or take a smaller size.`,
+    words: `With this order the whole position would be liquidated near ${shown(liquidation)}, before your stop loss at ${shown(late[0]!.trigger!.price)} can fill. Move the stop loss closer first or use a smaller size.`,
     weight: 'warns',
   }),
 };
