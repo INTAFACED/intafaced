@@ -1,6 +1,6 @@
-print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(0,60),'...',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(560,1250));
-print('phone:',(await ph.page.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,500));
-const {person}=await import(process.cwd()+'/tooling/life/world.mjs');
-const s=await t.me.module('trade','read')('strategyRuns.list',{});print('runs',s.runs.length,s.runs.map(r=>r.state),'canStart',s.canStart);
-const a=await t.me.module('identity','read')('assistant.list');print('job',JSON.stringify(a.jobs.map(j=>[j.state,j.reviewedTest?.length,j.refused])));
-await t.snap('06-now');await ph.snap('06-phone');
+await page.unroute(/strategyRuns\.start/).catch(()=>{});
+const hits=[];const seen=async r=>{if(/strategyRuns\.start|assistant\.decide/.test(r.url()))hits.push(r.status()+' '+r.url().split('/').pop().slice(0,40)+' '+(await r.text().catch(()=>'')).slice(0,160));};
+page.on('response',seen);await page.waitForTimeout(6000);
+await page.reload();await page.waitForTimeout(6000);page.off('response',seen);print(hits.join('\n'));
+print('laptop:',(await page.locator('.ai').innerText()).replace(/\n+/g,' | ').slice(0,60),(await page.locator('.ai button').allTextContents()));
+print('book',kit.bookLine(await kit.venueBook(user)));
