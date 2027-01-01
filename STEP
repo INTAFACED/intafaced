@@ -1,4 +1,4 @@
 const p = globalThis.p2;
-if (!p) return 'no p2';
-await p.screenshot({ path: '/tmp/w5859/gh/p2.png', scale: 'css', timeout: 20000 });
-return { url: p.url(), text: (await p.locator('body').innerText()).slice(-1200), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>[b.innerText.replace(/\s+/g,' '), !!b.offsetParent]))).filter(x=>x[0]).slice(-15) };
+await p.bringToFront();
+await p.waitForTimeout(2000);
+return { url: p.url(), closed: p.isClosed(), text: (await p.locator('body').innerText()).slice(0,300) + ' ... ' + (await p.locator('body').innerText()).slice(-900), names: (await p.getByRole('button').evaluateAll(a=>a.map(b=>b.innerText.replace(/\s+/g,' ')))).filter(Boolean).slice(-15) };
