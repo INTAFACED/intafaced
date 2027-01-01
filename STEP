@@ -1,6 +1,5 @@
 const lap = await open('laptop'); t = lap; const q=lap.page;
-await q.getByPlaceholder('0x…').fill('0x1111111111111111111111111111111111111111');
-await q.getByPlaceholder('0', {exact:true}).fill('15'); await q.waitForTimeout(5000);
-await lap.snap('g-toaddr2');
+await q.getByRole('button',{name:/^Review/}).click(); await q.waitForTimeout(4000);
+await lap.snap('g-review');
 const x=(await q.locator('body').innerText()); const i=x.indexOf('Move\nPeople');
-return [x.slice(i,i+800), await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/send|hold|review|choose|pay/i.test(s)).join(' | '))];
+return [x.slice(i-200,i+900), await q.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.replace(/\n/g,' ')+(b.disabled?' (off)':'')).filter(s=>/send|hold|confirm|back|pay \$|enter/i.test(s)).join(' | '))];
