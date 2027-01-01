@@ -6,11 +6,7 @@ import { cash } from '../columns/kit.tsx';
 import type { Dec } from '../../plug.ts';
 import './family.css';
 
-/** Cents as the services send them: "1980" is 19.80. */
-export const fromMinor = (minor: string): Dec => {
-  const all = BigInt(minor).toString().padStart(3, '0');
-  return `${all.slice(0, -2)}.${all.slice(-2)}`;
-};
+export { fromMinor } from '../../base/bank-amount.ts';
 export const toMinor = (dollars: Dec): string => {
   const [whole = '0', cents = ''] = dollars.split('.');
   if (cents.length > 2) throw new Error('A purchase is in whole cents.');
