@@ -1,1 +1,1 @@
-return JSON.stringify({kit:Object.keys(kit), t:Object.keys(t), user: Object.keys(t.user||kit.user||{})});
+return JSON.stringify([typeof t.user, t.user && typeof t.user.password, t.user && typeof t.user.email]);
