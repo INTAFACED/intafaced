@@ -69,7 +69,7 @@ export interface Lying {
 /**
  * `apart`: only one of trading's two reads knows of a move, or a new place shows it before its old one was read again, so the sum of now would have it
  * twice or not at all.
- * `asks`: reading the lists and places again tells it, so nobody has to wait for their turn.
+ * `asks`: reading the lists and places again tells it, so nobody has to wait for their turn. `asksFrom`: no answer from before this moment can tell it.
  * `flying`: every move that its new place doesn't show yet, whatever its list says.
  * `landed`: every move that its list still says is on its way, and that lies in one of its two places already.
  * `unknown`: nobody can tell whether their new place has these already, so they are in no sum and have to be named.
@@ -77,6 +77,7 @@ export interface Lying {
 export type Moving = Answer<readonly Between[]> & {
   readonly apart?: true;
   readonly asks?: true;
+  readonly asksFrom?: Time;
   readonly flying?: readonly string[];
   readonly landed?: readonly string[];
   readonly unknown?: readonly Between[];
@@ -105,6 +106,15 @@ const ASKS_MS = 20_000;
 /** Whoever is asked for a balance can be this far behind what its list says: a network's node more than a service that keeps both. */
 const LAGS_MS = 1_000;
 const NODE_LAGS_MS = 3_000;
+/** They are asked again this often, and never sooner than the second one. */
+const ASKS_EVERY_MS = 2_500;
+const ASKS_SOONEST_MS = 500;
+/**
+ * When the lists and places are asked again after `askedAt`. `from` (`asksFrom`): an answer from before it says nothing, and the first one after it does. So
+ * that is when they are asked, and nobody waits out a turn that began too early.
+ */
+export const asksNext = (askedAt: Time, from?: Time): Time =>
+  askedAt + (from !== undefined && from > askedAt ? Math.min(Math.max(from - askedAt, ASKS_SOONEST_MS), ASKS_EVERY_MS) : ASKS_EVERY_MS);
 /** What moved longer ago than this is in every balance that is read now. */
 const LATELY_MS = 3 * 60_000;
 /** After this long both of trading's reads came again. What only one of them says then, the other won't. */
@@ -179,21 +189,27 @@ function byList({ arrival, asset }: Way, places: readonly Lying[]): 'here' | 'fl
 
 /**
  * On a page that was opened while it moved: whether one of its two places was last read before it can have shown the move, or its list before its new
- * place was first read. Counted then, it would be in the sum twice or not at all.
+ * place was first read. Counted then, it would be in the sum twice or not at all. Then from when on an answer of that one is late enough, else null.
  */
-function isEarly({ way, met, first: metAt, thereAt }: Known, places: readonly Lying[], firstAt: (id: string) => Time | undefined): boolean {
+function earlyUntil(
+  { way, met, first: metAt, thereAt }: Known,
+  places: readonly Lying[],
+  firstAt: (id: string) => Time | undefined,
+): Time | null {
   const { from, to, there, leftAt, heardAt, debit, arrival, far } = way;
-  if (!met || leftAt === undefined) return false;
+  if (!met || leftAt === undefined) return null;
   const cameAt = way.cameAt ?? thereAt ?? metAt;
   const isLong = (since: Time) => metAt - since > LATELY_MS;
   // it was there already when the page was opened, and long ago
-  if (there && thereAt === metAt && isLong(way.cameAt ?? leftAt)) return false;
+  if (there && thereAt === metAt && isLong(way.cameAt ?? leftAt)) return null;
   const lags = (where: Where) => (where === 'wallet' || where === 'protected' ? NODE_LAGS_MS : LAGS_MS);
+  const ifBefore = (at: Time | undefined, until: Time) => (at !== undefined && at < until ? until : null);
   const [old, next] = [from, to].map((where) => places.find((one) => one.where === where && one.coins !== null));
-  if (!debit && !isLong(leftAt) && old?.at !== undefined && old.at < leftAt + lags(from)) return true;
-  if (there) return !!next?.at && next.at < cameAt + lags(to);
+  const left = !debit && !isLong(leftAt) ? ifBefore(old?.at, leftAt + lags(from)) : null;
+  if (left !== null) return left;
+  if (there) return next?.at ? ifBefore(next.at, cameAt + lags(to)) : null;
   const first = next && firstAt(next.id);
-  return !arrival && !far && heardAt !== undefined && first !== undefined && heardAt < first + lags(to);
+  return !arrival && !far && first !== undefined ? ifBefore(heardAt, first + lags(to)) : null;
 }
 
 /** Whether its place that isn't the wallet was read before the very block it is in, so that place doesn't have it yet, whatever a list says. */
@@ -416,7 +432,7 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         met,
         sought: new Set(),
       };
-      if (!had && way.there && opened && !isAhead(way, places) && !isEarly(one, places, firstAt)) {
+      if (!had && way.there && opened && !isAhead(way, places) && earlyUntil(one, places, firstAt) === null) {
         settled.add(way.id);
         continue;
       }
@@ -429,6 +445,8 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
     const worth = dec(places.find((one) => one.where === 'trading')?.worth ?? null);
     const againMs = (where: Where) => places.find((one) => one.where === where)?.againMs ?? AGAIN_MS[where];
     let [apart, asks] = [false, false];
+    /** From when on the answers can tell each move that is asked for. Null: nobody knows, so perhaps the next one does. */
+    const froms: (Time | null)[] = [];
     const [flying, landed, unknown]: [string[], string[], Way[]] = [[], [], []];
     const counted = [...known.values()].filter((one) => {
       const { from, to, takes, amount } = one.way;
@@ -436,7 +454,10 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       if (told !== null) {
         if (told === 'unsure') apart = true;
         // the one that is behind tells it, so nobody waits for its turn
-        if (told === 'unsure' && one.way.block !== undefined) asks = true;
+        if (told === 'unsure' && one.way.block !== undefined) {
+          asks = true;
+          froms.push(null);
+        }
         if (told !== 'here') flying.push(one.way.id);
         else if (!one.way.there) landed.push(one.way.id);
         return told === 'flies';
@@ -491,14 +512,20 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
         if (!one.landed) moved(one, to, true, dec(amount) ?? ZERO);
         one.landed = true;
         // the wallet has it, and its old place wasn't read again yet
-        if (!one.left && now - (one.unsureAt ??= now) < againMs(from)) apart = asks = true;
+        if (!one.left && now - (one.unsureAt ??= now) < againMs(from)) {
+          apart = asks = true;
+          froms.push(null);
+        }
       }
       if (!one.landed && listed === null) {
         const first = byFirst(one, places);
-        if (first === 'unsure' || isUnsaid(one, places) || isEarly(one, places, firstAt)) {
+        const unsure = first === 'unsure' || isUnsaid(one, places),
+          until = earlyUntil(one, places, firstAt);
+        if (unsure || until !== null) {
           one.unsureAt ??= now;
           if (now - one.unsureAt < ASKS_MS) {
             apart = asks = true;
+            froms.push(unsure ? null : until);
             flying.push(one.way.id);
             return false;
           }
@@ -517,13 +544,19 @@ export function createOnce(): (whose: string, places: readonly Lying[], ways: An
       return one.left && flies;
     });
     if (mayBeTheirs(places, now)) apart = true;
-    if (mayBeProtected(places, now)) apart = asks = true;
+    if (mayBeProtected(places, now)) {
+      apart = asks = true;
+      froms.push(null);
+    }
+    // The sum waits for all of them, so the last one counts.
+    const asksFrom = froms.reduce((last, one) => (last === null || one === null ? null : Math.max(last, one)), 0);
     const only = ({ id, from, to, asset, amount }: Way): Between => ({ id, from, to, asset, amount });
     return {
       ...ways,
       value: counted.map(({ way }) => only(way)),
       ...(apart ? { apart } : {}),
       ...(asks ? { asks } : {}),
+      ...(asks && asksFrom ? { asksFrom } : {}),
       flying,
       ...(landed.length > 0 ? { landed } : {}),
       ...(unknown.length > 0 ? { unknown: unknown.map(only) } : {}),

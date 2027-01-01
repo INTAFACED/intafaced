@@ -98,6 +98,7 @@ it.each([
   ['bank.security_locked', 'locked'],
   ['bank.account_frozen_self', 'frozen'],
   ['bank.validation_failed', 'date'],
+  ['bank.pay_in_unset', 'spending'],
 ])('distinguishes %s from a lost preview', async (code, refused) => {
   call.mockResolvedValueOnce({ ok: false, code });
   expect(await previewBill('ann', bill)).toEqual({ id: bill.id, dueAt: bill.dueAt, refused });

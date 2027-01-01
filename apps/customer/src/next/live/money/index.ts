@@ -42,7 +42,7 @@ import type { Moved } from './moved';
 import { type InIdeas, inIdeas, waysOfIdeas } from './ideas';
 import { doorIn } from '../../../features/protocol/plain';
 import { neverThere } from './never-there';
-import { createOnce, type Lying, type Way } from './once';
+import { asksNext, createOnce, type Lying, type Way } from './once';
 import { inOrders, type InOrders } from './orders-wallet';
 import { cameIn, isDollar } from './past';
 import { inSavings, waysOfSavings, type InSavings } from './savings';
@@ -538,11 +538,10 @@ export function pricesOf(prices: Answer<Readonly<Record<string, Quote>>>): Pick<
 
 const onces = perLens(createOnce);
 /** While nobody can tell whether something has arrived yet, the lists and places that tell are asked again, and not at their next turn. */
-const ASKS_EVERY_MS = 2_500;
 const asked = perLens(() => ({ at: 0 }));
-export function asksAgain(get: Get) {
+export function asksAgain(get: Get, from?: Time) {
   const last = asked();
-  if (Date.now() - last.at >= ASKS_EVERY_MS) {
+  if (Date.now() >= asksNext(last.at, from)) {
     last.at = Date.now();
     const [as, whose] = [lensNow(), readNow(owner).address];
     queueMicrotask(() =>
@@ -554,7 +553,7 @@ export function asksAgain(get: Get) {
       }),
     );
   }
-  get(reached(last.at + ASKS_EVERY_MS));
+  get(reached(asksNext(last.at, from)));
 }
 const wholes = perLens((): { one: { readonly whose: string; readonly seen: Answer<Seen> } | null } => ({ one: null }));
 /** While only one of trading's two reads has a move, the sum of the moment before stands: it was right, and in a second or two it is again. */
@@ -574,7 +573,7 @@ function seenNow(get: Get): Answer<Seen> {
     : null;
   const last = wholes();
   const moving = onces()(whose, lyingNow(get, coins, bank, { behind, ideas, savings }), between(get));
-  if (moving.asks) asksAgain(get);
+  if (moving.asks) asksAgain(get, moving.asksFrom);
   const seen = seenOf(get, coins, bank, { behind, ideas, savings, orders }, moving);
   if (moving.apart && has(seen)) {
     if (last.one?.whose === whose && has(last.one.seen)) return last.one.seen;

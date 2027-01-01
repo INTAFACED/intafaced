@@ -2,7 +2,7 @@
  * "From my wallet" on the phone: a choice where somebody buys or sells a coin, its review, the page of one order, and what the wallet has allowed. What an
  * order can be and what is said of it are shared with the Mac (form.ts, acts.ts, words.ts).
  */
-import { useState, type JSX, type ReactNode } from 'react';
+import { useRef, useState, type JSX, type ReactNode } from 'react';
 import { cmp } from '../../base/dec.ts';
 import type { Dec } from '../../plug.ts';
 import type { FromWallet, WalletAsk, WalletOrder } from '../../plug/from-wallet.ts';
@@ -281,6 +281,8 @@ export const PhoneSureWallet = (p: { ask: WalletAsk; at: number }): JSX.Element 
   </Anew>
 );
 function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
+  /** See `Hold`. */
+  const unsent = useRef(false);
   const open = useOpens(),
     s = useSureWallet(ask, (id) => afterLift(() => open({ k: 'fromwallet', id, sent: ask.coin }, at))),
     { r } = s,
@@ -333,7 +335,7 @@ function Sure({ ask, at }: { ask: WalletAsk; at: number }): JSX.Element {
             {s.step.words}
           </button>
         ) : (
-          <Hold thumb off={!s.ready || s.state !== 'read'} go={s.go}>
+          <Hold thumb off={!s.ready || s.state !== 'read'} unsent={s.state === 'read' ? unsent : undefined} go={s.go}>
             {s.state !== 'read' ? 'Check your wallet' : ask.side === 'buy' ? 'Hold to buy' : 'Hold to sell'}
           </Hold>
         )}
