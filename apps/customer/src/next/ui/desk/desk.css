@@ -2951,7 +2951,7 @@
     padding: 0;
   }
   /* Details only folds order fields above Review. The studies and position actions stay visible. */
-  &[data-loss='simple'] > :is(small:has(+ .chips), .chips, .toggles, .exitFields, .estimate):has(~ .orderAction) {
+  &[data-loss='simple'] > :is(small:has(+ .chips), .chips:not([data-size-chips]), .toggles, .exitFields, .estimate):has(~ .orderAction) {
     display: none;
   }
 }

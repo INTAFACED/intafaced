@@ -61,8 +61,12 @@ export async function signInThere(page, { email, password }) {
 /** Presses what the bar on top offers a visitor for signing in. The desk's empty account box offers the same once more. */
 export const goToSignIn = (page) => page.locator('header').getByRole('button', { name: 'Sign in', exact: true }).click({ timeout: 30_000 });
 
-/** The press that opens a wallet. The first time on a device it asks which one, unless we made them one. */
-export const walletPress = (within) => within.getByRole('button', { name: /^(Open|Choose) your wallet/ }).first();
+/**
+ * The press that opens a wallet. The first time on a device it asks which one, unless we made them one. In a second tab the wallet they chose
+ * hasn't let the page in yet: after a few seconds the same press names it, because it stands closed (#22073).
+ */
+const OPENS = `Open (?:your wallet|${TEST_WALLET.name})`;
+export const walletPress = (within) => within.getByRole('button', { name: new RegExp(`^(?:${OPENS}|Choose your wallet)`) }).first();
 export const CHOOSE = 'Choose your wallet';
 /** What the new front asks for before an order can go, each by the start of its button. The fee stands there with its number, by itself or in one step with another. */
 export const ASKS = ['Open your wallet', CHOOSE, 'Allow trading', 'Agree to the fee', 'Allow stops'];
@@ -123,8 +127,9 @@ export async function secondDesk(page, privateKey) {
   await installTestWallet(page, { chainId, privateKey });
   await page.goto('/trade/futures');
   await expectFront(page, 'next');
-  const connect = ticket(page).getByRole('button', { name: 'Open your wallet', exact: true });
+  const connect = ticket(page).getByRole('button', { name: new RegExp(`^${OPENS}$`) });
   await connect.click({ timeout: 30_000 });
+  await expect(connect, 'the wallet opened').toHaveCount(0, { timeout: 30_000 });
 }
 
 /**
