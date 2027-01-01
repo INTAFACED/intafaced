@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","30","Arrived in your wallet, 9 dollars, with step by step times. Good. But wait, there's also 0.001 Ethereum 'ETH received From 0x0000..5170' — I never sent any ETH. Who sent me that? Slightly creepy, maybe it's for network fees. And 'your wallet' is still inside this app. Real out means to an address of mine outside. Let me see if Withdraw can send from my wallet to an outside address."]);
+await globalThis.nc.do(print, ["press","Back"]);
