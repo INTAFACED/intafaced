@@ -1,11 +1,1 @@
-t = await open('phone'); const p = t.page;
-await p.getByRole('button',{name:'Close this page'}).click({timeout:3000}).catch(()=>{});
-await t.go('/'); await p.waitForTimeout(3000);
-await t.snap('k-ph-mix-home');
-const cut = await p.evaluate(()=>[...document.querySelectorAll('.together small')].map(e=>[e.textContent, e.scrollWidth, e.clientWidth]));
-await t.ask('freeze my account'); await p.waitForTimeout(3000);
-await p.keyboard.press('Enter'); await p.waitForTimeout(5000);
-await t.snap('k-ph-freeze-step');
-const d = await p.locator('body').innerText();
-const i = d.search(/It stays open/);
-return JSON.stringify(cut) + ' | ' + d.slice(Math.max(0,i-200), i+800).replace(/\n+/g,' | ');
+return JSON.stringify({kit:Object.keys(kit), t:Object.keys(t), user: Object.keys(t.user||kit.user||{})});
