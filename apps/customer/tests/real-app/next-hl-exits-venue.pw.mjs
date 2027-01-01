@@ -8,6 +8,7 @@ import { hyperliquidForThisFile } from './venue.mjs';
 import {
   allowStops,
   anotherTrail,
+  cancel,
   closeAll,
   fillTicket,
   openToTrade,
@@ -20,7 +21,7 @@ import {
 // The exits that the exchange itself keeps, so that somebody can sleep while our service is down: a stop that follows the price, several
 // targets with a stop behind each part, and a large order in pieces that each bring their own. After each step the exchange is asked what it holds. Every figure is TEST.
 const SYMBOL = 'ETH-PERP';
-const { run, exchange, pace, trader, around, quiet } = nextOnHyperliquid('hl-exits', () =>
+const { run, exchange, pace, trader, around, quiet, somebodyElse } = nextOnHyperliquid('hl-exits', () =>
   hyperliquidForThisFile(test, 'next-hl-exits-venue'),
 );
 
@@ -142,5 +143,71 @@ test('on Hyperliquid’s test network a large order goes in by pieces, each with
     .toBeGreaterThan(45_000);
   expect(await pieces(), 'no piece follows a closed trade').toBe(sent);
   await exchange.holds(owner, {}, 'still nothing is open');
+  await madeAndCost(page, owner, { before, began, exchange });
+});
+
+// External: Hyperliquid keeps the stop beside a waiting entry asleep until all of it has filled, and ends it with the rest. Measured there on
+// 1 Jan 2027: the price went through the stop with 84% of the entry filled and nothing was sold.
+// Catches: somebody who sleeps with a part of an order open and no stop behind it, while the rest waits or after it was cancelled.
+test('on Hyperliquid’s test network the part of a waiting order that filled has its stop, and keeps it when the rest is cancelled', async ({
+  page,
+}) => {
+  test.setTimeout(900_000);
+  await pace.ready();
+  // Live, a market whose book has room between its two sides: in a full one others would sell to everybody else first.
+  const symbol = exchange.live ? 'ATOM-PERP' : SYMBOL;
+  const { privateKey, owner } = await trader();
+  const other = await somebodyElse();
+  const before = await exchange.account(owner);
+  const began = Date.now() - 1_000;
+  await quiet();
+  await openToTrade(page, run.read().person, privateKey);
+
+  await quiet();
+  const { under, middle: price, halfAt } = await around(symbol);
+  const part = halfAt(price);
+  const [size, stop] = [fromUnits(toUnits(part) * 5n), under(85)];
+  await fillTicket(page, { market: symbol, side: 'long', size, price, stop });
+  await ticketLeverage(page, '3');
+  await reviewedAndSent(page, theTrade(page), [size, price, stop]);
+
+  const held = async () => (await exchange.positions(owner)).find((one) => one.symbol === symbol)?.size ?? '0';
+  const rests = async () => (await exchange.orders(owner)).some((one) => !one.trigger);
+  await expect
+    .poll(
+      async () => {
+        if (toUnits(await held()) >= toUnits(part)) return true;
+        await other.sells(symbol, part, price);
+        return toUnits(await held()) >= toUnits(part);
+      },
+      { timeout: 60_000, intervals: [3_000], message: 'a part of the order has filled' },
+    )
+    .toBe(true);
+  /** Stops that are awake now, and whether they are at their price and cover exactly what is held. */
+  const covered = async () => {
+    const [has, orders] = await Promise.all([held(), exchange.orders(owner)]);
+    const awake = orders.filter((one) => one.trigger && !one.waits);
+    return {
+      held: toUnits(has) > 0n,
+      atTheStop: awake.length > 0 && awake.every((one) => one.reduceOnly && toUnits(one.trigger.price) === toUnits(stop)),
+      without: fromUnits(toUnits(has) - awake.reduce((n, one) => n + toUnits(one.size), 0n)),
+    };
+  };
+  const all = { held: true, atTheStop: true, without: '0' };
+  const looks = { timeout: 60_000, intervals: [1_000, 2_000, 4_000] };
+  await expect.poll(covered, { ...looks, message: 'what filled has its stop while the rest waits' }).toEqual(all);
+
+  // Others trade there too. If they took all of it meanwhile, nothing is left to cancel.
+  if (await rests()) {
+    await quiet();
+    await reviewedAndSent(page, cancel(page, price), [price]);
+    await expect.poll(rests, { ...looks, message: 'the rest is gone' }).toBe(false);
+    await expect.poll(covered, { ...looks, message: 'what filled keeps its stop without the rest' }).toEqual(all);
+  } else console.log('others filled the whole order, so its rest was not cancelled this time');
+
+  await quiet();
+  await reviewedAndSent(page, closeAll(page, symbol), [await held()]);
+  await exchange.holds(owner, {}, 'nothing is open and nothing rests');
+  await other.leaves();
   await madeAndCost(page, owner, { before, began, exchange });
 });

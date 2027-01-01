@@ -18,8 +18,14 @@ import { fetched, spareEtherSold, testDollarsBackAlone } from './hl-test-purse.m
 
 const keyOf = (wallet) => hlLiveKey({ ...process.env, HL_DAILY_WALLET: String(wallet) });
 const cents = (text) => parseUnits(text, 6);
-/** TEST: what a wallet holds after a fill, when it gets one, what its walks need at least, and what the first keeps for its own. */
-const [FULL, LOW, NEEDS, KEEPS] = [cents('50'), cents('37'), cents('35'), cents('42')];
+/** TEST: what the first wallet keeps for its own walks, and for each other one: what it holds after a fill, when it gets one, and what its walks need. */
+const KEEPS = cents('42');
+const WALKS = { full: cents('50'), low: cents('37'), needs: cents('35') };
+/** The fourth only sells to the second (next-hl.mjs, `somebodyElse`). */
+const OTHERS = [
+  ...WALLETS.slice(1).map((wallet) => ({ wallet, ...WALKS })),
+  { wallet: 4, full: cents('15'), low: cents('9'), needs: cents('8') },
+];
 
 /** Hyperliquid's test network, past our services: what an address can send, and one payment between two of these wallets. */
 async function exchange() {
@@ -53,19 +59,19 @@ async function exchange() {
 async function fill() {
   const { free, pay } = await exchange();
   const first = privateKeyToAccount(keyOf(1));
-  for (const wallet of WALLETS.slice(1)) {
+  for (const { wallet, full, low, needs } of OTHERS) {
     const to = privateKeyToAccount(keyOf(wallet)).address.toLowerCase();
     const has = await free(to);
-    if (has >= LOW) {
+    if (has >= low) {
       console.log(`wallet ${wallet}, ${to}: ${formatUnits(has, 6)} test USDC, enough`);
       continue;
     }
     // It gives what it can spare. The account that refills it belongs to the beta's testers as well, so nothing is drawn from there here.
     const spare = (await free(first.address.toLowerCase())) - KEEPS;
-    const more = spare < FULL - has ? spare : FULL - has;
-    if (has + more < NEEDS)
+    const more = spare < full - has ? spare : full - has;
+    if (has + more < needs)
       console.log(
-        `::warning::wallet ${wallet}, ${to}, has ${formatUnits(has, 6)} test USDC and the first can spare ${formatUnits(spare < 0n ? 0n : spare, 6)}: the next run needs ${formatUnits(NEEDS, 6)}`,
+        `::warning::wallet ${wallet}, ${to}, has ${formatUnits(has, 6)} test USDC and the first can spare ${formatUnits(spare < 0n ? 0n : spare, 6)}: the next run needs ${formatUnits(needs, 6)}`,
       );
     if (more < cents('1')) continue;
     await pay(first, to, more - (more % 10_000n));
@@ -96,7 +102,7 @@ async function gather() {
 
 const [what] = process.argv.slice(2);
 if (what === 'hide' && process.env.GITHUB_ACTIONS === 'true') {
-  for (const wallet of [...WALLETS.slice(1), SOMEBODY])
+  for (const wallet of [...OTHERS.map((one) => one.wallet), SOMEBODY])
     for (const text of [keyOf(wallet), keyOf(wallet).slice(2)]) console.log(`::add-mask::${text}`);
 } else if (what === 'fill') {
   // It says nothing about the app. A wallet that stays short names itself before the next run's first walk.
