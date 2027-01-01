@@ -20,8 +20,7 @@ export default {
     await part('What happens by itself next', () => both('/home', ['140.00']));
     await part('The trade without a stop gets one from Home', async () => {
       await proof(ph, '/home');
-      await ph.page.getByRole('button', { name: /^BTC/ }).first().tap();
-      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).last().tap();
+      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).tap();
       const sheet = ph.page.getByRole('dialog').last();
       const review = sheet.getByRole('button', { name: 'Review', exact: true });
       const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
@@ -78,7 +77,7 @@ export default {
     });
   },
   /** Charts, their own levels, and the order they were writing. */
-  async Study({ lt, part, proof }) {
+  async Study({ lt, ph, at, part, proof, shows }) {
     const kept = () =>
       lt.page.evaluate(() => {
         const key = Object.keys(localStorage).find((k) => k.endsWith('desk:drawings:BTC-PERP'));
@@ -111,6 +110,11 @@ export default {
         if (now !== value) fail(`${name} was ${value}, and is ${now || 'empty'}`);
       }
       for (const name of Object.keys(written)) await box(name).fill('');
+    });
+    await part('Their trade and its stop on the chart in their hand', async () => {
+      const [stop] = await at.exits('BTC', STOP);
+      await shows(ph, '/coin/BTC', [Number(stop.trigger.price).toLocaleString('en-US')]);
+      await proof(ph);
     });
   },
   /** "Can I leave?" answered, and the night does what it said. */
