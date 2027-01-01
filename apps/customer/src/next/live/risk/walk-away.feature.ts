@@ -5,7 +5,7 @@ export default {
   called: ['leave', 'going to sleep', 'overnight', 'is it safe to leave', 'walk away'],
   for: 'Says whether the open trades hold while nobody watches, and what to do first if not.',
   never: ['Yes is said only when every stop and every danger was read.'],
-  note: 'A public page answers it for any address, without sign-in.',
+  note: 'A public page (/walk-away, or "can I sleep" in Search) answers it for any address, without sign-in, and adds what one bad night could cost all of its trades together (`base/bare-trades.ts#badNightOf`).',
   reads: ['position', 'protection', 'order', 'price', 'rule', 'idea'],
   on: { desktop: 'apps/customer/src/next/ui/glass/home.tsx#CalmLeaving', phone: 'apps/customer/src/next/ui/phone/home.tsx#CalmLeaving' },
   code: [

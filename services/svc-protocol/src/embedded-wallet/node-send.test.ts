@@ -23,7 +23,7 @@ import { ProtocolChain } from '../chain/client.js';
 import { SessionRelay } from '../session/relay.js';
 import { MemoryEmbeddedWalletStore, type EmbeddedWalletRow } from './embedded.js';
 import { MemoryPaidSignatureStore, monthOf } from './paid-signatures.js';
-import type { Stopped } from './what-leaves.js';
+import { coinsIn, type Stopped } from './what-leaves.js';
 import { whilePaused, type Act } from './while-paused.js';
 
 const CHAIN = 11155111;
@@ -155,6 +155,7 @@ async function stand(does: 'takes' | 'takes and dies' | 'dies' | { error: string
           },
         },
         signIns: { signInOf: async () => ({ userId: ALICE, since: new Date(0).toISOString(), isOpen: frozen.isSignedIn }) },
+        isCoin: coinsIn({ dollars: null, own: { trading: [], spending: null, savings: null } }),
         keeperOn: () => KEEPER,
         tightens: ({ data }) => protects({ client: { readContract: never } as never, keeper: KEEPER }, data as Hex),
         keptBack: async () => null,

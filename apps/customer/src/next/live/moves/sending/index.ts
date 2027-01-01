@@ -42,7 +42,7 @@ import { sign } from '../../wallet';
 import type { Entry } from './book';
 import { books, its, mine } from './own';
 import { soonOf, type Soon } from './pace';
-import { became, landed, next, nodeFor, pay, paysItself } from './pay';
+import { became, landed, next, nodeFor, pay, paysItself, stays } from './pay';
 import type { Known, Purse } from './person';
 import { depositIn, rowOf, type Row } from './rows';
 import { createSending, gone, networkOf, outFacts, type Passed, type SendingDeps, type Why } from './send';
@@ -441,6 +441,7 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     next,
     became,
     landed,
+    stays,
     ours: paysItself,
     hides,
     purses: pursesNow,

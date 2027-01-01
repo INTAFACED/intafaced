@@ -82,7 +82,8 @@ function countriesAreKnown() {
 
 async function badDay() {
   const { badDay: play } = await import('./bad-day.mjs');
-  await open();
+  // Our books are compared with the exchange every half minute, and not every five as by default, so that the rehearsal needn't wait.
+  await open(({ own }) => ((own['svc-trade'] ??= {}).TRADE_BUILDER_FEE_RECON_INTERVAL_MS = '30000'));
   await play({ note, fail, ca: outsideCa() });
 }
 
