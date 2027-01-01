@@ -1,7 +1,7 @@
 //! The till of somebody who sells here. A bill is in whole rupiah and has a shop code of its own, which can be paid once. The partner that
 //! gives the shop its rupiah says when they came. What the customer paid with is never read here.
 use super::{
-    Bank, Deps, Json, Refusal, field, invalid, pg, positive, refuse,
+    Bank, Deps, Json, Refusal, field, invalid, pg, positive, refund, refuse,
     staff::{self, At},
     text, with,
 };
@@ -14,10 +14,20 @@ const SALES: &str =
     LEFT JOIN bank.till_staff w ON w.id=t.staff WHERE t.user_id=$1 AND t.code IS NOT NULL
     AND ($2::text IS NULL OR t.staff=$2::text::uuid)";
 
-fn sale(row: &postgres::Row) -> Json {
+fn sale(row: &postgres::Row, refunds: &[postgres::Row]) -> Json {
     let or_null = |text: Option<String>| text.map_or(Json::Null, Json::str);
+    let id = row.get::<_, String>(0);
+    let of_it: Vec<_> = refunds
+        .iter()
+        .filter(|r| r.get::<_, String>(2) == id)
+        .collect();
+    let gone: i64 = of_it
+        .iter()
+        .filter(|r| r.get::<_, Option<i64>>(5).is_some())
+        .map(|r| r.get::<_, i64>(3))
+        .sum();
     Json::obj([
-        ("id", Json::str(row.get::<_, String>(0))),
+        ("id", Json::str(&id)),
         ("minor", Json::str(row.get::<_, i64>(1).to_string())),
         ("what", Json::str(row.get::<_, String>(2))),
         ("code", Json::str(row.get::<_, String>(3))),
@@ -39,6 +49,11 @@ fn sale(row: &postgres::Row) -> Json {
             }),
         ),
         ("closed", Json::Bool(row.get(10))),
+        ("refunded", Json::str(gone.to_string())),
+        (
+            "refunds",
+            Json::Array(of_it.into_iter().map(refund::view).collect()),
+        ),
     ])
 }
 /// The parts of one bill together are never more than the bill. A part counts from when it has a code until the shop calls it off. Whoever asks
@@ -214,7 +229,7 @@ impl Bank {
             .map_err(|e| pg(&e))
         })?
         .as_ref()
-        .map(sale)
+        .map(|row| sale(row, &[]))
         .ok_or_else(super::unavailable)
     }
 
@@ -255,7 +270,7 @@ impl Bank {
             .map_err(|e| pg(&e))
         })?
         .as_ref()
-        .map(sale)
+        .map(|row| sale(row, &[]))
         .ok_or_else(super::unavailable)
     }
 
@@ -317,12 +332,23 @@ impl Bank {
             None => staff::all(d, user)?,
             Some(_) => Json::Array(Vec::new()),
         };
+        let refunds = with(d.store(), |c| {
+            c.query(
+                &format!(
+                    "{} WHERE user_id=$1 ORDER BY made_ms DESC,id",
+                    refund::REFUNDS
+                ),
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+        })?;
+        let sales = rows.iter().map(|row| sale(row, &refunds)).collect();
         Ok(Json::obj([
             ("checked", Json::Bool(checked)),
             ("me", at.name.as_ref().map_or(Json::Null, Json::str)),
             ("staff", staff),
             ("shop", shop_of(d, user)?.as_ref().map_or(Json::Null, shop)),
-            ("sales", Json::Array(rows.iter().map(sale).collect())),
+            ("sales", Json::Array(sales)),
         ]))
     }
 }

@@ -4,6 +4,7 @@ mod incoming;
 mod monthly;
 pub(crate) mod orders;
 mod rail;
+mod refund;
 mod shop;
 mod staff;
 mod till;
@@ -288,6 +289,14 @@ impl Bank {
                 may_pay(d, user)?;
                 bank()?.till_shop(d, user, ctx)
             }
+            "bankPay.tillRefund" => {
+                // Only the owner gives back.
+                if staff::at(d, user, &p.sid)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                may_pay(d, user)?;
+                bank()?.refund(d, user, ctx)
+            }
             "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
             "bankPay.schedule" => {
                 may_pay(d, user)?;
@@ -555,7 +564,7 @@ impl Bank {
     }
     pub fn run(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let outgoing = orders::run(Some(self), d).and(new_payee::tell(d, None));
-        let both = outgoing.and(incoming::run(self, d));
+        let both = outgoing.and(incoming::run(self, d)).and(self.refunds(d));
         // A partner that doesn't say what it has left holds up no payment. The next round asks again.
         let _told = self.watch(d);
         both

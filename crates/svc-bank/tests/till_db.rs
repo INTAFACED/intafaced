@@ -7,7 +7,7 @@ use crate::card_ops_kit::{
 use crate::shop_payments_db::{Pay, has, identity, open, pay, scan};
 use service_kit::json::Json;
 
-fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
+pub fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
     call(
         k,
         user,
@@ -20,7 +20,7 @@ fn till(k: &Kit, user: &str, id: &str, minor: &str) -> Answer {
         ]),
     )
 }
-fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
+pub fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
     call(
         k,
         user,
@@ -29,7 +29,7 @@ fn joins(k: &Kit, user: &str, name: &str, city: &str) -> Answer {
         &Json::obj([("name", Json::str(name)), ("city", Json::str(city))]),
     )
 }
-fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
+pub fn sales(k: &Kit, user: &str) -> (bool, Vec<Json>) {
     let said = call(k, user, CUSTOMER, "bankPay.tillSales", &Json::Null).ok();
     let listed = match said.get("sales") {
         Some(Json::Array(sales)) => sales.clone(),

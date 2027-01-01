@@ -130,6 +130,14 @@ export const BANK_PAY_SHOP_CODES = defineProcedure({
   path: 'bankPay.shopCodes',
   output: z.array(z.object({ name: z.string(), about: z.string(), minor: unit.nullable(), code: shopCode })),
 });
+/** What a shop gives back of one sale. `checking`: the partner hasn't said yet. Only with `done` whoever paid has their dollars. */
+const tillRefund = z.object({
+  id,
+  sale: id,
+  minor: unit,
+  state: z.enum(['checking', 'done', 'refused']),
+  atMs: z.string().nullable(),
+});
 /** One sale at somebody's own till, in whole rupiah. The shop is told nothing about what its customer paid with. */
 const tillSale = z.object({
   id,
@@ -146,6 +154,9 @@ const tillSale = z.object({
   split: z.object({ id, minor: unit }).nullable(),
   // The shop called its code off, and nobody can pay it any more.
   closed: z.boolean(),
+  // Whole rupiah that have gone back. A refund still under way isn't in it, but counts for what can go back.
+  refunded: z.string().regex(/^\d{1,12}$/),
+  refunds: z.array(tillRefund),
 });
 /** Somebody who works at the till. Their number is the end of their link. */
 const tillStaff = z.array(z.object({ id, name: z.string() }));
@@ -164,6 +175,18 @@ export const BANK_PAY_TILL = defineProcedure({
   output: tillSale,
   samples: [
     { verdict: 'accept', input: { id: testId, minor: '16000', what: 'Coffee' } },
+    { verdict: 'refuse', input: 42 },
+  ],
+});
+/** The same `id` is the same refund, so asking again after a lost answer gives nothing back twice. */
+export const BANK_PAY_TILL_REFUND = defineProcedure({
+  ...write,
+  name: 'bank.bankPay.tillRefund',
+  path: 'bankPay.tillRefund',
+  input: z.object({ id, sale: id, minor: unit }),
+  output: tillRefund,
+  samples: [
+    { verdict: 'accept', input: { id: testId, sale: testId, minor: '100000' } },
     { verdict: 'refuse', input: 42 },
   ],
 });
