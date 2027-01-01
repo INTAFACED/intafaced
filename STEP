@@ -1,11 +1,19 @@
-const s = globalThis.shop; const p = s.page;
-const amount = p.getByLabel('Amount in dollars', { exact: true });
-await amount.fill(''); await amount.pressSequentially('9.40');
-await p.getByLabel('What for?', { exact: true }).fill('Coffee beans');
-await kit.wait(800);
-print(await kit.squash(p.locator('main')));
-await p.getByRole('button', { name: /^Show code/ }).click({ timeout: 8000 });
+const code = globalThis.shop.page.url().split('/').pop();
+await page.goto('/my/till/pay/' + code).catch(() => {});
 await kit.wait(4000);
-print(p.url());
-print(await kit.squash(p.locator('main')));
-print(await s.snap('till'));
+print(page.url(), await kit.squash(page.locator('main')));
+print(await t.snap('buyer'));
+const card = page.getByRole('radio').filter({ hasText: 'Concert tickets' });
+print('cards', await card.count());
+if (await card.count()) {
+  await card.click();
+  print(await t.snap('buyer-picked'));
+  const hold = page.getByRole('button', { name: /Hold to pay \$9.40/ });
+  const box = await hold.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down(); await kit.wait(2500); await page.mouse.up();
+  for (let i = 0; i < 12; i++) { await kit.wait(1500); const now = await kit.squash(page.locator('main')); print(now.slice(0, 300)); if (/Paid/.test(now)) break; }
+  print(await t.snap('buyer-paid'));
+  print('shop', await kit.squash(globalThis.shop.page.locator('main')));
+  print(await globalThis.shop.snap('till-paid'));
+}
