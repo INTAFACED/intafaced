@@ -1,13 +1,18 @@
 /**
- * What a review shows of a market whose list counts in another dollar coin (USDH, say). The engine reckons such an order in that coin, and so does what is
- * sent. A person reads dollars: each amount at the rate their account was converted with, to the nearest 10^-18, and no figure where that rate isn't known.
+ * A market whose list counts in another dollar coin (USDH, say). The engine reckons such an order in that coin, and so does what is sent. A person types and
+ * reads dollars. What they typed becomes that coin once, before anything is sized, rounded down so that it is never worth more than they typed (`inCoin`).
+ * What they read is each amount at the same rate, the one their account was converted with, to the nearest 10^-18, and no figure where that isn't known.
  * Sizes and prices stay the market's own.
  */
 import { atRate } from '../../base/aside';
-import type { Dec, Preview, Short } from '../../plug';
+import { cmp, div, isDec, mul, sign } from '../../base/dec';
+import type { Dec, Draft, Preview, Short } from '../../plug';
 import type { VenueMarket } from '../../../features/trade/plain';
 import { dec, str, type Scaled } from './amounts';
+import type { Facts } from './facts';
+import { coinOf, paidIn } from './names';
 import type { Plan } from './plan';
+import type { Refusal } from './words';
 
 type Rules = Pick<VenueMarket, 'kind' | 'marginAccount'>;
 /** The dollar coin that a future counts in, where it isn't USDC. Null: it is USDC, or a coin is bought here and its review names what is paid. */
@@ -17,6 +22,27 @@ export function otherDollar({ kind, marginAccount }: Rules): string | null {
 }
 /** What one of them is worth in dollars now. Null: not known. */
 export type RateOf = (market: string, coin: string) => Dec | null;
+
+/** Said where a size in dollars can't become one in that coin. A size in the market's own coin needs no rate. */
+export const NO_RATE = 'next.dollar_unread';
+/** The draft as it is sized: dollars that were typed, as a size or as what it may lose, are the coin that this list counts in. */
+export function inCoin<T extends Draft>(draft: T, { market, rate }: Pick<Facts, 'market' | 'rate'>): T | Refusal {
+  if (rate === undefined || rate === '1' || (draft.do !== 'open' && draft.do !== 'ladder')) return draft;
+  const { size } = draft;
+  // What isn't an amount is refused where every size is judged.
+  if ((size.in !== 'quote' && size.in !== 'risk') || !isDec(size.amount) || sign(size.amount) <= 0) return draft;
+  if (rate === null)
+    return {
+      refused: NO_RATE,
+      words: `What ${paidIn(market)} is worth in dollars isn't known right now. Set the size in ${coinOf(market.symbol)}.`,
+    };
+  return { ...draft, size: { ...size, amount: div(size.amount, rate, 'floor') } };
+}
+/** Less than this much more for the coin between a review and its order leaves the order as it was read: a thousandth. */
+const DRIFT = '1.001';
+/** Whether that coin is worth so much more than at its review, or unknown, that an order sized in dollars is no longer what was typed. */
+export const dearer = (was: Dec | null | undefined, now: Dec | null | undefined): boolean =>
+  was != null && (now == null || cmp(now, mul(was, DRIFT, 'floor')) > 0);
 
 export function previewInDollars(p: Preview, rate: Dec | null): Preview {
   const at = (x: Dec | null | undefined): Dec | null => (x == null ? null : atRate(x, rate));
@@ -60,6 +86,7 @@ export function previewInDollars(p: Preview, rate: Dec | null): Preview {
     // One balance of USDC is in dollars already. What an order in another coin does to it isn't known.
     before: p.before.apart ? short(p.before) : p.before,
     after: p.after.apart ? short(p.after) : { equity: null, free: null, marginUsed: null },
+    ...(p.impact ? { impact: { ...p.impact, rate } } : {}),
   };
   return now;
 }

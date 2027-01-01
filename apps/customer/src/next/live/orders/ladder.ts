@@ -24,6 +24,7 @@ import {
 } from '../../../features/trade/plain';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, ZERO, type Scaled } from '../../../data/decimal';
 import type { Draft, Preview, Problem } from '../../plug';
+import { noBetter } from '../../base/cents';
 import { stopNoun } from '../../base/stop-words';
 import { isCoin } from './coin';
 import { freeFor, positionIn, type Facts } from './facts';
@@ -358,7 +359,7 @@ function pastRisk({ size, stop }: Ladder, rungs: readonly Rung[], f: Facts, side
   if (-paid <= dec(size.amount)!) return null;
   return {
     refused: 'next.risk_passed',
-    words: `With the fees of now these orders would lose ${shown(centsUp(str(-paid)))} ${quote} at their stop, more than the ${shown(size.amount)} ${quote} you risk. Nothing was sent. Review it again.`,
+    words: `With the fees of now these orders would lose ${shown(centsUp(str(-paid)))} ${quote} at their stop, more than the ${shown(quote === f.market.quoteAsset ? size.amount : noBetter(size.amount))} ${quote} you risk. Nothing was sent. Review it again.`,
   };
 }
 

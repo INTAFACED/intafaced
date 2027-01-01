@@ -43,6 +43,7 @@ import {
   type OpenOrder,
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
+import { noBetter } from '../../base/cents';
 import { nearStep } from './so-far';
 import { OVER_TIME } from '../../base/spread';
 import { targetWords } from './targets';
@@ -429,7 +430,7 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. ${more}${onward}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
-      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${paidIn(market)}.${onward}`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(f.rate ? noBetter(draft.size.amount) : draft.size.amount)} ${paidIn(market)}.${onward}`;
     if (cover?.trail)
       return `The added ${shown(cover.adds)} ${coin} gets a ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
     if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
