@@ -591,13 +591,13 @@ export function LineIs({ id }: { id: string }): JSX.Element {
           </div>
           <div className="l-trip">
             <span>
-              In at<b>{priced(m, t.entry)}</b>
+              Entry price<b>{priced(m, t.entry)}</b>
             </span>
             <i className={away < 0 ? 'down' : 'up'}>
               <em>{pct(String(away), 1)}</em>
             </i>
             <span>
-              Out at<b>{priced(m, t.exit)}</b>
+              Exit price<b>{priced(m, t.exit)}</b>
             </span>
           </div>
           {t.said ? <Tell name={`Planned PnL at ${stopNoun(t.side)}`}>{cash(t.said.amount, true)}</Tell> : null}

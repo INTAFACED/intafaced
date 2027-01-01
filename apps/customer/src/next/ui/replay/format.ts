@@ -2,6 +2,7 @@
  * Exact display formatting and plain trader wording for ten-minute twin-future replays.
  * Every cent rounding uses exact 18-decimal bigint math from `base/dec.ts`.
  */
+import { nearest, usd as dollars } from '../../base/cents.ts';
 import { abs, cmp, div, places, round } from '../../base/dec';
 import { utcDay } from '../../base/shared';
 import type { Dec } from '../../plug';
@@ -21,19 +22,10 @@ export function fixedDec(value: Dec, decimals: number): string {
 }
 
 /** Exact dollar amount to the cent: "$4,297.50" or "−$452.50". */
-export function usd(value: Dec): string {
-  const s = fixedDec(value, 2);
-  return s.startsWith('−') ? `−$${s.slice(1)}` : `$${s}`;
-}
+export const usd = (value: Dec): string => dollars(value);
 
 /** Exact signed dollar amount to the cent: "+$1,659.75", "−$42.10", "$0.00". */
-export function signedUsd(value: Dec): string {
-  const r = round(value, 2, 'half-up');
-  const c = cmp(r, '0');
-  if (c === 0) return '$0.00';
-  const mag = fixedDec(abs(r), 2);
-  return c > 0 ? `+$${mag}` : `−$${mag}`;
-}
+export const signedUsd = (value: Dec): string => dollars(value, { plus: true });
 
 /** Splits a signed or unsigned dollar string into whole-dollar head and `.cc` cents for quiet-cent hero typography. */
 export function splitUsd(formatted: string): { readonly head: string; readonly cents: string } {
@@ -44,7 +36,7 @@ export function splitUsd(formatted: string): { readonly head: string; readonly c
 
 /** Exact compact signed dollar for tight phone market chips: "+$157.6K", "−$1.2K", "+$767". */
 export function compactSignedUsd(value: Dec): string {
-  const r = round(value, 2, 'half-up');
+  const r = nearest(value);
   const c = cmp(r, '0');
   if (c === 0) return '$0';
   const mag = abs(r);
@@ -85,7 +77,7 @@ export const inOwnTime = (words: string, now: number = Date.now()): string =>
 
 /** Tone class for signed dollar values without relying on colour alone. */
 export function deltaTone(value: Dec): 'up' | 'down' | 'flat' {
-  const r = round(value, 2, 'half-up');
+  const r = nearest(value);
   const c = cmp(r, '0');
   return c > 0 ? 'up' : c < 0 ? 'down' : 'flat';
 }

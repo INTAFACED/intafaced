@@ -513,7 +513,7 @@ describe('the stop that a position shows', () => {
       size: '1',
       entryPrice: '100',
       markPrice: '100',
-      liquidationPrice: end === null ? { known: false } : { known: true, value: end },
+      liquidationPrice: end === null ? { known: false, none: true } : { known: true, value: end },
     }) as VenuePosition;
   const sum = { net: '-0.05', parted: false } as SoFar;
   // Leaving costs 5 hundredths of a percent, and coming in cost 0.05.
@@ -537,6 +537,17 @@ describe('the stop that a position shows', () => {
       ...(result === null ? {} : { ahead: str(add(dec(result)!, dec('0.05')!)) }),
       ...(covers === undefined ? {} : { covers, bare }),
     });
+  });
+  // Catches: one stop that the risk list and the notice of the closed app call no protection, and every row calls whole (`coverOfStops` is the one judge).
+  it('says of a stop that would close all of it when nobody can count on that', () => {
+    const unsure = (position: VenuePosition, ...orders: VenueOrder[]) =>
+      exitTold(position, orders, 'stop_loss', { sum, bps: dec('5') })?.unsure;
+    const unknown = { ...held(), liquidationPrice: { known: false } } as VenuePosition;
+    const limit = { ...rests('95', '1'), type: 'limit' } as VenueOrder;
+    expect([unsure(held(), rests('95', '1')), unsure(held('90'), rests('95', '1'))]).toEqual([undefined, undefined]);
+    expect([unsure(held(), limit), unsure(unknown, rests('95', '1')), unsure(unknown, limit)]).toEqual(['limit', 'end', 'limit']);
+    // One that counts stands behind it, for all of it.
+    expect(unsure(held(), limit, rests('80', '0'))).toBeUndefined();
   });
   // Catches: "Comes next: stop −$2,247.37" beside "$2,248.80 from now" for the same stop, on one page (seen on the beta).
   it('counts what lies ahead from the price of now', () => {

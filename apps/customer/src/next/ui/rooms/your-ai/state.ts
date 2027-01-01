@@ -1,4 +1,5 @@
 /** What the room of their assistant knows: where a job stands, and what is said of it. It works out nothing about money or orders: those come from the Lab and from what trades by itself. */
+import { nearest } from '../../../base/cents.ts';
 import type { AssistantJob } from '../../../plug/person.ts';
 import type { AssistantRunState, TestIdea } from '../../../plug/rooms/ai.ts';
 import type { AloneRun } from '../../../plug/alone.ts';
@@ -6,7 +7,7 @@ import type { Dec } from '../../../plug.ts';
 import type { LabResult } from '../../../plug/lab.ts';
 import { answerOf, exact } from '../../lab/words.ts';
 import { liesIn } from '../../../base/also-said.ts';
-import { abs, round, sign } from '../../../base/dec.ts';
+import { abs, sign } from '../../../base/dec.ts';
 import { short, sum } from '../../pay/words.ts';
 
 export type Limits = Extract<AssistantJob['proposals'][number], { tool: 'prepare_run' }>;
@@ -44,7 +45,7 @@ export function backOf(idea: Pick<TestIdea, 'days'>, first: LabResult, last: Lab
     [begins] = answerOf(last ?? first),
     // In cents, because whoever multiplies the average with the trades looks for exactly this sum.
     made = (r: LabResult): string => {
-      const net = round(r.net, 2, 'half-up'),
+      const net = nearest(r.net),
         way = sign(net);
       return r.trades === 0
         ? 'traded nothing'

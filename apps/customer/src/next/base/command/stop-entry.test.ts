@@ -148,7 +148,8 @@ describe('a breakout in one line of Search', () => {
   it('offers both where the words can mean either, and says which goes by itself', () => {
     const waits = typed('if btc crosses 52000, buy $1000 stop 2%');
     expect(ids(waits)).toEqual(['wait', 'stop-entry']);
-    expect(waits.find((x) => x.id === 'wait')!.note).toContain('nothing is sent without your yes');
+    expect(waits.find((x) => x.id === 'wait')!.note).toContain('Orders require your confirmation.');
+    expect(waits.find((x) => x.id === 'stop-entry')!.note).toContain('goes by itself, also with the app closed');
     expect(asked(waits.find((x) => x.id === 'stop-entry'))).toMatchObject({ when: '52000', stop: '50960' });
     expect(ids(typed('buy btc above 52000 $1000 stop 2%'))).toEqual(['stop-entry', 'wait']);
     expect(ids(typed('buy stop btc 52000 $1000 stop 2%'))).toEqual(['stop-entry']);

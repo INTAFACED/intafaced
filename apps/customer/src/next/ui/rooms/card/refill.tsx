@@ -1,6 +1,7 @@
 /** What was missing in Spending at a shop, brought there in one press: from the wallet, which takes nothing for it, or else from trading, and from there only what no open trade needs. */
+import { noLess } from '../../../base/cents.ts';
 import type { JSX } from 'react';
-import { add, cmp, round, sub } from '../../../base/dec.ts';
+import { add, cmp, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Move } from '../../../plug/money.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -47,7 +48,7 @@ export function useRefill(price: Dec, has: Dec | null): Refill {
   const lack = sub(price, has);
   for (const [from, name] of FROM) {
     const move = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from, to: 'spending' }) as const,
-      all = round(add(lack, money.preview(move(lack)).fee ?? '0'), 2, 'ceil');
+      all = noLess(add(lack, money.preview(move(lack)).fee ?? '0'));
     if (money.preview(move(all)).problems.some((one) => one.weight === 'stops')) continue;
     // Trading only gives what leaves every open trade its way to its stop.
     if (from === 'trading' && !spend?.mayLeave(all)) continue;
