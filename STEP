@@ -3,5 +3,7 @@ const body=async(a=0,b=1000)=>(await kit.squash(page.locator('body'))).slice(a,b
 const tail=async(n=900)=>(await body(0,60000)).slice(-n);
 const press=async(n=1200)=>String(await kit.pressable(page)).slice(0,n);
 const hold=async(n)=>{const b=page.getByRole('button',{name:n}).last(); await b.scrollIntoViewIfNeeded(); const r=await b.boundingBox(); await page.mouse.move(r.x+r.width/2,r.y+r.height/2); await page.mouse.down(); await kit.wait(2200); await page.mouse.up();};
-await page.getByRole('button',{name:'Deposit'}).click(); await kit.wait(1500); print('DEPOSIT', await tail(900)); print('PRESS', await press(700)); await t.snap('p-deposit');
-const box=page.getByRole('textbox').last(); await box.fill('50'); await kit.wait(700); print('PRESS', await press(700)); await t.snap('p-deposit-50');
+const t0=Date.now(), el=()=>((Date.now()-t0)/1000).toFixed(1)+'s';
+await page.getByRole('button',{name:'Review',exact:true}).last().click(); await kit.wait(2000); const s=await body(0,60000); print('REVIEW', s.slice(s.lastIndexOf('Amount to deposit')<0?s.lastIndexOf('Only what you deposit'):0).slice(0,700)); print('PRESS', await press(450)); await t.snap('p-deposit-review');
+const h=page.getByRole('button',{name:/^Hold/}).last(); if(await h.count()){ await hold(/^Hold/); let last=''; for(let i=0;i<22;i++){ const x=(await body(0,60000)); const k=x.slice(x.lastIndexOf('Try again')).slice(0,220); if(k!==last){print(el(),k); last=k;} if(/^Try again \$50/.test(k)) break; await kit.wait(1500);} await t.snap('p-deposited'); }
+await t.go('/money'); await kit.wait(1500); print('MONEY', (await body(0,60000)).match(/Balances.{0,420}/)?.[0]); await t.snap('p-money-after');
