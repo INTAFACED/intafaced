@@ -72,11 +72,11 @@ const study = () => {
   W.lastS = s.at(-1); if (W.moves.length > 4000) W.moves.splice(0, 2000); if (W.marks.length > 4000) W.marks.splice(0, 2000);
 };
 W.study = study;
-await t.cdp.send('Performance.enable');
+const cdp = await t.ctx.newCDPSession(page); await cdp.send('Performance.enable');
 const rss = () => { const all = {}; for (const id of fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x))) try { const c = fs.readFileSync(`/proc/${id}/cmdline`, 'utf8'), kb = +(/VmRSS:\s+(\d+)/.exec(fs.readFileSync(`/proc/${id}/status`, 'utf8'))?.[1] ?? 0); const k = /--type=renderer/.test(c) ? 'page' : /chrom|headless_shell/.test(c) ? 'browser' : /next|apps\/customer/.test(c) ? 'app' : /postgres/.test(c) ? 'db' : 'rest'; all[k] = (all[k] ?? 0) + kb; } catch {} return Object.fromEntries(Object.entries(all).map(([k, v]) => [k, Math.round(v / 1024)])); };
 let before = null;
 W.memory = async () => {
-  await t.cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await t.cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
+  await cdp.send('HeapProfiler.collectGarbage'); const m = Object.fromEntries((await cdp.send('Performance.getMetrics')).metrics.map((x) => [x.name, x.value]));
   const t0 = Date.now(); await page.keyboard.press('Control+k'); await page.getByRole('dialog').last().waitFor({ timeout: 8000 }).catch(() => err('search did not open')); const press = Date.now() - t0; await page.keyboard.press('Escape');
   const row = { min: at(), heap: Math.round(m.JSHeapUsedSize / 1e5) / 10, nodes: m.Nodes, ears: m.JSEventListeners, press, rss: rss() };
   if (before) { const s = m.Timestamp - before.Timestamp; row.busy = Math.round(((m.TaskDuration - before.TaskDuration) / s) * 1000) / 10; row.script = Math.round(((m.ScriptDuration - before.ScriptDuration) / s) * 1000) / 10; }
