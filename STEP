@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","1035","255"]);
+await globalThis.nc.do(print, ["say","3","Stop loss minus 15.59, fine, that's on. Review button is the big one."]);
