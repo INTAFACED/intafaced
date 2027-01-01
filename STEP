@@ -1,11 +1,15 @@
-await t.go('/home'); await t.says('Open positions',60000); const T=Date.now();
-await t.js(()=>{window.__l=[]; for(const k of ['touchstart','touchmove','touchend']) addEventListener(k,(e)=>{ if(k==='touchmove'&&window.__mv){return;} window.__mv=k==='touchmove'; const b=e.target.closest?.('.swipe'); __l.push([k.slice(5),e.target.isConnected,!!b,b?.firstElementChild.style.transform??'',e.defaultPrevented].join(','));},{passive:true});});
-for (let i=0;i<9;i++) {
-  const before=(await t.text()).slice(0,90); await t.js(()=>{__l.length=0; window.__mv=false; window.__n=document.querySelector('.swipe')});
-  const { at, view } = await t.there(/^BTC ?1×/,{most:30000}); const y=(at.y-view.top)/view.height;
-  await t.swipe([0.75,y],[0.25,y],300); await kit.wait(900);
-  const r=await t.js(()=>JSON.stringify({l:__l,out:document.querySelector('.swipe')?.dataset.out,same:window.__n===document.querySelector('.swipe')}));
-  print(Math.round((Date.now()-T)/1000)+'s',Math.round(at.y),r,'|',before);
-  if (JSON.parse(r).out) { await t.swipe([0.25,y],[0.75,y],300); await kit.wait(700);}
-  await kit.wait(3000);
+if (t.renewed) Object.assign(t, await t.renewed('6a78ffed80bfaf7dae78a8d4a78a47945107e0eb', print));
+else {
+  const fs = await import('node:fs'); const path = await import('node:path');
+  const to = path.resolve('.walk/tooling/walk/phone-6a78ffed80bfaf7dae78a8d4a78a47945107e0eb'.slice(0, -30));
+  fs.mkdirSync(to, { recursive: true });
+  for (const f of ['index.mjs', 'eyes.mjs', 'journey.mjs', t.kind + '.mjs', 'inspector.py']) {
+    const r = await fetch('https://raw.githubusercontent.com/INTAFACED/intafaced/6a78ffed80bfaf7dae78a8d4a78a47945107e0eb/tooling/walk/phone/' + f);
+    if (!r.ok) throw new Error(f + ' ' + r.status);
+    fs.writeFileSync(path.join(to, f), await r.text());
+  }
+  const { who } = t;
+  Object.assign(t, await (await import(path.join(to, 'index.mjs'))).phoneOf(t.kind, { say: print }), { who });
 }
+await t.back(); await kit.wait(1500); t.device.again();
+print('renewed', t.device.pages ? JSON.stringify(await t.device.pages()) : '');
