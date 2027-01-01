@@ -112,8 +112,8 @@ it('a card for one purchase holds one sale, pays it, and its refund goes home', 
   const shut = '409 get_paid.shut';
   expect(await w.no(...one(other, once))).toBe(shut);
   expect(await w.no(...dear(buyer, once))).toBe(shut);
-  // One that somebody else may use isn't taken here.
-  expect(await w.no(...one(other, await card(buyer, 2_000_000n, other)))).toBe(shut);
+  // One that somebody else may use isn't its owner's to pay with.
+  expect(await w.no(...one(buyer, await card(buyer, 2_000_000n, other)))).toBe(shut);
 
   // At two tills at the same moment: one sale is held.
   const both = await Promise.all([one, two].map((till) => w.ask(...till(buyer, once))));

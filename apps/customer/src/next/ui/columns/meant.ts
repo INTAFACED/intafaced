@@ -34,9 +34,9 @@ interface Meant {
  * For a button that stands still while what it does becomes something else: it says "Review" and, once the page has read what is missing, "Agree
  * to the fee". A finger on its way to the first one asked the wallet for the second (#17797). `does` names what a press does now, and changes
  * only with that. Also key the button by this action. A press can pick its target before pointerdown (#17918).
- * An amount in its words isn't part of it. `fresh`: it has just taken the place of another button.
+ * An amount in its words isn't part of it. `fresh`: it has just taken the place of another button. `tries`: hears of a press while it is off.
  */
-export function useMeant(does: string, off: boolean, act: () => void, fresh = false): Meant {
+export function useMeant(does: string, off: boolean, act: () => void, fresh = false, tries?: () => void): Meant {
   const [seen, see] = useState(fresh ? null : does),
     down = useRef<string | null>(null),
     focused = useRef(false),
@@ -68,8 +68,9 @@ export function useMeant(does: string, off: boolean, act: () => void, fresh = fa
       const meant = down.current;
       down.current = null;
       // From the keyboard no finger came down before it.
-      if (off || waits || (e.detail > 0 && meant !== null && meant !== does)) return;
-      act();
+      if (waits || (e.detail > 0 && meant !== null && meant !== does)) return;
+      if (off) tries?.();
+      else act();
     },
   };
 }

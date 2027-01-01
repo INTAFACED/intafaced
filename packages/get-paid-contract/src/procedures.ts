@@ -944,6 +944,8 @@ export const WALLET_CARD_BUY = defineProcedure({
         .string()
         .regex(/^0x[0-9a-f]{64}$/)
         .optional(),
+      /** With a card that somebody shared with them, and more than it pays by itself: the sale is held for five minutes while its owner is asked. */
+      ask: z.literal(true).optional(),
     })
     .strict(),
   output: walletCardSaleSchema,

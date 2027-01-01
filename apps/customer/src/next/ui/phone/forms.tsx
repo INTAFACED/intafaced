@@ -391,6 +391,7 @@ export function GoBar({
   off,
   press,
   begins,
+  tries,
   children,
   note,
   answer,
@@ -402,6 +403,7 @@ export function GoBar({
   off: boolean;
   press(): void;
   /** The finger is down on it: what the next page asks can go out now. */ begins?: () => void;
+  /** It was pressed while it is off. */ tries?: (() => void) | undefined;
   children: ReactNode;
   step?: Step | undefined;
   /** A switch for the whole page, in the line over the button. */ mode?: ReactNode;
@@ -412,11 +414,17 @@ export function GoBar({
 }): JSX.Element {
   const types = useTyping(),
     says = types && answer ? <b>{answer}</b> : note,
-    go = useMeant(step?.words ?? '', !step && off, () => {
-      (document.activeElement as HTMLElement | null)?.blur();
-      if (step) void step.start();
-      else press();
-    });
+    go = useMeant(
+      step?.words ?? '',
+      !step && off,
+      () => {
+        (document.activeElement as HTMLElement | null)?.blur();
+        if (step) void step.start();
+        else press();
+      },
+      false,
+      tries,
+    );
   return (
     <div className="f-go">
       {beside}
@@ -1289,6 +1297,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
         step={asks}
         press={() => draft && ready && open({ k: 'sure', draft, ...(by === 'worth' && smaller ? { beside: smaller.next } : {}) }, at)}
         begins={() => beginReview(plug, draft)}
+        tries={draft ? () => plug.tried?.(draft) : undefined}
         mode={plug.mode === 'watching' ? undefined : <ProSwitch />}
         beside={
           impactNotice ? (

@@ -166,12 +166,13 @@ export class Watch {
           if (outcome !== null) await this.neverCame(p, outcome);
           return;
         }
-        const { is, trace, units, time } = now;
+        const { is, trace, units, time, owner } = now;
         const outcome = p.seen === is && this.forGood(p, trace) ? is : null;
         if (p.seen !== is || p.seen_block_hash !== trace.blockHash || outcome !== null)
           await sql`
             UPDATE payments SET seen = ${is}, seen_units = ${units === null ? null : units.toString()}, seen_at = ${time}, seen_tx = ${trace.tx},
               seen_block = ${trace.block}, seen_block_hash = ${trace.blockHash}, problem = NULL, short_since = NULL, outcome = ${outcome},
+              back_to = ${owner === undefined ? sql`back_to` : owner},
               undone_at = CASE WHEN ${is === 'paid'} THEN NULL WHEN seen = 'paid' THEN now() ELSE undone_at END
             WHERE id = ${p.id} AND outcome IS NULL`;
         if (outcome !== null) await this.neverCame(p, outcome);
@@ -352,7 +353,9 @@ export class Watch {
             // Written down first: the network that didn't take it may not say either what there is.
             await sql`UPDATE payments SET sent_at = now(), problem = ${why} WHERE id = ${p.id} AND outcome IS NULL`;
             if (stops !== null || why !== 'refused') return;
-            const short = (await network.balance(termsOf(p).from)) < BigInt(p.units);
+            // Their money can be gone because this very payment took it. Then they aren't short, and nobody asks them for more.
+            const isTaken = async () => !(await network.isUnused(termsOf(p), (await network.newest()).hash).catch(() => true));
+            const short = (await network.balance(termsOf(p).from)) < BigInt(p.units) && !(await isTaken());
             await sql`
               UPDATE payments SET problem = ${short ? 'money' : why}, short_since = ${short ? (known ?? head.time) : null} WHERE id = ${p.id} AND outcome IS NULL`;
           },

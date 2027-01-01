@@ -3,6 +3,7 @@
  * The daily run's TEST wallets on Hyperliquid's own test network (.github/workflows/hl-venue-daily.yml, on main alone). TEST funds only.
  *   hide   GitHub blacks out the stored key by itself. This has it black out the one that follows from it too.
  *   fill   After a run: the first wallet, which hl-testnet-send.yml refills, brings the others up to what one more day needs.
+ *   back   By hand: what the withdrawals paid out to the first wallet goes back to the account that refills it. An error is an error here.
  */
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -10,6 +11,7 @@ import { privateKeyToAccount } from 'viem/accounts';
 import { parseUnits, formatUnits } from 'viem';
 import { WALLETS } from '../../../../tooling/ci/hl-venue-daily.mjs';
 import { hlLiveKey } from './hl-file-run.mjs';
+import { testDollarsBackAlone } from './hl-test-purse.mjs';
 
 const keyOf = (wallet) => hlLiveKey({ ...process.env, HL_DAILY_WALLET: String(wallet) });
 const cents = (text) => parseUnits(text, 6);
@@ -63,4 +65,6 @@ if (what === 'hide' && process.env.GITHUB_ACTIONS === 'true') {
 } else if (what === 'fill') {
   // It says nothing about the app. A wallet that stays short names itself before the next run's first walk.
   await fill().catch((error) => console.log(`::warning::${error instanceof Error ? error.message : String(error)}`));
-} else throw new Error('usage: hl-daily-wallets.mjs hide (on GitHub) | fill');
+} else if (what === 'back') {
+  await testDollarsBackAlone(privateKeyToAccount(keyOf(1)));
+} else throw new Error('usage: hl-daily-wallets.mjs hide (on GitHub) | fill | back');
