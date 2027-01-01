@@ -1,1 +1,0 @@
-await t.page.bringToFront(); await t.go('/money'); const c = await t.close('BTC').catch(e=>e.message.slice(0,200)); return c
