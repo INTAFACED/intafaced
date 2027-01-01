@@ -1,6 +1,2 @@
-const r = [];
-await page.keyboard.press('Escape'); await page.waitForTimeout(1000);
-await page.mouse.click(1165, 725); await page.waitForTimeout(4000);
-await t.snap('lap-after-x');
-r.push(await page.evaluate(() => { const d = [...document.querySelectorAll('[role=dialog],[role=alertdialog]')].at(-1); return d ? d.innerText : 'nodialog'; }));
-return r.join('\n===\n');
+await page.waitForTimeout(60000);
+return JSON.stringify(kit.phone().slice(3).map(p=>[p.kind,p.title,p.body,p.quiet?.body,p.href])) + ' | ' + (await page.locator('body').innerText()).match(/Positions \d+[\s\S]{0,80}/)?.[0];
