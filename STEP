@@ -1,0 +1,7 @@
+print(await t.long('SOL', 2000, { stop: 142.5 }));
+print(await t.long('SOL', 1300, { stop: 135 }));
+await t.snap('desk-after-add');
+await page.goto('https://app.local-test.invalid/coin/SOL');
+await wait(2500).catch?.(()=>{});
+await t.snap('laptop-coin');
+print((await page.locator('body').innerText()).slice(0, 3000));
