@@ -3,6 +3,7 @@
 use crate::bank_orders_db::PretendBank;
 use crate::card_ops_kit::{CUSTOMER, HOLDER, Kit, OTHER, call, count, text, uuid};
 use crate::shop_payments_db::{Pay, alarms, code_of, has, open, pay, scan, tick};
+use crate::till_db::{joins, sales, till};
 use service_kit::json::Json;
 
 const SHOP: &str = "Simulated Warung Dua";
@@ -20,6 +21,17 @@ fn stage(k: &Kit, id: &str) -> String {
 fn is_open(k: &Kit) -> bool {
     let said = call(k, OTHER, CUSTOMER, "bankPay.shopsOpen", &Json::Null).ok();
     said.get("open") == Some(&Json::Bool(true))
+}
+/// So many milliseconds before the partner's Friday ends. On the Saturday nobody fills up its rupiah, so what is missing there has been paid.
+fn nearly_midnight(k: &Kit, bank: &PretendBank, before: i64) {
+    let (day, jakarta) = (86_400_000, 7 * 3_600_000);
+    let now = k.door.now().0 + jakarta;
+    let friday = (now + before) / day..;
+    let ends = friday
+        .map(|n| (n + 1) * day)
+        .find(|end| (end / day) % 7 == 2);
+    let ahead = ends.unwrap() - before - now;
+    bank.rehearse(&["clock", &ahead.to_string()]);
 }
 /// Pays so many rupiah at a shop with a sticker, and gives the number of that payment.
 fn pays(k: &Kit, name: &str, minor: &str, debit: &str) -> String {
@@ -58,11 +70,7 @@ fn elsewhere(k: &Kit, id: &str) -> Json {
 fn an_answer_lost_before_midnight_is_found_after_it_and_paid_once() {
     let bank = PretendBank::start();
     let Some(k) = open(&bank) else { return };
-    // Ten seconds before the partner's day ends.
-    let (day, jakarta) = (86_400_000, 7 * 3_600_000);
-    let until = day - (k.door.now().0 + jakarta) % day;
-    let ahead = (until + day - 10_000) % day;
-    bank.rehearse(&["clock", &ahead.to_string()]);
+    nearly_midnight(&k, &bank, 10_000);
     bank.rehearse(&["lose", "submit", "1"]);
     let id = pays(&k, SHOP, "97500", "527");
     assert_eq!(stage(&k, &id), "submitting");
@@ -83,6 +91,56 @@ fn an_answer_lost_before_midnight_is_found_after_it_and_paid_once() {
     );
     let rail = call(&k, HOLDER, &["admin:read"], "ops.shopRail", &Json::Null).ok();
     assert_eq!(text(&rail, "balance"), "49902500");
+}
+
+/// A partner whose numbers are good for a day would pay the same number again tomorrow. So we look, on the day it went there, and send nothing twice.
+#[test]
+fn where_a_number_is_only_good_for_a_day_nothing_is_sent_again() {
+    let bank = PretendBank::start();
+    let Some(k) = open(&bank) else { return };
+    bank.rehearse(&["daily"]);
+    nearly_midnight(&k, &bank, 90_000);
+    joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+    let sale = uuid();
+    let code = text(&till(&k, OTHER, &sale, "18522").ok(), "code");
+    let (shop, sold) = (scan(&k, HOLDER, &code), uuid());
+    let bill = Pay {
+        id: &sold,
+        code: &code,
+        minor: "18522",
+        debit: "100",
+    };
+    pay(&k, HOLDER, &shop, &bill).ok();
+    assert!(sales(&k, OTHER).0);
+    bank.rehearse(&["lose", "submit", "1"]);
+    let went = pays(&k, SHOP, "97500", "527");
+    bank.rehearse(&["lose", "refund", "1"]);
+    let back = Json::obj([
+        ("id", Json::str(uuid())),
+        ("sale", Json::str(&sale)),
+        ("minor", Json::str("18522")),
+    ]);
+    call(&k, OTHER, CUSTOMER, "bankPay.tillRefund", &back).ok();
+    bank.rehearse(&["clock", "100000"]);
+    // This one never got there. Nobody can know that, so it isn't sent again either.
+    bank.rehearse(&["deaf", "submit", "1"]);
+    let never = pays(&k, SHOP, "37044", "200");
+    let left = || {
+        let rail = call(&k, HOLDER, &["admin:read"], "ops.shopRail", &Json::Null).ok();
+        text(&rail, "balance")
+    };
+    for _ in 0..3 {
+        k.db.client()
+            .execute("UPDATE bank.shop_refunds SET retry_ms=0", &[])
+            .unwrap();
+        tick(&k);
+        assert_eq!(stage(&k, &went), "arrived");
+        assert_eq!(stage(&k, &never), "review");
+        assert_eq!(
+            (left(), has(&k, HOLDER)),
+            ("49902500".into(), "32.73".into())
+        );
+    }
 }
 
 #[test]

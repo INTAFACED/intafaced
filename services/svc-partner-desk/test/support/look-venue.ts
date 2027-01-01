@@ -3,7 +3,7 @@ import { fits, type Seen, type Trade } from '../../src/domain/chain.js';
 import { listsAreBehind, saysOf, tradesAreGone, type Asks, type Doubt, type Known } from '../../src/domain/look.js';
 
 export const DEADLINE = 1_000;
-export const doubt = (id = 'a'): Doubt => ({ id, cloid: `0x${id}`, coin: 'BTC', deadline: DEADLINE });
+export const doubt = (id = 'a'): Doubt => ({ id, cloid: `0x${id}`, coin: 'BTC', deadline: DEADLINE, from: 900 });
 export const named = (id: string, status: string): VenueOrder => ({ cloid: `0x${id}`, status }) as VenueOrder;
 export const trade = (from: bigint, to: bigint, time: number): VenueFill =>
   ({

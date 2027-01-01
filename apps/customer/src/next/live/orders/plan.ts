@@ -160,6 +160,8 @@ export interface Plan {
   readonly closes: boolean;
   /** Judged again on what is true just before sending. Null: it still holds. */
   readonly again: (now: Facts) => Refusal | null;
+  /** Only for the most of a margin: what goes now, asked once, right before it is sent. Under the key of the review, and never more than it said. */
+  readonly goesNow?: (now: Facts) => Pick<Plan, 'steps' | 'words'> | Refusal;
   /** The same review where the exchange itself says at which price it would close the position by force afterwards. Null: at none. */
   readonly ending?: (end: string | null) => Pick<Plan, 'preview' | 'words'>;
   /** Only for a coin: the same review with what the exchange itself says it takes, or why it can't go. */

@@ -6,6 +6,7 @@ export default {
   for: 'Sets how much of a trade is borrowed and which money stands behind it, and adds or takes margin.',
   never: [
     'What fits is the exchange’s own answer.',
+    'Most never takes more than its review said, and the receipt says what came out.',
     'A change says what it does to the forced close of every trade that shares the money.',
     'A new trade goes at the leverage on the ticket, whichever screen, line or waiting order it comes from.',
   ],
@@ -22,6 +23,7 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/live/orders/margin.test.ts',
+    'apps/customer/src/next/ui/columns/margin.test.ts',
     'apps/customer/src/next/ui/desk/margin-edit.test.tsx',
     'apps/customer/tests/real-app/next-leverage-venue.pw.mjs',
   ],

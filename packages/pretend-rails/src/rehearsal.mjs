@@ -8,6 +8,7 @@
  *   node rehearsal.mjs <book file> clock 3600000     the partner's clock goes on by so many milliseconds
  *   node rehearsal.mjs <book file> wrong <number> 95700   its statement has this figure for that payment, and its balance stays right
  *   node rehearsal.mjs <book file> forget           an older copy of its book was put back: it knows no payment any more
+ *   node rehearsal.mjs <book file> daily            it knows a number only for a day: on the next one the same number is another payment
  *   node rehearsal.mjs <book file> over              all of it ends, except the clock and the rupiah */
 import { DatabaseSync } from 'node:sqlite';
 import { pathToFileURL } from 'node:url';
@@ -21,6 +22,7 @@ export function rehearsal(db, clock) {
     db.prepare('INSERT INTO rehearsals VALUES(?,?,?) ON CONFLICT(what,op) DO UPDATE SET times=excluded.times').run(what, op, times);
   return {
     isSilent: () => Boolean(until.get(Date.now())),
+    isDaily: () => Boolean(db.prepare("SELECT 1 FROM rehearsals WHERE what='daily'").get()),
     isNow: (what, op) => once.run(what, String(op)).changes > 0,
     /** What its statement says, with the figures that are wrong on purpose. */
     statement(said) {
@@ -44,10 +46,11 @@ export function rehearsal(db, clock) {
       if ((what === 'lose' || what === 'deaf') && /^[a-z_]{1,20}$/.test(rest[0] ?? '')) return void set(what, rest[0], n(rest[1]));
       if (what === 'wrong' && /^[a-z0-9_-]{1,96}$/.test(rest[0] ?? '')) return void set(what, rest[0], n(rest[1]));
       if (what === 'silent') return void set(what, '', Date.now() + n(rest[0]) * 1000);
+      if (what === 'daily') return void set(what, '', 1);
       if (what === 'clock') return void db.prepare('UPDATE clock SET offset=offset+? WHERE id=1').run(n(rest[0]));
       if (what === 'forget') return void db.exec('DELETE FROM codes; DELETE FROM journal; DELETE FROM orders');
       if (what === 'over') return void db.exec('DELETE FROM rehearsals');
-      throw new Error('leave, lose, deaf, silent, clock, wrong, forget or over');
+      throw new Error('leave, lose, deaf, silent, clock, wrong, forget, daily or over');
     },
   };
 }

@@ -2658,6 +2658,62 @@ describe('whose money it is', () => {
     expect(today()).not.toHaveProperty('pending');
     for (const end of stop) end();
   });
+  // Catches: a list of BTC and its position say nothing of an hour that BTC owes, or a coin that wasn't held then says it owes one (#21903).
+  it('tells funding that is pending in the list of each coin that was open then, and of no other', async () => {
+    const HOUR = 3_600_000;
+    const hour = Math.floor(Date.now() / HOUR) * HOUR;
+    const fill = (symbol: string, side: string, before: string, at: number) => ({
+      fillId: `${symbol}${at}`,
+      venueOrderId: `${symbol}${at}`,
+      symbol,
+      side,
+      price: '100',
+      amount: '1',
+      positionBefore: before,
+      venueFee: '0',
+      builderFee: '0',
+      feeAsset: 'USDC',
+      realisedPnl: '0',
+      role: 'taker',
+      filledAt: new Date(at).toISOString(),
+    });
+    const fills = [
+      fill('ETH-PERP', 'buy', '0', hour - 9_000),
+      fill('SOL-PERP', 'buy', '0', hour - 8_000),
+      fill('SOL-PERP', 'sell', '1', hour - 5_000),
+      fill('BTC-PERP', 'buy', '0', hour - 3_000),
+      fill('DOGE-PERP', 'buy', '0', hour + 1_000),
+      // ended after the hour, so it paid for it
+      fill('ETH-PERP', 'sell', '1', hour + 2_000),
+    ];
+    const held = (symbol: string) => ({ symbol, side: 'long', size: '1', entryPrice: '100', markPrice: '100', unrealisedPnl: '0' });
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    w.answers.set('p:0xann:true', ok([held('BTC-PERP'), held('DOGE-PERP')]));
+    w.answers.set('f:0xann:origins', ok(fills));
+    w.answers.set('next-fills-all:0xann', { ...ok(fills), at: Date.now() });
+    w.answers.set('next-funding:0xann', {
+      data: { value: [], pendingFrom: new Date(hour).toISOString() },
+      failure: null,
+      at: hour + 60_000,
+    });
+    const { moneyWith } = await load('./rooms');
+    const money = moneyWith();
+    const pending = (ask: object) => {
+      const one = money.activity({ what: 'funding', ...ask });
+      const end = one.watch(() => undefined);
+      const now = one.read();
+      end();
+      if (!('value' in now)) throw new Error('nothing is known');
+      return now.value.sums?.pending ?? 0;
+    };
+    const coins = ['BTC', 'ETH', 'SOL', 'DOGE'];
+    expect(coins.map((coin) => pending({ market: `${coin}-PERP` }))).toEqual([1, 1, 0, 0]);
+    expect(coins.map((coin) => pending({ text: coin }))).toEqual([1, 1, 0, 0]);
+    // the week of a position, as the desk asks for it
+    expect(pending({ market: 'BTC-PERP', from: hour - 7 * 24 * HOUR })).toBe(1);
+    expect(pending({})).toBe(1);
+  });
   /** What the exchange lists of what came into the trading account, left it or was made in it. */
   const listsOfTrading = /^(f:0xann:origins|next-(arrivals|withdrawals|departures|own-moves|funding):0xann)$/;
   // Catches: "$0 came in" for twenty seconds on a page opened right after $10,000 came in: the balance had it, and the list from before it counted as whole.

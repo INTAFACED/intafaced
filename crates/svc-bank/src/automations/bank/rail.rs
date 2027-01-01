@@ -115,14 +115,15 @@ pub(super) fn paid_twice(d: &Deps<'_>, plan: &str) -> Result<(), Refusal> {
 }
 
 impl Bank {
-    /// How many payments the partner has, before this one goes there for the first time.
+    /// How many payments the partner has and which day it is there, before this one goes there for the first time.
     pub(super) fn note_head(&self, d: &Deps<'_>, plan: &str, answer: &Json) -> Result<(), Refusal> {
         let has = whole(answer, "orders")?;
+        let day = field(answer, "day")?;
         with(d.store(), |c| {
             c.execute(
-                "UPDATE bank.shop_payments s SET head=$2 WHERE plan=$1::text::uuid AND head IS NULL
+                "UPDATE bank.shop_payments s SET head=$2,sent_day=$3 WHERE plan=$1::text::uuid AND head IS NULL
                  AND NOT EXISTS (SELECT 1 FROM bank.bank_orders o WHERE o.plan=s.plan AND o.attempted)",
-                &[&plan, &has],
+                &[&plan, &has, &day],
             )
             .map(|_| ())
             .map_err(|e| pg(&e))

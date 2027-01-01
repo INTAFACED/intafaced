@@ -10,7 +10,7 @@ export const LOW = 10_000_000n;
 /** Nobody stands at a till for longer. What was set aside by then is free again. */
 const KEEPS = 3 * MINUTE;
 export const dayOf = (at) => Math.floor((at + JAKARTA) / DAY);
-const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
+export const dateOf = (day) => new Date(day * DAY).toISOString().slice(0, 10);
 const startOf = (day) => day * DAY - JAKARTA;
 /** So many lines fit into one answer. */
 const PAGE = 200;

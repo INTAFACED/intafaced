@@ -26,10 +26,17 @@ struct Day {
     lines: Vec<Line>,
 }
 /// One thing that the two books say differently. `ours` or `theirs` zero: that side doesn't have it.
-struct Gap {
+struct Found {
     about: String,
     says: String,
     off: i64,
+}
+
+/// One payment or refund of a shop that the partner's statement has otherwise. None: that side doesn't have it. What went back is below zero.
+pub(super) struct Gap {
+    pub receipt: String,
+    pub ours: Option<i64>,
+    pub theirs: Option<i64>,
 }
 
 fn number(said: &Json, name: &str) -> Result<i64, Refusal> {
@@ -47,9 +54,31 @@ impl Bank {
             .map(|r| r.get::<_, bool>(0))
             .map_err(|e| pg(&e))
         })?;
-        if !due {
-            return Ok(());
-        }
+        if due { self.look(d) } else { Ok(()) }
+    }
+
+    /// Every rupiah of this shop that the partner's newest statement doesn't say as our book does. Empty: all of it is explained. An error
+    /// means that the partner didn't say, and then nobody knows.
+    #[allow(dead_code, reason = "a shop asks this when it closes its day")]
+    pub(super) fn unexplained(&self, d: &Deps<'_>, shop: &str) -> Result<Vec<Gap>, Refusal> {
+        self.look(d)?;
+        with(d.store(), |c| {
+            c.query(OF_SHOP, &[&shop])
+                .map(|rows| {
+                    rows.iter()
+                        .map(|r| Gap {
+                            receipt: r.get(0),
+                            ours: r.get(1),
+                            theirs: r.get(2),
+                        })
+                        .collect()
+                })
+                .map_err(|e| pg(&e))
+        })
+    }
+
+    /// Reads every day again that isn't closed yet.
+    fn look(&self, d: &Deps<'_>) -> Result<(), Refusal> {
         let said = self.ask(Json::obj([("op", Json::str("days"))]))?;
         let Some(Json::Array(days)) = said.get("days") else {
             return Err(unavailable());
@@ -131,6 +160,22 @@ UNION ALL
 SELECT u.kind,u.ref,u.minor,0::int8 FROM ours u WHERE u.at_ms>=$2 AND u.at_ms<$3 AND u.at_ms<=$4
   AND NOT EXISTS(SELECT 1 FROM bank.shop_lines l WHERE l.kind=u.kind AND l.ref=u.ref)
 ORDER BY 1,2";
+/// The same for one shop, from every day. A refund that is still under way counts as ours, so nothing closes over it.
+const OF_SHOP: &str = "
+WITH ours AS (
+  SELECT 'paid' AS kind,receipt AS ref,minor FROM bank.till_sales WHERE user_id=$1 AND arrived_ms IS NOT NULL
+  UNION ALL
+  SELECT 'refund',ref::text,-minor FROM bank.shop_refunds WHERE user_id=$1 AND refused_ms IS NULL
+), theirs AS (
+  SELECT l.kind,l.ref,-l.minor AS minor FROM bank.shop_lines l WHERE l.kind='paid' AND EXISTS(
+    SELECT 1 FROM bank.bank_orders o JOIN bank.shop_payments s ON s.plan=o.plan JOIN bank.till_sales t ON t.code=s.code
+    WHERE o.id::text=l.ref AND t.user_id=$1)
+  UNION ALL
+  SELECT l.kind,l.ref,-l.minor FROM bank.shop_lines l WHERE l.kind='refund' AND EXISTS(
+    SELECT 1 FROM bank.shop_refunds f WHERE f.ref::text=l.ref AND f.user_id=$1)
+)
+SELECT COALESCE(u.ref,t.ref),u.minor,t.minor FROM ours u FULL JOIN theirs t ON t.kind=u.kind AND t.ref=u.ref
+  WHERE u.minor IS DISTINCT FROM t.minor ORDER BY 1";
 /// Payments and refunds of the day whose dollars aren't in the book as they should be: the number, and the cents that should be there.
 const DOLLARS: &str = "
 SELECT l.ref,p.debit FROM bank.shop_lines l JOIN bank.bank_orders o ON o.id::text=l.ref JOIN bank.bank_plans p ON p.id=o.plan
@@ -194,14 +239,14 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         } else {
             read.now - SETTLES_MS
         };
-        let mut gaps: Vec<Gap> = tx
+        let mut gaps: Vec<Found> = tx
             .query(GAPS, &[&read.day, &read.since, &read.until, &settled])
             .map_err(broken)?
             .iter()
             .map(|r| {
                 let (kind, number): (String, String) = (r.get(0), r.get(1));
                 let (ours, theirs): (i64, i64) = (r.get(2), r.get(3));
-                Gap {
+                Found {
                     says: named(&kind, &number, ours, theirs),
                     about: format!("{kind}:{number}"),
                     off: (ours - theirs).abs(),
@@ -218,7 +263,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
             .map(|r| r.get::<_, i64>(2) - r.get::<_, i64>(3))
             .sum();
         if left != 0 && left != wrong_lines {
-            gaps.push(Gap {
+            gaps.push(Found {
                 about: "balance".to_owned(),
                 says: format!(
                     "The partner’s balance is off by {} against its own lines.",
@@ -229,7 +274,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         }
         for r in tx.query(DOLLARS, &[&read.day]).map_err(broken)? {
             let (number, cents): (String, i64) = (r.get(0), r.get(1));
-            gaps.push(Gap {
+            gaps.push(Found {
                 about: format!("dollars:{number}"),
                 says: format!(
                     "{number}: its ${}.{:02} aren’t in our book as they should be.",
@@ -241,7 +286,7 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
         }
         let off: i64 = gaps.iter().map(|g| g.off).sum();
         tx.execute(
-            "UPDATE bank.shop_days SET unexplained=$2,closed_ms=CASE WHEN ended AND $2=0 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
+            "UPDATE bank.shop_days SET unexplained=$2::int8,closed_ms=CASE WHEN ended AND $2::int8=0 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
             &[&read.day, &off, &now],
         )
         .map_err(broken)?;
