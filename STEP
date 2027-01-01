@@ -4,6 +4,6 @@ const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('butto
 await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(2000);
 const fill = async (size, nth) => { const again = btn('Start again'); if (await kit.vis(again)) await again.tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base'); await btn('Limit').tap(); await pg.locator('.p-rows .bid').nth(nth).tap(); await pg.getByRole('textbox',{name:'Size',exact:true}).fill(size); await pg.keyboard.press('Enter'); await allow(); await kit.wait(700); };
 const H = () => pg.locator('.f-go .hold').last();
-const posts = []; pg.on('request', (r) => { if (r.method()==='POST') posts.push(new URL(r.url()).pathname); });
-await fill('0.02', 5); await bar('ready'); posts.length = 0;
-await H().click({delay:1300}); await kit.wait(3000); print('posts', [...new Set(posts)].join(' | ')); await bar('sent'); print(await t.book());
+let n = 0; await pg.route('**/venue/submit', async (r) => { n++; try { await r.fetch(); } catch {} await r.abort(); });
+await fill('0.03', 6); await bar('ready'); await H().click({delay:1300}); await kit.wait(900); await bar('lost'); await t.snap('h-lost');
+if (await kit.vis(H())) { await H().click({delay:1300}); await kit.wait(2500); await bar('held again'); } await t.snap('i-again'); await kit.wait(6000); await bar('later'); print('submits', n, await t.book()); await t.snap('j-later'); await pg.unroute('**/venue/submit');
