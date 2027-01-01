@@ -1,5 +1,9 @@
-await t.device.touch(333, 777, 80); await kit.wait(2500); print(t.snap('43-viewmore'), (await t.native.says(8000)).slice(-700));
-await t.native.tap('Add to Home Screen'); await kit.wait(2500); print(t.snap('44-add'), (await t.native.says(8000)).slice(-500));
-await t.native.tap('Add'); await kit.wait(3000); print(t.snap('45-added'));
-await t.away(); await kit.wait(2000); print(t.snap('46-home'), (await t.native.says(2000)));
-await t.native.tap('INTAFACED'); await kit.wait(9000); print(t.snap('47-app'), JSON.stringify(t.device.pages()), (await t.native.says(2500)));
+const at = async (label, which = -1) => { const e = (await t.native.find(label)).at(which); const r = await t.native.hand('GET', `/element/${Object.values(e)[0]}/rect`); await t.device.touch(r.x + r.width / 2, r.y + r.height / 2, 80); await kit.wait(2500); };
+await t.back(); await kit.wait(1500);
+await t.device.touch(343, 815, 80); await kit.wait(2000);
+await t.device.touch(204, 542, 80); await kit.wait(3000);
+if (!(await t.native.find('Add to Home Screen')).length) await at('View More');
+await at('Add to Home Screen'); print(t.snap('44-add'), (await t.native.says(8000)).slice(-500));
+await at('Add'); print(t.snap('45-added'));
+await t.away(); await kit.wait(1500); print(t.snap('46-home'));
+await at('INTAFACED'); await kit.wait(9000); print(t.snap('47-app'), JSON.stringify(t.device.pages()), (await t.native.says(2500)));
