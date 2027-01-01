@@ -1,4 +1,9 @@
 const q=ph.page; const out=[];
-await q.getByRole('button',{name:'Close part'}).click(); await ph.draws(15);
-await ph.snap('f9-part'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,1500));
+await q.getByRole('button',{name:'50%, close'}).click(); await ph.draws(5);
+await q.getByRole('button',{name:'Limit',exact:true}).click(); await ph.draws(8);
+await q.getByRole('textbox',{name:/Limit price/}).fill('58500'); await ph.draws(5);
+await ph.snap('f10-partlimit');
+await q.getByRole('button',{name:'Review'}).click(); await ph.draws(15);
+await ph.snap('f11-partreview'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,600));
+const b=await q.locator('body').innerText(); const i=b.lastIndexOf('Review order'); out.push(b.slice(i-150,i+700));
 return out.join('\n');
