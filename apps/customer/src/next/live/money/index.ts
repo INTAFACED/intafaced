@@ -100,6 +100,8 @@ function trading(get: Get): Answer<Trading> {
       asset: coinName(one.asset),
       amount: one.asset === now.asset && dollars !== null ? dollars : one.total,
       sure: true,
+      // Dollars lie on two sides there, and what of them is free is the account's own to say.
+      ...(isDollar(coinName(one.asset)) ? {} : { free: one.free }),
     }));
     if (dollars !== null && !rows.some((one) => one.asset === now.asset))
       coins.push({ asset: coinName(now.asset), amount: dollars, sure: true });

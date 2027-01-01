@@ -240,6 +240,7 @@ export function Amount({
   means,
   wrong,
   have,
+  unread,
   tabs,
   count,
 }: {
@@ -255,6 +256,7 @@ export function Amount({
   means?: string | null;
   wrong?: string | null;
   /** How much there is of it, when it is a coin. */ have?: Dec | null;
+  /** Nobody knows yet what its shares are of, so none can be pressed. */ unread?: boolean;
   /** The amount can be counted in something else too: a press on its unit does that. */ count?: { to: string; turn(): void };
 }): JSX.Element {
   const ref = useRef<HTMLInputElement>(null),
@@ -316,7 +318,9 @@ export function Amount({
             type="button"
             aria-pressed={fills === undefined ? share === v : fills === w}
             aria-label={`${w}, ${label.toLowerCase()}`}
+            aria-disabled={unread || undefined}
             onClick={() => {
+              if (unread) return;
               tick(4);
               pick(v, w);
               if (fills === undefined) set('');
@@ -1406,7 +1410,7 @@ export function SwapForm({
   useKnown(plug.previewChanges);
   useKnown(hasBills || hasSafeTarget ? plug.money?.places : undefined);
   useKnown(hasBills || hasSafeTarget ? plug.money?.gaps : undefined);
-  const { amount: here, words: balance } = useSaleBalance(plug, a?.symbol);
+  const { free: here, all: lies, words: balance } = useSaleBalance(plug, a?.symbol);
   useEffect(() => (a?.own ? plug.book(a.own).watch(() => {}) : undefined), [plug, a?.own]);
   const base = buys ? buysWith(account) : here,
     n = good(text);
@@ -1483,7 +1487,8 @@ export function SwapForm({
           }
           means={s?.gives ? sum(s.gives) : null}
           wrong={trouble?.weight === 'stops' ? plain(trouble.words) : null}
-          have={buys ? null : here}
+          have={buys ? null : lies}
+          unread={!buys && here === null}
         />
         <Whens
           on={kind}

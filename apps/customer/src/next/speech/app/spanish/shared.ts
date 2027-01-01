@@ -316,6 +316,7 @@ export default {
   'Waiting for a fresh balance': 'Esperando un saldo actualizado',
   'Balance unavailable': 'Saldo no disponible',
   'You have {many} {asset}': 'Tienes {many} {asset}',
+  'You have {many} {asset}, {many2} free to sell': 'Tienes {many} {asset}, {many2} libres para vender',
   'What that can cost isn’t known right now': 'Ahora no se sabe cuánto puede costar',
   'It stays where it is until then': 'Hasta entonces se queda donde está',
   'Stop entry, {side} {many}': 'Entrada stop, {side} {many}',
