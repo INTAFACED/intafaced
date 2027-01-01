@@ -1,4 +1,5 @@
-await page.getByRole('button',{name:/^Review/}).click();
-await t.draws(60);
-await t.snap('b3-review');
-return (await kit.squash(page.locator('body'))).slice(0,900)
+await page.keyboard.press('Enter');
+await t.draws(200);
+await t.snap('b4-sent');
+const b = await t.book();
+return [(await kit.squash(page.locator('body'))).slice(0,700), JSON.stringify(b).slice(0,1500)]
