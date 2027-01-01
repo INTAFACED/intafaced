@@ -1,13 +1,35 @@
-t = await home('phone');
-await install(t.page);
-await t.page.getByText(/BTC TWAP/).filter({ visible: true }).first().waitFor({ timeout: 40000 });
-await t.page.getByText(/BTC TWAP/).filter({ visible: true }).last().scrollIntoViewIfNeeded();
-await t.page.waitForTimeout(2000);
-await t.snap('plain-home');
-const input = t.page.getByRole('combobox').filter({ visible: true }).last();
-await input.fill('my orders'); await t.page.waitForTimeout(2500);
-await t.snap('plain-orders');
-const a = await t.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText();
-await input.fill('what do i have open'); await t.page.waitForTimeout(2500);
-await t.snap('plain-open');
-return { a, b: await t.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText() };
+const pg = t.page, phone = t.size === 'phone', origin = new URL(pg.url()).origin;
+const button = (name) => pg.getByRole('button', { name, exact: true }).filter({ visible: true }).last();
+const dialog = () => pg.getByRole('dialog').filter({ visible: true }).last();
+const words = async () => (await dialog().innerText()).split('\n').filter((l) => /TWAP|Size|Close \d|BTC long|couldn|stop loss is for/i.test(l)).join(' | ');
+const coin = () => pg.goto(origin + (phone ? '/coin/BTC' : '/trade/futures?symbol=BTC-PERP'));
+const stop = async () => {
+  await coin();
+  if (phone) { await button('Set stop loss').click(); await button('3%').click(); await button('Review').click(); }
+  else { await button(/^Edit .* exits$/).click(); await pg.getByRole('textbox', { name: 'Stop loss', exact: true }).fill('48000'); await button('Review exits').click(); }
+  await dialog().waitFor({ timeout: 30000 }); await pg.waitForTimeout(1500);
+};
+const half = async () => { await coin(); await button(phone ? 'Close half' : /^Close half of /).click(); await dialog().waitFor({ timeout: 30000 }); await pg.waitForTimeout(1500); };
+const out = {};
+const shot = async (name) => { out[name] = await words(); await t.snap('rev-' + name); };
+const eth = row('11', 'buy', '0.4', '0.1', { symbol: 'ETH-PERP' });
+tw.fail = false; tw.slow = 0; tw.rows = [...mixed(), eth];
+await stop(); await shot('stop');
+// The schedules move on while the review stands open.
+tw.rows = [row('7', 'sell', '0.015', '0.014'), eth];
+await pg.waitForTimeout(18000);
+out.stopAfterChange = await words().catch((e) => 'gone');
+await t.snap('rev-stop-changed');
+tw.rows = [...mixed(), eth];
+await half(); await shot('half');
+tw.fail = true;
+await stop(); await shot('stop-unread');
+await half(); await shot('half-unread');
+tw.fail = false; tw.slow = 20000;
+await coin(); await button(phone ? 'Close half' : /^Close half of /).waitFor({ timeout: 30000 });
+const from = Date.now();
+await button(phone ? 'Close half' : /^Close half of /).click(); await dialog().getByText(/TWAP/).first().waitFor({ timeout: 15000 });
+out.slowSeconds = (Date.now() - from) / 1000;
+await shot('half-slow');
+tw.slow = 0;
+return out;
