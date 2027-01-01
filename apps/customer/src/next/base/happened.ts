@@ -54,7 +54,8 @@ export function rowsOf(lines: readonly Line[], funding: 'day' | 'hour' | 'each',
     const now = span(l.at);
     if (now !== at) put();
     at = now;
-    if (l.what !== 'funding' || funding === 'each') out.push({ key: l.id, at: l.at, of: [l] });
+    // what isn't known yet stands by itself, so that the payments beside it keep their sum
+    if (l.what !== 'funding' || funding === 'each' || l.pending) out.push({ key: l.id, at: l.at, of: [l] });
     // what came with the end of a trade belongs to that trade and stands in its story
     else {
       const ends = funding === 'day' ? endsByMarket.get(l.market) : undefined;

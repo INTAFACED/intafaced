@@ -13,7 +13,7 @@ import type { ActivityAsk } from '../../plug/money.ts';
 import { AGAIN, useAgain } from './again.ts';
 import { aloneBut, staysWords, useAlone } from './alone.ts';
 import { stopToSet } from './one-line.ts';
-import { booked, listed } from './cents.ts';
+import { NOT_PUBLISHED, PENDING, booked, listed } from './cents.ts';
 import {
   Away as Far,
   Chips,
@@ -119,7 +119,15 @@ export function Activity(): JSX.Element {
                 to={{ k: 'line', id: l.id }}
                 face={b ? <Face of={b} share={l.market!.includes(':')} /> : <Sign of={KIND[l.what] ?? 'line'} />}
                 name={x ?? plain(brief(l.words)) + byForce(l)}
-                b={x ? '' : <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />}
+                b={
+                  x ? (
+                    ''
+                  ) : l.pending ? (
+                    <span className="dim">{PENDING}</span>
+                  ) : (
+                    <Made what={l.what} words={l.words} amount={brought(l)} coin={inCoin(l)} />
+                  )
+                }
                 c={<span className="old">{hour(l.at)}</span>}
               />
             </div>
@@ -223,7 +231,9 @@ export function LineIs({ id }: { id: string }): JSX.Element {
                 <Fact name="Price">{priced(m, x.did.price)}</Fact>
               </>
             ) : null}
-            {l ? (
+            {l?.pending ? (
+              <Words>{NOT_PUBLISHED}</Words>
+            ) : l ? (
               <>
                 {paid ? null : (
                   <Fact name={swap && !swap.bought ? 'Made by its price, after this fee' : 'Changed what you have by'}>

@@ -18,7 +18,7 @@ import { MADE_BY_TRADING, byForce, dayResult, fillPrice, isBesideCash, isUnderwa
 import { isZero } from '../../base/dec.ts';
 import type { Dec, Known, Trade } from '../../plug.ts';
 import type { ActivityAsk, Day, Drawn, Line } from '../../plug/money.ts';
-import { booked, listed, madeIn } from '../columns/cents.ts';
+import { PENDING, booked, listed, madeIn, pendingNotice } from '../columns/cents.ts';
 import { paidOn, rowsOf, type Gathered } from '../columns/happened.ts';
 import { Face, Sign, cash, day, hour, inCoin, many, plain, tone, useKnown, usePlug, when } from '../columns/kit.tsx';
 import { SaveList } from '../columns/paper.tsx';
@@ -307,10 +307,11 @@ export function List({
               </button>
               {showDay && d.missingFees ? (
                 <span>Fee unknown</span>
-              ) : showDay && Number(d.booked) ? (
+              ) : showDay && (d.pending || Number(d.booked)) ? (
                 <span>
+                  {d.pending ? <small>{pendingNotice(d.pending)}</small> : null}
                   {isBesideCash(g.rows.flatMap(({ line }) => line ?? [])) ? <small>{MADE_BY_TRADING}</small> : null}
-                  <b className={tone(d.cents)}>{cash(d.cents, true)}</b>
+                  {Number(d.booked) ? <b className={tone(d.cents)}>{cash(d.cents, true)}</b> : null}
                 </span>
               ) : null}
             </h3>
@@ -398,6 +399,7 @@ export function List({
                 : count === 1
                   ? 'one line'
                   : `${count} lines`}
+              {!named && sums?.pending ? <i>{pendingNotice(sums.pending)}</i> : null}
               {!sums ? null : money ? (
                 <>
                   {Number(sums.in) ? <b className="up">{cash(sums.in, true)}</b> : null}
@@ -515,11 +517,25 @@ const OneRow = memo(function OneRow({
     },
     result = l ? madeBy(l, trade, part) : summed(r.all!),
     sum: Dec | null = !l || l.what === 'funding' || l.what === 'trade' ? dayResult(result, alone) : result;
-  const dollars = c?.usd ? cash(c.usd) : !sum ? (l ? '' : 'not known') : l ? listed(l.what, sum, l.what !== 'transfer') : cash(sum, true),
+  const dollars = l?.pending
+      ? PENDING
+      : c?.usd
+        ? cash(c.usd)
+        : !sum
+          ? l
+            ? ''
+            : 'not known'
+          : l
+            ? listed(l.what, sum, l.what !== 'transfer')
+            : cash(sum, true),
     figure = (l ? inCoin(l) : null) ?? dollars,
     // What hasn't arrived is neither won nor gone.
     colour =
-      l?.state === 'on its way' ? 'dim' : c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal')) ? '' : tone(l?.coin ?? sum);
+      l?.pending || l?.state === 'on its way'
+        ? 'dim'
+        : c?.usd || (l && (l.what === 'transfer' || l.what === 'withdrawal'))
+          ? ''
+          : tone(l?.coin ?? sum);
   return (
     <div className={`a-line${on ? ' open' : ''}${l?.state === 'failed' ? ' failed' : ''}`} data-unfolded={on || undefined}>
       <button

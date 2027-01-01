@@ -423,10 +423,12 @@ live/account.ts
   =status → up
   =told → value
   =value → data.value
+  =waits → value | trigger
   =worthNow → value
   deposit transfer .amount → amount
   deposit transfer .words → amount
   funding .amount → amount
+  guardsOf() sort#0 → nearest#0:role
   withdrawable() askable#1 → fee.value | value.fee | value
   withdrawable() venueFigures#0 → value
   withdrawable() → withdrawable
@@ -1401,7 +1403,6 @@ live/money/activity.ts
   =ever → closed | cost
   =fees → cost ×2
   =feesAll → cost
-  =inPercent → mul·half-up | mul#0:share
   =into → put
   =isPaidBuy → cost
   =isSale → sold
@@ -1410,7 +1411,6 @@ live/money/activity.ts
   =moved → open
   =out → put
   =paid → funding
-  =partial → fee | effect
   =parts → amount | effect
   =price → size | price
   =profit → profit
@@ -1422,29 +1422,12 @@ live/money/activity.ts
   =total → closed | open | funding | fees
   =won → result
   =year → min#0:a | min#1:b
-  Closed futures trades → sub#0:closed | sub#1:sold
-  Coins you sold, minus their average cost → sold
-  Correction of the time before → corrected
-  Fees → fees ×2
-  From (UTC) → from
-  Funding → funding ×2
-  Known amounts only → fee | effect
-  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
-  Rounding → rounding
-  Sent → out
-  Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
-  To (UTC) → to
-  To and from sub-accounts, vaults, staking and loans, not cou → apart
-  Net result → booked
-  Total → fee | total
-  Trading → trading
   coinsSold() flatMap#0 → closed | cost
   daysOf() map#0 → add#0:market
   daysOf() set#1 → closed | cost
   daysOf() → lost
   matchesAmount() fits#0 → amount | effect
   matchesWord() → other | proof.value
-  not known → effect | net
   resultsBaseOf() → closed | funding | fees
   resultsFromBase() → open
   rowsOf() map#0 → arrives | liquidation | move
@@ -1530,6 +1513,27 @@ live/money/copied.ts
   .value → value
   =names → value
   copyReadAt() → value
+live/money/files.ts
+  =inPercent → mul·half-up | mul#0:share
+  =partial → fee | effect
+  Closed futures trades → sub#0:closed | sub#1:sold
+  Coins you sold, minus their average cost → sold
+  Correction of the time before → corrected
+  Fees → fees ×2
+  From (UTC) → from
+  Funding → funding ×2
+  Known amounts only → fee | effect
+  Net result → booked
+  Not listed yet → unlisted
+  Opened (UTC) Closed (UTC) Market Side Size Entry Exit Net re → size ×2 | entry ×2 | exit ×2 | result ×2 | risk | against | favour
+  Rounding → rounding
+  Sent → out
+  Time (UTC) What Detail Market Asset Amount Fee, USD Changed  → amount | fee
+  To (UTC) → to
+  To and from sub-accounts, vaults, staking and loans, not cou → apart
+  Total → fee | total
+  Trading → trading
+  not known → effect | net
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
   .amount → add#0:amount | amount | sub#0:ZERO | sub#1:owed | worth ×2
@@ -4658,6 +4662,7 @@ ui/columns/cents.ts
   =sums → sum
   =target → add#0:left
   =v → cut#0:of | cut#1:least
+  knownSubtotal() → add#0:closed | add#1:funding | add#2:fees
   partsIn() booked#0 → x
   partsIn() booked#2 → digits
   partsIn() cash#0 → x
@@ -6578,10 +6583,10 @@ ui/desk/parts/History.tsx
   =total → total
   Day() compact#0 → volume24h | openInterest
   Day() end#0 → low24h | high24h
-  How far the price went against it, and in its favour, from i → pct·2 ×2 | against | favour
-  Its first stop could have lost # → risk
+  Initial risk at stop loss · # → risk
   Market Funding Amount Time → amount
   Market → filled
+  Maximum adverse and favorable price moves from average entry → pct·2 ×2 | against | favour
   No stop → result ×2
   Rate() pct#0 → rate
   Rate() → pct·4
@@ -6600,7 +6605,7 @@ ui/desk/parts/History.tsx
   · Net fill → brings
   …No stop → size | entry | exit
   …Save as a file → total
-  …not known → said.amount
+  …Unknown → said.amount
   ▲ Buy ▼ Sell · Liquidation → size | price | fee
 ui/desk/parts/IfItMoves.tsx
   rises falls → abs#0:change
@@ -7675,6 +7680,7 @@ ui/glass/activity-best.tsx
   .all → made
   .made → booked | add#1:made | result
   .width → max·0.8 | abs#0:v
+  =Each → of
   =X → max·1
   =all → result ×2
   =busy → booked
@@ -7699,9 +7705,11 @@ ui/glass/activity-best.tsx
   =top → max·1 | abs#0:result
   =v → sum | result
   =vs → soFar | made | sum
-  =won → max·0 | result ×3
+  =won → max·0 | result ×2
   =zero → max·0
   Day by day. Enter shows what happened on it → cents
+  Known subtotal · ## .## → pct·0 | winRate
+  Lead() booked#0 → closed | funding | fees | subtotal
   Lead() cash#0 → made
   One() cash#0 → result
   Outcomes() map#0 → made | add#1:booked
@@ -7714,6 +7722,7 @@ ui/glass/activity-best.tsx
   className=<span → closed | funding | fees | result
   className=<strong → made
   k=<Few → max#0:won | max#1:lost
+  of=<Each → averageWin | averageLoss | average
   sold, # → made
 ui/glass/activity-clock.ts
   .height → max·2
@@ -7811,7 +7820,7 @@ ui/glass/activity-list.tsx
   =to → min#0:end | min#1:to
   =wordsOf → size | plain#0:words | plain#0:more
   Show all → in | out
-  className=<span → cents
+  className=<b → cents
 ui/glass/activity-look.ts
   .watch → add#0:onChange
   =beganAt → min#0:first | min#1:closedAt
@@ -10215,23 +10224,24 @@ ui/phone/roll.tsx
 ui/phone/room-activity.tsx
   # fee → fee
   =all → made
-  =best → booked
   =figure → cents
   =flat → result
   =h → abs#0:v
   =kept → value
   =lost → lost ×2
-  =low → min·0 | min#0:booked
+  =low → min·0
   =read → max·0 | min#1:left
   =sub → many·5
   =sum → cents
-  =top → max·0 | max#0:booked
-  =v → booked
-  =worst → booked
+  =top → max·0
+  =values → booked
+  Trades closed Closed and sold → closed
   What each day brought → cents
   amount=<Made → amount ×2
-  figure=Your trades and fees since ###, until ## Your trades and fees → figure
+  figure=Known subtotal · ### since ###, until ## → figure ×2
   more=<Title → sum
+  · Funding → funding
+  · Known fees → fees
 ui/phone/room-markets.tsx
   =change → move
   =choices → volume
@@ -11606,7 +11616,7 @@ ui/you/words.ts
 /** How often each file asks whether something is read, and how often it says that it isn't. */
 const READING = `
 live/access.ts → 12 | 11
-live/account.ts → 26 | 8
+live/account.ts → 27 | 8
 live/act.ts → 5 | 2
 live/alert-refresh.ts → 2 | 0
 live/alerts.ts → 9 | 21
@@ -11664,11 +11674,12 @@ live/markets/did.ts → 3 | 0
 live/markets/index.ts → 20 | 5
 live/markets/pasts.ts → 1 | 2
 live/markets/todo.ts → 13 | 4
-live/money/activity.ts → 12 | 12
+live/money/activity.ts → 12 | 3
 live/money/between.ts → 3 | 0
 live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
+live/money/files.ts → 0 | 8
 live/money/have.ts → 20 | 22
 live/money/index.ts → 66 | 10
 live/money/lists.ts → 22 | 6
@@ -11900,7 +11911,7 @@ ui/desk/parts/DepthCost.tsx → 4 | 2
 ui/desk/parts/Exposure.tsx → 4 | 1
 ui/desk/parts/FlowTools.tsx → 4 | 7
 ui/desk/parts/Glance.tsx → 0 | 1
-ui/desk/parts/History.tsx → 7 | 11
+ui/desk/parts/History.tsx → 8 | 11
 ui/desk/parts/IfItMoves.tsx → 0 | 1
 ui/desk/parts/Keep.tsx → 6 | 6
 ui/desk/parts/LastVisit.tsx → 1 | 3
@@ -11948,10 +11959,10 @@ ui/from-wallet/form.ts → 0 | 1
 ui/from-wallet/glass.tsx → 0 | 6
 ui/from-wallet/phone.tsx → 0 | 8
 ui/from-wallet/words.ts → 7 | 7
-ui/glass/activity-best.tsx → 0 | 5
+ui/glass/activity-best.tsx → 0 | 8
 ui/glass/activity-clock.ts → 1 | 0
 ui/glass/activity-days.tsx → 9 | 3
-ui/glass/activity-list.tsx → 1 | 3
+ui/glass/activity-list.tsx → 1 | 4
 ui/glass/activity-look.ts → 0 | 1
 ui/glass/activity-story.tsx → 0 | 3
 ui/glass/activity.tsx → 1 | 1
@@ -12030,7 +12041,7 @@ ui/phone/pin.tsx → 3 | 1
 ui/phone/place.ts → 2 | 1
 ui/phone/results.tsx → 2 | 1
 ui/phone/roll.tsx → 0 | 1
-ui/phone/room-activity.tsx → 1 | 2
+ui/phone/room-activity.tsx → 2 | 6
 ui/phone/room-markets.tsx → 0 | 2
 ui/phone/room-money.tsx → 20 | 24
 ui/phone/scrub.tsx → 32 | 8
