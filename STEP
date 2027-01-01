@@ -1,25 +1,12 @@
-for (const size of ['laptop','phone']) {
-  const view = await home(size);
-  const upcoming = view.page.getByRole('button',{name:/^Upcoming/}).first();
-  if (await upcoming.isVisible()) await upcoming.click();
-  await view.page.waitForTimeout(1500);
-  print([size,(await view.page.locator('body').innerText()).split('\n').filter(x=>/spread|left|stop loss|time|filled|upcoming|BTC bought/i.test(x))]);
-  const line = view.page.getByText(/Buy BTC spread/i).filter({visible:true}).first();
-  if (await line.isVisible()) await line.scrollIntoViewIfNeeded();
-  await view.snap(size+'-upcoming');
-}
 const front = await import(process.cwd()+'/apps/customer/tests/real-app/next-front.mjs');
 await t.go('/trade/futures?symbol=BTC-PERP');
-const stop = await front.anotherStop(page,'BTC-PERP','55000');
-const preview = await front.review(stop);
-print(preview.words);
-print((await page.locator('dialog.review').innerText()).split('\n').filter(x=>/spread|separately|left|fill|open now/.test(x)));
-await t.snap('stop-review');
-await front.windowsAway(page);
-const view = await open('phone');
 for (const half of [true,false]) {
-  await view.go('/coin/BTC');
-  const message=await view.close('BTC',{half,send:false});
+  const message=await t.close('BTC',{half,send:false});
   print(message);
-  await view.snap(half?'phone-half':'phone-full');
+  print((await page.locator("dialog.review").innerText()).split("\n").filter(x=>/spread|separately|left|fill|open now/.test(x)));
+  await t.snap(half?'half':'full');
+  await front.windowsAway(page);
 }
+print(await t.close('BTC'));
+await t.go('/home');
+print((await t.ask('my orders')).slice(0,300));
