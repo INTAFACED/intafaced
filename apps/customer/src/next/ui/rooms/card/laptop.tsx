@@ -8,6 +8,7 @@ import { Title } from '../../glass/parts.tsx';
 import { Pane } from '../../glass/pool.tsx';
 import type { ScreenProps } from '../screen.ts';
 import { Plate } from './metal.tsx';
+import { More } from './more.tsx';
 import {
   Bad,
   Can,
@@ -130,6 +131,7 @@ function Yours({ engine, at, to }: ScreenProps<CardPart>): JSX.Element {
             <Pile now={now} engine={engine} to={to} making={making} />
           </Pane>
         )}
+        {making ? null : <More engine={engine} Pane={Pane} />}
         {now.makes === false ? null : (
           <Pane label="Card types">
             <Title>Card types</Title>
