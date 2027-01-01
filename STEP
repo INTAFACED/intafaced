@@ -1,14 +1,5 @@
-await page.evaluate(async ({ invite, secret }) => {
-  const b64 = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'');
-  const k = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign','verify']);
-  const pairing = (await crypto.subtle.exportKey('jwk', k.publicKey)).x; let last = 0;
-  window.__ask = async (call) => { const body = JSON.stringify(call); const at = Math.max(Date.now(), last+1); last = at;
-    const signature = b64(await crypto.subtle.sign({ name: 'Ed25519' }, k.privateKey, new TextEncoder().encode(`assistant-job/v1\n${pairing}\n${at}\n${body}`)));
-    const r = await fetch('/api/identity/trpc/assistant.ask', { method: 'POST', credentials: 'omit', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ pairing, at, body, signature }) });
-    const data = (await r.json()).result?.data; return data; };
-  window.__hello = await window.__ask({ tool: 'hello', invite, secret });
-}, { invite: conn.invite, secret: conn.secret });
+await page.getByRole('button', { name: /^They match/ }).click(); await page.waitForTimeout(5000);
+const prep = await page.evaluate(async () => window.__ask({ tool: 'prepare_payment', handle: 'trader_035a5162d0db', amount: '50', asset: 'USDC', membership: { code: '01mcvVlSjQoq-oiR', every: 'month', freeDays: 0, chat: 'telegram' } }));
 await page.waitForTimeout(8000);
-const ok = await page.evaluate(() => ({ ok: window.__hello?.ok, code: window.__hello?.code || null }));
-await t.snap('words');
-return JSON.stringify({ ok, text: (await page.locator('body').innerText()).slice(0, 900), press: (await kit.pressable(page)).slice(-900) }, null, 1);
+await t.snap('proposal');
+return JSON.stringify({ prep: { ok: prep?.ok, code: prep?.code, keys: Object.keys(prep||{}) }, text: (await page.locator('body').innerText()).slice(0, 2000), press: (await kit.pressable(page)).slice(-1500) }, null, 1);
