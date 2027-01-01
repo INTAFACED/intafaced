@@ -85,6 +85,8 @@ export const BANK_PAY_HOME = defineProcedure({
   path: 'bankPay.home',
   output: z.object({
     monthlyBills: z.boolean().optional(),
+    /** Nothing of theirs is in Spending, so a bill is paid from their own wallet or not at all. */
+    onlyWallet: z.boolean().optional(),
     unavailable: z.boolean().optional(),
     directory: z.array(destination.extend({ currency })),
     payees: z.array(payee),
@@ -563,7 +565,7 @@ export const BANK_PAY_QUOTE = defineProcedure({
         leavesMs: z.string().optional(),
         // A shop's partner can't pay it at this moment, so nobody is asked to.
         notNow: z.literal(true).optional(),
-        // At a shop that can be paid from somebody's own wallet: the address of whoever pays it in rupiah.
+        // Where it can be paid from somebody's own wallet: the address of whoever makes it.
         wallet: z
           .string()
           .regex(/^0x[0-9a-fA-F]{40}$/)
@@ -599,7 +601,7 @@ export const BANK_PAY_SCHEDULE = defineProcedure({
     warned: numberEnd.optional(),
     /** The cents they read would come back to them. If that has changed, nothing is paid. */
     back: unit.optional(),
-    /** A shop, straight from their own wallet: nothing leaves by this, their wallet signs next. Asked again after that, it goes on and says how it stands. */
+    /** A shop, or a bill paid now, straight from their own wallet: nothing leaves by this, their wallet signs next. Asked again after that, it goes on and says how it stands. */
     from: z.literal('wallet').optional(),
     billLabel: z.string().min(1).max(60).optional(),
     source: z.enum(['new', 'bill']),

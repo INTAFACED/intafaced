@@ -61,7 +61,13 @@ function holdingOf(app: App, picture: Picture): Holding {
   const { position, flows, lostAt } = picture;
   const [now, out] = [canLeave(app, picture, []), comingOut(picture)];
   const gains = earned(picture);
-  const why = !canBring(app, picture) ? 'must_sign' : position.pays < position.worth ? 'lent_out' : out > 0n ? 'on_its_way' : null;
+  const why = !canBring(app, picture)
+    ? 'must_sign'
+    : position.pays < position.worth
+      ? 'lent_out'
+      : out > 0n || picture.beside !== null
+        ? 'on_its_way'
+        : null;
   return {
     worth: toAmount(position.worth),
     canLeaveNow: toAmount(now),

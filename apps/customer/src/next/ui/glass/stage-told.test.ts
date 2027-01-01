@@ -8,6 +8,7 @@ import { createSay } from '../../live/say/index.ts';
 import { month, none as emptyLists, NOW, passed, hash } from '../../live/money/month.testkit.ts';
 import { movedOf, type Left } from '../../live/money/moved.ts';
 import { movesOf, peopleOf } from '../../live/money/moves.ts';
+import type { Row } from '../../base/command/index.ts';
 import type { AloneRun } from '../../plug/alone.ts';
 import type { Also, AlsoRun } from '../../plug/also.ts';
 import type { WalletOrder } from '../../plug/from-wallet.ts';
@@ -306,6 +307,18 @@ it('tells the same figures when they are known', () => {
   }
   expect(title({ ...lit, orders: staleRows([]) }, falls)).toBe('If Bitcoin falls 20%, you lose $1,000.00');
   expect(title(lit, 'is btc up today')).toBe('Bitcoin is up 1.23% in 24 hours');
+  // Catches: that same price in place of the line that says it was given two sides.
+  const words = 'Two sides: long and short. Keep one.',
+    said: Said = { draft: null, parts: [], problems: [{ field: 'market', words, weight: 'stops' }], next: [] },
+    told = (off: string) =>
+      asked(
+        { ...lit, say: () => said },
+        'long btc 1000 and sell half at 70000',
+        false,
+        partial<Row>({ id: 'line', off, thing: { is: 'line', said } as never }),
+      );
+  expect(told('Say how much.')?.title).toBe('Bitcoin is up 1.23% in 24 hours');
+  expect(told(words)).toBeNull();
 });
 
 // Catches: three days of $0.01 each under "made $0.01", where each line was rounded by itself.
