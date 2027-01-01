@@ -1,0 +1,8 @@
+print(await t.long('BTC', 1000));
+await page.goto(new URL('/trade/futures', page.url()).href);
+const form = page.getByRole('form', { name: /^Order for / });
+await form.getByText('Limit', { exact: true }).first().click({ timeout: 20000 });
+await form.getByLabel('Reduce only').check({ timeout: 20000 });
+await form.getByLabel('Post only').check();
+await t.snap('desk-ticket');
+print(await form.innerText());
