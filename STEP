@@ -1,7 +1,7 @@
 t = await open('phone'); const pg = t.page;
-await pg.getByRole('tab', { name: 'Home' }).or(pg.getByRole('button', { name: 'Home', exact: true })).first().click().catch(()=>{});
-await pg.waitForTimeout(3000); await t.snap('ph-home2');
-const h = await kit.squash(pg.locator('body'));
-await pg.getByRole('button', { name: 'Your account', exact: true }).first().click(); await pg.waitForTimeout(2500); await t.snap('ph-acct');
-const a = await kit.squash(pg.locator('body'));
-return { h: (h.match(/.{0,80}(\+\$|−\$).{0,40}/g)||h.slice(0,800)), a: a.match(/Price alert.{0,200}/)?.[0] ?? a.slice(-600), p: (await kit.pressable(pg)).slice(0,600) };
+const close = pg.getByRole('button', { name: 'Close this page' }); if (await close.count()) await close.click();
+await pg.waitForTimeout(1500);
+await pg.getByRole('button', { name: /^BTC1|BTC 1× Long|BTC.*Long/ }).first().click(); await pg.waitForTimeout(3000); await t.snap('ph-pos');
+const p = await kit.squash(pg.locator('body'));
+const b = await kit.pressable(pg);
+return { pos: (p.match(/Your long.{0,500}/)?.[0] ?? p.slice(-900)), b: b.slice(0,900) };
