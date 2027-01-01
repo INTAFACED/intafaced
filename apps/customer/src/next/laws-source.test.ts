@@ -4741,6 +4741,11 @@ live/rooms/borrow/index.ts
   =openNow → value.open | value
   =owed → owed
   does() → done
+live/rooms/card/checkout.ts
+  .amount → amount
+  =amount → amount
+  =partner → leader
+  payWithCard() → done
 live/rooms/card/index.ts
   .left → data.left
   .limit → limit
@@ -12742,6 +12747,10 @@ ui/rooms/card/trouble.tsx
   =others → here
   Included: merchant, → amount
   onChange=<textarea → target.value | target
+ui/rooms/card/wallet.tsx
+  onBlur=<input → left
+  value=<input → value
+  …spent today · resets at midnight UTC → spent
 ui/rooms/family.tsx
   .after → sub#0:has | sub#1:takes
   .missing → sub#0:takes | sub#1:has
@@ -12939,7 +12948,8 @@ ui/rooms/pay/laptop.tsx
 ui/rooms/pay/parts.tsx
   # more than your wallet ba → lack
   .amount → saved ×2 | sub#0:most | sub#1:saved | besides
-  =besides → amount
+  =all → spend
+  =besides → amount | spend
   =heldToday → today
   =lack → asked.amount
   =none → most ×2 | amount
@@ -12947,6 +12957,7 @@ ui/rooms/pay/parts.tsx
   =take → to | amount
   =useHasCard → closed
   Bill Cancel Done → amount
+  Confirming payment Hold to retry the same paymentHold to ret .off → ready
   Formerly @# → was
   Hold to pay # → amount
   Hold to retry # → amount
@@ -13278,7 +13289,7 @@ ui/rooms/till/sale.tsx
   =fits → left
   =gone → value
   =lies → amount
-  =off → short
+  =off → short | limit
   =offered → amount
   =options → amount ×2
   =page → value
@@ -13294,6 +13305,7 @@ ui/rooms/till/sale.tsx
   =theirs → value.buys | value
   =unread → min#0:at
   Buyer() → leader ×3
+  Pay() say#0 → limit
   Return() useEffect#1 → left
   Seller() → value
   amount=<Ticket → amount ×2
@@ -14002,6 +14014,8 @@ live/risk/walk-away.ts → 1 | 0
 live/risk/walk.ts → 10 | 5
 live/risk/worst-days.ts → 2 | 1
 live/rooms/borrow/index.ts → 5 | 6
+live/rooms/card/card.feature.ts → 0 | 1
+live/rooms/card/closed.ts → 3 | 0
 live/rooms/card/index.ts → 7 | 8
 live/rooms/card/notices.ts → 0 | 5
 live/rooms/card/sale.ts → 1 | 3
@@ -14362,6 +14376,7 @@ ui/rooms/card/refill.tsx → 2 | 2
 ui/rooms/card/shop-pass.tsx → 0 | 6
 ui/rooms/card/state.ts → 3 | 11
 ui/rooms/card/trouble.tsx → 1 | 1
+ui/rooms/card/wallet.tsx → 0 | 4
 ui/rooms/family.tsx → 0 | 4
 ui/rooms/get-paid/buying.tsx → 1 | 4
 ui/rooms/get-paid/kit.tsx → 0 | 1
@@ -14377,7 +14392,7 @@ ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
-ui/rooms/pay/parts.tsx → 30 | 15
+ui/rooms/pay/parts.tsx → 30 | 16
 ui/rooms/pay/phone.tsx → 2 | 2
 ui/rooms/pay/received-invoice.ts → 1 | 2
 ui/rooms/pay/shop-pay.tsx → 0 | 15

@@ -349,7 +349,7 @@ function Pay({
     preferred = options[0],
     after = (one?: TillChoice) => afterSays(lies(one?.wallet ? 'wallet' : 'spending'), page.amount, speech),
     asking = !!sales.cards && offered.is === undefined && offered.lost === null,
-    confirmation = card?.wallet && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
+    confirmation = card?.wallet && !card.limit && card.confirm ? [page.code, card.id, card.version, page.amount].join('/') : null,
     of = {
       card: after(card),
       wallet: afterSays(lies('wallet'), page.amount, speech),
@@ -357,7 +357,13 @@ function Pay({
   // Settled once, so that no other way slips under a finger that already holds: a card that goes away is said, never swapped.
   if (!picked && !asking && !reading) pick(preferred && (!after(preferred).short || of.wallet.short) ? preferred.id : 'wallet');
   const compares = asksSix(page),
-    off = !!busy || again || !picked || of[picked].short || (picked === 'card' && !card) || (compares && six.trim().length < 6);
+    off =
+      !!busy ||
+      again ||
+      !picked ||
+      of[picked].short ||
+      (picked === 'card' && (!card || !!card.limit)) ||
+      (compares && six.trim().length < 6);
   if (sent) return <p role="status">{say('Checking payment… Don’t pay again.')}</p>;
   return (
     <>
@@ -377,7 +383,11 @@ function Pay({
             <span>
               <b>{say('Card •• {tail}', { tail: one.tail })}</b>
               <small>
-                {one.frozen ? say('Wallet card frozen') : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
+                {one.frozen
+                  ? say('Wallet card frozen')
+                  : one.limit
+                    ? say(one.limit)
+                    : `${one.wallet ? say('Your wallet') : 'Spending'} · ${after(one).words}`}
               </small>
             </span>
           </button>
