@@ -1,6 +1,4 @@
-const seen = [];
-const hear = async (r) => { const u = decodeURIComponent(r.url()); if (!/\/api\//.test(u)) return; const b = await r.json().catch(() => null); const asks = new URL(r.url()).searchParams.getAll('ask'); if (b?.answers) b.answers.forEach((a, i) => { if (!a || a.status >= 400) seen.push((a?.status ?? 'late') + ' ' + String(asks[i]).slice(0, 110) + ' ' + JSON.stringify(a?.body ?? null).slice(0, 160)); }); else if (r.status() >= 400) seen.push(r.status() + ' ' + u.split('/api/')[1].slice(0, 110) + ' ' + JSON.stringify(b).slice(0, 160)); };
-page.on('response', hear); page.on('requestfailed', (r) => seen.push('FAILED ' + r.url().slice(0, 140) + ' ' + r.failure()?.errorText));
-await page.getByText('Try again now').first().click(); await page.waitForTimeout(6000);
-print([...new Set(seen)].slice(0, 20).join('\n') || 'nothing failed');
-print((await page.locator('[role=dialog], .review').filter({ visible: true }).allInnerTexts()).join('|').slice(0, 500));
+await page.evaluate(() => { localStorage.setItem('venue-reads-through-us', '1'); });
+await page.reload(); await page.waitForTimeout(12000);
+const say = await t.close('BTC', { send: false }).catch((e) => 'x ' + e.message);
+print('close:', say); await t.snap('close');
