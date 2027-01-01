@@ -1,0 +1,14 @@
+const j = await t.journey(print);
+await j.invited();
+await t.tap('Create an account to join');
+await t.type('Email', t.who.email); await kit.wait(1000);
+await t.js(() => {
+  const t0 = performance.now(); window.__k = [];
+  const f = () => { const v = visualViewport, d = [...document.querySelectorAll('[role=dialog]')].at(-1)?.getBoundingClientRect();
+    const s = `${innerHeight}/${Math.round(v.height)}+${Math.round(v.offsetTop)} sheet ${Math.round(d?.top)}-${Math.round(d?.bottom)} ${document.activeElement?.ariaLabel ?? document.activeElement?.name ?? document.activeElement?.tagName}`;
+    if (window.__k.at(-1)?.s !== s) window.__k.push({ t: Math.round(performance.now() - t0), s }); requestAnimationFrame(f); };
+  f();
+});
+await t.tap('Send code');
+for (let i = 0; i < 6; i++) { await kit.wait(1000); print(i, t.snap('k' + i)); }
+print((await t.js(() => window.__k)).map((k) => k.t + ' ' + k.s).join('\n'));
