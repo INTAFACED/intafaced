@@ -1,1 +1,4 @@
-t = await open('phone'); print(Object.keys(t).join(' '), typeof t.page, page.viewportSize(), t.page?.viewportSize());
+t = await open('phone'); const p = t.page;
+await p.route('**/api/savings/**', r=>r.fulfill({status:503, body:'{}', contentType:'application/json'}));
+await p.reload(); await p.waitForTimeout(10000); await t.go('/money'); await p.waitForTimeout(8000); await t.snap('p-money-unread2');
+let s=await p.locator('body').innerText(); print('PHONE', (s.match(/[^\n]*savings[^\n]*/gi)||[]).slice(0,8).join(' / '), '||', (s.match(/You can spend[^]{0,120}/)||[''])[0].replace(/\n/g,' '));
