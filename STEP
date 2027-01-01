@@ -1,17 +1,15 @@
-const { execFileSync, spawn } = await import('node:child_process');
-const fs = await import('node:fs');
-fs.writeFileSync('/tmp/m2.sh', `
-export PATH=/usr/lib/postgresql/16/bin:$PATH
-export ANVIL="$LOCAL_STACK_ANVIL_BIN"
-git fetch -q --depth 1 origin pay/one-question && git checkout -q -f FETCH_HEAD -- services/svc-personal-pay/test/stop.test.ts
-(cd services/svc-personal-pay && npx vitest run test/stop.test.ts > /tmp/r-stop.log 2>&1; echo END >> /tmp/r-stop.log)
-`);
-spawn('bash', ['/tmp/m2.sh'], { detached: true, stdio: 'ignore' }).unref();
-await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await page.waitForTimeout(4000); await t.snap('pay-open');
-const ph = await home('phone'); globalThis.__ph = ph;
-const press = (on) => { try { return execFileSync('node', ['tooling/scripts/local-test-gates.mjs', 'posting-freeze', on], { encoding: 'utf8', timeout: 90000 }).slice(-260); } catch (e) { return 'ERR ' + String(e.stdout).slice(-300) + String(e.stderr).slice(-500); } };
-globalThis.__press = press;
-print('ON ' + press('on'));
+page.setDefaultTimeout(12000);
 const txt = async (p) => (await p.evaluate(() => document.body.innerText)).replace(/\s*\n\s*/g, ' | ');
-await page.reload(); await page.waitForTimeout(6000); await t.snap('pay-stopped');
-print('PAGE ' + (/.{0,120}paused for everybody.{0,120}/.exec(await txt(page))?.[0] ?? (await txt(page)).slice(0, 700)));
+const until = async (p, re, s) => { for (let i = 0; i < s * 4; i++) { const x = await txt(p); if (re.test(x)) return x; await p.waitForTimeout(250); } return 'NOT SEEN ' + (await txt(p)); };
+const name = globalThis.__name;
+// a friend by name, while stopped
+await page.bringToFront(); await page.goto(kit.PUBLIC + '/my/pay'); await until(page, /Pay to|You can spend/, 15);
+await page.getByRole('textbox', { name: 'Pay to' }).fill(name + ' 10'); await page.waitForTimeout(2500); await t.snap('friend-stopped');
+print('FRIEND ' + (/.{0,200}paused for everybody.{0,160}/.exec(await txt(page))?.[0] ?? (await txt(page)).slice(0, 600)));
+print('BUTTONS ' + (await page.getByRole('button', { name: /Pay|Review|Hold/ }).allInnerTexts()).join(' / ').slice(0, 300));
+// a shop abroad
+await page.goto(kit.PUBLIC + '/my/pay/shop'); await until(page, /In other countries/, 20);
+await page.locator('.py-tries').getByText('Kopitiam One').first().click(); print('SHOP ' + (/Not a real payment.{0,420}/.exec(await until(page, /You pay|can’t|paused/, 15))?.[0])); await page.waitForTimeout(1500); await t.snap('shop-stopped');
+// the phone, and Spanish
+const ph = globalThis.__ph; await ph.page.bringToFront(); await ph.page.goto(kit.PUBLIC + '/money'); await ph.page.waitForTimeout(4500);
+print('PHONE ' + (/.{0,120}paused.{0,120}/.exec(await txt(ph.page))?.[0] ?? (await txt(ph.page)).slice(0, 400))); await ph.snap('phone-stopped');
