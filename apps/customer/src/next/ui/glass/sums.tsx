@@ -37,7 +37,7 @@ const AT: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'in your wallet for orders',
 };
 /**
@@ -295,7 +295,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
         {sum(coins)}
       </Pair>
       {!unread && sign(byIdeas) ? (
-        <Pair name="Your ideas" t={tone(byIdeas)}>
+        <Pair name="Ideas and copies" t={tone(byIdeas)}>
           {sum(byIdeas)}
         </Pair>
       ) : null}

@@ -130,7 +130,7 @@ test('a place of which nothing can leave says that its money is held, beside the
     '$509.74 in wallet',
     '$3,000.00 held in protected money',
     '$40.00 held in savings',
-    '$30.00 held with your ideas',
+    '$30.00 held with your ideas and copies',
     '$20.00 held for orders from your wallet',
   ]);
 });
@@ -231,7 +231,7 @@ test('a share of more than nothing is never written as 0.0%, on either screen', 
 
 // Catches: $500.00 given to an idea that trades by itself gone from the phone's Money without a word, while the laptop's named it (#20491).
 test('what lies with ideas that trade by themselves is a part of the total on both faces, and is named when it can’t be read', () => {
-  const words = 'What your ideas trade with couldn’t be read',
+  const words = 'What your ideas and copies trade with couldn’t be read',
     mine = plugOf({
       places: [place('trading', '500', '500'), place('ideas', '500', '0', [held('other', '500')])],
       mayLeave: '500',
@@ -243,11 +243,11 @@ test('what lies with ideas that trade by themselves is a part of the total on bo
       everything: '500',
       gaps: [{ id: 'ideas', where: 'ideas', words, asset: null, amount: null, since: 1 }],
     });
-  expect(laptop(mine).map(([name, sum]) => [name, sum])).toContainEqual(['Your ideas', '$500.00']);
+  expect(laptop(mine).map(([name, sum]) => [name, sum])).toContainEqual(['Ideas and copies', '$500.00']);
   phone(mine);
   expect(
     texts('.place')
-      .filter((one) => one.includes('Your ideas'))
+      .filter((one) => one.includes('Ideas and copies'))
       .join(),
   ).toContain('$500.00');
   laptop(silent);

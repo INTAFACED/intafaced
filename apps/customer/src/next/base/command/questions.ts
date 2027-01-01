@@ -209,7 +209,7 @@ const DOLLARS = {
   spending: ['in dollars to spend', 'als Dollar zum Ausgeben'],
   savings: ['in savings', 'im Ersparten'],
   protected: ['in dollars in protected money', 'als Dollar im geschützten Geld'],
-  ideas: ['with your ideas', 'bei deinen Ideen'],
+  ideas: ['with your ideas and copies', 'bei deinen Ideen und Kopien'],
   orders: ['in dollars for orders from your wallet', 'als Dollar für Orders aus deiner Wallet'],
   'on its way': ['in dollars on its way', 'als Dollar unterwegs'],
 } as const;

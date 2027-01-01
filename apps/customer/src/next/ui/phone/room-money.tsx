@@ -55,7 +55,7 @@ const WHERE: Record<Where, readonly [string, string]> = {
   spending: ['Spending', 'card'],
   savings: ['Savings', 'grows'],
   protected: ['Protected money', 'shield'],
-  ideas: ['Your ideas', 'find'],
+  ideas: ['Ideas and copies', 'find'],
   orders: ['Wallet for orders', 'clock'],
 };
 const USABLE: Record<Where, string> = {
@@ -64,7 +64,7 @@ const USABLE: Record<Where, string> = {
   spending: 'to spend',
   savings: 'in savings',
   protected: 'in protected money',
-  ideas: 'with your ideas',
+  ideas: 'with your ideas and copies',
   orders: 'for orders',
 };
 /** It stands under "Can leave now", so each of them says itself that it can't. */
@@ -74,7 +74,7 @@ const HELD_IN: Record<Where, string> = {
   spending: 'held in Spending',
   savings: 'held in savings',
   protected: 'held in protected money',
-  ideas: 'held with your ideas',
+  ideas: 'held with your ideas and copies',
   orders: 'held for orders from your wallet',
 };
 const lower = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
