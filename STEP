@@ -1,2 +1,7 @@
-// The refund waits until the network can't undo the payment any more.
-print('FINAL', await until(page, /Mantené apretado para devolver/, 140)); print((await words(page)).slice(200, 900));
+globalThis.holdIt = async (p, re) => { const on = p.getByRole('button', { name: re }).last(); await on.scrollIntoViewIfNeeded(); const r = await on.boundingBox(); await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await kit.wait(1900); await p.mouse.up(); };
+await t.snap('es-6-final');
+await page.getByRole('button', { name: 'Devolver una parte' }).click();
+const f = page.getByLabel('Importe a devolver en dólares').last(); await f.fill('900'); await kit.wait(400); print('TOO MUCH', /Podés devolver hasta US\$.730,00/.test(await words(page)));
+await f.fill('200'); await kit.wait(400); await t.snap('es-7-part'); print((await words(page)).match(/Importe a devolver.*?Hoy/)?.[0]);
+await holdIt(page, /^Mantené apretado para devolver/);
+print('BACK 200', await until(page, /US\$.200,00 (en camino|devueltos)/, 100)); print((await words(page)).slice(150, 800));
