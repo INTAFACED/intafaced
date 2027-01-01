@@ -15,6 +15,14 @@ export default {
   '{cash} in Spending, {cash2} in your wallet': '{cash} en Spending, {cash2} en tu billetera',
   'All of it is in your wallet': 'Todo está en tu billetera',
   '{cash} in {name}. Pay only uses your INTAFACED wallet': '{cash} en {name}. Pay solo usa tu billetera de INTAFACED',
+  '{cash} in {name}. Move it to your INTAFACED wallet to pay': '{cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar',
+  '{cash} in {name}. Move it to your INTAFACED wallet to pay.': '{cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar.',
+  'In Spending, {cash} in {name}. Move it to your INTAFACED wallet to pay':
+    'En Spending; {cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar',
+  'All in Spending. {cash} in {name}. Move it to your INTAFACED wallet to pay.':
+    'Todo en Spending. {cash} en {name}. Muévelo a tu billetera de INTAFACED para pagar.',
+  'Move to your INTAFACED wallet': 'Mover a tu billetera de INTAFACED',
+  'Open your INTAFACED wallet': 'Abrir tu billetera de INTAFACED',
   '{cash} in {name}. Move it to Spending to pay': '{cash} en {name}. Muévelo a Spending para pagar',
   '{cash} in your INTAFACED wallet. Open it to pay': '{cash} en tu billetera de INTAFACED. Ábrela para pagar',
   '{cash} in {name}, {cash2} in your INTAFACED wallet. Open it to pay':

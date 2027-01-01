@@ -6,7 +6,7 @@ import { PAR_ASSETS } from '../../../features/money/screen/standing';
 import type { VenueAccountSummary, VenueBalance, VenueLending, VenuePosition } from '../../../features/trade/venue-api';
 import { coinFullName } from '../../../shared/coin-names';
 import type { Account, Dec, Holding, Known, Live, Quote, Time } from '../../plug';
-import type { Because, Gap, Place, Where } from '../../plug/money';
+import type { Because, Elsewhere, Gap, Place, Where } from '../../plug/money';
 import * as account from '../account';
 import { reloadVenueReads } from '../../../features/trade/venue/shared-read';
 import { quotes } from '../market';
@@ -37,7 +37,7 @@ import {
   protectedMoves,
   protectedReads,
 } from './protected';
-import { askWallet, credits, depositRoute, intoSpending, spending, wallet } from './reads';
+import { askWallet, credits, depositRoute, intoSpending, spending, theirWallets, wallet } from './reads';
 import { whichOne } from './settled';
 import { createStands } from './stands';
 
@@ -681,6 +681,36 @@ export const holdings: Live<readonly Holding[]> = live(account.whose, (get) => {
 });
 export const places: Live<readonly Place[]> = part((now) => written(now).places);
 export const gaps: Live<readonly Gap[]> = part((now) => now.gaps);
+/** The same reads, asked as if that wallet were the open one. */
+const asOpen =
+  (get: Get, address: string): Get =>
+  <U>(one: Store<U>): U =>
+    one === (owner as Store<unknown>) ? ({ address, unknown: false } as U) : get(one);
+/**
+ * Their wallets beside the open one, each worth what it is when it is open. Every list and month above is of the open one, so these aren't in the total: a
+ * sum that jumped with no move behind it would stand in the month as money that came. They are named with it instead. None beside a copy, which is a
+ * total of its own.
+ */
+export const elsewhere: Live<readonly Elsewhere[]> = live(account.whose, (get): Answer<readonly Elsewhere[]> => {
+  const [{ address }, copied, prices] = [get(owner), copyStands(get), asAnswer(get(quotes))];
+  if (address === null || !has(copied) || copied.value) return { value: [], at: Date.now() };
+  const others = theirWallets(get).filter((one) => one.address !== address);
+  const all = others.flatMap((other): Elsewhere[] => {
+    const as = asOpen(get, other.address);
+    const [own, coins] = [trading(as), wallet(as)];
+    if ([own, prices, ...coins.map((one) => one.coins)].some((one) => !has(one) && one.missing === 'loading')) return [];
+    const seen = { address: other.address, exchange: '', trading: own, wallet: coins, spending: null, between: { value: [], at: 0 } };
+    const { places } = haveOf({ ...seen, ...pricesOf(prices) }, Date.now());
+    const worth = (where: Where): Dec | null => {
+      const place = places.find((one) => one.where === where);
+      return place && place.read !== 'unknown' ? place.value : null;
+    };
+    const [inWallet, inAccount] = [worth('wallet'), worth('trading')];
+    const isNothing = [inWallet, inAccount].every((one) => one !== null && (dec(one) ?? ZERO) < CENT);
+    return isNothing ? [] : [{ ...other, wallet: inWallet, trading: inAccount }];
+  });
+  return { value: all, at: Date.now() };
+});
 /** The moves that the picture above still counts as on their way, by the number or the transaction of each: none of them is told as arrived. */
 export const flying: Live<Have['flying']> = part((now) => now.flying);
 const NONE_LANDED: readonly string[] = [];

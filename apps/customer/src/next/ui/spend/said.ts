@@ -27,9 +27,13 @@ export interface Said {
   /** Where it lies, or why it can't be said. */
   readonly parts: readonly string[];
   readonly trading: FromSaid | null;
-  /** Opens the move of what lies in the wallet they brought into Spending, where there is one. */
-  readonly move: Page | null;
+  /** Opens the move of what lies in the wallet they brought to where Pay can use it, if there is one. */
+  readonly move: { readonly words: string; readonly page: Page } | null;
+  /** Something lies in the wallet we made, and only opening it is missing. */
+  readonly openOurs: (() => void) | null;
 }
+/** What the press is called that opens it. */
+export const OPEN_OURS = 'Open your INTAFACED wallet';
 export interface FromSaid {
   readonly words: string;
   /** Opens the move that brings it here. */
@@ -57,9 +61,16 @@ function partsOf({ parts, stillComing, bills, noFee, promised, elsewhere, brough
 }
 const LABEL = 'You can spend';
 /** The move of it, with its one signature. */
-export const moveOf = (brought: SpendNow['brought']): Page | null =>
-  brought?.move ? { k: 'shift', from: 'wallet', to: 'spending', amount: brought.move } : null;
-function nowSaid(now: CanSpendNow): Omit<Said, 'trading'> {
+export function moveOf(brought: SpendNow['brought']): Said['move'] {
+  if (brought?.move) return { words: 'Move to Spending', page: { k: 'shift', from: 'wallet', to: 'spending', amount: brought.move } };
+  if (!brought?.home) return null;
+  const { to, amount } = brought.home;
+  return {
+    words: 'Move to your INTAFACED wallet',
+    page: { k: 'send', to, name: 'INTAFACED wallet', asset: 'USDC', amount, from: 'wallet' },
+  };
+}
+function nowSaid(now: CanSpendNow): Omit<Said, 'trading' | 'openOurs'> {
   if (now.is === 'reading') return { label: LABEL, figure: '…', limit: null, parts: [], move: null };
   if (now.is === 'unknown') return { label: LABEL, figure: '–', limit: null, parts: [now.why], move: null };
   const limit = now.says(cash);
@@ -75,7 +86,9 @@ function nowSaid(now: CanSpendNow): Omit<Said, 'trading'> {
 export function useSpend(): Said | null {
   const plug = usePlug(),
     can = useSpendNow(plug),
-    now = can && nowSaid(can),
+    opens = plug.spend?.openOurs,
+    openOurs = opens && can && 'of' in can && can.is === 'now' && can.of.brought?.ours ? () => void opens() : null,
+    now = can && { ...nowSaid(can), openOurs },
     told = useLive<FromTrading | null>(plug.spend?.trading ?? NOT_YET),
     from = 'value' in told ? told.value : null,
     lies = useKnown(plug.money?.places)?.find((one) => one.where === 'trading'),

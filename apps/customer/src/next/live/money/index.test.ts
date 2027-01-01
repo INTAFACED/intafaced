@@ -235,6 +235,45 @@ describe('whose money it is', () => {
     expect(await through(practice, { hands: loads })).toEqual([]);
   });
 
+  // Catches: $50 in the wallet we made, and the account it trades with, gone without a word while MetaMask is open. And the same added to a total whose
+  // months know of no move behind it, or the open wallet named as one that isn't counted.
+  it('names what lies in their other wallets, each as if it were open, and leaves the total as it is', async () => {
+    const token = '0xdollar';
+    const deposit = { chainId: 84532, token, asset: 'USDC', tokenDecimals: 6, address: '0xdoor', credits: 'sender' };
+    account('0xann', 'ann', '9850');
+    account('0xmade', 'ann', '10000');
+    account('0xold', 'ann', '0');
+    w.answers.set('next-money-venue:ann', ok({ enabled: true, available: true, deposit }));
+    const connections = ['0xANN', '0xOLD'].map((address) => ({ address, status: 'live' }));
+    w.answers.set('next-money-wallets:ann', ok({ connections, made: null }));
+    w.answers.set('wallet', ok({ rows: [{ symbol: 'USDC', token, amount: '149' }], unread: [] }));
+    w.venueSays.set({ value: { venue: { id: 'v', displayName: 'Test' }, chainId: 84532, deposit }, at: 2 });
+    w.made.set({ data: { value: { wallet: { address: '0xMADE' }, provider: null } }, failure: null, at: 1 });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xann', chainId: 84532 });
+    const money = await load('./index');
+    money.elsewhere.read();
+    const coinsOf = (address: string) =>
+      w.readings.get([...w.readings.keys()].find((key) => key.startsWith(`next-wallet:ann:${address}:`))!)!;
+    const rows = (amount: string) => ok({ rows: [{ symbol: 'USDC', token, amount }], unread: [] });
+    coinsOf('0xmade').set(rows('50'));
+    coinsOf('0xold').set(rows('0'));
+    // One with nothing in it is nobody's concern, and the open one is the total itself.
+    expect(money.elsewhere.read()).toMatchObject({ value: [{ address: '0xmade', ours: true, wallet: '50', trading: '10000' }] });
+    expect(money.ownAccount.read()).toMatchObject({ value: { everything: '9999' } });
+    // One that can't be read is no empty one.
+    coinsOf('0xold').set(no);
+    expect(money.elsewhere.read()).toMatchObject({
+      value: [
+        { address: '0xold', ours: false, wallet: null, trading: '0' },
+        { address: '0xmade', wallet: '50' },
+      ],
+    });
+    // The other way round, with the one we made open.
+    w.owner.set({ address: '0xmade', unknown: false });
+    w.walletNow.set({ connected: { provider: {} }, address: '0xmade', chainId: 84532 });
+    expect(money.elsewhere.read()).toMatchObject({ value: [{ address: '0xann', wallet: '149', trading: '9850' }, { address: '0xold' }] });
+  });
+
   // Catches: the dollars in a wallet told as a coin without a price, and gone from the total, while the exchange hasn't said which coin it takes.
   it.each([
     ['is still asked', { missing: 'loading' }, []],

@@ -52,7 +52,7 @@ import {
 } from './activity';
 import { COPY_UNREAD, copyStands } from './copied';
 import { unexplained } from './coins';
-import { becauseOf, flying, gaps, holdings, landed, mayLeave, places } from './index';
+import { becauseOf, elsewhere, flying, gaps, holdings, landed, mayLeave, places } from './index';
 import { listed, passing, type Listed } from './lists';
 import { recalled } from './recalled';
 import { isFlying, movesOf, peopleOf } from './moves';
@@ -709,6 +709,7 @@ export const moneyWith = (sending: Sending = closed, taxAs?: Money['taxAs']): Mo
   places,
   mayLeave,
   gaps,
+  elsewhere,
   ways,
   moves,
   crossed,

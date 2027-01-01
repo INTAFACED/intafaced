@@ -485,12 +485,14 @@ describe('what trading could add', () => {
 it('counts nothing of a wallet they brought, and names what lies in it and in ours', () => {
   const [spending, wallet] = [place('spending', '50'), place('wallet', '149')],
     INTO = partial<Way>({ from: 'wallet', to: 'spending', asset: 'USDC', most: '149', off: null }),
-    at = (most: string, places: Place[], dollars: string, ways: readonly Way[] = []) => {
+    OUT = partial<Way>({ from: 'wallet', to: 'somebody', asset: 'USDC', most: '148.999', off: null }),
+    at = (most: string, places: Place[], dollars: string, ways: readonly Way[] = [], made: string | null = '0xmade') => {
       const now = part({
         pay: still(known<PayNow>({ most, saved: '0', chainId: 1, off: null, links: false, brought: 'MetaMask' })),
         signs: still(known(true)),
         have: still(known(partial<Have>({ places, holdings: dollars === '0' ? [] : [coin('USDC', dollars)], copied: false }))),
         ways: still(known(ways)),
+        home: still(made),
       }).now.read();
       return 'value' in now ? now.value : now;
     };
@@ -504,6 +506,12 @@ it('counts nothing of a wallet they brought, and names what lies in it and in ou
     now: '50',
     brought: { name: 'MetaMask', amount: '149', move: '149' },
   });
+  // Else it is sent to the wallet that pays, and never more than the way there takes.
+  const sent = at('0', [wallet], '149', [OUT]);
+  expect(sent).toMatchObject({ now: '0', brought: { amount: '149', home: { to: '0xmade', amount: '148.99' } } });
+  expect(sent).not.toHaveProperty('brought.move');
+  expect(at('0', [spending, wallet], '149', [INTO, OUT])).not.toHaveProperty('brought.home');
+  expect(at('0', [wallet], '149', [OUT], null)).not.toHaveProperty('brought.home');
   expect(at('70', [wallet], '149')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '149', ours: '70' } });
   expect(at('0', [place('wallet', '0')], '0')).toMatchObject({ now: '0', brought: { name: 'MetaMask', amount: '0' } });
   // One that can't be read is no empty one, whatever else is there.

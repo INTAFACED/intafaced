@@ -166,6 +166,8 @@ export function shutNow(get: Get = (one) => one.read()): { name: string; line: s
     other: otherWay(wallets),
   };
 }
+/** The one we made, opened from a press that says so. Where this browser has none of ours, the card has every way on. */
+export const openOurs = (): Promise<void> => otherWay(walletNow.read().wallets).start();
 type OtherWay = { words: string; start(): Promise<void> };
 /** Beside what their open or chosen wallet asks: the one we made opens at once, and where that one is open or there is none the card has every way on. */
 function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {
