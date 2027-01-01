@@ -1,11 +1,2 @@
-await page.evaluate(() => sessionStorage.setItem('if.web3.wallet', 'io.metamask'));
-const line = page.locator('.wallet-shut').first();
-for (const [name, path] of [['home', ''], ['desk', '/trade/futures?symbol=BTC-PERP']]) {
-  await page.evaluate(() => sessionStorage.setItem('if.web3.wallet', 'io.metamask'));
-  const began = Date.now();
-  await page.goto(`${kit.PUBLIC}${path}`);
-  await line.waitFor({ timeout: 25000 }).catch(() => print(name, 'never came'));
-  print(name, 'said after', Date.now() - began, await kit.squash(line).catch(() => 'none'));
-  await page.waitForTimeout(2000);
-  await t.snap(`shut-${name}-1536`);
-}
+print(await page.evaluate(() => [sessionStorage.getItem('if.web3.wallet'), Object.entries(localStorage).filter(([k]) => /\.wallet$/.test(k)).map(([k, v]) => v), document.querySelector('header')?.textContent?.slice(0,300)]));
+print((await kit.squash(page.locator('body'))).slice(0, 900));
