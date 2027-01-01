@@ -1,0 +1,6 @@
+await t.go('/money'); await page.waitForTimeout(4000);
+console.log((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('l-money-new');
+await t.go('/pay'); await page.waitForTimeout(3000);
+console.log('---PAY---'); console.log((await page.locator('body').innerText()).slice(0,2500));
+await t.snap('l-pay-new');
