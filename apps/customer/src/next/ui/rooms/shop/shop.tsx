@@ -214,7 +214,7 @@ function Mine({
           ) : !day.shop || (at === EDIT && !day.me) ? (
             <Name key={day.shop?.number} engine={engine} shop={day.shop} done={named} />
           ) : at === BOOK && !day.me ? (
-            <BookPage engine={engine} shop={day.shop.name} back={() => to('')} />
+            <BookPage engine={engine} shop={day.shop.name} sales={day.sales} back={() => to('')} />
           ) : at === GUESTS && !day.me && !usd ? (
             <GuestsPage engine={engine} back={() => to('')} />
           ) : at === STAFF && !day.me ? (
