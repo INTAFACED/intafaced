@@ -1,3 +1,2 @@
-const pane = page.getByRole('region',{name:'Move, send, add',exact:true});
-await pane.getByRole('textbox',{name:/^Type the last four/}).fill('1111');
-const r = pane.getByRole('textbox',{name:/^I am not located/}); print(await r.evaluate(e=>e.closest('label')?.innerText || e.parentElement.parentElement.innerText));
+await t.snap('send-wallet-30-review');
+const boxes = page.getByRole('textbox'); const n = await boxes.count(); for (let i=0;i<n;i++){ print(i, await boxes.nth(i).evaluate(e=>[e.tagName, e.type, e.name, e.getAttribute('aria-label'), e.value, e.placeholder, e.readOnly, e.outerHTML.slice(0,200)].join(' / '))); }
