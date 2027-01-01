@@ -1,3 +1,1 @@
-await page.getByRole('option', { name: /^Freeze my account/ }).click(); await page.waitForTimeout(6000);
-await t.snap('freeze-ask-l');
-return (await page.locator('body').innerText()).slice(0,2000) + '\nINPUTS: ' + (await page.locator('input:visible').evaluateAll(a=>a.map(i=>(i.getAttribute('aria-label')||i.placeholder||i.name||i.type)).join(' | '))) + '\nBTN: ' + (await page.getByRole('button').allInnerTexts()).filter(x=>x.length<60&&x).slice(-8).join(' | ');
+return Object.keys(t).join(' ') + ' || ' + (t.who ? Object.keys(t.who).join(' ') : '') + ' ' + (t.tester ? Object.keys(t.tester).join(' ') : '') + ' ' + (t.user ? 'user:' + Object.keys(t.user).join(' ') : '');
