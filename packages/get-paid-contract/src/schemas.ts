@@ -513,8 +513,15 @@ export const undoneSchema = cameSchema
   .pick({ id: true, for: true, kind: true, code: true, amount: true })
   .extend({ at: instantSchema, again: z.boolean() });
 export type Undone = z.infer<typeof undoneSchema>;
+/** The owner of a shared card said no to it. Before this nobody can pay the same code, because the refused payment could still be used. */
+const refusedUntil = instantSchema.nullish();
 /** One sale, or anything else that is sold by a link, with every payment of it, however long ago. */
-export const saleSchema = z.object({ offer: offerSchema, came: z.array(cameSchema), undone: z.array(undoneSchema).optional() });
+export const saleSchema = z.object({
+  offer: offerSchema,
+  came: z.array(cameSchema),
+  undone: z.array(undoneSchema).optional(),
+  refusedUntil,
+});
 export type Sale = z.infer<typeof saleSchema>;
 
 /**
@@ -600,6 +607,8 @@ export const counterSaleSchema = z.object({
   amount: sumSchema,
   /** `busy`: somebody has signed it. `over`: nobody can pay it any more. */
   state: z.enum(['open', 'busy', 'received', 'paid', 'over']),
+  /** Only while it is `open`. */
+  refusedUntil,
   /** `Came.id` of the payment that paid for it. */
   payment: idSchema.nullable(),
   how: howSchema.nullable(),

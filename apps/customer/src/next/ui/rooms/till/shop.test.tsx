@@ -210,6 +210,11 @@ it('keeps what was sold before the shop was opened where the owner finds it, and
 it('says what the network says of a code', async () => {
   for (const [more, says, not] of [
     [{}, 'Waiting for payment', 'received'],
+    [
+      { refusedUntilMs: String(new Date(2027, 0, 2, 4, 10).getTime()) },
+      'Payment refused. Nobody can pay this code before 04:10. Cancel it and show a new one.',
+      'Waiting for payment',
+    ],
     [{ onWay: 'busy' }, 'Not paid yetSomebody is paying this right now.', 'Cancel this code'],
     [{ onWay: 'received' }, '$4.50 receivedFor a few more minutes the network could still undo it.', 'Give money back'],
     [paid, 'Give money back', 'could still undo'],

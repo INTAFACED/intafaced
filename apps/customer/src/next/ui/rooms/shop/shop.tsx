@@ -13,7 +13,7 @@ import {
 import { takenIn } from '@intafaced/money-contract/ways';
 import { clockTime, dayIn } from '../../../../shared/time.ts';
 import { add, sub } from '../../../base/dec.ts';
-import { MAY_BE_UNDONE } from '../../../get-paid/words.ts';
+import { MAY_BE_UNDONE, REFUSED } from '../../../get-paid/words.ts';
 import type { Shop, ShopDay, ShopPart, ShopSale } from '../../../plug/rooms/shop.ts';
 import { SpeechSwitch } from '../../../speech/switch.tsx';
 import { useKnown, useSomeRead } from '../../columns/kit.tsx';
@@ -527,7 +527,7 @@ function Sale({
         {next}
       </>
     );
-  const { minor, what, code, arrivedMs, receipt, by, closed, onWay } = sale;
+  const { minor, what, code, arrivedMs, receipt, by, closed, onWay, refusedUntilMs } = sale;
   if (inCash && till && !arrivedMs && !onWay)
     return (
       <TakeCash
@@ -626,7 +626,9 @@ function Sale({
             <Sum>{show(minor)}</Sum>
             {what ? <bdi>{what}</bdi> : null}
           </section>
-          {sure ? (
+          {sure && refusedUntilMs ? (
+            <p role="status">{say(REFUSED, { time: clockTime(Number(refusedUntilMs)) })}</p>
+          ) : sure ? (
             <h2 role="status">{say('Waiting for payment')}</h2>
           ) : (
             <p role="status">{say('Can’t check this sale right now. It may have been paid: don’t charge again.')}</p>

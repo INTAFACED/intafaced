@@ -26,6 +26,7 @@ import { LASTS } from './months.js';
 import type { Row, Who } from './people.js';
 import { saidNo } from './promises.js';
 import { freeAt, liesNow } from './purse.js';
+import { takenNow } from './taken.js';
 import { EXAMPLE_TRADING } from './trading.js';
 import {
   caseOf,
@@ -233,12 +234,10 @@ async function keptUntil({ sql }: App, { id }: OfferRow): Promise<string | null>
  * The same of a payment with a card that won't be made any more. `null`: somebody may still be paying. `over`: the sale has run out by then, so nobody can pay
  * it any more.
  */
-async function refusedUntil({ sql }: App, { id, due_at }: OfferRow): Promise<string | null> {
-  const [row] = await sql<{ until: bigint | null }[]>`
-    SELECT max(valid_before) AS until FROM payments
-    WHERE offer_id = ${id} AND kind = 'pay' AND declined_at IS NOT NULL AND dead_at IS NULL AND outcome IS NULL AND seen IS NULL`;
-  if (row?.until == null) return null;
-  return due_at !== null && Number(row.until) >= Math.floor(due_at.getTime() / 1000) ? 'over' : iso(row.until);
+async function refusedUntil({ sql }: App, offer: OfferRow): Promise<string | null> {
+  const { refusedUntil: until } = await takenNow(sql, offer);
+  if (until === null) return null;
+  return offer.due_at !== null && Number(until) >= Math.floor(offer.due_at.getTime() / 1000) ? 'over' : iso(until);
 }
 export async function pageOf(
   app: App,

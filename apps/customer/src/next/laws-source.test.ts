@@ -5035,6 +5035,7 @@ live/rooms/get-paid/index.ts
   =stop → done
   =to → wallet
   =withWallet → done
+  sale:# → done
 live/rooms/get-paid/web.ts
   .connect → done
   .file → done
