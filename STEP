@@ -1,6 +1,6 @@
 // Two people, one sale, in Spanish. Both have it open, and both sign before either sends.
 await page.goto(site + '/my/till'); await until(page, /Simulated|Today/, 60); await kit.wait(1200);
-const tk = page.getByRole('button', { name: 'Take another payment' }); if (await tk.count()) await tk.click(); await kit.wait(400);
+const nn = page.getByRole('button', { name: 'Not now' }); if (await nn.count()) await nn.click(); await kit.wait(500); const tk = page.getByRole('button', { name: 'Take another payment' }); if (await tk.count()) await tk.click(); await kit.wait(400);
 await page.getByLabel('Amount in dollars').fill('30'); await page.getByLabel('What for?').fill('One book');
 await page.getByRole('button', { name: /^Show code for/ }).click(); print('CODE', await until(page, /Waiting for payment/, 60)); await kit.wait(600); globalThis.linkC = await linkOf(page);
 globalThis.x = await guest('one'); globalThis.y = await guest('two');
