@@ -4153,7 +4153,7 @@ const WAITS =
   /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your stop loss) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
 const NEVER =
-  /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|Alert set( Enter)?\b|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
+  /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|\|Alert setEnter\||\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
 /** How often each law had something to look at: one that never has holds nothing. */
 const met = {
   screens: 0,
