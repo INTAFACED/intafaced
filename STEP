@@ -1,8 +1,8 @@
 const btn = (n) => page.getByRole('button', { name: n }).last();
 const dlg = async () => (await page.getByRole('dialog').last().innerText()).replace(/\n/g,' | ').slice(0,1100);
-await btn(/^Its own margin/).click(); await page.waitForTimeout(2000);
-await btn('Take out').click(); await page.waitForTimeout(1500);
-await btn('Most').click(); await page.waitForTimeout(1000);
+await page.getByRole('tab', { name: 'Take out' }).last().click(); await page.waitForTimeout(1500);
+const most = page.getByText('Most', { exact: true }).last();
+await most.click(); await page.waitForTimeout(1000);
 await t.snap('most');
 print('FORM', await dlg());
 await btn(/^Review/).click(); await page.waitForTimeout(2500);
