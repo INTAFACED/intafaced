@@ -1,4 +1,7 @@
-const r = await page.evaluate(() => { const e = document.querySelector('.dailyRange'); if (!e) return 'no .dailyRange; ' + [...document.querySelectorAll('.marketSnapshot')].map(x=>x.className); e.scrollIntoView({block:'end'}); return e.innerText; });
-await page.waitForTimeout(600);
-await t.snap('l46-daily');
-return r
+await page.keyboard.press('Escape'); await page.waitForTimeout(500);
+await page.goto(page.url().replace(/(\.invalid|\.com)\/.*/, '$1/money'));
+await page.waitForTimeout(5000);
+await page.getByRole('button', { name: /^Your wallet Only you have the key/ }).first().click();
+await page.waitForTimeout(3000);
+await t.snap('l47-wallet-card');
+return (await page.locator('dialog, [role=dialog], aside').last().innerText().catch(async()=>(await page.locator('body').innerText()))).slice(0,1500)
