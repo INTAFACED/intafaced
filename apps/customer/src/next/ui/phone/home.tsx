@@ -46,6 +46,7 @@ import type { Dec, Holding, Live, MarketId, Plug, Position } from '../../plug.ts
 import type { Back } from '../../plug/markets.ts';
 import type { Walk } from '../../plug/waits.ts';
 import { AllEnds } from '../columns/all-ends.tsx';
+import { ToEntry } from '../columns/to-entry.tsx';
 import { EndedIdeas } from '../columns/ended-idea.tsx';
 import { aloneBut, aloneTitle, staysWords, useAlone, useAsked, useSafeNote, useUnconfirmed, type SafeNote } from '../columns/alone.ts';
 import { leads, sells, sendable } from '../columns/can.ts';
@@ -556,6 +557,7 @@ function PhoneBody({ first, under }: { first: ReturnType<typeof useFirst>; under
           ) : expected && !fresh ? (
             <p className="words">Loading positions…</p>
           ) : null}
+          {!reading && !scenario && trades.length ? <ToEntry review={(draft) => open({ k: 'sure', draft })} /> : null}
           {!reading && !scenario && (trades.length || fresh) ? <AllEnds close={(draft) => open({ k: 'sure', draft })} /> : null}
           <Holds name="open-trades-phone" waits={!!expected || unsure} />
         </Pane>

@@ -1886,10 +1886,33 @@ live/money/rooms.ts
   file() → value
   ratesOf() mine#0 → takerFeeBps | makerFeeBps
   ratesOf() mine#1 → takerFeeBps | makerFeeBps
+live/money/savings.ts
+  .value → value
+  .watch → add#0:tell
+  .worth → worth
+  =away → away
+  =due → value
+  =dueFrom → from
+  =isIn → worth
+  =passed → value
+  =read → value
+  =reading → value
+  =savingsAt → value
+  =waysOfSavings → value
+  inSavings() → value
 live/money/settled.ts
   .watch → add#0:onChange
   =more → from ×2
   =onPage → from
+live/money/spent.ts
+  .back → cents | waits
+  .fee → waits
+  .sum → cents
+  .taken → add#1:waits
+  .waits → waits
+  =amount → cents
+  =left → sub#0:ZERO
+  deposit withdrawal .amount → sub#0:ZERO | sub#1:taken
 live/money/stands.ts
   .everything → everything ×2
   .exchange → seen.exchange
@@ -3605,8 +3628,6 @@ live/rest/fees.ts
   .amount → amount
   .fee → cost
   =exact → fee
-  =fees → exact
-  =over → sub#0:fees | sub#1:cents
   feeOfFill() dec#0 → price
   feeOfFill() → add#0:venue | add#1:ours
 live/rest/index.ts
@@ -4216,6 +4237,7 @@ live/rooms/index.ts
   =value → needs | value
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
+  =by → elsewhere
   during() → done
 live/rooms/savings/may-sign.ts
   =at → dollars
@@ -5534,6 +5556,8 @@ ui/columns/times.tsx
   Stretch() size#0 → current
   leftFor() → max·0 | max#1:left
   onPointerMove=The time, or a move of every price → moved
+ui/columns/to-entry.tsx
+  …, fees included → at
 ui/columns/today-scale.ts
   =down → max·0
   =isCut → abs#0:by
@@ -6941,6 +6965,7 @@ ui/desk/parts/Ledger.tsx
   …Exits not checked → from
   …Move stop → stop | target | key
   …has no → bare
+  …with fees → at
   ▲ Long ▼ Short × → value | entry | mark | pct·1 | share | liquidation
   ▲ Long ▼ Short → leverage
 ui/desk/parts/Levels.tsx
@@ -11607,6 +11632,7 @@ ui/rooms/pay/phone.tsx
   Receive money → sum
 ui/rooms/pay/shop-pay.tsx
   # is on its way from Tradi → arrives
+  # of it, at most 2% → ours
   .warned → usual
   =here → elsewhere
   =ready → lost
@@ -11618,6 +11644,7 @@ ui/rooms/pay/shop-pay.tsx
   Spending is # short. → lacks
   You pay → costs
   is known here by the number ending in → usual
+  left Spending, # of it for us. → ours
   onChange=Amount in rupiah → target.value | target
   onClick=<button → leaves
   …Hide code Show code to scan → about
@@ -11675,8 +11702,6 @@ ui/rooms/payday/win-row.tsx
   =arrives → noBetter#0:arrives
   =trading → spend.trading
   =way → from | to
-ui/rooms/savings/laptop.tsx
-  key=<Level → plan.keep
 ui/rooms/savings/parts.tsx
   .most → offers.most
   .now → value
@@ -11688,14 +11713,12 @@ ui/rooms/savings/parts.tsx
   Maximum in savings: → offers.most
   Moves() cash#0 → amount ×2
   Savings balance → worth
+  key=<Level → keep
   onChange=<input → currentTarget.value
-ui/rooms/savings/phone.tsx
-  key=<Level → plan.keep
 ui/rooms/savings/words.ts
   #% a year. Variable, not g → hundredths·floor | hundredths#0:percent
-  =inIt → worth
-  =savedCents → add#0:worth
   =over → sub#0:free | sub#1:keep
+  =savedCents → add#0:worth
   Wallet balance #. No deposit yet. Only mo → free
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
@@ -12136,7 +12159,9 @@ live/money/past.ts → 5 | 4
 live/money/reads.ts → 34 | 15
 live/money/recalled.ts → 1 | 0
 live/money/rooms.ts → 60 | 18
+live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
+live/money/spent.ts → 1 | 1
 live/money/stands.ts → 10 | 1
 live/money/then.ts → 126 | 36
 live/money/unlisted.ts → 13 | 1
@@ -12243,7 +12268,7 @@ live/waits/index.ts → 17 | 14
 live/waits/plan.ts → 2 | 2
 live/waits/read.ts → 1 | 0
 live/waits/words.ts → 2 | 0
-live/wallet.ts → 5 | 3
+live/wallet.ts → 5 | 4
 live/you/acts.ts → 1 | 0
 live/you/answers.ts → 5 | 0
 live/you/can.ts → 2 | 0
@@ -12313,6 +12338,7 @@ ui/columns/state.tsx → 17 | 28
 ui/columns/sure.tsx → 0 | 9
 ui/columns/taken.ts → 6 | 8
 ui/columns/times.tsx → 32 | 3
+ui/columns/to-entry.tsx → 0 | 1
 ui/columns/trade-amount.ts → 1 | 2
 ui/columns/trail.ts → 1 | 3
 ui/columns/waiting.ts → 1 | 0
@@ -12545,7 +12571,7 @@ ui/rooms/payday/win-row.tsx → 1 | 0
 ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
-ui/rooms/savings/words.ts → 0 | 4
+ui/rooms/savings/words.ts → 0 | 3
 ui/rooms/shop/book.tsx → 0 | 2
 ui/rooms/shop/shop.tsx → 0 | 5
 ui/rooms/till/counter.tsx → 0 | 1

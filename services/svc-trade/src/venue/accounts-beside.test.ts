@@ -330,6 +330,30 @@ it('returns an empty net week to the bank only when the practice venue answers',
   }
 });
 
+// Catches: somebody who trades here read as somebody who doesn't, and trades of long ago read as today's.
+it('says how often somebody bought or sold in the time that is asked for', async () => {
+  const store = new InMemoryPreparedActionStore(),
+    w = world(false, PRACTICE_VENUE_ID, { store }),
+    app = Fastify();
+  retainRawBody(app);
+  const secret = 'a secret of this test, long enough for it';
+  registerInternalRealised(app, { realised: { store, venue: async () => w.venue, now: () => new Date(Date.now() + 1000) }, secret });
+  const trades = async (since: number) => {
+    const url = `/internal/venue/realised?${new URLSearchParams({ userId: USER, asset: 'USDC', since: new Date(since).toISOString() })}`,
+      headers = { 'content-type': 'application/json', ...serviceAuthHeadersForBody('svc-bank', secret, '') };
+    return ((await app.inject({ method: 'GET', url, headers })).json() as { trades?: number }).trades;
+  };
+  try {
+    await w.press({ kind: 'approve_builder_fee', builder: '0x00000000000000000000000000000000000000b1', maxFeeBps: a('1') });
+    expect(await trades(0)).toBe(0);
+    await w.press(w.order('buy', '0.01'));
+    expect(await trades(0)).toBe(1);
+    expect(await trades(Date.now() + 500)).toBe(0);
+  } finally {
+    await app.close();
+  }
+});
+
 describe('a weekly payment the exchange turned down after it was signed', () => {
   const key = 'pay-yourself:rule:11000000-0000-4000-8000-000000000000:1788787200000';
   const week = async () => {

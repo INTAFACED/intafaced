@@ -15,9 +15,10 @@ const MOST: i64 = 500;
 /// What came in and is asked for back stays in Spending for as long as nothing was taken (`review` in `bank/incoming.rs`).
 /// A bank payment that is being called off or handed over goes by the book too: it may have left already, and calling it off then is the bank's to answer.
 /// A sale goes by the book's own moves (`shop_key` in `cards/network/sale.rs`): what isn't in it yet hasn't come, and hasn't gone back.
+/// `ours`: how much of `cents` stays with us when a shop was paid. Nothing: none of it.
 /// A purchase that was only ever refused moved nothing, and neither did a bill whose day hasn't come: they aren't here.
 const SQL: &str = "
-SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, cents::text, gone::text, waits::text, stage, reference, floor(extract(epoch from due)*1000)::int8::text, currency, minor::text FROM (
+SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, cents::text, gone::text, waits::text, stage, reference, floor(extract(epoch from due)*1000)::int8::text, currency, minor::text, ours::text FROM (
   SELECT 'card:'||s.card_id||':'||s.purchase AS id, 'card' AS kind, s.started_at AS at,
     (SELECT n.body::jsonb#>>'{shop,name}' FROM bank.card_notices n
       WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND n.body::jsonb#>>'{shop,name}' IS NOT NULL ORDER BY n.seq LIMIT 1) AS name,
@@ -27,7 +28,7 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
     s.charged-s.returned AS gone, s.held AS waits,
     CASE WHEN s.excess+s.standby+s.disputed>0 THEN 'review' WHEN s.charged>0 AND s.returned=s.charged AND s.held=0 THEN 'returned'
       WHEN s.charged>0 AND s.returned>0 THEN 'partly_returned' WHEN s.held>0 THEN 'held' WHEN s.charged>0 THEN 'paid' ELSE 'released' END AS stage,
-    NULL::text AS reference, NULL::timestamptz AS due, NULL::text AS currency, NULL::bigint AS minor
+    NULL::text AS reference, NULL::timestamptz AS due, NULL::text AS currency, NULL::bigint AS minor, NULL::bigint AS ours
   FROM bank.purchase_status s JOIN bank.cards c ON c.id=s.card_id
   WHERE c.user_id=$1 AND EXISTS (SELECT 1 FROM bank.card_notices n
     WHERE n.card_id=s.card_id AND n.purchase=s.purchase AND n.done AND n.hold+n.capture>0)
@@ -39,7 +40,8 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
     CASE n.stage WHEN 'reserved' THEN 'set_aside' WHEN 'cancelled' THEN 'cancelled'
       WHEN 'stopped' THEN 'released' WHEN 'arrived' THEN CASE r.cents WHEN 0 THEN 'paid' WHEN (b.amount*100)::int8 THEN 'returned' ELSE 'partly_returned' END WHEN 'paid' THEN 'paid' WHEN 'returned' THEN 'returned'
       WHEN 'review' THEN 'review' ELSE 'on_way' END,
-    (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan), b.due_at, t.currency, p.minor
+    (SELECT i.reference FROM bank.received_invoices i WHERE i.plan=o.plan), b.due_at, t.currency, p.minor,
+    (SELECT nullif(s.ours,0) FROM bank.shop_payments s WHERE s.plan=o.plan)
   FROM bank.dated_bills b LEFT JOIN bank.bank_orders o ON o.id=b.id
     LEFT JOIN bank.bank_plans p ON p.id=o.plan AND p.user_id=b.user_id
     LEFT JOIN bank.test_payees t ON t.id=p.payee AND t.user_id=p.user_id
@@ -55,12 +57,12 @@ SELECT id, kind, floor(extract(epoch from at)*1000)::int8::text, name, asset, ce
     SELECT 1 FROM bank.partner_moves m WHERE m.to_user=$1 AND m.to_space IN ('bill:'||b.id,'bank-pay:'||b.id)))
   UNION ALL
   SELECT 'arrival:'||a.bank_id, 'arrival', a.seen_at, NULL, 'USDC', a.cents, CASE WHEN a.stage IN ('credited','review') THEN -a.cents ELSE 0 END, 0,
-    CASE a.stage WHEN 'credited' THEN 'paid' WHEN 'recalled' THEN 'returned' ELSE 'review' END, NULL, NULL, NULL, NULL
+    CASE a.stage WHEN 'credited' THEN 'paid' WHEN 'recalled' THEN 'returned' ELSE 'review' END, NULL, NULL, NULL, NULL, NULL
   FROM bank.arrivals a WHERE a.user_id=$1
   UNION ALL
   SELECT 'sale:'||s.id, 'sale', to_timestamp(got.moved_at_ms/1000.0), b.shop, 'USDC', s.minor,
     CASE WHEN back.key IS NULL THEN -s.minor ELSE 0 END, CASE WHEN back.key IS NULL AND kept.key IS NOT NULL THEN s.minor ELSE 0 END,
-    CASE WHEN back.key IS NOT NULL THEN 'returned' WHEN kept.key IS NOT NULL THEN 'held' ELSE 'paid' END, NULL, NULL, NULL, NULL
+    CASE WHEN back.key IS NOT NULL THEN 'returned' WHEN kept.key IS NOT NULL THEN 'held' ELSE 'paid' END, NULL, NULL, NULL, NULL, NULL
   FROM bank.sale_attempts s JOIN bank.partner_moves got ON got.key='shop:'||s.id||':credit'
     LEFT JOIN bank.partner_moves kept ON kept.key='card.partner.notice:shop-return-'||s.id||':shop-return-'||s.id||':card_hold'
     LEFT JOIN bank.partner_moves back ON back.key='card.partner.notice:shop-return-'||s.id||':take:card_capture'
@@ -94,6 +96,7 @@ fn list(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
             ("dueMs", text(10)?),
             ("currency", text(11)?),
             ("minor", text(12)?),
+            ("ours", text(13)?),
         ]));
     }
     Ok(Json::obj([

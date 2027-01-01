@@ -198,6 +198,31 @@ it('opens the second wallet at once, and keeps the first one in the list', async
   expect(at.choice).toBe('com.intafaced.wallet.first');
 });
 
+// Catches: savings at the wallet they had before that the open one signs for, a wallet that closes for it, or one of somebody else that is asked.
+it('has the wallet before sign one thing while the open one stays open', async () => {
+  const [now, before] = ['0x1111111111111111111111111111111111111111', `0x${'e1'.repeat(20)}`];
+  Object.assign(at, { said: { ...HAS_OURS, first: { provider: {}, wallet: { address: before } } }, address: now });
+  const { connect, sign } = await import('./wallet');
+  await connect();
+  const asks = (answer: string) => {
+    const asked: string[] = [];
+    const request = async ({ method }: { method: string }) => {
+      asked.push(method);
+      return method === 'eth_chainId' ? '0x1' : method === 'personal_sign' ? '0x5161' : [answer];
+    };
+    return { asked, request };
+  };
+  const [first, open] = [asks(before), asks(now)];
+  FIRST.provider.request = first.request as never;
+  OURS.provider.request = open.request as never;
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1, before)).toEqual({ status: 'signed', signature: '0x5161' });
+  expect([first.asked.includes('personal_sign'), open.asked, at.held]).toEqual([true, [], OURS]);
+  first.asked.length = 0;
+  const other = `0x${'c'.repeat(40)}`;
+  expect(await sign({ kind: 'message', message: 'TEST' }, 1, other)).toMatchObject({ status: 'failed', reason: 'not_connected' });
+  expect([first.asked, open.asked]).toEqual([[], []]);
+});
+
 // Catches: "You turned it down in your wallet" as the last word to somebody whose passkey is on another device.
 it.each([
   ['a second one is offered', 'offered' as const, true],
