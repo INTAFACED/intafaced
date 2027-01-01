@@ -13,7 +13,6 @@ globalThis.P = await home('phone');
 const q = P.page; await M.wire(q); await M.wire(page);
 M.txt = async (p) => (await p.locator('body').innerText()).replace(/\n+/g, ' | ').slice(0, 1300);
 M.open = async (p) => { await p.goto(new URL('/my/pay/shop', p.url()).href); await p.getByRole('button', { name: /^Simulated Kopi|Kopi Satu/ }).first().click({ timeout: 20000 }); await p.waitForTimeout(3500); };
-const q = P.page;
 await M.open(q); await q.getByRole('button', { name: /Bring \$50/ }).waitFor({ timeout: 15000 }).catch(() => print('no fifty'));
 print('PHONE ' + (await M.txt(q)).slice(0, 900)); await P.snap('fifty-phone');
 await q.getByRole('button', { name: /Bring \$50/ }).click({ timeout: 4000 }).catch(() => 0); await q.waitForTimeout(1800);
