@@ -1,5 +1,2 @@
-const look = async (w)=> print(w+': '+kit.bookLine(await kit.venueBook(user)));
-const P=page; await P.keyboard.press('Enter'); await P.waitForTimeout(1200);
-await P.mouse.move(694,160); await P.waitForTimeout(600); await t.snap('d6');
-await P.mouse.down(); await P.mouse.move(690,145,{steps:4}); await P.mouse.move(690,130,{steps:6}); await P.waitForTimeout(300); await P.mouse.up(); await P.waitForTimeout(3000); await t.snap('d7');
-const d=P.locator('dialog[open],[role=dialog]').last(); print((await d.innerText().catch(()=>'none')).replace(/\n+/g,' | ').slice(0,700));
+const P=page; await t.snap('d8'); const d=P.locator('dialog[open]').last(); print('dialogs '+await P.locator('dialog[open]').count());
+print((await P.locator('body').innerText()).replace(/\n+/g,' | ').slice(0,300));
