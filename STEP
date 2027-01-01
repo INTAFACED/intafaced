@@ -1,16 +1,16 @@
-const draw = async (name, pts) => {
-  await page.getByRole('button', { name: 'Draw', exact: true }).first().click();
-  await page.waitForTimeout(250);
-  await page.locator(':popover-open').getByText(name, { exact: true }).first().click();
-  for (const [x, y] of pts) { await page.mouse.move(x, y, { steps: 4 }); await page.mouse.click(x, y); await page.waitForTimeout(150); }
-  await page.waitForTimeout(400);
-};
-for (const b of await page.getByRole('button', { name: 'Close', exact: true }).all()) { const r = await b.boundingBox(); if (r && r.y > 880 && r.x > 700 && r.x < 900) await b.click(); }
-await draw('Fibonacci', [[365, 200], [490, 415]]);
-await draw('Line', [[395, 225], [640, 380]]);
-await page.waitForTimeout(400);
-await page.mouse.click(518, 302); await page.waitForTimeout(600);
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.offsetParent && /alert|colour|lock|copy|remove|color/i.test(b.getAttribute('aria-label') || b.innerText)).map(b => b.getAttribute('aria-label') || b.innerText).join(' | ')));
-print(await t.snap('drawn'));
-const a = page.getByRole('button', { name: /alert/i }).filter({ visible: true }).first();
-if (await a.count()) { await a.click(); await page.waitForTimeout(600); print(await t.snap('alert')); print(await page.evaluate(() => [...document.querySelectorAll(':popover-open')].map(p => p.innerText.replace(/\n+/g, ' ; ')).join('##'))); }
+await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+await page.getByRole('button', { name: /How many charts/ }).click(); await page.waitForTimeout(500);
+print(await page.evaluate(() => [...document.querySelectorAll(':popover-open')].map(p => p.innerText.replace(/\n+/g, ' ; ')).join('##')));
+const eight = page.locator(':popover-open').getByText(/^(8|8 charts)$/).first();
+if (await eight.count()) await eight.click();
+await page.keyboard.press('Escape');
+await page.setViewportSize({ width: 5120, height: 1440 }); await page.waitForTimeout(3000);
+print(await t.snap('wide'));
+const cdp = await page.context().newCDPSession(page); await cdp.send('Network.enable'); await cdp.send('Network.setCacheDisabled', { cacheDisabled: true });
+let js = 0, css = 0, all = 0; const kind = new Map();
+cdp.on('Network.responseReceived', (e) => kind.set(e.requestId, e.type));
+cdp.on('Network.loadingFinished', (e) => { all += e.encodedDataLength; const k = kind.get(e.requestId); if (k === 'Script') js += e.encodedDataLength; if (k === 'Stylesheet') css += e.encodedDataLength; });
+const t0 = Date.now(); await page.reload({ waitUntil: 'load' }); const load = Date.now() - t0;
+await page.locator('canvas[aria-label*="chart"]').nth(0).waitFor(); const first = Date.now() - t0; await page.waitForTimeout(8000);
+print({ load, first, js, css, all, charts: await page.locator('canvas[aria-label*="chart"]').count() });
+print(await page.evaluate(() => new Promise((ok) => { let n = 0, worst = 0, last = performance.now(); const t = last; const f = (now) => { worst = Math.max(worst, now - last); last = now; n++; now - t < 4000 ? requestAnimationFrame(f) : ok({ fps: n / 4, worst }); }; requestAnimationFrame(f); })));
