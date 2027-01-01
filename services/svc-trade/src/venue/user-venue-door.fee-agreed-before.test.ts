@@ -11,6 +11,7 @@ import { HttpUserVenue } from './http-user-venue.js';
 import { InMemoryPreparedActionStore } from './prepared-action-store.js';
 import { listedTestStore } from './venue-listing-store.js';
 import { StoreVenueRoutingGate } from './venue-listing.js';
+import { highestBuilderFee, parseBuilderFees } from './builder-fee-versions.js';
 import { UserVenueDoor, type DoorCaller } from './user-venue-door.js';
 
 const TEST_NOW_MS = Date.parse('2026-12-13T00:00:00.000Z');
@@ -120,6 +121,17 @@ describe('UserVenueDoor: our fee rose after they agreed to it', () => {
     for (const who of [before, away]) await send(door('0.5'), who, { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('0.5') });
   });
   afterAll(() => new Promise<void>((resolve) => server.close(() => resolve())));
+
+  // Catches: a wallet asked to agree to more than we charge.
+  it('asks nobody to agree to more than the fee we publish', async () => {
+    const more = { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('2.6') } as const;
+    await expect(prepare(door('2.5'), never, more)).rejects.toMatchObject({ status: 400 });
+    const fees = parseBuilderFees({
+      [sim.venue.id]: { defaultGroup: 'usual', kindGroups: { spot: 'coins' }, groups: { usual: '2.5', coins: '10' } },
+    });
+    expect(highestBuilderFee(fees, sim.venue.id, a('2.5'))).toBe(a('10'));
+    expect(highestBuilderFee(fees, 'another-venue', a('2.5'))).toBe(a('2.5'));
+  });
 
   // Catches: somebody who agreed to our old fee can't close their trade, sell their coin or set a stop, because the exchange refuses the new one.
   it('lets them out at what they agreed to, and asks only before their own next opening', async () => {

@@ -98,7 +98,7 @@ describe('a top-up that was switched on ends for good', { timeout: 60_000 }, () 
     await ownerDoes({ kind: 'approve_agent', agentAddress: agent.address.toLowerCase(), agentName: 'protections', validUntil: null });
     sim.deposit(await door.account(owner), 'USDC', a('100000'), `chain:auto-top-up-ended:${n}`);
     await ownerDoes({ kind: 'update_leverage', symbol: ETH, leverageBps: 50_000, marginMode: 'isolated' });
-    await ownerDoes({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') });
+    await ownerDoes({ kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') });
     await ownerDoes({
       kind: 'place_order',
       symbol: ETH,
