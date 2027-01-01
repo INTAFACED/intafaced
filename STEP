@@ -1,3 +1,3 @@
-const s=(n)=>new Promise(r=>setTimeout(r,n)); const base = new URL((await open('laptop')).page.url()).origin;
-t = await home('phone'); const p = t.page; await p.goto(base+'/money'); await t.draws(90); await s(10000); await t.draws(30); const x = await p.locator('body').innerText(); print('PHONE', x.match(/[^\n]*[Ss]avings[^\n]*\n?[^\n]*/g));
-t = await home('laptop'); const pg = t.page; await pg.goto(base+'/my/savings'); await t.draws(90); await s(12000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,1200)); print((await kit.pressable(pg)).slice(-700));
+const s=(n)=>new Promise(r=>setTimeout(r,n)); t = await open('laptop'); const pg = t.page;
+await pg.getByRole('textbox',{name:/^Keep in wallet/}).fill('30'); await t.draws(30); await s(2000);
+await pg.getByRole('button',{name:'Turn on savings'}).click(); await t.draws(90); await s(8000); await t.draws(30); print((await pg.locator('main').last().innerText()).slice(0,900)); print((await kit.pressable(pg)).slice(-500));
