@@ -582,7 +582,6 @@ export default {
   'It arrived at {them}’s address.': 'Llegó a la dirección de {them}.',
   'Still in {x}. It is being sent.': 'Todavía en {x}. Se está enviando.',
   'It didn’t go through.': 'No se completó.',
-  'It lies at the exchange’s address and doesn’t come back.': 'Está en la dirección del exchange y no vuelve.',
   'It never left.': 'Nunca salió.',
   'Your names can’t be read right now.': 'Ahora no se pueden leer tus nombres.',
   'That name wasn’t saved. Try again.': 'Ese nombre no se guardó. Inténtalo de nuevo.',

@@ -948,8 +948,8 @@ export function createPay(deps: PayDeps): Pay {
         typedData.domain.chainId,
       );
       if (answer.status === 'signed') done.push({ id, signature: answer.signature });
-      else if (answer.status === 'rejected') return no('next.wallet_rejected', 'You turned it down in your wallet. Nothing left.');
-      else return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing left.');
+      else if (answer.status === 'rejected') return no('next.wallet_rejected', 'Rejected in your wallet. Nothing was sent.');
+      else return no('next.wallet_failed', answer.status === 'failed' ? answer.message : 'Your wallet didn’t sign it. Nothing was sent.');
     }
     return userId.read() === user ? done : OTHER;
   }
@@ -1132,7 +1132,7 @@ export function createPay(deps: PayDeps): Pay {
     if (now.ok && now.data.final) {
       drop(w.id);
       again();
-      return refuse(no('next.over', 'Its time is over and it didn’t go. Nothing left.'));
+      return refuse(no('next.over', 'It expired before it went out. Nothing was sent.'));
     }
     if (!w.never && !isNo && (!now.ok || Date.now() < w.sentAt + SETTLES_MS)) return nobodyKnows(w);
     const { never: _, heard: __, heardAt: ___, ...same } = w;
@@ -1251,7 +1251,7 @@ export function createPay(deps: PayDeps): Pay {
     if ('refused' in signatures)
       return no(
         signatures.refused,
-        signatures.refused === 'next.wallet_rejected' ? 'You turned it down in your wallet. Nothing changed.' : signatures.words,
+        signatures.refused === 'next.wallet_rejected' ? 'Rejected in your wallet. Nothing changed.' : signatures.words,
       );
     return done(await sure(() => post(SCHEMA[kind], `/v1/${kind}/${at}/${last}`, { signatures })), kind);
   }

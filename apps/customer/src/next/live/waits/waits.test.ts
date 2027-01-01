@@ -497,7 +497,7 @@ describe('what the service is asked to keep', () => {
 
   it.each<[string, (state: ReturnType<typeof world>['state']) => void, RegExp]>([
     ['nobody is signed in', (state) => (state.user = null), /Sign in/],
-    ['no wallet is connected', (state) => (state.owner = null), /Connect the wallet/],
+    ['no wallet is connected', (state) => (state.owner = null), /Connect your trading wallet/],
     ['the positions can’t be read', (state) => (state.held = null), /still being read/],
   ])('keeps nothing when %s', async (_what, change, words) => {
     const { state, page } = world();

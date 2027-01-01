@@ -191,7 +191,6 @@ export default {
   '{name} is on another network. Switch it to the right one, or choose another wallet, then press again. Nothing was signed or sent.':
     '{name} está en otra red. Cámbiala a la correcta, o elige otra billetera, y pulsa de nuevo. No se firmó ni se envió nada.',
   '{coin} can’t be bought or sold right now.': '{coin} no se puede comprar ni vender ahora.',
-  '{coin} goes in steps of {shown}: this is {shown2}.': '{coin} va en pasos de {shown}: esto es {shown2}.',
   'Buy {size} {coin} at the price of now, for about {pays} {quote} and never more than {most} {quote2}.':
     'Comprar {size} {coin} al precio de ahora, por unos {pays} {quote} y nunca más de {most} {quote2}.',
   'What can’t be had for {limit} {quote} or less isn’t bought.': 'Lo que no se consiga por {limit} {quote} o menos no se compra.',
@@ -248,9 +247,6 @@ export default {
   'Circle keeps {many} now.': 'Circle se queda ahora con {many}.',
   'Spending takes money in at another place now.': 'Spending recibe ahora el dinero en otro lugar.',
   'The network’s fee went up to about {roughly} {coin}.': 'La comisión de la red subió a unos {roughly} {coin}.',
-  '{name} doesn’t say what it costs right now': '{name} no dice cuánto cuesta ahora',
-  '{name} doesn’t say what it costs right now, so nothing can leave.': '{name} no dice cuánto cuesta ahora, así que no puede salir nada.',
-  '{name} never credits less than {many}, and it doesn’t come back.': '{name} nunca acredita menos de {many}, y no vuelve.',
   'Something sent in {coin} at {clock} has no answer yet.': 'Algo enviado en {coin} a las {clock} aún no tiene respuesta.',
   'We are asking the exchange.': 'Estamos preguntando al exchange.',
   'Until it answers, nothing else goes out in {coin}.': 'Hasta que responda, no sale nada más en {coin}.',
@@ -986,7 +982,7 @@ export default {
   'If something of your wallet is still on its way, wait for that first':
     'Si algo de tu billetera aún está en camino, espera primero a eso',
   'This page sent nothing more.': 'Esta página no envió nada más.',
-  'You turned it down in your wallet. This page ordered nothing more.': 'Lo rechazaste en tu billetera. Esta página no ordenó nada más.',
+  'Rejected in your wallet. This page ordered nothing more.': 'Lo rechazaste en tu billetera. Esta página no ordenó nada más.',
   'Another one went in instead. Nothing of this one left. Do it again if you still want it.':
     'Entró otro en su lugar. De este no salió nada. Hazlo de nuevo si aún lo quieres.',
   'It can’t trade any more. Whether it traded before you stopped it is still being looked up.':

@@ -601,7 +601,7 @@ export function MoveIs({ id }: { id: string }): JSX.Element {
             press={() => void reply('stop')}
             face={<Sign of="shut" />}
             name={say('Call it back')}
-            more={say('nothing has left yet')}
+            more={say('nothing sent yet')}
           />
         ) : null}
         {m.proof ? <Fact name={proofSays(m.proof.words, speech)} /> : null}

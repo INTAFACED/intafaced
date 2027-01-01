@@ -245,7 +245,7 @@ test('the phone send form says each warning once', () => {
       return { read: () => now, watch: () => () => undefined };
     };
   const undo = 'You can’t undo it.',
-    network = 'It arrives on Hyperliquid. Be sure that they take USDC there.';
+    network = 'It arrives on Hyperliquid. Make sure the recipient accepts USDC there.';
   const way = partial<Way>({
       id: 'w',
       from: 'wallet',

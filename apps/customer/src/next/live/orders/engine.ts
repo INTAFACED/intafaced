@@ -294,7 +294,7 @@ export type Sent =
 
 const refused = ({ refused: code, words }: Refusal): Outcome => ({ result: 'refused', code, words });
 const nothingSent = (why: Refusal): Outcome => refused({ ...why, words: `${why.words} Nothing was sent.` });
-const NOT_FILLED = refusal('next.not_filled', 'The price moved before the exchange could fill it. Nothing was bought or sold.');
+const NOT_FILLED = refusal('next.not_filled', 'Not filled: the price moved. Nothing was bought or sold.');
 /** What is about something that is open or waits already, and not about something new. */
 const ABOUT_OPEN = new Set<Draft['do']>([
   'close',
@@ -588,7 +588,7 @@ export function createOrders(deps: OrdersDeps) {
 
   const nobody = (): Refusal | null =>
     !acting().owner
-      ? { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' }
+      ? { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' }
       : !status()
         ? { refused: 'next.exchange_away', words: EXCHANGE_AWAY }
         : null;
@@ -1661,7 +1661,7 @@ export function createOrders(deps: OrdersDeps) {
     const several = steps.some((step) => step.rung);
     const elsewhere = (): Refusal | null => {
       if (acting().owner !== mine.owner) return { refused: 'next.other_wallet', words: 'Another wallet is connected now.' };
-      return stands(mine.owner) === mine.stands ? null : { refused: ANOTHER_ACCOUNT.refused, words: 'Another account stands here now.' };
+      return stands(mine.owner) === mine.stands ? null : { refused: ANOTHER_ACCOUNT.refused, words: 'You switched accounts.' };
     };
     // It takes a while until all of a ladder has gone, and closing everything doesn't wait for that. What is still to come of it never opens again what was
     // closed meanwhile: the market's count is where this press left it, or nothing more goes.
@@ -2441,7 +2441,7 @@ export function createOrders(deps: OrdersDeps) {
   let exitsMade = 0;
   async function placeExit(step: Extract<Step, { do: 'exit' }> & { symbol: string }, note: Note): Promise<Sent> {
     const { owner, connect, session } = acting();
-    if (!owner) return { is: 'refused', refusal: { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' } };
+    if (!owner) return { is: 'refused', refusal: { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' } };
     const choice = chooseSigner('place_order', owner, session());
     if ('needs' in choice)
       return { is: 'refused', refusal: notSent({ kind: 'refused', code: SESSION_NEEDED, message: '', beforeWallet: true })! };
@@ -2479,7 +2479,7 @@ export function createOrders(deps: OrdersDeps) {
   async function moveExit({ order, at, size }: Extract<Step, { do: 'move' }> & { size?: string }, note: Note): Promise<Sent> {
     const { owner, connect, session } = acting();
     const id = order.venueClientOrderId;
-    if (!owner || !id) return { is: 'refused', refusal: { refused: 'next.no_wallet', words: 'Connect the wallet you trade with first.' } };
+    if (!owner || !id) return { is: 'refused', refusal: { refused: 'next.no_wallet', words: 'Connect your trading wallet first.' } };
     const choice = chooseSigner('place_order', owner, session());
     if ('needs' in choice)
       return { is: 'refused', refusal: notSent({ kind: 'refused', code: SESSION_NEEDED, message: '', beforeWallet: true })! };

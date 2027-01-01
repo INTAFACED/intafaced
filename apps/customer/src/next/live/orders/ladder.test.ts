@@ -1130,7 +1130,7 @@ describe('sending a ladder', () => {
   };
   const WHO = [
     ['wallet', 'next.other_wallet', 'Another wallet is connected now.'],
-    ['account', 'next.other_account', 'Another account stands here now.'],
+    ['account', 'next.other_account', 'You switched accounts.'],
   ] as const;
   function changing() {
     const x = exchange();

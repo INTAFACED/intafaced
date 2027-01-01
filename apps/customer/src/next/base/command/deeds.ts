@@ -691,7 +691,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Don’t sign it',
                   work(async () => {
                     const a = await m.reply(x.id, { signature: 'no' });
-                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing left.');
+                    return 'refused' in a ? told(a.words, false) : told('Not signed. Nothing was sent.');
                   }),
                   { danger: true },
                 ),
@@ -704,7 +704,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
                   'Call it back',
                   sure(
                     'Call it back',
-                    'Nothing has left yet, so nothing is lost.',
+                    'Nothing sent yet, so nothing is lost.',
                     work(async () => {
                       const a = await m.reply(x.id, 'stop');
                       return 'refused' in a ? told(a.words, false) : told('Called back. The money stayed where it was.');

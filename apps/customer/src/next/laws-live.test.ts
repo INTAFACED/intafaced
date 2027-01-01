@@ -414,7 +414,7 @@ describe('live/orders/words and order-status invariants (#16862, #18227)', () =>
 
     expect(notSent({ kind: 'rejected' })).toEqual({
       refused: 'next.wallet_rejected',
-      words: 'You turned it down in your wallet. Nothing was sent.',
+      words: 'Rejected in your wallet. Nothing was sent.',
     });
   });
 

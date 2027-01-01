@@ -500,7 +500,7 @@ it.each([
 // Catches: the reason a start was turned down, gone by itself as soon as the list of their ideas says what that same press did.
 it.each<[string, AloneRun['state'] | null, AloneRun, string]>([
   ['is over for good', 'waiting', { ...RUN, state: 'over' }, 'This start is over for good, and it traded nothing.'],
-  ['was turned down in the wallet halfway', null, { ...RUN, state: 'waiting' }, 'You turned it down in your wallet, so it doesn’t trade.'],
+  ['was turned down in the wallet halfway', null, { ...RUN, state: 'waiting' }, 'Rejected in your wallet, so it doesn’t trade.'],
   ['stands on another device', null, { ...RUN, id: 'other', state: 'running' }, 'This idea trades by itself already.'],
 ])('keeps saying why a start that %s was turned down, until the next press', async (_, before, after, words) => {
   const ask = partial<AloneAsk>({

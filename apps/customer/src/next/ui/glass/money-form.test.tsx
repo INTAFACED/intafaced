@@ -57,7 +57,7 @@ test.each([
         startedAt: 0,
         endedAt: null,
         state: 'moving',
-        now: { where: 'trading', words: 'The exchange is being asked to send it.' },
+        now: { where: 'trading', words: 'Requested from the exchange.' },
         steps: [],
         needs: null,
       }),
@@ -781,7 +781,7 @@ test('does not automatically re-prompt the wallet when a move waits for a signat
     id: 'm',
     endedAt: null,
     state: 'needs you',
-    needs: { what: 'signature', words: 'You turned it down in your wallet. Nothing left.', until: null },
+    needs: { what: 'signature', words: 'Rejected in your wallet. Nothing was sent.', until: null },
   });
   const money = partial<Money>({ moves: live([move]), reply });
   await sign(money, 'm');

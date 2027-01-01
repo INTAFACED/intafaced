@@ -35,7 +35,7 @@ export const isRefusal = <T extends object>(one: T | Refusal): one is Refusal =>
 export const refused = (why: Refusal): Outcome => ({ result: 'refused', code: why.refused, words: why.words });
 export const sameAmount = (a: string | null, b: string): boolean => compare(dec(a) ?? ZERO, dec(b) ?? ZERO) === 0;
 
-const WALLET_FIRST = refusal('next.no_wallet', 'Connect the wallet you trade with first.');
+const WALLET_FIRST = refusal('next.no_wallet', 'Connect your trading wallet first.');
 const FAILED = refusal('next.failed', 'That went wrong before anything was sent.');
 
 type AnsweredFn = <T>(ask: () => Promise<ApiResult<T>>) => Promise<ApiResult<T>>;

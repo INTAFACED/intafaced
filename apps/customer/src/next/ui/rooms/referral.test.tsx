@@ -65,8 +65,8 @@ it.each([
 });
 
 it('says why it was not set, and lets them try again', async () => {
-  const { box, press } = await show({ answer: { refused: 'next.wallet_rejected', words: 'You turned it down in your wallet.' } });
+  const { box, press } = await show({ answer: { refused: 'next.wallet_rejected', words: 'Rejected in your wallet.' } });
   await press('Yes, use it');
-  expect(box.textContent).toContain('You turned it down in your wallet.');
+  expect(box.textContent).toContain('Rejected in your wallet.');
   expect(box.textContent).toContain('Yes, use it');
 });
