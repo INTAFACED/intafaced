@@ -1,3 +1,5 @@
-const p = await open('phone');
-await p.snap('k-phone');
-return { keys: Object.keys(p), vp: p.page.viewportSize(), url: p.page.url(), text: (await p.page.locator('body').innerText()).slice(0,900) };
+const p = await open('phone'), page = p.page;
+await p.go('/markets').catch(()=>{});
+await page.waitForTimeout(3000);
+await p.snap('l-markets');
+return { url: page.url(), can: String(await kit.pressable(page)).slice(0,1200) };
