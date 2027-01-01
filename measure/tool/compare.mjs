@@ -1211,6 +1211,8 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
     if (closed !== results.reduce((sum, one) => sum + one, 0n) || results.some((one) => one > best || one < worst)) problem('marketResult');
   }
 
+  // What lies there now as the app counts it, with what is lent and without what is owed: a past is counted back from that.
+  let lying = null;
   // 5D. haveOf() (Money Home everything / places / non-USDC stablecoins!)
   if (vhBalances.length > 0) {
     // Who lends or owes: every coin of one reading, as `liesIn` in live/money/index.ts takes it. `undefined`: that reading failed, and then the app
@@ -1298,6 +1300,7 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
       },
       record.wsFinishedAtMs || Date.now(),
     );
+    if (loans !== null) lying = { holdings: have.holdings, interest };
     // Without the saved answer nobody can hold the total to anything.
     if (oracle.loansUsd === null || (loans === null && (newer || have.everything === null))) inc(counts, 'unknownLoans');
     else if (have.everything !== null && !oracle.hasUnpricedSpot) {
@@ -1375,12 +1378,14 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
         place: m.place,
         movedAt: m.movedAt.toISOString(),
         accountFee: m.accountFee === undefined ? undefined : formatAmount(m.accountFee),
+        ...(m.interest === undefined ? {} : { interest: formatAmount(m.interest) }),
+        ...(m.debt === undefined ? {} : { debt: formatAmount(m.debt) }),
       })),
       passed: [],
       own: [],
       door: null,
     });
-    await pastDays({ record, metaRaw, oracle, venue, acct, moved, vhBalances, vhPositions, summary: vhSummary });
+    await pastDays({ record, metaRaw, oracle, venue, acct, moved, lying, vhPositions, summary: vhSummary });
     const rows = rowsOf(moved, (asset) => {
       if (asset === 'USDC') return UNIT;
       const idx = metaIndex.tokenByName.get(asset);
@@ -1548,25 +1553,14 @@ function knownSince(record, o) {
   );
 }
 /** What the app says of every moment the exchange recorded, beside what the exchange itself said then. */
-async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, vhBalances, vhPositions, summary }) {
+async function pastDays({ record, metaRaw, oracle: o, venue, acct, moved, lying, vhPositions, summary }) {
   const since = knownSince(record, o);
-  if (since === Infinity) {
+  if (since === Infinity || lying === null) {
     inc(counts, 'pastNotSaved');
     return;
   }
   const history = (await venue.accountHistory(acct, 'all')).value;
-  const one = pastBeside({
-    record,
-    moved,
-    vhBalances,
-    vhPositions,
-    summary,
-    history,
-    metaRaw,
-    fills: o.allFills,
-    moves: o.allMoves,
-    since,
-  });
+  const one = pastBeside({ record, moved, lying, vhPositions, summary, history, metaRaw, fills: o.allFills, moves: o.allMoves, since });
   if (one.not) {
     inc(counts, one.not);
     if (one.why) inc(counts, 'pastNotKnown_' + one.why);
