@@ -260,7 +260,8 @@ function positionCandidate(
     side: pos.side,
     bareSize,
     mark: pos.mark,
-    kind: kindTag,
+    // It stands, so nobody says that there is none.
+    kind: cover.is === 'unsure' && kindTag === 'no-stop' ? 'unsure-stop' : kindTag,
     ...(cover.is === 'part' ? { coveredShare: shareCovered(cover, pos.size) } : {}),
     maxLoss,
     worstDay,

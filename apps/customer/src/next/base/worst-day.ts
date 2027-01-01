@@ -291,7 +291,7 @@ export interface UnprotectedLineInput {
   /** Uncovered size in base units. */
   readonly bareSize: Dec;
   readonly mark: Dec;
-  readonly kind: 'no-stop' | 'late-stop' | 'part-stop';
+  readonly kind: 'no-stop' | 'late-stop' | 'part-stop' | 'unsure-stop';
   /** For `part-stop`, human-readable covered share (e.g. "half" or "40%"). */
   readonly coveredShare?: string;
   /** Maximum dollar loss the person can really suffer on this position (`maxRealLossForPosition`). Null: not known, and then no sum is said. */
@@ -323,7 +323,9 @@ export function unprotectedLine(input: UnprotectedLineInput): UnprotectedLineRes
       ? `${coin} ${guard} comes after liquidation.`
       : kind === 'part-stop'
         ? `${coin} ${guard} only covers ${coveredShare ?? 'part of it'}.`
-        : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
+        : kind === 'unsure-stop'
+          ? `${coin} ${guard} may not hold.`
+          : `Your ${coin} trade has no ${guard}${side === 'long' ? ' on drops' : ` if ${coin} rises`}.`;
 
   if (!posDec(bareSize) || !posDec(mark) || !posDec(maxLoss)) {
     const unreadTail =

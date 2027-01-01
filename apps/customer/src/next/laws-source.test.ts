@@ -11208,7 +11208,7 @@ live/last-picture.ts → 8 | 0
 live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
 live/lines/day.ts → 6 | 3
-live/lines/leave.ts → 28 | 11
+live/lines/leave.ts → 29 | 11
 live/lines/live.ts → 13 | 2
 live/lines/of-now.ts → 3 | 2
 live/lines/safe/adapter.ts → 45 | 26
