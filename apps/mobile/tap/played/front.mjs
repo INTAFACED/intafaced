@@ -1,0 +1,15 @@
+import { mkdirSync } from 'node:fs';
+import { setTimeout as wait } from 'node:timers/promises';
+import { phone } from './phones.mjs';
+mkdirSync('front', { recursive: true });
+const one = await phone('real', 5554, { lead: 1, spki: 'none' });
+await one.shell('rm -f /data/local/tmp/chrome-command-line /data/local/tmp/webview-command-line');
+for (const name of ['till', 'pay']) await one.adb('install', `apps/mobile/tap/${name}/build/outputs/apk/release/${name}-release.apk`);
+await wait(5000);
+await one.shell('am start -n app.intafaced.till/.TillActivity');
+await wait(25000);
+await one.snap('front/till.png');
+await one.shell("am start -a android.nfc.action.NDEF_DISCOVERED -d 'https://beta.intafaced.com/pay/sale_number_0001' app.intafaced.pay");
+await wait(25000);
+await one.snap('front/bill.png');
+process.exit(0);
