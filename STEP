@@ -1,1 +1,6 @@
-return (await page.locator('body').innerText()).slice(0,2500);
+await t.go('/money');
+await page.getByRole('button', { name: /^Pay somebody/ }).first().click().catch(e=>e.message);
+await page.waitForTimeout(2000);
+await t.snap('l-paysomebody');
+const a = (await page.locator('body').innerText()).slice(0,1500);
+return a + '\n--- URL ' + page.url();
