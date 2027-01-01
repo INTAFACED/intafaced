@@ -254,6 +254,8 @@ export interface Opens {
   verb: string;
   /** The sentence can mean several things, and this is one of them. */ which?: true;
   /** An amount was said that this form can't take, and its note says so: it opens and asks for it. */ asks?: true;
+  /** The sentence says more than this form holds: another amount or price, or a number of orders. `told`: its words say so. Otherwise nobody would hear of it. */
+  leaves?: 'told' | 'untold';
 }
 const SET = '(?:(?:set|move|change|put|place|add|make|create|raise|lower) )?(?:up )?(?:a |an |my |the )?(?:new )?';
 const DEEDS: readonly (readonly [Deed, RegExp])[] = [
@@ -375,7 +377,9 @@ export function formsOf(plug: Plug, words: string): readonly Opens[] {
   // Who sells what is theirs is never offered more of a short, nor to buy one back: the line says that they have a short there.
   const shorted = (x: Asset | null): boolean =>
       !!x && !!known(plug.positions.read())?.some((p) => p.side === 'short' && marketsBy(plug).get(p.market)?.base === x.symbol),
-    all = formsIn(plug, words).filter((f) => !own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset))));
+    all = formsIn(plug, words).filter(
+      (f) => f.leaves !== 'untold' && (!own || (f.deed !== 'short' && !(f.deed === 'close' && shorted(f.asset)))),
+    );
   // No form fills in one dollar for "1.000" where a thousand may be meant: the line itself asks which.
   return all.length && readsAsDollars(words, (line) => formsIn(plug, line).map(({ page }) => dollarsIn(page))) ? [] : all;
 }
@@ -567,6 +571,13 @@ function priceIn(rest: string): { at: string | null; meets: boolean; left: strin
     left: `${rest.slice(0, hit.index)} ${rest.slice(hit.index + hit[0].length)}`.trim(),
   };
 }
+/** "In 3 steps", "half at 59", "three times": several orders, where a form holds one. */
+const SEVERAL =
+  /^(?:steps?|parts?|pieces?|tranches?|rungs?|orders?|buys?|bids?|entries|limits|times|twice|thrice|each|halves|thirds?|quarters|split|spread|scaled?|layer(?:s|ed)?|ladder(?:s|ed)?|grid|dca|between)$/;
+/** What is left of a sentence once its price is out of it has one number, which says how much. Another one, or a word for several orders, has no place in the form. */
+const saysMore = (x: Asset, left: string, first: RegExpExecArray | null): boolean =>
+  (!!first && /\d/.test(left.slice(0, first.index) + left.slice(first.index + first[0].length))) ||
+  left.split(/[\s,;]+/).some((w) => SEVERAL.test(w) && !callsIt(x, w));
 const IN_DOLLARS = 'Amounts and prices here are in dollars. Fill them in again.';
 /** "100 euros of bitcoin" is no $100, and "0.5 btc at 70000 euros" no sale at once: with other money in it, a form takes no amount and no price from a sentence, and says so. Of the euro's own market, "500 eur" is a size. */
 const amountsOf = (x: Asset, rest: string): string => (withoutForeign(`1 ${x.symbol}`) ? withoutForeign(rest) : rest);
@@ -831,7 +842,9 @@ function opens(plug: Plug, t: string, deed: Deed, rest: string, a: Asset | null,
       { k: 'swap', id: x.id, way, ...(amount ? { amount } : {}), ...(price ? { at: price } : {}) },
       amount ? 'Go on' : 'Say how much',
     );
-    return foreign ? { ...form, note: IN_DOLLARS, asks: true } : form;
+    if (foreign) return { ...form, note: IN_DOLLARS, asks: true };
+    if (secondPrice || chases) return { ...form, leaves: 'told' };
+    return saysMore(x, cleanLeft, first) ? { ...form, leaves: 'untold' } : form;
   };
   const eachTrade = (d: Deed, make: (p: Position, x: Asset) => Opens): Opens[] =>
     positions

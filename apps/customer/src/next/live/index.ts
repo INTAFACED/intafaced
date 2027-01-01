@@ -1291,6 +1291,7 @@ const usualSize = lineKept<UsualKept | null>('usual-size', null);
 const soldFrom = { fills: account.readFills, quote: market.quote, markets: market.markets };
 const oneLine = createLines({
   mode: () => (practice() ? 'practice' : 'test'),
+  whose: account.whose,
   account: money.ownAccount,
   positions: account.positions,
   orders: account.orders,

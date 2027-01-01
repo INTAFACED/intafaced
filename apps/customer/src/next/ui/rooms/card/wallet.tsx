@@ -43,7 +43,7 @@ export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; ba
   }, [wallet, again, busy]);
 
   async function apply(perPayment: string, perDay: string, frozen: boolean) {
-    if (waiting || !view) return;
+    if (!view || busy || (view.pending && (!frozen || current?.frozen))) return;
     setBusy(true);
     say('');
     try {
@@ -74,7 +74,7 @@ export function WalletRoom({ engine, back, Pane, phone }: { engine: CardPart; ba
             <button
               type="button"
               className={current.frozen ? 'cd-act on' : 'cd-act'}
-              disabled={waiting}
+              disabled={busy || (view?.pending && current.frozen)}
               onClick={() => void apply(current.perPayment, current.perDay, !current.frozen)}
             >
               {current.frozen ? 'Unfreeze' : 'Freeze'}

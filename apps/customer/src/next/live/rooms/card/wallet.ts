@@ -58,19 +58,23 @@ export async function changeWalletCard(deps: CardDeps, view: WalletCardView, set
   const check = byOwner(deps);
   const { owner, guard, chainId } = checkCard(view, check());
   const result = await deps.alone(owner.toLowerCase(), async () => {
+    const stop = settings.frozen && view.current?.frozen === false;
     const latest = await readWalletCard(deps);
     check();
     if (
-      latest.pending ||
+      (latest.pending && !stop) ||
       latest.cardId !== view.cardId ||
       latest.guard !== view.guard ||
       latest.chainId !== view.chainId ||
-      latest.current?.version !== view.current?.version
+      (stop ? !latest.current || latest.current.frozen : latest.current?.version !== view.current?.version)
     )
       throw new Error('Your card changed. Check its limits again.');
     const version = latest.current?.version ?? '0';
     const deadline = BigInt(latest.time) + 240n;
-    const { perPayment, perDay, frozen } = settings;
+    // A new limit may have landed while Freeze was being pressed. Stop that version,
+    // preserving the settings now on the card rather than undoing the change.
+    const { perPayment, perDay } = stop && latest.current ? latest.current : settings;
+    const { frozen } = settings;
     if (![perPayment, perDay].every((v) => /^(0|[1-9]\d{0,11})(\.\d{1,6})?$/.test(v))) throw new Error('Check the limits.');
     const terms = {
       owner,

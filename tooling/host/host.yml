@@ -131,6 +131,7 @@ services:
   # The site itself only answers the front, which is the one thing here that listens to the world.
   vendor-shell:
     ports: !override ['127.0.0.1:8090:80']
+    volumes: ['./.env.d/countries:/etc/nginx/countries:ro']
   front:
     image: caddy:2.11.9-alpine
     container_name: intafaced-front
