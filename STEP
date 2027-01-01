@@ -1,12 +1,14 @@
-const d = await import(process.cwd() + '/tooling/walk/day.mjs');
 const { spawn } = await import('node:child_process');
-spawn('bash', ['-c', 'bash tooling/ci/services.sh start intafaced_test redis; bash tooling/ci/services.sh ready postgres > /tmp/pg.log 2>&1'], { detached: true, stdio: 'ignore' }).unref();
-const f = await kit.another('phone', 'friend');
-globalThis.__friend = f;
-f.page.setDefaultTimeout(8000);
-await d.visit(f, '/money');
-await f.page.getByRole('button', { name: 'Let others find me', exact: true }).tap();
-let name;
-await d.until('a name', async () => { name = /You are @(\w+)/.exec(await f.page.evaluate(() => document.body.innerText))?.[1]; return !!name; });
-globalThis.__name = name;
-print('NAME ' + name);
+const fs = await import('node:fs');
+fs.writeFileSync('/tmp/v.sh', `
+set -x
+bash tooling/ci/services.sh ready postgres
+git fetch -q --depth 1 origin pay/what-became-of-it
+git worktree add -f /tmp/w1 FETCH_HEAD
+cd /tmp/w1
+pnpm install --offline --frozen-lockfile --ignore-scripts || pnpm install --frozen-lockfile --ignore-scripts
+pnpm --filter @intafaced/svc-personal-pay... run build
+echo BUILT
+`);
+spawn('bash', ['-c', 'bash /tmp/v.sh > /tmp/v.log 2>&1; echo END >> /tmp/v.log'], { detached: true, stdio: 'ignore' }).unref();
+print('started');
