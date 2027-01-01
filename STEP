@@ -1,4 +1,8 @@
-await page.getByRole('button', { name: 'View group' }).click(); await page.waitForTimeout(6000);
-await t.snap('view-same');
-const a = (await page.locator('body').innerText()).slice(0, 700);
-return JSON.stringify({ a, url: page.url() }, null, 1);
+const room = async (name) => { await page.getByRole('tab', { name: 'Home' }).click(); await page.waitForTimeout(500);
+  const e = page.getByRole('button', { name: /Everything you can do/ }); if (await e.count()) { await e.first().click(); await page.waitForTimeout(500); }
+  await page.getByRole('button', { name }).first().click(); await page.waitForTimeout(4000); };
+await room(/^Get paid Payment/);
+await page.getByRole('button', { name: /^E Example group/ }).click(); await page.waitForTimeout(3000);
+await page.getByRole('button', { name: 'Change price' }).click(); await page.waitForTimeout(2000);
+const inp = page.locator('input:visible').last(); await inp.fill('60');
+return JSON.stringify({ press: (await kit.pressable(page)).slice(-700) });
