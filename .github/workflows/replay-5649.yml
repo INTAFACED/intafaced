@@ -14,10 +14,20 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { of: as before, n: 13 }
-          - { of: as before, n: 26 }
-          - { of: as now, n: 13 }
-          - { of: as now, n: 26 }
+          - { of: 'get-paid,wallet-promises', n: 20 }
+          - { of: 'get-paid,wallet-promises', n: 21 }
+          - { of: 'get-paid,wallet-promises', n: 22 }
+          - { of: 'get-paid,wallet-promises', n: 23 }
+          - { of: 'get-paid,wallet-promises', n: 24 }
+          - { of: 'get-paid,wallet-promises', n: 25 }
+          - { of: 'get-paid,wallet-promises', n: 26 }
+          - { of: 'get-paid,wallet-promises', n: 27 }
+          - { of: 'get-paid,wallet-promises', n: 28 }
+          - { of: 'get-paid,wallet-promises', n: 29 }
+          - { of: 'get-paid,wallet-promises', n: 30 }
+          - { of: 'get-paid,wallet-promises', n: 31 }
+          - { of: 'get-paid,wallet-promises', n: 32 }
+          - { of: 'get-paid,wallet-promises', n: 33 }
     env:
       TURBO_TELEMETRY_DISABLED: 1
       OF: ${{ matrix.of }}
@@ -26,8 +36,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - if: matrix.of == 'as before'
-        run: git fetch -q --depth=1 origin main && git checkout FETCH_HEAD -- packages/money-judge/src
+      - if: matrix.n >= 20
+        run: |
+          git fetch -q --depth=1 origin main && git checkout FETCH_HEAD -- packages services pnpm-lock.yaml package.json tooling
+          git log -1 --format=%H FETCH_HEAD
       - uses: ./.github/actions/node-modules
       - run: node_modules/.bin/turbo run build --filter=@intafaced/money-judge --filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay
       - name: Play
@@ -48,7 +60,7 @@ jobs:
           open(p,'w').write(s.replace(a, a+" if (back.length > 0) throw new Error('silent');"))
           P
               days wallet-promises 15 || code=$? ;;
-            *) days "$OF" 25 || code=$? ;;
+            *) days "$OF" 30 || code=$? ;;
           esac
           grep -E '^[0-9]+ days|^This says|^caught|^MISSED|, [0-9]+ wrong' "$out/said.txt" | cut -c1-60,1-200 | sed -E 's/(caught +[^:]*:).*/\1/' || true
           echo "ended with $code"
