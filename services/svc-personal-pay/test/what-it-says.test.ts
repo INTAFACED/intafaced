@@ -244,3 +244,34 @@ it('knows by one clock when somebody can be asked again', async () => {
   expect(await w.no(pam, call.PAYMENT_REMIND, { at })).toBe('409 personal_pay.cannot_remind');
   expect((await w.ok(ray, call.OVERVIEW_READ)).toAnswer).toHaveLength(1);
 });
+
+// Catches: what an owner paid privately among their shop's suppliers, and a supplier who reads how the shop files them.
+it('tells a payment to a supplier from a private one, to whoever paid and nobody else', async () => {
+  const [shop, beans] = [await w.person('shop', { dollars: 50 }), await w.person('beans')];
+  const send = async (amount: string, more: { supplier?: true }) => {
+    const id = randomUUID();
+    const body = { id, to: 'beans', amount, note: 'INV-204', ...more };
+    const { payment, toSign } = await w.ok(shop, call.SENDS_CREATE, { body });
+    expect(payment.supplier).toBe(more.supplier);
+    const signed = { at: { id }, body: await w.sign(shop, toSign) };
+    await w.ok(shop, call.PAYMENT_SIGN, signed);
+    await w.ok(shop, call.PAYMENT_SIGN, signed);
+    // The same words again are the same payment. Under another mark they are something else, and nothing is made.
+    await w.ok(shop, call.SENDS_CREATE, { body });
+    expect(await w.no(shop, call.SENDS_CREATE, { body: { ...body, supplier: more.supplier ? undefined : true } })).toContain('id_used');
+    await until('it to arrive', () => w.ok(shop, call.PAYMENT_READ, { at: { id } }), {
+      good: (p) => ['arrived', 'paid'].includes(p.state),
+    });
+  };
+  await send('12.34', { supplier: true });
+  await send('5', {});
+  const { sent } = await w.ok(shop, call.OVERVIEW_READ);
+  expect(sent.map((p) => [p.amount, p.supplier])).toEqual([
+    ['5', undefined],
+    ['12.34', true],
+  ]);
+  const { received } = await w.ok(beans, call.OVERVIEW_READ);
+  expect(received.map((p) => p.supplier)).toEqual([undefined, undefined]);
+  expect(await w.balance(beans)).toBe(usd(17.34));
+  expect(await w.balance(shop)).toBe(usd(32.66));
+});

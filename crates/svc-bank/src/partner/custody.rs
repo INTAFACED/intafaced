@@ -242,6 +242,14 @@ impl<'a> Custody<'a> {
         }
     }
 
+    /// The bank was read and holds no Spending for them. `bank_for` is also none while it can't say.
+    pub(crate) fn surely_none_for(&self, user_id: &str) -> bool {
+        self.partner.is_some_and(|partner| {
+            let state = partner.lock();
+            !state.down(user_id) && !state.holds_money_for(user_id)
+        })
+    }
+
     pub fn bank_for(&'a self, user_id: &str) -> Option<Held<'a>> {
         let partner = self.partner?;
         partner
@@ -254,25 +262,22 @@ impl<'a> Custody<'a> {
             })
     }
 
-    /// Nobody ever had an account here under this name, and the book is sure of it. An account that is switched off, or one that
-    /// this book can't answer for, is never taken for that.
-    pub(crate) fn is_new(&self, user: &str) -> Result<bool, Refusal> {
-        let Some(partner) = self.partner else {
-            return Ok(false);
-        };
-        let state = partner.lock();
-        state.sure()?;
-        Ok(!state.board.knows(user)
-            && state
-                .book
-                .holding(&AccountRef::main(user, "USDC"))
-                .is_none())
+    /// The bank was read, and nothing of theirs ever came to it.
+    pub(crate) fn is_new(&self, user: &str) -> bool {
+        self.surely_none_for(user)
+            && self.partner.is_some_and(|partner| {
+                partner
+                    .lock()
+                    .book
+                    .holding(&AccountRef::main(user, "USDC"))
+                    .is_none()
+            })
     }
 
     /// What somebody new could pay with: nothing yet, and a whole day's room for it. What leaves their wallet counts for that day too.
     pub(crate) fn before_first(&self, user: &str, now: Instant) -> Result<Room, Refusal> {
         let partner = match self.partner {
-            Some(partner) if self.is_new(user)? => partner,
+            Some(partner) if self.is_new(user) => partner,
             _ => return Err(super::partner_down()),
         };
         Ok(Room {

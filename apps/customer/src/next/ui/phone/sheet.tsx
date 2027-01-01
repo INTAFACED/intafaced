@@ -673,7 +673,7 @@ function body(p: Any, at: number): JSX.Element {
     case 'surepay':
       return (
         <div className="sh-body">
-          <PhoneSurePay draft={p.draft} at={at} />
+          <PhoneSurePay draft={p.draft} at={at} simulated={p.simulated} />
         </div>
       );
     case 'collect':

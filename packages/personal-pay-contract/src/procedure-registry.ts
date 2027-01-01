@@ -16,6 +16,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.PAYMENT_DECLINE,
   m_procedures.PAYMENT_WITHDRAW,
   m_procedures.PAYMENT_REMIND,
+  m_procedures.PAYMENT_HURRY,
   m_procedures.PAYMENT_STOP_WORDS,
   m_procedures.PAYMENT_STOP,
   m_procedures.REPEATS_CREATE,

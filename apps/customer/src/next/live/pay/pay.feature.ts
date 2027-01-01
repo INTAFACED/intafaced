@@ -11,6 +11,7 @@ export default {
     'repeat payment',
     'standing order',
     'pay while frozen',
+    'stuck payment',
   ],
   for: 'Pays by name, asks for money, splits bills, repeats payments or makes a link.',
   never: [
@@ -40,6 +41,7 @@ export default {
     'apps/customer/src/next/ui/rooms/pay/pay.test.ts',
     'services/svc-personal-pay/test/paying.test.ts',
     'services/svc-personal-pay/test/killed.test.ts',
+    'services/svc-personal-pay/test/hurry.test.ts',
     'services/svc-personal-pay/test/beside.test.ts',
     'services/svc-personal-pay/test/two-nodes.test.ts',
     'services/svc-personal-pay/test/freeze.test.ts',

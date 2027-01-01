@@ -204,6 +204,11 @@ fn somebody_new_reads_the_bill_and_what_is_missing_and_pays_it_once_the_dollars_
     let preview = price.get("preview").unwrap();
     assert_eq!(text(preview, "missing"), "243");
     assert_eq!(text(preview, "nowLeft"), "1000");
+    // A code that was only read is no bank payment of theirs, so their empty list stays an answer.
+    let home = call(&k, &new, CUSTOMER, "bankPay.home", &Json::Null).ok();
+    assert_eq!(home.get("orders"), Some(&Json::Array(Vec::new())));
+    // Somebody else's scan isn't theirs to ask about.
+    assert_ne!(quote(&k, &uuid(), &shop, "45000").0, 200);
     // Reading opens no account, and nothing goes out without one.
     assert!(
         k.money()

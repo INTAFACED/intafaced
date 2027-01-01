@@ -1,5 +1,6 @@
 //! Test transfers use a saved, verified beneficiary. Raw details never go in a
 //! schedule. Amounts are local minor units and USDC cents respectively.
+mod book;
 mod days;
 mod incoming;
 mod monthly;
@@ -124,6 +125,44 @@ impl Bank {
             .map(|_| ())
     }
 
+    /// Every plan, order and invoice names a saved payee, and every arrival a receiving account. A shop whose code was only read is none.
+    fn stored(d: &Deps<'_>, user: &str) -> Result<bool, Refusal> {
+        with(d.store(), |c| {
+            c.query_opt(
+                "SELECT 1 FROM bank.test_payees p WHERE p.user_id=$1 AND (NOT p.shop OR EXISTS (SELECT 1 FROM bank.bank_plans b WHERE b.user_id=$1 AND b.payee=p.id))
+                 UNION ALL SELECT 1 FROM bank.receiving_accounts WHERE user_id=$1 LIMIT 1",
+                &[&user],
+            )
+            .map_err(|e| pg(&e))
+        })
+        .map(|row| row.is_some())
+    }
+    /// Somebody new reads a shop's code and the price of its bill before their first dollars are here. Nothing moves by that.
+    fn only_reads_a_shop(d: &Deps<'_>, user: &str, ctx: &Ctx<'_>) -> Result<bool, Refusal> {
+        match ctx.call.path {
+            "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" => Ok(true),
+            "bankPay.quote" => with(d.store(), |c| {
+                c.query_opt(
+                    "SELECT 1 FROM bank.test_payees WHERE id=$1::text::uuid AND user_id=$2 AND shop",
+                    &[&text(&ctx.input, "payee"), &user],
+                )
+                .map_err(|e| pg(&e))
+            })
+            .map(|row| row.is_some()),
+            _ => Ok(false),
+        }
+    }
+    /// Somebody without Spending has no bank payments. That is an answer, not a bank that is away.
+    fn nothing() -> Json {
+        let none = || Json::Array(Vec::new());
+        Json::obj([
+            ("directory", none()),
+            ("payees", none()),
+            ("invoices", none()),
+            ("orders", none()),
+            ("receiving", Json::Null),
+        ])
+    }
     fn home(d: &Deps<'_>, user: &str) -> Result<Json, Refusal> {
         let directory = d.transfer_bank.and_then(|bank| bank.directory().ok());
         let online = directory.is_some();
@@ -252,15 +291,16 @@ impl Bank {
         let user = p.user_id.as_str();
         // A shop gets rupiah from the partner, so it needs no Spending of its own.
         let is_till = ctx.call.path.starts_with("bankPay.till");
-        // Somebody new reads a shop's code and its price before their first dollars are here. Nothing moves by that.
-        let only_reads = matches!(
-            ctx.call.path,
-            "bankPay.shop" | "bankPay.shopCodes" | "bankPay.shopsOpen" | "bankPay.quote"
-        );
         if !is_till
             && d.t.custody.bank_for(user).is_none()
-            && !(only_reads && d.t.custody.is_new(user)?)
+            && !(d.t.custody.is_new(user) && Self::only_reads_a_shop(d, user, ctx)?)
         {
+            if ctx.call.path == "bankPay.home"
+                && d.t.custody.surely_none_for(user)
+                && !Self::stored(d, user)?
+            {
+                return Ok(Self::nothing());
+            }
             return Err(unavailable());
         }
         let v = |k| text(&ctx.input, k);
@@ -290,6 +330,7 @@ impl Bank {
                 }
                 bank()?.till(d, &at, ctx)
             }
+            "bankPay.tillVoid" => bank()?.till_void(d, &staff::at(d, user, &p.sid)?, ctx),
             "bankPay.tillHire" => {
                 may_pay(d, user)?;
                 Self::till_hire(d, user, ctx)
@@ -308,6 +349,17 @@ impl Bank {
                 }
                 may_pay(d, user)?;
                 bank()?.refund(d, user, ctx)
+            }
+            // The book and its days are the owner's alone.
+            book @ ("bankPay.tillDays" | "bankPay.tillClose" | "bankPay.tillBook") => {
+                if staff::at(d, user, &p.sid)?.staff.is_some() {
+                    return Err(invalid());
+                }
+                match book {
+                    "bankPay.tillClose" => bank()?.till_close(d, user, ctx),
+                    "bankPay.tillDays" => bank()?.till_days(d, user),
+                    _ => Self::till_book(d, user, ctx),
+                }
             }
             "bankPay.tillSales" => bank()?.till_sales(d, &staff::at(d, user, &p.sid)?),
             "bankPay.schedule" => {

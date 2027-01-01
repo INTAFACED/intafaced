@@ -3282,12 +3282,18 @@ live/pay/items.ts
   .who → to ×4 | from ×3
   =billed → shares
   =fromMe → from
+  =isBack → goes
   =mine → from
   =parts → shares
   =single → sent
-  =isBack → goes
+  =times → each
+  =went → waits
   =who → to
   itemsOf() → sent
+  ofLink() onceOf#0 → from
+  ofPayment() onceOf#0 → to | from
+  ofRepeat() onceOf#0 → to | from
+  unsignedOf() onceOf#0 → to
 live/pay/later.ts
   .elsewhere → elsewhere
   =runs → here
@@ -9894,6 +9900,19 @@ ui/pay/between.tsx
   was @# → was
 ui/pay/form.ts
   # each → same
+  # for this invoice, → amount
+  # of the bill is nobody’s → left
+  .amount → amount | each
+  .toggle → add#0:p
+  .who → to
+  =asks → each
+  =beginsLike → was
+  =same → who.other
+  =zero → from | amount
+  The shares come to # more than the bill. → neg#0:left
+  for # → asks
+  usePayForm() useOn#1 → add#0:name
+  usePayForm() useState#0 → amount
 ui/pay/glass.tsx
   #ch → max·1 | max#1:value
   =lack → short
@@ -11482,36 +11501,16 @@ ui/rooms/get-paid/room.tsx
 ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
-ui/rooms/pay/bring.tsx
-  # leaves → amount
-  $ All → takes
-  , including a # fee. → fee
-  .fee → noLess#0:fee
-  .from → from
-  .most → noBetter#0:most
-  =coming → from | to
-  =fee → noLess#0:fee
-  =isFree → fee
-  =lands → sub#0:most | sub#1:fee
-  =leaves → noLess#0:lacks
-  =leavesFor → add#0:arrives | add#1:fee
-  =way → from | to
-  Quick amounts → one
-  Review # transfer → arrives
-  You receive # → arrives
-  key=<Much → from
-  onBlur=Amount to receive in your wallet → left
-  value=Amount to receive in your wallet → value
-  …available → most
-ui/rooms/pay/laptop.tsx
+ui/rooms/pay/flowing.tsx
   # left after this. → sub#0:most | sub#1:leaves
-  .amount → amount ×2
-  .from → from ×2
-  .to → to ×2
-  =due → open
-  =fresh → open | all.done
+  .amount → amount
+  .from → from
+  .to → to
   =most → most
   hidden=<div → bare
+ui/rooms/pay/laptop.tsx
+  =due → open
+  =fresh → open | all.done
   more=<Title → sum
   of=<OpenOnes → open
 ui/rooms/pay/parts.tsx
@@ -11629,6 +11628,20 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/till/counter.tsx
+  =amount → typed
+  Show code for# → amount
+  onChange=<input → target.value | target
+  onChange=Amount in dollars → target.value | target
+  pick=<SellAgain → amount
+  price() → plain#0:amount
+  sale/# → done
+ui/rooms/till/dollars.tsx
+  # of it is earning in savi → saved
+  =suppliersPaid → cut
+  =useSimulated → value
+  Arrived → amount
+  In your wallet → most
 ui/rooms/till/sale.tsx
   # more came → amount
   .card → amount
@@ -12423,6 +12436,7 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 4
+ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
 ui/safe/picture.tsx → 1 | 7
 ui/sheet/engine.ts → 21 | 7

@@ -22,6 +22,7 @@ const shop: TillShop = {
   minor: '45000',
   once: true,
   taken: false,
+  closed: false,
   paid: null,
 };
 const order = (stage: BankOrder['stage']): BankOrder => ({
@@ -91,7 +92,11 @@ function trading() {
   const moves = { read: () => now, watch: (f: () => void) => (told.add(f), () => told.delete(f)) },
     preview = vi.fn(() => ({ fee: '1', problems: [] }));
   return {
-    money: partial<NonNullable<Plug['money']>>({ ways: still({ is: 'loading' }), moves: moves as never, preview: preview as never }),
+    money: partial<NonNullable<Plug['money']>>({
+      ways: still({ is: 'known', at: 1, value: [] }),
+      moves: moves as never,
+      preview: preview as never,
+    }),
     preview,
     turn: (value: Partial<Move>[]) =>
       act(async () => {
@@ -135,6 +140,23 @@ it('shows somebody without money in Spending the whole bill, and brings just wha
   expect(page.holds()!.textContent).toBe('Hold to pay $2.43');
   page.end();
 });
+it('offers no other way while it is still reading what Trading has', async () => {
+  scan('a code while Trading is read');
+  const page = await draw(
+    {
+      shop: async () => shop,
+      quote: async (payee, minor) => {
+        const price = await quote(payee, minor);
+        return { ...price, preview: { ...price.preview!, missing: '243' } };
+      },
+    },
+    undefined,
+    { money: { ...trading().money, ways: still({ is: 'loading' }) } },
+  );
+  expect(page.text()).toContain('Checking Trading…');
+  expect(page.text()).not.toContain('Add money');
+  page.end();
+});
 it('asks nobody to move money for a bill that couldn’t be paid with it either', async () => {
   for (const [more, words] of [
     [{ nowLeft: '1' }, 'Only $1.00 more can leave Spending right now.'],
@@ -175,6 +197,7 @@ it('asks nobody to pay a shop it can’t pay, or a bill that is paid', async () 
   for (const [is, words] of [
     [null, 'Only simulated shops can be paid so far. Nothing left your account.'],
     [{ ...shop, taken: true }, 'This bill has already been paid. Nothing left your account.'],
+    [{ ...shop, closed: true }, 'The shop cancelled this code. Nothing left your account. Ask for a new one.'],
   ] as const) {
     scan('another code');
     const page = await draw({ shop: async () => is, quote });
