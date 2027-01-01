@@ -40,13 +40,10 @@ jobs:
       issues: write # the alarm
       pull-requests: write # the comment on the pull request
     steps:
+      # Every file: which tests a change reaches is read from the packages and from what their tests import (canReach).
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          filter: blob:none
-          sparse-checkout: |
-            tooling/ci
-            tooling/scripts
       - name: Tell it what fails
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

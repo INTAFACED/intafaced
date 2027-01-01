@@ -28,7 +28,7 @@ export function stepsOf(s: Statement, low = false): readonly Step[] {
     ...(s.savings ? [['Your savings', s.savings] as const] : []),
     ['Funding', s.funding],
     ['Fees', s.fees],
-    ...(s.apart ? [['Not counted here', s.apart] as const] : []),
+    ...(s.apart ? [['Other transfers', s.apart] as const] : []),
     ...(s.rounding ? [['Rounding', s.rounding] as const] : []),
     ...(s.corrected ? [['Correction', s.corrected] as const] : []),
     ...(s.unlisted ? [['Not listed yet', s.unlisted] as const] : []),
