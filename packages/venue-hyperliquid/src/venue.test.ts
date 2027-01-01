@@ -5881,6 +5881,21 @@ describe('an entry signed together with its take profit and stop loss: the venue
     ]);
   });
 
+  // Catches: what is set aside left unknown for an account with buys of predictions, which the exchange holds at their price.
+  it('a buy of a prediction keeps what it costs, a sale of one no dollars', async () => {
+    const fake = fakeVenue();
+    const row = { coin: '#965531', limitPx: '0.3868', sz: '5.0', origSz: '7.0', timestamp: NOW, reduceOnly: false, orderType: 'Limit' };
+    fake.info.frontendOpenOrders = () => [
+      { ...row, side: 'B', oid: 90 },
+      { ...row, side: 'A', oid: 91 },
+    ];
+    const { value } = await venueWith(fake).openOrders(account);
+    expect(value.map((o) => [o.venueOrderId, o.symbol, o.locked, o.lockedAsset])).toEqual([
+      ['90', '#965531', a('1.934'), 'USDC'],
+      ['91', '#965531', a('0'), 'USDC'],
+    ]);
+  });
+
   // Catches: a group that could open or close something the review never showed: an exit for another market, side, size or entry,
   // two stops, exits on a closing order, or an exit that isn't reduce-only; each is a well-typed order.
   it('refuses, before anything is signed, a group whose exits are not exactly the exits of its entry', async () => {
