@@ -1,10 +1,5 @@
-const see = async (p, w, re) => print(w, (await p.locator('body').innerText()).split('\n').filter((l) => re.test(l)).slice(0, 25).join(' | '));
-await page.getByRole('button', { name: 'Add a box' }).first().click();
-await page.waitForTimeout(800);
-await page.getByText('Alerts', { exact: true }).filter({ visible: true }).first().click();
-await page.waitForTimeout(2000);
-await see(page, 'box:', /goes|funding|RSI|alert/i);
-print('titles', JSON.stringify(await page.locator('.alertSays').evaluateAll((x) => x.map((e) => e.title))));
-await t.snap('desk-box');
-const edit = page.getByRole('button', { name: 'Change it' }).first();
-if (await edit.isVisible().catch(() => false)) { await edit.click(); await page.waitForTimeout(1500); print('form', (await page.locator('.cond-says').first().innerText())); await t.snap('desk-form'); }
+const p = await home('phone');
+await p.ask('alerts');
+await p.page.waitForTimeout(1500);
+print('phone ask', (await p.page.locator('body').innerText()).split('\n').filter((l) => /alert|goes|funding/i.test(l)).slice(0, 20).join(' | '));
+await p.snap('phone-ask');
