@@ -59,7 +59,7 @@ it('no invoice while anything on it is missing or can mean two things', () => {
   expect(endOf('2027-13-01')).toBeNull();
 });
 
-function draw(at: string, offers: readonly Offer[] = []) {
+function draw(at: string, offers: Offer[] = []) {
   const host = document.createElement('div'),
     root = createRoot(host),
     to = vi.fn(),

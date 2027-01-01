@@ -8,7 +8,8 @@ import { useSpeech } from '../../../speech/speech.ts';
 import { Sum } from '../family.tsx';
 import { No, useGo, useHere } from './kit.tsx';
 
-type Lines = NonNullable<Offer['invoice']>['lines'];
+type Invoice = NonNullable<Offer['invoice']>;
+type Lines = Readonly<Invoice['lines']>;
 /** As whoever pays reads them. What a seller wrote is theirs, and no word of the app. */
 export const LinesOf = ({ lines }: { lines: Lines }): JSX.Element => (
   <dl className="gr-facts">
@@ -21,8 +22,11 @@ export const LinesOf = ({ lines }: { lines: Lines }): JSX.Element => (
   </dl>
 );
 /** Where an invoice stands: paid, or until when it can be. Whether it is late, the clock says, as the service does. */
-export const billSays = ({ paid, dueAt }: Pick<NonNullable<Offer['invoice']>, 'paid' | 'dueAt'>, now = Date.now()): string =>
+export const billSays = ({ paid, dueAt }: Pick<Invoice, 'paid' | 'dueAt'>, now = Date.now()): string =>
   paid ? 'Paid' : Date.parse(dueAt) <= now ? 'Past due' : `Due ${dayOf(dueAt)}`;
+
+/** The same for a list, behind the name of whoever it is for. */
+export const billFor = (bill: Invoice): string => `${bill.to} · ${billSays(bill)}`;
 
 interface Row extends TypedLine {
   readonly id: number;
@@ -124,7 +128,6 @@ export function InvoicePage(): JSX.Element {
                       inputMode="decimal"
                       autoComplete="off"
                       aria-label={`Price of line ${i + 1}`}
-                      placeholder="0.00"
                       onChange={(e) => change(r.id, { each: e.target.value })}
                     />
                   </span>

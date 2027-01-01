@@ -15,7 +15,7 @@ import { Link, OfferPage } from './offer.tsx';
 import { Receipt } from './receipt.tsx';
 import { Buying, Mine } from './buying.tsx';
 import { CameRow, HereIs, No, useGo, useHere, type Here } from './kit.tsx';
-import { billSays, InvoicePage } from './invoice.tsx';
+import { billFor, InvoicePage } from './invoice.tsx';
 import { Month } from './month.tsx';
 import { TheySee } from './they-see.tsx';
 import { TradingPage } from './trading.tsx';
@@ -613,7 +613,7 @@ function OfferRow({ offer: o, press }: { offer: Offer; press(): void }): JSX.Ele
               : o.group?.state === 'trouble'
                 ? 'The group’s bot isn’t working'
                 : bill
-                  ? `${bill.to} · ${billSays(bill)}`
+                  ? billFor(bill)
                   : count}
         </small>
       </span>
