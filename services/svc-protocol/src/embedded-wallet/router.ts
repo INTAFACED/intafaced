@@ -135,6 +135,7 @@ const embeddedWalletOut = (row: EmbeddedWalletRow) => ({
   idempotencyKey: row.idempotencyKey,
   createdAt: row.createdAt.toISOString(),
   test: row.test,
+  ...(row.credentialId === undefined ? {} : { credentialId: row.credentialId }),
   holdsKey: false as const,
 });
 
