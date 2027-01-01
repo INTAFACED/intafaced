@@ -1,7 +1,0 @@
-const T0=Date.now(); const say=(n,x)=>print(((Date.now()-T0)/1000).toFixed(0)+'s',n,String(x??'').replace(/\s*\n\s*/g,' | ').slice(0,900));
-const step=async(n,f)=>{try{say('OK '+n,await f());}catch(e){say('BAD '+n,String(e?.message??e).slice(0,500));}};
-const text=(p)=>p.evaluate(()=>document.body.innerText); const book=async()=>kit.bookLine(await kit.venueBook(user));
-const ph = await home('phone'); const lt = await home('laptop');
-for (const q of ['coins up today', 'rsi below 40', 'strongest coins', 'show me eth and sol charts', 'risk $100 with a stop at 58000', 'risk $100 on btc stop 58000']) { await step('lt ' + q, () => lt.ask(q)); await lt.snap('find-' + q.replace(/\W+/g, '-')); await lt.page.keyboard.press('Escape'); await step('ph ' + q, () => ph.ask(q)); }
-await lt.page.goto('https://app.local-test.invalid/trade/futures'); await kit.settlePage(lt.page); say('desk', await kit.pressable(lt.page)); await lt.snap('desk');
-await ph.page.goto('https://app.local-test.invalid/coin/BTC'); await kit.settlePage(ph.page); say('phone coin', await kit.pressable(ph.page)); await ph.snap('coin');
