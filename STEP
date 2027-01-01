@@ -1,3 +1,8 @@
-globalThis.other = await kit.another();
-const o=globalThis.other; 
-return [typeof o, o && Object.keys(o).join(','), o?.page ? o.page.url().replace(/#.*/,'') : ''];
+const o=globalThis.other; const p=o.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(8000);
+await p.getByRole('tab',{name:'People'}).or(p.getByRole('button',{name:'People',exact:true})).first().click().catch(()=>{}); await p.waitForTimeout(2000);
+await p.getByRole('button',{name:'Let others find me'}).first().click(); await p.waitForTimeout(3000);
+const x=await p.locator('body').innerText();
+const more=JSON.stringify(await kit.pressable(p)).slice(-700);
+const i=x.indexOf('Between you and others'); 
+return [o.size, x.slice(i,i+500), more];
