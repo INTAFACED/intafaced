@@ -949,31 +949,36 @@ export async function auditAccount(record, metaRaw, metaIndex, practiceCtx, nigh
           );
           near('copyEnd', shown.liquidation ?? 0n, parseAmount(String(p.liquidationPx ?? 0)));
         }
-      // Check for NEGATIVE isolated position margin (which corrupts bookFill partial close!)
-      for (const [sym, pos] of tx.state.positions) {
-        const setting = tx.state.settings.get(sym);
-        if (setting?.mode === 'isolated' && pos.margin < 0n) {
-          addDiff({
-            code: 'VP_COPY_NEGATIVE_ISOLATED_MARGIN',
-            layer: 'venue-practice',
-            severity: 'critical',
-            detail: `writeCopy() wrote negative isolated margin (${fmtDec(pos.margin, 6)}) on ${sym} — breaks bookFill & isolatedOf`,
-            expected: 'handled without fabricating cash',
-            actual: fmtDec(pos.margin, 6),
-          });
+      // What is put behind a trade with its own margin (`copyMargin` above) and the cash beside it can both be below zero: the exchange names a margin
+      // with its open profit in one figure. So neither's sign says anything, and the cash is held to what the exchange's figures come to: its dollars,
+      // less the open results and what is put behind single trades. Other dollars and loans were turned into dollars, which the app names.
+      if (oracle.mode !== 'portfolioMargin') {
+        const spotRows = record.ws.spotState?.spotState?.balances ?? [];
+        let cash = spotRows.filter((one) => one.token === 0).reduce((sum, one) => sum + parseAmount(String(one.total)), 0n);
+        for (const [list, state] of record.ws.allDexsClearinghouseState?.clearinghouseStates ?? []) {
+          if (tokens.get(list) !== DOLLAR) continue;
+          if (adrMoney === 'by list') cash += parseAmount(String(state.marginSummary.accountValue));
+          for (const { position: p } of state.assetPositions)
+            cash -= p.leverage.type === 'isolated' ? parseAmount(p.marginUsed) : parseAmount(p.unrealizedPnl);
         }
-      }
-      // Check for negative cash after copy in 'with loans' (portfolioMargin) mode!
-      // The exchange's own figures end after six digits, so a sum of them can end a few millionths below zero.
-      if (tx.state.cash < -(10n ** 13n)) {
-        addDiff({
-          code: 'VP_COPY_NEGATIVE_CASH',
-          layer: 'venue-practice',
-          severity: 'high',
-          detail: `writeCopy() produced negative cash (${fmtDec(tx.state.cash, 6)}) in mode=${oracle.mode}`,
-          expected: '>= 0 or honest refusal',
-          actual: fmtDec(tx.state.cash, 6),
-        });
+        for (const one of found.turned) cash += one.dollars;
+        inc(counts, 'comparisons');
+        inc(counts, 'copyCashes');
+        if (absB(tx.state.cash - cash) > UNIT / 10000n) {
+          problem('copyCash');
+          fs.appendFileSync(
+            path.join(SCRATCH, 'today-copy.jsonl'),
+            JSON.stringify({
+              file: record.__file,
+              k: 'copyCash',
+              mode: oracle.mode,
+              app: fmtDec(tx.state.cash),
+              said: fmtDec(cash),
+              turned: found.turned.length,
+              left: found.left.map((one) => one.what + ' ' + one.why),
+            }) + '\n',
+          );
+        }
       }
       // Check for 0-size child order written with wholePosition=true, size=0!
       const zeroSizeOrders = found.orders.filter((o) => o.size === 0n);
