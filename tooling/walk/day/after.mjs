@@ -36,13 +36,24 @@ async function arriving(t) {
 async function between(t, way, amount, name) {
   await visit(t, '/money');
   await t.page.getByRole('button', { name: way, exact: true }).first().tap();
+  // Paying begins in the room that also scans. A name typed there opens the same form with the person in it.
+  if (way === 'Pay') {
+    await t.page.getByRole('textbox', { name: 'Pay to' }).fill(name);
+    await t.page
+      .getByRole('status')
+      .getByRole('button', { name: new RegExp(name) })
+      .first()
+      .tap();
+  }
   const inputs = sheet(t).locator('input');
   await inputs.first().waitFor();
   await inputs.first().fill(amount);
-  const known = sheet(t).getByRole('button', { name }).first();
-  // Somebody they paid before stands there already. Anybody else is found by the name.
-  if (!(await kit.vis(known))) await inputs.nth(1).fill(name);
-  await known.tap();
+  if (way !== 'Pay') {
+    const known = sheet(t).getByRole('button', { name }).first();
+    // Somebody they paid before stands there already. Anybody else is found by the name.
+    if (!(await kit.vis(known))) await inputs.nth(1).fill(name);
+    await known.tap();
+  }
   await sheet(t)
     .getByRole('button', { name: new RegExp(`^(Review|${way} )`) })
     .last()
