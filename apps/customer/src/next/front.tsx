@@ -54,6 +54,7 @@ import { BoxesAhead } from './base/boxes-ahead';
 import { freeMoments, thinLine } from './base/free';
 import { askNow } from './base/ask-ahead';
 import { askPublic, publicRead } from './base/figures';
+import { manual } from './base/manual';
 import { lendFold, RESULT, whenDeskHere } from './base/fold-desk';
 import type { Way } from './desk-way';
 import { filmBehind } from './enter/film-behind';
@@ -122,6 +123,7 @@ const FIGURES_MS = 2_000;
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
 const TellHost = lazy(() => import('./ui/alerts/TellHere'));
+const Manual = lazy(() => import('./manual/Sheet'));
 
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
 const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
@@ -244,6 +246,15 @@ function Tells({ plug }: { plug: Plug }) {
   return soon ? (
     <Suspense fallback={null}>
       <TellHost plug={plug} go={openAt} />
+    </Suspense>
+  ) : null;
+}
+/** A page of the manual lies over every room, so an order that is being written stays as it is. */
+function Explains({ is, size, leave }: { is: Now['is']; size: number; leave: (to: Visit) => void }) {
+  const at = useSyncExternalStore(manual.watch, manual.read);
+  return at ? (
+    <Suspense fallback={null}>
+      <Manual at={at} phone={is === 'phone'} desk={is === 'desk'} size={size} leave={leave} />
     </Suspense>
   ) : null;
 }
@@ -709,6 +720,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
         {userId && !atDoor ? <Tells key={userId} plug={plug} /> : null}
       </Suspense>
+      {atDoor ? null : <Explains is={now.is} size={now.is === 'desk' && size ? 1 / size : 1} leave={leave} />}
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>
         <Suspense fallback={null}>

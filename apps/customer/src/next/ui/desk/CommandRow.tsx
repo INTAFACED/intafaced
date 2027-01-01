@@ -65,7 +65,7 @@ function noteOf(row: Row): ReactNode {
   const draft = t.is === 'line' ? t.said.draft : row.do?.to === 'review' ? row.do.draft : null;
   return t.is === 'order' || draft?.do === 'change order' ? <Own words={said(row.note)} is={SIZE} /> : said(row.note);
 }
-const KINDS = { room: 'Room', setting: 'Setting', help: 'Help', scan: 'Scan' } as const;
+const KINDS = { room: 'Room', setting: 'Setting', help: 'Help', manual: 'Manual', scan: 'Scan' } as const;
 export function RowView({
   row,
   plug,

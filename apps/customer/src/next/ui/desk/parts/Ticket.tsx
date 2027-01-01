@@ -70,6 +70,7 @@ import { OrderNote } from '../after/OrderNote';
 import { UnitPick, type UnitChoice } from './UnitPick';
 import { UsualLine, onItsWay, takes, usualFor, useUsual } from './UsualStop';
 import { ENTER } from '../../../base/keys.ts';
+import { ManualMark } from '../../../base/manual-mark.tsx';
 export { Field };
 /** The exchange fires a stop or a target of a perpetual by its mark price, not by the last trade. */
 const NO_BILLS: Live<readonly Bill[]> = still<readonly Bill[]>({ is: 'known', value: [], at: 0 });
@@ -651,7 +652,14 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       <Head name={m.open ? 'Order' : 'Market closed'}>
         <i className="grow" />
         <State of={t.q} />
-        {m.kind === 'perp' ? <Margin m={m} t={t} /> : <small>Spot</small>}
+        {m.kind === 'perp' ? (
+          <>
+            <ManualMark page="leverage" what="leverage" />
+            <Margin m={m} t={t} />
+          </>
+        ) : (
+          <small>Spot</small>
+        )}
       </Head>
       <form
         ref={form}

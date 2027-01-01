@@ -9,6 +9,7 @@ import { cmp } from '../../../base/dec';
 import { stopEntry } from '../../../base/distance.ts';
 import { listed } from '../../../base/keys';
 import { usePart } from '../../../base/use-live';
+import { ManualMark } from '../../../base/manual-mark';
 import { useStopKeys, useStopMove } from './StopKeys';
 import { RowExit } from './RowExit';
 import { watchRows } from './steady';
@@ -525,9 +526,13 @@ export function Ledger({ type }: { type: 'Positions' | 'Open orders' }) {
                         <th>
                           Unrealized PnL<span className="roe"> / ROE</span>
                         </th>
-                        <th>Liquidation</th>
+                        <th>
+                          Liquidation <ManualMark page="leverage" what="liquidation" />
+                        </th>
                         <th className="extra">Margin</th>
-                        <th>SL / TP</th>
+                        <th>
+                          SL / TP <ManualMark page="stop-loss" what="a stop loss" />
+                        </th>
                         <th title={against ? 'Change from now per position, before fees' : undefined}>
                           {against ? `If ${against.percent}% against it` : watching ? '' : 'Exit'}
                         </th>

@@ -21,6 +21,8 @@ import { money as grouped } from '../../base/format.ts';
 import { accountAmount, countedIn, inCents, madeInCents, mayHold, placeOf } from '../../base/total.ts';
 import { coinAtStops, forced, ifMoved } from '../../base/if-moved.ts';
 import { boughtGain, madeBy, madeSince, sinceWords } from '../../base/made.ts';
+import { asksSpend, canSpend } from '../../base/can-spend.ts';
+import { pageAsked } from '../../base/manual.ts';
 import { isOld, oldSince } from '../../base/old.ts';
 import { ageNow } from '../../base/prices.ts';
 import { whoIn } from '../../base/command/match.ts';
@@ -31,7 +33,7 @@ import type { Also } from '../../plug/also.ts';
 import type { Asset } from '../../plug/markets.ts';
 import type { Line as ActivityLine } from '../../plug/money.ts';
 import type { Asked } from './asked.tsx';
-import { wordIn } from '../../base/command/terms.ts';
+import { term, wordIn } from '../../base/command/terms.ts';
 import { asksTradeCost, tradeCostSize } from '../../base/command/our-words.ts';
 import { booked, costs as estimatedCost, gets, sumDigits } from '../columns/cents.ts';
 import { feeAhead } from '../columns/outcome.ts';
@@ -224,11 +226,20 @@ function howTo(plug: Plug, t: string): Asked | null {
 }
 
 // ---------------------------------------------------------------- words of the trade
-const wordIs = (t: string): Asked | null => {
+export const wordIs = (t: string): Asked | null => {
   if (!/^(what('?s| is| are| does)|whats|explain|define|meaning of|how (do|does|is))\b/.test(t) || /\b(i|my|me)\b/.test(t)) return null;
-  const w = wordIn(t);
-  return w ? read(w.title, [w.note], null, 'The same for everybody.') : null;
+  const w = wordIn(t),
+    asked = pageAsked(t),
+    page = asked ?? (w && pageAsked(`what is ${w.title}`)),
+    // "Trailing stop" holds the word "stop", and its page says what trails.
+    said = term(t) ?? (asked ? { title: asked.title, note: asked.opens } : w);
+  return said && { ...read(said.title, [said.note], null, 'The same for everybody.'), ...(page ? { manual: page.id } : {}) };
 };
+/** "What can I spend": the sum of Money, where there is one of theirs. */
+function spending(plug: Plug, t: string): Asked | null {
+  const x = asksSpend(t) ? canSpend(plug, (v) => usd(v, false)) : null;
+  return x && { ...read(x.title, x.words ? [x.words] : [], ['Open Money', { k: 'money' }]), manual: 'money', exact: true };
+}
 
 // ---------------------------------------------------------------- his own figures
 /** While something of his isn't read, nobody says that he has none of it. Null: it was read. */
@@ -2280,6 +2291,7 @@ export function toldOf(plug: Plug, text: string): Asked | null {
     comes(plug, t, a) ??
     versus(plug, t, all) ??
     onOne(plug, t, a) ??
+    spending(plug, t) ??
     iHave(plug, t, a) ??
     whyOne(plug, t, a) ??
     howIs(plug, t, all) ??

@@ -32,6 +32,9 @@ const ByMail = lazy(() => import('./enter/by-mail').then((one) => ({ default: on
 /** The door calls it while it still asks who this is, so that the page this address opens is there when the answer is. It draws nothing. */
 export { comeAlong };
 
+/** The manual at its own address, for anybody. */
+export const openManual = (): Promise<void> => import('./manual/alone').then((page) => page.openAlone());
+
 /** What stands there while nobody answers who this is. `askNow`: without waiting for the next time. What it returns takes it away. */
 export function standBy(askNow: () => void): () => void {
   const root = emptyPage();

@@ -2,6 +2,7 @@
 import type { JSX } from 'react';
 import { useOpens } from '../phone/opens.ts';
 import { Lead } from '../phone/room-lead.tsx';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Said } from './said.ts';
 import './spend.css';
 
@@ -11,7 +12,12 @@ export function PhoneSpend({ said: { label, figure, limit, parts, trading } }: {
   return (
     <div className="ph-spend">
       <Lead
-        label={label}
+        label={
+          <>
+            {label}
+            <ManualMark page="money" what="in this figure" />
+          </>
+        }
         figure={
           <>
             {whole}

@@ -21,6 +21,7 @@ import { STOP_ENTRY } from '../../base/command/typed.ts';
 import { Nearest } from '../../base/command/nearest.tsx';
 import { isZero } from '../../base/dec.ts';
 import { afterNextPicture, freeMoments } from '../../base/free.ts';
+import { manual } from '../../base/manual.ts';
 import { NOTHING } from '../../base/nowhere.ts';
 import { FIRST as RECORDED } from '../../base/recorded.ts';
 import type { MarketId, Plug } from '../../plug.ts';
@@ -200,6 +201,16 @@ export function Finds({
     field.current?.blur();
   };
   useSaid(typed.hint, leave);
+  // A page of the manual comes over the answer, and its button may go on to another room: the line must not lie over that one, nor get the keyboard back.
+  useEffect(
+    () =>
+      manual.watch(() => {
+        if (!manual.read() || !cmd.c.read().open) return;
+        cmd.clear();
+        field.current?.blur();
+      }),
+    [cmd, field],
+  );
   const goes = (to: Page): void => {
     // Whoever chooses one of two goes back to the two of them.
     open(to, 99, undefined, told?.also && to.k === 'coin' ? typed.text : undefined);

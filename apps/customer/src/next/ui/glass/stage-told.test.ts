@@ -37,6 +37,7 @@ import { HouseIs, type House } from '../columns/kit.tsx';
 import { ANY_COINS } from '../../base/total.ts';
 import { countedOf, uncountedWords } from '../sheet/rows.ts';
 import { asked } from './asked.tsx';
+import { bringManual } from '../../base/manual.ts';
 import { formsOf } from './stage-ask.ts';
 
 const partial = <T>(one: Partial<T>): T => one as T,
@@ -1521,4 +1522,13 @@ it('dates what open trades made when they were read last, and is of now again af
     expect(JSON.stringify(then), ask).toContain('can’t be confirmed');
     expect(JSON.stringify(asked(fresh, ask, false)), ask).not.toContain('can’t be confirmed');
   }
+});
+
+// Catches: "what is a trailing stop" answered with how the person's own trades stand, or with no way to the page that explains it.
+it('answers a question about a word with the word, and leads to its page', async () => {
+  const plug = plugWith('1', {});
+  await bringManual();
+  expect(asked(plug, 'what is a trailing stop', false)).toMatchObject({ manual: 'stop-loss', title: 'Stop loss and trailing stop' });
+  expect(asked(plug, 'what is leverage?', false)).toMatchObject({ manual: 'leverage' });
+  expect(asked(plug, 'what is my leverage', false)?.manual).toBeUndefined();
 });
