@@ -7,5 +7,10 @@ const form = (c) => P.getByRole('form', { name: `Order for ${c}-PERP`, exact: tr
 const dlg = () => P.getByRole('dialog').last();
 const err = async (what, f) => { try { const r = await f(); print('OK ' + what + ': ' + (r ?? '')); return r; } catch (e) { print('ERR ' + what + ': ' + String(e.message).slice(0, 700)); await t.snap('err-' + what.replace(/\W+/g, '-').slice(0, 40)).catch(() => {}); } };
 const size = (w = 1710, h = 980) => P.setViewportSize({ width: w, height: h });
-await size(); await t.go('/trade/futures'); await t.settle(); await P.waitForTimeout(3000);
-print((await P.locator('body').innerText()).slice(0, 5500)); await t.snap('d1');
+const chart = P.locator('.chart, [class*=chart]').first();
+await err('indicators', async () => { await P.getByRole('button', { name: /^Indicators/ }).first().click(); await P.waitForTimeout(700); await t.snap('ind'); return sq(dlg()); });
+await P.keyboard.press('Escape');
+await err('draw', async () => { await P.getByRole('button', { name: /^Draw/ }).first().click(); await P.waitForTimeout(700); await t.snap('draw'); return sq(P.locator('[role=menu]:visible,[role=dialog]:visible').last()); });
+await P.keyboard.press('Escape');
+await err('add panel', async () => { const b = P.getByRole('button', { name: /panel|Add|Desk|Trading$/i }); return (await b.evaluateAll(a=>a.filter(x=>x.offsetParent).map(x=>x.ariaLabel||x.innerText))).join('|'); });
+await err('all buttons', async () => (await P.getByRole('button').evaluateAll(a=>[...new Set(a.filter(x=>x.offsetParent).map(x=>(x.ariaLabel||x.title||x.innerText).replace(/\s+/g,' ').slice(0,50)))])).join(' | '));
