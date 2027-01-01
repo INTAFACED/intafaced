@@ -1,6 +1,7 @@
-t = await open('laptop'); await page.waitForTimeout(3000); await t.snap('l-gp-stale');
-let s=await page.locator('body').innerText(); let a=s.indexOf('From @ravi_41'); print('LAPTOP', s.slice(a,a+550).replace(/0x[0-9a-fA-F]{40}/g,'[a]'));
-const b=page.locator('button:visible',{hasText:/Hold to refund/});
-if (await b.count()) { const x=b.first(); print('still there:', await x.innerText(), await x.isDisabled()); const bb=await x.boundingBox(); await page.mouse.move(bb.x+bb.width/2,bb.y+bb.height/2); await page.mouse.down(); await page.waitForTimeout(2500); await page.mouse.up(); await page.waitForTimeout(10000); await t.snap('l-gp-stale-after'); s=await page.locator('body').innerText(); a=s.indexOf('From @ravi_41'); print('AFTER', s.slice(a,a+550).replace(/0x[0-9a-fA-F]{40}/g,'[a]')); }
-await t.go('/money'); await page.waitForTimeout(3000); s=await page.locator('body').innerText(); print((s.match(/Your wallet\nOnly you have the key\n[^\n]*\nDollars\n[^\n]*/)||[''])[0].replace(/\n/g,' '));
-print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(x=>/Gave back/.test(x)).join(' | ')));
+await t.go('/money'); await page.waitForTimeout(1500);
+const got=[]; page.on('request',r=>{const u=r.url(); if(/savings/i.test(u)) got.push(u.replace(/https?:\/\/[^/]+/,'').split('?')[0])});
+await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(5000); await t.snap('l-sav');
+let s=await page.locator('body').innerText(); let a=s.indexOf('Activity')+8; print(s.slice(a,a+700));
+print([...new Set(got)].join(' '));
+print(await page.evaluate(()=>[...document.querySelectorAll('input')].map(b=>(b.getAttribute('aria-label')||b.placeholder||b.labels?.[0]?.innerText||b.type)).join(' | ')));
+print(await page.evaluate(()=>[...document.querySelectorAll('button')].map(b=>b.innerText.trim().replace(/\n/g,' ')).filter(x=>/sav|put|add|review|\$|earn/i.test(x)).slice(0,25).join(' | ')));
