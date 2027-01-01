@@ -1,0 +1,15 @@
+await t.long('BTC', 1000);
+for (const size of ['phone', 'laptop']) {
+  const p = await home(size);
+  print(size, 'readable:', await p.ask('what happened while I was away'));
+  const h = await p.holdBack('fills', { fail: 503 });
+  await p.page.reload();
+  await home(size);
+  await kit.wait(4000);
+  print(size, 'fills fail:', await p.ask('what happened while I was away'));
+  await p.snap('unread');
+  print(size, await h.letGo());
+  await kit.wait(20000);
+  print(size, 'same question, fills back:', await p.page.locator('.found, .inkbody').filter({ visible: true }).last().innerText());
+  await p.snap('back');
+}
