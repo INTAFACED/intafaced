@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","12","oh, now it says it: buys 23.85 SOL, if it falls to 58.952 it sells. 61 to 59 is about 3%. ok that's my stop. 23 SOL is like 1,400 dollars, not that small, but I only lose 50. fine. Review."]);
+await globalThis.nc.do(print, ["press","Review"]);
