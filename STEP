@@ -1,0 +1,2 @@
+try { console.log(await t.long('BTC', 90000, { leverage: 20, stop: 40000, send: false })); } catch (e) { console.log(String(e.message).slice(0,2500)); }
+await t.snap('a1-late-stop');
