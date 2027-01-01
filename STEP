@@ -1,1 +1,1 @@
-const p = page; print('BEFORE', (await sq(p, 300))); await at2(p, '/lab', 1500); await p.getByText('Trades by itself since').first().click(); await kit.wait(3000); print((await sq(p, 2200)).slice(60)); 
+const p = page; await at2(p, '/lab', 2000); await press(p, 'Stop everything'); await kit.wait(1500); print('ASK', await sq(p, 1500)); print(await kit.pressable(p));
