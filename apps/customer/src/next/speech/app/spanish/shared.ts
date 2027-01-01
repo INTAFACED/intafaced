@@ -4004,7 +4004,6 @@ export default {
     'Si tu dispositivo ofrece más de una, elige la que se llama «wallet».',
   'We couldn’t check your daily limit, so nothing was sent.': 'No pudimos comprobar tu límite diario, así que no se envió nada.',
   'Wallet provider not responding.': 'El proveedor de la billetera no responde.',
-  'Your passkey didn’t confirm it.': 'Tu llave de acceso no lo confirmó.',
   'If it isn’t on this device, press again and point the phone that has it at the code your browser shows.':
     'Si no está en este dispositivo, pulsa otra vez y apunta el teléfono que la tiene al código que muestra tu navegador.',
   'That device opens this wallet already.': 'Ese dispositivo ya abre esta billetera.',
