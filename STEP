@@ -1,7 +1,4 @@
-const out={};
-await page.getByLabel('Trigger price').first().fill('50000'); await page.getByLabel('Size',{exact:true}).first().fill('500'); await page.getByLabel('Stop loss price').first().fill('47000'); await page.waitForTimeout(1500);
-await page.getByRole('button',{name:'Allow stops'}).first().click({timeout:4000}).catch(()=>{}); await page.waitForTimeout(3000);
-await page.locator('button:visible',{hasText:/^Review/}).first().click({timeout:6000}).catch(e=>out.e=String(e).slice(0,300)); await page.waitForTimeout(2500); await t.snap('stop-entry');
-const a=(await page.locator('body').innerText()); out.t=a.slice(a.lastIndexOf('Review · ')); await page.keyboard.press('Escape');
-for (const r of ['/home','/money','/money/activity','/uc/account']) { await page.goto(new URL(r,page.url()).href); await page.waitForTimeout(5000); await t.snap('l'+r.replace(/\//g,'-')); const x=await page.locator('body').innerText(); out[r]=(x.match(/.*(take profit|Margin in use|Trading fees|Taker|Maker|closed trades|All activity|Export|Sign-in methods|Automatic|INTAFACED as your|\btarget).*/gi)||[]).join(' | '); }
-return out;
+const out={}; const p=await home('phone'); const q=p.page;
+for (const r of ['/home','/money','/money/activity','/follow']) { await q.goto(new URL(r,page.url()).href); await q.waitForTimeout(5000); await p.snap('p'+r.replace(/\//g,'-')); const x=await q.locator('body').innerText(); out[r]=(x.match(/.*(take profit|Margin in use|Trading fees|closed trades|Export|INTAFACED as your|\btarget|Load history|days .*ended|by delay).*/gi)||[]).join(' | '); }
+await q.goto(new URL('/home',page.url()).href); await q.waitForTimeout(3000); await q.getByText('Pay',{exact:true}).first().click({timeout:4000}).catch(e=>out.pe=String(e).slice(0,150)); await q.waitForTimeout(2500); await p.snap('p-pay'); out.pay=(await q.locator('body').innerText()).slice(-900);
+await page.goto(new URL('/uc/account',page.url()).href); await page.waitForTimeout(4000); await page.getByText('Keys and your AI',{exact:true}).first().click({timeout:4000}).catch(e=>out.ae=String(e).slice(0,150)); await page.waitForTimeout(3000); await t.snap('ai'); out.ai=(await page.locator('body').innerText()).slice(-2500); return out;
