@@ -58,6 +58,7 @@ import { requestOwnerPasskey } from '../../../features/session/plain';
 import { callAs, type ApiClient, type ApiResult } from '../../../shared/api';
 import { passwordIssue } from '../../../shared/password';
 import { dayIn, monthLong, weekdayLong } from '../../base/shared';
+import { PUSH_NEEDS_CODE } from '../../plug/person';
 import type { Answer, Ask, Before, Person, PersonOrder, Proof, Settings, Standing } from '../../plug/person';
 import { has, type Answer as Reading } from '../store';
 import { endedAt, hiddenMail, secondStep, type Facts } from './facts';
@@ -515,7 +516,8 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       const res = await enablePushDevice(api(), owner());
       reads.told.again();
       if (res.kind === 'answer') return res.answer;
-      return refused('push_needs_code', res.words, { field: 'code' });
+      // The page, the search and the offer all ask for the digits by this one name, so it stands here as they read it.
+      return { result: 'refused', code: PUSH_NEEDS_CODE, words: res.words, field: 'code' };
     },
     'tell me about': async ({ id: what, way, on }) => {
       const answer = await tellAbout(api(), now('told'), what, way, on);
