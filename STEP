@@ -1,8 +1,5 @@
-t = await home('laptop');
-print(await t.long('BTC', 1000, { stop: 45000 }));
-await t.snap('laptop-long');
-print('SEARCH', await t.ask('what needs me'));
-await t.snap('laptop-search');
-await t.page.keyboard.press('Escape');
-print(await t.close('BTC'));
-await t.snap('laptop-closed');
+t = await home('phone');
+print(await t.long('ETH', 800, { stop: 1500 }));
+await t.snap('phone-long');
+print(await t.close('ETH'));
+await t.snap('phone-closed');
