@@ -10,6 +10,7 @@ import {
   counted,
   dayOf,
   extraOf,
+  isAllBack,
   firstOf,
   isShort,
   most,
@@ -171,6 +172,7 @@ function ByLink(): JSX.Element {
                   place={p.now.place?.purchase ?? null}
                   invited={p.now.invited}
                   sends={member && bought.address ? true : p.now.payer?.made !== undefined}
+                  unsent={member && p.unsent() !== null}
                 />
               )}
             </main>
@@ -494,7 +496,7 @@ function Mine({ p, page, bought, open }: { p: PayPage; page: Sold; bought: Purch
       ? seat === null || seat.state === 'in'
         ? bought.kind === 'member'
           ? 'Membership active'
-          : say(first?.final === false ? 'Received' : 'Paid')
+          : say(isAllBack(bought) ? 'Refunded' : first?.final === false ? 'Received' : 'Paid')
         : seatSays[seat.state]
       : bought.state === 'door'
         ? 'Join the group'
@@ -759,7 +761,7 @@ interface Step {
   readonly is: 'done' | 'soon' | 'now' | 'later';
 }
 /** The same few steps before and after: first what will happen, then how far it is. */
-function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsProps, speech: Speech): readonly Step[] {
+function stepsOf(page: Sold, { bought, months, place, invited, sends, unsent }: StepsProps, speech: Speech): readonly Step[] {
   const { say, money } = speech,
     name = who(page.leader.handle, speech),
     price = money(sum(bought?.amount ?? page.amount)),
@@ -809,7 +811,7 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
       is: arrived && first?.state !== 'paid' ? 'soon' : at(arrived, !onDay && (page.group === null || isIn)),
     };
   if (page.sends === 'buyer' && !sends) {
-    const out = bought?.payments[0]?.why !== 'yours' && sent;
+    const out = !unsent && bought?.payments[0]?.why !== 'yours' && sent;
     return [
       signed,
       {
@@ -817,7 +819,11 @@ function stepsOf(page: Sold, { bought, months, place, invited, sends }: StepsPro
         says: out ? say('Sent.') : say('Your wallet asks a second time, because it pays the network fee.'),
         is: out ? 'done' : at(false, true),
       },
-      { ...paid, says: arrived ? paid.says : say('You both see it within seconds. It’s called paid once nobody can undo it.') },
+      {
+        ...paid,
+        says: arrived ? paid.says : say('You both see it within seconds. It’s called paid once nobody can undo it.'),
+        is: out ? paid.is : 'later',
+      },
     ];
   }
   if (page.kind !== 'member' || page.every === null) return [signed, paid];
@@ -867,6 +873,8 @@ interface StepsProps {
   readonly invited: boolean;
   /** From an exchange. */
   readonly sends: boolean;
+  /** They signed it, and their wallet hasn't sent it. */
+  readonly unsent: boolean;
 }
 function Steps({ page, ...how }: StepsProps & { page: Sold }): JSX.Element {
   const speech = useSpeech();

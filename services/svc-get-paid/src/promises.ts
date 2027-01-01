@@ -204,10 +204,16 @@ export class Promises {
         }),
       );
     };
-    const said = await ask().catch((err: unknown) => {
-      if (err instanceof MoneyUnanswered) return null;
-      throw err;
-    });
+    // Another refund of the same payment that was opened between the two calls took its place, and then this one counts as a payment. A no holds nothing, so
+    // it is said and asked once more, and that no is the answer.
+    const isBeside = (said: Awaited<ReturnType<typeof ask>>) =>
+      !said.ok && said.code === 'money.over_day' && rows.some((p) => p.kind === 'back');
+    const said = await ask()
+      .then((first) => (isBeside(first) ? ask() : first))
+      .catch((err: unknown) => {
+        if (err instanceof MoneyUnanswered) return null;
+        throw err;
+      });
     if (said === null) return;
     const next = await transact(sql, async (tx) => {
       const less = await this.next(tx);
