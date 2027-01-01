@@ -26,7 +26,7 @@ export function Six({ value, type, className }: { value: string; type(words: str
   return (
     <>
       <label className={className}>
-        <span>{say('Last 6 characters of the seller’s address')}</span>
+        <span>{say('Last 6 characters')}</span>
         <input
           value={value}
           maxLength={12}
@@ -36,7 +36,9 @@ export function Six({ value, type, className }: { value: string; type(words: str
           onChange={(e) => type(e.target.value)}
         />
       </label>
-      <p className="note rk-note">{say('This is a large sum. Ask the seller to read them to you, in person or by phone.')}</p>
+      <p className="note rk-note">
+        {say('This is a large sum. Ask the seller to read you the last 6 characters of their address, in person or by phone.')}
+      </p>
     </>
   );
 }

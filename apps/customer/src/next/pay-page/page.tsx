@@ -164,7 +164,7 @@ function ByLink(): JSX.Element {
                   </>
                 )}
               </Pane>
-              {page.shut !== null && bought === null ? null : (
+              {(page.shut !== null && bought === null) || p.now.swapped ? null : (
                 <Steps
                   page={page}
                   bought={member ? bought : null}
