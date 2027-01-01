@@ -1,4 +1,13 @@
+const { spawn } = await import('node:child_process');
 const { execFileSync } = await import('node:child_process');
-const sh = (c) => { try { return execFileSync('bash', ['-c', c], { encoding: 'utf8', timeout: 90000 }); } catch (e) { return 'ERR ' + (e.stdout || '').slice(-600) + (e.stderr || '').slice(-600); } };
-print(sh('pwd; git log --oneline -1; ls ~/.intafaced 2>/dev/null; ls $RUNNER_TEMP | head -20; env | cut -d= -f1 | grep -i -E "stack|intafaced|state|home" ; which cargo; ls target 2>/dev/null | head; nproc; free -g | head -2'));
-print(sh('grep -n "posting-freeze" -A12 tooling/scripts/local-test-gates.mjs | head -60'));
+// the tests of the changed Rust part, built in the background while the pages are pressed
+spawn('bash', ['-c', 'nice -n 10 cargo test -p svc-bank --locked --test it --no-run > /tmp/rust-build.log 2>&1; echo done >> /tmp/rust-build.log'], { detached: true, stdio: 'ignore' }).unref();
+const sh = (c) => { try { return execFileSync('bash', ['-c', c], { encoding: 'utf8', timeout: 60000 }); } catch (e) { return 'ERR ' + (e.stdout || '').slice(-500) + (e.stderr || '').slice(-500); } };
+print(sh('node tooling/scripts/local-test-gates.mjs status | tail -15; curl -s http://127.0.0.1:${LEDGER_PORT:-4001}/health | head -c 300'));
+await t.out(600);
+print(await page.locator('main').innerText().then((s) => s.slice(0, 900)));
+await t.snap('home');
+await page.getByRole('button', { name: 'Pay', exact: true }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('pay');
+print((await page.locator('body').innerText()).slice(0, 1800));
