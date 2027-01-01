@@ -1,2 +1,4 @@
-await t.snap('l-paynow2');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(60,900), await kit.pressable(page)];
+await page.getByRole('button',{name:/To @trader_4e20a2946b41 Not paid/}).click(); await page.waitForTimeout(6000);
+await t.snap('l-kept-open');
+const a = (await page.locator('body').innerText()).replace(/\n+/g,' | ');
+return [a.slice(60,800), await kit.pressable(page).then(x=>x.slice(-400))];
