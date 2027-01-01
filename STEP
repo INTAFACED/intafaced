@@ -1,0 +1,14 @@
+t = await home('laptop');
+const r = await t.out(301, { send: false }); print('OUT', r);
+await kit.wait(3000); print('LATER', (await page.evaluate(()=>document.body.innerText.replace(/\s+/g,' '))).slice(0,500));
+await t.out(301);
+const o = globalThis.other = await kit.another('phone','friend');
+await o.page.goto(kit.PUBLIC+'/my/pay'); await kit.wait(2500);
+const txt = async (x) => x.page.evaluate(()=>document.body.innerText.replace(/\s+/g,' '));
+globalThis.nm = /@(\w{3,32})/.exec(await txt(o))[1]; print(nm);
+await o.out(50);
+await page.goto(kit.PUBLIC+'/my/pay'); await kit.settlePage(page);
+const b = page.getByRole('textbox',{name:'Who or what you pay'}); await b.fill('ask @'+nm+' for 24'); await b.press('Enter');
+await page.getByRole('button',{name:/^Ask @/}).last().click(); await kit.wait(2000);
+await o.page.goto(kit.PUBLIC+'/my/pay'); await kit.wait(4000);
+print('FRIEND', await txt(o)); print(await kit.pressable(o.page)); await o.snap('friend');
