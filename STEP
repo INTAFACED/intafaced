@@ -1,7 +1,8 @@
-await page.getByText('+ Add take profit', { exact: false }).first().click();
-await page.waitForTimeout(1000);
-await t.snap('l07-two-targets');
-await page.getByRole('button', { name: /Review · long/ }).first().click();
-await page.waitForTimeout(2000);
-await t.snap('l08-review');
-return (await page.locator('dialog, [role=dialog]').last().innerText().catch(async()=> (await page.locator('body').innerText()).split('Buy / Long')[1]?.split('Slippage')[0]))
+await page.getByRole('button', { name: /Confirm buy BTC/ }).first().click();
+await page.waitForTimeout(7000);
+await t.snap('l09-open');
+const pos = (await page.locator('body').innerText()).split('Live prices')[0];
+await page.getByText('Open orders', { exact: false }).first().click();
+await page.waitForTimeout(1500);
+await t.snap('l10-orders');
+return [pos.slice(pos.indexOf('Positions'), pos.indexOf('Positions')+700), (await page.locator('body').innerText()).split('Open orders')[1]?.slice(0,900)]
