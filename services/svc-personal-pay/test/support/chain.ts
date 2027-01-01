@@ -31,6 +31,8 @@ const MINT = parseAbi(['constructor(string name, string symbol, uint8 decimals)'
 /** Anvil on this computer, or where only that is there, the container that our other chain tests use. */
 function anvilOn(port: string): { program: string; words: string[]; end: () => void } {
   const words = ['--port', port, '--chain-id', String(baseSepolia.id), '--silent', '--slots-in-an-epoch', String(FINAL_AFTER / 2)];
+  // Without this Anvil writes every old state to the disk and leaves it there. It must remember more than can be replaced.
+  words.push('--prune-history', String(FINAL_AFTER + 64));
   const own = join(homedir(), '.foundry', 'bin', 'anvil');
   const program = process.env.ANVIL ?? (existsSync(own) ? own : 'anvil');
   if (spawnSync(program, ['--version']).status === 0) return { program, words, end: () => undefined };
