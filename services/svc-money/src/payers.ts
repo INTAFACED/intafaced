@@ -42,7 +42,7 @@ import {
   type Way,
 } from '@intafaced/money-contract/rules';
 import type { App } from './app.js';
-import { keptOf, type Db, type PromiseRow } from './db.js';
+import { keptOf, withBack, type Db, type PromiseRow } from './db.js';
 import { proven } from './network-state.js';
 import { goesBackOf, type RefundRow } from './refunds.js';
 import { notice } from './tell.js';
@@ -133,7 +133,7 @@ async function read(db: Db, app: App, { userId, but }: { userId: string; but?: s
     db<PayerRow[]>`SELECT * FROM payers WHERE user_id = ${userId}`,
     // `countOf` decides. These are all that it can count: whatever can still go, however long ago it was agreed to, and what went in the last two days.
     db<PromiseRow[]>`
-      SELECT * FROM promises WHERE user_id = ${userId}
+      SELECT *, ${withBack(db)} FROM promises WHERE user_id = ${userId}
         AND (ended IS NULL OR to_timestamp(COALESCE(seen_at, other_at)) > now() - interval '2 days')`,
     db<BesideRow[]>`
       SELECT counts, units, back, at, until FROM elsewhere
@@ -220,7 +220,7 @@ export async function receipts(app: App, userId: string, before: string | undefi
   if (before !== undefined && !/^\d{1,18}$/.test(before)) throw new Refusal('money.input_invalid', 'There is no such page.');
   const { sql } = app;
   const rows = await sql<PromiseRow[]>`
-    SELECT * FROM promises WHERE user_id = ${userId} ${before === undefined ? sql`` : sql`AND id < ${before}`}
+    SELECT *, ${withBack(sql)} FROM promises WHERE user_id = ${userId} ${before === undefined ? sql`` : sql`AND id < ${before}`}
     ORDER BY id DESC LIMIT ${PAGE + 1}`;
   const page = rows.slice(0, PAGE);
   return { receipts: await receiptsOf(sql, app, page), next: rows.length > PAGE ? String(page.at(-1)?.id) : null };
@@ -233,9 +233,10 @@ export async function whatFor(app: App, userId: string, transaction: string | un
   const { sql } = app;
   const rows = await sql<PromiseRow[]>`
     WITH its AS (SELECT * FROM promises WHERE seen_tx = ${tx} AND (ended IS NULL OR ended = 'final'))
-    SELECT * FROM its WHERE user_id = ${userId}
-    UNION
-    SELECT paid.* FROM its JOIN promises paid ON paid.room = its.room AND paid.key = its.refunds WHERE paid.user_id = ${userId}`;
+    SELECT *, ${withBack(sql)} FROM promises WHERE user_id = ${userId} AND (
+      id IN (SELECT id FROM its)
+      OR (room, key) IN (SELECT room, refunds FROM its)
+      OR (room, key) IN (SELECT room, key FROM came_back WHERE tx = ${tx}))`;
   const all = await receiptsOf(sql, app, rows);
   const isIn = (one: Receipt): boolean => one.fact?.id.split(':')[1] === tx;
   return { paid: all.filter(isIn), refundOf: all.filter((one) => !isIn(one)) };
@@ -298,7 +299,7 @@ const opened = async (db: Db, app: App, userId: string): Promise<OpenPayments> =
     app,
     // What can go now first, and then what begins later, the nearest first.
     await db<PromiseRow[]>`
-      SELECT * FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL)
+      SELECT *, ${withBack(db)} FROM promises WHERE user_id = ${userId} AND ended IS NULL AND (let_go_at IS NULL OR seen IS NOT NULL)
       ORDER BY GREATEST(valid_from, extract(epoch FROM now())), id DESC`,
   ),
   signed: await signedAlone(db, userId),

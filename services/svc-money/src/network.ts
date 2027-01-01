@@ -8,6 +8,8 @@ import {
   defineChain,
   http,
   parseAbi,
+  parseEventLogs,
+  TransactionReceiptNotFoundError,
   type Address,
   type Hex,
   type PublicClient,
@@ -21,6 +23,12 @@ export const TOKEN_ABI = parseAbi([
   'function decimals() view returns (uint8)',
   'function balanceOf(address account) view returns (uint256)',
   'function authorizationState(address authorizer, bytes32 nonce) view returns (bool)',
+]);
+
+/** What `PayOnce.sol` says when dollars of a payment go back to whoever paid it. */
+const BACK_ABI = parseAbi([
+  'event Returned(bytes32 indexed id, address indexed payer, uint256 amount)',
+  'event Refunded(bytes32 indexed id, address indexed payer, uint256 amount, uint256 ours, uint256 refunded)',
 ]);
 
 /** One block. Everything that is asked "at" it is asked by its hash, so two answers can't be of two branches. */
@@ -236,6 +244,40 @@ export class Network {
       return { block, moved: next };
     }
     throw new Error('the token has taken the number, and the block that shows it can’t be found');
+  }
+
+  /**
+   * What a contract sent back of one payment in these transactions, as of this block. It says so itself under the payment's own number, and the dollars have to
+   * have moved right before that, in the same amount. One that isn't in a block of this branch brought nothing.
+   */
+  async sentBack({ from, to, number }: { from: Address; to: Address; number: Hex }, transactions: readonly Hex[], at: Block) {
+    const all = await Promise.all(
+      transactions.map(async (tx) => {
+        const receipt = await this.client.getTransactionReceipt({ hash: tx }).catch((err: unknown) => {
+          if (err instanceof TransactionReceiptNotFoundError) return null;
+          throw err;
+        });
+        if (receipt === null || receipt.blockNumber > at.number) return [];
+        if (!(await this.under({ number: receipt.blockNumber, hash: receipt.blockHash }, at))) return [];
+        const moved = parseEventLogs({ abi: TOKEN_ABI, eventName: 'Transfer', logs: receipt.logs });
+        const said = parseEventLogs({ abi: BACK_ABI, logs: receipt.logs, args: { id: number } }).filter(
+          (one) => lowerHex(one.address) === from,
+        );
+        if (said.length === 0) return [];
+        const block = await this.block({ blockHash: receipt.blockHash });
+        return said.flatMap(({ logIndex, args: { amount: units } }) => {
+          const its = moved.find((one) => one.logIndex === logIndex - 1);
+          const isIt =
+            its !== undefined &&
+            lowerHex(its.address) === this.token &&
+            lowerHex(its.args.from) === from &&
+            lowerHex(its.args.to) === to &&
+            its.args.value === units;
+          return isIt ? [{ tx, log: its.logIndex, units, block }] : [];
+        });
+      }),
+    );
+    return all.flat();
   }
 
   /** How many transactions of its own a wallet had sent, up to and with this block. */
