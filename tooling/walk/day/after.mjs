@@ -62,6 +62,7 @@ async function between(t, way, amount, name) {
 
 // What the rows hand on to each other.
 let friend;
+/** Dollars in their own wallet and in Spending: both can be spent. */
 let spendable = 0n;
 /** What "Pay myself" sent to Spending, until it was seen there. */
 let coming = 0n;
@@ -76,6 +77,10 @@ const closed = async (at, coin) =>
 export default {
   /** The win becomes money to live on, and the trade that is still open keeps all it needs. */
   async 'Get paid by it'({ lt, ph, at, part, proof }) {
+    await part('Before the first win they can spend the first dollars in their own wallet', async () => {
+      spendable = kit.here.people.first;
+      await canSpend(spendable, ph, lt);
+    });
     await part('The win leaves trading for what they can spend, to the cent', async () => {
       await lt.long('BTC', 500, { stop: 58000 });
       await lt.long('SOL', 1000, { stop: 140 });
@@ -96,9 +101,9 @@ export default {
         return gone === amount || `${dollars(gone)} left`;
       });
       costs = amount - arrives;
-      spendable = arrives;
+      spendable += arrives;
       moved = amount;
-      await canSpend(arrives, ph, lt);
+      await canSpend(spendable, ph, lt);
       const now = await at.position('BTC');
       if (now?.size !== open.size || (await at.exits('BTC', STOP)).length !== 1) fail('the open trade is not as it was');
       await proof(ph);
@@ -133,7 +138,7 @@ export default {
   /** They pay a friend, and the friend pays them. */
   async 'Live on it'({ lt, ph, part, proof }) {
     await part('A friend is paid by name, and has it to the cent', async () => {
-      if (!spendable) fail('the win wasn’t paid out, so there is nothing to live on');
+      if (!moved) fail('the win wasn’t paid out, so there is nothing to live on');
       friend = await kit.another('phone', 'friend');
       friend.page.setDefaultTimeout(8_000);
       await visit(friend, '/money');
@@ -148,7 +153,7 @@ export default {
       await between(ph, 'Pay', '10.25', name);
       await holds(ph);
       spendable -= units('10.25');
-      await canSpend(units('10.25'), friend);
+      await canSpend(kit.here.people.first + units('10.25'), friend);
       await canSpend(spendable, ph, lt);
       await proof(ph);
     });
