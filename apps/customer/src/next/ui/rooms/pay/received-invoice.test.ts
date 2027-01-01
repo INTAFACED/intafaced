@@ -153,3 +153,9 @@ it('says how far a bill from the wallet is', () => {
   expect(says('returned')).toContain('back in your wallet');
   expect(says('cancelled')).toContain('Nothing left your wallet');
 });
+
+it('still asks for a day that it can’t read', () => {
+  expect(inspect({ ...fields, due: '' }, home)).toMatchObject({ problem: null, due: null });
+  for (const due of ['15/01/2027', '2027-02-30', 'soon'])
+    expect(inspect({ ...fields, due }, home).problem).toContain('Use a due date like');
+});

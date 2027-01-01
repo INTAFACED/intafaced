@@ -139,7 +139,7 @@ function Receipt({
 function Timing({ checked, when }: { checked: Checked; when: 'now' | 'due' }) {
   const { preview, destination, terms, due } = checked;
   const debit = fromMinor(terms.debit);
-  const delayed = preview.leavesMs && Number(preview.leavesMs) > (when === 'now' ? Number(preview.atMs) : due);
+  const delayed = preview.leavesMs && Number(preview.leavesMs) > (when === 'now' || due === null ? Number(preview.atMs) : due);
   const room = roomFor(checked, when),
     later = roomFor(checked, 'due');
   if (cmp(debit, room.left) > 0)
@@ -208,7 +208,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       ? recentPayment(
           home.orders.filter((o) => o.plan !== checked.terms.id),
           checked.terms,
-          when === 'now' ? Date.now() : checked.due,
+          when === 'now' ? Date.now() : (checked.due ?? Date.now()),
         )
       : undefined;
   const repeatKey = similar && checked ? [checked.terms.id, when, similar.id].join('/') : '';
@@ -281,7 +281,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       if (when === 'now' && checked.preview.missing) return;
       if (cmp(fromMinor(checked.terms.debit), roomFor(checked, when).left) > 0)
         throw new Error('This is above the amount available today.');
-      if (when === 'due' && checked.due <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
+      if (when === 'due' && (checked.due ?? 0) <= Date.now()) throw new Error('The due day has arrived. Choose Pay now to continue.');
       const plan = {
         ...checked.terms,
         ...(similar ? { previousPayment: similar.id } : {}),
@@ -345,7 +345,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
       const result = await checkInvoice(bank, reading);
       if (mine !== serial.current) return;
       review(result);
-      if (!checked || result.due <= Date.now()) choose('now');
+      if (!checked || (result.due ?? 0) <= Date.now()) choose('now');
       confirm(false);
     });
   const showReceipt = (order: BankOrder, book: BankHome) => (
@@ -519,7 +519,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
               <p>
                 {local(checked.terms.currency, checked.terms.minor)} for invoice {checked.terms.reference}
               </p>
-              <p>Due {fullDate(fields.due)}</p>
+              {checked.due ? <p>Due {fullDate(fields.due)}</p> : null}
               <Sum>{'$' + fromMinor(checked.terms.debit)}</Sum>
               {partner && when === 'now' && !home.onlyWallet ? (
                 <PayFrom
@@ -551,7 +551,7 @@ export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Eleme
                   </details>
                 </>
               ) : null}
-              {checked.due > Date.now() && !home.onlyWallet ? (
+              {(checked.due ?? 0) > Date.now() && !home.onlyWallet ? (
                 <Chips<'now' | 'due'>
                   label="When to pay"
                   on={when}

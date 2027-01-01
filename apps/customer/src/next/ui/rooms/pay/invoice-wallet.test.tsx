@@ -25,7 +25,7 @@ const order = (plan: string, stage: BankOrder['stage']): BankOrder => ({
   ...{ cadence: 'once', times: '1', dueMs: String(Date.now()), stage, fromWallet: true },
 });
 /** The page with this bill on it, checked by the bank. `orders`: what the bank lists, and a test may add to it. */
-async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<BankHome> = {}, now: Partial<PayNow> = {}) {
+async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<BankHome> = {}, now: Partial<PayNow> = {}, bill = BILL) {
   const orders: BankOrder[] = [],
     book = partial<BankPart>({
       home: async () => ({
@@ -62,7 +62,7 @@ async function open(has: string, bank: Partial<BankPart> = {}, home: Partial<Ban
   );
   const box = host.querySelector('textarea')!;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, BILL);
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(box, bill);
     box.dispatchEvent(new Event('input', { bubbles: true }));
   });
   await act(async () => button('Check account with bank')!.click());
@@ -123,4 +123,16 @@ it('says what keeps a bill from leaving the wallet', async () => {
     expect(page.hold().disabled).toBe(true);
     page.end();
   }
+});
+
+// Catches: an invoice without a due day that can't be paid at all. The square code on a European one never carries a day.
+it('pays an invoice without a due day now, and offers no later day for it', async () => {
+  const fromWallet = vi.fn<BankPart['fromWallet']>(async ({ id }) => void page.orders.push(order(id, 'submitting'))),
+    page = await open('200', { fromWallet }, {}, {}, BILL.replace(/Due: .*\n/, ''));
+  expect(page.host.textContent).not.toMatch(/Due |Invalid/);
+  expect(page.button('Set aside until due day')).toBeUndefined();
+  await act(async () => page.hold().click());
+  expect(fromWallet.mock.calls[0]![0]).toMatchObject({ reference: 'WATER-9', firstMs: 'now' });
+  expect(fromWallet.mock.calls[0]![0]).not.toHaveProperty('invoiceDueDay');
+  page.end();
 });

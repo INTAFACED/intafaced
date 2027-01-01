@@ -84,6 +84,8 @@ export function dueDay(day: string) {
   return date.getTime();
 }
 
+/** An invoice without a day can be paid now. Only one that waits for its day needs one. */
+export const DAY_LIKE = 'Use a due date like 2027-01-15.';
 export function inspect(fields: InvoiceFields, home: BankHome, withoutReference = false) {
   const name = nameOf(fields.name),
     account = clean(fields.account),
@@ -112,17 +114,22 @@ export function inspect(fields: InvoiceFields, home: BankHome, withoutReference 
         ? 'This name and account don’t match one bank record.'
         : !price || price.currency !== destination.currency
           ? 'Check the total and currency. This account takes ' + destination.currency + '.'
-          : !due
-            ? 'Use a due date like 2027-01-15.'
+          : !due && fields.due.trim()
+            ? DAY_LIKE
             : !withoutReference && !/^[A-Z0-9][A-Z0-9_./-]{0,47}$/.test(reference)
               ? 'Check the invoice reference. Use up to 48 letters, digits, dots, slashes, underscores or dashes.'
               : null;
   return { destination, price, previous, prior, existing, reference, due, invoiceDueDay: fields.due, problem };
 }
 
-export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, reading: ReturnType<typeof inspect>) {
+type Reading = ReturnType<typeof inspect>;
+/** `D`: whoever sets a bill aside has its day, and only one that is paid now can be without. */
+export async function checkInvoice<D extends number | null>(
+  bank: Pick<BankPart, 'save' | 'quote'>,
+  reading: Omit<Reading, 'due'> & { readonly due: D },
+) {
   const { destination, price, previous, reference, problem, due, existing } = reading;
-  if (problem || existing || !destination || !price || !due) throw new Error('Check the invoice details again.');
+  if (problem || existing || !destination || !price) throw new Error('Check the invoice details again.');
   const { name, account, country, bank: code } = destination;
   const saved = await bank.save({ id: crypto.randomUUID(), name, account, country, bank: code });
   if (saved.match !== 'exact' || !saved.id) throw new Error('The bank couldn’t verify that name and account.');
@@ -136,7 +143,9 @@ export async function checkInvoice(bank: Pick<BankPart, 'save' | 'quote'>, readi
     source: 'new',
     cadence: 'once',
     times: '1',
-    ...(reference ? { reference, invoiceDueDay: reading.invoiceDueDay, previousInvoice: previous?.plan ?? 'first' } : {}),
+    ...(reference
+      ? { reference, ...(due ? { invoiceDueDay: reading.invoiceDueDay } : {}), previousInvoice: previous?.plan ?? 'first' }
+      : {}),
   };
   return { terms, preview, changed: Boolean(previous && previous.payee !== saved.id), due, destination };
 }
@@ -159,7 +168,7 @@ export function recentPayment(orders: readonly BankOrder[], plan: Pick<BankPlan,
 const DAY_MS = 86_400_000;
 /** The room for it, as the bank counts: what goes within a day shares it with all else that leaves, a later one counts with the bills. */
 export function roomFor({ preview, due }: Pick<Awaited<ReturnType<typeof checkInvoice>>, 'preview' | 'due'>, when: 'now' | 'due') {
-  const soon = when === 'now' || due <= Number(preview.atMs) + DAY_MS;
+  const soon = when === 'now' || due === null || due <= Number(preview.atMs) + DAY_MS;
   return { soon, left: soon ? preview.nowLeft : preview.dayLeft };
 }
 
