@@ -1,10 +1,9 @@
-const p = await open('phone'), pg = p.page;
-let n = 0;
-await pg.route('**/api/v1/venue/submit', (route) => { n++; return route.abort(); });
-const r = await p.long('SOL', 150, { limit: 141, stop: false }).catch(e=>e.message.slice(0,500));
-await pg.waitForTimeout(8000);
-await p.snap('zn-ph-lost-page');
-const sheet = (await pg.locator('body').innerText()).slice(-600);
-for (let i=0;i<2;i++){ const c = pg.getByRole('button',{name:'Close this page'}).last(); if (await c.count() && await c.isVisible()) { await c.click(); await pg.waitForTimeout(800);} }
-await pg.waitForTimeout(3000); await p.snap('zo-ph-lost-home');
-return { r, n, sheet, home: (await pg.locator('body').innerText()).slice(0,900) };
+await kit.clock('2027-01-03T07:00:00Z');
+await page.goto('https://app.local-test.invalid/home'); await page.waitForTimeout(12000);
+await t.snap('zp-next-day');
+const ph = await page.getByRole('combobox',{name:'Search or say what to do'}).first().getAttribute('placeholder');
+await page.getByRole('combobox',{name:'Search or say what to do'}).first().click(); await page.waitForTimeout(1000);
+await page.getByRole('option',{name:/Same morning as last time/}).first().click(); await page.waitForTimeout(1500);
+await page.getByRole('button',{name:/^Open/}).filter({visible:true}).first().click(); await page.waitForTimeout(5000);
+await t.snap('zq-same-morning');
+return { ph, txt: (await page.locator('body').innerText()).split('Your morning').pop().slice(0,700), home: (await page.locator('body').innerText()).match(/Since you left[^\n]*(\n[^\n]*){0,6}/)?.[0] };
