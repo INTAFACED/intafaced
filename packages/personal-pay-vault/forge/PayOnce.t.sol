@@ -38,7 +38,8 @@ abstract contract WithPayOnce is WithUsdc {
 
     function openWith(PayOnce pay, uint256 key, PayOnce.Terms memory t) internal returns (bytes32 id) {
         id = pay.idOf(t);
-        return pay.open(t, t.until, depositTo(address(pay), key, t.amount, t.until, id), "");
+        uint256 before = block.timestamp + 1 hours;
+        return pay.open(t, before, depositTo(address(pay), key, t.amount, before, id), "");
     }
 
     function refundWith(PayOnce pay, uint256 partner, bytes32 id, uint256 back) internal view returns (bytes memory) {
@@ -241,6 +242,24 @@ contract PayOnceTest is WithPayOnce {
         pay.take(id, paid(PARTNER, id));
     }
 
+    function test_with_nothing_to_wait_for_the_shop_has_it_at_once() public {
+        Guard guard = new Guard(pay, payer);
+        (terms.until, terms.guard) = (0, address(guard));
+        bytes32 id = hold();
+        require(has(partner) == AMOUNT - OURS && pay.held() == 0 && pay.ours() == OURS, "paid at once");
+        vm.expectRevert("pay: not waiting");
+        pay.giveBack(id, "");
+        pay.refund(id, AMOUNT, block.timestamp + 1 hours, refundWith(pay, PARTNER, id, AMOUNT));
+        require(has(payer) == START && has(address(pay)) == 0, "all back");
+        guard.freeze();
+        terms.purpose = keccak256("another");
+        bytes32 next = pay.idOf(terms);
+        bytes memory signature = depositTo(address(pay), PAYER, AMOUNT, block.timestamp + 1, next);
+        vm.expectRevert("guard: no");
+        pay.open(terms, block.timestamp + 1, signature, "");
+        require(has(payer) == START, "nothing left");
+    }
+
     function test_bad_terms_are_refused() public {
         PayOnce.Terms memory t = terms;
         t.amount = 0;
@@ -320,10 +339,11 @@ contract Crowd is WithPayOnce {
         uint256 payer = 1 + (who % 3);
         amount = 1 + (amount % 1_000_000);
         uint256 ours = share % amount;
-        uint256 until = block.timestamp + 1 + (life % 30 days);
+        uint256 until = life % 4 == 0 ? 0 : block.timestamp + 1 + (life % 30 days);
         PayOnce.Terms memory t =
             PayOnce.Terms(vm.addr(payer), vm.addr(PARTNER), address(0), amount, ours, bytes32(made.length), until);
-        made.push(Made(openWith(pay, payer, t), payer, amount, ours, until, 0, 0, 0));
+        bool now_ = until == 0;
+        made.push(Made(openWith(pay, payer, t), payer, amount, ours, until, 0, now_ ? block.timestamp + REFUNDS : 0, now_ ? 1 : 0));
         out[payer] += amount;
     }
 
@@ -438,7 +458,7 @@ contract PayOnceInvariants is WithPayOnce {
     }
 
     function test_one_missing_cent_is_noticed() public {
-        crowd.open(0, 500_000, 7_000, 1 days);
+        crowd.open(0, 500_000, 7_000, 1 days + 1);
         crowd.take(0);
         check();
         vm.prank(vm.addr(0x9a));

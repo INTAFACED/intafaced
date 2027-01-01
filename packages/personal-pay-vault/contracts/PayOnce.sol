@@ -52,6 +52,7 @@ contract PayOnce {
         uint256 ours;
         /// The hash of everything the payer agreed to.
         bytes32 purpose;
+        /// Zero: there is nothing to wait for, and the partner gets their part in the same transaction, as at a shop's own till.
         uint256 until;
     }
 
@@ -123,7 +124,7 @@ contract PayOnce {
         require(t.payer != address(this) && t.payer != t.partner, "pay: bad payer");
         require(t.partner != address(0) && t.partner != address(this) && t.partner != address(token), "pay: bad partner");
         require(t.amount > 0 && t.amount <= type(uint128).max && t.ours < t.amount, "pay: bad amount");
-        require(t.until > block.timestamp, "pay: too late");
+        require(t.until == 0 || t.until > block.timestamp, "pay: too late");
         require(t.until <= block.timestamp + longest, "pay: waits too long");
         id = idOf(t);
         require(payments[id].state == State.None, "pay: exists");
@@ -134,6 +135,7 @@ contract PayOnce {
         // Last, because whose code that is only the payer knows. By now everything here is as it stays.
         if (t.guard != address(0)) require(IGuard(t.guard).spend(id, t.partner, t.amount, proof) == t.payer, "pay: guard says no");
         emit Held(id, t.payer, t.partner, t.amount, t.ours, t.until);
+        if (t.until == 0) pay(id, payments[id]);
     }
 
     /// The partner has made the payment, and gets their part. Too late after `until`, whatever they have done.
@@ -142,6 +144,10 @@ contract PayOnce {
         require(p.state == State.Held, "pay: not waiting");
         require(block.timestamp < p.until, "pay: too late");
         require(signedBy(p.partner, paidDigest(id), signature), "pay: not the partner");
+        pay(id, p);
+    }
+
+    function pay(bytes32 id, Payment storage p) private {
         p.state = State.Paid;
         p.refundsUntil = uint64(block.timestamp + refundTime);
         held -= p.amount;
