@@ -1,4 +1,7 @@
 const q = page.context().pages().at(-1);
-const name=q.getByLabel('Name in the group'); if(await name.count()) await name.fill('tester one');
-await q.getByRole('button',{name:'Authorize and join'}).click(); await q.waitForTimeout(25000);
-await q.screenshot({path:'/tmp/look-5988/gh/joined.png'}); let x=await q.locator('body').innerText(); print(x.slice(0,1500)); print(await q.getByRole('button').allInnerTexts());
+await q.getByRole('button',{name:'Cancel membership'}).click(); await q.waitForTimeout(3000);
+print(await q.getByRole('button').allInnerTexts());
+const yes=q.getByRole('button',{name:/^(Yes|Cancel membership|Confirm|Cancel it)/}).last(); if(await yes.count()) await yes.click().catch(()=>{});
+await q.waitForTimeout(15000); let x=await q.locator('body').innerText(); print(x.slice(0,1200)); print(await q.getByRole('button').allInnerTexts());
+await q.reload(); await q.waitForTimeout(10000); x=await q.locator('body').innerText(); print('--reload', x.slice(0,1500)); print(await q.getByRole('button').allInnerTexts());
+await q.screenshot({path:'/tmp/look-5988/gh/rejoin.png'});
