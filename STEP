@@ -1,0 +1,4 @@
+print(page.url());
+const dump = async (name) => { const s = await page.evaluate(() => document.body.innerText); print(`\n##### ${name} ${page.url()}\n` + s.replace(/\n+/g,' | ').slice(0,6000)); };
+await dump('home');
+for (const r of ['/money','/follow','/your-ai','/activity','/you']) { try { await page.goto(new URL(r, page.url()).href); await page.waitForTimeout(3500); await dump(r); } catch (e) { print(r+' '+e.message.slice(0,200)); } }
