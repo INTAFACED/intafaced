@@ -181,7 +181,8 @@ const JUST_MS = 600_000;
 /** The newest invoice from their own wallet that is still under way, or was paid a few minutes ago. */
 const justPaid = (orders: readonly BankOrder[], now: number): BankOrder | undefined =>
   orders
-    .filter((o) => o.fromWallet && o.reference && (isUnderWay(o) || Number(o.dueMs) > now - JUST_MS))
+    // One that is for a later day isn't being paid yet.
+    .filter((o) => o.fromWallet && o.reference && Number(o.dueMs) < now + JUST_MS && (isUnderWay(o) || Number(o.dueMs) > now - JUST_MS))
     .reduce<BankOrder | undefined>((a, b) => (a && Number(a.dueMs) >= Number(b.dueMs) ? a : b), undefined);
 /** Pay a bill received from elsewhere. The file and the unedited text stay on this device. */
 export function Invoice({ engine, id, back, activity, bring }: Props): JSX.Element {

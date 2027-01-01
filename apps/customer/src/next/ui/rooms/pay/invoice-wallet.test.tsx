@@ -145,6 +145,7 @@ it('says on a page opened anew that the invoice is being paid, until one is past
     ['on_way', 30, 'This invoice is being paid. Don’t pay it again.'],
     ['arrived', 1, 'Your last invoice'],
     ['arrived', 30, null],
+    ['waiting', -3_000, null],
   ] as const) {
     const page = await open('200', {}, { orders: [{ ...order('one', stage), ...minutes(ago) }] }, {}, '');
     if (says === null) expect(page.host.textContent).not.toContain('WATER-9');
