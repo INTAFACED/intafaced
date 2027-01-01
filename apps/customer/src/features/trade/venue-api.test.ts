@@ -150,3 +150,16 @@ describe('venue client', () => {
     expect(urls).toEqual(['/api/v1/venue/submit']);
   });
 });
+
+// Catches: an hour of funding that was taken and isn't told yet, lost on the way, so that the list reads as if nothing had been paid.
+it.each([
+  ['the first hour that waits for its rate', '2026-12-31T11:00:00.000Z', { pendingFrom: '2026-12-31T11:00:00.000Z' }],
+  ['nothing once the list is whole', '2026-12-31T11:04:10.000Z', {}],
+  ['nothing of an exchange that doesn’t say', null, {}],
+])('the funding list tells %s', async (_what, reportedAt, more) => {
+  const body = { venueId: 'v', value: [], asOf: '2026-12-31T11:04:10.000Z', reportedAt };
+  const api = createApiClient({ fetch: async () => Response.json(body) });
+  const read = await venueApi(api).fundingPayments(OWNER, '2026-12-24T00:00:00.000Z');
+  expect(read).toMatchObject({ ok: true });
+  if (read.ok) expect(read.data).toEqual({ venueId: 'v', value: [], asOf: body.asOf, ...more });
+});

@@ -27,6 +27,7 @@ export default {
     'Money coming in isn’t profit.',
     'Daily cash needs independent opening and closing balances.',
     'Closed months never change.',
+    'Funding without a published rate is pending, never zero.',
     'A payment is one line from its hold to its refund.',
     'Money moved between somebody’s own places never went out.',
   ],

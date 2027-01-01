@@ -59,7 +59,7 @@ const read = (days: readonly Day[], trades: readonly Trade[] = []): void =>
 const sums = (): (string | null)[] => [...box.querySelectorAll('.dayof .ttl')].map((t) => t.querySelector('span')?.textContent ?? null),
   pick = (name: string): void =>
     act(() => [...box.querySelectorAll<HTMLElement>('[role=tab]')].find((b) => b.textContent === name)!.click());
-beforeEach(() => {
+const enter = (): void => {
   vi.useFakeTimers({ toFake: ['Date'], now: noon(0) });
   drawn = cell<Drawn>();
   const all = new Map<string, ReturnType<Money['activity']>>(),
@@ -87,12 +87,14 @@ beforeEach(() => {
       </HouseIs.Provider>,
     ),
   );
-});
-afterEach(() => {
+};
+const leave = (): void => {
   act(() => root.unmount());
   box.remove();
   vi.useRealTimers();
-});
+};
+beforeEach(enter);
+afterEach(leave);
 
 // Catches: a phone reporting all fees included when the wallet history is incomplete.
 test('marks a missing fee on its own day and keeps earlier exact days', () => {
@@ -363,4 +365,30 @@ test('a day that ends a trade from before it says what that trade counts, and no
     };
   expect(show(noon(3))).toMatch(new RegExp(`−\\$535\\.66.*−\\$541\\.66.*${said}`));
   expect(show(noon(1) - 3_600_000)).not.toContain(said);
+});
+
+// Catches: "all fees inside" and "Nothing yet" on the phone for the minutes in which funding is taken and its rate isn't published (#21876).
+test('funding that is taken and not told yet says so, on its line, on its day and on top', () => {
+  const waits = partial<Line>({
+    ...line('waits', 'funding', 0, '0'),
+    words: 'Funding for 11:00',
+    market: null,
+    amount: null,
+    effect: null,
+    pending: true,
+  });
+  lines.unshift(waits);
+  leave();
+  enter();
+  try {
+    read([day(1, '-541.66'), { ...day(0, '0'), pending: 1 }]);
+    expect(box.querySelector('.dayof')?.textContent).toMatch(/1 amount pending.*Funding for 11:00.*amount pending/);
+    expect(box.querySelector('.lead-in')?.textContent).toContain('1 amount pending');
+    expect(box.textContent).not.toContain('all fees inside');
+    pick('Funding');
+    expect(box.querySelector('.dayof')?.textContent).toMatch(/1 amount pending.*Funding for 11:00.*amount pending/);
+    expect(box.textContent).not.toContain('$0.00');
+  } finally {
+    lines.shift();
+  }
 });

@@ -60,7 +60,7 @@ function formatFunding(value: Dec | null | undefined): string | null {
 /** Under a cent, and not nothing: the fee of a small buy. */
 const small = (value: Dec): boolean => !isZero(value) && cmp(abs(value), '0.005') < 0;
 const feeOf = (r: Results) => formatFee(r.fees);
-const fundingOf = (r: Results) => formatFunding(r.funding);
+const fundingOf = (r: Results) => (r.pending && isZero(r.funding) ? 'pending' : formatFunding(r.funding));
 
 function ResultsSummary({ label, format }: { label: string; format: (r: Results) => string | null }) {
   const p = usePlug();

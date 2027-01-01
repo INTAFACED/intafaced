@@ -83,6 +83,11 @@ type Booked = {
   readonly fees: Dec;
   readonly cents: Dec;
 };
+/** How many amounts the exchange has booked and not told yet, and how a line and a sum say so. */
+export const pendingIn = (days: readonly { readonly pending?: number }[]): number => days.reduce((n, day) => n + (day.pending ?? 0), 0);
+export const PENDING = 'amount pending';
+export const NOT_PUBLISHED = 'The exchange hasn’t published the rate yet. The amount comes here by itself.';
+export const pendingNotice = (n: number): string => (n === 1 ? '1 amount pending' : `${n} amounts pending`);
 const totalOf = (all: readonly Dec[]): Dec => add('0', ...all);
 export const missingFees = (days: readonly Booked[]): number => days.reduce((n, day) => n + (day.missingFees ?? 0), 0);
 export const feeNotice = (n: number): string => (n === 1 ? '1 network fee missing' : `${n} network fees missing`);

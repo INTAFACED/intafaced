@@ -25,6 +25,7 @@ import {
   resultsFromBase,
   rowsOf,
   uncounted,
+  withPending,
   yearsOf,
   type Row,
 } from './activity';
@@ -109,6 +110,7 @@ const lined = kept(({ moved, price, trades, fills, copied }: Lined) => {
   for (const one of fills) if (one.venueClientOrderId) orders.set(one.fillId, one.venueClientOrderId);
   return rowsOf(moved, price, trades, orders, copied ? ['trading'] : undefined);
 });
+const awaited = kept(({ rows, from, more }: { rows: readonly Row[]; from: Time; more: boolean }) => withPending(rows, from, more));
 const hasLikely = perObject((moved: readonly Moved[]) => moved.some((one) => one.likely));
 const told = derive((get): Answer<Told> => {
   const lists = get(recalled);
@@ -131,10 +133,12 @@ const told = derive((get): Answer<Told> => {
     ...(ideas ? [{ of: 'ideas' as const, words: ideas }] : []),
   ];
   const gaps = [...lists.value.gaps, ...ours];
+  const booked = lined({ moved, price, trades, fills, copied: isCopied });
+  const pending = account.fundingPending(get);
   return {
     ...lists,
     value: {
-      rows: inFlight(lined({ moved, price, trades, fills, copied: isCopied }), flies(get)),
+      rows: inFlight(pending ? awaited({ rows: booked, ...pending }) : booked, flies(get)),
       trades,
       ended,
       untold,

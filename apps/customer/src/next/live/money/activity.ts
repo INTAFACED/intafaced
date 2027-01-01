@@ -8,7 +8,7 @@ import { plainly } from '../../base/command/numbers';
 import type { Dec, MarketId, Time, Trade } from '../../plug';
 import type { Activity, ActivityAsk, Day, Line, ResultRow, Results, Sums, Year } from '../../plug/money';
 import type { Paid } from '../../plug/rest';
-import { dayDate } from '../../../shared/time';
+import { clockTime, dayDate } from '../../../shared/time';
 import { kept, perObject } from '../store';
 import { soldOf } from './coins';
 import { comesTo } from './comes-to';
@@ -171,6 +171,37 @@ export function rowsOf(
     return row;
   });
 }
+/** The same rows with the funding whose amount isn't published yet, at its place among them. It is one line, whichever trades paid it. */
+export function withPending(rows: readonly Row[], from: Time, more: boolean): readonly Row[] {
+  const line: Row = {
+    id: `funding-pending:${from}`,
+    at: from,
+    what: 'funding',
+    words: `Funding ${more ? 'since' : 'for'} ${clockTime(from)}`,
+    market: null,
+    amount: null,
+    state: 'done',
+    more: null,
+    asset: 'USDC',
+    effect: null,
+    fee: '0',
+    where: 'trading',
+    pending: true,
+    other: null,
+    group: 'funding',
+    put: ZERO,
+    apart: ZERO,
+    closed: ZERO,
+    sold: null,
+    blind: null,
+    paid: ZERO,
+    cost: ZERO,
+    paidFor: 'trading',
+    uncounted: null,
+  };
+  const at = rows.findIndex((one) => one.at <= from);
+  return at < 0 ? [...rows, line] : [...rows.slice(0, at), line, ...rows.slice(at)];
+}
 const PART = /^([\d.]+) at ([\d.]+)$/;
 /** One order that the exchange filled in parts, as the one thing somebody did: the sums of its parts, at their average price, when the last of them came. */
 function whole(parts: readonly Row[]): Row {
@@ -247,6 +278,7 @@ const isPaidBuy = (one: Row) => one.what === 'trade' && one.cost !== ZERO && !is
 function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   let unread = 0;
   let missingFees = 0;
+  let pending = 0;
   let closed = ZERO;
   let sold = ZERO;
   const blind = new Set<string>();
@@ -260,7 +292,8 @@ function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
     closed += one.closed;
     sold += one.sold ?? ZERO;
     if (one.blind != null) blind.add(one.blind);
-    if (one.effect === null && one.blind === null) unread += 1;
+    if (one.pending) pending += 1;
+    else if (one.effect === null && one.blind === null) unread += 1;
     funding += one.paid;
     fees += one.cost;
     if (one.put > ZERO) into += one.put;
@@ -270,6 +303,7 @@ function tally(rows: readonly Row[]): { sums: Sums; unread: number } {
   const earned = closed + funding + fees;
   const sums = {
     ...(missingFees ? { missingFees } : {}),
+    ...(pending ? { pending } : {}),
     in: str(into),
     out: str(out),
     ...(apart === ZERO ? {} : { apart: str(apart) }),
@@ -545,6 +579,7 @@ export function activityOf(
     ...(ask.text ? { comesTo: comesTo(hits, history) } : {}),
     gaps: [
       ...gaps,
+      ...hits.flatMap((one) => (one.pending ? [`The amount of ${one.words.replace('F', 'f')} is pending, so the sums leave it out`] : [])),
       ...(unread > 0
         ? [
             `What ${unread === 1 ? 'one line' : `${unread} lines`} did to your total isn’t known, so the sums leave ${unread === 1 ? 'it' : 'them'} out`,
@@ -605,7 +640,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
   for (const one of rows) if (one.at < first) ever += one.closed + one.paid + one.cost;
   let soFar = ZERO;
   return [...all].map(([at, day]): Day => {
-    const { closed, sold, blind, funding, fees, earned, missingFees } = sumsOf(day.rows);
+    const { closed, sold, blind, funding, fees, earned, missingFees, pending } = sumsOf(day.rows);
     const before = ever;
     [ever, soFar] = [add(ever, dec(earned)!), add(soFar, dec(earned)!)];
     const markets = new Map<MarketId, Scaled>();
@@ -619,6 +654,7 @@ export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Ti
     return {
       at,
       ...(missingFees ? { missingFees } : {}),
+      ...(pending ? { pending } : {}),
       closed,
       ...(sold === undefined ? {} : { sold }),
       ...(blind === undefined ? {} : { blind }),
@@ -649,6 +685,7 @@ export interface ResultsBase {
   readonly since: Time;
   readonly closed: Scaled;
   readonly funding: Dec;
+  readonly pending: number;
   readonly fees: Dec;
   readonly byMarket: ReadonlyMap<MarketId | null, { readonly closed: Scaled; readonly funding: Scaled; readonly fees: Scaled }>;
   readonly wonByMarket: ReadonlyMap<MarketId | null, number>;
@@ -663,9 +700,11 @@ export function resultsBaseOf(since: Time, rows: readonly Row[], trades: readonl
   let soldAll = ZERO;
   let fundingAll = ZERO;
   let feesAll = ZERO;
+  let pending = 0;
   const byMarket = new Map<MarketId | null, { closed: Scaled; funding: Scaled; fees: Scaled }>();
   for (const one of rows) {
     if (one.at <= since) continue;
+    if (one.pending) pending += 1;
     closedAll += one.closed;
     if (one.sold !== null) soldAll += one.sold;
     fundingAll += one.paid;
@@ -700,6 +739,7 @@ export function resultsBaseOf(since: Time, rows: readonly Row[], trades: readonl
     // what a coin made until it was sold is in what the coins did, and would count twice
     closed: sub(closedAll, soldAll),
     funding: str(fundingAll),
+    pending,
     fees: str(feesAll),
     byMarket,
     wonByMarket,
@@ -759,6 +799,7 @@ export function resultsFromBase(
     openBefore: str(sub(add(base.closed, openNow), dec(change.trading)!)),
     coins: change.coins,
     funding: base.funding,
+    ...(base.pending ? { pending: base.pending } : {}),
     fees: base.fees,
     rows: market.map((one) => one.row),
     won: base.won,

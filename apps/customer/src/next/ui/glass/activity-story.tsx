@@ -6,7 +6,7 @@ import { isZero, neg, toPixel } from '../../base/dec.ts';
 import type { Candle, Dec, Market, MarketId, Position, Side, Step, Trade } from '../../plug.ts';
 import type { Line } from '../../plug/money.ts';
 import { AGAIN, useAgain } from '../columns/again.ts';
-import { booked, listed } from '../columns/cents.ts';
+import { NOT_PUBLISHED, booked, listed } from '../columns/cents.ts';
 import { paidOn } from '../columns/happened.ts';
 import { Did, summed, useMove, Why } from '../columns/state.tsx';
 import {
@@ -480,6 +480,12 @@ export function Story({ of, trade }: { of: readonly Line[]; trade: Trade | undef
       );
     const t =
       trade ?? (l.market ? trades.find((x) => x.market === l.market && x.openedAt - 1000 <= l.at && l.at <= x.closedAt + 1000) : undefined);
+    if (l.pending)
+      return (
+        <div className="s-steps">
+          <p className="s-said">{NOT_PUBLISHED}</p>
+        </div>
+      );
     const order = <OfOrder line={l.id} />;
     if (t) return <OfTrade t={t}>{order}</OfTrade>;
     const p = l.market ? positions.find((x) => x.market === l.market && x.openedAt && l.at >= x.openedAt - 1000) : undefined;

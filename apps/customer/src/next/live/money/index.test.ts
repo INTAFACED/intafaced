@@ -8,6 +8,7 @@ import { dec } from '../../../data/decimal';
 import { sidesOf } from '../moves/coin-figures';
 import { sweep } from '../left-behind';
 import { UNCONNECTED } from '../../../shared/account-stands';
+import { clockTime } from '../../../shared/time';
 import { moneyPages, type Page } from './pages.testkit';
 
 /** A browser that keeps what it is given, and that a sign-out goes through as through the real one. */
@@ -2617,6 +2618,45 @@ describe('whose money it is', () => {
       reading.set(ok([]));
       expect(leftRead.read()).toBe(true);
     }
+  });
+  // Catches: "Funding $0.00" for the minutes in which the exchange has taken an hour and not published its rate (#21876).
+  it('tells funding whose rate isn’t published as pending, and its amount by itself when it is', async () => {
+    const HOUR = 3_600_000;
+    const hour = Math.floor(Date.now() / HOUR) * HOUR;
+    const at = new Date(hour).toISOString();
+    account('0xann', 'ann', '1020.5');
+    history('0xann');
+    const waiting = { data: { value: [], pendingFrom: at }, failure: null, at: hour + 60_000 };
+    w.answers.set('next-funding:0xann', waiting);
+    const { drawn, moneyWith } = await load('./rooms');
+    const money = moneyWith();
+    const [all, only] = [money.activity({}), money.activity({ what: 'funding' })];
+    const stop = [drawn, all, only].map((one) => one.watch(() => undefined));
+    const words = `Funding for ${clockTime(hour)}`;
+    const line = { words, at: hour, amount: null, effect: null, pending: true };
+    const gap = `The amount of ${words.replace('F', 'f')} is pending, so the sums leave it out`;
+    expect(only.read()).toMatchObject({ value: { lines: [line], sums: { pending: 1, funding: '0' }, gaps: [gap] } });
+    expect(all.read()).toMatchObject({ value: { lines: expect.arrayContaining([expect.objectContaining(line)]), sums: { pending: 1 } } });
+    const today = () => {
+      const now = drawn.read();
+      if (!('value' in now)) throw new Error('nothing is known');
+      return now.value.days.at(-1);
+    };
+    expect(today()).toMatchObject({ pending: 1, funding: '0' });
+    const reading = w.readings.get('next-funding:0xann')!;
+    // another hour strikes before the first is published
+    reading.set({ ...waiting, at: hour + HOUR + 60_000 });
+    expect(only.read()).toMatchObject({ value: { lines: [{ words: `Funding since ${clockTime(hour)}` }] } });
+    const paid = { paymentId: 'p1', symbol: 'BTC-PERP', side: 'long', size: '1', markPrice: null, rate: '0.0001', amount: '-1.25' };
+    reading.set(ok([{ ...paid, asset: 'USDC', periodAt: at }]));
+    const told = only.read();
+    expect(told).toMatchObject({
+      value: { lines: [{ words: 'BTC-PERP funding', amount: '-1.25' }], sums: { funding: '-1.25' }, gaps: [] },
+    });
+    expect('value' in told && told.value.sums).not.toHaveProperty('pending');
+    expect(today()).toMatchObject({ funding: '-1.25' });
+    expect(today()).not.toHaveProperty('pending');
+    for (const end of stop) end();
   });
   /** What the exchange lists of what came into the trading account, left it or was made in it. */
   const listsOfTrading = /^(f:0xann:origins|next-(arrivals|withdrawals|departures|own-moves|funding):0xann)$/;
