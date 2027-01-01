@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","ETH short is open, stop loss covers all 2.5513 ETH at 1,658.1. The review said -100 and here -96.09, a bit different, but okay. Let me close this and see it in my account once."]);
+await globalThis.nc.do(print, ["press","709","658"]);
