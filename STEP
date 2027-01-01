@@ -1,5 +1,25 @@
-for (const c of ['BTC','ETH','SOL','HYPE','DOGE','XRP','BNB','LINK']) { try { await t.close(c); } catch (e) { print(c, e.message.slice(0,80)); } }
-await page.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href); await page.waitForTimeout(6000);
-await page.getByText(/^Open orders/).first().click(); await page.waitForTimeout(1500);
-const all = page.getByRole('button', { name: /Cancel all/ }).first(); if (await all.count()) { await all.click(); await page.waitForTimeout(3000); const yes = page.getByRole('button', { name: /^Cancel (all|1|orders)/ }).last(); if (await yes.count()) await yes.click().catch(()=>{}); await page.waitForTimeout(3000); }
-print((await page.locator('body').innerText()).match(/Positions[\s\S]{0,40}/)?.[0]);
+for(const size of ['phone','laptop']){
+ const screen=await kit.openTester({size}), p=screen.page, who=kit.freshTester()
+ const field=(name)=>kit.field(p,name), btn=(name)=>kit.btn(p,name)
+ const snap=async name=>{await screen.snap(name);print([size,name,await p.locator('h1,h2').filter({visible:true}).allInnerTexts()])}
+ try{
+ await screen.go('/home');await p.waitForTimeout(650);await snap('welcome')
+ await btn('Skip').filter({visible:true}).first().click({timeout:5000}); await p.waitForTimeout(1550); await snap('visitor')
+ await screen.go('/login'); await snap('signin')
+ await btn('Create an account').click({timeout:4000});await field('Email').waitFor();await snap('register')
+ await field('Email').fill(who.email); await btn('Send code').click();await field('6-digit code').waitFor({timeout:6000});await snap('code')
+ await field('6-digit code').fill(await screen.mailedCode(who.email,'signup-code'))
+ await field('Full name, as on your papers').waitFor({timeout:6000});await snap('about')
+ await field('Full name, as on your papers').fill('TEST Walk Person'); await field('Born: day month year').fill('01051990')
+ for (const list of ['Nationality','Country you live in']) await field(list).selectOption('DE')
+ await p.getByRole('radio',{name:'No',exact:true}).check()
+ await field('Choose a password').fill(who.password);await btn('Open my account').click()
+ await p.waitForURL(u=>!/^\/(login|register)/.test(u.pathname),{timeout:8000})
+ await p.waitForTimeout(2400);await snap('home')
+ const balance=p.locator('.ft-balance').filter({visible:true}).first()
+ await balance.evaluate(e=>e.scrollIntoView({block:'center'}),null,{timeout:5000});await snap('balance')
+ if(await btn('Make your wallet').first().isVisible()) {await btn('Make your wallet').first().click();await snap('wallet')}
+ else {await screen.go('/account/wallet');await p.getByRole('button',{name:/^Your wallet/}).first().click({timeout:4500});await snap('wallet')}
+ }catch(e){print([size,'stopped',e.name,await p.locator('h1,h2').filter({visible:true}).allInnerTexts()])}
+ await screen.ctx.close()
+}
