@@ -20,8 +20,7 @@ export default {
     await part('What happens by itself next', () => both('/home', ['140.00']));
     await part('The trade without a stop gets one from Home', async () => {
       await proof(ph, '/home');
-      await ph.page.getByRole('button', { name: /^BTC/ }).first().tap();
-      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).last().tap();
+      await ph.page.getByRole('button', { name: 'Set stop loss', exact: true }).tap();
       const sheet = ph.page.getByRole('dialog').last();
       const review = sheet.getByRole('button', { name: 'Review', exact: true });
       const hold = ph.page.getByRole('button', { name: /^Hold to / }).last();
