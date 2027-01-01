@@ -1478,8 +1478,8 @@ function Behind({
           <b>Its margin</b>
         </Head>
         <Say lead>
-          This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
-          liquidation away.
+          This position uses cross margin. Your whole available balance already backs it. A deposit moves the liquidation price further
+          away.
         </Say>
         <Line to={{ k: 'add' }} name="Add money" more="to your trading account" />
         <TradeCard market={market} a={a} quiet />
@@ -1518,12 +1518,10 @@ function Behind({
         </>
       ) : null}
       <div className="f-if">
-        <span>{ends.after ? 'The exchange then closes it by force at' : 'The exchange closes it by force at'}</span>
+        <span>{ends.after ? 'New liquidation price' : 'Liquidation price'}</span>
         <strong>{(ends.after ?? ends.now).safe ? 'No price' : priced(m, (ends.after ?? ends.now).at)}</strong>
         <small>
-          {ends.after
-            ? `Until now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.`
-            : `That is ${farOf(ends.now)}.`}
+          {ends.after ? `Now ${ends.now.safe ? 'no price' : priced(m, ends.now.at)}, ${farOf(ends.now)}.` : `${farOf(ends.now)}.`}
         </small>
       </div>
       {own ? (
@@ -1539,7 +1537,7 @@ function Behind({
           <Tell name="Free to use" was={gets(own.before.free)}>
             {gets((own.after ?? own.before).free)}
           </Tell>
-          {adds ? null : <Tell name="The exchange wants kept">{cash(own.keeps)}</Tell>}
+          {adds ? null : <Tell name="Minimum margin">{cash(own.keeps)}</Tell>}
         </div>
       ) : null}
       {trouble ? <Say warn>{plain(trouble.words)}</Say> : null}

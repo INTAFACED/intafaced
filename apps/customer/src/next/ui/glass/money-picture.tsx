@@ -368,7 +368,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             <p className="v-group" title={lies?.words}>
               <span className="name">
                 {coins.length === 1 ? 'One coin' : `${coins.length} coins`}
-                <span className="v-why">. Only dollars can leave</span>
+                <span className="v-why">. Only dollars can be withdrawn</span>
               </span>
               <span className="n">{lies ? cash(lies.amount) : ''}</span>
             </p>
@@ -383,7 +383,7 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
             {held.map((s) => (
               <Held
                 key={s.why + s.words}
-                name={HELD[s.why] ?? s.words.replace(/^The exchange keeps it back$/, 'Kept back')}
+                name={HELD[s.why] ?? s.words.replace(/^Held back by the exchange$/, 'Kept back')}
                 words={s.words}
                 amount={s.amount}
                 parts={s.parts}
@@ -400,9 +400,9 @@ function Trading({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: stri
                 ? 'Your account is frozen.'
                 : Number(p.value)
                   ? may?.label === 'Can move now'
-                    ? 'All of it can trade or move to your wallet at once.'
-                    : 'All of it can trade or leave at once.'
-                  : 'Money here can trade at once.'}
+                    ? 'All of it is available to trade or withdraw to your wallet.'
+                    : 'All of it is available to trade or withdraw.'
+                  : 'Deposits are available to trade at once.'}
             </p>
             <nav className="do" aria-label="Your trading account">
               <button type="button" onClick={() => open('', { k: 'markets', buy: true })}>
@@ -518,8 +518,8 @@ function Wallet({ p, plan, lit }: { p: Place | undefined; plan: Plan; lit: strin
         {!coins.length && p ? (
           <p className="v-none">
             {p.read === 'unknown'
-              ? 'What lies here can’t be read right now. It is still yours: only you hold the key.'
-              : 'Nothing lies here yet. Dollars you add come here, and only you hold the key.'}
+              ? 'Balance unknown right now. Only you hold the key.'
+              : 'No balance yet. Deposits arrive here. Only you hold the key.'}
           </p>
         ) : null}
       </div>

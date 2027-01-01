@@ -185,9 +185,9 @@ it('says beside an all-clear what an idea can still lose, and takes it back wher
 });
 
 const HELD = { side: 'long', size: '0.0607', coin: 'ETH', stop: { at: '1559.3', loss: '4.93' } } as const;
-// Catches: "Nothing of yours waits at the exchange. Your idea goes on by itself." while the idea held 0.0607 ETH and its stop stood there (beta, 31 Dec 2026).
+// Catches: "No open orders at the exchange. Your idea goes on by itself." while the idea held 0.0607 ETH and its stop stood there (beta, 31 Dec 2026).
 it('says that nothing waits at the exchange only where that is known of the ideas too', () => {
-  const NOTHING = 'Nothing of yours waits at the exchange.',
+  const NOTHING = 'No open orders at the exchange.',
     says = (runs?: Known<readonly AlsoRun[]>, words = NOTHING) => staysBeside(words, alsoNow(read0(alsoOf(runs ? { runs } : {}))));
   expect(says()).toBe(NOTHING);
   expect(says(read([run({ holds: [] })]))).toBe(NOTHING);

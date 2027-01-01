@@ -474,7 +474,9 @@ it('takes the price a coin has to come to out of the sentence, and never for how
     expect([line, opens(line).typed['at']]).toEqual([line, undefined]);
     expect(opens(line).note).toMatch(/^A coin can only wait for a (lower|higher) price than now\.$/);
   }
-  expect(opens('buy 500 of sol at 55 stop 50').note).toBe('A coin gets its stop and its target once it is yours: this leaves them out.');
+  expect(opens('buy 500 of sol at 55 stop 50').note).toBe(
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
+  );
 });
 
 // Catches: "sell 1000 XRP over 30 minutes TWAP" offered as a sale at a price of 30, and "TWAP 30m" opening a form that sends all of it at once.
@@ -559,7 +561,7 @@ it('says what a stop covers when the price alone was left out', () => {
   const stop = { orderId: 's', trigger: '55', open: null, result: null };
   expect(note({ fired: { trigger: '55', done: '4', left: '6' } })).toContain('still filling');
   expect(note({ stop: { ...stop, covers: '0.4' } })).toContain('55 for 40%');
-  expect(note({ stop: { ...stop, covers: '0' } })).toContain('closes by force');
+  expect(note({ stop: { ...stop, covers: '0' } })).toContain('would be liquidated before');
   expect(note({ stop, guardsRead: 'old' })).toContain('can’t be read');
 });
 
@@ -689,7 +691,7 @@ it('never misreads stop, target or duplicate prices as a spot coin purchase amou
   const stopBuy = formsOf(mine, 'buy sol stop 50')[0];
   expect([stopBuy?.page, stopBuy?.note]).toEqual([
     { k: 'swap', id: 'SOL', way: 'buy' },
-    'A coin gets its stop and its target once it is yours: this leaves them out.',
+    'Stop loss and take profit can be set once you own the coin. They’re left out here.',
   ]);
   expect(formsOf(mine, 'buy sol target 80')[0]?.page).toEqual({ k: 'swap', id: 'SOL', way: 'buy' });
   const twoPrices = formsOf(mine, 'buy sol at 55 at 50')[0];

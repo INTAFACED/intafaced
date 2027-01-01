@@ -135,7 +135,7 @@ const STILL = {
 } as const;
 const stillOf = (run: AlsoRun): keyof typeof STILL =>
   run.state === 'running' ? 'pauses' : run.leaving ? 'leaves' : run.needsThem ? 'needs' : run.closing ? 'closes' : 'keeps';
-const OF_ACCOUNT = 'Nothing of yours waits at the exchange.';
+const OF_ACCOUNT = 'No open orders at the exchange.';
 /**
  * What the account says of its own orders, once something else is there too: the exits of what an idea holds wait at the exchange as well, and while
  * that isn't known nobody says that nothing does.

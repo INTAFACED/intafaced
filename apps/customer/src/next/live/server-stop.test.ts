@@ -134,8 +134,8 @@ describe('a stop that our server holds', () => {
         closed: () => null,
         silent: () => false,
       } as never).words;
-    expect(words(null)).toBe('Nothing of yours waits at the exchange. Not every stop loss on BTC is read yet.');
-    expect(words([])).toBe('Nothing of yours waits at the exchange. BTC has no stop loss you can count on.');
+    expect(words(null)).toBe('No open orders at the exchange. Not every stop loss on BTC is read yet.');
+    expect(words([])).toBe('No open orders at the exchange. BTC has no stop loss you can count on.');
   });
 
   // Catches: "SOL has no stop loss" as the heading of a danger while the list of our server was still on its way.

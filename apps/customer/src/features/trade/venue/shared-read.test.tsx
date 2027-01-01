@@ -2,6 +2,8 @@
 import { act, useCallback, useMemo, useSyncExternalStore } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { connectWallet } from '../../protocol/venue-wallet/open-connection';
+import { UNCONNECTED } from '../../../shared/account-stands';
 import type { ApiResult } from '../../../shared/api';
 import { PAINT_GAP_MS, paceStartsAfresh, pacedPaint } from '../../../data/paint-pace';
 import type { AsOf, VenueMarket } from '../venue-api';
@@ -80,6 +82,52 @@ describe('a read that several panels share', () => {
       refreshForAlert('ann');
       await flush();
       expect(calls.map((one) => one.mock.calls.length)).toEqual([2, 2, 2, 1, 1]);
+    } finally {
+      for (const stop of stops) stop();
+    }
+  });
+
+  // Catches: "This wallet is not connected to your account" in three places on Home for up to a minute after it was connected (seen with MetaMask).
+  it('says nothing of a wallet that isn’t connected from the moment it is, and asks at once, also where an older question is still open', async () => {
+    const OWNER = '0xAb00000000000000000000000000000000000001';
+    let isConnected = false;
+    const no = { ok: false, reason: 'error', code: UNCONNECTED, message: 'TEST: not connected', status: 412 } as const;
+    const late: ((answer: ApiResult<number>) => void)[] = [];
+    const told = venueRead(
+      'next-history:' + OWNER,
+      async (): Promise<ApiResult<number>> => (isConnected ? { ok: true, data: 7 } : no),
+      60_000,
+    );
+    const open = venueRead(
+      'next-day:' + OWNER,
+      () => (isConnected ? Promise.resolve({ ok: true as const, data: 8 }) : new Promise<ApiResult<number>>((go) => void late.push(go))),
+      60_000,
+    );
+    const others = vi.fn(async (): Promise<ApiResult<number>> => ({ ok: true, data: 1 }));
+    const stops = [
+      told.subscribe(() => undefined),
+      open.subscribe(() => undefined),
+      venueRead('venue-markets', others, 60_000).subscribe(() => undefined),
+    ];
+    try {
+      await flush();
+      expect(told.getSnapshot().failure).toMatchObject({ code: UNCONNECTED });
+      const answer = { ok: true, data: { challenge: 'TEST', message: 'TEST' } } as never;
+      const connecting = connectWallet(
+        { challenge: async () => answer, open: async () => ((isConnected = true), answer) },
+        OWNER,
+        async () => ({
+          status: 'signed',
+          signature: '0x1',
+        }),
+      );
+      await connecting;
+      expect(told.getSnapshot().failure).toBeNull();
+      await flush();
+      late[0]!(no);
+      await flush();
+      expect([told.getSnapshot().data, open.getSnapshot().data, open.getSnapshot().failure]).toEqual([7, 8, null]);
+      expect(others).toHaveBeenCalledTimes(1);
     } finally {
       for (const stop of stops) stop();
     }

@@ -6,7 +6,7 @@ import { CENT } from '../../base/cents.ts';
 import type { Dec } from '../../plug';
 import type { Because, Way, Where } from '../../plug/money';
 import type { Soon } from '../moves/sending/pace';
-import { nameOf, plus, unreal, whyLess } from '../moves/sending/ways';
+import { BY_US, nameOf, plus, unreal, whyLess } from '../moves/sending/ways';
 import { has, type Answer } from '../store';
 import type { Coin, Network } from './have';
 
@@ -16,6 +16,8 @@ export interface WaysIn {
   /** Null: the exchange takes no deposits from a wallet. */
   readonly route: Answer<DoorIn | null>;
   readonly networks: readonly Network[];
+  /** Whether our service sends this very coin of the wallet and pays for it. */
+  readonly sentByUs?: (coin: { readonly chainId: number; readonly token: string | null }) => boolean;
   /** What may leave trading. Null: that couldn't be read. */
   readonly leaves: Dec | null;
   /** Why less may leave than lies free there, where the exchange says it. */
@@ -29,11 +31,11 @@ export interface WaysIn {
   /** Where Spending takes money in, and what the partner keeps of it. Null: it takes none now. */
   readonly into: ({ readonly chainId: number; readonly fee: Dec | null; readonly asset: string } & Soon) | null;
 }
-const PLAY: Way['off'] = { words: 'It isn’t real money, so it can’t leave INTAFACED.', until: null, closed: true };
+const PLAY: Way['off'] = { words: 'Not real money. It can’t leave INTAFACED.', until: null, closed: true };
 const NEVER_BACK = 'You can’t undo it.';
 const of = (value: Dec | null | undefined): Scaled => dec(value) ?? ZERO;
 const off = (words: string | null): Way['off'] => (words === null ? null : { words, until: null });
-const UNSAID_FEE = 'What Spending takes for it isn’t known right now.';
+const UNSAID_FEE = 'The Spending fee is unknown right now.';
 const place: Record<Where, string> = {
   trading: 'your trading account',
   wallet: 'your wallet',
@@ -45,8 +47,8 @@ const place: Record<Where, string> = {
 };
 
 function short(where: Where, asset: string, most: Scaled, least: Scaled | null): string | null {
-  if (most <= ZERO) return `No ${asset} in ${place[where]} can leave now.`;
-  return least !== null && most < least ? `It takes at least ${str(least)} ${asset}, and ${place[where]} has less.` : null;
+  if (most <= ZERO) return `No ${asset} in ${place[where]} can be withdrawn now.`;
+  return least !== null && most < least ? `The minimum is ${str(least)} ${asset}, and ${place[where]} has less.` : null;
 }
 
 /** Why nobody knows what of this coin lies on a network. Null: it was read. */
@@ -91,7 +93,7 @@ export function waysOf(all: WaysIn): Way[] {
       off: null,
       address: all.address,
       network: home.name,
-      dangers: [`Send it only on ${home.name}. On another network it may not arrive.`, ...notReal(home.name)],
+      dangers: [`Send on ${home.name} only. On another network it may be lost.`, ...notReal(home.name)],
     });
   }
   // an exchange that gives each person an address of their own can be paid from anywhere
@@ -122,8 +124,8 @@ export function waysOf(all: WaysIn): Way[] {
     const coins = holds(net);
     const gas = net.gas;
     const lacks = lacksGas(net);
-    const dry = lacks ? `You need ${lacks} on ${net.name} for the network’s fee.` : null;
-    const feeWords = gas === null ? 'The network takes a fee' : `The network’s fee is paid in ${gas}`;
+    const dry = lacks ? `You need ${lacks} on ${net.name} for the network fee.` : null;
+    const feeWords = gas === null ? 'Network fee applies' : `Network fee paid in ${gas}`;
     if (door && door.chainId === net.chainId && door.credits !== 'account') {
       const most = sumOf(coins.filter((one) => one.asset === coin).map((one) => of(one.amount)));
       const why = most > ZERO ? null : unsaid(net, coin);
@@ -135,7 +137,7 @@ export function waysOf(all: WaysIn): Way[] {
         most: why === null ? str(most) : null,
         least: door.minimum ?? null,
         fee: door.circle?.fee ?? '0',
-        feeWords: door.circle ? `${door.circle.fee} ${coin} to Circle, which carries it over. ${feeWords}` : feeWords,
+        feeWords: door.circle ? `${door.circle.fee} ${coin} to Circle for the transfer. ${feeWords}` : feeWords,
         takes: door.arrivalSeconds ?? null,
         needs: ['signature'],
         legs: 1,
@@ -165,7 +167,8 @@ export function waysOf(all: WaysIn): Way[] {
         dangers: [],
       });
     }
-    for (const one of coins)
+    for (const one of coins) {
+      const byUs = all.sentByUs?.({ chainId: net.chainId, token: one.token ?? null }) === true;
       out.push({
         id: `wallet-somebody-${one.asset}${net === networks[0] ? '' : `-${net.chainId}`}`,
         from: 'wallet',
@@ -175,14 +178,16 @@ export function waysOf(all: WaysIn): Way[] {
         least: null,
         // paid in the same coin it comes off the amount, and nobody knows how much before it is asked for
         fee: one.asset === gas ? null : '0',
-        feeWords: one.asset === gas ? `The network takes its fee from your ${gas} as well` : feeWords,
+        feeWords: one.asset === gas ? `The network fee is also paid from your ${gas}` : feeWords,
         takes: null,
         needs: ['signature'],
         legs: 1,
-        off: off(dry),
+        off: byUs ? null : off(dry),
         network: net.name,
         dangers: [NEVER_BACK],
+        ...(byUs ? BY_US : {}),
       });
+    }
   }
 
   // ---- out of trading, the best way first
@@ -190,7 +195,7 @@ export function waysOf(all: WaysIn): Way[] {
   const ways = withdrawWays(terms);
   const less = whyLess(all.because);
   const whyNot = (least: Scaled | null): string | null => {
-    const words = may === null ? 'What may leave your trading account can’t be read right now.' : short('trading', dollar, may, least);
+    const words = may === null ? 'Your withdrawable trading balance can’t be read right now.' : short('trading', dollar, may, least);
     return words && [words, less.because].filter(Boolean).join(' ');
   };
   for (const way of ways) {
@@ -207,7 +212,7 @@ export function waysOf(all: WaysIn): Way[] {
       most: may === null ? null : str(may > ZERO ? may : ZERO),
       least: least === null ? null : str(least),
       fee: cost === null ? null : str(cost),
-      feeWords: cost === null ? 'What it costs isn’t known right now' : `${str(cost)} ${dollar} to ${all.exchange}`,
+      feeWords: cost === null ? 'Fee unknown right now' : `${str(cost)} ${dollar} to ${all.exchange}`,
       takes: way.arrivalSeconds,
       needs: ['code', 'signature'],
       legs: 1,
@@ -236,7 +241,7 @@ export function waysOf(all: WaysIn): Way[] {
       fee: fee === null ? null : str(fee),
       feeWords:
         cost === null
-          ? 'What it costs isn’t known right now'
+          ? 'Fee unknown right now'
           : kept === null
             ? `${str(cost)} ${dollar} to ${all.exchange}. What ${all.spending.label} takes isn’t known before`
             : kept === ZERO
@@ -301,11 +306,10 @@ function costOf({ fees }: WithdrawWay): Scaled | null {
   return add(of(fees.networkFee.value), fees.fee.known ? of(fees.fee.value) : ZERO);
 }
 /** Whoever sends real dollars to an address like this one loses them. */
-const notReal = (network: string | null): string[] =>
-  unreal(network) ? ['Don’t send real money here. It wouldn’t reach your account.'] : [];
+const notReal = (network: string | null): string[] => (unreal(network) ? ['Don’t send real money here. It won’t reach your account.'] : []);
 function dangersOf(door: DoorIn): string[] {
   return [
-    ...(door.minimum ? [`Less than ${door.minimum} ${depositCoin(door)} is never credited and doesn’t come back.`] : []),
+    ...(door.minimum ? [`Less than ${door.minimum} ${depositCoin(door)} is never credited and can’t be recovered.`] : []),
     ...(door.warning ? [door.warning] : []),
   ];
 }

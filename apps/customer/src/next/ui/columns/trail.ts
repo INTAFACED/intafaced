@@ -116,7 +116,7 @@ export type Page =
   | { k: 'account'; act?: Act }
   | { k: 'add' }
   | { k: 'people'; asset?: string; amount?: string }
-  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string }
+  | { k: 'send'; to: string; name: string | null; asset?: string; amount?: string; note?: string }
   /** Paying people, asking them and sharing a bill are one form; then its review, and the page of what became of it. */
   | ({ k: 'pay' } & PayAsked)
   | { k: 'surepay'; draft: PayDraft; simulated?: true }

@@ -178,7 +178,7 @@ export function waitingFor(plug: Plug, timed = false) {
           ? known(plug.money?.moves.read())?.some((m) => m.unread)
             ? 'Reading upcoming activity…'
             : 'No scheduled activity or pending price triggers.'
-          : `No stop loss, target, order or alert waits for a price.`;
+          : `No stop loss, take profit, order or alert waits for a price.`;
   return { what: 'Upcoming activity', of, none };
 }
 
@@ -208,7 +208,7 @@ export function soon(plug: Plug): Soon[] {
         near: -2e12 + (m.expected ?? 0) / 1e3,
         market: null,
         face: <Sign of="in" />,
-        name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Money arrives' : 'Money lands',
+        name: m.kind === 'deposit' || m.to.where === 'wallet' ? 'Deposit arrives' : 'Transfer arrives',
         page: { k: 'move', id: m.id },
         ...(m.late ? { late: true as const } : m.expected ? { until: m.expected } : {}),
         brings: m.arrives,
@@ -343,7 +343,7 @@ export function soon(plug: Plug): Soon[] {
         market: w.market,
         face: face(orderMarket(w)),
         // In a row there is room for what, and its coin's page says how much.
-        name: `Asks you: ${w.act.split(',')[0]}`,
+        name: `Asks for your OK: ${w.act.split(',')[0]}`,
         more: `When ${w.words}`,
         page: coinOf(plug, orderMarket(w)),
         ...(level ? { at: level } : {}),

@@ -676,7 +676,7 @@ const MINE: readonly [RegExp, (p: Plug) => Figure | undefined, string, boolean?]
   [
     /^(withdrawable|can (i )?withdraw|may leave)$/,
     (p) => (p.money ? p.money.mayLeave.read() : figure(p.account.read(), (a) => floored(accountAmount(a, 'withdrawable')))),
-    'What may leave now',
+    'Withdrawable now',
   ],
   // Only times that end now and are counted back from it. "This week" is Monday until now, and `rest.told` answers it: another sum under the same
   // words would contradict what the findings and the page around the box say.

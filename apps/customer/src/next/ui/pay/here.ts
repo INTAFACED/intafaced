@@ -4,6 +4,7 @@ import type { Plug } from '../../plug.ts';
 import type { Pay, PayItem } from '../../plug/pay.ts';
 import { useOn } from '../columns/kept.ts';
 import { HouseIs, useKnown, usePlug, useSomeRead } from '../columns/kit.tsx';
+import { tellLine } from './elsewhere.ts';
 import { needsMe } from './words.ts';
 
 /** Null: its service doesn't run, and every screen is complete without it. */
@@ -16,6 +17,17 @@ export function usePayRoom(): (() => void) | null {
   const { leave } = useContext(HouseIs),
     runs = useKnown(usePlug().more?.rooms)?.some((one) => one.name === 'pay');
   return runs && leave ? () => leave({ room: 'more', part: 'pay' }) : null;
+}
+/** What is no name goes on to the line of that room, which reads it. Null: the room doesn't run. */
+export function useTellsRoom(): ((text: string) => void) | null {
+  const room = usePayRoom();
+  return (
+    room &&
+    ((text) => {
+      tellLine(text);
+      room();
+    })
+  );
 }
 /** What asks for an answer of theirs, what a freeze kept back, and what was pressed here and never sent. */
 export function useAsksMe(): readonly PayItem[] {

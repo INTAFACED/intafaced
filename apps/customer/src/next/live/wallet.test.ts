@@ -234,6 +234,11 @@ it('has a way on beside a wallet that was never connected for trading', async ()
   await use(RABBY as never);
   const shut = neverConnected(get)!;
   expect(shut).toMatchObject({ words: 'Rabby isn’t connected for trading yet.', other: { words: 'Use your INTAFACED wallet' } });
+  // Why the last press changed nothing stands there, and not the same sentence as before it (seen with MetaMask on another network).
+  expect(neverConnected(get, 'Rabby is on another network.')).toMatchObject({
+    words: 'Rabby is on another network.',
+    other: { words: 'Use your INTAFACED wallet' },
+  });
   await shut.other.start();
   expect([at.held, at.choice]).toEqual([OURS, null]);
 });

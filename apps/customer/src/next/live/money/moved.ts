@@ -519,7 +519,7 @@ export function movedOf(all: Lists): Moved[] {
       what: own ? 'transfer' : 'deposit',
       state: 'done',
       words: `${asset} ${granted ? 'added' : own ? 'moved to trading' : one.kind === 'deposit' ? 'deposited' : 'received'}`,
-      more: granted ? 'From us. It isn’t real money' : own ? 'From your wallet' : null,
+      more: granted ? 'From us. Not real money' : own ? 'From your wallet' : null,
       asset,
       amount: one.amount,
       where: 'trading',

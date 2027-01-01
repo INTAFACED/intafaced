@@ -1910,8 +1910,8 @@ export function ExitForm({
                 stops
                   ? `Your ${stopNoun(p.coin ? 'coin' : p.side)} ${heldByUs(p) ? 'on our server, stays' : 'until now'}`
                   : standing
-                    ? 'Your first target until now'
-                    : 'Your target until now'
+                    ? 'First take profit now'
+                    : 'Take profit now'
               }
             >
               {priced(m, now)}
@@ -2013,8 +2013,8 @@ export function MarginForm({
         <div className="sh-body">
           {top('Its margin', sub)}
           <p className="f-say">
-            This trade shares the margin of your whole account, so all your free money holds it already. More money in the account moves its
-            liquidation away.
+            This position uses cross margin. Your whole available balance already backs it. A deposit moves the liquidation price further
+            away.
           </p>
           <div className="sh-end" />
         </div>
@@ -2067,7 +2067,7 @@ export function MarginForm({
                 {gets(own.before.free)}
                 {own.after ? ` → ${gets(own.after.free)}` : ''}
               </Fact>
-              {adds ? null : <Fact name="The exchange wants kept">{cash(own.keeps)}</Fact>}
+              {adds ? null : <Fact name="Minimum margin">{cash(own.keeps)}</Fact>}
             </>
           ) : null}
         </div>
@@ -2671,12 +2671,15 @@ export function SendForm({
   name: was,
   asset: first,
   amount,
+  said,
   at,
 }: {
   to: string;
   name: string | null;
   asset?: string;
   amount?: string;
+  /** What it is for, where a form before this one said it. */
+  said?: string;
   at: number;
 }): JSX.Element {
   const plug = usePlug(),
@@ -2688,7 +2691,7 @@ export function SendForm({
     ways = (useKnown(money.ways) ?? []).filter((w) => w.to === 'somebody' && Number(w.most) > 0),
     [text, set] = useState(amount ?? ''),
     [share, pick] = useState<string | null>(null),
-    [note, write] = useState('');
+    [note, write] = useState(said ?? '');
   useLive(plug.holdings);
   const coins = [...new Set(ways.map((w) => w.asset))],
     [asset, swap] = useState(first ?? 'USDC'),
@@ -2711,7 +2714,13 @@ export function SendForm({
   return (
     <>
       <div className="sh-body">
-        <Top face={<Sign of="person" />} name={`Send to ${name ?? 'this address'}`} sub={`${to.slice(0, 10)}…${to.slice(-6)}`} />
+        <Top
+          face={<Sign of="person" />}
+          name={`Send to ${name ?? 'this address'}`}
+          sub={name ? `${to.slice(0, 10)}…${to.slice(-6)}` : 'A wallet address'}
+        />
+        {/* All of it, to hold against what somebody sent them. */}
+        {name ? null : <p className="f-address">{to}</p>}
         <Called address={to} className="f-amount note" wrong={(words) => <p className="f-say warn">{words}</p>} />
         {coins.length > 1 ? (
           <Chips

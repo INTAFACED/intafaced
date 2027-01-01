@@ -248,7 +248,7 @@ const ENDED_BY: Record<VenueEndReason, string> = {
   self_trade: 'it would have met an order of your own',
   margin: 'there wasn’t enough free money for it',
   reduce_only: 'there was nothing left to close',
-  liquidated: 'the exchange closed a trade by force',
+  liquidated: 'a position was liquidated',
   delisted: 'the exchange took this market away',
   open_interest_cap: 'this market was full',
   no_liquidity: 'nobody traded at that price',

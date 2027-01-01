@@ -731,7 +731,7 @@ export function You({ go, apart = false }: { go: Go; apart?: boolean }): JSX.Ele
         <Row
           face="what"
           name="The money here"
-          more="it came from us, to trade with at real prices. It isn’t real money"
+          more="from us, not real money. Prices are real"
           {...(plug.runs ? { end: 'Get more', press: () => go({ do: 'dollars' }) } : {})}
         />
       )}

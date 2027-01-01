@@ -200,7 +200,7 @@ describe('what can hurt', () => {
     expect(
       leavingOf({ account: own([half], { orders: [fired()] }), equity: dec('1000'), fills: [], closed: () => null, silent: () => false }),
     ).toMatchObject({
-      words: 'Nothing of yours waits at the exchange. The stop loss on BTC fired, and 0.0094 is still being sold.',
+      words: 'No open orders at the exchange. The stop loss on BTC fired, and 0.0094 is still being sold.',
       fix: null,
     });
     // the rest expired or was cancelled: now it has none
