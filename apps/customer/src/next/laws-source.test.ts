@@ -13213,7 +13213,7 @@ live/you/telling-words.ts → 2 | 0
 live/you/told.ts → 0 | 1
 live/you/traders.ts → 9 | 6
 live/you/wallets.feature.ts → 0 | 1
-live/you/wallets.ts → 7 | 19
+live/you/wallets.ts → 7 | 20
 ui/account-scope.ts → 5 | 0
 ui/alerts/Condition.tsx → 8 | 2
 ui/app/coin.tsx → 1 | 0

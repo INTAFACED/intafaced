@@ -354,7 +354,7 @@ export function createWallets({ api, said, readAgain, settle, mine, kept, back, 
     const note = await noted({ with: gone ? 'new passkey' : 'passkey', ...now.passkey });
     await useOurs();
     return done(
-      `Your wallet opens with your new passkey. ${gone ? 'The earlier ones don’t open it any more.' : 'We don’t know yet whether an earlier one still does.'}${note}`,
+      `Your wallet opens with your new passkey. ${gone ? 'The earlier ones don’t open it any more.' : 'We couldn’t see whether an earlier one still does.'}${note}`,
     );
   }
 
