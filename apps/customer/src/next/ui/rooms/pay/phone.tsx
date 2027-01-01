@@ -60,7 +60,14 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
   if (kind === 'invoice' && id)
     return (
       <Pane className="py-main" label="Pay an invoice">
-        <Invoice key={id} activity={() => open({ k: 'activity' }, -1)} engine={engine} id={id} back={() => to('')} />
+        <Invoice
+          key={id}
+          activity={() => open({ k: 'activity' }, -1)}
+          engine={engine}
+          id={id}
+          back={() => to('')}
+          bring={(page) => open(page, -1)}
+        />
       </Pane>
     );
   if (kind === 'shop')

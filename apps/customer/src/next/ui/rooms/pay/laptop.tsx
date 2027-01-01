@@ -107,7 +107,12 @@ function Yours({ engine, at, to }: ScreenProps<PayPart>): JSX.Element {
       <div className="py-left">
         <Pane className="py-main" label="Pay">
           {kind === 'invoice' && id ? (
-            <Invoice key={id} engine={engine} id={id} back={() => to('')} />
+            <>
+              <div hidden={!!flow?.bill}>
+                <Invoice key={id} engine={engine} id={id} back={() => to('')} bring={bringToShop} />
+              </div>
+              {flow?.bill ? <Flowing flow={flow} set={set} end={end} leaves={leaves} take={take} /> : null}
+            </>
           ) : kind === 'shop' ? (
             <>
               <div hidden={!!flow?.bill}>

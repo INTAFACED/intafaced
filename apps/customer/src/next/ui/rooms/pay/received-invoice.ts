@@ -97,7 +97,11 @@ export function inspect(fields: InvoiceFields, home: BankHome, withoutReference 
   const prior = home.payees.find((p) => p.id === previous?.payee);
   const reference = withoutReference ? '' : fields.reference.trim().toUpperCase();
   const existing = home.orders.find(
-    (o) => o.stage !== 'cancelled' && o.reference === reference && home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
+    (o) =>
+      o.stage !== 'cancelled' &&
+      !(o.fromWallet && o.stage === 'returned') &&
+      o.reference === reference &&
+      home.payees.some((p) => p.id === o.payee && nameOf(p.name) === name),
   );
   const due = dueDay(fields.due);
   const problem = !home.invoices
@@ -180,9 +184,19 @@ const LEFT: Partial<Record<BankOrder['stage'], string>> = {
   returned: 'Returned by the bank.',
   cancelled: 'Cancelled.',
 };
+/** One that goes from their own wallet: its dollars wait in the payment contract, and Spending never has them. */
+const FROM_WALLET: Partial<Record<BankOrder['stage'], string>> = {
+  waiting: 'Your wallet hasn’t sent it yet. If it doesn’t leave within about 10 minutes, it ends by itself.',
+  on_way: 'The bank has paid it. This is being written down.',
+  arrived: 'Arrived in their account.',
+  cancelling: 'Not paid. The money is on its way back to your wallet.',
+  cancelled: 'Not paid. Nothing left your wallet.',
+  returned: 'Not paid. The money is back in your wallet.',
+};
 export const receiptLine = (o: BankOrder, frozen = false): string =>
-  billSays(o, Date.now(), frozen) ??
-  (o.expired ? 'It didn’t go out in time. What was set aside is back in Spending.' : (LEFT[o.stage] ?? 'Checking with the bank.'));
+  (o.fromWallet && (FROM_WALLET[o.stage] ?? 'Set aside for them. We’re waiting to hear that it arrived. Don’t pay it a second time.')) ||
+  (billSays(o, Date.now(), frozen) ??
+    (o.expired ? 'It didn’t go out in time. What was set aside is back in Spending.' : (LEFT[o.stage] ?? 'Checking with the bank.')));
 
 /** Whether a monthly bill goes on after this one. Null: it was for one time. */
 export function monthsAfter(order: BankOrder, orders: readonly BankOrder[]): string | null {
