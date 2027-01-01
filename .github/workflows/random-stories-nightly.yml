@@ -1,5 +1,6 @@
 # Random stories of the wallet orders, of protected accounts, of savings and of ideas that trade by themselves, new ones each night on main: 3,000 of the
-# orders' service, 24,000 rounds of the app, 800 of protected accounts, 216 of savings and thousands of ideas, for half an hour on each machine. The orders'
+# orders' service, 24,000 rounds of the app, 800 of protected accounts, 216 of savings, thousands of ideas and about a thousand days of people who pay each
+# other and sell by a link (packages/money-judge), for half an hour on each machine. The orders'
 # stories play against a chain in memory, the app's against a stand-in service, network and wallet, those of protected accounts and of savings against a
 # chain of their own that is thrown away, and those of ideas against a practice exchange in memory; nothing here has a key or reaches a network. A change
 # to that code plays new ones of its own in CI, and every other change always the same (tooling/vitest/seeds.mjs), so a rare fault is found here and not in
@@ -64,6 +65,12 @@ jobs:
           - { of: savings, part: 47 }
           - { of: savings, part: 48 }
           - { of: savings, part: 49 }
+          - { of: money, part: 50 }
+          - { of: money, part: 51 }
+          - { of: money, part: 52 }
+          - { of: money, part: 53 }
+          - { of: money, part: 54 }
+          - { of: money, part: 55 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -71,9 +78,11 @@ jobs:
       - uses: ./.github/actions/node-modules
       - name: Build what they need
         env:
-          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || '@intafaced/customer^...' }}
-          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || '' }}
-        run: node_modules/.bin/turbo run build "--filter=$PACKAGE" ${BESIDE:+"$BESIDE"}
+          PACKAGE: ${{ matrix.of == 'service' && '@intafaced/svc-onchain-desk' || matrix.of == 'ideas' && '@intafaced/svc-trade^...' || matrix.of == 'savings' && '@intafaced/svc-savings^...' || matrix.of == 'money' && '@intafaced/money-judge' || '@intafaced/customer^...' }}
+          BESIDE: ${{ matrix.of == 'protected' && '--filter=@intafaced/svc-protocol^...' || matrix.of == 'savings' && '--filter=@intafaced/svc-money^...' || matrix.of == 'money' && '--filter=@intafaced/svc-money --filter=@intafaced/svc-get-paid --filter=@intafaced/svc-personal-pay' || '' }}
+        run: |
+          read -ra beside <<< "$BESIDE"
+          node_modules/.bin/turbo run build "--filter=$PACKAGE" "${beside[@]}"
       # As in .github/actions/test-infra. The port answers on this machine alone.
       - name: A chain to throw away
         if: matrix.of == 'protected'
@@ -99,9 +108,21 @@ jobs:
       - name: Play them
         env:
           OF: ${{ matrix.of }}
+          PART: ${{ matrix.part }}
           SEED: ${{ steps.first.outputs.number }}
         run: |
           set -o pipefail
+          if [ "$OF" = money ]; then
+            # Everybody can read this, so a wrong day is named by its number alone. Whoever plays it again sees what it was.
+            parts=(get-paid,wallet-promises people-pay,wallet-promises get-paid,wallet-promises,people-pay)
+            cd packages/money-judge
+            code=0
+            node dist/play.js --part "${parts[PART % 3]}" --from "$SEED" --days 9000 --minutes 30 --at-once 4 --steps 50 --out "$RUNNER_TEMP/days" \
+              > "$RUNNER_TEMP/all.txt" 2>&1 || code=$?
+            { grep -oE '^day [0-9]+' "$RUNNER_TEMP/all.txt" | sort -u | sed "s/^day \([0-9]*\)/seed \1 of ${parts[PART % 3]}/" || true
+              grep -E '^[0-9]+ days, |^This says nothing' "$RUNNER_TEMP/all.txt" || true; } | tee "$RUNNER_TEMP/said.txt"
+            exit "$code"
+          fi
           if [ "$OF" = app ]; then
             export ROUNDS=8000
             cd apps/customer && test=(src/next/live/from-wallet/from-wallet.test.ts -t 'random rounds' --testTimeout=1200000)
@@ -129,8 +150,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/failed"
           # The others say the first number as a heading too. For savings it is a story like the rest.
           heading="seed $SEED"
-          if [ "$OF" = savings ]; then heading='no heading'; fi
-          grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+' | sort -u | grep -vx "$heading" \
+          if [ "$OF" = savings ] || [ "$OF" = money ]; then heading='no heading'; fi
+          grep -v '✓' "$RUNNER_TEMP/said.txt" | grep -oE 'seed [0-9]+( of [a-z,-]+)?' | sort -u | grep -vx "$heading" \
             | sed "s/^/- $OF: /" > "$RUNNER_TEMP/failed/$PART.txt" || echo "- $OF: part $PART ended without a number" > "$RUNNER_TEMP/failed/$PART.txt"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
@@ -175,6 +196,7 @@ jobs:
           One of ideas that trade by themselves, beside a test database: \`cd services/svc-trade && SEED=<number> RUNS=1 pnpm exec vitest run src/quant/live-run/random-runs.pg.test.ts\`
           One of protected accounts again, beside a local anvil: \`cd services/svc-protocol && SEED=<number> RUNS=1 REQUIRE_EVM_CHAIN=1 pnpm exec vitest run src/keeper/random.test.ts\`
           One of savings again, with anvil at hand: \`cd services/svc-savings && SEED=<number> RUNS=1 pnpm exec vitest run test/stories.test.ts\`
+          A day of payments again: \`cd packages/money-judge && node dist/play.js --part <parts> --from <number> --days 1 --steps 50 --log\`
           The app's one again: \`cd apps/customer && SEED=<number> ROUNDS=1 pnpm exec vitest run src/next/live/from-wallet/from-wallet.test.ts\`
           Whoever repairs it adds the number to the ones that are always played (services/svc-onchain-desk/test/support/failed.ts, or the list in the test itself)."
           if [ -n "$open" ]; then

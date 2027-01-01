@@ -117,6 +117,8 @@ export const GET_PAID: PartKind = {
   open: (town, stations) => new GetPaid(town, stations),
 };
 
+const UNSURE = ['get_paid.network_unseen', 'get_paid.account_unseen'];
+
 /** How people sell and buy by links: `services/svc-get-paid`, by its written calls and as its pages sign. */
 export class GetPaid implements Part {
   readonly front: Front<Asker>;
@@ -197,7 +199,17 @@ export class GetPaid implements Part {
       stations,
       proof: ({ who, key }) => (key === null ? people.door.says(who.key) : { [call.BUYER_KEY_HEADER]: key }),
       nameOf: ({ who, key }) => (key === null ? who.key : `a browser of ${who.key}`),
-      reads: ({ who }, about, said) => book.reads(who, about, said),
+      // An earlier press of the same can be on its way through the service, so these promise nothing.
+      unsure: UNSURE,
+      reads: ({ who }, about, said) => {
+        book.reads(who, about, said);
+        const isDenied = UNSURE.some((code) => said.answer.includes(code)) && /nothing (was|has been) (sent|taken)/i.test(said.answer);
+        book.must(
+          '4 receipts',
+          !isDenied,
+          () => `${who.key} hears in ${about} that nothing was sent, from somebody who can't know: ${said.answer}`,
+        );
+      },
     });
     const who = (): Human => dice.one(people.all);
     const some =
