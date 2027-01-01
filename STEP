@@ -1,0 +1,9 @@
+await t.go('/desk'); await page.setViewportSize({ width: 1710, height: 980 });
+await page.waitForSelector('.orderForm', { timeout: 60000 }); await page.waitForTimeout(4000);
+const size = page.locator('.orderForm [data-label="Size"] input').first();
+await size.fill('1000'); await page.waitForTimeout(1500);
+print(await page.locator('.orderForm').innerText());
+await t.snap('ticket');
+await page.keyboard.press('Escape');
+const gear = await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /settings/i.test((b.getAttribute('aria-label')||'') + b.title)).map((b) => b.outerHTML.slice(0,160)));
+print(JSON.stringify(gear));
