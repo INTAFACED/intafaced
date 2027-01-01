@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["choose","1051","440","Turkey"]);
+await globalThis.nc.do(print, ["say","8","No Turkey in the list? Must be Türkiye. Annoying."]);
