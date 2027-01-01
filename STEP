@@ -1,6 +1,7 @@
-await dp.waitForTimeout(4000);
-await dp.getByRole('button', { name: 'Close today now' }).click();
-await dp.waitForTimeout(12000);
+await dp.reload(); await dp.waitForTimeout(9000);
+const btn = dp.getByRole('button', { name: 'Close today now' });
+const n = await btn.count();
+if (n) { await btn.click(); await dp.waitForTimeout(3000); }
+const btns = await dp.locator('button:visible').evaluateAll(e=>e.map(x=>(x.textContent||'').trim().slice(0,50)));
 await dp.screenshot({ path: '/tmp/ck-pics/gh2/desk-closed.png' });
-const b = await dp.locator('body').innerText();
-return [b.slice(0,1500), (b.match(/.{0,80}(Matched|Mismatch|could not be compared).{0,80}/gs)||[]).slice(0,4)]
+return [n, btns, (await dp.locator('body').innerText()).slice(0,500)]
