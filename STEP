@@ -1,9 +1,0 @@
-print(JSON.stringify(await t.long("BTC", 1000, { stop: 48400, target: 50900 }))?.slice(-200));
-const ph = await home('phone'), p = ph.page; const s=(ms)=>p.waitForTimeout(ms);
-const cdp = await p.context().newCDPSession(p); const T=(type,pts)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:pts.map(([x,y],id)=>({x,y,id}))});
-await p.goto('/coin/BTC'); await p.locator('.c-chart').first().waitFor(); await s(1500); await p.getByRole('button',{name:'Candles'}).tap();
-await p.locator('.finger.study').waitFor(); await s(2500); const c=await p.locator('.finger.study').boundingBox(); await T('touchStart',[[c.x+150,c.y+150]]); await s(420); for(let i=1;i<=12;i++){await T('touchMove',[[c.x+150,c.y+150+i*6]]);await s(20)} await s(150); await ph.snap('8-pull'); await T('touchEnd',[]); await s(900);
-await p.locator('.c-acts .act').first().tap(); await s(1500); await ph.snap('9-review');
-const allow=p.getByRole('button',{name:'Allow trading'}); if(await allow.count()){await allow.tap(); await s(5000);}
-const hb=p.locator('.sh button:visible',{hasText:/Hold/}).last(), h=await hb.boundingBox(); await T('touchStart',[[h.x+h.width/2,h.y+h.height/2]]); await s(2500); await T('touchEnd',[]); await s(4000);
-print('after', kit.bookLine(await kit.venueBook(user))); await p.goto('/coin/BTC'); await p.locator('.finger.study').waitFor(); await s(2500); await ph.snap('10-after');
