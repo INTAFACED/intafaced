@@ -6,7 +6,7 @@ import { parseAmount as a } from '@intafaced/ledger-client/money';
 import { seedTestVenue, startTestVenueServer } from '@intafaced/venue-sim';
 import type { OwnerWallet } from './wallet.js';
 import { firstTrade, type FirstTradePlan } from './steps.js';
-import { runningVenue, type RunningVenue } from './venue.js';
+import { runningVenue, VenueSaidNo, type RunningVenue } from './venue.js';
 
 const made = (name: string) => keccak256(toHex(`intafaced TEST first trade ${name}`));
 const key = privateKeyToAccount(made('owner'));
@@ -91,6 +91,28 @@ describe('the first trade', () => {
     const account = { venueId: sim.venue.id, owner, subAccount: null };
     expect((await sim.positions(account)).value).toEqual([]);
     expect((await sim.openOrders(account)).value).toEqual([]);
+  });
+
+  // Catches: a trading key that lives on because the minute had no room for its end, and an order or a second signature sent for the same reason.
+  it('sends the same signature for the end of the key again when there was no room for it', async () => {
+    const { venue } = await exchange();
+    const signatures: string[] = [];
+    const full = (kind: string): RunningVenue => ({
+      ...venue,
+      submit: async (prepared, signature) => {
+        if (prepared.intent.kind !== kind) return await venue.submit(prepared, signature);
+        signatures.push(signature.signature);
+        if (signatures.length === 1) throw new VenueSaidNo('spent for 1 s more', 0.001);
+        return await venue.submit(prepared, signature);
+      },
+    });
+    expect((await run(full('revoke_agent'), { ...PLAN, run: 'full-key' })).ended).toBeNull();
+    expect(signatures).toHaveLength(2);
+    expect(signatures[1]).toBe(signatures[0]);
+
+    signatures.length = 0;
+    expect((await run(full('place_orders'), { ...PLAN, run: 'full-order' })).ended).toBe('spent for 1 s more');
+    expect(signatures).toHaveLength(1);
   });
 
   it('does nothing behind a shut lock, for an account the release does not name, or beside a trade that is already there', async () => {

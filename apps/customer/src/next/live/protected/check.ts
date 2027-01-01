@@ -37,7 +37,8 @@ function guardiansWrong({ guardians: all, need, overrule }: Friends, not: readon
       return no('protected.own_guardian', 'One of these is a wallet or a key of this account itself. A friend has to be somebody else.');
   }
   if (new Set(all.map((one) => low(one.address))).size !== all.length) return no('protected.twice', 'The same address stands here twice.');
-  if (all.length < 3) return no('protected.few_guardians', 'It takes three friends or more, so that one who is away can’t block it.');
+  if (all.length < 3)
+    return no('protected.few_guardians', 'It takes three friends or more. With four, one can be away even when your key is stolen.');
   if (all.length > MOST_GUARDIANS) return no('protected.many_guardians', 'Ten friends are the most.');
   if (need < 2 || need >= all.length)
     return no('protected.need', 'Two or more of them have to be needed, and never all: one alone can neither take it nor block it.');
