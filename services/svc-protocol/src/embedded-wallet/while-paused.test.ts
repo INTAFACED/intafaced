@@ -168,6 +168,29 @@ describe('a trade that only closes', () => {
     pause = 'nobody can say';
     expect(await asks(back(SINCE.getTime() + 300_000))).toBe('unanswered');
   });
+  // Catches: a freeze that leaves a copied trade open with nobody able to close it, and a hole beside it for the money or the stop that lie there.
+  it('is signed for what a copy of theirs holds in an account beside, and nothing else is there', async () => {
+    const beside = (act: Act, more: object = {}): Act =>
+      act.is === 'typed' ? { ...act, message: { ...act.message, subAccount: `0x${'be'.repeat(20)}`, ...more } } : act;
+    expect(await asks(beside(closes()))).toBeNull();
+    expect(await asks(beside(closes()), BEFORE)).toBe('old ticket');
+    const orders = [{ symbol: 'BTC-PERP', venueClientOrderId: `0x${'1'.repeat(32)}` }];
+    const until = String(SINCE.getTime() + 300_000);
+    for (const one of [
+      closes({ reduceOnly: false }),
+      closes({ timeInForce: 'GTC' }),
+      closes({ expiresAfter: String(SINCE.getTime() + 86_400_000) }),
+    ])
+      expect(await asks(beside(one))).toBe('frozen');
+    for (const [kind, payload] of [
+      ['cancel_orders', { kind: 'cancel_orders', orders, expiresAfter: until }],
+      ['sub_account_transfer', { kind: 'sub_account_transfer', direction: 'out_of_sub_account', amount: '1', expiresAfter: until }],
+    ] as const)
+      expect(await asks(beside(closes({}, kind), { payload: JSON.stringify(payload) }))).toBe('frozen');
+    expect(await asks(beside(closes(), { owner: SHOP }))).toBe('frozen');
+    pause = 'nobody can say';
+    expect(await asks(beside(closes()))).toBe('unanswered');
+  });
   it('is the only order: one that opens, rests, waits, lasts longer or names another wallet stays', async () => {
     const day = String(SINCE.getTime() + 86_400_000);
     const trigger = { price: '59000', source: 'mark', role: 'stop_loss' };
