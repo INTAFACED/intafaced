@@ -13,36 +13,34 @@ export const about = (seconds: number): string => {
 /** What is on its way, and when what arrived can't be taken back any more. */
 export function arrives({ amount, count, certainIn }: NonNullable<Morning['coming']>): string | null {
   const said = [
-    count > 0 ? `${sum(amount)} more on ${count === 1 ? 'its' : 'their'} way.` : null,
-    certainIn !== null && certainIn > 0 ? `The newest is certain in about ${about(certainIn)}.` : null,
+    count > 0 ? `${sum(amount)} more pending.` : null,
+    certainIn !== null && certainIn > 0 ? `Estimated confirmation in ${about(certainIn)}.` : null,
   ].filter(Boolean);
   return said.length > 0 ? said.join(' ') : null;
 }
 /** Before they give some of it back: what stays, and when the rest leaves. Until then it is theirs to keep there, because nobody holds it for them. */
 export function leavesSays({ left, final }: Pick<Came, 'left' | 'final'>, amount: string): string {
   const part = cmp(amount, left) < 0;
-  const what = part ? `${sum(sub(left, amount))} of it stays with you. The rest` : 'It';
-  return `${what} ${final ? 'leaves your wallet at once.' : 'leaves your wallet once this payment is certain. Keep it there until then.'}`;
+  const keeps = part ? `You keep ${sum(sub(left, amount))}. ` : '';
+  return `${keeps}The refund leaves your wallet ${final ? 'right away.' : 'once this payment is confirmed. Keep the money there until then.'}`;
 }
 /** They have given it back, and it hasn't left yet: whoever spends it meanwhile keeps the other one waiting. */
 export function keepSays({ backComing, final, wallet }: Pick<Came, 'backComing' | 'final' | 'wallet'>): string | null {
   if (wallet === null || backComing === '0') return null;
-  return `${final ? 'It is about to leave' : 'It leaves once this payment is certain, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
+  return `${final ? 'The refund is about to leave' : 'The refund leaves once this payment is confirmed, in a few minutes'}. Keep ${sum(backComing)} in your wallet until then.`;
 }
 /** What came, what of it was given back, and where the rest lies: a card pays into Spending, everything else into the wallet. */
 export function partsSay({ got, back, wallet, spending }: NonNullable<Morning['parts']>): string {
   // The sum itself stands above it, so it is taken apart only when it lies in two places.
   const lies =
     wallet !== '0' && spending !== '0'
-      ? `${sum(wallet)} is in your wallet, ${sum(spending)} in Spending.`
+      ? `${sum(wallet)} in your wallet, ${sum(spending)} in Spending.`
       : wallet !== '0'
-        ? 'It is in your wallet.'
+        ? 'In your wallet.'
         : spending !== '0'
-          ? 'It is in Spending.'
+          ? 'In Spending.'
           : null;
-  return [back === '0' ? null : `${sum(got)} came in, and ${got === back ? 'all of it' : sum(back)} was given back.`, lies]
-    .filter(Boolean)
-    .join(' ');
+  return [back === '0' ? null : `Received ${sum(got)}, refunded ${sum(back)}.`, lies].filter(Boolean).join(' ');
 }
 /** By the days of wherever this person is. */
 export function byDay({ days }: Pick<Ahead, 'days'>): { day: string; amount: string; count: number }[] {
@@ -62,23 +60,23 @@ export function stateOf(p: Purchase): string {
   const until = p.paidUntil === null ? null : when(p.paidUntil, p.every);
   switch (p.state) {
     case 'to_sign':
-      return 'Not signed yet';
+      return 'Not authorized yet';
     case 'to_fund':
-      return 'Waits for your money';
+      return 'Awaiting funds';
     case 'door':
-      return 'Signed. Open the chat to get in';
+      return 'Authorized. Open the chat to join';
     case 'going':
-      return 'On its way';
+      return 'Payment pending';
     case 'on':
       return p.kind === 'member' && until ? (hasPaid(p) || p.next === null ? `Paid until ${until}` : `First payment on ${until}`) : 'Paid';
     case 'short':
-      return 'This one isn’t paid';
+      return 'Past due';
     case 'paused':
-      return isChecking(p) ? 'Still being checked' : 'Paused. Nothing is charged';
+      return isChecking(p) ? 'Check in progress' : 'Paused. Nothing is charged';
     case 'ends':
-      return `Stopped. In until ${until ?? 'now'}`;
+      return `Canceled. Access until ${until ?? 'now'}`;
     case 'over':
-      return 'Over';
+      return 'Ended';
     case 'unclear':
       return 'Can’t be read right now';
   }
@@ -88,17 +86,17 @@ export function memberSays(m: Member, every: Purchase['every']): string {
   const until = m.paidUntil === null ? null : when(m.paidUntil, every),
     last = m.payments.at(-1);
   if (m.invite !== null) {
-    if (m.state === 'over') return 'Their time is over, and they haven’t signed. Their link still works';
-    return until === null ? 'Hasn’t signed yet' : `Paid you until ${until}. Hasn’t signed yet`;
+    if (m.state === 'over') return 'Invited. Paid period ended, but the link still works';
+    return until === null ? 'Invited, not joined yet' : `Invited, not joined yet. Paid you until ${until}`;
   }
-  if (m.state === 'over') return 'Left';
-  if (m.state === 'ends') return `Stopped, in until ${until ?? 'now'}`;
-  if (m.state === 'short') return `Hasn’t paid this one${m.outAt ? `, out by ${when(m.outAt, every)}` : ''}`;
+  if (m.state === 'over') return 'Membership ended';
+  if (m.state === 'ends') return `Canceled, access until ${until ?? 'now'}`;
+  if (m.state === 'short') return `Past due${m.outAt ? `, access ends ${when(m.outAt, every)}` : ''}`;
   if (m.state === 'unclear') return 'Can’t be read right now';
-  if (m.seat === 'link' || m.seat === 'ask') return 'Hasn’t come through the door yet';
-  if (m.seat === 'refused') return 'You put them out';
+  if (m.seat === 'link' || m.seat === 'ask') return 'Hasn’t joined the group yet';
+  if (m.seat === 'refused') return 'Removed by you';
   if (m.seat === 'left') return 'Left the group';
   // Whoever was brought along has paid their leader elsewhere.
-  if (until !== null && !m.brought && !hasPaid(m)) return `In their free days, until ${until}`;
-  return until !== null ? `Paid until ${until}` : last ? paymentSays(last) : 'On their way';
+  if (until !== null && !m.brought && !hasPaid(m)) return `Free trial until ${until}`;
+  return until !== null ? `Paid until ${until}` : last ? paymentSays(last) : 'Joining';
 }

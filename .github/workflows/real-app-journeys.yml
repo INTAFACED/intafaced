@@ -421,53 +421,42 @@ jobs:
             ${{ runner.temp }}/stack-state/cargo-target/release/.fingerprint
           key: ${{ steps.bins-key.outputs.release }}
 
-  # Sign in, buy and close on the new front: until the launch this is what the beta waits for
-  # (tooling/beta/beta-host.mjs, project-state decision PR #5549). It runs on the very build the beta takes, before the beta
-  # moves, and without a second try: a version whose walk failed once is left out. Its machines get ready while the build runs.
+  # One trader's day, walked by a person's hands on the laptop and the phone with one account (tooling/walk/day.mjs, project-state#6079). Each part
+  # has a machine of its own. What they found becomes the page of the day on the beta's machine (tooling/beta/beta-day.mjs).
+  # Size, Enter, Protect and Manage are what the beta waits for until the launch (tooling/beta/beta-host.mjs, project-state decision PR #5549).
+  # They run on the very build the beta takes, before the beta moves, and without a second try: a version on which they failed once is left out.
+  # The machines get ready while the build runs. Full branch runs and the focused venue run walk them too (project-state decision PR #5649).
   short:
-    name: Short walk (${{ matrix.walk.on }})
-    if: github.ref == 'refs/heads/main'
+    name: Short walk (${{ matrix.part }})
+    if: &day-if github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && (inputs.journeys == '' || inputs.journeys == 'next-front-venue.pw.mjs'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 15 # healthy run: under 2 minutes
-    permissions: &short-permissions
+    timeout-minutes: 15 # healthy run: under 3 minutes
+    permissions: &day-permissions
       contents: read
       actions: read # to wait for the build job's build and download it
-    strategy: &short-strategy
+    strategy:
       fail-fast: false
       matrix:
-        # The first takes whatever the others don't name, so a new test is never left out (tooling/beta/beta-round.test.mjs).
-        walk:
-          - {
-              on: sign-in and trading,
-              file: next-front-venue.pw.mjs,
-              select: --grep-invert,
-              tests: 'a short survives a lost answer|the stop of a position moves',
-            }
-          - {
-              on: moving a stop and closing,
-              file: next-front-venue.pw.mjs,
-              select: --grep,
-              tests: the stop of a position moves,
-            }
-          - {
-              on: lost reply and recovery,
-              file: next-front-venue.pw.mjs,
-              select: --grep,
-              tests: a short survives a lost answer,
-            }
-    env: &short-env
+        part: [trade]
+    env: &day-env
       INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
       INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
-      LOCAL_STACK_TEST_MARKETS: 'off'
-    steps: &short-steps
+    steps: &day-steps
       - *files
       - uses: ./.github/actions/node-modules
       - uses: ./.github/actions/journey-runner
       - name: Install the browser
         timeout-minutes: 5
         uses: ./.github/actions/browser
-        with:
-          shell: 'false'
+      # The same machine an agent walks on (walk.yml), with a part of the day in place of its steps.
+      - name: Which part of the day, and the beta's settings under a name that leads nowhere
+        env:
+          DAY: ${{ matrix.part }}
+        run: |
+          echo .walk >> .git/info/exclude
+          mkdir .walk
+          jq -nc '{app: env.GITHUB_SHA, first: true, ownPrices: true, day: env.DAY}' > .walk/START
+          node tooling/walk/machine.mjs settings | tee -a "$GITHUB_ENV"
       # Each of the build's two as soon as it is there. A build that ended without one ends this walk red, and so does a file that isn't what was
       # uploaded. One step waits and takes: GitHub's list named a new file and 0.3 seconds later knew nothing of it (#20442, #20485), so what
       # it says is asked again, and only the file itself counts.
@@ -516,75 +505,52 @@ jobs:
           chmod 700 "$LOCAL_STACK_STATE"
           cp "$RUNNER_TEMP/stack-build/build-stamp.json" "$LOCAL_STACK_STATE/"
           node tooling/scripts/local-test-stack.mjs start --no-admin
-      - name: Open the TEST gates and load the TEST content
-        run: |
-          bash tooling/ci/journey-shard.sh markets
-          bash tooling/ci/journey-shard.sh content
-      - name: Sign in, buy, close
-        env:
-          JOURNEY_FILES: ${{ matrix.walk.file }}
-          SELECT: ${{ matrix.walk.select }}
-          TESTS: ${{ matrix.walk.tests }}
-        # The two slow cases beside the rest, each on its own stack (project-state#5643). An empty selection fails Playwright.
-        run: bash tooling/ci/journey-shard.sh journeys "$SELECT" "$TESTS"
-      # The alarm names the test that failed from it, as a shard names the same one (tooling/ci/main-trust.mjs).
-      - name: Keep the report
-        if: failure()
+      - name: Open the TEST gates
+        run: node tooling/scripts/local-test-gates.mjs apply
+      - name: Walk it
+        uses: ./tooling/walk
+      # The alarm names the row that failed from it (SHORT_REPORT in tooling/ci/main-trust.mjs), and the page takes its pictures.
+      - name: Keep what the day showed
+        if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-app-journeys-short-report-${{ strategy.job-index }}
-          path: ${{ runner.temp }}/journeys/report.json
+          name: real-app-journeys-short-report-day-${{ matrix.part }}
+          path: ${{ runner.temp }}/day
           if-no-files-found: warn
           retention-days: 7
           compression-level: 1
-      - name: Keep the pictures
+      - name: Keep the app's logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: real-app-journeys-short-${{ strategy.job-index }}
-          path: /tmp/intafaced-real-app/results
-          if-no-files-found: warn
-          retention-days: 7
-          compression-level: 1
+          name: day-${{ matrix.part }}-logs
+          path: ${{ runner.temp }}/stack-state/logs
+          if-no-files-found: ignore
+          retention-days: 1
 
-  # Full branch runs and the focused venue run exercise the short walk on the beta's pages (project-state decision PR #5649).
-  try-short:
-    name: Try short walk (${{ matrix.walk.on }})
-    if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && (inputs.journeys == '' || inputs.journeys == 'next-front-venue.pw.mjs')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    permissions: *short-permissions
-    strategy: *short-strategy
-    env: *short-env
-    steps: *short-steps
-
-  # The beta requires this exact name. Even a partial list of jobs cannot show it green before both walks pass.
+  # The beta requires this exact name. Even a partial list of jobs cannot show it green before the walk passed.
   short-proof:
     name: Short walk (the new front)
-    needs: [short, try-short]
-    if: ${{ !cancelled() && (github.ref == 'refs/heads/main' || needs.try-short.result != 'skipped') }}
+    needs: short
+    if: ${{ !cancelled() && needs.short.result != 'skipped' }}
     runs-on: ubuntu-24.04
     permissions: {}
     steps:
-      - run: test "${{ github.ref == 'refs/heads/main' && needs.short.result || needs.try-short.result }}" = success
+      - run: test "${{ needs.short.result }}" = success
 
-  # One trader's day on the laptop and the phone with one account, its parts side by side. What it found becomes the page of the day on the
-  # beta's machine (tooling/beta/beta-day.mjs). It needs nothing of the build: the app stands there with the beta's own settings.
+  # The rest of the day. It stops nothing: a row that broke is shown on the page and opens its own repair. A new part goes in this list.
   day:
     name: The day (${{ matrix.part }})
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.journeys == '')
+    if: *day-if
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: *day-permissions
     strategy:
       fail-fast: false
       matrix:
-        part: [trade, watch]
-    permissions:
-      contents: read
-    uses: ./.github/workflows/walk.yml
-    with:
-      day: ${{ matrix.part }}
-    secrets:
-      INTAFACED_SANCTIONS_REGIONS: ${{ secrets.INTAFACED_SANCTIONS_REGIONS }}
-      INTAFACED_SANCTIONS_LIST_SOURCE: ${{ secrets.INTAFACED_SANCTIONS_LIST_SOURCE }}
+        part: [watch]
+    env: *day-env
+    steps: *day-steps
 
   journeys:
     name: Journeys (shard ${{ matrix.shard }} of ${{ needs.plan.outputs.count }})

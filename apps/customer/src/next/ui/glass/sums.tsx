@@ -120,7 +120,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
         {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
-        {v.price && what !== 'protect' && (!waitsFor || own) ? (
+        {waitsFor && own && 'price' in draft && draft.price ? <Pair name="Limit price">{priced(m, draft.price)}</Pair> : null}
+        {v.price && what !== 'protect' && !waitsFor ? (
           <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
             {priced(m, v.price)}
           </Pair>

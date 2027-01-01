@@ -1,4 +1,4 @@
-/** Test an idea, on a laptop and on a very wide screen. One page that changes: the field, what was understood, and the answer. */
+/** Backtest an idea, on a laptop and on a very wide screen. One page that changes: the field, what was understood, and the answer. */
 import { useRef, type JSX } from 'react';
 import type { Plug } from '../../plug.ts';
 import type { LabPart } from '../../plug/lab.ts';
@@ -158,7 +158,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
           <span>
             {run?.test ? (
               <button type="button" className="press quiet" onClick={() => lab.open(run.test!)}>
-                See its test
+                View backtest
               </button>
             ) : null}
             {run ? <StopIt alone={alone} run={run} lab={lab} /> : null}
@@ -176,16 +176,16 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       </Pane>
       <div className="lab-side">
         <Pane>
-          <Title>Beside its test</Title>
+          <Title>Backtest comparison</Title>
           {run && result && t && r ? <Compared run={run} result={result} test={t} of={r} /> : null}
         </Pane>
         <Pane className="lab-luck">
-          <Title>What it did</Title>
+          <Title>Activity</Title>
           <div className="list">{run ? <Did run={run} money={alone.startedWith(run)} /> : null}</div>
         </Pane>
       </div>
       <Pane className="lab-again">
-        <Title>{run?.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}</Title>
+        <Title>{run?.state === 'over' ? 'Previous loss limits' : 'Loss limits'}</Title>
         <div className="list">{run ? <Limits run={run} /> : null}</div>
       </Pane>
       <Pane className="lab-every">
@@ -198,7 +198,7 @@ function Trading({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         </div>
       </Pane>
       <Pane className="lab-other">
-        <Title>What it left out, and why</Title>
+        <Title>Skipped trades</Title>
         <div className="list">
           <LeftOut result={result} />
         </div>
@@ -213,7 +213,7 @@ function Asking({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
   return (
     <>
       <Pane className="lab-hero">
-        <Title>Test an idea</Title>
+        <Title>Backtest an idea</Title>
         <div className="lab-ask-body">
           <Say lab={lab} placeholder={EXAMPLES[0]!.says(lab.coin)} />
           <Wrote lab={lab} />
@@ -237,7 +237,7 @@ function Asking({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       </Pane>
       {lab.draft || lab.no ? null : (
         <Pane className="lab-start">
-          <Title>Or begin with one of these</Title>
+          <Title>Example strategies</Title>
           <div className="list">
             <Examples lab={lab} />
           </div>
@@ -258,7 +258,7 @@ export function PastOf({ lab, phone }: { lab: Lab; phone?: boolean }): JSX.Eleme
   return line && line.length > 1 ? (
     <Past line={line} phone={phone ?? false} />
   ) : (
-    <p className="words lab-none">{whyOf(live, 'Reading its past prices.')}</p>
+    <p className="words lab-none">{whyOf(live, 'Loading price history.')}</p>
   );
 }
 
@@ -328,7 +328,7 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
       </Pane>
       <Side lab={lab} />
       <Pane className="lab-again">
-        <Title>{t?.kind === 'final' ? 'Every try' : 'Change a number'}</Title>
+        <Title>{t?.kind === 'final' ? 'Backtest history' : 'Parameters'}</Title>
         {t && t.kind === 'try' ? <Numbers lab={lab} test={t} /> : null}
         <div className="list">
           <Tries lab={lab} rows={rows} />
@@ -340,10 +340,10 @@ function Answered({ lab, alone }: { lab: Lab; alone: Alone }): JSX.Element {
         <div className="list">{r ? <Trades result={r} /> : null}</div>
       </Pane>
       <Pane className="lab-other">
-        <Title>The same idea on other coins</Title>
+        <Title>Other markets</Title>
         <div className="list">
           {t && r && t.kind === 'try' ? <Elsewhere lab={lab} test={t} /> : null}
-          {t?.kind === 'final' ? <p className="words">Open one of its tries, and it can be tested on other coins too.</p> : null}
+          {t?.kind === 'final' ? <p className="words">Open a previous backtest to try another market.</p> : null}
         </div>
       </Pane>
       <Mine lab={lab} alone={alone} on={t?.idea ?? null} />
@@ -379,7 +379,7 @@ function Side({ lab }: { lab: Lab }): JSX.Element {
         )}
       </Pane>
       <Pane className="lab-luck">
-        <Title>Was it more than luck?</Title>
+        <Title>Backtest checks</Title>
         <div className="list">{t && r ? <Trust result={r} test={t} /> : null}</div>
       </Pane>
       <Pane className="lab-hurt">

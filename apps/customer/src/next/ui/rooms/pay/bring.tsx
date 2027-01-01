@@ -1,6 +1,7 @@
 /** The way to money where the wallet is empty: how much of what lies in Spending or in trading comes here, what that costs and when it is here, all of it said before anything is agreed to. */
+import { noBetter, noLess } from '../../../base/cents.ts';
 import { useState, type JSX } from 'react';
-import { add, cmp, isDec, isZero, round, sub } from '../../../base/dec.ts';
+import { add, cmp, isDec, isZero, sub } from '../../../base/dec.ts';
 import type { Dec, Plug } from '../../../plug.ts';
 import type { Way } from '../../../plug/money.ts';
 import { cash, useKnown, usePlug } from '../../columns/kit.tsx';
@@ -20,8 +21,8 @@ export interface Source {
 export function sourceOf(ways: readonly Way[] | null): Source | null {
   for (const [from, name] of SOURCES) {
     const way = ways?.find((one) => one.from === from && one.to === 'wallet' && one.asset === 'USDC');
-    if (way && !way.off && way.most !== null && way.fee !== null && cmp(round(way.most, 2, 'floor'), round(way.fee, 2, 'ceil')) > 0)
-      return { from, name, most: round(way.most, 2, 'floor'), fee: round(way.fee, 2, 'ceil') };
+    if (way && !way.off && way.most !== null && way.fee !== null && cmp(noBetter(way.most), noLess(way.fee)) > 0)
+      return { from, name, most: noBetter(way.most), fee: noLess(way.fee) };
   }
   return null;
 }

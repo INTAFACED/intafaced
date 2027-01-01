@@ -26,6 +26,7 @@ export function createRoomCommand({
   own,
   onColours,
   phone = false,
+  chart,
 }: {
   plug: Plug;
   here(): MarketId | null;
@@ -34,6 +35,8 @@ export function createRoomCommand({
   own?(): void;
   onColours(): void;
   phone?: boolean;
+  /** What a line does to the phone's own chart. */
+  chart?(text: string): { title: string; note: string; market: MarketId; off?: string; keep(): void } | null;
 }) {
   let caught: Page | null = null,
     looking = false;
@@ -160,6 +163,23 @@ export function createRoomCommand({
       },
     };
   };
+  /** What the phone's own chart can do: "btc 15m", "add ema 200". It opens that coin with it. */
+  const onChart = (text: string): Place | null => {
+    const it = chart?.(text);
+    return it
+      ? {
+          id: 'chart',
+          title: it.title,
+          now: () => it.note,
+          kind: 'room',
+          ...(it.off ? { off: it.off } : {}),
+          go: () => {
+            if (!looking) it.keep();
+            to(coinOf(plug, it.market));
+          },
+        }
+      : null;
+  };
   const scans: Place = {
     id: 'my-scans',
     title: 'My scans',
@@ -196,7 +216,11 @@ export function createRoomCommand({
       ...placesNextDoor(plug.nextDoor),
     ],
     ...(phone
-      ? { says: real, elsewhere: (text: string) => (onDesk(text) ? 'That is on the desk, on a computer. Here' : null) }
+      ? {
+          saidAs: 'On your phone',
+          says: (text: string) => real(text) ?? onChart(text),
+          elsewhere: (text: string) => (onDesk(text) && !chart?.(text) ? 'That is on the desk, on a computer. Here' : null),
+        }
       : {
           says: (text: string) =>
             real(text) ??

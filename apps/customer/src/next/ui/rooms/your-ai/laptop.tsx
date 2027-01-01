@@ -39,8 +39,8 @@ const hold: HoldTo = ({ off, go, words }) => (
 );
 /** What they could ask it, beside the way in. */
 const Could = (): JSX.Element => (
-  <Pane className="ai-could" label="What you could ask it">
-    <Title>What you could ask it</Title>
+  <Pane className="ai-could" label="Example prompts">
+    <Title>Example prompts</Title>
     <Example />
   </Pane>
 );
@@ -67,7 +67,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
       <div className="ai first">
         <Pane className="ai-main" label="Your AI">
           <Accounts room={room} />
-          <h2 className="ai-says">Let your AI find the idea. You decide if it trades.</h2>
+          <h2 className="ai-says">Review AI strategies before trading.</h2>
           <Why />
           <p className="rk-note" role="status">
             {words}
@@ -81,7 +81,7 @@ function Yours({ plug, engine, at, to }: ScreenProps<Connector>): JSX.Element {
       <div className="ai first">
         <Pane className="ai-main" label="Your AI">
           <Accounts room={room} />
-          <h2 className="ai-says">{at === NEW ? 'Connect another one' : 'Let your AI find the idea. You decide if it trades.'}</h2>
+          <h2 className="ai-says">{at === NEW ? 'Connect another assistant' : 'Review AI strategies before trading.'}</h2>
           <Connect inbox={inbox} engine={engine} refuse={refuse} done={() => to('')} />
           {at === NEW ? null : <Why />}
         </Pane>
@@ -108,7 +108,7 @@ function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Elemen
     { idea, limits, payment, asks, shut, again, refused: turnedDown } = whatOf(room, job, tests.first);
   return (
     <div className={idea ? 'ai' : 'ai calm'}>
-      <Pane className="ai-main" label={idea ? 'Its idea' : 'What to tell it'}>
+      <Pane className="ai-main" label={idea ? 'Proposed strategy' : 'Instructions'}>
         <Unwanted job={job} refused={refused} now={room.now} />
         <Accounts room={room} />
         {lab ? <Runs room={room} job={job} lab={lab} phone={false} /> : null}
@@ -122,8 +122,8 @@ function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Elemen
       </Pane>
       <div className="ai-side">
         {room.entry ? (
-          <Pane label="What it may lose">
-            <Title>{room.entry.state === 'over' ? 'What it was allowed to lose' : 'What it may lose'}</Title>
+          <Pane label="Loss limits">
+            <Title>{room.entry.state === 'over' ? 'Previous loss limits' : 'Loss limits'}</Title>
             <div className="ai-pad">
               <Limits run={room.entry} />
               <Stops alone={room.alone} entry={room.entry} />
@@ -131,8 +131,8 @@ function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Elemen
           </Pane>
         ) : null}
         {idea && limits && asks && lab && alone ? (
-          <Pane className="ai-asks" label="It asks to trade by itself">
-            <Title>It asks to trade by itself</Title>
+          <Pane className="ai-asks" label="Automated trading request">
+            <Title>Automated trading request</Title>
             <div className="ai-pad">
               <AsksToRun
                 {...{ job, inbox, lab, alone, idea, limits, again, hold }}
@@ -145,33 +145,33 @@ function Job({ plug, engine, to, room, inbox, job, refused }: Props): JSX.Elemen
           </Pane>
         ) : null}
         {idea && limits && shut ? (
-          <Pane label="It asks to trade by itself">
-            <Title>It asks to trade by itself</Title>
+          <Pane label="Automated trading request">
+            <Title>Automated trading request</Title>
             <div className="ai-pad">
               <CantStart idea={idea} limits={limits} unread={room.canStart} />
             </div>
           </Pane>
         ) : null}
         {payment ? (
-          <Pane className="ai-asks" label="It asks you to pay">
-            <Title>It asks you to pay</Title>
+          <Pane className="ai-asks" label="Payment request">
+            <Title>Payment request</Title>
             <div className="ai-pad">
               <AsksToPay job={job} engine={engine} inbox={inbox} of={payment} />
             </div>
           </Pane>
         ) : null}
-        <Pane label="What it may do">
-          <Title>What it may do</Title>
+        <Pane label="Permissions">
+          <Title>Permissions</Title>
           <div className="ai-pad">
             <May inbox={inbox} job={job} room={room} />
           </div>
         </Pane>
-        <Pane label="Your others">
-          <Title>{othersOf(room).length ? 'Your others' : 'Another one'}</Title>
+        <Pane label="Other requests">
+          <Title>{othersOf(room).length ? 'Other requests' : 'Another assistant'}</Title>
           <Others room={room} to={to} />
           <div className="ai-pad">
             <button type="button" className="press quiet" onClick={() => to(NEW)}>
-              Connect another one
+              Connect another assistant
             </button>
           </div>
         </Pane>

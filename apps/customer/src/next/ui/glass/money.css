@@ -139,6 +139,14 @@
   &.brief {
     display: none;
   }
+  &.name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 @container (max-width: 900px) {
   .money .m-keys.many em {

@@ -106,7 +106,7 @@ const LIKE_A_YEAR = /^(?:19|20|21)\d\d$/,
   HUGE = /^\d{6}/,
   MOST = 80,
   MOST_READINGS = 3;
-const NO_DOLLARS = 'You are paid in US dollars here. Write the price in dollars, like $50.';
+const NO_DOLLARS = 'You’re paid in US dollars. Enter a dollar price, like $50.';
 
 interface Num {
   readonly from: number;
@@ -258,9 +258,9 @@ function readingsOf(line: string, ones: readonly (Span & Pick<Num, 'amounts'>)[]
 const isNothing = (amount: string): boolean => /^0(?:\.0*)?$/.test(amount);
 function fits({ title, amount }: Pick<Reading, 'title' | 'amount'>): string | null {
   const [whole = '', cents = ''] = amount.split('.');
-  if (cents.length > 6) return 'A price has at most six digits behind the point.';
-  if (whole.length > 9) return 'That is more than one link can take.';
-  return title.length > MOST ? 'Say it shorter. Whoever pays reads this first.' : null;
+  if (cents.length > 6) return 'A price can have up to 6 decimals.';
+  if (whole.length > 9) return 'That’s above the maximum for one link.';
+  return title.length > MOST ? 'Name too long. Shorten it.' : null;
 }
 
 /** Is this one the price beyond doubt? `all`: every number on the line, the names too. */
@@ -288,7 +288,7 @@ export function sellSaid(text: string): Said {
     all = numbersIn(line),
     can = all.filter((x) => x.is === 'bare'),
     told = can.filter((x) => x.told);
-  if (/(?:^|[\s(])[-−–]\$?\d|\$[-−–]\d/.test(line)) return no('A price has no minus in front of it. Write it like $50.');
+  if (/(?:^|[\s(])[-−–]\$?\d|\$[-−–]\d/.test(line)) return no('A price can’t be negative. Enter it like $50.');
   if (otherIn(line)) {
     // "BTC 100k party $10": the other money is what it is about, and the dollars are the price. Beside the other money's name nobody knows whose dollars they are.
     const theirs = told.filter((one) => {
@@ -300,7 +300,7 @@ export function sellSaid(text: string): Said {
     return readings.length ? no(asks(readings, all.length), readings) : no(NO_DOLLARS);
   }
   if (all.length > 0 && ABROAD_LAST.test(line)) return no(NO_DOLLARS);
-  if (CENTS.test(line)) return no('Write it in dollars, like $0.50.');
+  if (CENTS.test(line)) return no('Enter it in dollars, like $0.50.');
 
   const seldom = can.some((x) => SELDOM.test(line.slice(x.to))),
     hint = seldom || ONCE.test(line) ? null : OFTEN.exec(line),
@@ -356,7 +356,7 @@ export function sellSaid(text: string): Said {
     return no(
       fits({ title: '', amount: can[0]!.amounts[0]! }) ??
         fits({ title: line, amount: '1' }) ??
-        'Which number is the price? Put a $ in front of it.',
+        'Which number is the price? Add a $ before it.',
     );
   return no(asks(readings, all.length), readings);
 }
@@ -364,6 +364,6 @@ const yearly = (x: Num): boolean => LIKE_A_YEAR.test(x.amounts[0] ?? '');
 /** The question over the readings. */
 const asks = (readings: readonly Reading[], numbers: number): string => {
   const prices = new Set(readings.map((r) => r.amount)).size;
-  if (numbers > 1 || prices > 1) return 'Which is the price? Press it, or write it with a $.';
-  return readings.length > 1 ? 'How often do they pay it?' : 'Is this what they pay? Press it, or write the price with a $.';
+  if (numbers > 1 || prices > 1) return 'Which is the price? Select it, or add a $.';
+  return readings.length > 1 ? 'How often do they pay?' : 'Is this the price? Select it, or add a $.';
 };

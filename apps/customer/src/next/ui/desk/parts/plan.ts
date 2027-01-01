@@ -1,3 +1,4 @@
+import { noBetter } from '../../../base/cents.ts';
 import { lossStop, NO_RANGE } from '../../../base/loss.ts';
 import { useLossUnit, type TicketUnit } from '../../../base/use-loss-unit.ts';
 import { isTestMoneyPage } from '../../../base/one-line.ts';
@@ -53,7 +54,7 @@ export function suggested(free: Dec, m: Market) {
   const least = leastOf(m);
   // Nothing left to trade with: the smallest order still shows what it would do.
   if (cmp(free, m.minValue) < 0) return least;
-  return min(round(times(free, '0.96'), 2, 'floor'), max(least, min('500', round(times(free, '0.1'), 0, 'floor'))));
+  return min(noBetter(times(free, '0.96')), max(least, min('500', round(times(free, '0.1'), 0, 'floor'))));
 }
 
 /** The ways to fill and to wait that this exchange's engine takes. */
@@ -323,7 +324,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   // The same quote budget as a bare percentage in Search. Freeze the amount, not a moving share of buying power.
   function orderValue(share: Dec) {
     unitTo('quote');
-    sizeTo(free == null ? '' : round(mul(free, share, 'half-up'), 2, 'half-up'));
+    sizeTo(free == null ? '' : noBetter(mul(free, share, 'floor')));
   }
   function typeSize(raw: string) {
     // A late first-trade answer must never reinterpret an amount already being edited.
@@ -331,7 +332,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     if (raw.endsWith('%') && valid(raw.slice(0, -1))) {
       // As a risk it is a part of the equity, as the buttons under the field count it. Never silently another unit.
       if ((unit === 'risk' || byLoss) && !reduce) {
-        if (a && a.equity !== null) sizeTo(round(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor'), 2, 'floor'));
+        if (a && a.equity !== null) sizeTo(noBetter(mul(a.equity, div(raw.slice(0, -1), '100', 'floor'), 'floor')));
         return;
       }
       if (!reduce && m.kind === 'perp' && !ladder && unit !== 'percent') {
@@ -508,7 +509,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     const most = ref && valid(ref) ? p.preview(asks({ in: 'free', amount: s })).value : null;
     if (most) {
       unitTo('quote');
-      sizeTo(round(most, 2, 'floor'));
+      sizeTo(noBetter(most));
     } else {
       unitTo('percent');
       sizeTo(times(s, '100'));

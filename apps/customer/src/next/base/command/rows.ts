@@ -110,6 +110,8 @@ export interface Host {
   places?: readonly Place[] | (() => readonly Place[]);
   /** Reads the whole text as something of the product itself: on the desk, "btc 1m 15m 4h with book". Null when it isn't that. */
   says?(text: string): Place | null;
+  /** What stands over it, where that isn't a desk. */
+  saidAs?: string;
   /** These words name something this screen hasn't, and where that is: "That is on the desk, on a computer". */
   elsewhere?(text: string): string | null;
   /** Puts these markets on the charts beside the main one, in this order. `off` says why it can't. Without it the box only lists them. */
@@ -1593,7 +1595,9 @@ function searchAll(s: Seen, words: string): readonly Group[] {
           ? 'Do'
           : p === 'more' && (line?.thing as Line | undefined)?.said.problems.some((x) => x.field === 'market')
             ? 'Which one?'
-            : TITLES[p],
+            : p === 'said' && s.host.saidAs
+              ? s.host.saidAs
+              : TITLES[p],
     rows: hits
       .filter((h) => h.part === p)
       .sort((a, b) => a.tier - b.tier || b.weight - a.weight)
