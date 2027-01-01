@@ -98,17 +98,8 @@ export function Flowing({
         </div>
         {over?.k === 'surepay' ? <GlassSurePay key={JSON.stringify(over.draft)} draft={over.draft} /> : null}
         {over?.k === 'paid' ? <GlassPaid key={over.id} id={over.id} /> : null}
-        {/* Moving one's own money between places is the app's, and the app speaks English. */}
-        {over?.k === 'suremoney' ? (
-          <div lang="en">
-            <Review key={JSON.stringify(over.draft)} draft={over.draft} leave={goOn} />
-          </div>
-        ) : null}
-        {over?.k === 'move' ? (
-          <div lang="en">
-            <MoveCard key={over.id} id={over.id} />
-          </div>
-        ) : null}
+        {over?.k === 'suremoney' ? <Review key={JSON.stringify(over.draft)} draft={over.draft} leave={goOn} /> : null}
+        {over?.k === 'move' ? <MoveCard key={over.id} id={over.id} /> : null}
       </div>
     </HouseIs.Provider>
   );

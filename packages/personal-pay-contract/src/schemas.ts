@@ -137,7 +137,7 @@ export const paymentSchema = z.object({
   waitsFor: waitsForSchema.nullable(),
   /**
    * For whoever pays: it was due while their account was frozen, so nothing was sent, and it never goes by itself. Until `payBefore` they can pay it with
-   * a new yes (`sign` with `payNow`), or leave it.
+   * a new yes (`sign` with `payNow`), or leave it: with `stop` at once, or by letting the time pass. Either way what was `setAside` is free again.
    */
   heldBack: z.literal(true).optional(),
   /** With `heldBack`: its amount is already kept in the wallet for it. The overview's `free` leaves it out, and paying this one needs nothing beside it. */

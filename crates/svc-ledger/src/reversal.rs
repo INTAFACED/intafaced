@@ -12,6 +12,7 @@ use crate::posting::rules::{AccountRef, Direction, Entry, PostRequest};
 pub const MODULE: &str = "ops";
 pub const REASON: &str = "operator.reversal";
 pub const ALREADY_REVERSED: &str = "ledger.reversal_already_reversed";
+pub const REVERSAL_FINAL: &str = "ledger.reversal_final";
 pub const TX_NOT_FOUND: &str = "ledger.tx_not_found";
 
 fn invalid(message: &str) -> Failure {
@@ -124,16 +125,23 @@ pub fn reversed_by(
     }
 }
 
+/// Whether this transaction is itself a reversal. None: there is no such transaction.
+pub fn is_reversal(c: &mut impl GenericClient, original: &str) -> Result<Option<bool>, StoreError> {
+    let rows = c.query(
+        "SELECT module = $2 AND reason = $3 FROM ledger.ledger_tx WHERE id = $1::text::uuid",
+        &[&original, &MODULE, &REASON],
+    )?;
+    rows.first()
+        .map(|r| r.try_get(0))
+        .transpose()
+        .map_err(Into::into)
+}
+
 pub fn original_legs(
     c: &mut impl GenericClient,
     original: &str,
 ) -> Result<Option<Vec<Entry>>, StoreError> {
-    if c.query(
-        "SELECT 1 FROM ledger.ledger_tx WHERE id = $1::text::uuid",
-        &[&original],
-    )?
-    .is_empty()
-    {
+    if is_reversal(c, original)?.is_none() {
         return Ok(None);
     }
     let rows = c.query(
@@ -200,9 +208,13 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
         Err(f) => return errors::http_error(&f),
     };
     let read = store.begin(IsolationLevel::RepeatableRead, true, |c| {
-        Ok((original_legs(c, &original)?, reversed_by(c, &original)?))
+        Ok((
+            original_legs(c, &original)?,
+            reversed_by(c, &original)?,
+            is_reversal(c, &original)?,
+        ))
     });
-    let (legs, first) = match read {
+    let (legs, first, reverses) = match read {
         Ok(r) => r,
         Err(_) => return errors::http_error(&Failure::Fault),
     };
@@ -212,6 +224,11 @@ pub fn answer(store: &Store, posting: &Posting, input: &Value) -> (u16, Json) {
             Json::Object(body(&format!("no transaction {original}"), TX_NOT_FOUND)),
         );
     };
+    // Reversing a reversal would book the original again, as often as somebody likes.
+    if reverses == Some(true) {
+        let message = "A reversal is final; what it took back is booked again by its own recipe";
+        return (409, Json::Object(body(message, REVERSAL_FINAL)));
+    }
     if let Some((first, first_key)) = first
         && first_key != key
     {

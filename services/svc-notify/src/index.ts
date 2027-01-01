@@ -1,5 +1,5 @@
 import Fastify, { LogController } from 'fastify';
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify';
 import { edgeTrustFromEnv } from '@intafaced/config';
@@ -41,6 +41,7 @@ import { MessageTemplates } from './ops-config/templates.js';
 import { PostgresTemplateStore } from './ops-config/templates.pg.js';
 import { PostgresTargetRateLimiter } from './target-rate-limit.js';
 import { NotifyService } from './notify-service.js';
+import { renderInboxCopy } from './channels/render.js';
 import { TELEGRAM_SWEEP_INTERVAL_MS, TelegramDesk } from './telegram/desk.js';
 import { PostgresTelegramStore, ageTelegramLinkCode } from './telegram/store.js';
 import { registerTestAgeDoor, testAgeDoorOpen } from '@intafaced/service-kit';
@@ -88,7 +89,7 @@ const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   idle_timeout: 30,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'notify,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });
@@ -430,6 +431,15 @@ const telegramDesk = new TelegramDesk({
   bot: env.NOTIFY_TELEGRAM_BOT_NAME ?? null,
   outOfAppEnabled: env.NOTIFY_OUT_OF_APP_ENABLED,
   reader: tradeDesk,
+  async rang(userId, since) {
+    const { items } = await store.list({ userId, limit: 100, unreadOnly: false });
+    return items
+      .filter((one) => one.kind.startsWith('alert.') && one.createdAt >= since)
+      .map((one) => {
+        const { title, body } = renderInboxCopy(one, 'en');
+        return { id: one.id, text: `${title}\n${body}` };
+      });
+  },
 });
 export const appRouter = createNotifyRouter(
   notify,

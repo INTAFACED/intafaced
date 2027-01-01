@@ -1,13 +1,12 @@
 /** What somebody stands to lose, for a person who doesn't trade. The figures are the dangers' own (`live/risk/dangers.ts`), and nothing is worked out twice. */
-import type { Danger, Dec, Side } from '../plug';
-import { abs, add, cmp, isDec, mul, round, sign } from './dec';
+import type { Danger, Dec } from '../plug';
+import { abs, cmp, isDec, mul, neg, round, sign } from './dec';
 import { stopNoun, stopDe, stopsDe } from './stop-words';
 
 const known = (x: Dec | null | undefined): x is Dec => x != null && isDec(x) && sign(x) > 0;
 
 /** Whole dollars from a hundred on. A loss is rounded up and what somebody has is rounded down, so neither sounds better than it is. */
-function said(x: Dec, rounding: 'ceil' | 'floor', de = false): string {
-  const places = cmp(x, '100') >= 0 ? 0 : 2;
+function said(x: Dec, rounding: 'ceil' | 'floor', de = false, places = cmp(x, '100') >= 0 ? 0 : 2): string {
   const [full = '0', cents = ''] = round(x, places, rounding).split('.');
   const grouped = full.replace(/\B(?=(\d{3})+(?!\d))/g, de ? '.' : ',');
   const number = places === 0 ? grouped : `${grouped}${de ? ',' : '.'}${cents.padEnd(2, '0')}`;
@@ -21,22 +20,14 @@ const lossOf = (cost: Dec, have: Dec | null | undefined): string =>
 const listed = (names: readonly string[], and: string): string =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} ${and} ${names.at(-1)!}`;
 /**
- * "If both stops are hit, your account drops by about $212 from here". From here: a trade that made something loses this too, and may still
- * end with a gain. Null: a trade has no figure for its stop, and then none is said for all of them. `open`: how many trades are open, null
- * where that isn't known. `coins`: what they own of what they trade. It moves with the same price, so the sentence is then about the trades alone and says
+ * "If both stops are hit, your account drops by about $211.93 from here". From here: a trade that made something loses this too, and may still
+ * end with a gain. `all`: what every open trade makes at its stops (`allAtStops`), to the cent, as the desk and "how much can I lose" say it. Null: a trade
+ * has no figure for its stop, and then none is said for all of them. `open`: how many trades are open. `coins`: what they own of what they trade. It moves with the same price, so the sentence is then about the trades alone and says
  * so. Null: nobody knows whether there is any.
  */
-export function atStake(
-  dangers: readonly Danger[] | null | undefined,
-  open: number | null,
-  de = false,
-  _sides?: readonly Side[] | null,
-  coins: readonly string[] | null = [],
-): string | null {
-  const stopDangers = (dangers ?? []).filter(({ kind }) => kind === 'stop');
-  const costs = stopDangers.map(({ cost }) => cost);
-  if (costs.length === 0 || costs.length !== open || !costs.every(known)) return null;
-  const drop = said(add(...costs), 'ceil', de);
+export function atStake(all: Dec | null, open: number, de = false, coins: readonly string[] | null = []): string | null {
+  if (!open || all === null || sign(all) >= 0) return null;
+  const drop = said(neg(all), 'ceil', de, 2);
   const alone = coins !== null && coins.length === 0;
   if (de) {
     const sg = stopDe;

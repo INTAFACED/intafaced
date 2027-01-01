@@ -1,6 +1,6 @@
 //! Every morning, and all day long: the partner's statement beside our book, number by number. A day is closed when every rupiah has its
 //! explanation, and not before. Dates decide nothing: midnight in Jakarta is one o'clock in Bali.
-use super::{Bank, Deps, Json, Refusal, field, invalid, pg, rail, unavailable, with};
+use super::{Bank, Deps, Json, Refusal, field, invalid, pg, rail, share, unavailable, with};
 use crate::spaces::space::in_tx;
 
 /// So often a day that is still open is looked at again.
@@ -54,7 +54,11 @@ impl Bank {
             .map(|r| r.get::<_, bool>(0))
             .map_err(|e| pg(&e))
         })?;
-        if due { self.look(d) } else { Ok(()) }
+        if due {
+            self.look(d).and(share::compare(d))
+        } else {
+            Ok(())
+        }
     }
 
     /// Every rupiah of this shop that the partner's newest statement doesn't say as our book does. Empty: all of it is explained. An error
@@ -301,10 +305,17 @@ fn check(d: &Deps<'_>, read: &Day) -> Result<(), Refusal> {
                 off: 1,
             });
         }
+        let mut waits = false;
+        for one in share::unexplained(tx, &read.day, (read.since, read.until), now - SETTLES_MS)? {
+            match one {
+                Some((about, says, off)) => gaps.push(Found { about, says, off }),
+                None => waits = true,
+            }
+        }
         let off: i64 = gaps.iter().map(|g| g.off).sum();
         tx.execute(
-            "UPDATE bank.shop_days SET unexplained=$2::int8,closed_ms=CASE WHEN ended AND $2::int8=0 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
-            &[&read.day, &off, &now],
+            "UPDATE bank.shop_days SET unexplained=$2::int8,closed_ms=CASE WHEN ended AND $2::int8=0 AND NOT $4 THEN COALESCE(closed_ms,$3) END WHERE day=$1::text::date",
+            &[&read.day, &off, &now, &waits],
         )
         .map_err(broken)?;
         Ok(gaps)

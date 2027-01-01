@@ -2792,6 +2792,11 @@
     gap: 12px;
     white-space: nowrap;
   }
+  & .offerRow .repair {
+    color: var(--fg);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   & .offerRow kbd {
     position: absolute;
     inset-inline-start: 100%;

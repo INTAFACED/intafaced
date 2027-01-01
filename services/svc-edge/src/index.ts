@@ -1,6 +1,7 @@
 import { cardArt } from './card-art.js';
 import Fastify from 'fastify';
 import { API_VERSION_HEADER } from '@intafaced/contracts/api-versions';
+import { neverSent, ShortAway } from '@intafaced/contracts/short-away';
 import { EdgePostureError, assertNoLocalTestFixtures, assertScreeningConfigured, isProductionPosture } from '@intafaced/config';
 import { createAdminApi, httpLedgerOperator } from './admin-api.js';
 import { sendAuthorityUnavailable, sessionLiveCheck } from './session-live.js';
@@ -23,7 +24,8 @@ import {
   stampRateLimitRefuseHeaders,
   type RateLimitConfig,
 } from './hardening.js';
-import { KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { EXITS_ONLY_HEADER, KillSwitchState, resolvedPathname } from './kill-switch.js';
+import { TradeStopTeller } from './trade-stop.js';
 import { markAuthOutcome, registerMetrics } from './metrics.js';
 import { decideGateway, parseSandboxHosts, sandboxOf } from './gateway-plane.js';
 import { KeyBuckets, parseRouteCosts } from './rate-bucket.js';
@@ -102,9 +104,8 @@ await registerRateLimit(app, rateLimit);
 const rateLimitState = rateLimitSummary(rateLimit);
 app.log[rateLimitState.level]({ appEnv: env.APP_ENV, ...rateLimit }, rateLimitState.summary);
 
-/** The room's door was shut: nothing of the request left this program. */
-const neverSent = (err: unknown): boolean =>
-  err instanceof Error && err.cause instanceof Error && 'code' in err.cause && err.cause.code === 'ECONNREFUSED';
+/** A room that changes over to a new version is waited for. The app gives up on an answer after 15 seconds, and the room needs some of them. */
+const shortAway = new ShortAway({ heldMs: 8_000 });
 
 const envLookup = (name: string): string | undefined => process.env[name];
 
@@ -174,6 +175,17 @@ app.get('/ready', async () => ({
 }));
 
 registerKillSwitchGuard(app, killSwitches);
+const tradeUrl = process.env.TRADE_URL?.trim();
+if (tradeUrl && edgeS2s) {
+  const teller = new TradeStopTeller({
+    tradeUrl,
+    s2s: edgeS2s,
+    state: killSwitches,
+    warn: (err) => app.log.warn({ err }, 'edge.trade_stop_untold'),
+  });
+  teller.start();
+  app.addHook('onClose', async () => teller.end());
+}
 registerGeoBlockGuard(app);
 registerNetworkAccessGuard(app);
 registerAdminRoutes(app, admin);
@@ -397,7 +409,11 @@ await app.register(async (api) => {
 
     const body = upstreamBody(req.method, req.body);
     const upstreamUrl = `${resolved.base}${target.path}${url.search}`;
-    const upstreamHeaders = { ...prepareUpstreamRequestHeaders(url.pathname, exchanged.headers), [REQUEST_ID_HEADER]: String(req.id) };
+    const upstreamHeaders = {
+      ...prepareUpstreamRequestHeaders(url.pathname, exchanged.headers),
+      [REQUEST_ID_HEADER]: String(req.id),
+      ...(killSwitches.decide(pathname, req.method).reason === 'exits-only' ? { [EXITS_ONLY_HEADER]: '1' } : {}),
+    };
 
     return withEdgeSpan(
       'edge.proxy',
@@ -425,9 +441,9 @@ await app.register(async (api) => {
             redirect: 'error' as const,
             cache: 'no-store',
             ...(body === undefined ? {} : { body }),
-            signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS),
           };
-          response = await fetch(upstreamUrl, request);
+          const once = () => fetch(upstreamUrl, { ...request, signal: AbortSignal.timeout(env.UPSTREAM_TIMEOUT_MS) });
+          response = await (target.upstream.room ? shortAway.ask(resolved.base, once, () => reply.raw.destroyed) : once());
           payload = response.status < 400 ? Buffer.from(await response.arrayBuffer()) : await response.text();
         } catch (err) {
           req.log.error({ err, upstream: target.upstream.prefix }, 'edge: upstream unreachable');

@@ -128,7 +128,7 @@ const OTHER_LIST = /^I couldn’t read the money behind your/;
 const bare = (line: string) => line.replace(/ (?:One more thing is|\d+ more things are) missing\.$/, '').split(/[ ,]+/).sort().join(' '); // prettier-ignore
 /** Shared worst-day / 10%-fallback unprotected-trade sentence (same helper as Home, desk, and search line). */
 const SHARED_UNPROTECTED =
-  /^(?:Your .+ trade has no stop loss(?:; (?:this year’s worst|a 10%) (?:drop|rise) would cost .+\. Want one\?|(?: on drops| if .+ rises)\. What a bad move would cost)|.+ stop loss (?:comes after liquidation|only covers .+)\. (?:Its worst day this year|A 10% (?:fall|rise)|What (?:a bad move|the rest) would cost))/;
+  /^(?:Your .+ trade has no stop loss(?:; (?:this year’s worst|a 10%) (?:drop|rise) would cost .+\. Want one\?|(?: on drops| if .+ rises)\. What a bad move would cost)|.+ stop loss (?:doesn’t clear liquidation|only covers .+)\. (?:Its worst day this year|A 10% (?:fall|rise)|What (?:a bad move|the rest) would cost))/;
 
 const valueOf = (x: Exchange) => x.held.reduce((all, { size, mark }) => all + Math.abs(size) * mark, 0);
 const stopsOf = (x: Exchange) => {

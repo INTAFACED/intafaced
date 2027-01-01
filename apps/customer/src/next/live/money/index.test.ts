@@ -4918,6 +4918,19 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     expect(now['note'] ?? '').not.toMatch(/sub-account|ideas/);
   });
 
+  // Catches: what its trades came to told as all it made, while what is open now can't be read and its own page says "PnL unavailable".
+  it('lists the trades that ended, and says that what it made in all isn’t known', async () => {
+    account('0xann', 'ann', '1000');
+    history('0xann');
+    const trade = { n: 1, closedAt: iso(day / 4), openedAt: iso(day / 3), net: '-10', fees: '0.5' };
+    await ideas(says(run({ made: null, worth: null })), { data: { net: '-12.5', trades: [trade] }, failure: null, at: 1 });
+    const { activity } = (await load('./rooms')).moneyWith();
+    expect(value<{ coming: string[] }>(activity({})).coming).toContain('What your ideas made couldn’t be read');
+    const { listed } = await load('./lists');
+    const rows = value<{ moved: { id: string }[] }>(listed).moved.filter(({ id }) => id.startsWith('idea:'));
+    expect(rows.map(({ id }) => id)).toEqual(['idea:r1:1']);
+  });
+
   // Catches: the $500 in neither place, or in both, for the seconds between the signature and the next read of each.
   it('counts money once while it goes to an idea', async () => {
     account('0xann', 'ann', '1000');
@@ -5370,4 +5383,32 @@ describe('what trades by itself, and the wallet its own orders wait in', () => {
     again.on.set({ value: false, at: 3 });
     expect(said()).toEqual([]);
   });
+});
+
+// Catches: a balance that loads for ever, because one of their places never answers.
+it('goes on without a place that has not answered for ten seconds, names it, and counts it once it does', async () => {
+  vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+  onTestFinished(() => void vi.useRealTimers());
+  account('0xslow', 'slow', '1000');
+  w.answers.delete('b:0xslow');
+  w.userId.set('slow');
+  w.owner.set({ address: '0xslow', unknown: false });
+  onTestFinished(() => {
+    w.userId.set('ann');
+    w.owner.set({ address: '0xann', unknown: false });
+  });
+  reload();
+  const { have } = await load('./index');
+  expect(have.read()).toEqual({ is: 'loading' });
+  const heard = vi.fn();
+  onTestFinished(have.watch(heard));
+  vi.advanceTimersByTime(9_000);
+  expect(have.read()).toEqual({ is: 'loading' });
+  vi.advanceTimersByTime(1_500);
+  expect(heard).toHaveBeenCalled();
+  expect(have.read()).toMatchObject({
+    value: { everything: null, gaps: expect.arrayContaining([expect.objectContaining({ id: 'trading' })]) },
+  });
+  w.readings.get('b:0xslow')!.set(ok([{ asset: 'USDC', free: '1000', locked: '0', total: '1000' }]));
+  expect(have.read()).toMatchObject({ value: { everything: '1000' } });
 });

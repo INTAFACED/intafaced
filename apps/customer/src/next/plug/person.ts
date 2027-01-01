@@ -65,7 +65,7 @@ export interface Ask {
 
 export type Answer =
   /** `once` holds what is shown one time. The person has to say that they kept it before you let it go. */
-  | { result: 'done'; words: string; once?: readonly Secret[] }
+  | { result: 'done'; words: string; once?: readonly Secret[]; /** The name that others see from now on. */ named?: string }
   | { result: 'asks'; ask: Ask }
   /** Nothing changed. `field` is where to say it, `until` is when it may be tried again. */
   | { result: 'refused'; code: string; words: string; field?: Field; until?: Time }

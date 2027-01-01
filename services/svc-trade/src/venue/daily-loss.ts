@@ -13,6 +13,7 @@ import {
   type UserVenuePosition,
   type VenueCandle,
 } from '@intafaced/venue-contracts';
+import type { HeldPosition } from './closed-desk-day.js';
 
 export function dailyLossOf(fills: readonly FillResultInput[], asset: string): Amount | null {
   let result = ZERO;
@@ -32,6 +33,13 @@ export function startOfUtcDay(now: Date): Date {
 
 export function nextUtcDay(startOfDay: Date): Date {
   return new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
+}
+
+/** What funding paid an account, below zero where the account paid it. */
+export function paidIn(funding: readonly Pick<UserVenueFundingPayment, 'amount' | 'asset'>[], asset: string): Amount {
+  const other = funding.find((paid) => coinOf(paid.asset) !== coinOf(asset));
+  if (other) throw new DayUnreadError('uncountable', `funding today was paid in ${other.asset}, not ${asset}`);
+  return funding.reduce((sum, paid) => add(sum, paid.amount), ZERO);
 }
 
 /** Why a day couldn't be counted: `uncountable` stays so today, `unread` may answer in a moment. */
@@ -113,11 +121,7 @@ export function dayResultOf(day: {
     result = add(result, one);
     if (atStart.has(f.symbol) && isPerp(f)) result = minus(result, signed(mul(f.amount, f.price, 'half-up'), f.side === 'buy'));
   }
-  for (const paid of funding) {
-    if (coinOf(paid.asset) !== coinOf(asset))
-      throw new DayUnreadError('uncountable', `funding today was paid in ${paid.asset}, not ${asset}`);
-    result = add(result, paid.amount);
-  }
+  result = add(result, paidIn(funding, asset));
   result = add(result, openResult(positions, atStart));
   for (const [symbol, size] of atStart) {
     const price = priceAtStart.get(symbol);
@@ -248,13 +252,33 @@ export class DayCounter {
       // The sum is as old as the oldest part of it.
       const asOf = new Date(Math.min(...[positions, fills, funding, ...(copied ? [copied] : [])].map((part) => part.asOf.getTime())));
       // `alone`: no other account of theirs is in the sum.
-      const dayRead = { result, loss: lossOf(result), asOf, from, positions: positions.value, alone: true };
+      const dayRead = {
+        result,
+        loss: lossOf(result),
+        asOf,
+        from,
+        positions: positions.value,
+        paid: paidIn(funding.value, asset),
+        alone: true,
+      };
       const carried = made?.openResult === undefined ? atStart : new Map<string, Amount>();
       return {
         ...dayRead,
         ...(practicePositions && atMarks(minus(result, openResult(positions.value, carried)), carried)),
       };
     }
+  }
+
+  /** What positions that were held when the day began, and not traded since, made without their funding. Fills aren't read for it. */
+  async carriedOver(
+    venue: UserVenue,
+    positions: readonly HeldPosition[],
+    { asset, since }: { readonly asset: string; readonly since: Date },
+  ) {
+    const held = positions.map((p) => ({ ...p, unrealisedPnl: ZERO }));
+    const atStart = heldAtStart(held, []) ?? new Map<string, Amount>();
+    const priceAtStart = await this.pricesAt(venue, atStart.keys(), { from: since, step: '1h' });
+    return dayResultOf({ asset, positions: held, fills: [], funding: [], atStart, priceAtStart });
   }
 
   private async pricesAt(venue: UserVenue, symbols: Iterable<string>, { from, step }: { from: Date; step: Step }) {

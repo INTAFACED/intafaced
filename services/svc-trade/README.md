@@ -24,7 +24,7 @@ Amounts are decimal strings.
 
 ### User-venue door (B1)
 
-Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values, never defaulted, blank refuses: `TRADE_USER_VENUE_BUILDER_ADDRESS`/`_FEE_BPS`, `TRADE_MARKET_SLIPPAGE_CAP_BPS`, `TRADE_MARKET_SPREAD_LIMIT_BPS`, `TRADE_CLOSE_SLIPPAGE_BPS`, `TRADE_USER_VENUE_ELIGIBILITY_LEVEL`, `TRADE_CONVERT_ACCEPT_WINDOW_MS`, `TRADE_QUANT_LIVE_HEARTBEAT_MS`. Cancel and withdrawal stay open below level `basic`. `algo:`/`convert:` client-id prefixes are reserved. An agent account's limit is lowered at once; raising one needs a step-up bound to the value that stands and the new one, and a limit not set yet counts as the loosest. Self-freeze (J-wallet-13): a new permission is signed after the lift. Venue markets (J-cex-spot-16) need two operators' approvals.
+Off unless `TRADE_USER_VENUE_URL` is set; no ledger post, no event. Owner values, never defaulted, blank refuses: `TRADE_USER_VENUE_BUILDER_ADDRESS`/`_FEE_BPS`, `TRADE_USER_VENUE_SALE_FEE_BPS` (on a coin that is sold; blank sells none), `TRADE_USER_VENUE_WAITING_FEE_BPS` (on a perpetual order that can only wait; blank is no lower fee), `TRADE_MARKET_SLIPPAGE_CAP_BPS`, `TRADE_MARKET_SPREAD_LIMIT_BPS`, `TRADE_CLOSE_SLIPPAGE_BPS`, `TRADE_USER_VENUE_ELIGIBILITY_LEVEL`, `TRADE_CONVERT_ACCEPT_WINDOW_MS`, `TRADE_QUANT_LIVE_HEARTBEAT_MS`. Cancel and withdrawal stay open below level `basic`. `algo:`/`convert:` client-id prefixes are reserved. An agent account's limit is lowered at once; raising one needs a step-up bound to the value that stands and the new one, and a limit not set yet counts as the loosest. Self-freeze (J-wallet-13): a new permission is signed after the lift. Venue markets (J-cex-spot-16) need two operators' approvals.
 
 A call that names a wallet (`owner`) is answered only to the person whose wallet it is, unless the venue says `publicAccounts`. One check in front of every route and tRPC call decides it (`src/venue/own-wallets.ts`), so a new one needs nothing of its own.
 
@@ -52,7 +52,7 @@ Publishes the notices of a person's own venue account, wallet and bots (`package
 
 ## Ledger
 
-The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`) and our own funds (`ownFundsMove`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`.
+The ledger lets this service post our own money only (project-state decision PR #5488): the builder fee (`builderFeeEarn`, `builderFeeReceive`) and our own funds (`ownFundsMove`). `TRADE_VIP_PROOF_KEY` blank refuses `vip.proof_key_unset`; `tierProgram` is the owner's, and unappliable rules must be `null`. On the sweep's schedule what the venue owes us is claimed first (`builder-fee/own-funds-claim.ts`) and brought to the side of our account from which it can be withdrawn; neither is booked there, because `venue.builder_fee_collect` books each payment from the venue's own list. Without the address's key both wait and say so (`trade.builder_signer_unset`).
 
 ## Operations
 

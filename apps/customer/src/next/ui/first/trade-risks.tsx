@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { boxOf } from '../../base/size.ts';
-import { coverOf, shareCovered } from '../../base/cover.ts';
+import { coverOf, lateSays, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { oldSince } from '../../base/old.ts';
 import { billGoes } from '../../base/bill-goes.ts';
@@ -88,7 +88,7 @@ function reasons(p: Position, dangers: readonly Danger[], track = false) {
         : cover.is === 'whole'
           ? `${cap} set`
           : cover.is === 'late'
-            ? `${cap} after liquidation`
+            ? lateSays(p)
             : cover.is === 'unsure'
               ? `${cap} may not hold`
               : cover.is === 'fired'
