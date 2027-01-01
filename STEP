@@ -1,7 +1,7 @@
-const ok=page.getByRole('button',{name:'OK',exact:true}); if(await ok.count()) await ok.first().click();
-await page.waitForTimeout(2000);
-print('after OK', (await page.locator('body').innerText()).includes('held back'));
-await page.getByRole('button',{name:'Desk'}).or(page.getByRole('link',{name:'Desk'})).first().click();
-await page.waitForTimeout(4000);
-print(await t.ask('one click trading'));
-await t.snap('a9-oneclick-ask');
+const txt=async()=>(await page.locator('body').innerText()).replace(/\n+/g,' | ');
+await page.keyboard.press('Escape');
+await page.getByRole('button',{name:'Home'}).or(page.getByRole('link',{name:'Home'})).first().click();
+await page.waitForTimeout(3000);
+print((await txt()).match(/.{0,200}held back.{0,200}/)?.[0] || '(no held back on Home)');
+print('OK buttons', await page.getByRole('button',{name:'OK',exact:true}).count());
+await t.snap('a9-home-after-ok');
