@@ -1,7 +1,5 @@
 const lap=await open('laptop'); t=lap; const q=lap.page;
-await q.goto('https://app.local-test.invalid/money'); await q.waitForTimeout(8000);
-await q.getByRole('button',{name:/^Pay yourself/}).first().click(); await q.waitForTimeout(8000);
-await lap.snap('g-payday');
-const a=(await q.locator('body').innerText()); const btn=JSON.stringify(await kit.pressable(q)).slice(0,1500);
-const ph=await open('phone'); const p=ph.page; await p.goto(q.url()); await p.waitForTimeout(8000); await ph.snap('g-ph-payday');
-return [q.url().replace(/#.*/,''), a.slice(100,2200), btn, '=== PHONE', (await p.locator('body').innerText()).slice(-1200)];
+await q.getByRole('button',{name:/Set aside a bill/}).click(); await q.waitForTimeout(6000);
+await lap.snap('g-bill');
+const d=q.getByRole('dialog').last();
+return [(await d.innerText()).slice(0,1500), await q.evaluate(()=>[...document.querySelectorAll('[role=dialog] input,[role=dialog] button')].filter(b=>b.offsetParent).map(b=>(b.innerText||b.getAttribute('aria-label')||b.placeholder||'').replace(/\n/g,' ')+(b.disabled?' (off)':'')).join(' | '))];
