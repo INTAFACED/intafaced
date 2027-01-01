@@ -1,1 +1,1 @@
-console.log('A2'); process.stdout.write('C2\n'); return 'D2'
+await t.go('/money'); return (await page.innerText('body')).slice(0,2800)
