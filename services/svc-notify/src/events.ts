@@ -801,9 +801,18 @@ export async function subscribeNotificationEvents(
         await notify.create({
           userId: payload.userId,
           kind: `trade.exit_failed.${payload.kind}`,
-          titleKey: `notify.trade.exit_failed.${payload.kind}.title`,
-          bodyKey: `notify.trade.exit_failed.${payload.kind}.body`,
-          params: { symbol: payload.symbol, price: payload.triggerPrice, amount: payload.unprotected },
+          titleKey: payload.stillTrying
+            ? `notify.trade.exit_open.${payload.stillTrying}.title`
+            : `notify.trade.exit_failed.${payload.kind}.title`,
+          bodyKey: payload.stillTrying
+            ? `notify.trade.exit_open.${payload.stillTrying}.body`
+            : `notify.trade.exit_failed.${payload.kind}.body`,
+          params: {
+            symbol: payload.symbol,
+            price: payload.triggerPrice,
+            amount: payload.unprotected,
+            ...(payload.stillTrying ? { trying: payload.stillTrying } : {}),
+          },
           href: payload.symbol.endsWith('-PERP') ? '/trade/futures' : `/trade/spot/${encodeURIComponent(payload.symbol)}`,
           severity: 'action',
           sourceSubject: venueExitFailed.subject,
