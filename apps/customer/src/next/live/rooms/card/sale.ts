@@ -59,6 +59,7 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillC
         if (owner !== userId.read()) throw new Error('The account changed. Open the sale again.');
         deps.again(`next-get-paid:${owner}:morning`, `next-get-paid:${owner}:sale:${code}`, `next-get-paid::page:${code}`, 'card');
       };
+      let heard = false;
       for (let i = 0; i <= 8; i++) {
         if (i > 0) await new Promise<void>((done) => setTimeout(done, 1200));
         if (owner !== userId.read()) throw new Error('The account changed. Open the sale again.');
@@ -67,10 +68,11 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillC
           .catch(() => null);
         refresh();
         if (res?.ok) {
-          if (res.data.state === 'declined') throw new Error('The card was declined. Check the sale before trying another way.');
+          heard = true;
+          if (res.data.state === 'declined') return 'declined';
           if (res.data.state !== 'checking') {
             deps.moved();
-            return;
+            return 'taken';
           }
         } else if (res && !['uncertain', 'unreachable', 'invalid_response'].includes(res.reason)) {
           throw new Error('Check this sale again. It hasn’t been confirmed.');
@@ -78,6 +80,7 @@ export function saleCards(deps: CheckoutDeps & Pick<RoomDeps, 'running'>): TillC
         if (action === 'back') break;
       }
       deps.moved();
+      return heard ? 'taken' : 'unanswered';
     },
   };
 }
