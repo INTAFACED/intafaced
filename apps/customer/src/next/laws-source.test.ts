@@ -1636,6 +1636,7 @@ live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
   , due # → due
   .amount → add#0:amount | amount | sub#0:ZERO ×2 | sub#1:owed | sub#1:amount | worth ×2
+  .cents → sub#0:ZERO ×2 | sub#1:owed
   .dollars → amount
   .interest → value.interest | trading.value | trading
   .value → amount
@@ -5543,6 +5544,14 @@ ui/columns/half.ts
   .amount → many·64 | size
 ui/columns/holds.tsx
   =now → value
+ui/columns/home-dollars.ts
+  =free → amount
+  =loan → borrowed.cents | borrowed
+  =preview → cash
+  Borrowed .value → neg#0:value
+  Set aside .value → sub#0:total | sub#1:free
+  useHomeDollars() spendingRows#0 → value
+  useHomeDollars() spendingRows#1 → value
 ui/columns/home.tsx
   # ### targets from, # of it# .at → trigger
   # ### targets from, # of it# .near → trigger
@@ -8426,6 +8435,7 @@ ui/first/scenario.tsx
   =none → amount
   =ofOrders → add#1:change
   =open → value.openProfit | value
+  =own → result.dollars | result
   =places → each | value
   =proceeds → add#0:trades | add#1:cash
   =profit → nearest#0:open | add#1:trades | sub#1:ofOrders ×2
@@ -8438,13 +8448,13 @@ ui/first/scenario.tsx
   =waits → value.everything | value ×2
   At worst → answer.worst
   Coins → parts.coins
-  Ideas → parts.byIdeas
+  Ideas and copies → parts.byIdeas
   Opened() cash#0 → change
   PriceTotal() cash#0 → total
   Projected account value → parts.change
   Trades → parts.trades
   at # → price
-  cashThere() cash#0 → result.dollars | result
+  cashThere() cash#0 → add#0:own | add#1:borrowed
   className=<b → change | parts.byIdeas | answer.worst
   className=<span → parts.change
   falls rises# → toFixed·10
@@ -9070,7 +9080,7 @@ ui/glass/home.tsx
   =fit → max·3
   =gone → size
   =happened → plain#0:words
-  =has → value
+  =k → borrowed.cents | borrowed
   =lengthOf → leverage | value
   =lines → amount
   =list → volume ×3 | abs#0:move ×2
@@ -9086,6 +9096,7 @@ ui/glass/home.tsx
   =worth → value
   By you → price
   Cash() cash#0 → has ×2 | add#0:has | add#1:then
+  Cash() → value
   Long Short ×, → pct·1 | share
   Long Short → leverage | value
   Offers() slice#1 → max·3
@@ -10153,7 +10164,7 @@ ui/glass/stage-told.ts
   iHave() price#1 → a
   iHave() say#0 → many·5
   iHave() says#1 → many·5
-  iHave() usd#0 → value ×3 | amount ×2 | total | last
+  iHave() usd#0 → value ×3 | amount ×2 | borrowed | neg#0:borrowed.cents | neg#0:borrowed | total | last
   in at # → entry
   lastIn() gain#1 → result
   liquidation() pct#0 → room
@@ -10223,7 +10234,7 @@ ui/glass/sums.tsx
   =all → round·0·half-up | round#0:change
   =at → price
   =bare → value
-  =before → add#0:n | add#1:amount
+  =before → add#0:n | add#1:amount | add#2:borrowed.amount | add#2:borrowed
   =byIdeas → round·0·half-up | round#0:byIdeas
   =coins → sub#0:all | sub#1:trades | sub#1:byIdeas
   =leverage → leverage ×2
@@ -11259,7 +11270,7 @@ ui/phone/home.tsx
   OneLinePhoneNeed() → takes
   Since you left, # ago# In the last 24 hours → each
   Sum() cash#0 → result.profit | result | amount | openProfit
-  b=<Line → value ×4 | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
+  b=<Line → value ×4 | borrowed.cents | borrowed | worth ×2 | add#0:worth | add#1:more | profit | pct·1 | share
   className=<span → change | change24h | result.profit | result | openProfit | share ×2 | profit | brings
   d=<Line → change | change24h | pct·1 ×2 | share ×2 | brings
   lever=<Then → leverage
@@ -13537,6 +13548,7 @@ ui/columns/deal.tsx → 3 | 3
 ui/columns/doors.tsx → 1 | 1
 ui/columns/fresh.tsx → 1 | 0
 ui/columns/holds.tsx → 2 | 1
+ui/columns/home-dollars.ts → 3 | 0
 ui/columns/home.tsx → 30 | 6
 ui/columns/kept.ts → 0 | 4
 ui/columns/kit.tsx → 13 | 20
@@ -13692,6 +13704,7 @@ ui/glass/found.tsx → 24 | 5
 ui/glass/hero-ink.ts → 2 | 0
 ui/glass/hero.tsx → 14 | 6
 ui/glass/home-detail.tsx → 0 | 1
+ui/glass/home.feature.ts → 0 | 1
 ui/glass/home.tsx → 8 | 18
 ui/glass/index.tsx → 8 | 0
 ui/glass/liquid.ts → 2 | 0
