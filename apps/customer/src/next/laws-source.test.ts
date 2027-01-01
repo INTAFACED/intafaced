@@ -2540,6 +2540,7 @@ live/moves/sending/rows.ts
   =tx → out
   =unread → takes
   =what → amount | coin
+  You raised the network’s fee to at most # → gas.most | gas.coin
   at # → to
   · # fee → fee | coin
 live/moves/sending/send.ts
