@@ -6035,16 +6035,18 @@ ui/columns/waiting.ts
 ui/desk/Answer.tsx
   =asksOneCoin → rest
   =left → daily.away
+  =lies → about
   =told → rest | told
   Answer() useFeed#0 → rest ×2
   Answer() → money.mayLeave
   Mine() → before
   Missed() map#0 → figure ×2
+  MyTrades() → money.cut
   Safe() → safeMoney
   className=<span → amount | figure.sign | figure
   name=<Pair → words
   of=<Unread → money.mayLeave
-  …From your own account, as it is now. → title | amount
+  …From your own account, as it is now. → title | amount ×2
 ui/desk/ChartPreview.tsx
   =left → left ×2
   =place → style.left
