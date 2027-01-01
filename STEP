@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","6","Almost 7 seconds of nothing after Create account, nearly pressed again. Back to the group page. I'm in I guess. Join it, my friend sent this."]);
+await globalThis.nc.do(print, ["press","Join","Night","Shift"]);
