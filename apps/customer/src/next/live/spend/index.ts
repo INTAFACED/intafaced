@@ -282,8 +282,11 @@ export function createSpend({
       next: next && { market: marketOf(next.market), stop: str(next.price), first: next.first, more: written(next.more) },
     });
   }, pace);
+  let last: { readonly whose: string; readonly at: number; readonly of: SpendNow } | null = null;
   const now = derive((get): Known<SpendNow | null> => {
-    if (get(mine) === null) return NOBODY;
+    const whose = get(mine);
+    if (last?.whose !== whose) last = null;
+    if (whose === null) return NOBODY;
     const all = get(have);
     if (!('value' in all)) return all;
     if (all.value.copied) return NOBODY;
@@ -291,6 +294,9 @@ export function createSpend({
     // The wallet alone would be said for a moment with what is promised in it.
     if (signing && paying.is === 'loading') return { is: 'loading' };
     const value = pocketsOf({ ...all.value, networks: networks?.(get) }, paying, billsOf(get(plan), all.value.places), signing);
+    const pays = paying.is === 'known' ? paying.value.off === null : paying.is !== 'old' && !signing;
+    if (value && all.is === 'known' && pays && value.parts.every(({ amount }) => amount !== null)) last = { whose, at: all.at, of: value };
+    if (value && all.is === 'old' && last) return { ...all, value: { ...value, earlier: { at: last.at, of: last.of } } };
     return value ? { ...all, value } : { is: 'unknown', why: 'What you can spend can’t be read right now.' };
   });
   const keysOf =

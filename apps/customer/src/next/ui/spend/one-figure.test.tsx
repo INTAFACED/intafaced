@@ -26,6 +26,7 @@ const partial = <T,>(one: Partial<T>): T => one as T,
 const old = (value: SpendNow): Known<SpendNow> => ({ is: 'old', value, at: NOON - 600_000 }),
   NOON = new Date(2027, 0, 1, 12).getTime(),
   CHECKED = 'What you can spend is being checked';
+const DARK: SpendNow = { ...HAS, now: '0', atShop: null, parts: HAS.parts.map((one) => ({ ...one, amount: null })) };
 interface World {
   readonly spend?: Known<SpendNow>;
   readonly pay?: Partial<PayNow>;
@@ -65,6 +66,11 @@ it('tells the same of what can be spent in Money, in Pay and in Search, in every
     [{ spend: old(HAS) }, 'You could spend at ~ $981.51', CHECKED],
     [{ spend: old({ ...HAS, today: '100' }) }, 'You could spend at ~ $100.00', CHECKED],
     [{ spend: old({ ...HAS, today: '417.51', stopped: true }) }, 'You could spend at ~ $417.51', CHECKED],
+    [
+      { spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), pay: { off: 'Away.' } },
+      'You could spend at ~ $100.00',
+      CHECKED,
+    ],
     [{ spend: old(HAS), pay: { stopped: true } }, 'You could spend at ~ $417.51', CHECKED],
   ];
   const told: string[][] = [];
@@ -110,5 +116,12 @@ it('says what an old reading had in all and what kept the rest of it, in Search 
     'You could spend at ~: $417.51. $981.51 was there in all. You stopped payments from your wallet, so only Spending pays.',
   );
   expect(says({ spend: old(HAS) })).toBe('You could spend at ~: $981.51.');
+  // Catches: "You could spend at 14:02 $0.00" once the connection was gone, where $100 could go at 14:02.
+  const gone = { pay: { off: 'Payments between people can’t be reached right now.' } };
+  expect(says({ spend: old({ ...DARK, earlier: { at: NOON - 600_000, of: { ...HAS, today: '100' } } }), ...gone })).toBe(
+    'You could spend at ~: $100.00. $981.51 was there in all. Your limit for 24 hours kept the rest.',
+  );
+  for (const world of [{ spend: old(DARK) }, { spend: old(HAS), ...gone }])
+    expect(canSpend(plugOf(world), cash)?.title).toBe('What you can spend isn’t known right now');
   vi.useRealTimers();
 });

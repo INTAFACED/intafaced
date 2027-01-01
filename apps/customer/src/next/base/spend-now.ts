@@ -79,8 +79,14 @@ export function spendNow(
   const of = spend.value!,
     paying = pay && 'value' in pay ? pay.value : null,
     frozen = !!standing && 'value' in standing && standing.value.is === 'frozen';
-  if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS)
+  if (!frozen && spend.is === 'old' && at - spend.at >= LATE_MS) {
+    // A stop or an outage since then says nothing about that moment: what held it back then is in the reading itself.
+    if (of.earlier) return { is: 'late', ...of.earlier, ...goesNow(of.earlier.of, null, false, true) };
+    // What is silent now had something then, and nobody knows what.
+    if (paying?.off || of.parts.some(({ amount }) => amount === null))
+      return { is: 'unknown', why: 'What you can spend can’t be read right now.' };
     return { is: 'late', at: spend.at, of, ...goesNow(of, paying, false, true) };
+  }
   return { is: 'now', of, ...goesNow(of, paying, frozen) };
 }
 export function useSpendNow(plug: Plug): CanSpendNow | null {
