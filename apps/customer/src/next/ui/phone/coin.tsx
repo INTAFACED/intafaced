@@ -251,7 +251,7 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
           <button
             type="button"
             className="c-tell"
-            aria-label="Tell me at a price"
+            aria-label="Set price alert"
             onClick={() => go({ k: 'alert', id: a.id, market: a.main })}
           >
             <Sign of="bell" />

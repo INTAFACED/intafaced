@@ -1008,8 +1008,8 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     if (p.telling)
       one(
         'telling',
-        'What we tell you',
-        'notifications notify messages mail push telegram text alerts tell me',
+        'Notifications',
+        'notifications notify messages mail push telegram text alerts tell me what we tell you',
         room(s, 'account', 'telling'),
       );
     const by2 = { app: 'in the app', email: 'by mail', push: 'on this device', sms: 'by text message', telegram: 'on Telegram' } as const;
@@ -1021,7 +1021,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
           here ? 'Turn off alerts on this device' : 'Allow alerts on this device',
           'notifications push alerts tell me device warnings',
           person(s, { do: 'tell me by', way: 'push', to: here ? null : 'this-device' }, 'Alerts on this device'),
-          'A trade in danger, orders that fill, your alerts',
+          'Position risk, fills and price alerts',
         );
       }
     for (const a of tell?.about ?? [])
