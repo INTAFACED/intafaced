@@ -27,6 +27,21 @@ describe('the box venue weight budget', () => {
     expect(b.used()).toBe(100);
   });
 
+  // Catches: people who get in on a busy minute and leave no room for somebody who wants out: the close, the cancel and the stop waited with them.
+  it('keeps room for an exit that no other order can use, and an exit may use what is left of theirs', async () => {
+    const b = new WeightBudget({ ...BOX_WEIGHT_BUDGET, waitMs: 0 }, () => new Date(NOW));
+    for (const lane of ['person', 'order'] as const)
+      for (let i = 0; i < 200; i += 1) await b.admit(lane, `0x${lane}${i}`, { weight: 10 });
+    expect(await b.admit('order', '0xa', { weight: 1 })).toMatchObject({ ok: false, refusal: { reason: 'box_limit' } });
+    const closes = [];
+    for (const who of ['0xa', '0xb', '0xc', '0xd']) {
+      const reads = [];
+      for (const weight of [20, 20, 2]) reads.push((await b.admit('exit', who, { weight })).ok);
+      closes.push(reads.every(Boolean));
+    }
+    expect(closes).toEqual([true, true, true, false]);
+  });
+
   // Catches: an order refused for what its own account's open screens read, or one account's orders taking everyone's room; both answer a well-typed refusal, and the random test has one account only.
   it("an order's read is not held to the share the same account's page has spent, and still can't take everyone's room", async () => {
     const { b } = setup({ backgroundFloor: 0, orderFloor: 10, perAccount: 30, waitMs: 0 });
@@ -45,7 +60,7 @@ describe('the box venue weight budget', () => {
       () => new Date(NOW),
       () => new Promise(() => {}),
     );
-    for (let i = 0; i < 29; i += 1) expect((await b.admit('order', '0xa', { weight: 20 })).ok).toBe(true);
+    for (let i = 0; i < 34; i += 1) expect((await b.admit('order', '0xa', { weight: 20 })).ok).toBe(true);
     const lists = [];
     for (const user of ['0xa', '0xa', '0xa']) lists.push(b.admitList('person', user, { weight: 20, most: 120 }));
     const share = b.share('0xa', 'order');
