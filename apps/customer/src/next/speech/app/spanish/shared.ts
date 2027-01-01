@@ -75,9 +75,6 @@ export default {
   'sent {times} times': 'enviado {times} veces',
   Name: 'Nombre',
   'Only you see it': 'Solo lo ves tú',
-  'A name can’t be looked up here. Paste the address, it begins with 0x.':
-    'Aquí no se puede buscar un nombre. Pega la dirección, empieza por 0x.',
-  'Money you pay with. It can’t be filled or emptied from here.': 'Dinero con el que pagas. Desde aquí no se puede cargar ni vaciar.',
   'Other USDC': 'Otros USDC',
   'Only {join} can be sent from here. Your other coins stay in your wallet.':
     'Desde aquí solo se puede enviar {join}. Tus otras monedas se quedan en tu billetera.',
@@ -85,24 +82,12 @@ export default {
     'Desde aquí solo se puede enviar {join}. {join2} se quedan en tu billetera.',
   'Only {join} can be sent from here. {join2} stays in your wallet.':
     'Desde aquí solo se puede enviar {join}. {join2} se queda en tu billetera.',
-  'Money is on its way to your wallet. Once it’s there, you can send it.':
-    'Hay dinero en camino a tu billetera. Cuando llegue, podrás enviarlo.',
-  'Your wallet needs {exact} more and a little {dry} on {network} first. The network takes its fee in {dry2}.':
-    'Tu billetera necesita primero {exact} más y un poco de {dry} en {network}. La red cobra su comisión en {dry2}.',
-  'Your wallet needs {exact} more and a little {dry} first. The network takes its fee in {dry2}.':
-    'Tu billetera necesita primero {exact} más y un poco de {dry}. La red cobra su comisión en {dry2}.',
-  'Your wallet needs {exact} and a little {dry} on {network} first. The network takes its fee in {dry2}.':
-    'Tu billetera necesita primero {exact} y un poco de {dry} en {network}. La red cobra su comisión en {dry2}.',
-  'Your wallet needs {exact} and a little {dry} first. The network takes its fee in {dry2}.':
-    'Tu billetera necesita primero {exact} y un poco de {dry}. La red cobra su comisión en {dry2}.',
-  'What your own wallet holds couldn’t be read': 'No se pudo leer lo que tiene tu propia billetera',
   'Some balances couldn’t be read': 'No se pudieron leer algunos saldos',
   'Your {coin} on {x} can’t be sold from here. {coin2} {join} can.': 'Tu {coin} en {x} no se puede vender desde aquí. {coin2} {join} sí.',
   'Your {coin} on {x} can’t be sold from here.': 'Tu {coin} en {x} no se puede vender desde aquí.',
   'Your {coin} in your own wallet can’t be sold from here. {coin2} {join} can.':
     'Tu {coin} en tu propia billetera no se puede vender desde aquí. {coin2} {join} sí.',
   'Your {coin} in your own wallet can’t be sold from here.': 'Tu {coin} en tu propia billetera no se puede vender desde aquí.',
-  'What you can use isn’t known right now': 'Ahora no se sabe cuánto puedes usar',
   'You can use {gets}': 'Puedes usar {gets}',
   'Why did my cash change today?{a}': '¿Por qué cambió hoy mi efectivo?{a}',
   'Today’s statement is out of date.': 'El resumen de hoy está desactualizado.',
@@ -274,11 +259,9 @@ export default {
   Short: 'Short',
   Long: 'Long',
   Leverage: 'Apalancamiento',
-  'More you can do': 'Más que puedes hacer',
   'Daily limit, main key, recovery': 'Límite diario, clave principal, recuperación',
   'Set up': 'Configurar',
   'Warnings only while the app is open': 'Avisos solo mientras la app está abierta',
-  'See what it would have made before you risk anything.': 'Mira cuánto habría ganado antes de arriesgar nada.',
   '{ideas} idea is running.': '{ideas} idea en marcha.',
   '{ideas} ideas are running.': '{ideas} ideas en marcha.',
   'Estimate returns from copying a trader.': 'Calcula el rendimiento de copiar a un trader.',
@@ -305,23 +288,17 @@ export default {
   'Dollars to spend': 'Dólares para gastar',
   'Set aside': 'Apartado',
   Borrowed: 'Prestado',
-  'Some stop losses and targets aren’t known right now.': 'Ahora no se conocen algunos stop losses y objetivos.',
   '{baseOf} alert, {alertStateLabel}': 'Alerta de {baseOf}, {alertStateLabel}',
   'Reading upcoming activity…': 'Leyendo la próxima actividad…',
   'No scheduled activity or pending price triggers.': 'No hay actividad programada ni precios de activación pendientes.',
   'No stop loss, target, order or alert waits for a price.': 'Ningún stop loss, objetivo, orden o alerta espera un precio.',
   'Upcoming activity': 'Próxima actividad',
-  'Money arrives': 'Llega dinero',
-  'Money lands': 'Entra dinero',
   'Funding on 1 trade': 'Funding de 1 operación',
   'Funding on {length} trades': 'Funding de {length} operaciones',
   '{baseOf} {stopNoun}, {shareCovered} of it': '{stopNoun} de {baseOf}, {shareCovered} de ella',
-  '{baseOf} targets from, {shareCovered} of it': 'Objetivos de {baseOf} desde, {shareCovered} de ella',
-  '{baseOf} targets from': 'Objetivos de {baseOf} desde',
   '{baseOf} {what}, {shareCovered} of it': '{what} de {baseOf}, {shareCovered} de ella',
   '{asset} you own, stop loss': '{asset} que tienes, stop loss',
   '{asset} you own, partial stop loss': '{asset} que tienes, stop loss parcial',
-  'Asks you: {x}': 'Te pregunta: {x}',
   'When {words}': 'Cuando {words}',
   'From your wallet': 'De tu billetera',
   'Pays {withOf}': 'Paga {withOf}',
@@ -381,9 +358,6 @@ export default {
   'in dollars': 'en dólares',
   'Your orders': 'Tus órdenes',
   'It isn’t there any more: filled or cancelled.': 'Ya no está: se ejecutó o se canceló.',
-  'It can only make your trade smaller': 'Solo puede reducir tu operación',
-  'Stop entry, goes by itself once the price rises there': 'Entrada stop, se envía sola cuando el precio suba hasta ahí',
-  'Stop entry, goes by itself once the price falls there': 'Entrada stop, se envía sola cuando el precio baje hasta ahí',
   'Waits for its price': 'Espera su precio',
   'Trigger price': 'Precio de activación',
   At: 'En',
@@ -444,10 +418,7 @@ export default {
   'Your dollars': 'Tus dólares',
   'You took out': 'Sacaste',
   'Your coins': 'Tus monedas',
-  'Your trades, ideas and copies, exits inside': 'Tus operaciones, ideas y copias, con las salidas',
-  'Your trades, exits inside': 'Tus operaciones, con las salidas',
   'Stop losses reached': 'Stop losses alcanzados',
-  'Targets reached': 'Objetivos alcanzados',
   'It is': 'Es',
   'It would be': 'Sería',
   'not counted': 'sin contar',
@@ -459,17 +430,9 @@ export default {
   'All your places together': 'Todos tus lugares juntos',
   'Nothing of yours is kept here.': 'Aquí no se guarda nada tuyo.',
   'Kept by: {keptBy}': 'Custodiado por: {keptBy}',
-  'What lies here can’t be read right now.': 'Ahora no se puede leer lo que hay aquí.',
-  'Nothing lies here yet.': 'Todavía no hay nada aquí.',
-  '{side}, by its stop': '{side}, por su stop',
-  '{side}, at its target': '{side}, en su objetivo',
   '{side}, liquidated': '{side}, liquidada',
-  'No way to add money from outside is open for you right now.': 'Ahora no tienes ninguna vía abierta para añadir dinero desde fuera.',
   'You can send up to {gets} from your trading account.': 'Puedes enviar hasta {gets} desde tu cuenta de trading.',
-  '{words}. What lies there can’t be sent until it answers.': '{words}. Lo que hay ahí no se puede enviar hasta que responda.',
   'What you can send': 'Lo que puedes enviar',
-  'There is nothing in your wallet to send yet.': 'Todavía no hay nada en tu billetera para enviar.',
-  'To somebody you know, or to an address': 'A alguien que conoces o a una dirección',
   last: 'último',
   To: 'Para',
   'at most': 'como máximo',
@@ -542,8 +505,6 @@ export default {
   'Sent to you': 'Enviado a ti',
   'Left {from}': 'Salió de {from}',
   'From {from}': 'Desde {from}',
-  'How much arrives isn’t known yet': 'Todavía no se sabe cuánto llega',
-  'It arrived. How much of it isn’t known': 'Llegó. No se sabe cuánto',
   '{left} to {to}, arrived': '{left} a {to}, llegó',
   '{big} received': '{big} recibió',
   '{big} received {got}': '{big} recibió {got}',
@@ -576,8 +537,6 @@ export default {
   'Not credited': 'No acreditado',
   'Nothing arrived in trading': 'No llegó nada a trading',
   'Not credited: {left}': 'No acreditado: {left}',
-  'Takes longer than usual. Don’t send it again': 'Tarda más de lo habitual. No lo envíes de nuevo',
-  'No answer yet. Don’t send it again': 'Sin respuesta todavía. No lo envíes de nuevo',
   'Reading whether it has arrived…': 'Leyendo si ya llegó…',
   'When it arrives isn’t known': 'No se sabe cuándo llega',
   'Should be there any moment': 'Debería llegar en cualquier momento',
@@ -649,12 +608,8 @@ export default {
   'nothing yet, by {from}': 'todavía nada, de {from}',
   '{size}, by {from}': '{size}, de {from}',
   '{size}, at whatever price it gets': '{size}, al precio que consiga',
-  'Still reading one more list': 'Leyendo todavía una lista más',
-  'Still reading {length} more lists': 'Leyendo todavía {length} listas más',
   'Reading the newest.': 'Leyendo lo más reciente.',
   'From {from}.': 'Desde {from}.',
-  'What stands here is right. We keep asking, and you have nothing to do.':
-    'Lo que hay aquí es correcto. Seguimos preguntando y no tienes que hacer nada.',
   '{many} {asset} at {priced}. The dollars are in your wallet.': '{many} {asset} a {priced}. Los dólares están en tu billetera.',
   'nothing of it': 'nada',
   'Get paid': 'Cobrar',
@@ -685,16 +640,8 @@ export default {
   '{what} can’t be shown here.': '{what} no se puede mostrar aquí.',
   'Still reading {small}…': 'Leyendo todavía {small}…',
   '{what} can’t be read right now.': '{what}: ahora no se puede leer.',
-  'No money has moved yet.': 'Todavía no se movió dinero.',
-  'What moved can’t be read right now.': 'Ahora no se puede leer qué se movió.',
-  'Still reading what moved…': 'Leyendo todavía qué se movió…',
-  'Activity shows what moved.': 'En Actividad se ve qué se movió.',
-  'What moved in your trading account can’t be seen here: this wallet isn’t connected for trading.':
-    'Aquí no se ve qué se movió en tu cuenta de trading: esta billetera no está conectada para operar.',
   'What moved': 'Qué se movió',
-  'This move isn’t on your lists. Activity shows what moved.': 'Este movimiento no está en tus listas. En Actividad se ve qué se movió.',
   'This move': 'Este movimiento',
-  'What it was worth before is still being read': 'Todavía se está leyendo cuánto valía antes',
   'What changed': 'Qué cambió',
   It: 'Esto',
   'What you had': 'Lo que tenías',
@@ -702,9 +649,6 @@ export default {
   'What could be read': 'Lo que se pudo leer',
   'couldn’t be read': 'no se pudo leer',
   '{length} places couldn’t be read': '{length} lugares no se pudieron leer',
-  'We keep asking. Nothing you have to do.': 'Seguimos preguntando. No tienes que hacer nada.',
-  'How much you have of it isn’t known now. {unread}': 'Ahora no se sabe cuánto tienes. {unread}',
-  'You have no {coin} in trading any more.': 'Ya no tienes {coin} en trading.',
   'Sell part of your {b}': 'Vender parte de tu {b}',
   'Sell all of your {b}': 'Vender todo tu {b}',
   'Reduce your {b} {side}': 'Reducir tu {side} de {b}',
@@ -730,16 +674,7 @@ export default {
   'This needs your account.': 'Esto necesita tu cuenta.',
   'Open a new review': 'Abrir una revisión nueva',
   'Look at it again': 'Mirarlo de nuevo',
-  'Set the targets': 'Poner los objetivos',
-  'Your targets stand': 'Tus objetivos están puestos',
-  'Change the {what}': 'Cambiar {what}',
-  'Your {what} are changed': '{what}: cambiados',
   'Take the {what} away': 'Quitar {what}',
-  'The {what} are gone': '{what}: quitados',
-  'The {what} is gone': '{what}: quitado',
-  'Set the {what}': 'Poner {what}',
-  'Your {what} stand': '{what}: puestos',
-  'Your {what} stands': 'Puesto: {what}',
   '{replace} of': '{replace} de',
   'Close {part}everything except {names}': 'Cerrar {part}todo excepto {names}',
   'Close {part}everything': 'Cerrar {part}todo',
@@ -812,8 +747,6 @@ export default {
   '{makes} from now': '{makes} desde ahora',
   '– from now': '– desde ahora',
   'Not set yet': 'Todavía sin poner',
-  '{left} has no target.': '{left} no tiene objetivo.',
-  '+ Another target': '+ Otro objetivo',
   'Download tax report': 'Descargar informe de impuestos',
   'No tax reports yet.': 'Todavía no hay informes de impuestos.',
   'Closed futures trades': 'Operaciones de futuros cerradas',
@@ -881,7 +814,6 @@ export default {
     '{length} órdenes siguen en espera en {replace} y pueden abrir operaciones nuevas.',
   'Cancel the {coin} order': 'Cancelar la orden de {coin}',
   'Cancel these {n} orders': 'Cancelar estas {n} órdenes',
-  'This takes your {join} away.': 'Esto quita tu {join}.',
   'stop loss': 'stop loss',
   'stop losses': 'stop losses',
   target: 'objetivo',
@@ -890,4 +822,563 @@ export default {
   Targets: 'Objetivos',
   buy: 'comprar',
   sell: 'vender',
+  'Buys once the mark price rises to the trigger. The exchange holds the order, also with the app closed.':
+    'Compra cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con la app cerrada.',
+  'Sells once the mark price falls to the trigger. The exchange holds the order, also with the app closed.':
+    'Vende cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con la app cerrada.',
+  '{stopCap} already set here': '{stopCap} ya puesto aquí',
+  'Take profit already set here': 'Take profit ya puesto aquí',
+  'Stop losses and take profits stay, and you can always close.': 'Los stop losses y take profits se quedan, y siempre puedes cerrar.',
+  'Open positions, fees and funding count. Stop losses and take profits stay, and you can always close.':
+    'Cuentan las posiciones abiertas, las comisiones y el funding. Los stop losses y take profits se quedan, y siempre puedes cerrar.',
+  'Open positions, fees and funding count. Stop losses and take profits on your own trades stay, and you can always close.':
+    'Cuentan las posiciones abiertas, las comisiones y el funding. Los stop losses y take profits de tus propias operaciones se quedan, y siempre puedes cerrar.',
+  'One exit still needs it. Close that trade or remove its stop loss and take profit first.':
+    'Una salida todavía lo necesita. Primero cierra esa operación o quita su stop loss y su take profit.',
+  '{uses} exits still need it. Close that trade or remove its stop loss and take profit first.':
+    '{uses} salidas todavía lo necesitan. Primero cierra esa operación o quita su stop loss y su take profit.',
+  'Take back the permission for stop losses and take profits': 'Retirar el permiso para stop losses y take profits',
+  'the change to your {base} stop loss': 'el cambio de tu stop loss de {base}',
+  'the change to your {base} take profit': 'el cambio de tu take profit de {base}',
+  'You have {n} open {kind} excluding stop losses and take profits': 'Tienes {n} {kind} abiertas, sin contar stop losses ni take profits',
+  'Remove take profit': 'Quitar take profit',
+  'Enter each take profit as a price.': 'Escribe cada take profit como precio.',
+  'One take profit per trade here, for the whole size.': 'Aquí, un take profit por operación, para todo el tamaño.',
+  'Set several take profits together on one trade, with no other take profit.':
+    'Pon varios take profits juntos en una sola operación que no tenga otro take profit.',
+  'No open trade for these take profits.': 'No hay ninguna operación abierta para estos take profits.',
+  'The exchange holds the order, also with the app closed.': 'El exchange guarda la orden, también con la app cerrada.',
+  '{said} It didn’t get the stop loss or take profit you asked for. Check it.':
+    '{said} No recibió el stop loss o take profit que pediste. Compruébalo.',
+  '{said} One of them didn’t get the stop loss or take profit you asked for. Check it.':
+    '{said} Una de ellas no recibió el stop loss o take profit que pediste. Compruébalo.',
+  'Set the stop loss and take profit after the coin is bought. Leave them out of this order.':
+    'Pon el stop loss y el take profit después de comprar la moneda. No los incluyas en esta orden.',
+  'Take profit on a coin is a limit sell: “sell {toLowerCase} at …”.':
+    'El take profit de una moneda es una venta límite: “sell {toLowerCase} at …”.',
+  'Your {base} has a linked stop loss and take profit, set on the desk. Cancel that pair there first, then set a new stop loss.':
+    'Tu {base} tiene un stop loss y un take profit vinculados, puestos en el escritorio. Primero cancela ese par allí y luego pon un nuevo stop loss.',
+  'A linked stop loss and take profit was set in {coin} meanwhile. Nothing was sent. Review it again.':
+    'Mientras tanto se pusieron un stop loss y un take profit vinculados en {coin}. No se envió nada. Revísalo de nuevo.',
+  'Its {join} stay with it.': 'Sus {join} siguen con ella.',
+  'Its {join} stays with it.': 'Su {join} sigue con ella.',
+  'stop loss at {shown}': 'stop loss a {shown}',
+  'take profit at {shown}': 'take profit a {shown}',
+  'Your account is frozen, so its stop loss and take profit can’t be changed. You can still close all or part of the trade. Nothing was sent.':
+    'Tu cuenta está bloqueada, así que su stop loss y su take profit no se pueden cambiar. Todavía puedes cerrar la operación entera o una parte. No se envió nada.',
+  'Your account is frozen, so the stop loss and take profit of an open trade can’t be cancelled. You can still close the trade and cancel open orders. Nothing was sent.':
+    'Tu cuenta está bloqueada, así que el stop loss y el take profit de una operación abierta no se pueden cancelar. Todavía puedes cerrar la operación y cancelar órdenes abiertas. No se envió nada.',
+  'INTAFACED places the {guard} at {shown} once it fills.': 'INTAFACED pone el {guard} a {shown} cuando se ejecute.',
+  'INTAFACED places the take profit at {shown} once it fills.': 'INTAFACED pone el take profit a {shown} cuando se ejecute.',
+  'Its stop loss at {shown}': 'Su stop loss a {shown}',
+  'Its take profit at {shown}': 'Su take profit a {shown}',
+  'The new stop loss in {coin} at {shown}': 'El nuevo stop loss en {coin} a {shown}',
+  'The new take profit in {coin} at {shown}': 'El nuevo take profit en {coin} a {shown}',
+  'The old {roleSaid} at {shown} is still open too. Cancel it if only the new one should stay.':
+    'El antiguo {roleSaid} a {shown} sigue abierto también. Cancélalo si solo debe quedar el nuevo.',
+  '{trailShown} trailing stop': 'trailing stop de {trailShown}',
+  'take profit': 'take profit',
+  'take profits': 'take profits',
+  'The take profit at {shown} ends with the order: its share of the fill is below the minimum.':
+    'El take profit a {shown} termina con la orden: su parte de lo ejecutado está por debajo del mínimo.',
+  "{coin} leverage can't be read right now. Nothing was sent. Review it again.":
+    'Ahora no se puede leer el apalancamiento de {coin}. No se envió nada. Revísalo de nuevo.',
+  '{coin} leverage or margin has changed since your review. Nothing was sent. Review it again.':
+    'El apalancamiento o el margen de {coin} cambió desde tu revisión. No se envió nada. Revísalo de nuevo.',
+  'Each has its own {guard} at {shown} and take profit at {shown2}.':
+    'Cada una tiene su propio {guard} a {shown} y take profit a {shown2}.',
+  'No {guard} on these orders. {covers} Each has its own take profit at {shown}.':
+    'Estas órdenes no tienen {guard}. {covers} Cada una tiene su propio take profit a {shown}.',
+  'Each has its own take profit at {shown}, with no {guard}.': 'Cada una tiene su propio take profit a {shown}, sin {guard}.',
+  'No {guard} on these orders. {covers}': 'Estas órdenes no tienen {guard}. {covers}',
+  "{coin} leverage can't be read right now. Try again in a moment.":
+    'Ahora no se puede leer el apalancamiento de {coin}. Inténtalo de nuevo en un momento.',
+  '{shown} is on the wrong side of its own stop loss or take profit':
+    '{shown} está en el lado equivocado de su propio stop loss o take profit',
+  '{its} changes to {leverageSaid}.': '{its} cambia a {leverageSaid}.',
+  '{its} stays at {leverageSaid}.': '{its} sigue en {leverageSaid}.',
+  'Set {coinOf} leverage to {leverageSaid}.': 'Poner el apalancamiento de {coinOf} a {leverageSaid}.',
+  '{coinOf} leverage': 'El apalancamiento de {coinOf}',
+  'Margin held for your open {coinOf} order': 'El margen retenido para tu orden abierta de {coinOf}',
+  'Margin held for your open {coinOf} orders': 'El margen retenido para tus órdenes abiertas de {coinOf}',
+  'Margin held for your {many} open {coinOf} orders': 'El margen retenido para tus {many} órdenes abiertas de {coinOf}',
+  '{those} changes by an unknown amount.': '{those} cambia en un importe desconocido.',
+  '{those} rises by {said} {paidIn}.': '{those} sube en {said} {paidIn}.',
+  '{those} falls by {said} {paidIn}.': '{those} baja en {said} {paidIn}.',
+  '{said} {quote} of its margin is already held for your open sell orders.':
+    '{said} {quote} de su margen ya están retenidos para tus órdenes de venta abiertas.',
+  '{said} {quote} of its margin is already held for your open buy orders.':
+    '{said} {quote} de su margen ya están retenidos para tus órdenes de compra abiertas.',
+  "An old stop is still open in {coin} and wasn't set here. Cancel it where you set it, or it would apply to this trade.":
+    'Un stop antiguo sigue abierto en {coin} y no se puso aquí. Cancélalo donde lo pusiste, o se aplicaría a esta operación.',
+  'The old stop loss or take profit in {coin} is cancelled first.': 'Primero se cancela el stop loss o take profit anterior en {coin}.',
+  'The old stop losses and take profits in {coin} are cancelled first.':
+    'Primero se cancelan los stop losses y take profits anteriores en {coin}.',
+  'An old reduce-only {coin} order is cancelled first.': 'Primero se cancela una orden reduce-only anterior de {coin}.',
+  '{length} old reduce-only {coin} orders are cancelled first.': 'Primero se cancelan {length} órdenes reduce-only anteriores de {coin}.',
+  'if the order fills at {shown}': 'si la orden se ejecuta a {shown}',
+  ': est. loss on this order {leads} {paidIn}, {fees}{beside}{leaps}':
+    ': pérdida est. en esta orden {leads} {paidIn}, {fees}{beside}{leaps}',
+  ': est. loss {leads} {paidIn}, {fees}{beside}{leaps}': ': pérdida est. {leads} {paidIn}, {fees}{beside}{leaps}',
+  'no take profit': 'sin take profit',
+  'take profit {shown}': 'take profit {shown}',
+  'The {name} trails the price.': 'El {name} sigue al precio.',
+  "Your {name} is at {shown} and doesn't trail the price.": 'Tu {name} está a {shown} y no sigue al precio.',
+  'The fixed {name} sent with the order is cancelled. The trailing one is active.':
+    'El {name} fijo enviado con la orden está cancelado. El que sigue al precio está activo.',
+  'The fixed {name} at {shown} sent with the order is still open beside it.':
+    'Junto a él sigue abierto el {name} a {shown}, el fijo que se envió con la orden.',
+  'Placed as {length} orders at the exchange, each with its own {guard} and take profit.':
+    'Se ponen como {length} órdenes en el exchange, cada una con su propio {guard} y take profit.',
+  'Placed as {length} orders at the exchange, each with its own take profit.':
+    'Se ponen como {length} órdenes en el exchange, cada una con su propio take profit.',
+  'Buy {shown} {coin} {how}, once the mark price rises to {shown2}. The exchange holds the order, also with this page closed.':
+    'Comprar {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Buy {shown} {coin} {how}, once the mark price falls to {shown2}. The exchange holds the order, also with this page closed.':
+    'Comprar {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Sell {shown} {coin} {how}, once the mark price rises to {shown2}. The exchange holds the order, also with this page closed.':
+    'Vender {shown} {coin} {how}, cuando el precio de marca suba a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'Sell {shown} {coin} {how}, once the mark price falls to {shown2}. The exchange holds the order, also with this page closed.':
+    'Vender {shown} {coin} {how}, cuando el precio de marca baje a {shown2}. El exchange guarda la orden, también con esta página cerrada.',
+  'INTAFACED places the {join} once it fills.': 'INTAFACED pone el {join} cuando se ejecute.',
+  'If they trigger, {what} loses about {replace} {quote}, fees included.':
+    'Si se activan, {what} pierde unos {replace} {quote}, comisiones incluidas.',
+  'If they trigger, {what} makes about {replace} {quote}, fees included.':
+    'Si se activan, {what} gana unos {replace} {quote}, comisiones incluidas.',
+  'No {guard} on this order.': 'Esta orden no tiene {guard}.',
+  'Nothing closes until the limit fills. Your {stopNoun} is unchanged.':
+    'No se cierra nada hasta que se ejecute el límite. Tu {stopNoun} no cambia.',
+  'Nothing closes until the limit fills.': 'No se cierra nada hasta que se ejecute el límite.',
+  'At the current price the whole trade loses about {replace} {paidIn}, {fees}.':
+    'Al precio actual toda la operación pierde unos {replace} {paidIn}, {fees}.',
+  'At the current price the whole trade makes about {replace} {paidIn}, {fees}.':
+    'Al precio actual toda la operación gana unos {replace} {paidIn}, {fees}.',
+  'At the current price it loses about {replace} {paidIn}, {fees}.': 'Al precio actual pierde unos {replace} {paidIn}, {fees}.',
+  'At the current price it makes about {replace} {paidIn}, {fees}.': 'Al precio actual gana unos {replace} {paidIn}, {fees}.',
+  'At the current price that loses about {replace} {paidIn}, {fees}.': 'Al precio actual eso pierde unos {replace} {paidIn}, {fees}.',
+  'At the current price that makes about {replace} {paidIn}, {fees}.': 'Al precio actual eso gana unos {replace} {paidIn}, {fees}.',
+  "One {coin} stop wasn't set here and can't be moved here. Remove it and set a new one.":
+    'Un stop de {coin} no se puso aquí y no se puede mover aquí. Quítalo y pon uno nuevo.',
+  'Trail {what}, for all of it, starting at {shown}. {trailWords}':
+    'Hacer que {what} siga al precio, para toda la posición, desde {shown}. {trailWords}',
+  'Trail {what}, for {shown} of it, starting at {shown2}. {trailWords}':
+    'Hacer que {what} siga al precio, para {shown} de la posición, desde {shown2}. {trailWords}',
+  'Remove the {nameOf} at {shown} from your {coin} {side}.': 'Quitar el {nameOf} a {shown} de tu {coin} {side}.',
+  'Your {nameOf} no longer trails the price.': 'Tu {nameOf} ya no sigue al precio.',
+  'Your take profit keeps its share: {shown} {coin} at {shown2}.': 'Tu take profit conserva su parte: {shown} {coin} a {shown2}.',
+  'Your take profits keep their shares: {andOf}.': 'Tus take profits conservan sus partes: {andOf}.',
+  'The old take profits {where} are cancelled.': 'Los take profits anteriores {where} están cancelados.',
+  'The old take profit {where} is cancelled.': 'El take profit anterior {where} está cancelado.',
+  'Your old take profits {where} are still open.': 'Tus take profits anteriores {where} siguen abiertos.',
+  'Your old take profit {where} is still open.': 'Tu take profit anterior {where} sigue abierto.',
+  'If its stop loss or take profit is cancelled with the order, the filled part can’t get a new one. You can close that part.':
+    'Si su stop loss o take profit se cancela con la orden, la parte ejecutada no puede recibir uno nuevo. Puedes cerrar esa parte.',
+  '{coin} stop loss at {shown}': 'stop loss de {coin} a {shown}',
+  '{coin} take profit at {shown}': 'take profit de {coin} a {shown}',
+  'Its {join} are cancelled too.': 'Sus {join} también se cancelan.',
+  'Its {join} is cancelled too.': 'Su {join} también se cancela.',
+  'stop losses and take profits': 'stop losses y take profits',
+  "{coin} leverage can't be read right now. Set it yourself.": 'Ahora no se puede leer el apalancamiento de {coin}. Ponlo tú.',
+  'At {x}× your open {coin} orders need {lacks}. Cancel some first, or use higher leverage.':
+    'A {x}× tus órdenes abiertas de {coin} necesitan {lacks}. Cancela algunas primero, o usa más apalancamiento.',
+  'Set a fixed stop loss first. It can trail the price once the order has filled.':
+    'Pon primero un stop loss fijo. Podrá seguir al precio cuando la orden se haya ejecutado.',
+  'Set one take profit for the whole order first. You can split it once the order has filled.':
+    'Pon primero un take profit para toda la orden. Podrás dividirlo cuando la orden se haya ejecutado.',
+  'A stop can trail the price only once the trade is open. Set a fixed price, or trade at market.':
+    'Un stop solo puede seguir al precio cuando la operación ya está abierta. Pon un precio fijo, u opera a mercado.',
+  'This order can fill while you are away. Allow INTAFACED to place the stop loss once it does. The same step agrees to our fee. {feeWords}':
+    'Esta orden puede ejecutarse mientras no estás. Permite que INTAFACED ponga el stop loss cuando eso pase. El mismo paso acepta nuestra comisión. {feeWords}',
+  'This order can fill while you are away. Allow INTAFACED to place the stop loss once it does.':
+    'Esta orden puede ejecutarse mientras no estás. Permite que INTAFACED ponga el stop loss cuando eso pase.',
+  'Your stop loss and take profit already close all of your {coin}, so a limit close for all of it can’t be added. Move take profit instead, or close a part.':
+    'Tu stop loss y tu take profit ya cierran todo tu {coin}, así que no se puede añadir un cierre límite para todo. Mejor mueve el take profit, o cierra una parte.',
+  'Your stop loss and take profit already close all of your {coin}, so a limit close for all of it can’t be added. Close at the market instead, or close a part.':
+    'Tu stop loss y tu take profit ya cierran todo tu {coin}, así que no se puede añadir un cierre límite para todo. Mejor cierra a mercado, o cierra una parte.',
+  'That stop loss is no longer open.': 'Ese stop loss ya no está abierto.',
+  'That take profit is no longer open.': 'Ese take profit ya no está abierto.',
+  'the take profit': 'el take profit',
+  'Set up to {MOST_TARGETS} take profits.': 'Pon hasta {MOST_TARGETS} take profits.',
+  'Your take profits close more than the whole trade. Reduce one.': 'Tus take profits cierran más que toda la operación. Reduce uno.',
+  'Two take profits are at the same price. Move or remove one.': 'Dos take profits están al mismo precio. Mueve o quita uno.',
+  '{closes}, below the exchange’s minimum order. Increase its share, use fewer take profits, or increase the size.':
+    '{closes}, por debajo de la orden mínima del exchange. Aumenta su parte, usa menos take profits o aumenta el tamaño.',
+  'without a take profit': 'sin un take profit',
+  'for the take profit at {shown}': 'para el take profit a {shown}',
+  'Each take profit is a separate order here. The {shown} {coin} {whose} is below the minimum. Increase its share, use fewer take profits, or increase the size.':
+    'Aquí cada take profit es una orden aparte. Los {shown} {coin} {whose} están por debajo del mínimo. Aumenta su parte, usa menos take profits o aumenta el tamaño.',
+  'The other {shown} {coin} has no take profit.': 'Los otros {shown} {coin} no tienen take profit.',
+  'This {guard} is fixed. The existing one still trails the price.': 'Este {guard} es fijo. El que ya existe sigue al precio.',
+  'No take profit: there is no price that far away.': 'Sin take profit: no existe un precio tan lejos.',
+  'Stop losses, take profits and orders are set one market at a time.':
+    'Los stop losses, take profits y órdenes se ponen mercado por mercado.',
+  'At which take profit price?': '¿A qué precio de take profit?',
+  'Which take profit? One order takes one.': '¿Qué take profit? Una orden acepta uno.',
+  'Two different take profits. Keep one.': 'Dos take profits distintos. Deja uno.',
+  'Enter a take profit price.': 'Escribe un precio de take profit.',
+  'Set a stop loss before using R for take profit.': 'Pon un stop loss antes de usar R para el take profit.',
+  'Reading the market. Your take profit comes with it.': 'Leyendo el mercado. Tu take profit viene con él.',
+  'Set different prices for stop loss and take profit.': 'Pon precios distintos para el stop loss y el take profit.',
+  'For a coin you own, set them one at a time: first the stop loss, then the take profit.':
+    'Para una moneda que ya tienes, ponlos uno por uno: primero el stop loss, luego el take profit.',
+  'Take profit on a coin is a limit sell. Cancel that order.': 'El take profit de una moneda es una venta límite. Cancela esa orden.',
+  'stop loss or take profit': 'stop loss o take profit',
+  'A conditional order takes one take profit. Add more once it is open.':
+    'Una orden condicional acepta un take profit. Añade más cuando esté abierta.',
+  'A conditional order takes only a size, a price, a stop loss and a take profit.':
+    'Una orden condicional acepta solo un tamaño, un precio, un stop loss y un take profit.',
+  'take profit to {at}': 'take profit a {at}',
+  'remove stop loss': 'quitar stop loss',
+  'remove take profit': 'quitar take profit',
+  'The permission for stop losses and take profits has ended.': 'El permiso para stop losses y take profits terminó.',
+  'Some stop losses and take profits can’t be read right now.': 'Ahora no se pueden leer algunos stop losses y take profits.',
+  'No stop loss, take profit, order or alert waits for a price.': 'Ningún stop loss, take profit, orden o alerta espera un precio.',
+  '{baseOf} take profits from, {shareCovered} of it': 'Take profits de {baseOf} desde, {shareCovered} de ella',
+  '{baseOf} take profits from': 'Take profits de {baseOf} desde',
+  '{baseOf} take profit, {shareCovered} of it': 'Take profit de {baseOf}, {shareCovered} de ella',
+  '{baseOf} take profit': 'Take profit de {baseOf}',
+  'Stop entry, triggers once the mark price rises there': 'Entrada stop, se activa cuando el precio de marca sube hasta ahí',
+  'Stop entry, triggers once the mark price falls there': 'Entrada stop, se activa cuando el precio de marca baja hasta ahí',
+  'Take profits hit': 'Take profits alcanzados',
+  '{side}, at stop loss': '{side}, en stop loss',
+  '{side}, at take profit': '{side}, en take profit',
+  '{join} not set yet.': '{join}: aún sin poner.',
+  'Set take profits': 'Poner take profits',
+  'Take profits placed': 'Take profits puestos',
+  'Change {what}': 'Cambiar {what}',
+  '{What} changed': '{What}: cambiado',
+  '{What} removed': '{What}: quitado',
+  '{What} placed': '{What}: puesto',
+  '{left} has no take profit.': '{left} no tiene take profit.',
+  '{left} has no take profit': '{left} no tiene take profit',
+  '+ Add take profit': '+ Añadir take profit',
+  'This removes your {join}.': 'Esto quita tu {join}.',
+  'A {stopNoun} or a take profit is missing · Check open orders': 'Falta un {stopNoun} o un take profit · Revisa las órdenes abiertas',
+  'Set {coin} take profits': 'Poner take profits de {coin}',
+  'Set {coin} trailing stop {trailShown}': 'Poner trailing stop de {coin} {trailShown}',
+  'Remove {coin} stop loss and take profit': 'Quitar stop loss y take profit de {coin}',
+  'Set {coin} stop loss and take profit': 'Poner stop loss y take profit de {coin}',
+  'Remove {coin} stop loss, set take profit': 'Quitar stop loss de {coin}, poner take profit',
+  'Remove {coin} take profit, set stop loss': 'Quitar take profit de {coin}, poner stop loss',
+  'no stop loss · TP {shown}': 'sin stop loss · TP {shown}',
+  'no stop loss': 'sin stop loss',
+  '{cash} because it ended at take profit': '{cash} porque terminó en take profit',
+  'Open for {long}, at take profit': 'Abierta durante {long}, en take profit',
+  'Open for {long}, ended at take profit': 'Abierta durante {long}, terminó en take profit',
+  'Pending stop losses, take profits, orders, alerts and transfers.':
+    'Stop losses, take profits, órdenes, alertas y transferencias pendientes.',
+  'Enter a price and a size for each take profit.': 'Escribe un precio y un tamaño para cada take profit.',
+  '{side}, at {stopNoun}': '{side}, en {stopNoun}',
+  'at stop loss': 'en stop loss',
+  'at take profit': 'en take profit',
+  'How you set take profit': 'Cómo poner el take profit',
+  'Set the trigger price. The exchange keeps the take profit active when you close the app. The fill price can differ.':
+    'Pon el precio de activación. El exchange mantiene activo el take profit aunque cierres la app. El precio de ejecución puede ser distinto.',
+  'Type “undo” here. It reverses a stop loss, a take profit, an open order, an alert or a withdrawal that hasn’t left. Fills and sent money can’t be undone.':
+    'Escribe “undo” aquí. Deshace un stop loss, un take profit, una orden abierta, una alerta o un retiro que aún no ha salido. Las ejecuciones y el dinero enviado no se pueden deshacer.',
+  'Hit their stop loss': 'Alcanzan su stop loss',
+  'Hit their take profit': 'Alcanzan su take profit',
+  'take profit at': 'take profit a',
+  'liquidation at': 'liquidación a',
+  'No {guard}es, take profits or liquidations.': 'Sin {guard}es, take profits ni liquidaciones.',
+  ', at take profit {#0}': ', en take profit {#0}',
+  'At take profit {#0}': 'En take profit {#0}',
+  'Hold the order button to send a limit order up to {upTo} straight to the exchange, without a review. Price, stop loss and take profit show above the button. Every other order still opens a review.':
+    'Mantén pulsado el botón de la orden para enviar una orden límite de hasta {upTo} directamente al exchange, sin revisión. El precio, el stop loss y el take profit se ven encima del botón. Cualquier otra orden sigue abriendo una revisión.',
+  'No {guard} or take profit hit': 'No se alcanza ningún {guard} ni take profit',
+  '{list} would be liquidated': '{list}: habría liquidación',
+  'liquidation can’t be ruled out': 'no se puede descartar una liquidación',
+  'Hits stop loss': 'Alcanza el stop loss',
+  'Hits take profit': 'Alcanza el take profit',
+  'No {guard} or take profit is hit.': 'No se alcanza ningún {guard} ni take profit.',
+  'Stop losses and take profits': 'Stop losses y take profits',
+  'hit take profit': 'alcanzó el take profit',
+  'Check take profit price': 'Revisa el precio del take profit',
+  'Buys once the mark price rises to the trigger. The exchange holds the order, also with this page closed.':
+    'Compra cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Buys once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
+    'Compra cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Sells once the mark price rises to the trigger. The exchange holds the order, also with this page closed.':
+    'Vende cuando el precio de marca sube hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Sells once the mark price falls to the trigger. The exchange holds the order, also with this page closed.':
+    'Vende cuando el precio de marca baja hasta el precio de activación. El exchange guarda la orden, también con esta página cerrada.',
+  'Reduce only': 'Solo reducir',
+  'take profit {i}': 'take profit {i}',
+  'You hold an {base} long. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un long de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'You hold an {base} short. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un short de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'You hold a {base} long. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un long de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'You hold a {base} short. This order only reduces it, so it takes no stop loss or take profit.':
+    'Tienes un short de {base}. Esta orden solo lo reduce, así que no acepta stop loss ni take profit.',
+  'stop loss and take profit': 'stop loss y take profit',
+  'Remove take profit {i}': 'Quitar take profit {i}',
+  'Long, at take profit': 'Long, en take profit',
+  'Short, at take profit': 'Short, en take profit',
+  'It trails {trailShown} behind the highest price {coin} reaches and only moves up. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} por detrás del precio más alto que alcance {coin} y solo sube. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'It trails {trailShown} away from the highest price {coin} reaches and only moves up. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} del precio más alto que alcance {coin} y solo sube. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'It trails {trailShown} behind the lowest price {coin} reaches and only moves down. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} por detrás del precio más bajo que alcance {coin} y solo baja. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'It trails {trailShown} away from the lowest price {coin} reaches and only moves down. The exchange moves it, also when INTAFACED is closed or down.':
+    'Sigue a {trailShown} del precio más bajo que alcance {coin} y solo baja. Lo mueve el exchange, también cuando INTAFACED está cerrado o caído.',
+  'No open orders at the exchange.': 'No hay órdenes abiertas en el exchange.',
+  'Withdrawable now': 'Retirable ahora',
+  'is unknown, so the fees have no total.': 'no se conoce, así que las comisiones no tienen total.',
+  'The cost of moving {asset} on {dayDate} {CANT}': 'El costo de mover {asset} el {dayDate} {CANT}',
+  'The price of {coin} on {dayDate} {CANT}': 'El precio de {coin} el {dayDate} {CANT}',
+  'The effect of one line on your total is unknown. The sums leave it out':
+    'No se sabe cómo afecta una línea a tu total. Las sumas no la cuentan',
+  'The effect of one line on your total is unknown. The sums leave them out':
+    'No se sabe cómo afecta una línea a tu total. Las sumas no las cuentan',
+  'The effect of {unread} lines on your total is unknown. The sums leave it out':
+    'No se sabe cómo afectan {unread} líneas a tu total. Las sumas no la cuentan',
+  'The effect of {unread} lines on your total is unknown. The sums leave them out':
+    'No se sabe cómo afectan {unread} líneas a tu total. Las sumas no las cuentan',
+  'Your PnL on the {join} you sold is unknown: some of it wasn’t bought here. Only the fees are counted':
+    'No se conoce tu PnL de los {join} que vendiste: una parte no se compró aquí. Solo se cuentan las comisiones',
+  'This balance came from us and isn’t real money. Prices are real.':
+    'Este saldo te lo dimos nosotros y no es dinero real. Los precios son reales.',
+  'Your lent and borrowed amounts there are unknown right now': 'Ahora no se sabe cuánto prestaste y pediste prestado allí',
+  'The {amount} {asset} in your wallet is a different token with the same name and doesn’t count as dollars':
+    'Los {amount} {asset} de tu billetera son otro token con el mismo nombre y no cuentan como dólares',
+  'Withdrawable amount unknown': 'No se sabe cuánto se puede retirar',
+  'In coins. Only dollars can be withdrawn': 'En monedas. Solo se pueden retirar dólares',
+  'Balance for buying coins. Can’t be withdrawn from there': 'Saldo para comprar monedas. No se puede retirar desde ahí',
+  'Not real money. Can’t be withdrawn': 'No es dinero real. No se puede retirar',
+  'Your withdrawable trading balance couldn’t be read': 'No se pudo leer tu saldo de trading retirable',
+  'Owed to the exchange': 'Se lo debes al exchange',
+  'Held back by the exchange': 'Retenido por el exchange',
+  'Your vault balance couldn’t be read': 'No se pudo leer tu saldo en vaults',
+  'This wallet isn’t connected for trading. Its trading account isn’t shown':
+    'Esta billetera no está conectada para operar. Su cuenta de trading no se muestra',
+  'Needs {gas} on {name} for the network fee': 'Necesita {gas} en {name} para la comisión de red',
+  'Your withdrawable Spending balance couldn’t be read': 'No se pudo leer tu saldo retirable de Spending',
+  'Withdraw it on its own page. Payments use it automatically': 'Puedes retirarlo en su propia página. Los pagos lo usan automáticamente',
+  'Your protected {coin} balance couldn’t be read': 'No se pudo leer tu saldo protegido de {coin}',
+  'The protected account you named isn’t counted until one of your keys opens it':
+    'La cuenta protegida que nombraste no se cuenta hasta que la abra una de tus claves',
+  'Withdraw it on its own page': 'Puedes retirarlo en su propia página',
+  'In use by your ideas and copies. Withdraw it on their pages': 'Lo usan tus ideas y copias. Puedes retirarlo en sus páginas',
+  'The balance of your ideas and copies couldn’t be read': 'No se pudo leer el saldo de tus ideas y copias',
+  'The {coin} balance of your wallet for orders couldn’t be read': 'No se pudo leer el saldo de {coin} de tu billetera de órdenes',
+  'Pending transfers between your accounts couldn’t be read': 'No se pudieron leer las transferencias pendientes entre tus cuentas',
+  'The arrival of {amount} {asset} in your wallet couldn’t be read': 'No se pudo leer la llegada de {amount} {asset} a tu billetera',
+  'The withdrawable amount is unknown right now.': 'Ahora no se sabe cuánto se puede retirar.',
+  'This wallet isn’t connected for trading. Its trading account history isn’t listed':
+    'Esta billetera no está conectada para operar. El historial de su cuenta de trading no aparece',
+  'Your transfers to others {trading}': 'Tus transferencias a otros {trading}',
+  'Rewards, and transfers with sub-accounts and vaults {trading}': 'Las recompensas y las transferencias con subcuentas y vaults {trading}',
+  'Your wallet transfers on {name} couldn’t be read': 'No se pudieron leer las transferencias de tu billetera en {name}',
+  'The deposit address of Spending couldn’t be read': 'No se pudo leer la dirección de depósito de Spending',
+  'Transfers between Spending and your wallet couldn’t be read': 'No se pudieron leer las transferencias entre Spending y tu billetera',
+  'Your card and bank payments couldn’t be read': 'No se pudieron leer tus pagos con tarjeta y por banco',
+  'Only your last {length} card and bank payments are listed': 'Solo aparecen tus últimos {length} pagos con tarjeta y por banco',
+  'Fills of your wallet orders couldn’t be read': 'No se pudieron leer las ejecuciones de las órdenes de tu billetera',
+  'Savings earnings for one month are unknown right now and may be shown in another month.':
+    'Ahora no se conocen las ganancias del ahorro de un mes y pueden aparecer en otro mes.',
+  'Spending isn’t included. Money you moved there is still yours, but this page counts it as an outflow.':
+    'Spending no está incluido. El dinero que moviste allí sigue siendo tuyo, pero esta página lo cuenta como salida.',
+  'Spending isn’t in here. What you moved there is still yours, though it counts as gone out on this page.':
+    'Spending no está incluido aquí. Lo que moviste allí sigue siendo tuyo, aunque en esta página cuenta como salido.',
+  'Spending isn’t in here: what you move there counts as gone out.':
+    'Spending no está incluido aquí: lo que mueves allí cuenta como salido.',
+  'Activity since {everywhere} is unknown right now. {why}': 'Ahora no se conoce la actividad desde {everywhere}. {why}',
+  'Your balance at the first hour of {unknown} is unknown, so it {goes}.':
+    'No se conoce tu saldo de la primera hora de {unknown}, así que {goes}.',
+  'Fees exclude one unknown network fee {when}.': 'Las comisiones no incluyen una comisión de red desconocida {when}.',
+  'Fees exclude {length} unknown network fees {when}.': 'Las comisiones no incluyen {length} comisiones de red desconocidas {when}.',
+  '{said} The correction includes it and everything else from before {everywhere} that was found later.':
+    '{said} La corrección lo incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
+  '{said} The correction includes them and everything else from before {everywhere} that was found later.':
+    '{said} La corrección los incluye, junto con todo lo anterior a {everywhere} que se encontró después.',
+  'The correction is for the time before {everywhere} and was found later. Closed months stay as shown.':
+    'La corrección es del tiempo anterior a {everywhere} y se encontró después. Los meses cerrados quedan como se mostraron.',
+  'From us. Not real money': 'De nosotros. No es dinero real',
+  'Delayed. Don’t send it again.': 'Con retraso. No lo envíes de nuevo.',
+  'Arrived at the address you sent it to.': 'Llegó a la dirección a la que lo enviaste.',
+  'Arrived at {them}’s address.': 'Llegó a la dirección de {them}.',
+  'Arrived in the account you had then.': 'Llegó a la cuenta que tenías entonces.',
+  'Unconfirmed by the exchange. We keep checking. Don’t send it again.':
+    'Sin confirmar por el exchange. Seguimos comprobando. No lo envíes de nuevo.',
+  'Not credited. It’s at the exchange’s address and can’t be recovered.':
+    'No se acreditó. Está en la dirección del exchange y no se puede recuperar.',
+  'Needs your confirmation.': 'Falta tu confirmación.',
+  'That name is used for one of your own accounts. Choose another.': 'Ese nombre lo usa una de tus propias cuentas. Elige otro.',
+  '{name} is already used for somebody else.': '{name} ya es el nombre de otra persona.',
+  'You can save up to {PROTOCOL_WATCH_MAX} names. Remove one first.':
+    'Puedes guardar hasta {PROTOCOL_WATCH_MAX} nombres. Quita uno primero.',
+  'Your saved names can’t be read or changed right now.': 'Ahora no se pueden leer ni cambiar tus nombres guardados.',
+  '{late} The money is still in your wallet and will show here again.': '{late} El dinero sigue en tu billetera y volverá a aparecer aquí.',
+  'Our service for it is down right now. The money is still in your wallet and will show here again.':
+    'Nuestro servicio para eso no funciona ahora. El dinero sigue en tu billetera y volverá a aparecer aquí.',
+  'It was empty at the last check.': 'Estaba vacía en la última comprobación.',
+  'Deposits to your wallet for orders couldn’t be read': 'No se pudieron leer los depósitos en tu billetera de órdenes',
+  'The times of some wallet trades are still loading': 'Todavía se están cargando las horas de algunas operaciones de tu billetera',
+  'On {on} only your last {length} order fills are listed, all costs included in their price':
+    'En {on} solo aparecen tus últimas {length} ejecuciones de órdenes, con todos los costos incluidos en el precio',
+  'On {on} only what we added and your order fills are listed, all costs included in their price':
+    'En {on} solo aparecen lo que añadimos nosotros y tus ejecuciones de órdenes, con todos los costos incluidos en el precio',
+  'On {on} only your order fills are listed, all costs included in their price':
+    'En {on} solo aparecen tus ejecuciones de órdenes, con todos los costos incluidos en el precio',
+  'The network fee is unknown.': 'No se conoce la comisión de red.',
+  'The price of {asset} when it moved is unknown.': 'No se conoce el precio de {asset} cuando se movió.',
+  'The price of {asset} is unknown right now.': 'Ahora no se conoce el precio de {asset}.',
+  'The price of {asset} before then is unknown.': 'No se conoce el precio de {asset} antes de eso.',
+  'Some incoming {asset} isn’t in your history.': 'Falta en tu historial parte del {asset} que entró.',
+  'Some outgoing dollars aren’t in your history, so your balance then may have been higher.':
+    'Faltan en tu historial algunos dólares que salieron, así que tu saldo de entonces pudo ser mayor.',
+  'The exchange’s history doesn’t match your balance. The cause of the difference is unknown.':
+    'El historial del exchange no coincide con tu saldo. No se conoce la causa de la diferencia.',
+  'Your wallet transfers on {network} aren’t listed': 'Las transferencias de tu billetera en {network} no aparecen',
+  'Funding of older trades is still loading': 'Todavía se está cargando el funding de las operaciones anteriores',
+  'Older trades are still loading': 'Todavía se están cargando las operaciones anteriores',
+  'Your latest transfers are still loading': 'Todavía se están cargando tus últimas transferencias',
+  'The exchange no longer lists your oldest trades, so yearly totals are unknown.':
+    'El exchange ya no muestra tus operaciones más antiguas, así que no se conocen los totales anuales.',
+  'Our trading fee is unknown right now.': 'Ahora no se conoce nuestra comisión de trading.',
+  'This can’t be read right now. Try again in a moment.': 'Ahora no se puede leer. Inténtalo de nuevo en un momento.',
+  'Into Spending. The sending bank has asked for it back': 'A Spending. El banco que lo envió pidió la devolución',
+  'not sent yet': 'todavía no enviado',
+  'In Spending, being returned to the payer': 'En Spending, en devolución a quien pagó',
+  'Held in Spending until the shop takes or releases it': 'Retenido en Spending hasta que la tienda lo cobre o lo libere',
+  'Set aside in Spending, not sent yet': 'Apartado en Spending, todavía no enviado',
+  'Canceled. It never left Spending': 'Cancelado. Nunca salió de Spending',
+  'In Spending. The sending bank has asked for it back': 'En Spending. El banco que lo envió pidió la devolución',
+  'Your saved months can’t be read right now, so these figures were recalculated.':
+    'Ahora no se pueden leer tus meses guardados, así que estas cifras se recalcularon.',
+  'Not all protected money transfers are listed. The rest is shown at its current balance.':
+    'No aparecen todas las transferencias de dinero protegido. El resto se muestra con su saldo actual.',
+  'Not all results of your ideas and copies are listed. The rest is shown at its current balance.':
+    'No aparecen todos los resultados de tus ideas y copias. El resto se muestra con su saldo actual.',
+  'Savings earnings are shown at today’s total, not on the day they were earned.':
+    'Las ganancias del ahorro se muestran con el total de hoy, no en el día en que se ganaron.',
+  'Your wallet for orders is shown at its current balance, except for listed transfers. The rest has an unknown date.':
+    'Tu billetera de órdenes se muestra con su saldo actual, salvo las transferencias que aparecen. La fecha del resto no se conoce.',
+  'Some funds in your wallet for orders have an unknown date, so they count from the start.':
+    'No se conoce la fecha de una parte del dinero de tu billetera de órdenes, así que cuenta desde el principio.',
+  'Spending is shown at its current balance. Earlier balances aren’t recorded.':
+    'Spending se muestra con su saldo actual. Los saldos anteriores no están registrados.',
+  'Your wallet has a transfer that isn’t in its history, so your balance before then is unknown.':
+    'Tu billetera tiene una transferencia que no está en su historial, así que no se conoce tu saldo anterior.',
+  'Earlier wallet transfers on {network} aren’t listed.': 'Las transferencias anteriores de tu billetera en {network} no aparecen.',
+  '{asset} transfers in your wallet aren’t listed.': 'Las transferencias de {asset} de tu billetera no aparecen.',
+  'The exchange doesn’t report your trading PnL.': 'El exchange no informa tu PnL de trading.',
+  'Your current balance is unknown, and so is its change.': 'No se conocen tu saldo actual ni su cambio.',
+  'The exchange’s history is older than your balance, so the cause of the change is unknown.':
+    'El historial del exchange es anterior a tu saldo, así que no se conoce la causa del cambio.',
+  'Your wallet couldn’t be read after its last transfer, so the cause of the change is unknown.':
+    'No se pudo leer tu billetera después de su última transferencia, así que no se conoce la causa del cambio.',
+  'Not real money. It can’t leave INTAFACED.': 'No es dinero real. No puede salir de INTAFACED.',
+  'The Spending fee is unknown right now.': 'Ahora no se conoce la comisión de Spending.',
+  'No {asset} in {where} can be withdrawn now.': 'Ahora no se puede retirar {asset} de {where}.',
+  'The minimum is {str} {asset}, and {where} has less.': 'El mínimo es {str} {asset}, y hay menos en {where}.',
+  'Send on {name} only. On another network it may be lost.': 'Envía solo por {name}. Por otra red puede perderse.',
+  'You need {lacks} on {name} for the network fee.': 'Necesitas {lacks} en {name} para la comisión de red.',
+  'Network fee applies': 'Se aplica la comisión de red',
+  'Network fee paid in {gas}': 'La comisión de red se paga en {gas}',
+  '{fee} {coin} to Circle for the transfer. {feeWords}': '{fee} {coin} a Circle por la transferencia. {feeWords}',
+  'The network fee is also paid from your {gas}': 'La comisión de red también se paga con tu {gas}',
+  'Your withdrawable trading balance can’t be read right now.': 'Ahora no se puede leer tu saldo de trading retirable.',
+  'Fee unknown right now': 'Comisión desconocida ahora',
+  'Don’t send real money here. It won’t reach your account.': 'No envíes dinero real aquí. No llegará a tu cuenta.',
+  'Less than {minimum} {depositCoin} is never credited and can’t be recovered.':
+    'Menos de {minimum} {depositCoin} nunca se acredita y no se puede recuperar.',
+  'Names can’t be looked up here. Paste an address starting with 0x.':
+    'Aquí no se pueden buscar nombres. Pega una dirección que empiece por 0x.',
+  'Money for payments. You can’t deposit or withdraw it here.': 'Dinero para pagos. Aquí no se puede depositar ni retirar.',
+  'A transfer to your wallet is pending. You can send it once it arrives.':
+    'Hay una transferencia pendiente a tu billetera. Podrás enviarlo cuando llegue.',
+  'Your wallet needs {exact} more and a little {dry} on {network} first. The network fee is paid in {dry2}.':
+    'Tu billetera necesita primero {exact} más y un poco de {dry} en {network}. La comisión de red se paga en {dry2}.',
+  'Your wallet needs {exact} more and a little {dry} first. The network fee is paid in {dry2}.':
+    'Tu billetera necesita primero {exact} más y un poco de {dry}. La comisión de red se paga en {dry2}.',
+  'Your wallet needs {exact} and a little {dry} on {network} first. The network fee is paid in {dry2}.':
+    'Tu billetera necesita primero {exact} y un poco de {dry} en {network}. La comisión de red se paga en {dry2}.',
+  'Your wallet needs {exact} and a little {dry} first. The network fee is paid in {dry2}.':
+    'Tu billetera necesita primero {exact} y un poco de {dry}. La comisión de red se paga en {dry2}.',
+  'Your own wallet balance couldn’t be read': 'No se pudo leer el saldo de tu propia billetera',
+  'Available balance unknown right now': 'Ahora no se conoce el saldo disponible',
+  'Backtest it before you risk anything.': 'Pruébalo con datos históricos antes de arriesgar nada.',
+  'Deposit arrives': 'Llega un depósito',
+  'Transfer arrives': 'Llega una transferencia',
+  'Asks for your OK: {x}': 'Pide tu OK: {x}',
+  'Your trades, ideas and copies, incl. exits': 'Tus operaciones, ideas y copias, con las salidas',
+  'Your trades, incl. exits': 'Tus operaciones, con las salidas',
+  'Balance unknown right now.': 'Ahora no se conoce el saldo.',
+  'No deposit method is available to you right now.': 'Ahora no tienes ningún método de depósito disponible.',
+  '{words}. Funds there can’t be sent until it can be.': '{words}. Hasta entonces, ese dinero no se puede enviar.',
+  'Nothing to send in your wallet.': 'No hay nada para enviar en tu billetera.',
+  'To a saved name or an address': 'A un nombre guardado o a una dirección',
+  'Received amount not known yet': 'Todavía no se conoce la cantidad recibida',
+  'Arrived. Received amount unknown': 'Llegó. No se conoce la cantidad recibida',
+  'Delayed. Don’t send it again': 'Con retraso. No lo envíes de nuevo',
+  'Unconfirmed. Don’t send it again': 'Sin confirmar. No lo envíes de nuevo',
+  'Checking arrival…': 'Comprobando la llegada…',
+  'Arrival time unknown': 'Hora de llegada desconocida',
+  'Loading one more list': 'Cargando una lista más',
+  'Loading {length} more lists': 'Cargando {length} listas más',
+  '{length} gaps in this list.': '{length} huecos en esta lista.',
+  'What is shown is correct. The rest is still loading.': 'Lo que se muestra es correcto. El resto todavía se está cargando.',
+  'No transfers yet.': 'Todavía no hay transferencias.',
+  'Transfers can’t be read right now.': 'Ahora no se pueden leer las transferencias.',
+  'Loading transfers…': 'Cargando transferencias…',
+  'See Activity for your transfers.': 'Tus transferencias están en Actividad.',
+  'This wallet isn’t connected for trading. Its trading transfers aren’t shown.':
+    'Esta billetera no está conectada para operar. Sus transferencias de trading no se muestran.',
+  'This transfer isn’t listed here. Check Activity.': 'Esta transferencia no aparece aquí. Mira en Actividad.',
+  'Loading past values': 'Cargando valores anteriores',
+  'History from before the copy is still loading.': 'Todavía se está cargando el historial anterior a la copia.',
+  'Retrying automatically.': 'Reintentando automáticamente.',
+  'Your balance of it is unknown right now. {unread}': 'Ahora no se conoce tu saldo. {unread}',
+  'No {coin} left in trading.': 'Ya no queda {coin} en trading.',
+  'No other coin to buy here right now.': 'Ahora no hay otra moneda para comprar aquí.',
+  'No coin to buy here right now.': 'Ahora no hay ninguna moneda para comprar aquí.',
+  'In your watchlist': 'En tu lista de seguimiento',
+  'Add to watchlist': 'Añadir a la lista de seguimiento',
+  'Add a bill and its amount counts as safe money until it’s paid.':
+    'Añade una factura y su importe cuenta como dinero a salvo hasta que se pague.',
+  'Amount to keep out of trading': 'Cantidad para mantener fuera del trading',
+  'The safe money outside trading is unknown right now.': 'Ahora no se sabe cuánto dinero a salvo hay fuera de trading.',
+  'Already hold dollars?': '¿Ya tienes dólares?',
+  'Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.':
+    'Sin confirmar. Puede que se haya enviado, así que no se enviará de nuevo. Mira en Actividad.',
+  'An amount changed since your review. Review it again.': 'Un importe cambió desde tu revisión. Revísalo de nuevo.',
+  'It can’t be called back from here right now. Check Activity for its status.':
+    'Ahora no se puede recuperar desde aquí. Mira su estado en Actividad.',
+  'Recent transfers': 'Transferencias recientes',
+  'Still loading': 'Todavía cargando',
+  'Your first statement starts with your first deposit.': 'Tu primer estado de cuenta empieza con tu primer depósito.',
+  'Opening balance': 'Saldo inicial',
+  '. Only dollars can be withdrawn': '. Solo se pueden retirar dólares',
+  'All of it is available to trade or withdraw to your wallet.': 'Todo está disponible para operar o retirar a tu billetera.',
+  'All of it is available to trade or withdraw.': 'Todo está disponible para operar o retirar.',
+  'Deposits are available to trade at once.': 'Los depósitos se pueden operar al instante.',
+  'Balance unknown right now. Only you hold the key.': 'Ahora no se conoce el saldo. Solo tú tienes la clave.',
+  'No balance yet. Deposits arrive here. Only you hold the key.':
+    'Todavía no hay saldo. Los depósitos llegan aquí. Solo tú tienes la clave.',
+  'is free. To an address you pay only the network fee': 'es gratis. A una dirección solo pagas la comisión de red',
+  'has an unknown fee and takes {takes}': 'tiene una comisión desconocida y tarda {takes}',
+  'has an unknown fee': 'tiene una comisión desconocida',
+  'costs only the network fee and takes {takes}': 'solo cuesta la comisión de red y tarda {takes}',
+  'costs only the network fee': 'solo cuesta la comisión de red',
+  'arrived at {to}’s address. Received amount unknown': 'llegó a la dirección de {to}. No se conoce la cantidad recibida',
+  'arrived in {to}. Received amount unknown': 'llegó a {to}. No se conoce la cantidad recibida',
+  'Deposit from outside.': 'Deposita desde fuera.',
+  '{cash} of it can move between your own accounts now': '{cash} se pueden mover ahora entre tus propias cuentas',
+  'Total unknown here yet.': 'Todavía no se conoce el total.',
+  'Your {nameOf} balance is unknown right now': 'Ahora no se conoce tu saldo de {nameOf}',
+  'No {symbol} trade of yours is booked. Your balance of it is unknown right now':
+    'No hay ninguna operación tuya de {symbol} registrada. Ahora no se conoce tu saldo',
+  'Positions can’t be read right now. They may still be open.': 'Ahora no se pueden leer las posiciones. Pueden seguir abiertas.',
+  'You’re browsing. Nothing here is real. Sign in from the app itself.':
+    'Solo estás mirando. Nada de esto es real. Inicia sesión desde la app.',
+  '{why} Until then, we can’t say whether something needs you.': '{why} Hasta entonces, no podemos decir si algo te necesita.',
+  'You have {a} here{ideasOf}. It came from us and isn’t real money. Prices are real.':
+    'Tienes {a} aquí{ideasOf}. Te los dimos nosotros y no es dinero real. Los precios son reales.',
+  'from us, not real money. Prices are real': 'de nosotros, no es dinero real. Los precios son reales',
+  'The money for your bills outside trading is unknown right now.':
+    'Ahora no se sabe cuánto dinero para tus facturas hay fuera de trading.',
 };

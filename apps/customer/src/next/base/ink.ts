@@ -30,3 +30,5 @@ export function readInk(as: (typeof ORDER)[number], reads: Reads | null): void {
   if (reads) lay();
   readers[as] = reads ?? undefined;
 }
+/** The words as they will stand, for who breaks them into lines: a line that is half a sentence is no sentence anybody can say in another language. */
+export const inInk = (of: CanvasRenderingContext2D, words: string): string => readers.says?.(of, words) ?? words;

@@ -323,7 +323,7 @@ export async function sizeIn(order, unit) {
 const follow = (place) => place.getByRole('checkbox', { name: 'Trailing', exact: true });
 /** Several targets: each its price and the percent of the trade it closes there. */
 async function fillTargets(place, targets) {
-  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Another target', exact: true }).click();
+  for (let more = 1; more < targets.length; more += 1) await place.getByRole('button', { name: '+ Add take profit', exact: true }).click();
   for (const [i, { at, percent }] of targets.entries()) {
     const row = place.locator('.targetRow').nth(i);
     await field(row, `Take profit ${i + 1}`).fill(at);

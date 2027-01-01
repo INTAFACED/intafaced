@@ -442,9 +442,9 @@ export function OrderIs({ id }: { id: string }): JSX.Element {
         name={`${o.side === 'buy' ? 'Buy' : 'Sell'} ${many(o.size)} ${b}`}
         sub={
           o.closesOnly
-            ? 'It can only make your trade smaller'
+            ? 'Reduce only'
             : stopEntry(o)
-              ? `Stop entry, goes by itself once the price ${o.side === 'buy' ? 'rises' : 'falls'} there`
+              ? `Stop entry, triggers once the mark price ${o.side === 'buy' ? 'rises' : 'falls'} there`
               : 'Waits for its price'
         }
         figure={<Price live id={o.market} />}

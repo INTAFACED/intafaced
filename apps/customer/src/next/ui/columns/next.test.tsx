@@ -159,7 +159,7 @@ test('a late transfer still waits on delivery', () => {
   expect(byTime({ page: { k: 'move', id: 'late' }, late: true } as Parameters<typeof byTime>[0])).toBe(true);
 });
 
-// Catches: "Money arrives +$50.00" on Home while nobody has read yet whether that deposit landed days ago, and "Nothing waits" in the same moment.
+// Catches: "Deposit arrives +$50.00" on Home while nobody has read yet whether that deposit landed days ago, and "Nothing waits" in the same moment.
 test('a deposit that should have landed is announced only once its list was read', () => {
   const deposit = partial<Move>({
       id: 'one',
@@ -182,5 +182,5 @@ test('a deposit that should have landed is announced only once its list was read
     unread = with1({ ...deposit, unread: true });
   expect(soon(unread)).toEqual([]);
   expect(waitingFor(unread, true).none).toBe('Reading upcoming activity…');
-  expect(soon(with1(deposit)).map((x) => x.name)).toEqual(['Money arrives']);
+  expect(soon(with1(deposit)).map((x) => x.name)).toEqual(['Deposit arrives']);
 });

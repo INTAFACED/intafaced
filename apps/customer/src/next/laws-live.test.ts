@@ -140,7 +140,7 @@ describe('live/money/past invariants (#17645)', () => {
       ],
       moved: [],
       drift: ZERO,
-      known: [{ from: tCut, words: 'What moved in your wallet on Arbitrum before then isn’t listed.' }],
+      known: [{ from: tCut, words: 'Earlier wallet transfers on Arbitrum aren’t listed.' }],
       price: () => null,
       only: ['trading'],
     });

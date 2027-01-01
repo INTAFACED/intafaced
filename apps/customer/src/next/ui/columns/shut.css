@@ -18,6 +18,16 @@
   flex-wrap: nowrap;
   white-space: nowrap;
 }
+/* Why a wallet said no is longer: it breaks beside the two ways on. Nothing is drawn under it then. */
+.hero-sum .wallet-shut > span:first-child {
+  flex: none;
+  width: max-content;
+  max-width: 300px;
+  white-space: normal;
+  @media (max-width: 1100px) {
+    max-width: 240px;
+  }
+}
 .hero-sum .wallet-shut {
   margin-block: -5px;
   & button {

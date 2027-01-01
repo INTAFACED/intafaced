@@ -42,3 +42,11 @@ destination's own content and controls. For example the main chart, selected int
 The frame times are estimates sampled after a rendering opportunity. They do not measure physical display latency. A row with any failed run
 shows the individual outcomes instead of medians. A response followed by “never ready” retains its response time for diagnosis only.
 The recording contains no trading permission. The close action stops at its review.
+
+## Styles that cost every press
+
+Two kinds of rule make the browser style a whole page anew, 8 to 13 ms for 600 elements, whenever anything is put in or taken out:
+
+- **`:has()` on what holds the page** (`html`, `.ph`, `.glass`, `.summit`). Say it there with a `data-` attribute instead. Where `:has()` stands lower
+  down, what follows it has to name a class or a tag: the browser keeps one list for all of them, and one `:has(…) > *` turns that list into "everything".
+- **A sibling without a name**, as in `* + *`. `> :where(:not(:first-child))` means the same and weighs the same.

@@ -120,7 +120,7 @@ function future(s: Seen, names: Shelf, coin: string): Market | null {
   const m = coin ? marketBy(s, names, coin) : s.here ? (names.by.get(s.here) ?? null) : null;
   return !m || m.kind === 'perp' ? m : ([...names.by.values()].find((one) => one.kind === 'perp' && one.base === m.base) ?? null);
 }
-const GOES = 'The exchange holds it and it goes by itself, also with the app closed.';
+const GOES = 'The exchange holds the order, also with the app closed.';
 
 /** The row of one that is complete, out of the sentence with "if". Null: that one isn't an entry through a price. */
 export function stopEntryIn(s: Seen, names: Shelf, line: string, limit: Dec | null = null): Row | null {

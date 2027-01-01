@@ -70,7 +70,7 @@ export function Lately(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     a = useKnown(plug.money?.activity({ what: 'money' })),
-    none = useNoMoves('No money has moved yet. What comes in, goes out or changes place stands here.'),
+    none = useNoMoves('No transfers yet.'),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     fit = Math.max(3, Math.floor(h / 32)),
     all = a?.lines ?? [],
@@ -82,7 +82,7 @@ export function Lately(): JSX.Element {
     places = lines.length + (before > 0 ? 1 : 0),
     rows = Math.max(3, h > 340 ? Math.ceil(places / cols) : Math.min(fit, Math.max(5, Math.ceil(places / cols))));
   return (
-    <Pane className="lately" label="What moved lately">
+    <Pane className="lately" label="Recent transfers">
       <Title
         press={() => open('', { k: 'activity' })}
         more={
@@ -93,12 +93,12 @@ export function Lately(): JSX.Element {
           ) : lines.length && a?.coming?.length ? (
             // Where the total stood it says why it is gone (#19916). Without a line the list itself says so.
             <span className="dim">
-              <Fits of={stillComes(a.coming)} short="Still being read" />
+              <Fits of={stillComes(a.coming)} short="Still loading" />
             </span>
           ) : null
         }
       >
-        What moved lately
+        Recent transfers
       </Title>
       <div className="l-list" ref={box} style={{ gridTemplateRows: `repeat(${rows},minmax(0,${h > 340 ? '46px' : '1fr'}))` }}>
         {lines.map((l) => {
@@ -179,7 +179,7 @@ export function Months({ each, taxes, ahead }: { each?: boolean; taxes?: boolean
           <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
         ) : (
           <>
-            <Why what="Your months" of={[statements]} none="Your first month begins when money comes in." />
+            <Why what="Your months" of={[statements]} none="Your first statement starts with your first deposit." />
             {taxes ? (
               <div className="mo-foot">
                 <ToTaxes />
@@ -237,7 +237,7 @@ function Month({ s, low, taxes }: { s: Statement; low?: boolean; taxes?: boolean
     <>
       <div className="mo-lines">
         <div className="mo-line last">
-          <span className="name">It began with</span>
+          <span className="name">Opening balance</span>
           <i>{everywhere(s.from)}</i>
           <span className="n">{cash(s.start)}</span>
         </div>

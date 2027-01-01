@@ -169,11 +169,14 @@ function otherWay(wallets: readonly DiscoveredWallet[]): OtherWay {
     ? { words: `Use your ${OWN}`, start: async () => void (await use(own)) }
     : { words: 'Use another wallet', start: async () => pick(true) };
 }
-/** The open wallet was never connected for trading, so the exchange's answer for it is nobody's to see: said where the balance would stand. */
-export function neverConnected(get: Get): { words: string; other: OtherWay } | null {
+/** The open wallet was never connected for trading, so the exchange's answer for it is nobody's to see: said where the balance would stand. `refused`: why the last press didn't change that. */
+export function neverConnected(get: Get, refused: string | null = null): { words: string; other: OtherWay } | null {
   const { wallets, connected: held } = get(walletNow);
   return held
-    ? { words: `${isOurs(held) ? `Your ${OWN}` : walletName(held.info.name)} isn’t connected for trading yet.`, other: otherWay(wallets) }
+    ? {
+        words: refused ?? `${isOurs(held) ? `Your ${OWN}` : walletName(held.info.name)} isn’t connected for trading yet.`,
+        other: otherWay(wallets),
+      }
     : null;
 }
 

@@ -219,7 +219,7 @@ describe('a press without an answer', () => {
     await vi.advanceTimersByTimeAsync(180_000);
     stop();
     const now = tab.became.read();
-    expect('value' in now && now.value.map((one) => one.words)).toEqual(['The stop in BTC at 49,000 did reach the exchange.']);
+    expect('value' in now && now.value.map((one) => one.words)).toEqual(['The stop loss in BTC at 49,000 did reach the exchange.']);
   });
 
   it('names the part of a press that has no answer, beside the one that is done', async () => {

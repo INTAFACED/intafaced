@@ -62,5 +62,5 @@ test('a total with a place left out of it is not pinned as all of it, nor what i
 test('with every place read the total stands there, also beside a gap that leaves no place out', () => {
   const all = pinned([]);
   expect(all).toMatch(/^\$14,108.*%$/);
-  expect(pinned([partial<Gap>({ id: 'vaults', words: 'Whether you have money in a vault couldn’t be read' })])).toBe(all);
+  expect(pinned([partial<Gap>({ id: 'vaults', words: 'Your vault balance couldn’t be read' })])).toBe(all);
 });
