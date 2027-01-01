@@ -1,3 +1,11 @@
 const S = kit.wait; page.setDefaultTimeout(6000); X.log = [];
-await page.getByRole('button', { name: 'Send money' }).last().click(); await S(1500); await t.snap('send-form');
-print(JSON.stringify(await page.locator('input:visible').evaluateAll((a) => a.map((x) => [x.placeholder, x.getAttribute('aria-label')])))); print((await X.btn(page)).slice(-700)); print((await X.text(page, 900)));
+X.pay = async (usd, name) => {
+  await page.getByRole('button', { name: /^F Friend 1/ }).last().click().catch(() => page.getByRole('button', { name: /Friend 1/ }).last().click()); await S(500);
+  await page.locator('input[placeholder="0"]:visible').first().fill(usd); await S(2500); await t.snap(name + '-form');
+  const last = async () => (await page.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).filter((x) => !/Pay yourself|Keep separate|Add bill/.test(x)).slice(-3).join(' | '); print('button ' + await last());
+  const go = page.getByRole('button', { name: /^(Review|Look at it|Send \$|Next)/ }).last(); print('off ' + await go.isDisabled().catch(() => 'none')); await go.click().catch(() => print('not pressed')); await S(3000); await t.snap(name + '-review'); print('then ' + await last());
+  for (const c of await page.getByRole('checkbox').all()) await c.check().catch(() => {}); 
+  const r = page.getByText(/I am not located in/); if (await r.count()) await r.last().click().catch(() => {}); await S(400);
+  if (await page.getByRole('button', { name: /^Hold/ }).count()) { await X.hold(page, /^Hold/); await S(7000); }
+  await t.snap(name + '-after'); const x = await X.text(page, 6000); const i = x.indexOf('People Add money'); print(name + ' ' + x.slice(i, i + 700)); print(X.log.join(' ; ')); X.log = []; };
+await X.pay('5', 'goes');
