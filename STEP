@@ -1,3 +1,6 @@
-const fs = await import('node:fs'), cp = await import('node:child_process');
-print(process.cwd()); print(Object.keys(process.env).filter(k=>/BANK|RAIL|SHOP|LIFE|STACK/.test(k)).join(' '));
-const W = await import(process.cwd()+'/tooling/life/world.mjs'); print(Object.keys(W).join(' ')); print(W.PORTS, W.transfersRun());
+const W = await import(process.cwd()+'/tooling/life/world.mjs'); S.W = W;
+const P = S.pOwner = W.person(S.owner, 'owner'); await S.net(S.owner,false); await S.owner.page.reload(); await S.wait(6000);
+print('id', !!P.id); for (const r of ['bankPay.home','bankPay.tillSales']) await P.read(r).then(x=>print(r, JSON.stringify(x).slice(0,300)), e=>print(r, e.message));
+print('standing', JSON.stringify(await W.tool('/standing',{owner:P.id})));
+print(JSON.stringify(await W.tool('/set',{owner:P.id,custody:'off'}))); print(JSON.stringify(await W.tool('/standing',{owner:P.id,open:true})));
+await P.read('bankPay.tillSales').then(x=>print('sales', JSON.stringify(x).slice(0,300)), e=>print('sales', e.message));
