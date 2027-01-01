@@ -1,9 +1,7 @@
-const r = await page.evaluate(async (o) => { const r = await fetch('/api/v1/venue/spot-orders?owner=' + o, { credentials: 'include' }); return [r.status, (await r.text()).slice(0, 2500)]; }, user);
-print(r);
-const { readdirSync, readFileSync, statSync } = await import('node:fs');
-const walk = (d, n = 0) => readdirSync(d, { withFileTypes: true }).flatMap((e) => e.isDirectory() ? (n < 2 ? walk(d + '/' + e.name, n + 1) : []) : [d + '/' + e.name]);
-const files = walk(kit.here.state).filter((f) => /trade/.test(f) && /log/.test(f));
-print(files);
-for (const f of files) print(f, readFileSync(f, 'utf8').split('\n').filter((l) => /spot_conditional|engine|tick/.test(l)).slice(-8).map((l) => l.slice(0, 400)).join('\n'));
-const post = async (p, more = {}) => (await fetch(kit.here.exchange + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: 'practice', owner: user.toLowerCase(), subAccount: null }, ...more }) })).json();
-print(JSON.stringify(await post('/order-history')).slice(0, 1800));
+const post = async (p, more = {}) => (await fetch(kit.here.exchange + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ account: { venueId: 'intafaced-practice', owner: user.toLowerCase(), subAccount: null }, ...more }) })).json();
+print(JSON.stringify((await post('/order-history')).value?.slice(0, 2)).slice(0, 2600));
+print(JSON.stringify((await post('/balances')).value).slice(0, 600));
+const got = [];
+page.on('response', async (r) => { if (/spot-orders|together/.test(r.url())) { const s = await r.text().catch(() => ''); const i = s.indexOf('"stop_market"'); if (i >= 0) got.push(s.slice(Math.max(0, i - 120), i + 1500)); } });
+await page.goto('/coin/SOL').catch(() => {}); await page.waitForTimeout(7000);
+print(got.length, got.at(-1));
