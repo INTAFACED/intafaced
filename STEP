@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","15","Now the stop loss line says -$81.17, a moment ago the same stop loss said -$100.00. Numbers jump around. Anyway, the stop loss 48,490 is in the order. 'Hold to long BTC' - I hold it."]);
+await globalThis.nc.do(print, ["hold","Hold","to","long","BTC"]);
