@@ -18,6 +18,7 @@ const part_procedures: readonly ProcedureRecord[] = [
   m_procedures.MEMBER_INVITE,
   m_procedures.BACKS_CREATE,
   m_procedures.BACK_SIGN,
+  m_procedures.BACK_SEND,
   m_procedures.GROUPS_CREATE,
   m_procedures.GROUP_READ,
   m_procedures.GROUP_ARRIVE,

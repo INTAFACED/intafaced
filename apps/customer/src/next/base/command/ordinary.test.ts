@@ -57,6 +57,13 @@ it.each([
   ['can i afford this trade?', /Which trade/, []],
   ['can i afford a 20 btc long stop 2%', /Dollars or coins/, ['long btc $20 stop 2%', 'long 20 btc stop 2%']],
   ['close eth and go long btc with 500 dollars stop 95', /two orders/, ['close eth', 'long btc with 500 dollars stop 95']],
+  // Home opened the first and said nothing about the second.
+  ['long eth and short btc 1000 each', /two orders/, ['long eth 1000', 'short btc 1000']],
+  ['long eth $500 stop 2%, short btc $1000 stop 3%', /two orders/, ['long eth $500 stop 2%', 'short btc $1000 stop 3%']],
+  // It was taken for the risk of a trade that is open.
+  ['risk 1% on btc stop 2%', /Long or short/, ['long btc risk 1% stop 2%', 'short btc risk 1% stop 2%']],
+  ['risk 100 dollars on eth with a stop at 95', /Long or short/, ['long eth risk $100 stop 95', 'short eth risk $100 stop 95']],
+  ['i want to risk 2 percent of my account on sol', /Long or short/, ['long sol risk 2%', 'short sol risk 2%']],
 ])('“%s” asks one thing', (typed, words, next) => {
   expect(read(typed)).toMatchObject({ line: null, ask: { next } });
   expect(read(typed)!.ask!.words).toMatch(words);
@@ -64,6 +71,9 @@ it.each([
 
 // Catches: a word that changes what is meant left out of the trade, and a question or a deed on what is open taken for a new one.
 it.each([
+  'long eth and short btc each',
+  'risk 100 on my eth',
+  'risk 1% on btc if eth falls',
   'put 200 on eth going up unless btc falls',
   'bet 100 that btc falls to 80k',
   'bet 100 that btc falls 5%',

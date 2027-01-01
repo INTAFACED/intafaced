@@ -45,10 +45,13 @@ export class Practice {
     private readonly town: string | null,
   ) {}
 
+  /** Coins for the network's fee, for a wallet that sends by itself. */
+  async coins(wallet: Address): Promise<void> {
+    await this.turn('coins', () => this.network.practise(wallet));
+  }
   async dollars(wallet: Address, amount?: string): Promise<{ has: string }> {
     const upTo = amount === undefined ? DOLLARS : toUnits(amount);
-    // Coins for the network's fee as well: a wallet of theirs sends what it pays itself.
-    await this.turn('coins', () => this.network.practise(wallet));
+    await this.coins(wallet);
     const has = await this.network.balance(wallet).catch(() => {
       throw new Refusal('get_paid.network_unseen', 'We can’t see the network right now. Try again in a moment.');
     });
