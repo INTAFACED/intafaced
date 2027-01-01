@@ -30,7 +30,10 @@ export function useMust(draft: MoneyDraft, r: Pick<MoneyReviewed, 'must'> | null
     four = mine.four.trim(),
     agreed = (x: Risk): boolean => mine.yes.includes(said(x)),
     put = (x: Partial<typeof empty>): void => keep((o) => ({ ...(o.key === key ? o : empty), ...x }));
-  const [typed, open] = [!asks || four.length === 4, risks.filter((x) => !agreed(x)).length];
+  const to = draft.do === 'send' && /^0x[0-9a-f]{40}$/i.test(draft.to) ? draft.to : null,
+    // The engine refuses them too. Here it is said before anybody holds a button for nothing.
+    wrong = four.length === 4 && to !== null && !to.toLowerCase().endsWith(four.toLowerCase());
+  const [typed, open] = [!asks || (four.length === 4 && !wrong), risks.filter((x) => !agreed(x)).length];
   return {
     asks,
     four: mine.four,
@@ -40,7 +43,9 @@ export function useMust(draft: MoneyDraft, r: Pick<MoneyReviewed, 'must'> | null
     agree: (x, on) => put({ yes: on ? [...mine.yes, said(x)] : mine.yes.filter((y) => y !== said(x)) }),
     all: typed && open === 0,
     missing: !typed
-      ? 'It waits for the last four characters.'
+      ? wrong
+        ? 'Those aren’t the last four characters of the address.'
+        : 'It waits for the last four characters.'
       : open
         ? `It waits for ${open > 1 ? `${open} ticks` : 'the tick'} above.`
         : null,
