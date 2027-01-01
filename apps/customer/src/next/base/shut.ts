@@ -99,9 +99,12 @@ export function useShutBehind(on: boolean): void {
 /** Whether this browser can lay a window over everything and still close it with Escape or its back button, without `showModal()`. */
 export const LAYS =
   typeof HTMLDialogElement !== 'undefined' && 'closedBy' in HTMLDialogElement.prototype && 'showPopover' in HTMLElement.prototype;
-/** Lays a window over everything, and `cover` under it, which takes every press beside it. Returns what puts it away. */
+/**
+ * Lays a window over everything, and `cover` under it, which takes every press beside it. Returns what puts it away. A box on a second screen has a page of
+ * its own, which nobody guards here: its window shuts that page the browser's way, and the desk goes on.
+ */
 export function layOver(dialog: HTMLDialogElement, cover: HTMLElement | null): () => void {
-  if (!LAYS || !cover) {
+  if (!LAYS || !cover || dialog.ownerDocument !== document) {
     dialog.showModal();
     return () => dialog.close();
   }
