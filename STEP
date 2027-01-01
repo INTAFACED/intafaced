@@ -1,9 +1,22 @@
 const p = ph.page
-const out = []
-for (const name of [/To @trader_e1f1358365a8 Nothing/, /To @trader_e1f1358365a8 Arrived \$20/]) {
-  await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(6000)
-  await p.getByRole('button',{name}).first().evaluate(e=>e.click()); await p.waitForTimeout(2500)
-  out.push((await p.locator('body').innerText()).slice(-350))
-  await ph.snap('52-row-'+out.length)
+await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(7000)
+const one = async (n) => {
+  await p.getByRole('button',{name:/trader_e1f1358365a8 \d\d:\d\d/}).first().evaluate(e=>e.click()); await p.waitForTimeout(2500)
+  await p.getByRole('textbox',{name:/They get/}).fill('18'); await p.waitForTimeout(2000)
+  await p.getByRole('button',{name:'Review',exact:true}).evaluate(e=>e.click()); await p.waitForTimeout(3500)
+  const review = (await p.locator('body').innerText()).split('Look once').pop().slice(0,600)
+  await ph.snap('53-review-'+n)
+  const again = p.getByRole('button',{name:'Pay again anyway'})
+  if (await again.count()) { await again.evaluate(e=>e.click()); await p.waitForTimeout(1500) }
+  await hold(p,/^Hold to pay/); await p.waitForTimeout(2500)
+  const after = (await p.locator('body').innerText()).slice(-250)
+  await ph.snap('54-after-'+n)
+  await p.getByRole('button',{name:'Close this page'}).first().evaluate(e=>e.click()).catch(()=>p.keyboard.press('Escape')); await p.waitForTimeout(1200)
+  return {review, after}
 }
-return out
+const a = await one(1)
+const b = await one(2)
+await p.waitForTimeout(45000)
+const pay = (await p.locator('body').innerText()).slice(0,800)
+await ph.snap('55-after-pair')
+return {a,b,pay}
