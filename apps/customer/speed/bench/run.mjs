@@ -18,7 +18,8 @@ for (let round = 0; round < plan.rounds; round++)
   for (const build of round % 2 ? names.toReversed() : names) {
     const dist = `dists/${build}`;
     console.log(`--- round ${round} ${build}`);
-    if (what === 'presses' || what === 'live') {
+    if (['presses', 'live', 'hand'].includes(what)) {
+      if (what === 'hand') process.env.HAND_MS = '400';
       for (const only of plan.only ?? ['laptop home', 'laptop desk', 'phone home']) {
         const text = node(
           'apps/customer/speed/time.mjs',
@@ -29,7 +30,7 @@ for (let round = 0; round < plan.rounds; round++)
           '--runs',
           '3',
           '--case',
-          what === 'live' ? 'live' : 'settled',
+          what === 'presses' ? 'settled' : 'live',
           '--only',
           only,
         );

@@ -268,6 +268,8 @@ export async function presses(page, prices, screen, size, recording, mode) {
           }),
       );
     }
+    // The bench only: as long as the calm case waits, but with no look at whether the page is quiet.
+    if (process.env.HAND_MS && !step[1].type) await new Promise((done) => setTimeout(done, Number(process.env.HAND_MS)));
     ticks = 0;
     const spec = {
       name,
