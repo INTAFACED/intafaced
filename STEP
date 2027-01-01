@@ -1,5 +1,3 @@
-const { freshTester } = kit;
-Object.assign(t.who, freshTester());
-const j = await t.journey(print);
-await j.invited(); await j.signUp(); await j.join(); await j.order();
-print(await t.names());
+print(t.snap('m1'), (await t.heard()).slice(-30).join(' / '));
+const c = await t.native.hand('POST', '/elements', { using: 'class name', value: 'XCUIElementTypeCollectionView' });
+print(c.length, c.length && JSON.stringify(await t.native.hand('GET', `/element/${Object.values(c[0])[0]}/rect`)), (await t.native.says(1500)));
