@@ -79,9 +79,12 @@ test(
     assert.equal(await holds(), 1_000_000_024n);
     await assert.rejects(sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units: 1n, key: 'home:six' }), /no key/);
 
-    // What the key before this one paid isn't paid again. Anybody can sign with that key, so another payment of its doesn't take the name away.
+    // What the partner paid with the key before this one isn't paid again, nor under other terms. Anybody can sign with that key, so what somebody else
+    // sent with it doesn't take the name away.
     const former = '66'.repeat(32);
-    const byFormer = (key, to, units) => sendOnce({ ask, mined, token: { address: TOKEN }, to, units, key, house: former });
+    const byFormer = (key, to, units, sends = mined) =>
+      sendOnce({ ask, mined: sends, token: { address: TOKEN }, to, units, key, house: former });
+    const outsider = (tx) => mined(tx.data.startsWith('0xcf092995') ? { ...tx, from } : tx);
     const paidThen = await byFormer('home:then', ann, 8n);
     const used = `0x${Buffer.from('AuthorizationUsed(address,bytes32)').toString('hex')}`;
     const { logs } = await ask('eth_getTransactionReceipt', [paidThen]);
@@ -89,7 +92,8 @@ test(
     const old = `0x${logs.find((one) => one.topics[0] === topic).topics[1].slice(-40)}`;
     const now = (key, units) => sendOnce({ ask, mined, token: { address: TOKEN }, to: ann, units, key, house: HOUSE, old });
     assert.equal(await now('home:then', 8n), paidThen);
-    await byFormer('home:taken', ben, 0n);
+    await assert.rejects(now('home:then', 9n), OtherTerms);
+    await byFormer('home:taken', ben, 0n, outsider);
     await now('home:taken', 2n);
     await now('home:taken', 2n);
     await assert.rejects(now('home:taken', 3n), OtherTerms);
