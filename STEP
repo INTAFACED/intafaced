@@ -1,13 +1,11 @@
-const shop=globalThis.__w;
-globalThis.__ord=async(things)=>{ const c=await shop.browser.newContext({viewport:{width:1280,height:800}}); const b=await c.newPage(); await b.goto(shop.url+'/shop/');
- for(const x of things){const a=b.waitForResponse(r=>r.request().method()==='POST'&&r.ok()); await b.locator('li.product',{hasText:x}).locator('.add_to_cart_button').click(); await a;}
- await b.goto(shop.url+'/checkout/'); await b.getByLabel('Email address').fill('guest@example.com'); await b.getByLabel('Country/Region').selectOption({label:'Indonesia'}); await b.getByLabel('Province').selectOption({label:'Bali'});
- for(const [n,v] of [['First name','Sample'],['Last name','Guest'],['Address','Example Street 1'],['City','Ubud'],['Postal code','80571']]) await b.getByLabel(n,{exact:true}).fill(v);
- const pl=b.getByRole('button',{name:'Place Order'}); await b.getByText('wallet ends in').waitFor(); await pl.dblclick(); await b.waitForURL(/\/pay\//); await b.getByRole('button',{name:/^Use a new wallet/}).click(); const pay=b.getByRole('button',{name:/^Pay \$/}); await pay.waitFor(); return {c,b,pay,id:Number(/Order (\d+)/.exec(await b.locator('body').innerText())[1])}; };
-const one=globalThis.__one=await __ord(['Coffee beans']); await one.pay.dblclick();
-const two=globalThis.__two=await __ord(['Coffee beans','Ceramic cup']);
-const sent=two.b.waitForResponse(r=>r.request().postData()?.includes('"eth_sendRawTransaction"')??false); await two.pay.click(); await sent; await two.c.close();
-const three=globalThis.__three=await __ord(['Gift card']); await three.c.close();
-print('ids',one.id,two.id,three.id);
-await page.waitForTimeout(45000); print('one:',(await one.b.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
-for(const x of [one,two,three]) print(x.id,JSON.stringify(await shop.order(x.id)).slice(0,300));
+const shop=globalThis.__w, one=__one, two=__two, three=__three; const T=async(n=500)=>(await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,n);
+const S=async(id)=>{const o=await shop.order(id); return JSON.stringify([id,o.status,o.total,o.refunds,o.paymentComplete])};
+print(await S(one.id),await S(two.id),await S(three.id));
+await t.go('/my/get-paid/web'); await page.waitForTimeout(2000); print('LIST',await T(900)); await t.snap('201-web-orders');
+await page.locator('.gr-row',{hasText:`Order ${one.id}`}).click(); await page.waitForTimeout(1000); print('ROW',await T(600));
+await page.getByRole('button',{name:'Refund',exact:true}).click(); const a=page.getByRole('textbox',{name:'Refund amount'});
+await a.fill('19.91'); await page.waitForTimeout(400); print('a cent over:',(await T(900)).match(/Refund amount.{0,200}|At most.{0,80}|only.{0,80}/i)?.[0], await page.getByRole('button',{name:/^Hold to refund/}).isEnabled().catch(()=>'no button'));
+await a.fill('0'); await page.waitForTimeout(300); print('zero on:',await page.getByRole('button',{name:/^Hold to refund/}).isEnabled().catch(()=>'no button'));
+await a.fill('7.25'); const h=page.getByRole('button',{name:/^Hold to refund/});
+for(let i=0;i<2;i++){const b=await h.boundingBox().catch(()=>null); if(!b){print('second hold: button gone');break;} await page.mouse.move(b.x+b.width/2,b.y+b.height/2); await page.mouse.down(); await page.waitForTimeout(i?1500:1600); await page.mouse.up(); await page.waitForTimeout(150);}
+await page.waitForTimeout(12000); print('BACK',await T(700)); await t.snap('202-web-refund');
