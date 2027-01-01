@@ -1,6 +1,2 @@
-// t joins, trades; visitor signs up from the phone and comes back to the page
-await press(page, 'Join Walk Traders'); await kit.wait(4000); print('JOINED', page.url().replace(kit.PUBLIC, ''), await sq(page, 1500)); print((await kit.pressable(page)).slice(-500)); await t.snap('joined');
-print(await t.long('BTC', 2000, { stop: false })); print(await t.close('BTC'));
-await at2(page, '/my/group'); print('GROUP', await sq(page, 1500)); await t.snap('group');
-const p = L.page; await p.reload(); await L.settle(); await kit.wait(2000); print('LEADER', (await sq(p, 1400)).slice(200)); print('0x in leader page:', (await p.evaluate(() => document.body.innerText.match(/0x\w+…?\w*/g))));
-const q = V.page; await q.getByRole('button', { name: 'Create an account to join' }).tap(); await kit.wait(1500); print('SIGNUP', q.url().replace(kit.PUBLIC, ''), await sq(q, 400));
+const p = L.page; await press(p, 'Close today now'); await kit.wait(2500); print('CLOSE?', await sq(p, 700)); const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }); if (await d.count()) { print(await d.last().locator('button').allInnerTexts()); await d.last().locator('button').last().click(); await kit.wait(2000); }
+for (let i = 0; i < 20; i++) { await kit.wait(3000); const s = await sq(p, 5000); if (/\$0\.2\d/.test(s)) break; } print('CLOSED', await sq(p, 3200)); await L.snap('closed'); print(await kit.pressable(p));
