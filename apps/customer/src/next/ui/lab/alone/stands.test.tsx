@@ -208,11 +208,11 @@ it('brings the money of one that is over back, also while nobody can say how muc
     // Its account went to a newer one, which speaks for what lies there.
     [{ ...none, unread: false }, []],
     [{ ...RUN, worth: '0' }, []],
-    [{ ...none, holds: null, unread: true }, ['Close any open positions', 'Bring its money back']],
+    [{ ...none, holds: null, unread: true }, ['Close whatever it holds', 'Bring its money back']],
     [{ ...RUN, holds }, ['Close its trade']],
     // We can't close that one any more, so the press that asks us to would do nothing for good.
     [{ ...RUN, holds, needsThem: true }, ['Close its trade and bring its money back']],
-    [{ ...RUN, leaving: true }, ['Close any open positions']],
+    [{ ...RUN, leaving: true }, ['Close whatever it holds']],
     [{ ...RUN, closing: true }, []],
   ] as const) {
     await show(<Stops run={run} />);

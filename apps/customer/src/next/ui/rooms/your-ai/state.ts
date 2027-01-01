@@ -23,7 +23,7 @@ export const isOn = (job: AssistantJob, now: number): boolean => job.state === '
 export const mayTrade = (run: AssistantRunState): boolean => run !== 'not_started' && run !== 'closed' && run !== 'never';
 
 /** The four steps of a job, in their order. The number is how many of them are behind it. */
-export const STEPS = ['Idea', 'First test', 'Closed days', 'Trades'] as const;
+export const STEPS = ['Idea', 'First test', 'Hidden days', 'Trades'] as const;
 export const behind = (test: { readonly first: boolean; readonly last: boolean }, run: AssistantRunState): number =>
   run !== 'not_started' && run !== 'never' ? 4 : test.last ? 3 : test.first ? 2 : 1;
 

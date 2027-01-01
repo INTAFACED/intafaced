@@ -284,8 +284,7 @@ function Steps({ invitation, until, busy, back }: Mine & { until: number | null;
     </>
   );
 }
-const SHUT =
-  'Assistants can’t connect at this address. It accepts only signed-in browsers. Nothing is wrong on your computer.';
+const SHUT = 'Assistants can’t connect at this address. It accepts only signed-in browsers. Nothing is wrong on your computer.';
 const ENDED = 'Not connected. This connection was ended, possibly on another device.';
 const MEANWHILE = 'The assistant connected, possibly on another device. If that wasn’t you, disconnect it on this page.';
 const WRONG = 'Not connected. Something else answered with that file. Delete it and create a new one.';

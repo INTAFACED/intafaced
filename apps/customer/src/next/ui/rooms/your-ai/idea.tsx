@@ -46,7 +46,7 @@ export type Tests = ReturnType<typeof useTests>;
 export function Path({ at, unkept }: { at: number; unkept: boolean }): JSX.Element {
   return (
     <ol className="ai-path" aria-label="Where this job stands">
-      {STEPS.filter((name) => !unkept || name !== 'Closed days').map((name, i) => (
+      {STEPS.filter((name) => !unkept || name !== 'Hidden days').map((name, i) => (
         <li key={name} className={i < at ? 'done' : i === at ? 'now' : ''} aria-current={i === at ? 'step' : undefined}>
           {name}
         </li>
@@ -131,17 +131,11 @@ export function Days({
           <Price key={from} coin={idea.market} step={idea.interval === '1m' ? '5m' : '4h'} from={from} until={from + open * DAY} />
         )}
         <b>The first {dayWords(open)}</b>
-        <span>
-          {from === null ? 'Used for the test' : `${idea.market} from ${daysWords(from, from + open * DAY)}. Used for the test`}
-        </span>
+        <span>{from === null ? 'Used for the test' : `${idea.market} from ${daysWords(from, from + open * DAY)}. Used for the test`}</span>
       </div>
       <div className="closed" style={{ flex: closed }}>
         <b>The last {dayWords(closed)}</b>
-        {last ? (
-          <span>
-            {last === 'closed' ? 'Hidden for a final check, once' : 'No final check: already seen'}
-          </span>
-        ) : null}
+        {last ? <span>{last === 'closed' ? 'Hidden for a final check, once' : 'No final check: already seen'}</span> : null}
       </div>
     </div>
   );
@@ -384,8 +378,8 @@ function Untested({
       ))}
       {seen ? (
         <p className="rk-warn" role="alert">
-          No final check: you have already seen {closed === 1 ? 'the last day' : `some of the last ${closed} days`} of {idea.market}. You can
-          still test the first {dayWords(open)}. For a final check, ask your assistant for an idea in a market you haven’t tested.
+          No final check: you have already seen {closed === 1 ? 'the last day' : `some of the last ${closed} days`} of {idea.market}. You
+          can still test the first {dayWords(open)}. For a final check, ask your assistant for an idea in a market you haven’t tested.
         </p>
       ) : null}
       {loses.length ? (
@@ -491,9 +485,7 @@ function Tested({
           {begins} <b className={resultTone(r)}>{made}</b> {of}
         </h2>
         <p className="rk-note">
-          {shown.kind === 'final'
-            ? `On the last ${dayWords(closed)}, hidden until now`
-            : `On the first ${dayWords(daysOf(idea).open)}`}
+          {shown.kind === 'final' ? `On the last ${dayWords(closed)}, hidden until now` : `On the first ${dayWords(daysOf(idea).open)}`}
           {shown.madeUp ? '. Simulated prices' : ''}
         </p>
       </div>

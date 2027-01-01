@@ -301,7 +301,7 @@ describe.each([
   // Catches: a question that goes out for a visitor, or a door that opens before they asked for anything.
   it('a visitor sees the made-up traders, and the door only after a question', async () => {
     const { ask, door, paste, says } = open(phone, { as: 'visitor' });
-    expect(says()).toContain('made-up trader');
+    expect(says()).toContain('Fictional trader');
     expect(door).not.toHaveBeenCalled();
     await paste(WHOM);
     expect(door).toHaveBeenCalledTimes(1);
@@ -311,12 +311,12 @@ describe.each([
   // Catches: somebody who knows no trader yet and finds nothing here to do, or an address that this room recommends to them.
   it('somebody without an address learns where one stands, and has three made-up traders to play with', async () => {
     const { at, press, says } = open(phone, {});
-    expect(says()).toContain('No address yet?');
+    expect(says()).toContain('No address?');
     expect(says()).toContain('These aren’t recommendations.');
     expect(at.querySelector('.fo-top')!.textContent).not.toMatch(/0x[0-9a-f]{2}/i);
     const names = phone
-        ? ['You gain too', 'Only they gain', 'Can’t be copied']
-        : ['Trader profitable, copy profitable', 'Trader profitable, copy at a loss', 'Trader can’t be copied'],
+        ? ['Copy gains', 'Copy loses', 'Can’t be copied']
+        : ['Profitable trader, profitable copy', 'Profitable trader, losing copy', 'Too fast to copy'],
       heads: string[] = [];
     for (const name of names) {
       await press(name);
@@ -327,7 +327,7 @@ describe.each([
     act(() => root?.unmount());
     // Whoever has looked at somebody knows where addresses are.
     const mine = own('a', lookOf(EXAMPLES.holder));
-    expect(open(phone, { looks: [mine], rows: [listed(EXAMPLES.holder, 'a')] }).says()).not.toContain('No address yet?');
+    expect(open(phone, { looks: [mine], rows: [listed(EXAMPLES.holder, 'a')] }).says()).not.toContain('No address?');
   });
 
   // Catches: whom the last person was looking at, with how much, in front of whoever signs in on the same laptop next.
@@ -498,7 +498,7 @@ describe.each([
       { ask, press, says } = open(phone, { looks: [own('a', quiet)], rows: [listed(EXAMPLES.machine, 'a')] });
     expect(says()).toContain('They trade from another account.');
     expect(says()).toContain('last trade 3 hours ago');
-    await press('Look at 0xcccc…beef');
+    await press('View 0xcccc…beef');
     expect(ask).toHaveBeenCalledWith(there, expect.objectContaining({ days: 30 }), false);
   });
 
@@ -541,12 +541,12 @@ describe.each([
     expect(far).toEqual(['62%', '62%']);
     // Beside the wait a made-up trader may stand with an answer. In the wait itself there is none.
     expect(at.querySelector('.fo-hero')!.textContent).not.toMatch(/would have left/i);
-    expect(at.querySelector('.fo-certain')!.textContent).toMatch(/lost 55%.* That took 1,204 trades .* All of that is theirs\. How much/);
+    expect(at.querySelector('.fo-certain')!.textContent).toMatch(/lost 55%.* Trader’s own trades: 1,204 trades .*\. Your result/);
     // Catches: "All of that is theirs" after a result that was just said to be missing.
     const unknown = { ...reading, soFar: { ...reading.soFar, trader: { made: null, onYourMoney: null } } };
     act(() => root?.unmount());
     const line = open(phone, { looks: [lookOf(unknown)], rows: [listed(unknown, 'r')] }).at.querySelector('.fo-certain')!.textContent;
-    expect(line).toMatch(/^Certain already: They made 1,204 trades on 9 markets since 1 Oct 2026, .* record\. How much/);
-    expect(line).not.toMatch(/That took|theirs\./);
+    expect(line).toMatch(/^Known so far: They made 1,204 trades on 9 markets since 1 Oct 2026, .* record\. Your result/);
+    expect(line).not.toMatch(/Trader’s own trades/);
   });
 });

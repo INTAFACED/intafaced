@@ -122,7 +122,7 @@ export function drawnWords(a: Omit<FollowDrawnRow, 'id' | 'address' | 'readAt' |
 } {
   if (!a) return UNREAD;
   const { atTheirs: t, money, between } = a;
-  if (a.cannot || (!t && !between)) return { says: 'Nobody can say', more: '', tone: '' };
+  if (a.cannot || (!t && !between)) return { says: 'Unknown', more: '', tone: '' };
   if (isLuck(a)) return { says: 'Too few trades', more: 'a gain on so few may be luck', tone: '' };
   if (!t) return { says: rangeWords(between!), more: 'by the worst and the best price', tone: a.verdict === 'less' ? 'down' : '' };
   if (t.bears)
@@ -207,8 +207,7 @@ export function headOf(a: FollowAnswer): {
 } {
   if (isNotToBeFollowed(a.cannot)) return { begins: '', lit: 'This trader can’t be copied', tone: '', ends: '.' };
   if (a.elsewhere.length > 0) return { begins: '', lit: 'They trade from another account', tone: '', ends: '.' };
-  if (a.verdict === 'cannot' || !a.between)
-    return { begins: '', lit: 'Result unknown', tone: '', ends: '.' };
+  if (a.verdict === 'cannot' || !a.between) return { begins: '', lit: 'Result unknown', tone: '', ends: '.' };
   if (isLuck(a)) return { begins: '', lit: 'Too few trades to tell', tone: '', ends: '' };
   const theirs = isOpen(a) ? atTheirsOf(a) : null;
   if (theirs) return { ...theirs, tone: '', isWhole: true };
@@ -255,10 +254,7 @@ export function verdictWords(a: FollowAnswer): string {
     return `${a.orders ? many(a.orders.closed, 'closed trade') : 'So few trades'} may be luck. Your ${dollars(a.money)} would have become ${rangeWords(a.between)} (${partWords(a.between, a.money)})${why ? `. That is uncertain: ${why}` : ''}.`;
   if (why) {
     if (a.verdict === 'less') return `A loss after costs. Part of it is uncertain: ${why}.`;
-    const known =
-      cmp(a.between.least, a.money) > 0
-        ? 'A gain on known data, but uncertain'
-        : 'Gain or loss unclear';
+    const known = cmp(a.between.least, a.money) > 0 ? 'A gain on known data, but uncertain' : 'Gain or loss unclear';
     return `${known}: ${why}.`;
   }
   const better = a.inBitcoin === null ? 0 : cmp(a.between.least, a.inBitcoin) > 0 ? 1 : cmp(a.between.most, a.inBitcoin) < 0 ? -1 : 0,
@@ -274,12 +270,7 @@ export function verdictWords(a: FollowAnswer): string {
               ? ', worse than holding Bitcoin'
               : ', but less than holding Bitcoin'
             : ', about as much as Bitcoin';
-  const begins =
-    a.verdict === 'more'
-      ? 'A gain after costs'
-      : a.verdict === 'less'
-        ? 'A loss after costs'
-        : 'Gain or loss unclear';
+  const begins = a.verdict === 'more' ? 'A gain after costs' : a.verdict === 'less' ? 'A loss after costs' : 'Gain or loss unclear';
   return `${begins}${bitcoin}.`;
 }
 /** What ended it before its time. Where the better end lies above what such an end leaves, it isn't sure that it came to that. */
@@ -311,7 +302,7 @@ export const theirsWords = ({ made, onYourMoney }: FollowTrader): string =>
 const HELD = {
   exchange: ['the most the exchange lets you hold', 'the exchange’s limit'],
   // With a stop on every order nothing is borrowed, and that holds them back long before the exchange does.
-  money: ['trading without borrowed money', 'no borrowed money'],
+  money: ['trading without leverage', 'no leverage'],
   stops: ['your stops', 'your stops'],
   loss: ['your loss limit', 'your loss limit'],
 } as const;
@@ -341,20 +332,20 @@ function limitName(a: FollowAnswer, how: How): string {
     name =
       by.length > 2
         ? how.stop
-          ? 'no borrowed money and your limits'
+          ? 'no leverage and your limits'
           : 'the exchange’s limit and yours'
         : by.map((one) => HELD[one][1]).join(' and ');
   return `${name[0]!.toUpperCase()}${name.slice(1)}`;
 }
 const TOOK: Readonly<Record<FollowStep, string>> = {
-  not_followed: 'what they made with money and markets you can’t follow',
-  start: 'trades they were in before you came',
-  small: 'trades too small for your money',
+  not_followed: 'profits on coins and markets you can’t copy',
+  start: 'positions opened before you started',
+  small: 'trades below your minimum order',
   limits: 'your own limits',
-  later: 'the price moving before your order',
-  gap: 'the gap between buyers and sellers',
+  later: 'price moves before your order',
+  gap: 'the bid-ask spread',
   exchange_fee: 'the exchange’s fee, higher than theirs',
-  app_fee: 'what INTAFACED’s fee changed',
+  app_fee: 'the effect of INTAFACED’s fee',
 };
 /** Where it was a loss of theirs that you didn't share. A cost spares nobody anything, so it isn't here. */
 const SPARED: Readonly<Partial<Record<FollowStep, string>>> = {
@@ -415,28 +406,19 @@ const CANNOT: Readonly<Record<FollowCannot, readonly [why: string, next: string]
     'Paste the address of an individual trader.',
   ],
   no_trades: ['No trades in this period.', 'Choose more days to include older trades.'],
-  no_worth: [
-    'The exchange doesn’t report their account size, so your trade sizes can’t be calculated.',
-    'Their risk is unknown.',
-  ],
+  no_worth: ['The exchange doesn’t report their account size, so your trade sizes can’t be calculated.', 'Their risk is unknown.'],
   too_little_known: [
     'They trade too often to copy. Your orders would always arrive too late.',
     'Their result is unknown too: the exchange keeps only their newest trades, less than two weeks.',
   ],
-  missing_trades: [
-    'Too many of their trades are missing from the exchange’s history.',
-    'Their result can’t be verified.',
-  ],
+  missing_trades: ['Too many of their trades are missing from the exchange’s history.', 'Their result can’t be verified.'],
   market_gone: [
     'Too many of their trades were in markets that have since been delisted.',
     'Your result can’t be calculated. Try fewer days.',
   ],
   no_funding: ['Funding is unknown for too much of this period.', 'Try fewer days.'],
   no_prices: ['Historical prices are missing for too many of their trades.', 'Try fewer days.'],
-  not_here: [
-    'They trade markets that aren’t available here, so nothing could be copied.',
-    'Choose a trader in markets listed here.',
-  ],
+  not_here: ['They trade markets that aren’t available here, so nothing could be copied.', 'Choose a trader in markets listed here.'],
   too_few_followed: [
     'None of their trades could be copied: below the minimum order for your amount, or part of a position opened before you started.',
     'Try a larger amount or include their open positions.',
@@ -547,11 +529,11 @@ const STEP = (terms: Pick<FollowTerms, 'delaySeconds'>, limits: string): Readonl
   start: 'Existing positions',
   small: 'Too small to copy',
   limits,
-  later: terms.delaySeconds === 0 ? 'The price of the same moment' : `Being ${late(terms.delaySeconds)} later`,
+  later: terms.delaySeconds === 0 ? 'No delay' : `Delay of ${late(terms.delaySeconds)}`,
   gap: 'Bid-ask spread',
   exchange_fee: 'Exchange fee above theirs',
   /** Paid a little each time, so less was left to grow or to lose: this isn't the amount that was paid. */ app_fee:
-    'What INTAFACED’s fee changed',
+    'Effect of INTAFACED’s fee',
 });
 export const STEPS: readonly FollowStep[] = ['not_followed', 'start', 'small', 'limits', 'later', 'gap', 'exchange_fee', 'app_fee'];
 /** From what they made, through all that comes off, to what you would have had, and Bitcoin beside it. */
@@ -608,7 +590,7 @@ export const spanWords = ({ from, until }: Pick<FollowAnswer, 'from' | 'until'>)
 export function aheadOf(terms: FollowTerms): readonly { readonly step: FollowStep; readonly name: string; readonly why: string }[] {
   const names = STEP(
       terms,
-      terms.size === 'theirs' ? `${terms.stop ? 'No borrowed money' : 'The exchange’s limit'} and your loss limit` : 'Your own limits',
+      terms.size === 'theirs' ? `${terms.stop ? 'No leverage' : 'The exchange’s limit'} and your loss limit` : 'Your own limits',
     ),
     WHY: Readonly<Record<FollowStep, string>> = {
       not_followed: 'Coins they hold and markets we can’t load. Counts in their result, not in yours.',
@@ -764,8 +746,7 @@ export function heldWords(funding: Dec, isAll = true): readonly [string, string]
 }
 /** For somebody without an address. A place on a list of results is no advice, so it says where addresses stand and stops there. */
 export const WHERE = 'No address? Every Hyperliquid account is public. These aren’t recommendations.';
-export const ELSEWHERE =
-  'Copy the 0x address from Hyperliquid’s leaderboard or explorer.';
+export const ELSEWHERE = 'Copy the 0x address from Hyperliquid’s leaderboard or explorer.';
 export const QUIET = 'Public data only. Nothing here copies a trader or places an order.';
 /** The same where somebody can be followed. */
 export const QUIET_FOLLOWS = 'Public data only. Only a copy you approve trades, never with real money.';

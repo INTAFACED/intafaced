@@ -210,9 +210,9 @@ function Picks({
 }
 
 const EXAMPLE: Readonly<Record<FollowExample, string>> = {
-  holder: 'Trader profitable, copy profitable',
-  scalper: 'Trader profitable, copy at a loss',
-  machine: 'Trader can’t be copied',
+  holder: 'Profitable trader, profitable copy',
+  scalper: 'Profitable trader, losing copy',
+  machine: 'Too fast to copy',
 };
 const SHORT: Readonly<Record<FollowExample, string>> = {
   holder: 'Copy gains',
@@ -432,9 +432,7 @@ export function Answer({ follow: f, look, answer: a }: { follow: Follow; look: F
           </>
         )}
         {verdictWords(a)} {endedWords(a)}
-        {a.few && !isLuck(a) && a.orders
-          ? ` Based on only ${many(a.orders.closed, 'closed trade')}, so it may be luck.`
-          : ''}
+        {a.few && !isLuck(a) && a.orders ? ` Based on only ${many(a.orders.closed, 'closed trade')}, so it may be luck.` : ''}
       </p>
       {beside ? <p>{beside}</p> : null}
       <p>
@@ -512,14 +510,7 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
       <p className="fo-lead" role="status">
         {tookWords(went, s)}You can leave this page. The result will be here.
       </p>
-      <i
-        className="fo-bar"
-        role="progressbar"
-        aria-label="Progress"
-        aria-valuenow={s.percent}
-        aria-valuemin={0}
-        aria-valuemax={100}
-      >
+      <i className="fo-bar" role="progressbar" aria-label="Progress" aria-valuenow={s.percent} aria-valuemin={0} aria-valuemax={100}>
         <s style={{ width: `${Math.max(2, s.percent)}%` }} />
       </i>
       <ol className="fo-steps">
@@ -535,9 +526,7 @@ export function Reading({ look, state: s }: { look: FollowLook; state: Extract<F
         {step(
           'Historical prices',
           trades ? 'next' : sums ? 'done' : 'now',
-          s.at === 'prices'
-            ? 'Market by market'
-            : `Estimated costs ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
+          s.at === 'prices' ? 'Market by market' : `Estimated costs ${lateWords(look.terms.delaySeconds).toLowerCase()}`,
         )}
         {step('Your result', sums ? 'now' : 'next', 'After costs, worst to best case')}
         <li className="fo-clock n" aria-label="Progress and elapsed time">
@@ -727,7 +716,7 @@ export function Looks({ follow: f, copies }: { follow: Follow; copies: FollowCop
               <span className="name">
                 <b className="n">{shortOf(r.address)}</b>
                 <small>
-                  {on.has(r.address.toLowerCase()) ? <b>You follow. </b> : null}
+                  {on.has(r.address.toLowerCase()) ? <b>Copying. </b> : null}
                   {rowTerms(r.terms)}
                 </small>
               </span>

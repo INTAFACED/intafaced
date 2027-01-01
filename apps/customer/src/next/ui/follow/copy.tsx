@@ -140,8 +140,7 @@ export function Begin({ copying: c }: { copying: Copying }): JSX.Element | null 
             </button>
           )}
           <p role={c.said ? 'alert' : undefined} className={c.said ? 'said' : ''}>
-            {c.said ??
-              (c.knows ? 'Nothing trades before the last signature.' : 'Confirm the risk above first.')}
+            {c.said ?? (c.knows ? 'Nothing trades before the last signature.' : 'Confirm the risk above first.')}
           </p>
         </footer>
       </section>

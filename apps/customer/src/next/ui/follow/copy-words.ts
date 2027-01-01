@@ -57,8 +57,7 @@ export function askFirst(a: FollowAnswer): { readonly says: string; readonly yes
       says: `${a.orders ? `Only ${many(a.orders.closed, 'closed trade')}` : 'Too few trades'}. The result may be luck.`,
       yes: 'I understand that it may be luck',
     };
-  if (a.verdict === 'unclear')
-    return { says: `Gain or loss unclear: ${end}.`, yes: 'I understand that it may be a loss' };
+  if (a.verdict === 'unclear') return { says: `Gain or loss unclear: ${end}.`, yes: 'I understand that it may be a loss' };
   return null;
 }
 /** All that the yes is about, in sentences. A piece between two stars is lit. */
@@ -88,7 +87,12 @@ export function copyHead(c: FollowCopy): {
   const total = noBetter(c.made.total),
     is = sign(total);
   if (is === 0)
-    return { begins: c.state === 'over' ? 'Final PnL' : 'PnL to date', lit: '$0.00', tone: '', ends: ` on ${dollars(c.terms.money)}.` };
+    return {
+      begins: c.state === 'over' ? 'Final PnL' : 'PnL to date',
+      lit: dollars(total),
+      tone: '',
+      ends: ` on ${dollars(c.terms.money)}.`,
+    };
   return {
     begins: c.state === 'over' ? 'Final PnL' : 'PnL to date',
     lit: `${is > 0 ? '+' : '−'}${dollars(abs(total))}`,
@@ -148,7 +152,11 @@ function didWords({ did, why, isPassed, at }: TheirTrade, now: Time): string {
 }
 /** Why it holds nothing. Somebody whose trader just traded and who reads "it waits for their next trade" thinks it is broken. */
 export const holdsNothing = (c: Pick<FollowCopy, 'state' | 'theirs'>): string =>
-  c.state === 'over' ? 'No open positions.' : c.theirs.length ? 'No open positions right now.' : 'No open positions yet. Waiting for their next trade.';
+  c.state === 'over'
+    ? 'No open positions.'
+    : c.theirs.length
+      ? 'No open positions right now.'
+      : 'No open positions yet. Waiting for their next trade.';
 /**
  * Page, copy and every reason in whole cents that add up as they stand there: whoever checks them with a pencil gets the same. What was cut from each is
  * given back cent by cent where most was cut. A reason of less than a cent isn't told.

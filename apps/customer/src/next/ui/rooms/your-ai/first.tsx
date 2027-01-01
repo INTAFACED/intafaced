@@ -59,9 +59,7 @@ export function Example({ phone = false }: { phone?: boolean }): JSX.Element {
       </div>
       <Rule idea={idea} />
       <Days idea={idea} until={until} />
-      <p className="rk-note">
-        Example only. A Lab backtest shows the result after costs. You see the test period before you confirm.
-      </p>
+      <p className="rk-note">Example only. A Lab backtest shows the result after costs. You see the test period before you confirm.</p>
       {leave && labRuns(plug) ? (
         <button
           type="button"
