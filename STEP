@@ -1,6 +1,8 @@
 const p = t.page;
-print((await p.locator('main').first().innerText()).slice(0, 500));
-await p.getByText('Close today now').first().click();
-for (let i = 0; i < 20; i++) { await p.waitForTimeout(2000); const s = (await p.locator('main').first().innerText()).slice(0, 260).replace(/\n/g, ' · '); if (i % 4 === 0) print(s); if (/Matched/.test(await p.locator('body').innerText())) break; }
+print(await p.locator('.sheet, [role=dialog]').first().innerText().catch(() => 'no sheet'));
+await p.getByRole('button', { name: 'Close it now' }).click();
+for (let i = 0; i < 15; i++) { await p.waitForTimeout(2000); if (/Matched|adds up|differ/i.test(await p.locator('body').innerText())) break; }
 await t.snap('leader-4-paid');
-print((await p.locator('body').innerText()).match(/Is it really paid\?[\s\S]{0,700}/)?.[0]);
+const all = await p.locator('body').innerText();
+print(all.match(/Is it really paid\?[\s\S]{0,500}/)?.[0]);
+print(all.match(/Night Shift[\s\S]{0,300}/)?.[0]);
