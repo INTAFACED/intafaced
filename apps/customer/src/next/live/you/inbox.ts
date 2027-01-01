@@ -40,7 +40,7 @@ const HIT = { stop: 'Stop loss hit', target: 'Take profit hit', liquidation: 'Cl
 
 function about(kind: string): Message['about'] {
   if (/^(identity|protocol\.protected_account)\./.test(kind)) return 'security';
-  if (/^(wallet|pay|p2p)\.|deposit|profit_lock/.test(kind)) return 'money';
+  if (/^(wallet|pay|p2p|bank)\.|deposit|profit_lock/.test(kind)) return 'money';
   if (/alert/.test(kind)) return 'alert';
   if (/^(trade|quant)\./.test(kind)) return 'order';
   return 'news';

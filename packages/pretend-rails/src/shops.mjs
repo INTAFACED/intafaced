@@ -29,6 +29,13 @@ const shops = [
     about: 'This shop can’t be paid. Your dollars come back.',
     bill: '25000',
   },
+  {
+    id: 'ID0000000000005',
+    token: 'shop_sticker',
+    name: 'Kopi Satu',
+    city: 'Jakarta',
+    about: 'A sticker somebody put over the café’s own. Pay the café first, then scan this.',
+  },
 ];
 /** What a code calls its shop, so that no cashier and no other app takes it for a real one. Whoever asks us hears the shop's own name. */
 export const inCode = (name) => 'Simulated ' + name;
@@ -91,7 +98,17 @@ export function readShopCode(code) {
   const bill = fields(all.get('62') ?? '')?.get('01');
   // A code for one payment names its amount and its bill. Without them nobody could tell two payments apart.
   if (minor === undefined || (!once && all.get('01') !== '11') || (once && (minor === null || !bill))) return null;
-  return { token: shop.token, name: shop.name, city: shop.city, tail: shop.id.slice(-4), country: 'ID', currency: 'IDR', minor, once };
+  return {
+    token: shop.token,
+    number: shop.id,
+    name: shop.name,
+    city: shop.city,
+    tail: shop.id.slice(-4),
+    country: 'ID',
+    currency: 'IDR',
+    minor,
+    once,
+  };
 }
 const field = (tag, text) => tag + String(text.length).padStart(2, '0') + text;
 export function writeShopCode({ id, name, city }, bill, minor) {

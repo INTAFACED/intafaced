@@ -1273,6 +1273,21 @@ export const billToNewPayee = defineEvent(
   'A larger bill was set up for somebody this person never paid before. svc-notify tells the owner at once, while it can still be stopped.',
 );
 
+export const otherShopNumber = defineEvent(
+  'bank',
+  'shop_number',
+  'disputed',
+  1,
+  z.object({
+    userId: userIdSchema,
+    name: z.string().min(1).max(128),
+    /** The national number behind the code that was scanned, and the one of this person's shop. */
+    number: z.string().min(1).max(32),
+    yours: z.string().min(1).max(32),
+  }),
+  'Somebody scanned a code with the name of this person’s shop and another number behind it. svc-notify tells the owner to look at the code at their till.',
+);
+
 export const billExpired = defineEvent(
   'bank',
   'bill',
@@ -1611,6 +1626,7 @@ export const EVENT_CATALOG = {
   quantOrderFilled,
   personalTransferPosted,
   billToNewPayee,
+  otherShopNumber,
   billExpired,
   moneyNotice,
   orderFilled,
