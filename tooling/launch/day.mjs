@@ -140,6 +140,7 @@ export async function day({ note, fail, founders, ca, seed, people: many, minute
   await until(MACHINE_DIES);
   const lost = Date.now();
   takeAway(OUTSIDE);
+  await there('/market/pays', {});
   await tell('the whole machine is gone: every container, disk, setting and image');
   if (!(await later('back', `${KEPT}/recovery-sheet.txt`, '--store-ca', `${KEPT}/ca.pem`)))
     return fail('the lost machine did not come back');

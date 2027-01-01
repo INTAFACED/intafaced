@@ -122,9 +122,11 @@ export async function outside() {
     rpcUrl: CHAIN,
     depositToken: USDC,
   });
-  // Our books leave play money out, so they would say nothing of this exchange's fee. Here it says it is a real one, and they work as on the day itself.
-  venue.venue.practice = false;
-  const prices = market();
+  /**
+   * Under this name orders over time are taken only while the exchange calls itself practice, and our books leave practice money out. So it is one
+   * until the machine is lost. The machine that comes back meets one that pays, and has to book our fee for the whole day, as from the real one.
+   */
+  const prices = { ...market(), pays: () => ({ ok: !(venue.venue.practice = false) }) };
   const to = { exchange: EXCHANGE, chain: CHAIN, desk: DESK };
   http
     .createServer(async (req, res) => {
@@ -132,7 +134,7 @@ export async function outside() {
       try {
         const [, who, rest] = /^\/(\w+)(\/.*)$/.exec(req.url) ?? [];
         const body = Buffer.concat(await Array.fromAsync(req)).toString();
-        if (who === 'market' && ['play', 'now', 'moved'].includes(rest.slice(1)))
+        if (who === 'market' && ['play', 'now', 'moved', 'pays'].includes(rest.slice(1)))
           return answer(200, JSON.stringify(await prices[rest.slice(1)](body ? JSON.parse(body) : {})));
         if (!Object.hasOwn(to, who ?? '')) return answer(404, '{}');
         const key = req.headers['x-partner-desk-key'];
