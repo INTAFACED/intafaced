@@ -7571,7 +7571,8 @@ ui/desk/drafts.ts
   .has → size
   .watch → add#0:run
   =copied → made ×2
-  =whole → size | limit | stop | target | from | to | trail.by | trail.away | spread ×3
+  =wallet → used
+  =whole → size | limit | stop | target | from | to | begunWith ×2 | trail.by | trail.away | spread ×3
   DraftKeeper() load#0 → value
   DraftKeeper() load#1 → value
 ui/desk/index.tsx
@@ -8532,10 +8533,10 @@ ui/desk/parts/plan.ts
   suggested() → max#0:least | min#1:round·0·floor
   typeSize() orderValue#0 → div·floor | div#0:pct
   typeSize() sizeTo#0 → noBetter#0:mul·floor | mul#0:equity | mul#1:div·floor
-  usePlan() ticketTerms#3 → leverage
+  usePlan() beginWith#0 → leverage
   usePlan() useFeed#0 → rest
   usePlan() useLayoutEffect#1 → limit
-  usePlan() useState#0 → size | limit | stop | target | from | to | spread
+  usePlan() useState#0 → size | begunWith | leverage | limit | stop | target | from | to | spread
 ui/desk/parts/portfolio-risk-sums.ts
   .ahead → neg#0:cost
   .amount → size
