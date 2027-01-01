@@ -15,9 +15,15 @@ const look = async (p) => p.evaluate(() => {
 });
 const w = 3440;
 let p, t0 = Date.now();
-// market link
-  p = await fresh(w, '/trade/futures?symbol=ETH-PERP');
-  out['market' + w] = await look(p);
+
+  // plain address, Skip, reload
+  p = await fresh(w, '/trade/futures');
+  const a = await look(p);
+  await p.getByRole('button', { name: 'Skip' }).filter({ visible: true }).last().click({ timeout: 8000 }).catch(async (e) => { a.skipError = e.message.slice(0, 600); await p.getByRole('button', { name: 'Skip' }).filter({ visible: true }).last().evaluate((b) => b.click()); });
+  await p.waitForTimeout(5000);
+  const s = await look(p);
+  await p.reload(); await p.waitForTimeout(8000);
+  out['plain' + w] = { before: a, skipped: s, reload: await look(p) };
   await p.context().close();
   
 return JSON.stringify(out) + ' secs=' + (Date.now()-t0)/1000;
