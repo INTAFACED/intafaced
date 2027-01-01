@@ -137,6 +137,10 @@ export type Step = '1m' | '5m' | '15m' | '1h' | '4h' | '1d' | '1w';
 
 // ---------------------------------------------------------------- the person
 
+export interface WalletShut {
+  readonly words: string;
+  readonly other: { readonly words: string; start(): Promise<void> };
+}
 export interface Who {
   /** A visitor sees the whole market and may try everything in practice. Only what is private needs a sign-in. */
   as: 'visitor' | 'person';
@@ -149,9 +153,10 @@ export interface Who {
   noWalletYet?: true;
   /**
    * The one step that gets them going again: start the session, change the network, connect the wallet. `wallet`: until it is done, nothing of theirs can be
-   * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen.
+   * read or sent. `allows`: it lets this browser trade, which our service refuses while the account is frozen. `shut`: the wallet they chose is
+   * closed or hasn't answered. Its words stand where the balance would, with this step and the other way on beside them.
    */
-  next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void> };
+  next?: { words: string; wallet?: true; allows?: true; waits?: string; start(): Promise<void>; shut?: WalletShut };
 }
 
 export interface Account {
@@ -165,8 +170,8 @@ export interface Account {
   freeIsolated?: Dec | null;
   /** The same in a list of markets beside the exchange's own. A list that is missing isn't known. Not there: `free` holds in all of them. */
   freeOn?: readonly { dex: string; free: Dec | null }[];
-  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
-  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null }[];
+  /** Markets where a new trade may use this much less than those say, or more where it is below zero. Null: it isn't known there. `side`: only on that side. */
+  heldAt?: readonly { symbol: MarketId; heldMore: Dec | null; side?: 'buy' | 'sell' }[];
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;

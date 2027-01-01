@@ -18,6 +18,7 @@ import { freeIn, freeOnce, heldMore, modeIn } from '../../base/free-in';
 import type { Dec } from '../../plug';
 import type { Rules } from '../../plug/rest';
 import { ownRate, sidesOf, type Have } from '../moves/coin-figures';
+import { mostOfOurs } from '../our-fee';
 import { metIn } from '../rest/met';
 import { behindMarket, belowZero, keptBy, opens, opposes, reckoned, spareFor, type Money } from './aside';
 import type { OwedExit } from './guards';
@@ -103,7 +104,7 @@ function modeOf(f: Facts, mode?: Mode): Mode | null | undefined {
  * may also use what waits on the other side keeps more. Null: it isn't known.
  */
 export function freeFor(f: Facts, mode?: Mode, side?: VenueOrder['side']): string | null {
-  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode));
+  const free = f.summary && freeIn(f.summary, f.market.symbol, modeOf(f, mode), side && (side === 'buy' ? 'long' : 'short'));
   const [spare] = (side && spareFor(side, f.market.symbol, f)) || [ZERO];
   return freeOnce(free, str(-spare));
 }
@@ -368,7 +369,7 @@ export async function readFacts(
       ? venue.builderFeeApproval(owner, signal).then((most) => {
           if (!most.ok) return;
           const { value } = most.data;
-          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(builder.feeBps) ?? ZERO) >= 0, feeAgreed: value };
+          fee = { feeAllowed: compare(dec(value) ?? ZERO, dec(mostOfOurs(status)) ?? ZERO) >= 0, feeAgreed: value };
         })
       : null,
     // Without a limit the day isn't counted, so an order costs the exchange nothing extra.

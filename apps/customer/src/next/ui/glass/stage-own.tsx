@@ -126,7 +126,7 @@ export function Own({ id }: { id: string }): JSX.Element | null {
       <nav className="s-do" aria-label="What you can do">
         {can ? act('Buy', { k: 'swap', id, way: 'buy' }) : null}
         {sell ? act('Sell', { k: 'swap', id, way: 'sell' }) : null}
-        {late && !sell ? <Reads places={1} says={unlooked ? 'not read' : lies.is === 'loading' ? 'reading…' : ''} /> : null}
+        {late && !sell ? <Reads places={1} says={unlooked ? 'not read' : lies.is === 'loading' ? 'reading…' : 'none to sell'} /> : null}
         {waits ? <Reads places={future ? 3 : 1} /> : null}
         {future && !waits ? act('Long', { k: 'trade', id, market: future, side: 'long' }, 'up') : null}
         {future && !waits ? act('Short', { k: 'trade', id, market: future, side: 'short' }, 'down') : null}

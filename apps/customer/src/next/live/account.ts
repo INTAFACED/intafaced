@@ -60,6 +60,7 @@ import {
 } from './services';
 import { all, derive, has, live, LOADING, map, perKey, perObject, reached, type Answer, type Get } from './store';
 import { dollarFee } from './trades-of';
+import { openWords } from './wallet-shut';
 
 // ---------------------------------------------------------------- whose
 
@@ -78,6 +79,7 @@ export const whose = (get: Get) => {
 };
 
 const NO_WALLET = { missing: 'unread', why: 'Connect a wallet to see it.' } as const;
+const NO_ANSWER = { missing: 'unread', why: 'Your wallet can’t be read right now.' } as const;
 const SIGN_IN = { missing: 'unread', why: 'Sign in to see it.' } as const;
 
 type Load<T> = (venue: VenueApi, owner: string, signal: AbortSignal) => Promise<ApiResult<{ value: T; asOf: string }>>;
@@ -86,8 +88,10 @@ type Load<T> = (venue: VenueApi, owner: string, signal: AbortSignal) => Promise<
 export function own<T>(key: (owner: string) => string, load: Load<T>, everyMs = VENUE_POLL_MS, retryMs = everyMs): (get: Get) => Answer<T> {
   const of = perKey((address) => read(key(address), (signal) => load(venue.read(), address, signal), everyMs, undefined, retryMs));
   return (get) => {
-    const { address, unknown } = get(owner);
+    const { address, unknown, shut, unread } = get(owner);
     if (address) return answered(get(of(address)));
+    if (shut) return { missing: 'unread', why: openWords(shut) };
+    if (unread) return NO_ANSWER;
     if (unknown) {
       const soon = get(probably);
       if (soon) get(of(soon));

@@ -202,7 +202,7 @@ describe('the recurring buy on the venue (J-copy-bots-otc-16)', { timeout: 60_00
       await door.prepare(person, {
         owner,
         signer: { role: 'owner', address: owner },
-        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('5') },
+        intent: { kind: 'approve_builder_fee', builder: BUILDER, maxFeeBps: a('1') },
         actionKey: `builder-fee:${owner}:${id('fee')}`,
       }),
     );

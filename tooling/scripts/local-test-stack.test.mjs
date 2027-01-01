@@ -666,7 +666,7 @@ console.log('local-test-stack: a restart with a bad or different LOCAL_STACK_S2S
       savings: 'TEST',
     });
     // Catches: the exchange takes money in somewhere else one day, and stopping payments stops what goes to trading.
-    const exchange = ['core', 'http-server']
+    const exchange = ['network', 'http-server']
       .map((name) => readFileSync(new URL(`../../packages/venue-hyperliquid/src/${name}.ts`, import.meta.url), 'utf8'))
       .join();
     for (const one of [HL_TESTNET_TAKES_IN.token, HL_TESTNET_TAKES_IN.to]) assert.ok(exchange.includes(`: '${one}',`), one);

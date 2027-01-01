@@ -10,6 +10,7 @@ import { standing } from '../act';
 import * as market from '../market';
 import { PRICE_LIVES_MS } from '../orders/facts';
 import { ourWayOut } from '../orders/so-far';
+import { oursOn } from '../our-fee';
 import { feeFirst, feeWords, refusedAs, type Refusal } from '../orders/words';
 import { dec, ZERO } from '../../../data/decimal';
 import { api, listing, read, userId, type Reading } from '../services';
@@ -93,6 +94,7 @@ export function createMoves({
   makesRoom,
   offer,
   turnedDown,
+  isFrozen,
   changed,
   waiting,
   holdings,
@@ -107,6 +109,8 @@ export function createMoves({
   readonly offer: (what: Offered) => NonNullable<Problem['next']>;
   /** Why it didn't come when it was last asked for. */
   readonly turnedDown: (what: Offered) => string | null;
+  /** Whether their account is known to be frozen this moment. */
+  readonly isFrozen: () => boolean;
   /** Something may have been written into the memory of what was sent: whoever shows it looks again. */
   readonly changed: () => void;
   readonly waiting: (draft: Draft) => Preview;
@@ -137,6 +141,8 @@ export function createMoves({
     missing: () => permissions()?.missing.flatMap(({ what }) => (lacksFor(what) ? [what] : [])) ?? null,
     unread: () => permissions()?.unread ?? null,
     mayTrade: access.mayTrade,
+    isFrozen,
+    frozenNow: access.frozenNow,
     asksThem,
     ...(makesRoom ? { makesRoom } : {}),
     offer,
@@ -191,7 +197,7 @@ export function createMoves({
       },
       around(pair, side) {
         const [up, agreed] = [access.status(), most() ?? undefined];
-        const ours = up && (ourWayOut({ status: up, feeAgreed: lacksFor('fee') ? undefined : agreed }) ?? '0');
+        const ours = up && (ourWayOut({ status: up, feeAgreed: lacksFor('fee') ? undefined : agreed }, 'sale') ?? '0');
         return around(pair, side, ours);
       },
       isCoin,
@@ -256,7 +262,7 @@ export function createMoves({
         stops: rows.data.orders,
         orders: open.ok ? open.data.value : null,
         allowed: agent.data.approved,
-        agreed: (dec(up?.builder?.feeBps ?? null) ?? ZERO) <= ZERO ? true : fee?.ok ? (dec(fee.data.value) ?? ZERO) > ZERO : null,
+        agreed: (dec(oursOn(up, 'sale')) ?? ZERO) <= ZERO ? true : fee?.ok ? (dec(fee.data.value) ?? ZERO) > ZERO : null,
         feeAgreed: fee?.ok ? fee.data.value : undefined,
         fee: coinFee(row, own().tier),
       });

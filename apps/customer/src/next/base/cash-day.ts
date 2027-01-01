@@ -1,5 +1,6 @@
 import { nearest } from './cents.ts';
-import { add, cmp, isZero, min, neg, sub } from './dec.ts';
+import { add, cmp, isZero, neg, sub } from './dec.ts';
+import { goesNow } from './spend-now.ts';
 import type { CashDay } from '../plug/cash-day.ts';
 import type { SpendNow } from '../plug/spend.ts';
 import type { PayNow } from '../plug/pay.ts';
@@ -33,9 +34,7 @@ export function checkCash(day: CashDay, spend: SpendNow, pay: PayNow, frozen: bo
     return { why: 'Waiting for the wallet and its statement to agree.' };
   if (pay.most === null || pay.saved === null) return { why: 'The amount available to pay from the wallet is unknown.' };
   const stopped = spend.stopped || pay.stopped || pay.off;
-  const available = spend.today ?? spend.now;
-  // Spend owns the split, including a stopped wallet. A newer stop can arrive before its split.
-  const payable = frozen ? '0' : stopped && !spend.stopped ? min(available, spend.atShop ?? '0') : available;
+  const { sum: payable } = goesNow(spend, pay, frozen);
   if (sharedLimit && !stopped && pay.today && cmp(payable, pay.today.left) > 0)
     return { why: 'Waiting for Pay and the daily limit to agree.' };
   if (

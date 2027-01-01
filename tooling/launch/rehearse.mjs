@@ -20,7 +20,15 @@ const fail = (line) => {
 
 async function build() {
   const from = Date.now();
-  compose(['--progress', 'plain', 'build'], { quiet: true });
+  const made = compose(['--progress', 'plain', 'build'], { quiet: true, allow: true });
+  if (!made.ok)
+    throw new Error(
+      `an image does not build:\n${made.text
+        .split('\n')
+        .filter((line) => /error|ERR|cannot|failed/i.test(line))
+        .slice(-40)
+        .join('\n')}`,
+    );
   note(`every image built in ${Math.round((Date.now() - from) / 1000)} s`);
 }
 

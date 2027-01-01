@@ -4,7 +4,7 @@ import { SpreadRows } from '../columns/spread';
 import { CloseHalf, Reads } from '../columns/close-half.tsx';
 import { groupReasons, halfOf } from '../columns/half.ts';
 /** A coin, a share or a metal on the phone: its price, its chart with what is yours on it, your trade between its stop and its target, and what you can do under the thumb. */
-import { several, shareCovered } from '../../base/cover.ts';
+import { lateSays, several, shareCovered } from '../../base/cover.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { currentStop, positionsWithExits } from '../../base/held.ts';
 import { cmp, neg, toPixel } from '../../base/dec.ts';
@@ -65,8 +65,8 @@ const NONE: Live<readonly Owned[]> = { read: () => ({ is: 'loading' }), watch: (
 const NO_BOARD: Live<import('../../plug/markets.ts').Board> = { read: () => ({ is: 'loading' }), watch: () => () => {} };
 /** A button at the foot: its word, where it leads, and its look. */
 type Act = [string, Any, string?];
-/** How many buttons the bar at the foot holds. */
-const PLACES = 3;
+/** How many buttons the bar at the foot holds at most: who owns the coin sells it there, and can go long or short there as everybody else. */
+const PLACES = 4;
 const coinOf = (x: Owned | undefined): string | null => (x ? `${x.market}|${x.stop?.trigger ?? ''}|${x.stopsRead}` : null);
 export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   const a = useAsset(id),
@@ -179,7 +179,8 @@ export function PhoneCoin({ id, at }: { id: string; at: number }): JSX.Element {
   // Which buttons stand here hangs on their trade and on whether they own the coin. Until both are read only those stand that keep their place.
   const unread = !shut && (mine.is === 'loading' || (!market && !late && inTrading.is === 'loading' && sellable)),
     acts = !unread ? bar : mine.is === 'loading' || !a.own ? [] : own.slice(0, 1),
-    free = unread ? PLACES - acts.length : 0;
+    // As many as can come: a button that stands grows over an empty place, and never has to make room for another.
+    free = unread ? (sellable ? PLACES : PLACES - 1) - acts.length : 0;
   // A coin they own can have a stop and a target too. Beside a trade in it they stand with what else there is.
   const [owned, held, read] = coin ? coin.split('|') : [],
     ends: Act[] = owned
@@ -621,7 +622,7 @@ export function Mine({ a, market, go }: { a: Asset; market: string; go(page: Any
   const end = (what: 'stop' | 'target', name: string, e: Exit | null): JSX.Element => (
     <button type="button" onClick={() => go({ k: 'exit', id: a.id, market, what })}>
       {what === 'stop' && c.is === 'late' ? (
-        <b className="warn">{stopCap(p.side)} after liquidation</b>
+        <b className="warn">{lateSays(p)}</b>
       ) : what === 'stop' && c.is === 'unsure' ? (
         <b className="warn">
           {stopCap(p.side)} {c.why === 'server' ? 'on our server' : 'may not hold'}

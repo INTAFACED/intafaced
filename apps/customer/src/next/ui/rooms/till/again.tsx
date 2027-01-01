@@ -1,9 +1,10 @@
 /** What this shop sold lately, each with its price: one press fills in both. */
 import { useMemo, type JSX } from 'react';
-import { plain } from '../../../base/dec.ts';
+import { cmp, plain } from '../../../base/dec.ts';
 import { useLive } from '../../../base/use-live.ts';
 import type { Came } from '../../../plug/rooms/get-paid.ts';
 import type { TillPart } from '../../../plug/rooms/till.ts';
+import { useSpeech } from '../../../speech/speech.ts';
 import { cash } from '../../columns/kit.tsx';
 
 const FEW = 6;
@@ -34,25 +35,26 @@ export function SellAgain({
 }: {
   sales: TillPart['sales'];
   off: boolean;
-  on: Sold;
+  /** What stands in the form now. */ on: { readonly what: string; readonly amount: string | null };
   pick(one: Sold): void;
 }): JSX.Element | null {
   const morning = useLive(sales.morning),
+    { say, money } = useSpeech(),
     came = 'value' in morning ? morning.value.came : undefined,
     all = useMemo(() => soldBefore(came ?? []), [came]);
   if (!all.length) return null;
   return (
-    <div className="till-again" role="group" aria-label="Sell again">
-      <span>Sell again</span>
+    <div className="till-again" role="group" aria-label={say('Sell again')}>
+      <span>{say('Sell again')}</span>
       {all.map((one) => (
         <button
           key={JSON.stringify([one.what, one.amount])}
           type="button"
           disabled={off}
-          aria-pressed={one.what === on.what && one.amount === on.amount}
+          aria-pressed={one.what === on.what && on.amount !== null && cmp(one.amount, on.amount) === 0}
           onClick={() => pick(one)}
         >
-          <b>{one.what}</b> {cash(one.amount)}
+          <b>{one.what}</b> {money(cash(one.amount))}
         </button>
       ))}
     </div>

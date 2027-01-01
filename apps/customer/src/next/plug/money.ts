@@ -313,8 +313,8 @@ export interface Move {
   late: boolean;
   /** It should be there by now, and the list that would say so isn't read yet. So nobody says that it is still coming. */
   unread?: true;
-  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. */
-  returned?: true;
+  /** It came back after it had arrived: whoever had it gave it back, or took back what they had paid. `undone`: a payment to a shop ended without one, and the shop gave nothing back. */
+  returned?: true | 'undone';
   /** So much of `amount` is held or set aside where it comes from, and still counts there. */
   waits?: string;
   /** The payday it carries out, by the key of its week (`PaydayPlan.moves`). Missing: no payday, or it was sent on another device. */
@@ -575,6 +575,8 @@ export interface Rate {
 export interface Fees {
   /** What this person pays, for each kind of market that costs something else. */
   trading: readonly { name: string; markets: readonly MarketId[]; now: Rate; waits: Rate }[];
+  /** How much less an order in futures pays that can only wait (post only). Absent: no less. */
+  postOnly?: Dec;
   /** What counts for a lower rate, and the next step down. */
   volume: Dec | null;
   next: { volume: Dec; now: Rate; waits: Rate } | null;

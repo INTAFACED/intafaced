@@ -53,7 +53,7 @@ export function coverage(p: Position, kind: Guard['kind'] = 'stop'): Cover {
   if (active?.length) {
     // An order that adds to a position brings a stop of its own size, and each closes its own part.
     const covers = add(...active.map((g) => g.covers));
-    const late = armed!.length > active.length && allAt(armed) ? { lateToo: true } : {};
+    const late = armed!.length > inTime!.length && allAt(armed) ? { lateToo: true } : {};
     if (active.length > 1 && cmp(covers, p.size) >= 0)
       return { status: new Set(active.map((g) => plain(g.trigger))).size + ' ' + kind + 's', full: false, all: true, ...unsure, ...late };
     return {

@@ -301,6 +301,12 @@ describe('SqlPreparedActionStore: orders signed together are ours order by order
       },
       at,
     );
+    const other = { owner: '0x00000000000000000000000000000000000000ee', subAccount: null };
+    expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], other))]).toEqual([]);
+    expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], { ...account, subAccount: other.owner }))]).toEqual(
+      [],
+    );
+    expect((await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'], account)).size).toBeGreaterThan(0);
     expect([...(await actions.builderFeeOrders('test-venue-sim', [...ids, '0x0123'])).entries()].sort()).toEqual(
       [
         [ids[0], parseAmount('0.5')],

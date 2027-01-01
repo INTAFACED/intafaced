@@ -76,7 +76,11 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
   useLayoutEffect(() => {
     if (rows && move && !current) set(null);
   }, [move, current, rows, set]);
-  const check = current ? p.preview(edit(move!)) : null;
+  /** In hand and not moved yet. One that follows began at a better price than the one of now, so a new one from here would be another stop. */
+  const still = (r: Position, to: string) => coverage(r).full && to === coverage(r).trigger;
+  const check = current
+    ? p.preview(still(row, move.price) ? { do: 'protect', market: row.market, stop: 'keep', target: 'keep' } : edit(move))
+    : null;
   const problem = check?.problems.find((i) => i.weight === 'stops')?.words;
   const after = atStop(check);
   const more = move && row && check && lessAtStop(row, move.price, check);
@@ -162,7 +166,7 @@ export function useStopKeys(rows: Position[] | undefined, fresh: boolean, panel:
     }
     if (!current || row !== r) return;
     if (key === 'enter' && !e.repeat) {
-      if (!problem && after != null && onSide(r, move.price) && !(coverage(r).full && move.price === coverage(r).trigger)) {
+      if (!problem && after != null && onSide(r, move.price) && !still(r, move.price)) {
         review(edit(move));
         set(null);
       }

@@ -1,6 +1,7 @@
 import { rarerNow } from './rarer-later';
 import { venueBound } from '@intafaced/contracts/venue-price';
 import { noLess, usd } from '../../base/cents';
+import { comesClose } from '../../base/cover';
 import { mul } from '../../base/dec';
 import { stopNoun } from '../../base/stop-words';
 import { add, compare, dec, decOrNull, SCALE, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
@@ -40,7 +41,8 @@ import {
 import { restingExits } from '../../../features/trade/screen/futures/exit-figures';
 import type { Draft, Preview, Problem, Short, Trail } from '../../plug';
 import type { Offered } from '../access';
-import { bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
+import { oursOn, wayOf, type OurWay } from '../our-fee';
+import { asideAt, asideBefore, bareMargin, behindTrade, freed, kept, keptBy, once, opposes, setAside, sharedBy, spareFor } from './aside';
 import { endAfterPart } from './end';
 import { inAndOut, lossSize, taken, type Depth } from './cost';
 import { atLeverage, changed, freeAfter, freeFor, freesIn, keepMore, positionIn, shifted, type Facts, type Frees } from './facts';
@@ -517,9 +519,28 @@ export function withOldStop<T>(
   };
 }
 
+/**
+ * What the same order may be worth so that its stop comes before the liquidation, in whole units of the quote currency. A tenth of what just fits stays out: a
+ * fee or a worse fill would bring the liquidation back to the stop. Null: no size does it, or the market doesn't take one that small.
+ */
+function valueInTime(draft: Open, f: Facts, price: string | null | undefined): string | null {
+  const most = mostThatFits(draft, f);
+  if (!most || most.none || !price) return null;
+  const value = times(((most.steps * 9n) / 10n) * most.step, dec(price) ?? ZERO);
+  const whole = value - (value % SCALE);
+  return whole > ZERO && whole >= (dec(f.market.minOrderNotional ?? null) ?? ZERO) ? str(whole) : null;
+}
+
 /** The same, with its stop fixed. */
 function judgeAmount(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrder> {
-  if (draft.size.in !== 'free') return judgeSized(draft, f, depth);
+  if (draft.size.in !== 'free') {
+    const judged = judgeSized(draft, f, depth);
+    const late = judged.problems.find((one) => one.code === PAST_END);
+    const fits = late ? valueInTime(draft, f, judged.preview.price) : null;
+    if (!fits) return judged;
+    const problems = judged.problems.map((one) => (one === late ? { ...one, fits } : one));
+    return { ...judged, problems, preview: { ...judged.preview, problems } };
+  }
   const share = dec(draft.size.amount) ?? ZERO;
   const good = share > ZERO && share <= SCALE;
   const most = good ? mostThatFits(draft, f) : null;
@@ -536,7 +557,14 @@ function judgeAmount(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrd
 }
 
 /** Also used just before sending, with the reviewed entry estimate and latest fees. */
-export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: string, stop: string | null, risk: string) {
+export function riskAt(
+  { market, status }: Facts,
+  side: 'buy' | 'sell',
+  entry: string,
+  stop: string | null,
+  risk: string,
+  way: OurWay = 'trade',
+) {
   const maker = market.makerFeeBps.known ? market.makerFeeBps.value : null;
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const higher = maker === null || taker === null ? null : (dec(maker) ?? ZERO) > (dec(taker) ?? ZERO) ? maker : taker;
@@ -549,7 +577,7 @@ export function riskAt({ market, status }: Facts, side: 'buy' | 'sell', entry: s
         mark: market.mark.known ? market.mark.value : null,
         lot: market.lotSize,
         minNotional: market.minOrderNotional ?? null,
-        fees: { venueInBps: higher, venueOutBps: taker, builderBps: status.builder?.feeBps ?? null },
+        fees: { venueInBps: higher, venueOutBps: taker, builderBps: oursOn(status, way) },
       })
     : null;
   return { sized, higher };
@@ -618,7 +646,9 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   else price = canonical(draft.price!);
 
   const mark = market.mark.known ? market.mark.value : null;
-  const builderBps = status.builder?.feeBps ?? null;
+  /** An entry carries one fee of ours, and the stop and the target that go out with it carry the same. */
+  const way = wayOf(draft);
+  const builderBps = oursOn(status, way);
   const taker = market.takerFeeBps.known ? market.takerFeeBps.value : null;
   const stop = draft.stop === 'none' ? null : draft.stop;
   const buffered = draft.size.in === 'risk' ? draft.size.atReach : undefined;
@@ -654,7 +684,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
   } else if (price !== null && draft.size.in === 'risk') {
     const forBook = buffered === false && draft.kind === 'market' && draft.when === undefined ? depth : null;
     const top = side === 'buy' ? forBook?.asks[0] : forBook?.bids[0];
-    const at = (entry: string) => riskAt(f, side, entry, buffered ? reach : stop, draft.size.amount);
+    const at = (entry: string) => riskAt(f, side, entry, buffered ? reach : stop, draft.size.amount, way);
     const { sized, higher } = at(top?.price ?? price);
     if (lossUnit && stop && !reach) stops('stop', 'next.stop_range_unread', 'We can’t check how far past your stop the order could fill.');
     else if (sized === null) stops('stop', 'next.risk_needs_stop', 'Set a stop to size this trade by what it may lose.');
@@ -845,6 +875,7 @@ function judgeSized(draft: Open, f: Facts, depth: Depth | null): Judged<OpenOrde
     stops('size', 'next.margin_short', `You need ${shown(centsUp(missing))} ${quote} more in your trading account for this size.`);
   else if (!missing && stop && liquidation !== null && stopPastLiquidation({ side, stop, liquidation, reduceOnly: false }))
     stops('stop', PAST_END, pastEnd(liquidation));
+  else if (!missing && comesClose({ side: draft.side, liquidation }, stop)) problems.push(closeToEnd(liquidation!));
 
   const basis = {
     side,
@@ -1338,10 +1369,11 @@ function afterClose(
   const now = short(f, position.marginMode);
   const waits = f.orders.filter((o) => o.symbol === position.symbol && !o.reduceOnly);
   const back = sweeps ? freed(waits, f) : ZERO;
-  const swept = back === null ? null : str(back);
   if (rests) {
     const frees = freesIn(f, back, position.marginMode);
-    return { after: { equity: now.equity, free: freeAfter([frees]), marginUsed: less(now.marginUsed, swept), ...partly(f) }, frees };
+    const [used, free] = [asideBefore(f), freeAfter([frees])];
+    const marginUsed = used === null || back === null ? null : asideAt(sub(used, back), { ...now, free }, dec(f.summary?.usedMargin), f);
+    return { after: { equity: now.equity, free, marginUsed, ...partly(f) }, frees };
   }
   const [all, part] = [dec(position.size)!, dec(size)!];
   const [margin, paid, open] = [behindTrade(position, f), dec(fee), dec(position.unrealisedPnl)];
@@ -1362,14 +1394,15 @@ function afterClose(
   // An order that went against this trade needs margin for what it no longer closes: only the exchange knows how much.
   const shifts = !sweeps && waits.some((o) => opposes(o, position.side));
   const last = whole && f.positions.every((one) => one === position || (dec(one.size) ?? ZERO) === ZERO);
-  const [used, waiting] = [dec(now.marginUsed), kept(f)];
+  const [used, waiting, behind] = [asideBefore(f), kept(f), dec(f.summary?.usedMargin)];
   const left = used === null || gone === null || waiting === null ? null : once(used, gone, waiting, last);
   const frees = freesIn(f, shifts || comesBack === null || back === null ? null : add(comesBack, back), position.marginMode);
+  const sums = { equity: change === null ? null : more(now.equity, str(change)), free: freeAfter([frees]) };
+  const behindThen = behind === null || gone === null ? null : sub(behind, gone);
   return {
     after: {
-      equity: change === null ? null : more(now.equity, str(change)),
-      free: freeAfter([frees]),
-      marginUsed: shifts || left === null ? null : less(str(left), swept),
+      ...sums,
+      marginUsed: shifts || left === null || back === null ? null : asideAt(sub(left, back), sums, behindThen, f),
       ...partly(f),
     },
     frees,
@@ -1411,7 +1444,14 @@ export const WRONG_SIDE = 'trade.protection_wrong_side';
 /** An order with a price of its own that goes through at once. */
 export const PASSED = 'next.price_passed';
 export const pastEnd = (liquidation: string): string =>
-  `The exchange would close this trade near ${shown(liquidation)}, before your stop is reached.`;
+  `The exchange would close this trade near ${shown(liquidation)}, before your stop can fill.`;
+/** The stop comes first now, by less than a day of fees can move the liquidation. */
+const closeToEnd = (liquidation: string): Found => ({
+  field: 'stop',
+  code: 'next.stop_close_to_liquidation',
+  words: `Stop close to liq. price ${shown(liquidation)}. A day of fees can bring the liquidation in front of it.`,
+  weight: 'warns',
+});
 /** The stops on a position that would come too late once it is closed by force at this price: they never fire. */
 export const tooLate = (position: VenuePosition, orders: readonly VenueOrder[], liquidation: string): VenueOrder[] =>
   exitsOn(position, orders, 'stop_loss').filter((one) =>
@@ -1423,7 +1463,7 @@ export const behind = {
   found: (late: readonly VenueOrder[], liquidation: string): Found => ({
     field: 'size',
     code: behind.code,
-    words: `With this order the exchange would close the whole position near ${shown(liquidation)}, before your stop at ${shown(late[0]!.trigger!.price)} is reached. Move that stop closer first, or take a smaller size.`,
+    words: `With this order the exchange would close the whole position near ${shown(liquidation)}, before your stop at ${shown(late[0]!.trigger!.price)} can fill. Move that stop closer first, or take a smaller size.`,
     weight: 'warns',
   }),
 };
@@ -1782,6 +1822,13 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
         : exitFor(position, f, role, { at: placed.at, trail, of: draft.of });
     if (change.ok) changes.push(...change.changes);
     else problems.push({ field, code: change.code, words: change.words, weight: 'stops' });
+    // One that follows by as much already stays as it is, so every figure counts from where it stands and not from where a new one would begin.
+    if (trail && change.ok && change.changes.every((one) => one.kind === 'drop')) {
+      const stays = exitsOn(position, f.orders, role).find(
+        (one) => !change.changes.some((gone) => gone.kind === 'drop' && gone.order === one),
+      );
+      if (stays) stopAt = canonical(stays.trigger!.price);
+    }
     if (change.ok && draft.nearer && role === 'stop_loss') {
       const near = nearestOf(position, f.orders, stopAt);
       if (near !== null)
@@ -1791,7 +1838,11 @@ export function judgeProtect(asked: Protect, f: Facts): Judged<ProtectOrder> {
   if (problems.length === 0 && changes.length === 0)
     problems.push({ field: 'stop', code: 'next.no_change', words: 'That is where it already is.', weight: 'stops' });
   const refused = problems.length > 0;
-  if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') problems.push(...besideStop(f.overTime, market.symbol, position));
+  if (!refused && draft.stop !== 'keep' && draft.stop !== 'none') {
+    const liquidation = endOf(position);
+    if (comesClose({ side: position.side, liquidation }, stopAt)) problems.push(closeToEnd(liquidation!));
+    problems.push(...besideStop(f.overTime, market.symbol, position));
+  }
   const bps = wayOutBps(f);
   const sum = stillOf(f.soFar, position);
   const now = standsOn(position, f);

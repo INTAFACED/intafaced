@@ -7,13 +7,16 @@ use super::LedgerDoor;
 use crate::approval::{Refused, consume_ledger_approval};
 use crate::db::{StoreError, with_client};
 use crate::errors;
-use crate::freeze::{self, Command, FREEZE_ATTRIBUTED, FreezeRelay, MISSING_OPERATOR};
+use crate::freeze::{
+    self, Command, FREEZE_ATTRIBUTED, FREEZE_CHANGED, FreezeRelay, MISSING_OPERATOR,
+};
 use crate::status::{FreezeState, read_freeze};
 
 fn failed(e: Failure) -> Response {
     let (status, body) = match e {
         Failure::Store(e) => match e.code.as_deref() {
             Some(FREEZE_ATTRIBUTED) => errors::operator_coded(409, &e.message, FREEZE_ATTRIBUTED),
+            Some(FREEZE_CHANGED) => errors::operator_coded(409, &e.message, FREEZE_CHANGED),
             Some(MISSING_OPERATOR) => errors::operator_coded(400, &e.message, MISSING_OPERATOR),
             _ => errors::operator_failed(&e.message),
         },
@@ -171,6 +174,7 @@ impl LedgerDoor {
             Command::Thaw {
                 actor: &operator.user_id,
                 confirm_operator_id: Some(&confirm),
+                of: &prior.changed_at_precise,
             },
         )?;
         let mut body = shape(&state);

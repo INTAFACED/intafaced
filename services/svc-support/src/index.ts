@@ -1,4 +1,4 @@
-import { databaseRetrySeconds } from '@intafaced/db';
+import { databaseRetrySeconds, sslFor } from '@intafaced/db';
 import postgres from 'postgres';
 import { createIdentityWithdrawalFreezeClient, WithdrawalFreezes } from './withdrawal-freeze.js';
 import { AccountFreezes, createIdentityAccountFreezeClient } from './account-freeze.js';
@@ -64,7 +64,7 @@ const sql = postgres(env.DATABASE_URL, {
   max: env.DATABASE_POOL_MAX,
   backoff: databaseRetrySeconds,
   idle_timeout: 30,
-  ssl: env.DATABASE_SSL ? 'require' : false,
+  ...sslFor(env.DATABASE_URL, env.DATABASE_SSL),
   connection: { search_path: 'support,public', application_name: env.SERVICE_NAME },
   onnotice: () => undefined,
 });

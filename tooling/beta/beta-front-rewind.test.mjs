@@ -7,6 +7,7 @@ import path from 'node:path';
 import test from 'node:test';
 import vm from 'node:vm';
 import { brotliCompressSync, gunzipSync, gzipSync } from 'node:zlib';
+import { signedJwt, testLogin } from './beta-login.test-util.mjs';
 import { OWN_CODE_PATH, appRequestHeaders, frontApp, viewerToken } from './beta-front.mjs';
 import { archiveServedBuild, betaPaths, frontFingerprint, frontUnitText, serveMailbox, syncFront } from './beta-host.mjs';
 import { purgeRevokedRewindTapes } from './beta-invited.mjs';
@@ -34,11 +35,7 @@ function makeTempDir(t) {
   return dir;
 }
 
-function makeAccessJwt(claims) {
-  const head = Buffer.from(JSON.stringify({ alg: 'RS256', typ: 'JWT' })).toString('base64url');
-  const body = Buffer.from(JSON.stringify(claims)).toString('base64url');
-  return `${head}.${body}.${randomBytes(16).toString('base64url')}`;
-}
+const makeAccessJwt = signedJwt;
 
 function accessHeaders(email) {
   return { cookie: `CF_Authorization=${makeAccessJwt({ email })}` };
@@ -167,7 +164,7 @@ test('recording and build archiving need an explicit beta test opt-in', async (t
     res.writeHead(200, { 'content-type': api ? 'application/json' : 'text/html' });
     res.end(api ? '{}' : TEST_HTML);
   });
-  const front = frontApp({ upstream: await listen(upstream), dir });
+  const front = frontApp({ ...testLogin, upstream: await listen(upstream), dir });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -198,7 +195,13 @@ test('rewind ingest rejects non-POST with 405 and probe script serves immutable 
     res.writeHead(200, { 'content-type': 'text/plain' });
     res.end('upstream');
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, rewindEnabled: true, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({
+    ...testLogin,
+    upstream: await listen(upstream),
+    dir,
+    rewindEnabled: true,
+    statusFile: '/nonexistent/status.json',
+  });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -273,7 +276,13 @@ test('probe tag is injected immediately after <head> ONLY for eligible test-mode
     res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
     res.end(htmlToServe);
   });
-  const front = frontApp({ upstream: await listen(upstream), dir, rewindEnabled: true, statusFile: '/nonexistent/status.json' });
+  const front = frontApp({
+    ...testLogin,
+    upstream: await listen(upstream),
+    dir,
+    rewindEnabled: true,
+    statusFile: '/nonexistent/status.json',
+  });
   const port = await listen(front);
   t.after(async () => {
     await front.closeRewind();
@@ -827,6 +836,7 @@ test('end-to-end proxy tap scrubs Brotli/gzip responses, strips x-beta-rid, bloc
   });
 
   const front = frontApp({
+    ...testLogin,
     upstream: await listen(upstream),
     mailUpstream: mailPort,
     rewindEnabled: true,

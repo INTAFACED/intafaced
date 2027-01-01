@@ -65,7 +65,7 @@ export interface QuestionFacts {
   /** Coverage is decided by Money. The amount in trading cannot certify a bill. */
   cover?: { short: Dec; through: string | null } | null;
   /** What Money itself says of the safe money. Home's line can be about something else, or was put off: neither makes this whole. */
-  safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer'> | null;
+  safe?: Pick<SafeMoneyStatus, 'shortfall' | 'inTransitToSafe' | 'moveOffer' | 'explicitTarget' | 'target'> | null;
   /** What can still leave for safe money although a forced close comes nearer. Worked out only when the answer is about that. */
   spare?: () => SafeMoneyStatus['moveOffer'];
   /** What trades or pays beside the account. Not there: this reader knows the account alone. */

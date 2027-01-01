@@ -63,7 +63,19 @@ export const venueStatusSchema = z.union([
       })
       .nullable()
       .optional(),
-    builder: z.object({ address, feeBps: decimalSchema }).nullable(),
+    /**
+     * Our fee, in hundredths of a percent: on a trade, on a coin that is sold (null: not set, so none is sold), on an order that can only wait,
+     * and the most of them, which somebody agrees to once.
+     */
+    builder: z
+      .object({
+        address,
+        feeBps: decimalSchema,
+        saleFeeBps: decimalSchema.nullable().optional(),
+        waitingFeeBps: decimalSchema.optional(),
+        mostFeeBps: decimalSchema.optional(),
+      })
+      .nullable(),
     walletReads: z
       .object({
         baseUrl: z.string().regex(/^https:\/\/[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/),
@@ -698,8 +710,10 @@ export const venueAccountSummarySchema = z.object({
   freeIsolated: decimalSchema.nullable().optional(),
   /** For an order in another list of markets. Not there: `free` holds in every list. A list that is missing isn't known. */
   freeOn: z.array(z.object({ dex: z.string().min(1), free: decimalSchema.nullable() })).optional(),
-  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. */
-  heldAt: z.array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable() })).optional(),
+  /** Markets where a new order may use this much less than those say, or more where it is below zero. Null: it isn't known there. `side`: only on that side. */
+  heldAt: z
+    .array(z.object({ symbol: z.string().min(1), heldMore: signedDecimalSchema.nullable(), side: z.enum(['buy', 'sell']).optional() }))
+    .optional(),
   usedMargin: decimalSchema,
   maintenanceMargin: decimalSchema,
   marginRatio: maybeKnown(decimalSchema),

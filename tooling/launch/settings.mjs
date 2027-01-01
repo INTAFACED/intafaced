@@ -153,8 +153,10 @@ export function writeSettings(root, posture, change = () => {}) {
   writeFileSync(join(root, '.env'), file(settings.env), { mode: 0o600 });
   for (const [service, values] of Object.entries(settings.own))
     writeFileSync(join(root, '.env.d', `${service}.env`), file(values), { mode: 0o600 });
-  const sql = roles
-    .map((name) => `ALTER ROLE ${name.replace(/_DB_PASSWORD$/, '').toLowerCase()} PASSWORD '${settings.env[name]}';\n`)
-    .join('');
+  const roleOf = (name) => name.replace(/_DB_PASSWORD$/, '').toLowerCase();
+  // A role that nothing here signs in with still has the password everybody can read in the init SQL: it can't sign in any more.
+  const sql = `${roles.map((name) => `ALTER ROLE ${roleOf(name)} PASSWORD '${settings.env[name]}';\n`).join('')}DO $$ DECLARE one text; BEGIN
+    FOR one IN SELECT rolname FROM pg_roles WHERE (rolname LIKE 'svc\\_%' OR rolname = 'intafaced_ops') AND rolname NOT IN (${roles.map((name) => `'${roleOf(name)}'`).join(', ')})
+    LOOP EXECUTE format('ALTER ROLE %I NOLOGIN PASSWORD NULL', one); END LOOP; END $$;\n`;
   return { sql: `${sql}ALTER ROLE intafaced PASSWORD '${settings.env.PG_BACKUP_PASSWORD}';\n`, undecided };
 }

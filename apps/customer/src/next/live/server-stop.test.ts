@@ -100,7 +100,8 @@ describe('a stop that our server holds', () => {
     const split = told([atExchange('90', '1'), atExchange('85', '1')], [ours()]);
     expect(split.stop).toMatchObject({ trigger: '90', open: '-25' });
     expect(coverage(split)).toMatchObject({ status: '2 stops', full: false, all: true });
-    expect(coverage(split).unsure).toBeUndefined();
+    // Nor is the one on our server told as one that comes after the liquidation.
+    expect([coverage(split).unsure, coverage(split).lateToo]).toEqual([undefined, undefined]);
     const shared = told([atExchange('90', '1')], [ours({ quantity: '1' })]);
     expect(coverage(shared)).toMatchObject({ status: '2 stops', all: true, unsure: 'server' });
     expect(coverage(told([], [ours({ quantity: '1' }), ours({ id: 'p2', quantity: '1', triggerPrice: '92' })]))).toMatchObject({

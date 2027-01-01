@@ -6,7 +6,7 @@ import { waitsWell, walletSays } from '../from-wallet/words.ts';
 import { PENDING, makes } from './cents.ts';
 import { NY_CLOSE, dayIn } from '../../base/day.ts';
 import { alertStateLabel, alertStateShort, hasPlace, isOpen, followsName } from '../../base/alerts.ts';
-import { coverOf, several, shareCovered } from '../../base/cover.ts';
+import { coverOf, lateSays, several, shareCovered } from '../../base/cover.ts';
 import { boughtGain } from '../../base/made.ts';
 import { inCents, madeInCents } from '../../base/total.ts';
 import { coinsWithStops, currentStop, positionsWithExits } from '../../base/held.ts';
@@ -74,7 +74,7 @@ const stopWord = (p: Position, line = false): string => {
     return c.is === 'whole' ? `First ${stopNoun(p.side)}` : `First ${stopNoun(p.side)}, ${shareCovered(c, p.size)} in all`;
   switch (c.is) {
     case 'late':
-      return `${stopCap(p.side)} after liquidation`;
+      return lateSays(p);
     case 'unsure':
       return `${stopCap(p.side)}, ${c.why === 'server' ? 'on our server' : 'may not hold'}`;
     case 'part':

@@ -3,7 +3,8 @@
  * stop" alone sounds like all of it, and somebody walks away from a trade of which most can go.
  */
 import type { Dec, Draft, Exit, Known, Position } from '../plug.ts';
-import { cmp, div, isDec, mul, plain, round, sub } from './dec.ts';
+import { cmp, div, isDec, mul, plain, round, sub, toAtoms, toStep } from './dec.ts';
+import { stopCap } from './stop-words.ts';
 
 type Of = Pick<Position, 'size' | 'stop' | 'fired' | 'guardsRead' | 'guards'>;
 export type Cover =
@@ -30,12 +31,46 @@ export function several(p: Pick<Position, 'guards'> | null | undefined, kind: 's
 /** Our server holds a stop of it. What is set in the app goes to the exchange, so it neither moves that one nor takes its place. */
 export const heldByUs = (p: Pick<Position, 'guards'> | null | undefined): boolean =>
   !!p?.guards?.some((g) => g.kind === 'stop' && g.state === 'armed' && g.rests === 'ours');
-/** At one and the same price the exchange comes first. */
-export const behindEnd = (side: Position['side'], stop: Dec, liquidation: Dec): boolean =>
-  cmp(stop, liquidation) * (side === 'long' ? 1 : -1) <= 0;
+/** Whether the stop lies past the liquidation, or ahead of it by no more than this share of it, in hundredths of a percent. */
+const within = (side: Position['side'], stop: Dec, liquidation: Dec, bps: bigint): boolean => {
+  const [at, end] = [toAtoms(stop), toAtoms(liquidation)];
+  return (side === 'long' ? at - end : end - at) <= (end * bps) / 10_000n;
+};
+/** The exchange can come first: past it, at it, or within 0.1%. The same rule as `forcedFirst` in `@intafaced/venue-contracts`; `cover.test.ts` holds them together. */
+export const behindEnd = (side: Position['side'], stop: Dec, liquidation: Dec): boolean => within(side, stop, liquidation, 10n);
 /** The exchange closes this position before its stop is reached: such a stop protects nothing. Unread or ruled out liquidation says nothing. */
 export const comesLate = (p: Pick<Position, 'side' | 'liquidation' | 'unread'>, stop: Dec | null | undefined): boolean =>
   !!stop && p.liquidation != null && !p.unread?.includes('liquidation') && behindEnd(p.side, stop, p.liquidation);
+/** What a day of fees can move the liquidation by, at the least: what "Can I walk away?" reckons with (`holdShare`). In hundredths of a percent. */
+export const DAY_OF_FEES = 62n;
+/** Counts now, and a day of fees can bring the liquidation in front of it. Money and "Can I walk away?" say so too. */
+export const comesClose = (p: Pick<Position, 'side' | 'liquidation' | 'unread'>, stop: Dec | null | undefined): boolean =>
+  !!stop &&
+  p.liquidation != null &&
+  !p.unread?.includes('liquidation') &&
+  !behindEnd(p.side, stop, p.liquidation) &&
+  within(p.side, stop, p.liquidation, DAY_OF_FEES);
+/** Where a stop stands that the liquidation threatens, in a trader's words. Null: nothing threatens it. */
+export function endSays(
+  p: Pick<Position, 'side' | 'liquidation' | 'unread'>,
+  stop: Dec | null | undefined,
+): 'Below liq. price' | 'Above liq. price' | 'Too close to liq. price' | 'Close to liq. price' | null {
+  const late = comesLate(p, stop);
+  if (!late && !comesClose(p, stop)) return null;
+  const past = cmp(stop!, p.liquidation!) * (p.side === 'long' ? 1 : -1) <= 0;
+  return late ? (!past ? 'Too close to liq. price' : p.side === 'long' ? 'Below liq. price' : 'Above liq. price') : 'Close to liq. price';
+}
+/** "Stop loss below liq. price": what a stop is called that the liquidation comes before. */
+export const lateSays = (p: Pick<Position, 'side' | 'liquidation' | 'unread' | 'stop'>): string =>
+  `${stopCap(p.side)} ${(endSays(p, p.stop?.trigger) ?? 'Past liq. price').toLowerCase()}`;
+/** The stop nearest to where it stands that a day of fees doesn't threaten. Null: the price is past that already, or the liquidation isn't known. */
+export function clearOfEnd(p: Pick<Position, 'side' | 'liquidation' | 'unread' | 'mark'>, step: (near: Dec) => Dec): Dec | null {
+  if (p.liquidation == null || p.unread?.includes('liquidation')) return null;
+  const long = p.side === 'long',
+    at = mul(p.liquidation, long ? '1.0075' : '0.9925', long ? 'ceil' : 'floor'),
+    stop = toStep(at, step(at), long ? 'ceil' : 'floor');
+  return !comesLate(p, stop) && !comesClose(p, stop) && cmp(stop, p.mark) * (long ? 1 : -1) < 0 ? stop : null;
+}
 /** It is for all of it: whether that protects is another question (`coverOf`). */
 export const forAll = ({ covers }: Pick<Exit, 'covers'>): boolean => covers == null || cmp(covers, '1') >= 0;
 /** What an exit leaves open of a trade: nothing, unless it closes only a part of it. */

@@ -436,7 +436,7 @@ function stopSays(r: Row, m: Market | undefined): { words: ReactNode; title: str
         warn: true,
       };
     case 'late':
-      return { words: `Late ${price(risk.at, m)}`, title: `Liquidation comes before this ${noun}`, warn: true };
+      return { words: `Late ${price(risk.at, m)}`, title: `This ${noun} doesn’t clear liquidation`, warn: true };
     case 'fired':
       return { words: `${stopCap(p.side)} fired`, title: `Its ${noun} fired and isn’t filled yet`, warn: true };
     case 'unsafe':

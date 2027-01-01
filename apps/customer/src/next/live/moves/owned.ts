@@ -74,11 +74,14 @@ export function nowOf(row: VenueMarket, up: VenueUp | null, read: Read): CoinNow
     has: read.has,
     bps:
       up && read.fee !== null
-        ? wayOutBps({
-            market: { takerFeeBps: { known: true, value: read.fee } },
-            status: up,
-            feeAgreed: read.agreed ? read.feeAgreed : undefined,
-          })
+        ? wayOutBps(
+            {
+              market: { takerFeeBps: { known: true, value: read.fee } },
+              status: up,
+              feeAgreed: read.agreed ? read.feeAgreed : undefined,
+            },
+            'sale',
+          )
         : null,
     cost: read.cost,
     stops: read.stops?.filter((one) => one.symbol === row.symbol) ?? null,
@@ -174,7 +177,7 @@ export function createOwned(holdings: Live<readonly Holding[]>): Live<readonly O
 }
 /** A sale that waits pays the exchange its smaller fee, and ours as they agreed to it. */
 const makerBps = (row: VenueMarket, up: VenueUp, feeAgreed: string | undefined): Scaled | null =>
-  wayOutBps({ market: { ...row, takerFeeBps: row.makerFeeBps }, status: up, feeAgreed });
+  wayOutBps({ market: { ...row, takerFeeBps: row.makerFeeBps }, status: up, feeAgreed }, 'sale');
 
 /** The stop and the target of a coin as every list shows them: of several the one the price meets first. */
 export function endsOf(
