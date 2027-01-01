@@ -1,0 +1,15 @@
+const S = kit.wait;
+globalThis.W = {}; 
+W.tap = () => page.evaluate(() => { window.__pk = []; for (const k of ['create', 'get']) { const real = navigator.credentials[k].bind(navigator.credentials); navigator.credentials[k] = async (o) => { const r = await real(o); window.__pk.push(k + (r ? ' ok' : ' none')); return r; }; }
+  const f = window.fetch.bind(window); window.__sent = [];
+  window.fetch = async (u, o) => { const url = String(u?.url ?? u); const a = await f(u, o); const m = url.match(/embeddedWallet\.(send|open|close|again|maySign)/); if (m) window.__sent.push(m[1] + ' ' + a.status); return a; }; });
+W.has = async () => (await page.getByRole('button').allInnerTexts()).map(x => x.replace(/\s+/g, ' ')).filter(x => /Dollars \$|Moved|arriv/.test(x)).slice(0, 8).join(' | ');
+W.told = async () => JSON.stringify(await page.evaluate(() => ({ passkey: window.__pk, asked: window.__sent })));
+await W.tap();
+print(JSON.stringify(await t.out(200))); await S(1500); print(await W.told());
+print(JSON.stringify(await t.back(30))); await S(1500); print(await W.told()); print(await W.has()); await t.snap('b-paid');
+globalThis.X = {}; X.text = async (p, n = 900) => (await p.locator('body').innerText()).replace(/\s+/g, ' ').slice(-n);
+X.btn = async (p) => (await p.locator('button:visible').allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').trim()).filter(Boolean).join(' | ');
+const h = page.waitForResponse((r) => /protectedAccount\.where/.test(r.url()), { timeout: 12000 }).catch(() => null);
+await t.go('/money'); await S(1500); print('MONEY ' + (await X.btn(page)).slice(0, 1500)); await t.snap('money');
+await page.goto('https://app.local-test.invalid/uc/account'); const w = await h; print('PROTECTED ' + (w ? w.status() + ' ' + (await w.text()).slice(0, 300) : 'not asked')); await S(2500); print('ACCOUNT ' + (await X.btn(page)).slice(0, 1800));
