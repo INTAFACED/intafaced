@@ -23,6 +23,10 @@ export interface Nodes {
   early: number;
   /** From now on no receipt shows where the money went: the token's own line about a transfer is left out of it. */
   partial: boolean;
+  /** From now on nobody hears whether a payment was used: that question fails. */
+  mute: boolean;
+  /** So often that question has failed. */
+  readonly failed: number;
   /** So often a receipt was cut short that way. */
   readonly cut: number;
   /** So often somebody has asked for the newest or the final block. */
@@ -34,7 +38,7 @@ export interface Nodes {
 export async function nodesBefore(node: string): Promise<Nodes> {
   const known = new Map<string, unknown>();
   let held: { what: string; asked: () => void; gone: Promise<void> } | null = null;
-  const at = { stuck: false, behind: 0, early: 0, partial: false, cut: 0, heads: 0 };
+  const at = { stuck: false, behind: 0, early: 0, partial: false, mute: false, failed: 0, cut: 0, heads: 0 };
   /** The same question again, whichever block it is asked at. */
   const keyOf = ({ method, params }: Call): string | null => {
     if (ABOUT_PAYMENTS.has(method))
@@ -63,6 +67,10 @@ export async function nodesBefore(node: string): Promise<Nodes> {
       await gone;
     }
     const key = keyOf(call);
+    if (at.mute && key !== null && call.method === 'eth_call') {
+      at.failed++;
+      return { jsonrpc: '2.0', id: call.id, error: { code: -32_000, message: 'header not found' } };
+    }
     if (key !== null && at.stuck && known.has(key)) return { jsonrpc: '2.0', id: call.id, result: known.get(key) };
     const answer = await ask(call);
     // One that says no has no result.

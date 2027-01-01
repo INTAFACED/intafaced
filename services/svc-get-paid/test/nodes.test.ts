@@ -99,6 +99,39 @@ describe('several nodes behind one address', () => {
     expect(await w.balance(maya)).toBe(usd(100));
   });
 
+  // Catches: somebody who paid, put out of the group with all their later weeks given up, because their payment wasn't read before its time was over.
+  it.each([
+    { title: 'its time is over', dollars: 100, later: 3_700n },
+    { title: 'their wallet looks short, because it was taken', dollars: 50, later: 400n },
+  ])('nobody is judged as not having paid before that payment was read: $title', async ({ dollars, later }) => {
+    const maya = await w.person('maya');
+    const { offer } = await w.club(maya, { every: 'week' });
+    const sam = await w.stranger(dollars);
+    const wallet = sam.wallet.address.toLowerCase();
+    const id = await w.buy(sam, offer.code);
+    nodes.mute = true;
+    try {
+      await w.join(sam, id);
+      await until('it to be on the chain', () => w.balance(maya), { good: (has) => has === usd(50) });
+      const problem = () => w.app.sql<{ problem: string | null }[]>`SELECT problem FROM payments WHERE from_wallet = ${wallet} AND n = 1`;
+      await until('it to be refused the second time', problem, { good: ([p]) => p?.problem === (dollars > 50 ? 'refused' : 'money') });
+      await w.wait(later);
+      const { failed } = nodes;
+      await asksAgain(8);
+      expect(nodes.failed).toBeGreaterThan(failed);
+      const { state, seat, payments } = await w.read(sam, id);
+      expect([state, seat?.state, payments[1]?.state]).toEqual(['going', 'in', 'planned']);
+      expect(await w.app.sql`SELECT n FROM payments WHERE from_wallet = ${wallet} AND dead_at IS NOT NULL`).toEqual([]);
+    } finally {
+      nodes.mute = false;
+    }
+    await w.until('the week they paid for', sam, id, (p) => p.state === 'on' && p.seat?.state === 'in');
+    await w.chain.mint(sam.wallet.address, usd(50));
+    await w.wait(7n * 86_400n);
+    await w.until('the following week', sam, id, (p) => p.payments[1]?.state === 'arrived');
+    expect(await w.chain.transfers(sam.wallet.address, maya.wallet.address)).toEqual([usd(50), usd(50)]);
+  });
+
   it('a payment that is gone from the chain is never certain, however long one of them still shows it', async () => {
     const maya = await w.person('maya');
     const offer = await w.offer(maya);
