@@ -3,8 +3,8 @@ const B='https://app.local-test.invalid'; const ph=await home('phone'); const lt
 const text=(t)=>t.page.evaluate(()=>document.body.innerText); const open=async(t,r)=>{await t.page.goto(B+r);await kit.settlePage(t.page);};
 const dlg=(t)=>t.page.evaluate(()=>[...document.querySelectorAll('dialog[open],[role=dialog]')].filter((x)=>x.innerText).map((x)=>x.innerText).join(' || '));
 const f=globalThis.__f;
-await step('arrived',async()=>{await open(ph,'/money');return (await text(ph)).slice(0,700)});
-const fh=await step('fname',async()=>1); const nm=(await text(f)).match(/You are @(\S+)/)?.[1]; print('friend '+nm);
-await step('pay',async()=>{await ph.page.getByRole('button',{name:/^Pay$/}).first().tap();const d=ph.page.getByRole('dialog').last();const ins=d.locator('input');print('inputs '+await ins.count()+' '+(await ins.evaluateAll((a)=>a.map((x)=>x.getAttribute('aria-label')+'/'+x.placeholder))).join(','));await ins.nth(0).fill('10');await ins.nth(1).fill(nm);await new Promise(r=>setTimeout(r,2500));return await dlg(ph)});await step('p',()=>ph.snap('payform'));
-await step('buttons',async()=>(await ph.page.getByRole('dialog').last().getByRole('button').allInnerTexts()).join(' / '));
-await step('elsewhere',async()=>{const u=await kit.openTester({size:'laptop',shotName:(x)=>'else-'+x+'.webp'});globalThis.__e=u;return 'open'});
+await step('choose',async()=>{const d=ph.page.getByRole('dialog').last();await d.getByText('@trader_').last().tap();await new Promise(r=>setTimeout(r,1500));return await dlg(ph)});
+await step('review',async()=>{const d=ph.page.getByRole('dialog').last();const b=d.getByRole('button').last();const n=await b.innerText();await b.tap();await new Promise(r=>setTimeout(r,2500));return n+' ### '+await dlg(ph)});await step('p',()=>ph.snap('payreview'));
+await step('hold',async()=>{await ph.page.getByRole('button',{name:/^Hold to /}).last().click({delay:1300});await new Promise(r=>setTimeout(r,7000));return await dlg(ph)});await step('p',()=>ph.snap('paid'));
+await step('friend has',async()=>{await open(f,'/money');return (await text(f)).slice(0,500)});
+await step('mine',async()=>{await open(ph,'/money');return (await text(ph)).slice(0,250)}); await step('lap',async()=>{await open(lt,'/money');return (await text(lt)).slice(0,300)});
