@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["type","f5-outfirst@local-test.invalid"]);
+await globalThis.nc.do(print, ["press","Send","code"]);
