@@ -1,32 +1,13 @@
-const vis = (l) => l.filter({ visible: true }).first();
-const mk = (t) => { const p = t.page;
-const text = () => p.evaluate(() => document.body.innerText.replace(/0x[0-9a-fA-F]{8,}/g, '[address]').replace(/\n+/g, ' | '));
-const names = async () => (await p.getByRole('button').filter({ visible: true }).allInnerTexts()).map((x) => x.replace(/\s+/g, ' ').slice(0, 40));
-const seen = []; p.on('response', async (r) => { const u = new URL(r.url()); if (/people-pay|embedded|money/.test(u.pathname) && r.request().method() === 'POST') seen.push(`${r.status()} ${u.pathname.replace(/[0-9a-f-]{36}/g, '<id>')}`); });
-const send = async (amount, shot) => {
-  await t.go('/money'); await kit.wait(2000);
-  const byName = p.getByRole('button', { name: 'Pay by name', exact: true }).filter({ visible: true });
-  if (!(await byName.count())) { await vis(p.getByRole('button', { name: /^Pay somebody/ })).click(); await kit.wait(2500); }
-  if (!(await byName.count())) { await vis(p.getByRole('button', { name: 'To an address', exact: true })).click(); await kit.wait(1500); }
-  const to = p.getByPlaceholder('0x…').filter({ visible: true }), tile = p.getByRole('button', { name: /^(\+ ?)?0x5e5e/i }).filter({ visible: true });
-  if (await to.count()) await to.first().fill('0x' + '5e'.repeat(20)); else if (await tile.count() && (await tile.first().getAttribute('aria-pressed')) !== 'true') await tile.first().click();
-  await kit.wait(500);
-  await vis(p.getByRole('button', { name: 'Your wallet', exact: true })).click(); await kit.wait(600);
-  await vis(p.locator('input[inputmode=decimal]')).fill(amount); await kit.wait(2500);
-  const review = p.getByRole('button', { name: /^review/i }).filter({ visible: true });
-  if (!(await review.count()) || !(await review.first().isEnabled())) { print(amount, 'NO REVIEW', (await names()).slice(-10).join(' | '), (await text()).slice(-900)); await t.snap(shot); return false; }
-  await review.first().click(); await kit.wait(4000); await t.snap(`${shot}-review`); print('REVIEW', (await text()).slice(-900));
-  for (const box of await p.getByRole('checkbox').filter({ visible: true }).all()) if (!(await box.isChecked())) await box.click();
-  if (/last four/i.test(await text())) await p.getByRole('textbox').filter({ visible: true }).last().fill('5e5e');
-  await kit.wait(700);
-  const h = vis(p.getByRole('button', { name: /hold/i }));
-  if (!(await h.count())) { print(amount, 'NO HOLD', (await names()).slice(-10).join(' | ')); return false; }
-  const box = await h.boundingBox();
-  await p.mouse.move(box.x + box.width / 2, box.y + box.height / 2); await p.mouse.down(); await kit.wait(2800); await p.mouse.up();
-  return true;
-};
-return { p, text, names, seen, send }; };
-const { p, text, seen } = mk(t); await t.go('/money'); await kit.wait(2500);
-const w = p.getByText(/\$7\.00 waits|waits for your signature/).filter({ visible: true }); if (!(await p.getByRole('button', { name: 'Sign it', exact: true }).filter({ visible: true }).count()) && await w.count()) { await w.first().click(); await kit.wait(1500); }
-await vis(p.getByRole('button', { name: 'Sign it', exact: true })).click(); await kit.wait(12000); await t.snap('b-7-again'); print('AGAIN', (await text()).split('Save it as a file').pop().slice(0, 500)); print(seen.join('; '));
-await t.go('/money'); await kit.wait(2500); print('MOVED', (await text()).split('What moved lately')[1]?.slice(0, 260));
+const a = await kit.another('laptop', 'first');
+await a.long('BTC', 500);
+const ask = (one) => one.page.getByRole('form', { name: /^Order for / }).getByRole('button', { name: /^Allow/ }).first();
+for (const name of ['second', 'third']) {
+  const one = await kit.sameAt('laptop', a, a.who, { shotName: (x) => `${name}-${x}.webp` });
+  await kit.go(one.page, '/trade/futures');
+  await ask(one).click({ timeout: 30000 });
+  await ask(one).waitFor({ state: 'hidden', timeout: 30000 });
+}
+const p = await kit.sameAt('phone', a, a.who, { shotName: (x) => `fourth-phone-${x}.webp` });
+await p.close('BTC', { send: false }).then(print, (e) => print('refused: ' + e.message));
+await p.snap('review');
+print((await kit.squash(p.page.locator('body'))).slice(0, 700));
