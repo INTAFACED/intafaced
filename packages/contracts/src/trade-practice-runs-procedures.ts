@@ -123,7 +123,7 @@ export const PRACTICE_RUNS_ADD = defineProcedure({
   name: 'trade.practiceRuns.add',
   kind: 'mutation',
   path: 'practiceRuns.add',
-  access: WRITE,
+  access: OWN_HAND,
   refusals,
   input: z.object({ owner, turn, nth: z.number().int().min(0), dollars: z.string().regex(/^[1-9]\d{0,11}$/) }),
   output: practiceRunsViewSchema,

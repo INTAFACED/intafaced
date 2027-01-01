@@ -560,7 +560,7 @@ export const NOTIFY_ANSWER_WAIT = defineProcedure({
   name: 'notify.notify.answerWait',
   kind: 'mutation',
   path: 'notify.answerWait',
-  access: { caller: 'scope', scope: 'notify:write', module: 'notify' },
+  access: { caller: 'scope', scope: 'notify:write', module: 'notify', keys: 'never' },
   refusals: { [WAIT_ANSWERED]: 'CONFLICT', [WAIT_MOVED]: 'CONFLICT' },
   /** `not_sent` gives an order back that this same `by` took: nothing went out, so it asks again. */
   input: z
