@@ -73,7 +73,7 @@ export default {
     {
       title: 'Stop it',
       has: [
-        'Open the idea and press **Stop it**. It closes what it holds and doesn’t start again. To end everything at once, open **Stop what trades by itself** and press **Stop everything**. What goes on all the same is listed there.',
+        'Open the idea and press **Stop it**. It closes what it holds and doesn’t start again. To end everything at once, open **Stop automated trading** and press **Stop everything**. What goes on all the same is listed there.',
       ],
     },
     {

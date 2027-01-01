@@ -418,8 +418,6 @@ export default {
     'Pulsa **Dejarla operar**. Tu billetera firma, y nada opera antes de la última firma.',
   'Its money lies in an account of its own, and it can use nothing else. It follows exactly the rule you tested, also with the app closed.':
     'Su dinero está en una cuenta propia, y no puede usar nada más. Sigue exactamente la regla que probaste, también con la app cerrada.',
-  'Open the idea and press **Stop it**. It closes what it holds and doesn’t start again. To end everything at once, open **Stop what trades by itself** and press **Stop everything**. What goes on all the same is listed there.':
-    'Abre la idea y pulsa **Detenerlo**. Cierra lo que tiene y no vuelve a empezar. Para terminarlo todo a la vez, abre **Detener lo que opera solo** y pulsa **Detener todo**. Lo que sigue a pesar de eso aparece ahí.',
   'A good test is no promise.': 'Una buena prueba no es una promesa.',
   'The next months can be different from the last ones.': 'Los próximos meses pueden ser distintos de los últimos.',
   'A daily limit ends it for good,': 'Un límite diario la termina para siempre,',

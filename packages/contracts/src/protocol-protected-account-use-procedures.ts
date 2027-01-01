@@ -50,7 +50,9 @@ export const protectedAccountAllowanceSchema = z.object({
 });
 export type ProtectedAccountAllowance = z.infer<typeof protectedAccountAllowanceSchema>;
 
-const happened = { at: time, tx: hash };
+/** `block`: the one it is in. Absent: an older service, which doesn't say it. */
+const block = z.number().int().nonnegative().optional();
+const happened = { at: time, tx: hash, block };
 export const protectedAccountChangeSchema = z.discriminatedUnion('what', [
   act.limit.extend(happened),
   act.cap.extend(happened),
@@ -117,6 +119,8 @@ export type ProtectedAccountToken = z.infer<typeof protectedAccountTokenSchema>;
 
 export const protectedAccountViewSchema = z.object({
   now: time,
+  /** Everything here is of this one block, so it can be compared with what else was read of that network. */
+  block,
   /** Null: no protected account has that address. */
   state: protectedAccountStateSchema.nullable(),
   tokens: z.array(protectedAccountTokenSchema),

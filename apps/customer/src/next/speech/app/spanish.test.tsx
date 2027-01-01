@@ -55,7 +55,7 @@ it('no text that moves money says the opposite, and none is called like a coin',
     time =
       /\b(too|how|so|as|no|any|a|that|this|not|very) (long|short)\b|\blong(er)? (ago|as|enough)\b|\bshorter\b|\bthem short\b|\bshort pages\b|\bended short\b|\bcut short\b|\bshort of\b|\bshort word\b|^You’re\s+short for the bills\b|^Money outside trading is\s+short for your bills\b|\bis still short \(|\bbill falls short\b|\b(bills are|money is)\s+short$|\bshort (for ,|in free )|\bbeen\s+short\b|\bis \$\s*short\b|^\s*short$|^— |\b(is|are)\s+short( together|[.,]| —)/i,
     /** In an order book a bid buys and an ask sells. Everywhere else somebody asks for something. */
-    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b/i,
+    book = /^(?:[▲▼] |\{n\} )?(Bid|Ask)s?( \{(?!name|length)|, average|$)|\bbids?\b.*\basks?\b|^(Move the|No) \{coin\} (bid|ask)s? /i,
     wrong = rows.filter(({ en: whole, es: said }) => {
       if (book.test(whole))
         return ([/\bbids?\b/i, /\basks?\b/i] as const).some(
@@ -173,6 +173,32 @@ it('what is filled in never reaches into the sentence or the label beside it', (
     'It fell on BTC covers 0.4 of 1. 50% lower',
   ]);
 });
+it('what follows a colon may be several sentences, and the permission before the first trade is one of them', () => {
+  const asked =
+    'Two things to allow, only this once. First, this browser may trade for you, and never withdraw. Then our fee: INTAFACED takes 0.025% of each order, 0.015% if it is post only and 0.1% when you sell a coin, on top of the exchange’s own fee. Buying a coin has none. We can’t take more unless you agree again.';
+  for (const text of [asked, `${asked} Your wallet asks you about each.`]) {
+    const it = said(text);
+    expect(it).toMatch(/^Dos cosas que permitir/);
+    expect(it).toContain('0.025%');
+    expect(it).not.toMatch(/\b(?:the|takes|each|wallet|unless)\b/);
+  }
+});
+it('a part of everything keeps the space before the next word', () => {
+  expect(['Close half of everything', 'Close 30% of all positions', 'Closed 0.1 BTC at 48,000.'].map(said)).toEqual([
+    'Cerrar la mitad de todo',
+    'Cerrar el 30% de todas las posiciones',
+    'Cerrados 0.1 BTC a 48,000.',
+  ]);
+});
+it('the label of a level outside the picture says the same as inside it', () => {
+  expect(['↓ Buy 0.0075', '↑ Sell above 1.5', '↓ Liquidation', '↑ 3 more', '↑ Popcat'].map(said)).toEqual([
+    '↓ Comprar 0.0075',
+    '↑ Vender por encima de 1.5',
+    '↓ Liquidación',
+    '↑ 3 más',
+    '↑ Popcat',
+  ]);
+});
 it('a day keeps its figures', () => {
   expect(['2 Jan', 'Fri 2 Jan, 14:05', '1 Dec, 00:00 UTC', '2 January 2027', 'Mon', 'March'].map(some)).toEqual([
     '2 ene',
@@ -221,6 +247,37 @@ it('a page says it, through a component too, and a field keeps the hand while th
   expect(root.querySelector('b')!.textContent).toBe('leo@x.test');
   expect(document.activeElement).toBe(field);
   expect(field.value).toBe('Back');
+});
+// Catches: the sentence under "You can spend now" half in English, as soon as its hour is tomorrow or a day with a date.
+it('says what a limit holds back, until when and why, whatever day that is', () => {
+  const all = 'Hay $1,879.45 en total. ',
+    why = ' A signed payment counts until its signature runs out, and 24 hours more.';
+  expect(
+    [
+      'Your limit is $1,000.00 in 24 hours, so $879.45 has to wait.',
+      'Your limit for 24 hours holds back $879.45 until 14:05.',
+      'Your limit for 24 hours holds back $879.45 until tomorrow 14:05.',
+      `Your limit for 24 hours holds back $879.45. $120.55 of it can go from 4 Jan, 00:27.${why}`,
+    ].map((words) => said(`$1,879.45 is there in all. ${words}`)),
+  ).toEqual([
+    `${all}Tu límite es de $1,000.00 en 24 horas, así que $879.45 tienen que esperar.`,
+    `${all}Tu límite de 24 horas retiene $879.45 hasta las 14:05.`,
+    `${all}Tu límite de 24 horas retiene $879.45 hasta mañana a las 14:05.`,
+    `${all}Tu límite de 24 horas retiene $879.45. De ahí pueden salir $120.55 desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.`,
+  ]);
+  // Catches: "Pueden salir Hay $1,879.45 en total. …": "{got} from {from}" took three sentences for what somebody got.
+  expect(
+    said('$5.00 is there in all. Your limit for 24 hours holds back $4.00. $1.00 of it can go from 14:05. All of it is in your wallet'),
+  ).toBe('Hay $5.00 en total. Tu límite de 24 horas retiene $4.00. De ahí pueden salir $1.00 desde las 14:05. Todo está en tu billetera');
+  expect(said('$3.30 of it can go from 14:05. By 4 Jan, 16:54 it is $186.56.')).toBe(
+    'De ahí pueden salir $3.30 desde las 14:05. Para el 4 ene, 16:54 son $186.56.',
+  );
+  expect(said('Your limit lets nothing more go now. It lets $700.00 from 14:05.')).toBe(
+    'Tu límite no deja salir nada más ahora. Deja salir $700.00 desde las 14:05.',
+  );
+  expect(said(`Your limit lets $300.00 go now, and $700.00 more from 4 Jan, 00:27.${why}`)).toBe(
+    'Tu límite deja salir $300.00 ahora, y $700.00 más desde el 4 ene, 00:27. Un pago firmado cuenta hasta que vence su firma, y 24 horas más.',
+  );
 });
 it('leaves what it has said already, so that nothing is said twice', () => {
   // Written past React, a Spanish word may look like an English one.

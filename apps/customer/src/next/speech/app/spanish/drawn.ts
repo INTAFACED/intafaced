@@ -236,7 +236,6 @@ export default {
   'Stop loss set': 'Stop loss puesto',
   'Stop loss, a price': 'Stop loss, un precio',
   'Stop losses not known': 'Stop loss desconocidos',
-  'Stop what trades by itself': 'Detener lo que opera solo',
   'Stop what trades by itself{a}': 'Detener lo que opera solo{a}',
   'Stop, a price': 'Stop, un precio',
   Strategy: 'Estrategia',
@@ -306,8 +305,6 @@ export default {
   'You got, after the fee': 'Recibiste, después de la comisión',
   'You paid': 'Pagaste',
   'You pay at most': 'Pagas como máximo',
-  'Your account is frozen, so no new order can be sent. You can open it again in your account.':
-    'Tu cuenta está congelada, así que no se puede enviar ninguna orden nueva. Puedes abrirla otra vez en tu cuenta.',
   'Your account is frozen, so nothing goes out.': 'Tu cuenta está congelada, así que nada sale.',
   'Your alerts': 'Tus alertas',
   'Your first target until now': 'Tu primer objetivo hasta ahora',

@@ -138,7 +138,8 @@ export function bankPay(deps: CheckoutDeps & SpendDeps): BankPart {
     },
     async savedPart(id) {
       const is = await spends.read(id);
-      return is.ok ? (is.data.fromSavings ?? null) : null;
+      if (!is.ok) throw new Error('Your wallet’s payment couldn’t be read.');
+      return is.data.fromSavings ?? null;
     },
     cancel: (id) => cancel({ id }),
     skipMonth: (monthlyPlan, skip) => cancel({ monthlyPlan, skip }),

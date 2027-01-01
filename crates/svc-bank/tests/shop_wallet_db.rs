@@ -20,7 +20,9 @@ use service_kit::{
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use svc_bank::automations::{Wiring, bank::Spends, pay_yourself};
-use svc_bank::partner::AccountRef;
+use svc_bank::errors::Refusal;
+use svc_bank::partner::{AccountRef, refuse};
+use svc_bank::transfers::ports::{LockState, MemoryIdentity, Pauses, SecurityLock};
 
 struct Waits {
     offer: Json,
@@ -899,4 +901,161 @@ fn old_bills_never_hold_up_a_new_one() {
         ),
         40
     );
+}
+
+/// Whether their account may pay, as Identity says it: an INTAFACED pause is told at the door and isn't among their own freezes.
+struct Paused(Pauses);
+impl SecurityLock for Paused {
+    fn pauses(&self, _user: &str, now: i64) -> Result<Pauses, Refusal> {
+        Ok(Pauses {
+            observed: now,
+            ..self.0.clone()
+        })
+    }
+    fn read(&self, _user: &str) -> Result<LockState, Refusal> {
+        Err(refuse("bank.posting_frozen", "paused"))
+    }
+}
+fn with_account(mut k: Kit, is: &str) -> Kit {
+    let now = svc_bank::door::system_now().0;
+    let lock = MemoryIdentity::default();
+    match is {
+        "no answer" => {
+            let no = refuse("bank.security_lock_unavailable", "no answer");
+            *lock.lock_failure.lock().unwrap() = Some(no);
+        }
+        "frozen" => lock.set_lock(
+            HOLDER,
+            LockState {
+                self_frozen: true,
+                ..LockState::default()
+            },
+        ),
+        // They opened it again two seconds ago.
+        "frozen and opened" => {
+            let dates = Pauses {
+                observed: now,
+                periods: vec![(now - 3_000, Some(now - 2_000))],
+            };
+            lock.pauses.lock().unwrap().insert(HOLDER.into(), dates);
+        }
+        _ => {}
+    }
+    let mut wired = identity(&k, false);
+    wired.lock = match is {
+        "paused" => Box::new(Paused(Pauses::default())),
+        _ => Box::new(lock),
+    };
+    k.door = k.door.with_transfers(wired);
+    k
+}
+/// One payment that is signed, whose account then changes before the partner has answered. `partner`: what becomes of our first request there.
+fn changes_after_the_signature(way: &str, partner: &str, is: &str) {
+    let bank = PretendBank::start();
+    let Some((mut k, wallet)) = start(&bank) else {
+        return;
+    };
+    let (id, case) = (uuid(), format!("{way}, {partner}, {is}"));
+    if way == "shop" {
+        joins(&k, OTHER, "Kopi Satu", "Ubud").ok();
+        let one = bill(&k, "45000");
+        presses(&k, HOLDER, &id, &one).ok();
+    } else {
+        let one = invoice(&k, "Test Cottage", "00000001", "10000");
+        holds_to(&k, HOLDER, &id, &one).ok();
+    }
+    // It was offered five seconds ago.
+    k.db.client()
+        .execute("UPDATE bank.bank_orders SET due_ms=due_ms-5000", &[])
+        .unwrap();
+    wallet.is(&id, "held");
+    let on = |k: &Kit| {
+        for _ in 0..3 {
+            goes_on(k, &bank, "31000");
+        }
+    };
+    match partner {
+        "has it, and we didn't hear" => {
+            bank.rehearse(&["lose", "submit", "1"]);
+            tick(&k);
+        }
+        "never got it" => {
+            bank.rehearse(&["deaf", "submit", "1"]);
+            tick(&k);
+        }
+        _ => {}
+    }
+    let has_it = partner == "has it, and we didn't hear";
+    k = with_account(k, is);
+    on(&k);
+    let debit = wallet.0.lock().unwrap().all.get(&id).unwrap().amount();
+    let now = |k: &Kit| {
+        (
+            wallet.state(&id),
+            wallet.gone(&id),
+            text(&order(k, &id), "stage"),
+        )
+    };
+    let paid = ("paid", debit, "arrived".to_owned());
+    let back = ("returned", 0, "returned".to_owned());
+    match is {
+        // The partner had paid it before: that is found out, and its dollars are never given back beside it.
+        _ if has_it => assert_eq!(now(&k), paid, "{case}"),
+        "open" => assert_eq!(now(&k), paid, "{case}"),
+        "frozen" | "frozen and opened" => assert_eq!(now(&k), back, "{case}"),
+        _ => assert_eq!(now(&k), ("held", debit, "submitting".into()), "{case}"),
+    }
+    // Later the account is open. What waited is paid, once, and what came back stays back.
+    let before = now(&k);
+    k = with_account(k, "open");
+    on(&k);
+    let waited = before.0 == "held";
+    assert_eq!(now(&k), if waited { paid } else { before }, "{case}, later");
+    assert!(
+        wallet
+            .0
+            .lock()
+            .unwrap()
+            .all
+            .get(&id)
+            .unwrap()
+            .back
+            .is_empty(),
+        "{case}: nothing is paid back beside it"
+    );
+}
+const ACCOUNTS: [&str; 5] = ["open", "paused", "no answer", "frozen", "frozen and opened"];
+
+// Whoever may not pay any more isn't paid for, and while nobody can say it waits. The same for a shop and a bill.
+#[test]
+fn a_shop_is_only_paid_while_the_account_may_pay() {
+    for is in ACCOUNTS {
+        changes_after_the_signature("shop", "wasn't asked yet", is);
+    }
+}
+#[test]
+fn a_bill_is_only_paid_while_the_account_may_pay() {
+    for is in ACCOUNTS {
+        changes_after_the_signature("bill", "wasn't asked yet", is);
+    }
+}
+#[test]
+fn a_shop_whose_request_got_lost_is_paid_once_or_not_at_all() {
+    for is in ACCOUNTS {
+        changes_after_the_signature("shop", "never got it", is);
+    }
+}
+#[test]
+fn a_bill_whose_request_got_lost_is_paid_once_or_not_at_all() {
+    for is in ACCOUNTS {
+        changes_after_the_signature("bill", "never got it", is);
+    }
+}
+#[test]
+fn what_the_partner_has_paid_is_paid_whatever_the_account_does_then() {
+    for way in ["shop", "bill"] {
+        for is in ["paused", "no answer", "frozen", "frozen and opened"] {
+            changes_after_the_signature(way, "has it, and we didn't hear", is);
+        }
+    }
 }

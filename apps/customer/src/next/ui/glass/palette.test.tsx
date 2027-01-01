@@ -5,7 +5,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi, type Mock } from 'vitest';
 import { cell } from '../../live/cell.ts';
 import type { Entry } from '../../base/desk-entry.ts';
-import type { Exit, Known, Market, Plug, Position } from '../../plug.ts';
+import type { Danger, Exit, Known, Market, Plug, Position } from '../../plug.ts';
 import type { Money, MoneyPreview, Somebody } from '../../plug/money.ts';
 import type { House } from '../columns/kit.tsx';
 import type { Page } from '../columns/trail.ts';
@@ -264,6 +264,30 @@ test('offline the line says that the search didn’t load, keeps the words and a
   expect(lines()).toEqual(['ETH']);
 });
 
+// Catches: what a need costs standing beside its title, which a long one squeezes to one letter a line, so that nobody reads which market it is about.
+test('a need says its title and then its cost in one column, never beside each other', async () => {
+  const when = 'at worst there, without its stop loss';
+  plug.dangers = cell(
+    known([
+      partial<Danger>({
+        kind: 'near liquidation',
+        market: 'ETH-PERP',
+        words: 'ETH is 7% from its liquidation.',
+        title: 'ETH is 7% from liquidation',
+        cost: '1492.5',
+        when,
+        fix: { do: 'close', market: 'ETH-PERP', share: '0.5', kind: 'market' },
+      }),
+    ]),
+  );
+  key('k', { ctrlKey: true });
+  await comes();
+  const row = box.querySelector('[role=option]')!;
+  expect(row.querySelector('.name')?.firstChild?.textContent).toBe('ETH is 7% from liquidation');
+  expect(row.querySelector('.name > small.warn')?.textContent).toBe(`$1,492.50 ${when}`);
+  expect(row.querySelector('.name')?.nextElementSibling).toBeNull();
+});
+
 const said = (): string => box.querySelector('.found')?.textContent ?? '';
 // Catches: Enter opening a second form instead of leaving the reason visible.
 test('a payment waiting for the account keeps its source and stays in search', async () => {
@@ -409,8 +433,8 @@ test('"stop everything" and Enter lead to what stops everything, also beside a t
   type('stop everything');
   await comes();
   await passes(1000);
-  expect(lines()[0]).toContain('Stop what trades by itself');
-  expect(lines().filter((x) => x.includes('Stop what trades by itself'))).toHaveLength(1);
+  expect(lines()[0]).toContain('Stop automated trading');
+  expect(lines().filter((x) => x.includes('Stop automated trading'))).toHaveLength(1);
   const before = aloneAsked.read();
   key('Enter');
   expect(aloneAsked.read()).toBe(before + 1);

@@ -159,6 +159,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const [size, sizeTo] = useState<string | null>(was?.size ?? null),
     [pickedUnit, unitTo] = useState<TicketUnit | 'free' | null>(was?.unit ?? null);
   const picked = useMargins(m.id);
+  const [begunWith, beginWith] = useState(was?.begunWith ?? options.leverage);
   const [limit, limitTo] = useState<Dec | null>(was?.limit ?? null);
   const [stop, stopTo] = useState<Dec | null>(was?.stop ?? null),
     /** Undefined: nobody chose, so it does as the stop of the trade it adds to. */ [trail0, trailBy] = useState<Trail | null | undefined>(
@@ -297,7 +298,7 @@ export function usePlan(m: Market, seat: Seat = '') {
   const ways = useWays(p, m, mark, q.is === 'known' && account.is === 'known');
   const settingRead = useFeed((m.kind === 'perp' && p.setting?.(m.id)) || NOT_YET),
     setting = settingRead.is === 'known' ? settingRead.value : null,
-    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, options.leverage, setting),
+    { marginMode: mode, leverage: lev } = ticketTerms(m, pos, picked, begunWith, setting),
     orders = val(useFeed(p.orders)) ?? null,
     anyFree = a && freeIn(a, m.id, mode, side),
     /** What a new trade here may use, once it has set its leverage. */
@@ -702,6 +703,9 @@ export function usePlan(m: Market, seat: Seat = '') {
       reduce ||
       laddered ||
       !!spread;
+  const written = !!(size || limit || stop || target || targets.fields.length > 0 || from0 || to0);
+  // The settings are for the next order: one that is being written keeps the leverage it was begun with.
+  if (!written && begunWith !== options.leverage) beginWith(options.leverage);
   const typedNow: TicketDraft = {
     ...(opening && { opening, closeIn }),
     ...(spread ? { spread } : {}),
@@ -726,6 +730,7 @@ export function usePlan(m: Market, seat: Seat = '') {
     from: from0,
     to: to0,
     count,
+    begunWith,
   };
   const typedKey = byHand && p.mode !== 'watching' ? JSON.stringify(typedNow) : '',
     wrote = useRef(was ? JSON.stringify(was) : '');

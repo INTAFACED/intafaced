@@ -35,7 +35,7 @@ import type { SignRequest, SignResult } from '../../../features/protocol/plain';
 import { walletTypedData } from '../../../features/trade/venue-api';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { dateWords, timeWords } from '../../base/locale';
-import { dollars, limitSays } from './limit-says';
+import { dollars, freesOf, limitSays } from './limit-says';
 import { STOPPED } from '../../base/stopped.ts';
 import type { Dec, Known, Refused } from '../../plug';
 import type {
@@ -480,10 +480,13 @@ export function createPay(deps: PayDeps): Pay {
     const user = get(userId);
     return user !== null && deps.saves && get(deps.saves) ? get(savings.reading(user)).data : null;
   };
-  const stateOfSavings = (get: Get): Pick<PayNow, 'savings'> => {
+  const stateOfSavings = (get: Get): Pick<PayNow, 'savings' | 'refills'> => {
     if (get(userId) === null || !deps.saves || !get(deps.saves)) return {};
-    const state = savedNow(get)?.state;
-    return state === undefined ? { savings: 'reading' } : state === 'on' || state === 'starting' ? { savings: 'on' } : {};
+    const one = savedNow(get);
+    if (!one) return { savings: 'reading' };
+    if (one.state !== 'on' && one.state !== 'starting') return {};
+    // Frozen, or while nobody can say whether they are, nothing moves by itself.
+    return { savings: 'on', ...(one.plan && one.held === null ? { refills: { to: one.plan.keep, least: one.offers.leastMove } } : {}) };
   };
   const freeOf = (o: Overview, get: Get, saved: SavingsOverview | null): Dec | null => {
     const said = dec(o.free ?? null);
@@ -494,11 +497,10 @@ export function createPay(deps: PayDeps): Pay {
       left = out.reduce((sum, w) => sub(sum, dec(w.amount) ?? ZERO), there);
     return str(left < ZERO ? ZERO : left);
   };
-  const moreOf = (one: { from: string; amount: Dec } | undefined) => (one ? { from: Date.parse(one.from), amount: one.amount } : null);
   const keepsOf = (day: Overview['day']): Pick<PayNow, 'stopped' | 'today' | 'keeps'> => {
     if (day?.off) return { stopped: true, keeps: { left: '0', words: STOPPED } };
     if (!day?.limited || day.left === null) return {};
-    const today = { left: day.left, more: moreOf(day.frees[0]) };
+    const today = { left: day.left, ...(day.limit ? { limit: day.limit } : {}), ...freesOf(day.frees) };
     return { today, keeps: { left: day.left, words: limitSays(today) } };
   };
   const now = live(whose, (get): Answer<PayNow> =>

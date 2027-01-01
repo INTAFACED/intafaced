@@ -421,6 +421,13 @@ describe('a payment that savings help with', () => {
       pageSession.clear();
     }
   });
+  it('says what savings keep in the wallet, and not while they are frozen and move nothing by themselves', () => {
+    const s = withSavings(there),
+      refills = (more: Partial<SavingsNow>) => (s.saved.set(on('5', more)), known(s.pay.now.read()).refills);
+    expect(refills({})).toEqual({ to: '200', least: '10' });
+    expect(refills({ held: 'frozen' })).toBeUndefined();
+    expect(refills({ held: 'unanswered' })).toBeUndefined();
+  });
   // Catches: savings that nobody can pay with because the network had no block for a while, and ones still counted on long after they last answered.
   it('counts on the savings by when they answered, not by when the network last had a block', () => {
     const s = withSavings(there);
@@ -778,6 +785,15 @@ describe('paying somebody', () => {
     expect(words('300.01')).toEqual([expect.stringMatching(/^Your limit lets \$300\.00 go now, and \$700\.00 more from .*\d\d:\d\d\.$/)]);
     // What isn't in the wallet comes first.
     expect(words('5000.01')).toEqual(['Your wallet has $5,000.00.']);
+    // Catches: "$700.00 more in 72 h" under what was signed for two days, and no word on why it counts longer than the 24 hours of the limit.
+    const late = new Date(Date.now() + 72 * 3_600_000).toISOString();
+    s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, limit: '1000', frees: [{ from: late, amount: '700' }] } });
+    expect(words('300.01')).toEqual([
+      expect.stringMatching(
+        /^Your limit lets \$300\.00 go now, and \$700\.00 more from \d+ .+, \d\d:\d\d\. A signed payment counts until its signature runs out, and 24 hours more\.$/,
+      ),
+    ]);
+    expect(known(s.pay.now.read()).today).toMatchObject({ left: '300', limit: '1000' });
     s.list.set({ ...emptyOverview, held: '0', free: '5000', day: { ...day, left: '0' } });
     expect(words('1')).toEqual([expect.stringMatching(/^Your limit lets nothing more go now\. It lets \$700\.00 from /)]);
     // Catches: "$9,014.90 of it can leave now" in Money beside that sentence: every screen says it in the same words.

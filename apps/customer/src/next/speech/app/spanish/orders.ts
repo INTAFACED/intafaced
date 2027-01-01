@@ -434,11 +434,10 @@ export default {
   'Your {coin} position is no longer open.': 'Tu posición de {coin} ya no está abierta.',
   'Your {coin} position went from {held} to {held2}.': 'Tu posición de {coin} pasó de {held} a {held2}.',
   'You have a {coin} position now: {held}.': 'Ahora tienes una posición de {coin}: {held}.',
-  'Your {coin} position has no {name} any more.': 'Tu posición de {coin} ya no tiene {name}.',
   'The {name} of your {coin} position went from {before} to {now}.': 'El {name} de tu posición de {coin} pasó de {before} a {now}.',
   'Your {coin} position has a {name} now, at {now}.': 'Tu posición de {coin} tiene ahora un {name}, a {now}.',
   'The leverage in {coinOf} went from {said} to {said2}.': 'El apalancamiento en {coinOf} pasó de {said} a {said2}.',
-  'The size went from {shown} to {shown2} {coinOf}.': 'El tamaño pasó de {shown} a {shown2} {coinOf}.',
+  'The size went from {from} to {to} {coin}.': 'El tamaño pasó de {from} a {to} {coin}.',
   'The price went from {shown} to {shown2}.': 'El precio pasó de {shown} a {shown2}.',
   'The fee went from {paysCents} to {paysCents2} {paidIn}.': 'La comisión pasó de {paysCents} a {paysCents2} {paidIn}.',
   '{coinOf} stays open: {why}': '{coinOf} sigue abierta: {why}',
@@ -914,6 +913,14 @@ export default {
     'Permite primero el trading en este navegador, solo esta vez. Puede operar por ti, y nunca retirar.',
   'Your account is frozen, so nothing new starts. You can still close a trade and take back an order that waits.':
     'Tu cuenta está bloqueada, así que no empieza nada nuevo. Todavía puedes cerrar una operación y retirar una orden en espera.',
+  'Your account is frozen, so nothing new starts.': 'Tu cuenta está bloqueada, así que no empieza nada nuevo.',
+  'Your account is frozen, so this trade couldn’t be closed here. It stays open.':
+    'Tu cuenta está bloqueada, así que esta operación no se pudo cerrar aquí. Sigue abierta.',
+  'Your account is frozen, so nothing could be closed here. Your trades stay open.':
+    'Tu cuenta está bloqueada, así que no se pudo cerrar nada aquí. Tus operaciones siguen abiertas.',
+  'Your account is frozen, so nothing could be cancelled here. Nothing was sent.':
+    'Tu cuenta está bloqueada, así que no se pudo cancelar nada aquí. No se envió nada.',
+  'Your account is frozen, so this coin can’t be sold here.': 'Tu cuenta está bloqueada, así que esta moneda no se puede vender aquí.',
   'Every place for a device is taken. {name} has to be allowed again after this.':
     'Todos los lugares para dispositivos están ocupados. Después de esto habrá que permitir {name} de nuevo.',
   'Every place for a device is taken. {name}, last used {when}, has to be allowed again after this.':

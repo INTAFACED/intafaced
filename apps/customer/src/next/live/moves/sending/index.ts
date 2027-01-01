@@ -395,12 +395,12 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
     }),
   );
   const feeNow = (
-    (kept) => (address: string, chainId: number) =>
-      kept(`${address} ${chainId}`)
+    (kept) => (address: string, chainId: number, to: string) =>
+      kept(`${address} ${chainId} ${to}`)
   )(
     perKey((key) => {
-      const [address = '', chain = ''] = key.split(' ');
-      return whileAsked(derive((get) => answered(get(ownFee(address, Number(chain))))));
+      const [address = '', chain = '', to = ''] = key.split(' ');
+      return whileAsked(derive((get) => answered(get(ownFee(address, Number(chain), to)))));
     }),
   );
   const { start, preview, review, send, reply } = createSending({
@@ -474,8 +474,8 @@ export function joinSending({ payday, feels, acting, status, whileAsked }: Sendi
         }),
       ),
       byUs: (address, coin) => isHandedIn(handedIn(), address, coin),
-      ownFee: (address, chainId) => {
-        const now = feeNow(address, chainId)();
+      ownFee: (address, chainId, to) => {
+        const now = feeNow(address, chainId, to)();
         return has(now) ? now.value : now.missing === 'loading' ? undefined : null;
       },
       places: whileAsked(
