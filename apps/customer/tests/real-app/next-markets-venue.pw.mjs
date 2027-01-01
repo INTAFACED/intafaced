@@ -56,7 +56,7 @@ async function historyRows(page, who, base, fills, ledger) {
       .click();
   }
   await list.click();
-  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realised', exact: true }) });
+  const table = page.getByRole('table').filter({ has: page.getByRole('columnheader', { name: 'Realized PnL', exact: true }) });
   const rows = table.getByRole('row').filter({ has: page.getByRole('cell') });
   await expect(rows).toHaveCount(fills.length, wait);
   const cash = (n, signed = false) => {
@@ -108,7 +108,7 @@ async function historyRows(page, who, base, fills, ledger) {
       return at < 0 ? 'no column ' + name : row.cells[at].textContent.trim();
     }, head);
   await expect.poll(async () => toUnits(await under('Size')), wait).toBe(volume);
-  await expect.poll(() => under('Result'), wait).toBe(cash(pnl, true));
+  await expect.poll(() => under('PnL'), wait).toBe(cash(pnl, true));
   await expect.poll(() => under('Closed by'), wait).toBe('by hand');
   const { ctx, sessions } = await workerApproverSessions();
   const period = { from: new Date(Date.now() - 3_600_000).toISOString(), to: new Date(Date.now() + 600_000).toISOString() };

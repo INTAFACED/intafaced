@@ -12,6 +12,7 @@ export default {
   ],
   reads: ['result', 'price'],
   changes: [],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/RealTrades.tsx', phone: 'apps/customer/src/next/ui/phone/real.tsx' },
   code: [
     'apps/customer/src/next/ui/desk/parts/RealTrades.tsx#RealTrades',
     'apps/customer/src/next/ui/phone/real.tsx#Real',

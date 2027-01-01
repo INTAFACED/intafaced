@@ -45,13 +45,13 @@ it('says it once everything is read, and holds it while the order goes', async (
   await show(plug, draft);
   expect(box.textContent).toBe('');
   await act(async () => spend.set(known({ now: '500', atShop: null, stillComing: '0', bills: null, parts: [] })));
-  expect(box.textContent).toBe('At its auto-sell this trade loses about $100, and leaves you $10,400.');
+  expect(box.textContent).toBe('At its stop loss this trade loses about $100, and leaves you $10,400.');
   await show(plug, draft, true);
   await act(async () => spend.set(known({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [] })));
-  expect(box.textContent).toBe('At its auto-sell this trade loses about $100, and leaves you $10,400.');
+  expect(box.textContent).toBe('At its stop loss this trade loses about $100, and leaves you $10,400.');
   await show({ ...plug, mode: 'watching' }, draft);
   expect(box.textContent).toBe('');
-  // Catches: "without an auto-sell nobody can say" of a coin that is bought to own, which takes none and costs what is paid.
+  // Catches: "without a stop loss nobody can say" of a coin that is bought to own, which takes none and costs what is paid.
   await show({ ...plug, markets: cell(known([partial<Market>({ id: 'BTC-PERP', kind: 'spot' })])) }, { ...draft, stop: 'none' });
   expect(box.textContent).toBe('');
   await show(plug, { do: 'close', market: 'BTC-PERP', share: '1', kind: 'market' });
@@ -100,10 +100,10 @@ it('gives one answer about a bill, beside the warning and by itself', async () =
   await act(async () => root.render(<Both />));
   expect([...box.querySelectorAll('p')].map((one) => one.textContent)).toEqual([
     'Leaves $620.13 too little for Rent. Skip this order.',
-    'At its auto-sell this trade loses about $100.',
+    'At its stop loss this trade loses about $100.',
   ]);
   await show(p, draft);
   expect(box.textContent).toBe(
-    'At its auto-sell this trade loses about $100. With this trade open, $620.13 is missing for Rent, due in 4 days.',
+    'At its stop loss this trade loses about $100. With this trade open, $620.13 is missing for Rent, due in 4 days.',
   );
 });

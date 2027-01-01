@@ -112,7 +112,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               >
                 {units(pos.size)} {m.base}
               </Pair>
-              <Pair name="Open P&L">
+              <Pair name="Unrealized PnL">
                 <b className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</b>
               </Pair>
               <Pair name="Entry">{price(pos.entry, m)}</Pair>
@@ -123,7 +123,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
               </Pair>
               {pos.room != null && <Pair name="Distance">{pct(pos.room, 1, false)}</Pair>}
               <Pair name={stopCap(pos.side)}>{stop?.full ? price(stop.trigger, m) : stop?.status}</Pair>
-              <Pair name="Target">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
+              <Pair name="Take profit">{target?.full ? price(target.trigger, m) : target?.status}</Pair>
             </div>
           ) : (
             <small>No open {m.base} position</small>
@@ -136,7 +136,7 @@ function PublicPosition({ m, t }: { m: Market; t: Plan }) {
             {resting?.length ? (
               resting.map((o) => (
                 <Pair key={o.id} name={<span className="capitalize">{o.kind + ' · ' + o.side}</span>}>
-                  {units(waitingSize(o))} at {price(o.price ?? o.trigger, m)}
+                  {units(waitingSize(o))} at {price(o.trigger ?? o.price, m)}
                 </Pair>
               ))
             ) : (
@@ -281,6 +281,16 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     own = part && v?.ownIfStop != null;
   const ifStop = (selected && !coverage(selected).full) || !stands('stop') ? null : own ? v.ownIfStop : atStop(v);
   const { near, reach } = ifStop != null && !!own === (v?.ownIfStop != null) ? stopOf(v) : { near: null, reach: null };
+  // The first amount uses the expected fill, like the market review. A worse entry is a separate scenario.
+  const estimated =
+    opens?.do === 'open' &&
+    opens.kind === 'market' &&
+    v?.effect === 'opens' &&
+    !(opens.size.in === 'risk' && opens.size.atReach === true) &&
+    v.worst &&
+    near
+      ? near
+      : null;
   const aim = part && !own ? null : v?.effect === 'opens' || own ? targetOf(v) : null;
   const ifTarget =
     (selected && !coverage(selected, 'target').full) || !stands('target')
@@ -292,12 +302,12 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             : null
           : null
         : (aim?.makes ?? atTarget(v));
-  /** Whose auto-sell or auto-close the words mean: the open position's while the order only makes it smaller, else the order's own. */
+  /** Whose stop loss the words mean: the open position's while the order only makes it smaller, else the order's own. */
   const guarded = selected ? selected.side : side;
   const exitLabel = (what: 'stop' | 'target') => {
     const fromNow = !own && aheadAt(v, what) !== null;
     const basis = fromNow ? ' from now' : !part && v?.effect === 'adds' ? ' from entry' : '';
-    const word = what === 'stop' ? stopNoun(guarded) : 'target';
+    const word = what === 'stop' ? stopNoun(guarded) : 'take profit';
     return <span aria-label={`Estimated profit or loss${basis} if filled at the ${word}`}>{`At ${word}${basis}`}</span>;
   };
   const smaller =
@@ -308,7 +318,8 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   const reason = depth ? 'Book depth' : !smaller ? null : roomy ? 'Price room' : 'Size step';
   // The ticket is a new object at every draw; only push into `link` when the chart-visible draft/preview fields actually change.
   // A ladder that can't be placed at these prices keeps its lines, so that a hand can pull them back.
-  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo } = t,
+  const { pullStop: moveStop, pullTarget, kindTo, limitTo, fromTo, toTo, waitFor } = t,
+    breaksOut = t.when != null,
     wrong = t.ladder && t.turnedDown ? null : t.issue;
   // An incomplete amount or a pending permission hides the chart proposal, not the side button.
   // Hidden Activity tabs unregister until they are shown again.
@@ -350,6 +361,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
             move: moveStop,
             moveTarget: pullTarget,
             movePrice: (to) => {
+              if (breaksOut) return waitFor(to);
               kindTo('limit');
               limitTo(to);
             },
@@ -357,7 +369,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           }
         : null,
     );
-  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo]);
+  }, [link, linkKey, v, opens, wrong, moveStop, pullTarget, kindTo, limitTo, fromTo, toTo, waitFor, breaksOut]);
   useEffect(
     () => () => {
       lastLink.current = null;
@@ -373,7 +385,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     expand(true);
     requestAnimationFrame(() => {
       const input = form.current?.querySelector<HTMLInputElement>(
-        '[data-label="Auto-sell price"] input, [data-label="Auto-close price"] input, [data-label="Stop price"] input, [data-label$=" distance"] input',
+        '[data-label="Stop loss price"] input, [data-label="Stop price"] input, [data-label$=" distance"] input',
       );
       input?.focus();
       input?.select();
@@ -418,7 +430,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
       ),
     });
   t.targets.fields.forEach((_, i) => {
-    const name = `Target ${i + 1}`;
+    const name = `Take profit ${i + 1}`;
     if (!selected)
       exits.push({
         kind: name,
@@ -431,10 +443,10 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   if (!t.spread && !selected && t.targetEnabled && t.targets.fields.length === 0)
     exits.push({
       kind: 'target',
-      name: 'Target',
+      name: 'Take profit',
       up: side === 'long',
       set: t.targetTo,
-      field: <Field label="Target price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
+      field: <Field label="Take profit price" step={step(t.targetValue)} value={t.targetValue} change={t.targetTo} {...watches(m)} />,
     });
   // Without a stop their own usual one is offered, where there is none on the position either: that one goes along in the review.
   const { limit, instruction } = useDeskEvents(seat ?? ''),
@@ -497,9 +509,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
     t.stopTo(usual.price);
     requestAnimationFrame(() =>
       document
-        .querySelector<HTMLInputElement>(
-          '.ticket [data-label="Auto-sell price"] input, .ticket [data-label="Auto-close price"] input, .ticket [data-label="Stop price"] input',
-        )
+        .querySelector<HTMLInputElement>('.ticket [data-label="Stop loss price"] input, .ticket [data-label="Stop price"] input')
         ?.focus(),
     );
   }
@@ -525,7 +535,9 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
   }, [link, m.id, byRisk, picking, pullStop]);
   const label =
     t.when != null && !selected ? (
-      'trigger order'
+      <>
+        stop entry <span className="direction">{side === 'long' ? 'buy' : 'sell'}</span>
+      </>
     ) : selected ? (
       'close ' + t.sizeValue + '%'
     ) : t.ladder ? (
@@ -727,24 +739,30 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           ))}
         </div>
         <div className="method">
-          <Tabs items={['limit', 'market'] as const} value={t.kind} onChange={t.kindTo} kind="under capitalize" />
-          {!selected && (t.ways?.when || t.when != null) && (
-            <button
-              type="button"
-              aria-pressed={t.when != null}
-              className={t.when != null ? 'active' : ''}
-              onClick={() => {
-                t.waitFor(t.when == null ? '' : null);
-                t.lastsFor('rests');
-              }}
-            >
-              <Icon name="clock" size={12} />
-              {t.when == null ? 'Trigger' : 'Remove trigger'}
+          {!selected && (t.breaks || t.when != null) ? (
+            <Tabs
+              items={['limit', 'market', 'stop entry'] as const}
+              value={t.when != null ? 'stop entry' : t.kind}
+              onChange={t.wayTo}
+              kind="under capitalize"
+            />
+          ) : (
+            <Tabs items={['limit', 'market'] as const} value={t.kind} onChange={t.kindTo} kind="under capitalize" />
+          )}
+          {!selected && t.when != null && (
+            <button type="button" aria-pressed={t.kind === 'limit'} onClick={() => t.kindTo(t.kind === 'limit' ? 'market' : 'limit')}>
+              {t.kind === 'limit' ? '− Limit' : '+ Limit'}
             </button>
           )}
         </div>
         {!selected && t.when != null && (
-          <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+          <>
+            <Field label="Trigger price" step={step(t.when)} value={t.when} change={t.waitFor} unit={m.quote} />
+            <small className="whenNote">
+              {side === 'long' ? 'Buys' : 'Sells'} by itself once the price {side === 'long' ? 'rises' : 'falls'} there, also with this page
+              closed.
+            </small>
+          </>
         )}
         {t.ladder && <Band m={m} t={t} />}
         {t.kind === 'limit' && !t.ladder && (
@@ -929,13 +947,13 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                   // Its distances stand there at once, without a press on the field. Another ticket may be open: only this one's field is meant.
                   const ticket = e.currentTarget.closest('.ticket');
                   requestAnimationFrame(() => {
-                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Target price"] input');
+                    const input = ticket?.querySelector<HTMLInputElement>('[data-label="Take profit price"] input');
                     input?.focus();
                     input?.select();
                   });
                 }}
               >
-                {t.targetEnabled ? '− Target' : '+ Target'}
+                {t.targetEnabled ? '− Take profit' : '+ Take profit'}
               </button>
             )}
             {!selected && t.targets.offered && !t.targets.full && (
@@ -1108,8 +1126,12 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
                   {ifStop != null && (
                     <span>
                       {exitLabel('stop')}
-                      <b className={tone(ifStop)}>{makes(ifStop)}</b>
-                      {near && <small>{makes(near) + ' opened at ' + price(v?.price, m)}</small>}
+                      <b className={tone(estimated ?? ifStop)}>{makes(estimated ?? ifStop)}</b>
+                      {estimated ? (
+                        <small>{makes(ifStop) + ' at worst entry ' + price(v?.worst, m)}</small>
+                      ) : (
+                        near && <small>{makes(near) + ' at entry ' + price(v?.price, m)}</small>
+                      )}
                       {reach && <small>{STOP_SAYS.beside(reach, reach.makes && makes(reach.makes), price(reach.price, m), guarded)}</small>}
                     </span>
                   )}
@@ -1130,7 +1152,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
           <div className="estimate sizing">
             <Pair name="Available">{gets(t.free)}</Pair>
             {pos && (
-              <Pair name="Open P&L">
+              <Pair name="Unrealized PnL">
                 <span className={tone(madeInCents(pos))}>{cash(madeInCents(pos), true)}</span>
               </Pair>
             )}
@@ -1161,7 +1183,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               line
             ) : emptySize && !t.warning ? (
               byLoss ? (
-                'Enter a loss in dollars to review.'
+                'Enter risk in dollars.'
               ) : suggestedSize ? (
                 <>
                   Enter a size to review.
@@ -1221,7 +1243,7 @@ function OrderTicket({ m, seat, orderLine }: TicketProps) {
               ) : v?.price && valid(t.stopValue) ? (
                 <StopHistory m={m} side={side} anchor={v.price} stop={t.stopValue} />
               ) : (
-                `With an ${stopNoun(side)}`
+                `With a ${stopNoun(side)}`
               )
             ) : !selected && m.kind === 'perp' ? (
               noStopStatus(side)

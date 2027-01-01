@@ -1377,3 +1377,97 @@ fn a_quote_in_the_other_dollar_coin_counts_the_same_spending_once() {
     assert_eq!(s(&q, "remainingToday"), "980");
     assert_eq!(s(&q, "withinDaily"), "false");
 }
+
+#[test]
+fn two_calls_for_one_transfer_share_one_receipt_and_one_daily_charge() {
+    use service_kit::{
+        http::{Fetch, FetchError, HttpRequest, HttpResponse},
+        s2s::CallSigner,
+    };
+    use std::{sync::mpsc, time::Duration};
+    use svc_bank::partner::day::MoneyHttp;
+
+    struct Counter {
+        calls: Arc<Mutex<Vec<String>>>,
+        asked: mpsc::Sender<()>,
+        resume: Mutex<mpsc::Receiver<()>>,
+    }
+    impl Fetch for Counter {
+        fn fetch(&self, r: &HttpRequest) -> Result<HttpResponse, FetchError> {
+            if r.url.ends_with("/day/read") {
+                return Ok(HttpResponse {
+                    status: 200,
+                    body: r#"{"day":{"limited":false}}"#.into(),
+                });
+            }
+            assert!(r.url.ends_with("/day/take"));
+            let body = json::parse(r.body.as_ref().unwrap()).unwrap();
+            assert_eq!(s(&body, "amount"), "800");
+            let first = {
+                let mut calls = self.calls.lock().unwrap();
+                calls.push(s(&body, "key"));
+                calls.len() == 1
+            };
+            if first {
+                self.asked.send(()).unwrap();
+                self.resume
+                    .lock()
+                    .unwrap()
+                    .recv_timeout(Duration::from_secs(8))
+                    .unwrap();
+            }
+            Ok(HttpResponse {
+                status: 200,
+                body: r#"{"ok":true}"#.into(),
+            })
+        }
+    }
+    let Some(mut b) = bank_with(pay_owner()) else {
+        return;
+    };
+    let (asked, waiting) = mpsc::channel();
+    let (release, resume) = mpsc::channel();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let money = MoneyHttp::new(
+        "http://money",
+        CallSigner::new("svc-bank", "svc-money", INTERNAL, None),
+        Box::new(Counter {
+            calls: Arc::clone(&calls),
+            asked,
+            resume: Mutex::new(resume),
+        }),
+    );
+    let mut wiring = partner_wiring(&b.owner, &b.posting, &[ADA, BOB]);
+    wiring.partner = wiring.partner.map(|p| p.asking(money));
+    b.door = door_for(&b.db, &b.identity, &b.bus, &b.owner, wiring);
+    let from = b.ready(true);
+    b.money().fund(ADA, None, "USDT", "900");
+    let id = "one-send-two-requests";
+    let input = send_of(id, &from, BOB, "800");
+    let send = || to_user(&b, ADA, &input);
+    std::thread::scope(|scope| {
+        let first = scope.spawn(send);
+        waiting.recv_timeout(Duration::from_secs(8)).unwrap();
+        let (finished, early) = mpsc::channel();
+        let second = scope.spawn(move || {
+            let result = send();
+            finished.send(()).unwrap();
+            result
+        });
+        // Let an unguarded duplicate finish before the first reply is delivered.
+        let _ = early.recv_timeout(Duration::from_millis(350));
+        release.send(()).unwrap();
+        let one = first.join().unwrap().ok();
+        let two = second.join().unwrap().ok();
+        assert_eq!(move_id(&one), move_id(&two));
+    });
+    assert_eq!(*calls.lock().unwrap(), [personal::send_key(id)]);
+    assert_eq!(b.money().available(ADA), "200");
+    assert_eq!(b.money().available(BOB), "800");
+    assert_eq!(b.money().moves(&personal::send_key(id)).len(), 1);
+    assert_eq!(
+        b.count("SELECT count(*) FROM bank.personal_transfers WHERE status='posted'"),
+        1
+    );
+    assert_eq!(b.bus.posted().len(), 1);
+}

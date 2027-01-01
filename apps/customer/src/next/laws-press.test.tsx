@@ -29,6 +29,7 @@ import { Yours, Moves } from './ui/columns/coin.tsx';
 import { Stage } from './ui/glass/stage.tsx';
 import { GlassHome } from './ui/glass/home.tsx';
 import { openSize, pageSize } from './base/size.ts';
+import { tellHere } from './base/tell-here.ts';
 import { MarketsRoom } from './ui/glass/markets.tsx';
 import { MoneyRoom } from './ui/glass/money.tsx';
 import { ActivityRoom } from './ui/glass/activity.tsx';
@@ -632,7 +633,7 @@ function plugOf(): Plug {
         free: '400',
         positions: positions.map((p) => ({ market: p.market, profit: '5' })),
       }) as never,
-    leaving: live({ words: 'ETH has no auto-close.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
+    leaving: live({ words: 'ETH has no stop loss.', stays: { stops: 1, targets: 1, orders: 4 }, ends: 0, bare: ['ETH-PERP'], fix: null }),
     preview: (d: Draft) =>
       ({
         problems: [],
@@ -1635,30 +1636,25 @@ const NO_RULES = {
   today: { lost: '0', trades: null, until: NOW + 12 * HOUR },
   met: null,
 } as never;
-const teller = (step?: string) =>
-  but((p) => ({
-    rest: partial({
-      rules: live(NO_RULES),
-      do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never,
-    }) as never,
-    lines: {
-      on: true,
-      now: spoken,
-      withDraft: () => (spoken.read() as { value: OneLine | null }).value,
-      ignore: (l) => void calls.push(`later ${l.id}`),
-      dismiss: (l) => void calls.push(`away ${l.id}`),
-    },
-    person: partial({
-      can: () => true,
-      standing: live({ is: 'open' } as never),
-      telling: live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '', ...(step ? { step } : {}) }], about: [] } as never),
-      do: async (x: { to?: string }) => (
-        calls.push(`tell ${x.to}`),
-        x.to === 'this-device' ? { result: 'refused', code: 'push_needs_code', words: 'We sent you a code.' } : { result: 'done' }
-      ),
-    }) as never,
-    safeMoney: worried(p).safeMoney!,
-  }));
+const teller = but((p) => ({
+  rest: partial({
+    rules: live(NO_RULES),
+    do: async (x: unknown) => (calls.push(`rest ${JSON.stringify(x)}`), { result: 'done' }) as never,
+  }) as never,
+  lines: {
+    on: true,
+    now: spoken,
+    withDraft: () => (spoken.read() as { value: OneLine | null }).value,
+    ignore: (l) => void calls.push(`later ${l.id}`),
+    dismiss: (l) => void calls.push(`away ${l.id}`),
+  },
+  person: partial({
+    can: () => true,
+    standing: live({ is: 'open' } as never),
+    telling: live({ ways: [{ way: 'push', state: 'not set up', to: null, words: '' }], about: [] } as never),
+  }) as never,
+  safeMoney: worried(p).safeMoney!,
+}));
 /** Whose size got smaller after money left trading. */
 const smaller = but((p) => ({
   usualSize: {
@@ -2749,7 +2745,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/\bcancel it\b/i, any((d) => d.draft?.do === 'cancel')],
   [/\bclose it\b/i, any((d) => d.draft?.do === 'close')],
   [/\b(Add|Add money.*|Bringing money in.*)$/, is('add')],
-  [/\bSending to somebody\b|^(Send|Send to somebody.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
+  [/\bSending to somebody\b|^(Send|Send money.*|New|Somebody new.*)$/, any(is('people'), is('send'), (d) => d['part'] === 'send')],
   [/^(\? )?Desk keys$/, any((d) => d['popup'] === 'keyGuide')],
   [/^Change keys/, any((d) => d['popup'] === 'keys')],
   [/\bfor Grace\b/, is('line')],
@@ -2765,11 +2761,11 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^Long( Long)?$/, is('trade', { side: 'long' })],
   [/^Short( Short)?$/, is('trade', { side: 'short' })],
   [
-    /^([A-Z] [A-Z]+ )?((Move|Set|no) )?auto-(sell|close|buy)\b/i,
+    /^([A-Z] [A-Z]+ )?((Edit|Move|Set|no) )?(stop loss|auto-buy)\b/i,
     any(is('exit', { what: 'stop' }), (d) => !!edited(d) || !!d.price || d.draft?.do === 'protect'),
   ],
-  [/^([A-Z] [A-Z]+ )?((Move|Set|no) )?(a )?target\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
-  [/^(Alert|Tell me at a price\b.*)$/, is('alert')],
+  [/^([A-Z] [A-Z]+ )?((Edit|Move|Set|no) )?(a )?(target|take profit)\b/i, any(is('exit', { what: 'target' }), (d) => !!d.price)],
+  [/^(Alert|Set price alert\b.*)$/, is('alert')],
   [/^(Half|Half Close half\b.*|Close half.*)$/, (d) => d.draft?.do === 'close' && d.draft.share === '0.5'],
   [/^(Close|Close Close|Close Click to review\b.*)$/, (d) => d === ('shut' as never) || (d.draft?.do === 'close' && d.draft.share === '1')],
   [/^Close all$/, (d) => d.draft?.do === 'close all'],
@@ -2797,12 +2793,12 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(AD )?Home\b/, (d) => d['room'] === 'home'],
   [/^Markets$/, any(is('markets'), (d) => d['room'] === 'markets')],
   [/^Trade with it$|^Buy a coin to own$/, is('markets', { buy: true })],
-  [/^For your taxes/, is('taxes')],
-  [/^(What you own|Where it lies|What it is made of|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
+  [/^Tax reports/, is('taxes')],
+  [/^(What you own|Balances|Allocation|Everything you have|Dollars \$|\d+ more\b)/, is('worth')],
   [/^(In the last 24 hours|What moved lately|Your trades and other fees|\d+ earlier|See it under Activity)\b/, is('activity')],
   [/^(What )?[Cc]omes next\b/, any(is('next'), (d) => d['part'] === 'next')],
   [/^(Where this money is|Money arrives)\b/, is('move')],
-  [/^This trade, from its first\b/, is('deal')],
+  [/^View trade history$/, is('deal')],
   [/^Look at your\b/, is('place')],
   [/^Look at it$/, (d) => !!(d['popup'] as { trade?: string }).trade],
   // The recorded hour, and no other place.
@@ -2814,6 +2810,7 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
     ),
   ],
   [/^Look at\b/, is('coin')],
+  [/^Open market · /, is('coin')],
   [
     /^([A-Z] )?(Bitcoin|Ether|Solana|Dogecoin)\b/,
     any(is('coin'), is('swap', { way: 'buy' }), (d) => (!d.k && !!d.market) || d['back'] === 1),
@@ -2830,13 +2827,13 @@ const MEANS: [RegExp, (d: Dest) => boolean][] = [
   [/^(Trading( [$+]|$)|In trading\b|Kept back\b)/, is('place', { where: 'trading' })],
   [/^(Your|In your) wallet\b/, is('place', { where: 'wallet' })],
   [/^Spending\b/, is('place', { where: 'spending' })],
-  [/^(Everything that happened to it|The whole trade)\b/, any(is('deal'), (d) => d['room'] === 'deal')],
+  [/^(Trade history|The whole trade)\b/, any(is('deal'), (d) => d['room'] === 'deal')],
   [/^(See every market|Moving most)\b/, is('markets')],
   [/^Share$/, is('share')],
   [/^[A-Z] The [A-Z]+ /, any(is('coin'), is('deal'), is('order'), is('exit'), is('swap', { way: 'buy' }))],
-  [/^Tells you(?!:)/, is('alert')],
+  [/^Price alert\b/, is('alert')],
   [/^Close this page$/, (d) => d === ('shut' as never)],
-  [/\b(long|short) ([\d.,]+ −|no auto-close)|\byou own, auto-sell\b/, is('exit', { what: 'stop' })],
+  [/\b(long|short) ([\d.,]+ −|no stop loss)|\byou own, stop loss\b/, is('exit', { what: 'stop' })],
   [/\b(long|short) ([\d.,]+ \+|no target)/, is('exit', { what: 'target' })],
   [/^(Buy|Sell) [\d.,]+ [\d.,]+ /, is('order')],
   [/\bPlay back\b/, (d) => d['room'] === 'desk'],
@@ -3053,7 +3050,7 @@ const rowKinds = new Map<string, string>();
 const DATE = /\b(\w+day|Today|(Jan|Feb|Mar|Apr|May|June?|July?|Aug|Sep|Oct|Nov|Dec)[a-z]*)\b/g;
 const kindOfRow = (k: string): string => rowKinds.get(k) ?? rowKinds.set(k, plainly(k.replace(/\|\d+$/, '').replace(DATE, ''))).get(k)!;
 /** What waits for something else than a word or an amount. */
-const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your auto-sell) stands here|U Dollars|Hold to |–$)/;
+const ASLEEP = /^(Later weeks|Choose who gets it|(It|Your stop loss) stands here|U Dollars|Hold to |–$)/;
 /** Of an account that is frozen or only looked at nothing can be changed. */
 const LOOKED = /somebody else$|borrowed|frozen/;
 /** What was pressed on each screen. */
@@ -4153,7 +4150,7 @@ const PRODUCTS: [string, (p: Plug) => JSX.Element][] = [
 // ---- the laws
 /** What may wait although everything is known: for something typed or chosen first, or at the end of a way. */
 const WAITS =
-  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your auto-sell) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
+  /^View positions$|^(Reset defaults|Type how much|Review( exits| leverage| margin)?( Enter)?$|(It|Your stop loss) stands here|U Dollars|Rename$|New list$|Later weeks|Go on Enter|Choose who gets it|Review · (long|short) \w+ Enter$|Confirm( the code Enter)?$|Reset$|Hold to |–$)/;
 /** What says itself why it waits, what would send something, and the picture that nobody can draw here. */
 const NEVER =
   /stands here|\|Saved\||U Dollars|\|UDollars|\|(Undo|Redo)Alt|\|Review leverage\||Type how much|Choose who|It is set|\|–\||Hold to |active\|Review Enter|\|Confirm (cancel|close|sell|buy)\b|\|Copy\|/;
@@ -5687,7 +5684,7 @@ it.each(PRODUCTS)('%s: what opens over a page goes with its cross, Escape and Ba
   await show(draw(plugOf()));
   const wrong: string[] = [];
   // Each way of closing on a page or two.
-  for (const [i, words] of ['What you own', 'Comes next', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
+  for (const [i, words] of ['What you own', 'Upcoming', 'Bitcoin', 'Add', 'Buy', 'Send'].entries())
     for (const how of [WAYS_OUT[i % 4]!]) {
       const b = [...box.querySelectorAll<HTMLElement>('button')].find(
         (x) => !isAway(x) && wordsOf(x).replace(/ /g, '').startsWith(words.replace(/ /g, '')),
@@ -5722,7 +5719,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
   const wrong: string[] = [];
   for (const [words, how] of [
     ['What you own', 'Escape'],
-    ['Comes next', 'Back'],
+    ['Upcoming', 'Back'],
     ['Bitcoin', 'Escape'],
   ] as const) {
     const top = way.at,
@@ -5735,7 +5732,7 @@ it.each(PRODUCTS)('%s: what opens over an open page goes alone, and what lay und
     const page = lies()!,
       was = inSight(),
       at = way.at,
-      inner = ['Long', 'auto-sell', 'Ether', 'Send'].map((w) => find(page, w)).find(Boolean);
+      inner = ['Long', 'stop loss', 'Ether', 'Send'].map((w) => find(page, w)).find(Boolean);
     if (!inner) {
       wrong.push(`nothing to open on “${words}”`);
       break;
@@ -5890,7 +5887,7 @@ const SPEAKERS: [string, Draw, () => string][] = [
 ];
 // Catches: the button of a one-sentence card that leads to another room, trade or price than the sentence is about, or a “Later” that doesn’t send it away; each product has its own code for the same fourteen presses.
 it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Later” sends it away', async (name, draw, where) => {
-  const plug = switched(teller()(plugOf())),
+  const plug = switched(teller(plugOf())),
     wrong: string[] = [],
     onDesk = name.startsWith('desk'),
     moment = name === 'desk ticket' ? 'before' : 'leave';
@@ -5935,38 +5932,20 @@ it.each(SPEAKERS)('%s: the one sentence leads where its button says, and “Late
       wrong.push(`the limit becomes ${calls.join()}`);
   } else if (!/day limit 40/.test(JSON.stringify(opened))) wrong.push(`the limit opens ${JSON.stringify(opened)}`);
   if (name === 'desk ticket') return expect(wrong).toEqual([]);
-  // “Later” sends it away. Where a trade has no stop, Home then offers once to tell this device.
+  // “Later” sends it away. Where a trade has no stop, they are then asked for a way to be told of it (`ui/alerts/tell-here.test.tsx` presses that).
+  const asked: string[] = [],
+    deaf = tellHere.hear((moment) => void asked.push(moment));
   await speak(BARE);
   await settle();
   opened.length = calls.length = 0;
   await hit(onDesk ? /^Esc\b/ : 'Later');
   if (calls.join() !== `later s${n}`) wrong.push(`“Later” does ${calls.join() || 'nothing'}`);
+  deaf();
   if (onDesk) {
     if (says(`Do ${n}`)) wrong.push('“Later” keeps it');
     return expect(wrong).toEqual([]);
   }
-  calls.length = 0;
-  await hit('Allow alerts');
-  const code = here('.one-line-pane input')[0] as HTMLInputElement;
-  if (!code) return expect([...wrong, 'nobody asks for the code']).toEqual([]);
-  await typeIn(code, '123456');
-  await hit('Confirm');
-  await act(async () => code.form?.requestSubmit());
-  if (calls.join() !== 'tell this-device,tell 123456') wrong.push(`the code does ${calls.join()}`);
-  if (says('Confirm')) wrong.push('the code stays after its answer');
-  for (const [step, out] of [
-    ['not set up', 'Not now'],
-    ['step', 'Not now'],
-    ['step', 'Got it'],
-  ] as const) {
-    await show(draw(teller(step === 'step' ? 'Add it to your home screen first' : undefined)(plugOf())));
-    await speak(BARE);
-    await settle();
-    await hit('Later');
-    if (!says(step === 'step' ? 'Got it' : 'Allow alerts')) wrong.push(`“Later” offers no “${step}”`);
-    else await hit(out);
-    if (says(out)) wrong.push(`“${out}” keeps the offer`);
-  }
+  if (asked.join() !== 'danger') wrong.push(`“Later” on a trade without a stop asks for ${asked.join() || 'nothing'}`);
   expect(wrong).toEqual([]);
 });
 // Over the room with the least in it: the search is the same over each.
@@ -6652,7 +6631,7 @@ it('the line through time: left is the past, right is “if”, and whatever is 
 
 /** The desk has rooms where the others have pages, a list can offer the page or the form, and “Review” is one step of every form. */
 const TWO =
-  /^(Sign in|Set auto-sell|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
+  /^(Sign in|Set stop loss|Go on Enter|Send|Withdraw|Buy|Sell|Markets|Review( Enter| · .*)?)$|^… (▲ Long|▼ Short)|^… (… #|long [+−])|-PERP\b/;
 // Catches: a button that opens another page, form, side or room than the same words on every other screen; each screen has its own code for them, and no other test looks at two screens at once.
 it('the same words lead to the same place, on whatever screen they stand', () => {
   const wrong: string[] = [];

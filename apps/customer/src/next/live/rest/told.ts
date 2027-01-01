@@ -151,7 +151,7 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
 
 function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | null {
   const named = (one: Order) => `${one.side === 'buy' ? 'Buy' : 'Sell'} ${shown(one.size)} ${coinOf(one.market)}`;
-  const priced = (one: Order) => one.price ?? one.trigger;
+  const priced = (one: Order) => one.trigger ?? one.price;
   if (/\b(pending|stuck|waiting|late|(not|didn.t) (fill|go))/i.test(asked)) {
     const open = valueOf(reads.orders);
     const first = open?.[0];
@@ -238,17 +238,16 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
     return { words: at, ...(result ? { amount: result } : { text: 'set' }) };
   });
   const names = (of: readonly Position[]) => of.map((one) => coinOf(one.market)).join(', ');
-  const groupGuard = (of: readonly Position[]) => (of.some((p) => p.side === 'short') ? 'auto-close' : 'auto-sell');
   const title =
     bare.length > 0
-      ? `No ${groupGuard(bare)} on ${names(bare)}`
+      ? `No stop loss on ${names(bare)}`
       : fired.length > 0
-        ? `The ${groupGuard(fired)} on ${names(fired)} fired and isn’t done`
+        ? `The stop loss on ${names(fired)} fired and isn’t done`
         : weak.length > 0
           ? `Not fully protected: ${names(weak)}`
           : unsure
-            ? `Not every ${groupGuard(open)} could be read`
-            : `Every position has an ${groupGuard(open)}`;
+            ? `Not every stop loss could be read`
+            : `Every position has a stop loss`;
   return { title, lines, go: DESK, topic, about: NOTHING };
 }
 
@@ -439,7 +438,7 @@ function example(reads: ToldReads, kind: 'stop' | 'fees', topic: Topic | null): 
     });
     const most = tries.at(-1)?.lost;
     const part = (lost: Dec) => [0, chartValue(str(ratio(scaled(lost), scaled(most)) ?? ZERO))] as const;
-    const lines = tries.map(({ away, lost }) => ({ words: `Auto-sell ${away}% away`, amount: lost, part: part(lost) }));
+    const lines = tries.map(({ away, lost }) => ({ words: `Stop loss ${away}% away`, amount: lost, part: part(lost) }));
     return most ? { title: 'Estimated loss on $100 of Bitcoin', lines, go: DESK, topic, about: NOTHING } : null;
   }
   const [taken, waits] = [reads.preview(ask({})), reads.preview(ask({ price: at(1n) }))];

@@ -160,7 +160,7 @@ function TakeTheirs({ t, m, link, rec }: { t: OnRecord; m: Market; link: string;
             {t.result !== null && <small>{t.afterFees ? ' after fees' : ' before fees'}</small>}
           </Pair>
         )}
-        <Pair name="Stop / target">
+        <Pair name="SL / TP">
           {t.stop ? price(t.stop.price, m) : 'None shown'} / {t.target ? price(t.target, m) : 'None shown'}
         </Pair>
         {t.since && (
@@ -396,7 +396,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
         <Pair name={t.at ? stamp(t.at) : 'Entry'}>
           {units(t.size)} {m.base} at {price(t.entry, m)}
         </Pair>
-        <Pair name="Stop / target">
+        <Pair name="SL / TP">
           {t.stop ? price(t.stop, m) : 'None'} / {t.target ? price(t.target, m) : 'None'}
         </Pair>
         <Pair name="Mark at share">{price(t.mark, m)}</Pair>
@@ -424,7 +424,7 @@ function Take({ t, m }: { t: NonNullable<ReturnType<typeof unpack>>; m: Market }
             </button>
           )}
         </Field>
-        <Field label="Target price" value={target} change={aim} step={step(target)} unit={m.quote} />
+        <Field label="Take profit price" value={target} change={aim} step={step(target)} unit={m.quote} />
         <div className="facts">
           <Pair name="Order size">{v?.size ? units(v.size) + ' ' + m.base : '—'}</Pair>
           <Pair name={`At ${stopNoun(side)} · after fees`}>

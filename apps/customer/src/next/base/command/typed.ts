@@ -16,6 +16,7 @@ import { age, countdown, percent, price, size } from '../format.ts';
 import { madeBy, madeUntil } from '../made.ts';
 import { accountAmount, madeInCents, placeOf, unreadOf } from '../total.ts';
 import { currentPosition } from '../cover.ts';
+import { whileOpen } from '../tell-here.ts';
 import { whileAway } from '../waits.ts';
 import { movePicture, type AccountPicture } from './account-picture.ts';
 import { ownedNow } from './beside.ts';
@@ -38,6 +39,9 @@ import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
 import { amountOf, cap, cash } from './words.ts';
+
+/** The row of an order that the exchange holds until the price breaks through. */
+export const STOP_ENTRY = 'stop-entry';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -971,9 +975,9 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
     of: m ? [m.id] : [],
     acts,
   });
-  if (!m) return name ? null : make('Tell me at a price', 'alert btc 90000', 'Which market?');
+  if (!m) return name ? null : make('Set price alert', 'alert btc 90000', 'Which market?');
   const could = name ? unsure(s, names, name) : [];
-  if (could.length) return { ...make('Tell me at a price', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
+  if (could.length) return { ...make('Set price alert', could.map((x) => x.base).join(', '), WHICH), next: eachOf(could, text, name) };
   if (more.length) return make(`Tell me about ${label(m, names.by)}`, '', 'Which price? An alert takes one.');
   if (!raw) return make(`Tell me about ${label(m, names.by)}`, `alert ${name || m.id} ${markOf(s, m) ?? '90000'}`, 'At which price?');
   const mark = markOf(s, m),
@@ -1005,7 +1009,7 @@ export function alertLine(s: Seen, names: Shelf, text: string): Row | null {
               ? { to: 'told', words: r.words, good: false }
               : {
                   to: 'told',
-                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}.`,
+                  words: `You will hear when ${label(m, names.by)} reaches ${at(m, r.price)}${whileOpen(s.plug)}.`,
                   good: true,
                   undo: {
                     words: `the ${label(m, names.by)} alert`,
@@ -1285,7 +1289,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
           mode === 'send'
             ? `Waits, and sends it by itself: ${w.act}.`
             : tell
-              ? 'You will hear when it happens.'
+              ? `You will hear when it happens${whileOpen(s.plug)}.`
               : 'It waits. You will be asked when it happens.',
         good: true,
         undo: {
@@ -1348,6 +1352,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  s.plug.stopEntries?.reader?.()?.stopEntryLine(s, names, text) ??
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
   orderLine(s, names, text) ??
@@ -1360,3 +1365,12 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   moneyLine(s, text) ??
   swapLine(s, names, text) ??
   answer(s, names, text);
+/** What the same words can mean too: an order that the exchange lets go by itself, or one that asks first. Both are shown, and each says which it is. */
+export function typedToo(s: Seen, names: Shelf, text: string, first: Row): Row | null {
+  if (first.off) return null;
+  const reader = s.plug.stopEntries?.reader?.();
+  if (!reader) return null;
+  if (first.id === 'wait') return reader.stopEntryIn(s, names, text);
+  const line = first.id === STOP_ENTRY ? reader.asksFirst(s, names, text) : null;
+  return line ? waitLine(s, names, line) : null;
+}

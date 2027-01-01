@@ -79,14 +79,14 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
       const s = show(state);
       expect(s.words[0]).toMatch(/not known/i);
       expect(s.words[1]).toMatch(/not read/i);
-      expect(s.receipt).toContain('not read');
+      expect(s.receipt).toContain('Unknown');
     }
-    expect(show({}, true).receipt).toContain('not read');
+    expect(show({}, true).receipt).toContain('Unknown');
     for (const stale of [show({ stop, guardsRead: 'old' }), show({ stop }, true)]) {
       for (const words of stale.words) expect(words).toMatch(/55.*not checked/i);
-      expect(stale.receipt).toContain('not read');
+      expect(stale.receipt).toContain('Unknown');
     }
-    expect(show({ stop }).receipt).toContain('all of it, at 55');
+    expect(show({ stop }).receipt).toContain('all 10 SOL, at 55');
     const part = {
       stop: { ...stop, covers: '0.4', bare: '6' },
       guards: [guard('55'), guard('55.0'), { ...guard('54'), state: 'waiting' as const }],
@@ -103,7 +103,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     const late = show({ stop: { ...stop, covers: '0' } });
     expect(late.words[0]).toContain('closes by force first');
     expect(late.words[1]).toContain('after liquidation');
-    expect(late.receipt).toContain('closes by force first');
+    expect(late.receipt).toContain('Liquidation comes first');
     const fired = show({ size: '6', fired: { trigger: '55', done: '4', left: '6' } });
     for (const words of fired.words) {
       expect(words).toContain('fired');
@@ -114,7 +114,7 @@ it('keeps both stop buttons and the receipt in step as the exchange answers', ()
     expect(open).toHaveBeenCalledWith('home', 0, '', { k: 'exit', id: 'SOL', market, what: 'stop' });
     const none = show({});
     expect(none.words[0]).toContain('all of it can go');
-    expect(none.receipt).toContain('has no auto-sell');
+    expect(none.receipt).toContain('None · No stop loss');
   } finally {
     act(() => root.unmount());
   }
@@ -144,7 +144,7 @@ it('says that exits are being checked only while something asks for them', () =>
   try {
     expect(said('watching', 'unknown')).toEqual(['Exits not read']);
     // late prices make nothing of what was read once unknown
-    expect(said('watching', 'known', 'old')).toEqual(['No auto-sell', 'No target']);
+    expect(said('watching', 'known', 'old')).toEqual(['No stop loss', 'No take profit']);
     expect(said('test', 'unknown')).toEqual(['Checking exits']);
     expect(said('test', 'known', 'old')).toEqual(['Checking exits']);
   } finally {

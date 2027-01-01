@@ -6,6 +6,7 @@ export default {
   for: 'Lets anybody take over a real recorded trade and see the ten minutes that followed.',
   never: ['It is said whose money and which hour it is.', 'Nothing in it can reach an account.'],
   reads: ['price'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/recorded/Hour.tsx', phone: 'apps/customer/src/next/ui/phone/ten/room.tsx' },
   code: [
     'apps/customer/src/next/base/recorded.ts',
     'apps/customer/src/next/ui/desk/recorded/Hour.tsx',

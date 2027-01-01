@@ -1404,6 +1404,12 @@
   font-weight: 560;
   color: var(--w3);
 }
+.ph .fo-looks + .press {
+  margin: 8px 16px;
+}
 .ph .fo-where .press {
   margin: 8px 0;
+}
+.ph main.fo .fo-where .item {
+  padding-inline: 0;
 }

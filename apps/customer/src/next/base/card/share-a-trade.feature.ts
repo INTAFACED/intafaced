@@ -17,6 +17,7 @@ export default {
   never: ['The link shows what it gives away first.', 'Taking it over makes a draft: size and stop go through the review.'],
   reads: ['result', 'position'],
   changes: ['ticket'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Shared.tsx', phone: 'apps/customer/src/next/ui/phone/taken.tsx#ShareTrade' },
   code: [
     'apps/customer/src/next/live/shared.ts',
     'apps/customer/src/next/ui/desk/parts/Shared.tsx',

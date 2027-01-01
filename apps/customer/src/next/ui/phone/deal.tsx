@@ -69,7 +69,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
                 <Part name="Now" b={`${many(p.size, 8)} ${b}`} />
                 <GuardedNow market={market} as={Fact} />
                 {t.bare && p.stop ? (
-                  <Fact name={`Without an ${stopNoun(p.side)}`}>
+                  <Fact name={`Without a ${stopNoun(p.side)}`}>
                     <span className="warn">
                       {many(t.bare, 8)} {b}
                     </span>
@@ -139,7 +139,7 @@ export function PhoneDeal({ market, id, at }: DealPage & { at: number }): JSX.El
               </Words>
             ))}
             {again ? <Row id="again" press={again} face={<Sign of="clock" />} name={AGAIN} /> : null}
-            <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Look at ${m?.name ?? b}`} />
+            <Row id="coin" to={coinOf(plug, market)} face={<Face of={b} />} name={`Open market · ${m?.name ?? b}`} />
           </>
         ) : (
           <Why what="This trade" of={[t.live]} />

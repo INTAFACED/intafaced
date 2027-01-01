@@ -15,7 +15,7 @@ import {
   type BuilderFeeShare,
 } from '@intafaced/venue-contracts';
 import { leaderPartSchema, type LeaderPartNote, type LeaderPartState } from '../partner-desk/desk-terms.js';
-import { assertMayTouch } from './account-use.js';
+import { assertMayTouch, mayGoAgain } from './account-use.js';
 import { blockingHolder, holdsMarkets, MarketHeld, type MarketClaim, type MarketHolder } from './market-claim.js';
 import { assertNotSentAlready } from './same-order.js';
 import { nameOf, switchesOf, TurnedOff, type Decision } from './by-itself.js';
@@ -92,6 +92,8 @@ export interface PreparedActionStore {
   claimSend(userId: string, businessKey: string, claim: SendClaim): Promise<boolean>;
   claimSendRow?(userId: string, businessKey: string, claim: SendClaim): Promise<StoredVenueAction | null>;
   releaseSend(userId: string, businessKey: string, claimUntil: Date): Promise<void>;
+  /** Whether the account is still free for what was signed before. Asked by whoever holds the claim to send it, right before it goes out once more. */
+  mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date): Promise<boolean>;
   listSignedOrders(
     userId: string,
     account: { venueId: string; owner: string },
@@ -596,6 +598,11 @@ export class InMemoryPreparedActionStore implements PreparedActionStore {
     if (this.claims.get(id) === claimUntil.getTime()) {
       this.claims.delete(id);
     }
+  }
+
+  async mayGoAgain() {
+    // No run of anybody is known here.
+    return true;
   }
 
   async listSignedOrders(
@@ -1175,6 +1182,16 @@ export class SqlPreparedActionStore implements PreparedActionStore {
     await this.sql`
       UPDATE trade.user_venue_actions SET sending_until = NULL
       WHERE user_id = ${userId} AND business_key = ${businessKey} AND sending_until = ${claimUntil}`;
+  }
+
+  async mayGoAgain(row: Pick<StoredVenueAction, 'userId' | 'businessKey' | 'prepared'>, at: Date) {
+    const { subAccount } = row.prepared.account;
+    if (subAccount === null && !('subAccount' in row.prepared.intent)) return true;
+    return this.sql.begin('isolation level read committed', async (tx) => {
+      const [its] = await tx<{ sent_by: string | null }[]>`
+        SELECT sent_by FROM trade.user_venue_actions WHERE user_id = ${row.userId} AND business_key = ${row.businessKey}`;
+      return mayGoAgain(tx, row, { at, isByHand: !its?.sent_by });
+    });
   }
 
   async listSignedOrders(

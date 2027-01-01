@@ -11,6 +11,8 @@ use svc_bank::transfers::{
     ports::{LockState, MemoryIdentity, Pauses},
 };
 
+#[path = "availability.rs"]
+mod availability;
 #[path = "due_time.rs"]
 mod due_time;
 

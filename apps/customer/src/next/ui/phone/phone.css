@@ -713,7 +713,7 @@ body {
     flex: 1;
     text-align: center;
   }
-  /* Too narrow for "No auto-close" and "No target" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
+  /* Too narrow for "No auto-close" and "No take profit" side by side: what is missing to protect it stands there, and that it has no target is on its own page. */
   container-type: inline-size;
   @container (max-width: 134px) {
     & small.warn + small.none {
@@ -3628,6 +3628,16 @@ body {
   & .f-end {
     flex: 1;
     min-width: 0;
+  }
+  /* Three ways leave no room for a whole price beside them: it gets a line of its own. */
+  &:has(.f-tabs button:nth-child(3)) {
+    flex-wrap: wrap;
+    & .f-tabs {
+      flex: 1 0 100%;
+    }
+    & .f-tabs button {
+      flex: 1;
+    }
   }
 }
 .ph .f-ends {

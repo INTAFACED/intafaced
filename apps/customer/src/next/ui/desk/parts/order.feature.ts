@@ -29,6 +29,7 @@ export default {
   panels: ['ticket'],
   keys: ['Buy at market', 'Sell at market', 'Buy at limit', 'Sell at limit', 'Focus size'],
   does: ['plug:open'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Ticket.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#TradeForm' },
   code: [
     'apps/customer/src/next/ui/desk/parts/Ticket.tsx',
     'apps/customer/src/next/ui/desk/parts/plan.ts',

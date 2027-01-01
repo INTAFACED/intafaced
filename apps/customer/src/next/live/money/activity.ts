@@ -1,5 +1,6 @@
 /** What happened to a person's money, line by line, and the sums of exactly those lines: by day, by market, by year and on paper. */
 import { add, compare, dec, ratio, roundScaled, str, sub, sumOf, times, ZERO, type Scaled } from '../../../data/decimal';
+import { centsNear } from '../../base/cents.ts';
 import { byForce, coinFill, cut, dayResult, lastOf, madeBy, onlyFee, partOf } from '../../base/activity-amounts';
 import { rowsOf as gathered } from '../../base/happened';
 import { isDec } from '../../base/dec';
@@ -389,7 +390,7 @@ const amountsOnScreen = perObject((rows: readonly Row[]) =>
         const parts = of.map((one) => dec(of.length === 1 ? one.amount : one.effect));
         if (parts.some((part) => part === null)) continue;
         const sum = sumOf(parts as Scaled[]);
-        values.push(str(roundScaled(sum, 2)));
+        values.push(str(centsNear(sum)));
         if (total && dec(total.booked) === sum) values.push(total.cents);
       } else if (l.what === 'trade') {
         const trade = l.trade ? trades.get(l.trade) : undefined;
@@ -400,7 +401,7 @@ const amountsOnScreen = perObject((rows: readonly Row[]) =>
         } else {
           const amount = coin?.usd ?? madeBy(l, trade, part);
           if (amount !== null && isDec(amount)) {
-            values.push(str(roundScaled(dec(amount)!, 2)));
+            values.push(str(centsNear(dec(amount)!)));
             const allocated = dayResult(amount, total);
             if (!coin && allocated !== amount && allocated !== null) values.push(allocated);
           }
@@ -584,8 +585,7 @@ function after(at: Time, by: By): Time {
   return day.getTime();
 }
 
-const CENTS = 2;
-const dayCents = (before: Scaled, after: Scaled): Scaled => sub(roundScaled(after, CENTS), roundScaled(before, CENTS));
+const dayCents = (before: Scaled, after: Scaled): Scaled => sub(centsNear(after), centsNear(before));
 /** Whole ones, also the one in which `since` lies. */
 export function daysOf(rows: readonly Row[], trades: readonly Trade[], since: Time, now: Time, by: By = 'day'): Day[] {
   const all = new Map<Time, { rows: Row[]; won: number; lost: number }>();

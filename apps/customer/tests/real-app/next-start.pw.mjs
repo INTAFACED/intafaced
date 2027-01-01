@@ -31,9 +31,9 @@ async function begin(page) {
   await page.goto('/register');
   await expectFront(page, 'next');
   await field(page, 'Email').fill(email);
-  await button(page, 'Send me a code').click(wait);
-  await expect(page.getByText(/We sent 6 digits to/)).toContainText(email, wait);
-  await field(page, 'The 6 digits').fill(await nextMailedCode(email));
+  await button(page, 'Send code').click(wait);
+  await expect(page.getByText(/We sent a code to/)).toContainText(email, wait);
+  await field(page, '6-digit code').fill(await nextMailedCode(email));
   await expect(page.getByRole('heading', { name: 'About you' })).toBeVisible(wait);
   await expect(page.getByText(/We check every trader.s name and country/)).toContainText('No document, no selfie.');
   await field(page, 'Full name, as on your papers').fill('TEST Person');

@@ -212,19 +212,19 @@ describe('its limits', () => {
   // Catches: "You have $0.00 free." beside a buy sheet that says $4,104, with no word on the open trade that holds it or on what helps (#21113).
   it('says what holds the money that can’t go in, and what to do about it', () => {
     const told = (some: Partial<FromTrading>): Known<FromTrading> => ({ is: 'known', at: 1, value: partial<FromTrading>(some) }),
-      missing = told({ held: 'missing', words: 'Your BTC trade has no auto-sell; a 10% drop would cost $120.' }),
+      missing = told({ held: 'missing', words: 'Your BTC trade has no stop loss; a 10% drop would cost $120.' }),
       btc = { name: 'BTC', side: 'long' } as const,
       eth = { name: 'ETH', side: 'short' } as const,
       around = { free: '4104.009', open: 1, bare: [btc], told: missing },
       says = (more: Partial<Around>, leaves: string | null = '0'): string | null => heldWords(leaves, { ...around, ...more });
-    expect(says({})).toBe('None of your $4,104.00 can go to it while your BTC trade has no auto-sell. Set one on that trade first.');
-    expect(says({ bare: [eth] })).toContain('while your ETH trade has no auto-close.');
+    expect(says({})).toBe('None of your $4,104.00 can go to it while your BTC trade has no stop loss. Set one on that trade first.');
+    expect(says({ bare: [eth] })).toContain('while your ETH trade has no stop loss.');
     expect(says({ open: 2, bare: [btc, eth] })).toBe(
-      'None of your $4,104.00 can go to it while 2 of your trades have no auto-sell or auto-close: BTC, ETH. Set one on each first.',
+      'None of your $4,104.00 can go to it while 2 of your trades have no stop loss: BTC, ETH. Set one on each first.',
     );
     // Every trade has one, and one of them comes too late: the check's own words.
-    expect(says({ bare: [], told: told({ held: 'missing', words: 'The BTC auto-sell comes too late.' }) })).toBe(
-      'None of your $4,104.00 can go to it yet. The BTC auto-sell comes too late. That has to be settled first.',
+    expect(says({ bare: [], told: told({ held: 'missing', words: 'The BTC stop loss comes too late.' }) })).toBe(
+      'None of your $4,104.00 can go to it yet. The BTC stop loss comes too late. That has to be settled first.',
     );
     // A trade without one is blamed only by the check itself, never because it happens to stand there.
     expect(says({ told: { is: 'loading' } })).toBe('None of your $4,104.00 can go to it right now.');

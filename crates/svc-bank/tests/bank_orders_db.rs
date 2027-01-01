@@ -8,9 +8,12 @@ use crate::card_ops_kit::{CUSTOMER, HOLDER, OTHER, Opts, amt, call, text, uuid, 
 use service_kit::json::Json;
 use std::{
     collections::BTreeMap,
-    io::Write,
-    net::{SocketAddr, TcpListener, TcpStream},
-    os::unix::fs::OpenOptionsExt,
+    io::{BufRead, BufReader, Write},
+    net::SocketAddr,
+    os::{
+        fd::OwnedFd,
+        unix::{fs::OpenOptionsExt, net::UnixStream},
+    },
     path::{Path, PathBuf},
     process::{Child, Command},
     time::Duration,
@@ -24,9 +27,11 @@ pub struct PretendBank {
 }
 impl PretendBank {
     pub fn start() -> PretendBank {
-        let addr = TcpListener::bind("127.0.0.1:0")
-            .unwrap()
-            .local_addr()
+        // The child owns its port from the first bind. Only it can announce readiness.
+        let addr = SocketAddr::from(([127, 0, 0, 1], 0));
+        let (ready, report) = UnixStream::pair().unwrap();
+        ready
+            .set_read_timeout(Some(Duration::from_secs(5)))
             .unwrap();
         let dir = std::env::temp_dir().join(uuid());
         std::fs::create_dir(&dir).unwrap();
@@ -34,6 +39,7 @@ impl PretendBank {
         getrandom::fill(&mut key).unwrap();
         keep(&dir, "signing", &key);
         let server = Command::new("node")
+            .stdout(OwnedFd::from(report))
             .env_clear()
             .env("PATH", std::env::var_os("PATH").unwrap())
             .envs(settings(&dir, addr))
@@ -46,13 +52,15 @@ impl PretendBank {
             .spawn()
             .unwrap();
         let mut bank = PretendBank { server, dir, addr };
-        for _ in 0..200 {
-            if TcpStream::connect(addr).is_ok() {
-                break;
-            }
-            assert!(bank.server.try_wait().unwrap().is_none());
-            std::thread::sleep(Duration::from_millis(25));
-        }
+        let port = BufReader::new(ready)
+            .lines()
+            .next()
+            .expect("test bank exited before listening")
+            .expect("test bank did not report its port")
+            .parse::<u16>()
+            .expect("invalid test bank port");
+        assert_ne!(port, 0);
+        bank.addr.set_port(port);
         bank
     }
     pub fn settings(&self) -> BTreeMap<String, String> {

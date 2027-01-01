@@ -24,8 +24,10 @@ export interface SayDeps {
   readonly watchlist: Live<readonly MarketId[]>;
   /** Recent closed trades, newest first, for "same as yesterday" / "repeat my last trade". */
   readonly trades?: Live<readonly Closed[]>;
-  /** The leverage and margin a new trade there would use. Null: not read yet. */
+  /** The leverage and margin that market is set to at the exchange. Null: not read yet. */
   readonly setting: (id: MarketId) => { readonly leverageBps: number; readonly marginMode: 'cross' | 'isolated' } | null;
+  /** What a new trade there goes out with when its line names none: the ticket's. */
+  readonly usual?: SayDeps['setting'];
   /** The practice exchange counts own orders on both sides of a market. */
   readonly practice?: () => boolean;
   /** What the last trade sized by its risk could lose. */
@@ -122,6 +124,10 @@ function mineOf(deps: SayDeps, all: readonly Market[]): Mine {
     watch: read(deps.watchlist) ?? [],
     setting: (id) => {
       const one = deps.setting(id);
+      return one && { lev: (BigInt(one.leverageBps) * ONE) / 10_000n, mode: one.marginMode };
+    },
+    usual: (id) => {
+      const one = (deps.usual ?? deps.setting)(id);
       return one && { lev: (BigInt(one.leverageBps) * ONE) / 10_000n, mode: one.marginMode };
     },
     lastRisk: dec(deps.lastRisk()),

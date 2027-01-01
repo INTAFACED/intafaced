@@ -2,7 +2,16 @@ import type { Feature } from '../../feature';
 
 export default {
   name: 'Pay a person',
-  called: ['pay', 'send to a friend', 'split a bill', 'request money', 'payment link', 'repeat payment', 'standing order'],
+  called: [
+    'pay',
+    'send to a friend',
+    'split a bill',
+    'request money',
+    'payment link',
+    'repeat payment',
+    'standing order',
+    'pay while frozen',
+  ],
   for: 'Pays by name, asks for money, splits bills, repeats payments or makes a link.',
   never: [
     'The wallet signs exactly what was read.',
@@ -16,6 +25,7 @@ export default {
   changes: ['transfer', 'balance'],
   rooms: ['my/pay'],
   does: ['pay:pay', 'pay:repeat', 'pay:link', 'pay:answer'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/pay/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/pay/phone.tsx' },
   code: [
     'apps/customer/src/next/live/pay/index.ts',
     'apps/customer/src/next/live/pay/may-sign.ts',

@@ -40,6 +40,7 @@
     "@intafaced/ledger-client": "workspace:*",
     "@intafaced/onchain-desk-contract": "workspace:*",
     "@intafaced/venue-contracts": "workspace:*",
+    "@intafaced/venue-practice": "workspace:*",
     "@intafaced/venue-sim": "workspace:*",
     "@noble/post-quantum": "0.8.0",
     "@types/node": "^22.20.8",

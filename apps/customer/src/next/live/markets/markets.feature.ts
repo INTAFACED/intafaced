@@ -8,6 +8,7 @@ export default {
   reads: ['price', 'setup', 'position'],
   changes: ['selection'],
   rooms: ['markets', 'coin'],
+  on: { desktop: 'apps/customer/src/next/ui/glass/markets.tsx', phone: 'apps/customer/src/next/ui/phone/room-markets.tsx' },
   code: [
     'apps/customer/src/next/live/markets/index.ts',
     'apps/customer/src/next/ui/glass/markets.tsx',

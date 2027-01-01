@@ -2,7 +2,7 @@ import type { Feature } from '../feature';
 
 export default {
   name: 'Am I protected?',
-  called: ['unprotected', 'no stop', 'protect everything', 'bare trades', 'stop cover'],
+  called: ['unprotected', 'no stop', 'protect everything', 'bare trades', 'stop cover', 'no auto-sell', 'no auto-close'],
   for: 'Says which open trades no stop closes in time, and sets a fitting stop on all of them with one press.',
   never: [
     'A stop that couldn’t be read is “not checked”, never “none” and never “safe”.',
@@ -11,6 +11,7 @@ export default {
   reads: ['position', 'price', 'order'],
   changes: ['protection'],
   does: ['plug:protect all'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Guards.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx#Needs' },
   code: [
     'apps/customer/src/next/base/bare-trades.ts',
     'apps/customer/src/next/base/cover.ts',

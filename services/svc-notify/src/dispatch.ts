@@ -6,11 +6,12 @@ import {
   isPushAllowedKind,
   OUT_OF_APP_CHANNELS,
   type ChannelId,
+  type OutboundMessage,
   type OutOfAppChannel,
   type RefusalCode,
 } from './channels/channel.js';
 import { normaliseLocale, renderNotification, renderQuiet } from './channels/render.js';
-import type { ChannelTarget, DeliveryRecord, DeliveryStore, TargetStore } from './channel-store.js';
+import { deviceOf, type ChannelTarget, type DeliveryRecord, type DeliveryStore, type TargetStore } from './channel-store.js';
 import type { Notification } from './store.js';
 import { withNotifySpan } from './tracing.js';
 import { EMPTY_MUTE_PREFS, isChannelMuted, type ChannelMutePrefs, type MuteableChannel, type NotifySeverity } from './preferences/mute.js';
@@ -86,7 +87,7 @@ export class NotificationDispatcher {
         const outOfApp = opts.outOfApp !== false;
         const asked = new Set<ChannelId>(opts.asked ?? []);
         const verified = await this.targets.verified(notification.userId);
-        const byChannel = new Map<ChannelId, ChannelTarget>(verified.map((t) => [t.channel, t]));
+        const devices = verified.filter((t) => t.channel === 'push');
         const outcomes: ChannelOutcome[] = [];
         const ownerDisabled = outOfApp && this.options.disabledChannels ? await this.options.disabledChannels() : new Set<ChannelId>();
 
@@ -108,7 +109,7 @@ export class NotificationDispatcher {
 
         for (const channel of OUT_OF_APP_CHANNELS) {
           if (opts.only && !asked.has(channel)) continue;
-          const target = byChannel.get(channel);
+          let target = verified.find((t) => t.channel === channel);
 
           if (!this.options.outOfAppEnabled || ownerDisabled.has(channel)) {
             if (target || notification.severity === 'critical' || asked.has(channel)) {
@@ -169,9 +170,14 @@ export class NotificationDispatcher {
           }
 
           if (this.options.recipientHealth && notification.severity !== 'critical') {
-            const q = await this.options.recipientHealth.quarantineOf(notification.userId, channel, target.address).catch(() => null);
-            if (q) {
-              outcomes.push(await this.refuse(notification, channel, 'channel.recipient_quarantined', q.reason));
+            let held: { reason: string } | null = null;
+            for (const one of channel === 'push' ? devices : [target]) {
+              target = one;
+              held = await this.options.recipientHealth.quarantineOf(notification.userId, channel, one.address).catch(() => null);
+              if (!held) break;
+            }
+            if (held) {
+              outcomes.push(await this.refuse(notification, channel, 'channel.recipient_quarantined', held.reason));
               continue;
             }
           }
@@ -202,7 +208,10 @@ export class NotificationDispatcher {
             continue;
           }
 
-          outcomes.push(await this.attempt(notification, channel, target.address, target.locale));
+          const first = await this.attempt(notification, channel, target.address, target.locale);
+          const more = channel === 'push' && first.status !== 'refused' ? await this.othersThan(target, first, devices) : [];
+          const again = await Promise.all(more.map((one) => this.tellToo(notification, one)));
+          outcomes.push(again.includes(true) ? { ...first, retryable: true } : first);
         }
 
         const retry = outcomes.some((o) => o.retryable);
@@ -294,29 +303,9 @@ export class NotificationDispatcher {
       if (recovered) return recovered;
     }
 
-    const adapter = this.channels.get(channel);
-    const copy = renderNotification(notification, locale, channel);
-    const quiet = channel === 'push' ? renderQuiet(notification, locale) : null;
-
     let receipt: { reference: string | null };
     try {
-      receipt = await adapter.deliver({
-        notificationId: notification.id,
-        userId: notification.userId,
-        channel,
-        kind: notification.kind,
-        severity: notification.severity,
-        titleKey: notification.titleKey,
-        bodyKey: notification.bodyKey,
-        title: copy.title,
-        body: copy.body,
-        ...(quiet ? { quiet } : {}),
-        ...(channel === 'push' ? tagOf(notification) : {}),
-        href: notification.href,
-        locale: normaliseLocale(locale),
-        address,
-        idempotencyKey: `${notification.id}:${channel}`,
-      });
+      receipt = await this.channels.get(channel).deliver(outbound(notification, { channel, address, locale }));
     } catch (err) {
       if (err instanceof ChannelRefusal) {
         await this.deliveries.settle({
@@ -344,10 +333,7 @@ export class NotificationDispatcher {
         detail,
         attempted: true,
       });
-      if (channel === 'push' && err instanceof ChannelDeliveryError && (err.status === 404 || err.status === 410)) {
-        // Dead browser push subscription (404 / 410 Gone): remove only if the user still holds this exact address.
-        await this.targets.removeIfAddress(notification.userId, 'push', address).catch(() => undefined);
-      }
+      await this.dropGone(notification.userId, { channel, address }, err);
       if (status === 'abandoned') await this.noteHealth(notification, channel, address, false, refusalCode);
       return { channel, status, code: refusalCode, detail, retryable: status === 'failed' };
     }
@@ -356,6 +342,33 @@ export class NotificationDispatcher {
     const finished = await this.finishReceipt(handKey, notification.id, channel, claim.id, claim.attempt, receipt.reference);
     if (finished.status === 'accepted') await this.noteHealth(notification, channel, address, true, null);
     return finished;
+  }
+
+  /** An end without an answer can be of an earlier round and about a device that is gone since. Then every one that is left is asked, under its own key. */
+  private async othersThan(
+    target: ChannelTarget,
+    first: ChannelOutcome,
+    devices: readonly ChannelTarget[],
+  ): Promise<readonly ChannelTarget[]> {
+    if (first.status !== 'abandoned') return devices.filter((one) => one !== target);
+    return (await this.targets.verified(target.userId)).filter((one) => one.channel === 'push');
+  }
+
+  /** One more device of theirs. The gateway sends nothing twice under one key, so another round reaches only whoever heard nothing. True: ask it again. */
+  private async tellToo(notification: Notification, { channel, address, locale }: ChannelTarget): Promise<boolean> {
+    try {
+      await this.channels.get(channel).deliver(outbound(notification, { channel, address, locale }));
+      return false;
+    } catch (err) {
+      await this.dropGone(notification.userId, { channel, address }, err);
+      return err instanceof ChannelDeliveryError && err.retryable;
+    }
+  }
+
+  /** A browser that gave its address up (404, 410 Gone). Only this address goes, and only while the person still holds it. */
+  private async dropGone(userId: string, { channel, address }: Pick<ChannelTarget, 'channel' | 'address'>, err: unknown): Promise<void> {
+    if (channel !== 'push' || !(err instanceof ChannelDeliveryError) || (err.status !== 404 && err.status !== 410)) return;
+    await this.targets.removeIfAddress(userId, 'push', address).catch(() => undefined);
   }
 
   private async reconcileInHand(notificationId: string, channel: ChannelId): Promise<ChannelOutcome | null> {
@@ -451,6 +464,34 @@ export class NotificationDispatcher {
     }
     return { channel, status: 'accepted', code: null, detail: null, retryable: false };
   }
+}
+
+/** One message as it goes out. Each device has a key of its own, so what one of them heard keeps no other from hearing it. */
+function outbound(
+  notification: Notification,
+  { channel, address, locale }: Pick<ChannelTarget, 'channel' | 'address' | 'locale'>,
+): OutboundMessage {
+  const { title, body } = renderNotification(notification, locale, channel);
+  const push = channel === 'push';
+  const quiet = push ? renderQuiet(notification, locale) : null;
+  const device = push ? `:${createHash('sha256').update(deviceOf(address)).digest('hex').slice(0, 16)}` : '';
+  return {
+    notificationId: notification.id,
+    userId: notification.userId,
+    channel,
+    kind: notification.kind,
+    severity: notification.severity,
+    titleKey: notification.titleKey,
+    bodyKey: notification.bodyKey,
+    title,
+    body,
+    ...(quiet ? { quiet } : {}),
+    ...(push ? { ...tagOf(notification), at: notification.createdAt } : {}),
+    href: notification.href,
+    locale: normaliseLocale(locale),
+    address,
+    idempotencyKey: `${notification.id}:${channel}${device}`,
+  };
 }
 
 /** The order's own name holds the wallet's address, so a phone gets only its fingerprint. */

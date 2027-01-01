@@ -6,6 +6,7 @@ export default {
   for: 'Tells what filled, closed or changed since somebody last looked.',
   never: ['It says from when to when, and names what couldn’t be read.'],
   reads: ['order', 'position', 'result'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/after/Away.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx#While' },
   code: [
     'apps/customer/src/next/ui/desk/after/Away.tsx',
     'apps/customer/src/next/ui/glass/since.ts',

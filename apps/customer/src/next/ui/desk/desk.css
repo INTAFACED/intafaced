@@ -963,7 +963,11 @@
     height: 100%;
     font-weight: 550;
   }
-  & .short {
+  & .primary {
+    --act: var(--fg);
+  }
+  & .short,
+  & .danger {
     --act: var(--down);
   }
   & .long {
@@ -1210,20 +1214,20 @@
     width: 100%;
     border-radius: var(--corner);
   }
-  & :is(.orderAction .cta, button.primary:is(.long, .short)) {
+  & :is(.orderAction .cta, button.primary) {
     font-weight: 600;
     border-radius: var(--r);
     color: var(--act);
     background: color-mix(in srgb, var(--act) 12%, var(--panel));
     box-shadow: var(--action-edge);
   }
-  & :is(.orderAction .cta, button.primary:is(.long, .short)):enabled:hover {
+  & :is(.orderAction .cta, button.primary):enabled:hover {
     background: color-mix(in srgb, var(--act) 18%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary:is(.long, .short)):enabled:active {
+  & :is(.orderAction .cta, button.primary):enabled:active {
     background: color-mix(in srgb, var(--act) 24%, var(--panel));
   }
-  & :is(.orderAction .cta, button.primary:is(.long, .short)):disabled {
+  & :is(.orderAction .cta, button.primary):disabled {
     color: var(--dim);
     background: var(--quiet);
     box-shadow: none;
@@ -1349,10 +1353,6 @@
 }
 .summit {
   & .window {
-    /* Nothing shows through a window, so a button in it is a solid tone: the blur behind it stuck out by a pixel on one side. */
-    --main-blur: none;
-    --main-base: #1c1e1f;
-    --main-danger: #342228;
     position: fixed;
     inset: 0;
     margin: auto;
@@ -1465,9 +1465,6 @@
     width: 100%;
     padding: 8px 14px;
     border-radius: var(--corner);
-    font-weight: 610;
-    position: relative;
-    --lip: 0px;
   }
   & .primary:focus-visible {
     outline-offset: 2px;
@@ -1863,6 +1860,11 @@
   }
   & .method > button.active {
     color: var(--accent);
+  }
+  & .whenNote {
+    display: block;
+    color: var(--soft);
+    line-height: 1.4;
   }
   & .keptDraft .minor {
     margin: 0;
@@ -2444,6 +2446,27 @@
   }
 }
 .summit {
+  & .guestAccount {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    padding: 2px 12px 6px;
+  }
+  & .guestAccount > span {
+    color: var(--fg);
+    font-weight: 540;
+  }
+  & .guestAccount > small {
+    margin-top: 3px;
+  }
+  & .guestAccount > button {
+    flex: none;
+    width: calc(100% + 12px);
+    height: 28px;
+    margin-inline: -6px;
+    padding: 0 6px;
+  }
   & .offlineWallet {
     padding: 0 12px;
     display: flex;

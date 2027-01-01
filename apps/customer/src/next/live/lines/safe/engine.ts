@@ -10,6 +10,7 @@
  *      as far from a forced close as it was. If that can't be shown, say nothing.
  */
 import { coinName } from '@intafaced/contracts/coin-name';
+import { centsDown, centsUp } from '../../../base/cents.ts';
 import { PAR_ASSETS } from '../../../../features/money/screen/standing.ts';
 import { utcDay } from '../../../../shared/time.ts';
 import type { Time } from '../../../plug.ts';
@@ -30,8 +31,6 @@ import {
   formatUsd,
   minBig,
   parseExactDec,
-  roundCentsCeil,
-  roundCentsFloor,
   SCALE,
   resolveSafeTarget,
   verifyWithdrawalPreservesLiquidation,
@@ -104,12 +103,12 @@ export function assessSafeStatus(facts: SafeAccountFacts, precomputedBound?: Ret
     const remainingShortfall = shortfall > outsideRes.inTransitToSafe ? shortfall - outsideRes.inTransitToSafe : 0n;
 
     if (fee !== null && least !== null && remainingShortfall > 0n) {
-      const grossCents = roundCentsCeil(remainingShortfall + fee);
+      const grossCents = centsUp(remainingShortfall + fee);
       let offer: bigint;
       if (grossCents <= withdrawBound.max) {
         offer = grossCents;
       } else {
-        offer = roundCentsFloor(withdrawBound.max);
+        offer = centsDown(withdrawBound.max);
       }
 
       const arrives = offer - fee;
@@ -548,8 +547,8 @@ export function assessSafeWin(facts: SafeAccountFacts, precomputedBound?: Return
     return { ...NO_WIN, is: 'unknown', why: 'Withdrawal fee couldn’t be read.' };
   }
 
-  const thirdOfWin = roundCentsFloor(netWin / 3n);
-  const maxCents = roundCentsFloor(bound.max);
+  const thirdOfWin = centsDown(netWin / 3n);
+  const maxCents = centsDown(bound.max);
   const moveAmount = minBig(thirdOfWin, maxCents);
   const arrives = moveAmount - fee;
 

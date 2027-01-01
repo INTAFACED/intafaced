@@ -5,5 +5,6 @@ export { TradeReceipt, usePlayed, Why } from './SaidWas';
 export { Note } from './Note';
 export { OrderNote } from './OrderNote';
 export { Picture } from './Picture';
+export { PayMyself } from './PayMyself';
 export { HoldingCost, NextFunding } from './Holding';
 export { Pulse } from './Room';

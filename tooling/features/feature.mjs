@@ -18,6 +18,9 @@ const LISTS = ['panels', 'desks', 'rooms', 'keys', 'does'];
 const WORDS = ['name', 'for', 'note'];
 const ARRAYS = ['called', 'never', 'reads', 'changes', ...LISTS, 'code', 'marks', 'proof'];
 
+/** Where a person meets it on each size, or exactly this sentence. */
+const NOT_ON = { desktop: 'not on the desktop', phone: 'not on the phone' };
+
 export const plain = (text) =>
   text
     .toLowerCase()
@@ -198,6 +201,29 @@ export function wrongRef({ root, exists, read }, ref) {
 
 const TESTS = /\.(test|spec)\.\w+$|\.pw\.mjs$|\/tests?\/|_db\.rs$|\.testkit\.ts$/;
 
+/** What is wrong with where a record says it lives. A file that both draw may stand at both. */
+function wrongOn(world, { on, ...f }) {
+  if (
+    !on ||
+    typeof on !== 'object' ||
+    Object.keys(on).sort().join() !== 'desktop,phone' ||
+    Object.values(on).some((x) => typeof x !== 'string')
+  )
+    return [
+      `it has to say where it lives: on: { desktop: '<path>' or '${NOT_ON.desktop}', phone: '<path>' or '${NOT_ON.phone}' } (${GUIDE})`,
+    ];
+  return Object.entries(NOT_ON).flatMap(([size, not]) => {
+    const areas = size === 'phone' ? ['Phone'] : ['Desk', 'Rest of the desktop'];
+    if (on[size] === not) {
+      const stands = screensIn(world, f, areas)[0];
+      return stands ? [`it says "${not}", and ${stands} is a screen there`] : [];
+    }
+    const bad = wrongRef(world, on[size]);
+    if (bad) return [`${bad}. Name the ${size}’s file, or say "${not}"`];
+    return size === 'phone' && /\/ui\/desk\/|\/laptop\.tsx/.test(on.phone) ? [`${on.phone} is a file of the big screen`] : [];
+  });
+}
+
 export function check(world) {
   const { features, states, waysIn, lists, waiting, git, grep } = world,
     seen = new Set(grep([...new Set(features.flatMap((f) => (Array.isArray(f.marks) ? f.marks : [])))]).map(([, mark]) => mark)),
@@ -206,7 +232,7 @@ export function check(world) {
     held = Object.fromEntries(LISTS.map((l) => [l, new Set()]));
 
   for (const f of features) {
-    for (const key of Object.keys(f)) if (![...WORDS, ...ARRAYS, 'path'].includes(key)) say(f.path, `nobody reads "${key}"`);
+    for (const key of Object.keys(f)) if (![...WORDS, ...ARRAYS, 'on', 'path'].includes(key)) say(f.path, `nobody reads "${key}"`);
     for (const key of WORDS) if (key in f && (typeof f[key] !== 'string' || !f[key].trim())) say(f.path, `"${key}" has to be a sentence`);
     for (const key of ARRAYS)
       if (key in f && (!Array.isArray(f[key]) || f[key].some((x) => typeof x !== 'string' || !x.trim())))
@@ -228,6 +254,7 @@ export function check(world) {
       if (bad)
         say(f.path, `${bad}. ${f.proof.includes(ref) ? 'Name the test that guards it now, or write one' : 'Name where it lives now'}`);
     }
+    for (const words of wrongOn(world, f)) say(f.path, words);
     for (const ref of f.proof) if (!TESTS.test(ref.split('#')[0])) say(f.path, `${ref} is no test and no walk, so it proves nothing`);
     for (const mark of f.marks ?? []) if (!seen.has(mark)) say(f.path, `the code has no "${mark}" any more`);
     for (const l of LISTS)
@@ -254,7 +281,7 @@ export function check(world) {
       say(
         from,
         `the ${one} "${it}" has no record. Is it part of a feature that has one? Then add ${l}: ['${it}'] there (\`pnpm feature "<its name>"\` finds it). ` +
-          `Else write <name>.feature.ts beside its code: for, never, reads, changes, code, proof, ${MOST_WORDS} words at most (${GUIDE})`,
+          `Else write <name>.feature.ts beside its code: for, never, reads, changes, on, code, proof, ${MOST_WORDS} words at most (${GUIDE})`,
       );
     }
     for (const it of wait)
@@ -313,11 +340,13 @@ export function standsIn({ grep }, marks) {
 }
 
 const SCREENS = ['Desk', 'Search', 'Phone', 'Rest of the desktop'];
-/** Where a person meets it: what the record lists there, its files on a screen, and its exact names there. None of them: the part that exists has no screen. */
-export function screensOf(world, f) {
+/** Its files and its exact names in these parts of the app. */
+function screensIn(world, f, areas) {
   const files = [...(f.code ?? []).map((x) => x.replace(/#.*$/, '')), ...[...standsIn(world, f.marks ?? [])].flatMap(([, paths]) => paths)];
-  return [...LISTS.flatMap((l) => f[l] ?? []), ...files.filter((x) => SCREENS.includes(areaOf(x)))];
+  return files.filter((x) => areas.includes(areaOf(x)));
 }
+/** Where a person meets it: what the record lists there, its files on a screen, and its exact names there. None of them: the part that exists has no screen. */
+export const screensOf = (world, f) => [...LISTS.flatMap((l) => f[l] ?? []), ...screensIn(world, f, SCREENS)];
 
 /** Words that say nothing about which feature is meant. */
 const EMPTY = new Set('a an the my of on in to for and or with new add at by it is how do all'.split(' '));
@@ -329,6 +358,9 @@ const meant = (text) => stems(text).filter((w) => w && !EMPTY.has(w));
 
 /** Its name or another name of it; else every word in one of its names; else every word somewhere in the record. */
 export function find({ features }, asked, onlyNames = false) {
+  const size = / on (the|my) (phone|mobile|desk|desktop|computer)\W*$/i;
+  // Every record says where it is on both, so the question is the feature.
+  if (size.test(asked)) return find({ features }, asked.replace(size, ''), onlyNames);
   const q = stems(asked).join(' '),
     said = (f) => [f.name, ...(f.called ?? [])].map(stems);
   const whole = features.filter((f) => said(f).some((name) => name.join(' ') === q));
@@ -396,6 +428,7 @@ export function answer(world, f, sha) {
   out.push(`${f.name.toUpperCase()}: ${f.for}`, `  record: ${f.path}`);
   list('MUST NEVER CHANGE', f.never);
   if (f.note) list('KNOW', [f.note]);
+  out.push(`ON THE DESKTOP ${short(f.on.desktop)}`, `ON THE PHONE ${short(f.on.phone)}`);
   list('START HERE', f.code);
 
   const by = standsIn(world, f.marks ?? []),

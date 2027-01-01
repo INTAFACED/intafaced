@@ -8,6 +8,7 @@ use super::notices::TransferPosted;
 use super::review::{self, HeldView, ReviewRow};
 use super::{Deps, safety, schedules, step_up, terms};
 use crate::errors::Refusal;
+use crate::locks::with_lock;
 use crate::partner::custody::Held;
 use crate::partner::{AccountRef, Move, refuse};
 use crate::spaces::shared::assert_may_take_out;
@@ -404,7 +405,14 @@ pub fn sent_status(d: &Deps<'_>, user_id: &str, transfer_id: &str) -> Result<Jso
     ]))
 }
 
-pub fn abandon(d: &Deps<'_>, transfer_id: &str) -> Result<(), Refusal> {
+fn abandon(d: &Deps<'_>, transfer_id: &str) -> Result<(), Refusal> {
+    if let Some(p) = &d.partner.partner {
+        let state = p.lock();
+        state.sure()?;
+        if state.book.by_key(&send_key(transfer_id)).is_some() {
+            return Err(transfer_conflict(transfer_id));
+        }
+    }
     with(d.store, |c| {
         c.execute(
             "DELETE FROM bank.personal_transfers WHERE transfer_id = $1 AND status = 'reserved'",
@@ -650,7 +658,32 @@ pub fn send(d: &Deps<'_>, i: &SendInput<'_>) -> Result<Sent, Box<SendFailed>> {
         }
         return Ok(Sent::Posted(transfer_view(d, &reserved)?));
     }
-    move_reserved(d, partner.as_ref(), i.transfer_id, &ask).map(Sent::Posted)
+    post_once(d, partner.as_ref(), i.transfer_id, &ask).map(Sent::Posted)
+}
+
+// A duplicate can have seen the original reservation before its owner
+// finished posting or abandoned it. Re-read it after waiting for that owner.
+const SEND_LOCK: &str = "personal-send";
+
+fn post_once(
+    d: &Deps<'_>,
+    partner: Option<&Held<'_>>,
+    id: &str,
+    ask: &review::SendAsk<'_>,
+) -> Result<TransferView, Box<SendFailed>> {
+    let (row, posted_here) = with_lock(d.store, SEND_LOCK, id, || {
+        let current = with(d.store, |c| by_id(c, id))?
+            .filter(|r| same_transfer(r, ask))
+            .ok_or_else(|| transfer_conflict(id))?;
+        if current.status == "posted" {
+            return Ok(Ok((current, false)));
+        }
+        Ok(move_reserved(d, partner, id, ask).map(|row| (row, true)))
+    })??;
+    if posted_here && row.status == "posted" && row.announced_at.is_none() {
+        announce_posted(d, &row);
+    }
+    Ok(transfer_view(d, &row)?)
 }
 
 fn mark_posted(
@@ -680,7 +713,7 @@ fn move_reserved(
     partner: Option<&Held<'_>>,
     transfer_id: &str,
     ask: &review::SendAsk<'_>,
-) -> Result<TransferView, Box<SendFailed>> {
+) -> Result<TransferRow, Box<SendFailed>> {
     let moved = match moves::transfer_to_user(
         d,
         transfer_id,
@@ -716,11 +749,7 @@ fn move_reserved(
     )? {
         return Err(not_this_send(transfer_id).into());
     }
-    let row = mark_posted(d, transfer_id, &moved.id)?;
-    if row.status == "posted" && row.announced_at.is_none() {
-        announce_posted(d, &row);
-    }
-    Ok(transfer_view(d, &row)?)
+    Ok(mark_posted(d, transfer_id, &moved.id)?)
 }
 
 fn partner_move_is_send(
@@ -767,23 +796,29 @@ fn sweep_stale(d: &Deps<'_>, user_id: &str) -> Result<(), Refusal> {
     })?;
     let partner = d.custody.bank_for(user_id);
     for row in transfer_rows(&rows)? {
-        let key = send_key(&row.transfer_id);
-        let Some(moved) = partner.as_ref().and_then(|p| p.move_by_key(&key)) else {
-            abandon(d, &row.transfer_id)?;
-            continue;
-        };
-        if !partner_move_is_send(
-            d,
-            &moved,
-            &row.from_space_id,
-            &row.to_user_id,
-            &row.asset_id,
-            row.amount,
-        )? {
-            log_adopt_mismatch(&row, &moved.id);
-            continue;
-        }
-        mark_posted(d, &row.transfer_id, &moved.id)?;
+        with_lock(d.store, SEND_LOCK, &row.transfer_id, || {
+            if with(d.store, |c| by_id(c, &row.transfer_id))?.as_ref() != Some(&row) {
+                return Ok(());
+            }
+            let key = send_key(&row.transfer_id);
+            let Some(moved) = partner.as_ref().and_then(|p| p.move_by_key(&key)) else {
+                abandon(d, &row.transfer_id)?;
+                return Ok(());
+            };
+            if !partner_move_is_send(
+                d,
+                &moved,
+                &row.from_space_id,
+                &row.to_user_id,
+                &row.asset_id,
+                row.amount,
+            )? {
+                log_adopt_mismatch(&row, &moved.id);
+                return Ok(());
+            }
+            mark_posted(d, &row.transfer_id, &moved.id)?;
+            Ok(())
+        })?;
     }
     Ok(())
 }

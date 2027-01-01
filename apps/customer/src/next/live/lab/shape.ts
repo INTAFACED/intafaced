@@ -15,7 +15,8 @@ import type {
 } from '@intafaced/strategy-lab-contract';
 import type { z } from 'zod';
 import { chartValue } from '../../../shared/chart-value';
-import { compare, dec, ratio, roundScaled, str, times } from '../../../data/decimal';
+import { compare, dec, ratio, str, times } from '../../../data/decimal';
+import { centsNear } from '../../base/cents.ts';
 import { utcDay } from '../../../shared/time';
 import { asNamed } from '../../base/as-named';
 import { tradePercent } from '../trade-percent';
@@ -208,7 +209,7 @@ function brokeIn(t: TestReply): number | null {
 /** What the coin's own percent makes of the money, to the cent. A half goes up, as the service's own cents do. */
 export function heldOf(start: string, coinPercent: string): string {
   const share = ratio(dec(coinPercent)!, HUNDRED)!;
-  return str(roundScaled(times(dec(start)!, share), 2));
+  return str(centsNear(times(dec(start)!, share)));
 }
 function resultOf(t: TestReply): LabResult | null {
   if (!t.money) return null;

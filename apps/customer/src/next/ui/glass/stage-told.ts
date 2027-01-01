@@ -185,8 +185,8 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
   ],
   close: ['How you close a trade', 'Open it, press Close or Close half, read the review, then hold the button.'],
   stop: [
-    'How you set an auto-sell or auto-close',
-    'Choose the price at which your trade ends by itself (auto-sell for a long or coin, auto-close for a short — stop loss). It stands at the exchange, also when this page is closed.',
+    'How you set a stop loss',
+    'Set the trigger price. The exchange keeps the stop loss active when you close the app. The fill price can differ.',
   ],
   margin: ['How a trade gets more margin', 'Open the margin of the trade and say how much goes in, read the review, then hold the button.'],
   target: [
@@ -205,7 +205,7 @@ const HOW: Readonly<Record<Deed, readonly [string, string]>> = {
     'How you add money',
     'Open Add money and copy your address. It says there what may be sent to it and on which network: anything else may be lost.',
   ],
-  alert: ['How you set an alert', 'Say at which price. It rings while this page is open, and it trades nothing.'],
+  alert: ['How you set an alert', 'Say at which price. We watch it also with the app closed, and it trades nothing.'],
 };
 function howTo(plug: Plug, t: string): Asked | null {
   const rest = /^(?:how|where) (?:do|can|could|should|to|would)(?: i| you| we)?\b\s*(.+)$/.exec(t)?.[1];
@@ -214,7 +214,7 @@ function howTo(plug: Plug, t: string): Asked | null {
     return read(
       'How you undo',
       [
-        'Type “undo” in this line. An auto-sell or auto-close, a target, an order that waits, an alert and a withdrawal that hasn’t left go back. What was bought, sold or sent can’t.',
+        'Type “undo” in this line. A stop loss, a target, an order that waits, an alert and a withdrawal that hasn’t left go back. What was bought, sold or sent can’t.',
       ],
       null,
     );
@@ -238,13 +238,13 @@ const notRead = (what: string, of: Live<unknown> | undefined): Asked | null => {
     : say(
         `Your ${what} ${k?.is === 'loading' ? 'are still being read' : 'can’t be read right now'}`,
         [],
-        ['What comes next', { k: 'next' }],
+        ['Upcoming', { k: 'next' }],
         'So nothing is said about them. Try again in a moment.',
       );
 };
 /** By what was read last nothing of it is there, and that may have changed since. So nobody says "none" yet. Null: it was read just now. */
 const notSure = (what: string, of: Live<unknown>): Asked | null =>
-  isOld(of) ? say(`Your ${what} are being checked`, [], ['What comes next', { k: 'next' }], 'It takes a moment.') : null;
+  isOld(of) ? say(`Your ${what} are being checked`, [], ['Upcoming', { k: 'next' }], 'It takes a moment.') : null;
 /** What is at risk now can't be told from a reading of before: neither a loss of then nor "nothing". It says when that was, and no figure of it. */
 const notNow = (plug: Plug, ...of: readonly (Live<unknown> | undefined)[]): Asked | null => {
   const at = oldSince(...of);
@@ -255,7 +255,7 @@ const notNow = (plug: Plug, ...of: readonly (Live<unknown> | undefined)[]): Aske
   return say(
     'Your current risk can’t be confirmed',
     waits.slice(0, 5).map((n) => says(n.words, n.says ?? 'waits')),
-    first ? [first.act, first.page] : ['What comes next', { k: 'next' }],
+    first ? [first.act, first.page] : ['Upcoming', { k: 'next' }],
     `${hadWords(at, 'Your account was last read')}. We keep checking.`,
   );
 };
@@ -808,7 +808,7 @@ function lists(plug: Plug, t: string): Asked | null {
         (p) => says(`${b(p.market)} ${p.side}, ${usd(p.value, false)}`, `${p.leverage}×`),
         (more, rest) => says(`${more} trades`, usd(tot(rest.map((p) => p.value)), false)),
       ).concat(open.length ? [] : noOpen(plug).lines),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
       open.length ? undefined : noOpen(plug).foot,
     );
   }
@@ -837,7 +837,7 @@ function lists(plug: Plug, t: string): Asked | null {
         (p) => gain(`${b(p.market)} ${p.side} ${p.leverage}×`, madeInCents(p)),
         (more, rest) => gain(`${more} trades`, tot(rest.map(madeInCents))),
       ).concat(none?.lines ?? []),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
       none ? none.foot : at === null ? undefined : 'What they make or lose now can’t be confirmed. We keep checking.',
     );
   }
@@ -850,10 +850,10 @@ function lists(plug: Plug, t: string): Asked | null {
       upTo(
         MOST,
         all,
-        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${b(o.market)}`, `at ${priced(marketsBy(plug).get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, ''),
       ),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
     );
   }
   if (/\balerts?\b/.test(t)) {
@@ -880,7 +880,7 @@ function lists(plug: Plug, t: string): Asked | null {
           ),
         (more) => says(`${more} alerts`, ''),
       ),
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
     );
   }
   return null;
@@ -975,7 +975,7 @@ function funding(plug: Plug, t: string): Asked | null {
     return say(
       open.length ? 'When the next funding comes isn’t known now' : `No funding is coming: ${uncapital(noOpen(plug).title)}`,
       open.length ? [] : noOpen(plug).lines,
-      ['What comes next', { k: 'next' }],
+      ['Upcoming', { k: 'next' }],
       open.length ? '' : noOpen(plug).foot,
     );
   const daily = /\bday\b/.test(t) && !/\bnext\b/.test(t),
@@ -991,7 +991,7 @@ function funding(plug: Plug, t: string): Asked | null {
       (x) => gain(`${baseOf(plug, x.p.market)} ${x.p.side}`, daily ? x.c.day : x.c.amount),
       (more, rest) => gain(`${more} trades`, tot(rest.map((x) => (daily ? x.c.day : x.c.amount)))),
     ),
-    ['What comes next', { k: 'next' }],
+    ['Upcoming', { k: 'next' }],
   );
 }
 /** "Can I walk away?": the same answer as on the desk, with the one page that helps most. */
@@ -1006,7 +1006,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
     no = notRead('trades', source),
     l = known(source?.read()),
     first = needs(plug)[0],
-    next: readonly [string, Page] = first ? [first.act, first.page] : ['What comes next', { k: 'next' }];
+    next: readonly [string, Page] = first ? [first.act, first.page] : ['Upcoming', { k: 'next' }];
   if (!l) return no;
   const old = notNow(plug, source, plug.positions, plug.orders);
   if (old) return old;
@@ -1022,7 +1022,7 @@ function walkAway(plug: Plug, t: string): Asked | null {
     [w.line, ...(beside && !beside.includes(w.line) ? [beside] : [])],
     fix
       ? [
-          to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set an ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
+          to?.covers ? `Cover all of ${baseOf(plug, fix.market)}` : `Set a ${stopNoun(fixPos?.side)} for ${baseOf(plug, fix.market)}`,
           to!.page,
         ]
       : next,
@@ -1073,7 +1073,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
       ? [all[0].act, all[0].page]
       : !other.length && (safe.short ?? safe.unread)
         ? ['Open Money', { k: 'money' }]
-        : ['What comes next', { k: 'next' }],
+        : ['Upcoming', { k: 'next' }],
     /** `kept`: a sentence that stands last and is never one of those that are only counted. */
     five = (title: string, words: readonly string[], kept: string | null = null, foot = MINE): Asked => {
       const last = kept ? [kept] : [],
@@ -1088,14 +1088,14 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
       count = words.length + (safe.short ? 1 : 0);
     return five(count === 1 ? 'One thing to know' : `${count} things to know`, words, safe.short);
   }
-  if (safe.short && all.length) return five(`${all.length + 1} things need you`, [...all.map(line), ...idea], safe.short);
+  if (safe.short && all.length) return five(`${all.length + 1} items to review`, [...all.map(line), ...idea], safe.short);
   // What the stops would cost needs nobody, so it comes after what does.
   const costs = rest.map((d) => plain(d.words));
-  if (safe.short) return five('One thing needs you', [safe.short, ...idea, ...costs]);
+  if (safe.short) return five('1 item to review', [safe.short, ...idea, ...costs]);
   if (safe.unread && !all.length)
     return five(safe.unread, [...idea, ...costs], null, 'So nobody can say whether it is short. Try again in a moment.');
   if (!all.length && beside)
-    return five(beside.needs ? 'One thing needs you' : 'Nobody can say right now whether something needs you', [...idea, ...costs]);
+    return five(beside.needs ? '1 item to review' : 'Nobody can say right now whether something needs you', [...idea, ...costs]);
   if (!all.length && ended)
     return five(
       ended.startsWith('“') ? 'An idea of yours ended' : 'Ideas of yours ended',
@@ -1107,10 +1107,9 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
   const unheard = all.length || !plug.waits ? null : notRead('waiting orders', plug.waits);
   if (unheard) return unheard;
   if (!all.length && rest.length) {
-    const hasShort = Boolean(positionsWithExits(plug.positions.read())?.some((p) => p.side === 'short'));
-    return five(hasShort ? 'Only what your auto-closes would cost' : 'Only what your auto-sells would cost', costs);
+    return five('Only what your stop losses would cost', costs);
   }
-  const title = all.length ? `${all.length === 1 ? 'One thing needs' : `${all.length} things need`} you` : 'Nothing of yours needs you now';
+  const title = all.length ? `${all.length} ${all.length === 1 ? 'item' : 'items'} to review` : 'Nothing of yours needs you now';
   if (all.some((n) => !n.cost)) return five(title, [...all.map(line), ...idea]);
   return say(
     title,
@@ -1123,7 +1122,7 @@ function whatNeeds(plug: Plug, t: string): Asked | null {
 function whatNext(plug: Plug, t: string): Asked | null {
   if (!asksNext(t)) return null;
   const all = soon(plug),
-    page = ['What comes next', { k: 'next' }] as const,
+    page = ['Upcoming', { k: 'next' }] as const,
     waits = waitingFor(plug, true),
     state = whyNow(waits);
   if (!all.length) return say(state, [], page, '');
@@ -1229,7 +1228,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
       ...upTo(
         room[2]!,
         orders,
-        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.price ?? o.trigger)}`),
+        (o) => says(`${waitingOrder(o)} ${baseOf(plug, o.market)}`, `at ${priced(by.get(o.market) ?? null, o.trigger ?? o.price)}`),
         (more) => says(`${more} orders`, 'wait'),
       ),
       ...upTo(
@@ -1251,7 +1250,7 @@ function whatOpen(plug: Plug, t: string): Asked | null {
         (more) => says(`${more} payments`, 'repeat'),
       ),
     ],
-    ['What comes next', { k: 'next' }],
+    ['Upcoming', { k: 'next' }],
     dark.length ? dark.join(' ') : MINE,
   );
 }
@@ -1287,17 +1286,17 @@ function riskOfCoins(plug: Plug, lying: readonly Holding[]) {
     ) {
       bare.push(h);
     } else if (!x || x.stopsRead !== 'known' || cmp(x.size, h.amount) !== 0) {
-      loose.push(says(name, 'its auto-sell can’t be confirmed'));
+      loose.push(says(name, 'its stop loss can’t be confirmed'));
     } else if (!x.stop) {
-      if (x.failed) loose.push(says(name, 'its auto-sell fired but didn’t sell'));
+      if (x.failed) loose.push(says(name, 'its stop loss fired but didn’t sell'));
       else bare.push(h);
     } else if (x.stop.covers !== undefined && cmp(x.stop.covers, '1') < 0) {
-      loose.push(says(name, 'its auto-sell doesn’t sell all of it'));
+      loose.push(says(name, 'its stop loss doesn’t sell all of it'));
     } else if (h.value === null || x.value === null || cmp(x.value, h.value) !== 0) {
-      loose.push(says(name, 'what its auto-sell costs isn’t known'));
+      loose.push(says(name, 'what its stop loss costs isn’t known'));
     } else {
       const sale = coinAtStops(x);
-      if (!sale || cmp(sale.change, '0') > 0) loose.push(says(name, 'what its auto-sells sell isn’t confirmed'));
+      if (!sale || cmp(sale.change, '0') > 0) loose.push(says(name, 'what its stop losses sell isn’t confirmed'));
       else guarded.push({ asset: x.asset, ...sale });
     }
   }
@@ -1368,18 +1367,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
   if (holdings.is !== 'known') unconfirmed.push(says('Your coins', 'not counted, balance unconfirmed'));
   /** The first of which one press covers the rest. */
   const rest = partly.map((p) => ({ market: p.market, draft: coverAll(p) })).find((x) => x.draft);
-  const plOf = (list: readonly Position[]): string =>
-    list.length > 0 && list.every((p) => p.side === 'long')
-      ? 'auto-sells'
-      : list.length > 0 && list.every((p) => p.side === 'short')
-        ? 'auto-closes'
-        : 'auto-exits';
-  const sgOf = (list: readonly Position[]): string =>
-    list.length > 0 && list.every((p) => p.side === 'long')
-      ? 'auto-sell'
-      : list.length > 0 && list.every((p) => p.side === 'short')
-        ? 'auto-close'
-        : 'auto-exit';
+
   const mine = a ? `Your ${a.symbol} trade` : 'Your trades',
     /** The trades to their exits, and each idea until it stops itself: one figure, only where both are known in full. */
     together = ideasLose !== null && held.length === all.length && !unsafe.length && !doubts.length ? add(abs(v), ideasLose) : null,
@@ -1393,27 +1381,27 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? 'What you could lose isn’t all known right now'
           : !all.length
             ? guarded.length
-              ? `From now, your ${theirs} can lose about ${usd(abs(lost), false)} at ${guarded.length === 1 ? 'its auto-sell' : 'their auto-sells'}${alone}`
+              ? `From now, your ${theirs} can lose about ${usd(abs(lost), false)} at ${guarded.length === 1 ? 'its stop loss' : 'their stop losses'}${alone}`
               : unconfirmed.length || (missing.length && !owned.length)
                 ? `What your ${a?.symbol ?? 'coins'} could lose isn’t known right now`
                 : owned.length
                   ? a
-                    ? `The ${a.symbol} you own has no auto-sell`
-                    : 'Your coins have no auto-sell'
+                    ? `The ${a.symbol} you own has no stop loss`
+                    : 'Your coins have no stop loss'
                   : `You have no open trade${a ? ` in ${nameOf(a)}` : ''} that can lose`
             : held.length
-              ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(abs(v), false)} at ${held.length === 1 ? `the ${stopNoun(held[0]!.p.side)}` : `their ${plOf(held.map((x) => x.p))}`}${alone}`
+              ? `From now, ${held.length < all.length ? `${held.length} of your ${all.length} trades` : a ? `your ${a.symbol} trade` : 'your trades'} can lose about ${usd(abs(v), false)} at ${held.length === 1 ? `the ${stopNoun(held[0]!.p.side)}` : `their stop losses`}${alone}`
               : unsafe.length || unpricedStops.length
-                ? `What your ${plOf(all)} cost isn’t known right now`
+                ? `What your stop losses cost isn’t known right now`
                 : dark.length
-                  ? `${mine.replace(/ trades?$/, '')} ${dark.length === 1 ? stopNoun(dark[0]!.side) : plOf(dark)} can’t be read right now`
+                  ? `${mine.replace(/ trades?$/, '')} ${dark.length === 1 ? stopNoun(dark[0]!.side) : 'stop losses'} can’t be read right now`
                   : all.length === 1 && firing[0]
                     ? `Your ${baseOf(plug, all[0]!.market)} ${stopNoun(all[0]!.side)} fired, ${firing[0].goes}`
                     : all.length === 1 && partly[0] && currentStop(partly[0]).is === 'late'
                       ? `Your ${baseOf(plug, partly[0].market)} ${partly[0].side} closes by force before its ${stopNoun(partly[0].side)}`
                       : all.length === 1
-                        ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? `an ${stopNoun(all[0]!.side)} that doesn’t close all of it` : `no ${stopNoun(all[0]!.side)}`}`
-                        : `None of your trades has an ${sgOf(all)}${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
+                        ? `Your ${baseOf(plug, all[0]!.market)} ${all[0]!.side} has ${partly.length ? `a ${stopNoun(all[0]!.side)} that doesn’t close all of it` : `no ${stopNoun(all[0]!.side)}`}`
+                        : `None of your trades has a stop loss${firing.length ? ' to count on' : partly.length ? ' that closes all of it' : ''}`;
   const lose = held.sort((x, y) => cmp(x.change, y.change)),
     /** What nobody can count on: each by itself, or, where there is no room, how many they are. */ loose: readonly Line[] = [
       ...ideas.filter((one) => one.most === null).map((one) => says(ideaOf(ideas, one), 'what it can lose isn’t known')),
@@ -1445,8 +1433,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ? [
             says(
               a
-                ? `The ${a.symbol} ${guarded.length || unconfirmed.length ? 'outside trading' : 'you own'} has no auto-sell`
-                : `Your ${guarded.length || unconfirmed.length ? 'other ' : ''}coins have no auto-sell, worth`,
+                ? `The ${a.symbol} ${guarded.length || unconfirmed.length ? 'outside trading' : 'you own'} has no stop loss`
+                : `Your ${guarded.length || unconfirmed.length ? 'other ' : ''}coins have no stop loss, worth`,
               coins === null ? 'not known' : priced.length < owned.length ? `${usd(coins, false)} counted` : usd(coins, false),
             ),
           ]
@@ -1468,7 +1456,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         room[1]!,
         lose,
         ({ p, change }) => gain(`${baseOf(plug, p.market)} ${p.side}, to its ${stopNoun(p.side)}`, change),
-        (more, rest) => gain(`${more} trades, to their ${plOf(rest.map((x) => x.p))}`, loseInAll(rest)),
+        (more, rest) => gain(`${more} trades, to their stop losses`, loseInAll(rest)),
       ),
       ...upTo(
         room[4]!,
@@ -1487,8 +1475,8 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
       ...upTo(
         room[2]!,
         guarded,
-        (x) => gain(`${x.asset} you own, to its auto-sell`, x.change),
-        (more, rest) => gain(`${more} coins, to their auto-sells`, loseInAll(rest)),
+        (x) => gain(`${x.asset} you own, to its stop loss`, x.change),
+        (more, rest) => gain(`${more} coins, to their stop losses`, loseInAll(rest)),
       ),
       ...upTo(
         room[3]!,
@@ -1500,7 +1488,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
     ],
     bare[0]
       ? [
-          `Set ${bare[0].side === 'short' ? 'an auto-close' : 'an auto-sell'} on ${baseOf(plug, bare[0].market)}`,
+          `Set a stop loss on ${baseOf(plug, bare[0].market)}`,
           {
             k: 'exit',
             id: known(plug.daily?.asset(bare[0].market).read())?.id ?? baseOf(plug, bare[0].market),
@@ -1510,7 +1498,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
         ]
       : rest
         ? [`Cover all of ${baseOf(plug, rest.market)}`, { k: 'sure', draft: rest.draft! }]
-        : ['What comes next', { k: 'next' }],
+        : ['Upcoming', { k: 'next' }],
     [
       positions.is === 'old' ? `${hadWords(positions.at, 'Trades last read')}.` : '',
       held.some((x) => !x.fees) || guarded.some((x) => !x.fees)
@@ -1519,11 +1507,7 @@ function couldLose(plug: Plug, t: string, a: Asset | undefined): Asked | null {
           ? 'Estimated from now, including the exit fee.'
           : '',
       ...(missing.length ? [`Not counted. ${missing.join(' ')}`] : []),
-      held.length + guarded.length > 0 && held.every((x) => x.p.side === 'long')
-        ? 'In a fast market an auto-sell can fill worse.'
-        : held.length > 0 && guarded.length === 0 && held.every((x) => x.p.side === 'short')
-          ? 'In a fast market an auto-close can fill worse.'
-          : 'In a fast market an auto-sell or auto-close can fill worse.',
+      'In a fast market a stop loss can fill worse.',
     ]
       .filter(Boolean)
       .join(' '),
@@ -1540,7 +1524,7 @@ function liquidation(plug: Plug, t: string, a: Asset | undefined): Asked | null 
     dark = all.filter((p) => !near.includes(p) && !never.includes(p)),
     f = near[0],
     b = (m: string): string => baseOf(plug, m),
-    NEXT = ['What comes next', { k: 'next' }] as const;
+    NEXT = ['Upcoming', { k: 'next' }] as const;
   const unsure = notNow(plug, plug.positions);
   if (unsure) return unsure;
   const none = noOpen(plug, a),
@@ -2227,7 +2211,7 @@ function taxes(plug: Plug, t: string): Asked | null {
   const page = ['Open your tax figures', { k: 'taxes' }] as const,
     got = live.read(),
     all = known(got);
-  if (!all?.length) return read('For your taxes', [whyNow({ what: 'Your years', of: [live], none: NO_YEAR })], page);
+  if (!all?.length) return read('Tax reports', [whyNow({ what: 'Your years', of: [live], none: NO_YEAR })], page);
   const now = new Date().getFullYear(),
     id = /\b20\d\d\b/.exec(t)?.[0] ?? (/\blast year\b/.test(t) ? String(now - 1) : null),
     y = id ? all.find((x) => x.id === id) : all[0];

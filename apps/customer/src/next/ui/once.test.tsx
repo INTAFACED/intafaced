@@ -343,7 +343,8 @@ const hold = async () => {
 test.each([
   { line: 'long sol $1500 3x at 55', side: 'long', amount: '1500', leverage: '3', price: '55' },
   { line: 'short sol $600 2x at 70', side: 'short', amount: '600', leverage: '2', price: '70' },
-  { line: 'long sol at 55', side: 'long', amount: null, leverage: '5', price: '55' },
+  // Nobody named one, so it is the ticket's.
+  { line: 'long sol at 55', side: 'long', amount: null, leverage: '1', price: '55' },
 ])('the Mac reviews “$line” and sends only the revision', async ({ line, side, amount, leverage, price }) => {
   const market = 'SOL-PERP',
     spot = 'SOL-USDC',
@@ -640,8 +641,8 @@ test.each(PAGES)('%s: a coin purchase rounds the fee up and shows only the balan
   await act(async () => root.render(page(buy, source)));
   await pass(700);
   expect(box.textContent).toContain('$0.33');
-  expect(box.textContent).toContain('Free to use');
-  expect(box.textContent).not.toMatch(/Trading account|All of it/);
+  expect(box.textContent).toContain('Available');
+  expect(box.textContent).not.toMatch(/Equity|Trading account|All of it/);
 });
 
 // Catches: "Allow trading in this tab first" twice on the phone's review, once as the refusal and once as the problem of its figures (#19913).
@@ -797,7 +798,7 @@ test.each<[string, JSX.Element]>([
   for (let i = 0; i < 80; i += 1) {
     await pass(500);
     expect(box.textContent).toContain('TEST');
-    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Look once, then hold/);
+    expect(box.textContent).not.toMatch(/sent yet|set yet|Reading the|longer than usual|Review order|Look once, then hold/);
   }
   expect(sent).toHaveLength(1);
 });

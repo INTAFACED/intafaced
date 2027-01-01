@@ -61,6 +61,8 @@ export interface MemberRow {
   readonly chat_asked_at: Date | null;
   readonly seen_in_at: Date | null;
   readonly stop_asked_at: Date | null;
+  /** Since when this browser has shown, by a signature, that the wallet is theirs. */
+  readonly proven_at: Date | null;
   /** It is paid from an exchange, to a wallet that their page made for it. */
   readonly by_address: boolean;
   /** When there was enough for the first payment. Whatever is never funded was never a purchase. */
@@ -238,6 +240,7 @@ export function caseOf(whole: Whole, now: bigint | null, heardIn = Infinity): Ca
     seatSeen: heardIn === Infinity || (member.chat_asked_at !== null && Date.now() - member.chat_asked_at.getTime() < heardIn * 1000),
     seatAt: member.seat_at,
     freeUntil: member.free_until,
+    isTrial: isTrial(whole),
     stopAsked: member.stop_asked_at !== null,
     payments: payments.map((p) => {
       const paying = payingOf(p, backs);

@@ -312,7 +312,7 @@ export const exitWord = (end: string | null | undefined, side?: ExitSide | null)
     : end === 'stop'
       ? side
         ? `${stopCap(side)} hit`
-        : 'Auto-exit hit'
+        : 'Stop loss hit'
       : end === 'target'
-        ? 'Target hit'
+        ? 'Take profit hit'
         : 'Open';

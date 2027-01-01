@@ -326,7 +326,7 @@ test('a stop that was offered stands ready: the next Enter reviews it, and the s
   // Without an offer nothing waits on the button: the window begins in the price itself, marked, and Enter asks for the review of what was typed.
   // Catches: the cursor on the X, where typing did nothing and Enter closed the window (27 Dec 2026).
   expect(document.activeElement).toBe(field());
-  expect(field().closest('.field')!.getAttribute('data-label')).toBe('Auto-sell (stop loss)');
+  expect(field().closest('.field')!.getAttribute('data-label')).toBe('Stop loss');
   expect([field().selectionStart, field().selectionEnd]).toEqual([0, field().value.length]);
   const enter = () =>
     act(async () => void field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })));

@@ -26,11 +26,17 @@ impl Wiring {
 
 pub struct Deps<'a> {
     pub monthly_bills: bool,
+    pub transfer_bank_available: bool,
     pub t: &'a crate::transfers::Deps<'a>,
     pub w: &'a Wiring,
 }
 
 impl Deps<'_> {
+    /// A person can still skip a month locally while the transfer bank is offline.
+    pub(crate) fn can_pay_monthly(&self) -> bool {
+        self.monthly_bills && self.transfer_bank_available
+    }
+
     pub fn store(&self) -> &crate::db::Store {
         self.t.store
     }

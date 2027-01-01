@@ -8,6 +8,7 @@ export default {
   reads: ['price'],
   changes: ['setup', 'selection'],
   panels: ['watchlist'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/Lists.tsx', phone: 'apps/customer/src/next/ui/phone/home.tsx#Watch' },
   code: [
     'apps/customer/src/next/live/lists.ts#createLists',
     'apps/customer/src/next/ui/desk/parts/Lists.tsx',

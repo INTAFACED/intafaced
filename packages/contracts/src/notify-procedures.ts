@@ -112,7 +112,14 @@ export const NOTIFY_TARGETS = defineProcedure({
   refusals: refuse(),
   input: NO_INPUT,
   output: z.array(
-    z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL, address: z.string(), locale: z.string(), verifiedAt: z.string().nullable() }),
+    z.object({
+      channel: NOTIFY_OUT_OF_APP_CHANNEL,
+      address: z.string(),
+      locale: z.string(),
+      verifiedAt: z.string().nullable(),
+      /** Of push: the endpoint of every device that hears us. `address` is the one that was asked last, which may still wait for its code. */
+      devices: z.array(z.string()).optional(),
+    }),
   ),
   accept: {
     atMostThree: {
@@ -198,7 +205,8 @@ export const NOTIFY_REMOVE_TARGET = defineProcedure({
   path: 'notify.removeTarget',
   access: OWN_HAND,
   refusals: refuse(),
-  input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL }),
+  /** `device`: only this push device, by its endpoint. Without it all of them end. */
+  input: z.object({ channel: NOTIFY_OUT_OF_APP_CHANNEL, device: z.string().min(8).max(4096).optional() }),
   output: z.object({ removed: z.boolean() }),
   samples: [
     { verdict: 'accept', input: { channel: 'push' } },

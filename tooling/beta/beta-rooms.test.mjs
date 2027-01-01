@@ -334,7 +334,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
       .filter((one) => one.waitsOnBeta)
       .map((one) => one.name)
       .sort(),
-    ['get-paid', 'money', 'savings'],
+    ['get-paid', 'savings'],
     'those whose first check is still to come',
   );
   // A room that moves money and doesn't wait stands on this machine's own practice network, with every address it is told on this machine.
@@ -353,7 +353,7 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   }
   // The one that would do the most harm stands for whichever waits next.
   const all = real.map((one) => (one.name === 'onchain' ? { ...one, waitsOnBeta: 'why' } : one));
-  const waits = ['onchain', 'get-paid', 'money', 'savings'];
+  const waits = ['onchain', 'get-paid', 'savings'];
   const paths = roomPaths(folder('waits'));
   // Whatever stands on the box, its settings among it, changes nothing about that.
   fs.mkdirSync(paths.rooms, { recursive: true });
@@ -388,15 +388,15 @@ test('a room that waits is nowhere on the beta, and everywhere on a machine for 
   const asWalk = (rooms, options) => rooms.map((one) => keep(one, options()));
   const rooms = all.filter(edge);
   const beta = await begins(rooms, asBeta);
-  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061]);
+  assert.deepEqual(beta.started.sort(), [4037, 4038, 4061, 4062]);
   assert.deepEqual(
     beta.prepared.sort(),
-    ['svc_follow', 'svc_personal_pay', 'svc_strategy_lab'],
+    ['svc_follow', 'svc_money', 'svc_personal_pay', 'svc_strategy_lab'],
     'no build, no role and no tables for one that waits',
   );
   assert.deepEqual((await begins(rooms, asWalk)).started.sort(), [4037, 4038, 4039, 4061, 4062, 4064, 4067]);
-  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'PERSONAL_PAY_URL']);
-  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on', rooms)).sort(), ['FOLLOW_URL', 'LAB_URL', 'MONEY_URL', 'PERSONAL_PAY_URL']);
+  assert.deepEqual(Object.keys(edgeRooms('on')).sort(), ['FOLLOW_URL', 'LAB_URL', 'MONEY_URL', 'ONCHAIN_DESK_URL', 'PERSONAL_PAY_URL']);
   assert.equal(Object.keys(edgeRooms('all')).length, 7);
   assert.deepEqual(edgeRooms(undefined), {}, 'an ordinary stack has none');
   // The word is all there is to it.
@@ -470,7 +470,8 @@ test('what a room asks of another one is blank where that one waits, and its add
       rooms.find((one) => one.name === name),
       { paths, dbPort: 18460, env: {} },
     )[setting];
-  assert.equal(asked(onBeta(real)), '');
+  const waiting = real.map((one) => (one.name === 'money' ? { ...one, waitsOnBeta: 'why' } : one));
+  assert.equal(asked(onBeta(waiting)), '');
   assert.equal(asked(onBeta(real.filter((one) => one.name !== 'money'))), '');
   const money = real.find((one) => one.name === 'money');
   for (const rooms of [real, onBeta(real.map((one) => ({ ...one, waitsOnBeta: undefined })))])
@@ -499,7 +500,10 @@ test('a room that can’t be without another one stays shut until that one opens
 test('the keeper of promises waits only for those that run beside it', () => {
   const real = roomsIn(everyService());
   const heard = (rooms) => rooms.find((one) => one.name === 'money').settings.MONEY_ROOMS;
-  const opened = (...names) => onBeta(real.map((one) => (names.includes(one.name) ? { ...one, waitsOnBeta: undefined } : one)));
+  // Whichever of them is open by now, each stands here as waiting unless it is named.
+  const each = ['money', 'get-paid', 'savings'];
+  const opened = (...names) =>
+    onBeta(real.map((one) => (each.includes(one.name) ? { ...one, waitsOnBeta: names.includes(one.name) ? undefined : 'why' } : one)));
   assert.equal(heard(real), 'people-pay,get-paid,save');
   assert.equal(heard(opened('money')), 'people-pay');
   assert.equal(heard(opened('money', 'savings')), 'people-pay,save');

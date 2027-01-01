@@ -9,7 +9,7 @@ import {
 import { describe, expect, it, vi } from 'vitest';
 import { en } from '@intafaced/i18n';
 import { partial } from '@intafaced/service-kit/testing';
-import { MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
+import { deviceOf, MemoryDeliveryStore, MemoryTargetStore } from './channel-store.js';
 import { ChannelDeliveryError, ChannelRefusal, type NotificationChannel, type OutboundMessage } from './channels/channel.js';
 import { InAppChannel } from './channels/gateway.js';
 import { ChannelRegistry, channelsFromEnv } from './channels/registry.js';
@@ -99,6 +99,107 @@ function makeUrgent(over: Partial<PayloadOf<'venueUrgentNotice'>> = {}): Payload
   };
 }
 
+describe('every device that said yes', () => {
+  const PHONE = JSON.stringify({ endpoint: 'https://web.push.apple.com/phone', keys: { p256dh: 'p', auth: 'a' } });
+  const LAPTOP = JSON.stringify({ endpoint: 'https://fcm.googleapis.com/fcm/send/laptop', keys: { p256dh: 'q', auth: 'b' } });
+  const both = async () => {
+    const all = await setup();
+    await verifyTarget(all.targets, { userId: ALICE, channel: 'push', address: PHONE });
+    await verifyTarget(all.targets, { userId: ALICE, channel: 'push', address: LAPTOP });
+    return all;
+  };
+  const heard = (push: SpyChannel) =>
+    push.sent.map((m) => (m.address === PHONE ? 'phone' : m.address === LAPTOP ? 'laptop' : 'else')).sort();
+
+  // Catches: the phone that goes silent without a word as soon as the laptop says yes.
+  it('hears one danger once, under a key of its own, and a new device that is only asked silences none', async () => {
+    const { push, targets, bus } = await both();
+    await targets.upsert({
+      userId: ALICE,
+      channel: 'push',
+      address: 'https://push.example.invalid/third',
+      locale: 'en',
+      verifyTokenHash: 'x',
+      verifyExpiresAt: new Date(Date.now() + 60_000),
+    });
+    expect(await targets.unverifiedChannels(ALICE)).toEqual([]);
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    expect(new Set(push.sent.map((m) => m.idempotencyKey)).size).toBe(2);
+    expect([...new Set(heard(push))]).toEqual(['laptop', 'phone']);
+    expect(push.sent.every((m) => m.at instanceof Date)).toBe(true);
+  });
+
+  it('ends one device alone: switched off there, or gone at its push service', async () => {
+    const { push, targets, notify, bus } = await both();
+    expect(await notify.listTargets(ALICE)).toMatchObject([{ devices: [deviceOf(LAPTOP), deviceOf(PHONE)] }]);
+    expect(await notify.removeTarget(BOB, 'push', deviceOf(PHONE))).toBe(false);
+    expect(await notify.removeTarget(ALICE, 'push', deviceOf(LAPTOP))).toBe(true);
+    expect(await notify.listTargets(ALICE)).toMatchObject([{ address: PHONE, devices: [deviceOf(PHONE)] }]);
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    expect(heard(push)).toEqual(['phone']);
+
+    await verifyTarget(targets, { userId: ALICE, channel: 'push', address: LAPTOP });
+    push.sent.length = 0;
+    push.nextStatus = 410;
+    await bus.publish('venueUrgentNotice', makeUrgent({ alertKey: 'urgent:2' }));
+    expect(heard(push)).toEqual(['laptop', 'phone']);
+    expect(await notify.listTargets(ALICE)).toMatchObject([{ devices: [deviceOf(PHONE)] }]);
+  });
+
+  // Catches: one person's messages on a device that somebody else signed in on.
+  it('belongs to whoever confirmed it last', async () => {
+    const { push, targets, bus } = await both();
+    await verifyTarget(targets, { userId: BOB, channel: 'push', address: PHONE.replace('"p"', '"new"') });
+    await bus.publish('venueUrgentNotice', makeUrgent());
+    expect(heard(push)).toEqual(['laptop']);
+    expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([LAPTOP]);
+  });
+
+  it('asks a device again that gave no answer, with the same key as before', async () => {
+    const { push, email, sms, targets, deliveries } = await both();
+    const channels = new ChannelRegistry([new InAppChannel(), email, push, sms]);
+    const dispatcher = new NotificationDispatcher(channels, targets, deliveries, { maxAttempts: 3, outOfAppEnabled: true });
+    const note = {
+      id: 'n-1',
+      userId: ALICE,
+      kind: 'trade.fill',
+      titleKey: 'notify.trade.fill.title',
+      bodyKey: 'notify.trade.fill.body',
+      params: {},
+      href: null,
+      severity: 'info',
+      readAt: null,
+      sourceSubject: 's',
+      sourceIdempotencyKey: 'k',
+      createdAt: new Date(),
+    } as Notification;
+    const deliver = push.deliver.bind(push);
+    let down = true;
+    push.deliver = async (message) => {
+      const answer = await deliver(message);
+      if (message.address === PHONE && down) throw new ChannelDeliveryError('push', 'no answer', { retryable: true });
+      return answer;
+    };
+    expect((await dispatcher.dispatch(note)).retry).toBe(true);
+    down = false;
+    expect((await dispatcher.dispatch(note)).retry).toBe(false);
+    const keys = push.sent.filter((m) => m.address === PHONE).map((m) => m.idempotencyKey);
+    expect(keys).toHaveLength(2);
+    expect(new Set(keys).size).toBe(1);
+
+    // Catches: the newest device is gone for good in the very round in which the other one gave no answer, and that one is never asked again.
+    down = true;
+    push.sent.length = 0;
+    push.nextStatus = 410;
+    expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(true);
+    expect((await targets.verified(ALICE)).map((t) => t.address)).toEqual([PHONE]);
+    down = false;
+    expect((await dispatcher.dispatch({ ...note, id: 'n-2' })).retry).toBe(false);
+    expect(heard(push)).toEqual(['laptop', 'phone', 'phone']);
+  });
+});
+
 describe('closed-app urgent notices (venueUrgentNotice)', () => {
   it('delivers the exact screen sentence via push only, dedupes on alertKey, and never leaks across users', async () => {
     const { push, email, sms, targets, notify, bus } = await setup();
@@ -115,7 +216,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(email.sent).toHaveLength(0);
     expect(sms.sent).toHaveLength(0);
     expect(push.sent[0]?.address).toBe('https://push.example.invalid/alice-device-token');
-    expect(push.sent[0]?.title).toBe('BTC has no auto-sell');
+    expect(push.sent[0]?.title).toBe('BTC has no stop loss');
     expect(push.sent[0]?.body).toBe('BTC’s worst day this year would close your trade, costing $687.');
     expect(push.sent[0]?.href).toBe('/trade/futures?symbol=BTC-PERP&stop=1');
 
@@ -194,13 +295,13 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
     expect(push.sent).toHaveLength(4);
     expect(push.sent[0]?.title).toBe('BTC is near liquidation');
     expect(push.sent[0]?.body).toBe('BTC is 4.2% from liquidation. Getting there would cost you $4,189.41.');
-    expect(push.sent[1]?.title).toBe('BTC has no auto-close');
+    expect(push.sent[1]?.title).toBe('BTC has no stop loss');
     expect(push.sent[1]?.body).toBe('A 10% rise would close your BTC trade, costing $500.');
-    expect(push.sent[2]?.title).toBe('BTC auto-sell is partial');
-    expect(push.sent[2]?.body).toBe('BTC auto-sell only covers 40%. Its worst day this year would cost you $320 on the rest.');
-    expect(push.sent[3]?.title).toBe('BTC auto-close comes after liquidation');
-    expect(push.sent[3]?.body).toBe('BTC auto-close comes after liquidation. Its worst day this year would cost you $687.');
-    // Never say "auto-sell" on a short trade.
+    expect(push.sent[2]?.title).toBe('BTC stop loss is partial');
+    expect(push.sent[2]?.body).toBe('BTC stop loss only covers 40%. Its worst day this year would cost you $320 on the rest.');
+    expect(push.sent[3]?.title).toBe('BTC stop loss comes after liquidation');
+    expect(push.sent[3]?.body).toBe('BTC stop loss comes after liquidation. Its worst day this year would cost you $687.');
+    // A stop loss on a short buys back the position.
     expect(push.sent[1]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.title.toLowerCase()).not.toContain('auto-sell');
     expect(push.sent[3]?.body.toLowerCase()).not.toContain('auto-sell');
@@ -223,26 +324,26 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       [{ danger: 'no_stop', basis: 'ten_pct', side: 'short' }, 'A 10% rise would close your SOL trade, costing $9,878.88.'],
       [
         { danger: 'part_stop', coveredShare: '40%' },
-        'SOL auto-sell only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
       ],
       [
         { danger: 'part_stop', coveredShare: '40%', side: 'short' },
-        'SOL auto-close only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. Its worst day this year would cost you $9,878.88 on the rest.',
       ],
       [
         { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct' },
-        'SOL auto-sell only covers 40%. A 10% fall would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. A 10% fall would cost you $9,878.88 on the rest.',
       ],
       [
         { danger: 'part_stop', coveredShare: '40%', basis: 'ten_pct', side: 'short' },
-        'SOL auto-close only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
+        'SOL stop loss only covers 40%. A 10% rise would cost you $9,878.88 on the rest.',
       ],
-      [{ danger: 'late_stop' }, 'SOL auto-sell comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', side: 'short' }, 'SOL auto-close comes after liquidation. Its worst day this year would cost you $9,878.88.'],
-      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL auto-sell comes after liquidation. A 10% fall would cost you $9,878.88.'],
+      [{ danger: 'late_stop' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', side: 'short' }, 'SOL stop loss comes after liquidation. Its worst day this year would cost you $9,878.88.'],
+      [{ danger: 'late_stop', basis: 'ten_pct' }, 'SOL stop loss comes after liquidation. A 10% fall would cost you $9,878.88.'],
       [
         { danger: 'late_stop', basis: 'ten_pct', side: 'short' },
-        'SOL auto-close comes after liquidation. A 10% rise would cost you $9,878.88.',
+        'SOL stop loss comes after liquidation. A 10% rise would cost you $9,878.88.',
       ],
     ];
 
@@ -464,7 +565,7 @@ describe('closed-app urgent notices (venueUrgentNotice)', () => {
       severity: 'action',
       titleKey: 'notify.trade.urgent.no_stop.title_long',
       bodyKey: 'notify.trade.urgent.no_stop.body_worst_day',
-      title: 'BTC has no auto-sell',
+      title: 'BTC has no stop loss',
       body: 'BTC’s worst day this year would close your trade, costing $687.',
       href: '/trade/futures?symbol=BTC-PERP&stop=1',
       locale: 'en',
@@ -800,8 +901,8 @@ describe('one order is one notice', () => {
     expect(await notify.unreadCount(PERSON)).toBe(2);
   });
 
-  // Catches: a short stop-loss fill calling itself "auto-sell" in emails/notifications (`project-state#5690`).
-  it('uses side-aware auto-sell (long) and auto-close (short) titles for stop-loss fills', async () => {
+  // Catches: a short stop-loss fill described as a sale.
+  it('names stop-loss fills consistently on longs and shorts', async () => {
     const { bus, byOrder } = await inbox();
     await bus.publish('venueOrderFilled', {
       ...filled('long-sl', [fill(1, '0')]),

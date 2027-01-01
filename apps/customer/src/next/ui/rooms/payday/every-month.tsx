@@ -1,5 +1,6 @@
 /** What can be done with a bill that comes every month: leave out one, or end it. Both work while the account is frozen, and neither moves money out. */
 import { useState, type JSX } from 'react';
+import { billGoes } from '../../../base/bill-goes.ts';
 import type { BankOrder, BankPart } from '../../../plug/rooms/bank.ts';
 import { useOne } from '../family.tsx';
 import { countedIn, monthDay } from './monthly.ts';
@@ -11,7 +12,7 @@ export function EveryMonth({
   bank,
   name,
   frozen,
-  last,
+  orders,
   refresh,
 }: {
   order: BankOrder;
@@ -19,7 +20,7 @@ export function EveryMonth({
   name: string;
   frozen: boolean;
   /** Of the months on the list only the one to come says how it goes on, and has the ways to change that. */
-  last: boolean;
+  orders: readonly BankOrder[];
   refresh: () => Promise<void>;
 }): JSX.Element | null {
   const [sure, ask] = useState<'skip' | 'stop' | null>(null),
@@ -28,8 +29,16 @@ export function EveryMonth({
   if (!monthly) return null;
   const { nextMs, stopped, timeZone } = monthly,
     out = canLeaveOut(order);
-  if (!last) return null;
-  if (stopped) return <p>Every month, stopped. Nothing more leaves.</p>;
+  if (orders.some((o) => o.plan === order.plan && Number(o.dueMs) > Number(order.dueMs))) return null;
+  if (stopped) {
+    // Next month may already be cancelled while this month's transfer is still at the bank.
+    const inFlight = (o: BankOrder) => {
+      const { is } = billGoes(o);
+      return is === 'going' || is === 'sent';
+    };
+    const pending = inFlight(order) || orders.some((o) => o.plan === order.plan && inFlight(o));
+    return <p>Every month, stopped. {pending ? 'No future months will leave.' : 'Nothing more leaves.'}</p>;
+  }
   const when = monthDay(order.dueMs, timeZone),
     town = countedIn(order.dueMs, timeZone),
     next = nextMs === null ? null : monthDay(nextMs, timeZone),
@@ -51,7 +60,12 @@ export function EveryMonth({
   return (
     <>
       <p>
-        Every month. {next ? `This one is for ${when}, the one after for ${next}.` : ''}
+        Every month.{' '}
+        {order.stage === 'cancelled'
+          ? `This month was skipped.${next ? ` The next one is for ${next}.` : ''}`
+          : next
+            ? `This one is for ${when}, the one after for ${next}.`
+            : ''}
         {town ? ` The days are those in ${town}.` : ''}
       </p>
       {sure ? (

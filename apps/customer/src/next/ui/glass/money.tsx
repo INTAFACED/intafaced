@@ -40,6 +40,8 @@ import { takeOff } from './loan-off.ts';
 import { CENT, Picture } from './money-picture.tsx';
 import { GlassFromWallet } from '../from-wallet/glass.tsx';
 import { usePay } from '../pay/here.ts';
+import { GlassSpend } from '../spend/glass.tsx';
+import { useSpend } from '../spend/said.ts';
 import { usePayItem } from '../pay/acts.ts';
 import { BetweenYou } from '../pay/between.tsx';
 import { GlassPaid, GlassSurePay } from '../pay/glass.tsx';
@@ -436,8 +438,12 @@ function Total(): JSX.Element {
       return n === undefined ? '' : `${tenthsText(n, x.amount, total)}, `;
     },
     [whole, cents] = (a?.everything ? cash(a.everything) : gap).split('.');
-  return (
-    <Pane className="m-total" edge={20} label="Everything you have">
+  const spend = useSpend(),
+    /** "You can spend" says beside it what trading can add, so the bar doesn't say a third time what can go. */ quiet = (
+      x: Slice,
+    ): boolean => !!spend && !x.aside && x.is === 'free' && !x.byName;
+  const parts = (
+    <>
       <div className="m-all">
         <h2>{had ?? (unread.length ? SOME : 'Everything you have')}</h2>
         <strong>
@@ -448,7 +454,7 @@ function Total(): JSX.Element {
           {why ??
             (had
               ? ' '
-              : may
+              : may && !spend
                 ? may.now
                   ? may.kept
                     ? cmp(may.amount, '0') > 0
@@ -466,7 +472,7 @@ function Total(): JSX.Element {
                   ? 'The sum can’t be shown here yet.'
                   : ' ')}
         </p>
-        {may?.kept && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
+        {may?.kept && !spend && !had && !why ? <p className="m-kept">{may.kept.words}</p> : null}
         {beside ? <p>{beside}</p> : null}
         {unread.length > 1 ? (
           <p>
@@ -496,18 +502,31 @@ function Total(): JSX.Element {
                 </span>
                 <b>{cash(x.amount)}</b>
                 <small>
-                  {x.aside ? 'not counted' : <em className="share">{share(x)}</em>}
+                  {x.aside ? 'not counted' : <em className="share">{quiet(x) ? share(x).replace(/, $/, '') : share(x)}</em>}
                   <em className="whole">
                     {x.aside ? ', ' : ''}
-                    {says(x, false, !!may?.kept)}
+                    {quiet(x) ? '' : says(x, false, !!may?.kept)}
                   </em>
-                  <em className="brief">{x.aside ? '' : says(x, true, !!may?.kept)}</em>
+                  <em className="brief">{x.aside || quiet(x) ? '' : says(x, true, !!may?.kept)}</em>
                 </small>
               </button>
             ))}
           </div>
         </div>
       ) : null}
+    </>
+  );
+  return (
+    <Pane className={`m-total${spend ? ' spends' : ''}`} edge={20} label={spend ? 'You can spend' : 'Everything you have'}>
+      {spend ? <GlassSpend said={spend} /> : null}
+      {/* What everything comes to keeps its own name for whoever listens to the page. */}
+      {spend ? (
+        <section className="m-whole" aria-label="Everything you have">
+          {parts}
+        </section>
+      ) : (
+        parts
+      )}
     </Pane>
   );
 }

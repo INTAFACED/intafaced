@@ -67,11 +67,16 @@ export function dayTurnWait(at, need) {
 }
 
 /**
- * Waits `dayTurnWait(Date.now(), need)` on `page`, so the next `need` ms fall in one UTC day; returns the ms waited. Raise
- * the step's timeout by `dayTurnWait` first, and take the founder sessions again after it (the pool renews an aged one).
- * A UTC day ending has no event to await: the wall clock is the event, as for `closedMinute`.
+ * Waits on `page` until the next `need` ms all fall in one UTC day, gives `step` (the journey's `test`) `timeout` ms on top of that wait, and returns the ms
+ * waited. The clock is read once for both: read a second time it can stand on the other side of the boundary, and then the step sleeps in a time that has
+ * no room for it (J-ops-console-07 #9 on main, run 53056554921, begun at 23:39:59Z with a need of 20 minutes). Take the founder sessions again after
+ * it: the pool renews an aged one. A UTC day ending has no event to await: the wall clock is the event, as for `closedMinute`.
  */
-export const clearOfDayTurn = (page, need) => waitOut(page, dayTurnWait(Date.now(), need));
+export function clearOfDayTurn(step, page, { need, timeout }) {
+  const wait = dayTurnWait(Date.now(), need);
+  step.setTimeout(timeout + wait);
+  return waitOut(page, wait);
+}
 
 /** Waits `wait` ms on `page` (a second, minute, day or week turn's wait), and returns it. */
 async function waitOut(page, wait) {

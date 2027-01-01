@@ -12,6 +12,7 @@ export default {
   note: 'Its trigger moves: read currentTrigger. Another distance is a new stop in place of the old one.',
   reads: ['position', 'price', 'permission'],
   changes: ['protection'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/TrailField.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
   code: [
     'apps/customer/src/next/base/trail.ts#trailStart',
     'apps/customer/src/next/live/orders/trail.ts#beginTrail',

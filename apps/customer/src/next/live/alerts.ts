@@ -669,7 +669,7 @@ export function createAlerts({ api, userId, kept, rang, quota, ways, newest, aga
     const now = channelState(channel, facts);
     if (channel === 'push') {
       if (now === 'platformOff') return null;
-      if (now === 'noTarget' || now === 'unverified') return is('ask', 'Allow alerts on this device under “What we tell you” first.');
+      if (now === 'noTarget' || now === 'unverified') return is('ask', 'Allow alerts on this device under “Notifications” first.');
       return now === 'on' && wanted ? is('on', 'On your device, also with the app closed.') : is('off', 'Not on your device.');
     }
     if (now === 'platformOff') return is('down', 'We can’t send mail right now.');

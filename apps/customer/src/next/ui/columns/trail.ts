@@ -84,6 +84,7 @@ export type Page =
       /** What a sentence said already: in dollars, how many times, the price it waits for, and where it ends. */ amount?: string;
       lever?: number;
       at?: Dec;
+      /** The price a stop entry waits for: buy above, sell below. */ when?: Dec;
       stop?: Dec;
       target?: Dec;
       /** In dollars, instead of an amount: what it may lose at its stop, which gives its size. Empty: as a share of what they trade with. */ risk?:
@@ -402,8 +403,9 @@ const asksNow = (plug: Plug): Need[] =>
 export const isAsked = (n: Need): boolean => n.page.k === 'sure' && !!n.page.draft.wait;
 /** News of an order whose fate they don't know. It stands before every other sentence, or they may send it again. */
 export const isLost = (n: Need): boolean => n.page.k === 'lost';
-/** An unanswered order, a transfer waiting on the person's code or signature, an order that asks for their yes, or an order of their own wallet that can't trade: none is spoken by Home's one sentence, so none may be hidden under it. */
-export const isStanding = (n: Need): boolean => n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet' || isAsked(n);
+/** An unanswered order, a transfer waiting on the person's code or signature, an order that asks for their yes, an order of their own wallet that can't trade, or a missed bill: none is spoken by Home's one sentence, so none may be hidden under it. */
+export const isStanding = (n: Need): boolean =>
+  n.page.k === 'lost' || n.page.k === 'move' || n.page.k === 'fromwallet' || n.page.k === 'account' || isAsked(n);
 /** Orders whose answer came late and that did arrive whole. They need nobody, so they are never counted among what does. What each did stands under it: three in one coin are three different orders. */
 export const received = (plug: Plug): Need[] =>
   answered(plug, true).map((x) => {

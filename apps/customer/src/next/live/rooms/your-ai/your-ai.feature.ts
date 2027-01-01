@@ -12,6 +12,7 @@ export default {
   rooms: ['my/ai'],
   reads: ['account', 'permission', 'spendable'],
   changes: ['permission', 'transfer', 'message'],
+  on: { desktop: 'apps/customer/src/next/ui/rooms/your-ai/laptop.tsx', phone: 'apps/customer/src/next/ui/rooms/your-ai/phone.tsx' },
   code: [
     'services/svc-identity/src/agents/assistant-receipt.ts#readReceipt',
     'apps/customer/src/next/live/rooms/your-ai/index.ts',

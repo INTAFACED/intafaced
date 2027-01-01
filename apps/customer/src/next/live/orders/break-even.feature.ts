@@ -9,6 +9,7 @@ export default {
   reads: ['position', 'price', 'result'],
   changes: ['protection'],
   keys: ['Stop to entry with fees'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/DeskKeys.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: [
     'services/svc-trade/src/venue/breakeven.ts',
     'apps/customer/src/next/live/orders/so-far.ts',

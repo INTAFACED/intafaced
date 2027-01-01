@@ -26,6 +26,7 @@ export default {
   changes: ['position', 'order', 'result'],
   keys: ['Close market', 'Close half', 'Close all'],
   does: ['plug:close', 'plug:close all'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/RowExit.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#CloseForm' },
   code: [
     'apps/customer/src/next/live/orders/plans.ts',
     'apps/customer/src/next/live/orders/rules.ts#judgeClose',

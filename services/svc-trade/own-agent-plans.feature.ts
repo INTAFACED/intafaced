@@ -6,6 +6,7 @@ export default {
   note: 'An idea from the Lab runs elsewhere: Ideas that trade by themselves.',
   reads: ['position', 'balance', 'permission'],
   changes: ['order', 'rule'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: [
     'services/svc-trade/src/venue/own-agent-plans.ts',
     'services/svc-trade/src/venue/own-agent-rebalance.ts',

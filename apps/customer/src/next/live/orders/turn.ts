@@ -9,10 +9,11 @@ import { add, dec, str, sub, times, ZERO } from './amounts';
 import type { Money } from './aside';
 import type { Depth } from './cost';
 import { positionIn, withMoreFree, type Facts } from './facts';
+import { waitsToEnter } from './guards';
 import { CHANGED, first, MOVED, no, pastHalf, planClose, planOpen, settingMoved, unchanged, type Planned } from './plan';
 import { blank, judgeClose, standing, type CloseOrder } from './rules';
 import { toStep } from './so-far';
-import { coinOf, shown } from './words';
+import { cents, coinOf, shown } from './words';
 
 type Amount = bigint;
 
@@ -123,7 +124,7 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     liquidation: { before: blank(f).liquidation.before, after: gets.liquidation.after },
     before: blank(f).before,
     // An order that waits here goes against the one trade and with the other, so what it keeps changes, and only the exchange knows how much.
-    ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !o.trigger)
+    ...(f.orders.some((o) => o.symbol === market.symbol && !o.reduceOnly && !waitsToEnter(o))
       ? { after: { ...gets.after, free: null, marginUsed: null } }
       : {}),
     problems: [
@@ -132,20 +133,58 @@ export function planFlip(f: Facts, depth: Depth | null = null): Planned {
     ],
   };
   const { order } = closing;
+  const words = [
+    `Turn your ${coin} ${old} of ${shown(position.size)} into a ${now} of the same size.`,
+    out.plan.words,
+    `Then: ${opening.plan.words}`,
+    ...(had.target && !target ? ['It has no target: there is no price that far away.'] : []),
+  ].join(' ');
+  const closed = out.plan.preview.orderSummary;
+  const opened = gets.riskSummary?.market;
+  const summary: Preview['orderSummary'] =
+    closed &&
+    opened &&
+    stop &&
+    gets.ifStop != null &&
+    !had.target &&
+    out.plan.words === closed.terms &&
+    opening.plan.words === opened.terms &&
+    out.plan.preview.earns
+      ? {
+          terms: words,
+          title: `Reverse ${shown(position.size)} ${coin} · ${old} → ${now}`,
+          rows: [
+            ['Close first', `${shown(position.size)} ${coin} ${old} · Market`],
+            ['Est. exit', shown(out.plan.preview.price!)],
+            ['Worst exit', shown(order.price)],
+            [
+              out.plan.preview.earns.whole ? 'Est. net PnL' : 'Est. PnL after close fee',
+              `${cents(out.plan.preview.earns.amount)} ${market.quoteAsset}`,
+            ],
+            ['Then open', `${shown(position.size)} ${coin} ${now} · Market`],
+            ['Est. entry', shown(gets.price!)],
+            ['Worst entry', shown(last.intent.price)],
+            [`Stop loss ${shown(stop!)} · Est. loss`, `${cents(gets.filled?.ifStop ?? gets.ifStop!)} ${market.quoteAsset}`],
+            ...(gets.filled?.ifStop && gets.filled.ifStop !== gets.ifStop
+              ? [['Loss at worst entry', `${cents(gets.ifStop!)} ${market.quoteAsset}`] as const]
+              : []),
+            ...(gets.stopReach?.makes
+              ? [[`If SL fills at ${shown(gets.stopReach.price)}`, `${cents(gets.stopReach.makes)} ${market.quoteAsset}`] as const]
+              : []),
+            ['Leverage', opened.leverage],
+          ],
+          notes: [...closed.notes, 'The new position may fail to open after the close.', gets.riskSummary!.brief],
+        }
+      : undefined;
   return {
     ok: true,
     plan: {
       market: market.symbol,
-      words: [
-        `Turn your ${coin} ${old} of ${shown(position.size)} into a ${now} of the same size.`,
-        out.plan.words,
-        `Then: ${opening.plan.words}`,
-        ...(had.target && !target ? ['It has no target: there is no price that far away.'] : []),
-      ].join(' '),
+      words,
       steps: [...out.plan.steps, { ...last, onceFlat: true, without: `The new ${now} wasn't opened.` }],
       spends: true,
       closes: false,
-      preview,
+      preview: summary ? { ...preview, orderSummary: summary } : preview,
       again: (then) => {
         if (!unchanged(f, then)) return CHANGED;
         const set = settingMoved(f, then);

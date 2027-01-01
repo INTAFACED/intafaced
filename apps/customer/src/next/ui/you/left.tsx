@@ -7,7 +7,7 @@ import { useLive } from '../../base/use-live.ts';
 import type { CardPart } from '../../plug/rooms/card.ts';
 import type { PayPart } from '../../plug/rooms/pay.ts';
 import type { SavingsPart } from '../../plug/rooms/savings.ts';
-import { HouseIs, usePlug } from '../columns/kit.tsx';
+import { HouseIs, useOpen, usePlug } from '../columns/kit.tsx';
 import { useAsked, useOne } from '../rooms/family.tsx';
 import { Mark } from './bits.tsx';
 import { Order } from './kept/order.tsx';
@@ -244,7 +244,8 @@ const Lines = ({
   again?: () => void;
   phone?: boolean;
 }): JSX.Element | null => {
-  const { leave } = useContext(HouseIs);
+  const { leave } = useContext(HouseIs),
+    open = useOpen();
   return of.length ? (
     <section>
       <h3>{title}</h3>
@@ -260,7 +261,7 @@ const Lines = ({
                 ? { end: <StopOne how={one.stop} again={stops} /> }
                 : one.missed && again
                   ? { end: <PayOrNot of={one.missed} again={again} answered={answered && ((words) => answered(one, words))} /> }
-                  : leave && { press: () => leave(one.at), end: <Mark of="go" /> })}
+                  : leave && { press: () => (one.page ? open('', one.page) : leave(one.at)), end: <Mark of="go" /> })}
             />
             {one.off ? (
               <Order

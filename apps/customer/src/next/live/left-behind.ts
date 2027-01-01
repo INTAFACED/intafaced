@@ -32,7 +32,7 @@ export const STAYS: readonly string[] = [
   'first-look-tools',
   'first-look-dismissed',
   // What they were told or have read already, as marks and times: without them it is said a second time.
-  'one-line-push-offered',
+  'tell-asks',
   'one-line-noticed',
   'answers-read',
   'ideas-settled',

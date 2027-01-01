@@ -7,6 +7,7 @@ export default {
   never: ['Every figure is the one another screen shows.', 'What couldn’t be read is named, never answered as none.'],
   note: 'Raycast answers with the same code.',
   reads: ['position', 'protection', 'balance', 'result', 'price', 'rule', 'idea'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Answer.tsx', phone: 'apps/customer/src/next/ui/phone/finds.tsx' },
   code: [
     'apps/customer/src/next/base/command/questions.ts',
     'apps/customer/src/next/base/command/account-question.ts',

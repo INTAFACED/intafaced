@@ -5,7 +5,7 @@
  * `features/trade/screen/futures/exit-figures.ts`, and `live/risk/dangers.ts` using scaled bigint
  * `@intafaced/ledger-client/money` arithmetic (zero floats).
  */
-import { wouldWorstDayForceClose } from '@intafaced/contracts/no-stop-gate';
+import { worstDayEnds } from '@intafaced/contracts/no-stop-gate';
 import { abs, add, compare, div, formatAmount, min, mul, parseAmount, SCALE, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { coverOfStops, standsAsExit, type UserVenueOrder, type UserVenuePosition, type VenueCandle } from '@intafaced/venue-contracts';
 
@@ -39,6 +39,8 @@ export type StopCover =
   | { readonly kind: 'whole' }
   | { readonly kind: 'part'; readonly covered: Amount; readonly bare: Amount; readonly coveredShare: string }
   | { readonly kind: 'late' }
+  /** A stop stands, and the exchange doesn't say whether the forced close comes before it. */
+  | { readonly kind: 'unsure' }
   | { readonly kind: 'none' };
 
 export interface UrgentFinding {
@@ -169,11 +171,15 @@ export function worstDayFromCandles(candles: readonly VenueCandle[], nowMs: numb
   };
 }
 
+/** Where the exchange closes it by force. `none`: no price does. Null: it doesn't say. */
+const endOf = ({ liquidationPrice: end }: Pick<UserVenuePosition, 'liquidationPrice'>): Amount | 'none' | null =>
+  end.known ? end.value : 'none' in end ? 'none' : null;
+
 /** How much of `position` the stops at the exchange protect, by the one definition the screens use too (`coverOfStops`). */
 export function evaluateStopCover(position: UserVenuePosition, openOrders: readonly UserVenueOrder[]): StopCover {
   if (position.size <= ZERO) return { kind: 'whole' };
-  const { side, size, liquidationPrice } = position;
-  const end = liquidationPrice.known ? liquidationPrice.value : 'none' in liquidationPrice && liquidationPrice.none ? 'none' : null;
+  const { side, size } = position;
+  const end = endOf(position);
   const stops = openOrders.flatMap((order) => {
     const lives = order.status === 'open' || order.status === 'partially_filled';
     if (!lives || !order.trigger || order.trigger.price <= ZERO || !standsAsExit(position, order, 'stop_loss')) return [];
@@ -185,7 +191,8 @@ export function evaluateStopCover(position: UserVenuePosition, openOrders: reado
     const pctWhole = formatAmount(roundNonNegative(mul(div(covered, size, 'floor'), HUNDRED, 'floor'), 0, 'floor'));
     return { kind, covered, bare, coveredShare: pctWhole === '0' ? 'under 1%' : `${pctWhole}%` };
   }
-  return weak.some(({ worth }) => worth === 'late') ? { kind: 'late' } : { kind };
+  if (weak.some(({ worth }) => worth === 'late')) return { kind: 'late' };
+  return weak.some(({ worth }) => worth === 'unsure') ? { kind: 'unsure' } : { kind };
 }
 
 /**
@@ -268,7 +275,7 @@ export interface UnprotectedInput {
  * past-year worst-day (or explicit 10% fallback) math as the screen (`base/worst-day.ts`).
  */
 export function evaluateUnprotected({ position, cover, shared, worstDay }: UnprotectedInput): UrgentFinding | null {
-  if (position.size <= ZERO || cover.kind === 'whole') return null;
+  if (position.size <= ZERO || cover.kind === 'whole' || cover.kind === 'unsure') return null;
   const coin = coinOfSymbol(position.symbol);
   const danger: UrgentDangerKind = cover.kind === 'late' ? 'late_stop' : cover.kind === 'part' ? 'part_stop' : 'no_stop';
   const bareSize = cover.kind === 'part' ? cover.bare : position.size;
@@ -294,22 +301,23 @@ export function evaluateUnprotected({ position, cover, shared, worstDay }: Unpro
   const hasHistory = historyMove !== null && historyMove > ZERO;
 
   // Shared `no_stop_prod_wd_liq` rule: bare trades without a stop notify ONLY when
-  // the coin's worst day this year (or 10% fallback) would force-close the trade.
+  // the coin's worst day this year (or 10% fallback) would force-close the trade, or nobody knows whether it would.
   // Partial stops, late stops, and near forced closes stay unchanged.
-  if (
-    danger === 'no_stop' &&
-    !wouldWorstDayForceClose({
-      side: position.side,
-      mark: formatAmount(position.markPrice),
-      liquidation: position.liquidationPrice.known ? formatAmount(position.liquidationPrice.value) : null,
-      worstDayMove: hasHistory ? formatAmount(historyMove) : null,
-    })
-  ) {
-    return null;
-  }
+  const end = endOf(position);
+  const ends =
+    danger === 'no_stop'
+      ? worstDayEnds({
+          side: position.side,
+          mark: formatAmount(position.markPrice),
+          liquidation: end === null || end === 'none' ? end : formatAmount(end),
+          worstDayMove: hasHistory ? formatAmount(historyMove) : null,
+        })
+      : 'closes';
+  if (ends === 'survives') return null;
 
   const raw = hasHistory ? mul(bareValue, historyMove, 'ceil') : div(bareValue, TEN, 'ceil');
-  const cap = maxRealLoss(position, bareSize, shared);
+  // Without that price nobody knows what a bad day takes: the move alone could be far too little.
+  const cap = ends === 'unknown' ? null : maxRealLoss(position, bareSize, shared);
   const basis: UrgentNoticeBasis = cap === null ? 'unread' : hasHistory ? 'worst_day' : 'ten_pct';
 
   return {

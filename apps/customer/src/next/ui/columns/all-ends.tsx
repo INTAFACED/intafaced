@@ -23,15 +23,15 @@ const endOf = (all: readonly Position[], what: 'stop' | 'target'): AllEnd => {
   const whole = all.flatMap((p) => (p[what] && p[what].covers === undefined ? [p[what]] : [])),
     figures = whole.map((x) => x.ahead ?? null),
     stay = all.length - whole.length;
-  const hasShort = all.some((p) => p.side === 'short');
-  const noun = what === 'stop' ? (hasShort ? 'auto-close' : 'auto-sell') : 'target';
-  const capPlural = what === 'stop' ? (hasShort ? 'Auto-closes' : 'Auto-sells') : 'Targets';
+
+  const noun = what === 'stop' ? 'stop loss' : 'take profit';
+  const capPlural = what === 'stop' ? 'Stop losses' : 'Take profits';
   if (all.some((p) => p.guardsRead !== 'known') || figures.some((x) => x === null)) return { sum: null, words: `${capPlural} not known` };
   if (!whole.length) return { sum: null, words: what === 'stop' && all.some((p) => p.fired) ? `No ${noun} to count on` : `No ${noun}` };
   return {
     sum: (figures as Dec[]).reduce((a, b) => add(a, b)),
     words: stay
-      ? `at ${whole.length === 1 ? `one ${noun}` : `${whole.length} ${noun}s`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
+      ? `at ${whole.length === 1 ? `one ${noun}` : `${whole.length} ${capPlural.toLowerCase()}`}, ${stay === 1 ? 'one stays' : `${stay} stay`} open`
       : `at every ${noun}`,
   };
 };

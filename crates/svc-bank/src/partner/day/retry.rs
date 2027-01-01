@@ -1,7 +1,7 @@
 //! A take can have reached the counter even when its reply was lost. Keep
 //! the exact attempt until either its move or its give-back is confirmed.
 use super::{
-    Amount, Day, Instant, Mutex, PoisonError, Refusal, TestPartner, Told, Went, name, unavailable,
+    Amount, Day, Instant, PoisonError, Refusal, TestPartner, Told, Went, name, unavailable,
 };
 use std::collections::{HashSet, VecDeque};
 
@@ -20,13 +20,14 @@ pub(super) struct Work {
     returns: VecDeque<String>,
     started: bool,
 }
-pub(super) struct Claim<'a>(&'a Mutex<Work>, Vec<String>);
+pub(super) struct Claim<'a>(&'a Day, Vec<String>);
 impl Drop for Claim<'_> {
     fn drop(&mut self) {
-        let mut work = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut work = self.0.work.lock().unwrap_or_else(PoisonError::into_inner);
         for key in &self.1 {
             work.active.remove(key);
         }
+        self.0.released.notify_all();
     }
 }
 
@@ -37,7 +38,20 @@ impl Day {
             return Err(unavailable());
         }
         work.active.extend(keys.iter().cloned());
-        Ok(Claim(&self.work, keys))
+        Ok(Claim(self, keys))
+    }
+    pub(super) fn wait_for(&self, asks: &[Went]) -> Result<(), Refusal> {
+        let work = self.work.lock().unwrap_or_else(PoisonError::into_inner);
+        let (work, _) = self
+            .released
+            .wait_timeout_while(work, std::time::Duration::from_millis(super::ASK_MS), |w| {
+                asks.iter().any(|a| w.active.contains(&a.key))
+            })
+            .unwrap_or_else(PoisonError::into_inner);
+        if asks.iter().any(|a| work.active.contains(&a.key)) {
+            return Err(unavailable());
+        }
+        Ok(())
     }
     pub(super) fn remember(&self, user: &str, w: &Went, tries: u32, attempt: i64) {
         self.later(Pending {

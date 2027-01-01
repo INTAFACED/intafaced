@@ -156,9 +156,11 @@ export function Picture({
         <Wallet p={of('wallet')} plan={plan} lit={lit('wallet')} />
         <People lit={lit('somebody')} who={pull?.who ?? null} />
         <Spending p={of('spending')} plan={plan} lit={lit('spending')} pour={pour} />
-        <Apart places={places.filter((p) => p.where === 'savings')} />
+        <div className="m-pair">
+          <Apart places={places.filter((p) => p.where === 'savings')} />
+          <Sells />
+        </div>
         <Apart places={places.filter((p) => p.where !== 'savings')} />
-        <Sells />
       </div>
       <Routes
         plan={plan}
@@ -651,8 +653,8 @@ function People({ lit, who }: { lit: string; who: string | null }): JSX.Element 
     pay = usePay();
   if (pay) return <PeopleByName lit={lit} />;
   return (
-    <Pane className={`people${lit}`} label="Send to somebody">
-      <Title press={() => open('', { k: 'people' })}>Send to somebody</Title>
+    <Pane className={`people${lit}`} label="Send money">
+      <Title press={() => open('', { k: 'people' })}>Send money</Title>
       <div className="p-in" data-end="somebody">
         {all.slice(0, 5).map((p) => (
           <button

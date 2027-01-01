@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, it } from 'vitest';
 import { beginOf, Line, only } from './support/line.js';
 import { units, usd, World, type Human } from './support/world.js';
 
-/** Switched off, nothing holds their money: not a block that is taken back, nor something that we had begun and never sent. */
+/** Switched off or on another level, nothing they wanted before holds or moves their money: not a block that is taken back, nor something we had begun and never sent. */
 let w: World, line: Line;
 beforeAll(async () => {
   w = await World.create();
@@ -67,5 +67,26 @@ it('the power was cut just before it was sent, and they switch it off: it is fre
   await isOver(ben, 1_400);
   expect(await w.runs(ben, 'in')).toBe(1);
   expect(await w.pay(ben, '1399')).toBe(true);
+  await w.pause();
+});
+
+// Catches: money that goes in by what they wanted before, over the most that they have just set and from under what they keep ready.
+it('the power was cut just before it was sent, and they keep more ready and let less go in: it never goes', async () => {
+  await w.start();
+  const cyd = await w.saver(1_000);
+  await w.chain.finish();
+  await w.look(cyd, 'the first one to be final', (seen) => seen.moves.every((move) => move.final));
+  await w.pause();
+  await w.chain.mint(cyd.wallet.address, usd(400));
+  expect(await (await w.untilPowerCut('written')).gone).toBe('SIGKILL');
+  const stop = line.stopAt('eth_estimateGas', beginOf('putIn'), ...only(cyd, usd(400)));
+  await w.start();
+  await w.switchOn(cyd, { keep: '600', most: '800' });
+  stop.goOn();
+  await w.look(cyd, 'all of it to be free', (seen) => seen.free === '600' && !seen.moves.some((move) => move.state === 'sending'), SOON);
+  await w.rounds(cyd);
+  // Nor does anything come out meanwhile, because the wallet looked short of it.
+  expect([await w.runs(cyd, 'in'), await w.runs(cyd, 'out'), await w.has(cyd)]).toEqual([1, 0, usd(600)]);
+  expect(await w.pay(cyd, '600')).toBe(true);
   await w.pause();
 });

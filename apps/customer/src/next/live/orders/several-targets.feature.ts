@@ -13,6 +13,7 @@ export default {
   note: 'Shares are in whole steps. The last takes what rounding leaves.',
   reads: ['position', 'price', 'permission'],
   changes: ['protection', 'order'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/parts/TargetRows.tsx', phone: 'apps/customer/src/next/ui/phone/forms.tsx#ExitForm' },
   code: [
     'apps/customer/src/next/base/targets.ts#standingAims',
     'apps/customer/src/next/base/use-targets.ts#useTargets',

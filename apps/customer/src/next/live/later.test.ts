@@ -91,7 +91,7 @@ it('signs somebody out and hides their amounts without waiting for a file', asyn
   const { you, acts, set } = account('one');
   expect(you.can('sign out')).toBe(true);
   expect(await you.do({ do: 'sign out' })).toEqual({ result: 'done', words: 'Signed out.' });
-  expect(left).toHaveBeenCalledWith({}, 'one');
+  expect(left).toHaveBeenCalledWith({});
   await you.do({ do: 'set', settings: { hideAmounts: true } });
   expect(set).toHaveBeenCalledWith({ hideAmounts: true });
   expect(acts.load).not.toHaveBeenCalled();

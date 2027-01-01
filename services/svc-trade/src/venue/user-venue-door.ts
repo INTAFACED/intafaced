@@ -16,6 +16,7 @@ import { recoverInThread, type RecoverSigner } from './signer-recovery.js';
 import { compare, div, formatAmount, mul, parseAmount, sub, ZERO, type Amount } from '@intafaced/ledger-client/money';
 import { AuthError, isApiKeyPrincipal, requireTradeTier, TIER_ORDER, tradeTier, type Principal } from '@intafaced/auth';
 import type { StepUpCheck } from '@intafaced/contracts';
+import { onlyThePersonLoosens } from '@intafaced/contracts/trpc';
 import { isRecord } from '@intafaced/contracts/guards';
 import { upcomingMaintenanceFor, type UpcomingMaintenance } from '@intafaced/contracts/market-maintenance';
 import type { VenueActionReleased, VenueActionSettled } from '@intafaced/contracts/trade-venue-action-procedures';
@@ -56,6 +57,7 @@ import {
   takesTriggerEntry,
   trailProblem,
   trailsStops,
+  exitsOnFillProblem,
   isTriggerEntry,
   triggerEntryProblem,
   triggerFiresAbove,
@@ -191,7 +193,10 @@ import {
   type MarketHolder,
 } from './market-claim.js';
 import { assertNotSentAlready, SameOrderSent } from './same-order.js';
+import { takesStopOff } from './stops-by-key.js';
 import { requestLane } from './venue-lane.js';
+
+const TOUCHES_STOPS: ReadonlySet<VenueIntent['kind']> = new Set(['cancel_order', 'cancel_orders', 'move_trigger', 'schedule_cancel']);
 
 export function assertInteractive(principal: Principal, kind: VenueIntent['kind']): void {
   if (!OWNER_ONLY_INTENTS.has(kind)) return;
@@ -517,6 +522,8 @@ export type UserVenueDoorCode =
   | 'trade.venue_several_targets_not_offered'
   | 'trade.venue_exits_protect_nothing'
   | 'trade.venue_entry_fires_now'
+  | 'trade.entry_exits_not_allowed'
+  | 'trade.entry_exits_not_kept'
   | 'trade.venue_order_holds_exits'
   | 'trade.protection_wrong_side'
   | 'trade.venue_order_not_resting'
@@ -737,7 +744,7 @@ const lapsesAt = ({ expiresAtMs, signedExpiryMs }: PreparedVenueAction): number 
 };
 
 /**
- * The owner's wallet signs this one order itself, and it only closes: no newer proof that the wallet is theirs is needed than that very signature, which is
+ * The owner's wallet signs this one action itself, and it only closes a trade or pays back a loan: no newer proof that the wallet is theirs is needed than that very signature, which is
  * checked before anything leaves. Only where they proved it before, so nobody asks for another person's. A frozen account couldn't give a new proof.
  */
 const provesItself = (
@@ -748,7 +755,7 @@ const provesItself = (
   why.code === 'trade.wallet_connection_expired' &&
   signer?.role === 'owner' &&
   signer.address.toLowerCase() === owner.toLowerCase() &&
-  closesAtOnce(intent);
+  (closesAtOnce(intent) || intent.kind === 'repay');
 const expired = ({ signedExpiryMs }: PreparedVenueAction, at: number): boolean => signedExpiryMs !== undefined && at >= signedExpiryMs;
 
 const withdrawnOutcome = (row: StoredVenueAction): VenueSubmitOutcome | null =>
@@ -1135,6 +1142,8 @@ function assertPlaceIntent(intent: PlaceUserOrderIntent): void {
   if (typeof i.clientOrderKey !== 'string') invalid('clientOrderKey must be the business key of this order');
   const follows = trailProblem(intent);
   if (follows) invalid(follows);
+  const brings = exitsOnFillProblem(intent);
+  if (brings) invalid(brings);
   if (i.label !== undefined && i.label !== null) {
     if (typeof i.label !== 'string' || !VENUE_ORDER_LABEL_RE.test(i.label)) {
       throw new UserVenueDoorError('A label is up to 36 letters, digits and . _ : - with no spaces.', 'trade.order_label_invalid', 400);
@@ -1572,6 +1581,7 @@ export class UserVenueDoor {
       exitsWithEntry: takesExitsWithEntry(venue.venue) && this.deps.closeSlippageBps != null,
       severalTargets: takesSeveralTargets(venue.venue) && this.deps.closeSlippageBps != null,
       entersOnTrigger: takesTriggerEntry(venue.venue),
+      exitsOnTriggerEntry: takesTriggerEntry(venue.venue) && this.deps.closeSlippageBps != null,
       tradesSignedBy: tradesSignedByOf(venue.venue),
       ownerSignsCloses: venue.venue.ownerSignsCloses === true,
       withdrawalChainId: withdrawalChainOf(venue.venue),
@@ -2963,6 +2973,11 @@ export class UserVenueDoor {
         'trade.no_reference_price',
       );
     }
+    if (order.exitsOnFill) {
+      requireCloseSlippageBps(this.deps.closeSlippageBps);
+      if (!order.exitsOnFill.every((exit) => (market.triggerSources ?? []).includes(exit.source)))
+        invalid(`${venue.venue.displayName} judges no stop or target of ${order.symbol} on that price`);
+    }
     const mark = market.mark.value;
     if (firesAtOnce(order, mark)) {
       const above = triggerFiresAbove(order.side, role);
@@ -3166,6 +3181,43 @@ export class UserVenueDoor {
         409,
       );
     }
+  }
+
+  /** When the timer that takes every order back goes off. An answer that got lost leaves open which of ours runs, and then it is the latest that may. */
+  private async runningTimer(principal: Principal, venue: UserVenue, account: UserVenueAccount): Promise<Date | null> {
+    const rows = await this.deps.store.signedScheduledCancels(principal.userId, { ...account, subAccount: account.subAccount ?? null });
+    const mayRun: number[] = [];
+    for (const { prepared, lastOutcome } of rows.toReversed()) {
+      if (lastOutcome?.definite === true && !lastOutcome.accepted) continue;
+      if (prepared.intent.kind === 'schedule_cancel' && prepared.intent.time !== null) mayRun.push(Date.parse(prepared.intent.time));
+      if (lastOutcome?.definite === true) break;
+    }
+    const read = await venue.scheduledCancel?.(account, await this.signedScheduledCancels(principal, account)).catch(() => null);
+    const at = read ? (read.value.cancelsAt?.getTime() ?? 0) : Math.max(0, ...mayRun);
+    return at > this.deps.now().getTime() ? new Date(at) : null;
+  }
+
+  /** A program's key may put a stop closer and take back what waits, but never leave less stop than there is. Saying that it is meant changes nothing. */
+  private async assertKeyKeepsStops(
+    principal: Principal,
+    venue: UserVenue,
+    { account, intent }: Pick<PreparedVenueAction, 'account' | 'intent'>,
+  ): Promise<void> {
+    if (!isApiKeyPrincipal(principal) || !TOUCHES_STOPS.has(intent.kind)) return;
+    const [resting, positions] = await Promise.all([venue.openOrders(account), venue.positions(account)]);
+    const looser = await takesStopOff(intent, {
+      resting: resting.value,
+      positions: positions.value,
+      owner: account.owner,
+      idOf: (key) => venueClientOrderId(account.venueId, key),
+      keyOf: async (id) => {
+        const placed = (await this.deps.store.placedOrder(principal.userId, id.toLowerCase()))?.prepared.intent;
+        return placed?.kind === 'place_order' ? placed.clientOrderKey : null;
+      },
+      isSpot: async (symbol) => (await this.marketKind(venue, symbol)) === 'spot',
+      timer: () => this.runningTimer(principal, venue, account),
+    });
+    onlyThePersonLoosens(principal, looser);
   }
 
   /**
@@ -3719,6 +3771,7 @@ export class UserVenueDoor {
       });
     if (finalIntent.kind === 'schedule_cancel')
       finalIntent = this.scheduleCancelIntent(venue, finalIntent, existing?.prepared.intent ?? null);
+    if (!existing?.signature) await this.assertKeyKeepsStops(principal, venue, { account, intent: finalIntent });
     if (existing) {
       if (existing.signature === null) await (identityCheck ?? this.assertIdentityAdmits(principal.userId, { intent: finalIntent }));
       finalIntent = await this.storedFees(principal, existing, finalIntent);
@@ -4851,6 +4904,8 @@ export class UserVenueDoor {
           }),
           this.assertIdentityAdmits(principal.userId, row.prepared),
           this.assertExitsStay(row, caller ?? {}),
+          // Asked again: another stop can have gone, or have been put closer, since this was made ready.
+          this.assertKeyKeepsStops(principal, venue, row.prepared),
           eachOrder(row.prepared.intent, (order) => this.admitPlace(row.prepared.venueId, order)),
           Promise.resolve().then(() => assertSignatureMatches(row.prepared, signature)),
           assertSignatureRecovers(row.prepared, signature, this.deps.recoverSigner ?? recoverInThread),
@@ -4865,6 +4920,13 @@ export class UserVenueDoor {
           prefetched: await riskPrefetch,
         });
         if (row.prepared.intent.kind === 'place_orders') await this.holdMarkets(venue, row, caller ?? {});
+        if (row.prepared.intent.kind === 'place_order' && row.prepared.intent.exitsOnFill && !caller?.beforeFirstSend) {
+          throw new UserVenueDoorError(
+            'nobody here would set the stop of this order once it fills. Nothing was sent',
+            'trade.entry_exits_not_kept',
+            409,
+          );
+        }
         await caller?.beforeFirstSend?.(row.prepared, key);
         const claim = await this.marketClaim(venue, row, caller);
         const sign = (held: MarketClaim | null) =>
@@ -4959,6 +5021,11 @@ export class UserVenueDoor {
         if (recorded.claimCleared === true) claim.cleared = true;
         if (!recorded.recorded) return { actionKey: key, outcome: recorded.outcome, readBack: readBackOf(p, recorded.outcome) };
         throw markedBeforeSending(held);
+      }
+      // Its answer was lost, and by now something that trades by itself can have this account. It would open beside that.
+      if (row.signature && !(await this.deps.store.mayGoAgain(signed, this.deps.now()))) {
+        const outcome: VenueSubmitOutcome = row.lastOutcome ?? { definite: false, reason: 'already_submitted' };
+        return { actionKey: key, outcome, readBack: readBackOf(p, outcome) };
       }
       // Only after this exit has been authorised and recorded. The practice exchange also
       // checks any piece that was signed before the schedule could be turned off.

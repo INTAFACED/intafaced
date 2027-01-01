@@ -309,7 +309,7 @@ test('the one sentence and its button have the same room in a card that asks for
       ...SAFE_SHORTFALL_LINE,
       id: 'sold:BTC-PERP',
       moment: 'sold',
-      words: 'Your auto-sell sold at $60,000.',
+      words: 'Your stop loss sold at $60,000.',
       button: 'OK',
       press: { open: 'dismiss' },
     });
@@ -358,7 +358,7 @@ test('says why no open trade is there: not connected, or not read', () => {
   draw();
   expect(box.textContent).toContain('They can’t be read right now. They may still be open.');
   act(() => gaps.set(known([partial<Gap>({ id: 'trading', words: 'TEST', unconnected: true })])));
-  expect(box.textContent).toContain('This wallet isn’t connected for trading, so none can be seen here.');
+  expect(box.textContent).toContain('Positions unavailable. Connect this wallet for trading.');
   expect(box.textContent).not.toContain('They may still be open');
   expect(box.querySelector('.while')?.textContent).toMatch(/ETH.* bought/);
 });

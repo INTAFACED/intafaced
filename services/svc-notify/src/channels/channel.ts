@@ -59,6 +59,8 @@ export interface OutboundMessage {
   readonly quiet?: { readonly title: string; readonly body: string };
   /** Messages with one name are one on a phone: the next replaces the last without a sound. An order that fills in parts rings once. */
   readonly tag?: string;
+  /** When it happened. A phone that was off shows it once it's back, and then says since when it stands. */
+  readonly at?: Date;
   readonly href: string | null;
   readonly locale: string;
   readonly address: string;

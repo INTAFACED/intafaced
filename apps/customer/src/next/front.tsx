@@ -121,6 +121,7 @@ const FIGURES_MS = 2_000;
 /** On a thin line the room's files, twenty times the door's, would hold up the field somebody wants to type in. So they come after them. */
 const behindDoor = (is: Product): Promise<void> => bring('door').then(() => bring(is));
 const WalletCard = lazy(() => import('./ui/wallet'));
+const TellHost = lazy(() => import('./ui/alerts/TellHere'));
 
 /** Nothing keeps two fingers from enlarging it. Every field is written in 16 pixels or more, so an iPhone doesn't enlarge the page by itself. */
 const PHONE_PAGE = 'width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content';
@@ -229,6 +230,20 @@ function Picking({ plug }: { plug: Plug }) {
   return 'value' in asked && asked.value ? (
     <Suspense fallback={null}>
       <WalletCard plug={plug} />
+    </Suspense>
+  ) : null;
+}
+const openAt = (to: Visit): void => location.assign(hrefOf(to));
+/** Whoever is signed in is asked once for a way to be told with the app closed. The first page goes before it. */
+function Tells({ plug }: { plug: Plug }) {
+  const [soon, come] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => come(true), REST_AFTER_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return soon ? (
+    <Suspense fallback={null}>
+      <TellHost plug={plug} go={openAt} />
     </Suspense>
   ) : null;
 }
@@ -692,6 +707,7 @@ export function Front({ plug, door }: { plug: Plug; door: AtDoor }) {
           </>
         )}
         {atDoor || shown || guided ? null : <Picking plug={plug} />}
+        {userId && !atDoor ? <Tells key={userId} plug={plug} /> : null}
       </Suspense>
       {shown && Around && now.is === 'desk' && !atDoor ? <Around own={userId !== null} prices={plug} entry={now.entry ?? null} /> : null}
       <Leaves on={atDoor && !missing} size={now.is === 'desk' && size ? 1 / size : 1}>

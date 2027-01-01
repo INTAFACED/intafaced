@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { ROOT, STACK_PORTS } from './stack.mjs';
-import { MINUTE, clearOfDayTurn, dayTurnWait } from './clock.mjs';
+import { MINUTE, clearOfDayTurn } from './clock.mjs';
 import { openTx, reverseWithTwoFounders } from './ledger-reversal-desk.mjs';
 import {
   alertsOf,
@@ -167,8 +167,8 @@ test.describe.serial('J-ops-console-07 resolve and lifecycle transitions', () =>
     browser,
     stepPicture,
   }) => {
-    test.setTimeout(900_000 + dayTurnWait(Date.now(), RESOLVE_WINDOW));
-    await clearOfDayTurn((await founders(browser)).a, RESOLVE_WINDOW);
+    test.setTimeout(900_000);
+    await clearOfDayTurn(test, (await founders(browser)).a, { need: RESOLVE_WINDOW, timeout: 900_000 });
     const { a, b } = await founders(browser);
     const section = await openLedger(a);
     await requireTreasury(section);

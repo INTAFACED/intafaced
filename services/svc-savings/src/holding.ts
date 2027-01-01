@@ -1,4 +1,5 @@
 import { MoneyUnanswered, toUnits } from '@intafaced/money-contract';
+import type { Hex } from 'viem';
 import type { App } from './app.js';
 import { sees } from './app.js';
 import { countedTo, flowsOf, lostAt, type Flows } from './book.js';
@@ -142,12 +143,12 @@ export interface Purse {
   readonly settled: Settled;
 }
 const AT_MOST = 100;
-/** Null: nobody can say right now. */
-export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow): Promise<Purse | null> {
+/** Null: nobody can say right now. `pays`: also whether this payment still needs its money. */
+export async function purseOf(app: App, { user_id: userId, wallet }: PersonRow, pays: Hex | null = null): Promise<Purse | null> {
   try {
-    const pays = new Set((await kept(app, app.sql, userId)).flatMap((one) => one.pays ?? []));
+    const all = new Set([...(await kept(app, app.sql, userId)).map((one) => one.pays), pays].filter((one) => one !== null));
     // The newest ones, if somebody asked for more than one question holds. What isn't asked about counts as unpaid.
-    const numbers = [...pays].slice(-AT_MOST);
+    const numbers = [...all].slice(-AT_MOST);
     const { has, promised, asOf, settled } = await app.money.purse({ userId, wallet, ...(numbers.length > 0 && { numbers }) });
     if (has === null || promised === null || asOf === null) return null;
     return { has: toUnits(has), free: toUnits(has) - toUnits(promised), at: BigInt(Date.parse(asOf) / 1_000), settled: new Set(settled) };

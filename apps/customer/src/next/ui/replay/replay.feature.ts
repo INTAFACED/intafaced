@@ -7,6 +7,7 @@ export default {
   never: ['It never touches the account.', 'What wasn’t recorded is said, not made up.'],
   reads: ['result', 'price'],
   rooms: ['replay'],
+  on: { desktop: 'apps/customer/src/next/ui/replay/index.tsx', phone: 'apps/customer/src/next/ui/replay/index.tsx' },
   code: [
     'apps/customer/src/next/live/replay.ts',
     'apps/customer/src/next/ui/replay/index.tsx',

@@ -31,9 +31,6 @@ export {
   formatUsd,
   parseExactDec,
   resolveSafeTarget,
-  roundCentsCeil,
-  roundCentsFloor,
-  roundCentsHalfUp,
   verifyWithdrawalPreservesLiquidation,
 } from './math.ts';
 export {

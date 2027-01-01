@@ -5,6 +5,7 @@ export default {
   never: ['One is only deleted when nothing is left in it.', 'A key for one never reaches another.'],
   reads: ['account', 'balance'],
   changes: ['account', 'permission'],
+  on: { desktop: 'not on the desktop', phone: 'not on the phone' },
   code: ['services/svc-identity/src/sub-accounts', 'packages/contracts/src/identity-sub-accounts-procedures.ts'],
   marks: ['IDENTITY_SUB_ACCOUNTS_CREATE'],
   proof: [

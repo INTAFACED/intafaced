@@ -18,40 +18,40 @@ const trade = (market: string, more: Partial<Position> = {}): Position =>
 it('adds up what the stops and targets make from now, and says which trades stay open', () => {
   const both = [trade('BTC', { stop: exit('-100.01'), target: exit('250') }), trade('ETH', { stop: exit('-20.02') })];
   expect(allEnds(both)).toEqual([
-    { sum: '-120.03', words: 'at every auto-sell' },
-    { sum: '250', words: 'at one target, one stays open' },
+    { sum: '-120.03', words: 'at every stop loss' },
+    { sum: '250', words: 'at one take profit, one stays open' },
   ]);
-  // Shorts use "auto-close" and never "auto-sell".
+  // The same label applies to shorts.
   expect(allEnds([trade('ETH', { side: 'short', stop: exit('-20.02') })])[0]).toEqual({
     sum: '-20.02',
-    words: 'at every auto-close',
+    words: 'at every stop loss',
   });
-  expect(allEnds([trade('ETH', { side: 'short' })])[0]).toEqual({ sum: null, words: 'No auto-close' });
+  expect(allEnds([trade('ETH', { side: 'short' })])[0]).toEqual({ sum: null, words: 'No stop loss' });
   // A stop for half of it, or none, leaves that trade open.
   expect(allEnds([...both, trade('SOL', { stop: exit('-5', '0.5') }), trade('XRP')])[0]).toEqual({
     sum: '-120.03',
-    words: 'at 2 auto-sells, 2 stay open',
+    words: 'at 2 stop losses, 2 stay open',
   });
   expect(allEnds([trade('SOL'), trade('XRP')])).toEqual([
-    { sum: null, words: 'No auto-sell' },
-    { sum: null, words: 'No target' },
+    { sum: null, words: 'No stop loss' },
+    { sum: null, words: 'No take profit' },
   ]);
   // What wasn't read is never a sum of the rest.
-  expect(allEnds([...both, trade('SOL', { guardsRead: 'unknown' })])[0]).toEqual({ sum: null, words: 'Auto-sells not known' });
-  expect(allEnds([...both, trade('SOL', { stop: exit(undefined) })])[0]).toEqual({ sum: null, words: 'Auto-sells not known' });
+  expect(allEnds([...both, trade('SOL', { guardsRead: 'unknown' })])[0]).toEqual({ sum: null, words: 'Stop losses not known' });
+  expect(allEnds([...both, trade('SOL', { stop: exit(undefined) })])[0]).toEqual({ sum: null, words: 'Stop losses not known' });
 });
 
-// Catches: stale ('old') guard reads treated as known in allEnds, showing "No auto-sell" or a partial stop/target sum over unverified exits.
+// Catches: stale ('old') guard reads treated as known in allEnds, showing "No stop loss" or a partial stop/target sum over unverified exits.
 it('fails closed on both unknown and old guard reads for stops and targets', () => {
   const both = [trade('BTC', { stop: exit('-100.01'), target: exit('250') }), trade('ETH', { stop: exit('-20.02') })];
   for (const guardsRead of ['unknown', 'old'] as const) {
     expect(allEnds([...both, trade('SOL', { guardsRead })])).toEqual([
-      { sum: null, words: 'Auto-sells not known' },
-      { sum: null, words: 'Targets not known' },
+      { sum: null, words: 'Stop losses not known' },
+      { sum: null, words: 'Take profits not known' },
     ]);
     expect(allEnds([trade('SOL', { guardsRead }), trade('XRP', { guardsRead })])).toEqual([
-      { sum: null, words: 'Auto-sells not known' },
-      { sum: null, words: 'Targets not known' },
+      { sum: null, words: 'Stop losses not known' },
+      { sum: null, words: 'Take profits not known' },
     ]);
   }
 });

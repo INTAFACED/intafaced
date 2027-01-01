@@ -4,6 +4,7 @@ import { isUnread } from '../columns/can.ts';
 import { useContext, type JSX, type ReactNode } from 'react';
 import { inOurWords } from '../../base/command/our-words.ts';
 import { add, neg, round, sign, sub } from '../../base/dec.ts';
+import { goesItself } from '../../base/distance.ts';
 import { AHEAD_FOOT, STOP_SAYS, stopOf, targetOf, aheadAt } from '../../base/exits.ts';
 import { draftExitSide } from '../../base/stop-words.ts';
 import { useAge } from '../../base/prices.ts';
@@ -92,6 +93,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
     b = about ? baseOf(plug, about) : '',
     what = draft.do,
     /** It waits at a price of theirs. */ own = what === 'change order' || ('kind' in draft && draft.kind === 'limit'),
+    waitsFor = draft.do === 'open' ? (draft.when ?? null) : null,
     stop = stopOf(v),
     target = targetOf(v),
     far = aheadAt(v, 'stop'),
@@ -104,6 +106,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
   return (
     <>
       {trouble ? <p className="a-words warn">{plain(trouble.words)}</p> : null}
+      {waitsFor && !trouble ? <p className="a-words">{goesItself(draft.do === 'open' && draft.side === 'long')}</p> : null}
       <dl className="a-sum">
         {v.size && what !== 'protect' ? (
           <Pair name="Size">
@@ -116,7 +119,8 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
           </Pair>
         ) : null}
         {v.value && what !== 'protect' ? <Pair name="Worth">{cash(v.value)}</Pair> : null}
-        {v.price && what !== 'protect' ? (
+        {waitsFor ? <Pair name="Trigger price">{priced(m, waitsFor)}</Pair> : null}
+        {v.price && what !== 'protect' && (!waitsFor || own) ? (
           <Pair name={own ? 'Your price' : 'Price now'} dated={own ? undefined : about}>
             {priced(m, v.price)}
           </Pair>
@@ -161,7 +165,7 @@ export function DraftSum({ draft }: { draft: Draft }): JSX.Element {
         ))}
         {target.at && !v.targets ? (
           <Pair
-            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Target ${priced(m, target.at)}`}
+            name={near ? STOP_SAYS.ahead('target', priced(m, target.at)) : `Take profit ${priced(m, target.at)}`}
             t={tone(target.makes ?? v.bare?.target)}
           >
             <Makes of={target.makes} bare={v.bare?.target} />
@@ -275,16 +279,7 @@ export function WhatSum({ move }: { move: number }): JSX.Element {
     ...ownAt(own, 'stop').map(() => 'coin' as const),
     ...(x?.stopped ?? []).map(({ side }) => side),
   ].filter((s): s is 'long' | 'short' | 'coin' => Boolean(s));
-  const stopEndName =
-    stopSides.length > 0 && stopSides.every((s) => s === 'long' || s === 'coin')
-      ? stopSides.length === 1
-        ? 'Ends at its auto-sell'
-        : 'End at their auto-sells'
-      : stopSides.length > 0 && stopSides.every((s) => s === 'short')
-        ? stopSides.length === 1
-          ? 'Ends at its auto-close'
-          : 'End at their auto-closes'
-        : 'End at their auto-sell or auto-close';
+  const stopEndName = stopSides.length === 1 ? 'Ends at its stop loss' : 'End at their stop losses';
   return (
     <dl className="a-sum">
       <Pair name="Everything, before fees" t={tone(all)}>

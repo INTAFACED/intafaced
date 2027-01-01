@@ -12,6 +12,7 @@ export default {
   reads: ['price'],
   changes: ['idea'],
   rooms: ['lab'],
+  on: { desktop: 'apps/customer/src/next/ui/lab/index.tsx', phone: 'apps/customer/src/next/ui/lab/phone.tsx' },
   code: [
     'apps/customer/src/next/live/lab/index.ts#createLab',
     'apps/customer/src/next/ui/lab/index.tsx',

@@ -548,7 +548,7 @@ export function createPay(deps: PayDeps): Pay {
     payment: string,
     amount: Dec,
     list: Promise<ApiResult<Overview>>,
-  ): Promise<Pick<PayReviewed, 'have' | 'saved'> | null> => {
+  ): Promise<(Pick<PayReviewed, 'have' | 'saved'> & { readonly isWaitedFor?: boolean }) | null> => {
     const [there, wallet] = await Promise.all([savings.ask(), list]),
       free = wallet.ok ? freeOf(wallet.data, (one) => one.read(), there.ok ? there.data : null) : null;
     if (!there.ok || !there.data.savings || there.data.spokenFor === null || free === null) return null;
@@ -589,13 +589,11 @@ export function createPay(deps: PayDeps): Pay {
       return after && { after, before: after.out === ZERO ? has : sumOf([has, more, spare]) };
     };
     // Whoever was told longest ago that their money is there, and still hasn't paid, gives way when there is too little for both. Who still waits for what
-    // comes out for them doesn't. So does the service.
-    const others = over(spoken, own),
-      forThem = sumOf(
-        there.data.moves.flatMap((m) => (m.way === 'out' && m.because === 'payment' && m.state === 'sending' ? [dec(m.amount)!] : [])),
-      ),
-      one = split(others) ?? split(others < forThem ? others : forThem);
-    if (one === null) return { have: null };
+    // comes out for them doesn't, also with what they take from the wallet, and the service says no to whoever wants it. It doesn't say who of them waits,
+    // so while anything comes out nobody gives way here: rather a no for a moment than a yes that isn't kept.
+    const isLeaving = there.data.moves.some((m) => m.way === 'out' && m.state === 'sending'),
+      one = split(over(spoken, own)) ?? (isLeaving ? null : split(ZERO));
+    if (one === null) return { have: null, isWaitedFor: isLeaving && split(ZERO) !== null };
     const { after, before } = one;
     return {
       have: { before: str(before), after: str(sub(before, need)) },
@@ -882,7 +880,12 @@ export function createPay(deps: PayDeps): Pay {
       return no('next.savings_unread', 'Your savings can’t be read right now. Nothing was sent. Try again in a moment.');
     if (shared && !shared.have) {
       again();
-      return no('next.pay_short', 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.');
+      return no(
+        'next.pay_short',
+        shared.isWaitedFor
+          ? 'Another payment of yours is waiting for its money from your savings, and there isn’t enough for both. Nothing was sent. Pay less, or try again once that one has gone.'
+          : 'There is less to pay with than a moment ago. Nothing was sent. Look at the amount again.',
+      );
     }
     const who: Payee | null = to ? { ...to, ...(m.to ? { handle: m.to.handle } : {}) } : m.to,
       free = inWallet.read(),

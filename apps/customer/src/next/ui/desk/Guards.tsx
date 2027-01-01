@@ -60,10 +60,8 @@ export function Guarded({
     const t = setTimeout(() => go.current(), 2600);
     return () => clearTimeout(t);
   }, [all]);
-  const allLong = list.length > 0 && list.every((g) => g.side === 'long'),
-    allShort = list.length > 0 && list.every((g) => g.side === 'short'),
-    sg = allLong ? 'auto-sell' : allShort ? 'auto-close' : 'auto-exit',
-    pl = allLong ? 'auto-sells' : allShort ? 'auto-closes' : 'auto-exits';
+  const sg = 'stop loss',
+    pl = 'stop losses';
   return (
     <div className="receipt" role={all ? 'status' : 'alert'}>
       {all && <Icon name="check" size={22} />}

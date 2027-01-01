@@ -619,8 +619,8 @@ export function createReplayPlug({ scenario, onDecision, boxes }: ReplayPlugOpti
             field: 'target',
             words:
               pos.side === 'long'
-                ? `Target must sit above ${m.markPrice} for a long.`
-                : `Target must sit below ${m.markPrice} for a short.`,
+                ? `Take profit must sit above ${m.markPrice} for a long.`
+                : `Take profit must sit below ${m.markPrice} for a short.`,
             weight: 'stops',
           });
         }

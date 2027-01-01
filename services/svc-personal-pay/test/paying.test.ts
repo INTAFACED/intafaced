@@ -136,6 +136,69 @@ it('takes the signature of a payment for an hour, and never after it', async () 
   expect(await w.balance(dirk)).toBe(usd(5));
 });
 
+// Catches: a payment to an address that needs the network's own coin, goes twice, is told to whoever has that wallet here, or pays another address.
+it('pays an address: confirmed once, without a fee, and only the one who pays has it here', async () => {
+  const [vic, wes] = [await w.person('vic', { dollars: 20 }), await w.person('wes')];
+  const to = wes.wallet.address;
+  expect(await w.chain.read.getBalance({ address: vic.wallet.address })).toBe(0n);
+  const id = randomUUID();
+  const made = await w.ok(vic, call.SENDS_CREATE, { body: { id, to, amount: '7.5', note: 'For the bike' } });
+  expect(made).toMatchObject({
+    paidTo: to.toLowerCase(),
+    payment: { to: { handle: null, me: false }, toAddress: to.toLowerCase(), changed: null },
+  });
+  expect(made.toSign[0]?.typedData.message).toMatchObject({ to, value: '7500000' });
+  const sign = { at: { id }, body: await w.sign(vic, made.toSign) };
+  await Promise.all([1, 2, 3].map(() => w.ok(vic, call.PAYMENT_SIGN, sign)));
+  await until('it to arrive', () => w.balance(wes), { good: (x) => x === usd(7.5) });
+  await w.chain.finish();
+  await paid(vic, id);
+  expect(await w.chain.transfers(vic.wallet.address, to)).toEqual([usd(7.5)]);
+  expect((await w.ok(vic, call.OVERVIEW_READ)).sent).toMatchObject([{ id, toAddress: to.toLowerCase(), note: 'For the bike' }]);
+  // Whose wallet that is nobody says, and what it was for isn't told.
+  expect((await w.ok(wes, call.OVERVIEW_READ)).received).toEqual([]);
+  expect(await w.no(wes, call.PAYMENT_READ, { at: { id } })).toBe('404 personal_pay.not_found');
+  // The same id for another address is another payment, and that is refused.
+  expect(await w.no(vic, call.SENDS_CREATE, { body: { id, to: `0x${'a1'.repeat(20)}`, amount: '7.5', note: 'For the bike' } })).toBe(
+    '409 personal_pay.id_used',
+  );
+});
+
+// Catches: money that nobody can ever get back out, sent to a contract or past a mistyped letter.
+it('refuses an address where the money would be lost', async () => {
+  const yan = await w.person('yan', { dollars: 20 });
+  const at = (to: string) => w.no(yan, call.SENDS_CREATE, { body: { id: randomUUID(), to, amount: '1', note: '' } });
+  const { token, addresses } = (await w.ok(yan, call.OVERVIEW_READ)).standing;
+  expect(addresses).toBe(true);
+  const mistyped = yan.wallet.address.replace(/[a-fA-F](?=[^a-fA-F]*$)/, (c) =>
+    c === c.toLowerCase() ? c.toUpperCase() : c.toLowerCase(),
+  );
+  for (const to of [token, w.app.network.vault, `0x${'0'.repeat(40)}`, mistyped])
+    expect(await at(to)).toBe('400 personal_pay.address_wrong');
+  expect(await at(yan.wallet.address)).toBe('400 personal_pay.yourself');
+  // Where nobody has switched it on, only people are paid.
+  const { settings } = w.app;
+  Object.assign(settings, { PERSONAL_PAY_ADDRESSES: undefined });
+  expect(await at(`0x${'a4'.repeat(20)}`)).toBe('409 personal_pay.addresses_off');
+  expect((await w.ok(yan, call.OVERVIEW_READ)).standing).not.toHaveProperty('addresses');
+  Object.assign(settings, { PERSONAL_PAY_ADDRESSES: 'on' });
+});
+
+// Catches: a payment that got stuck, and leaves the wallet hours later when nobody thinks of it any more.
+it('one to an address that got stuck can’t go any more after ten minutes', async () => {
+  const [zoe, to] = [await w.person('zoe', { dollars: 20 }), `0x${'a2'.repeat(20)}` as const];
+  await w.chain.automine(false);
+  const id = await w.send(zoe, { to, amount: '5' });
+  expect((await w.payment(zoe, id)).state).toBe('sending');
+  await w.wait(601n);
+  await w.chain.automine(true);
+  await w.chain.finish();
+  expect(await w.until('its time to be over', () => w.payment(zoe, id), 'missed')).toMatchObject({ final: true, can: [] });
+  await w.rounds();
+  expect(await w.chain.transfers(zoe.wallet.address, to)).toEqual([]);
+  expect(await w.balance(zoe)).toBe(usd(20));
+});
+
 it('asks for money, reminds a day later and not before, takes a no for an answer', async () => {
   const [cleo, dan] = [await w.person('cleo'), await w.person('dan', { dollars: 40 })];
   const ask = async (amount: string) => {

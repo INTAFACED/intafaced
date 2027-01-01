@@ -37,7 +37,7 @@ const WHAT: readonly (readonly [words: string, of: Which, name: string])[] = [
     'payoff',
     'Average win for each dollar of the average loss',
   ],
-  ['(?:max(?:imum)? |deepest |biggest )?draw ?down', 'drawdown', 'Deepest fall'],
+  ['(?:max(?:imum)? |deepest |biggest )?draw ?down|deepest fall', 'drawdown', 'Max drawdown'],
 ];
 const ASK = new RegExp(
   `^(?:(?:show(?: me)?|what(?:'s| is| was)?|how (?:high|big|good) is) )?(?:my |the )?(?:${WHAT.map(([w]) => `(${w})`).join('|')})(?: (.+))?$`,

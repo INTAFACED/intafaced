@@ -12,6 +12,7 @@ export default {
   reads: ['account'],
   changes: ['permission'],
   does: ['person:stop trading for me'],
+  on: { desktop: 'apps/customer/src/next/ui/desk/Review.tsx', phone: 'apps/customer/src/next/ui/columns/asks-trading.tsx' },
   code: [
     'apps/customer/src/next/live/access.ts',
     'apps/customer/src/next/live/you/traders.ts',

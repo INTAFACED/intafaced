@@ -243,7 +243,7 @@ function NewTrade({ plug, market }: { plug: Plug; market: string }) {
         <label>
           <input type="checkbox" checked={noStop} onChange={(event) => setNoStop(event.target.checked)} /> no stop
         </label>{' '}
-        <Field name="Target" value={target} onChange={setTarget} />
+        <Field name="Take profit" value={target} onChange={setTarget} />
       </p>
       <Figures of={useLive(previewOf(plug, draft))} />
       <Do plug={plug} draft={draft} ready={ready} words="Review this trade" />
@@ -329,7 +329,7 @@ function Waiting({ plug, market }: { plug: Plug; market: string }) {
           ))}
         </p>
       ) : null}
-      <Shown of={all} name="What waits">
+      <Shown of={all} name="Upcoming activity">
         {(rows) => (
           <ul data-bare="waits">
             {rows.length === 0 ? <li>Nothing waits.</li> : null}
@@ -651,7 +651,7 @@ function Positions({ plug }: { plug: Plug }) {
       of={plug.positions}
       name="Positions"
       none="You have no positions."
-      heads={['Market', 'Side', 'Size', 'Entry', 'Mark', 'Profit', 'Liquidation', 'Stop', 'Target', 'Change']}
+      heads={['Market', 'Side', 'Size', 'Entry', 'Mark', 'Profit', 'Liquidation', 'Stop', 'Take profit', 'Change']}
       row={(one) => (
         <tr key={`${one.market}:${one.side}`} data-bare={`position ${one.market}`}>
           <td>{one.market}</td>
