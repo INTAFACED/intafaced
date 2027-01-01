@@ -1,5 +1,2 @@
-// wallet b: account room on the laptop, everything it offers
-globalThis.sq = async (p, n = 900) => { const d = p.locator('[role=dialog], dialog[open]').filter({ visible: true }).last(); return (await (await d.count() ? d : p.locator('body')).innerText()).replace(/\s+/g, ' ').slice(0, n); };
-globalThis.press = async (p, name, exact = true) => { const b = p.getByRole('button', { name, exact }).filter({ visible: true }).last(); await b.click({ timeout: 8000 }); };
-await page.goto(`${kit.PUBLIC}/uc/account`); await t.settle(); await t.snap('account'); print(page.url(), await sq(page, 4000)); print(await kit.pressable(page));
-await page.goto(`${kit.PUBLIC}/more`); await t.settle(); print(page.url(), await sq(page, 4500)); await t.snap('more'); print(await kit.pressable(page));
+// the other rooms by their address, each with its words; and "Everything you can do"
+await page.goto(`${kit.PUBLIC}/home`); await t.settle(); await press(page, /^Everything you can do/, false); await kit.wait(1500); print(page.url(), await sq(page, 5000)); await t.snap('everything'); print(await kit.pressable(page));
