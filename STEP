@@ -1,9 +1,3 @@
-const B = globalThis.b, bp = B.page;
-await B.snap('b-ask-ready');
-await bp.getByRole('button', { name: /^Ask @trader_dd86.*for \$4\.20/ }).click();
-await bp.waitForTimeout(3000);
-await B.snap('b-asked');
-await page.bringToFront(); await page.reload(); await page.waitForTimeout(6000);
-await t.snap('asked-a');
+await t.snap('asked-a2');
 const a = await page.locator('body').innerText();
-return a.split('Between you and others')[1]?.slice(0,500);
+return a.slice(-900);
