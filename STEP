@@ -1,7 +1,6 @@
-await t.go('/money'); await page.waitForTimeout(3000);
-await page.getByRole('button',{name:'Pay somebody'}).first().click(); await page.waitForTimeout(2000);
-await page.getByLabel('To',{exact:true}).first().fill('@trader_3bef784a0b07').catch(async()=>{ await page.getByPlaceholder('Their @handle').first().fill('@trader_3bef784a0b07'); });
-await page.getByLabel(/They get/).first().fill('5').catch(()=>{});
-await page.waitForTimeout(1500);
-await t.snap('y-pay5');
-return [(await page.locator('body').innerText()).replace(/\n+/g,' | ').match(/They get.{0,400}/)?.[0], await kit.pressable(page).then(x=>JSON.stringify(x).slice(-900))];
+await page.getByRole('button',{name:/you never paid th/}).first().click();
+await page.getByRole('textbox',{name:/They get/}).first().fill('5');
+await page.waitForTimeout(1000);
+await page.getByRole('button',{name:/^Review/}).first().click(); await page.waitForTimeout(3000);
+await t.snap('y-review5');
+return (await page.locator('body').innerText()).replace(/\n+/g,' | ').slice(-600);
