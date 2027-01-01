@@ -1,0 +1,35 @@
+const T = await import(process.cwd() + '/tooling/walk/day.mjs');
+const F = await T.recorded('next-front.mjs');
+const L = await open('laptop');
+const P = await open('phone');
+const ask = async (at, body) => { const r = await fetch(kit.here.exchange + at, body && { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); return r.ok ? r.json() : 'HTTP ' + r.status; };
+const V = (await ask('/venue')).venue.id;
+const rec = async (route, more) => (await ask(route, { account: { venueId: V, owner: user(), subAccount: null }, ...more })).value;
+const held = async (coin) => {
+  const p = (await rec('/positions')).filter((x) => x.symbol === coin + '-PERP').map((x) => `${x.side} ${x.size} @${x.entryPrice}`);
+  const o = (await rec('/open-orders')).filter((x) => x.symbol === coin + '-PERP').map((x) => `${x.trigger?.role ?? (x.reduceOnly ? 'reduce' : 'ENTRY')} ${x.side} ${x.remaining} @${x.trigger?.price ?? x.price}${x.trigger?.trail ? ' trail ' + JSON.stringify(x.trigger.trail) : ''}`);
+  return `EXCHANGE ${p.join('; ') || 'nothing open'} | ${o.join(' | ') || 'no orders'}`;
+};
+const flat = (s) => s.replace(/\s+/g, ' ').trim();
+const near = (text, coin, n = 260) => { const out = []; let from = 0; for (let i; (i = text.indexOf(coin, from)) >= 0 && out.length < 6; from = i + n) out.push(text.slice(Math.max(0, i - 60), i + n)); return out.join(' … '); };
+const body = async (t) => flat(await t.page.evaluate(() => document.body.innerText));
+const everywhere = async (coin, tag, { phone = true, asks = ['am I protected', 'which trades have no stop loss', 'can I walk away'] } = {}) => {
+  print('######## ' + tag); print(await held(coin));
+  await T.visit(L, '/trade/futures?symbol=' + coin + '-PERP');
+  const rows = await L.page.locator('table.openPositions tbody tr').allInnerTexts(); print('DESK ROWS ' + rows.map(flat).join(' || '));
+  const orders = L.page.getByRole('tab', { name: /^Open orders/ }).or(L.page.getByRole('button', { name: /^Open orders/ })).first();
+  await L.snap(tag + '-desk');
+  if (await kit.vis(orders)) { await orders.click().catch(() => {}); await kit.wait(500); print('DESK ORDERS ' + (await L.page.locator('table.openOrders tbody tr, .spreadLine').allInnerTexts()).map(flat).join(' || ')); await L.page.getByRole('tab', { name: /^Positions/ }).or(L.page.getByRole('button', { name: /^Positions/ })).first().click().catch(() => {}); }
+  await T.visit(L, '/home'); print('HOME ' + (await body(L)).slice(0, 1900)); await L.snap(tag + '-home');
+  for (const q of asks) { print(`SEARCH "${q}" → ` + (await L.ask(q).catch((e) => kit.why(e))).slice(0, 500)); await L.page.keyboard.press('Escape'); }
+  if (!phone) return;
+  await T.visit(P, '/coin/' + coin); print('PHONE COIN ' + (await body(P)).slice(0, 1300)); await P.snap(tag + '-pcoin', { fullPage: true });
+  await T.visit(P, '/home'); print('PHONE HOME ' + (await body(P)).slice(0, 1100)); await P.snap(tag + '-phome', { fullPage: true });
+};
+const sent = async (act, wider) => { const r = await F.review(act); print('REVIEW ' + (r.sends ? '' : 'REFUSED ') + flat(r.words)); if (!r.sends) return; if (wider) await F.acceptWider(L.page).catch(() => {}); await F.send(act); const a = await F.answer(act); print('ANSWER ' + a.result + ' ' + flat(a.words ?? '')); await F.windowsAway(L.page); };
+await T.visit(L, '/trade/futures?symbol=BTC-PERP');
+await F.fillTicket(L.page, { market: 'BTC-PERP', side: 'long', size: '0.03', stop: '58000' });
+await sent(F.theTrade(L.page));
+await everywhere('BTC', 'a1-plain');
+await sent(await (async () => { await T.visit(L, '/trade/futures?symbol=BTC-PERP'); return F.anotherTrail(L.page, 'BTC-PERP', '5'); })(), true);
+await everywhere('BTC', 'a2-trail');
