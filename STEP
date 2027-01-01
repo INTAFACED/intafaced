@@ -1,0 +1,16 @@
+const line = 'buy sol $600 in 3 steps from 140 to 137';
+await t.ask(line);
+print('offered', await t.ask(line));
+print(await t.snap('1-offered'));
+const box = page.getByRole('combobox').filter({ visible: true }).last();
+if (t.size === 'phone') {
+  const one = page.getByText(/stop 1\d\d(\.\d+)?$/).filter({ visible: true }).last();
+  await one.tap();
+} else await page.keyboard.press('Tab');
+await page.waitForTimeout(2500);
+print('box', await box.inputValue().catch(() => 'gone'));
+print(await t.snap('2-taken'));
+if (t.size !== 'phone') await page.keyboard.press('Enter');
+await page.waitForTimeout(3500);
+print('after', (await page.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 3000));
+print(await t.snap('3-review'));
