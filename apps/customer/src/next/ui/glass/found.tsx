@@ -15,7 +15,7 @@ import type { Row, SoundAlike, State, VoiceHook } from '../../base/command/index
 import { goesItself } from '../../base/distance.ts';
 import { STOP_SAYS, aheadAt, stopOf, targetOf } from '../../base/exits.ts';
 import { draftExitSide, stopAction } from '../../base/stop-words.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { useLive } from '../../base/use-live.ts';
 import type { Dec, Draft, MarketId, Plug } from '../../plug.ts';
 import type { Asset } from '../../plug/markets.ts';
@@ -147,9 +147,9 @@ const actsFor = (plug: Plug, id: string, main: MarketId, own: boolean): Entry['m
 /** Before a letter is typed: what is pressing, what people do most, what is theirs, and three sentences to try. */
 function starts(plug: Plug): Entry[] {
   const out: Entry[] = [],
-    trades = [...(known(plug.positions.read()) ?? [])].sort((a, b) => Number(b.value) - Number(a.value)),
+    trades = [...someRead(plug.positions.read())].sort((a, b) => Number(b.value) - Number(a.value)),
     coins = new Map<string, number>();
-  for (const h of known(plug.holdings.read()) ?? [])
+  for (const h of someRead(plug.holdings.read()))
     if (h.asset !== 'USDC') coins.set(h.asset, (coins.get(h.asset) ?? 0) + Number(h.value ?? 0));
   for (const n of needs(plug).slice(0, 3))
     out.push({
@@ -300,7 +300,9 @@ function found(plug: Plug, cmd: RoomCommand, groups: readonly { title: string; r
   if (allRows[0]?.id === 'question') return out;
   // Somebody he knows by that name stands before a company that only sounds like it.
   if (q.length > 1 && !last && !there)
-    for (const p of (known(plug.money?.people.read()) ?? []).filter((x) => x.name?.toLowerCase().startsWith(q)).slice(0, 4))
+    for (const p of someRead(plug.money?.people.read())
+      .filter((x) => x.name?.toLowerCase().startsWith(q))
+      .slice(0, 4))
       out.push({
         key: `who:${p.id}`,
         group: 'People',
@@ -1095,7 +1097,7 @@ function CoinLook({
     a = useAsset(id),
     path = useKnown(plug.daily?.paths?.('1D'))?.[id],
     f = useKnown(plug.daily?.board)?.rows[id],
-    p = (known(useLive(plug.positions)) ?? []).find((x) => a?.markets.includes(x.market)),
+    p = someRead(useLive(plug.positions)).find((x) => a?.markets.includes(x.market)),
     has = (known(useLive(plug.holdings)) ?? []).filter((h) => h.asset === a?.symbol);
   useLive<unknown>(plug.money?.gaps ?? NOT_YET);
   if (!a) return null;

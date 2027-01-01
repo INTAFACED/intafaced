@@ -1,7 +1,7 @@
 /** Money that comes in: the address to send to, in groups of four so that it can be compared, what is lost if it is used wrongly, and what came before. */
 import { useState, type JSX } from 'react';
 import { gets } from '../columns/cents.ts';
-import { Fact, Go, Head, Left, Part, Row, Sign, Words, useKnown, usePlug, when } from '../columns/kit.tsx';
+import { Fact, Go, Head, Left, Part, Row, Sign, Words, useKnown, usePlug, when, useSomeRead } from '../columns/kit.tsx';
 import type { Event, Plug } from '../../plug.ts';
 import { NO_WAY_IN } from '../columns/money.tsx';
 import { Why, useNoMoves } from '../columns/state.tsx';
@@ -28,7 +28,7 @@ const Grouped = ({ of }: { of: string }): JSX.Element => (
 export function AddMoney(): JSX.Element {
   const plug = usePlug(),
     ways = (useKnown(plug.money?.ways) ?? []).filter((w) => w.from === 'outside' && w.network),
-    own = (useKnown(plug.money?.ways) ?? []).find((w) => w.from === 'wallet' && w.to === 'trading'),
+    own = useSomeRead(plug.money?.ways).find((w) => w.from === 'wallet' && w.to === 'trading'),
     moves = useKnown(plug.money?.moves) ?? [],
     none = useNoMoves(),
     begin = useBegin(),

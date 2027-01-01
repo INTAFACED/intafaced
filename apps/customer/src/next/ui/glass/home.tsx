@@ -1,3 +1,4 @@
+import { someRead } from '../../base/known.ts';
 import { useHomeDollars } from '../columns/home-dollars.ts';
 import { usePay } from '../pay/here.ts';
 import { BetweenYou } from '../pay/between.tsx';
@@ -933,7 +934,7 @@ function Sum(): JSX.Element {
     <At
       of={(t) =>
         money(
-          (known(plug.positions.read()) ?? []).reduce<number | null>((n, p) => {
+          someRead(plug.positions.read()).reduce<number | null>((n, p) => {
             const v = t.trade(p.market).made;
             return v === null ? n : (n ?? 0) + v;
           }, null),

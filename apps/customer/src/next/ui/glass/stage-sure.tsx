@@ -52,6 +52,7 @@ import {
   useMarket,
   usePlug,
   useStep,
+  useSomeRead,
 } from '../columns/kit.tsx';
 import { dealAfter, trades } from '../columns/landed.ts';
 import {
@@ -729,7 +730,7 @@ export function Receipt({ draft, out, words, since, heard }: Omit<Extract<Page, 
     about = useDraftMarket(draft),
     m = useMarket(about),
     b = about ? baseOf(plug, about) : '',
-    p = (useKnown(plug.positions) ?? []).find((x) => x.market === market),
+    p = useSomeRead(plug.positions).find((x) => x.market === market),
     held = useHeld(market ?? ''),
     coin = market ? coinOf(plug, market) : null,
     made = useMade(draft, out),

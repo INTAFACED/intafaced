@@ -4,7 +4,7 @@ import { coverOf, shareCovered } from '../../base/cover.ts';
 import { noStopStatus, stopCap, stopNoun } from '../../base/stop-words.ts';
 import { oldSince } from '../../base/old.ts';
 import { billGoes } from '../../base/bill-goes.ts';
-import { NOT_YET } from '../../base/known.ts';
+import { NOT_YET, someRead } from '../../base/known.ts';
 import { veil } from '../../base/veil.ts';
 import { useLive, usePart } from '../../base/use-live.ts';
 import { abs, cmp } from '../../base/dec.ts';
@@ -347,7 +347,7 @@ function Comparison({
             );
           })}
           {opens.map(({ market, ends, change }) => {
-            const ord = (known(plug.orders.read()) ?? []).find((o) => o.market === market && !o.closesOnly);
+            const ord = someRead(plug.orders.read()).find((o) => o.market === market && !o.closesOnly);
             const ordSide = ord ? (ord.side === 'buy' ? 'long' : 'short') : undefined;
             return (
               <div key={market} className="risk-row">
