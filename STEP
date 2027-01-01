@@ -1,6 +1,10 @@
-await page.goto('https://app.local-test.invalid/coin/eth').catch(()=>{});
-print(page.url());
-await page.waitForTimeout(4000);
-print((await page.locator('body').innerText()).slice(0,1500));
-print(await page.getByRole('button').filter({visible:true}).allInnerTexts());
-await t.snap('coin');
+await page.goto('https://app.local-test.invalid/coin/ETH');
+await page.waitForTimeout(2500);
+const b = (n) => page.getByRole('button', { name: n }).filter({ visible: true }).last();
+await b(/^Buy/).click();
+await page.waitForTimeout(1500);
+await b('From my wallet').click();
+await page.waitForTimeout(3000);
+print((await page.locator('.form, form').last().innerText()));
+print((await page.getByRole('button').filter({visible:true}).allInnerTexts()).slice(-25));
+await t.snap('swap');
