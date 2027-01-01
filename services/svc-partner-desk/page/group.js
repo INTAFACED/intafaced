@@ -736,7 +736,11 @@ export function makeGroup() {
         await api('POST', `/v1/desks/${desk.id}/splits`, { recipients });
         editing = false;
         aside.classList.remove('editing');
-        toast('Saved. Your members see the new terms and have to accept them before their next order.');
+        toast(
+          inApp()
+            ? 'Saved. Each member stays on the old split until they agree to the new one.'
+            : 'Saved. Your members see the new terms and have to accept them before their next order.',
+        );
         update();
       },
       err,
@@ -748,7 +752,7 @@ export function makeGroup() {
       h(
         'p.small',
         { style: 'margin:8px 0' },
-        `Up to 5 addresses, together at most ${desk.leaderPart?.sharePercent ?? 'what is set'}. Every member has to accept a new split before their next order. Orders already made keep the old one.`,
+        `Up to 5 addresses, together at most ${desk.leaderPart?.sharePercent ?? 'what is set'}. ${inApp() ? 'Each member stays on the old split until they agree to the new one.' : 'Every member has to accept a new split before their next order.'} Orders already made keep the old one.`,
       ),
       h(
         'div.acts',

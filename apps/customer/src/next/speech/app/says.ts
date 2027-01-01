@@ -183,6 +183,11 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
   const look = (text: string): string | null => {
     const hit = exact.get(text) ?? dayOf(text);
     if (hit !== null && hit !== undefined) return hit;
+    // "↓ Buy 0.0075" on a chart is the label of a level that lies further down than the picture.
+    if (/^[↑↓] \p{Lu}/u.test(text)) {
+      const label = whole(text.slice(2));
+      return label && text.slice(0, 2) + label;
+    }
     const first = text[0]!,
       other = first === first.toLowerCase() ? first.toUpperCase() : first.toLowerCase(),
       same = exact.get(other + text.slice(1));
@@ -211,7 +216,8 @@ export function saidBy(list: Readonly<Record<string, string>>, markets: readonly
                     ? whole(by[i]!)
                     : null
                   : gap(by[i]!, name);
-          if (it !== null) filled.set(name, it);
+          // "Close {part}everything": the space before the next word is in the gap.
+          if (it !== null) filled.set(name, /^\s*/.exec(by[i]!)![0] + it.trim() + /\s*$/.exec(by[i]!)![0]);
           return it !== null;
         })
       )

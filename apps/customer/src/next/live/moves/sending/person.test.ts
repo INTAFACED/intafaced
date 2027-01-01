@@ -413,6 +413,8 @@ describe('sending to somebody out of the wallet', () => {
       form = tab.preview(toFriend('wallet', '0.5', 'ETH'));
     expect(form).toMatchObject({ amount: '0.5', fee: '0.000195', arrives: '0.499805' });
     expect(form.problems.filter((one) => one.weight === 'stops')).toEqual([]);
+    // Asked for whoever gets it, as the review does: a contract takes more than an ordinary address.
+    expect(w.state.ownFeeTo).toBe(FRIEND);
     expect(figures((await reviewed(tab, toFriend('wallet', '0.5', 'ETH'))).preview)).toEqual(figures(form));
     w.state.ownFee = undefined;
     expect(tab.preview(toFriend('wallet', '0.5', 'ETH')).problems).toMatchObject([{ weight: 'stops', reading: true }]);

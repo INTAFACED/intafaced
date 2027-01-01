@@ -3318,7 +3318,6 @@ live/orders/moved.ts
   =partial → share ×2
   =uses → leverage ×2
   =worse → price
-  The size went from # to → preview.size
   for # → size
   movedIn() coinOf#0 → made
   movedIn() leverageMoved#0 → made
@@ -3327,7 +3326,7 @@ live/orders/moved.ts
   movedIn() pricesMoved#0 → made
   movedIn() pricesMoved#1 → made
   pricesMoved() dec#0 → preview.size ×2 | preview.fee ×2
-  to # → preview.size
+  pricesMoved() shown#0 → preview.size ×2
 live/orders/names.ts
   =paidIn → value
 live/orders/over-time.ts
@@ -9613,6 +9612,7 @@ ui/glass/found.tsx
   The whole trade at its stop losses# → whole
   Trigger price → waitsFor
   Week → week
+  What this can mean → face | cost
   Worth → value
   at # → at
   bare=<Makes → bare.stop | bare ×2 | bare.target
@@ -9634,6 +9634,7 @@ ui/glass/found.tsx
   title=<DraftLook → plain#0:title
   title=<Plain → plain#0:title
   words=<Plain → plain#0:note
+  …Finish the review first Price scenario → face
   …Nothing is sent yet. You see the review first. → plain#0:words | other.makes | other | reach.makes | reach | limit.makes | limit
   …Try again Download Not now → plain#0:title | plain#0:x | sum
 ui/glass/gains.ts
@@ -10280,7 +10281,7 @@ ui/glass/stage-ask.ts
   .target → target
   .whole → names.whole
   =NAMED → raw
-  =all → leaves
+  =all → leaves | sign
   =amount → size.amount | size | value | mul·floor | mul#0:lies | mul#1:part
   =at → price
   =cleanLeft → left ×2
