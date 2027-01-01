@@ -1,6 +1,5 @@
-await page.bringToFront();
-print('held calls', globalThis.__held.times());
-await t.snap('repeat-after-leave');
-const b = page.getByRole('button', { name: 'Hold to try it again' }); await b.scrollIntoViewIfNeeded(); const box = await b.boundingBox();
-await page.mouse.move(box.x + box.width/2, box.y + box.height/2); await page.mouse.down(); await page.waitForTimeout(2200); await page.mouse.up(); await page.waitForTimeout(20000);
-const y = await page.locator('body').innerText(); print('LAPTOP', y.slice(y.indexOf('You can send'), y.indexOf('Recent payments') + 300).slice(0, 900));
+await page.waitForTimeout(45000);
+const y = await page.locator('body').innerText(); print('LAPTOP', y.slice(y.indexOf('You can send'), y.indexOf('Recent payments') + 300).slice(0, 700));
+await t.snap('repeat-after-retry');
+const b = globalThis.__friend; await b.bringToFront(); await b.goto('https://app.local-test.invalid/money'); await b.waitForTimeout(10000);
+const x = await b.locator('body').innerText(); print('FRIEND', x.slice(x.indexOf('You can spend'), x.indexOf('You can spend') + 200), '|', x.slice(x.indexOf('Your wallet'), x.indexOf('Your wallet') + 120));
