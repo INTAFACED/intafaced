@@ -1,10 +1,10 @@
 const p = await home('phone');
-await p.page.evaluate(()=>{ localStorage.setItem('stub-standalone','1'); for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
+await p.page.evaluate(()=>{ for (const k of Object.keys(localStorage)) if (/tell-asks/.test(k)) localStorage.setItem(k,'0'); });
 await p.page.reload(); await p.page.waitForTimeout(8000);
-const box = p.page.getByRole('combobox', { name: 'Search or say what to do' });
-await box.click(); await box.fill('alert me when SOL is above 70'); await p.page.waitForTimeout(1500);
-await p.page.getByRole('option', { name: /Tell me when SOL/ }).click(); await p.page.waitForTimeout(3500);
-const st = async l => print(l, await p.page.evaluate(()=>({asks:Object.entries(localStorage).filter(([k])=>/tell-asks/.test(k)).map(x=>x[1]), t:[...document.querySelectorAll('.tellme')].map(e=>(e.textContent||'').slice(0,200)+' '+getComputedStyle(e).visibility)})));
-await st('done sheet');
-await p.page.getByRole('button', { name: 'Close this page' }).last().click(); await p.page.waitForTimeout(2500);
-await st('after close'); await p.snap('phone-typed-alert-bar');
+await p.long('LINK', 500, { stop: false });
+await p.page.waitForTimeout(2000);
+for (let i=0;i<3;i++) { const x = p.page.getByRole('button', { name: 'Close this page' }).last(); if (!(await x.count())) break; await x.click({ timeout: 5000 }).catch(()=>{}); await p.page.waitForTimeout(1500); }
+const st = async l => print(l, await p.page.locator('.tellme:visible').allInnerTexts(), await p.page.locator('button:visible', { hasText: /^Later/ }).allInnerTexts());
+await st('home:');
+const later = p.page.locator('button:visible', { hasText: /^Later/ }).first();
+if (await later.count()) { await later.click(); await p.page.waitForTimeout(2500); await st('after later:'); await p.snap('later'); }
