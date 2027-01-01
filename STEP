@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["press","Details"]);
+await globalThis.nc.do(print, ["say","6","There it is, Stop loss 58.859, -3.3%. Close enough to 3%. Now small: I'd rather say how much I put in. Tap Worth and type 100."]);
