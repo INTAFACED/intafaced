@@ -1,10 +1,8 @@
-const ph = await open('phone'); t = ph; const p = ph.page;
-await p.getByRole('textbox',{name:'Withdrawal address'}).fill('0x1111111111111111111111111111111111111111'); await p.waitForTimeout(1500);
-await p.getByRole('textbox',{name:'Withdrawal address'}).scrollIntoViewIfNeeded();
-await ph.snap('g-ph-left2');
-const x=(await p.locator('body').innerText()); const i=x.indexOf('$119 available');
-const mid=x.slice(i,i+400);
-await p.getByRole('button',{name:'Withdraw $119'}).click(); await p.waitForTimeout(12000);
-await ph.snap('g-ph-left3');
-const y=(await p.locator('body').innerText());
-return [mid, y.slice(200,1200)].join('\n===\n');
+const lap = await open('laptop'); t = lap; const p = lap.page;
+await p.goto('https://app.local-test.invalid/money'); await p.waitForTimeout(6000);
+await p.getByRole('button',{name:/Get paid/}).first().click(); await p.waitForTimeout(4000);
+const tr = p.getByRole('button',{name:/Trading record/}); let rec='';
+if (await tr.count()) { await tr.first().click(); await p.waitForTimeout(4000); rec=(await p.locator('body').innerText()).slice(100,900); await lap.snap('g-rec'); await p.getByRole('button',{name:'← Get paid'}).click(); await p.waitForTimeout(2000);} else { const x=await p.locator('body').innerText(); rec=x.slice(x.indexOf('Trading record')-100,x.indexOf('Trading record')+300); }
+await p.getByRole('button',{name:/Try an example/}).click(); await p.waitForTimeout(8000);
+await lap.snap('g-example');
+return [rec,(await p.locator('body').innerText()).slice(100,1800), JSON.stringify(await kit.pressable(p)).slice(0,1500)].join('\n===\n');
