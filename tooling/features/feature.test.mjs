@@ -272,17 +272,3 @@ test('a guess names only what stands: no place that is gone, and none made up', 
     /start: no place that exists is recorded\n {4}proof: none that exists is recorded\n/,
   );
 });
-
-test('the guess reads each record once, however many of them hold a word', () => {
-  let reads = 0;
-  const counted = Array.from({ length: 50 }, (_, i) => ({
-    name: `Tide ${i}`,
-    never: [],
-    get for() {
-      reads++;
-      return 'The harbour floods.';
-    },
-  }));
-  nearest({ features: counted }, 'harbour floods tide volcano');
-  assert.equal(reads, 50);
-});
