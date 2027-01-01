@@ -1,22 +1,4 @@
-const fits = () => page.evaluate(() => { const p = document.querySelector('.askAlert'); if (!p) return 'no window'; const r = p.getBoundingClientRect(); const bs = [...p.querySelectorAll('.cond-either button, .cond-go button, .cond input, .cond select')]; const over = [];
-  for (const b of bs) if (b.scrollWidth > b.clientWidth + 1 && b.tagName === 'BUTTON') over.push('cut: ' + b.innerText);
-  const rect = (e) => e.getBoundingClientRect(); const inline = bs.filter((b) => !b.closest('.cond-go'));
-  for (let i = 0; i < inline.length; i++) for (let j = i + 1; j < inline.length; j++) { const a = rect(inline[i]), c = rect(inline[j]); if (a.left < c.right - 1 && c.left < a.right - 1 && a.top < c.bottom - 1 && c.top < a.bottom - 1) over.push('over: ' + (inline[i].innerText || inline[i].ariaLabel) + ' / ' + (inline[j].innerText || inline[j].ariaLabel)); }
-  return JSON.stringify({ box: [r.x, r.y, r.width, r.height].map(Math.round), win: [innerWidth, innerHeight], scrolls: p.scrollHeight > p.clientHeight + 1, over }); });
-const draw = async () => {
-  const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox();
-  await page.getByRole('button', { name: 'Draw', exact: true }).first().click(); await page.waitForTimeout(250);
-  await page.locator(':popover-open').getByText('Line', { exact: true }).first().click();
-  const a = [c.x + c.width * 0.3, c.y + c.height * 0.3], b = [c.x + c.width * 0.6, c.y + c.height * 0.5];
-  for (const [x, y] of [a, b]) { await page.mouse.move(x, y, { steps: 3 }); await page.mouse.click(x, y); await page.waitForTimeout(150); }
-  await page.waitForTimeout(500); await page.mouse.click((a[0] + b[0]) / 2, (a[1] + b[1]) / 2); await page.waitForTimeout(500);
-};
-const ask = async (name) => { await page.getByRole('button', { name: /alert/i }).filter({ visible: true }).filter({ hasNotText: /alerts/i }).first().click().catch((e) => print(e.message.slice(0, 120))); await page.waitForTimeout(700); print(name, await fits()); print(await shot(name)); };
-const shot = async (name) => { const r = await page.locator('.askAlert').boundingBox(); const w = await page.evaluate(() => [innerWidth, innerHeight]); const x = Math.max(0, r.x - 200), y = Math.max(0, r.y - 60); return t.snap(name, { type: 'png', clip: { x, y, width: Math.min(w[0] - x, r.width + 400), height: Math.min(w[1] - y, r.height + 120) } }); };
-page.setDefaultTimeout(5000);
-await page.setViewportSize({ width: 1280, height: 720 }); await page.waitForTimeout(1500); await page.keyboard.press('Escape');
-await page.getByRole('button', { name: /How many charts/ }).click(); await page.waitForTimeout(300); await page.locator(':popover-open').getByText('8', { exact: true }).first().click(); await page.waitForTimeout(1500); await page.keyboard.press('Escape');
-const c = await page.locator('canvas[aria-label^="BTC chart"]').first().boundingBox(); print('chart', JSON.stringify(c));
-await draw().catch((e) => print('draw', e.message.slice(0, 200))); await ask('alert-small').catch((e) => print('ask', e.message.slice(0, 200)));
-// As a window of its own lower than the form would show it.
-await page.locator('.askAlert').evaluate((e) => { e.style.maxHeight = '220px'; e.scrollTo(0, 70); }); await page.waitForTimeout(300); print('low', await fits(), await shot('alert-low'));
+t = await home('phone'); page = t.page; page.setDefaultTimeout(6000);
+await page.getByRole('button', { name: /^BTC/ }).filter({ hasText: 'Long' }).first().tap(); await page.waitForTimeout(1500);
+await page.getByRole('button', { name: 'Make the chart large' }).last().tap(); await page.waitForTimeout(1800); print(await t.snap('phone-large'));
+print(JSON.stringify(await page.evaluate(() => { let found = null; for (const c of document.querySelectorAll('canvas')) { const k = Object.keys(c).find(k => k.startsWith('__reactFiber')); let f = k && c[k]; const seen = new Set(); const look = (o, d) => { if (!o || typeof o !== 'object' || seen.has(o) || d > 4 || o instanceof Node) return; seen.add(o); if ('ruler' in o && 'manual' in o && 'freely' in o) { found = o; return; } for (const x of Object.values(o)) { if (found) return; look(x, d + 1); } }; for (let i = 0; f && i < 10 && !found; i++, f = f.return) { let h = f.memoizedState; while (h && typeof h === 'object' && !found) { look(h.memoizedState, 0); h = h.next; } } if (found) { const r = c.getBoundingClientRect(); window.__p = found; return { box: [r.x, r.y, r.width, r.height], h: found.h, bottom: found.bottom, labels: found.labels.map((l) => [l.kind, l.value, l.at, l.left, l.right, l.drag]) }; } } return 'none'; })));
