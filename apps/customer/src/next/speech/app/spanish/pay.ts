@@ -1,5 +1,9 @@
 /** The app in Spanish, with "tú" and without the words of one country. English on the left is what the screens say. */
 export default {
+  'Change due': 'Cambio',
+  'At most in seven days in rupiah': 'Máximo en siete días, en rupias',
+  'Receipt copied. Paste it into a message.': 'Recibo copiado. Pégalo en un mensaje.',
+  'The receipt couldn’t be shared.': 'No se pudo compartir el recibo.',
   Borrow: 'Préstamos',
   'Loading loan details': 'Cargando los datos del préstamo',
   'Borrow against your coins {a}': 'Pide prestado con tus monedas {a}',

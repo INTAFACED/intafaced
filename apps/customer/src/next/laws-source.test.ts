@@ -5112,10 +5112,10 @@ live/rooms/savings/reading.ts
 live/rooms/shop/file.ts
   =cash → sub#1:minor
   =net → sub#0:gross | add#0:fee | add#1:back | add#2:guest
-  DateTime (#)# Number What Note CashierGross, ##Fee, ##Given  → by
-  Owner → fee
-  Total → gross | one.fee | one | net | cash
   at() two#0 → month | hour
+  bookFile() as#0 → fee
+  bookFile() map#0 → by
+  bookFile() sum#0 → gross | one.fee | one | net | cash
 live/rooms/shop/index.ts
   .count → data.fits
   .fromMs → from
@@ -13570,6 +13570,7 @@ ui/rooms/family.tsx
   =a → mul·half-up | mul#0:share
   =brief → of
   =canUse → noBetter#0:of
+  =timer → min#0:everyMs | min#1:SOON_MS
 ui/rooms/fees/parts.tsx
   # on → fee
   # to → trading
@@ -14173,12 +14174,12 @@ ui/rooms/shop/book.tsx
   =empty → cash
   =refund → ours | theirs
   BookPage() signed#0 → net
+  Lines() show#0 → gross | fee
   Open() signed#0 → net ×2 | sub#0:cash.gross | sub#0:cash | sub#1:cash.back | sub#1:cash
   disabled=<button → cash
   drawer=<CashOf → cash
   drawer=<CountToClose → cash
   drawer=<DrawerLines → cash
-  …New guests → gross | fee
 ui/rooms/shop/cash.tsx
   .amount → sub#0:minor | sub#1:given
   .who → by
@@ -14193,17 +14194,18 @@ ui/rooms/shop/cash.tsx
   set=<Typed → last
   set=Counted in the drawer → last
 ui/rooms/shop/guests.tsx
+  .most → most
   =isAllDay → from | to
   =isSame → most | from ×2 | to ×2
-  New guest · , → cost
-  Offer() rupiah#0 → most
-  Offer() useState#0 → from ×2 | to ×2
+  NewGuests() show#0 → cost
+  Offer() useState#0 → from ×2 | to ×2 | most
   key=<Offer → offer.most | offer.from | offer.to
-  of → most
   onChange=<input → target.value | target
 ui/rooms/shop/money.tsx
   =read → amount
   onChange=<input → target.value | target
+ui/rooms/shop/receipt.tsx
+  .amount → sub#0:given | sub#1:minor
 ui/rooms/shop/rupiah-in.tsx
   =current → value ×2
   =next → value
@@ -15610,8 +15612,9 @@ ui/rooms/shop/book.tsx → 0 | 5
 ui/rooms/shop/cash.tsx → 1 | 1
 ui/rooms/shop/guests.tsx → 0 | 2
 ui/rooms/shop/money.tsx → 1 | 0
+ui/rooms/shop/receipt.tsx → 0 | 1
 ui/rooms/shop/shop.feature.ts → 0 | 1
-ui/rooms/shop/shop.tsx → 2 | 8
+ui/rooms/shop/shop.tsx → 2 | 7
 ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/again.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 3 | 1
