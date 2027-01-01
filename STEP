@@ -1,6 +1,6 @@
-await page.getByRole('button',{name:/^Savings/}).first().click(); await page.waitForTimeout(4000);
-await page.getByRole('button',{name:/One month later/}).click(); await page.waitForTimeout(15000); await t.snap('savings-month-later');
+await page.getByRole('button',{name:'Open your savings'}).first().click(); await page.waitForTimeout(6000);
+await page.getByRole('button',{name:/One month later/}).click(); await page.waitForTimeout(20000); await t.snap('savings-month-later');
 const a=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
 await t.go('/money'); await page.waitForTimeout(6000); await t.snap('month-after');
 const m=(await page.locator('body').innerText()).replace(/\n+/g,' · ');
-return {sav:a.slice(a.indexOf('Savings balance'), a.indexOf('Savings balance')+300), money:m.slice(0,300), month: m.slice(m.indexOf('Month by month'), m.indexOf('Tax reports')+200)};
+return {sav:a.slice(a.indexOf('Savings balance'), a.indexOf('Savings balance')+300), money:m.slice(0,200), month: m.slice(m.indexOf('Month by month'), m.indexOf('Month by month')+700)};
