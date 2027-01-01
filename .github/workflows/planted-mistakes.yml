@@ -1,0 +1,33 @@
+# Throwaway, never merged: puts one wrong line at a time into the ledger and says which of its tests see it.
+name: Planted mistakes
+on:
+  push:
+    branches: ['every-cent/planted-mistakes']
+permissions:
+  contents: read
+concurrency:
+  group: planted-mistakes
+  cancel-in-progress: true
+jobs:
+  plant:
+    name: part ${{ matrix.k }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        k: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+    env:
+      TEST_DATABASE_URL: postgres://intafaced:intafaced@localhost:5432/intafaced_test
+      REQUIRE_POSTGRES: '1'
+      RUST_TEST_THREADS: '8'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: bash tooling/ci/services.sh start intafaced_test
+      - uses: ./.github/actions/node
+      - uses: ./.github/actions/rust
+      - run: bash tooling/ci/services.sh ready postgres && bash tooling/ci/postgres-skip-durability.sh "$TEST_DATABASE_URL"
+      - run: cargo test -p svc-ledger --locked --no-run
+      - run: python3 tooling/ci/plant.py run ${{ matrix.k }} 10
