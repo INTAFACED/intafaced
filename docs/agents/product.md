@@ -75,7 +75,7 @@ Its rules run again on fresh data each time. A market matches only when every co
 - **A watch** tells of a new match only after a complete miss with a current quote: miss, gap, match is one notice, match, gap, match is none ([test](../../apps/customer/src/next/ui/desk/parts/scan-watch.test.ts)). It ends with a reload, another desk or another account, and it authorizes no trade.
 - **A short word** points to one saved row, not to its name. It opens today's preview and never a stored yes.
 
-After a reload the desk, the rules and the word are back. The research copy, the drafts and the watch are not.
+After a reload the desk, the rules and the word are back. The research copy and the watch are not. An order they hadn’t sent comes back too, in this browser only and for a day: as a form with new prices, never as a review or a yes, and never once it was sent ([unsent orders](../../apps/customer/src/next/plug/unsent.ts)).
 
 ### When you try it
 
