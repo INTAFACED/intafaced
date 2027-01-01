@@ -507,7 +507,6 @@ export default {
   'No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.':
     'Sin respuesta todavía. Puede haber salido, así que no se envía de nuevo. Mira en Actividad.',
   'Look once, then hold to send': 'Mira una vez y luego mantén pulsado para enviar',
-  'An amount changed since you looked. Look again.': 'Un importe cambió desde que miraste. Mira de nuevo.',
   'Takes about': 'Tarda unos',
   '{base} liquidation moves to': 'La liquidación de {base} pasa a',
   'It goes as': 'Sale como',
