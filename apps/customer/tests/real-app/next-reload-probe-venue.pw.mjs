@@ -6,7 +6,7 @@ import { signOutBrowser } from './stack.mjs';
 import { nextOnHyperliquid } from './next-hl.mjs';
 import { reviewedAndSent } from './next-hl-trade.mjs';
 import { hyperliquidForThisFile } from './venue.mjs';
-import { allowStops, fillTicket, openToTrade, theTrade } from './next-front.mjs';
+import { allowStops, anotherTrail, fillTicket, openToTrade, theTrade } from './next-front.mjs';
 
 const SYMBOL = 'ETH-PERP';
 const { pace, trader, around, quiet } = nextOnHyperliquid('reload-probe', () => hyperliquidForThisFile(test, 'next-reload-probe-venue'));
@@ -34,7 +34,7 @@ for (let n = 0; n < 20; n += 1)
     const slow = await page.context().newCDPSession(page);
     await slow.send('Emulation.setCPUThrottlingRate', { rate: SLOWER[n % 4] });
     await reviewedAndSent(page, theTrade(page), [size, '5']);
-    // oxlint-disable-next-line garden/no-real-clock-wait-in-tests -- TEMP probe on a branch that never merges: it watches that the page does not reload, and nothing announces that
-    await new Promise((go) => setTimeout(go, 2_500));
+    await quiet();
+    await reviewedAndSent(page, await anotherTrail(page, SYMBOL, '8'), ['8'], { wider: true });
     expect(await page.evaluate(() => globalThis.stoodBefore22212 === true), 'the page stayed').toBe(true);
   });
