@@ -222,7 +222,6 @@ export default {
   'before fees': 'antes de comisiones',
   'Loading positions…': 'Cargando posiciones…',
   'Positions unavailable. Connect this wallet for trading.': 'Posiciones no disponibles. Conecta esta billetera para operar.',
-  'They can’t be read right now. They may still be open.': 'Ahora no se pueden leer. Pueden seguir abiertas.',
   'This account': 'Esta cuenta',
   'one coin and dollars': 'una moneda y dólares',
   '{length} coins and dollars': '{length} monedas y dólares',
@@ -408,17 +407,12 @@ export default {
   'Due in (days)': 'Vence en (días)',
   'Save reminder': 'Guardar recordatorio',
   'Save bill': 'Guardar factura',
-  'Rent or another bill coming up? Add it and it counts as safe money until it’s paid.':
-    '¿Se acerca el alquiler u otra factura? Añádela y cuenta como dinero a salvo hasta que se pague.',
   'Add bills due in the next 45 days so orders warn before putting them short.':
     'Añade las facturas de los próximos 45 días para que las órdenes avisen antes de dejarlas sin fondos.',
   'Remove {name}': 'Quitar {name}',
   '+ Add bill': '+ Añadir factura',
-  'Choose how much money to keep separate from trading.': 'Elige cuánto dinero mantener separado del trading.',
   'Keep separate': 'Mantener separado',
   'Must stay safe': 'Debe quedar a salvo',
-  'We can’t check how much of your safe money is outside trading right now.':
-    'Ahora no podemos comprobar cuánto de tu dinero a salvo está fuera de trading.',
   'All of it {placeWord}.': 'Todo {placeWord}.',
   '{a} of it is still in trading.': '{a} siguen en trading.',
   '— {a} short.': '— faltan {a}.',
