@@ -1790,7 +1790,9 @@ live/money/lots.ts
 live/money/months-kept.ts
   .months → value
 live/money/months-savings.ts
+  =from → to
   =point → value
+  madeWithout() dec#0 → savings
 live/money/months-spending.ts
   .fees → sub#0:fees | sub#1:fees | fees
   .in → add#0:net | add#1:gone
@@ -2113,14 +2115,13 @@ live/money/stands.ts
   =trading → trading ×2
   createStands() → value
 live/money/statements.ts
-  .from → to
   .holdings → value
   .months → value
-  .moved → value.moved | value
+  .moved → value.moved ×2 | value ×2
+  .opening → value
   .past → value
   .said → value
   .why → value ×3
-  =began → value
   =counted → value
   =lies → value ×2 | worth
   =paper → value ×2
@@ -4688,9 +4689,6 @@ live/rooms/savings/reading.ts
 live/say/coming.ts
   .watch → add#0:own ×3
 live/say/ladder-line.ts
-  =LADDER → raw
-  =N → raw
-  =ORDERS → raw
   =band → raw ×2
   =many → raw
   =near → mul#0:mark
@@ -6302,6 +6300,7 @@ ui/desk/Review.tsx
   =asked → stop | cover.stop | exits.stop ×2
   =at → to | stop ×2
   =bare → value | bare
+  =between → result
   =canEdit → percent
   =changedPosition → size ×2
   =checking → trigger ×2
@@ -9077,6 +9076,7 @@ ui/glass/home.tsx
   =a → openProfit
   =amount → add#0:open
   =at → result
+  =beside → max#0:BESIDE | max#1:asideHigh
   =fit → max·3
   =gone → size
   =happened → plain#0:words
@@ -12674,10 +12674,12 @@ ui/rooms/pay/state.ts
   =SUM → raw
   =WORTH → raw
   =much → amount
+  =ready → lacks
   =room → lost
   =there → amount ×2
   =unread → amount
   Amount → amount ×2
+  Shop adds → charge.percent
 ui/rooms/payday/index.tsx
   =left → value ×2
   =line → move | value
@@ -13033,6 +13035,11 @@ ui/you/form.tsx
   Prove() useOn#1 → value
   press=<Press → next.to | to
   …Change password Try again One moment… One moment… → takes
+ui/you/kept/friend.tsx
+  =isPast → result
+  From # the new key can take the → from
+  The account → account ×2
+  of → need
 ui/you/kept/hand-over.tsx
   , the one your new phone shows now. You confirm it in → waits
   =asked → to
@@ -13103,19 +13110,24 @@ ui/you/kept/protect.tsx
   .dollarsADay → aDay
   .need → need
   .silence → waits
+  =others → here
   =typing → dollarsADay
   A stolen everyday wallet gets → cash·0 | dollarsADay
   It was → heir.address
+  Let withdraw up to a day → cash·0 | dollarsADay
+  Let → named
   No name → address
   Setting() useState#0 → aDay | dollarsADay
   Their wallet is → who.address
   can ask for it once your main key was silent for → waits
   on=Daily limit → dollarsADay
   onChange=#: #the address of their wallet# Your heir A friend their @n → target.value | target
+  onChange=<input → target
   onChange=What you call your heir What you call them → target.value | target
   say=Daily limit → cash·0 ×2 | x ×2
   waits=<Ends → waits ×2
   waits=<NotCovered → waits ×3
+  withdraw up to → cash·0 | dollarsADay
 ui/you/kept/rescue.tsx
   # a day can leave → byMainKey.aDay
   # a day is the most, and w → byMainKey.aDay
@@ -13142,6 +13154,7 @@ ui/you/kept/rescue.tsx
   It takes # of → needed
   Once # of them have signed, the → needed
   Other friends or a higher limit wait # too, and end when yours → waits
+  This account has another main key now, → owner
   Until # of → needed
   Whoever has your key can take # a day, and everything → byMainKey.aDay
   Yours with a new key → inside
@@ -13160,6 +13173,7 @@ ui/you/kept/rescue.tsx
   …signed not yet → address
   …yours → inside
 ui/you/kept/said.ts
+  # is your everyday wallet → everyday
   . To one address: # → many·18 | perPayee
   .amount → amount
   .to → to ×3
@@ -13381,7 +13395,7 @@ live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
 live/money/stands.ts → 12 | 2
-live/money/statements.ts → 15 | 7
+live/money/statements.ts → 16 | 7
 live/money/tax-file.ts → 1 | 5
 live/money/tax-report.feature.ts → 0 | 1
 live/money/then.ts → 130 | 36
@@ -13469,7 +13483,7 @@ live/rooms/card/sale.ts → 1 | 3
 live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 11
 live/rooms/index.ts → 10 | 5
-live/rooms/pay/identify.ts → 0 | 1
+live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
 live/say/coming.ts → 3 | 6
@@ -13591,7 +13605,7 @@ ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
 ui/desk/LeftToday.tsx → 2 | 2
 ui/desk/Moved.tsx → 2 | 2
-ui/desk/Review.tsx → 38 | 39
+ui/desk/Review.tsx → 40 | 39
 ui/desk/after/Away.tsx → 4 | 1
 ui/desk/after/Holding.tsx → 1 | 0
 ui/desk/after/Line.tsx → 2 | 2
@@ -13720,7 +13734,7 @@ ui/glass/parts.tsx → 5 | 5
 ui/glass/reach.ts → 1 | 4
 ui/glass/read-told.tsx → 0 | 4
 ui/glass/since.ts → 20 | 6
-ui/glass/stage-ask.ts → 33 | 14
+ui/glass/stage-ask.ts → 35 | 14
 ui/glass/stage-deal.tsx → 1 | 3
 ui/glass/stage-forms.tsx → 18 | 13
 ui/glass/stage-lists.tsx → 3 | 18
@@ -13855,13 +13869,14 @@ ui/wallet/ways.tsx → 0 | 1
 ui/you/begin.tsx → 0 | 2
 ui/you/closing.tsx → 0 | 2
 ui/you/form.tsx → 1 | 4
+ui/you/kept/friend.tsx → 0 | 3
 ui/you/kept/hand-over.tsx → 2 | 0
 ui/you/kept/helping.tsx → 0 | 1
 ui/you/kept/index.tsx → 3 | 1
 ui/you/kept/main-key.tsx → 2 | 1
 ui/you/kept/money.tsx → 5 | 8
 ui/you/kept/order.tsx → 2 | 0
-ui/you/kept/protect.tsx → 0 | 2
+ui/you/kept/protect.tsx → 0 | 3
 ui/you/kept/reach.tsx → 2 | 2
 ui/you/kept/rescue.tsx → 8 | 4
 ui/you/kept/said.ts → 0 | 2

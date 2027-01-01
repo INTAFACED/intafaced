@@ -46,6 +46,11 @@ function Panel({ name, load, readKey }: { name: string; load: (signal: AbortSign
   return null;
 }
 
+function Timed({ load }: { load: Load<number> }) {
+  useRead(load, 'takes-its-time', 10_000);
+  return null;
+}
+
 beforeEach(() => {
   vi.useFakeTimers();
   host = document.createElement('div');
@@ -343,6 +348,28 @@ describe('an answer too old to show', () => {
     answer = { ok: true, data: { asOf: '2026-12-22T10:56:00.000Z', value: [] } };
     await advance(10_000);
     expect(read()).toMatchObject({ data: { value: [] }, said: null });
+  });
+
+  // Catches: one answer that takes longer than the wait for a second one leaves a timer behind that nothing ends. The page then asks for the same every six
+  // seconds more, for as long as it is open and even after everybody who wanted it has left. One open page sent fifty questions a second this way.
+  it('one slow answer leaves nothing behind that goes on asking', async () => {
+    const good: ApiResult<number> = { ok: true, data: 1 };
+    const waiting: ((answer: ApiResult<number>) => void)[] = [];
+    let slow = true;
+    const load = vi.fn(() => (slow ? new Promise<ApiResult<number>>((answer) => void waiting.push(answer)) : Promise.resolve(good)));
+    act(() => root.render(<Timed load={load} />));
+    await act(async () => void (await vi.advanceTimersByTimeAsync(7_000)));
+    expect(load, 'asked once more beside the slow one').toHaveBeenCalledTimes(2);
+    slow = false;
+    for (const answer of waiting) answer(good);
+    await act(async () => void (await vi.advanceTimersByTimeAsync(20_000)));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(load.mock.calls.length, 'every ten seconds again').toBeLessThanOrEqual(6);
+    act(() => root.render(null));
+    load.mockClear();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(60_000)));
+    expect(load, 'nobody wants it any more').not.toHaveBeenCalled();
   });
 
   // Catches: a desk that asks a venue every two seconds for something that venue never offers; the screen reads the same either way.

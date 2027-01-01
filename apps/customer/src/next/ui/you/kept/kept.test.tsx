@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { still } from '../../../base/known.ts';
 import type { Account, Asked, Offer, Protected, ProtectedOrder, ProtectedReviewed, Request } from '../../../plug/protected.ts';
 import type { Live, Plug } from '../../../plug.ts';
+import type { Devices } from '../../../plug/person.ts';
 import type { Money, MoneyDraft, MoneyReviewed, Move, Way } from '../../../plug/money.ts';
 import { HouseIs, type House } from '../../columns/kit.tsx';
 import { KeptRoom, KeptSheet, KeptTrouble, State } from './index.tsx';
@@ -43,6 +44,7 @@ const account = (more: Partial<Account> = {}): Account =>
     canTake: '500',
     byMainKey: { today: '500', aDay: '500' },
     coins: [],
+    happened: [],
     guardians: friends,
     need: 3,
     overrule: 4,
@@ -585,14 +587,18 @@ it('names no everyday wallet at the end of the way back while that can’t send'
       account({ next: { key: '0xNEW', by: 'guardians', from: 1, until: 99, overrules: false, yours: true }, key: 'next', now: 5 }),
     ),
     key = is({ address: '0xNEW', copied: false, made: 0 }),
-    take = async (more: Partial<Offer>) => {
+    take = async (more: Partial<Offer>, ticks = false) => {
       const offer = is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true, ...more }));
       await act(async () => root.render(<i />));
       await show({ accounts, offer, key, review }, 'key lost');
+      if (ticks) await act(async () => document.querySelector<HTMLInputElement>('input[type=checkbox]')!.click());
       await act(async () => [...document.querySelectorAll('button')].find((one) => one.textContent === 'Review')!.click());
       return (review.mock.lastCall![0] as { everyday: string | null }).everyday;
     };
-  expect(await take({})).toBe('0xday');
+  expect(await take({}, true)).toBe('0xday');
+  // Catches: a lost phone that goes on paying itself after the friends brought the owner back, because its wallet was named again without a word.
+  expect(await take({})).toBeNull();
+  expect(document.body.textContent).toContain('Whoever holds your lost phone and unlocks it could then take up to $500 a day.');
   expect(await take({ notYet: { refused: 'x', words: 'TEST' } })).toBeNull();
   expect(document.body.textContent).toContain('No everyday wallet is named now');
 });
@@ -640,6 +646,115 @@ it('leaves the outcome with the friend who signed', async () => {
   expect(await show(page('signed'), 'help friend', vi.fn(), id)).toContain('didn’t start for you');
   // Another friend's link, in the same open page.
   expect(await show(page('signed'), 'help friend', vi.fn(), other)).not.toContain('didn’t start for you');
+});
+// Catches: somebody who comes back from a lost phone and leaves it signed in, because that is on another page.
+it('signs every other device out where the account is taken back, and says what came of it', async () => {
+  const done = vi.fn(async () => ({ result: 'done' as const, words: 'The other device is signed out.' })),
+    one = partial<Devices['list'][number]>({ id: 'a', name: 'iPhone', signedIn: true, here: false }),
+    plug = partial<Plug>({
+      person: partial<NonNullable<Plug['person']>>({
+        devices: is(partial<Devices>({ list: [one, { ...one, id: 'b', name: 'This one', here: true }] })),
+        do: done,
+      }),
+      protected: partial<Protected>({
+        here: is(true),
+        offer: is(partial<Offer>({ waits, assets: ['USDC'], dollar: 'USDC', everyday: '0xday', everydayHere: true })),
+        accounts: some(
+          account({ next: { key: '0xNEW', by: 'guardians', from: 1, until: 99, overrules: false, yours: true }, key: 'next', now: 5 }),
+        ),
+        key: is({ address: '0xNEW', copied: false, made: 0 }),
+        mine: is([]),
+      }),
+    });
+  await act(async () =>
+    root.render(
+      <HouseIs.Provider value={partial<House>({ plug })}>
+        <KeptSheet act={{ do: 'key lost' }} go={vi.fn()} />
+      </HouseIs.Provider>,
+    ),
+  );
+  await act(async () => [...document.querySelectorAll('button')].find((x) => x.textContent === 'Sign out iPhone')!.click());
+  expect(done).toHaveBeenCalledExactlyOnceWith({ do: 'sign out the others' });
+  expect(document.body.textContent).toContain('The other device is signed out.');
+});
+// Catches: a friend who signed, and reads "0 of 2" and then "stand with the key they have", which nobody asked of them (1 Jan 2027).
+it('tells a friend who signed what became of it, and asks for nothing more', async () => {
+  const link = { chainId: 8453, account: `0x${'a'.repeat(40)}`, newKey: `0x${'b'.repeat(40)}`, overrules: false, until: 1_800_000_000 },
+    id = new URL(linkTo(link)).searchParams.get('of')!,
+    page = (more: Partial<Asked>): Partial<Protected> => ({
+      helps: is([]),
+      asked: () =>
+        is(
+          partial<Asked>({
+            request: link,
+            for: 'bring back',
+            letters: 'ABCDEFGHJKLM',
+            signed: [],
+            need: 2,
+            me: 'can sign',
+            over: null,
+            claim: '1',
+            owner: '0xold',
+            ...more,
+          }),
+        ),
+      vouch: async () => ({ result: 'done', words: 'Signed. Your friend sees it on their device now.' }),
+    }),
+    button = (words: string) => [...document.querySelectorAll('button')].find((one) => one.textContent?.includes(words));
+  await show(page({}), 'help friend', vi.fn(), id);
+  await act(async () => button('I heard them')!.click());
+  await act(async () => button('Hold to give')!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })));
+  await vi.waitFor(() => expect(document.body.textContent).toContain('Your friend sees it'), 5_000);
+  for (const more of [
+    { claim: '2', over: 'settled' as const },
+    { claim: '3', owner: link.newKey, for: 'stand with' as const, over: 'settled' as const },
+  ]) {
+    const said = await show(page(more), 'help friend', vi.fn(), id);
+    expect(said).toContain('Signed.');
+    expect(said).toContain('You have nothing left to do.');
+    expect(said).not.toMatch(/ of 2|ABCD|asks you to stand/);
+    expect(button('I heard them')).toBeUndefined();
+  }
+  // Stopped in between: their word is gone, and only a call is a reason to give it again.
+  const stopped = await show(page({ claim: '2' }), 'help friend', vi.fn(), id);
+  expect(stopped).toContain('it no longer counts. Sign again only if your friend calls you.');
+  expect(stopped).not.toContain('Your friend sees it');
+});
+// Catches: "$317.42 yours" and "Your link went out" on a sheet that stayed open while the heir took the account over (1 Jan 2027).
+it.each([
+  ['phone', KeptSheet],
+  ['laptop', KeptRoom],
+])('calls nothing theirs once the key their friends signed for has lost the account (%s)', async (_, Page) => {
+  const day = 86_400_000,
+    asked = { ...request, newKey: '0xnew', until: (100 * day) / 1000 },
+    took = (who: string, at: number) => ({ what: 'taken' as const, who, at, tx: '0x1' }),
+    draw = async (happened: Account['happened'], owner = '0xheir'): Promise<string> => {
+      const plug = partial<Plug>({
+        protected: partial<Protected>({
+          here: is(true),
+          offer: is(partial<Offer>({ waits })),
+          accounts: is([]),
+          looked: some(account({ key: 'other', owner, happened, inside: '317.42' })),
+          key: is(null),
+          mine: is([asked]),
+          asked: () => is(partial<Asked>({ letters: 'ABCDEFGHJKLM', signed: [] })),
+        }),
+      });
+      await act(async () =>
+        root.render(
+          <HouseIs.Provider value={partial<House>({ plug })}>
+            <Page act={{ do: 'key lost', id: '0xacc' }} shut={vi.fn()} go={vi.fn()} />
+          </HouseIs.Provider>,
+        ),
+      );
+      return document.body.textContent ?? '';
+    };
+  expect(await draw([])).toContain('317.42');
+  const over = await draw([took('0xheir', 96 * day), took('0xnew', 95 * day)]);
+  expect(over).toContain('This account has another main key now');
+  expect(over).not.toMatch(/317|have to sign|ABCD/);
+  // One that they ask on a later day is a new one.
+  expect(await draw([took('0xheir', 93 * day), took('0xnew', 92 * day)])).toContain('ABCD');
 });
 // Catches: "13 Jan 2027 at the latest" beside waits of one to three minutes.
 it('says of a claim when it counts, and apart from that when a forgotten one lapses', async () => {
