@@ -4939,7 +4939,7 @@ export class TestVenueSimulator implements UserVenue, UserVenueSubAccountReads {
         ...(intent.label ? { label: intent.label } : {}),
       },
     };
-    this.makeNewest(state, follows ? order.order.venueOrderId : cloid, order);
+    this.makeNewest(state, (follows && order.order.venueOrderId) || cloid, order);
     this.triggers.get(market.symbol)!.push(order);
     return accepted(order.order.venueOrderId, order.order);
   }

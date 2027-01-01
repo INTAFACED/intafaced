@@ -141,7 +141,7 @@ function isVolumeRule(raw: unknown): raw is NonNullable<UserVenueSubAccountOpeni
 function maybeKnownAmount(raw: unknown, key: string): MaybeKnown<Amount> {
   const v = raw as { known?: unknown; value?: unknown } | null;
   if (v && v.known === false) return { known: false };
-  if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value as Amount };
+  if (v && v.known === true && typeof v.value === 'bigint' && v.value >= 0n) return { known: true, value: v.value };
   throw new VenueWireError(`${key} must be { known: false } or { known: true, value: "<decimal>" }`);
 }
 
@@ -1294,7 +1294,7 @@ async function route(
         const v = body[k];
         if (v === null) return null;
         if (typeof v !== 'bigint' || v <= 0n) throw new VenueWireError(`${k} is a decimal string above zero, or null`);
-        return v as Amount;
+        return v;
       };
       const step = (k: string, fallback: Amount): Amount => {
         if (!(k in body) || body[k] === undefined) return fallback;
