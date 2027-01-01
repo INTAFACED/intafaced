@@ -1,10 +1,7 @@
-const box = () => page.evaluate(() => { const d = document.querySelector('[role=dialog]') || document.querySelector('[role=listbox]')?.parentElement; return (d?.innerText || 'NO DIALOG').slice(0, 420).replace(/\n+/g, ' | '); });
-const ask = async (w) => { await page.keyboard.press('Escape'); await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(400); await page.keyboard.press('ControlOrMeta+a'); await page.keyboard.type(w); await page.waitForTimeout(2000); return box(); };
-print('LONG', await t.long('BTC', 1000, { leverage: 5 }));
-await page.goto('/desk'); await page.waitForTimeout(6000);
-print(page.url());
-for (const w of ['what can i spend', 'what can hurt me', 'stop btc 2%', 'stop btc 47000', 'trail btc 2%', 'long btc 1000 with a 2% trailing stop', 'stop to entry', 'change btc leverage to 3x', 'stop ']) { try { print('ASK', w, '=>', await ask(w)); } catch (e) { print('FAIL', w, String(e).slice(0, 300)); } }
-await page.keyboard.press('Escape');
-print('TICKET', await page.evaluate(() => [...document.querySelectorAll('form')].map((f) => f.innerText.replace(/\n+/g, ' | ')).join('\n---\n').slice(0, 1200)));
-print('POSITIONS', await page.evaluate(() => [...document.querySelectorAll('table')].map((f) => f.innerText.replace(/\n+/g, ' | ')).join('\n---\n').slice(0, 1200)));
-await t.snap('desk-with-trade');
+print(await page.evaluate(() => [...document.querySelectorAll('a[href]')].map((a) => a.innerText.trim().slice(0,20) + ' ' + a.getAttribute('href')).filter((x) => x.trim()).slice(0, 25).join(' | ')));
+await t.go('/trade/BTC').catch((e) => print(String(e).slice(0,200)));
+await page.waitForTimeout(4000); print(page.url());
+await t.snap('where');
+await page.keyboard.press('ControlOrMeta+k'); await page.waitForTimeout(600); await page.keyboard.type('what can i spend'); await page.waitForTimeout(2000);
+print(await page.evaluate(() => { let e = document.activeElement; const names = []; while (e && e !== document.body) { names.push(e.tagName + '.' + e.className + '#' + (e.getAttribute('role') || '')); e = e.parentElement; } return names.join(' < '); }));
+await t.snap('ask-spend');
