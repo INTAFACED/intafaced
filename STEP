@@ -1,7 +1,15 @@
+const T=Date.now(); const s=(x)=>print(Math.round((Date.now()-T)/1000)+'s '+x);
 const txt=(p)=>p.evaluate(()=>document.body.innerText).then(x=>x.replace(/\s+/g,' '));
-const ph=await open('phone'); await ph.page.goto(kit.PUBLIC+'/money'); await ph.settle(); await ph.snap('money'); print((await txt(ph.page)).slice(0,700));
-// card: what world needs on a beta-like machine
-const W = await import(process.cwd()+'/tooling/life/world.mjs'); 
-try { await W.startRails(); print('rails up'); print('restart', await W.restartBank()); } catch(e){ print('rails: '+e.message.slice(0,1200)); }
-print(JSON.stringify(Object.keys(W.railEnv()))); print('transfersRun', W.transfersRun());
-await page.goto(kit.PUBLIC+'/my/card'); await t.settle(); await kit.wait(1500); print(await kit.pressable(page));
+const W = await import(process.cwd()+'/tooling/life/world.mjs'); const S = await import(process.cwd()+'/tooling/life/steps.mjs');
+const me = globalThis.me = W.person(t,'me'); await page.goto(kit.PUBLIC+'/money'); await t.settle();
+globalThis.fr = await kit.another('phone','friend'); const f = globalThis.F = W.person(fr,'friend'); await fr.page.goto(kit.PUBLIC+'/my/pay'); await fr.settle(); s('friend '+Boolean(f.id));
+const card = await S.takeCard(me); s('card '+JSON.stringify(card).slice(0,600));
+const bill = { id: S.randomUUID(), shop: 'Warung', category: '5814', minor: '1275' };
+print('open', JSON.stringify(await f.write('cards.openBill', bill)).slice(0,300));
+const ph=await open('phone'); await ph.page.goto(kit.PUBLIC+'/my/pay/bill/'+bill.id); await ph.settle(); await kit.wait(1500); await ph.snap('bill'); print((await txt(ph.page)).slice(0,500)); print(await kit.pressable(ph.page));
+const hold=ph.page.getByRole('button',{name:/^Hold to pay/}).last(); await hold.click({delay:1300}); await kit.wait(2500); await ph.snap('bill-paid'); print((await txt(ph.page)).slice(0,500));
+print(JSON.stringify((await W.tool('/standing',{owner:me.id})).body)); print(JSON.stringify(await f.read('cards.bill',{id:bill.id}))); print(JSON.stringify(await W.cardFirm()).slice(0,1200));
+// the other bank
+const b = globalThis.lifeRuns.bank; for (const [k,v] of Object.entries(W.railEnv())) if (k.startsWith('RAIL_BANK')) b.env[k]=v; try{ print('restart',await W.restartBank()); }catch(e){print(e.message.slice(0,800));}
+print(JSON.stringify(await me.read('bankPay.directory').catch(e=>e.message)).slice(0,600));
+await page.goto(kit.PUBLIC+'/my/pay'); await t.settle(); await kit.wait(1500); print(await kit.pressable(page));
