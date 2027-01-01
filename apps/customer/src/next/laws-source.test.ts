@@ -1622,29 +1622,39 @@ live/money/files.ts
   not known → effect | net
 live/money/have.ts
   # keeps it back# .amount → sub#0:value | sub#1:leaves
-  .amount → add#0:amount | amount | sub#0:ZERO | sub#1:owed | worth ×2
+  , due # → due
+  .amount → add#0:amount | amount | sub#0:ZERO ×2 | sub#1:owed | sub#1:amount | worth ×2
+  .dollars → amount
+  .interest → value.interest | trading.value | trading
   .value → amount
   =apart → asset | amount
   =aside → forCoins
-  =coins → value
+  =beside → sub#0:lent | sub#1:owed
+  =coins → value | coins.value
+  =debt → sub#0:value | sub#1:owed
   =dollars → sub#0:asset | add#0:apart | add#1:lent | add#1:owed
+  =due → due
   =held → amount
   =incomplete → asset
   =keeper → exchange
   =leaves → leaves ×3 | value
   =left → sub#0:left ×2 | sub#1:own | sub#0:dollars | sub#1:amount
+  =lent → asset | amount
   =lying → coins.value
   =mayLeave → sub#0:value | sub#1:held
+  =others → asset
   =owed → owed
   =price → asset | where
+  =refill → between.value
   =shown → amount
   =stays → amount
   =sum → amount | value
   =total → value
+  =unnamed → amount | sub#0:unnamed | sub#1:amount
   =value → value
-  Borrowed on your coins .amount → sub#0:ZERO | sub#1:owed
   haveOf() filter#0 → to
   haveOf() lies#1 → between.value
+  haveOf() setAside#2 → value
   haveOf() → trading | apart
   parts() compare#0 → value
   parts() compare#1 → value
@@ -1677,7 +1687,6 @@ live/money/index.ts
   .dollars → total
   .each → mark
   .everything → everything
-  .exchange → up
   .free → free
   .in → value ×2
   .orders → value
@@ -2034,6 +2043,7 @@ live/money/stands.ts
   .exchange → seen.exchange
   =all → value.trading | value
   =lost → value
+  =passed → value
   =said → value ×2
   =same → trading
   =trading → trading ×2
@@ -5462,6 +5472,11 @@ ui/columns/leaves.ts
   .gaps → value
   .places → value
   =all → money.mayLeave
+  =here → here
+  =isWayIn → value
+  =keeps → value.keeps | value
+  =kept → add#0:amount | add#1:amount
+  =over → sub#0:rest | sub#1:mayLeave
   =rest → sub#0:value | add#1:amount
   =silent → amount
   Can leave now .amount → mayLeave
@@ -5962,6 +5977,7 @@ ui/desk/FirstTrade.tsx
   .loss → ifStop
   .v → mark
   .width → abs#0:loss
+  =FitRow → mark
   =amount → noBetter#0:div·floor | div#0:mul·floor | mul#0:money
   =byMove → abs#0:by ×2
   =distance → div·half-up | sub#0:price | sub#1:mark | div#1:mark
@@ -5976,12 +5992,11 @@ ui/desk/FirstTrade.tsx
   =problem → why
   =quantity → size
   =room → room | div·half-up | sub#0:mark | sub#1:liq | sub#0:liq | sub#1:mark | div#1:mark
+  =rules → rest
   =scale → max·1e-8 | abs#0:loss
   =stop → price | sub#1:distance | add#1:distance | mark
   =waits → size
-  BuyingPower() useFeed#0 → rest
   Distance → fits
-  FitRow() price#0 → mark
   Follows the side of the visible # opening ticket. Without on → amount
   Max# → leverage
   Median daily move, before fees → usualDay.amount | pct·1 | usualDay.share
@@ -6022,6 +6037,11 @@ ui/desk/Laddered.tsx
   …· With each order Not with every order · Check open ordersAn → words
 ui/desk/LateNews.tsx
   LateNews() dollars#0 → words
+ui/desk/LeftToday.tsx
+  =left → sub#0:most | sub#1:lost
+  =rules → rest
+  Day limit # from → to.most | to
+  Day limit ·# → left
 ui/desk/Link.tsx
   .showTicket → add#0:choice
   .watch → add#0:f
@@ -7658,6 +7678,7 @@ ui/desk/parts/Ticket.tsx
   =booked → heard.limit
   =carryOut → amount | stop | div·half-up
   =does → words
+  =equity → a.equity
   =fresh → after
   =ifStop → ownIfStop
   =ifTarget → makes ×2
@@ -7666,6 +7687,7 @@ ui/desk/parts/Ticket.tsx
   =none → stop
   =of → noBetter#0:mul·floor | mul#0:equity | mul#1:share
   =own → ownIfStop
+  =part → stops
   =safeOn → p.safeMoney
   =safeOrBillsUnread → p.safeMoney
   =safeSetting → p.safeMoney
@@ -7696,6 +7718,7 @@ ui/desk/parts/Ticket.tsx
   Mark → mark ×2
   None at size → room | trigger
   Now → before.free | before
+  OrderTicket() useEffect#0 → stops ×2
   Spread# → inAndOut.spread
   Take profit .set → targetTo
   Take profit → trigger
@@ -7717,6 +7740,7 @@ ui/desk/parts/Ticket.tsx
   disabled=Maximum order with leverage, after fees % of available as or → free
   mark=<SpreadField → quote.mark
   name=<Pair → size
+  of equity → of
   of=<Cash → fee
   onChange=<input → target.value | target ×4
   onChange=<select → target.value | target
@@ -10840,6 +10864,7 @@ ui/phone/forms.tsx
   =inDollars → mul·floor | mul#0:amount
   =lever → leverage
   =loss → filled.ifStop | filled | ifStop | ownIfStop
+  =lossIs → sum
   =m → risk
   =mark → mark ×5
   =mine → amount
@@ -13050,7 +13075,7 @@ live/money/cents.ts → 1 | 0
 live/money/coins.ts → 2 | 0
 live/money/copied.ts → 8 | 4
 live/money/files.ts → 0 | 8
-live/money/have.ts → 20 | 22
+live/money/have.ts → 32 | 38
 live/money/ideas.ts → 13 | 6
 live/money/index.ts → 81 | 15
 live/money/lists.ts → 38 | 12
@@ -13070,7 +13095,7 @@ live/money/rooms.ts → 60 | 18
 live/money/savings.ts → 16 | 3
 live/money/settled.ts → 4 | 1
 live/money/spent.ts → 1 | 3
-live/money/stands.ts → 10 | 1
+live/money/stands.ts → 12 | 2
 live/money/then.ts → 129 | 36
 live/money/unlisted.ts → 13 | 1
 live/money/ways.ts → 9 | 8
@@ -13237,7 +13262,7 @@ ui/columns/kit.tsx → 13 | 20
 ui/columns/landed.ts → 2 | 0
 ui/columns/last-home.ts → 0 | 1
 ui/columns/last-trades.ts → 1 | 2
-ui/columns/leaves.ts → 1 | 4
+ui/columns/leaves.ts → 1 | 5
 ui/columns/left.ts → 1 | 0
 ui/columns/lists.tsx → 0 | 8
 ui/columns/made.ts → 2 | 0
@@ -13270,6 +13295,7 @@ ui/desk/CommandRow.tsx → 12 | 0
 ui/desk/Commands.tsx → 8 | 10
 ui/desk/FirstTrade.tsx → 4 | 3
 ui/desk/Guards.tsx → 0 | 1
+ui/desk/LeftToday.tsx → 2 | 2
 ui/desk/Moved.tsx → 2 | 2
 ui/desk/Review.tsx → 38 | 39
 ui/desk/after/Away.tsx → 4 | 1
