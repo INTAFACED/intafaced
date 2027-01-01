@@ -1162,6 +1162,9 @@ body {
 }
 /* The price is what it waits for: where it has no room beside the name it stands whole under it. */
 .home .coming .soon {
+  flex: none;
+  max-height: none;
+  padding-block: 3px;
   & .name {
     display: flex;
     flex-wrap: wrap;
