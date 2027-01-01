@@ -1,4 +1,8 @@
 t = await open('phone'); page = t.page;
-await page.getByRole('button', { name: 'Limit', exact: true }).last().click(); await page.waitForTimeout(600);
-await page.getByRole('switch', { name: 'One-click trading' }).click(); await page.waitForTimeout(1500); await t.snap('c7-ask');
-print((await page.locator('body').ariaSnapshot()).split('\n').slice(-16).join('\n'));
+await page.getByRole('button', { name: 'Turn it on' }).click(); await page.waitForTimeout(1200);
+const allow = page.getByRole('button', { name: 'Allow trading' }); if (await allow.count()) { await allow.click(); await page.waitForTimeout(3500); }
+await page.getByRole('textbox', { name: 'Price' }).first().fill('44000').catch(e => print('price: ' + e.message.slice(0, 200)));
+await page.getByRole('textbox', { name: 'Size' }).first().fill('0.01');
+await page.getByRole('textbox', { name: 'Stop loss, a price' }).first().fill('43000'); await page.waitForTimeout(1500);
+await t.snap('c8-armed');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /Hold|Review|textbox/i.test(l)).join('\n'));
