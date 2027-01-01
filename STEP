@@ -1,7 +1,5 @@
 const out=[];
-await t.ask('alerts'); await t.draws(12); await t.snap('h4-ask-alerts');
-out.push(JSON.stringify(await kit.pressable(page)).slice(0,500));
-await page.keyboard.press('Escape'); await t.draws(5);
+await page.getByRole('button',{name:'Close search'}).click().catch(()=>{}); await t.draws(8);
 await page.getByRole('button',{name:'Desk settings'}).click(); await t.draws(15); await t.snap('h5-settings');
-out.push(JSON.stringify(await kit.pressable(page)).match(/[^,]*(ound|olume|lert)[^,]*/g)?.join(' '));
+out.push(JSON.stringify(await kit.pressable(page)).match(/[^,]*(ound|olume|lert)[^,]*/gi)?.join(' '));
 return out.join('\n');
