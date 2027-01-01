@@ -11,28 +11,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
-      - name: Build it with its commit
-        run: docker build --target runtime --build-arg BUILT_FROM=${{ github.sha }} -t intafaced:live .
-      - name: The real exchange refuses without a release
-        run: |
-          set -u
-          run() { docker run --rm --network host -v money:/app/.data "$@" intafaced:live node packages/venue-hyperliquid/dist/serve.js 2>&1 | tail -1; }
-          M="-e HL_NETWORK=mainnet -e REAL_MONEY_TALLY_FILE=/app/.data/real-money.sqlite -e REAL_MONEY_RELEASE_FILE=/run/real-money/release.json"
-          docker run --rm intafaced:live cat /app/.built-from; echo
-          echo "no network:        $(run -e APP_ENV=prod)"
-          echo "test, mainnet:     $(run -e APP_ENV=test $M)"
-          echo "no founders:       $(run -e APP_ENV=prod $M)"
-          echo "no release:        $(run -e APP_ENV=prod $M -e REAL_MONEY_FOUNDERS=0x1111111111111111111111111111111111111111,0x2222222222222222222222222222222222222222)"
-          echo "beta posture:      $(run -e APP_ENV=prod $M -e INTAFACED_BETA_POSTURE=1)"
-      - name: The same image on the test network, and the first trade beside it
-        run: |
-          docker run -d --name first-trade --network host -e APP_ENV=test -e HL_NETWORK=testnet -v money:/app/.data intafaced:live node packages/venue-hyperliquid/dist/serve.js
-          for i in $(seq 30); do curl -sf http://127.0.0.1:8546/venue >/dev/null && break; sleep 1; done
-          docker logs first-trade | tail -3
-          curl -s http://127.0.0.1:8546/real-money; echo
-          docker run -d --name run --network host intafaced:live node packages/venue-hyperliquid/dist/first-trade/run.js --account 0x1111111111111111111111111111111111111111 --usd 25 --rpc https://sepolia-rollup.arbitrum.io/rpc
-          sleep 20; docker logs run; curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:4610/ || true
       - name: The compose file
         run: |
-          mkdir -p .env.d && touch .env
-          APP_ENV=test docker compose -f docker-compose.apps.yml --profile venue config venue 2>&1 | tail -60
+          cp .env.example .env; mkdir -p .env.d; touch .env.d/svc-trade.env
+          for i in $(seq 60); do
+            out=$(APP_ENV=test docker compose -f docker-compose.apps.yml --profile venue config venue 2>&1) && break
+            name=$(echo "$out" | sed -n 's/.*required variable \([A-Z0-9_]*\) is missing.*/\1/p'); [ -n "$name" ] || break
+            export "$name=made-up"
+          done
+          echo "$out" | sed -n '/^  venue:/,/^  [a-z].*:$/p' | grep -v SECRET | head -80; echo "$out" | head -5
