@@ -1,9 +1,6 @@
 t = await home('phone'); const p = t.page;
-await t.go('/money'); await p.waitForTimeout(4000); await t.snap('51-money-after-repay');
+await p.reload(); await p.waitForTimeout(6000);
+await t.go('/money'); await p.waitForTimeout(6000); await t.snap('54-money-twice');
 const m = await p.locator('body').innerText();
-await t.go('/'); await p.waitForTimeout(1500);
-await t.ask('tell me when eth above 1700'); await p.waitForTimeout(2500); await p.getByRole('option', { name: /^Tell me when ETH/ }).click(); await p.waitForTimeout(3000); await t.snap('52-phone-set');
-let s = await p.locator('body').innerText();
-const do2 = p.getByRole('button', { name: /^Do it|^Set|^Save/ }); if (await do2.count()) { await do2.first().click(); await p.waitForTimeout(2500); await t.snap('53-phone-set-done'); s = await p.locator('body').innerText(); }
-await t.go('/'); await p.waitForTimeout(2000); s = await p.locator('body').innerText(); const i = s.indexOf('Upcoming');
-return [m.slice(0,300), /Borrowed/.test(m), m.slice(m.indexOf('Balances'), m.indexOf('Balances')+200), s.slice(i, i+250)];
+await page.reload(); await page.waitForTimeout(6000); await t.snap('x');
+return [(m.match(/stop loss for only a part of it/g)||[]).length, m.slice(0,600)];
