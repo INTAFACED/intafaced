@@ -819,6 +819,16 @@
     text-underline-offset: 3px;
   }
 }
+/* In the place of the code while nobody can find them: it begins where the title over it begins. A laptop's form has that space already. */
+.glass .pay-hidden {
+  padding: 0 18px 8px;
+}
+.ph .pay-hidden {
+  padding: 0 16px 8px;
+}
+.glass .m-form .pay-hidden {
+  padding: 0;
+}
 
 /* Their own name, to be read out or scanned. The code keeps the light squares that every camera needs. */
 .rm .pay-code,

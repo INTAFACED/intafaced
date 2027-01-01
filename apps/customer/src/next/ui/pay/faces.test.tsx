@@ -1,5 +1,7 @@
 // @vitest-environment happy-dom
 /** Paying people on both faces, with a service that is held in the hand. TEST people and TEST figures. */
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, Fragment, type JSX } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -20,6 +22,7 @@ import { useGlassStand } from '../glass/way-back.ts';
 import type { Visit } from '../../base/house.ts';
 import { GlassCollect, GlassPaid, GlassPay, GlassSurePay } from './glass.tsx';
 import { BetweenYou } from './between.tsx';
+import { MyCode } from './my-code.tsx';
 import { PayLine, PhoneAsks } from './lines.tsx';
 import { fullDay, meansOf, openSays } from './words.ts';
 import { GoOnPaying, PhoneCollect, PhonePaid, PhonePay, PhonePeople, PhoneSurePay } from './phone.tsx';
@@ -1133,6 +1136,40 @@ test('says their own name where people pay each other, and offers to choose one 
     expect(box.textContent).not.toContain('Choose a name');
     await show(of('test_mia', false), face);
     expect(box.textContent).toContain('Others can’t find @test_mia yet');
+  }
+});
+
+// Catches: the line that stands in place of their code touching the border of its card, under a title that is inset.
+test('whoever can’t be found yet reads it as far in as the title of the card, at both sizes', async () => {
+  const look = document.head.appendChild(document.createElement('style'));
+  // The glass takes every padding away first, and its sheet can come after this one.
+  look.textContent =
+    (readFileSync(join(import.meta.dirname, 'pay.css'), 'utf8')
+      .match(/^[^\n{}]*\.pay-hidden \{[^{}]*\}/gm)
+      ?.join('\n') ?? '') + '\n.glass * { padding: 0; }';
+  const hidden: Plug = {
+    ...plugOf(payOf({})),
+    person: partial<NonNullable<Plug['person']>>({ me: live(partial<Me>({ handle: 'test_mia', findable: false, handleChanges: null })) }),
+  };
+  try {
+    for (const [around, inset] of [
+      ['glass', '18px'],
+      ['ph', '16px'],
+      ['glass m-form', '0px'],
+    ] as const) {
+      await show(
+        hidden,
+        <div key={around} className={around.split(' ')[0]}>
+          <div className={around.split(' ')[1]}>
+            <MyCode says="" go={() => undefined} />
+          </div>
+        </div>,
+      );
+      const line = [...box.querySelectorAll('p')].find((p) => p.textContent?.includes('Others can’t find @test_mia yet'))!;
+      expect(Number.parseFloat(getComputedStyle(line).paddingLeft || '0'), around).toBe(Number.parseFloat(inset));
+    }
+  } finally {
+    look.remove();
   }
 });
 
