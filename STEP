@@ -1,8 +1,12 @@
 const c = page.getByRole('application',{name:/BTC chart/});
 await page.waitForTimeout(1500);
 await c.focus();
-for (const k of ['ArrowLeft','ArrowDown','ArrowDown','ArrowDown','ArrowDown','ArrowDown','ArrowDown','ArrowDown','ArrowDown']) { await page.keyboard.press(k); await page.waitForTimeout(150); }
-await page.waitForTimeout(2000);
-await t.snap('67-chart-keys');
-const html = await page.locator('.pointActions, .atPointer').evaluateAll(els=>els.map(e=>e.className+':'+e.textContent.slice(0,200)));
-return JSON.stringify(html);
+for (const k of ['ArrowDown','ArrowDown']) { await page.keyboard.press(k); await page.waitForTimeout(150); }
+await page.waitForTimeout(1500);
+const btn = page.locator('.oneClickHere button').first();
+const label = await btn.textContent();
+await t.snap('68-chart-key');
+await btn.click();
+await page.waitForTimeout(8000);
+await t.snap('69-chart-key-pressed');
+return label+'\n'+JSON.stringify(await t.book().catch(e=>String(e.message)));
