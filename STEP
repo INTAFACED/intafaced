@@ -1,6 +1,4 @@
-await t.go('/my/card')
-await page.waitForTimeout(1200)
-const walletCard=page.getByRole('button',{name:'Wallet card',exact:true})
-if(await walletCard.isVisible())await walletCard.click()
-await page.waitForTimeout(1500)
-return (await page.locator('body').innerText()).slice(-820)
+const reply=page.waitForResponse(r=>r.url().includes('/v1/card'),{timeout:4500}).catch(()=>null)
+await page.getByRole('button',{name:'Check again'}).click({timeout:2500})
+const res=await reply
+return [res?.status(),await res?.json().then(x=>[x?.code,x?.error?.code,Object.keys(x)]).catch(()=>null),(await page.locator('body').innerText()).slice(-410)]
