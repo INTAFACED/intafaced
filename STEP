@@ -1,11 +1,5 @@
-const els = await p2.locator('input:visible').evaluateAll(e=>e.map(x=>(x.type+':'+(x.placeholder||'')+':'+(x.getAttribute('aria-label')||'')+'='+x.value)));
-const friends = ['0x1111111111111111111111111111111111111111','0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333'];
-for (const f of friends) {
-  const box = p2.getByRole('textbox', { name: /friend|name or|@name|address/i }).first();
-  const target = (await box.count()) ? box : p2.locator('input:visible[placeholder*="name" i]').first();
-  await target.fill(f);
-  await p2.getByRole('button', { name: /^Add$/ }).filter({ visible: true }).nth((await p2.getByRole('button', { name: /^Add$/ }).filter({ visible: true }).count()) - 2).click();
-  await p2.waitForTimeout(2000);
-}
+await p2.getByRole('button', { name: /^Review$/ }).click();
+await p2.waitForTimeout(8000);
 const txt = await p2.locator('body').innerText();
-return JSON.stringify(els) + '\n' + txt.slice(txt.lastIndexOf('Daily limit'), txt.lastIndexOf('Daily limit')+700);
+const b = await p2.getByRole('button').evaluateAll(e=>e.map(x=>x.innerText.trim().replace(/\n/g,' ')+(x.disabled?' (off)':'')).filter(Boolean));
+return JSON.stringify(b.slice(-6)) + '\n' + txt.slice(txt.lastIndexOf('Protect your money'));
