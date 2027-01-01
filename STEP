@@ -1,10 +1,15 @@
 const text = async (n=1500) => (await page.locator('body').innerText()).slice(0,n);
 const buttons = async () => (await page.getByRole('button').allInnerTexts()).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean).join(' | ').slice(0,1500);
-const seen = new Set();
-page.on('request', (r) => { try { const u = new URL(r.url()); if (r.method()==='POST') seen.add(u.host + u.pathname + ' ' + (JSON.parse(r.postData()||'{}').type||'')); else if (/venue|status|info/.test(u.pathname)) seen.add(u.host+u.pathname); } catch {} });
-const ws = [];
-page.on('websocket', w => ws.push(w.url()));
-const statuses = [];
-page.on('response', async r => { try { if (/venue.*status|status/i.test(r.url())) statuses.push(r.url().slice(0,90) + ' ' + (await r.text()).slice(0,500)); } catch {} });
-await page.reload(); await page.waitForTimeout(10000);
-return [...seen].slice(0,40).join('\n') + '\nWS ' + ws.join(' ') + '\n' + statuses.join('\n').slice(0,1500);
+const started = Date.now() - 11*60_000;
+globalThis.__asked = [];
+await page.context().route('**/api/v1/venue/status*', async (route) => {
+  const res = await route.fetch(); const j = await res.json(); j.venue.practice = false; return route.fulfill({ response: res, json: j });
+});
+await page.context().route(/\/api\/v1\/venue\/.*over-?time/, async (route) => {
+  __asked.push(new URL(route.request().url()).pathname);
+  return route.fulfill({ json: { venueId: 'intafaced-practice', asOf: new Date().toISOString(), value: [ { venueOrderId: '7', symbol: 'BTC-PERP', side: 'buy', amount: '0.5', filled: '0.1825', reduceOnly: false, startedAt: new Date(started).toISOString(), endsAt: new Date(started + 30*60_000).toISOString(), startsAt: null } ] } });
+});
+await page.reload(); await page.waitForTimeout(12000);
+await t.snap('l-twap-desk');
+const s = await text(20000);
+return [...new Set(__asked)].join(',') + '\n' + s.split('\n').filter(l=>/TWAP|filled|Started in|Open orders/i.test(l)).join(' / ').slice(0,900);
