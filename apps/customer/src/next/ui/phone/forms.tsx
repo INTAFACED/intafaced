@@ -1349,7 +1349,7 @@ function TradeFields({ page, at, back }: { page: Extract<Page, { k: 'trade' }>; 
               ) : null}
               {t ? (
                 <>
-                  {stopAt === 'none' || s ? ', at' : 'At'} the target <i className={tone(t)}>{makes(t)}</i>
+                  {stopAt === 'none' || s ? ', at' : 'At'} take profit <i className={tone(t)}>{makes(t)}</i>
                 </>
               ) : null}
             </>

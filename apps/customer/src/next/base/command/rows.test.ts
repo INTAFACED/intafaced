@@ -330,7 +330,7 @@ it('never offers a close or market order under stop, target or alert phrases eve
   box.type('eth half off');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Close half');
   box.type('remove target eth');
-  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the target away');
+  expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Remove take profit');
   box.type('cancel stop eth');
   expect(box.read().rows.map((r) => r.title)).toContain('ETH long: Take the stop loss away');
 });

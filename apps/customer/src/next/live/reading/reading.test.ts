@@ -87,10 +87,10 @@ describe('what stands open', () => {
     const all = foundOpen(open({}));
     const [moves, even] = ['if it moves', 'break even'].map((id) => all.find((one) => one.id === id));
     expect(all.map((one) => one.id)).toEqual(['if it moves', 'break even']);
-    expect(moves?.words).toBe('If BTC falls 10%, you’d lose about $7,500 on it, even if your short fills at its target.');
+    expect(moves?.words).toBe('If BTC falls 10%, you’d lose about $7,500 on it, even if your short fills at its take profit.');
     expect(moves?.figures.map((one) => [one.name, one.amount])).toEqual([
       ['3 BTC held', '-13500'],
-      ['Short, at its target', '6000'],
+      ['Short, at its take profit', '6000'],
       ['Together', '-7500'],
     ]);
     expect(even?.words).toBe('Close your BTC short at its entry and you’d still be down $70.00.');

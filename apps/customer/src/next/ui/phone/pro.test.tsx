@@ -297,7 +297,7 @@ it('sends a small limit at a hold once that is switched on, and nothing at a tou
   expect(box.querySelector('.f-go .hold')).toBeNull();
   await turnOn();
   expect(box.querySelector('.f-go .hold span')!.textContent).toBe('Hold to buy 0.05 BTC');
-  expect(box.querySelector('.f-note')!.textContent).toContain('At 59,998 · stop 5');
+  expect(box.querySelector('.f-note')!.textContent).toContain('At 59,998 · SL 5');
   await row('59997');
   await holdFor(200);
   expect(send).not.toHaveBeenCalled();
@@ -309,7 +309,7 @@ it('sends a small limit at a hold once that is switched on, and nothing at a tou
   expect(send.mock.calls[0]![0].draft).toMatchObject({ do: 'open', side: 'long', kind: 'limit', price: '59997' });
   expect(send.mock.calls[0]![1].atOnce).toEqual({ market: false, most: '10000' });
   await act(async () => answer({ result: 'accepted', filled: '0', price: null, orders: ['a'], protected: false }));
-  expect(box.querySelector('.p-said')!.textContent).toContain('Placed: buy 0.05 BTC at 59,997 · stop 5');
+  expect(box.querySelector('.p-said')!.textContent).toContain('Placed: buy 0.05 BTC at 59,997 · SL 5');
   // Every other kind still opens its review.
   await press('Market');
   expect(box.querySelector('.f-go .hold')).toBeNull();

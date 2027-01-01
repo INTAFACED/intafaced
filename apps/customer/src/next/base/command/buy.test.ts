@@ -335,7 +335,7 @@ it('never puts an amount into the line that nobody said', () => {
   // A stop that was said is never dropped: a coin can't take one, and the line says so.
   expect(typed('buy btc $500 no wait $300 stop 2%', true)).toMatchObject({
     draft: null,
-    off: 'A coin gets its stop once it is yours. Buy it without, or go long with it?',
+    off: 'A coin gets its stop loss once it is yours. Buy it without, or go long with it?',
   });
   // The desk asks which of the two, and keeps the amount that was meant.
   expect(typed('buy 500 of btc, no wait, 300', false)).toMatchObject({
