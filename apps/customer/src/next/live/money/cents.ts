@@ -47,10 +47,14 @@ function writtenOf({ holdings, places }: Written): Written {
   // cent they leave only where it has a part of one itself. Otherwise it is in the sum alone: $100.00 in the wallet never reads as $100.01.
   const savings = counted.map(({ where, value }) => (where === 'savings' ? centsDown(exact(value)) : null));
   const others = lie.map((one, i) => (savings[i] === null ? one : { ...one, of: ZERO }));
-  const room = sumOf(others.map(({ of }) => centsUp(of)));
+  const saved = savings.some((one) => one !== null);
+  const upTo = (parts: readonly Part[], rest: Scaled): Scaled => {
+    const room = sumOf(parts.map(({ of }) => centsUp(of)));
+    return saved && rest > room ? room : rest;
+  };
   const rest = sub(sub(total, sumOf(go.map((one) => centsNear(one.of)))), sumOf(savings.map((one) => one ?? ZERO)));
-  const top = sharedCents(others, savings.some((one) => one !== null) && rest > room ? room : rest).map((one, i) => savings[i] ?? one);
-  const under = sharedCents(go, sub(total, sumOf(top)));
+  const top = sharedCents(others, upTo(others, rest)).map((one, i) => savings[i] ?? one);
+  const under = sharedCents(go, upTo(go, sub(total, sumOf(top))));
   ways.forEach((one, i) => void says.set(one, under[i]!));
 
   const written = places.map((place): Place => {

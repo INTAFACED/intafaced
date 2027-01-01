@@ -474,14 +474,14 @@ describe('the open profit of each trade', () => {
 });
 
 describe('what lies in savings', () => {
-  const dollars = (worth: Dec, wallet: Dec) => {
+  const dollars = (worth: Dec, wallet: Dec, going?: Dec) => {
     const at = 1_000;
     const seen: Seen = {
       ...seenOf(0),
       copied: false,
       trading: { missing: 'loading' },
       spending: null,
-      between: { value: [], at },
+      between: { value: going ? [{ id: '1', to: 'wallet', asset: 'USDC', amount: going }] : [], at },
     };
     return written(
       haveOf(
@@ -502,6 +502,13 @@ describe('what lies in savings', () => {
     expect(at(dollars('331.325665', '100'), 'savings')).toBe('331.32');
     expect(at(dollars('330.42', '100'), 'savings')).toBe('330.42');
     expect(dollars('331.325665', '100').holdings.find((h) => h.where === 'savings')?.cents).toBe('331.32');
+  });
+  // Catches: "On its way $50.01" beside a receipt that says $50.00.
+  it('never gives its cent to an exact transfer that is on its way', () => {
+    for (const wallet of ['100', '0']) {
+      const way = dollars('330.419999', wallet, '50').holdings.find((h) => h.onItsWay);
+      expect(way?.cents ?? way?.value).toBe('50');
+    }
   });
   it('leaves its cent to a place that has a part of one', () => {
     const one = dollars('331.327', '100.004');
