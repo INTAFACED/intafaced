@@ -1,2 +1,6 @@
-const s = await page.locator('select').evaluateAll(a=>a.map((x,i)=>i+':'+(x.getAttribute('aria-label')||'')+':'+x.value))
-return s
+await page.locator('select').nth(8).selectOption({label:'Above'})
+await page.waitForTimeout(500)
+await page.getByRole('textbox',{name:/24h/}).last().fill('-50').catch(async()=>{ const i = page.locator('input:not([placeholder="Name this scan"])').filter({hasNot: page.locator('x')}); console.log(await i.count()) })
+await page.locator('select').nth(15).selectOption({label:'Top 3'})
+await page.getByPlaceholder('Name this scan').fill('Green net')
+await t.snap('l5-scan-set')
