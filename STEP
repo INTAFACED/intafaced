@@ -1,11 +1,2 @@
-const w=globalThis.walk,{m,shop,wait,waitText,words}=w;
-print(['after more checks',await w.details(),await m.evaluate(()=>({supported:!!navigator.wakeLock,visible:!document.hidden}))]);
-await m.context().setOffline(true);await wait(1100);await m.context().setOffline(false);
-await m.evaluate(()=>{document.dispatchEvent(new Event("visibilitychange"))});await wait(2000);
-print(['reconnected',await w.details()]);
-await m.getByRole("switch",{name:"Till sound"}).click();await wait(220);
-await m.reload({waitUntil:"domcontentloaded"});await waitText(m,/45,000 received/);await wait(2400);
-print(['reloaded',await words(m,'.till'),await m.evaluate(()=>window.replay)]);
-await shop.t.snap('quiet-reload');
-await m.getByRole("switch",{name:"Till sound"}).click();await wait(400);print(['enabled',await words(m,'.till'),await m.evaluate(()=>window.replay)]);
-const sale=(await w.sales())[0]; w.set('wrong',sale.receipt,'43200'); w.set('clock','86400000');await w.view(m,'/my/shop/book');await waitText(m,/1,800 is missing at the partner/,85);print([(await words(m)).slice(0,420),await w.btn(m,/Close the day/).isDisabled()]);await shop.t.snap('difference');
+const w=globalThis.walk,{m,words}=w;print(await m.evaluate(async()=>{try {const lock=await navigator.wakeLock.request('screen');const state=[lock.type,lock.released];await lock.release();return state}catch(e){return [e.name,e.message]}}));
+print([await words(m,'.till'),await m.evaluate(()=>window.replay)]);
