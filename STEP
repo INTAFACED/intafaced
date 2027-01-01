@@ -1,5 +1,5 @@
-await page.keyboard.press('Enter');
+await page.getByRole('button',{name:/Hold to long SOL/}).click({delay:2500});
 await t.draws(200);
-await t.snap('b4-sent');
-const b = await t.book();
-return [(await kit.squash(page.locator('body'))).slice(0,700), JSON.stringify(b).slice(0,1500)]
+await page.waitForTimeout(3000);
+await t.snap('b5-sent');
+return [(await kit.squash(page.locator('body'))).slice(0,900), await t.book()]
