@@ -1,7 +1,29 @@
-print(page.url());
-const b = page.getByRole('button', { name: /^Hold to freeze/ });
-print('hold', await b.count(), await page.getByLabel(/password/i).count());
-await t.snap('now');
-if (await b.count()) { const box = await b.boundingBox(); await page.mouse.move(box.x+box.width/2, box.y+box.height/2); await page.mouse.down(); await page.waitForTimeout(4000); await page.mouse.up(); await page.waitForTimeout(5000); }
-print(page.url(), (await page.locator('body').innerText()).replace(/\s+/g,' ').slice(0,300));
-await t.snap('after-freeze2');
+const me = kit.freshTester();
+const l = await kit.openTester({ size: 'laptop', shotName: (x) => `mine-laptop-${x}.webp` });
+await kit.signUp(l, me);
+await kit.getFunded(l);
+await kit.allowTrading(l);
+await l.go('/uc/account');
+const p = l.page;
+await p.getByRole('button', { name: /^Freeze everything/ }).click();
+await p.getByLabel(/^Your password/).last().fill(me.password);
+await p.getByRole('button', { name: /^Hold to freeze/ }).click({ delay: 2500 });
+await p.waitForURL(/\/login/, { timeout: 30000 });
+print('frozen, at', new URL(p.url()).pathname);
+for (const size of ['phone', 'laptop']) {
+  const t2 = size === 'phone' ? await kit.openTester({ size, shotName: (x) => `mine-phone-${x}.webp`, state: (await l.keep()).state, credentials: (await l.keep()).credentials }) : l;
+  const q = t2.page;
+  await q.goto(kit.PUBLIC ? kit.PUBLIC + '/login' : new URL('/login', p.url()).href);
+  await q.getByRole('button', { name: 'Password', exact: true }).click();
+  await q.getByLabel('Email, phone or handle', { exact: true }).fill(me.email);
+  await q.getByLabel('Password', { exact: true }).fill(me.password);
+  await q.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await q.waitForTimeout(3000);
+  if (await q.getByLabel('6-digit code').count()) print(size, 'asks for a code');
+  const go = q.getByRole('button', { name: 'Go on', exact: true });
+  await go.click({ timeout: 15000 }).catch(() => print(size, 'no Go on'));
+  await q.waitForTimeout(3000);
+  print(size, 'at', new URL(q.url()).pathname, (await q.locator('body').innerText()).replace(/\s+/g, ' ').slice(0, 250));
+  await t2.snap('in');
+  globalThis['m_' + size] = t2;
+}
