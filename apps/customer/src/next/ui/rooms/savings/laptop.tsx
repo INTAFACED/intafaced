@@ -25,7 +25,7 @@ export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element
     return (
       <div className="sv one">
         <Pane className="sv-main" label="Savings">
-          <p className="rk-note">{is.unread ?? 'Reading your savings'}</p>
+          <p className="rk-note">{is.unread ?? 'Loading savings'}</p>
         </Pane>
       </div>
     );
@@ -43,13 +43,13 @@ export function Savings({ engine, door }: ScreenProps<SavingsPart>): JSX.Element
         ) : null}
       </Pane>
       <div className="sv-side">
-        <Pane label="What moved">
-          <Title>What moved</Title>
+        <Pane label="Deposits and withdrawals">
+          <Title>Deposits and withdrawals</Title>
           <Moves now={now} />
         </Pane>
         {now.practiceDay === null || never ? null : (
-          <Pane label="Try a bad day">
-            <Title>Try a bad day</Title>
+          <Pane label="Simulate">
+            <Title>Simulate</Title>
             <BadDay is={is} engine={engine} now={now} />
           </Pane>
         )}
