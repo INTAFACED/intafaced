@@ -1,25 +1,16 @@
-t = await home('phone');
+t = await home('laptop');
 const p = t.page ?? page;
-await p.goto(new URL('/coin/BTC', p.url()).href); await p.waitForTimeout(5000);
-const cv = p.locator('canvas.candles').filter({ visible: true }).first();
-await cv.scrollIntoViewIfNeeded();
-const r = await cv.boundingBox();
-print(JSON.stringify(r));
-const seen = new Set();
-for (const f of [0.02, 0.06, 0.1, 0.9, 0.96, 0.99]) {
-  await p.mouse.move(r.x + r.width / 2, r.y + r.height * 0.5); await p.mouse.down();
-  await p.mouse.move(r.x + r.width / 2, r.y + r.height * f, { steps: 4 }); await p.mouse.up();
-  await p.waitForTimeout(700);
-  const s = (await p.locator('.c-there').innerText().catch(() => 'no card')).replace(/\s+/g, ' ');
-  print(f, s);
-  if (/closes it/.test(s) && !seen.has(1)) { seen.add(1); await p.locator('.c-there').scrollIntoViewIfNeeded(); await t.snap('phone-there'); }
-}
-await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(4000);
-const l = p.getByRole('slider').first(); const b = await l.boundingBox().catch(() => null);
-print('slider', JSON.stringify(b), await l.getAttribute('aria-label').catch(() => ''));
-if (b) {
-  await p.mouse.move(b.x + b.width * 0.5, b.y + b.height / 2); await p.mouse.down();
-  await p.mouse.move(b.x + b.width * 0.72, b.y + b.height / 2, { steps: 8 }); await p.waitForTimeout(600);
-  const s = (await p.locator('body').innerText()).replace(/\s+/g, ' ');
-  print(s.slice(0, 700)); await t.snap('phone-home'); await p.mouse.up();
+await p.evaluate(() => localStorage.setItem('if.speech', 'es'));
+await p.goto(new URL('/home', p.url()).href); await p.waitForTimeout(5000);
+const c = await p.locator('[data-row="line"]').boundingBox();
+for (const f of [0.84, 0.86]) { await p.mouse.move(c.x + c.width * f, c.y + c.height * 0.4); await p.waitForTimeout(600); }
+print('ES ' + (await p.locator('.line-told').innerText().catch(() => 'none')).replace(/\s+/g, ' '));
+await t.snap('hero-es');
+await p.evaluate(() => localStorage.setItem('if.speech', 'en'));
+await p.goto(new URL('/trade/futures?symbol=BTC-PERP', p.url()).href); await p.waitForTimeout(6000);
+const rows = p.locator('.level[data-price], [data-price="62000"], [data-price="57000"]').filter({ visible: true });
+print('rows', await rows.count());
+for (const v of ['62000', '57000']) {
+  const one = p.locator(`[data-price="${v}"]`).filter({ visible: true }).first();
+  if (await one.count()) { await one.hover(); await p.waitForTimeout(500); print(v, (await p.locator('.priceStudy').innerText().catch(() => 'none')).replace(/\s+/g, ' ')); await t.snap('study-' + v); }
 }
