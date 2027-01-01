@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import type { Sql } from 'postgres';
 import { issueAccessToken, verifyAccessToken } from '@intafaced/auth';
 import type { Context } from '@intafaced/contracts';
+import { fakeSql } from '@intafaced/service-kit/testing';
 import { createListSessionsRouter } from './list-sessions-router.js';
 
 const auth = {
@@ -16,10 +17,7 @@ const BEN = '22222222-2222-4222-8222-222222222222';
 // Catches: somebody's devices, places and addresses in the file another person takes with them. It is the only read of that file that names whose it is.
 it('lists nobody else’s devices, and never even asks for them', async () => {
   let asked = 0;
-  const sql = (async () => {
-    asked++;
-    return [];
-  }) as unknown as Sql;
+  const sql = fakeSql<Sql>(() => (asked++, []));
   const { token } = await issueAccessToken(
     { userId: BEN, sessionId: '55555555-5555-4555-8555-555555555555', scopes: ['identity:read'] as never, tier: 'none', mfa: true },
     auth,

@@ -12,6 +12,7 @@ import type { ProcedureOutput } from '@intafaced/contracts/procedure';
 import { NOTIFY_ALERTS } from '@intafaced/contracts/notify-notify-procedures';
 import { SUPPORT_LIST_COMMENTS, SUPPORT_LIST_MINE } from '@intafaced/contracts/support-customer-procedures';
 import type { ApiClient, ApiResult } from '../../../shared/api';
+import { utcDay } from '../../../shared/time';
 import type { Refused } from '../../plug';
 import type { DataFile } from '../../plug/person';
 import { linesOf } from './letters';
@@ -93,7 +94,7 @@ export async function myData(api: ApiClient, who: () => string | null, now = new
       of(api.call(NOTIFY_ALERTS, { limit: ALERTS }, { accept: ({ items }) => items.every((one) => one.userId === me) })),
     ]);
     if (who() !== me) return OTHER;
-    const day = now.toISOString().slice(0, 10),
+    const day = utcDay(now),
       file = {
         madeAt: now.toISOString(),
         account: { id: me, name: name.handle, othersFindYouByIt: name.discoverable },

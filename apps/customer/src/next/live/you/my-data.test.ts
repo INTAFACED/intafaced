@@ -62,7 +62,7 @@ function services(other: Readonly<Record<string, unknown>> = {}) {
     if (data === null || (options?.accept && !options.accept(data))) return { ok: false, reason: 'refused', message: 'no' };
     return { ok: true, data };
   };
-  return { call: call as unknown as ApiClient['call'] } as ApiClient;
+  return { call: call as ApiClient['call'] } as ApiClient;
 }
 
 it('is one file with all of it, to the digit, and with nothing that opens anything', async () => {
