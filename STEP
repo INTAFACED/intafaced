@@ -1,8 +1,21 @@
 const n = globalThis.__n;
-await n.keyboard.press('Enter');
+const out = [];
+for (const words of ['close btc', 'close eth']) {
+  for (let i=0;i<3;i++) await n.keyboard.press('Escape');
+  await n.keyboard.press('Control+k');
+  await n.waitForTimeout(800);
+  await n.keyboard.type(words, { delay: 20 });
+  await n.waitForTimeout(1500);
+  await n.keyboard.press('Enter');
+  await n.waitForTimeout(2000);
+  out.push((await n.getByRole('dialog').allInnerTexts()).join('|').slice(0, 300));
+  await n.keyboard.press('Enter');
+  await n.waitForTimeout(6000);
+}
+await n.getByRole('button', { name: /^History/ }).or(n.getByRole('tab', { name: /^History/ })).first().click();
 await n.waitForTimeout(2000);
-const rev = (await n.getByRole('dialog').allInnerTexts()).join('|').slice(0, 500);
-await n.keyboard.press('Enter');
+await n.getByRole('button', { name: /^Closed trades/ }).or(n.getByRole('tab', { name: /^Closed trades/ })).first().click();
 await n.waitForTimeout(6000);
-const a = await n.locator('body').innerText();
-return {rev, rows: a.split('\n').filter((l) => /45,000|0\.02016/.test(l)).slice(0,5)};
+let a = await n.locator('body').innerText();
+out.push(a.slice(a.indexOf('Closed trades'), a.indexOf('Closed trades') + 900));
+return out;
