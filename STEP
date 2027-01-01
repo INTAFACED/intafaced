@@ -1,13 +1,3 @@
-const posts=[]; const on=r=>{ if(r.method()!=='GET') posts.push(r.method()+' '+new URL(r.url()).pathname); }; page.on('request',on);
-const win=async()=>{const d=page.locator('.summit dialog[open]'); return (await d.count())? (await d.last().innerText()).replace(/\n+/g,' | ').slice(0,900):'(no window)'};
-const head=async()=>(await page.locator('.ticket').first().innerText()).replace(/\n+/g,' | ').slice(0,80);
-const panel=async()=>{const p=page.locator('.marginChoices'); return (await p.count())? (await p.innerText()).replace(/\n+/g,' | ').slice(0,500):'(no panel)'};
-await page.getByText('SOL',{exact:true}).first().click(); await page.waitForTimeout(1500); await page.evaluate(()=>document.activeElement?.blur());
-print('head: '+await head());
-await page.keyboard.press('Shift+M'); await page.waitForTimeout(500); print('⇧M no position: '+(await page.locator('body').innerText()).match(/No open SOL[^\n]*/)?.[0]);
-await page.keyboard.press('l'); await page.waitForTimeout(800); print('L panel: '+await panel());
-await page.keyboard.press('i'); await page.keyboard.press('5'); await page.waitForTimeout(500); print('I 5 panel: '+await panel()); await t.snap('leverage');
-posts.length=0;
-await page.keyboard.press('Shift+Enter'); await page.waitForTimeout(2500); print('⇧Enter -> head: '+await head()+' | panel '+await panel()+' | '+await win()); print('posts '+JSON.stringify(posts));
-await t.snap('leverage-applied');
-const r = await t.long('SOL', 100, { stop:false }); print(String(JSON.stringify(r)).slice(0,300));
+await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+print((await page.locator('table').allInnerTexts()).join(' || ').replace(/\s+/g,' ').slice(0,700));
+await t.snap('positions');
