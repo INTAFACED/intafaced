@@ -1,0 +1,8 @@
+globalThis.mm = await kit.metamask();
+const x = mm.t, p = x.page; await p.bringToFront();
+await kit.signUp(x, kit.freshTester()); await kit.wait(6000);
+await p.goto(kit.PUBLIC + '/uc/account'); await kit.wait(4000);
+print(p.url(), await kit.pressable(p));
+const w = p.getByRole('button', { name: /wallet/i }).filter({ visible: true });
+print('W', await w.allInnerTexts()); await x.snap('acct');
+if (await w.count()) { await w.first().click(); await kit.wait(3000); print('THEN', await kit.pressable(p)); await x.snap('acct2'); }
