@@ -1,9 +1,1 @@
-t = await home('phone'); const pg = t.page; const btn = (n) => pg.getByRole('button',{name:n,exact:true}).filter({visible:true}).last();
-const allow = async () => { for (let i=0;i<3;i++){ const a = pg.getByRole('button',{name:/^Allow/}).last(); if (await kit.vis(a)) { await a.tap(); await kit.wait(5000);} } };
-const hold = async () => { const h = pg.getByRole('button',{name:/^Hold to/}).last(); await h.waitFor(); await kit.wait(800); await h.click({delay:1400}); await kit.wait(5000); };
-const fresh = async () => { const again = btn('Start again'); if (await kit.vis(again)) { await again.tap(); await kit.wait(500);} };
-await pg.goto('/coin/BTC'); await t.settle(); await btn('Long').tap(); await kit.wait(2500); await fresh(); await btn('Market').tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('base');
-await pg.getByRole('textbox',{name:'Size',exact:true}).fill('0.05'); await pg.keyboard.press('Enter'); await pg.getByText('Trailing stop',{exact:true}).last().tap(); await kit.wait(600); await allow(); await t.snap('l-1-trail');
-await btn('Review').tap(); await kit.wait(2500); await t.snap('l-2-trail-review'); await hold(); print(await t.book());
-await pg.goto('/coin/ETH'); await t.settle(); await btn('Short').tap(); await kit.wait(2500); await fresh(); await btn('Ladder').tap(); await pg.getByRole('combobox',{name:'Size in'}).selectOption('quote'); await pg.getByRole('textbox',{name:'Size',exact:true}).fill('900'); await pg.keyboard.press('Enter'); await kit.wait(600); await allow(); await t.snap('l-3-ladder');
-await btn('Review').tap(); await kit.wait(2500); await t.snap('l-4-ladder-review'); await hold(); await t.snap('l-5-sent'); print(await t.book());
+print(await t.book()); t = await home("laptop"); await t.page.goto("/trade/futures"); await t.settle(); await kit.wait(4000); await t.snap("m-desk"); print((await kit.squash(t.page.locator("body"))).match(/Open orders.{0,10}/)?.[0]);
