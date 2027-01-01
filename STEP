@@ -1,3 +1,0 @@
-await page.goto(site + '/my/get-paid'); await until(page, /Payment links/, 30); print('LIST', (await words(page)).match(/Payment links.{0,160}/)?.[0]);
-globalThis.t2 = globalThis.t2 ?? await home('phone'); const p = t2.page ?? page; await t2.go('/my/get-paid').catch(() => {}); await kit.wait(1200); await p.getByRole('button', { name: /Send an invoice/ }).click(); await kit.wait(800);
-await p.getByPlaceholder('Name or company').fill('Ana'); await p.getByLabel('What line 1 is for').fill('Logo'); await p.getByLabel('Price of line 1').fill('40'); await p.getByRole('button', { name: 'Add a line' }).click(); await kit.wait(400); await t2.snap('ph1');
