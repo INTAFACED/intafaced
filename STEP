@@ -1,4 +1,0 @@
-await page.getByRole('button', { name: /^Your wallet .* Open/ }).first().click();
-await page.waitForTimeout(4000);
-await t.snap('l49-wallets');
-return [(await page.locator('dialog, [role=dialog]').last().innerText().catch(async()=>(await page.locator('body').innerText()))).slice(0,1500), await kit.pressable(page).then(x=>String(x).slice(0,900))]
