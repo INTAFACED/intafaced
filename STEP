@@ -1,4 +1,6 @@
-const H=two.page,S=shop.page; await H.waitForTimeout(3000); print('MILK '+(await txt(H,500)).split('Español | ')[1]);
-await page.goto(B+'/my/card'); await page.waitForTimeout(3500); await C(page).getByRole('button',{name:/Groceries/}).click(); await page.waitForTimeout(600); print('OWNER '+(await C(page).innerText()).replace(/\n+/g,' | '));
-await S.goto(s2.url); await S.waitForTimeout(3500); print('SALE '+(await txt(S,900)).split('Español | ')[1]);
-print((await S.getByRole('button').evaluateAll(a=>a.filter(e=>e.offsetParent).map(e=>e.innerText.slice(0,40)))).join(' ; '));
+const H=two.page,S=shop.page; const bal=async P=>{await P.goto(B+'/money'); await P.waitForTimeout(4500); return ((await txt(P,3000)).match(/.{60}[Ww]allet.{80}/g)||[]).slice(0,3).join(' ## ');};
+print('OWNER BEFORE '+await bal(page));
+await S.getByRole('button',{name:/Hold to refund/}).click({delay:1800}); await S.waitForTimeout(9000); print('SALE '+(await txt(S,400)).split('Español | ')[1]);
+print('OWNER AFTER '+await bal(page)); print('HOLDER MONEY '+await bal(H));
+await H.goto(B+'/my/card'); await H.waitForTimeout(4000); await C(H).getByRole('button',{name:/Groceries/}).click(); await H.waitForTimeout(600); print('HOLDER CARD '+(await C(H).innerText()).replace(/\n+/g,' | '));
+await page.goto(B+'/activity'); await page.waitForTimeout(4000); print('ACT '+(await txt(page,1500)).slice(90));
