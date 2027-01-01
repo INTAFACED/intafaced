@@ -1,8 +1,10 @@
-const seen = new Set();
-const on = (rq) => { const u = new URL(rq.url()); if (/trpc|api/.test(u.pathname)) u.pathname.split('/').pop().split(',').forEach(p=>seen.add(p)); };
-page.on('request', on);
-await page.keyboard.press('Escape');
-await page.reload(); await page.waitForTimeout(3000);
-await t.go('/money'); await page.waitForTimeout(6000);
-page.off('request', on);
-return [...seen].join(' ');
+const r = [];
+await page.route(/protectedAccount\.(where|followed|held)|strategyRuns\.list/, rt => rt.fulfill({ status: 503, body: 'x' }));
+await page.reload(); await page.waitForTimeout(8000);
+await t.go('/money'); await page.waitForTimeout(8000);
+r.push((await page.locator('body').innerText()).slice(100,1100));
+await t.snap('unread-money');
+await t.go('/activity').catch(async()=>{ await page.getByRole('tab',{name:'Activity'}).click(); }); await page.waitForTimeout(6000);
+r.push((await page.locator('body').innerText()).slice(100,900));
+await t.snap('unread-activity');
+return r;
