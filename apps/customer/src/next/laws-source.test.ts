@@ -3697,8 +3697,15 @@ live/pay/link.ts
   keep() setItem#1 → by
 live/pay/may-sign.ts
   .amount → amount
+  .ours → ours
   .sender → from
   =isCancel → from
+live/pay/spend.ts
+  .agreed → agreed
+  .amount → amount
+  .sign → done
+  .waits → waits
+  =why → amount
 live/pay/whose-payment.ts
   .value → value
   =before → value.by | value
@@ -4674,6 +4681,11 @@ live/rooms/index.ts
   =all → value | goes
   =says → goes
   =value → needs | value
+live/rooms/pay/abroad.ts
+  .amount → amount
+  .dollars → amount
+  .ours → price.ours | price | ours
+  =agrees → hundredths#0:total | price.amount | price ×2 | amount | price.ours | ours | rate
 live/rooms/savings/index.ts
   .dollars → value.dollars | value | dollars
   =by → elsewhere
@@ -12575,6 +12587,34 @@ ui/rooms/get-paid/room.tsx
 ui/rooms/get-paid/says.ts
   .amount → add#0:amount | add#1:amount
   You keep #. → sub#0:left | sub#1:amount
+ui/rooms/pay/abroad.tsx
+  # came back. → refunded
+  # left your wallet → amount
+  # more is in Savings. → saved
+  # of it, at most 2% → ours
+  , # of it for us → ours
+  .places → max·2
+  .price → said
+  =dollars → usd· | of
+  =has → sub#0:most | sub#1:saved
+  =lacks → sub#0:amount | sub#1:has
+  =local → money·2 | amount
+  =most → most
+  =over → amount
+  =pay → price
+  =price → price
+  =today → today.left | today
+  AbroadReceipt() → total
+  Ask() local#1 → total | amount
+  From your wallet → amount
+  Hold to pay # → amount
+  It is #. → amount
+  One payment to a shop can be → most
+  Rate → money·4 | perDollar
+  You pay → amount
+  Your wallet is → lacks
+  onChange=<input → target.value | target
+  …Hide code Show code to scan → amount | about
 ui/rooms/pay/bring.tsx
   # leaves → amount
   $ All → takes
@@ -13567,7 +13607,7 @@ live/orders/words.ts → 0 | 4
 live/pay/index.ts → 29 | 14
 live/pay/items.ts → 3 | 0
 live/pay/later.ts → 0 | 1
-live/pay/may-sign.ts → 1 | 4
+live/pay/may-sign.ts → 1 | 5
 live/pay/pay.feature.ts → 0 | 1
 live/pay/words.ts → 0 | 8
 live/protected/check.ts → 0 | 2
@@ -13606,6 +13646,7 @@ live/rooms/card/try.ts → 0 | 2
 live/rooms/get-paid/get-paid.feature.ts → 0 | 2
 live/rooms/get-paid/index.ts → 11 | 11
 live/rooms/index.ts → 10 | 5
+live/rooms/pay/abroad.ts → 0 | 5
 live/rooms/pay/identify.ts → 0 | 5
 live/rooms/savings/may-sign.ts → 0 | 1
 live/rooms/savings/reading.ts → 4 | 5
@@ -13955,6 +13996,7 @@ ui/rooms/get-paid/receipt.tsx → 1 | 2
 ui/rooms/get-paid/room.tsx → 3 | 6
 ui/rooms/get-paid/says.ts → 0 | 2
 ui/rooms/get-paid/trading.tsx → 0 | 5
+ui/rooms/pay/abroad.tsx → 1 | 9
 ui/rooms/pay/bring.tsx → 2 | 3
 ui/rooms/pay/invoice.tsx → 0 | 6
 ui/rooms/pay/laptop.tsx → 0 | 1
