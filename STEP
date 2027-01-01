@@ -1,2 +1,16 @@
-print(await t.out(500)); await t.go('/money'); await t.snap('before');
-print(await page.evaluate(()=>{const k=document.querySelector('.m-keys');const l=document.querySelector('.m-lies');return {w:l.clientWidth,html:k.outerHTML}}));
+// The list as money.tsx writes it for a copied account (TEST amounts), put into the real room: no walk can copy an account.
+await page.evaluate(()=>{
+  window.fill=(parts)=>{
+    const box=document.querySelector('.m-lies'), keys=box.querySelector('.m-keys');
+    box.style.setProperty('--parts',parts.length);
+    keys.className='m-keys'+(parts.length>6?' most':parts.length>5?' many':'');
+    keys.innerHTML=parts.map(([n,s,a,sh,w,b],i)=>`<button type="button"><span><i class="free" style="--i:${i}"></i><em class="name">${n}</em><em class="whole">${n}</em><em class="brief">${s}</em></span><b>${a}</b><small>${sh?`<em class="share">${sh}, </em><em class="whole">${w}</em><em class="brief">${b}</em>`:`not counted<em class="whole">, ${w}</em><em class="brief"></em>`}</small></button>`).join('');
+  };
+  window.all=(amount)=>[['Free in trading','Free','$210,118.27','61.2%','can leave','can go'],['Behind your trades','Trades','$133,204.10','38.8%','held','held'],['Your wallet','Your wallet','$1,204.55','','can leave',''],['Paid by name','Paid by name','$250.00','','by name',''],['Spending','Spending','$320.00','','can leave',''],['Savings','Savings','$1,000.00','','can leave',''],['Wallet for orders','For orders',amount,'','stays there','']];
+  window.cut=()=>{const k=document.querySelector('.m-keys');return {w:document.querySelector('.m-lies').clientWidth,cols:getComputedStyle(k).display+' '+getComputedStyle(k).gridTemplateColumns,h:k.offsetHeight,cut:[...k.querySelectorAll('button')].map(b=>{const s=b.querySelector('small'),r=document.createRange();r.selectNodeContents(s);const a=b.querySelector('b').getBoundingClientRect(),q=s.getBoundingClientRect();return [b.querySelector('.name').textContent,s.scrollWidth-s.clientWidth,b.querySelector('b').scrollWidth-b.querySelector('b').clientWidth,Math.round(q.left-a.right),Math.round(q.top-a.top)].join('|')})}};
+});
+for (const n of [4,5,6,7]) for (const amount of ['$19,554.33','$1,234,567.89']) {
+  await page.evaluate(([n,a])=>fill(all(a).slice(7-n)),[n,amount]); await page.waitForTimeout(150);
+  print(n, amount, JSON.stringify(await page.evaluate(()=>cut())));
+  await t.snap(`list-${n}-${amount.length}`);
+}
