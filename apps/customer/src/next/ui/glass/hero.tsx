@@ -270,7 +270,8 @@ function Line({ times, span }: { times: Times; span: Span }): JSX.Element {
       return lean(a) + (lean(Math.min(40, a + 1)) - lean(a)) * (i - a);
     };
   // One step for each percent, and one on both sides of every stop and target: there the line bends, and nowhere else.
-  const sure = w > 0 && total !== null && counted === 'all',
+  // It doesn't wait for its size: a Home that is built behind the desk then has its sums before anybody goes there.
+  const sure = total !== null && counted === 'all',
     right = useAhead(
       { plug, only, on: sure, now: m.is === 'if' },
       [base.current, 'value' in own && own.value, 'value' in lie && lie.value, points],
