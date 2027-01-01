@@ -37,7 +37,7 @@ export const ends = (address: string): string => (address.length > 16 ? `${addre
 
 /** Names that stand for an address. */
 export const looksUpNames = plays;
-export const PASTE = 'A name can’t be looked up here. Paste the address, it begins with 0x.';
+export const PASTE = 'Names can’t be looked up here. Paste an address starting with 0x.';
 
 /** The places money goes between, as the engine lists its ways: where none leads there, the place isn't offered. */
 export const placesOf = (plug: Plug): readonly Where[] => {
@@ -46,7 +46,7 @@ export const placesOf = (plug: Plug): readonly Where[] => {
     (x) => x !== 'spending' || ways.some((w) => w.from === x || (w.to === x && w.from !== 'outside')),
   );
 };
-export const SPENDING_STAYS = 'Money you pay with. It can’t be filled or emptied from here.';
+export const SPENDING_STAYS = 'Money for payments. You can’t deposit or withdraw it here.';
 /** The coins that can go to somebody, dollars first. */
 export const sendable = (plug: Plug): readonly string[] =>
   [
@@ -107,11 +107,11 @@ export function firstFor(
     lacks = sub(d.amount, lies?.most ?? '0');
   if (!out || out.dry === undefined || cmp(lacks, '0') <= 0) return null;
   if (known(money.moves.read())?.some((m) => !m.endedAt && m.to.where === 'wallet' && m.asset === d.asset))
-    return { move: null, words: 'Money is on its way to your wallet. Once it’s there, you can send it.' };
+    return { move: null, words: 'A transfer to your wallet is pending. You can send it once it arrives.' };
   if (out.dry)
     return {
       move: null,
-      words: `Your wallet needs ${exact(lacks)}${lies ? ' more' : ''} and a little ${out.dry}${out.network ? ` on ${out.network}` : ''} first. The network takes its fee in ${out.dry}.`,
+      words: `Your wallet needs ${exact(lacks)}${lies ? ' more' : ''} and a little ${out.dry}${out.network ? ` on ${out.network}` : ''} first. The network fee is paid in ${out.dry}.`,
     };
   if (out.off || out.fee === null) return null;
   const amount = add(lacks, out.fee);
@@ -128,7 +128,7 @@ export function unreadHere(plug: Plug, asset?: string): readonly Gap[] {
           {
             id: 'own-wallet',
             where: 'wallet',
-            words: 'What your own wallet holds couldn’t be read',
+            words: 'Your own wallet balance is unavailable',
             asset,
             amount: null,
             since: Date.now(),
@@ -186,4 +186,4 @@ export function staysInWallet(plug: Plug, a: Pick<Asset, 'symbol' | 'own'>, all:
 
 /** What a new trade may use, in a line of its own, rounded down: a cent that is offered here is never refused. An account that is still being read isn't one whose exchange says too little. */
 export const youCanUse = (a: Account | null | undefined, free: Dec | null | undefined): string =>
-  a && free === null ? 'What you can use isn’t known right now' : `You can use ${gets(free)}`;
+  a && free === null ? 'Available balance unknown right now' : `You can use ${gets(free)}`;

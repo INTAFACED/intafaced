@@ -1063,7 +1063,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
       },
       () => {
         turn('sent');
-        fail('No answer yet. It may have gone out, so it isn’t sent again. Look under Activity.');
+        fail('Unconfirmed. It may have been sent, so it won’t be sent again. Check Activity.');
       },
     );
   };
@@ -1095,7 +1095,7 @@ function Transfer({ draft, leave, pays }: { draft: MoneyDraft; leave?: () => voi
         </button>
       ) : null}
       {r?.changed?.map((x) => (
-        <Trouble key={x}>{heard(x, 'An amount changed since you looked. Look again.')}</Trouble>
+        <Trouble key={x}>{heard(x, 'An amount changed since your review. Review it again.')}</Trouble>
       ))}
       {v?.problems.map((p) => (
         <Trouble key={p.words}>{heard(p.words)}</Trouble>
@@ -1220,7 +1220,7 @@ const backOf = (money: Money, id: string, d: MoneyDraft): Pick<Did, 'undo' | 'wh
     },
   },
   // Also when no answer came, or when it was called back somewhere else.
-  why: 'It can’t be called back from here right now. Activity says where the money is.',
+  why: 'It can’t be called back from here right now. Check Activity for its status.',
 });
 type Reply = Parameters<Money['reply']>[1];
 function useReply(id: string): { busy: boolean; bad: string | null; reply(x: Reply): Promise<boolean> } {

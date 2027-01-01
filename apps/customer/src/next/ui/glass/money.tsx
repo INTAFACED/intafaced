@@ -496,7 +496,7 @@ function Total(): JSX.Element {
                 ? may.now
                   ? may.kept
                     ? cmp(may.amount, '0') > 0
-                      ? `${cash(may.amount)} of it can move between your own places now`
+                      ? `${cash(may.amount)} of it can move between your own accounts now`
                       : byName && cmp(may.kept.left, '0') > 0
                         ? `${cash(may.kept.left)} of it can be paid by name now`
                         : ' '

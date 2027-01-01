@@ -18,7 +18,7 @@ import { WITHOUT_SPENDING } from './months-shared';
 
 export { WITHOUT_SPENDING };
 /** The same, as months were kept with it before. */
-const SAID_BEFORE = 'Spending isn’t in here: what you move there counts as gone out.';
+const SAID_BEFORE = 'Spending isn’t included. Money you move there counts as an outflow.';
 /** The rest of a note, once Spending is counted. */
 export const withoutThat = (note: string | undefined): string | undefined => {
   const left = [WITHOUT_SPENDING, SAID_BEFORE].reduce((words, one) => words.replace(one, ''), note ?? '');

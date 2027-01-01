@@ -70,7 +70,7 @@ export function Lately(): JSX.Element {
   const plug = usePlug(),
     open = useOpen(),
     a = useKnown(plug.money?.activity({ what: 'money' })),
-    none = useNoMoves('No money has moved yet. What comes in, goes out or changes place stands here.'),
+    none = useNoMoves('No transfers yet.'),
     [box, { w, h }] = useSize<HTMLDivElement>(),
     fit = Math.max(3, Math.floor(h / 32)),
     all = a?.lines ?? [],
@@ -179,7 +179,7 @@ export function Months({ each, taxes, ahead }: { each?: boolean; taxes?: boolean
           <Month key={s.id} s={s} low={h > 0 && h < LOW} taxes={!!taxes} />
         ) : (
           <>
-            <Why what="Your months" of={[statements]} none="Your first month begins when money comes in." />
+            <Why what="Your months" of={[statements]} none="Your first statement starts with your first deposit." />
             {taxes ? (
               <div className="mo-foot">
                 <ToTaxes />

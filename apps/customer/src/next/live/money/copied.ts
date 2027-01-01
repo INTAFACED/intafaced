@@ -25,7 +25,7 @@ export const asksWhich = (one: Store<Known<Which | null>>): void => void (which 
 let practice = false;
 
 /** What a list and a total say that go on without knowing it, without the full stop. */
-export const COPY_UNREAD = 'Whether this is a copied account couldn’t be read';
+export const COPY_UNREAD = 'It’s unconfirmed whether this is a copied account';
 /** Before this is known no sum stands: with the person's own wallet in it, it would be the total of nobody. */
 export const copyStands = (get: Get): Answer<boolean> => map(whichStands(get), (one) => one?.copy ?? false);
 
