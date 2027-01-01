@@ -2,7 +2,7 @@
  * What a person can do to their own account. Every change goes through the door today's pages use, with the same proof before it. An order that needs one
  * answers `asks`; the proof then belongs to that order alone, is used once and is kept nowhere.
  */
-import type { StopsToo } from '../protected/stop-all';
+import type { StopsToo } from './every-stop';
 import {
   IDENTITY_ACCOUNT_COMPROMISED_MARK_REVIEWED,
   IDENTITY_ACCOUNT_COMPROMISED_REPORT_STOLEN_FUNDS,
@@ -108,7 +108,7 @@ export interface OrdersDeps {
   /** This tab is where the account is being frozen, so it isn't told so as every other device is. */
   readonly freezesHere: (is: boolean) => void;
   /** What the same press stops on the network, where a freeze of ours doesn't reach. */
-  readonly stopsToo?: StopsToo;
+  readonly stopsToo?: Pick<StopsToo, 'says' | 'run'>;
 }
 
 export function createOrders({ api, userId, reads, standing, changed, settings, freezesHere, stopsToo }: OrdersDeps): Pick<
@@ -360,7 +360,7 @@ export function createOrders({ api, userId, reads, standing, changed, settings, 
       return refused('no_authenticator', 'Recovery codes stand in for an authenticator, and your account has none.');
     const clientRequestId = id();
     return confirmed(
-      'Make new recovery codes',
+      'Create new recovery codes',
       stepUpBeginInput('identity.step_up.recovery_codes_regenerate', clientRequestId),
       async (stepUpApprovalId) => {
         const answer = await api().call(IDENTITY_TOTP_MANAGE_NEW_CODES, { clientRequestId, stepUpApprovalId });

@@ -50,7 +50,7 @@
   & .down {
     color: var(--down);
   }
-  & .ends {
+  & .month-end {
     min-height: 40px;
     & dt {
       grid-column: span 2;

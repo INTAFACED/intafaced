@@ -472,6 +472,8 @@ export function asked(plug: Plug, text: string, known_: boolean, row?: Row): Ask
   // "Can I afford another 1000 on btc" is a trade that isn't made yet: its line asks where it ends, and then says what it leaves.
   const shelf = marketsOf(plug);
   if (row?.thing.is === 'line' && ordinary(text, (w) => shelf.calls.has(w) || shelf.said.has(w))) return null;
+  // "Long btc 1000 and sell half at 70000": the line says that it holds two sides. The price of Bitcoin would stand in place of that.
+  if (row?.thing.is === 'line' && row.off?.startsWith('Two sides:')) return null;
   // "Nvidia and gold" is the list of the two, and not which of them did better.
   if (row?.named) return null;
   const t = inOurWords(text).trim();

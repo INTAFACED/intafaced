@@ -1,18 +1,19 @@
 import { Refusal } from '@intafaced/feature-kit';
-import type { Back, Signed, ToSign } from '@intafaced/get-paid-contract';
+import type { Back, Signed, ToSend, ToSign } from '@intafaced/get-paid-contract';
 import type { App } from './app.js';
 import { fitting } from './buys.js';
 import type { Db } from './db.js';
 import { hashOf, nonceOf, ownId } from './ids.js';
 import { sumOf, toAmount, toUnits } from './money.js';
-import { DAY } from './months.js';
+import { DAY, READY } from './months.js';
 import { madeBefore, notFound, positive } from './offers.js';
-import { notFrozen, walletOf, type Who } from './people.js';
+import { AT_LEAST, isSigned, lastLook, paysFee } from './own-send.js';
+import { isOverdue, notFrozen, walletOf, type Who } from './people.js';
 import { saidNo, unseen } from './promises.js';
-import { oneAtATime, seenNow, withMoney } from './purse.js';
-import { cameUnits, isGone, isIn, termsOf, type PaymentRow } from './rows.js';
+import { keepUp, oneAtATime, seenNow, withMoney } from './purse.js';
+import { cameUnits, isGone, isIn, isToSend, termsOf, type PaymentRow } from './rows.js';
 import { stir } from './shop-door.js';
-import { backOf } from './views.js';
+import { backOf, sellerSends } from './views.js';
 
 const CENT = toUnits('0.01');
 const over = (why: string) => new Refusal('get_paid.over', why);
@@ -51,7 +52,10 @@ export async function createBack(
     const [row] = await db<PaymentRow[]>`SELECT * FROM payments WHERE given = ${asked.id} AND owner = ${who.id}`;
     return madeBefore(row, hash);
   };
-  if (!(await known(app.sql)))
+  const ownSend = sellerSends(app);
+  if (!(await known(app.sql))) {
+    // Said before they sign: a refund that their wallet can't send would only keep the money for nothing.
+    if (ownSend) await paysFee(app, me.wallet);
     await withMoney(app, me.wallet, async (tx, enough) => {
       const [pay] = await tx<PaymentRow[]>`SELECT * FROM payments WHERE id::text = ${asked.payment} AND owner = ${who.id} AND kind = 'pay'`;
       if (!pay) throw notFound();
@@ -60,6 +64,9 @@ export async function createBack(
       if (!isIn(pay)) throw over('This hasn’t arrived, so there is nothing to give back.');
       if (pay.how === 'card') throw over('This was paid by card. Give it back at your till.');
       if (pay.from_wallet === me.wallet) throw over('This came from your own wallet.');
+      // Once it has left their wallet nobody can hold it back, so the payment has to be there for good first.
+      if (ownSend && pay.outcome !== 'paid')
+        throw over('This payment isn’t confirmed for good yet. You can refund it in a few minutes. Nothing was sent.');
       const left = await leftOf(tx, pay);
       if (units > left) throw more(left);
       if (toUnits(asked.left) !== left) throw changed(left);
@@ -69,14 +76,16 @@ export async function createBack(
         throw new Refusal('get_paid.back_cents', 'A sale goes back in whole cents. Nothing was sent.');
       await enough(units);
       const id = ownId(who.id, asked.id);
+      if (ownSend) await app.gate.check({ id, seller: me.wallet, units });
       const [last] = await tx<{ n: number }[]>`
         SELECT coalesce(max(n), 0)::int AS n FROM payments WHERE member_id = ${pay.member_id} AND kind = 'back'`;
       await tx`
-        INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, nonce, request_hash, left_units)
+        INSERT INTO payments (id, given, kind, member_id, offer_id, owner, back_of, n, from_wallet, to_wallet, units, valid_after, valid_before, own_send, nonce, request_hash, left_units)
         VALUES (${id}, ${asked.id}, 'back', ${pay.member_id}, ${pay.offer_id}, ${who.id}, ${pay.id}, ${(last?.n ?? 0) + 1}, ${me.wallet},
-          ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + DAY}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
+          ${pay.from_wallet}, ${units.toString()}, 0, ${seenNow(app).time + (ownSend ? READY : DAY)}, ${ownSend}, ${nonceOf(id)}, ${hash}, ${left.toString()})`;
       await stir(tx, pay.offer_id);
     });
+  }
   const { back, pay } = await mine(app.sql, who, asked.id);
   const open = back.signature === null && back.dead_at === null && back.outcome === null && back.seen === null;
   if (open) await app.promises?.goesBack(back, pay);
@@ -107,7 +116,7 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
       // It is asked right away, for whoever waits here. The rounds ask only what got no answer, so that a no is said to them.
       no = promises === null ? null : await promises.next(tx);
       const done = await tx`
-        UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now(),
+        UPDATE payments SET signature = ${good.get(back.id) ?? null}, signed_at = now(), was_sent = was_sent OR own_send,
           by_user = ${who.id}, asks = ${no !== null}, take_no = ${no}, asked_units = ${no === null ? null : back.units}, no_code = NULL,
           sent_at = ${no === null ? null : tx`now()`}
         WHERE id = ${back.id} AND outcome IS NULL AND seen IS NULL RETURNING id`;
@@ -122,4 +131,37 @@ export async function signBack(app: App, who: Who, { id, signatures }: { id: str
   }
   const { back: now, pay } = await mine(app.sql, who, id);
   return backOf(app, now, pay);
+}
+
+/** The same for a refund, right before the seller's wallet sends it. However often this is asked, the token takes its number once. */
+export async function sendBack(app: App, who: Who, id: string): Promise<{ back: Back; send: ToSend | null }> {
+  const { back, pay } = await mine(app.sql, who, id);
+  const said = async (send: ToSend | null) => {
+    const now = await mine(app.sql, who, id);
+    return { back: await backOf(app, now.back, now.pay), send };
+  };
+  if (isIn(back)) return said(null);
+  if (!isSigned(back)) throw over('There is nothing to send here.');
+  if (!isToSend(back) || pay.outcome !== 'paid') throw over('This refund is over. Nothing was sent. Start it again.');
+  // Signed, and nobody has said yet whether their wallet has promised this money to something else.
+  if (back.asks) throw unseen();
+  await notFrozen(app, [who.id]);
+  // Whoever got into an account may have signed it. What was signed before a freeze ended never goes afterwards.
+  const pause = await app.freeze.paused(who.id).catch(() => {
+    throw unseen();
+  });
+  if (isOverdue(pause, back.signed_at ?? back.created_at)) {
+    await app.sql`UPDATE payments SET dead_at = now(), no_code = 'money.frozen' WHERE id = ${back.id} AND outcome IS NULL AND seen IS NULL`;
+    throw over('Your account was frozen after you approved this refund, so it isn’t sent. Start it again in a few minutes.');
+  }
+  await keepUp(app);
+  if (back.valid_before < seenNow(app).time + AT_LEAST)
+    throw over('The time to send this refund is over. Nothing was sent. You can start it again in a few minutes.');
+  await paysFee(app, termsOf(back).from);
+  return said(
+    await lastLook(app, back, {
+      short: 'Your wallet has less than this refund. Nothing was sent.',
+      cannot: 'These dollars don’t take a refund from this kind of wallet. Nothing was sent.',
+    }),
+  );
 }

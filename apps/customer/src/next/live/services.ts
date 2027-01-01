@@ -8,6 +8,7 @@ import { browserStore } from '../../features/protocol/wallet/remembered';
 import { sessionApi } from '../../features/session/session-api';
 import { pageSession } from '../../features/session/page-session';
 import { heldReadSeconds, venueApi, type VenueApi, type VenueStatus, type VenueUp } from '../../features/trade/venue-api';
+import { reloadVenueReads } from '../../features/trade/venue/shared-read';
 import { publicVenueApi } from '../../features/trade/venue/public-reads';
 import { liveMarks } from '../../features/trade/venue/live-updates';
 import { asOfOf, clockOf, venueRead, type LiveRead, type Load } from '../../features/trade/venue/venue-reads';
@@ -259,6 +260,27 @@ export function read<T>(
     readings.delete(oldest);
   }
   return store;
+}
+
+export const own = <T>(name: string, load: (signal: AbortSignal) => Promise<ApiResult<T>>, everyMs: number, why: string) => {
+  const key = (user: string) => `next-${name}:${user}`;
+  return {
+    key,
+    now: derive((get): Answer<T> => {
+      const user = get(userId);
+      return user === null ? { missing: 'unread', why: 'Sign in to see it.' } : told(get(read(key(user), load, everyMs)), why);
+    }),
+    again() {
+      const user = userId.read();
+      if (user !== null) reloadVenueReads(key(user));
+    },
+  };
+};
+
+/** One of a person's own reads as it is now. `why` is said when nobody could read it. */
+export function told<T>(one: Reading<T>, why: string): Answer<T> {
+  if (one.data) return { value: one.data, at: one.at, ...(one.failure ? { late: true } : {}) };
+  return one.failure ? { missing: 'unread', why } : LOADING;
 }
 
 /** What an exchange or its adapter says about a failed read is for us ("info clearinghouseState failed"), and never for a person. */

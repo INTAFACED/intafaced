@@ -397,6 +397,8 @@ export interface Day {
   /** The same two as in `Sums`. */
   sold?: Dec;
   blind?: readonly string[];
+  /** The part of `closed` that their ideas and copies made. Those trades are in no `won` and `lost`. Absent: they closed nothing. */
+  ideas?: Dec;
   funding: Dec; // below zero is paid
   fees: Dec; // below zero is paid
   /** `closed` + `funding` + `fees`. */

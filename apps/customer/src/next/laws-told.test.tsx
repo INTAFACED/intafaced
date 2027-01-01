@@ -7183,7 +7183,7 @@ glass deal SOL-PERP  → 2 2 2 0 1 1 1 0 2 2 2 2 2 1 2 0 2 0 2
 phone deal SOL-PERP  → 1 1 1 0 1 1 1 0 1 1 1 1 1 1 1 0 1 0 1
 glass deal BTC-PERP BTC-PERP:f6 → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 2 0 2 2 2
 glass deal ETH-PERP c-cut → 2 2 2 0 2 2 2 0 2 2 2 2 2 0 2 0 2 0 2
-phone account → 6 6 6 5 5 5 5 5 6 6 5 6 6 5 6 5 5 5 5
+phone account → 1 6 6 5 5 5 5 5 6 6 5 6 6 5 6 5 5 5 5
 glass add → 1 1 1 0 0 0 4 1 1 1 1 1 3 0 1 1 1 3 3
 phone add → 2 2 2 0 0 0 0 0 2 2 2 2 2 0 1 0 1 1 1
 glass people → 0 0 0 1 0 0 4 1 1 1 1 1 3 0 1 1 1 3 3

@@ -498,6 +498,10 @@ export const cameSchema = z.object({
   stray: z.boolean(),
   /** What can still be given back. */
   left: sumSchema,
+  /** What goes back is sent by the seller's own wallet, and only once the payment is final. Left out: we send it. */
+  ownBack: z.literal(true).optional(),
+  /** A refund that the seller has signed and their wallet hasn't sent. `over`: its time is up, and what it was for is free again within minutes. */
+  toSend: z.object({ back: idSchema, amount: sumSchema, until: instantSchema, over: z.boolean() }).nullable().optional(),
 });
 export type Came = z.infer<typeof cameSchema>;
 /** What had come, and the network took back. It counts nowhere, and whoever sold it was told that it is paid. `again`: it is being sent once more. */

@@ -335,7 +335,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
             },
           };
         }, 'Reading a public account. This takes a few seconds.'),
-        'Look only, your own account stays as it is',
+        'View only. Your own account doesn’t change',
       );
     }
     if (mayLook)
@@ -732,7 +732,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
     one(
       'file',
       'Save my activity as a file',
-      'download export csv tax history download trades activity',
+      'download export csv tax report history trades activity',
       file({ activity: { what: 'all' } }),
     );
     function file(of: Parameters<NonNullable<Plug['money']>['file']>[0]): Do {
@@ -860,7 +860,7 @@ export function deeds(s: Seen, names: Shelf): Deed[] {
       '2fa second step security app code',
       'authenticator',
     );
-    by('new recovery codes', 'recovery', 'Make new recovery codes', 'backup codes 2fa security');
+    by('new recovery codes', 'recovery', 'Create new recovery codes', 'backup codes 2fa security');
     o('link', 'Sign in with my wallet too', 'link connect wallet security', { do: 'link wallet' });
     for (const w of safe?.ways ?? [])
       row(`way in:${w.id}`, w.words, `way to sign in ${w.kind} security`, w.kind, [

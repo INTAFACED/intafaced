@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { closedParts, noneEnded } from './ended.ts';
+import { closedByIdeas, closedParts, noneEnded } from './ended.ts';
 
 // Catches: "No trade has ended yet" beside "Trades closed −$217,270.01", for parts that were closed of trades that are still open (seen on the beta).
 it('says that no trade ended in full where parts of open ones were closed', () => {
@@ -14,4 +14,14 @@ it('takes coins that were sold for no part of a trade', () => {
 });
 it('never says that none ended where the exchange no longer lists them all', () => {
   expect(noneEnded({ parts: true, untold: true, when: 'yet' })).toBe('The exchange no longer lists every trade in full');
+});
+// Catches: "No trade has ended in full yet" beside what a copy had closed, on an account without a trade of its own (#22497).
+it('says whose trades were closed where ideas or copies closed them', () => {
+  const copied = { closed: '-24.39', ideas: '-24.39' };
+  expect(closedByIdeas([{}, copied])).toBe(true);
+  expect(noneEnded({ parts: closedParts(copied), untold: false, ideas: true, when: 'yet' })).toBe('Closed by your ideas and copies');
+  const both = { closed: '-20', ideas: '-24.39' };
+  expect(noneEnded({ parts: closedParts(both), untold: false, ideas: true, when: 'yet' })).toBe(
+    'No trade of your own has ended in full yet',
+  );
 });

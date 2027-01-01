@@ -9,6 +9,7 @@ export default {
     'It never keeps the owner from closing a trade.',
     'What a freeze doesn’t stop is said.',
     'The stop on the network never holds up the freeze.',
+    'Whatever can spend without a new signature of its owner stands in the list of this stop.',
   ],
   reads: ['account', 'position', 'order'],
   changes: ['account', 'permission'],
@@ -26,6 +27,7 @@ export default {
   code: [
     'apps/customer/src/next/live/protected/stop-all.ts',
     'apps/customer/src/next/live/you/acts.ts',
+    'apps/customer/src/next/live/you/every-stop.ts#everyStop',
     'apps/customer/src/next/live/you/left-standing.ts',
     'apps/customer/src/next/ui/you/left.ts',
     'apps/customer/src/next/ui/you/left.tsx',
@@ -35,6 +37,7 @@ export default {
   ],
   proof: [
     'apps/customer/src/next/live/protected/stop-all.test.ts',
+    'apps/customer/src/next/live/you/every-stop.test.ts',
     'apps/customer/src/next/live/you/you.test.ts',
     'apps/customer/src/next/ui/you/left.test.ts',
     'services/svc-identity/src/auth/self-freeze.pg.test.ts',

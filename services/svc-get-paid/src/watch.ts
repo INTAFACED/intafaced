@@ -275,7 +275,7 @@ export class Watch {
       // Money goes back once the payment it came with can't be undone any more.
       sql<PaymentRow[]>`
         SELECT p.* FROM payments p JOIN payments pay ON pay.id = p.back_of
-        WHERE ${open} AND p.kind = 'back' AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
+        WHERE ${open} AND p.kind = 'back' AND NOT p.own_send AND NOT p.asks AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND pay.outcome = 'paid' ORDER BY p.signed_at LIMIT 50`,
       sql<PaymentRow[]>`SELECT p.* FROM payments p WHERE ${open} AND p.kind = 'rest' AND p.dead_at IS NULL ORDER BY p.signed_at LIMIT 50`,
       sql<{ member_id: string }[]>`
         SELECT p.member_id FROM payments p WHERE ${open} AND p.kind = 'pay' AND NOT p.own_send AND NOT p.waits AND NOT p.asks AND p.skipped_at IS NULL AND p.stop_asked_at IS NULL AND p.dead_at IS NULL AND p.valid_after < ${head.time}

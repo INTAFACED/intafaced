@@ -7,6 +7,7 @@ import { withSetups } from '../../base/trade-notes.ts';
 import { closedIn, groupsOf, periodStart, tradeResults, withRisk, type GroupBy, type Period } from '../../base/trade-results.ts';
 import { useLive } from '../../base/use-live.ts';
 import { useNoted } from '../../base/use-note.ts';
+import { ManualMark } from '../../base/manual-mark.tsx';
 import type { Dec, Trade } from '../../plug.ts';
 import { Face, Sign, cash, day, everyTrade, pct, tone, useKnown, usePlug } from '../columns/kit.tsx';
 import { baseOf } from '../columns/trail.ts';
@@ -94,7 +95,9 @@ export function Results(): JSX.Element | null {
   });
   return (
     <Pane className="results" label="Your results">
-      <Title>Your results</Title>
+      <Title>
+        Your results <ManualMark page="results" what="a win rate" />
+      </Title>
       <div className="filter">
         <Lens<Period> of={TIMES} on={period} set={during} label="Closed in" />
       </div>

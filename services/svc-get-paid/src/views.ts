@@ -70,9 +70,14 @@ export function transactionOf(app: App, tx: `0x${string}` | null): Payment['tran
 /** So much of a payment went back, and so much is on its way back. */
 function backsOf(pay: PaymentRow, backs: readonly PaymentRow[]) {
   const mine = backs.filter((b) => b.back_of === pay.id);
+  const open = mine.filter((b) => !isIn(b) && !isGone(b) && b.signature !== null);
+  const own = open.filter((b) => b.own_send);
   return {
     back: sumOf(mine.filter(isIn).map(cameUnits)),
-    coming: sumOf(mine.filter((b) => !isIn(b) && !isGone(b) && b.signature !== null).map((b) => BigInt(b.units))),
+    coming: sumOf(open.filter((b) => !b.own_send).map((b) => BigInt(b.units))),
+    // Signed for the seller's own wallet to send. Nobody is told that it is on its way before the network shows it, and it goes back nowhere else meanwhile.
+    kept: sumOf(own.map((b) => BigInt(b.units))),
+    own: own.at(-1) ?? null,
     // Only one that nothing can take back has reached them.
     backAt: isoOr(
       mine
@@ -135,7 +140,7 @@ export async function backOf(app: App, b: PaymentRow, pay: PaymentRow): Promise<
           send: new Set(),
         },
         now: nowOf(app),
-        sends: app.sends === 'on',
+        sends: b.own_send || app.sends === 'on',
       });
   return {
     id: b.given ?? b.id,
@@ -166,6 +171,8 @@ export async function groupOf(app: App, g: GroupRow): Promise<Group> {
   };
 }
 
+/** What goes back leaves from the seller's own wallet, sent by it, so no key of ours has any part in it. */
+export const sellerSends = ({ settings }: App): boolean => settings.GET_PAID_SENDS === 'buyer';
 /** Whoever pays this without an account sends it themselves. Later months are only ever ours to send: nobody opens their wallet for each. */
 export const theySend = ({ settings }: App, { kind }: Pick<OfferRow, 'kind'>): boolean =>
   settings.GET_PAID_SENDS === 'buyer' && kind !== 'member';
@@ -447,11 +454,24 @@ interface Line {
   readonly at: bigint;
   readonly back: bigint;
   readonly coming: bigint;
+  /** Signed for a refund that their own wallet still has to send. */
+  readonly kept: bigint;
+  readonly own: PaymentRow | null;
   readonly backAt: string | null;
 }
 export const cameTo = (w: Whole): Line[] =>
   w.payments.flatMap((p) => (isIn(p) && p.seen_at !== null ? [{ w, p, at: p.seen_at, ...backsOf(p, w.backs) }] : []));
-export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came => ({
+function toSendOf(app: App, own: PaymentRow | null): Came['toSend'] {
+  if (own === null) return null;
+  const now = nowOf(app);
+  return {
+    back: own.given ?? own.id,
+    amount: toAmount(BigInt(own.units)),
+    until: iso(own.valid_before),
+    over: !isToSend(own) || (now !== null && own.valid_before <= now),
+  };
+}
+export const cameOf = (app: App, { w, p, at, back, coming, kept, own, backAt }: Line): Came => ({
   id: p.id,
   member: w.member.id,
   from: w.member.name,
@@ -470,7 +490,9 @@ export const cameOf = (app: App, { w, p, at, back, coming, backAt }: Line): Came
   stray: isStray(p),
   final: p.outcome !== null,
   transaction: transactionOf(app, p.seen_tx),
-  left: toAmount(cameUnits(p) - back - coming),
+  left: toAmount(cameUnits(p) - back - coming - kept),
+  ...(sellerSends(app) && p.how === 'wallet' ? { ownBack: true as const } : {}),
+  toSend: toSendOf(app, own),
 });
 /** What had come and is gone again, the newest first: it stands in no list of what came, and its seller was told that it is paid. */
 export const undoneOf = (app: App, all: readonly Whole[]): Undone[] =>
@@ -653,18 +675,18 @@ function needsOf(
     const waiting = outside === 0 ? '' : outside === 1 ? ' One person waits outside.' : ` ${outside} people wait outside.`;
     needs.push({ what: 'door', words: `${g.title ?? 'Your group'}: ${g.trouble}${waiting}`, payment: null, group: g.given });
   }
-  for (const { w, p, back, coming } of lines) {
+  for (const { w, p, back, coming, kept: ready } of lines) {
     // One that they only looked at says nothing about what became of the others.
     const last = w.backs.filter((b) => b.back_of === p.id && (b.signature !== null || b.dead_at !== null)).at(-1);
-    const kept = last && givenUp(last);
-    if (kept && back + coming < cameUnits(p))
+    const kept = last && (last.own_send && isGone(last) ? { words: 'your wallet never sent it' } : givenUp(last));
+    if (kept && back + coming + ready < cameUnits(p))
       needs.push({
         what: 'back',
         words: `$${toAmount(BigInt(last.units))} didn’t go back to ${w.member.name}, because ${kept.words}. Give it back again if you still want to.`,
         payment: p.id,
         group: null,
       });
-    if (isStray(p) && back + coming < cameUnits(p))
+    if (isStray(p) && back + coming + ready < cameUnits(p))
       needs.push({
         what: 'stray',
         words: `${w.member.name} sent $${toAmount(cameUnits(p))} for “${w.offer.title}” by themselves, without buying it.`,
@@ -673,7 +695,7 @@ function needsOf(
       });
   }
   // The same wallet, the same thing, within a day. It can be meant, so it is asked and never decided.
-  const once = lines.filter(({ w, p, back, coming }) => w.offer.kind === 'once' && isSaid(p) && back + coming === 0n);
+  const once = lines.filter(({ w, p, back, coming, kept }) => w.offer.kind === 'once' && isSaid(p) && back + coming + kept === 0n);
   const twice = groupBy(once, ({ w }) => `${w.offer.id} ${w.member.wallet}`);
   for (const [, pays] of twice) {
     const [last, before] = pays;

@@ -58,9 +58,12 @@ export interface BankPlan extends BankPrice,Repeat {
  /** The cents they read would come back to them. Changed meanwhile, nothing is paid. */
  back?:string;
 }
-/** What stood on the page beside the price, when a shop is paid straight from their own wallet. */
+/** What stood on the page beside the price, when a shop or a bill is paid straight from their own wallet. */
 export interface WalletRead {
+ /** Who is paid. */
  shop:string;
+ /** A bill: the account it goes to, by its country and last four characters. Not there at a till. */
+ bill?:Pick<BankPayee,'country'|'tail'>;
  /** Cents of the price that stay with us. */
  ours:string;
  /** The address of whoever pays the shop, as the price named it. */
@@ -106,6 +109,8 @@ export interface Receiving {
 }
 export interface BankHome {
  monthlyBills?:boolean|undefined;
+ /** Nothing of theirs is in Spending, so a bill is paid from their own wallet or not at all. */
+ onlyWallet?:boolean|undefined;
  unavailable?:boolean|undefined;
  receiving:Receiving|null;
  directory:(Destination&Pick<BankPayee,'name'|'currency'>)[];
@@ -152,7 +157,7 @@ receive():Promise<Receiving>;
  /** At a shop `ours` are the cents of it that stay with us, and `free` what is left this month without them for somebody who trades here. */
  quote(payee:string,minor:string,shopCode?:string):Promise<BankPrice&{preview?:{atMs:string;perDollar:string;dayLeft:string;nowLeft:string;missing?:string|undefined;leavesMs?:string|undefined;notNow?:true|undefined;wallet?:string|undefined;ours?:string|undefined;free?:string|undefined;back?:{cents:string;atMs:string}|undefined}|undefined}>;
  schedule(plan:BankPlan):Promise<BankOrder>;
- /** A shop, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the shop has its rupiah. Done as soon as it is signed. */
+ /** A shop or a bill, paid straight from their own wallet: it signs once, and the dollars wait in our contract until the other side has its money. Done as soon as it is signed. */
  fromWallet(plan:BankPlan,read:WalletRead):Promise<void>;
  cancel(planId:string):Promise<BankOrder[]>;
  skipMonth?(planId:string,orderId:string):Promise<BankOrder[]>;

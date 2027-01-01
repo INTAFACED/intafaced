@@ -187,6 +187,8 @@ async function decide(app: App, person: PersonRow, { given, need, pays }: Asked)
     throw new Refusal('savings.must_sign', 'Switch your savings on again first, so that we may bring money back.');
   if (can < share && share <= all.can) return 'again';
   if (can < share) {
+    // Another payment takes a part of it itself, and has it in a moment or leaves it.
+    if (picture.beside !== null && share <= can + picture.beside.units) return 'again';
     // It has just gone in, and can come back as soon as it is there.
     if (goingIn(picture) > 0n && position.pays === position.worth) return 'again';
     throw new Refusal(

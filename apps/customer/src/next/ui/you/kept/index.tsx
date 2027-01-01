@@ -31,7 +31,7 @@ export function IfOpen({ children }: { children: ReactNode }): JSX.Element {
     <>{children}</>
   ) : (
     <p className="y-say" role="status">
-      {why ?? shut ?? 'Protected money isn’t offered here.'}
+      {why ?? shut ?? 'Protected money isn’t available here.'}
     </p>
   );
 }
@@ -57,8 +57,8 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           </p>
         ) : has && !account ? (
           <div className="k-say">
-            <h1>Choose the account you mean</h1>
-            <p>The one you came for isn’t among yours right now.</p>
+            <h1>Choose an account</h1>
+            <p>The account from your link isn’t in your list right now.</p>
           </div>
         ) : has && account ? (
           <div className="k-try">
@@ -67,10 +67,10 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
               <h1>{alarmed(account) ? 'Pending request. Was it you?' : protectedWords(account, sum)}</h1>
               <p>
                 {alarmed(account)
-                  ? 'What it is and when it takes effect stands beside this. Stop it there if it wasn’t you.'
+                  ? 'See what it does and when it takes effect alongside. Not you? Stop it there.'
                   : isEmpty(account)
-                    ? 'Make a deposit first. This is how each bad day ends then, with the friends and the limit you have now.'
-                    : 'This is how each bad day ends, with the friends and the limit you have now.'}
+                    ? 'Make a deposit first. Each case is shown with your current friends and limit.'
+                    : 'Each case is shown with your current friends and limit.'}
               </p>
             </div>
             <Ends
@@ -91,15 +91,15 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
           <div className="k-say">
             <small>{DAYS[old].title}</small>
             <h1>This account has another main key now</h1>
-            <p>What you asked your friends for is over. Beside this stands what you can do.</p>
+            <p>Your request to your friends has ended. See your options alongside.</p>
           </div>
         ) : account ? (
           <Road old={old} account={account} offer={offer} asked={asked} hasKey={!!mine} />
         ) : (
           <div className="k-say">
             <small>{DAYS[old].title}</small>
-            <h1>Say first which account it is</h1>
-            <p>This device doesn’t know it yet. Its address is enough, and any of your friends can read it to you.</p>
+            <h1>Enter the account first</h1>
+            <p>This device doesn’t know it yet. Enter its address. Any of your friends can read it to you.</p>
           </div>
         )}
       </Pane>
@@ -109,7 +109,7 @@ export function KeptRoom({ act, shut, go }: { act: Act; shut(): void; go(act: Ac
             <Mark of="go" />
             Your account
           </button>
-          <h2>{old ? DAYS[old].head : has ? 'Protected money' : 'Your main key belongs on your phone'}</h2>
+          <h2>{old ? DAYS[old].head : has ? 'Protected money' : 'Keep your main key on your phone'}</h2>
           {old ? (
             <Rescue key={picked.account?.address} old={old} of={act.id} picked={picked} go={go} />
           ) : has ? (
