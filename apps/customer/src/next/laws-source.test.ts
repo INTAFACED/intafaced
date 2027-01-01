@@ -9411,7 +9411,7 @@ ui/glass/stage-told.ts
   comes() pct#0 → top.below
   comes() says#1 → many·5 | pct·0
   comes() usd#0 → value
-  couldLose() gain#1 → neg#0:most | noBetter#0:change
+  couldLose() gain#1 → noBetter#0:change ×2 | neg#0:most
   couldLose() map#0 → neg#0:most
   days() usd#0 → cents | abs#0:v
   dealIn() say#0 → plain#0:words
