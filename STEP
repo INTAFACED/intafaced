@@ -13,9 +13,8 @@ const toReview = async (p, coin = 'ETH') => { const pg = p.page, top = () => pg.
 // At once, without waiting for anything as Playwright's click would.
 const raw = async (pg, ms) => { const b = await pg.evaluate(() => { const r = document.querySelector('button.hold').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }); await pg.mouse.move(b.x, b.y); await pg.mouse.down(); await new Promise((r) => setTimeout(r, ms)); await pg.mouse.up(); };
 const dump = async (pg) => (await pg.evaluate(() => window.__log.splice(0))).join('\n');
-// The services are away from shortly before the review is asked anew until just after it has run out, with the thumb on the button.
-const p = await open('phone'), pg = p.page; await toReview(p, 'SOL'); await rec(pg); const t0 = Date.now(); let away = true;
+const p = await open('phone'), pg = p.page; await pg.unrouteAll({ behavior: 'ignoreErrors' }); await toReview(p, 'SOL'); await rec(pg); const t0 = Date.now(); let away = true;
 await pg.route('**/*', (r) => { const u = new URL(r.request().url()); return away && !u.pathname.startsWith('/assets/') && r.request().resourceType() !== 'document' ? r.abort() : r.continue(); });
-await pg.waitForTimeout(29300 - (Date.now() - t0)); await raw(pg, 3000); away = false; await pg.waitForTimeout(6000);
-print(await dump(pg)); print(kit.bookLine(await kit.venueBook(user))); print(await p.snap('away'));
-const h = pg.locator('button.hold').last(); await h.click({ delay: 1200 }); await pg.waitForTimeout(5000); print('SECOND HOLD', kit.bookLine(await kit.venueBook(user))); await pg.unrouteAll({ behavior: 'ignoreErrors' });
+await pg.waitForTimeout(33000); print('AWAY:', (await pg.locator('.sure .lead').innerText()), '|', await pg.locator('.hold-box').innerText()); print(await p.snap('away'));
+away = false; await pg.locator('button.hold:not([aria-disabled])').waitFor(); print('BACK after', Date.now() - t0 - 33000, 'ms:', await pg.locator('.hold-box').innerText());
+await pg.locator('button.hold').last().click({ delay: 1200 }); await pg.waitForTimeout(5000); print('HELD ONCE:', kit.bookLine(await kit.venueBook(user)));
