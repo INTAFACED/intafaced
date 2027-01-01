@@ -45,10 +45,10 @@ it('says it once everything is read, and holds it while the order goes', async (
   await show(plug, draft);
   expect(box.textContent).toBe('');
   await act(async () => spend.set(known({ now: '500', atShop: null, stillComing: '0', bills: null, parts: [] })));
-  expect(box.textContent).toBe('At its stop loss this trade loses about $100, and leaves you $10,400.');
+  expect(box.textContent).toBe('Est. loss if stopped out · $100. Est. balance left $10,400.');
   await show(plug, draft, true);
   await act(async () => spend.set(known({ now: '0', atShop: null, stillComing: '0', bills: null, parts: [] })));
-  expect(box.textContent).toBe('At its stop loss this trade loses about $100, and leaves you $10,400.');
+  expect(box.textContent).toBe('Est. loss if stopped out · $100. Est. balance left $10,400.');
   await show({ ...plug, mode: 'watching' }, draft);
   expect(box.textContent).toBe('');
   // Catches: "without a stop loss nobody can say" of a coin that is bought to own, which takes none and costs what is paid.
@@ -100,10 +100,8 @@ it('gives one answer about a bill, beside the warning and by itself', async () =
   await act(async () => root.render(<Both />));
   expect([...box.querySelectorAll('p')].map((one) => one.textContent)).toEqual([
     'Leaves $620.13 too little for Rent. Skip this order.',
-    'At its stop loss this trade loses about $100.',
+    'Est. loss if stopped out · $100.',
   ]);
   await show(p, draft);
-  expect(box.textContent).toBe(
-    'At its stop loss this trade loses about $100. With this trade open, $620.13 is missing for Rent, due in 4 days.',
-  );
+  expect(box.textContent).toBe('Est. loss if stopped out · $100. With this trade open, $620.13 is missing for Rent, due in 4 days.');
 });
