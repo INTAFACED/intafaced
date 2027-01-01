@@ -1,1 +1,1 @@
-await globalThis.nc.do(print, ["say","5","And behind it the switch is back on Long. It forgot my Short. I'll just type it myself."]);
+await globalThis.nc.do(print, ["type","short","ETH","risk","stop","2%"]);
