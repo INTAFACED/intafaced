@@ -1491,7 +1491,7 @@ body {
 @container mid (max-height: 440px) {
   .home .trades:has(.trade:nth-child(3)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1499,7 +1499,7 @@ body {
 @container mid (max-height: 395px) {
   .home .trades:has(.trade:nth-child(2)) ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
@@ -1507,19 +1507,19 @@ body {
 @container mid (max-height: 345px) {
   .home .trades ~ .watch {
     flex: 1 0 92px;
-    & > :nth-child(n + 5) {
+    & > .tile:nth-child(n + 5) {
       display: none;
     }
   }
 }
 @media (max-width: 1560px) {
   @container mid (max-height: 440px) {
-    .home .trades:has(.trade:nth-child(3)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(3)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }
   @container mid (max-height: 395px) {
-    .home .trades:has(.trade:nth-child(2)) ~ .watch > :nth-child(n + 3) {
+    .home .trades:has(.trade:nth-child(2)) ~ .watch > .tile:nth-child(n + 3) {
       display: none;
     }
   }

@@ -1397,7 +1397,8 @@
   & .window::backdrop {
     background: var(--veil);
   }
-  & .window > * + * {
+  /* Never as `* + *`: see `speed/README.md`. */
+  & .window > :where(:not(:first-child)) {
     margin-top: 14px;
   }
   & .title {
