@@ -1,7 +1,8 @@
 /** The six things that make this answer honest, held on the service's own three examples and on what real traders gave. */
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '@intafaced/follow-contract/examples';
-import { add, sub } from '../../base/dec.ts';
+import { CENT, noBetter } from '../../base/cents.ts';
+import { add, sub, toAtoms } from '../../base/dec.ts';
 import { addressIn } from '../../base/follow-of.ts';
 import { answerOf, lookOf } from '../../live/follow/shape.ts';
 import type { FollowAnswer } from '../../plug/follow.ts';
@@ -207,8 +208,22 @@ describe('a result that looks impossible', () => {
     expect(reasonsOf(holder, terms)?.all[0]).toEqual({
       step: 'exchange_fee',
       words: 'the exchange’s fee, higher than theirs',
-      amount: '$36.11',
+      amount: '$36.12',
     });
+  });
+  // Catches: one fee that is $36.11 in the sentence and −$36.12 on its bar, and bars that miss the result by a cent (#22455).
+  it('writes the same cents in the sentence and on the bars, and the bars add up to the result', () => {
+    const inCents = (says: string): number =>
+      Number(says.replace(/[$,+]/g, '').replace('−', '-').replace('.', '')) * (says.includes('.') ? 1 : 100);
+    for (const a of [holder, scalper, strange]) {
+      const rows = wayOf(a, terms),
+        steps = rows.filter((one) => !['theirs', 'yours', 'bitcoin'].includes(one.key)),
+        reasons = reasonsOf(a, terms)!.all;
+      expect(reasons.length).toBeGreaterThan(0);
+      for (const { step, amount } of reasons) expect(steps.find((one) => one.key === step)?.says.slice(1)).toBe(amount);
+      const made = [rows[0]!, ...steps].reduce((sum, one) => sum + inCents(one.says), 0);
+      expect(made).toBe(Number(toAtoms(noBetter(sub(a.left!, a.money))) / CENT));
+    }
   });
   // Catches: a cost that is said to have spared somebody money.
   it('never calls a cost something that spared them money', () => {

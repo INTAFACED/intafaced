@@ -869,11 +869,18 @@ export interface Short {
   /** The market has money of its own behind it, and these three count that alone: the rest of the account can't be used there. */
   apart?: true;
 }
+/** What stands in rows instead of an order's sentence: only while `terms` is still exactly that sentence. */
+export interface MarketTerms {
+  terms: string;
+  title: string;
+  leverage: string;
+}
 /** What the draft would do, from what is known this moment. Cheap: ask on every key press and every move of the pointer. */
 export interface Preview {
   /** For a review that already itemizes the stop outcomes. Keep any extra terms on the sealed order. */
   orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
-  riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
+  /** `withTarget`: what `market` would be if it brought no take profit. Only a reversal writes such an order in rows. */
+  riskSummary?: { full: string; brief: string; market?: MarketTerms; withTarget?: MarketTerms };
   problems: readonly Problem[];
   /**
    * Only where the market counts in another dollar coin and the amounts here were brought to dollars: at this rate. Null: it isn't known, and no amount is
@@ -918,6 +925,8 @@ export interface Preview {
   slippage: Dec | null;
   /** No market order may cross this price. */
   worst: Dec | null;
+  /** Only of a reversal: the worst price of the half that opens, which every figure at the new stop and target counts with. `worst` is the further of both halves. */
+  worstEntry?: Dec;
   /** How far from the best price `worst` lies, as a share, and whether that is the person's own limit (`Plug.slippage`). Absent where another price holds it. */
   slip?: { at: Dec; own: boolean };
   fee: Dec | null;

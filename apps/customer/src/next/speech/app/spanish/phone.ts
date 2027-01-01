@@ -497,6 +497,7 @@ export default {
   'Est. fee': 'Comisión est.',
   'You get': 'Recibes',
   'Stop loss {priced} · Est. loss': 'Stop loss {priced} · Pérdida est.',
+  'Take profit {priced} · Est. PnL': 'Take profit {priced} · PnL est.',
   'If SL fills at {priced}': 'Si el SL se ejecuta a {priced}',
   'The whole trade at its stop losses': 'Toda la operación en sus stop losses',
   'At all take profits, estimated from now': 'En todos los take profits, estimado desde ahora',
