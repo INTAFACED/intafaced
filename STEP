@@ -1,15 +1,12 @@
 const q=ph.page; const out=[];
-const si=q.getByLabel('Size in').filter({visible:true}).first();
-const card=async(l)=>(await q.getByLabel(l,{exact:true}).evaluate(e=>{let n=e; for(let i=0;i<3&&n.parentElement;i++) n=n.parentElement; return n.innerText})).replace(/\n/g,' / ').slice(0,200);
-await ph.snap('g12-loss-empty');
-await q.getByLabel('Loss',{exact:true}).fill('25'); await ph.draws(15); await ph.snap('g12-loss'); out.push('loss 25: '+await card('Loss'));
-for (const [u,v] of [['base','100'],['percent','10']]) {
-  await si.selectOption(u); await ph.draws(8); await q.getByLabel('Size',{exact:true}).fill(v); await ph.draws(15);
-  await ph.snap('g12-'+u); out.push(u+' '+v+': '+await card('Size'));
-}
-await si.selectOption('quote'); await ph.draws(5);
-await q.getByRole('button',{name:'Ladder',exact:true}).click(); await ph.draws(10);
-await q.getByRole('button',{name:'Short',exact:true}).first().click(); await ph.draws(10);
-await q.getByRole('button',{name:'Ask 2.1004, 23,952 XRP'}).click({timeout:3000}).catch(e=>out.push('no ask row')); await ph.draws(8);
-await ph.snap('g13-ladder'); out.push(JSON.stringify(await kit.pressable(q)).slice(0,700));
+await q.mouse.click(288,101); await ph.draws(12);
+const from=q.getByLabel('From, a price'), to=q.getByLabel('To, a price');
+out.push('short selected: '+await q.getByRole('button',{name:'Short',exact:true}).first().getAttribute('aria-pressed')+' from '+await from.inputValue()+' to '+await to.inputValue());
+const rows=await q.getByRole('button',{name:/^Ask /}).filter({visible:true}).all();
+await from.focus(); await ph.draws(5); await rows[0].click(); await ph.draws(8);
+out.push('after tap1 from '+await from.inputValue()+' to '+await to.inputValue());
+const rows2=await q.getByRole('button',{name:/^Ask /}).filter({visible:true}).all();
+await rows2[2].click(); await ph.draws(8);
+out.push('after tap2 from '+await from.inputValue()+' to '+await to.inputValue());
+await ph.snap('g14-ladder-short'); out.push('orders still '+(await kit.venueBook(ph.user)).orders.length);
 return out.join('\n');
