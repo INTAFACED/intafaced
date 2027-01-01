@@ -1,8 +1,9 @@
 const r = [];
-r.push('perm ' + await page.evaluate(() => Notification.permission));
-r.push(String(await t.long('BTC', 20000, { stop: 47000, leverage: 5 }).catch(e => 'ERR ' + e.message)));
-await page.waitForTimeout(9000);
-await t.snap('lap-after-long');
-r.push((await page.locator('body').innerText()).slice(-900));
+await t.snap('lap-ask-bar');
+await page.getByRole('button', { name: 'Yes, tell me' }).click();
+await page.waitForTimeout(8000);
+await t.snap('lap-after-yes');
+r.push((await page.locator('body').innerText()).slice(-500));
 r.push('PHONE ' + JSON.stringify(kit.phone()));
+r.push(await page.evaluate(() => [...document.querySelectorAll('a,button')].map(e => (e.getAttribute('aria-label') || e.innerText || '').trim()).filter(Boolean).filter(x=>x.length<40).slice(0,60).join(' | ')));
 return r.join('\n===\n');
