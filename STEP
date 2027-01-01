@@ -1,24 +1,19 @@
-const hide = (on) => page.evaluate((on) => { if (on) { Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, value: true }); } else { delete document.visibilityState; delete document.hidden; } document.dispatchEvent(new Event('visibilitychange')); }, on);
 const tidy = async () => { for (const b of await page.getByRole('button', { name: 'Close', exact: true }).filter({ visible: true }).all()) await b.click().catch(()=>{}); };
-const rang = () => page.evaluate(() => window.__rang.splice(0).filter((x) => x.hz === 1175));
-await page.addInitScript(() => {
-  window.__rang = [];
-  const start = OscillatorNode.prototype.start;
-  OscillatorNode.prototype.start = function (...a) { window.__rang.push({ hz: Math.round(this.frequency.value), state: this.context.state, page: document.visibilityState }); return start.apply(this, a); };
-});
-await page.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await page.waitForTimeout(3000);
-await t.ask('alert btc 60500'); await page.keyboard.press('Enter'); await page.waitForTimeout(4000); await tidy();
-await hide(true); await page.waitForTimeout(3000);
-await kit.price('BTC', 60600); await page.waitForTimeout(25000);
-print('1 hidden, one alert:', await rang());
-await hide(false); await page.waitForTimeout(3000); await t.snap('came-back');
-print('2 back, nothing again:', await rang());
-// two tabs, two alerts at one price move
+const count = (p) => p.evaluate(() => window.__rang.splice(0).filter((x) => x.hz === 1175).length);
+await count(page);
 const second = await page.context().newPage();
+await second.addInitScript(() => { window.__rang = []; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__rang.push({ hz: Math.round(this.frequency.value) }); return start.apply(this, a); }; });
 await second.goto('https://app.local-test.invalid/trade/futures?symbol=BTC-PERP'); await second.waitForTimeout(4000);
 await second.mouse.click(700, 660);
-await t.ask('alert btc 61000'); await page.keyboard.press('Enter'); await page.waitForTimeout(2000); await tidy();
-await t.ask('alert btc 61050'); await page.keyboard.press('Enter'); await page.waitForTimeout(11000); await tidy();
-await kit.price('BTC', 61100); await page.waitForTimeout(25000);
-print('3 two alerts, two tabs: here', await rang(), 'there', await second.evaluate(() => window.__rang.splice(0).filter((x) => x.hz === 1175)));
+await t.ask('alert btc 61500'); await page.keyboard.press('Enter'); await page.waitForTimeout(2500); await tidy();
+await t.ask('alert btc 61550'); await page.keyboard.press('Enter'); await page.waitForTimeout(11000); await tidy();
+await kit.price('BTC', 61600); await page.waitForTimeout(25000);
+print('two alerts, two tabs: here', await count(page), 'there', await count(second));
 await second.close();
+await page.getByRole('button', { name: 'Desk settings' }).click(); await page.waitForTimeout(800);
+await t.snap('settings');
+const sw = page.getByRole('switch', { name: 'Alert sound' }); print('switch on', await sw.isChecked());
+await sw.click(); await page.waitForTimeout(500); await page.keyboard.press('Escape'); await count(page);
+await t.ask('alert btc 62000'); await page.keyboard.press('Enter'); await page.waitForTimeout(3000); await tidy();
+await kit.price('BTC', 62100); await page.waitForTimeout(20000);
+print('switched off:', await count(page)); await t.snap('off');
