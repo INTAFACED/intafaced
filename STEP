@@ -1,4 +1,5 @@
 const p = o.page
-await p.goto('https://app.local-test.invalid/my/pay'); await p.waitForTimeout(8000)
-await o.snap('33-pay-room-open')
-return {url:p.url(), s:(await p.locator('body').innerText()).slice(0,1500)}
+await p.getByRole('button',{name:'Your account'}).click(); await p.waitForTimeout(4000)
+await p.getByRole('button',{name:/^Freeze everything/}).click(); await p.waitForTimeout(2000)
+const a = (await p.locator('body').innerText())
+return {s:a.slice(a.indexOf('If something is wrong')-100, a.indexOf('If something is wrong')+900), p:(await kit.pressable(p)).slice(-700)}
