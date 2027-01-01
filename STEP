@@ -1,12 +1,9 @@
-for (const [w, h] of [[1536, 730], [1366, 650], [1710, 980]]) {
-  await page.setViewportSize({ width: w, height: h });
-  await page.goto(`${kit.PUBLIC}/markets`);
-  await kit.settlePage(page);
-  await t.snap(`markets-${w}`);
-}
-print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.innerText.trim()).map(b => `${b.className}|${b.ariaLabel}|${b.title}|${Math.round(b.getBoundingClientRect().width)}|${b.parentElement.className}`).slice(0, 40)));
-t = await home('phone');
-await t.go('/markets').catch(e => print(String(e)));
-await t.snap('markets-phone');
-await t.go('/money').catch(e => print(String(e)));
-await t.snap('money-phone');
+await page.setViewportSize({ width: 1536, height: 730 });
+await page.goto(`${kit.PUBLIC}/home`); await kit.settlePage(page);
+await page.getByRole('tab', { name: 'Markets' }).click().catch(e => print(kit.why(e)));
+await kit.settlePage(page);
+print(page.url());
+await t.snap('markets2-1536');
+await page.setViewportSize({ width: 1710, height: 980 }); await kit.settlePage(page);
+await t.snap('markets2-1710');
+print(await page.evaluate(() => [...document.querySelectorAll('button')].filter(b => b.checkVisibility() && !b.innerText.trim()).map(b => { const r = b.getBoundingClientRect(); return `${b.className}|${b.ariaLabel}|${b.title}|${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.width)}|${b.parentElement.className}|${b.parentElement.innerText.slice(0,60)}`; }).slice(0, 40)));
