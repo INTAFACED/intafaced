@@ -149,7 +149,7 @@ function run(line: string, opts: { profile?: 'full' | 'empty' | 'multi_yesterday
 it('a part of what isn’t known is no size, and it says so', () => {
   const line = 'long btc 10% stop 44000';
   const [known, unknown] = [mine('full'), { ...mine('full'), money: { equity: parse('29212.63'), free: () => null } }];
-  expect(say(known, look, listed, line, null, {}).draft).toMatchObject({ do: 'open', size: { in: 'quote', amount: '2205.2' } });
+  expect(say(known, look, listed, line, null, {}).draft).toMatchObject({ do: 'open', size: { in: 'quote', amount: '2205.19' } });
   const said = say(unknown, look, listed, line, null, {});
   expect(said.draft).toBeNull();
   expect(said.problems).toMatchObject([

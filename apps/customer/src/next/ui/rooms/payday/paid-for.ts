@@ -1,12 +1,13 @@
 /** Explain one payday with the same settled transfers and purchases that open from Activity. Nothing is saved. */
-import { add, cmp, isDec, min, round, sub } from '../../../base/dec.ts';
+import { noBetter } from '../../../base/cents.ts';
+import { add, cmp, isDec, min, sub } from '../../../base/dec.ts';
 import type { Dec } from '../../../plug.ts';
 import type { Move, Place, Sums } from '../../../plug/money.ts';
 import type { PaydayPlan } from '../../../plug/payday.ts';
 
 const WEEK = 7 * 86400000;
 const valid = (n: string | null | undefined): n is string => !!n && isDec(n) && cmp(n, '0') >= 0;
-const cents = (n: string) => valid(n) && cmp(n, round(n, 2, 'floor')) === 0;
+const cents = (n: string) => valid(n) && cmp(n, noBetter(n)) === 0;
 type Sent = PaydayPlan['moves'][number];
 export function lastFriday(plan: PaydayPlan) {
   if (!plan.weekly || plan.paydayUnread) return null;

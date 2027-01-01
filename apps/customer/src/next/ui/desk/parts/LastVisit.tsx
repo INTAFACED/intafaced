@@ -82,7 +82,7 @@ function OrderThen({ row: r }: { row: Order }) {
       </td>
       <td className={r.side === 'buy' ? 'pos' : 'neg'}>{r.side === 'buy' ? '▲ Buy' : '▼ Sell'}</td>
       <td className="capitalize">
-        {r.role === 'entry' && r.kind === 'stop' ? 'Entry trigger' : r.kind}
+        {r.role === 'entry' && r.kind === 'stop' ? 'Stop entry' : r.kind}
         {r.waitsFor ? ' · Waiting' : ''}
       </td>
       <td>{price(r.trigger ?? r.price, m)}</td>

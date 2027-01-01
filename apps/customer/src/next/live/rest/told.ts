@@ -6,7 +6,7 @@
 import { byNameIn } from '../../base/by-name';
 import { carried } from '../../base/carried';
 import { asksNoPast, asksPastWithdrawal } from '../../base/command/question-words';
-import { coverOf, openPart } from '../../base/cover';
+import { coverOf, isWeak, openPart, unsureSays } from '../../base/cover';
 import { stillGoes } from '../../base/fired';
 import { madeBy, madeSince, missedIn, missedWords, sinceWords } from '../../base/made';
 import { isOld, oldSince, readAt } from '../../base/old';
@@ -21,7 +21,7 @@ import type { Told, Topic } from '../../plug/rest';
 import { cents, coinOf, shown } from '../orders/words';
 import { inCents } from './fees';
 import { find } from './help';
-import { isAbove, isBare, isUnderWay, isWeak, valueOf, type ToldReads } from './reads';
+import { isAbove, isBare, isUnderWay, valueOf, type ToldReads } from './reads';
 import { spanOf, type Span } from './when';
 
 type Line = Told['lines'][number];
@@ -151,7 +151,7 @@ function leave(reads: ToldReads, topic: Topic | null): Told | null {
 
 function refused(reads: ToldReads, topic: Topic | null, asked: string): Told | null {
   const named = (one: Order) => `${one.side === 'buy' ? 'Buy' : 'Sell'} ${shown(one.size)} ${coinOf(one.market)}`;
-  const priced = (one: Order) => one.price ?? one.trigger;
+  const priced = (one: Order) => one.trigger ?? one.price;
   if (/\b(pending|stuck|waiting|late|(not|didn.t) (fill|go))/i.test(asked)) {
     const open = valueOf(reads.orders);
     const first = open?.[0];
@@ -217,12 +217,13 @@ function liquidation(open: readonly Position[], topic: Topic | null): Told {
 
 function stops(open: readonly Position[], topic: Topic | null): Told {
   const [bare, weak] = [open.filter(isBare), open.filter(isWeak)];
-  const fired = open.filter((one) => !one.stop && one.fired);
-  const unsure = open.some((one) => !one.stop && !one.fired && !bare.includes(one));
+  const fired = open.filter((one) => coverOf(one).is === 'fired');
+  const unsure = open.some((one) => coverOf(one).is === 'unread');
   const lines = open.map((one): Line => {
     const words = `${coinOf(one.market)} ${one.side}`;
     const guard = stopNoun(one.side);
-    if (!one.stop && one.fired)
+    const cover = coverOf(one);
+    if (cover.is === 'fired' && one.fired)
       return {
         words: `${words}, its ${guard} fired`,
         text: stillGoes({ side: one.side, fired: one.fired }, coinOf(one.market), shown),
@@ -231,10 +232,11 @@ function stops(open: readonly Position[], topic: Topic | null): Told {
     if (!one.stop) return { words, text: bare.includes(one) ? noStopStatus(one.side) : 'Not known', bad: true };
     const { result, trigger } = one.stop;
     const at = `${words}, ${guard} at $${shown(trigger)}`;
-    const cover = coverOf(one);
+    if (cover.is === 'unread') return { words: at, text: 'Not known', bad: true };
     if (cover.is === 'part')
       return { words: at, text: `${openPart(cover, one.size, coinOf(one.market), shown)} has no ${guard}`, bad: true };
     if (cover.is === 'late') return { words: at, text: 'Liquidation comes first', bad: true };
+    if (cover.is === 'unsure') return { words: at, text: unsureSays(cover, guard), bad: true };
     return { words: at, ...(result ? { amount: result } : { text: 'set' }) };
   });
   const names = (of: readonly Position[]) => of.map((one) => coinOf(one.market)).join(', ');

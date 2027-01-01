@@ -19,7 +19,6 @@ import {
 } from '../../../features/protocol/protected-account/main-key';
 import { createProtectedAccountApi, type KeyShown } from '../../../features/protocol/protected-account/protected-account-api';
 import type { KeeperCall, Start } from '../../../features/protocol/protected-account/keeper-viem';
-import { readNonce } from '../../../features/protocol/embedded-wallet/venue-deposit';
 import { peopleWalletSchema } from '@intafaced/personal-pay-contract';
 import type { ApiClient, ApiResult } from '../../../shared/api';
 import { round } from '../../base/dec';
@@ -41,7 +40,7 @@ import type {
   Settings,
 } from '../../plug/protected';
 import type { Paying } from '../money/protected';
-import type { Node, Pay } from '../moves/sending/send';
+import type { Became, Next, Node, Pay, Waits } from '../moves/sending/send';
 import { cell } from '../cell';
 import type { Reading } from '../services';
 import { all, derive, has, live, LOADING, map, perKey, type Answer, type Get, type Store } from '../store';
@@ -79,6 +78,8 @@ import {
   resting,
   SENDING,
   STILL_OUT,
+  STILL_OUT_OF_WALLET,
+  stillSends,
   UNREAD,
   WHOSE_UNREAD,
   whyNot,
@@ -130,6 +131,9 @@ export interface Flight {
   /** Null: the wallet had it and never said whether it sent it. */
   readonly hash: string | null;
   readonly data: string;
+  /** Out of the everyday wallet: where it went and with how much, so that somebody can say what became of it. */
+  readonly to?: string;
+  readonly value?: string;
 }
 export interface ProtectedDeps {
   readonly api: () => Pick<ApiClient, 'call' | 'scopedRest'>;
@@ -150,6 +154,11 @@ export interface ProtectedDeps {
   readonly node: (address: string, chainId: number) => Node | null;
   readonly sign: (request: SignRequest, chainId: number) => Promise<SignResult>;
   readonly pay: Pay;
+  /** The number that the next one out of that wallet takes, and whether something can still go in beside it. */
+  readonly next: Next;
+  readonly waits: Waits;
+  /** What became of one that went out of that wallet. */
+  readonly became: Became;
   /** Whether `pay` can take the place of what hangs under a number of that wallet (`urgent`). Where it can't, a stop comes right behind it. */
   readonly paysAhead: (address: string) => boolean;
   /** Who answers for that network, after the wallet was asked to go there. */
@@ -641,45 +650,61 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     }
     return 'lost';
   }
-  interface Next {
+  interface Coming {
     readonly from: string;
     readonly chainId: number;
     readonly data: string;
     readonly nonce: number;
-    /** So many of this key are with the network and in no block yet. */
+    /** So many numbers before this one can belong to something that is still on its way. */
     readonly ahead: number;
     /** While somebody takes the money, a stop waits for nothing: it takes the place of whatever is next in line. */
     readonly urgent: boolean;
+    /** What to say while something else is in the way. */
+    readonly still?: Refused;
   }
   const isUrgent = ({ order }: Pick<Sealed, 'order'>): boolean => order.do === 'stop' || order.do === 'alive';
   /** One thing at a time for one wallet or key. Only a stop waits for nobody: it goes ahead of what another tab is at. */
   const inTurn = async <T>(from: string, urgent: boolean, work: () => Promise<T>): Promise<{ done: T } | null> =>
     urgent ? { done: await work() } : deps.alone(from, work);
+  /**
+   * `over`: it can't go in any more. `maybe`: nobody can say, and `unseen`: the network doesn't show it. What our service hands in for the main key it is asked
+   * for itself, and out of the everyday wallet the one place answers. Null: nobody could be asked.
+   */
+  async function stateOf(one: Flight): Promise<'done' | 'over' | 'waiting' | 'maybe' | 'unseen' | null> {
+    const { chainId, from, to, value, data, nonce, hash } = one;
+    if (to !== undefined && value !== undefined) {
+      const fate = await deps.became({ chainId, to, value, data }, from, { nonce, hash });
+      if (fate.is === 'waits') return fate.again || fate.hash === null ? 'maybe' : 'waiting';
+      return fate.is === 'done' || fate.is === 'unseen' ? fate.is : 'over';
+    }
+    if (hash === null) return 'unseen';
+    const now = await api().landed(chainId, hash);
+    return now.ok ? (now.data.state === 'failed' ? 'over' : now.data.state) : null;
+  }
   /** What stands in the way of a new one: an earlier one that nobody has heard of since. Null: nothing. */
-  async function before({ from, chainId, data, nonce, ahead, urgent }: Next): Promise<ProtectedOutcome | null> {
+  async function before({ from, chainId, data, nonce, ahead, urgent, still = SENDING }: Coming): Promise<ProtectedOutcome | null> {
     if (urgent) return null;
     const all = flying(from, chainId),
       // The same thing under another number that no block has: with this one beside it both could go in.
       one = all.find((x) => x.data === data && x.nonce !== nonce && x.nonce >= nonce - ahead) ?? all[0];
     // This browser doesn't know what is on its way, as after a sign-out. It can be the very same payment.
-    if (!one) return ahead > 0 ? refuse(SENDING) : null;
-    if (one.hash !== null) {
-      const now = await api().landed(chainId, one.hash);
-      if (!now.ok) return refuse(UNREAD);
-      if (now.data.state === 'waiting') return refuse(SENDING);
-      if (now.data.state === 'done') {
-        land(one);
-        refresh();
-        return one.data === data ? { result: 'done', words: 'It went through already.' } : null;
-      }
-      if (now.data.state === 'failed') {
-        land(one);
-        return null;
-      }
+    if (!one) return ahead > 0 ? refuse(still) : null;
+    const state = await stateOf(one);
+    if (state === null) return refuse(UNREAD);
+    if (state === 'done') {
+      land(one);
+      refresh();
+      return one.data === data ? { result: 'done', words: 'It went through already.' } : null;
     }
-    if (one.data === data && one.nonce > nonce) return refuse(STILL_OUT);
-    // Its number is still free, so the new one takes that number and only one of the two can ever go in.
-    if (nonce <= one.nonce) return null;
+    if (state === 'over') {
+      land(one);
+      return null;
+    }
+    if (state === 'waiting') return refuse(still);
+    if (one.data === data && one.nonce > nonce) return refuse(one.to === undefined ? STILL_OUT : STILL_OUT_OF_WALLET);
+    // Its number is still free, so the new one takes that number and only one of the two can ever go in. Beside it nothing else of the wallet may wait.
+    if (nonce <= one.nonce) return one.to !== undefined && ahead > 0 ? refuse(still) : null;
+    if (state === 'maybe') return refuse(still);
     land(one);
     refresh();
     return refuse(MOVED_ON);
@@ -696,7 +721,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     return came === 'done' ? null : refuse(REVERTED);
   };
 
-  interface Going extends Pick<Next, 'chainId' | 'from' | 'urgent'> {
+  interface Going extends Pick<Coming, 'chainId' | 'from' | 'urgent'> {
     readonly to: string;
     readonly data: `0x${string}`;
     readonly value: bigint;
@@ -715,19 +740,25 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     // A stop never waits for an answer that didn't come. Only a wallet that is surely elsewhere is held back then.
     if (stray && !(urgent && stray === UNREAD)) return refuse(stray);
     const ahead = urgent && deps.paysAhead(from);
-    const [pending, mined] = await Promise.all([
-      ahead ? 0 : readNonce((method, params) => node(method, [...params]), from).catch(() => null),
-      node('eth_getTransactionCount', [from, 'latest']).catch(() => null),
-    ]);
-    if (pending === null || typeof mined !== 'string' || !/^0x[0-9a-f]+$/i.test(mined)) return refuse(UNREAD);
-    const nonce = ahead ? Number(mined) : pending;
-    const stop = await before({ from, chainId, data, nonce, ahead: Math.max(0, nonce - Number(mined)), urgent });
+    const nonce = await deps.next(from, chainId, ahead ? { urgent: true } : {});
+    // A stop asks nobody what waits.
+    const waits = nonce === null || urgent ? false : await deps.waits(from, chainId, nonce);
+    if (nonce === null || waits === null) return refuse(UNREAD);
+    const stop = await before({
+      from,
+      chainId,
+      data,
+      nonce,
+      ahead: waits ? Math.max(1, nonce) : 0,
+      urgent,
+      still: stillSends(deps.made(from)),
+    });
     if (stop) return stop;
     const holds = await balanceOf(node, from),
       value = less && holds !== null && holds < less.under ? less.value : most;
     if (holds !== null && holds <= value) return refuse(noGas(chainId, from, holds, value));
     if (gone()) return refuse(OTHER);
-    const flight = { from, chainId, nonce, hash: null, data },
+    const flight = { from, chainId, nonce, hash: null, data, to, value: `0x${value.toString(16)}` },
       had = flying(from, chainId).find((one) => one.nonce === nonce);
     fly(flight);
     const paid = await deps
@@ -777,7 +808,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
   ): { readonly good: Good; readonly much: bigint; readonly first: boolean } | null {
     const gas = BigInt(now.gas),
       costs = feeOf(now);
-    // With less than it takes, a stop doesn't get into the place of what hangs. Its review said a little more than it took then.
+    // With less than it takes, a stop doesn't get into the place of what hangs. Its review said more than it took then.
     if (gas === 0n || (urgent ? costs > fee : costs * 7n > fee * 8n)) return null;
     const each = costs > fee ? fee / gas : BigInt(now.maxFeePerGas),
       tip = BigInt(now.maxPriorityFeePerGas),
@@ -811,7 +842,7 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     const { good, much, first } = said;
     // Before anybody is asked for their face.
     if (first && !gives()) return refuse(wallet.read() === null ? NO_WALLET : cantSend());
-    const next = (now: Good): Next => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
+    const next = (now: Good): Coming => ({ from: s.from, chainId, data: s.data, nonce: now.nonce, ahead: now.ahead, urgent });
     const stop = await before(next(good));
     if (stop) return stop;
     const { signCall, showKey, addressOfKey } = await chain();
@@ -1156,9 +1187,9 @@ export function createProtected(deps: ProtectedDeps): ProtectedEngine {
     if (!now.ok) return refusalOf(now);
     if (now.data.is === 'refused') return whyNot(order, now.data, (units) => leftOf(order, units), accountIn(order));
     const gas = nativeCurrency(ready.chainId)?.symbol ?? 'coin',
-      // A stop that has to take the place of another one needs a little more than it took when it was looked at.
+      // A stop that has to take the place of another one needs more than it took when it was looked at: twice as much where the network said "too little".
       costs = feeOf(now.data),
-      fee = isUrgent({ order }) ? (costs * 5n) / 4n : costs,
+      fee = isUrgent({ order }) ? (costs * 5n) / 2n : costs,
       { much, first } = told.by === 'main key' ? giftOf({ ...now.data, costs: String(costs) }) : { much: 0n, first: false },
       stray = much > 0n && gives() ? await straysNow(wallet.read()) : null,
       /** Surely elsewhere. One whose node only didn't answer never keeps somebody from a stop. */

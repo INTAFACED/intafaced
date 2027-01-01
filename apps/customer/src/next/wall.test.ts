@@ -894,6 +894,65 @@ const randomInBaseOrLive = wall(
   },
 );
 
+/** Every operand of one chain of `&&` or `||`, through brackets and `!`. What stands in the other kind of chain is a question of its own. */
+function operands(one: Syntax, operator = one.operator): Syntax[] {
+  const n = unwrap(one);
+  if (!n) return [];
+  if (n.type === 'LogicalExpression' && n.operator === operator) return [n.left, n.right].flatMap((x) => (x ? operands(x, operator) : []));
+  return n.type === 'UnaryExpression' && n.operator === '!' && n.argument ? [unwrap(n.argument) ?? n] : [n];
+}
+const STOP_NAME = /stop|trigger/i;
+const named = (node: Syntax | null | undefined): string => memberProp(node)?.prop ?? identName(node) ?? '';
+const anyNamed = (parts: readonly Syntax[], prop: string): boolean =>
+  parts.some((x) => named(x) === prop || (x.type === 'BinaryExpression' && [x.left, x.right].some((y) => named(y) === prop)));
+/**
+ * Whether a trade is protected is worked out once: on the screens by `coverOf` (with `forAll`, `bareOf`, `comesLate` and `behindEnd`) in `base/cover.ts`,
+ * over the orders by `coverOfStops` and `standsAsExit` in `@intafaced/venue-contracts/cover`. A second sum beside them disagrees with them one day.
+ * `base/cover.ts` is the only exception.
+ */
+const ownProtection = wall(
+  (text, rel) =>
+    rel !== 'base/cover.ts' &&
+    (/\bcovers\b[^;]{0,40}['"]1['"]/.test(text) ||
+      (/\.fired\b/.test(text) && /\.stop\b/.test(text)) ||
+      /\bcmp\([^;]{0,80}liq/i.test(text) ||
+      (text.includes('waitsForEntry') && /\bwaiting\b/.test(text))),
+  ({ rel, walk, lineAt }, found) => {
+    if (rel === 'base/cover.ts') return;
+    walk((one, ancestors) => {
+      const at = (use: string) => found.push(`${rel}:${lineAt(one.start ?? 0)} ask ${use}`);
+      if (one.type === 'CallExpression' && identName(one.callee) === 'cmp') {
+        const [a, b] = one.arguments ?? [];
+        if (named(a) === 'covers' && stringValue(b) === '1') at('forAll');
+        if ([a, b].some((x) => /^liq/i.test(named(x))) && [a, b].some((x) => STOP_NAME.test(named(x)))) at('comesLate or behindEnd');
+        return;
+      }
+      if (one.type !== 'LogicalExpression') return;
+      // Only the whole chain, not each link of it once more.
+      const above = ancestors.findLast((x) => x.type !== 'ParenthesizedExpression');
+      if (above?.type === 'LogicalExpression' && above.operator === one.operator) return;
+      const parts = operands(one);
+      const ofWhom = (prop: string) =>
+        parts.flatMap((x) => {
+          const of = memberProp(x);
+          return of?.prop === prop ? [identName(of.object) ?? ''] : [];
+        });
+      const fired = ofWhom('fired');
+      if (ofWhom('stop').some((x) => x && fired.includes(x))) at('coverOf');
+      const waitsNot = anyNamed(parts, 'waitsForEntry');
+      if (
+        waitsNot &&
+        parts.some(
+          (x) =>
+            x.type === 'BinaryExpression' &&
+            [x.left, x.right].some((y) => named(y) === 'state') &&
+            /^waiting$/.test(stringValue(x.left) ?? stringValue(x.right) ?? ''),
+        )
+      )
+        at('standsAsExit');
+    });
+  },
+);
 /** No binary alert state collapse (`on ? '' : 'rang'` or `state === 'watching' ? ... : 'rang'`) in `next/ui/`. */
 const binaryAlertStateCollapse = wall(
   (text, rel) => rel.startsWith('ui/') && /(['"])rang\1/.test(text),
@@ -1087,6 +1146,31 @@ describe('the law enforcement fortress AST walls (project-state#5644)', () => {
       'ui/columns/bad.tsx': `export const View = (p: { liquidation: string | null }) => (p.liquidation ? p.liquidation : <span>none</span>);\n`,
     });
     expect(unguardedLiquidationNone(fault)).toEqual(['ui/columns/bad.tsx:1']);
+  });
+
+  // Catches: "Every open trade has a stop for the full size" beside a risk list that says the opposite, because each worked it out itself.
+  it('leaves the question whether a trade is protected to the one place that answers it', () => {
+    expect(ownProtection(SRC)).toEqual([]);
+    const fault = plant({
+      'base/cover.ts': `export const whole = (x: { covers: string }) => cmp(x.covers, '1') >= 0;\n`,
+      'ui/part.ts': `export const part = (p: P) => p.stop?.covers !== undefined && cmp(p.stop.covers, '1') < 0;\n`,
+      'ui/bare.ts': `export const bare = (all: P[]) => all.filter((p) => !p.stop && p.guardsRead === 'known' && !p.fired);\n`,
+      'ui/held.ts': `export const held = (p: P) => Boolean(p.stop || p.fired);\n`,
+      'live/late.ts': `export const late = (p: P) => (p.side === 'long' ? cmp(p.stop.trigger, p.liquidation) <= 0 : cmp(p.liquidation!, stop) <= 0);\n`,
+      'live/stands.ts': `export const stands = (o: O) => o.reduceOnly && !o.waitsForEntry && o.trigger?.state === 'waiting';\n`,
+      'live/stands-too.ts': `export const stands = (o: O) => o.waitsForEntry !== true && (o.trigger.state === 'waiting' && o.reduceOnly);\n`,
+      // Other questions: what else could close it, and where the liquidation lies.
+      'live/fine.ts': `export const any = (o: O) => !o.waitsForEntry && (!o.trigger || o.trigger.state === 'waiting') && cmp(o.price, o.liquidation) > 0;\n`,
+    });
+    expect(ownProtection(fault)).toEqual([
+      'live/late.ts:1 ask comesLate or behindEnd',
+      'live/late.ts:1 ask comesLate or behindEnd',
+      'live/stands-too.ts:1 ask standsAsExit',
+      'live/stands.ts:1 ask standsAsExit',
+      'ui/bare.ts:1 ask coverOf',
+      'ui/held.ts:1 ask coverOf',
+      'ui/part.ts:1 ask forAll',
+    ]);
   });
 
   // Catches: `guardsRead === 'unknown'` checks omitting `'old'` and treating stale stop-guard snapshots as known (#18247).

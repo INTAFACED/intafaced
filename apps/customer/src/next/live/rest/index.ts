@@ -11,7 +11,8 @@ import { weekFees } from '../money/rooms';
 import { change } from '../money/then';
 import { derive, live, map } from '../store';
 import { untold } from '../trades';
-import { isAbove, isBare, isUnderWay, isWeak, valueOf, type ToldReads } from './reads';
+import { isWeak } from '../../base/cover';
+import { isAbove, isBare, isUnderWay, valueOf, type ToldReads } from './reads';
 
 const MOST = 6;
 const ALWAYS = ['How does a stop loss work?', 'What does a trade cost?', 'How do I take money out?', 'What is liquidation?'];

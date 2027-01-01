@@ -111,14 +111,14 @@ export function undoOf(plug: Plug, d: Draft): Undo | null {
   if (d.do === 'change order') {
     const find1 = () => val(plug.orders.read())?.find((o) => o.id === d.orderId),
       o = find1(),
-      was = o?.price ?? o?.trigger;
+      was = o?.trigger ?? o?.price;
     return o && was
       ? {
           words: 'the change to your order',
           do: { to: 'review', draft: { do: 'change order', orderId: o.id, price: was, size: o.size } },
           still: () => {
             const n = find1();
-            return !!n && ((n.price ?? n.trigger) !== was || n.size !== o.size);
+            return !!n && ((n.trigger ?? n.price) !== was || n.size !== o.size);
           },
         }
       : null;

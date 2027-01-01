@@ -9,9 +9,9 @@ import { STACK_PORTS, stackUrl } from './local-test-facts.mjs';
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const TEST_WALLET_PROVIDER_LABEL = 'Passkey wallet provider';
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;
-const ACTIONS = new Set(['sign', 'signtyped', 'sendtx', 'export', 'recovery']);
+const ACTIONS = new Set(['sign', 'signtyped', 'signtx', 'export', 'recovery']);
 /** What a wallet's owner may do without a passkey. Taking the key out and adding a passkey still ask for one. */
-const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'sendtx']);
+const TICKET_ACTIONS = new Set(['sign', 'signtyped', 'signtx']);
 /** These ask for both: the passkey, and somebody who is signed in. */
 const SIGNED_IN_TOO = new Set(['export', 'recovery']);
 /** The page asks for a ticket right before each act. */
@@ -24,6 +24,7 @@ const RPC_READS = new Set([
   'eth_getBalance',
   'eth_call',
   'eth_getTransactionReceipt',
+  'eth_getTransactionByHash',
   'eth_getTransactionCount',
   'eth_estimateGas',
   'eth_gasPrice',
@@ -31,26 +32,11 @@ const RPC_READS = new Set([
 ]);
 export const TEST_WALLET_PROVIDER_CLIENT_PATH = '/__test-wallet-provider';
 
+const fromProtocol = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
 export async function loadViemAccounts() {
-  const req = createRequire(path.join(REPO, 'services', 'svc-protocol', 'package.json'));
-  const [accounts, { keccak256 }] = await Promise.all(
-    ['viem/accounts', 'viem'].map((name) => import(pathToFileURL(req.resolve(name)).href)),
-  );
-  return { ...accounts, keccak256 };
+  return import(pathToFileURL(fromProtocol.resolve('viem/accounts')).href);
 }
-
-/** By these a node says that a transaction itself can't go in as it is. Any other word, or none, says nothing about where it is. */
-const TURNED_DOWN =
-  /insufficient funds|insufficient balance|intrinsic gas|exceeds block gas limit|gas limit too high|max priority fee|underpriced|less than block base fee|nonce too low|nonce is too low/i;
-/** Another word for yes. */
-const HAS_IT = /already known|known transaction|already imported/i;
-/** Something else has that number already, and this one offers too little to take its place. */
-const TOO_LITTLE = /underpriced/i;
-/** What takes the place of another one: a node wants a tenth more of both fees. */
-const above = (fee) => (fee * 9n) / 8n + 1n;
-const most = (...all) => all.reduce((a, b) => (a > b ? a : b));
-/** So long a request that nobody answered can still reach the node. */
-const LATE_MS = 2 * 60_000;
+const unsignedOf = (raw) => fromProtocol('viem').parseTransaction(raw);
 
 function refuseTestProviderOutsideTest(appEnv) {
   if (appEnv !== 'dev' && appEnv !== 'test')
@@ -85,15 +71,7 @@ export function createTestWalletProvider({
   const challenges = new Map();
   /** Tickets that did their one act, until they would have ended anyway. */
   const used = new Map();
-  /**
-   * By wallet and network, what was signed to be handed in: under which number, what it says, its hash and the thing itself. It is written down before it
-   * goes out, because the network goes on when this one starts again. `isOpen`: nobody knows whether the node got it, last asked `at`. `isOver`: it can't go in
-   * as it was signed. `isUntold`: whoever sent it hasn't heard that it went out.
-   */
-  const sent = new Map(Object.entries(saved?.sent ?? {}));
-  const turns = new Map();
   const OPEN_PER_WALLET = 8;
-  const KEPT_SENDS = 50;
 
   const publicWallet = (w) => ({ walletId: w.walletId, address: w.address, ownerRef: w.ownerRef, label: 'TEST' });
 
@@ -247,7 +225,7 @@ export function createTestWalletProvider({
       (action === 'signtyped' && namesMainnet(payload?.typedData) ? 'mainnet_refused' : null);
     if (refused) return { status: 403, body: { error: refused } };
     const w = wallets.get(walletId);
-    if (action === 'sendtx') return sendTransaction(w, payload, body.ticket);
+    if (action === 'signtx') return signTransaction(w, payload, body.ticket);
     const { primaryType, types, domain, message } = payload?.typedData ?? {};
     const held = await heldNow(
       w,
@@ -301,219 +279,26 @@ export function createTestWalletProvider({
     return { status: 200, body: { added: true, passkeys: w.passkeys.size } };
   }
 
-  async function sendTransaction(w, payload, ticket) {
-    const tx = payload?.transaction;
-    const hex = (v) => typeof v === 'string' && /^0x[0-9a-fA-F]*$/.test(v);
-    if (
-      !tx ||
-      typeof tx !== 'object' ||
-      !Number.isSafeInteger(tx.chainId) ||
-      typeof tx.to !== 'string' ||
-      !/^0x[0-9a-fA-F]{40}$/.test(tx.to) ||
-      !hex(tx.data) ||
-      !hex(tx.value) ||
-      !Number.isSafeInteger(tx.nonce) ||
-      tx.nonce < 0 ||
-      (tx.urgent !== undefined && tx.urgent !== true)
-    )
+  /** It signs and sends nothing. Only for a network that it has a node for, and that this node is really on. */
+  async function signTransaction(w, payload, ticket) {
+    let tx;
+    try {
+      tx = unsignedOf(payload.unsigned);
+    } catch {
       return { status: 400, body: { error: 'bad_request' } };
+    }
+    if (tx.type !== 'eip1559' || tx.r !== undefined || !tx.to) return { status: 400, body: { error: 'bad_request' } };
     const rpc = nodeFor(tx.chainId);
     if (!rpc) return { status: 503, body: { error: 'chain_unavailable' } };
-    // Each network counts a wallet's transactions from zero, so the same number on another one is another transaction.
-    const key = `${w.walletId}:${tx.chainId}`;
-    // One at a time, so that two devices never get the same number for two payments.
-    const turn = (turns.get(key) ?? Promise.resolve()).then(() => sendInTurn(w, tx, { key, rpc, ticket }));
-    turns.set(key, turn);
-    return turn.finally(() => turns.get(key) === turn && turns.delete(key));
-  }
-
-  /**
-   * What the network has counts, under every number, and so does what was handed in without an answer. What the node had and lost is over: nobody else holds a
-   * copy of it. As long as something of this payment may be on its way, nobody hears that nothing was sent, and the same goes under no other number.
-   */
-  async function sendInTurn(w, tx, { key, rpc, ticket }) {
-    const says = b64url(sha256([tx.to, tx.data, BigInt(tx.value === '0x' ? '0x0' : tx.value)].join('|').toLowerCase()));
-    const refused = (error, detail = error) => ({ status: 422, body: { error, detail } });
-    /** How long ago that one was signed goes along, so that whoever wants it once more knows of which one they are asked. */
-    const wentBefore = (one, detail) => ({
-      status: 422,
-      body: { error: 'already_waiting', detail, ...(one.signedAt === undefined ? {} : { agoMs: now() - one.signedAt }) },
-    });
-    const wordsOf = (err) => String(err instanceof Error ? err.message : err).slice(0, 300);
-    const list = () => sent.get(key) ?? [];
-    const write = (next) => {
-      const before = sent.get(key);
-      sent.set(key, next.slice(-KEPT_SENDS));
-      try {
-        onChange();
-      } catch (err) {
-        if (before) sent.set(key, before);
-        else sent.delete(key);
-        throw err;
-      }
-    };
-    const change = (one, how) => write(list().map((other) => (other.hash === one.hash ? { ...other, ...how } : other)));
-    const ends = (one) => change(one, { isOpen: false, isOver: true, raw: undefined });
-    const isLate = (one) => now() - (one.at ?? 0) >= LATE_MS;
-    const isKnown = async (one) => (await rpc('eth_getTransactionByHash', [one.hash])) !== null;
-    const wentOut = (one, again) => {
-      change(one, { isOpen: false, isOver: false, isUntold: false });
-      return { status: 200, body: { hash: one.hash, address: w.address, again } };
-    };
-    let lastNo = '';
-    // Frozen since, or nobody could say: then nothing goes out, also not once more.
-    let why = null;
-    /** `under`: the number of the one that goes, which isn't the one asked for when an earlier one goes in again. */
-    const mayGoOut = async (under = tx.nonce) => {
-      const { chainId, to, data } = tx;
-      why = await heldNow(w, ticket, { is: 'transaction', chainId, from: w.address, to, value: tx.value, data, nonce: under });
-      return why === null;
-    };
-    /** 'out': the node has it. 'no': it doesn't, and as it is signed it never will. 'open': nobody can say. */
-    const handIn = async (one, isFirst = false) => {
-      try {
-        await rpc('eth_sendRawTransaction', [one.raw]);
-        return 'out';
-      } catch (err) {
-        const isThere = HAS_IT.test(wordsOf(err)) || (await isKnown(one).catch(() => null));
-        if (isThere) return 'out';
-        if (err?.isAnswer !== true) change(one, { isOpen: true, at: now() });
-        if (isThere === null || err?.isAnswer !== true) return 'open';
-        // While an earlier try of it can still be on its way to the node, a no to this one says nothing about that.
-        lastNo = wordsOf(err);
-        if (isFirst ? TURNED_DOWN.test(lastNo) : !one.isOpen || isLate(one)) return 'no';
-        return 'open';
-      }
-    };
-    const unknown = { status: 503, body: { error: 'not_known' } };
-    const asks = async () => {
-      const [price, tip] = [BigInt(await rpc('eth_gasPrice', [])), BigInt(await rpc('eth_maxPriorityFeePerGas', []))];
-      return { each: price + tip, tip };
-    };
-    /**
-     * Signs it for these fees, writes it down and hands it in. What goes into a block before this one can make the same call dearer than it was when the
-     * network was asked, and with too little gas it is undone. So it takes half as much again, as far as the wallet can promise that. Unused gas costs nothing.
-     */
-    const signs = async (needs, { each, tip }) => {
-      const has = BigInt(await rpc('eth_getBalance', [w.address, 'latest']));
-      const more = (needs * 3n) / 2n;
-      const gas = has - BigInt(tx.value) < more * each ? needs : more;
-      const raw = await accounts.privateKeyToAccount(w.privateKey).signTransaction({
-        type: 'eip1559',
-        chainId: tx.chainId,
-        to: tx.to,
-        data: tx.data,
-        value: BigInt(tx.value),
-        nonce: tx.nonce,
-        gas,
-        maxFeePerGas: each,
-        maxPriorityFeePerGas: tip,
-      });
-      const hash = accounts.keccak256(raw);
-      const one = {
-        nonce: tx.nonce,
-        says,
-        hash,
-        raw,
-        each: String(each),
-        tip: String(tip),
-        isOpen: true,
-        at: now(),
-        signedAt: now(),
-        isUntold: true,
-      };
-      write([...list(), one]);
-      return { one, said: await handIn(one, true) };
-    };
-    /**
-     * A stop, and the fee that a stop needs first, wait behind nothing: they take the first number that no block has, for more than what hangs there. Only one
-     * of the two can go in. What gives way is noted as open until then, so that it isn't paid a second time under another number meanwhile.
-     */
-    const goAhead = async (those, mined) => {
-      const there = await Promise.all(those.map(async (one) => ({ one, at: await rpc('eth_getTransactionByHash', [one.hash]) })));
-      const same = there.findIndex(({ one, at }) => at && one.says === says);
-      if (tx.nonce < mined) return same >= 0 ? wentOut(there[same].one, true) : refused('number_used', 'another payment has this number');
-      const ask = await asks();
-      // One that the node turned away is in nobody's place, so it makes the next one no dearer.
-      const paid = there.map(({ one, at }) => ({
-        counts: !one.isOver || at !== null,
-        each: BigInt(one.each ?? at?.maxFeePerGas ?? at?.gasPrice ?? 0),
-        tip: BigInt(one.tip ?? at?.maxPriorityFeePerGas ?? at?.gasPrice ?? 0),
-      }));
-      if (same >= 0 && paid[same].each >= ask.each) return wentOut(there[same].one, true);
-      const taken = paid.filter((one) => one.counts);
-      let fees = {
-        each: most(ask.each, ...taken.map((one) => above(one.each))),
-        tip: most(ask.tip, ...taken.map((one) => above(one.tip))),
-      };
-      const gas = BigInt(await rpc('eth_estimateGas', [{ from: w.address, to: tx.to, data: tx.data, value: tx.value }, 'latest']));
-      for (let i = 0; i < 8; i += 1) {
-        if (!(await mayGoOut())) return kept(why);
-        const { one, said } = await signs(gas, fees);
-        if (said === 'open') return unknown;
-        if (said === 'out') {
-          for (const { one: gone } of there) if (gone.says !== says && !gone.isOver) change(gone, { isOpen: true, at: now() });
-          return wentOut(one, false);
-        }
-        ends(one);
-        // Somebody sent with this key elsewhere, and nobody tells how much that one pays.
-        if (!TOO_LITTLE.test(lastNo)) break;
-        fees = { each: 2n * fees.each, tip: 2n * fees.tip + 1n };
-      }
-      return refused('chain_refused', 'the network turned it down');
-    };
-    try {
-      if (Number(BigInt(await rpc('eth_chainId', []))) !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
-      const mined = Number(BigInt(await rpc('eth_getTransactionCount', [w.address, 'latest'])));
-      const those = list().filter((one) => one.nonce === tx.nonce);
-      if (tx.urgent) return await goAhead(those, mined);
-      for (const one of those)
-        if (await isKnown(one)) return one.says === says ? wentOut(one, true) : refused('number_used', 'another payment has this number');
-      if (tx.nonce < mined) {
-        // One that the node had and doesn't show any more lies in an old block. One that it never had lost its number to something else.
-        const old = those.filter((one) => !one.isOpen && !one.isOver).at(-1);
-        if (old) return old.says === says ? wentOut(old, true) : refused('number_used', 'another payment has this number');
-        for (const one of those) ends(one);
-      }
-      for (const one of list()) {
-        const isPast = one.nonce < mined;
-        if (one.says !== says || one.nonce === tx.nonce || (isPast && !one.isOpen && !one.isUntold)) continue;
-        if (await isKnown(one)) {
-          // Also when it is in a block by now: they hear of it before they pay it once more.
-          change(one, { isOpen: false, isOver: false, isUntold: false });
-          return wentBefore(one, 'the same payment went out before');
-        }
-        if (isPast) ends(one);
-        if (isPast || !one.isOpen) continue;
-        // Nobody knows where that one is. So that very one goes in again, and never a second one beside it.
-        const others = list().filter((other) => other.nonce === one.nonce && other.hash !== one.hash && !other.isOver);
-        const isTaken = (await Promise.all(others.map(isKnown))).includes(true);
-        const said = isTaken ? (isLate(one) ? 'no' : 'open') : (await mayGoOut(one.nonce)) ? await handIn(one) : 'open';
-        if (said === 'out') change(one, { isOpen: false, isUntold: false });
-        if (said !== 'no') return wentBefore(one, 'the same payment may be on its way');
-        ends(one);
-      }
-      // Under one number only one can ever go in. So the very same one goes in again, and once that can't, another one may be signed for it.
-      for (const one of tx.nonce < mined ? [] : those.filter((each) => each.says === says && each.raw)) {
-        if (!(await mayGoOut())) return one.isOpen ? unknown : kept(why);
-        const said = await handIn(one);
-        if (said === 'out') return wentOut(one, false);
-        if (said === 'open') return unknown;
-        ends(one);
-      }
-      const call = { from: w.address, to: tx.to, data: tx.data, value: tx.value };
-      const gas = BigInt(await rpc('eth_estimateGas', [call]));
-      const fees = await asks();
-      // The last thing before it is signed and sent. No answer is a no, and nothing went out.
-      if (!(await mayGoOut())) return kept(why);
-      const { one, said } = await signs(gas, fees);
-      if (said === 'out') return wentOut(one, false);
-      if (said === 'open') return unknown;
-      ends(one);
-      return refused('chain_refused', 'the network turned it down');
-    } catch (err) {
-      return list().some((one) => one.says === says && one.isOpen) ? unknown : refused('chain_refused', wordsOf(err));
-    }
+    const on = await rpc('eth_chainId', []).then(Number, () => null);
+    if (on === null) return { status: 503, body: { error: 'chain_unavailable' } };
+    if (on !== tx.chainId) return { status: 400, body: { error: 'wrong_chain' } };
+    // The last thing before it is signed.
+    const { chainId, to, value = 0n, data = '0x', nonce = 0 } = tx;
+    const goes = { is: 'transaction', chainId, from: w.address, to, value: `0x${value.toString(16)}`, data, nonce };
+    const held = await heldNow(w, ticket, goes);
+    if (held !== null) return kept(held);
+    return { status: 200, body: { signed: await accounts.privateKeyToAccount(w.privateKey).signTransaction(tx), address: w.address } };
   }
 
   async function read(body) {
@@ -534,7 +319,6 @@ export function createTestWalletProvider({
     return {
       label: 'TEST',
       ticketKey,
-      sent: Object.fromEntries(sent),
       wallets: [...wallets.values()].map((w) => ({
         walletId: w.walletId,
         ownerRef: w.ownerRef,
@@ -582,8 +366,7 @@ function chainRpc(url) {
       signal: AbortSignal.timeout(8000),
     });
     const body = await res.json();
-    // The node itself said so. Without that nobody can say what it did with the question.
-    if (body.error) throw Object.assign(new Error(body.error.message ?? JSON.stringify(body.error)), { isAnswer: true });
+    if (body.error) throw new Error(body.error.message ?? JSON.stringify(body.error));
     return body.result;
   };
 }
@@ -654,7 +437,8 @@ export async function serveTestWalletProvider({
     nodes: Object.fromEntries(Object.entries(rpcUrls).map(([id, url]) => [id, chainRpc(url)])),
     saved,
     noPasskey,
-    ...(asks ? { staysHere: asksFirst(asks) } : {}),
+    // Whoever starts it without saying whom it asks has a wallet that signs nothing.
+    staysHere: asks ? asksFirst(asks) : async () => 'unanswered',
     onChange: keep,
   });
   // A page that is open keeps its ticket through a restart.
@@ -701,7 +485,7 @@ export async function serveTestWalletProvider({
         const r = await provider.read(await readJson(req));
         return send(r.status, r.body);
       }
-      const action = /^\/client\/(sign|signtyped|sendtx|export|recovery)$/.exec(p);
+      const action = /^\/client\/(sign|signtyped|signtx|export|recovery)$/.exec(p);
       if (req.method === 'POST' && action) {
         const r = await provider.act(action[1], await readJson(req));
         return send(r.status, r.body);

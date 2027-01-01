@@ -3,6 +3,7 @@
  * lines that aren't an order: "alert btc 90000", "move 100 to trading", "convert 50 usdc to hype".
  * An answer never invents: no price, no position or no figure is said in words.
  */
+import { nearest } from '../cents.ts';
 import { dayOf, spanWords } from '../day.ts';
 import type { Dec, Known, Live, Market, MarketId, Plug, Order, Position, Quote, Range } from '../../plug.ts';
 import type { MoneyDraft, Where } from '../../plug/money.ts';
@@ -39,6 +40,9 @@ import type { Act, Do, Row, Seen } from './rows.ts';
 import { askWord, val, wording } from './rows.ts';
 import { saleOf, type SaleAsk } from './sale.ts';
 import { amountOf, cap, cash } from './words.ts';
+
+/** The row of an order that the exchange holds until the price breaks through. */
+export const STOP_ENTRY = 'stop-entry';
 
 type Tone = 'up' | 'down';
 interface Said {
@@ -468,9 +472,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
     ...(w.unsure ? ['a liquidation can’t be ruled out'] : []),
     ...(coins?.left ?? []),
   ].join(', ');
-  /** In cents before they are added, so that both totals and the amount between them agree as they are written. */
-  const shown = (a: Dec): Dec => round(a, 2, 'half-up'),
-    held = here ? null : positionsNow(s).positions?.value,
+  const held = here ? null : positionsNow(s).positions?.value,
     /** Drawn only where a move of prices was asked about, and never beside a sum that leaves something out. */
     drawn = (from: Dec | null | undefined, change: Dec, own: Dec | null): { picture?: AccountPicture } => {
       const picture = held && from != null ? movePicture(held, w, { now: from, change, says: words, coins: own, to: prices }) : null;
@@ -482,7 +484,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
       places = cmp(abs(exact), '0.01') < 0 ? 6 : 2,
       both = round(exact, places, 'half-up'),
       trades = round(moved, places, 'half-up'),
-      from = now.value.everything == null ? null : round(now.value.everything, 2, 'half-up'),
+      from = now.value.everything == null ? null : nearest(now.value.everything),
       to = from && add(from, both);
     return {
       title: usd(both, true),
@@ -510,7 +512,7 @@ function after(s: Seen, names: Shelf, prices: Record<MarketId, Dec>, words: stri
         : isZero(moved)
           ? 'Nothing would change'
           : usd(moved, true),
-    note: [words, balance && `account ${usd(shown(balance.from))} → ${usd(add(shown(balance.from), shown(moved)))}`, how]
+    note: [words, balance && `account ${usd(nearest(balance.from))} → ${usd(add(nearest(balance.from), nearest(moved)))}`, how]
       .filter(Boolean)
       .join(' · '),
     tone: tone(makes ?? moved),
@@ -1349,6 +1351,7 @@ function waitLine(s: Seen, names: Shelf, text: string): Row | null {
 export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   doneLine(s, names, text) ??
   limitLine(s, text) ??
+  s.plug.stopEntries?.reader?.()?.stopEntryLine(s, names, text) ??
   trailLine(s, names, text) ??
   targetsLine(s, names, text) ??
   orderLine(s, names, text) ??
@@ -1361,3 +1364,12 @@ export const typedRow = (s: Seen, names: Shelf, text: string): Row | null =>
   moneyLine(s, text) ??
   swapLine(s, names, text) ??
   answer(s, names, text);
+/** What the same words can mean too: an order that the exchange lets go by itself, or one that asks first. Both are shown, and each says which it is. */
+export function typedToo(s: Seen, names: Shelf, text: string, first: Row): Row | null {
+  if (first.off) return null;
+  const reader = s.plug.stopEntries?.reader?.();
+  if (!reader) return null;
+  if (first.id === 'wait') return reader.stopEntryIn(s, names, text);
+  const line = first.id === STOP_ENTRY ? reader.asksFirst(s, names, text) : null;
+  return line ? waitLine(s, names, line) : null;
+}

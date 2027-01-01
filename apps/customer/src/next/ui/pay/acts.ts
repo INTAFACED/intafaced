@@ -1,6 +1,7 @@
 /** What the review of a payment says and does, and what can be done about one that is under way: once, for the phone and for the Mac. */
+import { noBetter, noLess } from '../../base/cents.ts';
 import { useRef, useState } from 'react';
-import { add, cmp, round, sub } from '../../base/dec.ts';
+import { add, cmp, sub } from '../../base/dec.ts';
 import type { Dec, Refused } from '../../plug.ts';
 import type { Move } from '../../plug/money.ts';
 import type { PayAct, PayDraft, PayItem, PayNow, PayReviewed } from '../../plug/pay.ts';
@@ -60,7 +61,7 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
   if (coming) return { words: 'See it on its way', start: async () => open({ k: 'move', id: coming.id }) };
   for (const [from, name] of SOURCES) {
     const move = (amount: Dec) => ({ do: 'move', asset: 'USDC', amount, from, to: 'wallet' }) as const,
-      all = round(add(lack, money.preview(move(lack)).fee ?? '0'), 2, 'ceil');
+      all = noLess(add(lack, money.preview(move(lack)).fee ?? '0'));
     if (money.preview(move(all)).problems.some((p) => p.weight === 'stops')) continue;
     return {
       words: `Bring ${short(all)} from ${name} first`,
@@ -70,7 +71,7 @@ export function useBring(lack: Dec | null, open: (page: Page) => void): Step | u
   return undefined;
 }
 /** What there is, to the cent below: interest comes in smaller parts than anybody pays with. */
-const there = (of: Dec): string => sum(round(of, 2, 'floor'));
+const there = (of: Dec): string => sum(noBetter(of));
 /** What there is to pay with, in one line. */
 export const holds = ({ most, saved }: PayNow): string | null =>
   most === null ? null : saved ? `${there(most)} to pay with, ${there(saved)} of it earning in savings` : `${there(most)} in your wallet`;

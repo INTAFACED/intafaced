@@ -1,5 +1,5 @@
 import type { Amount } from '@intafaced/ledger-client/money';
-import type { PlaceUserOrderIntent, UserVenueDescriptor, UserVenueOrder, VenueTrigger } from './user-venue.js';
+import type { ExitOnFill, PlaceUserOrderIntent, UserVenueDescriptor, UserVenueOrder, VenueTrigger } from './user-venue.js';
 
 export type TriggerEntry = PlaceUserOrderIntent & { readonly trigger: VenueTrigger; readonly reduceOnly: false };
 
@@ -33,4 +33,28 @@ export function triggerEntryProblem(order: TriggerEntry): string | null {
   return bounded
     ? null
     : `a market ${order.side} that waits for its trigger has a worst price at or ${order.side === 'buy' ? 'above' : 'below'} the trigger`;
+}
+
+/** Why these exits can't follow this entry. Each is judged against the price the entry may get in at that lies nearest to it. */
+export function exitsOnFillProblem(order: PlaceUserOrderIntent): string | null {
+  const exits: readonly Partial<ExitOnFill>[] | undefined = order.exitsOnFill;
+  if (exits === undefined) return null;
+  if (!isTriggerEntry(order)) return 'only an entry that waits for its price brings exits that are set once it fills';
+  if (!Array.isArray(exits) || exits.length < 1 || exits.length > 2) return 'an entry brings one stop loss, one take profit, or both';
+  const buys = order.side === 'buy';
+  const { price: fires } = order.trigger;
+  const limit = order.type === 'limit' ? order.price : fires;
+  const roles = new Set<unknown>();
+  for (const exit of exits) {
+    if (!exit || (exit.role !== 'stop_loss' && exit.role !== 'take_profit')) return 'an exit is a stop_loss or a take_profit';
+    if (roles.has(exit.role)) return 'an entry brings at most one stop loss and one take profit';
+    roles.add(exit.role);
+    if (exit.source !== 'mark' && exit.source !== 'last') return 'the source of an exit is mark or last';
+    if (typeof exit.price !== 'bigint' || exit.price <= 0n) return 'the price of an exit is a positive decimal string';
+    const below = (exit.role === 'stop_loss') === buys;
+    const from = below === fires < limit ? fires : limit;
+    if (below ? exit.price >= from : exit.price <= from)
+      return `the ${exit.role === 'stop_loss' ? 'stop loss' : 'take profit'} of a ${order.side} is ${below ? 'below' : 'above'} the price it gets in at`;
+  }
+  return null;
 }
