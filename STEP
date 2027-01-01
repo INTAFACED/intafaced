@@ -1,6 +1,3 @@
-globalThis.big = () => t.js(() => { const out = [], w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); let n = 0;
-  while (w.nextNode()) { const x = w.currentNode, s = x.data.trim(), e = x.parentElement; if (!s || !e || !e.checkVisibility()) continue; const r = document.createRange(); r.selectNodeContents(x); const b = r.getClientRects()[0]; if (!b) continue; n++;
-    const k = b.height / parseFloat(getComputedStyle(e).fontSize); if (k > 1.7) out.push([k.toFixed(2), getComputedStyle(e).fontSize, e.tagName + '.' + e.className, s.slice(0, 50)]); }
-  return JSON.stringify({ n, out, wide: document.documentElement.scrollWidth }); });
-print(JSON.stringify(t.who ?? null), await t.js(() => location.href));
-for (const at of ['/money', '/card', '/pay', '/manual', '/activity', '/trade']) { try { await t.go(at); await kit.wait(3500); print(at, await t.js(() => location.pathname), await globalThis.big()); } catch (e) { print(at, String(e).slice(0, 200)); } }
+await t.go('/money'); await kit.wait(4000); print(await t.js(() => location.href), (await t.text()).slice(0, 300)); print(t.device.native ? 'native' : '', Object.keys(t).join(' '), Object.keys(t.device).join(' ')); print(await t.snap('a-money'));
+await t.go('/manual'); await kit.wait(2500); print(await t.js(() => { const p = [...document.querySelectorAll('p')].filter((e) => e.textContent.length > 120)[0]; if (!p) return 'no p'; const r = p.getBoundingClientRect(); return JSON.stringify([p.textContent.slice(0, 60), getComputedStyle(p).fontSize, getComputedStyle(p).textSizeAdjust, r.width, r.height, p.textContent.length, getComputedStyle(p).lineHeight]); }));
+print(await t.snap('a-manual'));
