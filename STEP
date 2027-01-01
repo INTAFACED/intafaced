@@ -1,4 +1,4 @@
 const form = page.getByRole('form', { name: 'Order for BTC-PERP', exact: true }).first();
-await form.getByRole('textbox', { name: /^Size/ }).first().fill('5000'); await page.waitForTimeout(1500);
-print((await form.ariaSnapshot()).split('\n').filter(l => /button|Worst/i.test(l)).join('\n'));
-await t.snap('b2-size');
+await form.getByRole('button', { name: '0.5%', exact: true }).click(); await page.waitForTimeout(1500);
+await t.snap('b3-slip-card');
+print((await page.locator('body').ariaSnapshot()).split('\n').filter(l => /slippage|Market orders|Closes|0\.\d+%|dialog|spinbutton|textbox|radio|stop loss keeps/i.test(l)).slice(0, 30).join('\n'));
