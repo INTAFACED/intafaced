@@ -5,7 +5,7 @@ import { fieldOf, lowerHex, person, Refusal, signedInReader } from '@intafaced/f
 import { practicePoolPlace } from '@intafaced/savings-pool';
 import type { Address } from 'viem';
 import type { App } from './app.js';
-import type { PersonRow } from './db.js';
+import { onePersonAtATime, transact, type PersonRow } from './db.js';
 
 /** Whoever is signed in, with what the front door said about them. It lasts a minute, and only for asking which wallet is theirs. */
 export interface Who {
@@ -70,12 +70,26 @@ export class People {
     if (this.asked.size > 10_000) this.asked.clear();
     this.asked.set(who.id, Date.now());
     if (wallet === null) return known ?? null;
-    // Somebody's savings lie at the wallet they began with. Another one is never put in its place unseen.
-    if (known && known.wallet !== wallet) throw new Error('the app says another wallet for somebody than the one their savings are at');
+    if (known && known.wallet !== wallet) return this.follow(who.id, wallet);
     const [row] = await sql<PersonRow[]>`
       INSERT INTO people (user_id, wallet, pool) VALUES (${who.id}, ${wallet}, ${this.poolOf(who.id)})
       ON CONFLICT (user_id) DO UPDATE SET seen_at = now() RETURNING *`;
     return row ?? null;
+  }
+  /**
+   * The app gives them another wallet than the one they began with, like a second one that asks for no passkey. It takes the place of the first only while
+   * they never signed a plan, so nothing of theirs can be in savings. Later their savings lie at the first, and no other is put in its place unseen.
+   */
+  private async follow(id: string, wallet: Address): Promise<PersonRow> {
+    const row = await transact(this.app.sql, async (tx) => {
+      await onePersonAtATime(tx, id);
+      const [now] = await tx<PersonRow[]>`
+        UPDATE people SET wallet = ${wallet}, over_since = NULL, seen_at = now() WHERE user_id = ${id}
+          AND NOT EXISTS (SELECT 1 FROM plans WHERE user_id = ${id} AND signature IS NOT NULL) RETURNING *`;
+      return now;
+    });
+    if (row === undefined) throw new Error('the app says another wallet for somebody than the one their savings are at');
+    return row;
   }
   async me(who: Who): Promise<PersonRow> {
     const row = await this.find(who);

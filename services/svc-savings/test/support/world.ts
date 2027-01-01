@@ -209,6 +209,14 @@ export class World {
     return human;
   }
 
+  /** The app gives them another wallet from now on, as it does with a second one that asks for no passkey. */
+  async otherWallet(who: Human, dollars = 0): Promise<Human> {
+    const human = { ...who, wallet: privateKeyToAccount(generatePrivateKey()) };
+    this.humans.set(who.id, { ...human, hasWallet: true });
+    if (dollars > 0) await this.chain.mint(human.wallet.address, usd(dollars));
+    return human;
+  }
+
   /** One call as this person, straight to the service, in the front door's name. */
   async ask(
     who: Human | null,

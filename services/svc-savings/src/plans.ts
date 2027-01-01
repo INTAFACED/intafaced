@@ -117,7 +117,9 @@ export async function sign(
     const stopped = await transact(sql, async (tx) => {
       await onePersonAtATime(tx, person.user_id);
       const now = await planNow(tx, person.user_id);
-      if (row.runner !== app.runner || (now !== undefined && now.number > row.number)) throw over();
+      // The words were for the wallet they had then. Once the app gave them another, nothing starts at the first.
+      const [at] = await tx<{ wallet: string }[]>`SELECT wallet FROM people WHERE user_id = ${person.user_id}`;
+      if (row.runner !== app.runner || at?.wallet !== row.wallet || (now !== undefined && now.number > row.number)) throw over();
       await tx`UPDATE plans SET signature = ${signature}, signed_at = now(), for_dollars = ${given.get('dollars') ?? null}, for_shares = ${given.get('shares') ?? null}
         WHERE id = ${row.id} AND signature IS NULL`;
       await tx`UPDATE people SET over_since = NULL WHERE user_id = ${person.user_id}`;
