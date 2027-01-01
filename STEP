@@ -1,14 +1,19 @@
 const v = await kit.openTester({ size: 'laptop', shotName: (x) => `visitor-${x}.webp` });
 const q = v.page;
 await q.goto(new URL('/', page.url()).href);
-await q.waitForTimeout(6000);
-print(q.url(), (await q.locator('body').innerText()).slice(0, 500));
+await q.getByRole('button', { name: 'Skip', exact: true }).click();
+await q.waitForTimeout(1500);
+await q.getByRole('button', { name: 'Home', exact: true }).first().click();
+await q.waitForTimeout(5000);
 const f = q.getByRole('textbox', { name: 'Public Hyperliquid address' });
-if (!(await f.count())) { print(await kit.pressable(q)); await q.getByRole('button', { name: 'Home', exact: true }).first().click(); await q.waitForTimeout(5000); print(q.url(), (await q.locator('body').innerText()).slice(0, 900)); }
-print('fields', await f.count());
-print(await v.snap('home'));
+print('fields', await f.count(), q.url());
+if (!(await f.count())) { print(await kit.pressable(q)); print(await v.snap('home')); }
 await f.first().fill(user); await f.first().press('Enter');
 await q.waitForTimeout(10000);
-print((await q.locator('body').innerText()).slice(0, 1500));
-print(await v.snap('read'));
+print((await q.locator('body').innerText()).slice(0, 1200));
 print(await kit.pressable(q));
+print(await v.snap('read'));
+await q.goto(new URL('/trade/futures?symbol=BTC-PERP', page.url()).href);
+await q.waitForTimeout(9000);
+print('PANEL', await q.locator('.publicPosition').innerText({ timeout: 5000 }).catch(String));
+print(await v.snap('panel'));
