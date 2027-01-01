@@ -1,4 +1,17 @@
-await page.getByText('Notifications', { exact: true }).first().click();
+await page.evaluate(async () => {
+  const b = (u) => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+  const k = await crypto.subtle.generateKey({name:'ECDH',namedCurve:'P-256'}, true, ['deriveBits']);
+  const p256dh = b(await crypto.subtle.exportKey('raw', k.publicKey)), auth = b(crypto.getRandomValues(new Uint8Array(16)));
+  const endpoint = 'https://fcm.googleapis.com/fcm/send/standin-' + b(crypto.getRandomValues(new Uint8Array(12)));
+  let sub = null;
+  const make = () => ({ endpoint, expirationTime: null, options: {}, toJSON: () => ({ endpoint, keys: { p256dh, auth } }), unsubscribe: async () => { sub = null; return true; }, getKey: () => null });
+  Object.defineProperty(Notification, 'permission', { get: () => 'granted', configurable: true });
+  Notification.requestPermission = async () => 'granted';
+  PushManager.prototype.subscribe = async () => (sub = make());
+  PushManager.prototype.getSubscription = async () => sub;
+});
+await t.go('/money'); await t.go('/notifications').catch(()=>{});
+await page.getByText('Notifications', { exact: true }).first().click().catch(()=>{});
 await page.waitForTimeout(3000);
-await t.snap('l-tell');
-return page.url() + '\n' + (await page.locator('body').innerText()).slice(0,2500);
+const s = await page.locator('body').innerText();
+return s.slice(s.indexOf('What happened'));
