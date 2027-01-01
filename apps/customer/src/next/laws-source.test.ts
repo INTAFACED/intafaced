@@ -965,6 +965,9 @@ live/lasts.ts
   =answer → crossAvailable
   =stop → stop ×2
   count() → done | stop
+live/left-behind.ts
+  =later → min#1:NEEDED_MS
+  =next → min#0:next | min#1:since
 live/lines/day.ts
   # with no daily limit. → today
   , past the # limit you set. Closing s → most
@@ -11759,6 +11762,9 @@ ui/rooms/savings/words.ts
   earned() cash#0 → neg#0:of | noBetter#0:of
   nextSays() cash#0 → amount
   nextSays() parse#0 → from
+ui/rooms/shop/arrivals.ts
+  () → here ×2 | add#0:id | last ×2 | add#0:receipt
+  =live → last ×3
 ui/rooms/shop/book.tsx
   =diff → ours | theirs
   =refund → ours | theirs
@@ -11769,16 +11775,27 @@ ui/rooms/shop/book.tsx
 ui/rooms/shop/shop.tsx
   # given back → refunded
   =asked → closed
+  =sound → lost
   =sure → lost
   Back to the bill · → sub#0:minor | sub#1:paid
   Newest today Today , by you → sub#0:came | sub#1:back
   onChange=<input → target.value ×3 | target ×3
   onChange=Amount in rupiah → target.value | target
   received# given back# cancelled not paid yet → by
+  sell=<Form → sell
+  sell=<SplitBill → sell
+ui/rooms/shop/split.tsx
+  .left → sub#0:minor
+  =parts → closed
+  onChange=This part in rupiah → target.value | target
+  paid · # open → sub#0:minor | sub#1:paid
 ui/rooms/things.ts
   =goes → more.goes
   useThings() useLive#0 → protected.here
   useThings() → add#0:under | add#1:name | add#2:title ×2 | add#3:sign | add#1:id | add#5:go | add#2:FOLLOW_TITLE | add#2:REPLAY_TITLE | add#2:RECORDED_TITLE
+ui/rooms/till-sound.tsx
+  ring() → frequency.value | gain ×3
+  useTillSound() useState#0 → value
 ui/rooms/till/counter.tsx
   =amount → typed
   Show code for# → amount
@@ -12254,6 +12271,7 @@ live/lab/shape.ts → 0 | 2
 live/last-picture.ts → 8 | 0
 live/lasts.ts → 5 | 0
 live/later.ts → 0 | 1
+live/left-behind.ts → 5 | 3
 live/lines/day.ts → 6 | 3
 live/lines/leave.ts → 29 | 11
 live/lines/live.ts → 13 | 2
@@ -12712,8 +12730,11 @@ ui/rooms/savings/laptop.tsx → 1 | 1
 ui/rooms/savings/parts.tsx → 3 | 6
 ui/rooms/savings/phone.tsx → 1 | 1
 ui/rooms/savings/words.ts → 0 | 3
+ui/rooms/shop/arrivals.ts → 1 | 0
 ui/rooms/shop/book.tsx → 0 | 2
+ui/rooms/shop/shop.feature.ts → 0 | 1
 ui/rooms/shop/shop.tsx → 0 | 5
+ui/rooms/till-sound.tsx → 1 | 0
 ui/rooms/till/counter.tsx → 0 | 1
 ui/rooms/till/dollars.tsx → 0 | 2
 ui/rooms/till/sale.tsx → 21 | 15
