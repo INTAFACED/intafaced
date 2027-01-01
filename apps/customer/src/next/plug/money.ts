@@ -285,8 +285,12 @@ export interface Move {
   arrives: Dec | null;
   /** Bank transfers can arrive in a different currency from the one that left Spending. */
   bankDelivery?: { currency: string; minor: string };
-  /** What it cost in another coin than its own, beside `fee`. */
+  /** What it cost beside `amount`: in another coin than its own, or what the wallet's network took, as its receipt says. */
   also?: { asset: string; amount: Dec };
+  /** All that left the wallet, where the network took its fee in the very coin that was sent: `amount` + `also`. */
+  left?: Dec;
+  /** `fee` is only what was kept back for the network, which takes less. So it is a ceiling, and `amount` with it, until the receipt says what it took (`also`). */
+  atMost?: true;
   /** Out of the wallet, and we pay its network. */
   weSend?: true;
   from: End;

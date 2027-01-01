@@ -43,9 +43,12 @@ import {
   type OpenOrder,
 } from './rules';
 import { getsCents, paysCents } from '../moves/coin-figures';
+import { noBetter } from '../../base/cents';
 import { nearStep } from './so-far';
+import { OVER_TIME } from '../../base/spread';
 import { targetWords } from './targets';
 import { stillWords, trailOf, trailWords } from './trail';
+import { paidIn } from './names';
 import { cents, coinOf, shown, type Refusal } from './words';
 
 /** One order of several that move in one press: the two steps that move it share this. Whatever becomes of it holds up no other. */
@@ -145,7 +148,11 @@ export interface Plan {
   readonly market: string;
   readonly preview: Preview;
   /** Only where money lies apart: the part that the account's figures in this review are of (`behindMarket`), and its dollar. */
-  readonly behind?: { readonly part: string; readonly asset: string };
+  readonly behind?: {
+    readonly part: string;
+    readonly asset: string;
+    /** Its figures were brought into dollars with this. Null: not known. */ readonly rate?: string | null;
+  };
   /** What a close or a cancel sets free, for a review that adds up several markets. */
   readonly frees?: Frees;
   readonly words: string;
@@ -289,7 +296,7 @@ function keepsThen(f: Facts, to: NonNullable<Facts['leverage']>): string[] {
   const those = `Your ${one ? '' : `${many} `}resting ${coinOf(f.market.symbol)} ${one ? 'order then keeps' : 'orders then keep'}`;
   if (more === null) return [`${those} another amount aside, and only the exchange knows how much.`];
   const said = more > ZERO ? paysCents(more) : getsCents(-more);
-  return said === '0.00' ? [] : [`${those} ${said} ${f.market.quoteAsset} ${more > ZERO ? 'more' : 'less'} aside.`];
+  return said === '0.00' ? [] : [`${those} ${said} ${paidIn(f.market)} ${more > ZERO ? 'more' : 'less'} aside.`];
 }
 
 /** Why less is taken than the margin of an order that waits: the exchange counts the larger side of a market only. */
@@ -390,11 +397,11 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     reach?.forced
       ? `. If the price leaps past it, the exchange closes the trade near ${shown(reach.price)}`
       : reach?.makes?.startsWith('-')
-        ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${market.quoteAsset}`
+        ? `. If the price leaps past it, it may fill ${order.side === 'buy' ? 'down' : 'up'} to ${shown(reach.price)}, for a loss of about ${cents(reach.makes).replace('-', '')} ${paidIn(market)}`
         : '';
   const costs = (made: Preview): string =>
     lost
-      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${market.quoteAsset}, ${fees}${different ? `, or about ${near.replace('-', '')} ${market.quoteAsset} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
+      ? `: if it fires there, ${preview.effect === 'adds' ? 'this order loses' : 'you lose'} about ${lost} ${paidIn(market)}, ${fees}${different ? `, or about ${near.replace('-', '')} ${paidIn(market)} if the order gets in at ${shown(str(nearStep(dec(preview.price!)!, market)))}` : ''}${leaps(made)}`
       : '';
   steps.push({
     do: 'order',
@@ -416,14 +423,14 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
       const jump = made.stopReach;
       const more =
         jump?.makes?.startsWith('-') && !jump.whole && !jump.forced
-          ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${market.quoteAsset} at ${shown(jump.price)}.`
+          ? `If the price jumps past ${shown(stop!)}, you could lose more, about ${cents(jump.makes).replace('-', '')} ${paidIn(market)} at ${shown(jump.price)}.`
           : `If the price jumps past ${shown(stop!)}, you could lose more.`;
       if (order.lossEntry && different)
-        return `${Guard} ${from} ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${market.quoteAsset} including fees. You could lose more if you enter at the limit or the price jumps past your ${guard}.${onward}`;
-      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. ${more}${onward}`;
+        return `${Guard} ${from} ${shown(stop!)}. At current prices, this order would lose about ${near.replace('-', '')} ${paidIn(market)} including fees. You could lose more if you enter at the limit or the price jumps past your ${guard}.${onward}`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. ${more}${onward}`;
     }
     if (draft.size.in === 'risk' && draft.size.atReach && lost)
-      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${market.quoteAsset} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(draft.size.amount)} ${market.quoteAsset}.${onward}`;
+      return `${Guard} ${from} ${shown(stop!)}. At that price, this order loses about ${lost} ${paidIn(market)} including fees. If the price jumps past your ${guard}, you can lose more than ${shown(f.rate ? noBetter(draft.size.amount) : draft.size.amount)} ${paidIn(market)}.${onward}`;
     if (cover?.trail)
       return `The added ${shown(cover.adds)} ${coin} gets a ${guard} of its own from ${shown(stop!)}${costs(made)}.${onward}`;
     if (draft.trail) return `${Guard} from ${shown(stop!)}${costs(made)}.${onward}`;
@@ -449,10 +456,10 @@ export function planOpen(draft: Extract<Draft, { do: 'open' }>, f: Facts, depth:
     const words = [
       ...before,
       entry,
-      stop ? (spread ? 'At full size, ' : '') + full : spread ? '' : bareWords(made, coin, order.rests, market.quoteAsset, draft.side),
+      stop ? (spread ? 'At full size, ' : '') + full : spread ? '' : bareWords(made, coin, order.rests, paidIn(market), draft.side),
       ...(made.cover?.why ? [made.cover.why] : []),
       ...targets,
-      ...sharesSaid(made, order.side, market.quoteAsset),
+      ...sharesSaid(made, order.side, paidIn(market)),
       ...sets,
       ...(when !== null && order.exits.length > 0 ? [setsOnFill(order.exits, draft.side)] : []),
     ].join(' ');
@@ -595,7 +602,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
     ...(rests
       ? [`Nothing closes until the price gets there${preview.exits?.stop ? `, and your ${stopNoun(position.side)} stays as it is` : ''}.`]
       : []),
-    `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${market.quoteAsset}, ${fees}.`,
+    `At ${rests ? 'that price' : 'the price now'} ${order.earns?.whole ? 'the whole trade' : rests ? 'it' : 'that'} ${made.startsWith('-') ? 'loses' : 'makes'} about ${cents(made).replace('-', '')} ${paidIn(market)}, ${fees}.`,
     ...then.map((one) => `Once it has closed: ${sayExit(one, position).replace(/^./, (first) => first.toLowerCase())}`),
     ...sayGone(order.moves, position.side),
     ...(shares ? [sayShares(shares, coin)] : []),
@@ -620,7 +627,7 @@ export function planClose(draft: Extract<Draft, { do: 'close' }>, f: Facts): Pla
   const fixed = { ...plain, ...(stopTo ? { stopTo } : {}), ...(targetTo ? { targetTo } : {}) };
   const alone = order.moves.length === 0;
   const summary: Preview['orderSummary'] =
-    alone && !shares && preview.earns && !resting && !problems.length && preview.price
+    alone && !shares && preview.earns && !resting && problems.every((one) => one.code === OVER_TIME) && preview.price
       ? {
           terms: words,
           title: `Close ${order.whole ? shown(order.size) : `${shown(order.size)} of ${shown(position.size)}`} ${coin} ${position.side} · ${limit ? 'Limit' : 'Market'}`,
@@ -803,6 +810,7 @@ function planProtect(draft: Extract<Draft, { do: 'protect' }>, f: Facts): Planne
     ...sayGone(changes, position.side),
     ...(even ? ['If it fills there, the whole trade loses nothing: its fees and the funding so far are paid.'] : []),
     ...(bare ? [`Your position then has no ${stopNoun(position.side)}.`] : []),
+    ...problems.map((one) => one.words),
   ].join(' ');
   const change = changes.length === 1 ? changes[0] : null;
   const summary: Preview['orderSummary'] =

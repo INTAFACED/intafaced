@@ -170,7 +170,8 @@ export interface Account {
   /** What may leave today. */
   withdrawable: Dec;
   marginUsed: Dec;
-  openProfit: Dec;
+  /** Of all open trades, in dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
+  openProfit: Dec | null;
   /**
    * Everything the person owns: this account, plus coins and dollars that lie elsewhere. It equals the sum of `holdings`, without those that are
    * `aside`: while a copied account stands, it is that account alone. Not there
@@ -196,6 +197,11 @@ export interface Account {
    * can be brought into the same dollars. Null: not known.
    */
   together?: Short & { lists: readonly (Short & { list: string; rate: Dec | null })[] };
+  /**
+   * Only where one balance stands behind every list: what one of each other dollar coin that a market there counts in is worth, by the coin's name. Null: not
+   * known. Ask `coinRate` (`base/aside.ts`), which knows both kinds of account.
+   */
+  rates?: Readonly<Record<string, Dec | null>>;
   /**
    * The margin of each trade in the cents Money writes for it, by market. Not there for a trade whose margin the account no longer covers:
    * `Position.margin` is the exact figure, and what a form works with.
@@ -326,6 +332,8 @@ export interface Order {
   trigger: Dec | null;
   trail?: Trail;
   closesOnly: boolean;
+  /** The coin its price counts in, where that isn't USDC, as `Position.dollar` says it. Null: nobody could read which. */
+  dollar?: string | null;
   at: Time;
   /** We don't know when it was placed; `at` is when it was read. */
   undated?: true;
@@ -855,6 +863,11 @@ export interface Preview {
   orderSummary?: { terms: string; title: string; rows: readonly (readonly [string, string])[]; notes: readonly string[] };
   riskSummary?: { full: string; brief: string; market?: { terms: string; title: string; leverage: string } };
   problems: readonly Problem[];
+  /**
+   * Only where the market counts in another dollar coin and the amounts here were brought to dollars: at this rate. Null: it isn't known, and no amount is
+   * told. What a trade of the account says is in that coin still, so whoever holds it against these amounts asks `besideReview` first.
+   */
+  rate?: Dec | null;
   /** What it does to the position that is there now. */
   effect?: 'opens' | 'adds' | 'shrinks' | 'closes' | 'turns';
   /** Protection the person loses with it. Say it before they confirm. */
@@ -1055,6 +1068,8 @@ export interface DraftImpact {
     readonly belowMinOrder: boolean;
     readonly why?: string;
   };
+  /** Only where the market's list counts in another dollar coin: what one of it is worth, for a size that is said in dollars. Null: not known. */
+  readonly rate?: Dec | null;
 }
 
 /** Costs in dollars, zero or more. The three parts add up exactly to `total`. */
@@ -1219,7 +1234,7 @@ export interface Told {
 export interface WhatIf {
   /** Null, like `free`, while the account couldn't be read. */
   equity: Dec | null;
-  /** `equity` there, less what it is now. */
+  /** `equity` there, less what it is now. Not there: a trade that moves counts in another dollar coin, and at what rate isn't known. */
   change?: Dec;
   /** It can't be ruled out that the exchange closes some of it by force on the way. Say it: `ends` then only names what is sure. */
   unsure?: boolean;
@@ -1228,7 +1243,8 @@ export interface WhatIf {
    * that is isn't known.
    */
   worst?: Dec | null;
-  openProfit: Dec;
+  /** In dollars. Null: one of them counts in another dollar coin, and at what rate isn't known. */
+  openProfit: Dec | null;
   free: Dec | null;
   positions: readonly {
     market: MarketId;
@@ -1318,7 +1334,8 @@ export interface Plug {
   manyTargets?: Live<boolean>;
   /** The exchange holds an entry until the price breaks through, and its stop is set as it fills. Absent or false: no screen offers it. */
   stopEntries?: Live<boolean> & {
-    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?(): typeof import('./base/command/stop-entry.ts') | null;
+    /** What reads a typed one. It comes late, with the reader of every other line. */ reader?():
+      typeof import('./base/command/stop-entry.ts') | null;
   };
 
   who: Live<Who>;

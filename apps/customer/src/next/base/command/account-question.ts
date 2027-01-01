@@ -9,7 +9,7 @@ import { safeUnread } from '../safe-short.ts';
 import { cmp, isDec, max, sub } from '../dec.ts';
 import { accountAmount } from '../total.ts';
 import { alsoNow } from '../also.ts';
-import { behindEach } from '../aside.ts';
+import { behindEach, ratesEach } from '../aside.ts';
 import { offeredStop, standsAlone } from '../worst-day.ts';
 import { askNoStopButton, stopAction } from '../stop-words.ts';
 import { asksRealTrades } from './desk-things.ts';
@@ -225,6 +225,7 @@ function read(s: Seen, names: Shelf, q: Question): Row {
     }
     facts.equity = a?.inTrading === undefined ? accountAmount(a, 'equity') : a.inTrading;
     facts.backingEquity = behindEach(a, facts.positions ?? []);
+    facts.rates = ratesEach(a, facts.positions ?? []);
     facts.apart = !!a?.together;
     facts.withdrawable = p.money ? current(p.money.mayLeave) : accountAmount(a, 'withdrawable');
     if (q.intent === 'bills' || q.intent === 'runway') {

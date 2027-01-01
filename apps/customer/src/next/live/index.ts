@@ -1,4 +1,4 @@
-import { overTime } from './orders/over-time';
+import { overTime, piecesIn, piecesNow } from './orders/over-time';
 import { spreads } from './orders/spreads';
 /**
  * INTAFACED's own services behind the plug: the screens' one contract, filled with what the services answer. Each question about
@@ -21,6 +21,7 @@ import { dec, str, ZERO } from '../../data/decimal';
 import type { ApiResult } from '../../shared/api';
 import { watchSharedTrades } from '../../shared/shared-trade';
 import { hrefOf, visitAt } from '../places';
+import { rateOf } from '../base/aside';
 import type { Visit } from '../base/house';
 import { manual } from '../base/manual';
 import type { Dec, Known, Live, MarketId, Plug, Problem, Range, Refused, Setting, UsualKept, Who } from '../plug';
@@ -180,6 +181,12 @@ const orders = createOrders({
     reloadAfterOrder(market);
   },
   standing,
+  rate(market, coin) {
+    const now = account.account.read(),
+      own = 'value' in now ? now.value : null;
+    // a list that nothing of theirs lies in yet has the coin's own rate, which is where the account has its rates from as well
+    return rateOf(own, { market, dollar: coin }) ?? account.dollarRate((one) => one.read(), coin);
+  },
   whole: account.whole,
   ownRule: () => {
     const now = ownRules.rules.read();
@@ -203,6 +210,7 @@ const orders = createOrders({
     const now = account.soFars.read();
     return 'value' in now ? (now.value.get(one) ?? null) : null;
   },
+  overTime: { shown: () => piecesIn(overTime.read()), now: piecesNow },
   atMost: (draft, then) => risk.atMost(draft, then),
   usual({ symbol, marginModes, maxLeverageBps }, set) {
     // The ticket writes them through a reader of its own, so what the browser has by now is what counts.
@@ -469,7 +477,8 @@ const typed: SayDeps = {
 const liveWorstDay = worstDaysOf(account.positions);
 const risk = createRisk({
   holds: orders.holds,
-  preview: orders.preview,
+  // It counts beside the exchange's own figures of each list, so in the coin of that list.
+  preview: orders.reckoned,
   setting: orders.terms,
   bills: {
     read: () => reviewBills.read(),
@@ -1445,8 +1454,10 @@ const plug: Plug = {
   ...whileLooking(withVisitors.now, {
     preview(draft, detail) {
       if (coinStops.isMine(draft)) return opensFirst(coinStops.preview(draft));
-      const then = opensFirst(coins.isMine(draft) ? coins.preview(draft) : orders.preview(draft));
-      return detail === 'comparison' ? then : risk.withImpact(draft, then);
+      const isCoin = coins.isMine(draft);
+      const then = opensFirst(isCoin ? coins.preview(draft) : orders.reckoned(draft));
+      const whole = detail === 'comparison' ? then : risk.withImpact(draft, then);
+      return isCoin ? whole : orders.asRead(draft, whole);
     },
     review(draft, along) {
       if (coinStops.isMine(draft)) return coinStops.review(draft);

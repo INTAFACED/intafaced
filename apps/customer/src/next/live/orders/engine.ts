@@ -95,6 +95,9 @@ import { partsOf } from './targets';
 import { blank, covered, exitsOn, judgeClose, judgeOpen, judgeProtect, leverageFor, leveragePreview, PAST_END, type Judged } from './rules';
 import type { Depth } from './cost';
 import { stillOf, type SoFar } from './so-far';
+import type { Pieces } from './still-trades';
+import { inCoin, NO_RATE, otherDollar, planInDollars, previewInDollars, type RateOf } from './in-dollars';
+import { paidIn } from './names';
 import {
   cents,
   ANOTHER_ACCOUNT,
@@ -158,6 +161,8 @@ export interface OrdersDeps {
   readonly locks?: Pick<LockManager, 'request'>;
   /** Called when something of ours may have changed the account, and in which market, so that what is on the screen is read again. */
   readonly moved?: (market: string) => void;
+  /** What one of the dollar coin that this market's list counts in is worth, at the rate the account was converted with. Null: not known. Not there: nobody does. */
+  readonly rate?: RateOf;
   /** What the account stands at in front of this market, or of several, for the moment before one was read. */
   readonly standing?: (market: string | null) => Short;
   /** Everything that is open or rests, in every market, as the screen shows it. Null: not read yet. */
@@ -199,6 +204,8 @@ export interface OrdersDeps {
   ) => { readonly leverage: string; readonly marginMode: 'cross' | 'isolated' | null };
   /** What the open trade in a market made or lost so far, as far as the account's own reads reach back. */
   readonly soFar?: (market: string) => SoFar | null;
+  /** What the exchange works off over time: as the screen has it, and as it is now, for a review. */
+  readonly overTime?: { readonly shown: () => Pieces; readonly now: () => Promise<Pieces> };
   /** What goes at worst with a trade that ends before its stop can fill at the farthest: counted for the whole account, like the warning about a missing stop. */
   readonly atMost?: (draft: Draft, then: Preview) => Preview;
 }
@@ -438,6 +445,7 @@ export function createOrders(deps: OrdersDeps) {
     shownAt,
     feeAgreed,
     soFar,
+    overTime,
     usual,
     lists,
     watchActing,
@@ -788,7 +796,22 @@ export function createOrders(deps: OrdersDeps) {
     return depth?.(market);
   }
 
-  function preview(draft: Draft): Preview {
+  /** What a draft would do, as a person reads it: every amount in dollars. */
+  const preview = (draft: Draft): Preview => asRead(draft, reckoned(draft));
+  /**
+   * What a draft would do in the coin that its market's list counts in, as the exchange reckons it. For what is worked out further beside the exchange's own
+   * figures of that list; `asRead` then makes it what a person reads. One press for several markets is in dollars from the start.
+   */
+  function asRead(draft: Draft, then: Preview): Preview {
+    // A change of margin is typed and said in the coin that lies behind the trade.
+    if (isWide(draft) || draft.do === 'margin') return then;
+    const market = marketOf(draft);
+    const facts = market ? lastOf(market) : null;
+    // Nothing is read of that market yet, and its account's figures are of its list alone.
+    const rate = facts ? rateIn(facts.market) : market && then.before.apart ? deps.rate?.(market, '') : undefined;
+    return rate === undefined || rate === '1' ? then : previewInDollars(then, rate);
+  }
+  function reckoned(draft: Draft): Preview {
     if (isWide(draft)) {
       const wide = previewWide(draft);
       if (whole?.()?.at === null) return doubted(wide, null);
@@ -824,7 +847,7 @@ export function createOrders(deps: OrdersDeps) {
   }
   function previewOf(asked: Draft, market: string, facts: Facts): Preview {
     const draft = withUsual(asked, facts);
-    const summed = withSums(facts);
+    const summed = withSums({ ...facts, overTime: overTime?.shown() });
     if (SUMMED.has(draft.do)) {
       const last = older.get(olderKey(facts));
       if (!summed.soFar && positionIn(facts) && Date.now() - (last?.asked ?? 0) > SUMS_AGAIN_MS) {
@@ -843,13 +866,22 @@ export function createOrders(deps: OrdersDeps) {
     return atMost(draft, judged(draft, summed, depthFor(draft, market)));
   }
 
-  function judged(draft: Draft, facts: Facts, seen?: Depth | null): Preview {
+  function judged(asked: Draft, read: Facts, seen?: Depth | null): Preview {
+    const facts = rated(read);
+    const sized = inCoin(asked, facts);
+    // Everything else about it is judged all the same: it only has no size.
+    const unsized = 'refused' in sized ? sized : null;
+    const draft =
+      'refused' in sized
+        ? ({ ...(asked as Extract<Draft, { do: 'open' | 'ladder' }>), size: { in: 'base', amount: '0' } } as Draft)
+        : sized;
     // What stops these still leaves figures to show.
     const offered = ({ problems, preview: figures }: Pick<Judged<unknown>, 'problems' | 'preview'>): Preview => ({
       ...figures,
       // Asked for and not given: why stands where it was asked for, or the button seems to do nothing. Our fee is told and agreed to in the
       // review, like trading itself, and not on every figure of an idea before it.
       problems: problems
+        .map((one) => (unsized && one.code === 'next.size_missing' ? { ...one, code: NO_RATE, words: unsized.words } : one))
         .filter(({ allow }) => !allow?.includes('fee'))
         .map(({ allow, ...problem }) =>
           allow && offer
@@ -878,8 +910,9 @@ export function createOrders(deps: OrdersDeps) {
 
   function previewWide(draft: Wide): Preview {
     const last = newest();
-    const now = whole?.() ?? (last && { positions: last.positions, orders: last.orders, listed: null });
-    if (!now) return unread();
+    const there = whole?.() ?? (last && { positions: last.positions, orders: last.orders, listed: null });
+    if (!there) return unread();
+    const now = { ...there, overTime: overTime?.shown() };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return stopped(unread(), ones);
     const each = ones.map((one) => ({ one, facts: withAgreed(glanceAt(one.market)) }));
@@ -892,8 +925,11 @@ export function createOrders(deps: OrdersDeps) {
       quote ||= facts.market.quoteAsset;
       status ??= facts.status;
       // One market may have been read a while before the other: what is open and what rests is the same moment for all.
-      const planned = planOf(one, withSums({ ...facts, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }));
-      if (planned.ok) plans.push(planned.plan);
+      const is = rated(
+        withSums({ ...facts, overTime: now.overTime, positions: now.positions ?? facts.positions, orders: now.orders ?? facts.orders }),
+      );
+      const planned = planOf(one, is);
+      if (planned.ok) plans.push(shownPlan(planned.plan, is));
       else turned.push({ market: one.market, why: planned.refusal });
     }
     if (draft.do === 'cancel' && plans.length === 1 && turned.length === 0) return plans[0]!.preview;
@@ -912,7 +948,7 @@ export function createOrders(deps: OrdersDeps) {
     const now = preview(draft);
     const facts = known.get(market);
     if (marketOf(draft) !== market || !facts || facts.owner !== acting().owner) return now;
-    return judged(withUsual(draft, facts), withRule(withSums(shifted(facts, price))));
+    return asRead(draft, judged(withUsual(draft, facts), withRule(withSums(shifted(facts, price)))));
   }
 
   type Ready = { readonly ok: true; readonly made: Omit<Made, 'id' | 'left'>; readonly facts: Facts; readonly from: number | null };
@@ -950,15 +986,18 @@ export function createOrders(deps: OrdersDeps) {
     } catch {
       return no(UNREADABLE);
     }
+    const pieces = draft.do === 'close' || draft.do === 'protect' ? overTime?.now() : undefined;
     const read = await readFor(draft.do === 'close', market, reads);
     if (!read.ok) return no(read.refusal);
     const { from } = read;
+    if (pieces) read.facts = { ...read.facts, overTime: await pieces };
     draft = withUsual(draft, read.facts);
     // A close whose account can't be read doesn't wait for another read, and one of several markets doesn't either.
     // Without them a figure is missing, never the order: they aren't waited for longer than that.
     const summed =
       (SUMMED.has(draft.do) && from === null && !reads ? await within(readSums(read.facts), WAITS_MS) : null) ?? withSums(read.facts);
-    const facts = draft.do === 'margin' ? await readMargin(summed) : summed;
+    // The rate is read once: what was typed is sized by it, and the review says its dollars by it.
+    const facts = rated(draft.do === 'margin' ? await readMargin(summed) : summed);
     // What it would leave free and set aside is said before a trade is opened, and never as a blank that the next moment fills.
     const needed = unreadOpening(draft, facts);
     if (needed) return no(needed, facts);
@@ -975,7 +1014,7 @@ export function createOrders(deps: OrdersDeps) {
     if (isBare) {
       const [before, after] = [plan.preview.before.free, plan.preview.after.free].map((one) => dec(one));
       const back =
-        before && after && after > before ? `About ${cents(str(sub(after, before)))} ${facts.market.quoteAsset} comes free again. ` : '';
+        before && after && after > before ? `About ${cents(str(sub(after, before)))} ${paidIn(facts.market)} comes free again. ` : '';
       const words = `${plan.words} ${back}${onlyThis()}`;
       plan = { ...plan, words, steps: plan.steps.filter((step) => step.do === 'order' || step.do === 'sweep') };
     }
@@ -1149,6 +1188,16 @@ export function createOrders(deps: OrdersDeps) {
     return { ...made, plan, words: plan.words };
   }
 
+  /** What a market's review shows in dollars where its list counts in another coin. What is sent stays as it was reckoned. */
+  const rateIn = (market: Facts['market']): string | null | undefined => {
+    const coin = otherDollar(market);
+    return coin === null ? undefined : (deps.rate?.(market.symbol, coin) ?? null);
+  };
+  const rated = (facts: Facts): Facts => {
+    const rate = rateIn(facts.market);
+    return rate === undefined ? facts : { ...facts, rate };
+  };
+  const shownPlan = (plan: Plan, { rate }: Facts): Plan => (rate === undefined ? plan : planInDollars(plan, rate));
   /** What the person reads and confirms. Only what this makes can be sent. */
   function seal(
     draft: Draft,
@@ -1181,10 +1230,13 @@ export function createOrders(deps: OrdersDeps) {
     const name = `${wide ? 'all' : each[0]!.made.plan.market}-${PAGE}-${Date.now().toString(36)}-${++reviews}`;
     const said = from === null ? words : `${words} Your account can't be read right now: this is how it was at ${clock(from)}.`;
     const until = Date.now() + REVIEW_MS;
+    const { rate } = wide ? {} : each[0]!.facts;
+    const figures = wide ? preview : atMost(draft, preview);
+    const shownFigures = rate === undefined ? figures : previewInDollars(figures, rate);
     const reviewed = frozen({
       id: name,
       draft,
-      preview: structuredClone(wide ? preview : atMost(draft, preview)),
+      preview: structuredClone(shownFigures),
       words: said,
       // Counted from here, where it is shown, and not from when its reading began: a slow answer took that time from whoever reads it.
       until,
@@ -1272,6 +1324,7 @@ export function createOrders(deps: OrdersDeps) {
     if (why) return offeredWith(why);
     const { owner } = acting();
     const reads = oneMoment(owner!);
+    const pieces = draft.do === 'cancel' ? undefined : overTime?.now();
     const asked = Promise.all([reads.venue.positions(owner!), reads.venue.openOrders(owner!), reads.venue.markets()]);
     void asked.catch(() => {});
     const last = whole?.();
@@ -1286,6 +1339,7 @@ export function createOrders(deps: OrdersDeps) {
           : null,
       orders: orders?.ok ? orders.data.value : orders ? null : (last?.orders ?? null),
       listed: markets?.ok ? markets.data.value.map((one) => one.symbol) : markets ? null : (last?.listed ?? null),
+      overTime: await pieces,
     };
     const ones = onesOf(draft, now);
     if ('refused' in ones) return offeredWith(ones);
@@ -1307,7 +1361,7 @@ export function createOrders(deps: OrdersDeps) {
     const said = together(
       draft,
       now,
-      ready.map((one) => one.made.plan),
+      ready.map((one) => shownPlan(one.made.plan, one.facts)),
       turned,
       quote,
       ready[0]?.facts.status,
@@ -1527,7 +1581,7 @@ export function createOrders(deps: OrdersDeps) {
     const unread = way.atOnce ? import('./at-once').catch(() => null) : null;
     // What was read before its review says nothing new about it.
     const turnedAway = (facts: Facts, from: number | null): Outcome | null =>
-      from !== null && from <= mine.readAt ? null : turnsAway(mine, facts);
+      from !== null && from <= mine.readAt ? null : turnsAway(mine, rated(facts));
     const now = await readFor(mine.plan.closes, market, reads, (last) => turnedAway(last, last.at) === null, opens(mine.draft));
     if (!now.ok) return nothingSent(now.refusal);
     const seen = mine.draft.do === 'margin' ? await readMargin(now.facts) : now.facts;
@@ -2678,6 +2732,8 @@ export function createOrders(deps: OrdersDeps) {
     /** The market in front of the person: its figures are the freshest. */
     front: (market: string) => void (fronts = market),
     preview,
+    reckoned,
+    asRead,
     previewAt,
     /** Its first figures are on their way, so a preview has none yet. Without a wallet, or after a read that failed, this is false. */
     reads: (market: string): boolean => lastOf(market) === null && (underway.get(market) ?? 0) > 0,

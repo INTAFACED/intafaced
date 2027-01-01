@@ -80,7 +80,8 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const late = parts.flatMap((s) => (s.is === 'old' ? [s.at] : []));
   const at: Time | null = late.length ? Math.min(...late) : null;
   const answer = projectAll(plug, n, move, only);
-  if (answer.trades == null || answer.change == null) return null;
+  const open = account.value.openProfit;
+  if (answer.trades == null || answer.change == null || (only && open === null)) return null;
   const cents = splitCents(answer.trades, answer.coins, answer.byIdeas ?? '0');
   // What moves is one price, so everybody can check it: what stood here, and the change beside it, make the new figure to the cent.
   const total = only ? add(nearest(account.value.everything!), cents.change) : add(account.value.everything!, answer.change);
@@ -133,7 +134,7 @@ function forecast(plug: Plug, { move, only }: Ask) {
   const opened = answer.opened.flatMap((o) => (o.profit === null ? [] : [o.market]));
   const ofOrders = add('0', ...opened.map((id) => ends.get(id)!.change));
   const profit = only
-    ? sub(add(nearest(account.value.openProfit), cents.trades), ofOrders)
+    ? sub(add(nearest(open!), cents.trades), ofOrders)
     : opened.length
       ? sub(add('0', ...rounded), ofOrders)
       : add(...profits);
